@@ -67,6 +67,9 @@ pub struct Client {
     probe: Option<probe::Probe>,
     #[cfg(feature = "bench")]
     sim_probe: Option<sim_probe::SimProbe>,
+    /// The bench's hooks (`window.__bench`...): D-01.
+    #[cfg(feature = "bench")]
+    bench: crate::bench::Bench,
 }
 
 impl Client {
@@ -76,6 +79,8 @@ impl Client {
             probe: probe::Probe::asked(&start.url),
             #[cfg(feature = "bench")]
             sim_probe: None,
+            #[cfg(feature = "bench")]
+            bench: crate::bench::Bench::new(&start.link, &start.url),
             link: start.link,
             canvas: start.canvas,
             sim: start.sim,
@@ -123,6 +128,10 @@ impl Client {
                     ToClient::Activated => self.activated = true,
                     // (Their readers come with the interface and the saves: U-01, A-06.)
                     ToClient::Clipboard { .. } | ToClient::PageHide | ToClient::File { .. } => {}
+                    #[cfg(feature = "bench")]
+                    ToClient::Hook { id, name, args } => self.bench.call(id, name, &args),
+                    #[cfg(not(feature = "bench"))]
+                    ToClient::Hook { .. } => {}
                 }
             }
             None => {}
@@ -173,6 +182,8 @@ impl Client {
                 probe.event(&self.link, &event, pressed);
             }
             #[cfg(feature = "bench")]
+            self.bench.event(&event, self.renderer.as_mut());
+            #[cfg(feature = "bench")]
             if let (Some(renderer), true) = (&mut self.renderer, device_probe::asked(&self.url)) {
                 device_probe::event(renderer, &event);
             }
@@ -203,10 +214,23 @@ impl Client {
         if let Some(renderer) = &mut self.renderer {
             #[cfg(feature = "bench")]
             let drawn = renderer.stats.frames;
-            more |= renderer.frame(now, start, draw);
+            #[cfg(feature = "bench")]
+            let draws = self.bench.before(renderer, now);
+            // (The client's own part of the frame ends here; the renderer's begins.)
+            #[cfg(feature = "bench")]
+            let updated = worker::now();
+            #[cfg(not(feature = "bench"))]
+            let draws = true;
+            if draws {
+                more |= renderer.frame(now, start, draw);
+            }
             #[cfg(feature = "bench")]
             if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
                 more |= device_probe::report(&self.link, renderer);
+            }
+            #[cfg(feature = "bench")]
+            {
+                more |= self.bench.after(renderer, now, start, updated, more);
             }
         }
         more

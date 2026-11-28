@@ -5,6 +5,7 @@
 
 use crate::boot;
 use crate::events;
+use crate::hooks;
 use crate::rules::Rules;
 use client_web::worker::{self, Link, Start, ToClient, ToShell};
 use js_sys::{Array, Object};
@@ -65,6 +66,7 @@ fn fatal(document: &Document, sim: &Worker, why: &str) {
     }
     boot::refuse(document, &format!("The game stopped: {why}"));
     save_now(sim, "crash");
+    hooks::fail_all(why);
 }
 
 /// Both modules compiled while they download, the sim worker and the client started (`main`: the client on this
@@ -214,6 +216,9 @@ fn hear(
             web_sys::console::error_1(&format!("[shell] client stopped: {why}").into());
             fatal(document, sim, &why);
         }
+        ToShell::Hooks(names) => hooks::install(link, &names),
+        ToShell::Answer { id, ok, json } => hooks::answer(id, ok, &json),
+        ToShell::Mirror { name, json } => hooks::mirror(&name, &json),
     }
 }
 
