@@ -211,5 +211,6 @@ fn the_shader_has_the_layers_reflections_of_the_room() {
     );
     // The layers are lit by the lights as the surface is, and the surface's own reflection is the room's there too.
     assert!(SURFACE.contains("light_layered_from(&l, &ly, s, frame.sun_dir.xyz, sun);"));
-    assert!(SURFACE.contains("l.reflection = room_picture(dir) * lagarde(s) * room_around(l, s);"));
+    assert!(SURFACE.contains("mirrored = room_picture(dir) * lagarde(s);"));
+    assert!(SURFACE.contains("l.reflection = mirrored * room_around(l, s);"));
 }

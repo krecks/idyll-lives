@@ -184,17 +184,21 @@ impl FrameBlock {
         self.look[0] = if shading == Shading::Soft { 1.0 } else { 0.0 };
     }
 
-    pub fn set_output(&mut self, output: Output) {
-        self.look[2] = output as u32 as f32;
+    /// What the surfaces draw; `encoded`: for the screen (the views that show the colour itself: `PostBlock::set_plain`
+    /// shows the scene as it is then), as today's client draws those straight onto the canvas, blending in gamma space.
+    pub fn set_output(&mut self, output: Output, encoded: bool) {
+        self.look[2] = (output as u32 + if encoded { 4 } else { 0 }) as f32;
     }
 
-    /// `?diag=albedo` and `normals`: every lit surface as its base colour or its normal instead of its shading.
+    /// `?diag=albedo` and `normals`: every lit surface as its base colour or its normal instead of its shading;
+    /// those and `linear`: the colour itself, encoded.
     pub fn set_diag(&mut self, diag: Diag) {
-        self.set_output(match (diag.has("albedo"), diag.has("normals")) {
+        let output = match (diag.has("albedo"), diag.has("normals")) {
             (true, _) => Output::Albedo,
             (_, true) => Output::Normals,
             _ => Output::Lit,
-        });
+        };
+        self.set_output(output, output != Output::Lit || diag.has("linear"));
     }
 }
 
@@ -275,7 +279,8 @@ impl PostBlock {
         self.tone[2] = if night > NIGHT_OFF { night as f32 } else { 0.0 };
     }
 
-    /// The colour itself, with no image processing or grade (`?diag=linear`, `albedo`, `normals`).
+    /// The scene's colour as it is, with no image processing or grade (`?diag=linear`, `albedo`, `normals`: the scene
+    /// draws them encoded, `FrameBlock::set_output`).
     pub fn set_plain(&mut self, plain: bool) {
         self.tone[3] = if plain { 1.0 } else { 0.0 };
     }
@@ -387,9 +392,9 @@ mod tests {
         let mut f = FrameBlock::default();
         let mut p = PostBlock::new(&LOOK, 16, 9);
         for (names, output, plain) in [
-            (&["normals", "nosims"][..], 2.0, 1.0),
-            (&["albedo"][..], 1.0, 1.0),
-            (&["linear"][..], 0.0, 1.0),
+            (&["normals", "nosims"][..], 6.0, 1.0),
+            (&["albedo"][..], 5.0, 1.0),
+            (&["linear"][..], 4.0, 1.0),
             (&["noshadows"][..], 0.0, 0.0),
         ] {
             let diag = Diag::from_names(names.iter().copied());

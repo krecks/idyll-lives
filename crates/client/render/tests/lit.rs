@@ -823,16 +823,18 @@ fn the_stand_in_lot_is_lit() {
     let classic = draw(&frame, &post);
     save("lit-classic.png", &classic);
     let processed = post;
+    // (The colour itself: the scene draws it encoded, the post shows it as it is.)
     post.set_plain(true);
+    frame.set_output(Output::Lit, true);
     let linear = draw(&frame, &post);
     save("lit-linear.png", &linear);
     frame.sun_dir[3] = 0.0;
     let unshadowed = draw(&frame, &post);
     frame.sun_dir[3] = 1.0;
-    frame.set_output(Output::Albedo);
+    frame.set_output(Output::Albedo, true);
     let base = draw(&frame, &post);
     save("lit-albedo.png", &base);
-    frame.set_output(Output::Normals);
+    frame.set_output(Output::Normals, true);
     let normals = draw(&frame, &post);
     save("lit-normals.png", &normals);
     assert_eq!(pipelines::made_in_play(), 0);

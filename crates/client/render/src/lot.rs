@@ -1965,6 +1965,12 @@ impl Lot {
         } else {
             crate::units::clear_colour(&lit)
         };
+        // (The views that show the colour itself draw it encoded: `fog.wgsl` `shown`.)
+        let clear = if self.block.look[2] >= 4.0 {
+            clear.map(|c| c.max(0.0).powf(1.0 / 2.2))
+        } else {
+            clear
+        };
         // Pass 7: the reflections drawn now, each into its glass's rectangle.
         let (mut mirror_draws, mut last) = (0, None);
         for s in mirrors.drawing() {

@@ -257,18 +257,18 @@ fn light_pbr(l: Light, s: Surface) -> vec3f {
 /// `pbr` as shown: PBR or the soft ramp, then the emission and the haze; or what `frame.look.z` asks for instead
 /// (the base colour, the normal: no light, no haze).
 fn light_look(pbr: vec3f, l: Light, s: Surface) -> vec3f {
-    let mode = u32(frame.look.z);
+    let mode = u32(frame.look.z) & 3u;
     if (mode == 1u) {
-        return max(base_colour(s), vec3f(0.0));
+        return shown(max(base_colour(s), vec3f(0.0)));
     }
     if (mode == 2u) {
-        return pow(s.n * 0.5 + 0.5, vec3f(2.2));
+        return shown(pow(s.n * 0.5 + 0.5, vec3f(2.2)));
     }
     var colour = pbr;
     if (frame.look.x > 0.5) {
         colour = soft_look(pbr, diffuse_colour(s) * light_falling(l, s), base_colour(s), dot(s.n, s.v), s.saturation);
     }
-    return fogged(colour + s.emissive, s.world);
+    return shown(fogged(colour + s.emissive, s.world));
 }
 
 /// The surface's colour under the sky and the sun: out of doors, or in a room by day with no room light yet.

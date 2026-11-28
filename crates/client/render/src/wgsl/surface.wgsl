@@ -19,8 +19,8 @@
 //@ pipeline object passes=main,mirror,prepass,sun,lamp
 //@ pipeline object_cutout passes=main,mirror,prepass,sun,lamp cutout cull=none
 //@ pipeline decal passes=main,mirror bias=2,2
-//@ pipeline glass passes=main,mirror blend=alpha cull=none defines=GLASS
-//@ pipeline house_glass passes=main,mirror vertex=house blend=alpha cull=none defines=GLASS
+//@ pipeline glass passes=main,mirror blend=alpha depth=write defines=GLASS
+//@ pipeline house_glass passes=main,mirror vertex=house blend=alpha depth=write defines=GLASS
 //@ pipeline glow passes=main,mirror blend=add cull=none bias=4,0 defines=GLOW
 //@ pipeline film passes=main blend=alpha defines=FILM later
 #include "lib/vertex.wgsl"
@@ -320,18 +320,29 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let sun = frame.sun_colour.rgb * (sun_share * sun_shadow(s.world, s.ng));
     light_layered_from(&l, &ly, s, frame.sun_dir.xyz, sun);
     let room = here >= 2u;
+    // (What a see-through thing's opacity takes of its reflection: in a room the room's unit picture, as PlayCanvas
+    // has it there, before the room's light.)
+    var mirrored = l.reflection;
     if (room) {
-        l.reflection = room_picture(dir) * lagarde(s) * room_around(l, s);
+        mirrored = room_picture(dir) * lagarde(s);
+        l.reflection = mirrored * room_around(l, s);
     }
     let pbr = layered(light_pbr(l, s), l, ly, s, room);
     var colour = light_look(pbr, l, s);
     if ((flags & MAT_CLASSIC) != 0u) {
         // (Plain PBR in every look and view: the dev pages' lawn.)
-        colour = fogged(pbr + s.emissive, s.world);
+        colour = shown(fogged(pbr + s.emissive, s.world));
     }
 #if GLASS
-    // See-through, its highlights and reflections kept (PlayCanvas's `opacityFadesSpecular` off).
-    alpha = clamp(alpha + dot(l.specular + l.reflection, LUM), 0.0, 1.0);
+    // See-through, its highlights and reflections kept (PlayCanvas's `opacityFadesSpecular` off). Its fronts only,
+    // and written to the depth, as today's glass is: a table top's far side or the shelf under it would lay a
+    // second sheet over the first.
+    var shine = dot(l.specular + mirrored, LUM);
+    if (frame.look.z >= 4.0) {
+        // (The views that show the colour itself take it decoded, as PlayCanvas does drawing onto the canvas.)
+        shine = pow(shine, 2.2);
+    }
+    alpha = clamp(alpha + shine, 0.0, 1.0);
 #endif
     return vec4f(colour, alpha);
 }
@@ -342,10 +353,10 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
 #if GLOW
-    return vec4f(decode_colour(in.colour.rgb) * in.tint.x * min(in.colour.a, 1.0), 1.0);
+    return vec4f(shown(decode_colour(in.colour.rgb) * in.tint.x * min(in.colour.a, 1.0)), 1.0);
 #else
     let c = in.colour * in.tint;
-    return vec4f(fogged(decode_colour(c.rgb), in.world), c.a);
+    return vec4f(shown(fogged(decode_colour(c.rgb), in.world)), c.a);
 #endif
 }
 #elif CUTOUT

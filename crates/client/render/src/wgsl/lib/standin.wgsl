@@ -145,7 +145,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let dist = length(frame.eye.xyz - in.world);
     let fog = 1.0 - exp(-pow(dist * frame.fog.w, 2.0));
     light = mix(light, decode_colour(frame.fog.rgb), fog);
-    switch (u32(frame.look.z)) {
+    switch (u32(frame.look.z) & 3u) {
         case 1u: { light = colour; }
         case 2u: { light = n * 0.5 + 0.5; }
         default: {}
