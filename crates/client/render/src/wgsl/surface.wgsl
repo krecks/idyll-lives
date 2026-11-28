@@ -14,7 +14,7 @@
 #include "lib/vertex.wgsl"
 // (Depth passes carry no light: their modules stay small.)
 #if PASS_COLOR
-#include "lit.wgsl"
+#include "lamps.wgsl"
 #endif
 
 #if CUTOUT
@@ -29,6 +29,8 @@ struct VsOut {
     @location(2) colour: vec4f,
     @location(3) uv: vec2f,
     @location(4) @interpolate(flat) slot: u32,
+    // 1: the lamps light it (no `FLAG_NO_LAMPS`: the landscape and the street are kept out of them).
+    @location(5) @interpolate(flat) lamps: u32,
 }
 
 @vertex
@@ -41,6 +43,7 @@ fn vs(v: VertexIn) -> VsOut {
     o.colour = l.colour * unpack_colour(i.colour);
     o.uv = l.uv;
     o.slot = l.slot + (i.extra & 0xffu);
+    o.lamps = u32((i.flags & FLAG_NO_LAMPS) == 0u);
 #if PASS_SHADOW
     o.clip = frame.sun_proj * vec4f(o.world, 1.0);
 #else
@@ -82,7 +85,12 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     s.gloss = 1.0 - mat.rough_metal.x;
     s.contact = contact_at(in.clip);
     s.emissive = mat.emissive.rgb;
-    return vec4f(lit(s), alpha);
+    var light = light_start(s);
+    light_sun(&light, s, 1.0);
+    if (in.lamps != 0u) {
+        light_lamps(&light, s, lamp_room_here(s));
+    }
+    return vec4f(light_end(light, s), alpha);
 }
 #elif CUTOUT
 @fragment

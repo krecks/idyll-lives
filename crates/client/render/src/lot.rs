@@ -21,6 +21,7 @@ use crate::gpu::draws::{Path, Recorder, Target};
 use crate::gpu::instances::{InstanceRow, flags};
 use crate::gpu::meshes::{CLUSTER_TRIS, Vertex};
 use crate::gpu::{Config, Core};
+use crate::lamps;
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
 use crate::units::{FrameBlock, Mat4, PostBlock};
 use bytemuck::{Pod, Zeroable};
@@ -639,6 +640,8 @@ pub struct Lot {
     post_buffer: wgpu::Buffer,
     sun_view: wgpu::TextureView,
     sun_texels: u32,
+    /// The rooms the lamps keep to (`lamps::LampRooms::texels`).
+    room_mask: wgpu::Texture,
     clamp: wgpu::Sampler,
     targets: Option<Targets>,
     block: FrameBlock,
@@ -824,11 +827,17 @@ impl Lot {
             gpu.queue.write_buffer(&buffer, 0, bytes);
             buffer
         };
-        // (One room without lamps, a lamp never read, an empty arena: no lamps or residents at M0.)
+        // (Every room the open sky's without lamps until `set_lamps`; an empty arena: no residents yet.)
         let own = [
             storage("lot materials", bytemuck::cast_slice(&rows)),
-            storage("lot rooms", &[0; 48]),
-            storage("lot lamps", &[0; 48]),
+            storage(
+                "lot rooms",
+                bytemuck::cast_slice(&[lamps::RoomRow::default(); lamps::ROOMS]),
+            ),
+            storage(
+                "lot lamps",
+                bytemuck::cast_slice(&[lamps::LampRow::default(); lamps::MANY]),
+            ),
             storage("lot arena", &[0; 16]),
         ];
         let uniform = |label: &str, size: usize| {
@@ -867,8 +876,22 @@ impl Lot {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let room_mask =
-            texture(wgpu::TextureFormat::R16Uint, 1, "room mask").create_view(&Default::default());
+        // (Nothing masked until `set_rooms`: its header row says no storeys.)
+        let room_mask = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("room mask"),
+            size: wgpu::Extent3d {
+                width: lamps::MASK_SIDE,
+                height: lamps::MASK_ROWS,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rg16Uint,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let room_mask_view = room_mask.create_view(&Default::default());
         let contact = texture(wgpu::TextureFormat::R8Unorm, 1, "contact");
         gpu.queue.write_texture(
             contact.as_image_copy(),
@@ -905,7 +928,7 @@ impl Lot {
                     wgpu::BindingResource::TextureView(sun),
                     wgpu::BindingResource::TextureView(&lamp_maps),
                     wgpu::BindingResource::Sampler(&cmp),
-                    wgpu::BindingResource::TextureView(&room_mask),
+                    wgpu::BindingResource::TextureView(&room_mask_view),
                     wgpu::BindingResource::TextureView(&contact),
                 ],
             )
@@ -936,6 +959,7 @@ impl Lot {
             post_buffer,
             sun_view,
             sun_texels,
+            room_mask,
             clamp,
             targets: None,
             block: FrameBlock::default(),
@@ -947,6 +971,31 @@ impl Lot {
             draws: (0, 0),
             missing,
         })
+    }
+
+    /// The lamps lighting now (`lamps::light`): their records and the rooms' rows; the next frame draws.
+    pub fn set_lamps(&mut self, gpu: &Gpu, lit: &lamps::Lit) {
+        let n = lit.lamps.len().min(lamps::MANY);
+        gpu.queue
+            .write_buffer(&self.own[2], 0, bytemuck::cast_slice(&lit.lamps[..n]));
+        gpu.queue
+            .write_buffer(&self.own[1], 0, bytemuck::cast_slice(&lit.rooms));
+        self.drawn = None;
+    }
+
+    /// The rooms of the lot in view the lamps keep to; the next frame draws.
+    pub fn set_rooms(&mut self, gpu: &Gpu, rooms: &lamps::LampRooms) {
+        gpu.queue.write_texture(
+            self.room_mask.as_image_copy(),
+            bytemuck::cast_slice(&rooms.texels()),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(lamps::MASK_SIDE * 4),
+                rows_per_image: None,
+            },
+            self.room_mask.size(),
+        );
+        self.drawn = None;
     }
 
     /// Whether a frame from `camera` with `light` at `size` would draw what was drawn last (nothing to draw).

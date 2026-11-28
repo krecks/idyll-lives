@@ -22,6 +22,8 @@ pub mod flags {
     pub const CONE_OK: u32 = 1 << 5;
     /// Its pipeline draws both faces: its clusters are never left out for facing away.
     pub const BOTH_FACES: u32 = 1 << 6;
+    /// Kept out of the lamps (the landscape, the street: `wgsl/lamps.wgsl`; today's `excludeFromLights`).
+    pub const NO_LAMPS: u32 = 1 << 10;
 }
 
 /// An instance's row (`Instance` in the WGSL).

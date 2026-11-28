@@ -19,14 +19,15 @@ struct Material {
 }
 
 struct Room {
-    bounce: vec4f,
-    lamps: array<u32, 8>, // count in lamps[0], then up to 7 indices (shortcut: R-07 sets the real cap)
+    bounce: vec4f,     // x: its lamps' bounce (0..1); w: the sky's share
+    lamps: array<u32, 36>, // count in lamps[0], then up to 32 lamp indices (`lamps.rs` `LIST`)
 }
 
 struct Lamp {
     pos: vec4f,        // xyz; w: range
     colour: vec4f,     // rgb; w: shadow layer + 1, 0 without
-    dir: vec4f,        // xyz; w: cone cosine
+    dir: vec4f,        // xyz: its way (zero all round)
+    cone: vec4f,       // x, y: the inner and outer cone's cosines; z: its room in the mask; w: free
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;
