@@ -19,6 +19,7 @@ pub mod protocol_command;
 pub mod protocol_town;
 pub mod protocol_ui;
 pub mod protocol_world;
+pub mod protocol_worker;
 pub mod quality;
 pub mod render_types;
 pub mod resolution;

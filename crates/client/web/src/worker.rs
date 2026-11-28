@@ -161,9 +161,12 @@ pub enum ToClient {
         name: String,
         bytes: ArrayBuffer,
     },
+    /// Bench builds: a call of a `window.__*` hook (`ToShell::Hooks`), answered by `ToShell::Answer` with this id.
+    /// `name` as installed (`__bench.pose`, `__gameStats`); `args` the call's arguments as a JSON array.
+    Hook { id: u32, name: String, args: String },
     /// What happened on an element of the ARIA mirror (the shell's `mirror.rs` says the forms): a keyboard or
     /// assistive click, a form element's new value, the focus, a composition.
-    Mirror(Array),
+    Aria(Array),
 }
 
 /// Client to shell: what only the main thread can do.
@@ -200,9 +203,24 @@ pub enum ToShell {
     },
     /// The client cannot go on (a panic's message): the shell says so and has the game saved.
     Fatal(String),
+    /// Bench builds: the `window.__*` hooks to put up, each returning a Promise (`__bench.pose`: a method of
+    /// `window.__bench`; `__gameStats`: a function). Calls come as `ToClient::Hook`.
+    Hooks(Vec<String>),
+    /// The answer to `ToClient::Hook { id }`: its value as JSON (empty: `undefined`), or the error's message.
+    Answer {
+        id: u32,
+        ok: bool,
+        json: String,
+    },
+    /// Bench builds: `window[name]` set to the JSON value (empty: deleted), for the tools' argument-free polls
+    /// (`__benchReady`, `__benchResult`, `__ready`).
+    Mirror {
+        name: String,
+        json: String,
+    },
     /// The interface's changes for the ARIA mirror and its real form elements, an array each (the shell's
     /// `mirror.rs` says the forms).
-    Mirror(Array),
+    Aria(Array),
 }
 
 fn text(value: Option<&str>) -> JsValue {
@@ -228,7 +246,10 @@ impl ToClient {
             ToClient::File { id, name, bytes } => {
                 Array::of4(&6.into(), &(*id).into(), &name.into(), bytes)
             }
-            ToClient::Mirror(event) => Array::of2(&7.into(), event),
+            ToClient::Hook { id, name, args } => {
+                Array::of4(&7.into(), &(*id).into(), &name.into(), &args.into())
+            }
+            ToClient::Aria(event) => Array::of2(&8.into(), event),
         }
     }
 
@@ -250,7 +271,12 @@ impl ToClient {
                 name: m.get(2).as_string()?,
                 bytes: m.get(3).dyn_into().ok()?,
             },
-            7 => ToClient::Mirror(m.get(1).dyn_into().ok()?),
+            7 => ToClient::Hook {
+                id: number(m, 1)?,
+                name: m.get(2).as_string()?,
+                args: m.get(3).as_string()?,
+            },
+            8 => ToClient::Aria(m.get(1).dyn_into().ok()?),
             _ => return None,
         })
     }
@@ -276,7 +302,15 @@ impl ToShell {
                 Array::of3(&9.into(), &(*id).into(), &accept.into())
             }
             ToShell::Fatal(why) => Array::of2(&10.into(), &why.into()),
-            ToShell::Mirror(ops) => Array::of2(&11.into(), ops),
+            ToShell::Hooks(names) => {
+                let list: Array = names.iter().map(JsValue::from).collect();
+                Array::of2(&11.into(), &list)
+            }
+            ToShell::Answer { id, ok, json } => {
+                Array::of4(&12.into(), &(*id).into(), &(*ok).into(), &json.into())
+            }
+            ToShell::Mirror { name, json } => Array::of3(&13.into(), &name.into(), &json.into()),
+            ToShell::Aria(ops) => Array::of2(&14.into(), ops),
         }
     }
 
@@ -310,7 +344,22 @@ impl ToShell {
                 accept: string(2)?,
             },
             10 => ToShell::Fatal(string(1)?),
-            11 => ToShell::Mirror(m.get(1).dyn_into().ok()?),
+            11 => ToShell::Hooks(
+                Array::from(&m.get(1))
+                    .iter()
+                    .filter_map(|k| k.as_string())
+                    .collect(),
+            ),
+            12 => ToShell::Answer {
+                id: number(m, 1)?,
+                ok: m.get(2).as_bool()?,
+                json: string(3)?,
+            },
+            13 => ToShell::Mirror {
+                name: string(1)?,
+                json: string(2)?,
+            },
+            14 => ToShell::Aria(m.get(1).dyn_into().ok()?),
             _ => return None,
         })
     }

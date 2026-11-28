@@ -379,7 +379,7 @@ pub fn sim_fields(fields: &[SimField]) -> SimLayout {
 }
 
 // tickRates "the playback rate ..." and "a snapshot plays at the ticks its step ran" are in lens.rs (gameSpeed).
-// not ported: tickRates "the frame clock keeps to real time" needs core/bridge.
+// tickRates "the frame clock keeps to real time" is in client-game bridge.rs (A-03).
 
 #[cfg(test)]
 mod tests {

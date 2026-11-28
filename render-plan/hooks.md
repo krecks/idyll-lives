@@ -1,0 +1,105 @@
+# The `window.__*` hooks (D-01)
+
+Every hook the TS client puts on `window` (or a worker's scope), what it takes and gives, who reads it, and which
+package gives the Rust client its counterpart. Written by D-01 before any hook (RUST-PLAN.md 8.3); D-02 and D-03 work
+from it. Sources: `web/src` at `feat/render-rs` (3f7aa7fc6), the readers in `tools/bench/*.mjs`.
+
+## How a hook works in the Rust client
+
+- **Only in bench builds** (`client --features bench`; `cargo client-loader --bench`). The client names its hooks
+  (`ToShell::Hooks`); the shell (`client-shell/src/hooks.rs`) makes each one a function on `window` (`__gameStats`) or
+  a method of an object on `window` (`__bench.pose`). A release client names none, so its page has none.
+- **Every call returns a Promise.** It is posted to the client (`ToClient::Hook { id, name, args }`, the arguments as
+  a JSON array, at most 3) and answered by id (`ToShell::Answer`): resolved with the JSON value (`undefined` when the
+  hook returns nothing) or rejected with an `Error` carrying the message. A client that stops (panic, lost device)
+  rejects every call still waiting. Calls that wait for frames (`settle`, `counts`, `run`, `hour`, `load`) are answered
+  when those frames are drawn: the tools act and then read, with nothing racing.
+- **Every time is taken in the client's thread** (its frame callbacks and `worker::now()`), never on the page: the
+  page's `requestAnimationFrame` says nothing about a client in a worker.
+- **Values the tools poll without arguments** in `waitForFunction` stay plain values on `window`, set when the client
+  says so (`ToShell::Mirror`): `__benchReady`, `__benchResult`, `__ready`. No 10 Hz mirror: set on change only.
+- **Values, not engine objects.** What the TS hook handed out live (`__content`, `__renderer`, `__controls`) becomes
+  functions answering plain data. `__scene`, `__app`, `__lib` (PlayCanvas objects) are dropped.
+- **For the tools (T-01):** `page.evaluate(() => window.__x(…))` already waits for a returned Promise; a call site that
+  uses the value inside the page (`window.__camera().radius`, `__osw.home().x`) needs an `await`. The mirrored values
+  need none.
+
+Shapes below are TypeScript-like; `?` marks a field that may be missing or null.
+
+## Bench and measuring (D-01, done)
+
+| Hook | Arguments | Returns | Readers | Rust |
+|---|---|---|---|---|
+| `__benchReady` (value) | - | `true` once a `?bench=` page's warm-up is over | `lib/browser.mjs` `openBench` (default key), `render.mjs --shots`, `keep.mjs` | D-01: mirrored |
+| `__benchResult` (value) | - | `BenchResult` (`debug/bench.ts`): `ok, error?, version, scene, label, url, flags, startedAt, machine{userAgent, devicePixelRatio, screen, cores, adapter}, frames, secs, fps, interval: Stats?, cpu{frame, update, render: Stats}?, gpu{frame: Stats?, source, overlapped, passes[{name, ms, frames}]}, drawCalls{total, shadow, mirrors}, triangles{…}, passes: RenderPassInfo[], pixelSamples, targetBytes, residentsMs, lightingPerSecond, reflectionsPerSecond, sunShadowsPerSecond{whole, moving}, sunShadowWhy{why, by}, longTasks{count, maxMs, totalMs}, over33, slow[{at, ms, building}], render{…}, fingerprint`; `Stats = {avg, p50, p95, p99, max}`. The Rust client adds `client: "rs"` and `thread: "worker" \| "main"`. | `render.mjs` (matrix) | D-01: mirrored |
+| `__ready` (value) | - | `true` once a dev page drew | `render.mjs --pages`, `check.mjs` | D-03 (dev pages); D-01 carries it (`Mirror`) |
+| `__bench.pose` | `BenchPose {cam?, at?, radius?, beta?, alpha?, tx?, tz?, over?: 'centre'\|'home', walls?: 'up'\|'cutaway'\|'down'\|null, townCentre?}` | `undefined`; the pose held, what it leaves out the defaults | `lib/browser.mjs` `step`, `render.mjs --shots`, `roadShots.mjs`, `state.mjs` | D-01 (held; the camera that obeys it: R-03 / G-01) |
+| `__bench.hour` | `hour: number \| null` | `undefined` once a frame at that hour is drawn | `lib/browser.mjs` `step` | D-01 (held; the light: R-0x) |
+| `__bench.freeze` | `on: boolean` | `undefined` | scripts | D-01 |
+| `__bench.settle` | `{limitMs?}` (60 000) | `undefined` once the picture is ready (TS: focus, streaming, builds, textures, birds, 3 frames) | `lib/browser.mjs` `step` | D-01 (3 drawn frames now; each streaming/building package adds its wait) |
+| `__bench.counts` | `frames: number` | `BenchCounts {frames, sum, mean: {draws, shadowDraws, mirrorDraws, triangles, shadowTriangles, mirrorTriangles}, medianDraws, sun: SunDraws}`; `SunDraws = {whole, moving, why: {}, by: {}}` | `render.mjs --shots --counts` | D-01 (draws are the renderer's commands, OD-7) |
+| `__bench.walls` | `'up'\|'cutaway'\|'down'\|null` | `undefined` | scripts | D-01 (held) |
+| `__bench.view` | - | `BenchView {cam, at, hold, orbit{radius, beta, tx, tz, town}, alpha, over, walls}` | scripts | D-01 |
+| `__bench.release` | - | `undefined`; the camera the player's again | scripts | D-01 |
+| `__bench.reset` | - | `undefined`; the page's own pose, hour and freeze again | `lib/browser.mjs` kept pages, `keep.mjs` | D-01 |
+| `__bench.idle` | `on: boolean` | `undefined`; nothing drawn while on | `lib/browser.mjs` kept pages, `keep.mjs` | D-01 |
+| `__bench.load` | `state: string` (JSON, or a name in `debug-states/` or `public/bench/`), `{settle?}` | `Loaded {tick, upMs, settledMs}` | `steps.mjs`, `create.mjs`, `state.mjs` | D-01 fetches and checks the state; starting it as a game: G-01 |
+| `__bench.step` | `ticks: number \| null` | `undefined`; fixed-step playback | scripts | D-01 (held; the game's fixed step: G-01) |
+| `__bench.run` | `frames: number`, `{ticks?, pose?: CameraPose \| {over, radius, beta?, alpha?}, settle?, speed?}` | `StepRun & {settleFrames}`: `frames, ticks, ms, draws[], shadowDraws[], mirrorDraws[], triangles[], sunStill[{frame, why[]}], sunShadows: SunDraws, drawsMean, drawsMin, drawsMax, hash (FNV-1a), building: [string, string], lateBuilds[]` | `steps.mjs` | D-01 (ticks run: 0 until G-01) |
+| `__bench.state` | - | the game's state, JSON text | `state.mjs` | D-01 gives the loaded state; the live one: G-01 |
+| `__bench.input` (new) | `on: boolean` | `{on, moves, toFrame: Stats?, toGpuDone: Stats?}` so far; `true` starts over and makes a drag change the picture | the input-to-picture row of section 7 (T-00 / T-01) | D-01 |
+| `__gameStats` | - | `RenderStats & {gpuPasses: [{name, ms, frames}], simMemoryBytes: number \| null}` | `gameplay.mjs`, `room.mjs` (`?gpustats`) | D-01 (`simMemoryBytes`: A-03's reports) |
+| `__memCensus` | - | `MemoryCensus {storage: {kind: {count, bytes, released, gpuBytes}}, textureLevels, texturesWithLevels, modelFiles{files, pieceBytes, clipBytes}, owners{}}`; the Rust client adds `textureGpuBytes` and `wasm: {client: bytes}` | `gameplay.mjs` | D-01 (each package adds its buffers; the other workers' memories: D-02) |
+| `__perfReport` | - | `PerfReport {entries: PerfEntry[], longTasks: [{start, ms, phase}], droppedFrames: [{at, gap, phase}], slowest: PerfEntry[]}`; `PerfEntry = {name, start, ms, detail?}` | `profile.mjs`, `loading.mjs`, `gameplay.mjs`, `townShots.mjs` | D-01 (frames and long frames of the client's thread); spans: D-02 |
+| `__camera` | `pose?: Partial<CameraPose> & {y?}` | `CameraPose {alpha, beta, radius, target: [x, y, z]}` | `check.mjs`, `land.mjs`, `room.mjs` | D-01 (held; the game camera: G-01) |
+| `__benchResult` POST | (the dev server's `/__debug/bench`) | - | the dev server writes `bench-results/` | dropped for now: the tools read `__benchResult` |
+
+## Game, world and tools (D-02)
+
+| Hook | Arguments | Returns | Readers | Rust |
+|---|---|---|---|---|
+| `__osw` | object, 25 members: `simScreen(id)`, `focusSim(id)`, `stats()`, `view()`, `project(x, y, z)`, `home()`, `snapshotMinute()`, `renderer` (dropped), `structure()`, `townFile()`, `send(cmd)`, `sound()`, `mix()`, `soundOf(object, use, anim?, recipe?)`, `save(id)`, `autosave()`, `plan(id)`, `objects()`, `steps`, `watch`, `openings`, `wallLooks`, `floors`, `build`, `sims` | each as `game/session.ts:2456`: `{x, y}?` screen points, `RenderStats`, `PlotInfo & {storey}?`, the snapshot's minute, `{fences[], walls, openings[], diagonals[], funds}`, `[{id, def, x, z, rot, turn, offset}]`… | `gameplay.mjs`, `land.mjs`, `loading.mjs`, `scene.mjs`, `steps.mjs` (`snapshotMinute`) | D-02 |
+| `__sims` | - | live residents (`liveSims`: id, name, place, action, needs…) | `check.mjs`, `room.mjs` | D-02 |
+| `__send` | `cmd: Command` | `undefined` (the command sent to the sim) | `check.mjs`, `room.mjs` | D-02 |
+| `__world` | - | the world structure with lamps (`withLamps(world)`) | `check.mjs`, `room.mjs` | D-02 |
+| `__controls` | object: `GameControls` + `follow(id, view?)`; used: `follow, lookAt, lookInside, setBuildTab, setMode, setStorey, walkTo` | each `undefined` or the control's value | `check.mjs`, `land.mjs`, `room.mjs` | D-02 |
+| `__showPlot` | `i: number` | `undefined` (that lot viewed) | `check.mjs` | D-02 |
+| `__items` | - | `ItemPlacement[]` seen last | README | D-02 |
+| `__cars` | - | `[{car, x, z, yaw, shown, kind}]` | - | D-02 |
+| `__lights` | - | `[{head, x, z, yaw, shown, state: 'red'\|'amber'\|'green'\|'walk'}]` | - | D-02 |
+| `__content` | - (TS: the content object) | becomes a function: the content as JSON (`needs, object, phoneActions, skills, socials` read) | `check.mjs` | D-02 |
+| `__addFunds` | `amount, household?` | `undefined` | `check.mjs`, `land.mjs`, `room.mjs` | D-02 |
+| `__customise` | `id: number \| null` | `undefined` (the colour studio) | - | D-02 |
+| `__crash` | `'panic'\|'throw'\|'hang'\|'render'` | `undefined` | README | D-02 |
+| `__wasmPanic` | `message` (sim worker scope, called by the sim's panic hook) | - | the sim worker itself | D-02 (A-03's worker) |
+| `__land` | object (`?debug`, step 1): `stroke, undo, redo, stats, pick, free, heightAt, refusal, nearestRoad, wet, findFree, findWater, pan, zoom, simWet` | each as `ui/land/landHook.ts` | `land.mjs` | D-02 |
+| `__landDebug` | object: `survey, mound, pond, river, settled` | stamps' timings; `settled()` a Promise | `land.mjs` | D-02 |
+| `__renderer` | object (`?debug`): `objectClips(id)`, `objectMotions(id)`, `objectPoints(id, max?)`, `cameraInfo()`, `keepRoof(on)`, `objectBox(id)` | `RendererDebugHooks` (`render/types.ts:456`): Maps become `[name, info][]`, `Float32Array` a number array | `check.mjs` | D-02 |
+| `__streetBridges` | - | `{decks, onLand}` | `land.mjs` | D-02 |
+| `__streetGap` | `points: [x, z][]` | `number \| null` (most metres between street and ground) | `land.mjs` | D-02 |
+| `__groundDrawn` | `points: [x, z][]` | `[{built, terrain, grass}]` | `land.mjs` | D-02 |
+| `__places` | - | `Promise<PlaceSeen[]>` `{name, kind, plot, template, w, d, storeys, hours?…}` | `check.mjs` | D-02 |
+| `__lookInside` | `name, storey = 0` | `number \| null` (the lot) | `check.mjs` | D-02 |
+| `__birds`, `__birdFly`, `__birdTime` | -, `(id, where)`, `(scale)` | the birds' debug state; `undefined` | dev | D-02 |
+| `__townEditor` | (TS: the editor object) | becomes an object of functions: `draft()`, `settling()`, `stageTool(…)` as `create.mjs` uses them | `create.mjs` | D-02 |
+| `__voices` | (TS: the voice object, `?debug`) | the voices' state as JSON | dev | D-02 |
+| `__llmBench` | - | `DeviceReport \| null` (the model's device test) | dev | D-02 |
+| `__memtrace` | `top?` | - | `gameplay.mjs` (`?memtrace`) | dropped (T-01 edits the reader) |
+| `__samplers` | - | - | `land.mjs` | dropped: WebGL2 texture units (T-01) |
+| `__scene`, `__app`, `__lib` | - | PlayCanvas objects | README | dropped |
+| `__skyEnv` | - | the page's early sky fetch handed to the renderer (not a hook) | - | dropped: the shell fetches the sky file (A-05) |
+
+## Dev pages (D-03) and model benches (ML-01)
+
+| Hook | Arguments | Returns | Readers | Rust |
+|---|---|---|---|---|
+| `__gallery` | object: `keys`, `aim(n)`, `characters` | `undefined` for `aim` | `check.mjs` | D-03 |
+| `__clips` | object: `set, play, solo, benches` | `undefined` | `check.mjs` | D-03 |
+| `__poses` | object: `advance(seconds, fps?)`, `error` | `undefined` | `render.mjs --pages` (`prepare`) | D-03 |
+| `__bench` (characters page) | object: `cells`, `advance(seconds, fps?)`, `characters`, `camera` | the page's own, not the game's `__bench` | `render.mjs --pages` | D-03 (another name on the Rust page, so it never meets D-01's) |
+| `__inspect` | object: `select, set, play, solo, current` | `undefined` | dev | D-03 |
+| `__characters`, `__stance`, `__friendly` | (`?debug`) the residents' module and two tables | live objects | dev | D-03 (as JSON) |
+| `__previews` | (`?debug`) the previews' studio | live object | `previews.ts` page | D-03 |
+| `__result` | (value) the loader and material pages' result | `{…, shaders, failed, errors}` | `render.mjs --pages` | D-03 (mirrored) |
+| `__llmPerf` | `options?: {frameLoad, chain…}` | `Promise<PerfReport>` (the model bench) | `crates/client/ml/src/spike/drive.mjs` | ML-01 (set by `ml_page_main` on its own page) |
+| `__voicePerf` | `options?` | `Promise<VoiceReport>` | `drive.mjs` | ML-01 |

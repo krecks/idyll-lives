@@ -5,6 +5,7 @@
 
 use crate::boot;
 use crate::events;
+use crate::hooks;
 use crate::mirror::Mirror;
 use crate::rules::Rules;
 use client_web::worker::{self, Link, Start, ToClient, ToShell};
@@ -66,6 +67,7 @@ fn fatal(document: &Document, sim: &Worker, why: &str) {
     }
     boot::refuse(document, &format!("The game stopped: {why}"));
     save_now(sim, "crash");
+    hooks::fail_all(why);
 }
 
 /// Both modules compiled while they download, the sim worker and the client started (`main`: the client on this
@@ -117,7 +119,7 @@ pub async fn open(
             let Some(message) = ToShell::from_js(&event.data()) else {
                 return;
             };
-            if let ToShell::Mirror(ops) = &message {
+            if let ToShell::Aria(ops) = &message {
                 return mirror.apply(ops);
             }
             hear(&window, &document, &canvas, &link, &rules, &sim, message);
@@ -219,8 +221,11 @@ fn hear(
             web_sys::console::error_1(&format!("[shell] client stopped: {why}").into());
             fatal(document, sim, &why);
         }
-        // (The mirror's: taken before this.)
-        ToShell::Mirror(_) => {}
+        ToShell::Hooks(names) => hooks::install(link, &names),
+        ToShell::Answer { id, ok, json } => hooks::answer(id, ok, &json),
+        ToShell::Mirror { name, json } => hooks::mirror(&name, &json),
+        // (The ARIA mirror's: taken before this.)
+        ToShell::Aria(_) => {}
     }
 }
 

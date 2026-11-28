@@ -36,7 +36,7 @@ case "$pkg" in
   shell) crate=client-shell rs=1 inputs="crates/client/shell crates/client/web" ;;
   audio) crate=audio-engine rs=1 bindgen=0 inputs="crates/client/audio-engine crates/sound" ;;
   ml) crate=client-ml rs=1 inputs=$client_inputs ;;
-  simworker) crate=sim-worker rs=1 inputs="crates/sim-worker crates/sim-core/src crates/sim-core/Cargo.toml" ;;
+  simworker) crate=sim-worker rs=1 inputs="crates/sim-worker crates/sim-core/src crates/sim-core/Cargo.toml crates/client/base crates/client/web" ;;
   *) echo "tools/wasm-cache.sh: no package $pkg (sim, sound, voice, client, shell, audio, ml or simworker)" >&2; exit 2 ;;
 esac
 if [ "$rs" = 1 ]; then

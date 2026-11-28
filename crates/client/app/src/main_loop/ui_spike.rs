@@ -172,7 +172,7 @@ impl Ui {
         let text = Text::new(font).ok_or("the interface's font is not a font")?;
         // (`&compose=copy`: pass 14 copies the picture instead of composing it, for the measure.)
         let painter = Painter::new(gpu, url.contains("compose=copy")).await;
-        link.to_shell(&ToShell::Mirror(Array::of1(&Array::of3(
+        link.to_shell(&ToShell::Aria(Array::of1(&Array::of3(
             &2.into(),
             &font_url.into(),
             &text.family().into(),
@@ -678,7 +678,7 @@ impl Ui {
         let start = worker::now();
         let (ops, waiting) = self.mirror.diff(now, &self.tree.nodes());
         if !ops.is_empty() {
-            link.to_shell(&ToShell::Mirror(encode(&ops)));
+            link.to_shell(&ToShell::Aria(encode(&ops)));
         }
         work[2] = worker::now() - start;
         if work[0] > 0.0 || !ops.is_empty() {

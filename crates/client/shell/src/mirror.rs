@@ -1,7 +1,7 @@
 //! The ARIA mirror (RUST-PLAN.md 4.2, U-01): what screen readers and Playwright get of an interface that is drawn
 //! on the canvas. One transparent element a widget, placed over it: a `<button>`, a real `<input>` for a text field
 //! (`textfield.rs`) or a range, a live region for a status, a named group. The client says what changed
-//! (`ToShell::Mirror`, from `client_ui::a11y`); what happens on the elements goes back (`ToClient::Mirror`).
+//! (`ToShell::Aria`, from `client_ui::a11y`); what happens on the elements goes back (`ToClient::Aria`).
 //!
 //! Ops, client to shell, an array each:
 //! - `[SET, id, role, name, value, x, y, width, height, a, b, c, d, e]`: the node made or changed (CSS pixels).
@@ -65,11 +65,7 @@ pub fn px(value: f64) -> String {
 
 /// An event of node `id` told to the client.
 pub fn tell(link: &Link, kind: u32, id: u32, value: &JsValue) {
-    link.to_client(&ToClient::Mirror(Array::of3(
-        &kind.into(),
-        &id.into(),
-        value,
-    )));
+    link.to_client(&ToClient::Aria(Array::of3(&kind.into(), &id.into(), value)));
 }
 
 /// The mirror's elements by node id, with their roles.
