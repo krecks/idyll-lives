@@ -288,12 +288,14 @@ impl Layouts {
             &[
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, B::Sampler(wgpu::SamplerBindingType::Filtering)),
-                (S::FRAGMENT, uniform),
+                // (Also the vertex stage's: a mirror's glass is placed by its block, R-12.)
+                (vf, uniform),
                 // A second picture: the compose's bloom (R-10).
                 (S::FRAGMENT, texture(float, d2)),
             ],
         );
-        let lines = group("lines", &[(S::VERTEX, uniform)]);
+        // (The frame block in both stages: the overlays read the haze in theirs, R-11.)
+        let lines = group("lines", &[(vf, uniform)]);
         let compute = group(
             "compute",
             &[

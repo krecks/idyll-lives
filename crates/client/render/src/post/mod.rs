@@ -634,6 +634,7 @@ mod tests {
     #[allow(clippy::type_complexity)]
     fn drawn(preset: GraphicsPreset, minute: f64) -> Option<(Lot, Option<(Vec<u8>, Vec<f32>)>)> {
         let mut renderer = renderer(W, H)?;
+        let sun = crate::lot::test_sun(&mut renderer, [0.0; 3], 10.0);
         let gpu = &renderer.gpu;
         let layouts = Layouts::new(&gpu.device);
         let key = key(gpu, &quality(preset), Diag::default());
@@ -655,7 +656,7 @@ mod tests {
         ground[13] = 0.0;
         scene.place(lawn, &ground, flags::SHOWN);
         scene.place(1, &m, flags::SHOWN | flags::CASTS_SUN);
-        let mut lot = Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, 1024).ok()?;
+        let mut lot = Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, sun).ok()?;
         let camera = Camera {
             eye: [-3.0, 2.5, -3.0],
             target: [0.0, 0.5, 0.0],

@@ -1,12 +1,13 @@
 //! The first lot (RUST-PLAN.md R-05): the simulation's lot meshes (floors, full and low walls), the placed things
 //! from their templates (a model file baked once into meshes, a mesh a pipeline kind; the copies are instances),
-//! and one sun map, drawn through the GPU-driven core (`gpu`) with the lit core (`wgsl/surface.wgsl`, H-01).
+//! and the sun's map (`sun_shadow`, R-08), drawn through the GPU-driven core (`gpu`) with the lit core
+//! (`wgsl/surface.wgsl`, H-01).
 //!
 //! `Scene` is the CPU side: materials (deduplicated into slots), templates and their placements; `Lot` is the GPU
 //! side made from it: the core's meshes, instances and one region, the material table, the two map arrays, the
-//! frame and post blocks, the sun map and the scene targets. A frame: the frame block, the core's compute pass (the
-//! cull of the two views), the sun map, the main pass (opaque, then glass) into the multisampled scene, `present`
-//! to the canvas.
+//! frame and post blocks and the scene targets. Before a frame, `plan` (the sun map's redraws put to the budgeter);
+//! a frame: the frame block, the core's compute pass (the cull of the main view and the sun's two), the sun map
+//! where it is drawn again, the main pass (opaque, then glass) into the multisampled scene, `present` to the canvas.
 //!
 //! M0's choices (render-plan/notes/R-05.md): the walls are drawn cut away as the low walls, and the full walls cast
 //! the sun's shadow only; every mesh is an indexed batch (no surface row pulls clusters yet); the maps are one
@@ -22,9 +23,12 @@ use crate::gpu::draws::{Path, Recorder, Target};
 use crate::gpu::instances::{InstanceRow, flags};
 use crate::gpu::meshes::{CLUSTER_TRIS, Vertex};
 use crate::gpu::{Config, Core};
+use crate::lamps;
+use crate::mirrors::{self, Mirrors};
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
 use crate::post::Post;
 use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
+use crate::sun_shadow::{self, SunShadow};
 use crate::units::{FrameBlock, Mat4};
 use bytemuck::{Pod, Zeroable};
 use client_base::assets_types::MaterialEntry;
@@ -34,7 +38,9 @@ use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
 use client_scene::model_entry::{Align, MaterialOverride, ModelEntryX, entry_space, named_finish};
 use client_scene::model_parts_a::{Floats, VData, copy_data, flip_faces, transform_data};
-use client_scene::model_parts_b::{fit_into, hex_color, restyled_data};
+use client_scene::model_parts_b::{
+    MirrorFace, data_box, file_mirror, fit_into, hex_color, mirror_surface, restyled_data,
+};
 
 /// The map arrays' side: every map of the lot at this size (a larger file from its level of this size).
 pub const MAP_SIZE: u32 = 512;
@@ -48,25 +54,27 @@ pub const SKY_SH: [f32; 27] = [
 ];
 
 /// How a part is drawn: the pipeline it takes (its key in the core's batches).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Opaque = 0,
     Cutout = 1,
-    Glass = 2,
+    /// A contact shadow (`wgsl/overlay.wgsl`): blended before the glass, casts nothing.
+    Contact = 2,
+    Glass = 3,
     /// A house mesh with its wall-cut stream (`Part::cuts`): cut by the wall mode in view (H-03).
-    House = 3,
+    House = 4,
     /// Lit, drawn a little towards the eye over what it lies on (road paint); casts nothing.
-    Decal = 4,
+    Decal = 5,
     /// Unlit, added on top (a lamp's shade, a screen); casts nothing.
-    Glow = 5,
+    Glow = 6,
     /// Unlit, blended by its alpha (Build mode's films); casts nothing.
-    Film = 6,
+    Film = 7,
 }
 
 impl Kind {
     /// Drawn after the opaque things, blended.
     fn blended(self) -> bool {
-        matches!(self, Kind::Glass | Kind::Glow | Kind::Film)
+        matches!(self, Kind::Contact | Kind::Glass | Kind::Glow | Kind::Film)
     }
 
     /// In the sun map.
@@ -75,9 +83,10 @@ impl Kind {
     }
 }
 
-const KINDS: [Kind; 7] = [
+const KINDS: [Kind; 8] = [
     Kind::Opaque,
     Kind::Cutout,
+    Kind::Contact,
     Kind::Glass,
     Kind::House,
     Kind::Decal,
@@ -85,11 +94,22 @@ const KINDS: [Kind; 7] = [
     Kind::Film,
 ];
 /// The rows of `wgsl/surface.wgsl` the kinds are drawn with.
-const ROWS: [&str; 7] = ["object", "object_cutout", "glass", "house", "decal", "glow", "film"];
-/// The views: the main view, the sun map, and the depth pre-pass (the main camera's, for contact shading: R-10).
+const ROWS: [&str; 8] = [
+    "object",
+    "object_cutout",
+    "contact_shadow",
+    "glass",
+    "house",
+    "decal",
+    "glow",
+    "film",
+];
+/// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10).
 const MAIN: usize = 0;
 const SUN: usize = 1;
-const PRE: usize = 2;
+const PRE: usize = SUN + sun_shadow::VIEWS;
+/// The mirrors' views follow (`mirrors::SLOTS` of them, off while not drawn).
+const MIRROR: usize = PRE + 1;
 
 /// The material row's flags (`MAT_*` in `wgsl/surface.wgsl`).
 pub mod mat {
@@ -201,6 +221,7 @@ impl Surface {
 }
 
 /// One mesh of a template, drawn by one kind.
+#[derive(Clone)]
 pub struct Part {
     pub kind: Kind,
     pub vertices: Vec<Vertex>,
@@ -222,7 +243,7 @@ pub struct Placed {
 }
 
 /// What the lot is made of, before the GPU: material slots, templates, placements.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Scene {
     /// The finishes' layers are drawn (the preset's `finishLayers`, not `?diag=nolayers`): what `template` makes its
     /// finishes with.
@@ -233,11 +254,15 @@ pub struct Scene {
     /// The rooms of the lot in view and its windowless tiles (`rooms.rs`; None: no mask, every room lit as the garden).
     pub rooms: Option<RoomMask>,
     pub dark: Option<DarkTiles>,
+    /// The templates' mirror glass (template, face in its space; `mirrors.rs`), and how the reflections are drawn
+    /// (the preset's; count 0: none).
+    pub mirrors: Vec<(usize, MirrorFace)>,
+    pub mirror_quality: crate::mirrors::Quality,
 }
 
 /// A triangle list wound so each front's edges cross against its normal (fronts counter-clockwise on screen in the
 /// game's left-handed space, as the pipelines take them), whatever the source's winding.
-fn wound(vertices: &[Vertex], indices: &mut [u32]) {
+pub(crate) fn wound(vertices: &[Vertex], indices: &mut [u32]) {
     for t in indices.as_chunks_mut::<3>().0 {
         let p = |i: u32| vertices[i as usize].position;
         let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
@@ -259,6 +284,64 @@ fn wound(vertices: &[Vertex], indices: &mut [u32]) {
 /// sRGB from linear 0..1 (glTF base colours and the files' baked shading are linear; vertex colours are sRGB).
 fn srgb(linear: f64) -> f64 {
     linear.max(0.0).powf(1.0 / 2.2)
+}
+
+/// A model file's shown pieces as a build has them: each (its index in the file, its override, its data and its
+/// grown-in full data) in the build's model space, and that space (the file's vertices times it: the entry's
+/// `scale`, `rotationY` and `offset`, then `fit`).
+pub struct Pieces {
+    pub list: Vec<(usize, Option<MaterialOverride>, VData, Option<VData>)>,
+    pub space: [f64; 16],
+}
+
+/// The shown pieces of `file` for `entry` (`buildFromFile`'s first steps): hidden ones left out, moved into the
+/// entry's space, fitted.
+pub fn pieces(
+    entry: &ModelEntryX,
+    file: &LoadedFile,
+    finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+) -> Pieces {
+    let overrides = entry.extras.materials.as_ref();
+    let has = |key: &str| finish(key).is_some();
+    let override_for = |name: &str| -> Option<MaterialOverride> {
+        overrides
+            .and_then(|o| o.get(name).cloned())
+            .or_else(|| named_finish(name, Some(&has)))
+            .or_else(|| overrides.and_then(|o| o.get("*").cloned()))
+    };
+    let mut space = [0.0; 16];
+    entry_space(entry, &mut space);
+    let moved = |data: &VData| {
+        let mut data = copy_data(data);
+        transform_data(&mut data, &space);
+        data
+    };
+    let mut list: Vec<(usize, Option<MaterialOverride>, VData, Option<VData>)> = Vec::new();
+    for (i, p) in file.pieces.iter().enumerate() {
+        let ov = override_for(&p.material_name);
+        if ov.as_ref().is_none_or(|o| o.hide != Some(true)) {
+            list.push((i, ov, moved(&p.data), p.full.as_ref().map(moved)));
+        }
+    }
+    if let (Some(fit), false) = (entry.extras.fit, list.is_empty()) {
+        let mut datas: Vec<VData> = list.iter().map(|p| p.2.clone()).collect();
+        let align = entry.extras.align.unwrap_or(Align::Centre);
+        let fitted = fit_into(
+            &mut datas,
+            fit,
+            align,
+            entry.entry.offset.unwrap_or([0.0; 3]),
+        );
+        for (p, d) in list.iter_mut().zip(datas) {
+            p.2 = d;
+            if let Some(full) = &mut p.3 {
+                transform_data(full, &fitted);
+            }
+        }
+        let before = space;
+        client_scene::math::multiply(&before, &fitted, &mut space);
+    }
+    Pieces { list, space }
 }
 
 impl Scene {
@@ -289,6 +372,24 @@ impl Scene {
             }
         }
         out
+    }
+
+    /// A template of one mesh drawn by `kind` (the house's parts, S-01: `client_scene::house`); None if empty.
+    pub fn mesh(&mut self, kind: Kind, vertices: Vec<Vertex>, indices: Vec<u32>) -> Option<usize> {
+        (!indices.is_empty()).then(|| self.single(kind, vertices, indices))
+    }
+
+    /// `mesh` of the house's wall parts drawn as a house mesh with `cuts` (one a vertex): cut by the wall mode in view.
+    pub fn house_part(
+        &mut self,
+        vertices: Vec<Vertex>,
+        indices: Vec<u32>,
+        cuts: Vec<[u8; 4]>,
+    ) -> Option<usize> {
+        assert_eq!(cuts.len(), vertices.len(), "a cut a vertex");
+        let t = self.mesh(Kind::House, vertices, indices)?;
+        self.templates[t][0].cuts = cuts;
+        Some(t)
     }
 
     fn single(&mut self, kind: Kind, vertices: Vec<Vertex>, mut indices: Vec<u32>) -> usize {
@@ -360,55 +461,42 @@ impl Scene {
         self.single(Kind::Opaque, vertices, vec![0, 1, 2, 0, 2, 3])
     }
 
-    /// A template of a model file as `buildFromFile` (`pc/models.ts`) builds it at rest: in the entry's space (its
-    /// `scale`, `rotationY` and `offset`, or `fit`), each piece in its override's finish (`finish(key)`, a manifest
-    /// material) or in its file material (base colour, roughness, metalness; blended or cut out as the file says),
-    /// merged into one mesh a kind; pieces the entry hides left out. Not here yet (S-02, S-12): the entry's
-    /// primitive `parts`, a player's resizing and colours, glows, mirrors, far versions.
+    /// A template of a whole model file as `buildFromFile` builds it at rest (`pieces`, then `template_of`); its mirror glass (`mirrors`: the pieces of a `mirror` override and the mirror parts, as `buildModel` finds them) is found here.
     pub fn template(
         &mut self,
         entry: &ModelEntryX,
         file: &LoadedFile,
         finish: &dyn Fn(&str) -> Option<MaterialEntry>,
     ) -> usize {
-        let overrides = entry.extras.materials.as_ref();
-        let has = |key: &str| finish(key).is_some();
-        let override_for = |name: &str| -> Option<MaterialOverride> {
-            overrides
-                .and_then(|o| o.get(name).cloned())
-                .or_else(|| named_finish(name, Some(&has)))
-                .or_else(|| overrides.and_then(|o| o.get("*").cloned()))
-        };
-        let mut space = [0.0; 16];
-        entry_space(entry, &mut space);
-        let moved = |data: &VData| {
-            let mut data = copy_data(data);
-            transform_data(&mut data, &space);
-            data
-        };
-        let mut pieces: Vec<(usize, Option<MaterialOverride>, VData, Option<VData>)> = Vec::new();
-        for (i, p) in file.pieces.iter().enumerate() {
-            let ov = override_for(&p.material_name);
-            if ov.as_ref().is_none_or(|o| o.hide != Some(true)) {
-                pieces.push((i, ov, moved(&p.data), p.full.as_ref().map(moved)));
-            }
-        }
-        if let (Some(fit), false) = (entry.extras.fit, pieces.is_empty()) {
-            let mut datas: Vec<VData> = pieces.iter().map(|p| p.2.clone()).collect();
-            let align = entry.extras.align.unwrap_or(Align::Centre);
-            let fitted = fit_into(
-                &mut datas,
-                fit,
-                align,
-                entry.entry.offset.unwrap_or([0.0; 3]),
-            );
-            for (p, d) in pieces.iter_mut().zip(datas) {
-                p.2 = d;
-                if let Some(full) = &mut p.3 {
-                    transform_data(full, &fitted);
-                }
-            }
-        }
+        let p = pieces(entry, file, finish);
+        let faces = p.list.iter().filter_map(|(_, ov, data, _)| {
+            let side = ov.as_ref()?.mirror?;
+            Some(file_mirror(data, &data_box(&data.positions), side))
+        });
+        let parts = entry.extras.parts.iter().flatten().filter(|p| p.mirror.is_some());
+        let at = self.templates.len();
+        let faces: Vec<_> = faces.chain(parts.map(mirror_surface)).collect();
+        self.mirrors.extend(faces.into_iter().map(|f| (at, f)));
+        self.template_of(file, &p, None, finish)
+    }
+
+    /// A template of a model file's `pieces` as `buildFromFile` (`pc/models.ts`) builds it at rest (only those of
+    /// moving part `part` with `Some`; -1: the still body): each piece in its override's finish (`finish(key)`, a
+    /// manifest material) or in its file material (base colour, roughness, metalness; blended or cut out as the file
+    /// says), merged into one mesh a kind. Not here yet (S-12): the entry's primitive `parts`, a player's resizing and
+    /// colours, glows, mirrors, far versions.
+    pub fn template_of(
+        &mut self,
+        file: &LoadedFile,
+        pieces: &Pieces,
+        part: Option<i32>,
+        finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+    ) -> usize {
+        let pieces = pieces
+            .list
+            .iter()
+            .filter(|p| part.is_none_or(|k| file.pieces[p.0].part == k))
+            .cloned();
         let mut by_kind: Vec<Part> = Vec::new();
         for (i, ov, data, full) in pieces {
             let source = &file.pieces[i];
@@ -724,16 +812,6 @@ pub fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     ]
 }
 
-/// Reversed-Z parallel projection of a square `half` metres either side.
-fn ortho(half: f32, near: f32, far: f32) -> Mat4 {
-    [
-        [1.0 / half, 0.0, 0.0, 0.0],
-        [0.0, 1.0 / half, 0.0, 0.0],
-        [0.0, 0.0, -1.0 / (far - near), 0.0],
-        [0.0, 0.0, far / (far - near), 1.0],
-    ]
-}
-
 fn flat(m: &Mat4) -> [f32; 16] {
     std::array::from_fn(|i| m[i / 4][i % 4])
 }
@@ -862,6 +940,8 @@ struct Groups {
     maps: wgpu::BindGroup,
     /// The same with a stand-in sun map, for the pass that draws it.
     caster_maps: wgpu::BindGroup,
+    /// The same with no contact shading, for the reflections (the main view's map is not their picture).
+    mirror_maps: wgpu::BindGroup,
     /// Made again when the core's buffers are (`Core::generation`).
     data: Option<(u32, wgpu::BindGroup)>,
 }
@@ -875,10 +955,21 @@ struct Targets {
     depth: wgpu::TextureView,
 }
 
+/// Room for vertices added in play (`Lot::add`); indices three times as many.
+const ADDED_VERTICES: u32 = 65_536;
+
+/// What `Lot::add` added: its meshes and instances.
+#[derive(Default, Debug)]
+pub struct Added {
+    pub meshes: Vec<u32>,
+    pub instances: Vec<u32>,
+}
+
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 7]; 3],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 8]; 4],
     groups: &'a Groups,
+    mirrors: &'a Mirrors,
     data: &'a wgpu::BindGroup,
     key: Key,
 }
@@ -886,10 +977,15 @@ struct Rec<'a> {
 impl Recorder for Rec<'_> {
     fn target(&self, view: usize) -> Target {
         let main = view == MAIN;
+        let mirror = view >= MIRROR;
         Target {
-            colour: main.then_some(self.key.scene),
+            colour: if mirror {
+                Some(mirrors::FORMAT)
+            } else {
+                main.then_some(self.key.scene)
+            },
             depth: Some(DEPTH),
-            samples: if main { self.key.samples } else { 1 },
+            samples: if main || mirror { self.key.samples } else { 1 },
         }
     }
 
@@ -905,16 +1001,21 @@ impl Recorder for Rec<'_> {
         if path != Path::Indexed || blended != (phase == 1) {
             return None;
         }
-        self.pipes.get(view)?.get(pipeline as usize)?.as_ref()
+        self.pipes[if view == PRE { 2 } else if view >= MIRROR { 3 } else { view.min(SUN) }].get(pipeline as usize)?.as_ref()
     }
 
     fn bind<'a>(&'a self, view: usize, _path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>) {
-        bundle.set_bind_group(0, &self.groups.frame, &[]);
-        bundle.set_bind_group(1, self.data, &[]);
-        let maps = if view == SUN {
-            &self.groups.caster_maps
+        let frame = if view >= MIRROR {
+            self.mirrors.group(view - MIRROR)
         } else {
-            &self.groups.maps
+            &self.groups.frame
+        };
+        bundle.set_bind_group(0, frame, &[]);
+        bundle.set_bind_group(1, self.data, &[]);
+        let maps = match view {
+            SUN => &self.groups.caster_maps,
+            v if v >= MIRROR => &self.groups.mirror_maps,
+            _ => &self.groups.maps,
         };
         bundle.set_bind_group(2, maps, &[]);
     }
@@ -922,9 +1023,13 @@ impl Recorder for Rec<'_> {
 
 /// The lot on the GPU.
 pub struct Lot {
-    core: Core,
+    pub(crate) core: Core,
+    /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
+    house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 7]; 3],
+    pipes: [[Option<wgpu::RenderPipeline>; 8]; 4],
+    /// The mirrors' reflections (R-12).
+    pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
     pub post: Post,
     data_layout: wgpu::BindGroupLayout,
@@ -933,14 +1038,11 @@ pub struct Lot {
     /// The data group's buffers that are the lot's own: materials, rooms, lamps, arena.
     own: [wgpu::Buffer; 4],
     frame_buffer: wgpu::Buffer,
-    sun_view: wgpu::TextureView,
     no_sun: wgpu::TextureView,
-    sun_texels: u32,
+    /// The sun's shadow map: what moves or changes tells it (`SunShadow::wrote`, `posed`, `moved`).
+    pub sun: SunShadow,
     targets: Option<Targets>,
     block: FrameBlock,
-    /// The sphere the lot is in: what the sun map covers.
-    centre: [f32; 3],
-    reach: f32,
     /// What was last drawn: an equal frame needs no drawing.
     drawn: Option<(Camera, Light, (u32, u32))>,
     /// GPU bytes: geometry, maps, the rest.
@@ -951,12 +1053,43 @@ pub struct Lot {
     pub post_draws: (u32, u32),
     /// Maps that could not be used (no file given, not square, under `MAP_SIZE`): drawn without.
     pub missing: Vec<String>,
+    /// Per template its meshes and kinds; the lot's region; per placement its instances (empty: removed).
+    meshes: Vec<Vec<(u32, Kind)>>,
+    region: u32,
+    placed: Vec<Vec<u32>>,
+}
+
+/// The instances of a copy of a template (`meshes`) at `rows` in `region`. (Only what `Kind::casts` casts the sun's shadow.)
+fn place(
+    core: &mut Core,
+    region: u32,
+    meshes: &[(u32, Kind)],
+    rows: [[f32; 4]; 3],
+    f: u32,
+    (colour, extra): (u32, u32),
+) -> Vec<u32> {
+    meshes
+        .iter()
+        .map(|&(mesh, kind)| {
+            // (Only the opaque, the cut-out and the house cast the sun's shadow.)
+            let f = if kind.casts() {
+                f
+            } else {
+                f & !flags::CASTS_SUN
+            };
+            let mut row = InstanceRow::new(rows, mesh, f);
+            (row.colour, row.extra) = (colour, extra);
+            let id = core.instances.add(row);
+            core.draws.place(region, kind as u32, id);
+            id
+        })
+        .collect()
 }
 
 impl Lot {
     /// The lot of `scene` on `gpu`, drawn with the session's `set` (best made: `Set::ready`), its maps from `maps` (a
-    /// name `Scene::maps` gives and its file). `centre`, `reach`: the sphere the lot is in; `sun_texels`: the sun
-    /// map's side.
+    /// name `Scene::maps` gives and its file). `centre`, `reach`: the sphere the lot is in; `sun`: the sun's map,
+    /// its square set.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         gpu: &Gpu,
@@ -966,7 +1099,7 @@ impl Lot {
         maps: &[(String, Ktx2)],
         centre: [f32; 3],
         reach: f32,
-        sun_texels: u32,
+        sun: SunShadow,
     ) -> Result<Lot, String> {
         if !gpu
             .features
@@ -993,21 +1126,16 @@ impl Lot {
         let mut core = Core::with(
             gpu,
             &Config {
-                views: 3,
+                views: (MIRROR + mirrors::SLOTS) as u32,
                 phases: 2,
                 cluster_tris: CLUSTER_TRIS,
-                vertices: parts()
-                    .map(|p| p.vertices.len() as u32)
-                    .sum::<u32>()
-                    .max(1024),
-                indices: parts()
-                    .map(|p| p.indices.len() as u32)
-                    .sum::<u32>()
-                    .max(4096),
-                instances: (scene.placed.len() as u32 * 2).max(64),
+                // (Room for what is added in play: Build mode's previews, the thing in hand; `Lot::add`.)
+                vertices: parts().map(|p| p.vertices.len() as u32).sum::<u32>() + ADDED_VERTICES,
+                indices: parts().map(|p| p.indices.len() as u32).sum::<u32>() + ADDED_VERTICES * 3,
+                instances: (scene.placed.len() as u32 * 2).max(64) + 256,
                 first_instance: None,
             },
-            cull::Cull::with(&gpu.device, 3, steps),
+            cull::Cull::with(&gpu.device, (MIRROR + mirrors::SLOTS) as u32, steps),
         );
         // A template's parts, each its mesh and kind (every one an indexed batch: no surface row pulls clusters).
         let mut meshes: Vec<Vec<(u32, Kind)>> = Vec::with_capacity(scene.templates.len());
@@ -1042,20 +1170,20 @@ impl Lot {
         let region = core
             .draws
             .add_region([centre[0], centre[1], centre[2], radius]);
-        for p in &scene.placed {
-            for &(mesh, kind) in &meshes[p.template] {
-                // (Only the opaque and the cut-out cast the sun's shadow.)
-                let f = if kind.casts() {
-                    p.flags
-                } else {
-                    p.flags & !flags::CASTS_SUN
-                };
-                let mut row = InstanceRow::new(p.rows, mesh, f);
-                (row.colour, row.extra) = (p.colour, p.extra);
-                let id = core.instances.add(row);
-                core.draws.place(region, kind as u32, id);
-            }
-        }
+        let placed = scene
+            .placed
+            .iter()
+            .map(|p| {
+                place(
+                    &mut core,
+                    region,
+                    &meshes[p.template],
+                    p.rows,
+                    p.flags,
+                    (p.colour, p.extra),
+                )
+            })
+            .collect();
 
         // The maps: one albedo and one normal array, layer 0 white; each slot's maps at their layers.
         let list = |pick: &dyn Fn(&Surface) -> Vec<&Option<String>>| {
@@ -1123,14 +1251,17 @@ impl Lot {
             gpu.queue.write_buffer(&buffer, 0, bytes);
             buffer
         };
-        // (One room without lamps, a lamp never read, an empty arena: no lamps or residents at M0.)
+        // (Every room the open sky's without lamps until `set_lamps`; an empty arena: no residents yet.)
         let own = [
             storage("lot materials", bytemuck::cast_slice(&rows)),
             storage(
                 "lot rooms",
                 bytemuck::cast_slice(&room_rows(&Default::default())),
             ),
-            storage("lot lamps", &[0; 48]),
+            storage(
+                "lot lamps",
+                bytemuck::cast_slice(&[lamps::LampRow::default(); lamps::MANY]),
+            ),
             storage("lot arena", &[0; 16]),
         ];
         let uniform = |label: &str, size: usize| {
@@ -1161,7 +1292,6 @@ impl Lot {
                 view_formats: &[],
             })
         };
-        let sun_view = texture(DEPTH, sun_texels, "sun map").create_view(&Default::default());
         // What the sun pass binds in the sun map's place (it cannot be read while it is drawn).
         let no_sun = texture(DEPTH, 1, "no sun map").create_view(&Default::default());
         let lamp_maps = texture(DEPTH, 1, "lamp maps").create_view(&wgpu::TextureViewDescriptor {
@@ -1195,10 +1325,40 @@ impl Lot {
             cmp,
             room_mask,
         };
+        // (No contact shading: a white texel.)
+        let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("no contact"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        gpu.queue.write_texture(
+            white.as_image_copy(),
+            &[255; 4],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
         let groups = Groups {
             frame: group(gpu, &layouts.scene[0], &[frame_buffer.as_entire_binding()]),
-            maps: map_parts.group(gpu, &sun_view, post.contact_map()),
+            maps: map_parts.group(gpu, sun.view(), post.contact_map()),
             caster_maps: map_parts.group(gpu, &no_sun, post.contact_map()),
+            mirror_maps: map_parts.group(gpu, sun.view(), &white.create_view(&Default::default())),
             data: None,
         };
         let row = |name: &str, pass: Pass| pipelines::find(name, pass).map(|r| set.render(r));
@@ -1208,7 +1368,8 @@ impl Lot {
                 row(ROWS[0], Pass::Sun),
                 row(ROWS[1], Pass::Sun),
                 None,
-                row(ROWS[3], Pass::Sun),
+                None,
+                row(ROWS[4], Pass::Sun),
                 None,
                 None,
                 None,
@@ -1218,44 +1379,208 @@ impl Lot {
                     row(ROWS[0], Pass::Prepass),
                     row(ROWS[1], Pass::Prepass),
                     None,
-                    row(ROWS[3], Pass::Prepass),
+                    None,
+                    row(ROWS[4], Pass::Prepass),
                     None,
                     None,
                     None,
                 ]
             } else {
-                [None, None, None, None, None, None, None]
+                [const { None }; 8]
             },
+            ROWS.map(|name| row(name, Pass::Mirror)),
         ];
+        // The glasses: each face of a copy's template, in the world.
+        let faces: Vec<(bool, [f64; 16])> = scene
+            .placed
+            .iter()
+            .flat_map(|p| {
+                let mut m = [0.0f64; 16];
+                for (r, row) in p.rows.iter().enumerate() {
+                    for (c, x) in row.iter().enumerate() {
+                        m[c * 4 + r] = f64::from(*x);
+                    }
+                }
+                m[15] = 1.0;
+                scene.mirrors.iter().filter(move |(t, _)| *t == p.template).map(move |(_, f)| {
+                    let mut world = [0.0; 16];
+                    client_scene::math::multiply(&f.matrix, &m, &mut world);
+                    (f.round, world)
+                })
+            })
+            .collect();
+        let mirrors = Mirrors::new(gpu, layouts, set, key, &faces, scene.mirror_quality);
         let (geometry, rest) = core.bytes();
+        let house_preview = pipelines::find("house_preview", Pass::Main).map(|r| set.render(r));
         Ok(Lot {
             core,
+            region,
+            placed,
+            house_preview,
             key,
             pipes,
+            mirrors,
             post,
             data_layout: layouts.scene[1].clone(),
             map_parts,
             groups,
             own,
             frame_buffer,
-            sun_view,
             no_sun,
-            sun_texels,
+            sun,
             targets: None,
             block,
-            centre,
-            reach,
             drawn: None,
             bytes: (geometry, maps_bytes, rest),
             draws: (0, 0),
             post_draws: (0, 0),
             missing,
+            meshes,
         })
+    }
+
+    /// The lamps lighting now (`lamps::light`): their records and the rooms' rows; the next frame draws.
+    pub fn set_lamps(&mut self, gpu: &Gpu, lit: &lamps::Lit) {
+        let n = lit.lamps.len().min(lamps::MANY);
+        gpu.queue
+            .write_buffer(&self.own[2], 0, bytemuck::cast_slice(&lit.lamps[..n]));
+        gpu.queue
+            .write_buffer(&self.own[1], 0, bytemuck::cast_slice(&lit.rooms));
+        self.block.rooms.set_room_bounce(lamps::room_bounce());
+        self.drawn = None;
+    }
+
+    /// Moves placement `placement` (of `Scene::placed`, or `add`) to `m` (column-major); the next frame draws it.
+    pub fn set_placement(&mut self, placement: usize, m: &[f32; 16]) {
+        let rows = InstanceRow::rows_of(m);
+        for &id in &self.placed[placement] {
+            self.core.instances.set_transform(id, rows);
+        }
+        self.drawn = None;
+    }
+
+    /// A new copy of `scene`'s template `template` at `m` with `flags`; its placement.
+    pub fn add_placement(&mut self, template: usize, m: &[f32; 16], flags: u32) -> usize {
+        let ids = place(
+            &mut self.core,
+            self.region,
+            &self.meshes[template],
+            InstanceRow::rows_of(m),
+            flags,
+            (u32::MAX, 0),
+        );
+        self.placed.push(ids);
+        self.drawn = None;
+        self.placed.len() - 1
+    }
+
+    /// Placement `placement` goes (its number is not used again).
+    pub fn remove_placement(&mut self, placement: usize) {
+        for id in std::mem::take(&mut self.placed[placement]) {
+            self.core.draws.unplace(self.region, id);
+            self.core.instances.remove(id);
+        }
+        self.drawn = None;
     }
 
     /// Whether a frame from `camera` with `light` at `size` would draw what was drawn last (nothing to draw).
     pub fn same(&self, camera: &Camera, light: &Light, size: (u32, u32)) -> bool {
-        self.drawn == Some((*camera, *light, size))
+        // (A reflection marked and not yet due wants its frame.)
+        self.drawn == Some((*camera, *light, size)) && !self.mirrors.waiting()
+    }
+
+    /// The next frame draws whatever its camera and light (something drawn moved: R-11's interaction).
+    pub fn touch(&mut self) {
+        self.drawn = None;
+    }
+
+    /// The instances of placement `i` (`Scene::placed`'s order).
+    pub fn placed(&self, i: usize) -> &[u32] {
+        self.placed.get(i).map_or(&[], |v| v)
+    }
+
+    /// Instances `ids` hidden or shown (the thing picked up, and what stands on it: a bit, not a matrix).
+    pub fn set_hidden(&mut self, ids: &[u32], hidden: bool) {
+        for &id in ids {
+            self.core.instances.set_hidden(id, hidden);
+        }
+        self.drawn = None;
+    }
+
+    /// Instances `ids` moved to `m` (column-major): the thing in hand, a pop.
+    pub fn set_matrix(&mut self, ids: &[u32], m: &[f32; 16]) {
+        let rows = InstanceRow::rows_of(m);
+        for &id in ids {
+            self.core.instances.set_transform(id, rows);
+        }
+        self.drawn = None;
+    }
+
+    /// A template's `parts` added in play at `m` with `flags` (Build mode's previews built for real, the thing in
+    /// hand): their meshes and instances, made with the lot's material slots (`slot` in the vertices). None when
+    /// there is no room left.
+    pub fn add(&mut self, gpu: &Gpu, parts: &[Part], m: &[f32; 16], flags: u32) -> Option<Added> {
+        let mut added = Added::default();
+        let rows = InstanceRow::rows_of(m);
+        for part in parts.iter().filter(|p| !p.indices.is_empty()) {
+            let Some(mesh) =
+                self.core
+                    .meshes
+                    .add(gpu, None, &part.vertices, &part.indices, false, true)
+            else {
+                self.remove(added);
+                return None;
+            };
+            if !part.cuts.is_empty() {
+                self.core.meshes.set_cuts(gpu, mesh, &part.cuts);
+            }
+            let f = if part.kind.casts() {
+                flags
+            } else {
+                flags & !flags::CASTS_SUN
+            };
+            let id = self.core.instances.add(InstanceRow::new(rows, mesh, f));
+            self.core.draws.place(self.region, part.kind as u32, id);
+            added.meshes.push(mesh);
+            added.instances.push(id);
+        }
+        self.drawn = None;
+        Some(added)
+    }
+
+    /// What `add` added, gone.
+    pub fn remove(&mut self, added: Added) {
+        for id in added.instances {
+            self.core.draws.unplace(self.region, id);
+            self.core.instances.remove(id);
+        }
+        for mesh in added.meshes {
+            self.core.meshes.remove(mesh, None);
+        }
+        self.drawn = None;
+    }
+
+    /// Build mode's wall hole (`rooms.rs` `set_hole`): the house drawn by `house_preview` (whose fragments in it are
+    /// dropped) while there is one.
+    pub fn set_hole(&mut self, hole: Option<([f32; 4], f32, f32, f32)>) {
+        let had = self.block.rooms.hole_span[0] > 0.0;
+        self.block.rooms.set_hole(hole);
+        if had != hole.is_some()
+            && let Some(p) = &mut self.house_preview
+        {
+            let house = &mut self.pipes[MAIN][Kind::House as usize];
+            if let Some(h) = house {
+                std::mem::swap(h, p);
+            }
+            // (The bundles bind the pipeline: recorded again.)
+            self.core.cull.generation += 1;
+        }
+        self.drawn = None;
+    }
+
+    /// The frame block's buffer (the overlays' group 0: `layout=lines`).
+    pub fn frame_buffer(&self) -> &wgpu::Buffer {
+        &self.frame_buffer
     }
 
     /// The scene targets at `size`, made when it changes.
@@ -1286,7 +1611,7 @@ impl Lot {
         if self.post.resize(gpu, size, &picture) {
             // The contact map is a new texture: the maps groups again, and the bundles that bind them recorded again.
             let contact = self.post.contact_map();
-            self.groups.maps = self.map_parts.group(gpu, &self.sun_view, contact);
+            self.groups.maps = self.map_parts.group(gpu, self.sun.view(), contact);
             self.groups.caster_maps = self.map_parts.group(gpu, &self.no_sun, contact);
             self.core.cull.generation += 1;
         }
@@ -1304,9 +1629,33 @@ impl Lot {
         });
     }
 
+    /// Before the renderer's frame: the sun map's redraw for the light's way now, put to the budgeter (which keeps
+    /// frames coming until it is drawn).
+    pub fn plan(&mut self, budget: &mut crate::budget::Budget, light: &Light) {
+        let mut lit = Lighting::default();
+        lighting_at(light.minute, &LOOK, &mut lit);
+        let d = &lit.sun_direction;
+        self.sun
+            .plan(budget, [-d.x as f32, -d.y as f32, -d.z as f32]);
+    }
+
     /// The frame: the lot from `camera` lit as `light` says, the scene at `size` (the render size), shown on the
-    /// canvas. Passes `compute` (the cull), `sun` (the map), `main` (opaque, then glass) and `present`.
+    /// canvas. Passes `compute` (the cull), `sun still` and `sun movers` (the map, where drawn again), `main`
+    /// (opaque, then glass) and `present`.
     pub fn draw(&mut self, frame: &mut Frame, camera: &Camera, light: &Light, size: (u32, u32)) {
+        self.draw_with(frame, camera, light, size, |_| 0);
+    }
+
+    /// `draw`, with `over` drawing into the main pass after the blended things (R-11's overlays: films, the thing
+    /// in hand's red copy, handles); it says how many draws it made.
+    pub fn draw_with(
+        &mut self,
+        frame: &mut Frame,
+        camera: &Camera,
+        light: &Light,
+        size: (u32, u32),
+        over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+    ) {
         let gpu = frame.gpu;
         let canvas = frame.view;
         let mut lit = Lighting::default();
@@ -1317,10 +1666,11 @@ impl Lot {
         }
         let b = &mut self.block;
         let aspect = size.0 as f32 / size.1.max(1) as f32;
-        b.view_proj = mul(
-            &perspective(camera.fov, aspect, camera.near, camera.far),
-            &look_at(camera.eye, camera.target),
+        let (proj, view) = (
+            perspective(camera.fov, aspect, camera.near, camera.far),
+            look_at(camera.eye, camera.target),
         );
+        b.view_proj = mul(&proj, &view);
         let [x, y, z] = camera.eye;
         b.eye = [x, y, z, (frame.shown_ms / 1000.0) as f32];
         b.set_light(&lit, &LOOK, None);
@@ -1334,13 +1684,11 @@ impl Lot {
         b.set_diag(light.diag);
         b.rooms.set_walls(light.walls, camera.eye, camera.target);
         b.rooms.set_room_day(lit.lamps);
-        // The sun map: a square over the lot's sphere, looking down the light.
+        // The sun map: what it draws in this frame, and its fit.
         let sun = [b.sun_dir[0], b.sun_dir[1], b.sun_dir[2]];
-        let c = self.centre;
-        let depth = self.reach * 4.0;
-        let from = [0, 1, 2].map(|k| c[k] + sun[k] * depth * 0.5);
-        let sun_proj = mul(&ortho(self.reach, 0.0, depth), &look_at(from, c));
-        b.set_sun_map(sun_proj, self.sun_texels, self.reach, 1.0);
+        let [still, movers] = self.sun.begin(frame, &self.core, sun);
+        let (sun_proj, texels, half, strength) = self.sun.block();
+        b.set_sun_map(sun_proj, texels, half, strength);
         if light.page {
             // The pages: the fill from straight above, no haze, no fade at the sun map's edge.
             b.hemi = [0.0, 1.0, 0.0, 0.0];
@@ -1348,6 +1696,20 @@ impl Lot {
             b.sun_map[2] = 0.0;
         }
         frame.write(&self.frame_buffer, 0, bytemuck::bytes_of(&self.block));
+        // The mirrors (pass 7): which reflections draw now, their frame blocks and the glasses'.
+        let told = self.drawn.is_some_and(|(_, l, _)| {
+            (l.shading, l.diag, l.walls, l.page) == (light.shading, light.diag, light.walls, light.page)
+        });
+        self.mirrors.frame(
+            gpu,
+            frame.now,
+            (&view, &proj),
+            camera.eye,
+            size,
+            (light.minute, !told),
+            None,
+        );
+        self.mirrors.write(frame, &self.block, &self.block.view_proj);
         self.targets(gpu, size);
         self.post.set(
             frame,
@@ -1369,16 +1731,13 @@ impl Lot {
         );
         let views = [
             main,
-            View::new(
-                &flat(&sun_proj),
-                sun.map(|s| -s),
-                flags::CASTS_SUN,
-                flags::HIDDEN,
-                cull::view::ORTHO,
-            ),
+            still,
+            movers,
             // (The pre-pass sees what the main view sees; culled as a view of its own, its bundles are its own.)
             main,
         ];
+        let [m0, m1] = self.mirrors.views();
+        let views = [views[0], views[1], views[2], m0, m1];
         self.core.compute(frame, &views, |_| {});
         let generation = self.core.generation();
         if self.groups.data.as_ref().map(|d| d.0) != Some(generation) {
@@ -1405,36 +1764,43 @@ impl Lot {
             targets,
             post,
             key,
-            sun_view,
+            sun,
+            mirrors,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
         let rec = Rec {
             pipes,
             groups,
+            mirrors,
             data: &groups.data.as_ref().expect("made").1,
             key: *key,
         };
         let mut rerecorded = 0;
-        let sun_draws = {
-            let mut pass = frame.pass(
-                "sun",
-                wgpu::RenderPassDescriptor {
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: sun_view,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(0.0),
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: None,
-                    }),
-                    ..Default::default()
-                },
-            );
-            let issued = core.draw(&gpu.device, &mut pass, SUN, 0, &rec);
+        sun.draw(frame, |pass, view| {
+            let issued = core.draw(&gpu.device, pass, SUN + view, 0, &rec);
             rerecorded += issued.rerecorded;
-            issued.draws
+            issued
+        });
+        let sun_draws = sun.draws.0 + sun.draws.1;
+        let clear = if light.page {
+            page_clear(lit.exposure)
+        } else {
+            crate::units::clear_colour(&lit)
         };
+        // Pass 7: the reflections drawn now, each into its glass's rectangle.
+        let (mut mirror_draws, mut last) = (0, None);
+        for s in mirrors.drawing() {
+            let mut pass = mirrors.pass(frame, s, clear);
+            let mut draws = 0;
+            for phase in 0..2 {
+                let issued = core.draw(&gpu.device, &mut pass, MIRROR + s, phase, &rec);
+                rerecorded += issued.rerecorded;
+                draws += issued.draws;
+            }
+            mirror_draws += draws;
+            last = Some(draws);
+        }
         // Passes 9 and 10: the depth pre-pass (1×, stored: the occlusion reads it), then contact shading.
         let mut pre_draws = 0;
         if let Some(depth) = post.prepass_depth() {
@@ -1457,11 +1823,6 @@ impl Lot {
             pre_draws = issued.draws;
         }
         post.contact(frame);
-        let clear = if light.page {
-            page_clear(lit.exposure)
-        } else {
-            crate::units::clear_colour(&lit)
-        };
         let main_draws = {
             let mut pass = frame.pass(
                 "main",
@@ -1500,11 +1861,18 @@ impl Lot {
                 let issued = core.draw(&gpu.device, &mut pass, MAIN, phase, &rec);
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
+                if phase == 0 {
+                    // (The glasses are opaque: after the opaque things, before the blended ones.)
+                    draws += mirrors.glass(&mut pass);
+                }
             }
-            draws
+            draws + over(&mut pass)
         };
+        if let Some(d) = last {
+            mirrors.draws = d;
+        }
         let post_draws = post.finish(frame, canvas);
-        frame.drew(main_draws + sun_draws + pre_draws + post_draws);
+        frame.drew(main_draws + sun_draws + pre_draws + post_draws + mirror_draws);
         for _ in 0..rerecorded {
             frame.rerecorded();
         }
@@ -1533,6 +1901,24 @@ fn group(
         layout,
         entries: &entries,
     })
+}
+
+#[cfg(test)]
+/// A sun map for a test's lot: a square of `reach` round `centre`.
+#[cfg(test)]
+pub(crate) fn test_sun(renderer: &mut crate::frame::Renderer, centre: [f32; 3], reach: f32) -> SunShadow {
+    let mut sun = SunShadow::new(
+        &renderer.gpu,
+        &mut renderer.budget,
+        &renderer.quality.settings,
+        Diag::default(),
+    );
+    sun.set_square(sun_shadow::Square {
+        centre,
+        radius: reach,
+        relief: 0.0,
+    });
+    sun
 }
 
 #[cfg(test)]
@@ -1782,6 +2168,7 @@ mod tests {
         let decal = scene.single(Kind::Decal, v, i);
         scene.place(decal, &at(0.0, 0.0, -3.0), flags::SHOWN);
 
+        let sun = test_sun(&mut renderer, [0.0, 1.5, 0.0], 9.0);
         let mut lot = Lot::new(
             &renderer.gpu,
             &layouts,
@@ -1790,7 +2177,7 @@ mod tests {
             &[],
             [0.0, 1.5, 0.0],
             9.0,
-            2048,
+            sun,
         )
         .expect("made");
         let camera = Camera {
@@ -2059,8 +2446,19 @@ mod tests {
         scene.place(1, &at(-3.0, 0.5), flags::SHOWN);
         assert_eq!(scene.maps(), Vec::<String>::new());
         let gpu = &renderer.gpu;
+        let mut sun = SunShadow::new(
+            gpu,
+            &mut renderer.budget,
+            &renderer.quality.settings,
+            Diag::default(),
+        );
+        sun.set_square(sun_shadow::Square {
+            centre: [0.0; 3],
+            radius: 10.0,
+            relief: 0.0,
+        });
         let mut lot =
-            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, 1024).expect("made");
+            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, sun).expect("made");
         let camera = Camera {
             eye: [-8.0, 6.0, -8.0],
             target: [0.0; 3],
@@ -2076,18 +2474,18 @@ mod tests {
             walls: WallMode::Cutaway,
             page: false,
         };
-        for now in [16.0, 33.0] {
+        // Main view: the ground and two balls' batches; the sun map: the casting ones, drawn once.
+        for (now, draws) in [(16.0, (2, 1)), (33.0, (2, 0))] {
+            lot.plan(&mut renderer.budget, &light);
             renderer.gate.scene_changed();
             renderer.frame(now, 0.0, |frame| {
                 lot.draw(frame, &camera, &light, (320, 180))
             });
+            assert_eq!(
+                lot.draws, draws,
+                "one batch a (pipeline, mesh) in each view"
+            );
         }
-        // Main view: the ground and two balls' batches; the sun map: the casting ones.
-        assert_eq!(
-            lot.draws,
-            (2, 1),
-            "one batch a (pipeline, mesh) in each view"
-        );
         assert!(lot.same(&camera, &light, (320, 180)));
         assert_eq!(pipelines::made_in_play(), 0);
     }

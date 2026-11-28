@@ -9,6 +9,11 @@
  *       [--poses orbit,wide,day,diag] [--thread main|worker] [--out <dir>] [--port 5398] [--headed]
  *       [--extra 'quality=low&diag=noao'] [--size 1920x1080]
  *
+ * `--scene <name>`: the bench save the posed views open (default `village`; `village-night`: `scene.mjs --name
+ * village-night --hour 21 --seed 7`, its lamps on). `--client ts` (`--down 1`: a storey down first): the same poses on
+ * the TypeScript client (`/?bench=village&…&hud=0`, settled by `__bench.settle`), for a picture to put beside the Rust
+ * client's (the night poses are render.mjs' `play-night`, `close-night` and `garden-night`).
+ *
  * The dev server serves sources only: `cargo assets`' output (web/.assets/out) is served here on another origin and
  * named by `?opt=`. Needs Playwright like render.mjs (`PLAYWRIGHT`). Exits non-zero when a check fails.
  */
@@ -44,6 +49,15 @@ const POSES = {
   'cutaway-b': { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '20', beta: '0.86', secs: '600', warmup: '0' },
   up: { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '0', beta: '0.86', walls: 'up', secs: '600', warmup: '0' },
   down: { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '0', beta: '0.86', walls: 'down', secs: '600', warmup: '0' },
+  // render.mjs's mirror poses (R-12) in `mirror-scene.mjs`'s scene: the home lot's mirror from 4.4 m, the walls up,
+  // held in the swing's middle by day and by night, and swung to one side (render.mjs's `mirror-day-0`, `mirror-night-0`,
+  // `mirror-day-15`; with `--extra diag=freeze` the pose holds still).
+  ...Object.fromEntries(
+    [['mirror-day-0', '13', '0'], ['mirror-night-0', '21', '0'], ['mirror-day-15', '13', '15']].map(([n, hour, at]) => [
+      n,
+      { bench: 'mirror', cam: 'mirror', hold: '1', freeze: '1', hour, at, secs: '600', warmup: '0' },
+    ]),
+  ),
   // What the surfaces give: the base colour and the normals.
   albedo: { diag: 'albedo' },
   normals: { diag: 'normals' },
@@ -54,10 +68,16 @@ const POSES = {
       { bench: 'village', hold: '1', freeze: '1', hour, at: '0', beta: '0.86', secs: '600', warmup: '0' },
     ]),
   ),
+  // By night (R-07): render.mjs' `close-night`, `garden-night`, and the play pose without the lamps.
+  night: { bench: 'village', hold: '1', freeze: '1', hour: '21', at: '0', beta: '0.86', secs: '600', warmup: '0' },
+  'close-night': { bench: 'village', hold: '1', freeze: '1', hour: '21', at: '0', beta: '0.86', radius: '6', tx: '4', tz: '2', secs: '600', warmup: '0' },
+  'garden-night': { bench: 'village', hold: '1', freeze: '1', hour: '21', at: '0', beta: '0.86', radius: '14', tz: '5', secs: '600', warmup: '0' },
+  'night-nolamps': { bench: 'village', hold: '1', freeze: '1', hour: '21', at: '0', beta: '0.86', secs: '600', warmup: '0', diag: 'nolamps' },
 };
 // More of the query on every pose (`quality=low`, `diag=noao`), and the page's size.
 const extra = Object.fromEntries(new URLSearchParams(flag('extra', '')));
 const [width, height] = flag('size', '1600x900').split('x').map(Number);
+const client = flag('client', 'rs');
 const poses = flag('poses', 'play,orbit,far,wide,albedo').split(',');
 
 const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
@@ -84,14 +104,32 @@ const check = (name, ok, got) => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got)?.slice(0, 800)}`}`);
 };
 for (const name of poses) {
-  const pose = POSES[name];
-  if (!pose) throw new Error(`no pose ${name}: ${Object.keys(POSES).join(', ')}`);
+  if (!POSES[name]) throw new Error(`no pose ${name}: ${Object.keys(POSES).join(', ')}`);
+  // (`--scene <name>`: another bench save for the poses that take one.)
+  const pose = { ...POSES[name], ...(flag('scene', null) && POSES[name].bench ? { bench: flag('scene', null) } : {}) };
   const page = await browser.newPage({ viewport: { width, height } });
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...pose, ...extra, ...(thread === 'main' ? { thread: 'main' } : {}) });
   const started = Date.now();
+  if (client === 'ts') {
+    // The TypeScript client at the same pose: its bench page settled, the interface hidden.
+    const ts = new URLSearchParams({ ...pose, hud: '0' });
+    await page.goto(`${server.url}/?${ts}`);
+    await page.waitForFunction(() => window.__benchReady === true, null, { timeout: 180_000, polling: 200 });
+    await page.evaluate(() => window.__bench.settle({ limitMs: 20_000 }));
+    // (The ground storey in view, as the Rust client draws it: the game opens on the storey its people are on, a
+    // storey up in `village-night`: `--down <storeys>`.)
+    for (let k = 0; k < Number(flag('down', '0')); k++) await page.keyboard.press('PageDown');
+    await page.evaluate(() => window.__bench.settle({ limitMs: 20_000 }));
+    await page.waitForTimeout(1000);
+    const file = join(shots, `ts-${name}.png`);
+    await page.screenshot({ path: file });
+    console.log(`     ${file}`);
+    await page.close();
+    continue;
+  }
   await page.goto(`${server.url}/rs/?${query}`);
   const lot = () => page.evaluate(() => { try { return JSON.parse(document.title).lot ?? null; } catch { return null; } });
   await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 180_000, polling: 100 }).catch(() => {});
@@ -104,7 +142,8 @@ for (const name of poses) {
   const errors = logs.filter((l) => /WebGPU:|panicked|pageerror|error|the lot:.*(lacks|no )/i.test(l) && !/\[client\] the lot: \d/.test(l));
   check(`${name}: the lot is drawn (${shownMs} ms to its first picture)`, !!p && p.draws[0] > 0 && p.draws[1] > 0, [p, logs.slice(-10)]);
   check(`${name}: no WebGPU message, panic or page error`, errors.length === 0, errors.slice(0, 6));
-  if (p) console.log(`     ${file}: draws main ${p.draws[0]}, sun ${p.draws[1]}; GPU MB geometry ${(p.bytes[0] / 1048576).toFixed(1)}, maps ${(p.bytes[1] / 1048576).toFixed(1)}, rest ${(p.bytes[2] / 1048576).toFixed(1)}; minute ${p.minute.toFixed(0)}; maps missing ${p.missing.length}`);
+  if (p?.mirrors) console.log(`     mirrors: ${JSON.stringify(p.mirrors)}; eye ${JSON.stringify(p.eye)}; frames ${p.frames}`);
+  if (p) console.log(`     ${file}: lamps lit ${p.lamps?.[0]}, crossing rooms ${p.lamps?.[1]}; draws main ${p.draws[0]}, sun ${p.draws[1]} (redrawn ${p.sun?.[0]} times with the still casters, ${p.sun?.[1]} without); GPU MB geometry ${(p.bytes[0] / 1048576).toFixed(1)}, maps ${(p.bytes[1] / 1048576).toFixed(1)}, rest ${(p.bytes[2] / 1048576).toFixed(1)}; minute ${p.minute.toFixed(0)}; maps missing ${p.missing.length}`);
   for (const l of logs.filter((l) => /\[client\] the lot|maps drawn white/.test(l))) console.log(`     ${l.slice(0, 300)}`);
   await page.close();
 }

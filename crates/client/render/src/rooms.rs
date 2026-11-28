@@ -155,7 +155,7 @@ impl RoomsBlock {
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct RoomRow {
     pub bounce: [f32; 4],
-    pub lamps: [u32; 8],
+    pub lamps: [u32; crate::lamps::LIST],
 }
 
 /// The rows of `ROOM_LIGHTS` rooms: each one `levels` names (room id → bounce, sky share, both clamped to 0..1),
@@ -166,7 +166,7 @@ pub fn room_rows(levels: &HashMap<u16, (f32, f32)>) -> Vec<RoomRow> {
             let (bounce, sky) = levels.get(&(id as u16)).copied().unwrap_or((0.0, 1.0));
             RoomRow {
                 bounce: [bounce.clamp(0.0, 1.0), 0.0, 0.0, sky.clamp(0.0, 1.0)],
-                lamps: [0; 8],
+                lamps: [0; crate::lamps::LIST],
             }
         })
         .collect()

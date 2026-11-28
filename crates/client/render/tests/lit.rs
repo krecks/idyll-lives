@@ -583,9 +583,9 @@ fn the_stand_in_lot_is_lit() {
         storage(&gpu, instances.as_flattened()),
         storage(&gpu, bytemuck::cast_slice(&visible)),
         storage(&gpu, materials.as_flattened()),
-        storage(&gpu, &[0; 48]), // one room, no lamps
-        storage(&gpu, &[0; 48]), // one lamp, never read
-        storage(&gpu, &[0; 16]), // the arena
+        storage(&gpu, &[0; 160]), // one room, no lamps
+        storage(&gpu, &[0; 64]),  // one lamp, never read
+        storage(&gpu, &[0; 16]),  // the arena
     ];
     let data: Vec<_> = data_buffers.iter().map(|b| b.as_entire_binding()).collect();
     let data_group = group(&gpu, &layouts.scene[1], &data);

@@ -24,6 +24,8 @@ pub mod flags {
     pub const BOTH_FACES: u32 = 1 << 6;
     /// Its colour tints only where the vertex colour is white (a parked car's paint; `wgsl/surface.wgsl`).
     pub const TINT_WHITE: u32 = 1 << 7;
+    /// Kept out of the lamps (the landscape, the street: `wgsl/lamps.wgsl`; today's `excludeFromLights`).
+    pub const NO_LAMPS: u32 = 1 << 10;
 }
 
 /// An instance's row (`Instance` in the WGSL).

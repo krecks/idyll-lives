@@ -26,6 +26,7 @@
 // (Depth passes carry no light: their modules stay small.)
 #if PASS_COLOR && !GLOW && !FILM
 #include "rooms.wgsl"
+#include "lamps.wgsl"
 #elif PASS_COLOR
 #include "fog.wgsl"
 #endif
@@ -57,6 +58,8 @@ struct VsOut {
     @location(4) @interpolate(flat) slot: u32,
     // The instance's colour where it applies (sRGB), else white; a glow's: x its strength past its colour.
     @location(5) tint: vec4f,
+    // 1: the lamps light it (no `FLAG_NO_LAMPS`: the landscape and the street are kept out of them).
+    @location(6) @interpolate(flat) lamps: u32,
 }
 
 /// A glow's strength past its colour (`LAMP_GLASS` for a lamp's glass): 256ths in `extra`'s high 16 bits, 0 for 1
@@ -88,6 +91,7 @@ fn vs(v: VertexIn) -> VsOut {
     o.colour = l.colour * tint;
     o.tint = vec4f(glow_strength(i.extra));
 #endif
+    o.lamps = u32((i.flags & FLAG_NO_LAMPS) == 0u);
 #if PASS_SHADOW
     o.clip = frame.sun_proj * vec4f(o.world, 1.0);
 #else
@@ -286,6 +290,9 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let here = room_here(s.world, s.n);
     var sun_share = 1.0;
     var l = light_room_sky(s, here, &sun_share);
+    if (in.lamps != 0u) {
+        light_lamps(&l, s, here);
+    }
     // A plain metal reflects no ground: a reflection that would go down goes up instead, flattened to the horizon.
     let dir = reflect(-s.v, s.n);
     if ((flags & MAT_PLAIN) != 0u && s.metal >= 0.5 && dir.y < 0.0) {
