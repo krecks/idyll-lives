@@ -629,9 +629,13 @@ pub struct ObjectRules {
     pub max_quality: f64,
     pub quality_bonus: f64,
     pub upgrade_cost: f64,
-    pub upgrade_minutes: f64,
+    // (These three are in protocol.ts but sim-core's `catalog_json` never sends them: A-03's wire review.)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_minutes: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_skill: Option<String>,
-    pub upgrade_skill_per_level: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_skill_per_level: Option<f64>,
     pub resale: f64,
 }
 
