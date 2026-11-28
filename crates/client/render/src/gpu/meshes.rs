@@ -19,6 +19,14 @@ use bytemuck::{Pod, Zeroable};
 /// No mesh, no cluster, no instance.
 pub const NONE: u32 = u32::MAX;
 
+/// The triangles from which an opaque static mesh is given clusters (`Meshes::add`'s `clustered`), as measured on
+/// the village's mesh set (`render-plan/notes/R-02.md`): a large mesh is one of its kind, so an indexed batch of
+/// it is a draw for one copy and draws all of it, while its clusters are culled one by one; a small mesh is
+/// drawn many times by one instanced batch, and pulled it costs three vertex shader runs a triangle.
+pub const PULL_FROM: u32 = 1024;
+/// Triangles a cluster, by the same measure (as fast as 64 with fewer slots; 256 draws more).
+pub const CLUSTER_TRIS: u32 = 128;
+
 /// The static vertex, 32 bytes: position, normal (snorm16) with the material slot, colour (unorm8), uv.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
