@@ -1,0 +1,749 @@
+//! The draws (RUST-PLAN.md 2.2 "Culling", "Draws", "First instance"): which instance is drawn by which batch, the
+//! indirect arguments of every view, and the render bundles.
+//!
+//! A **batch** is one (pipeline, mesh) pair of a region, drawn by one `drawIndexedIndirect`; or, for the meshes
+//! that have clusters, one pipeline's clusters of the whole world, drawn by one `drawIndirect` whose vertex shader
+//! pulls index and vertex from the storage buffers. A batch owns a row of **slots**: its instances (or its
+//! (instance, cluster) pairs) in instance order. The cull writes the seen ones into the same slice of each view's
+//! visible list and their count into the view's indirect arguments.
+//!
+//! A **region** (a lot, a street group, a land ring) has its batches and slots in ranges of its own with some room
+//! to spare, so a thing added or taken away rewrites only its region's rows. A region's batches are recorded into
+//! one render bundle a view and phase; the CPU executes the bundles of the regions that touch the view. A bundle is
+//! recorded again only when its region's batch list changes (or a buffer it holds is replaced).
+//!
+//! A **phase** is a step of a pass' fixed order (the opaque draws; then each kind of blended draw): a view's pass
+//! draws its phases one after another, every region's bundle of one phase before any of the next.
+
+use super::alloc::Alloc;
+use super::cull::{View, view};
+use super::instances::Instances;
+use super::meshes::{Meshes, NONE};
+use super::table::Table;
+use bytemuck::{Pod, Zeroable};
+use std::num::NonZeroU64;
+
+/// A slot's row (`Slot` in the WGSL): an instance drawn as `mesh` (one level of its LOD chain) by `batch`; for a
+/// cluster batch, one of that mesh's clusters.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+pub struct SlotRow {
+    pub instance: u32,
+    pub mesh: u32,
+    pub cluster: u32,
+    pub batch: u32,
+}
+
+impl SlotRow {
+    /// Room to spare in a region's range: never seen.
+    pub const EMPTY: SlotRow = SlotRow {
+        instance: NONE,
+        mesh: NONE,
+        cluster: NONE,
+        batch: 0,
+    };
+}
+
+/// A batch's row (`Batch` in the WGSL): its slots.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
+pub struct BatchRow {
+    pub first_slot: u32,
+    pub slot_count: u32,
+    pub pad: [u32; 2],
+}
+
+/// How a batch is drawn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Path {
+    /// `drawIndexedIndirect` of the mesh's index range, from the vertex buffer.
+    Indexed,
+    /// `drawIndirect` of three vertices a triangle of a cluster, pulled from the storage buffers.
+    Clusters,
+}
+
+/// A batch as the CPU knows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Batch {
+    /// The caller's pipeline key (`Recorder::pipeline`).
+    pub pipeline: u32,
+    /// The mesh; `NONE`: the pipeline's clusters.
+    pub mesh: u32,
+    /// Its mesh has clusters: a view that pulls clusters leaves the indexed batch out.
+    pub clustered: bool,
+    /// Flags some instance of it has, and flags they all have: a view none of them can be in leaves it out.
+    pub any: u32,
+    pub all: u32,
+}
+
+/// The attachments of a view's pass, for its bundles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Target {
+    pub colour: Option<wgpu::TextureFormat>,
+    pub depth: Option<wgpu::TextureFormat>,
+    pub samples: u32,
+}
+
+/// What recording a bundle needs from the passes' owner.
+pub trait Recorder {
+    fn target(&self, view: usize) -> Target;
+    /// The pipeline batches with key `pipeline` are drawn by in `view`'s `phase` (None: not drawn there).
+    fn pipeline(
+        &self,
+        view: usize,
+        phase: usize,
+        pipeline: u32,
+        path: Path,
+    ) -> Option<&wgpu::RenderPipeline>;
+    /// Sets the view's bind groups (group 0 at least) in a new bundle.
+    fn bind<'a>(&'a self, view: usize, path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>);
+}
+
+/// A recorded bundle, and what it was recorded for.
+struct Bundle {
+    /// None: the region draws nothing in the view.
+    bundle: Option<wgpu::RenderBundle>,
+    draws: u32,
+    key: (u32, u32, u32, u32, u32),
+}
+
+/// A range of a table: its first row and its capacity.
+#[derive(Clone, Copy, Default)]
+struct Rows {
+    first: u32,
+    capacity: u32,
+}
+
+struct Region {
+    sphere: [f32; 4],
+    /// (pipeline, instance), as placed.
+    members: Vec<(u32, u32)>,
+    dirty: bool,
+    /// Batch `batch_rows.first + i` is `batches[i]`.
+    batches: Vec<Batch>,
+    batch_rows: Rows,
+    slot_rows: Rows,
+    slot_count: u32,
+    /// A member's mesh has clusters.
+    clustered: bool,
+    /// Bumped when the batch list changes: its bundles are recorded again.
+    version: u32,
+    /// `bundles[view * phases + phase]`.
+    bundles: Vec<Option<Bundle>>,
+}
+
+/// What one view's draw issued.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Issued {
+    /// Indirect draw commands (every batch of every executed bundle, empty or not).
+    pub draws: u32,
+    /// Bundles executed (one `executeBundles` call for all).
+    pub bundles: u32,
+    /// Bundles recorded again.
+    pub rerecorded: u32,
+}
+
+/// The uniform a batch's draw reads its place in the visible list from, where `indirect-first-instance` is not
+/// there: 256 bytes a row (the least offset step of a dynamic uniform).
+type FirstRow = [u32; 64];
+
+struct Firsts {
+    table: Table<FirstRow>,
+    layout: wgpu::BindGroupLayout,
+    group: Option<(u32, wgpu::BindGroup)>,
+}
+
+pub struct Draws {
+    views: u32,
+    phases: u32,
+    /// Region 0 holds the cluster batches of the whole world.
+    regions: Vec<Region>,
+    pub slots: Table<SlotRow>,
+    pub batches: Table<BatchRow>,
+    /// Five words a (view, batch): `view * batch_capacity + batch`. The CPU writes the fixed words; the cull the
+    /// instance count.
+    pub indirect: Table<[u32; 5]>,
+    slot_alloc: Alloc,
+    batch_alloc: Alloc,
+    /// The capacities the indirect rows were laid out for.
+    laid: (u32, u32),
+    clusters_dirty: bool,
+    /// The fallback without `indirect-first-instance`.
+    firsts: Option<Firsts>,
+    /// Bundles recorded again since the start (`__memCensus`).
+    pub rerecorded: u64,
+    /// The regions a draw executes, kept between draws.
+    touched: Vec<usize>,
+}
+
+/// The least rows of the slot table: one chunk of the cull's sums.
+const MIN_SLOTS: u32 = 2048;
+
+impl Draws {
+    /// Draws for up to `views` views of `phases` phases each; `first_instance`: the device has
+    /// `indirect-first-instance` (else each draw reads its place from a uniform at a dynamic offset:
+    /// `firsts_layout` is the pipelines' group 1).
+    pub fn new(device: &wgpu::Device, views: u32, phases: u32, first_instance: bool) -> Draws {
+        let firsts = (!first_instance).then(|| Firsts {
+            table: Table::new(device, "firsts", 64, wgpu::BufferUsages::UNIFORM),
+            layout: device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("first"),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: NonZeroU64::new(16),
+                    },
+                    count: None,
+                }],
+            }),
+            group: None,
+        });
+        let mut draws = Draws {
+            views,
+            phases: phases.max(1),
+            regions: Vec::new(),
+            slots: Table::new(device, "slots", MIN_SLOTS, wgpu::BufferUsages::empty()),
+            batches: Table::new(device, "batches", 64, wgpu::BufferUsages::empty()),
+            indirect: Table::new(
+                device,
+                "indirect",
+                views * 64,
+                wgpu::BufferUsages::INDIRECT | wgpu::BufferUsages::COPY_SRC,
+            ),
+            slot_alloc: Alloc::new(0),
+            batch_alloc: Alloc::new(0),
+            laid: (0, 0),
+            clusters_dirty: false,
+            firsts,
+            rerecorded: 0,
+            touched: Vec::new(),
+        };
+        // The clusters' region: everywhere.
+        draws.add_region([0.0, 0.0, 0.0, f32::INFINITY]);
+        draws
+    }
+
+    /// The layout of the pipelines' group 1 where the device has no `indirect-first-instance` (else None).
+    pub fn firsts_layout(&self) -> Option<&wgpu::BindGroupLayout> {
+        self.firsts.as_ref().map(|f| &f.layout)
+    }
+
+    /// A new region with bounds `sphere` (centre, radius); its id. Everything placed in it must stay inside,
+    /// wherever it moves: a view the sphere does not touch draws none of it. What roams the world (residents,
+    /// cars) goes in a region of its own with an endless radius.
+    pub fn add_region(&mut self, sphere: [f32; 4]) -> u32 {
+        self.regions.push(Region {
+            sphere,
+            members: Vec::new(),
+            dirty: false,
+            batches: Vec::new(),
+            batch_rows: Rows::default(),
+            slot_rows: Rows::default(),
+            slot_count: 0,
+            clustered: false,
+            version: 0,
+            bundles: (0..self.views * self.phases).map(|_| None).collect(),
+        });
+        self.regions.len() as u32 - 1
+    }
+
+    pub fn set_sphere(&mut self, region: u32, sphere: [f32; 4]) {
+        self.regions[region as usize].sphere = sphere;
+    }
+
+    /// `instance` is drawn in `region` by the pipeline with key `pipeline`.
+    pub fn place(&mut self, region: u32, pipeline: u32, instance: u32) {
+        let r = &mut self.regions[region as usize];
+        r.members.push((pipeline, instance));
+        r.dirty = true;
+    }
+
+    /// `instance` is no longer drawn in `region`.
+    pub fn unplace(&mut self, region: u32, instance: u32) {
+        let r = &mut self.regions[region as usize];
+        r.members.retain(|(_, i)| *i != instance);
+        r.dirty = true;
+    }
+
+    /// A member of `region` changed its mesh or a flag a view asks for (not the hidden bit, not its transform).
+    pub fn touch(&mut self, region: u32) {
+        self.regions[region as usize].dirty = true;
+    }
+
+    /// Rows a view has in the visible list.
+    pub fn slot_capacity(&self) -> u32 {
+        self.slots
+            .capacity()
+            .max(self.slots.len().next_power_of_two())
+    }
+
+    /// Rows a view has in the indirect arguments.
+    pub fn batch_capacity(&self) -> u32 {
+        self.batches
+            .capacity()
+            .max(self.batches.len().next_power_of_two())
+    }
+
+    /// Batches and slots in use (with the room to spare inside the regions' ranges).
+    pub fn counts(&self) -> (u32, u32) {
+        (self.batches.len(), self.slots.len())
+    }
+
+    /// Batches and slots there are (without the room to spare).
+    pub fn used(&self) -> (u32, u32) {
+        self.regions.iter().fold((0, 0), |(b, s), r| {
+            (b + r.batches.len() as u32, s + r.slot_count)
+        })
+    }
+
+    /// Every region's batches, by their row.
+    pub fn batch_list(&self) -> Vec<Option<Batch>> {
+        let mut list = vec![None; self.batches.len() as usize];
+        for r in &self.regions {
+            for (i, b) in r.batches.iter().enumerate() {
+                list[r.batch_rows.first as usize + i] = Some(*b);
+            }
+        }
+        list
+    }
+
+    /// The slots and batches of the regions that changed, worked out again. Whether anything changed.
+    pub fn rebuild(&mut self, meshes: &Meshes, instances: &Instances) -> bool {
+        let mut changed = Vec::new();
+        for r in 1..self.regions.len() {
+            if !std::mem::take(&mut self.regions[r].dirty) {
+                continue;
+            }
+            // (pipeline, mesh, instance): a batch a (pipeline, mesh), its instances in order; every level of an
+            // instance's LOD chain has its slot.
+            let mut entries = Vec::with_capacity(self.regions[r].members.len());
+            let mut clustered = false;
+            for (pipeline, instance) in &self.regions[r].members {
+                let mut mesh = instances.get(*instance).mesh;
+                for _ in 0..3 {
+                    if mesh == NONE {
+                        break;
+                    }
+                    clustered |= meshes.row(mesh).cluster_count != 0;
+                    entries.push((*pipeline, mesh, *instance));
+                    mesh = meshes.row(mesh).far;
+                }
+            }
+            entries.sort_unstable();
+            let mut batches: Vec<Batch> = Vec::new();
+            let mut counts: Vec<u32> = Vec::new();
+            let mut slots = Vec::with_capacity(entries.len());
+            for (pipeline, mesh, instance) in entries {
+                let flags = instances.get(instance).flags;
+                match batches.last_mut() {
+                    Some(b) if (b.pipeline, b.mesh) == (pipeline, mesh) => {
+                        b.any |= flags;
+                        b.all &= flags;
+                        *counts.last_mut().expect("a batch") += 1;
+                    }
+                    _ => {
+                        batches.push(Batch {
+                            pipeline,
+                            mesh,
+                            clustered: meshes.row(mesh).cluster_count != 0,
+                            any: flags,
+                            all: flags,
+                        });
+                        counts.push(1);
+                    }
+                }
+                slots.push(SlotRow {
+                    instance,
+                    mesh,
+                    cluster: NONE,
+                    batch: batches.len() as u32 - 1,
+                });
+            }
+            self.clusters_dirty |= clustered || self.regions[r].clustered;
+            self.regions[r].clustered = clustered;
+            self.store(r, batches, &counts, slots);
+            changed.push(r);
+        }
+        if std::mem::take(&mut self.clusters_dirty) {
+            // (pipeline, instance, mesh, cluster): one batch a pipeline for the whole world.
+            let mut entries = Vec::new();
+            for region in &self.regions[1..] {
+                if !region.clustered {
+                    continue;
+                }
+                for (pipeline, instance) in &region.members {
+                    let mut mesh = instances.get(*instance).mesh;
+                    for _ in 0..3 {
+                        if mesh == NONE {
+                            break;
+                        }
+                        let row = meshes.row(mesh);
+                        entries.extend(
+                            (row.first_cluster..row.first_cluster + row.cluster_count)
+                                .map(|c| (*pipeline, *instance, mesh, c)),
+                        );
+                        mesh = row.far;
+                    }
+                }
+            }
+            entries.sort_unstable();
+            let mut batches: Vec<Batch> = Vec::new();
+            let mut counts: Vec<u32> = Vec::new();
+            let mut slots = Vec::with_capacity(entries.len());
+            for (pipeline, instance, mesh, cluster) in entries {
+                let flags = instances.get(instance).flags;
+                match batches.last_mut() {
+                    Some(b) if b.pipeline == pipeline => {
+                        b.any |= flags;
+                        b.all &= flags;
+                        *counts.last_mut().expect("a batch") += 1;
+                    }
+                    _ => {
+                        batches.push(Batch {
+                            pipeline,
+                            mesh: NONE,
+                            clustered: true,
+                            any: flags,
+                            all: flags,
+                        });
+                        counts.push(1);
+                    }
+                }
+                slots.push(SlotRow {
+                    instance,
+                    mesh,
+                    cluster,
+                    batch: batches.len() as u32 - 1,
+                });
+            }
+            self.store(0, batches, &counts, slots);
+            changed.push(0);
+        }
+        if changed.is_empty() {
+            return false;
+        }
+        // The indirect arguments: of the regions that changed, or of all when a view's rows moved.
+        let laid = (self.slot_capacity(), self.batch_capacity());
+        if laid != self.laid {
+            self.laid = laid;
+            changed = (0..self.regions.len()).collect();
+            let rows = self.views * laid.1;
+            self.indirect.rows.clear();
+            self.indirect.resize(rows);
+            if let Some(firsts) = &mut self.firsts {
+                firsts.table.rows.clear();
+                firsts.table.resize(rows);
+            }
+        }
+        for r in changed {
+            self.lay(r, meshes);
+        }
+        true
+    }
+
+    /// `rows` with room for `need`: as it is, or a new range with `spare` to spare (the old one freed).
+    fn fit(alloc: &mut Alloc, rows: Rows, need: u32, spare: u32) -> Rows {
+        if need <= rows.capacity {
+            return rows;
+        }
+        alloc.free(rows.first, rows.capacity);
+        let capacity = need + spare;
+        let first = match alloc.alloc(capacity) {
+            Some(first) => first,
+            None => {
+                alloc.grow((alloc.size() + capacity).next_power_of_two());
+                alloc.alloc(capacity).expect("grown")
+            }
+        };
+        Rows { first, capacity }
+    }
+
+    /// A region's new batches and slots into its ranges of the tables (ranges with room to spare; a larger one
+    /// when it has outgrown its own).
+    fn store(&mut self, r: usize, batches: Vec<Batch>, counts: &[u32], mut slots: Vec<SlotRow>) {
+        let (batch_count, slot_count) = (batches.len() as u32, slots.len() as u32);
+        let (old_batches, old_slots, old_count) = {
+            let region = &self.regions[r];
+            (region.batch_rows, region.slot_rows, region.slot_count)
+        };
+        let batch_rows = Self::fit(
+            &mut self.batch_alloc,
+            old_batches,
+            batch_count,
+            batch_count / 4 + 2,
+        );
+        let slot_rows = Self::fit(
+            &mut self.slot_alloc,
+            old_slots,
+            slot_count,
+            slot_count / 4 + 16,
+        );
+        if self.slots.len() < self.slot_alloc.size() {
+            let was = self.slots.len();
+            self.slots.resize(self.slot_alloc.size());
+            self.slots.rows[was as usize..].fill(SlotRow::EMPTY);
+        }
+        if self.batches.len() < self.batch_alloc.size() {
+            self.batches.resize(self.batch_alloc.size());
+        }
+        // A range that moved leaves nothing behind: its old slots are never seen, its old batches count nothing.
+        let mut stale = old_count;
+        if slot_rows.first != old_slots.first {
+            self.slots.rows[old_slots.first as usize..][..old_count as usize].fill(SlotRow::EMPTY);
+            self.slots
+                .mark(old_slots.first..old_slots.first + old_count);
+            stale = 0;
+        }
+        if batch_rows.first != old_batches.first {
+            for b in old_batches.first..old_batches.first + old_batches.capacity {
+                self.batches.set(b, BatchRow::default());
+            }
+        }
+        // The slots: the new ones, and nothing where the old ones reached further.
+        for slot in &mut slots {
+            slot.batch += batch_rows.first;
+        }
+        let used = slot_count.max(stale);
+        let rows = &mut self.slots.rows[slot_rows.first as usize..][..used as usize];
+        rows.fill(SlotRow::EMPTY);
+        rows[..slots.len()].copy_from_slice(&slots);
+        self.slots.mark(slot_rows.first..slot_rows.first + used);
+        let mut at = slot_rows.first;
+        for i in 0..batch_rows.capacity {
+            let slot_count = counts.get(i as usize).copied().unwrap_or(0);
+            self.batches.set(
+                batch_rows.first + i,
+                BatchRow {
+                    first_slot: at,
+                    slot_count,
+                    pad: [0; 2],
+                },
+            );
+            at += slot_count;
+        }
+        let region = &mut self.regions[r];
+        if batch_rows.first != old_batches.first || region.batches != batches {
+            region.version += 1;
+        }
+        region.batches = batches;
+        region.batch_rows = batch_rows;
+        region.slot_rows = slot_rows;
+        region.slot_count = slot_count;
+    }
+
+    /// The fixed words of a region's indirect arguments, for every view.
+    fn lay(&mut self, r: usize, meshes: &Meshes) {
+        let (slot_capacity, batch_capacity) = self.laid;
+        let region = &self.regions[r];
+        for v in 0..self.views {
+            for i in 0..region.batch_rows.capacity {
+                let b = region.batch_rows.first + i;
+                let row = v * batch_capacity + b;
+                let place = v * slot_capacity + self.batches.rows[b as usize].first_slot;
+                let first = if self.firsts.is_some() { 0 } else { place };
+                let args = match region.batches.get(i as usize) {
+                    None => [0; 5],
+                    Some(batch) if batch.mesh == NONE => [meshes.cluster_tris * 3, 0, 0, first, 0],
+                    Some(batch) => {
+                        let mesh = meshes.row(batch.mesh);
+                        [
+                            mesh.index_count,
+                            0,
+                            mesh.first_index,
+                            mesh.base_vertex,
+                            first,
+                        ]
+                    }
+                };
+                self.indirect.set(row, args);
+                if let Some(firsts) = &mut self.firsts {
+                    firsts.table.edit(row)[0] = place;
+                }
+            }
+        }
+    }
+
+    /// Uploads what `rebuild` changed. Whether a buffer is a new one.
+    pub fn flush(
+        &mut self,
+        device: &wgpu::Device,
+        mut write: impl FnMut(&wgpu::Buffer, u64, &[u8]),
+    ) -> bool {
+        let mut grown = self.slots.flush(device, &mut write);
+        grown |= self.batches.flush(device, &mut write);
+        grown |= self.indirect.flush(device, &mut write);
+        if let Some(firsts) = &mut self.firsts {
+            grown |= firsts.table.flush(device, &mut write);
+        }
+        grown
+    }
+
+    /// Bumped when one of the buffers is a new one.
+    pub fn generation(&self) -> u32 {
+        self.slots.generation
+            + self.batches.generation
+            + self.indirect.generation
+            + self.firsts.as_ref().map_or(0, |f| f.table.generation)
+    }
+
+    pub fn bytes(&self) -> u64 {
+        self.slots.bytes()
+            + self.batches.bytes()
+            + self.indirect.bytes()
+            + self.firsts.as_ref().map_or(0, |f| f.table.bytes())
+    }
+
+    /// Draws `phase` of view `v` into `pass`: the bundles of the regions that touch the view, recorded where they
+    /// are stale (`generation`: every buffer's and bind group's, from the caller).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw<R: Recorder>(
+        &mut self,
+        device: &wgpu::Device,
+        pass: &mut wgpu::RenderPass,
+        v: usize,
+        phase: usize,
+        view: &View,
+        rec: &R,
+        meshes: &Meshes,
+        generation: u32,
+    ) -> Issued {
+        let mut issued = Issued::default();
+        if let Some(firsts) = &mut self.firsts
+            && firsts.group.as_ref().map(|g| g.0) != Some(firsts.table.generation)
+        {
+            let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("first"),
+                layout: &firsts.layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &firsts.table.buffer,
+                        offset: 0,
+                        size: NonZeroU64::new(16),
+                    }),
+                }],
+            });
+            firsts.group = Some((firsts.table.generation, group));
+        }
+        let pulls = view.flags & view::CLUSTERS != 0;
+        let at = v * self.phases as usize + phase;
+        // (The list is kept from frame to frame: no allocation.)
+        let mut touched = std::mem::take(&mut self.touched);
+        touched.clear();
+        for r in 0..self.regions.len() {
+            let region = &self.regions[r];
+            if region.batches.is_empty() || (r == 0 && !pulls) || !view.touches(region.sphere) {
+                continue;
+            }
+            let key = (region.version, generation, view.need, view.skip, view.flags);
+            if region.bundles[at].as_ref().map(|b| b.key) != Some(key) {
+                let (bundle, draws) = self.record(device, r, v, phase, view, rec, meshes);
+                self.regions[r].bundles[at] = Some(Bundle { bundle, draws, key });
+                if draws > 0 {
+                    issued.rerecorded += 1;
+                }
+            }
+            if let Some(bundle) = &self.regions[r].bundles[at]
+                && bundle.bundle.is_some()
+            {
+                issued.draws += bundle.draws;
+                issued.bundles += 1;
+                touched.push(r);
+            }
+        }
+        if !touched.is_empty() {
+            let regions = &self.regions;
+            pass.execute_bundles(
+                touched
+                    .iter()
+                    .filter_map(|r| regions[*r].bundles[at].as_ref()?.bundle.as_ref()),
+            );
+        }
+        self.touched = touched;
+        self.rerecorded += u64::from(issued.rerecorded);
+        issued
+    }
+
+    /// Region `r`'s bundle for `phase` of view `v`: its batches that can be in it, a pipeline at a time.
+    #[allow(clippy::too_many_arguments)]
+    fn record<R: Recorder>(
+        &self,
+        device: &wgpu::Device,
+        r: usize,
+        v: usize,
+        phase: usize,
+        view: &View,
+        rec: &R,
+        meshes: &Meshes,
+    ) -> (Option<wgpu::RenderBundle>, u32) {
+        let region = &self.regions[r];
+        let path = if r == 0 {
+            Path::Clusters
+        } else {
+            Path::Indexed
+        };
+        let pulls = view.flags & view::CLUSTERS != 0;
+        let drawn = |b: &Batch| {
+            b.any & view.need == view.need
+                && b.all & view.skip == 0
+                && !(path == Path::Indexed && pulls && b.clustered)
+        };
+        let batches: Vec<(u32, &Batch, &wgpu::RenderPipeline)> = region
+            .batches
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| drawn(b))
+            .filter_map(|(i, b)| Some((i as u32, b, rec.pipeline(v, phase, b.pipeline, path)?)))
+            .collect();
+        if batches.is_empty() {
+            return (None, 0);
+        }
+        let target = rec.target(v);
+        let colours = [target.colour];
+        let mut bundle =
+            device.create_render_bundle_encoder(&wgpu::RenderBundleEncoderDescriptor {
+                label: Some("region"),
+                color_formats: if target.colour.is_some() {
+                    &colours
+                } else {
+                    &[]
+                },
+                depth_stencil: target.depth.map(|format| wgpu::RenderBundleDepthStencil {
+                    format,
+                    depth_read_only: false,
+                    stencil_read_only: true,
+                }),
+                sample_count: target.samples,
+                multiview: None,
+            });
+        rec.bind(v, path, &mut bundle);
+        if path == Path::Indexed {
+            bundle.set_vertex_buffer(0, meshes.vertices.buffer.slice(..));
+            bundle.set_index_buffer(meshes.indices.buffer.slice(..), wgpu::IndexFormat::Uint32);
+        }
+        let mut last = None;
+        for (i, batch, pipeline) in &batches {
+            if last != Some(batch.pipeline) {
+                bundle.set_pipeline(pipeline);
+                last = Some(batch.pipeline);
+            }
+            let row = v as u32 * self.laid.1 + region.batch_rows.first + i;
+            if let Some(firsts) = &self.firsts {
+                let group = &firsts.group.as_ref().expect("made in draw").1;
+                bundle.set_bind_group(1, group, &[row * 256]);
+            }
+            let offset = u64::from(row) * 20;
+            match path {
+                Path::Indexed => bundle.draw_indexed_indirect(&self.indirect.buffer, offset),
+                Path::Clusters => bundle.draw_indirect(&self.indirect.buffer, offset),
+            }
+        }
+        let bundle = bundle.finish(&wgpu::RenderBundleDescriptor {
+            label: Some("region"),
+        });
+        (Some(bundle), batches.len() as u32)
+    }
+}
