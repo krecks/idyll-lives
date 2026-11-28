@@ -706,7 +706,7 @@ median of 2 runs). After numbers come from the same tools on the same machine. T
 | Residents' posing | 1.31 ms (Medium) | ≤ 0.5 ms | `residentsMs` |
 | Whole town at 783 m, High | 17.1 ms a frame, about 1,050 draws | ≤ 9 ms, ≤ 250 batches | `render.mjs` cam `over` |
 | Paused, still view | 0 draws, 0.4 to 0.5 ms main thread | 0 draws, ≤ 0.1 ms client thread | `render.mjs` cam `mirror-still`, `gameplay.mjs` |
-| Interface-only change (a tooltip, a bar) | whole compositor frame over the canvas | pass 14 only, scene not redrawn; under 0.3 ms at 2160p, pixel ratio 2, with glass | the frame's GPU time |
+| Interface-only change (a tooltip, a bar) | whole compositor frame over the canvas | pass 14 only, scene not redrawn; at most 0.2 ms over the empty pass 14 at 2160p, pixel ratio 2, with glass (owner, 2026-11-28, after GATE-2) | the frame's GPU time |
 | Pipelines made in play | 0 | 0 | `ShaderWatch` counter |
 | Cold pipeline warm-up | 9.9 s (about 160 pipelines in parallel; 69.6 s serial) | ≤ 3 s with the GPU shader cache cleared, set again from R-03's count; a warm start reported apart | `loading.mjs`, `perf` spans |
 | Boot to menu | 10.8 s | ≤ 6 s | `loading.mjs` |
@@ -910,7 +910,7 @@ lint); W0-M removes what stays unused.
 | # | Decision | Recommended | Needed by |
 |---|---|---|---|
 | OD-1 | Default thread of the client | Worker, by GATE-1's numbers | end of M0 |
-| OD-2 | If GATE-2 fails: DOM interface driven from Rust instead of our own | Accept the fallback rather than stall | end of M0 |
+| OD-2 | If GATE-2 fails: DOM interface driven from Rust instead of our own | **Decided 2026-11-28: not needed.** GATE-2 accepted by the owner: own interface kept, its size (786 KB gzip + 303 KB font) accepted, 4K target changed to ≤ 0.2 ms over the empty pass | end of M0 |
 | OD-3 | Carry a small wgpu patch (async pipeline creation, `subgroups` in the web feature map), re-based at each bump. There is no other way: a raw pipeline cannot be handed back to wgpu | **Decided 2026-11-28: yes** (the 7× cold-start win and the model kernels rest on it) | A-01 |
 | OD-4 | Our model runtime still short of GATE-3's targets when the rest is at parity: switch with slower voices and model, or hold the switch. onnxruntime-web is not an option | Switch unless speech falls under real time; ML-01b goes on | X-01 |
 | OD-5 | Require cross-origin isolation (no path without `SharedArrayBuffer`) | Yes | A-02 |

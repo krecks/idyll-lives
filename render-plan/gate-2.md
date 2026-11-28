@@ -201,3 +201,7 @@ cargo client-loader --bench                  # the release profile
 PLAYWRIGHT=<path to playwright/index.mjs> bun tools/bench/rs-ui.mjs --port <dev server's> --json gate-2.json
 cargo test -p client-ui
 ```
+
+## Owner decision (2026-11-28)
+
+Accepted. The own interface stays (no DOM fallback, OD-2 closed). Its size is accepted. The 2160p target becomes: pass 14 at most 0.2 ms over the same pass with no interface (the empty full-canvas pass alone is 0.31 ms on the M3 Pro).
