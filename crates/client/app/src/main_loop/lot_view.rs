@@ -286,6 +286,10 @@ pub struct LotView {
     build: build_mode::BuildMode,
     /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
     shading: Shading,
+    /// `?lightmix=` (bench builds): the lot's `mix`.
+    mix: Option<[f64; 3]>,
+    /// The look bits and walls down the things on the walls were last cut by (None: not yet, a new lot).
+    cut: Option<(u32, bool)>,
     /// The lamps lighting and those crossing rooms (`lamps::Lit`), as last sent up.
     lit: (u32, u32),
     #[cfg(feature = "bench")]
@@ -590,7 +594,11 @@ async fn build(
             matrix,
         });
     }
-    Ok(((scene, maps, centre, reach, lamps, Some(contents)), things, star))
+    Ok((
+        (scene, maps, centre, reach, lamps, Some(contents)),
+        things,
+        star,
+    ))
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -818,7 +826,9 @@ impl LotView {
             contents: None,
             life: None,
             stress: if cfg!(feature = "bench") {
-                param(url, "stress").and_then(|n| n.parse().ok()).unwrap_or(0)
+                param(url, "stress")
+                    .and_then(|n| n.parse().ok())
+                    .unwrap_or(0)
             } else {
                 0
             },
@@ -838,6 +848,12 @@ impl LotView {
                 _ => Shading::Soft,
             },
             build: build_mode::BuildMode::new(url),
+            cut: None,
+            mix: if cfg!(feature = "bench") {
+                param(url, "lightmix").and_then(client_render::units::light_mix)
+            } else {
+                None
+            },
             gallery,
             pose: None,
             lit: (0, 0),
@@ -1065,7 +1081,10 @@ impl LotView {
                     content.clone(),
                     world.clone(),
                     renderer.quality.settings.character_shadows,
-                    (self.stress, [plot[0] + plot[2] / 2.0, plot[1] + plot[3] / 2.0]),
+                    (
+                        self.stress,
+                        [plot[0] + plot[2] / 2.0, plot[1] + plot[3] / 2.0],
+                    ),
                     self.wake.clone(),
                 ));
                 let items = self.items.clone();
@@ -1202,6 +1221,8 @@ impl LotView {
                             };
                             self.build.made(&renderer.gpu, layouts, set, &mut lot, made);
                         }
+                        lot.mix = self.mix;
+                        self.cut = None;
                         self.lot = Some(lot);
                         self.contents = contents;
                     }
@@ -1248,6 +1269,19 @@ impl LotView {
             walls,
             page: self.gallery.is_some(),
         };
+        // Things on the walls go with them (`updateCutaway`'s `cutWallItems`): all with walls down, in cutaway those
+        // on the walls that drop.
+        let cut = (
+            client_render::rooms::cut_bits(walls, camera.eye, camera.target),
+            walls == WallMode::Down,
+        );
+        if self.cut != Some(cut)
+            && let Some(c) = &mut self.contents
+        {
+            self.cut = Some(cut);
+            c.objects.cut_wall_items(cut.0, cut.1, None);
+            c.apply(lot);
+        }
         // Build mode's overlays move (the thing in hand, effects): frames keep coming.
         let animating = self.build.frame(
             &renderer.gpu,

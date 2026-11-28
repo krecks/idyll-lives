@@ -20,6 +20,7 @@
 //@ pipeline object_cutout passes=main,mirror,prepass,sun,lamp cutout cull=none
 //@ pipeline decal passes=main,mirror bias=2,2
 //@ pipeline glass passes=main,mirror blend=alpha cull=none defines=GLASS
+//@ pipeline house_glass passes=main,mirror vertex=house blend=alpha cull=none defines=GLASS
 //@ pipeline glow passes=main,mirror blend=add cull=none bias=4,0 defines=GLOW
 //@ pipeline film passes=main blend=alpha defines=FILM later
 #include "lib/vertex.wgsl"
@@ -101,6 +102,23 @@ fn vs(v: VertexIn) -> VsOut {
         o.clip = vec4f(0.0, 0.0, -2.0, 1.0);
     }
     return o;
+}
+
+/// A material's layer in the small map array has this bit (`lot.rs` `SMALL`).
+const MAP_SMALL: u32 = 0x10000u;
+
+/// A map (albedo, normal or ARM) read at its layer of its array, by `uv`'s change across a pixel (`dx`, `dy`: taken
+/// before any branch on a varying, so the read may stand under one).
+fn map_at(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    if ((layer & MAP_SMALL) != 0u) {
+        return textureSampleGrad(small_maps, smp, uv, layer & 0xFFFFu, dx, dy);
+    }
+    return textureSampleGrad(big_maps, smp, uv, layer, dx, dy);
+}
+
+/// The side of a layer's array in texels.
+fn map_side(layer: u32) -> f32 {
+    return f32(select(textureDimensions(big_maps).x, textureDimensions(small_maps).x, (layer & MAP_SMALL) != 0u));
 }
 
 #if CUTOUT
@@ -234,15 +252,15 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let mat = materials[in.slot];
     let flags = mat.layers.w;
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
-    // Sampled, and the derivatives taken, before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
-    let base = textureSample(albedo_maps, smp, uv, mat.layers.x);
-    let bump = textureSample(normal_maps, smp, uv, mat.layers.y).xyz * 2.0 - 1.0;
-    // (Layer 0: no ARM map, the scalars alone.)
-    let arm = select(vec3f(1.0), textureSample(normal_maps, smp, uv, mat.layers.z).rgb, mat.layers.z != 0u);
+    // The derivatives taken before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
     let dp1 = dpdx(in.world);
     let dp2 = dpdy(in.world);
     let duv1 = dpdx(uv);
     let duv2 = dpdy(uv);
+    let base = map_at(mat.layers.x, uv, duv1, duv2);
+    let bump = map_at(mat.layers.y, uv, duv1, duv2).xyz * 2.0 - 1.0;
+    // (Layer 0: no ARM map, the scalars alone.)
+    let arm = select(vec3f(1.0), map_at(mat.layers.z, uv, duv1, duv2).rgb, mat.layers.z != 0u);
     let stripe_at = (in.world.x + in.world.z) * 8.0;
     let stripe_width = fwidth(stripe_at);
     let in_alpha = (flags & MAT_FINISH_IN_ALPHA) != 0u;
@@ -254,7 +272,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     }
 #endif
 #if CUTOUT
-    alpha = cutout_alpha(alpha, uv * vec2f(textureDimensions(albedo_maps)), in.world);
+    alpha = cutout_alpha(alpha, uv * map_side(mat.layers.x), in.world);
     if (alpha < cutout_at(mat)) {
         discard;
     }
@@ -335,8 +353,8 @@ fn fs(in: VsOut) -> @location(0) vec4f {
 fn fs(in: VsOut) {
     let mat = materials[in.slot];
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
-    let base = textureSample(albedo_maps, smp, uv, mat.layers.x);
-    let alpha = cutout_alpha(base.a * in.colour.a, uv * vec2f(textureDimensions(albedo_maps)), in.world);
+    let base = map_at(mat.layers.x, uv, dpdx(uv), dpdy(uv));
+    let alpha = cutout_alpha(base.a * in.colour.a, uv * map_side(mat.layers.x), in.world);
     if (alpha < cutout_at(mat)) {
         discard;
     }

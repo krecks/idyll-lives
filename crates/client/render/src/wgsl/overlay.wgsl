@@ -5,6 +5,7 @@
 // centres (`contents.rs`), so the rasteriser's interpolation is the atlas's bilinear read. The other rows draw their
 // colour as it comes until they are written (light pools: R-21 once S-06's `gardenPools` is ported).
 //@ pipeline contact_shadow passes=main blend=premul cull=none defines=CONTACT
+//@ pipeline house_contact passes=main vertex=house blend=premul cull=none bias=1,2 defines=CONTACT
 //@ pipeline light_pool passes=main blend=add cull=none
 //@ pipeline highlight passes=main blend=alpha later
 //@ pipeline use_overlay passes=main blend=alpha vertex=none later

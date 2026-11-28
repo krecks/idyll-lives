@@ -44,9 +44,13 @@ use client_scene::model_parts_a::{Floats, VData, copy_data, flip_faces, transfor
 use client_scene::model_parts_b::{
     MirrorFace, data_box, file_mirror, fit_into, hex_color, mirror_surface, restyled_data,
 };
+use std::collections::HashMap;
 
-/// The map arrays' side: every map of the lot at this size (a larger file from its level of this size).
-pub const MAP_SIZE: u32 = 512;
+/// The two map arrays' sides (R-04's size classes): a map of at least the first goes into the big array (a larger
+/// file from its level of that size), a smaller one into the small array. Any role in either: all are BC7.
+pub const MAP_SIZES: [u32; 2] = [1024, 512];
+/// A material row's layer in the small array has this bit (`MAP_SMALL` in `wgsl/surface.wgsl`).
+pub const SMALL: u32 = 1 << 16;
 /// The sky file's ambient harmonics (`web/public/assets/env/belfast_open_field.pcenv`, its header's `sh`), until
 /// the sky file is read (T-04): the numbers H-01's check uses.
 pub const SKY_SH: [f32; 27] = [
@@ -56,28 +60,35 @@ pub const SKY_SH: [f32; 27] = [
     -0.0578652, -0.0628866, -0.0764008,
 ];
 
-/// How a part is drawn: the pipeline it takes (its key in the core's batches).
+/// How a part is drawn: the pipeline it takes (its key in the core's batches; the blended ones draw in this order).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Opaque = 0,
     Cutout = 1,
     /// A contact shadow (`wgsl/overlay.wgsl`): blended before the glass, casts nothing.
     Contact = 2,
-    Glass = 3,
+    /// The house's own contact shadows (along its walls' feet and corners), with the wall-cut stream.
+    HouseContact = 3,
+    Glass = 4,
     /// A house mesh with its wall-cut stream (`Part::cuts`): cut by the wall mode in view (H-03).
-    House = 4,
+    House = 5,
     /// Lit, drawn a little towards the eye over what it lies on (road paint); casts nothing.
-    Decal = 5,
+    Decal = 6,
     /// Unlit, added on top (a lamp's shade, a screen); casts nothing.
-    Glow = 6,
+    Glow = 7,
     /// Unlit, blended by its alpha (Build mode's films); casts nothing.
-    Film = 7,
+    Film = 8,
+    /// The house's panes in walls that follow the cutaway: glass with the wall-cut stream (a pane goes with its wall).
+    HouseGlass = 9,
 }
 
 impl Kind {
     /// Drawn after the opaque things, blended.
     fn blended(self) -> bool {
-        matches!(self, Kind::Contact | Kind::Glass | Kind::Glow | Kind::Film)
+        !matches!(
+            self,
+            Kind::Opaque | Kind::Cutout | Kind::House | Kind::Decal
+        )
     }
 
     /// In the sun map.
@@ -86,26 +97,30 @@ impl Kind {
     }
 }
 
-const KINDS: [Kind; 8] = [
+const KINDS: [Kind; 10] = [
     Kind::Opaque,
     Kind::Cutout,
     Kind::Contact,
+    Kind::HouseContact,
     Kind::Glass,
     Kind::House,
     Kind::Decal,
     Kind::Glow,
     Kind::Film,
+    Kind::HouseGlass,
 ];
-/// The rows of `wgsl/surface.wgsl` the kinds are drawn with.
-const ROWS: [&str; 8] = [
+/// The rows of `wgsl/surface.wgsl` and `overlay.wgsl` the kinds are drawn with.
+const ROWS: [&str; 10] = [
     "object",
     "object_cutout",
     "contact_shadow",
+    "house_contact",
     "glass",
     "house",
     "decal",
     "glow",
     "film",
+    "house_glass",
 ];
 /// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
 const MAIN: usize = 0;
@@ -385,14 +400,16 @@ impl Scene {
     }
 
     /// `mesh` of the house's wall parts drawn as a house mesh with `cuts` (one a vertex): cut by the wall mode in view.
+    /// `kind`: `House`, or its panes (`HouseGlass`) or contact shadows (`HouseContact`).
     pub fn house_part(
         &mut self,
+        kind: Kind,
         vertices: Vec<Vertex>,
         indices: Vec<u32>,
         cuts: Vec<[u8; 4]>,
     ) -> Option<usize> {
         assert_eq!(cuts.len(), vertices.len(), "a cut a vertex");
-        let t = self.mesh(Kind::House, vertices, indices)?;
+        let t = self.mesh(kind, vertices, indices)?;
         self.templates[t][0].cuts = cuts;
         Some(t)
     }
@@ -478,7 +495,12 @@ impl Scene {
             let side = ov.as_ref()?.mirror?;
             Some(file_mirror(data, &data_box(&data.positions), side))
         });
-        let parts = entry.extras.parts.iter().flatten().filter(|p| p.mirror.is_some());
+        let parts = entry
+            .extras
+            .parts
+            .iter()
+            .flatten()
+            .filter(|p| p.mirror.is_some());
         let at = self.templates.len();
         let faces: Vec<_> = faces.chain(parts.map(mirror_surface)).collect();
         self.mirrors.extend(faces.into_iter().map(|f| (at, f)));
@@ -674,13 +696,13 @@ fn levels(size: u32) -> u32 {
     32 - size.leading_zeros()
 }
 
-/// Blocks a side of level `level` of a `MAP_SIZE`² map.
-fn blocks(level: u32) -> u32 {
-    (MAP_SIZE >> level).max(1).div_ceil(4)
+/// Blocks a side of level `level` of a `size`² map.
+fn blocks(size: u32, level: u32) -> u32 {
+    (size >> level).max(1).div_ceil(4)
 }
 
 fn put_level(gpu: &Gpu, texture: &wgpu::Texture, level: u32, layer: u32, data: &[u8]) {
-    let b = blocks(level);
+    let b = blocks(texture.width(), level);
     gpu.queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture,
@@ -706,24 +728,24 @@ fn put_level(gpu: &Gpu, texture: &wgpu::Texture, level: u32, layer: u32, data: &
     );
 }
 
-/// A `MAP_SIZE`² BC7 array of `layers` layers and its view, layer 0 white.
-fn map_array(gpu: &Gpu, layers: u32, label: &str) -> (wgpu::Texture, wgpu::TextureView) {
+/// A `size`² BC7 array of `layers` layers and its view, layer 0 white.
+fn map_array(gpu: &Gpu, size: u32, layers: u32, label: &str) -> (wgpu::Texture, wgpu::TextureView) {
     let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d {
-            width: MAP_SIZE,
-            height: MAP_SIZE,
+            width: size,
+            height: size,
             depth_or_array_layers: layers,
         },
-        mip_level_count: levels(MAP_SIZE),
+        mip_level_count: levels(size),
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
         format: wgpu::TextureFormat::Bc7RgbaUnorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    for level in 0..levels(MAP_SIZE) {
-        let data: Vec<u8> = (0..blocks(level).pow(2))
+    for level in 0..levels(size) {
+        let data: Vec<u8> = (0..blocks(size, level).pow(2))
             .flat_map(|_| WHITE_BLOCK)
             .collect();
         put_level(gpu, &texture, level, 0, &data);
@@ -735,20 +757,21 @@ fn map_array(gpu: &Gpu, layers: u32, label: &str) -> (wgpu::Texture, wgpu::Textu
     (texture, view)
 }
 
-/// A square BC7 file into `layer` from its level that is `MAP_SIZE`²; false where it has none.
+/// A square BC7 file into `layer` from its level that is the array's size; false where it has none.
 fn put_map(gpu: &Gpu, texture: &wgpu::Texture, layer: u32, file: &Ktx2) -> bool {
+    let size = texture.width();
     if file.format != wgpu::TextureFormat::Bc7RgbaUnorm
         || file.width != file.height
-        || file.width < MAP_SIZE
+        || file.width < size
         || !file.width.is_power_of_two()
     {
         return false;
     }
-    let skip = (file.width / MAP_SIZE).ilog2() as usize;
-    if file.levels.len() < skip + levels(MAP_SIZE) as usize {
+    let skip = (file.width / size).ilog2() as usize;
+    if file.levels.len() < skip + levels(size) as usize {
         return false;
     }
-    for level in 0..levels(MAP_SIZE) {
+    for level in 0..levels(size) {
         put_level(
             gpu,
             texture,
@@ -907,8 +930,9 @@ fn page_clear(exposure: f64) -> [f64; 3] {
 /// What the maps group is made of (made again when the contact map is a new texture).
 struct MapParts {
     layout: wgpu::BindGroupLayout,
-    albedo: wgpu::TextureView,
-    normal: wgpu::TextureView,
+    /// The map arrays, by size class (`MAP_SIZES`).
+    big: wgpu::TextureView,
+    small: wgpu::TextureView,
     smp: wgpu::Sampler,
     lamp_maps: wgpu::TextureView,
     cmp: wgpu::Sampler,
@@ -927,8 +951,8 @@ impl MapParts {
             gpu,
             &self.layout,
             &[
-                wgpu::BindingResource::TextureView(&self.albedo),
-                wgpu::BindingResource::TextureView(&self.normal),
+                wgpu::BindingResource::TextureView(&self.big),
+                wgpu::BindingResource::TextureView(&self.small),
                 wgpu::BindingResource::Sampler(&self.smp),
                 wgpu::BindingResource::TextureView(sun),
                 wgpu::BindingResource::TextureView(lamps.unwrap_or(&self.lamp_maps)),
@@ -975,7 +999,7 @@ pub struct Added {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 8]; 5],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 10]; 5],
     groups: &'a Groups,
     mirrors: &'a Mirrors,
     residents: Option<&'a Residents>,
@@ -1049,10 +1073,13 @@ pub struct Lot {
     /// The residents' GPU side (R-06; `residents::sync` keeps it): their skin pass runs before the cull, their
     /// arena is the data group's, their kinds' pipelines are theirs.
     pub residents: Option<Residents>,
+    /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
+    /// them one by one with reference pictures. The session's: set once.
+    pub mix: Option<[f64; 3]>,
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 8]; 5],
+    pipes: [[Option<wgpu::RenderPipeline>; 10]; 5],
     /// The mirrors' reflections (R-12).
     pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1085,7 +1112,7 @@ pub struct Lot {
     pub draws: (u32, u32),
     /// Draw commands of the last frame's depth pre-pass and post passes.
     pub post_draws: (u32, u32),
-    /// Maps that could not be used (no file given, not square, under `MAP_SIZE`): drawn without.
+    /// Maps that could not be used (no file given, not square, under the small array's size): drawn without.
     pub missing: Vec<String>,
     /// Per template its meshes and kinds; the lot's region; per placement its instances (empty: removed).
     meshes: Vec<Vec<(u32, Kind)>>,
@@ -1219,61 +1246,68 @@ impl Lot {
             })
             .collect();
 
-        // The maps: one albedo and one normal array, layer 0 white; each slot's maps at their layers.
-        let list = |pick: &dyn Fn(&Surface) -> Vec<&Option<String>>| {
-            let mut names: Vec<&String> = Vec::new();
-            for n in scene.surfaces.iter().flat_map(pick).flatten() {
-                if !names.contains(&n) {
-                    names.push(n);
-                }
-            }
-            names
-        };
-        // (ARM maps are layers of the normal array: both are data maps, BC7 at the same size.)
-        let (albedo_names, normal_names) = (
-            list(&|s| vec![&s.albedo]),
-            list(&|s| vec![&s.normal, &s.arm]),
-        );
-        let (albedo, albedo_view) = map_array(gpu, albedo_names.len() as u32 + 1, "lot albedo");
-        let (normal, normal_view) = map_array(gpu, normal_names.len() as u32 + 1, "lot normal");
+        // The maps: an array a size class, layer 0 white; each slot's maps at their layers (`SMALL`: in the small one).
         let mut missing = Vec::new();
-        let mut fill = |texture: &wgpu::Texture, names: &[&String]| -> Vec<u32> {
-            let mut layers = Vec::with_capacity(names.len());
-            for (at, name) in names.iter().enumerate() {
-                let layer = at as u32 + 1;
-                match maps.iter().find(|(n, _)| n == *name) {
-                    Some((_, file)) if put_map(gpu, texture, layer, file) => layers.push(layer),
-                    _ => {
-                        missing.push((*name).clone());
-                        layers.push(0);
-                    }
-                }
+        let mut names: [Vec<&String>; 2] = [Vec::new(), Vec::new()];
+        let mut layers: HashMap<&String, u32> = HashMap::new();
+        for name in scene
+            .surfaces
+            .iter()
+            .flat_map(|s| [&s.albedo, &s.normal, &s.arm])
+            .flatten()
+        {
+            if layers.contains_key(name) {
+                continue;
             }
-            layers
-        };
-        let (albedo_layers, normal_layers) =
-            (fill(&albedo, &albedo_names), fill(&normal, &normal_names));
-        let layer = |names: &[&String], layers: &[u32], name: &Option<String>| {
-            name.as_ref()
-                .and_then(|n| names.iter().position(|m| *m == n))
-                .map_or(0, |at| layers[at])
-        };
+            // (What `put_map` takes: square, a power of two, BC7, down to its last level.)
+            let fits = maps.iter().find(|(n, _)| n == name).and_then(|(_, f)| {
+                let ok = f.format == wgpu::TextureFormat::Bc7RgbaUnorm
+                    && f.width == f.height
+                    && f.width.is_power_of_two()
+                    && f.levels.len() == levels(f.width) as usize;
+                MAP_SIZES.iter().position(|&s| ok && f.width >= s)
+            });
+            let layer = match fits {
+                Some(class) => {
+                    names[class].push(name);
+                    names[class].len() as u32 | [0, SMALL][class]
+                }
+                None => {
+                    missing.push(name.clone());
+                    0
+                }
+            };
+            layers.insert(name, layer);
+        }
+        let [(big, big_view), (small, small_view)] = [0, 1].map(|class| {
+            let label = ["lot maps 1024", "lot maps 512"][class];
+            map_array(gpu, MAP_SIZES[class], names[class].len() as u32 + 1, label)
+        });
+        for (texture, names) in [&big, &small].into_iter().zip(&names) {
+            for (at, name) in names.iter().enumerate() {
+                let file = &maps
+                    .iter()
+                    .find(|(n, _)| n == *name)
+                    .expect("found above")
+                    .1;
+                let put = put_map(gpu, texture, at as u32 + 1, file);
+                debug_assert!(put, "{name} fits its array");
+            }
+        }
+        let layer = |name: &Option<String>| name.as_ref().map_or(0, |n| layers[n]);
         let rows: Vec<MaterialRow> = scene
             .surfaces
             .iter()
-            .map(|s| {
-                MaterialRow::of(
-                    s,
-                    layer(&albedo_names, &albedo_layers, &s.albedo),
-                    layer(&normal_names, &normal_layers, &s.normal),
-                    layer(&normal_names, &normal_layers, &s.arm),
-                )
-            })
+            .map(|s| MaterialRow::of(s, layer(&s.albedo), layer(&s.normal), layer(&s.arm)))
             .collect();
-        let per_layer: u64 = (0..levels(MAP_SIZE))
-            .map(|l| u64::from(blocks(l)).pow(2) * 16)
+        let maps_bytes: u64 = (0..2)
+            .map(|class| {
+                let per_layer: u64 = (0..levels(MAP_SIZES[class]))
+                    .map(|l| u64::from(blocks(MAP_SIZES[class], l)).pow(2) * 16)
+                    .sum();
+                per_layer * (names[class].len() as u64 + 1)
+            })
             .sum();
-        let maps_bytes = per_layer * (albedo_names.len() + normal_names.len() + 2) as u64;
 
         let storage = |label: &str, bytes: &[u8]| {
             let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1352,8 +1386,8 @@ impl Lot {
         let post = Post::new(gpu, layouts, set, &LOOK)?;
         let map_parts = MapParts {
             layout: layouts.scene[2].clone(),
-            albedo: albedo_view,
-            normal: normal_view,
+            big: big_view,
+            small: small_view,
             smp,
             lamp_maps,
             cmp,
@@ -1392,53 +1426,29 @@ impl Lot {
             frame: group(gpu, &layouts.scene[0], &[frame_buffer.as_entire_binding()]),
             maps: map_parts.group(gpu, sun.view(), None, post.contact_map()),
             caster_maps: map_parts.group(gpu, &no_sun, None, post.contact_map()),
-            mirror_maps: map_parts.group(gpu, sun.view(), None, &white.create_view(&Default::default())),
+            mirror_maps: map_parts.group(
+                gpu,
+                sun.view(),
+                None,
+                &white.create_view(&Default::default()),
+            ),
             lamps: Vec::new(),
             data: None,
         };
         let row = |name: &str, pass: Pass| pipelines::find(name, pass).map(|r| set.render(r));
+        // (A pass draws the kinds it has a row for: the casters in the sun map and the pre-pass; the lamps' shadows
+        // are cast by the opaque and the cut-out things.)
+        let rows = |pass: Pass, of: &dyn Fn(Kind) -> bool| {
+            KINDS.map(|k| of(k).then(|| row(ROWS[k as usize], pass)).flatten())
+        };
         let pipes = [
-            ROWS.map(|name| row(name, Pass::Main)),
-            [
-                row(ROWS[0], Pass::Sun),
-                row(ROWS[1], Pass::Sun),
-                None,
-                None,
-                row(ROWS[4], Pass::Sun),
-                None,
-                None,
-                None,
-            ],
-            if key.prepass {
-                [
-                    row(ROWS[0], Pass::Prepass),
-                    row(ROWS[1], Pass::Prepass),
-                    None,
-                    None,
-                    row(ROWS[4], Pass::Prepass),
-                    None,
-                    None,
-                    None,
-                ]
-            } else {
-                [const { None }; 8]
-            },
-            ROWS.map(|name| row(name, Pass::Mirror)),
-            // (What casts the lamps' shadows: the opaque and the cut-out things.)
-            if key.lamp_shadows {
-                [
-                    row(ROWS[0], Pass::Lamp),
-                    row(ROWS[1], Pass::Lamp),
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                    None,
-                ]
-            } else {
-                [const { None }; 8]
-            },
+            rows(Pass::Main, &|_| true),
+            rows(Pass::Sun, &Kind::casts),
+            rows(Pass::Prepass, &|k| key.prepass && k.casts()),
+            rows(Pass::Mirror, &|_| true),
+            rows(Pass::Lamp, &|k| {
+                key.lamp_shadows && matches!(k, Kind::Opaque | Kind::Cutout)
+            }),
         ];
         // The glasses: each face of a copy's template, in the world.
         let faces: Vec<(bool, [f64; 16])> = scene
@@ -1452,11 +1462,15 @@ impl Lot {
                     }
                 }
                 m[15] = 1.0;
-                scene.mirrors.iter().filter(move |(t, _)| *t == p.template).map(move |(_, f)| {
-                    let mut world = [0.0; 16];
-                    client_scene::math::multiply(&f.matrix, &m, &mut world);
-                    (f.round, world)
-                })
+                scene
+                    .mirrors
+                    .iter()
+                    .filter(move |(t, _)| *t == p.template)
+                    .map(move |(_, f)| {
+                        let mut world = [0.0; 16];
+                        client_scene::math::multiply(&f.matrix, &m, &mut world);
+                        (f.round, world)
+                    })
             })
             .collect();
         let mirrors = Mirrors::new(gpu, layouts, set, key, &faces, scene.mirror_quality);
@@ -1465,6 +1479,7 @@ impl Lot {
         Ok(Lot {
             core,
             residents: None,
+            mix: None,
             region,
             placed,
             house_preview,
@@ -1542,7 +1557,8 @@ impl Lot {
         let rows = InstanceRow::rows_of(m);
         let mut casts = false;
         for &id in &self.placed[placement] {
-            self.core.instances.set_transform(id, rows);
+            // (The sun's map is told: the picture again for a still caster, what moves for a moving part.)
+            self.sun.set_transform(&mut self.core, id, rows, false);
             casts |= self.core.instances.get(id).flags & flags::CASTS_LAMP != 0;
         }
         // (A moving part's layers again at the lamps' rate.)
@@ -1565,6 +1581,9 @@ impl Lot {
             (u32::MAX, 0),
         );
         self.placed.push(ids);
+        if flags & flags::CASTS_SUN != 0 {
+            self.sun.moved(false);
+        }
         if let Some(lamp) = &mut self.lamp
             && flags & flags::CASTS_LAMP != 0
         {
@@ -1577,6 +1596,9 @@ impl Lot {
     /// Placement `placement` goes (its number is not used again).
     pub fn remove_placement(&mut self, placement: usize) {
         for id in std::mem::take(&mut self.placed[placement]) {
+            if self.core.instances.get(id).flags & flags::CASTS_SUN != 0 {
+                self.sun.moved(false);
+            }
             if let Some(lamp) = &mut self.lamp
                 && self.core.instances.get(id).flags & flags::CASTS_LAMP != 0
             {
@@ -1771,6 +1793,12 @@ impl Lot {
         } else {
             lighting_at(light.minute, &LOOK, &mut lit);
         }
+        // (Scaled in the hour's light itself, as today: the rooms' and the lamps' shares follow.)
+        if let Some([sun, sky, env]) = self.mix {
+            lit.sun_intensity *= sun;
+            lit.sky_intensity *= sky;
+            lit.env_intensity *= env;
+        }
         let b = &mut self.block;
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         let (proj, view) = (
@@ -1818,7 +1846,8 @@ impl Lot {
         }
         // The mirrors (pass 7): which reflections draw now, their frame blocks and the glasses'.
         let told = self.drawn.is_some_and(|(_, l, _)| {
-            (l.shading, l.diag, l.walls, l.page) == (light.shading, light.diag, light.walls, light.page)
+            (l.shading, l.diag, l.walls, l.page)
+                == (light.shading, light.diag, light.walls, light.page)
         });
         self.mirrors.frame(
             gpu,
@@ -1829,7 +1858,8 @@ impl Lot {
             (light.minute, !told),
             self.residents.as_ref().map(Residents::mirror),
         );
-        self.mirrors.write(frame, &self.block, &self.block.view_proj);
+        self.mirrors
+            .write(frame, &self.block, &self.block.view_proj);
         self.targets(gpu, size);
         self.post.set(
             frame,
@@ -1856,7 +1886,9 @@ impl Lot {
             main, l0, l1, l2, l3,
         ];
         let [m0, m1] = self.mirrors.views();
-        let views = [views[0], views[1], views[2], views[3], views[4], views[5], views[6], views[7], m0, m1];
+        let views = [
+            views[0], views[1], views[2], views[3], views[4], views[5], views[6], views[7], m0, m1,
+        ];
         let residents = self.residents.as_ref();
         self.core.compute(frame, &views, |pass| {
             if let Some(r) = residents {

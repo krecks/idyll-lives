@@ -104,8 +104,8 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let mat = materials[in.slot];
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
     // Sampled before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
-    let base = textureSample(albedo_maps, smp, uv, mat.layers.x);
-    let bump = textureSample(normal_maps, smp, uv, mat.layers.y).xyz * 2.0 - 1.0;
+    let base = textureSample(big_maps, smp, uv, mat.layers.x);
+    let bump = textureSample(small_maps, smp, uv, mat.layers.y).xyz * 2.0 - 1.0;
     let ao = textureLoad(ao_map, vec2u(in.clip.xy * 0.5), 0).r;
     let colour = decode_colour(base.rgb) * in.colour.rgb;
     let alpha = base.a * in.colour.a;
@@ -156,7 +156,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
 @fragment
 fn fs(in: VsOut) {
     let mat = materials[in.slot];
-    let a = textureSample(albedo_maps, smp, in.uv * mat.uv.xy + mat.uv.zw, mat.layers.x).a * in.colour.a;
+    let a = textureSample(big_maps, smp, in.uv * mat.uv.xy + mat.uv.zw, mat.layers.x).a * in.colour.a;
     if (a < 0.5 + SALT * 1e-9) {
         discard;
     }

@@ -248,7 +248,13 @@ fn instance(at: V3, size: V3, colour: [u8; 4], slot: u32) -> [u8; 64] {
 /// A material row: albedo and normal layers, roughness, metal (white, no ARM map, no layers: H-04's row).
 fn material(albedo: u32, normal: u32, rough: f32, metal: f32) -> [u8; 112] {
     let mut out = [0u8; 112];
-    out[..16].copy_from_slice(bytemuck::bytes_of(&[albedo, normal, 0, 0]));
+    // (The albedos are the big array's layers, the normals the small one's: `lot::SMALL`.)
+    out[..16].copy_from_slice(bytemuck::bytes_of(&[
+        albedo,
+        normal | client_render::lot::SMALL,
+        0,
+        0,
+    ]));
     out[16..32].copy_from_slice(bytemuck::bytes_of(&[1.0f32, 1.0, 0.0, 0.0]));
     out[32..48].copy_from_slice(bytemuck::bytes_of(&[rough, metal, 1.0f32, 0.0]));
     out[64..80].copy_from_slice(bytemuck::bytes_of(&[1.0f32; 4]));

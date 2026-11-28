@@ -373,7 +373,9 @@ impl Contents {
                 let buffer = d.buffer_of(motion.as_deref(), j);
                 for i in 0..d.count {
                     let m = objects.motion.hooks.row(buffer, i);
-                    put(scene, buffer, i, template, m, drawn[n]);
+                    // (A moving part is drawn over the sun map's still picture: `SunShadow`.)
+                    let mover = if j > 0 { flags::MOVER } else { 0 };
+                    put(scene, buffer, i, template, m, drawn[n] | mover);
                 }
             }
         }
@@ -472,7 +474,11 @@ impl Contents {
 
     /// The placement of copy `i` of matrix buffer `buffer` (R-11's picking: the thing's body).
     pub fn placement_of(&self, buffer: usize, i: usize) -> Option<usize> {
-        self.copies.get(&buffer)?.iter().find(|c| c.0 == i).map(|c| c.1)
+        self.copies
+            .get(&buffer)?
+            .iter()
+            .find(|c| c.0 == i)
+            .map(|c| c.1)
     }
 
     /// Sends the rows the things' logic changed (`ObjectBuffers::take_uploads`) to their copies on `lot`. Whether any.
@@ -667,6 +673,8 @@ mod tests {
         };
         let mut frame = |lot: &mut Lot, now: f64| {
             renderer.gate.scene_changed();
+            // (The sun map is drawn when the budgeter has it: R-08.)
+            lot.plan(&mut renderer.budget, &light);
             renderer.frame(now, 0.0, |f| lot.draw(f, &camera, &light, (320, 180)));
         };
         frame(&mut lot, 16.0);
@@ -678,11 +686,11 @@ mod tests {
             "a moved copy draws again"
         );
         let added = lot.add_placement(0, &at(-2.0), DRAWN);
-        frame(&mut lot, 33.0);
+        frame(&mut lot, 216.0);
         assert_eq!(lot.draws, (2, 1), "one batch a mesh, however many copies");
         lot.remove_placement(added);
         lot.remove_placement(1);
-        frame(&mut lot, 50.0);
+        frame(&mut lot, 416.0);
         assert_eq!(lot.draws, (1, 1));
         assert_eq!(crate::pipelines::made_in_play(), 0);
     }

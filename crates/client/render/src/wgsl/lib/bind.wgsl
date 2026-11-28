@@ -12,7 +12,7 @@ struct Instance {
 }
 
 struct Material {
-    layers: vec4u,     // x: albedo, y: normal, z: ARM (AO, roughness, metalness; a layer of the normal array), w: MAT_*
+    layers: vec4u,     // x: albedo, y: normal, z: ARM (AO, roughness, metalness), each a layer of a map array; w: MAT_*
     uv: vec4f,         // scale xy, offset zw
     rough_metal: vec4f, // x: roughness, y: metalness (both times the ARM map's), z: normal strength, w: cut-out at
     emissive: vec4f,   // rgb (linear); w: free
@@ -41,8 +41,10 @@ struct Lamp {
 @group(1) @binding(3) var<storage, read> rooms: array<Room>;
 @group(1) @binding(4) var<storage, read> lamps: array<Lamp>;
 @group(1) @binding(5) var<storage, read> arena: array<vec4f>;
-@group(2) @binding(0) var albedo_maps: texture_2d_array<f32>;
-@group(2) @binding(1) var normal_maps: texture_2d_array<f32>;
+// The maps (albedo, normal, ARM), an array a size class: a material's layer is in the big one, or with `MAP_SMALL`
+// in the small one (`lot.rs` `MAP_SIZES`, `SMALL`); layer 0 of each is white.
+@group(2) @binding(0) var big_maps: texture_2d_array<f32>;
+@group(2) @binding(1) var small_maps: texture_2d_array<f32>;
 @group(2) @binding(2) var smp: sampler;
 @group(2) @binding(3) var sun_map: texture_depth_2d;
 @group(2) @binding(4) var lamp_maps: texture_depth_2d_array;
