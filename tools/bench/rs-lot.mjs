@@ -44,6 +44,15 @@ const POSES = {
   'cutaway-b': { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '20', beta: '0.86', secs: '600', warmup: '0' },
   up: { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '0', beta: '0.86', walls: 'up', secs: '600', warmup: '0' },
   down: { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '0', beta: '0.86', walls: 'down', secs: '600', warmup: '0' },
+  // render.mjs's mirror poses (R-12) in `mirror-scene.mjs`'s scene: the home lot's mirror from 4.4 m, the walls up,
+  // held in the swing's middle by day and by night, and swung to one side (render.mjs's `mirror-day-0`, `mirror-night-0`,
+  // `mirror-day-15`; with `--extra diag=freeze` the pose holds still).
+  ...Object.fromEntries(
+    [['mirror-day-0', '13', '0'], ['mirror-night-0', '21', '0'], ['mirror-day-15', '13', '15']].map(([n, hour, at]) => [
+      n,
+      { bench: 'mirror', cam: 'mirror', hold: '1', freeze: '1', hour, at, secs: '600', warmup: '0' },
+    ]),
+  ),
   // What the surfaces give: the base colour and the normals.
   albedo: { diag: 'albedo' },
   normals: { diag: 'normals' },
@@ -104,6 +113,7 @@ for (const name of poses) {
   const errors = logs.filter((l) => /WebGPU:|panicked|pageerror|error|the lot:.*(lacks|no )/i.test(l) && !/\[client\] the lot: \d/.test(l));
   check(`${name}: the lot is drawn (${shownMs} ms to its first picture)`, !!p && p.draws[0] > 0 && p.draws[1] > 0, [p, logs.slice(-10)]);
   check(`${name}: no WebGPU message, panic or page error`, errors.length === 0, errors.slice(0, 6));
+  if (p?.mirrors) console.log(`     mirrors: ${JSON.stringify(p.mirrors)}; eye ${JSON.stringify(p.eye)}; frames ${p.frames}`);
   if (p) console.log(`     ${file}: draws main ${p.draws[0]}, sun ${p.draws[1]}; GPU MB geometry ${(p.bytes[0] / 1048576).toFixed(1)}, maps ${(p.bytes[1] / 1048576).toFixed(1)}, rest ${(p.bytes[2] / 1048576).toFixed(1)}; minute ${p.minute.toFixed(0)}; maps missing ${p.missing.length}`);
   for (const l of logs.filter((l) => /\[client\] the lot|maps drawn white/.test(l))) console.log(`     ${l.slice(0, 300)}`);
   await page.close();
