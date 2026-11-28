@@ -5,6 +5,7 @@
 
 use crate::boot;
 use crate::events;
+use crate::mirror::Mirror;
 use crate::rules::Rules;
 use client_web::worker::{self, Link, Start, ToClient, ToShell};
 use js_sys::{Array, Object};
@@ -102,6 +103,7 @@ pub async fn open(
     let link = Link::new(channel.port1());
     let rules = Rc::new(RefCell::new(Rules::default()));
     let script = file(files, "client-worker.js")?;
+    let mirror = Mirror::new(document, &link)?;
     {
         let (window, document, canvas, link, rules, sim) = (
             window.clone(),
@@ -115,6 +117,9 @@ pub async fn open(
             let Some(message) = ToShell::from_js(&event.data()) else {
                 return;
             };
+            if let ToShell::Mirror(ops) = &message {
+                return mirror.apply(ops);
+            }
             hear(&window, &document, &canvas, &link, &rules, &sim, message);
         })));
     }
@@ -214,6 +219,8 @@ fn hear(
             web_sys::console::error_1(&format!("[shell] client stopped: {why}").into());
             fatal(document, sim, &why);
         }
+        // (The mirror's: taken before this.)
+        ToShell::Mirror(_) => {}
     }
 }
 

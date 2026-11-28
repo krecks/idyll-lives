@@ -32,7 +32,7 @@ pub fn canvas(document: &Document) -> Result<HtmlCanvasElement, JsValue> {
 
 /// `handler` on `target` for good (the shell lives as long as the page). Never passive: a handler may prevent the
 /// default (the browser takes window-level wheel listeners as passive unless told).
-fn on<E: FromWasmAbi + 'static>(
+pub(crate) fn on<E: FromWasmAbi + 'static>(
     target: &EventTarget,
     kind: &str,
     capture: bool,
@@ -96,7 +96,7 @@ fn field(target: Option<EventTarget>) -> Field {
 
 /// A pointer event as the client gets it. (The canvas is the window: client coordinates are the canvas' own. Read
 /// as numbers: web-sys types them as integers, a pen's and a touch's are not.)
-fn pointer(kind: PointerKind, e: &MouseEvent, origin: f64) -> Input {
+pub(crate) fn pointer(kind: PointerKind, e: &MouseEvent, origin: f64) -> Input {
     let pointer = e.dyn_ref::<PointerEvent>();
     Input::Pointer {
         kind,

@@ -161,6 +161,9 @@ pub enum ToClient {
         name: String,
         bytes: ArrayBuffer,
     },
+    /// What happened on an element of the ARIA mirror (the shell's `mirror.rs` says the forms): a keyboard or
+    /// assistive click, a form element's new value, the focus, a composition.
+    Mirror(Array),
 }
 
 /// Client to shell: what only the main thread can do.
@@ -197,6 +200,9 @@ pub enum ToShell {
     },
     /// The client cannot go on (a panic's message): the shell says so and has the game saved.
     Fatal(String),
+    /// The interface's changes for the ARIA mirror and its real form elements, an array each (the shell's
+    /// `mirror.rs` says the forms).
+    Mirror(Array),
 }
 
 fn text(value: Option<&str>) -> JsValue {
@@ -222,6 +228,7 @@ impl ToClient {
             ToClient::File { id, name, bytes } => {
                 Array::of4(&6.into(), &(*id).into(), &name.into(), bytes)
             }
+            ToClient::Mirror(event) => Array::of2(&7.into(), event),
         }
     }
 
@@ -243,6 +250,7 @@ impl ToClient {
                 name: m.get(2).as_string()?,
                 bytes: m.get(3).dyn_into().ok()?,
             },
+            7 => ToClient::Mirror(m.get(1).dyn_into().ok()?),
             _ => return None,
         })
     }
@@ -268,6 +276,7 @@ impl ToShell {
                 Array::of3(&9.into(), &(*id).into(), &accept.into())
             }
             ToShell::Fatal(why) => Array::of2(&10.into(), &why.into()),
+            ToShell::Mirror(ops) => Array::of2(&11.into(), ops),
         }
     }
 
@@ -301,6 +310,7 @@ impl ToShell {
                 accept: string(2)?,
             },
             10 => ToShell::Fatal(string(1)?),
+            11 => ToShell::Mirror(m.get(1).dyn_into().ok()?),
             _ => return None,
         })
     }
