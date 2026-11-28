@@ -201,6 +201,7 @@ impl Surface {
 }
 
 /// One mesh of a template, drawn by one kind.
+#[derive(Clone)]
 pub struct Part {
     pub kind: Kind,
     pub vertices: Vec<Vertex>,
@@ -222,7 +223,7 @@ pub struct Placed {
 }
 
 /// What the lot is made of, before the GPU: material slots, templates, placements.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Scene {
     /// The finishes' layers are drawn (the preset's `finishLayers`, not `?diag=nolayers`): what `template` makes its
     /// finishes with.
@@ -289,6 +290,24 @@ impl Scene {
             }
         }
         out
+    }
+
+    /// A template of one mesh drawn by `kind` (the house's parts, S-01: `client_scene::house`); None if empty.
+    pub fn mesh(&mut self, kind: Kind, vertices: Vec<Vertex>, indices: Vec<u32>) -> Option<usize> {
+        (!indices.is_empty()).then(|| self.single(kind, vertices, indices))
+    }
+
+    /// `mesh` of the house's wall parts drawn as a house mesh with `cuts` (one a vertex): cut by the wall mode in view.
+    pub fn house_part(
+        &mut self,
+        vertices: Vec<Vertex>,
+        indices: Vec<u32>,
+        cuts: Vec<[u8; 4]>,
+    ) -> Option<usize> {
+        assert_eq!(cuts.len(), vertices.len(), "a cut a vertex");
+        let t = self.mesh(Kind::House, vertices, indices)?;
+        self.templates[t][0].cuts = cuts;
+        Some(t)
     }
 
     fn single(&mut self, kind: Kind, vertices: Vec<Vertex>, mut indices: Vec<u32>) -> usize {
