@@ -5,6 +5,7 @@
 pub mod action;
 pub mod baby;
 pub mod dsl;
+pub mod games;
 pub mod garden;
 pub mod idle;
 pub mod ik;
@@ -37,6 +38,7 @@ pub fn clip_defs() -> Vec<ClipDef> {
     v.extend(self_::self_clips());
     v.extend(props::prop_clips());
     v.extend(street::street_clips());
+    v.extend(games::game_clips());
     v
 }
 
