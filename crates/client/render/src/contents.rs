@@ -16,6 +16,7 @@
 use crate::assets::model::LoadedFile;
 use crate::gpu::instances::flags;
 use crate::gpu::meshes::Vertex;
+use crate::lamps::lamp_casts;
 use crate::lot::{Kind, Lot, Part, Pieces, Scene, Surface, pieces, wound};
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
@@ -320,8 +321,16 @@ impl Contents {
         // One model a key and shadow rule (a player's size and paint are not built yet: their groups share it).
         let mut by_model: HashMap<String, Option<Rc<Model>>> = HashMap::new();
         let mut built: Vec<Option<Rc<Model>>> = Vec::with_capacity(groups.len());
+        // Per group its copies' flags: a lamp that can cast casts no lamp's shadow (it would shadow its own light).
+        let mut drawn = Vec::with_capacity(groups.len());
         for g in &groups {
             let def = content.object(&world.objects[g.objects[0]].def);
+            let own = def.and_then(|d| d.light.as_ref()).is_some_and(lamp_casts);
+            drawn.push(if own {
+                DRAWN
+            } else {
+                DRAWN | flags::CASTS_LAMP
+            });
             let contact = matches!(
                 def.and_then(|d| d.layer),
                 None | Some(Layer::Floor | Layer::Surface)
@@ -364,7 +373,7 @@ impl Contents {
                 let buffer = d.buffer_of(motion.as_deref(), j);
                 for i in 0..d.count {
                     let m = objects.motion.hooks.row(buffer, i);
-                    put(scene, buffer, i, template, m, DRAWN);
+                    put(scene, buffer, i, template, m, drawn[n]);
                 }
             }
         }
