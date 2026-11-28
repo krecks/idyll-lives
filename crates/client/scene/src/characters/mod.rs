@@ -1,3 +1,8 @@
-//! Planned module: written by S-03 (RUST-PLAN.md 8.3); `residents` by S-04.
+//! The residents' data, rig, pose, clips, face, stride, outfit, seats and props: a port of
+//! web/src/render/shared/characters/* but `residents.ts` (S-03; `residents` is S-04's).
 
+pub mod actions;
+pub mod clips;
+pub mod data;
+pub mod gait;
 pub mod residents;
