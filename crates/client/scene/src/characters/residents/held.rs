@@ -144,7 +144,8 @@ impl<V: ResidentView> Characters<V> {
 
     /// What Sim row `i` holds of the object it uses (content `held`), placed by the hands as just posed.
     pub(crate) fn write_held(&mut self, rig: &SimRig, i: usize, pose: f64, moving: bool) {
-        let held = if !moving && rig.tag_known && pose != SIT && !self.is_rising(&rig.cur.key) { rig.use_obj.as_ref().and_then(|o| o.held.clone()) } else { None };
+        let obj = if !moving && rig.tag_known && pose != SIT && !self.is_rising(&rig.cur.key) { rig.use_obj.clone() } else { None };
+        let held = obj.as_ref().and_then(|o| o.held.as_ref());
         let grip = held.as_ref().map(|h| h.grip).filter(|&g| (g == Grip::Bar) == (pose == LIE));
         let left_key = if grip == Some(Grip::Pair) { self.intern(&held.as_ref().unwrap().keys[0]) } else { NONE };
         let left = self.write_prop(Slot::Left, i, left_key);
@@ -301,7 +302,7 @@ impl<V: ResidentView> Characters<V> {
         } else {
             false
         };
-        let clip = rig.cur.key.clone();
+        let clip = rig.cur.key.as_str();
         let h = Hands {
             palms: &palms,
             quats: &quats,
@@ -310,7 +311,7 @@ impl<V: ResidentView> Characters<V> {
             floor_y: rig.floor_y,
             scale: rig.scale,
             size: rig.scale.min(1.0),
-            ball: if ball { Some(BallRound { clip: &clip, t: self.ball_t, rim: &self.ball_rim, feet: &self.ball_feet }) } else { None },
+            ball: if ball { Some(BallRound { clip, t: self.ball_t, rim: &self.ball_rim, feet: &self.ball_feet }) } else { None },
             aim: if aim { Some(&self.aim_at) } else { None },
             head_q: Some(&self.head_q),
         };

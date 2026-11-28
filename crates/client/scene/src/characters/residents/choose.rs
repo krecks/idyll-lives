@@ -492,9 +492,7 @@ impl<V: ResidentView> Characters<V> {
                     }
                 }
                 if let (Some(e), Some(o)) = (into, &obj) {
-                    let k = std::mem::take(&mut key);
-                    key.push_str(&k);
-                    let (f, y, kk, r) = self.step_in(set, rig, o, e, &k, step, dt);
+                    let (f, y, kk, r) = self.step_in(set, rig, o, e, &key, step, dt);
                     root_fwd = f;
                     root_y = y;
                     if kk != KEY {
@@ -689,7 +687,13 @@ impl<V: ResidentView> Characters<V> {
         if pose == SIT
             && key == rig.cur.key
             && rig.use_id >= 0
-            && self.ride_of_def(&rig.use_def.clone()).is_some_and(|r| r.sync)
+            && match self.rides.get(rig.use_def.as_str()) {
+                Some(r) => r.as_ref().is_some_and(|r| r.sync),
+                None => {
+                    let d = rig.use_def.clone();
+                    self.ride_of_def(&d).is_some_and(|r| r.sync)
+                }
+            }
             && let Some(phase) = self.loop_of.as_ref().and_then(|l| l(f64::from(rig.use_id)))
         {
             rig.cur.time = phase * rig.cur.clip.as_ref().map_or(0.0, |c| c.duration);
@@ -798,8 +802,18 @@ impl<V: ResidentView> Characters<V> {
 
     /// Holding the grips of a thing stood on: its clip for the resident's height, as a sequence of one.
     fn gripped(&mut self, rig: &SimRig, sizes: &[(String, f64)]) -> Seq {
-        let clip = sized(rig, sizes).to_string();
-        Seq::Shared(self.lane_seq.entry(clip.clone()).or_insert_with(|| Rc::new(vec![clip])).clone())
+        let clip = sized(rig, sizes);
+        self.lane_one(clip)
+    }
+
+    /// The sequence of one clip (`LANE_SEQ`), kept by clip.
+    fn lane_one(&mut self, clip: &str) -> Seq {
+        if let Some(s) = self.lane_seq.get(clip) {
+            return Seq::Shared(s.clone());
+        }
+        let s = Rc::new(vec![clip.to_string()]);
+        self.lane_seq.insert(clip.to_string(), s.clone());
+        Seq::Shared(s)
     }
 
     /// Where the blend of the two players is placed: at the Sim, or between it and a frame of their own.
@@ -944,8 +958,7 @@ impl<V: ResidentView> Characters<V> {
         let (true, Some(lanes)) = (into.per_lane, &into.lanes) else { return Seq::List(seq) };
         let lane = if rig.inside.is_some_and(|x| std::ptr::eq(x, into)) { rig.in_lane } else { self.free_lane(rig, into, obj) };
         let at = lanes.iter().position(|&l| l == lane).unwrap_or(0);
-        let clip = seq[at % seq.len()].clone();
-        Seq::Shared(self.lane_seq.entry(clip.clone()).or_insert_with(|| Rc::new(vec![clip])).clone())
+        self.lane_one(&seq[at % seq.len()])
     }
 
     /// Using a thing from inside or up against it (`STEP_IN`) from the tile in front: the root's forward offset and

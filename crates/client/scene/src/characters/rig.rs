@@ -116,7 +116,8 @@ pub fn player() -> Player {
 /// `to` takes `from`'s clip and root and drops the pose it held: it samples its clip again.
 pub fn copy_player(from: &Player, to: &mut Player) {
     to.clip = from.clip.clone();
-    to.key = from.key.clone();
+    // (Into the key's own room: no allocation once it has some.)
+    to.key.clone_from(&from.key);
     to.time = from.time;
     to.rate = from.rate;
     to.repeat = from.repeat;

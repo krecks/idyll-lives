@@ -715,10 +715,10 @@ impl<V: ResidentView> Characters<V> {
                     wear = Wear::Towel;
                 }
             }
-            let worn = rig.outfits.as_ref().and_then(|o| o.get(&wear)).cloned();
-            if let Some(worn) = worn
-                && rig.worn.as_ref() != Some(&worn)
-            {
+            // (Changed: the TS compares the outfits themselves; equal ones draw the same.)
+            let changed = rig.outfits.as_ref().and_then(|o| o.get(&wear)).is_some_and(|w| rig.worn.as_ref() != Some(w));
+            if changed {
+                let worn = rig.outfits.as_ref().and_then(|o| o.get(&wear)).cloned().unwrap();
                 self.wear(&set, &mut rig, i, &worn);
             }
             // Hand pose: the clips clench fists; open them according to the activity (not far off).
@@ -1125,8 +1125,8 @@ impl<V: ResidentView> Characters<V> {
                 }
             }
             if baby >= 0 {
-                let def = self.object_by_id.get(&i64::from(obj)).map(|o| o.def.clone()).unwrap_or_default();
-                let minutes = self.cuddle_length(&def);
+                let crib = self.object_by_id.get(&i64::from(obj)).cloned();
+                let minutes = self.cuddle_length(crib.as_ref().map_or("", |o| o.def.as_str()));
                 if rig.cuddle_t < 0.0 || rig.cuddle_baby != baby {
                     rig.cuddle_t = 0.0;
                     rig.cuddle_out = -1.0;

@@ -248,7 +248,7 @@ fn far_off_posed_in_full_every_few_frames_and_carried_along_between() {
 
 #[test]
 fn the_pose_textures_changed_rows_go_up_in_bands_not_one_band_from_the_first_to_the_last() {
-    let mut c = characters(RecView::default(), true);
+    let mut c = characters(RecView { record_uploads: true, ..RecView::default() }, true);
     let stride = c.width() * 4;
     // Rows 0-2 and 6 (three rows between: one band), then rows 700 and 702 (hundreds on: a band of their own).
     for i in [0, 1, 2, 6, 700, 702] {

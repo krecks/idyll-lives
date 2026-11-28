@@ -1554,7 +1554,7 @@ pub fn table_rooms<'a>(
 pub fn nearest_ahead(room: &TableRoom, right: f64, half: f64, low: f64, high: f64) -> f64 {
     let mut near = f64::INFINITY;
     for b in room.boxes.as_chunks::<6>().0 {
-        let b = b.iter().map(|&v| v as f64).collect::<Vec<_>>();
+        let b = (*b).map(f64::from);
         if b[1] < right - half || b[0] > right + half || b[3] < low || b[2] > high {
             continue;
         }
@@ -1568,7 +1568,7 @@ pub fn nearest_ahead(room: &TableRoom, right: f64, half: f64, low: f64, high: f6
 pub fn furthest_ahead(room: &TableRoom, right: f64, half: f64, low: f64, high: f64) -> f64 {
     let mut far = f64::NEG_INFINITY;
     for b in room.boxes.as_chunks::<6>().0 {
-        let b = b.iter().map(|&v| v as f64).collect::<Vec<_>>();
+        let b = (*b).map(f64::from);
         if b[1] < right - half || b[0] > right + half || b[3] < low || b[2] > high {
             continue;
         }

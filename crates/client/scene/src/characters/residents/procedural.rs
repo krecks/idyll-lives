@@ -259,17 +259,18 @@ impl<V: ResidentView> Characters<V> {
     /// plants and trees, and exercise equipment.
     fn activity_pose(&mut self, rig: &mut SimRig, pose: f64, time: f64) {
         let b = self.b;
-        let key = rig.cur.key.clone();
-        let def = rig.use_def.clone();
         let seed = rig.seed * 6.0;
         // (Standing up, the seated legs' fit fades out with the seated pose; it starts afresh on the next seat.)
-        let on_floor = self.is_on_floor(&key);
-        if pose == STAND && key == "standUp" {
+        let on_floor = self.is_on_floor(&rig.cur.key);
+        let rising = self.is_rising(&rig.cur.key);
+        if pose == STAND && rig.cur.key == "standUp" {
             self.seat_legs_off(rig);
         } else {
             rig.seat_turn.fill(0.0);
         }
-        if pose == SIT && !self.is_rising(&key) {
+        let d = rig.use_def.as_str();
+        let (cello, drum, pottery, sunrise, plain_gaze, hug) = (d.contains("cello"), d.contains("drum"), d == "potteryWheel", d.contains("sunrise"), !d.is_empty() && !level_gaze(d), hugged(d));
+        if pose == SIT && !rising {
             let seat = rig.use_obj.as_ref().map(|o| o.seat.clone());
             if on_floor {
                 // (Cross-legged on the floor: the clip's legs.)
@@ -338,7 +339,7 @@ impl<V: ResidentView> Characters<V> {
                 }
                 "read" => add_rotation(add, b.head, 1.0, 0.0, 0.0, 0.18),
                 "music" => {
-                    if def.contains("cello") {
+                    if cello {
                         let bow = (time * 2.2 + seed).sin();
                         add_rotation(add, b.thigh_l, 0.0, 1.0, 0.0, -0.35);
                         add_rotation(add, b.thigh_r, 0.0, 1.0, 0.0, 0.35);
@@ -351,7 +352,7 @@ impl<V: ResidentView> Characters<V> {
                         add_rotation(add, b.lowerarm_r, 1.0, 0.0, 0.0, -0.9);
                         add_rotation(add, b.lowerarm_r, 0.0, 1.0, 0.0, -0.7 - bow * 0.45);
                         add_rotation(add, b.head, 0.0, 0.0, 1.0, 0.12);
-                    } else if def.contains("drum") {
+                    } else if drum {
                         let l = (time * 9.0 + seed).sin().max(0.0);
                         let r = (time * 9.0 + seed + std::f64::consts::PI).sin().max(0.0);
                         add_rotation(add, b.lowerarm_l, 1.0, 0.0, 0.0, -0.55 * l);
@@ -362,7 +363,7 @@ impl<V: ResidentView> Characters<V> {
                     }
                 }
                 "tinker" => {
-                    if def == "potteryWheel" {
+                    if pottery {
                         add_rotation(add, b.thigh_l, 0.0, 1.0, 0.0, -0.55);
                         add_rotation(add, b.thigh_r, 0.0, 1.0, 0.0, 0.55);
                     }
@@ -392,7 +393,7 @@ impl<V: ResidentView> Characters<V> {
                 }
             }
             "relax" => {
-                if let Some(hg) = hugged(&def) {
+                if let Some(hg) = hug {
                     // Hugging the teddy, crouched: the arms round its neck, the cheek on its head.
                     let shoulder = rig.body.height * rig.scale * CROUCH_SHOULDER;
                     add_rotation(add, b.head, 0.0, 1.0, 0.0, 0.5);
@@ -409,7 +410,7 @@ impl<V: ResidentView> Characters<V> {
                 add_rotation(add, b.head, 1.0, 0.0, 0.0, -0.4 + (time * 0.4 + seed).sin() * 0.05);
             }
             "talk" | "look" | "listen" => {
-                if !def.is_empty() && !level_gaze(&def) {
+                if plain_gaze {
                     add_rotation(add, b.head, 1.0, 0.0, 0.0, 0.2);
                 }
             }
@@ -435,7 +436,7 @@ impl<V: ResidentView> Characters<V> {
                     add_rotation(add, b.foot_l, 1.0, 0.0, 0.0, -0.3);
                     add_rotation(add, b.foot_r, 1.0, 0.0, 0.0, -0.3);
                     add_rotation(add, b.head, 1.0, 0.0, 0.0, buzz);
-                } else if def.contains("sunrise") {
+                } else if sunrise {
                     let up = smooth(0.5 - 0.5 * (time * 0.9 + seed).cos());
                     add_rotation(add, b.upperarm_l, 1.0, 0.0, 0.0, -2.7 * up);
                     add_rotation(add, b.upperarm_r, 1.0, 0.0, 0.0, -2.7 * up);

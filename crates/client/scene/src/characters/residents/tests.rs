@@ -14,6 +14,7 @@ mod cost;
 mod rides;
 mod blend;
 mod close_up;
+mod allocs;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The page's world in a test: files from web/public, the shipped content and manifests, a recording view.
@@ -132,6 +133,7 @@ pub(super) struct RecView {
     pub pivots: Option<fn(&str) -> Option<Vec<f32>>>,
     pub morphs: Vec<usize>,
     pub uploads: Vec<(usize, usize)>,
+    pub record_uploads: bool,
     pub keep_log: bool,
     /// Parts made (not shadow copies), by name, in order (the close-up test's).
     pub made: Vec<String>,
@@ -152,7 +154,9 @@ impl ResidentView for RecView {
         }
     }
     fn upload_pose_rows(&mut self, from: usize, count: usize) {
-        self.uploads.push((from, count));
+        if self.record_uploads {
+            self.uploads.push((from, count));
+        }
         if self.keep_log {
             self.log.push(format!("rows {from} {count}"));
         }
@@ -178,7 +182,9 @@ impl ResidentView for RecView {
     }
     fn part_rows(&mut self, mesh: &mut usize, rows: &[f32], count: usize, change: RowChange) {
         let p = &mut self.parts[*mesh];
-        p.rows = rows.to_vec();
+        // (Into its own room: the allocation test counts the residents' allocations, not this view's.)
+        p.rows.clear();
+        p.rows.extend_from_slice(rows);
         p.count = count;
         if self.keep_log && change == RowChange::New {
             let line = format!("new {} {count}", p.name);
