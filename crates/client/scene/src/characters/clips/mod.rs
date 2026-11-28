@@ -15,6 +15,7 @@ pub mod locomotion;
 pub mod play;
 pub mod props;
 pub mod reach;
+pub mod rides;
 pub mod seated;
 #[path = "self_.rs"]
 pub mod self_;
@@ -49,6 +50,7 @@ pub fn clip_defs() -> Vec<ClipDef> {
     v.extend(low::low_clips());
     v.extend(reach::reach_clips());
     v.extend(uses::use_clips());
+    v.extend(rides::ride_clips());
     v
 }
 
@@ -62,9 +64,6 @@ mod tests {
     use super::*;
     use crate::characters::data::testing::set;
     use crate::characters::clips::locomotion::{turn_clip, turn_def};
-
-    /// Flipped when every clip file is ported (the missing ones are listed in the failure).
-    const ALL_PORTED: bool = false;
 
     /// The TS client's baked clips (`tests/golden/make_clips.ts`): per clip its frames, speed, duration and a sample
     /// of `q` and `pelvis`.
@@ -110,7 +109,7 @@ mod tests {
                 assert!(d < 1e-6, "{name}: pelvis differs by {d}");
             }
         }
-        assert!(!ALL_PORTED || missing.is_empty(), "clips of the TS this port lacks: {missing:?}");
+        assert!(missing.is_empty(), "clips of the TS this port lacks: {missing:?}");
         let _ = turn_clip;
     }
 }
