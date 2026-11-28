@@ -9,8 +9,9 @@
 //!   view. The lot's frame runs its skin pass before the cull and draws its instances with every other.
 //!
 //! The arena is one storage buffer (the scene layout's binding 5, `wgsl/skin.wgsl` has its layout): the pose rows
-//! (130 `vec4f` each: only the bands of rows that changed are written), then units of two `vec4f`: every part mesh's
-//! fields and tone at rest, and a slot of skinned vertices (position, normal) for each (resident, part mesh) drawn.
+//! (130 `vec4f` each: only the bands of rows that changed are written), then every part mesh's fields and tone at
+//! rest (two `vec4f` a vertex) and a slot of skinned vertices (one `vec4f` each: the position, the normal packed)
+//! for each (resident, part mesh) drawn.
 //! The skin pass is one dispatch over the jobs of the frame: a slot is skinned again only when its resident's row
 //! changed. A part is one mesh of the core without vertices of its own (`Meshes::add_pulled`), drawn instanced for
 //! everyone wearing it: an instance has the resident's row in `colour`, the slot's place in `extra`, and as its
@@ -201,7 +202,7 @@ impl PropDraw {
     /// set), packed into its first copies; nobody: not drawn, nothing written.
     pub fn show(&mut self, matrices: &[f32], count: usize) {
         let mut n = 0;
-        for m in matrices.chunks_exact(16).take(count) {
+        for m in matrices.as_chunks::<16>().0.iter().take(count) {
             if m[15] != 0.0 {
                 if self.packed.len() < (n + 1) * 16 {
                     self.packed.resize((n + 1) * 16, 0.0);
@@ -269,8 +270,8 @@ pub struct View {
     /// Bands of pose rows that changed (first, count), or all of them.
     bands: Vec<(u32, u32)>,
     all_rows: bool,
-    /// The face morphs (half floats, four a texel), a part's header texels, and how often they were replaced.
-    morphs: Vec<u16>,
+    /// The face morphs (four floats a texel), a part's header texels, and how often they were replaced.
+    morphs: Vec<f32>,
     morph_header: u32,
     morph_version: u32,
     ring_moved: bool,
@@ -288,7 +289,7 @@ pub struct View {
 impl View {
     fn take_morphs(&mut self, m: &MorphSet) {
         self.morphs.clear();
-        self.morphs.extend_from_slice(&m.data);
+        self.morphs.extend(m.data.iter().map(|&h| half(h)));
         self.morph_header = m.header_texels as u32;
         self.morph_version += 1;
     }
@@ -301,6 +302,26 @@ impl View {
     }
 }
 
+/// A half float as a float (the morph texture's texels: the skin pass reads them as `vec4f`).
+fn half(h: u16) -> f32 {
+    let (sign, e, m) = (
+        if h & 0x8000 != 0 { -1.0 } else { 1.0 },
+        i32::from(h >> 10 & 31),
+        f32::from(h & 1023),
+    );
+    sign * match e {
+        0 => m * 2f32.powi(-24),
+        31 => {
+            if m == 0.0 {
+                f32::INFINITY
+            } else {
+                f32::NAN
+            }
+        }
+        _ => (1.0 + m / 1024.0) * 2f32.powi(e - 15),
+    }
+}
+
 /// A part at rest in the skin pass's and the arena's formats.
 fn rest_of(data: &MeshPart) -> (Vec<Source>, Vec<f32>) {
     let n = data.positions.len() / 3;
@@ -309,11 +330,22 @@ fn rest_of(data: &MeshPart) -> (Vec<Source>, Vec<f32>) {
     let mut source = Vec::with_capacity(n);
     let mut rest = Vec::with_capacity(n * 8);
     for v in 0..n {
-        let (j, w) = (&data.joints[v * 4..v * 4 + 4], &data.weights[v * 4..v * 4 + 4]);
+        let (j, w) = (
+            &data.joints[v * 4..v * 4 + 4],
+            &data.weights[v * 4..v * 4 + 4],
+        );
         source.push(Source {
-            pos: [data.positions[v * 3], data.positions[v * 3 + 1], data.positions[v * 3 + 2]],
+            pos: [
+                data.positions[v * 3],
+                data.positions[v * 3 + 1],
+                data.positions[v * 3 + 2],
+            ],
             joints: byte(j[0]) | byte(j[1]) << 8 | byte(j[2]) << 16 | byte(j[3]) << 24,
-            normal: [data.normals[v * 3], data.normals[v * 3 + 1], data.normals[v * 3 + 2]],
+            normal: [
+                data.normals[v * 3],
+                data.normals[v * 3 + 1],
+                data.normals[v * 3 + 2],
+            ],
             weights: unorm(w[0]) | unorm(w[1]) << 8 | unorm(w[2]) << 16 | unorm(w[3]) << 24,
             morph: match &data.morph {
                 Some(m) => [m[v * 4], m[v * 4 + 1], m[v * 4 + 2], m[v * 4 + 3]],
@@ -327,15 +359,27 @@ fn rest_of(data: &MeshPart) -> (Vec<Source>, Vec<f32>) {
 }
 
 /// Static vertices with smooth normals (averaged over the faces round each vertex) from positions and triangles.
-fn smooth(positions: &[f32], uvs: &[f32], indices: &[u32], slot: u16, colour: [u8; 4]) -> Vec<Vertex> {
+fn smooth(
+    positions: &[f32],
+    uvs: &[f32],
+    indices: &[u32],
+    slot: u16,
+    colour: [u8; 4],
+) -> Vec<Vertex> {
     let n = positions.len() / 3;
     let at = |i: u32| -> [f32; 3] { std::array::from_fn(|k| positions[i as usize * 3 + k]) };
     let mut normals = vec![[0f32; 3]; n];
-    for t in indices.chunks_exact(3) {
+    for t in indices.as_chunks::<3>().0 {
         let (a, b, c) = (at(t[0]), at(t[1]), at(t[2]));
-        let (u, v): ([f32; 3], [f32; 3]) =
-            (std::array::from_fn(|k| b[k] - a[k]), std::array::from_fn(|k| c[k] - a[k]));
-        let face = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let (u, v): ([f32; 3], [f32; 3]) = (
+            std::array::from_fn(|k| b[k] - a[k]),
+            std::array::from_fn(|k| c[k] - a[k]),
+        );
+        let face = [
+            u[1] * v[2] - u[2] * v[1],
+            u[2] * v[0] - u[0] * v[2],
+            u[0] * v[1] - u[1] * v[0],
+        ];
         for &i in t {
             for k in 0..3 {
                 normals[i as usize][k] += face[k];
@@ -351,7 +395,10 @@ fn smooth(positions: &[f32], uvs: &[f32], indices: &[u32], slot: u16, colour: [u
                 normal: m.map(|x| (x / len * 32767.0) as i16),
                 slot,
                 colour,
-                uv: [uvs.get(i * 2).copied().unwrap_or(0.0), uvs.get(i * 2 + 1).copied().unwrap_or(0.0)],
+                uv: [
+                    uvs.get(i * 2).copied().unwrap_or(0.0),
+                    uvs.get(i * 2 + 1).copied().unwrap_or(0.0),
+                ],
             }
         })
         .collect()
@@ -365,7 +412,10 @@ impl ResidentView for View {
     fn init(&mut self, set: &CharacterSet, _data: &mut [f32], width: usize, _rows: usize) {
         self.width = width;
         self.bones = set.bones.len();
-        debug_assert_eq!(width, self.bones * BONE_TEXELS + APPEARANCE_TEXELS + MORPH_TEXELS);
+        debug_assert_eq!(
+            width,
+            self.bones * BONE_TEXELS + APPEARANCE_TEXELS + MORPH_TEXELS
+        );
         if let Some(m) = &set.morphs {
             self.take_morphs(m);
         }
@@ -541,8 +591,15 @@ impl Pool {
             core.draws.place(region, pipeline, id);
             self.ids.push(id);
         }
-        for j in n.min(self.shown)..n.max(self.shown) {
-            core.instances.set_hidden(self.ids[j], j >= n);
+        let changed = n.min(self.shown)..n.max(self.shown);
+        for (j, &id) in self
+            .ids
+            .iter()
+            .enumerate()
+            .take(changed.end)
+            .skip(changed.start)
+        {
+            core.instances.set_hidden(id, j >= n);
         }
         // (A batch all of whose instances are hidden is left out of its bundles: recorded again when that changes.)
         if (n == 0) != (self.shown == 0) {
@@ -552,12 +609,17 @@ impl Pool {
     }
 }
 
-const UNIT: [[f32; 4]; 3] = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+const UNIT: [[f32; 4]; 3] = [
+    [1.0, 0.0, 0.0, 0.0],
+    [0.0, 1.0, 0.0, 0.0],
+    [0.0, 0.0, 1.0, 0.0],
+];
 
 /// A part mesh on the GPU.
 struct PartGpu {
     mesh: u32,
-    /// Its first unit at rest, its first source vertex, its vertices.
+    /// Its first vertex at rest (two `vec4f` each from the arena's first unit), its first source vertex, its
+    /// vertices.
     rest: u32,
     src: u32,
     vertices: u32,
@@ -580,7 +642,7 @@ pub struct Stats {
     /// Skin jobs and their vertices in the last dispatch made.
     pub jobs: u32,
     pub skinned: u32,
-    /// (Resident, part) instances drawn, and the units their slots and the parts at rest take.
+    /// (Resident, part) instances drawn, and the `vec4f` their slots and the parts at rest take.
     pub drawn: u32,
     pub units: u32,
     /// Buffer writes of the last sync.
@@ -589,8 +651,8 @@ pub struct Stats {
 
 /// A lot's residents on the GPU.
 pub struct Residents {
-    /// `ROWS`' pipelines by pass: main, sun, pre-pass, mirror (`lot.rs`' order).
-    pipes: Vec<[Option<wgpu::RenderPipeline>; 4]>,
+    /// `ROWS`' pipelines by pass: main, sun, pre-pass, mirror, lamp (`lot.rs`' order).
+    pipes: Vec<[Option<wgpu::RenderPipeline>; 5]>,
     skin: wgpu::ComputePipeline,
     params: wgpu::Buffer,
     block: Params,
@@ -607,8 +669,10 @@ pub struct Residents {
     pending: Option<[u32; 2]>,
     parts: Vec<PartGpu>,
     region: u32,
-    /// Rows whose pose changed since they were last skinned; each row's bounds.
+    /// Rows whose pose changed since they were last skinned; each row's bounds. `last`: the pose rows as last
+    /// written (a band of rows that "changed" holds up to 8 in a row that did not: only those that did are skinned).
     dirty: Vec<bool>,
+    last: Vec<f32>,
     bounds: Vec<[f32; 4]>,
     mark: Vec<u32>,
     epoch: u32,
@@ -651,7 +715,12 @@ fn grown(gpu: &Gpu, old: &wgpu::Buffer, label: &str, bytes: u64) -> wgpu::Buffer
 
 /// Rings round the middle on the floor, `stops`: (radius, alpha) outward (a disc when the first radius is 0).
 /// Facing up, the game's winding.
-fn rings(stops: &[(f32, f32)], colour: [u8; 3], slot: u16, segments: u32) -> (Vec<Vertex>, Vec<u32>) {
+fn rings(
+    stops: &[(f32, f32)],
+    colour: [u8; 3],
+    slot: u16,
+    segments: u32,
+) -> (Vec<Vertex>, Vec<u32>) {
     let mut vertices = Vec::new();
     let mut indices = Vec::new();
     for &(r, a) in stops {
@@ -688,8 +757,17 @@ impl Residents {
                 [
                     row(Pass::Main),
                     row(Pass::Sun),
-                    if key.prepass { row(Pass::Prepass) } else { None },
+                    if key.prepass {
+                        row(Pass::Prepass)
+                    } else {
+                        None
+                    },
                     row(Pass::Mirror),
+                    if key.lamp_shadows {
+                        row(Pass::Lamp)
+                    } else {
+                        None
+                    },
                 ]
             })
             .collect();
@@ -701,7 +779,7 @@ impl Residents {
     pub fn with(
         gpu: &Gpu,
         skin: wgpu::ComputePipeline,
-        pipes: Vec<[Option<wgpu::RenderPipeline>; 4]>,
+        pipes: Vec<[Option<wgpu::RenderPipeline>; 5]>,
         core: &mut Core,
         plain: u16,
     ) -> Residents {
@@ -713,7 +791,12 @@ impl Residents {
                 .add(gpu, None, &v, &i, false, true)
                 .expect("room for a small mesh")
         };
-        let blob = mesh(rings(&[(0.0, 0.55), (0.275, 0.3), (0.5, 0.0)], [0; 3], plain, 32));
+        let blob = mesh(rings(
+            &[(0.0, 0.55), (0.275, 0.3), (0.5, 0.0)],
+            [0; 3],
+            plain,
+            32,
+        ));
         let ring = mesh(rings(
             &[(0.41, 0.0), (0.444, 0.85), (0.46, 0.55), (0.5, 0.0)],
             [0x7B, 0xE3, 0x8A],
@@ -732,7 +815,12 @@ impl Residents {
             block: Params::default(),
             arena: None,
             units: Alloc::new(0),
-            source: buffer(gpu, "residents at rest", (1 << 15) * size_of::<Source>() as u64, STORAGE),
+            source: buffer(
+                gpu,
+                "residents at rest",
+                (1 << 15) * size_of::<Source>() as u64,
+                STORAGE,
+            ),
             sources: Alloc::new(1 << 15),
             morphs: buffer(gpu, "face morphs", 16, STORAGE),
             morph_version: 0,
@@ -743,6 +831,7 @@ impl Residents {
             parts: Vec::new(),
             region,
             dirty: vec![false; MAX_CHARACTERS],
+            last: Vec::new(),
             bounds: vec![[0.0; 4]; MAX_CHARACTERS],
             mark: vec![0; MAX_CHARACTERS],
             epoch: 0,
@@ -762,8 +851,14 @@ impl Residents {
     }
 
     /// The pipeline batches with key `key` (`KEY` and up) are drawn by in a pass (`lot.rs`' index: main, sun,
-    /// pre-pass, mirror) and phase: the wisps with the blended things, the rest with the opaque.
-    pub fn pipeline(&self, pass: usize, phase: usize, key: u32, path: Path) -> Option<&wgpu::RenderPipeline> {
+    /// pre-pass, mirror, lamp) and phase: the wisps with the blended things, the rest with the opaque.
+    pub fn pipeline(
+        &self,
+        pass: usize,
+        phase: usize,
+        key: u32,
+        path: Path,
+    ) -> Option<&wgpu::RenderPipeline> {
         let row = key.checked_sub(KEY)?;
         if path != Path::Indexed || (row == WISPS) != (phase == 1) {
             return None;
@@ -807,7 +902,7 @@ impl Residents {
             + self.jobs.size()
     }
 
-    /// `n` units in a row, the arena made larger when short (None at the device's limit).
+    /// `n` `vec4f` in a row after the pose rows, the arena made larger when short (None at the device's limit).
     fn alloc(&mut self, gpu: &Gpu, core: &mut Core, n: u32) -> Option<u32> {
         if let Some(at) = self.units.alloc(n) {
             return Some(at);
@@ -818,7 +913,7 @@ impl Residents {
             .limits
             .max_buffer_size
             .min(gpu.limits.max_storage_buffer_binding_size);
-        let most = ((limit - head) / 32).min(u64::from(u32::MAX)) as u32;
+        let most = ((limit - head) / 16).min(u64::from(u32::MAX)) as u32;
         let was = self.units.size();
         let size = was.saturating_mul(2).max(was.saturating_add(n)).min(most);
         if size < was.saturating_add(n) {
@@ -827,7 +922,12 @@ impl Residents {
             }
             return None;
         }
-        self.arena = Some(grown(gpu, old, "residents arena", head + u64::from(size) * 32));
+        self.arena = Some(grown(
+            gpu,
+            old,
+            "residents arena",
+            head + u64::from(size) * 16,
+        ));
         self.units.grow(size);
         self.group = None;
         // (The lot's data group and its bundles hold the old buffer.)
@@ -866,15 +966,24 @@ impl Residents {
                 units0: POSE0 + MAX_CHARACTERS as u32 * width,
                 ..Params::default()
             };
-            let units = 1 << 16;
+            let units = 1 << 17;
             let arena = buffer(
                 gpu,
                 "residents arena",
-                u64::from(self.block.units0) * 16 + u64::from(units) * 32,
+                (u64::from(self.block.units0) + u64::from(units)) * 16,
                 STORAGE,
             );
             let b = &self.block;
-            let header = [b.pose0 as f32, b.width as f32, b.off as f32, b.units0 as f32, 0.0, 0.0, 0.0, 0.0];
+            let header = [
+                b.pose0 as f32,
+                b.width as f32,
+                b.off as f32,
+                b.units0 as f32,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            ];
             write(&arena, 0, bytemuck::cast_slice(&header));
             self.arena = Some(arena);
             self.units = Alloc::new(units);
@@ -884,7 +993,7 @@ impl Residents {
         if self.morph_version != view.morph_version {
             self.morph_version = view.morph_version;
             self.block.morph_header = view.morph_header;
-            self.morphs = buffer(gpu, "face morphs", view.morphs.len() as u64 * 2, STORAGE);
+            self.morphs = buffer(gpu, "face morphs", view.morphs.len() as u64 * 4, STORAGE);
             write(&self.morphs, 0, bytemuck::cast_slice(&view.morphs));
             self.group = None;
             self.dirty.fill(true);
@@ -908,8 +1017,9 @@ impl Residents {
                     self.sources.alloc(n).expect("grown")
                 }
             };
-            // (A part that finds no room draws nothing: `mesh` stays `NONE`.)
-            let rest = self.alloc(gpu, core, n);
+            // Two `vec4f` a vertex from an even place, so a vertex's are at twice its number. (A part that finds no
+            // room draws nothing: `mesh` stays `NONE`.)
+            let rest = self.alloc(gpu, core, n * 2 + 1).map(|at| at.div_ceil(2));
             let arena = self.arena.as_ref().expect("made");
             write(
                 &self.source,
@@ -953,6 +1063,8 @@ impl Residents {
             if fresh || std::mem::take(&mut view.all_rows) {
                 write(arena, u64::from(POSE0) * 16, bytemuck::cast_slice(data));
                 self.dirty.fill(true);
+                self.last.clear();
+                self.last.extend_from_slice(data);
                 view.bands.clear();
             }
             for (from, n) in view.bands.drain(..) {
@@ -962,7 +1074,13 @@ impl Residents {
                     u64::from(POSE0) * 16 + from as u64 * row_bytes,
                     bytemuck::cast_slice(&data[from * floats..(from + n) * floats]),
                 );
-                self.dirty[from..from + n].fill(true);
+                for row in from..from + n {
+                    let at = row * floats..(row + 1) * floats;
+                    if self.last[at.clone()] != data[at.clone()] {
+                        self.last[at.clone()].copy_from_slice(&data[at]);
+                        self.dirty[row] = true;
+                    }
+                }
             }
         }
         for row in 0..MAX_CHARACTERS {
@@ -983,7 +1101,11 @@ impl Residents {
         let (mut drawn, region) = (0, self.region);
         for i in 0..self.parts.len() {
             let p = &mut view.parts[i];
-            let rows: &[u16] = if p.enabled && self.parts[i].mesh != NONE { &p.rows } else { &[] };
+            let rows: &[u16] = if p.enabled && self.parts[i].mesh != NONE {
+                &p.rows
+            } else {
+                &[]
+            };
             if std::mem::take(&mut p.changed) {
                 changed = true;
                 self.epoch += 1;
@@ -997,7 +1119,14 @@ impl Residents {
                         g.skinned[row as usize] = false;
                     }
                 }
-                let Residents { parts, units, mark, epoch, bounds, .. } = self;
+                let Residents {
+                    parts,
+                    units,
+                    mark,
+                    epoch,
+                    bounds,
+                    ..
+                } = self;
                 let g = &mut parts[i];
                 for &row in &g.drawn {
                     let slot = &mut g.slots[row as usize];
@@ -1007,7 +1136,9 @@ impl Residents {
                     }
                 }
                 // (A row without a slot, the arena full, is not drawn.)
-                let PartGpu { drawn: list, slots, .. } = g;
+                let PartGpu {
+                    drawn: list, slots, ..
+                } = g;
                 list.clear();
                 list.extend(rows.iter().filter(|r| slots[**r as usize] != NONE));
                 let shadow = p.flags & job::CASTER != 0;
@@ -1016,7 +1147,8 @@ impl Residents {
                 } else {
                     flags::SHOWN | flags::BOTH_FACES
                 };
-                g.pool.show(core, region, KEY + p.row, g.mesh, f, g.drawn.len());
+                g.pool
+                    .show(core, region, KEY + p.row, g.mesh, f, g.drawn.len());
                 for (j, &row) in g.drawn.iter().enumerate() {
                     let id = g.pool.ids[j];
                     core.instances.set_colour(id, u32::from(row));
@@ -1090,13 +1222,24 @@ impl Residents {
         let count = seen.min(shadows.len() / 16);
         let (mesh, pool) = (self.blob.0, &mut self.blob.1);
         if pool.ids.len() < count {
-            pool.show(core, region, Kind::Contact as u32, mesh, flags::SHOWN, count);
+            pool.show(
+                core,
+                region,
+                Kind::Contact as u32,
+                mesh,
+                flags::SHOWN,
+                count,
+            );
             self.blob_last[..count * 16].fill(f32::NAN);
         }
         let mut any = false;
         for i in 0..pool.ids.len() {
             let zero = [0.0; 16];
-            let m: &[f32] = if i < count { &shadows[i * 16..i * 16 + 16] } else { &zero };
+            let m: &[f32] = if i < count {
+                &shadows[i * 16..i * 16 + 16]
+            } else {
+                &zero
+            };
             any |= m[15] != 0.0;
             let last = &mut self.blob_last[i * 16..i * 16 + 16];
             if m != last {
@@ -1120,7 +1263,14 @@ impl Residents {
                 self.ring_last = m;
                 let (mesh, pool) = (self.ring.0, &mut self.ring.1);
                 let on = m[15] != 0.0;
-                pool.show(core, region, Kind::Film as u32, mesh, flags::SHOWN, usize::from(on));
+                pool.show(
+                    core,
+                    region,
+                    Kind::Film as u32,
+                    mesh,
+                    flags::SHOWN,
+                    usize::from(on),
+                );
                 if on {
                     core.instances
                         .set_transform(pool.ids[0], InstanceRow::rows_of(&m));
@@ -1152,8 +1302,14 @@ impl Residents {
             }
             changed = true;
             let n = if q.enabled { q.count } else { 0 };
-            g.pool
-                .show(core, region, KEY + BLANKET, g.mesh, flags::SHOWN | flags::BOTH_FACES, n);
+            g.pool.show(
+                core,
+                region,
+                KEY + BLANKET,
+                g.mesh,
+                flags::SHOWN | flags::BOTH_FACES,
+                n,
+            );
             for j in 0..n {
                 let id = g.pool.ids[j];
                 let m: &[f32; 16] = matrices[j * 16..j * 16 + 16].try_into().expect("16");
@@ -1162,8 +1318,10 @@ impl Residents {
                 // in millimetres, 12 bits each from bit 8 (the low byte is an instance's material offset).
                 let byte = |v: f32| (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u32;
                 let t = &tint[j * 3..j * 3 + 3];
-                core.instances
-                    .set_colour(id, byte(t[0]) | byte(t[1]) << 8 | byte(t[2]) << 16 | 255 << 24);
+                core.instances.set_colour(
+                    id,
+                    byte(t[0]) | byte(t[1]) << 8 | byte(t[2]) << 16 | 255 << 24,
+                );
                 let mm = |v: f32| (v * 1000.0).round().clamp(0.0, 4095.0) as u32;
                 core.instances
                     .set_extra(id, mm(ext[j * 2]) << 8 | mm(ext[j * 2 + 1]) << 20);
@@ -1178,7 +1336,11 @@ impl Residents {
 
 /// An instance's transform whose unit sphere is `s` (centre, radius).
 fn sphere_rows(s: [f32; 4]) -> [[f32; 4]; 3] {
-    [[s[3], 0.0, 0.0, s[0]], [0.0, s[3], 0.0, s[1]], [0.0, 0.0, s[3], s[2]]]
+    [
+        [s[3], 0.0, 0.0, s[0]],
+        [0.0, s[3], 0.0, s[1]],
+        [0.0, 0.0, s[3], s[2]],
+    ]
 }
 
 /// Resident `row`'s bounds: a sphere round the middle between the feet and the head top, with room for the limbs
@@ -1193,13 +1355,24 @@ fn bounds<V: ResidentView>(chars: &Characters<V>, row: usize) -> [f32; 4] {
         return [foot[0], foot[1] + 0.9, foot[2], 1.9];
     }
     let d = (0..3).map(|k| (h[k] - foot[k]).powi(2)).sum::<f32>().sqrt();
-    [(h[0] + foot[0]) / 2.0, (h[1] + foot[1]) / 2.0, (h[2] + foot[2]) / 2.0, d / 2.0 + 1.0]
+    [
+        (h[0] + foot[0]) / 2.0,
+        (h[1] + foot[1]) / 2.0,
+        (h[2] + foot[2]) / 2.0,
+        d / 2.0 + 1.0,
+    ]
 }
 
 /// After `Characters::update`: `lot`'s residents brought up to what `chars` are now (`Residents::apply`), and
 /// what they hold placed. `shadows`: the contact shadows' matrices the update wrote, `count` rows. Whether anything
 /// drawn changed (the lot draws again then).
-pub fn sync(lot: &mut Lot, gpu: &Gpu, chars: &mut Characters<View>, shadows: &[f32], count: usize) -> bool {
+pub fn sync(
+    lot: &mut Lot,
+    gpu: &Gpu,
+    chars: &mut Characters<View>,
+    shadows: &[f32],
+    count: usize,
+) -> bool {
     let Some(mut r) = lot.residents.take() else {
         return false;
     };

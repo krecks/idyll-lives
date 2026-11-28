@@ -8,8 +8,9 @@
 //                   first unit (all whole numbers under 2^24)
 //   pose0 ..        the pose rows (`client_scene::char_layout`): three texels a bone (its skinning matrix's rows),
 //                   the appearance texels, the face's (channel, weight) pairs
-//   units0 ..       units of two `vec4f`: a part mesh's vertices at rest (fields, tone: read by the surfaces too),
-//                   and the skinned slots (position, normal)
+//   units0 ..       a part mesh's vertices at rest, two `vec4f` each (fields, tone: read by the surfaces too), and
+//                   the skinned slots, one `vec4f` a vertex: the position, and the normal as an octahedron's point
+//                   in 12 bits a side (`oct`: a whole number under 2^24, so a float holds it as it is)
 //
 // What a vertex goes through, as today: the face morphs (`MORPH`), the cloth's ease off the skin (`BODY`, `CUT`; not
 // the shadow-only copies), a shell's seated corrective (`CLOTH` and not `CUT`), the shadow-only copies drawn in along
@@ -53,7 +54,8 @@ struct Job {
     // Its first vertex in the dispatch (the jobs' counts summed), and its count.
     first: u32,
     count: u32,
-    // Its part's first source vertex, its slot's first unit, its part's first unit at rest.
+    // Its part's first source vertex, its slot's first `vec4f` after `units0`, and its part's first vertex at rest
+    // (two `vec4f` each from `units0`).
     src: u32,
     dst: u32,
     rest: u32,
@@ -75,8 +77,8 @@ struct Source {
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> jobs: array<Job>;
 @group(0) @binding(2) var<storage, read> source: array<Source>;
-// The set's face morphs: a texel two words, four half floats.
-@group(0) @binding(3) var<storage, read> morphs: array<u32>;
+// The set's face morphs, a texel each (`MorphSet::data`, its half floats widened).
+@group(0) @binding(3) var<storage, read> morphs: array<vec4f>;
 @group(0) @binding(4) var<storage, read_write> arena: array<vec4f>;
 
 struct Skinned {
@@ -84,13 +86,19 @@ struct Skinned {
     normal: vec3f,
 }
 
+/// A unit normal as a point of the octahedron, 12 bits a side, in one whole number (`lib/skinned.wgsl` reads it).
+fn oct(n: vec3f) -> f32 {
+    var p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+    if (n.z < 0.0) {
+        p = (1.0 - abs(p.yx)) * select(vec2f(-1.0), vec2f(1.0), p >= vec2f(0.0));
+    }
+    let q = round((p * 0.5 + 0.5) * 4095.0);
+    return q.x + q.y * 4096.0;
+}
+
 /// Appearance texel `k` of resident `row`.
 fn appearance(row: u32, k: u32) -> vec4f {
     return arena[params.pose0 + row * params.width + params.off + k];
-}
-
-fn morph_texel(i: u32) -> vec4f {
-    return vec4f(unpack2x16float(morphs[i * 2u]), unpack2x16float(morphs[i * 2u + 1u]));
 }
 
 /// The top's ease at fields `f` with its neckline's distance `neck` (`thin`: the least of it kept at the neckline).
@@ -131,13 +139,13 @@ fn skin_vertex(src: u32, rest: u32, row: u32, flags: u32) -> Skinned {
                     continue;
                 }
                 let ch = u32(select(pw.x, pw.z, j == 1) + 0.5);
-                let lf = morph_texel(base + ch / 4u)[ch % 4u];
+                let lf = morphs[base + ch / 4u][ch % 4u];
                 if (lf < -0.5) {
                     continue;
                 }
                 let t = base + params.morph_header + (u32(lf + 0.5) * count + slot) * 2u;
-                local += morph_texel(t).xyz * w;
-                normal += morph_texel(t + 1u).xyz * w;
+                local += morphs[t].xyz * w;
+                normal += morphs[t + 1u].xyz * w;
             }
         }
     }
@@ -251,7 +259,5 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     let job = jobs[lo];
     let k = index - job.first;
     let v = skin_vertex(job.src + k, job.rest + k, job.row, job.flags);
-    let at = params.units0 + (job.dst + k) * 2u;
-    arena[at] = vec4f(v.pos, 1.0);
-    arena[at + 1u] = vec4f(v.normal, 0.0);
+    arena[params.units0 + job.dst + k] = vec4f(v.pos, oct(v.normal));
 }
