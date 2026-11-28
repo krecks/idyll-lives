@@ -83,7 +83,7 @@ fn lamp_light(lamp: Lamp, world: vec3f, n: vec3f, v: vec3f, rough: f32) -> vec3f
     }
     var lit = 1.0;
     if (lamp.colour.w > 0.0) {
-        let p = frame.sun_proj * vec4f(world, 1.0);
+        let p = lamp.shadow * vec4f(world, 1.0);
         let uv = p.xy / p.w * vec2f(0.5, -0.5) + 0.5;
         lit = mix(1.0, textureSampleCompareLevel(lamp_maps, cmp_smp, uv, i32(lamp.colour.w) - 1, p.z / p.w), 0.8);
     }

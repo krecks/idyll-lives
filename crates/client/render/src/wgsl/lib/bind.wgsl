@@ -30,7 +30,8 @@ struct Lamp {
     pos: vec4f,        // xyz; w: range
     colour: vec4f,     // rgb; w: shadow layer + 1, 0 without
     dir: vec4f,        // xyz: its way (zero all round)
-    cone: vec4f,       // x, y: the inner and outer cone's cosines; z: its room in the mask; w: free
+    cone: vec4f,       // x, y: the inner and outer cone's cosines; z: its room in the mask; w: its shadows' strength
+    shadow: mat4x4f,   // the world to its shadow layer's clip space (reversed-Z), while colour.w > 0
 }
 
 @group(0) @binding(0) var<uniform> frame: Frame;

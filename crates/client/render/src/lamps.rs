@@ -387,8 +387,10 @@ pub struct LampRow {
     /// xyz the way it shines (a spot's), zero for all round.
     pub dir: [f32; 4],
     /// x, y the cosines of the inner and outer cone (inner under -0.5: all round; inner at the outer: a spherical
-    /// Gaussian; else the glTF cone squared); z its room in the mask; w free (R-09: the shadow cone).
+    /// Gaussian; else the glTF cone squared); z its room in the mask; w its shadows' strength (R-09).
     pub cone: [f32; 4],
+    /// The world to its shadow layer's clip space (`lamp_shadow::lamp_view`; read while `colour.w` > 0).
+    pub shadow: [[f32; 4]; 4],
 }
 
 /// A room's row (`lib/bind.wgsl` `Room`): x its lamps' bounce (0..1), w the sky's share; then its list.
@@ -432,6 +434,8 @@ pub fn room_bounce() -> [f32; 3] {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Lit {
     pub lamps: Vec<LampRow>,
+    /// Each record's light: its index in the lights given (the shadows' choice is by light).
+    pub light: Vec<usize>,
     pub rooms: Vec<RoomRow>,
     /// Lights with a strength (one without is in no list, as today a dark light is in no cluster).
     pub lit: u32,
@@ -548,7 +552,9 @@ pub fn light(
             ],
             dir: [dir[0], dir[1], dir[2], 0.0],
             cone: [cone[0], cone[1], f32::from(there), 0.0],
+            shadow: [[0.0; 4]; 4],
         });
+        lit.light.push(i);
         // Listed where it lights: row 0 always, its room's row, every row while it is of no known room.
         for (r, row) in lit.rooms.iter_mut().enumerate() {
             if r == 0 || there == 0 || r == usize::from(there) {
@@ -1006,7 +1012,17 @@ mod tests {
             scene.place(floor, &m, flags::SHOWN);
             scene.rooms = masked
                 .then(|| crate::rooms::mark_rooms((8, 4), &rooms, &[], [0, 0, 8, 4], 0, &[0]).0);
-            Lot::new(gpu, &layouts, &set, &scene, &[], [4.0, 0.0, 2.0], 6.0, suns.next().expect("two")).expect("made")
+            Lot::new(
+                gpu,
+                &layouts,
+                &set,
+                &scene,
+                &[],
+                [4.0, 0.0, 2.0],
+                6.0,
+                suns.next().expect("two"),
+            )
+            .expect("made")
         });
         let lamp = RoomLight {
             x: 3.5,
