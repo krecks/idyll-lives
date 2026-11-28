@@ -12,4 +12,5 @@ pub mod outfit;
 pub mod pose;
 pub mod seat_fit;
 pub mod seats;
+pub mod stride;
 pub mod residents;

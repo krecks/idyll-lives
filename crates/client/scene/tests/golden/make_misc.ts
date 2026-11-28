@@ -107,6 +107,43 @@ for (let step = 0; step < 8; step++) {
   steps.push(Array.from(o));
 }
 out.face = { steps };
+// Stride: a start (gait phase) and a stop (the feet's steps), then the legs put (legPin) and baked (legBake).
+const strideMod = await import(`${dir}/stride.ts`);
+const body0 = set.bodies.get('male');
+const sq = new Float32Array(NB * 4);
+const sp0 = new Float32Array(3);
+pose.sampleClip(set, set.clips.get('idle'), 0.3, sq, sp0);
+const standAnkles = new Float32Array(6);
+strideMod.ankles(set, body0, sq, sp0, standAnkles);
+const on = new Float32Array(2);
+const phase = strideMod.gaitPhase(set, body0, set.clips.get('walk'), standAnkles, on);
+const walkQ = new Float32Array(NB * 4);
+const walkP = new Float32Array(3);
+pose.sampleClip(set, set.clips.get('walk'), 0.45, walkQ, walkP);
+const walkAnkles = new Float32Array(6);
+strideMod.ankles(set, body0, walkQ, walkP, walkAnkles);
+const st = strideMod.newStride();
+const fadeLen = strideMod.strideStop(st, set, body0, walkAnkles, standAnkles, 0.9, 0.25);
+const stopState = { kind: st.kind, first: st.first, split: st.split, lift: Array.from(st.lift) };
+const weights = [0, 0.3, 0.6, 0.9].map((w) => [strideMod.legWeight(st, 0, w), strideMod.legWeight(st, 1, w)]);
+const addP = pose.makeAdditive(NB);
+const place = new Float32Array([1.2, 0.1, -0.7, 0, Math.sin(0.4), 0, Math.cos(0.4), 1.05, 0.01, -0.02]);
+const pinned: number[][] = [];
+for (const w of [0.2, 0.5]) {
+  strideMod.legPin(set, body0, st, w, sq, sp0, walkQ, walkP, addP, place);
+  pinned.push(Array.from(addP.q), Array.from(st.from));
+}
+const qBaked = sq.slice();
+strideMod.legBake(set, qBaked, addP);
+const st2 = strideMod.newStride();
+strideMod.strideStart(st2, 1, 0.05, 0.25);
+const startState = { kind: st2.kind, first: st2.first, legs: st2.legs };
+const addS = pose.makeAdditive(NB);
+strideMod.legPin(set, body0, st2, 0.4, sq, sp0, walkQ, walkP, addS, place);
+const legOut = new Float32Array(13);
+strideMod.legPose(set, body0, walkQ, walkP, addS, 1, legOut);
+out.stride = { standAnkles: Array.from(standAnkles), walkAnkles: Array.from(walkAnkles), phase, on: Array.from(on), fadeLen, stopState, weights, pinned, qBaked: Array.from(qBaked), addQ: Array.from(addP.q), startState, startAdd: Array.from(addS.q), startFrom: Array.from(st2.from), legOut: Array.from(legOut) };
+
 // Identity: faces from ids and what writeIdentity puts for them.
 const idMod = await import(`${dir}/identity.ts`);
 const identity: unknown[] = [];
