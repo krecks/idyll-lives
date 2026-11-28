@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 client-base = { path = "../base" }
+client-media = { path = "../media" }
 client-worldgen = { path = "../worldgen" }
 libm = "0.2"
 serde.workspace = true
