@@ -406,6 +406,7 @@ dependencies = [
  "client-base",
  "client-scene",
  "naga",
+ "png",
  "pollster",
  "wgpu",
 ]

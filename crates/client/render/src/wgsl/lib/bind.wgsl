@@ -1,17 +1,5 @@
 // The bindings of the `scene` layout shape (src/pipelines.rs `Layouts`): what every scene surface may read.
-// (H-01's frame.wgsl takes over the frame block; until then this struct stands for it.)
-
-struct Frame {
-    view_proj: mat4x4f,
-    sun_proj: mat4x4f,
-    eye: vec4f,        // xyz; w: the shown clock in seconds
-    sun_dir: vec4f,    // xyz towards the sun; w: strength
-    sun_colour: vec4f,
-    sky: vec4f,
-    ground: vec4f,
-    fog: vec4f,        // rgb; w: density
-    look: vec4f,       // x: Soft (1) or Classic (0); y: exposure; z: output mode; w: cloud strength
-}
+#include "frame.wgsl"
 
 struct Instance {
     m0: vec4f,         // the 3 × 4 transform, by rows
