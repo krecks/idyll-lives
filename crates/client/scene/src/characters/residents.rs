@@ -1181,6 +1181,14 @@ impl<V: ResidentView> Characters<V> {
         }
         self.view.ring_moved();
     }
+    /// The quilts as last written (the renderer keeps no reference to their arrays, R-06): each one's mesh, its
+    /// copies' matrices (16 floats each), `ext` (2 each) and `tint` (3 each), and how many it draws.
+    pub fn quilts(&self) -> impl Iterator<Item = (&V::Quilt, &[f32], &[f32], &[f32], usize)> {
+        self.blankets
+            .iter()
+            .map(|(_, b)| (&b.quilt, &b.matrices[..], &b.ext[..], &b.tint[..], b.drawn))
+    }
+
     /// The selection ring's matrix (all zeros: hidden).
     pub fn ring(&self) -> &[f32] {
         &self.ring_matrix

@@ -330,6 +330,43 @@ impl Meshes {
         })
     }
 
+    /// A mesh whose vertices are not in the vertex buffer (the residents' skinned arena, R-06): only its indices are
+    /// added, drawn with `base_vertex` (what a `vertex=none` pipeline's `vertex_index` starts from) and culled by
+    /// `sphere`. None when the index buffer is full and `grow` is off.
+    pub fn add_pulled(
+        &mut self,
+        gpu: &Gpu,
+        indices: &[u32],
+        base_vertex: u32,
+        sphere: [f32; 4],
+        grow: bool,
+    ) -> Option<u32> {
+        let ni = indices.len() as u32;
+        let first_index = match self.indices.alloc(ni) {
+            Some(i) => i,
+            None if grow && self.indices.grow(gpu, ni) => self.indices.alloc(ni)?,
+            None => return None,
+        };
+        self.indices
+            .write(&gpu.queue, first_index, bytemuck::cast_slice(indices));
+        // (No vertices of its own: `remove` frees none.)
+        let row = MeshRow {
+            sphere,
+            first_index,
+            index_count: ni,
+            base_vertex,
+            far: NONE,
+            ..MeshRow::default()
+        };
+        Some(match self.free.pop() {
+            Some(id) => {
+                self.table.set(id, row);
+                id
+            }
+            None => self.table.push(row),
+        })
+    }
+
     /// The mesh's room given back (`region`: the one it was added with, when its room came from there).
     pub fn remove(&mut self, id: u32, region: Option<&mut Reservation>) {
         let row = std::mem::take(self.table.edit(id));
