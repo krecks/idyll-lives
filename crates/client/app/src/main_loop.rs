@@ -18,6 +18,8 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[cfg(feature = "bench")]
+mod gpu_probe;
+#[cfg(feature = "bench")]
 mod ui_spike;
 
 /// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
@@ -205,6 +207,10 @@ impl Client {
                 device_probe::event(renderer, &event);
             }
             #[cfg(feature = "bench")]
+            if let (Some(renderer), true) = (&mut self.renderer, gpu_probe::asked(&self.url)) {
+                gpu_probe::event(renderer, &event);
+            }
+            #[cfg(feature = "bench")]
             if let (Some(renderer), Some(ui)) = (&mut self.renderer, &mut self.ui) {
                 ui.event(&event, renderer);
             }
@@ -257,12 +263,23 @@ impl Client {
             let updated = worker::now();
             #[cfg(not(feature = "bench"))]
             let draws = true;
+            // (`?probe=gpu` draws its scene in the frame's place.)
+            #[cfg(feature = "bench")]
+            let draw = |frame: &mut Frame| {
+                if !gpu_probe::draw(frame) {
+                    draw(frame);
+                }
+            };
             if draws {
                 more |= renderer.frame(now, start, draw);
             }
             #[cfg(feature = "bench")]
             if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
                 more |= device_probe::report(&self.link, renderer);
+            }
+            #[cfg(feature = "bench")]
+            if renderer.stats.frames != drawn && gpu_probe::asked(&self.url) {
+                more |= gpu_probe::report(&self.link, renderer);
             }
             #[cfg(feature = "bench")]
             {
@@ -391,7 +408,7 @@ async fn start_renderer(looped: Rc<Loop>) {
         .into(),
     );
     #[cfg(feature = "bench")]
-    if device_probe::asked(&url) {
+    if device_probe::asked(&url) || gpu_probe::timed(&url) {
         renderer.measure_gpu(true);
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
@@ -467,6 +484,10 @@ async fn start_renderer(looped: Rc<Loop>) {
     client.renderer = Some(renderer);
     drop(client);
     wake(&looped);
+    #[cfg(feature = "bench")]
+    if gpu_probe::asked(&url) {
+        wasm_bindgen_futures::spawn_local(gpu_probe::load(looped, url));
+    }
 }
 
 /// The client started with the shell's first message: it says it is alive and whether its thread is isolated, pushes

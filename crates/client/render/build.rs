@@ -12,7 +12,8 @@
 //!   [layout=scene|post|lines] [defines=A,B] [cutout] [lines] [later] [dev]`: one row a pass. `post` is a pass too
 //!   (a full-screen draw to `target`, no depth). `later`: not in the first view's set. `dev`: only with the `dev`
 //!   feature (the line-list debug pipelines).
-//! - `//@ compute <name> entry=<fn> [layout=compute] [defines=A,B]`.
+//! - `//@ compute <name> entry=<fn> [layout=compute|auto] [defines=A,B]` (`auto`: the layout the entry point's own
+//!   bindings make, for a step with tables of its own: the cull's).
 //!
 //! A file without `//@` lines is a library. Every file must also assemble and validate alone (the test does).
 //! A planned file that is not written yet stands in as `lib/standin*.wgsl` with its planned rows (`PLANNED`), so the
@@ -173,7 +174,7 @@ const BLEND: &[&str] = &["opaque", "alpha", "premul", "add", "none"];
 const CULL: &[&str] = &["back", "none"];
 const DEPTH: &[&str] = &["write", "test", "always", "far"];
 const TARGET: &[&str] = &["hdr", "ldr", "canvas"];
-const LAYOUT: &[&str] = &["scene", "post", "lines", "compute"];
+const LAYOUT: &[&str] = &["scene", "post", "lines", "compute", "auto"];
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/wgsl");
