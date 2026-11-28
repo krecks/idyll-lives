@@ -2,7 +2,8 @@
 //! the file's model space at rest (the node hierarchy flattened, under the `__root__` that takes glTF into the
 //! game's left-handed space), its moving parts (the nodes its clips move, each with everything below it), its
 //! clips sampled (`model_clips`), every named node's rest matrix, and its materials. Every build of it copies the
-//! geometry; the file is kept by `client_scene::model_files` (the CPU copy every reader takes vertices from).
+//! geometry; the file is kept by `client_scene::model_files` as it was fetched (`HeldFile`), the CPU copy every
+//! reader takes vertices from.
 //!
 //! Matrices and vertex arrays are rounded to 32 bits where the TS keeps them in `Float32Array`s.
 
@@ -77,6 +78,30 @@ impl LoadedFile {
             .map(|t| t.poses.len() * 4)
             .sum();
         pieces + clips
+    }
+}
+
+/// A model file as `client_scene::model_files` keeps it: its bytes as fetched (the compressed copy, about a third of
+/// what they read to; the TS keeps them read), read again by each build or reader. The mesh buffers keep no copy
+/// of a model's vertices (`cpu_copy`): this is the one.
+#[derive(Debug, Clone)]
+pub struct HeldFile(Vec<u8>);
+
+impl HeldFile {
+    /// The file to hold and what it reads to (for the build waiting for it), or why it does not read.
+    pub fn new(bytes: Vec<u8>) -> Result<(HeldFile, LoadedFile), String> {
+        let file = read(&bytes)?;
+        Ok((HeldFile(bytes), file))
+    }
+
+    /// The file read again: every view decoded afresh, nothing kept between reads.
+    pub fn read(&self) -> LoadedFile {
+        read(&self.0).expect("a held file has read once: the same bytes read the same")
+    }
+
+    /// Bytes held (`__memCensus`' `modelFiles`).
+    pub fn bytes(&self) -> usize {
+        self.0.len()
     }
 }
 
@@ -812,6 +837,47 @@ mod tests {
             ([-1.0, 1.0, 0.0], 7, [255; 4])
         );
         assert_eq!(v[0].normal[0].unsigned_abs(), 32767);
+    }
+
+    /// `web/tests/containerReload.test.ts`: a file let go of (`ModelFiles`' idle files) and wanted again is
+    /// imported and read again, every view with it, and nothing of it is kept anywhere once it is let go of.
+    #[test]
+    fn a_file_loaded_again_is_opened_again_every_view_with_it() {
+        use client_scene::model_files::ModelFiles;
+        let mut files = ModelFiles::<HeldFile>::new(0, 3);
+        let mut opened = 0;
+        let mut read_each = vec![];
+        for _ in 0..2 {
+            assert!(files.load("/assets/models/living/sofa.glb", true).is_none());
+            let (url, _) = files.next_import().unwrap();
+            opened += 1;
+            let (held, file) = HeldFile::new(glb()).unwrap();
+            read_each.push(file);
+            files.done(&url, Ok(held));
+            let again = files.get(&url).unwrap().read();
+            assert_eq!(again.pieces[0].data, read_each[0].pieces[0].data);
+            assert_eq!(
+                again.clips[0].1.tracks[0].poses,
+                read_each[0].clips[0].1.tracks[0].poses
+            );
+            // Nobody uses it: let go of at the next tick.
+            assert_eq!(files.tick(0.0).len(), 1);
+        }
+        assert_eq!(opened, 2);
+        assert_eq!(read_each[1].pieces[0].data, read_each[0].pieces[0].data);
+    }
+
+    #[test]
+    fn leaves_nothing_in_the_loaders_cache() {
+        use client_scene::model_files::ModelFiles;
+        let mut files = ModelFiles::<HeldFile>::new(0, 3);
+        files.load("/assets/models/kitchen/fridge.glb", true);
+        let (url, _) = files.next_import().unwrap();
+        let (held, _) = HeldFile::new(glb()).unwrap();
+        assert_eq!(held.bytes(), glb().len());
+        files.done(&url, Ok(held));
+        files.tick(0.0);
+        assert!(!files.has(&url) && files.each().count() == 0);
     }
 
     #[test]
