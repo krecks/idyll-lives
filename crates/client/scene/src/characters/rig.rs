@@ -137,6 +137,7 @@ pub fn freeze_player(to: &mut Player, q: &[f32], p: &[f32]) {
 /// Seconds floats a rig keeps for its bearing: the six of `Bearing`, then the weights of the posture, the arms and the head.
 pub const BEARING_FLOATS: usize = 9;
 
+#[derive(Clone)]
 pub struct SimRig {
     pub id: i32,
     /// Who the row holds, in what body (see `build`: a rebuild keeps the rig only for the same).
@@ -340,7 +341,7 @@ pub struct SimRig {
     pub in_y: f64,
     pub in_z: f64,
     /// Its lane (`lanes`), the way they face it (`stepFacing`), and the step in's sideways part to it (world).
-    pub in_lane: i32,
+    pub in_lane: f64,
     pub in_facing: f64,
     pub in_dx: f64,
     pub in_dz: f64,
@@ -374,7 +375,7 @@ pub struct SimRig {
     /// they talk with: the row's id.
     pub audience: Option<i32>,
     /// Stage directions for this frame (None in game).
-    pub dir: Option<StageDirection>,
+    pub dir: Option<Rc<StageDirection>>,
     /// Resting-face warmth from mood (0..1).
     pub warmth: f64,
     /// Relaxed stance weight of the arms (smoothed 0..1).
@@ -539,7 +540,7 @@ impl SimRig {
             in_x: 0.0,
             in_y: 0.0,
             in_z: 0.0,
-            in_lane: 0,
+            in_lane: 0.0,
             in_facing: 0.0,
             in_dx: 0.0,
             in_dz: 0.0,
