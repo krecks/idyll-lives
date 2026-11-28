@@ -1,0 +1,19 @@
+[package]
+name = "client-ui"
+description = "The interface toolkit and the screens: taffy layout, cosmic-text text from the shipped font, painted by client-render."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+client-logic = { path = "../logic" }
+client-render = { path = "../render" }
+# No system fonts: the shipped Inter file only (no fontconfig).
+cosmic-text = { version = "0.19", default-features = false, features = ["std", "swash"] }
+serde.workspace = true
+serde_json.workspace = true
+taffy = "0.15"
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"

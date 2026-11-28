@@ -1,0 +1,85 @@
+[package]
+name = "client-web"
+description = "Every browser API the client uses, through web-sys: storage, IndexedDB, fetch, workers, events, shared buffers, the audio worklet."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+js-sys = "0.3"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "AddEventListenerOptions",
+  "AudioContext",
+  "AudioContextOptions",
+  "AudioWorklet",
+  "AudioWorkletNode",
+  "AudioWorkletNodeOptions",
+  "Blob",
+  "Cache",
+  "CacheStorage",
+  "CompositionEvent",
+  "CssStyleDeclaration",
+  "DecompressionStream",
+  "CompressionFormat",
+  "DedicatedWorkerGlobalScope",
+  "Document",
+  "DomRect",
+  "Element",
+  "Event",
+  "EventTarget",
+  "File",
+  "FileList",
+  "FocusEvent",
+  "Headers",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "HtmlInputElement",
+  "IdbDatabase",
+  "IdbFactory",
+  "IdbObjectStore",
+  "IdbOpenDbRequest",
+  "IdbRequest",
+  "IdbTransaction",
+  "IdbTransactionMode",
+  "IdbVersionChangeEvent",
+  "InputEvent",
+  "KeyboardEvent",
+  "Location",
+  "MediaQueryList",
+  "MediaQueryListEvent",
+  "MessageChannel",
+  "MessageEvent",
+  "MessagePort",
+  "Navigator",
+  "OffscreenCanvas",
+  "Performance",
+  "PointerEvent",
+  "ReadableStream",
+  "Request",
+  "RequestInit",
+  "ResizeObserver",
+  "ResizeObserverEntry",
+  "Response",
+  "ServiceWorker",
+  "ServiceWorkerContainer",
+  "ServiceWorkerRegistration",
+  "Storage",
+  "StorageEvent",
+  "StorageManager",
+  "Url",
+  "UrlSearchParams",
+  "WheelEvent",
+  "Window",
+  "Worker",
+  "WorkerGlobalScope",
+  "WorkerNavigator",
+  "WorkerOptions",
+  "WorkerType",
+  "console",
+] }
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"

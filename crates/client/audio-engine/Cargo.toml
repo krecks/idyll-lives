@@ -1,0 +1,16 @@
+[package]
+name = "audio-engine"
+description = "The mixer in the audio worklet: plain C-ABI exports, no wasm-bindgen, fixed memory, no allocation while running."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+sound = { path = "../../sound" }
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"

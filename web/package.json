@@ -6,6 +6,8 @@
   "type": "module",
   "scripts": {
     "wasm": "../tools/wasm-cache.sh sim",
+    "rs": "cd .. && cargo client-loader",
+    "rs:dev": "cd .. && cargo client-loader --dev",
     "dev": "bun run wasm && bun run sound && bun run voice && bun run llm && vite",
     "build": "bun run wasm && bun run sound && bun run voice && bun run llm && vite build",
     "preview": "vite preview",

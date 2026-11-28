@@ -1,11 +1,18 @@
 [workspace]
 resolver = "3"
-members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/client/base", "crates/client/logic", "crates/client/media", "crates/client/scene", "crates/client/worldgen", "crates/sim-core", "crates/sim-wasm", "crates/sound", "crates/sound-wasm", "crates/tools", "crates/voice", "crates/voice-wasm"]
+members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/client/app", "crates/client/audio", "crates/client/audio-engine", "crates/client/base", "crates/client/game", "crates/client/logic", "crates/client/media", "crates/client/ml", "crates/client/render", "crates/client/scene", "crates/client/shell", "crates/client/ui", "crates/client/web", "crates/client/worldgen", "crates/sim-core", "crates/sim-wasm", "crates/sim-worker", "crates/sound", "crates/sound-wasm", "crates/tools", "crates/voice", "crates/voice-wasm"]
+# (The carried wgpu copy is a patch, not a member: no fmt, clippy or tests of ours run on it.)
+exclude = ["patches"]
 
 [workspace.package]
 edition = "2024"
 version = "0.9.0"
 license = "GPL-3.0-or-later"
+
+# The carried wgpu patch (OD-3, patches/README.md): async render and compute pipeline creation on the web
+# backend, and `subgroups` in its feature map.
+[patch.crates-io]
+wgpu = { path = "patches/wgpu" }
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -21,6 +28,22 @@ opt-level = 3
 lto = "fat"
 codegen-units = 1
 panic = "abort"
+
+# The Rust client's day-to-day builds (`bun run rs:dev`, tools/wasm-cache.sh with LL_RS_PROFILE=client-dev):
+# release without fat LTO, 16 units, incremental, so a one-line client edit builds again in seconds (fat LTO
+# was 113 s against 22 s for one sim edit). Never used for gate or bench numbers.
+[profile.client-dev]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+panic = "abort"
+
+# The interface is mostly not hot: size first (layout and text go back to 3 if GATE-2's pass-14 number needs it).
+[profile.release.package.client-ui]
+opt-level = "s"
+[profile.release.package.client-web]
+opt-level = "s"
 
 # The repo's tools (crates/tools): the aliases in .cargo/config.toml, their tests and CI's tools job.
 # Release's optimisations without its fat LTO, in 16 codegen units and incremental, so a change to the

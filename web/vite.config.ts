@@ -2,8 +2,8 @@ import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { appendFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { basename, join, resolve, sep } from 'node:path';
-import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { basename, extname, join, resolve, sep } from 'node:path';
+import { createReadStream, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
@@ -309,6 +309,68 @@ function releaseWasm(): Plugin {
   };
 }
 
+/** The Rust client's site as `cargo client-loader` writes it (`bun run rs`, `bun run rs:dev`): `rs/index.html` and `assets/`. */
+const RS_SITE = fileURLToPath(new URL('./.rs/', import.meta.url));
+const RS_TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+
+/**
+ * The Rust client beside the TS one (RUST-PLAN.md 1.5). The dev server serves its page at `/rs/` and its hashed
+ * files at `/assets/`, from `web/.rs/` (rebuilt by `bun run rs:dev`; a reload picks it up). A build runs
+ * `cargo client-loader` (release, `--bench` in a bench build) beside the bundling, then copies the page into
+ * `dist/rs/` and the hashed files into `dist/assets/`, where `dataBundle` lists them in `built` and the isolation
+ * service worker keeps them (never into `public/assets/`: `isolationWorker` refuses hashed names there).
+ */
+function rustClient(): Plugin {
+  let outDir = '';
+  let building = false;
+  let built: Promise<void> | undefined;
+  let log: (line: string) => void = () => {};
+  return {
+    name: 'rust-client',
+    configResolved(config) {
+      building = config.command === 'build';
+      outDir = resolve(config.root, config.build.outDir);
+      log = (line) => config.logger.info(line, { timestamp: true });
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.url ?? '').split('?')[0];
+        if (path === '/rs') {
+          res.writeHead(302, { location: '/rs/' }).end();
+          return;
+        }
+        const file = path === '/rs/' || path === '/rs/index.html' ? 'rs/index.html' : /^\/assets\/[^/]+\.(?:js|wasm)$/.test(path) ? path.slice(1) : null;
+        if (!file || !existsSync(join(RS_SITE, file))) {
+          if (file === 'rs/index.html') res.writeHead(503, { 'content-type': 'text/plain' }).end('The Rust client is not built: bun run rs:dev in web/.');
+          else next();
+          return;
+        }
+        res.writeHead(200, { 'content-type': RS_TYPES[extname(file)], 'cache-control': 'no-cache', ...crossOriginIsolation });
+        createReadStream(join(RS_SITE, file)).pipe(res);
+      });
+    },
+    buildStart() {
+      if (!building) return;
+      built = new Promise((done, fail) => {
+        const child = spawn('cargo', ['client-loader', ...(BENCH_BUILD ? ['--bench'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
+        let out = '';
+        child.stdout.on('data', (chunk: Buffer) => (out += chunk));
+        child.on('error', fail);
+        child.on('close', (code) => {
+          for (const line of out.trim().split('\n').filter(Boolean)) log(line);
+          if (code === 0) done();
+          else fail(new Error(`cargo client-loader: exit ${code}`));
+        });
+      });
+    },
+    async writeBundle() {
+      await built;
+      await cp(join(RS_SITE, 'rs'), join(outDir, 'rs'), { recursive: true });
+      await cp(join(RS_SITE, 'assets'), join(outDir, 'assets'), { recursive: true });
+    },
+  };
+}
+
 /**
  * The sky's lighting starts downloading with the page, next to the game's script and data, instead
  * of once the renderer starts and asks for it: a script in `index.html` fetches it, and
@@ -569,7 +631,7 @@ The game itself is free software under the GNU General Public License v3.0 or la
 }
 
 export default defineConfig({
-  plugins: [svelte(), debugReports(), modelWatch(), earlyEnvironment(), ...(BENCH_BUILD ? [benchPublic()] : []), optimizedAssets(), minifiedManifests(), dataBundle(), isolationWorker(), releaseWasm(), collectPackages(), ...(BENCH_BUILD ? [] : [thirdPartyLicenses()])],
+  plugins: [svelte(), debugReports(), modelWatch(), earlyEnvironment(), ...(BENCH_BUILD ? [benchPublic()] : []), optimizedAssets(), minifiedManifests(), rustClient(), dataBundle(), isolationWorker(), releaseWasm(), collectPackages(), ...(BENCH_BUILD ? [] : [thirdPartyLicenses()])],
   // The game's version (one number for web and Rust; `cargo release-version <x.y.z>` bumps it).
   define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_COMMIT__: JSON.stringify(COMMIT), __BUILD_ID__: JSON.stringify(BUILD_ID) },
   server: { headers: crossOriginIsolation, ...(linkedModules ? { fs: { allow: [searchForWorkspaceRoot(process.cwd()), linkedModules] } } : {}) },
