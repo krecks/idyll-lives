@@ -272,6 +272,36 @@ impl Device {
         ComputePipeline { inner: pipeline }
     }
 
+    /// Creates a [`RenderPipeline`] without blocking the thread: on WebGPU through
+    /// `createRenderPipelineAsync`, so many pipelines compile in parallel; on other backends it is
+    /// made at once, as [`Self::create_render_pipeline`]. A pipeline the browser rejects is made again
+    /// synchronously, so its error reaches the error scopes and the uncaptured-error handler as usual.
+    pub fn create_render_pipeline_async(
+        &self,
+        desc: &RenderPipelineDescriptor<'_>,
+    ) -> impl Future<Output = RenderPipeline> + WasmNotSend {
+        let pipeline = self.inner.create_render_pipeline_async(desc);
+        async move {
+            RenderPipeline {
+                inner: pipeline.await,
+            }
+        }
+    }
+
+    /// Creates a [`ComputePipeline`] without blocking the thread: on WebGPU through
+    /// `createComputePipelineAsync`; on other backends as [`Self::create_compute_pipeline`].
+    pub fn create_compute_pipeline_async(
+        &self,
+        desc: &ComputePipelineDescriptor<'_>,
+    ) -> impl Future<Output = ComputePipeline> + WasmNotSend {
+        let pipeline = self.inner.create_compute_pipeline_async(desc);
+        async move {
+            ComputePipeline {
+                inner: pipeline.await,
+            }
+        }
+    }
+
     /// Creates a [`Buffer`].
     #[must_use]
     pub fn create_buffer(&self, desc: &BufferDescriptor<'_>) -> Buffer {
