@@ -19,7 +19,7 @@ const FLAT: Rot = [170.0, 0.0, 0.0];
 // --- the ball pit -------------------------------------------------------------------------------
 
 /// A rim stepped over on the way in and out: `at` m from the middle, `h` m high.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Over {
     pub at: f64,
     pub h: f64,
@@ -33,6 +33,9 @@ pub struct PitFit {
 impl Fitted for PitFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
+    }
+    fn base(&self) -> Fit {
+        self.fit
     }
 }
 
@@ -121,6 +124,9 @@ pub struct TentFit {
 impl Fitted for TentFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
+    }
+    fn base(&self) -> Fit {
+        self.fit
     }
 }
 

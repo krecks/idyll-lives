@@ -244,6 +244,9 @@ impl Fitted for CupboardFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
     }
+    fn base(&self) -> Fit {
+        self.fit
+    }
 }
 /// The sizes of each cupboard's clip by name.
 pub static PUT_AWAY: LazyLock<Vec<(&'static str, Vec<Size<CupboardFit>>)>> =
@@ -431,6 +434,9 @@ pub struct BoardFit {
 impl Fitted for BoardFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
+    }
+    fn base(&self) -> Fit {
+        self.fit
     }
 }
 pub static BOARD: LazyLock<Vec<Size<BoardFit>>> = LazyLock::new(|| {

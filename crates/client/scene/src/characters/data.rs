@@ -287,7 +287,7 @@ pub struct CharacterSet {
     pub source_pelvis: [f64; 3],
     pub source_rest_q: Vec<f32>,
     pub reference: Option<ReferenceJson>,
-    pub bodies: OrdMap<BodyData>,
+    pub bodies: OrdMap<Rc<BodyData>>,
     pub clips: OrdMap<Clip>,
     /// The baked clips' binary, if the set ships them.
     pub anims: Option<String>,
@@ -641,7 +641,7 @@ impl CharacterSet {
             let inverse_bind = floats(&b.inverse_bind);
             bodies.insert(
                 name.clone(),
-                BodyData {
+                Rc::new(BodyData {
                     name: name.clone(),
                     mesh: b.mesh.clone(),
                     family: name.clone(),
@@ -664,7 +664,7 @@ impl CharacterSet {
                     stages: b.stages.clone().unwrap_or_default(),
                     close_up: b.hd.clone(),
                     body_chunks: b.body_chunks.clone().unwrap_or_else(|| OrdMap(vec![("body".into(), vec![])])),
-                },
+                }),
             );
         }
         let mut morphs: Option<Rc<MorphSet>> = None;
@@ -733,7 +733,7 @@ impl CharacterSet {
     pub fn add_stage(&mut self, base: &str, stage: &str, buf: &[u8]) -> Option<&BodyData> {
         let name = format!("{base}.{stage}");
         if self.bodies.contains(&name) {
-            return self.bodies.get(&name);
+            return self.bodies.get(&name).map(|b| &**b);
         }
         let base_body = self.bodies.get(base)?;
         let info = base_body.stages.get(stage)?;
@@ -766,10 +766,10 @@ impl CharacterSet {
             parts,
             stages: BTreeMap::new(),
             close_up: None,
-            ..base_body.clone()
+            ..(**base_body).clone()
         };
-        self.bodies.insert(name.clone(), body);
-        self.bodies.get(&name)
+        self.bodies.insert(name.clone(), Rc::new(body));
+        self.bodies.get(&name).map(|b| &**b)
     }
 
     /// The close-up body of base body `base`, from the family's file: its part kept as the base's, its morphs added
@@ -789,7 +789,7 @@ impl CharacterSet {
             self.morph_layout = Some(MorphLayout { texels: next, ..layout });
             self.close_up_morphs = Some(Rc::new(MorphSet { height, data, ..(*morphs).clone() }));
         }
-        self.bodies.get_mut(base).unwrap().parts.insert(CLOSE_UP.into(), part);
+        Rc::make_mut(self.bodies.get_mut(base).unwrap()).parts.insert(CLOSE_UP.into(), part);
         true
     }
 
@@ -801,7 +801,7 @@ impl CharacterSet {
         let stage_part = stage_part(self.stage_scale, &part, buf, &entry);
         match self.bodies.get_mut(&format!("{base}.{stage}")) {
             Some(b) => {
-                b.parts.insert(CLOSE_UP.into(), stage_part);
+                Rc::make_mut(b).parts.insert(CLOSE_UP.into(), stage_part);
                 true
             }
             None => false,

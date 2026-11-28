@@ -33,6 +33,9 @@ impl Fitted for ShotFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
     }
+    fn base(&self) -> Fit {
+        self.fit
+    }
 }
 
 /// Three sizes; the smallest shoots two-handed from the chest.

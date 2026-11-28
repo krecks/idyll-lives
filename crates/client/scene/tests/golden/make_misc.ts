@@ -144,6 +144,32 @@ const legOut = new Float32Array(13);
 strideMod.legPose(set, body0, walkQ, walkP, addS, 1, legOut);
 out.stride = { standAnkles: Array.from(standAnkles), walkAnkles: Array.from(walkAnkles), phase, on: Array.from(on), fadeLen, stopState, weights, pinned, qBaked: Array.from(qBaked), addQ: Array.from(addP.q), startState, startAdd: Array.from(addS.q), startFrom: Array.from(st2.from), legOut: Array.from(legOut) };
 
+// Actions: each tag on a spread of objects, heights and plates: the clips, hands and prop it gives.
+const act = await import(`${dir}/actions.ts`);
+const defs = ['', 'fridge', 'dartboard', 'pingPongTable', 'poolTable', 'stoveGas', 'plant', 'grill', 'barCart', 'dressingTable', 'telescope', 'microwave', 'dishwasher', 'firePit', 'massageTable', 'noticeBoard', 'busStop', 'piano', 'cello', 'postBox', 'kidsDesk', 'gloomy.journalDesk', 'letterbox', 'foodie.cookbookLectern', 'easel', 'kidsChalkboard', 'whiteboard', 'basketballHoop', 'yogaMat', 'punchingBag', 'fitnessGame1', 'sunrisePad', 'Mop', 'ironingBoard', 'laundryBasket', 'lawnMower', 'hoseReel', 'garden.herbs', 'garden.apple', 'garden.strawberries', 'garden.tomatoes', 'raisedBed', 'greenhouse', 'kind.songbirdFeeder', 'bonsai', 'loner.bonsaiBench', 'grandfatherClock', 'fountainTown', 'garden.roses', 'trainTable', 'toyBox', 'outgoing.videoCallNook', 'phoneBooth', 'loner.shortwaveRadio', 'kind.givingJar', 'wallCabinet', 'parkBench', 'wineFridge', 'vendingDrink', 'stoolCounter', 'drinkingFountain', 'shower'];
+const plates = ['', 'mealPlate', 'sandwich', 'smoothie', 'iceCream', 'babyBottle', 'hotDog'];
+const actions: unknown[] = [];
+for (const tag of Object.keys(act.ACTIONS)) {
+  const a = act.ACTIONS[tag];
+  for (const def of defs) {
+    for (const height of ['shower', 'harvest'].includes(tag) ? [1.12, 1.4, 1.75] : [1.5]) {
+      for (const plate of ['eat', 'cuddle'].includes(tag) ? plates : ['']) {
+        for (const carried of tag === 'eat' ? [false, true] : [false]) {
+          const stand = typeof a.stand === 'function' ? a.stand(def, height) : a.stand;
+          const sit = typeof a.sit === 'function' ? a.sit(def) : a.sit;
+          const upper = typeof a.upper === 'function' ? a.upper(def) : a.upper;
+          const hands = typeof a.hands === 'function' ? a.hands(def) : a.hands;
+          const prop = typeof a.prop === 'function' ? a.prop(def, plate, false, carried) : a.prop;
+          actions.push({ tag, def, height, plate, carried, stand: stand ?? null, sit: sit ?? null, upper: upper ?? null, hands: hands ?? null, between: a.between ?? null, prop: prop ? prop.key : null });
+        }
+      }
+    }
+  }
+}
+out.actions = actions;
+out.stepIn = Object.fromEntries(Object.entries(act.STEP_IN).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
+out.stepInCount = Object.keys(act.STEP_IN).length;
+
 // Identity: faces from ids and what writeIdentity puts for them.
 const idMod = await import(`${dir}/identity.ts`);
 const identity: unknown[] = [];

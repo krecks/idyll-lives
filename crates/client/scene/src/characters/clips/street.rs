@@ -33,10 +33,15 @@ impl Fit {
 /// A fit that `sizes` scales to its legs.
 pub trait Fitted: Clone {
     fn set_s(&mut self, s: f64);
+    /// Where the fitted body stands (`s`, `to`, `up`).
+    fn base(&self) -> Fit;
 }
 impl Fitted for Fit {
     fn set_s(&mut self, s: f64) {
         self.s = s;
+    }
+    fn base(&self) -> Fit {
+        *self
     }
 }
 
@@ -92,6 +97,9 @@ pub struct FountainFit {
 impl Fitted for FountainFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
+    }
+    fn base(&self) -> Fit {
+        self.fit
     }
 }
 
@@ -180,6 +188,9 @@ pub struct ClimbFit {
 impl Fitted for ClimbFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
+    }
+    fn base(&self) -> Fit {
+        self.fit
     }
 }
 

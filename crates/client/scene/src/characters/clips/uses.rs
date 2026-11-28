@@ -100,6 +100,9 @@ impl Fitted for PickFit {
     fn set_s(&mut self, s: f64) {
         self.fit.s = s;
     }
+    fn base(&self) -> Fit {
+        self.fit
+    }
 }
 fn size_of(s: f64) -> usize {
     if s > 0.9 {
