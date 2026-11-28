@@ -199,6 +199,38 @@ out.bearing = ['sad', 'happy', 'angry', '', 'tense'].map((emotion, n) => {
   return { state: Array.from(bearingState), add: Array.from(addB.q) };
 });
 
+// Measures: outfitFit, lyingPose (+ the quilt draped over it), measureLegs, measureSit.
+const measureMod = await import(`${dir}/measure.ts`);
+const blanketMod = await import(`${dir}/blanket.ts`);
+const kit = { set, qA: new Float32Array(NB * 4), pA: new Float32Array(3), add: pose.makeAdditive(NB), scratch: new pose.PoseScratch(NB) };
+const sampleOf = (a: ArrayLike<number>, n = 60) => {
+  const step = Math.max(1, Math.floor(a.length / n));
+  return { step, sample: Array.from({ length: Math.ceil(a.length / step) }, (_, i) => a[i * step]) };
+};
+const measures: unknown[] = [];
+for (const bn of ['male', 'female', 'male.child']) {
+  const body = set.bodies.get(bn);
+  const base = set.bodies.get(body.family);
+  const lyings = ['lie', 'lieCurl'].map((clip, n) => {
+    const l = measureMod.lyingPose(kit, body, clip);
+    const q = blanketMod.quiltGeometry(l.positions, l.chestZ, l.feetZ, n === 0 ? undefined : 0.1, n === 0 ? undefined : 0.2, n === 0);
+    const ps = sampleOf(q.positions);
+    const us = sampleOf(q.uvs);
+    return {
+      chestZ: l.chestZ, feetZ: l.feetZ, neckZ: l.neckZ, count: l.positions.length, ...sampleOf(l.positions),
+      quilt: { footZ: q.footZ, toeZ: q.toeZ, topZ: q.topZ, positions: q.positions.length, indices: q.indices.length, pstep: ps.step, psample: ps.sample, ustep: us.step, usample: us.sample, isum: q.indices.reduce((a: number, b: number) => a + b, 0) },
+    };
+  });
+  const legs = measureMod.measureLegs(kit, body);
+  const sits: Record<string, unknown> = {};
+  for (const key of ['sit', 'sitFloor', 'sitGround']) if (set.clips.get(key)) sits[key] = measureMod.measureSit(kit, body, key);
+  measures.push({ fit: measureMod.outfitFit(set, base), lying: lyings, legs: Object.fromEntries(legs), sit: sits });
+}
+const tint = new Float32Array(3);
+blanketMod.quiltTint('#E7E0D4', tint, 0);
+measures.push({}, {}, { tint: Array.from(tint) });
+out.measure = measures;
+
 // Identity: faces from ids and what writeIdentity puts for them.
 const idMod = await import(`${dir}/identity.ts`);
 const identity: unknown[] = [];
