@@ -959,12 +959,12 @@ impl LotView {
                 for thing in scene
                     .placed
                     .iter_mut()
-                    .filter(|p| p.2 & flags::CASTS_SUN != 0 && p.2 & flags::SHOWN != 0)
+                    .filter(|p| p.flags & flags::CASTS_SUN != 0 && p.flags & flags::SHOWN != 0)
                     // (After the floors, the first that casts and is shown.)
                     .skip(1)
                     .take(self.movers)
                 {
-                    thing.2 |= flags::MOVER;
+                    thing.flags |= flags::MOVER;
                 }
                 // The sun's map round the plot, as today's (`followShadows`: the plot's half diagonal and a margin).
                 let mut sun = SunShadow::new(
