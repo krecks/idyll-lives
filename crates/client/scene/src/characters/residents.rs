@@ -1181,6 +1181,14 @@ impl<V: ResidentView> Characters<V> {
         }
         self.view.ring_moved();
     }
+    /// The quilts as last written (the renderer keeps no reference to their arrays, R-06): each one's mesh, its
+    /// copies' matrices (16 floats each), `ext` (2 each) and `tint` (3 each), and how many it draws.
+    pub fn quilts(&self) -> impl Iterator<Item = (&V::Quilt, &[f32], &[f32], &[f32], usize)> {
+        self.blankets
+            .iter()
+            .map(|(_, b)| (&b.quilt, &b.matrices[..], &b.ext[..], &b.tint[..], b.drawn))
+    }
+
     /// The selection ring's matrix (all zeros: hidden).
     pub fn ring(&self) -> &[f32] {
         &self.ring_matrix
@@ -1657,6 +1665,15 @@ impl<V: ResidentView> Characters<V> {
     pub(crate) fn ground_row(&self, z: f64) -> f64 {
         let d = self.storey_depth;
         if d > 0.0 { z - (z / d).floor() * d } else { z }
+    }
+
+    /// `stress` in a game: the extra Sims in the rows from `rows` on, the snapshot's own count (its residents and
+    /// servers come before them, whether they were built or not).
+    pub fn stress_after(&mut self, rows: usize, n: usize, x: f64, z: f64) {
+        if self.sims.len() < rows {
+            self.sims.resize_with(rows, || None);
+        }
+        self.stress(n, x, z);
     }
 
     /// `?debug` stress test: `n` extra animated Sims in a grid around (x, z), cloned from Sim 0.

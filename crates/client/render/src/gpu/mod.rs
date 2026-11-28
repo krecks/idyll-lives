@@ -54,6 +54,8 @@ pub struct Core {
     views: Vec<View>,
     /// The device has (and the draws use) `indirect-first-instance`.
     pub first_instance: bool,
+    /// Bumped by `stale`.
+    outside: u32,
 }
 
 /// What the cull reads of the other parts.
@@ -93,7 +95,14 @@ impl Core {
             cull,
             views: Vec::new(),
             first_instance,
+            outside: 0,
         }
+    }
+
+    /// A buffer the caller's bind groups hold beside the core's own was replaced (the residents' arena, R-06): the
+    /// generation moves on, so the bind groups are made and the bundles recorded again.
+    pub fn stale(&mut self) {
+        self.outside += 1;
     }
 
     /// Bumped when a buffer is replaced by a larger one: the caller's bind groups are made again, and the bundles
@@ -103,6 +112,7 @@ impl Core {
             + self.instances.table.generation
             + self.draws.generation()
             + self.cull.generation
+            + self.outside
     }
 
     /// GPU bytes held: geometry, and everything else.

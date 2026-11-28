@@ -29,6 +29,7 @@ use crate::mirrors::{self, Mirrors};
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
 use crate::policy::lamp_shadows::LAYERS;
 use crate::post::Post;
+use crate::residents::{self, Residents};
 use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
 use crate::sun_shadow::{self, SunShadow};
 use crate::units::{FrameBlock, Mat4};
@@ -977,6 +978,7 @@ struct Rec<'a> {
     pipes: &'a [[Option<wgpu::RenderPipeline>; 8]; 5],
     groups: &'a Groups,
     mirrors: &'a Mirrors,
+    residents: Option<&'a Residents>,
     data: &'a wgpu::BindGroup,
     key: Key,
 }
@@ -1003,17 +1005,21 @@ impl Recorder for Rec<'_> {
         pipeline: u32,
         path: Path,
     ) -> Option<&wgpu::RenderPipeline> {
-        // Phase 0: opaque, cut-out and decals; phase 1: glass, glows and films (the main view only).
-        let blended = KINDS.get(pipeline as usize).is_some_and(|k| k.blended());
-        if path != Path::Indexed || blended != (phase == 1) {
-            return None;
-        }
         let pass = match view {
             PRE => 2,
             MIRROR.. => 3,
             LAMP.. => 4,
             _ => view.min(SUN),
         };
+        // (The residents' kinds are their own, R-06.)
+        if pipeline >= residents::KEY {
+            return self.residents?.pipeline(pass, phase, pipeline, path);
+        }
+        // Phase 0: opaque, cut-out and decals; phase 1: glass, glows and films (the main view only).
+        let blended = KINDS.get(pipeline as usize).is_some_and(|k| k.blended());
+        if path != Path::Indexed || blended != (phase == 1) {
+            return None;
+        }
         self.pipes[pass].get(pipeline as usize)?.as_ref()
     }
 
@@ -1040,6 +1046,9 @@ impl Recorder for Rec<'_> {
 /// The lot on the GPU.
 pub struct Lot {
     pub(crate) core: Core,
+    /// The residents' GPU side (R-06; `residents::sync` keeps it): their skin pass runs before the cull, their
+    /// arena is the data group's, their kinds' pipelines are theirs.
+    pub residents: Option<Residents>,
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
@@ -1455,6 +1464,7 @@ impl Lot {
         let house_preview = pipelines::find("house_preview", Pass::Main).map(|r| set.render(r));
         Ok(Lot {
             core,
+            residents: None,
             region,
             placed,
             house_preview,
@@ -1817,7 +1827,7 @@ impl Lot {
             camera.eye,
             size,
             (light.minute, !told),
-            None,
+            self.residents.as_ref().map(Residents::mirror),
         );
         self.mirrors.write(frame, &self.block, &self.block.view_proj);
         self.targets(gpu, size);
@@ -1847,7 +1857,15 @@ impl Lot {
         ];
         let [m0, m1] = self.mirrors.views();
         let views = [views[0], views[1], views[2], views[3], views[4], views[5], views[6], views[7], m0, m1];
-        self.core.compute(frame, &views, |_| {});
+        let residents = self.residents.as_ref();
+        self.core.compute(frame, &views, |pass| {
+            if let Some(r) = residents {
+                r.dispatch(pass);
+            }
+        });
+        if let Some(r) = &mut self.residents {
+            r.dispatched();
+        }
         let generation = self.core.generation();
         if self.groups.data.as_ref().map(|d| d.0) != Some(generation) {
             let visible = self
@@ -1862,7 +1880,12 @@ impl Lot {
                 self.own[0].as_entire_binding(),
                 self.own[1].as_entire_binding(),
                 self.own[2].as_entire_binding(),
-                self.own[3].as_entire_binding(),
+                // (The residents' arena once they have one: its making moves the core's generation on.)
+                self.residents
+                    .as_ref()
+                    .and_then(Residents::arena)
+                    .unwrap_or(&self.own[3])
+                    .as_entire_binding(),
             ];
             self.groups.data = Some((generation, group(gpu, &self.data_layout, &entries)));
         }
@@ -1876,6 +1899,7 @@ impl Lot {
             sun,
             mirrors,
             lamp,
+            residents,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -1883,6 +1907,7 @@ impl Lot {
             pipes,
             groups,
             mirrors,
+            residents: residents.as_ref(),
             data: &groups.data.as_ref().expect("made").1,
             key: *key,
         };

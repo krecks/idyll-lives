@@ -1,0 +1,248 @@
+//! The lot view's residents (R-06): `client_scene`'s `Characters` on the renderer's view (`client_render::residents`),
+//! their set and the world's residents loaded off the frame, then posed from the snapshots each frame and brought to
+//! the lot's GPU side. Who is drawn is today's `simInView`: on the viewed lot and just round it; elsewhere outdoors
+//! within the preset's `residentRadius` of the camera's target and in the view. `?diag=nosims`: nobody.
+//!
+//! Not here yet: the vendors and shopkeepers (`staff`), a world built again (the lot view builds its first world
+//! only), what residents hold (no prop builder: the lot's material table is fixed when it is made), moving seats,
+//! cars, the land's height, chairs pulled up to tables, closed flats.
+
+use super::{Assets, bytes};
+use client_base::assets_build::BuildQuery;
+use client_base::assets_registry::AssetRegistry;
+use client_base::assets_types::Manifest;
+use client_base::content_index::Content;
+use client_base::protocol_build::ObjectPlacement;
+use client_base::snapshot_layout::SnapshotLayout;
+use client_base::url::Url;
+use client_game::bridge::{FrameState, World};
+use client_render::device::Gpu;
+use client_render::lot::{Camera, Lot, look_at, mul, perspective};
+use client_render::residents::{self, View};
+use client_scene::characters::residents::{
+    self as scene, CharacterFiles, Characters, Keep, ResidentFrame,
+};
+use client_scene::characters::rig::MAX_CHARACTERS;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// Metres round the viewed lot its residents are drawn in (`PlayCanvasRenderer.ts` `SIM_VIEW_MARGIN`).
+const VIEW_MARGIN: f64 = 2.0;
+/// No contact shadow further than this from the camera's target, off the lot (`FAR_SHADOW`).
+const FAR_SHADOW: f64 = 40.0;
+
+/// The characters' files by their addresses.
+struct Fetch;
+impl CharacterFiles for Fetch {
+    async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
+        bytes(url).await.ok()
+    }
+}
+
+/// The lot's residents between frames.
+pub struct Life {
+    /// The residents once their set is loaded and the world's are built (the task gives them here).
+    built: Rc<RefCell<Option<Characters<View>>>>,
+    chars: Option<Characters<View>>,
+    world: Rc<World>,
+    shadows: Vec<f32>,
+    /// Residents drawn at the last frame.
+    pub drawn: usize,
+    /// `?stress=<n>` (a bench build): this many more, walking and talking round the lot's middle
+    /// (`Characters::stress`), to measure what residents cost; where, and whether they are there yet.
+    stress: usize,
+    stress_at: [f64; 2],
+    stressed: bool,
+    /// The thread's time posing them and bringing them to the lot a frame, smoothed (ms).
+    ms: f64,
+}
+
+impl Life {
+    /// Starts loading the set and building `world`'s residents. `casts`: they cast shadows (the preset's).
+    pub fn start(
+        assets: &Assets,
+        content: Rc<Content>,
+        world: Rc<World>,
+        casts: bool,
+        (stress, at): (usize, [f64; 2]),
+        wake: Rc<dyn Fn()>,
+    ) -> Life {
+        let manifests: Vec<(Url, Manifest)> = assets
+            .manifests
+            .iter()
+            .filter_map(|(url, m)| {
+                Some((
+                    Url::parse(url, None)?,
+                    serde_json::from_value(m.clone()).ok()?,
+                ))
+            })
+            .collect();
+        let built = Rc::new(RefCell::new(None));
+        if let Some((page, _)) = manifests.first() {
+            let registry = Rc::new(AssetRegistry::from_manifests(
+                &BuildQuery::new(None, page.clone()),
+                &manifests,
+            ));
+            let (into, of) = (built.clone(), world.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                let mut chars =
+                    Characters::new(View::default(), registry, Some(content), false, casts);
+                if chars.init(&mut Fetch).await {
+                    let objects: Vec<ObjectPlacement> =
+                        of.objects.iter().map(|o| (**o).clone()).collect();
+                    let world = scene::World {
+                        sims: &of.sims,
+                        objects: &objects,
+                        storeys: of.storeys,
+                        storey_depth: of.storey_depth,
+                        basement: of.basement,
+                        ..scene::World::default()
+                    };
+                    chars.restart_clock();
+                    chars.build(&mut Fetch, world, Keep::None).await;
+                    chars.build_props().await;
+                    *into.borrow_mut() = Some(chars);
+                } else {
+                    web_sys::console::warn_1(&"[client] the residents' set did not load".into());
+                }
+                wake();
+            });
+        }
+        Life {
+            built,
+            chars: None,
+            world,
+            shadows: vec![0.0; MAX_CHARACTERS * 16],
+            drawn: 0,
+            stress,
+            stress_at: at,
+            stressed: false,
+            ms: 0.0,
+        }
+    }
+
+    /// The residents posed for the frame `f` and brought to `lot`. `camera`: the game's, as last drawn, and the
+    /// render height; `plot`: the viewed lot (x, z, w, d) and the storey in view; `radius`: the preset's
+    /// `residentRadius`; `nosims`: nobody is drawn. Whether anything drawn changed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        f: &FrameState,
+        layout: &SnapshotLayout,
+        (camera, height): (&Camera, u32),
+        aspect: f32,
+        (plot, storey): ([f64; 4], f64),
+        radius: f64,
+        nosims: bool,
+    ) -> bool {
+        if self.chars.is_none() {
+            self.chars = self.built.borrow_mut().take();
+        }
+        let Some(chars) = &mut self.chars else {
+            return false;
+        };
+        let started = (gpu.hooks.now)();
+        chars.view_mut().camera = Some([
+            camera.eye[0],
+            camera.eye[1],
+            camera.eye[2],
+            height as f32,
+            camera.fov,
+        ]);
+        chars.set_clock_ms(f.now);
+        let vp = mul(
+            &perspective(camera.fov, aspect, camera.near, camera.far),
+            &look_at(camera.eye, camera.target),
+        );
+        let (world, target) = (&self.world, camera.target.map(f64::from));
+        let on_lot = |x: f64, z: f64| {
+            x >= plot[0] - VIEW_MARGIN
+                && z >= plot[1] - VIEW_MARGIN
+                && x <= plot[0] + plot[2] + VIEW_MARGIN
+                && z <= plot[1] + plot[3] + VIEW_MARGIN
+        };
+        let in_view = |x: f64, z: f64, _storey: f64| -> bool {
+            if nosims {
+                return false;
+            }
+            if on_lot(x, z) {
+                return true;
+            }
+            let (dx, dz) = (x - target[0], z - target[2]);
+            if dx * dx + dz * dz > radius * radius {
+                return false;
+            }
+            // (Not indoors on a lot not in view: its house is a silhouette there.)
+            let (ix, iz) = (x.floor(), z.floor());
+            let depth = world.storey_depth.unwrap_or(world.depth);
+            if ix >= 0.0
+                && iz >= 0.0
+                && ix < world.width
+                && iz < depth
+                && world
+                    .rooms
+                    .get((iz * world.width + ix) as usize)
+                    .is_some_and(|r| *r != 0)
+            {
+                return false;
+            }
+            // In the view: a point a metre up, with some slack round the edges for the body.
+            let p = [x as f32, 1.0, z as f32, 1.0];
+            let clip = |r: usize| (0..4).map(|c| vp[c][r] * p[c]).sum::<f32>();
+            let w = clip(3);
+            w > 0.0 && clip(0).abs() <= w * 1.15 && clip(1).abs() <= w * 1.3
+        };
+        let frame = ResidentFrame {
+            prev: f.prev,
+            curr: f.curr,
+            alpha: f.alpha,
+            steps: f.steps,
+            layout,
+            now: f.now,
+        };
+        chars.update(&frame, &in_view, &mut self.shadows, storey, None);
+        let count = f
+            .curr
+            .get(layout.header.sim_count as usize)
+            .map_or(0, |n| *n as usize)
+            + layout
+                .header
+                .staff_count
+                .and_then(|s| f.curr.get(s as usize))
+                .map_or(0, |n| *n as usize);
+        if self.stress > 0 && !std::mem::replace(&mut self.stressed, true) {
+            // (After the snapshot's rows: the first frame draws without them.)
+            chars.stress_after(
+                count.min(MAX_CHARACTERS),
+                self.stress,
+                self.stress_at[0],
+                self.stress_at[1],
+            );
+        }
+        let count = (count + if self.stressed { self.stress } else { 0 }).min(MAX_CHARACTERS);
+        // Contact shadows only near the camera: none far off the viewed lot.
+        for i in 0..count {
+            let s = &mut self.shadows[i * 16..i * 16 + 16];
+            let (x, z) = (f64::from(s[12]), f64::from(s[14]));
+            if s[15] != 0.0 && (x - target[0]).hypot(z - target[2]) > FAR_SHADOW && !on_lot(x, z) {
+                s.fill(0.0);
+            }
+        }
+        self.drawn = chars.visible[..count].iter().filter(|v| **v != 0).count();
+        let changed = residents::sync(lot, gpu, chars, &self.shadows, count);
+        self.ms += ((gpu.hooks.now)() - started - self.ms) * 0.1;
+        changed
+    }
+
+    /// The things whose prop at rest is in someone's hand now.
+    pub fn rest_taken(&self) -> Option<&std::collections::HashSet<i64>> {
+        self.chars.as_ref().map(|c| &c.rest_taken)
+    }
+
+    /// The thread's time for the residents a frame (ms, smoothed): posed and brought to the lot.
+    pub fn update_ms(&self) -> f64 {
+        self.ms
+    }
+}
