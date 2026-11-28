@@ -44,6 +44,7 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 use std::rc::Rc;
 
+mod build_mode;
 mod house;
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
@@ -198,6 +199,16 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], content: &Content) -> LotLam
     LotLamps { lights, rooms }
 }
 
+/// The world, its plot, the looks, the manifests and the things the lot was made of.
+type MadeOf = (
+    Rc<World>,
+    [f64; 4],
+    client_scene::house::HouseLooks,
+    Rc<Assets>,
+    Vec<build_mode::Thing>,
+    Option<usize>,
+);
+
 /// What comes from the network, filled by the tasks the lot starts.
 #[derive(Default)]
 struct Loading {
@@ -210,6 +221,8 @@ struct Loading {
     scene: Option<Built>,
     /// The gallery's camera, made with its scene.
     pose: Option<Pose>,
+    /// What the lot was made of, for Build mode (R-11): the world, its plot, the looks, the manifests, the things.
+    made: Option<MadeOf>,
     error: Option<String>,
 }
 
@@ -243,6 +256,8 @@ pub struct LotView {
     /// `?gallery=1`: the gallery's models instead of the game, and its camera once laid out.
     gallery: Option<Gallery>,
     pose: Option<Pose>,
+    /// Build and Buy mode's picking and overlays (R-11).
+    build: build_mode::BuildMode,
     /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
     shading: Shading,
     /// The lamps lighting and those crossing rooms (`lamps::Lit`), as last sent up.
@@ -427,7 +442,7 @@ async fn build(
     assets: Rc<Assets>,
     layers: bool,
     looks: client_scene::house::HouseLooks,
-) -> Result<Built, String> {
+) -> Result<(Built, Vec<build_mode::Thing>, Option<usize>), String> {
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
     };
@@ -442,6 +457,24 @@ async fn build(
         layers,
         ..Scene::default()
     };
+    // The wall coverings' finishes and the house's own floor finishes, for Build mode's coverings laid for real (R-11:
+    // only slots made with the lot draw; the floor coverings' own texture sets are left out, a film stands in).
+    let laid = looks
+        .coverings
+        .iter()
+        .map(|c| client_scene::house::finish_material(c.finish).to_string())
+        .chain(
+            looks
+                .floors
+                .iter()
+                .filter_map(|f| client_scene::house::floor_material(&f.finish)),
+        )
+        .filter(|k| !k.starts_with("material.floor."));
+    for key in laid.collect::<Vec<_>>() {
+        if let Some(e) = material(&key) {
+            scene.surface(Surface::of(&e, layers));
+        }
+    }
     // The house (S-01): floors and walls, its wall parts cut by the wall mode in view (H-03); they cast whole.
     house::add(&mut scene, &world, plot, looks, &material, layers);
     let [x, z, w, d] = plot;
@@ -502,10 +535,35 @@ async fn build(
     let contents = Contents::build(
         &mut scene, &lot, items, &content, &entry, &files, &material, &view,
     );
+    // The selection marker's star (R-11), made with the lot, placed by Build mode's overlays.
+    let star = template(&mut scene, &assets, "model.marker").await;
     let maps = maps(&scene, &assets).await;
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
     let lamps = lot_lamps(&world, plot, &content);
-    Ok((scene, maps, centre, reach, lamps, Some(contents)))
+    // What Build mode picks: each thing shown, its first copy's placement (R-11).
+    let mut things = Vec::new();
+    for p in &contents.objects.placed {
+        let Some(placement) = contents.placement_of(p.pop.matrices, p.pop.index) else {
+            continue;
+        };
+        let template = scene.placed[placement].template;
+        let matrix = contents
+            .objects
+            .motion
+            .hooks
+            .row(p.pop.matrices, p.pop.index)
+            .map(f64::from);
+        things.push(build_mode::Thing {
+            id: p.id,
+            model: contents.objects.groups[p.group].model.clone(),
+            placement,
+            template,
+            rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
+            height: p.height,
+            matrix,
+        });
+    }
+    Ok(((scene, maps, centre, reach, lamps, Some(contents)), things, star))
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -746,6 +804,7 @@ impl LotView {
                 _ if gallery.is_some() => Shading::Classic,
                 _ => Shading::Soft,
             },
+            build: build_mode::BuildMode::new(url),
             gallery,
             pose: None,
             lit: (0, 0),
@@ -774,6 +833,10 @@ impl LotView {
                 id,
                 ..
             } => match kind {
+                _ if {
+                    self.build.event(event, &self.play.camera);
+                    false
+                } => {}
                 PointerKind::Down => {
                     o.pointer_down(*id, i32::from(*button), mods & CTRL != 0, *x, *y);
                 }
@@ -797,7 +860,7 @@ impl LotView {
                 *down,
             ),
             Input::Focus(false) => o.blur(),
-            _ => {}
+            _ => self.build.event(event, &self.play.camera),
         }
     }
 
@@ -939,11 +1002,23 @@ impl LotView {
                 self.view = Some(plot_view(&world, plot));
                 let items = self.items.clone();
                 wasm_bindgen_futures::spawn_local(async move {
-                    let built =
-                        build(world, items, plot, content, Rc::new(assets), layers, looks).await;
+                    let assets = Rc::new(assets);
+                    let built = build(
+                        world.clone(),
+                        items,
+                        plot,
+                        content,
+                        assets.clone(),
+                        layers,
+                        looks.clone(),
+                    )
+                    .await;
                     let mut l = into.borrow_mut();
                     match built {
-                        Ok(scene) => l.scene = Some(scene),
+                        Ok((scene, things, star)) => {
+                            l.scene = Some(scene);
+                            l.made = Some((world, plot, looks, assets, things, star));
+                        }
                         Err(why) => l.error = Some(why),
                     }
                     drop(l);
@@ -1028,6 +1103,22 @@ impl LotView {
                         {
                             c.set_items(&mut lot, items, content, view);
                         }
+                        if let Some((world, plot, looks, assets, things, star)) = l.made.take() {
+                            let material = move |key: &str| -> Option<MaterialEntry> {
+                                serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+                            };
+                            let made = build_mode::Made {
+                                world,
+                                plot,
+                                looks,
+                                material: Box::new(material),
+                                layers,
+                                scene,
+                                things,
+                                star,
+                            };
+                            self.build.made(&renderer.gpu, layouts, set, &mut lot, made);
+                        }
                         self.lot = Some(lot);
                         self.contents = contents;
                     }
@@ -1074,8 +1165,17 @@ impl LotView {
             walls,
             page: self.gallery.is_some(),
         };
+        // Build mode's overlays move (the thing in hand, effects): frames keep coming.
+        let animating = self.build.frame(
+            &renderer.gpu,
+            lot,
+            &camera,
+            light.minute,
+            dt,
+            renderer.shown_ms(),
+        );
         // (A camera still moving, the orbit's inertia, or things moving: another frame.)
-        let moving = moved || self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
+        let moving = moved || animating || self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
         if let Some(state) = &mut self.lamps {
             let many = renderer.quality.settings.clustered_lamps;
             let mut lit = Lighting::default();
@@ -1148,7 +1248,8 @@ impl LotView {
                 "bytes": m.bytes() }, "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
                 "lamps": [self.lit.0, self.lit.1],
-                "eye": camera.eye, "near": camera.near, "far": camera.far } })
+                "eye": camera.eye, "near": camera.near, "far": camera.far },
+                "build": { "calls": self.build.calls, "picked": self.build.picked, "target": camera.target } })
             .to_string();
             if said != self.said {
                 link.to_shell(&client_web::worker::ToShell::Title(said.clone()));
@@ -1247,7 +1348,8 @@ impl LotView {
     pub fn draw(&mut self, frame: &mut Frame) -> bool {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
-                lot.draw(frame, camera, light, *size);
+                let build = &self.build;
+                lot.draw_with(frame, camera, light, *size, |pass| build.draw(pass));
                 true
             }
             _ => false,

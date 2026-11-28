@@ -1,0 +1,691 @@
+//! Build and Buy mode in the M0 lot (R-11), until the session (G-10, G-11) drives it: the pointer picks (the hover
+//! tile follows the floor under it, the thing under it is said in a bench build's title), and `?build=<scene>` shows
+//! one of Build mode's pictures for `tools/bench/rs-build.mjs`: the same setter calls the TS client is given (the
+//! page's title carries them), so both clients draw the same previews at the same pose.
+//!
+//! Scenes: `grid` (the tile grid, the hover tile), `walls` (a garden wall's run built for real), `door` (a door
+//! into a wall of the house: the run raised, the wall hole), `invalid` (walls and a window that cannot go, a removal),
+//! `paint` / `floor` (the automatic look's films), `paint-cover` / `floor-cover` (a covering laid for real),
+//! `rooms` (the room overlay), `garage`, `porch`, `ghost` / `ghost-red` (a thing in hand where it fits and where
+//! it cannot go), `handles`, `cursor` (the land brush), `fx` (a placed thing's ring, sparkles and pop), `marker`.
+
+use super::house;
+use client_base::assets_types::MaterialEntry;
+use client_base::lens::WALL_HEIGHT;
+use client_base::protocol_build::Axis;
+use client_base::render_types::{
+    BuildEffect, BuildEffectKind, EdgeAxis, EdgePreview, EdgePreviewKind, GaragePreview,
+    GhostFront, LandCursor, LandCursorTone, PaintPreviewFace, PlacementGhost, PorchPreview,
+    ResizeHandle, RoomOverlayTile, ViewRect, WallMode,
+};
+use client_game::bridge::World;
+use client_render::device::Gpu;
+use client_render::gpu::instances::flags;
+use client_render::interact::fx::PopTarget;
+use client_render::interact::pick::{Ground, PickBox};
+use client_render::interact::{Interact, Overlay, previews};
+use client_render::lot::{Added, Camera, Kind, Lot, Part, Scene, Surface};
+use client_render::pipelines::{Layouts, Set};
+use client_scene::environment::{Lighting, lighting_at};
+use client_scene::geometry::Geo;
+use client_scene::house::{
+    HouseLooks, HousePart, HousePlanner, HouseSurface, Standing, StoreyBuild, materials,
+};
+use client_scene::look::LOOK;
+use client_web::events::{Input, PointerKind};
+use serde_json::{Value, json};
+use std::rc::Rc;
+
+/// A thing on the plot as the lot placed it: its placement, its template, its box.
+#[derive(Clone)]
+pub struct Thing {
+    pub id: f64,
+    pub model: String,
+    pub placement: usize,
+    pub template: usize,
+    pub rect: [f64; 4],
+    pub height: f64,
+    pub matrix: [f64; 16],
+}
+
+/// A material entry by key (the manifests').
+pub type Materials = Box<dyn Fn(&str) -> Option<MaterialEntry>>;
+
+/// What the lot was made of, kept for Build mode: the world, the plot, the looks, the materials, the scene.
+pub struct Made {
+    pub world: Rc<World>,
+    pub plot: [f64; 4],
+    pub looks: HouseLooks,
+    pub material: Materials,
+    pub layers: bool,
+    pub scene: Scene,
+    pub things: Vec<Thing>,
+    /// The selection marker's star (`model.marker`'s template), if its file came.
+    pub star: Option<usize>,
+}
+
+#[derive(Default)]
+pub struct BuildMode {
+    pub interact: Interact,
+    overlay: Option<Overlay>,
+    scene_name: Option<String>,
+    made: Option<Made>,
+    /// What was added to the lot for real (built previews, laid coverings), and the thing in hand.
+    built: Vec<Added>,
+    ghost: Option<Added>,
+    boxes: Vec<PickBox>,
+    /// The canvas in CSS pixels (pointers are in these).
+    css: (f64, f64),
+    /// What the TS client is given for the same picture (`[method, ...args]`).
+    pub calls: Vec<Value>,
+    /// The thing under the pointer (bench builds say it).
+    pub picked: Option<f64>,
+}
+
+fn rect(plot: [f64; 4]) -> ViewRect {
+    let [x, z, w, d] = plot;
+    ViewRect { x, z, w, d }
+}
+
+impl BuildMode {
+    pub fn new(url: &str) -> BuildMode {
+        BuildMode {
+            scene_name: super::param(url, "build").map(String::from),
+            ..Default::default()
+        }
+    }
+
+    /// The lot is made: the overlays' pipelines and the scene asked for.
+    pub fn made(&mut self, gpu: &Gpu, layouts: &Layouts, set: &Set, lot: &mut Lot, made: Made) {
+        self.overlay = Overlay::new(gpu, layouts, set, lot.frame_buffer());
+        if self.overlay.is_none() {
+            web_sys::console::warn_1(&"[client] the overlays' pipelines are not in the set".into());
+        }
+        self.boxes = made
+            .things
+            .iter()
+            .map(|t| PickBox {
+                id: t.id,
+                min_x: t.rect[0],
+                min_z: t.rect[1],
+                max_x: t.rect[0] + t.rect[2],
+                max_z: t.rect[1] + t.rect[3],
+                height: t.height,
+                ..Default::default()
+            })
+            .collect();
+        self.interact.star = made
+            .star
+            .and_then(|t| made.scene.templates.get(t).cloned())
+            .unwrap_or_default();
+        self.made = Some(made);
+        if let Some(name) = self.scene_name.clone() {
+            self.stage(&name, gpu, lot);
+        }
+        self.interact.changed = true;
+    }
+
+    pub fn event(&mut self, event: &Input, camera: &client_scene::camera::GameCamera) {
+        match event {
+            Input::Resize { width, height, .. } => self.css = (*width, *height),
+            Input::Pointer {
+                kind: PointerKind::Move,
+                x,
+                y,
+                ..
+            } if self.css.0 > 0.0 && self.scene_name.is_none() => {
+                // The pointer picks: the hover tile over the floor under it (`session.ts`), the thing under it.
+                let (o, d) = camera.ray(*x, *y, self.css.0, self.css.1);
+                let r = self.interact.picker.pick(o, d, &Ground, &self.boxes, &[]);
+                let inside = |g: &client_base::render_types::GroundPoint| {
+                    self.made.as_ref().is_some_and(|m| {
+                        let [px, pz, w, dd] = m.plot;
+                        g.x >= px && g.x < px + w && g.z >= pz && g.z < pz + dd
+                    })
+                };
+                let hover = r
+                    .ground
+                    .as_ref()
+                    .filter(|g| inside(g))
+                    .map(|g| [g.x.floor(), g.z.floor()]);
+                if hover != self.interact.hover || r.object_id != self.picked {
+                    self.interact.hover = hover;
+                    self.picked = r.object_id;
+                    self.interact.changed = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// The frame: the overlays move and are written again when something changed or moves; the lot's copies follow
+    /// (the thing in hand, pops). Whether frames must keep coming.
+    pub fn frame(
+        &mut self,
+        gpu: &Gpu,
+        lot: &mut Lot,
+        camera: &Camera,
+        minute: f64,
+        dt: f64,
+        now: f64,
+    ) -> bool {
+        let Some(overlay) = &mut self.overlay else {
+            return false;
+        };
+        let animating = self.interact.animating();
+        if !animating && !self.interact.changed {
+            return false;
+        }
+        // (`?build=fx` holds its effect where it was staged, for its picture.)
+        self.interact
+            .frame(if self.scene_name.as_deref() == Some("fx") {
+                0.0
+            } else {
+                dt
+            });
+        for (ids, m) in self.interact.fx.core.host.written.drain(..) {
+            lot.set_matrix(&ids, &m);
+        }
+        if let Some(g) = &self.ghost {
+            let shown = self.interact.ghost.shown && self.interact.ghost.valid;
+            lot.set_hidden(&g.instances, !shown);
+            lot.set_matrix(&g.instances, &self.interact.ghost.matrix.map(|x| x as f32));
+        }
+        let mut lit = Lighting::default();
+        lighting_at(minute, &LOOK, &mut lit);
+        let lists = self
+            .interact
+            .meshes(camera.eye, camera.target, &lit, now, &|_, _| 0.0);
+        overlay.upload(gpu, &lists);
+        lot.touch();
+        animating
+    }
+
+    pub fn draw(&self, pass: &mut client_render::device::wgpu::RenderPass) -> u32 {
+        self.overlay.as_ref().map_or(0, |o| o.draw(pass))
+    }
+
+    /// The lot's part of `p` (a house part) in the lot's material slots, turned shut about a door's pivot; None
+    /// where its material has no slot in the lot (only slots made with the lot can be drawn).
+    fn part(&self, p: &HousePart, turn: Option<([f64; 2], f64)>) -> Option<Part> {
+        let m = self.made.as_ref()?;
+        if p.geo.empty() || p.roof || p.shadow_only {
+            return None;
+        }
+        let (key, kind) = match &p.surface {
+            HouseSurface::Surface { key, .. } => (Some(key.as_str()), Kind::Opaque),
+            HouseSurface::Glass { .. } | HouseSurface::NeighbourGlass { .. } => {
+                (Some(materials::CLEAR_GLASS), Kind::Glass)
+            }
+            HouseSurface::ContactShadow => (None, Kind::Glass),
+        };
+        let entry = key.and_then(|k| (m.material)(k));
+        let surface = entry
+            .as_ref()
+            .map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, m.layers));
+        let slot = m.scene.surfaces.iter().position(|s| *s == surface)? as u16;
+        let tint = [
+            1.0,
+            1.0,
+            1.0,
+            entry.as_ref().map_or(1.0, |e| e.alpha.unwrap_or(1.0)),
+        ];
+        Some(Part {
+            kind,
+            vertices: house::vertices(&p.geo, slot, tint, turn),
+            indices: p.geo.idx().to_vec(),
+            cuts: Vec::new(),
+        })
+    }
+
+    /// `parts` added to the lot for real (a preview: casts nothing).
+    fn add(&mut self, gpu: &Gpu, lot: &mut Lot, parts: Vec<Part>) {
+        const I: [f32; 16] = [
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ];
+        if let Some(a) = lot.add(gpu, &parts, &I, flags::SHOWN) {
+            self.built.push(a);
+        }
+    }
+
+    /// The wall tools' edges (`setEdgePreview`): where they can go, built for real with the wall hole; else films.
+    fn edges(&mut self, gpu: &Gpu, lot: &mut Lot, edges: Vec<EdgePreview>, valid: bool) {
+        let Some(m) = &self.made else { return };
+        let mut built = false;
+        if valid
+            && let Some((next, standing)) =
+                previews::edge_world(&house::structure(&m.world), &edges, WallMode::Cutaway)
+        {
+            let world = house::structure(&m.world);
+            let mut planner = HousePlanner::new();
+            planner.set_looks(m.looks.clone());
+            let diagonals = world.diagonals.clone().unwrap_or_default();
+            let plan = planner.build(
+                &next,
+                Some(&rect(m.plot)),
+                &StoreyBuild {
+                    preview: true,
+                    standing: Some(Standing {
+                        walls: &world.walls,
+                        openings: &world.openings,
+                        diagonals: &diagonals,
+                    }),
+                    ..Default::default()
+                },
+            );
+            if let Some(plan) = plan {
+                let mut parts: Vec<Part> = plan
+                    .parts
+                    .iter()
+                    .filter_map(|p| self.part(p, None))
+                    .collect();
+                for d in &plan.doors {
+                    parts.extend(
+                        d.parts
+                            .iter()
+                            .filter_map(|p| self.part(p, Some((d.pivot, d.close)))),
+                    );
+                }
+                self.add(gpu, lot, parts);
+                lot.set_hole(previews::wall_hole_for(&standing, 0.0, 0.0));
+                built = true;
+            }
+        }
+        self.interact.edges = edges.clone();
+        self.interact.edges_valid = valid;
+        self.interact.edges_built = built;
+        self.calls.push(json!([
+            "setEdgePreview",
+            edges.iter().map(edge_json).collect::<Vec<_>>(),
+            valid
+        ]));
+    }
+
+    /// A covering laid for real on the house's surfaces (`keys` of its faces or floors) where its material has a
+    /// slot in the lot; false where it cannot.
+    fn laid(
+        &mut self,
+        gpu: &Gpu,
+        lot: &mut Lot,
+        floors: bool,
+        keys: &[String],
+        cover: f64,
+    ) -> bool {
+        let Some(m) = &self.made else { return false };
+        let mut planner = HousePlanner::new();
+        planner.set_looks(m.looks.clone());
+        let Some(plan) = planner.build(
+            &house::structure(&m.world),
+            Some(&rect(m.plot)),
+            &StoreyBuild::default(),
+        ) else {
+            return false;
+        };
+        let list = if floors {
+            &plan.surfaces.floors
+        } else {
+            &plan.surfaces.faces
+        };
+        let geos: Vec<&Geo> = list
+            .iter()
+            .filter(|(k, _)| keys.contains(k))
+            .map(|(_, g)| g)
+            .collect();
+        let laid = if floors {
+            planner.floor_preview(&geos, cover)
+        } else {
+            planner.cover_preview(&geos, cover)
+        };
+        let Some(part) = laid.and_then(|p| self.part(&p, None)) else {
+            return false;
+        };
+        self.add(gpu, lot, vec![part]);
+        true
+    }
+
+    /// One of Build mode's pictures (the module's list).
+    fn stage(&mut self, name: &str, gpu: &Gpu, lot: &mut Lot) {
+        let Some(m) = &self.made else { return };
+        let [px, pz, pw, pd] = m.plot;
+        let world = m.world.clone();
+        let things = m.things.clone();
+        // (A thing to hold, resize or pop: the first that is not the stairs.)
+        let thing = things
+            .iter()
+            .find(|t| !t.model.contains("stair"))
+            .or(things.first());
+        let width = world.width;
+        let outdoors = |x: f64, z: f64| {
+            x >= px
+                && x < px + pw
+                && z >= pz
+                && z < pz + pd
+                && world
+                    .rooms
+                    .get((z * width + x) as usize)
+                    .is_none_or(|r| *r == 0)
+        };
+        let wall_at = |x: f64, z: f64| {
+            world
+                .walls
+                .iter()
+                .any(|w| w.axis == Axis::H && w.x == x && w.z == z)
+        };
+        // A garden run: three edges with the garden on both sides and no wall.
+        let garden = (pz as i64 + 1..(pz + pd) as i64 - 2)
+            .flat_map(|z| (px as i64 + 1..(px + pw) as i64 - 4).map(move |x| (x as f64, z as f64)))
+            .find(|&(x, z)| {
+                (0..4).all(|k| {
+                    outdoors(x + k as f64, z)
+                        && outdoors(x + k as f64, z - 1.0)
+                        && !wall_at(x + k as f64, z)
+                })
+            })
+            .unwrap_or((px + 1.0, pz + 1.0));
+        // The first wall of the house on the plot not a door or a window, facing z (`h`).
+        let first = world
+            .walls
+            .iter()
+            .find(|w| {
+                w.axis == Axis::H
+                    && w.x >= px
+                    && w.x < px + pw - 1.0
+                    && w.z > pz
+                    && w.z < pz + pd
+                    && !world
+                        .openings
+                        .iter()
+                        .any(|o| o.edge.axis == Axis::H && o.edge.x == w.x && o.edge.z == w.z)
+            })
+            .map_or((px + 2.0, pz + 2.0), |w| (w.x, w.z));
+        let edge = |axis, x, z, kind| EdgePreview {
+            axis,
+            x,
+            z,
+            kind,
+            form: None,
+            style: None,
+            cover: None,
+            sill: None,
+            head: None,
+        };
+        let run = |kind| {
+            (0..3)
+                .map(|k| edge(EdgeAxis::H, garden.0 + k as f64, garden.1, kind))
+                .collect::<Vec<_>>()
+        };
+        self.calls.push(json!(["setStorey", 0]));
+        let centre = [(px + pw / 2.0).floor(), (pz + pd / 2.0).floor()];
+        match name {
+            "grid" => {
+                self.interact.grid = Some(rect(m.plot));
+                self.interact.hover = Some(centre);
+                self.calls
+                    .push(json!(["setBuildGrid", { "x": px, "z": pz, "w": pw, "d": pd }]));
+                self.calls
+                    .push(json!(["setHoverTile", { "x": centre[0], "z": centre[1] }]));
+            }
+            "walls" => self.edges(gpu, lot, run(EdgePreviewKind::Wall), true),
+            "door" => self.edges(
+                gpu,
+                lot,
+                vec![edge(EdgeAxis::H, first.0, first.1, EdgePreviewKind::Door)],
+                true,
+            ),
+            "invalid" => {
+                let mut e = run(EdgePreviewKind::Wall);
+                e[1].kind = EdgePreviewKind::Window;
+                e.push(edge(EdgeAxis::H, first.0, first.1, EdgePreviewKind::Open));
+                self.edges(gpu, lot, e, false);
+            }
+            "paint" | "paint-cover" => {
+                let faces: Vec<PaintPreviewFace> = (0..2)
+                    .flat_map(|side| {
+                        (0..2).map(move |k| PaintPreviewFace {
+                            axis: EdgeAxis::H,
+                            x: first.0 + k as f64,
+                            z: first.1,
+                            side,
+                            half: false,
+                        })
+                    })
+                    .filter(|f| wall_at(f.x, f.z))
+                    .collect();
+                let cover = if name == "paint" { 0.0 } else { 1.0 };
+                let keys: Vec<String> = faces
+                    .iter()
+                    .map(|f| format!("h:{}:{}:{}", f.x, f.z, f.side))
+                    .collect();
+                if cover == 0.0 || !self.laid(gpu, lot, false, &keys, cover) {
+                    let colour = self
+                        .made
+                        .as_ref()
+                        .and_then(|m| {
+                            m.looks
+                                .coverings
+                                .get(cover as usize - 1)
+                                .map(|c| c.color.clone())
+                        })
+                        .filter(|_| cover > 0.0);
+                    self.interact.paint =
+                        Some((faces.clone(), colour.unwrap_or_else(|| "#FFFFFF".into())));
+                }
+                let f: Vec<Value> = faces.iter().map(|f| json!({ "axis": "h", "x": f.x, "z": f.z, "side": f.side, "half": false })).collect();
+                self.calls.push(json!(["setPaintPreview", f, cover]));
+            }
+            "floor" | "floor-cover" => {
+                let room = (pz as i64..(pz + pd) as i64)
+                    .flat_map(|z| (px as i64..(px + pw) as i64).map(move |x| (x as f64, z as f64)))
+                    .map(|(x, z)| {
+                        world
+                            .rooms
+                            .get((z * width + x) as usize)
+                            .copied()
+                            .unwrap_or(0)
+                    })
+                    .find(|r| *r != 0)
+                    .unwrap_or(0);
+                let tiles: Vec<[f64; 2]> = (pz as i64..(pz + pd) as i64)
+                    .flat_map(|z| (px as i64..(px + pw) as i64).map(move |x| [x as f64, z as f64]))
+                    .filter(|[x, z]| world.rooms.get((z * width + x) as usize) == Some(&room))
+                    .collect();
+                let floor = if name == "floor" { 0.0 } else { 1.0 };
+                let keys: Vec<String> = tiles.iter().map(|[x, z]| format!("{x}:{z}")).collect();
+                if floor == 0.0 || !self.laid(gpu, lot, true, &keys, floor) {
+                    let colour = self
+                        .made
+                        .as_ref()
+                        .and_then(|m| {
+                            m.looks
+                                .floors
+                                .get(floor as usize - 1)
+                                .map(|c| c.color.clone())
+                        })
+                        .filter(|_| floor > 0.0);
+                    self.interact.floor =
+                        Some((tiles.clone(), colour.unwrap_or_else(|| "#FFFFFF".into())));
+                }
+                let t: Vec<Value> = tiles
+                    .iter()
+                    .map(|[x, z]| json!({ "x": x, "z": z }))
+                    .collect();
+                self.calls.push(json!(["setFloorPreview", t, floor]));
+            }
+            "rooms" => {
+                const TONES: [[f64; 3]; 4] = [
+                    [0.36, 0.8, 0.42],
+                    [0.95, 0.77, 0.3],
+                    [0.88, 0.36, 0.33],
+                    [0.45, 0.6, 0.95],
+                ];
+                let tiles: Vec<RoomOverlayTile> = (pz as i64..(pz + pd) as i64)
+                    .flat_map(|z| (px as i64..(px + pw) as i64).map(move |x| (x as f64, z as f64)))
+                    .filter_map(|(x, z)| {
+                        let r = *world.rooms.get((z * width + x) as usize)?;
+                        (r != 0).then(|| RoomOverlayTile {
+                            x,
+                            z,
+                            rgb: TONES[r as usize % 4],
+                        })
+                    })
+                    .collect();
+                let t: Vec<Value> = tiles
+                    .iter()
+                    .map(|t| json!({ "x": t.x, "z": t.z, "rgb": t.rgb }))
+                    .collect();
+                self.interact.rooms = tiles;
+                self.calls.push(json!(["setRoomOverlay", t]));
+            }
+            "garage" => {
+                let g = GaragePreview {
+                    x0: garden.0,
+                    z0: garden.1,
+                    x1: garden.0 + 3.0,
+                    z1: garden.1 + 3.0,
+                    rot: 0.0,
+                    valid: true,
+                    sell: None,
+                };
+                self.calls.push(json!(["setGaragePreview", { "x0": g.x0, "z0": g.z0, "x1": g.x1, "z1": g.z1, "rot": 0, "valid": true }]));
+                self.interact.garage = Some(g);
+            }
+            "porch" => {
+                let b = [garden.0, 0.0, garden.1, garden.0 + 3.0, 0.3, garden.1 + 2.0];
+                self.calls
+                    .push(json!(["setPorchPreview", { "boxes": [b], "valid": false }]));
+                self.interact.porch = Some(PorchPreview {
+                    boxes: vec![b],
+                    valid: false,
+                });
+            }
+            "ghost" | "ghost-red" => {
+                let Some(t) = thing else { return };
+                let valid = name == "ghost";
+                let g = PlacementGhost {
+                    model: t.model.clone(),
+                    def: None,
+                    colors: None,
+                    x: garden.0 + 1.0,
+                    z: garden.1,
+                    rot: 1.0,
+                    turn: None,
+                    offset: None,
+                    lift: None,
+                    w: 1.0,
+                    d: 1.0,
+                    resize: None,
+                    front: Some(GhostFront {
+                        x: garden.0 + 2.0,
+                        z: garden.1,
+                        out: 1.0,
+                    }),
+                    valid,
+                    wall: None,
+                };
+                self.set_ghost(gpu, lot, &g, t.template);
+                self.calls.push(json!(["setPlacementGhost", {
+                    "model": g.model, "x": g.x, "z": g.z, "rot": g.rot, "w": 1, "d": 1,
+                    "front": { "x": garden.0 + 2.0, "z": garden.1, "out": 1 }, "valid": valid }]));
+            }
+            "handles" => {
+                let Some(t) = thing else { return };
+                let [x, z, w, d] = t.rect;
+                let (cx, cz) = (x + w / 2.0, z + d / 2.0);
+                let h = |id: &str, x: f64, y: f64, z: f64, dir: [f64; 3]| ResizeHandle {
+                    id: id.into(),
+                    x,
+                    y,
+                    z,
+                    dir,
+                    wall: None,
+                };
+                let hs = vec![
+                    h("e", x + w + 0.3, 0.05, cz, [1.0, 0.0, 0.0]),
+                    h("w", x - 0.3, 0.05, cz, [-1.0, 0.0, 0.0]),
+                    h("s", cx, 0.05, z + d + 0.3, [0.0, 0.0, 1.0]),
+                    h("n", cx, 0.05, z - 0.3, [0.0, 0.0, -1.0]),
+                    h("up", cx, t.height + 0.3, cz, [0.0, 1.0, 0.0]),
+                ];
+                let j: Vec<Value> = hs
+                    .iter()
+                    .map(|h| json!({ "id": h.id, "x": h.x, "y": h.y, "z": h.z, "dir": h.dir }))
+                    .collect();
+                self.calls.push(json!(["setResizeHandles", j, "e"]));
+                self.interact.handles = hs;
+                self.interact.hot = Some("e".into());
+            }
+            "cursor" => {
+                let c = LandCursor {
+                    x: px + pw / 2.0,
+                    z: pz + pd / 2.0,
+                    radius: 6.0,
+                    inner: 3.0,
+                    tone: LandCursorTone::Up,
+                };
+                self.calls.push(json!(["setLandBrush", { "x": c.x, "z": c.z, "radius": 6, "inner": 3, "tone": "up" }]));
+                self.interact.cursor = Some(c);
+            }
+            "fx" => {
+                let Some(t) = thing else { return };
+                let [x, z, w, d] = t.rect;
+                self.interact.fx.core.play(&BuildEffect {
+                    kind: BuildEffectKind::Place,
+                    x,
+                    z,
+                    w,
+                    d,
+                    object_id: Some(t.id),
+                    y: None,
+                });
+                self.interact.fx.core.pop(PopTarget {
+                    matrix: t.matrix.map(|v| v as f32),
+                    instances: lot.placed(t.placement).to_vec(),
+                });
+                // (Held a quarter of a second in: the ring spreading, the sparkles up.)
+                for _ in 0..15 {
+                    self.interact.fx.frame(16.0);
+                }
+            }
+            "marker" => {
+                self.interact.marker =
+                    Some(([centre[0] + 0.5, WALL_HEIGHT * 0.6, centre[1] + 0.5], 0))
+            }
+            other => {
+                web_sys::console::warn_1(&format!("[client] ?build={other}: no such scene").into())
+            }
+        }
+    }
+
+    /// The thing in hand: its model's template (the lot's `template`) added hidden for where it fits, the red copy
+    /// made of the same parts.
+    fn set_ghost(&mut self, gpu: &Gpu, lot: &mut Lot, g: &PlacementGhost, template: usize) {
+        let Some(m) = &self.made else { return };
+        let parts = m.scene.templates.get(template).cloned().unwrap_or_default();
+        if self.interact.set_ghost(Some(g)) {
+            if let Some(old) = self.ghost.take() {
+                lot.remove(old);
+            }
+            let m = self.interact.ghost.matrix.map(|x| x as f32);
+            self.ghost = lot.add(gpu, &parts, &m, flags::SHOWN);
+            self.interact.ghost_parts = parts;
+        }
+    }
+}
+
+fn edge_json(e: &EdgePreview) -> Value {
+    let axis = match e.axis {
+        EdgeAxis::H => "h",
+        EdgeAxis::V => "v",
+        EdgeAxis::Dp => "dp",
+        EdgeAxis::Dn => "dn",
+    };
+    let kind = match e.kind {
+        EdgePreviewKind::Wall => "wall",
+        EdgePreviewKind::Door => "door",
+        EdgePreviewKind::Window => "window",
+        EdgePreviewKind::Open => "open",
+        EdgePreviewKind::Fence => "fence",
+        EdgePreviewKind::Gate => "gate",
+    };
+    json!({ "axis": axis, "x": e.x, "z": e.z, "kind": kind })
+}

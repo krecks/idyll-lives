@@ -461,6 +461,11 @@ impl Contents {
         }
     }
 
+    /// The placement of copy `i` of matrix buffer `buffer` (R-11's picking: the thing's body).
+    pub fn placement_of(&self, buffer: usize, i: usize) -> Option<usize> {
+        self.copies.get(&buffer)?.iter().find(|c| c.0 == i).map(|c| c.1)
+    }
+
     /// Sends the rows the things' logic changed (`ObjectBuffers::take_uploads`) to their copies on `lot`. Whether any.
     pub fn apply(&mut self, lot: &mut Lot) -> bool {
         let uploads = self.objects.buffers().take_uploads();
