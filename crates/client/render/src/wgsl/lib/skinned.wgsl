@@ -1,6 +1,6 @@
 // A resident's vertex as the skin pass left it (`skin.wgsl`, R-06): what a `vertex=none` surface of a part reads in
 // place of skinning. A part is one instanced draw for everyone wearing it; an instance's row has the resident's pose
-// row in `colour` and, in `extra`, its slot's place less the part's first vertex (so `extra + vertex_index` is the
+// row in `colour` (bit 16: the low-detail body) and, in `extra`, its slot's place less the part's first vertex (so `extra + vertex_index` is the
 // vertex's `vec4f` of the slot: the draw's base vertex is the part's first vertex at rest).
 #include "lib/instance.wgsl"
 
@@ -13,7 +13,12 @@ struct SkinnedVertex {
     tone: vec4f,
     // The resident's pose row.
     row: u32,
+    // The low-detail body (`residents::job::FAR`: painted whatever shell is worn near the camera).
+    far: bool,
 }
+
+/// In an instance's `colour` beside the row: the part is the low-detail body (`residents::FAR_BIT`).
+const FAR_BIT: u32 = 1u << 16u;
 
 /// The normal `skin.wgsl`'s `oct` packed.
 fn unoct(f: f32) -> vec3f {
@@ -33,7 +38,8 @@ fn skinned_vertex(i: Instance, vertex: u32) -> SkinnedVertex {
     v.normal = unoct(skinned.w);
     v.fields = arena[rest];
     v.tone = arena[rest + 1u];
-    v.row = i.colour;
+    v.row = i.colour & 0xffffu;
+    v.far = (i.colour & FAR_BIT) != 0u;
     return v;
 }
 

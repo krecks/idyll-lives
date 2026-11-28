@@ -69,6 +69,9 @@ const DEPTH: u32 = 9;
 const DEPTH_CUT: u32 = 10;
 const BLANKET: u32 = 11;
 
+/// In a part instance's `colour` beside its row: the low-detail body (`lib/skinned.wgsl` `FAR_BIT`).
+const FAR_BIT: u32 = 1 << 16;
+
 /// A skin job's flags (`wgsl/skin.wgsl`): what a part's vertices go through.
 pub mod job {
     pub const BODY: u32 = 1;
@@ -689,6 +692,8 @@ pub struct Residents {
     heads: Vec<f32>,
     visible: Vec<u8>,
     posed: bool,
+    /// The quilts' stretch range as last written to the arena's header (`blanket.wgsl` reads it there).
+    quilt_range: [f32; 2],
     pub stats: Stats,
 }
 
@@ -848,6 +853,7 @@ impl Residents {
             heads: Vec::new(),
             visible: Vec::new(),
             posed: false,
+            quilt_range: [0.0; 2],
             stats: Stats::default(),
         }
     }
@@ -990,6 +996,13 @@ impl Residents {
             self.arena = Some(arena);
             self.units = Alloc::new(units);
             core.stale();
+        }
+        // The quilts' stretch range (local z: the toes, the foot edge), the header's second `vec4f`.
+        if self.quilt_range != view.quilt_range
+            && let Some(arena) = &self.arena
+        {
+            self.quilt_range = view.quilt_range;
+            write(arena, 16, bytemuck::cast_slice(&self.quilt_range));
         }
         // The face morphs.
         if self.morph_version != view.morph_version {
@@ -1153,7 +1166,8 @@ impl Residents {
                     .show(core, region, KEY + p.row, g.mesh, f, g.drawn.len());
                 for (j, &row) in g.drawn.iter().enumerate() {
                     let id = g.pool.ids[j];
-                    core.instances.set_colour(id, u32::from(row));
+                    let far = if p.flags & job::FAR != 0 { FAR_BIT } else { 0 };
+                    core.instances.set_colour(id, u32::from(row) | far);
                     core.instances
                         .set_extra(id, g.slots[row as usize].wrapping_sub(g.rest));
                     core.instances
@@ -1320,15 +1334,17 @@ impl Residents {
                 let id = g.pool.ids[j];
                 let m: &[f32; 16] = matrices[j * 16..j * 16 + 16].try_into().expect("16");
                 core.instances.set_transform(id, InstanceRow::rows_of(m));
-                // The bedding's colour (linear) as bytes the surfaces decode by pow 2.2; the stretch and the fold
-                // in millimetres, 12 bits each from bit 8 (the low byte is an instance's material offset).
+                // The bedding's colour (linear) as bytes the surfaces decode by pow 2.2; the stretch and the pull
+                // in millimetres over -2.048 m, 12 bits each from bit 8 (the low byte is an instance's material
+                // offset): both go below 0 (a stretch down to -0.3 m, a quilt pulled all the way up -9 m: past its
+                // top either way).
                 let byte = |v: f32| (v.clamp(0.0, 1.0).powf(1.0 / 2.2) * 255.0).round() as u32;
                 let t = &tint[j * 3..j * 3 + 3];
                 core.instances.set_colour(
                     id,
                     byte(t[0]) | byte(t[1]) << 8 | byte(t[2]) << 16 | 255 << 24,
                 );
-                let mm = |v: f32| (v * 1000.0).round().clamp(0.0, 4095.0) as u32;
+                let mm = |v: f32| ((v + 2.048) * 1000.0).round().clamp(0.0, 4095.0) as u32;
                 core.instances
                     .set_extra(id, mm(ext[j * 2]) << 8 | mm(ext[j * 2 + 1]) << 20);
             }
