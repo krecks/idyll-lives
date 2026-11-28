@@ -12,6 +12,8 @@ use std::task::{Context, Poll, Waker};
 
 mod cost;
 mod rides;
+mod blend;
+mod close_up;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The page's world in a test: files from web/public, the shipped content and manifests, a recording view.
