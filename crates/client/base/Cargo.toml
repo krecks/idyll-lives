@@ -1,0 +1,20 @@
+[package]
+name = "client-base"
+description = "The client's shared ground: exact maths, wire and content shapes, settings and save rules. No browser code."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[features]
+# `testing`: the shipped content and files for the ported tests (each client crate's dev-dependency turns it on).
+test-support = ["dep:sim-core"]
+
+[dependencies]
+libm = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+# Only for `testing`: the content tests merge the real content files as the sim does.
+sim-core = { path = "../../sim-core", optional = true }
+
+[dev-dependencies]
+client-base = { path = ".", features = ["test-support"] }

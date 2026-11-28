@@ -1,0 +1,19 @@
+[package]
+name = "client-media"
+description = "Sound, voice and language-model rules ported from web/src/audio, voice, llm and talk. No browser code."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+client-base = { path = "../base" }
+libm = "0.2"
+# JavaScript-like matching without Unicode tables (`regex` adds hundreds of KB to the wasm).
+regex-lite = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+sound = { path = "../../sound" }
+
+[dev-dependencies]
+# The ported tests read the shipped content and files (`client_base::testing`).
+client-base = { path = "../base", features = ["test-support"] }

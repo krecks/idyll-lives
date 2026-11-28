@@ -1,0 +1,20 @@
+//! Small game and interface logic ported from web/src/game and web/src/ui. No browser code.
+//!
+//! Each module is a 1:1 port of the TypeScript it names (`render-plan/wave0.md` has the rules and the list).
+
+pub mod bench_flags;
+pub mod buy_catalog;
+pub mod flat_build;
+pub mod format;
+pub mod keys;
+pub mod land_tools;
+pub mod map_view;
+pub mod open_lots;
+pub mod place;
+pub mod planner;
+pub mod speed;
+pub mod stream_plan;
+pub mod tag_layout;
+pub mod town_small;
+pub mod ui_updates;
+pub mod walk_rules;
