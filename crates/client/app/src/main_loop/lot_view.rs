@@ -13,13 +13,14 @@
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
 use client_base::lens::{DEFAULT_ORBIT, LENS, WALL_HEIGHT};
-use client_base::protocol_build::ObjectPlacement;
+use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_town::WorldSize;
 use client_base::render_types::{CameraPose, Shading};
-use client_base::storeys::{StoreyLayout, storey_of_row};
+use client_base::storeys::StoreyLayout;
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::{ktx2, model};
+use client_render::contents::{self, Contents, PlotView};
 use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::lot::{Camera, Light, Lot, Scene, Surface};
@@ -28,6 +29,7 @@ use client_scene::camera::play::key_code;
 use client_scene::camera::{NoWorld, PlayCamera};
 use client_scene::focus::PanWorld;
 use client_scene::model_entry::ModelEntryX;
+use client_scene::objects::LotWorld;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::fetch::{fetch_bytes, fetch_text, gunzip};
 use serde_json::Value;
@@ -72,8 +74,8 @@ struct Assets {
     maps: HashMap<String, String>,
 }
 
-/// A lot's scene, its maps' files, its middle and reach.
-type Built = (Scene, Vec<(String, ktx2::Ktx2)>, [f32; 3], f32);
+/// A lot's scene, its maps' files, its middle and reach, its contents.
+type Built = (Scene, Vec<(String, ktx2::Ktx2)>, [f32; 3], f32, Contents);
 
 /// What comes from the network, filled by the tasks the lot starts.
 #[derive(Default)]
@@ -95,6 +97,12 @@ pub struct LotView {
     pending: Option<Rc<World>>,
     building: bool,
     lot: Option<Lot>,
+    /// The lot's things and items (R-21), the content and the plot view they were built with.
+    contents: Option<Contents>,
+    /// The simulation's newest items.
+    items: Option<Rc<Vec<ItemPlacement>>>,
+    content: Option<Rc<Content>>,
+    view: Option<PlotView>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
     /// The game's camera, and the time of the last frame (ms).
@@ -237,21 +245,30 @@ fn home(world: &World) -> Option<[f64; 4]> {
     Some([p.x, p.z, p.w, p.d])
 }
 
-/// The things on the plot's ground storey.
-fn on_plot<'a>(
-    world: &'a World,
-    [x, z, w, d]: [f64; 4],
-) -> impl Iterator<Item = &'a ObjectPlacement> + 'a {
-    let layout = StoreyLayout {
+/// What the lot's things read of `world`.
+fn lot_world(world: &World) -> LotWorld<'_> {
+    LotWorld {
+        width: world.width,
         depth: world.depth,
         storey_depth: world.storey_depth,
-        storeys: world.storeys,
-        basement: world.basement,
-    };
-    world.objects.iter().map(|o| o.as_ref()).filter(move |o| {
-        let (cx, cz) = (o.x + o.w / 2.0, o.z + o.d / 2.0);
-        storey_of_row(&layout, o.z) == 0.0 && cx >= x && cx <= x + w && cz >= z && cz <= z + d
-    })
+        rooms: &world.rooms,
+        walls: &world.walls,
+        objects: &world.objects,
+    }
+}
+
+/// The plot in view, its ground storey (the M0 view's).
+fn plot_view(world: &World, plot: [f64; 4]) -> PlotView {
+    PlotView {
+        layout: StoreyLayout {
+            depth: world.depth,
+            storey_depth: world.storey_depth,
+            storeys: world.storeys,
+            basement: world.basement,
+        },
+        plot,
+        storey: 0.0,
+    }
 }
 
 /// A manifest colour as a vertex colour.
@@ -263,6 +280,7 @@ fn colour(hex: &str) -> [u8; 4] {
 /// The lot of `world`: fetches its model files and maps, builds its scene. (A thing whose file fails is left out.)
 async fn build(
     world: Rc<World>,
+    items: Option<Rc<Vec<ItemPlacement>>>,
     plot: [f64; 4],
     content: Rc<Content>,
     assets: Rc<Assets>,
@@ -301,41 +319,37 @@ async fn build(
     let lawn = scene.ground([centre[0], -0.02, centre[2]], GROUND, slot, colour(LAWN));
     scene.place(lawn, &IDENTITY, flags::SHOWN);
 
-    // One template a model; each thing a copy.
-    let mut templates: HashMap<String, Option<usize>> = HashMap::new();
-    for o in on_plot(&world, plot) {
-        let def = content.object(&o.def);
-        let key = def.map_or_else(|| format!("model.{}", o.def), |d| d.model.clone());
-        if !templates.contains_key(&key) {
-            let entry: Option<ModelEntryX> = assets
-                .entries
-                .get(&key)
-                .and_then(|e| serde_json::from_value(e.clone()).ok());
-            let mut made = None;
-            if let Some(entry) = entry
-                && let Some(url) = entry.entry.url.clone()
-            {
-                let copy = assets.copies.get(&url).cloned().unwrap_or(url);
-                match bytes(&copy).await.and_then(|b| model::read(&b)) {
-                    Ok(file) => made = Some(scene.template(&entry, &file, &material)),
-                    Err(why) => web_sys::console::warn_1(&format!("[client] {key}: {why}").into()),
-                }
-            }
-            templates.insert(key.clone(), made);
-        }
-        let Some(template) = templates[&key] else {
+    // The things, their contact shadows and props, the items' models (`client_render::contents`, R-21).
+    let entries: RefCell<HashMap<String, Option<Rc<ModelEntryX>>>> = RefCell::default();
+    let entry = |key: &str| -> Option<Rc<ModelEntryX>> {
+        entries
+            .borrow_mut()
+            .entry(key.to_string())
+            .or_insert_with(|| {
+                let e = assets.entries.get(key)?;
+                serde_json::from_value(e.clone()).ok().map(Rc::new)
+            })
+            .clone()
+    };
+    let lot = lot_world(&world);
+    let view = plot_view(&world, plot);
+    let items = items.as_deref().map_or(&[][..], |i| &i[..]);
+    let mut files = HashMap::new();
+    for key in contents::models(&lot, items, &content, &entry, &view) {
+        let Some(url) = entry(&key).and_then(|e| e.entry.url.clone()) else {
             continue;
         };
-        let vary = assets
-            .entries
-            .get(&key)
-            .and_then(|e| e["vary"].as_f64())
-            .unwrap_or(0.0);
-        // (The ground storey's rows: storey 0 from row 0.)
-        let (m, _) = client_scene::objects::object_matrix(o, vary, 0.0, 0.0);
-        scene.place(template, &m.map(f64::from), flags::SHOWN | flags::CASTS_SUN);
+        let copy = assets.copies.get(&url).cloned().unwrap_or(url);
+        match bytes(&copy).await.and_then(|b| model::read(&b)) {
+            Ok(file) => {
+                files.insert(key, file);
+            }
+            Err(why) => web_sys::console::warn_1(&format!("[client] {key}: {why}").into()),
+        }
     }
-
+    let contents = Contents::build(
+        &mut scene, &lot, items, &content, &entry, &files, &material, &view,
+    );
     // The maps' GPU-ready copies.
     let mut maps = Vec::new();
     for name in scene.maps() {
@@ -348,7 +362,7 @@ async fn build(
         }
     }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
-    Ok((scene, maps, centre, reach))
+    Ok((scene, maps, centre, reach, contents))
 }
 
 impl LotView {
@@ -395,6 +409,10 @@ impl LotView {
             pending: None,
             building: false,
             lot: None,
+            contents: None,
+            items: None,
+            content: None,
+            view: None,
             centre: [0.0; 3],
             play: PlayCamera::new(),
             last: f64::NAN,
@@ -502,10 +520,33 @@ impl LotView {
             });
             bridge.set_view(Some([x, z, x + w, z + d]));
         }
+        // The things' motion from the snapshot (the camera's last eye: who is near).
+        let eye = self
+            .now
+            .as_ref()
+            .map_or(self.centre, |(c, ..)| c.eye.map(f64::from));
+        let (lot, contents) = (&mut self.lot, &mut self.contents);
+        let mut moved = false;
         if let Some(minute) = bridge.frame(now, |f, layout| {
+            if let (Some(lot), Some(c)) = (lot.as_mut(), contents.as_mut()) {
+                moved = c.update(lot, f.curr, layout, now, eye).changed;
+            }
             f.curr.get(layout.header.minute as usize).copied()
         }) {
             self.minute = minute.map_or(self.minute, f64::from);
+        }
+        // New items from the simulation.
+        if delivery.items.is_some() {
+            self.items.clone_from(&delivery.items);
+        }
+        if let (Some(items), Some(lot), Some(c), Some(content), Some(view)) = (
+            &delivery.items,
+            self.lot.as_mut(),
+            self.contents.as_mut(),
+            &self.content,
+            &self.view,
+        ) {
+            c.set_items(lot, items, content, view);
         }
         let more = bridge.alive() && self.lot.is_none();
         // (Worlds come only for the newest view: the first after `set_view` has the plot's meshes.)
@@ -522,8 +563,12 @@ impl LotView {
         {
             self.building = true;
             let (into, wake) = (self.loading.clone(), self.wake.clone());
+            let content = Rc::new(content);
+            self.content = Some(content.clone());
+            self.view = Some(plot_view(&world, plot));
+            let items = self.items.clone();
             wasm_bindgen_futures::spawn_local(async move {
-                let built = build(world, plot, Rc::new(content), Rc::new(assets)).await;
+                let built = build(world, items, plot, content, Rc::new(assets)).await;
                 let mut l = into.borrow_mut();
                 match built {
                     Ok(scene) => l.scene = Some(scene),
@@ -536,7 +581,7 @@ impl LotView {
         // Made on the GPU once the session's pipelines are (none is made in play).
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
-                let (scene, maps, centre, reach) = l.scene.take().expect("there");
+                let (scene, maps, centre, reach, mut contents) = l.scene.take().expect("there");
                 let texels = (renderer.quality.settings.shadow_map_size as u32).clamp(1024, 4096);
                 match Lot::new(
                     &renderer.gpu,
@@ -565,7 +610,14 @@ impl LotView {
                                 &format!("[client] maps drawn white: {:?}", lot.missing).into(),
                             );
                         }
+                        let mut lot = lot;
+                        if let (Some(items), Some(content), Some(view)) =
+                            (&self.items, &self.content, &self.view)
+                        {
+                            contents.set_items(&mut lot, items, content, view);
+                        }
                         self.lot = Some(lot);
+                        self.contents = Some(contents);
                     }
                     Err(why) => {
                         web_sys::console::error_1(&format!("[client] the lot: {why}").into())
@@ -596,8 +648,8 @@ impl LotView {
             diag: renderer.diag,
             fog: Some(fog),
         };
-        // (A camera still moving, the orbit's inertia: another frame.)
-        let moving = self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
+        // (A camera still moving, the orbit's inertia, or things moving: another frame.)
+        let moving = moved || self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
         }
