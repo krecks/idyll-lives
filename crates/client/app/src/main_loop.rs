@@ -18,6 +18,8 @@ use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
 #[cfg(feature = "bench")]
+mod assets_probe;
+#[cfg(feature = "bench")]
 mod gpu_probe;
 #[cfg(feature = "bench")]
 mod ui_spike;
@@ -487,6 +489,8 @@ async fn start_renderer(looped: Rc<Loop>) {
     #[cfg(feature = "bench")]
     if gpu_probe::asked(&url) {
         wasm_bindgen_futures::spawn_local(gpu_probe::load(looped, url));
+    } else if assets_probe::asked(&url) {
+        wasm_bindgen_futures::spawn_local(assets_probe::load(looped, url));
     }
 }
 
