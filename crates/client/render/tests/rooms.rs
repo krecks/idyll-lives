@@ -19,23 +19,27 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use wgpu::util::DeviceExt;
 
-/// `file` with its includes resolved, each once (the libraries tested have no `#if`).
+/// `file` with its includes resolved, each once, every define off (the libraries tested hold only `#if A` …
+/// [`#else` …] `#endif`, not nested: `lit.wgsl`'s `OWN_LIGHT`).
 fn assemble(root: &Path, file: &str, seen: &mut HashSet<String>, out: &mut String) {
     if !seen.insert(file.into()) {
         return;
     }
     let text = std::fs::read_to_string(root.join(file)).unwrap();
+    let mut skip = false;
     for line in text.lines() {
-        match line.trim().strip_prefix("#include ") {
-            Some(path) => assemble(root, path.trim_matches('"'), seen, out),
-            None => {
-                assert!(
-                    !line.trim_start().starts_with("#if"),
-                    "{file}: #if in a tested library"
-                );
-                out.push_str(line);
-                out.push('\n');
-            }
+        let t = line.trim();
+        if t.starts_with("#if") {
+            assert!(!t.contains('!') && !t.contains("||"), "{file}: {t}");
+            skip = true;
+        } else if t == "#else" || t == "#endif" {
+            skip = t == "#else" && !skip;
+        } else if skip {
+        } else if let Some(path) = t.strip_prefix("#include ") {
+            assemble(root, path.trim_matches('"'), seen, out);
+        } else {
+            out.push_str(line);
+            out.push('\n');
         }
     }
 }

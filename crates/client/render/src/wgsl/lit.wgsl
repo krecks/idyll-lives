@@ -203,12 +203,23 @@ fn lagarde(s: Surface) -> vec3f {
 }
 
 /// Adds a light: `to` towards it (unit), `colour` its light on a surface square on to it here (shadowed, fallen off).
+/// A row with `OWN_LIGHT` (residents, quilts: H-02) gives each light's diffuse share and highlight itself, as today's
+/// per-material `lightDiffuseLambertPS` and `lightSpecularBlinnPS` do: `own_diffuse(s, to)`, `own_shine(s, to, h, c)`.
 fn light_from(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f) {
+#if OWN_LIGHT
+    let c = colour * own_diffuse(s, to);
+#else
     let c = colour * max(dot(s.n, to), 0.0);
+#endif
     (*l).direct += c;
     let h = normalize(to + s.v);
     let spec = specularity(s);
-    (*l).specular += c * blinn(s.gloss, s.n, h) * (spec + (1.0 - spec) * pow5(1.0 - saturate(dot(s.v, h))));
+#if OWN_LIGHT
+    let shine = own_shine(s, to, h, c);
+#else
+    let shine = blinn(s.gloss, s.n, h);
+#endif
+    (*l).specular += c * shine * (spec + (1.0 - spec) * pow5(1.0 - saturate(dot(s.v, h))));
 }
 
 /// Adds the sun (or the moon) with its cast shadow, `share` of it (1 out of doors; a room's share of the sky's light

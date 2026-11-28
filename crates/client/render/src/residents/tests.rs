@@ -11,7 +11,7 @@ use crate::lot::{Camera, Light, Scene, Surface, look_at, mul, perspective};
 use crate::pipelines::{How, Key, Layouts};
 use client_base::assets_registry::AssetRegistry;
 use client_base::content_index::Content;
-use client_base::protocol_build::SimInfo;
+use client_base::protocol_build::{ObjectPlacement, SimInfo};
 use client_base::render_types::{Shading, WallMode};
 use client_base::snapshot_layout::{HeaderLayout, SimField, SnapshotLayout, sim_fields};
 use client_base::url::Url;
@@ -133,13 +133,32 @@ struct Town {
     tick: u32,
     /// The game's speed in the snapshots (0: paused).
     speed: f32,
+    /// The last resident lies asleep here (x, z, yaw), in the bed that is the world's object 0 (`Town::in_bed`).
+    bed: Option<(f64, f64, f64)>,
+    /// The `sleep` action's index in the snapshot's actions.
+    sleep: f64,
 }
 
 impl Town {
     fn new(n: usize) -> Town {
+        Town::with_bed(n, None)
+    }
+
+    /// `n` residents, the last asleep in a single bed at (x, z) (a quilt over it).
+    fn in_bed(n: usize, x: f64, z: f64) -> Town {
+        Town::with_bed(n, Some((x, z)))
+    }
+
+    fn with_bed(n: usize, bed: Option<(f64, f64)>) -> Town {
         let content = Rc::new(Content::new(client_base::testing::merged_content()).unwrap());
         let layout = layout(&content);
-        let mut chars = Characters::new(View::default(), assets(), Some(content), false, true);
+        let mut chars = Characters::new(
+            View::default(),
+            assets(),
+            Some(content.clone()),
+            false,
+            true,
+        );
         assert!(block_on(chars.init(&mut Public)), "the shipped set");
         let looks = [
             serde_json::json!({}),
@@ -156,13 +175,27 @@ impl Town {
                 )
             })
             .collect();
+        let objects: Vec<ObjectPlacement> = bed
+            .iter()
+            .map(|&(x, z)| {
+                serde_json::from_value(serde_json::json!({ "id": 0, "def": "bed", "x": x, "z": z, "rot": 0, "w": 1, "d": 2, "quality": 0, "sellValue": null })).unwrap()
+            })
+            .collect();
+        let lying = objects
+            .first()
+            .map(|o| client_scene::object_motion::slot_place(o, content.object("bed"), 0));
         let world = World {
             sims: &sims,
-            objects: &[],
+            objects: &objects,
             ..World::default()
         };
         block_on(chars.build(&mut Public, world, Keep::None));
         let cap = layout.capacity as usize;
+        let sleep = layout
+            .actions
+            .iter()
+            .position(|a| a == "sleep")
+            .map_or(-1.0, |k| k as f64);
         let mut town = Town {
             chars,
             layout,
@@ -172,6 +205,8 @@ impl Town {
             shadows: vec![0.0; MAX_CHARACTERS * 16],
             tick: 0,
             speed: 1.0,
+            bed: lying,
+            sleep,
         };
         town.write(0.0);
         town.prev.copy_from_slice(&town.curr);
@@ -197,17 +232,20 @@ impl Town {
             } else {
                 0.0
             };
+            let asleep = self.bed.filter(|_| i + 1 == self.n);
+            let (x, z, along, yaw) =
+                asleep.map_or((x, z, along, yaw), |(bx, bz, by)| (bx, bz, 0.0, by));
             for (f, v) in [
                 (k.id, i as f64),
                 (k.x, x),
                 (k.z, z + along),
                 (k.yaw, yaw),
-                (k.pose, 0.0),
-                (k.moving, f64::from(u8::from(walker))),
+                (k.pose, if asleep.is_some() { 2.0 } else { 0.0 }),
+                (k.moving, f64::from(u8::from(walker && asleep.is_none()))),
                 (k.partner, -1.0),
                 (k.emotion, 1.0),
-                (k.object, -1.0),
-                (k.action, -1.0),
+                (k.object, if asleep.is_some() { 0.0 } else { -1.0 }),
+                (k.action, if asleep.is_some() { self.sleep } else { -1.0 }),
                 (k.mood.unwrap(), 0.5),
                 (k.away, 0.0),
             ] {
@@ -624,6 +662,107 @@ fn residents_draw_in_a_lot() {
         4
     ));
     assert!(lot.same(&camera, &light, (320, 180)));
+    assert_eq!(pipelines::made_in_play(), 0);
+}
+
+/// The residents' surfaces up close (H-02), for the eye: `RESIDENTS_SHOT=<dir> cargo test -p client-render --lib
+/// residents::tests::portraits -- --ignored` writes the four residents whole, two heads and a pair of shoes (960 × 540,
+/// Soft and Classic) on a lawn at 10 hours. Checks only that each picture has the residents in it and no pipeline was
+/// made in play.
+#[test]
+#[ignore]
+fn portraits() {
+    let (w, h) = (960, 540);
+    let Some(mut renderer) = renderer(w, h) else {
+        return;
+    };
+    let layouts = Layouts::new(&renderer.gpu.device);
+    let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+    let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+    pollster::block_on(fill);
+    let mut scene = Scene::default();
+    let plain = scene.surface(Surface::plain(0.8, 0.0));
+    let lawn = scene.ground([0.0; 3], [20.0; 2], plain, [90, 140, 60, 255]);
+    let mut m = [0.0; 16];
+    (m[0], m[5], m[10], m[15]) = (1.0, 1.0, 1.0, 1.0);
+    scene.place(lawn, &m, flags::SHOWN);
+    let sun = crate::lot::test_sun(&mut renderer, [2.0, 0.0, 0.0], 8.0);
+    let mut lot = Lot::new(
+        &renderer.gpu,
+        &layouts,
+        &set,
+        &scene,
+        &[],
+        [0.0; 3],
+        12.0,
+        sun,
+    )
+    .expect("made");
+    lot.residents = Some(Residents::new(&renderer.gpu, &set, &mut lot.core, plain));
+    let mut town = Town::in_bed(5, 6.0, 1.0);
+    // (Five seconds for the sleeper to lie down and pull the quilt up, then nobody moves: the pictures hold.)
+    for f in 0..150 {
+        town.step(f as f64 / 30.0, [2.0, 1.5, 4.0, h as f32, 0.6]);
+    }
+    town.speed = 0.0;
+    let views: [(&str, [f32; 3], [f32; 3], f32); 5] = [
+        ("whole", [2.25, 1.3, 4.2], [2.25, 0.85, 0.0], 0.62),
+        ("head-long", [1.5, 1.62, 0.75], [1.5, 1.55, 0.0], 0.42),
+        ("head-bob", [3.0, 1.6, 0.75], [3.0, 1.53, 0.0], 0.42),
+        ("shoes", [3.0, 0.35, 1.1], [3.0, 0.08, 0.0], 0.5),
+        ("quilt", [8.2, 2.0, 0.6], [6.5, 0.4, 2.0], 0.8),
+    ];
+    let dir = std::env::var("RESIDENTS_SHOT").ok();
+    for (name, eye, target, fov) in views {
+        let camera = Camera {
+            eye,
+            target,
+            fov,
+            near: 0.05,
+            far: 200.0,
+        };
+        for (look, shading) in [("soft", Shading::Soft), ("classic", Shading::Classic)] {
+            let light = Light {
+                minute: 10.0 * 60.0,
+                shading,
+                diag: Diag::default(),
+                fog: None,
+                walls: WallMode::Cutaway,
+                page: false,
+            };
+            let mut shot = Vec::new();
+            for f in 0..4 {
+                town.step(
+                    5.0 + f as f64 / 60.0,
+                    [eye[0], eye[1], eye[2], h as f32, fov],
+                );
+                sync(&mut lot, &renderer.gpu, &mut town.chars, &town.shadows, 5);
+                lot.plan(&mut renderer.budget, &light);
+                renderer.gate.scene_changed();
+                renderer.frame(33.0 + f as f64 * 16.0, 0.0, |frame| {
+                    lot.draw(frame, &camera, &light, (w, h))
+                });
+                shot = picture(&renderer);
+            }
+            if let Some(dir) = &dir {
+                let file =
+                    std::fs::File::create(format!("{dir}/resident-{name}-{look}.png")).unwrap();
+                let mut png = png::Encoder::new(file, w, h);
+                png.set_color(png::ColorType::Rgba);
+                png.write_header().unwrap().write_image_data(&shot).unwrap();
+            }
+            let lawn_like = shot
+                .chunks(4)
+                .filter(|p| {
+                    i32::from(p[1]) > i32::from(p[0]) + 20 && i32::from(p[1]) > i32::from(p[2]) + 20
+                })
+                .count();
+            assert!(
+                lawn_like < (w * h) as usize * 9 / 10,
+                "{name}: residents in the picture"
+            );
+        }
+    }
     assert_eq!(pipelines::made_in_play(), 0);
 }
 
