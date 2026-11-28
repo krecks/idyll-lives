@@ -24,3 +24,5 @@ sha2 = "0.10"
 similar = "3"
 sim-core = { path = "../sim-core" }
 ureq = "3"
+# The GPU-ready texture copies (BC7 in KTX2) are zstd-supercompressed; the client reads them with `ruzstd` (OD-10).
+zstd = { version = "0.13", default-features = false }
