@@ -982,6 +982,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
     c.view_mut().log.clear();
     let mut drawn_ts: Vec<String> = Vec::new();
     let mut worst = (0.0f64, String::new());
+    let mut full_worst = 0f64;
     let mut bad: Vec<String> = Vec::new();
     for (f, fr) in frames.iter().enumerate() {
         let tt = f as f64 / 30.0;
@@ -1058,6 +1059,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             let want = f32s(full.as_str().unwrap());
             for (k, (&v, &w)) in data[..rows * width * 4].iter().zip(&want).enumerate() {
                 let (v, w) = (f64::from(v), f64::from(w));
+                full_worst = full_worst.max((v - w).abs());
                 if (v - w).abs() > 1e-5 * w.abs().max(1.0) && bad.len() < 40 {
                     bad.push(format!(
                         "frame {f} row {} float {}: {v} vs {w}",
@@ -1185,7 +1187,7 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             bad.push(format!("frame {f} pulled {pulled:?} vs {pulled_ts:?}"));
         }
     }
-    eprintln!("worst: {} ({})", worst.0, worst.1);
+    eprintln!("worst: {} ({}); every float of the full rows within {full_worst}", worst.0, worst.1);
     assert!(bad.is_empty(), "{}", bad.join("\n"));
     // Quit: no part left drawn, the shadow-only copies with the rest.
     c.clear();
