@@ -55,6 +55,8 @@ pub struct Client {
     last: f64,
     #[cfg(feature = "bench")]
     probe: Option<probe::Probe>,
+    #[cfg(feature = "bench")]
+    sim_probe: Option<sim_probe::SimProbe>,
 }
 
 impl Client {
@@ -62,6 +64,8 @@ impl Client {
         Client {
             #[cfg(feature = "bench")]
             probe: probe::Probe::asked(&start.url),
+            #[cfg(feature = "bench")]
+            sim_probe: None,
             link: start.link,
             canvas: start.canvas,
             sim: start.sim,
@@ -147,7 +151,21 @@ impl Client {
             if let Some(probe) = &mut self.probe {
                 probe.event(&self.link, &event, pressed);
             }
+            #[cfg(feature = "bench")]
+            if let (
+                Some(probe),
+                Input::Key {
+                    down: true, key, ..
+                },
+            ) = (&mut self.sim_probe, &event)
+            {
+                probe.key(key);
+            }
             let _ = pressed;
+        }
+        #[cfg(feature = "bench")]
+        if let Some(probe) = &mut self.sim_probe {
+            return probe.frame(now, &self.link);
         }
         #[cfg(feature = "bench")]
         if let Some(mut probe) = self.probe.take() {
@@ -239,6 +257,17 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     });
     // (Kept for good, as the client is.)
     let _ = looped.frame.set(frame.into_js_value().unchecked_into());
+    #[cfg(feature = "bench")]
+    {
+        let weak = Rc::downgrade(&looped);
+        let woken: Rc<dyn Fn()> = Rc::new(move || {
+            if let Some(looped) = weak.upgrade() {
+                wake(&looped);
+            }
+        });
+        let mut client = looped.client.borrow_mut();
+        client.sim_probe = sim_probe::SimProbe::asked(&client.url, &client.sim, woken);
+    }
     let heard = looped.clone();
     let message =
         Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
@@ -449,6 +478,268 @@ mod probe {
             });
             client.link.to_shell(&ToShell::Title(report.to_string()));
             right != 0.0 || forward != 0.0 || turn != 0.0 || tilt != 0.0
+        }
+    }
+}
+
+/// `?probe=sim` in a bench build: the sim link checked from a browser (`tools/bench/rs-sim.mjs`, A-03) before the
+/// session (G-10) drives it. Loads the content and a bench save (`&scene=`, default the village), starts the game at
+/// speed 1 in the sim worker, views the whole town (or `&view=x0,z0,x1,z1`), and says what the bridge has as JSON in
+/// the page's title: the newest snapshot's step and counts, the world's parts, the UI updates, the sim's own stats.
+/// Key 8 asks for a save, key 7 has the simulation panic on purpose.
+#[cfg(feature = "bench")]
+mod sim_probe {
+    use client_base::protocol_worker::Crash;
+    use client_game::bridge::{SimBridge, Source, Status, merge_content};
+    use client_web::fetch;
+    use client_web::worker::{Link, ToShell};
+    use serde_json::{Value, json};
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    #[derive(Default)]
+    struct Loaded {
+        bridge: Option<SimBridge>,
+        error: Option<String>,
+        /// Milliseconds the content and the save took to fetch and read, and their sizes.
+        load_ms: f64,
+        bytes: [usize; 2],
+    }
+
+    pub struct SimProbe {
+        url: String,
+        loaded: Rc<RefCell<Loaded>>,
+        started: f64,
+        ready_at: Option<f64>,
+        world_at: Option<f64>,
+        viewed: bool,
+        frames: u32,
+        worlds: u32,
+        ui: u32,
+        items: usize,
+        lamps: usize,
+        errors: Vec<String>,
+        fatal: Option<String>,
+        saved: Rc<Cell<f64>>,
+        wake: Rc<dyn Fn()>,
+        /// The interpolation's least and most alpha seen, and the frames whose prev and curr were not in step order.
+        alpha: [f64; 2],
+        report: Value,
+    }
+
+    fn param<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+        let query = url.split_once('?')?.1;
+        query
+            .split('&')
+            .find_map(|p| p.strip_prefix(name)?.strip_prefix('='))
+    }
+
+    async fn load(url: String) -> Result<(String, String, [usize; 2]), String> {
+        let at = |path: &str| {
+            web_sys::Url::new_with_base(path, &url)
+                .map(|u| u.href())
+                .map_err(|e| format!("{e:?}"))
+        };
+        let base = fetch::fetch_text(&at("../content/base.json")?)
+            .await
+            .map_err(|e| e.to_string())?;
+        let includes: Vec<String> = serde_json::from_str::<Value>(&base)
+            .ok()
+            .and_then(|v| serde_json::from_value(v["include"].clone()).ok())
+            .unwrap_or_default();
+        let mut files = vec![("base.json".to_string(), base)];
+        for name in includes {
+            let text = fetch::fetch_text(&at(&format!("../content/{name}"))?)
+                .await
+                .map_err(|e| e.to_string())?;
+            files.push((name, text));
+        }
+        let named: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(n, t)| (n.as_str(), t.as_str()))
+            .collect();
+        let content = merge_content(&named)?;
+        let scene = param(&url, "scene").unwrap_or("village");
+        let mut bytes = fetch::fetch_bytes(&at(&format!("../bench/{scene}.json.gz"))?)
+            .await
+            .map_err(|e| e.to_string())?;
+        // (A server may have unpacked it already.)
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            bytes = fetch::gunzip(&bytes).await.map_err(|e| e.to_string())?;
+        }
+        let save = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+        let sizes = [content.len(), save.len()];
+        Ok((content, save, sizes))
+    }
+
+    impl SimProbe {
+        pub fn asked(
+            url: &str,
+            port: &web_sys::MessagePort,
+            wake: Rc<dyn Fn()>,
+        ) -> Option<SimProbe> {
+            (param(url, "probe") == Some("sim")).then(|| {
+                let loaded = Rc::new(RefCell::new(Loaded::default()));
+                let (into, port, page, woken) =
+                    (loaded.clone(), port.clone(), url.to_string(), wake.clone());
+                let started = client_web::worker::now();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let got = load(page).await;
+                    let mut l = into.borrow_mut();
+                    l.load_ms = client_web::worker::now() - started;
+                    match got {
+                        Ok((content, save, bytes)) => {
+                            l.bytes = bytes;
+                            l.bridge = Some(SimBridge::start(
+                                port,
+                                &content,
+                                Source::Save(&save),
+                                Some(1.0),
+                                wake.clone(),
+                            ));
+                        }
+                        Err(e) => l.error = Some(e),
+                    }
+                    drop(l);
+                    wake();
+                });
+                SimProbe {
+                    url: url.to_string(),
+                    loaded,
+                    started,
+                    ready_at: None,
+                    world_at: None,
+                    viewed: false,
+                    frames: 0,
+                    worlds: 0,
+                    ui: 0,
+                    items: 0,
+                    lamps: 0,
+                    errors: Vec::new(),
+                    fatal: None,
+                    saved: Rc::new(Cell::new(-1.0)),
+                    wake: woken,
+                    alpha: [f64::INFINITY, f64::NEG_INFINITY],
+                    report: Value::Null,
+                }
+            })
+        }
+
+        pub fn key(&mut self, key: &str) {
+            let loaded = self.loaded.borrow();
+            let Some(bridge) = &loaded.bridge else { return };
+            match key {
+                "7" => bridge.debug_crash(Crash::Panic),
+                "8" => {
+                    let (answer, saved, wake) =
+                        (bridge.request_save(), self.saved.clone(), self.wake.clone());
+                    wasm_bindgen_futures::spawn_local(async move {
+                        saved.set(answer.await.map_or(-2.0, |s| s.len() as f64));
+                        wake();
+                    });
+                }
+                _ => {}
+            }
+        }
+
+        /// The frame: the bridge synced, the report said. Whether another frame is wanted (while the game runs).
+        pub fn frame(&mut self, now: f64, link: &Link) -> bool {
+            let loaded = self.loaded.borrow();
+            let at = client_web::worker::now() - self.started;
+            let mut report = json!({ "phase": "loading", "error": loaded.error, "loadMs": loaded.load_ms,
+                "bytes": loaded.bytes, "at": at });
+            let Some(bridge) = &loaded.bridge else {
+                drop(loaded);
+                return self.say(link, report);
+            };
+            let d = bridge.sync(now);
+            self.frames += 1;
+            self.ui += d.ui.len() as u32;
+            self.errors.extend(d.errors);
+            if let Some(items) = d.items {
+                self.items = items.len();
+            }
+            if let Some(lamps) = d.lamps {
+                self.lamps = lamps.len();
+            }
+            if d.world.is_some() {
+                self.worlds += 1;
+            }
+            if let Some(world) = d.world.filter(|w| w.meshes.is_some()) {
+                self.world_at.get_or_insert(at);
+                let _ = world;
+            }
+            if d.fatal.is_some() {
+                self.fatal = d.fatal;
+            }
+            let status = bridge.status();
+            if status == Status::Running {
+                self.ready_at.get_or_insert(at);
+                if !std::mem::replace(&mut self.viewed, true) {
+                    // (`&view=x0,z0,x1,z1`: a tile rectangle; else the whole town.)
+                    let region = param(&self.url, "view").and_then(|v| {
+                        let n: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                        <[f64; 4]>::try_from(n).ok()
+                    });
+                    bridge.set_view(region);
+                }
+            }
+            let snapshot = bridge.frame(now, |f, layout| {
+                self.alpha = [self.alpha[0].min(f.alpha), self.alpha[1].max(f.alpha)];
+                let h = &layout.header;
+                let read = |i: Option<f64>| i.map_or(0.0, |i| f64::from(f.curr[i as usize]));
+                json!({ "tick": read(Some(h.tick)), "day": read(Some(h.day)), "minute": read(Some(h.minute)),
+                    "speed": read(Some(h.speed)), "sims": read(Some(h.sim_count)), "staff": read(h.staff_count),
+                    "cars": read(h.car_count), "lights": read(h.light_count), "ticksPerSecond": layout.ticks_per_second })
+            });
+            let world = bridge.world().map(|w| {
+                let mesh = w.meshes.as_ref().map(|m| [m.walls.positions.len(), m.walls_low.positions.len(), m.floors.positions.len()]);
+                json!({ "version": w.version, "objects": w.objects.len(), "walls": w.walls.len(), "rooms": w.rooms.len(),
+                    "sims": w.sims.len(), "plots": w.plots.len(), "width": w.width, "depth": w.depth, "meshes": mesh,
+                    "meta": w.meta.is_some() })
+            });
+            report["phase"] = json!(match &status {
+                Status::Starting => "starting",
+                Status::Running => "running",
+                Status::Refused { .. } => "refused",
+                Status::Gone(_) => "gone",
+            });
+            report["status"] = json!(format!("{status:?}"));
+            report["readyMs"] = json!(self.ready_at);
+            report["worldMs"] = json!(self.world_at);
+            report["step"] = json!(bridge.latest_step());
+            report["now"] = json!(now);
+            report["snapshot"] = json!(snapshot);
+            report["world"] = json!(world);
+            report["worlds"] = json!(self.worlds);
+            report["ui"] = json!(self.ui);
+            report["items"] = json!(self.items);
+            report["lamps"] = json!(self.lamps);
+            report["stats"] = json!(bridge.thread_stats().map(|s| [
+                s.steps_per_second,
+                s.ticks_per_second,
+                s.step_ms,
+                s.busy,
+                s.memory_bytes
+            ]));
+            report["alpha"] = json!(self.alpha);
+            report["errors"] = json!(self.errors);
+            report["fatal"] = json!(self.fatal);
+            report["saved"] = json!(self.saved.get());
+            report["frames"] = json!(self.frames);
+            let running = bridge.alive();
+            drop(loaded);
+            self.say(link, report);
+            running
+        }
+
+        /// The report in the page's title, when it changed.
+        fn say(&mut self, link: &Link, report: Value) -> bool {
+            if report != self.report {
+                link.to_shell(&ToShell::Title(report.to_string()));
+                self.report = report;
+            }
+            false
         }
     }
 }
