@@ -112,7 +112,11 @@ fn read_init(buf: &[u8], data: &[u8]) -> Result<(String, Init), String> {
                         _ => {}
                     }
                 }
-                let number = || value.parse::<usize>().map_err(|e| format!("ONNX: {key}: {e}"));
+                let number = || {
+                    value
+                        .parse::<usize>()
+                        .map_err(|e| format!("ONNX: {key}: {e}"))
+                };
                 match key.as_str() {
                     "offset" => offset = number()?,
                     "length" => length = Some(number()?),
@@ -138,7 +142,10 @@ fn read_init(buf: &[u8], data: &[u8]) -> Result<(String, Init), String> {
 pub fn read(model: &[u8], data: &[u8]) -> Result<Onnx, String> {
     let top = fields(model)?;
     let graph = top.iter().find(|f| f.number == 7).ok_or("ONNX: no graph")?;
-    let mut out = Onnx { nodes: vec![], inits: HashMap::new() };
+    let mut out = Onnx {
+        nodes: vec![],
+        inits: HashMap::new(),
+    };
     for f in fields(graph.payload)? {
         match f.number {
             1 => out.nodes.push(read_node(f.payload)?),
@@ -147,12 +154,6 @@ pub fn read(model: &[u8], data: &[u8]) -> Result<Onnx, String> {
                 out.inits.insert(name, init);
             }
             _ => {}
-        }
-    }
-    // Constant nodes' values, as initializers under their output's name (shape plumbing reads them).
-    for n in &out.nodes {
-        if n.op == "Constant" && n.outputs.len() == 1 {
-            // (Their tensors are attribute 't': not needed by the packers, left out.)
         }
     }
     Ok(out)
@@ -211,19 +212,29 @@ pub fn write(tensors: &[Packed], meta: &str) -> Vec<u8> {
 pub fn list(m: &Onnx) -> String {
     let mut s = String::new();
     for n in &m.nodes {
-        s += &format!("{} {} {:?} -> {:?} {:?} {:?}\n", n.op, n.name, n.inputs, n.outputs, n.ints, n.floats);
+        s += &format!(
+            "{} {} {:?} -> {:?} {:?} {:?}\n",
+            n.op, n.name, n.inputs, n.outputs, n.ints, n.floats
+        );
     }
     let mut names: Vec<_> = m.inits.keys().collect();
     names.sort();
     for k in names {
         let i = &m.inits[k];
-        s += &format!("init {k} ty {} dims {:?} bytes {}\n", i.ty, i.dims, i.bytes.len());
+        s += &format!(
+            "init {k} ty {} dims {:?} bytes {}\n",
+            i.ty,
+            i.dims,
+            i.bytes.len()
+        );
     }
     s
 }
 
 fn take<'a>(m: &'a Onnx, name: &str) -> Result<&'a Init, String> {
-    m.inits.get(name).ok_or_else(|| format!("ONNX: no initializer {name}"))
+    m.inits
+        .get(name)
+        .ok_or_else(|| format!("ONNX: no initializer {name}"))
 }
 
 /// A 4-bit `MatMulNBits` weight under `to`: `.q` (`[N][K/2]`, low nibble first), `.s` (f32 `[N][K/32]`), `.z`
@@ -233,7 +244,9 @@ fn nbits4(m: &Onnx, to: &str, from: &[String], out: &mut Vec<Packed>) -> Result<
     let (mut q, mut s, mut z, mut rows, mut k) = (vec![], vec![], vec![], 0u64, 0u64);
     for f in from {
         let wq = take(m, &format!("{f}_quant"))?;
-        let [n, blocks, 16] = wq.dims[..] else { return Err(format!("{f}: not 4-bit blocks of 32 ({:?})", wq.dims)) };
+        let [n, blocks, 16] = wq.dims[..] else {
+            return Err(format!("{f}: not 4-bit blocks of 32 ({:?})", wq.dims));
+        };
         if k != 0 && k != blocks * 32 {
             return Err(format!("{f}: stacked with another K"));
         }
@@ -251,7 +264,12 @@ fn nbits4(m: &Onnx, to: &str, from: &[String], out: &mut Vec<Packed>) -> Result<
         ("s", "f32", vec![rows, k / 32], s),
         ("z", "u8", vec![rows, zrow], z),
     ] {
-        out.push(Packed { name: format!("{to}.{suffix}"), dtype, dims, bytes });
+        out.push(Packed {
+            name: format!("{to}.{suffix}"),
+            dtype,
+            dims,
+            bytes,
+        });
     }
     Ok(())
 }
@@ -261,7 +279,12 @@ fn float(m: &Onnx, to: &str, from: &str, out: &mut Vec<Packed>) -> Result<(), St
     if t.ty != 1 {
         return Err(format!("{from}: not float32"));
     }
-    out.push(Packed { name: to.into(), dtype: "f32", dims: t.dims.clone(), bytes: t.bytes.clone() });
+    out.push(Packed {
+        name: to.into(),
+        dtype: "f32",
+        dims: t.dims.clone(),
+        bytes: t.bytes.clone(),
+    });
     Ok(())
 }
 
@@ -277,26 +300,39 @@ fn byte_level() -> HashMap<char, u8> {
             extra += 1;
         }
     }
-    printable.iter().zip(&chars).map(|(&b, &c)| (char::from_u32(c).unwrap(), b as u8)).collect()
+    printable
+        .iter()
+        .zip(&chars)
+        .map(|(&b, &c)| (char::from_u32(c).unwrap(), b as u8))
+        .collect()
 }
 
 /// The vocabulary as bytes (`vocab`, every token's bytes one after another, and `vocab_at`, `n + 1` u32 starts):
 /// enough to show the spike's text (ML-03 brings the tokenizer). Added tokens are kept as their text.
 pub fn vocab(tokenizer_json: &str, n: usize) -> Result<Vec<Packed>, String> {
-    let j: serde_json::Value = serde_json::from_str(tokenizer_json).map_err(|e| format!("tokenizer.json: {e}"))?;
+    let j: serde_json::Value =
+        serde_json::from_str(tokenizer_json).map_err(|e| format!("tokenizer.json: {e}"))?;
     let mut tokens: Vec<Vec<u8>> = vec![vec![]; n];
     let back = byte_level();
-    for (t, id) in j["model"]["vocab"].as_object().ok_or("tokenizer.json: no model.vocab")? {
-        let id = id.as_u64().ok_or("tokenizer.json: an id that is not a number")? as usize;
+    for (t, id) in j["model"]["vocab"]
+        .as_object()
+        .ok_or("tokenizer.json: no model.vocab")?
+    {
+        let id = id
+            .as_u64()
+            .ok_or("tokenizer.json: an id that is not a number")? as usize;
         if id < n {
-            tokens[id] = t.chars().map(|c| back.get(&c).copied().unwrap_or(b'?')).collect();
+            tokens[id] = t
+                .chars()
+                .map(|c| back.get(&c).copied().unwrap_or(b'?'))
+                .collect();
         }
     }
     for a in j["added_tokens"].as_array().into_iter().flatten() {
-        if let (Some(id), Some(t)) = (a["id"].as_u64(), a["content"].as_str()) {
-            if (id as usize) < n {
-                tokens[id as usize] = t.as_bytes().to_vec();
-            }
+        if let (Some(id), Some(t)) = (a["id"].as_u64(), a["content"].as_str())
+            && (id as usize) < n
+        {
+            tokens[id as usize] = t.as_bytes().to_vec();
         }
     }
     let mut at = vec![0u32];
@@ -304,8 +340,18 @@ pub fn vocab(tokenizer_json: &str, n: usize) -> Result<Vec<Packed>, String> {
         at.push(at.last().unwrap() + t.len() as u32);
     }
     Ok(vec![
-        Packed { name: "vocab".into(), dtype: "u8", dims: vec![at[n] as u64], bytes: tokens.concat() },
-        Packed { name: "vocab_at".into(), dtype: "u32", dims: vec![n as u64 + 1], bytes: at.iter().flat_map(|v| v.to_le_bytes()).collect() },
+        Packed {
+            name: "vocab".into(),
+            dtype: "u8",
+            dims: vec![at[n] as u64],
+            bytes: tokens.concat(),
+        },
+        Packed {
+            name: "vocab_at".into(),
+            dtype: "u32",
+            dims: vec![n as u64 + 1],
+            bytes: at.iter().flat_map(|v| v.to_le_bytes()).collect(),
+        },
     ])
 }
 
@@ -320,41 +366,99 @@ pub fn llm(model: &[u8], data: &[u8], tokenizer_json: &str) -> Result<Vec<u8>, S
         return Err("the embedding and the output layer differ: not tied".into());
     }
     let emb = take(&m, &format!("{e}_quant"))?;
-    let [vocab_rows, half] = emb.dims[..] else { return Err("embedding: not a matrix".into()) };
-    for (suffix, name, dtype) in [("q", "_quant", "u8"), ("s", "_scales", "f32"), ("z", "_zp", "u8")] {
+    let [vocab_rows, half] = emb.dims[..] else {
+        return Err("embedding: not a matrix".into());
+    };
+    for (suffix, name, dtype) in [
+        ("q", "_quant", "u8"),
+        ("s", "_scales", "f32"),
+        ("z", "_zp", "u8"),
+    ] {
         let t = take(&m, &format!("{e}{name}"))?;
-        out.push(Packed { name: format!("embed.{suffix}"), dtype, dims: t.dims.clone(), bytes: t.bytes.clone() });
+        out.push(Packed {
+            name: format!("embed.{suffix}"),
+            dtype,
+            dims: t.dims.clone(),
+            bytes: t.bytes.clone(),
+        });
     }
     let hidden = half * 2;
     let mut kinds = String::new();
     for l in 0.. {
         let p = format!("model.layers.{l}");
-        if !m.inits.contains_key(&format!("{p}.operator_layernorm.weight")) {
+        if !m
+            .inits
+            .contains_key(&format!("{p}.operator_layernorm.weight"))
+        {
             break;
         }
         let w = |s: &str| format!("model_layers_{l}_{s}_MatMul_weight");
-        float(&m, &format!("L{l}.norm_op"), &format!("{p}.operator_layernorm.weight"), &mut out)?;
-        float(&m, &format!("L{l}.norm_ffn"), &format!("{p}.ffn_layernorm.weight"), &mut out)?;
+        float(
+            &m,
+            &format!("L{l}.norm_op"),
+            &format!("{p}.operator_layernorm.weight"),
+            &mut out,
+        )?;
+        float(
+            &m,
+            &format!("L{l}.norm_ffn"),
+            &format!("{p}.ffn_layernorm.weight"),
+            &mut out,
+        )?;
         if m.inits.contains_key(&format!("{p}.conv.conv.weight")) {
             kinds.push('c');
             nbits4(&m, &format!("L{l}.in"), &[w("conv_in_proj")], &mut out)?;
             nbits4(&m, &format!("L{l}.out"), &[w("conv_out_proj")], &mut out)?;
-            float(&m, &format!("L{l}.conv"), &format!("{p}.conv.conv.weight"), &mut out)?;
+            float(
+                &m,
+                &format!("L{l}.conv"),
+                &format!("{p}.conv.conv.weight"),
+                &mut out,
+            )?;
         } else {
             kinds.push('a');
-            nbits4(&m, &format!("L{l}.qkv"), &[w("attn_q_proj"), w("attn_k_proj"), w("attn_v_proj")], &mut out)?;
+            nbits4(
+                &m,
+                &format!("L{l}.qkv"),
+                &[w("attn_q_proj"), w("attn_k_proj"), w("attn_v_proj")],
+                &mut out,
+            )?;
             nbits4(&m, &format!("L{l}.o"), &[w("attn_o_proj")], &mut out)?;
-            float(&m, &format!("L{l}.qn"), &format!("{p}.attn.q_norm.layernorm.weight"), &mut out)?;
-            float(&m, &format!("L{l}.kn"), &format!("{p}.attn.k_norm.layernorm.weight"), &mut out)?;
+            float(
+                &m,
+                &format!("L{l}.qn"),
+                &format!("{p}.attn.q_norm.layernorm.weight"),
+                &mut out,
+            )?;
+            float(
+                &m,
+                &format!("L{l}.kn"),
+                &format!("{p}.attn.k_norm.layernorm.weight"),
+                &mut out,
+            )?;
         }
-        nbits4(&m, &format!("L{l}.gu"), &[w("mlp_gate_proj"), w("mlp_up_proj")], &mut out)?;
+        nbits4(
+            &m,
+            &format!("L{l}.gu"),
+            &[w("mlp_gate_proj"), w("mlp_up_proj")],
+            &mut out,
+        )?;
         nbits4(&m, &format!("L{l}.down"), &[w("mlp_down_proj")], &mut out)?;
     }
     let last = kinds.len();
-    float(&m, "final_norm", &format!("model.layers.{last}.final_norm_layernorm.weight"), &mut out)?;
+    float(
+        &m,
+        "final_norm",
+        &format!("model.layers.{last}.final_norm_layernorm.weight"),
+        &mut out,
+    )?;
     float(&m, "cos", "cos_cache", &mut out)?;
     float(&m, "sin", "sin_cache", &mut out)?;
-    let ffn = out.iter().find(|t| t.name == "L0.down.q").map(|t| t.dims[1] * 2).unwrap_or(0);
+    let ffn = out
+        .iter()
+        .find(|t| t.name == "L0.down.q")
+        .map(|t| t.dims[1] * 2)
+        .unwrap_or(0);
     let positions = take(&m, "cos_cache")?.dims[0];
     out.extend(vocab(tokenizer_json, vocab_rows as usize)?);
     // The rest of the shape is the export's: GroupQueryAttention 16 heads over 8, head 64, scale 1/8, rotary halves
@@ -371,13 +475,21 @@ mod tests {
 
     #[test]
     fn pack_aligns_every_tensor_and_its_header_reads() {
-        let t = |name: &str, n: usize| Packed { name: name.into(), dtype: "u8", dims: vec![n as u64], bytes: vec![7; n] };
+        let t = |name: &str, n: usize| Packed {
+            name: name.into(),
+            dtype: "u8",
+            dims: vec![n as u64],
+            bytes: vec![7; n],
+        };
         let file = write(&[t("a", 3), t("b", 300), t("c", 1)], r#"{"x":1}"#);
         assert_eq!(&file[..4], MAGIC);
         let len = u32::from_le_bytes(file[8..12].try_into().unwrap()) as usize;
         let header: serde_json::Value = serde_json::from_slice(&file[12..12 + len]).unwrap();
         for e in header["tensors"].as_array().unwrap() {
-            let (o, b) = (e["offset"].as_u64().unwrap() as usize, e["bytes"].as_u64().unwrap() as usize);
+            let (o, b) = (
+                e["offset"].as_u64().unwrap() as usize,
+                e["bytes"].as_u64().unwrap() as usize,
+            );
             assert_eq!(o % ALIGN, 0);
             assert!(o >= 12 + len);
             assert!(file[o..o + b].iter().all(|&x| x == 7));
@@ -392,4 +504,174 @@ mod tests {
         assert_eq!(b[&'Ġ'], b' ');
         assert_eq!(b[&'a'], b'a');
     }
+}
+
+fn half_to_f32(h: u16) -> f32 {
+    let (s, e, m) = ((h >> 15) as u32, ((h >> 10) & 31) as i32, (h & 1023) as u32);
+    let v = match e {
+        0 => m as f32 * 2f32.powi(-24),
+        31 => {
+            if m == 0 {
+                f32::INFINITY
+            } else {
+                f32::NAN
+            }
+        }
+        _ => f32::from_bits(((e - 15 + 127) as u32) << 23 | m << 13),
+    };
+    if s == 1 { -v } else { v }
+}
+
+/// A float tensor as f32 bytes, from float32, float16 (`__fp16`) or per-channel int8 (`__q8` times `__q8s`).
+fn floats(m: &Onnx, name: &str) -> Result<(Vec<u64>, Vec<f32>), String> {
+    if let Some(t) = m.inits.get(name).filter(|t| t.ty == 1) {
+        return Ok((
+            t.dims.clone(),
+            t.bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| f32::from_le_bytes(*c))
+                .collect(),
+        ));
+    }
+    if let Some(t) = m.inits.get(&format!("{name}__fp16")) {
+        return Ok((
+            t.dims.clone(),
+            t.bytes
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|c| half_to_f32(u16::from_le_bytes(*c)))
+                .collect(),
+        ));
+    }
+    let q = take(m, &format!("{name}__q8"))?;
+    let (_, s) = floats(m, &format!("{name}__q8s"))?;
+    let per = q.bytes.len() / s.len();
+    Ok((
+        q.dims.clone(),
+        q.bytes
+            .iter()
+            .enumerate()
+            .map(|(i, &b)| b as i8 as f32 * s[i / per])
+            .collect(),
+    ))
+}
+
+fn f32s(name: &str, dims: Vec<u64>, v: &[f32]) -> Packed {
+    Packed {
+        name: name.into(),
+        dtype: "f32",
+        dims,
+        bytes: v.iter().flat_map(|x| x.to_le_bytes()).collect(),
+    }
+}
+
+/// Multiply-adds a frame (a time step) of every weight-reading op of a graph: `MatMulNBits` N·K, `Conv` and `Gemm`
+/// by their weight's size; its stored weight bytes; and its matrix ops (MatMulNBits, MatMul, Conv, Gemm: a
+/// hand-written graph has at least a dispatch each). The spike's estimate of a whole line (gate-3.md) scales its
+/// measured block by these.
+pub fn cost(m: &Onnx) -> (u64, u64, u64) {
+    let size = |n: &str| -> u64 {
+        [n.to_string(), format!("{n}__q8"), format!("{n}__fp16")]
+            .iter()
+            .find_map(|k| m.inits.get(k))
+            .map(|t| t.dims.iter().product())
+            .unwrap_or(0)
+    };
+    let mut macs = 0;
+    let ops = m
+        .nodes
+        .iter()
+        .filter(|n| matches!(n.op.as_str(), "MatMulNBits" | "Conv" | "Gemm" | "MatMul"))
+        .count() as u64;
+    for n in &m.nodes {
+        macs += match n.op.as_str() {
+            "MatMulNBits" => {
+                (n.ints.get("N").map_or(0, |v| v[0]) * n.ints.get("K").map_or(0, |v| v[0])) as u64
+            }
+            "Conv" | "Gemm" => n.inputs.get(1).map_or(0, |w| size(w)),
+            _ => 0,
+        };
+    }
+    (
+        macs,
+        m.inits.values().map(|t| t.bytes.len() as u64).sum(),
+        ops,
+    )
+}
+
+/// One Supertonic ConvNeXt block (the vector estimator's `main_blocks.0.convnext.0`: depthwise conv k5, LayerNorm,
+/// 512 → 2048 → 512 8-bit pointwise, GELU, gamma, residual) as the spike runs it, and the four graphs' costs in meta.
+/// The 8-bit weights stay as shipped (`[N][K/32][32]` bytes, zero 128, an f16 scale a block, here as f32).
+pub fn voice(graphs: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
+    let mut costs = vec![];
+    let mut out = vec![];
+    for (name, bytes) in graphs {
+        let m = read(bytes, &[])?;
+        let (macs, stored, ops) = cost(&m);
+        costs.push(format!(
+            r#""{name}":{{"macs":{macs},"bytes":{stored},"ops":{ops}}}"#
+        ));
+        if *name != "vector_estimator" {
+            continue;
+        }
+        let p = "vector_estimator.tts.ttl.vector_field.main_blocks.0.convnext.0";
+        let (dims, w) = floats(&m, &format!("{p}.dwconv.weight"))?;
+        out.push(f32s("dw.w", dims, &w));
+        for (to, from) in [
+            ("dw.b", "dwconv.bias"),
+            ("ln.w", "norm.norm.weight"),
+            ("ln.b", "norm.norm.bias"),
+            ("pw1.b", "pwconv1.bias"),
+            ("pw2.b", "pwconv2.bias"),
+            ("gamma", "gamma"),
+        ] {
+            let (dims, v) = floats(&m, &format!("{p}.{from}"))?;
+            out.push(f32s(to, dims, &v));
+        }
+        for (pw, to) in [("pwconv1", "pw1"), ("pwconv2", "pw2")] {
+            let q = take(&m, &format!("{p}.{pw}.weight__nb8"))?;
+            out.push(Packed {
+                name: format!("{to}.q"),
+                dtype: "u8",
+                dims: q.dims.clone(),
+                bytes: q.bytes.clone(),
+            });
+            let (dims, s) = floats(&m, &format!("{p}.{pw}.weight__nb8s"))?;
+            out.push(f32s(&format!("{to}.s"), dims, &s));
+        }
+        let pads = take(
+            &m,
+            "/vector_estimator/vector_field/main_blocks.0/convnext.0/dwconv/Pad",
+        )
+        .or_else(|_| {
+            take(
+                &m,
+                "/vector_estimator/vector_field/main_blocks.0/convnext.0/dwconv/Cast_output_0",
+            )
+        })?;
+        let pads: Vec<i64> = pads
+            .bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| i64::from_le_bytes(*c))
+            .collect();
+        costs.push(format!(
+            r#""pads":[{}]"#,
+            pads.iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        ));
+    }
+    Ok(write(
+        &out,
+        &format!(
+            "{{\"kind\":\"supertonic-block\",\"channels\":512,\"hidden\":2048,\"kernel\":5,\"dilation\":1,\"eps\":1e-6,{}}}",
+            costs.join(",")
+        ),
+    ))
 }

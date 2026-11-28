@@ -37,8 +37,8 @@ pub fn header_len(first: &[u8]) -> Result<usize, String> {
 fn field<'a>(s: &'a str, key: &str) -> Option<&'a str> {
     let at = s.find(&format!("\"{key}\":"))? + key.len() + 3;
     let rest = &s[at..];
-    let end = if rest.starts_with('"') {
-        return rest[1..].find('"').map(|e| &rest[1..1 + e]);
+    let end = if let Some(quoted) = rest.strip_prefix('"') {
+        return quoted.find('"').map(|e| &quoted[..e]);
     } else if rest.starts_with('[') {
         rest.find(']')? + 1
     } else {
@@ -60,28 +60,45 @@ pub fn meta_str<'a>(meta: &'a str, key: &str) -> Option<&'a str> {
 /// The header of a pack whose first `header_len` bytes are `head`.
 pub fn header(head: &[u8]) -> Result<Header, String> {
     let len = header_len(head)?;
-    let text = std::str::from_utf8(head.get(12..len).ok_or("pack header cut short")?).map_err(|e| e.to_string())?;
+    let text = std::str::from_utf8(head.get(12..len).ok_or("pack header cut short")?)
+        .map_err(|e| e.to_string())?;
     let list_end = text.find("],\"meta\":").ok_or("pack header: no meta")?;
     let meta = text[list_end + 9..text.len() - 1].to_string();
     let mut tensors = vec![];
     for e in text[..list_end].split("},{") {
-        let num = |k: &str| field(e, k).and_then(|v| v.parse::<usize>().ok()).ok_or(format!("pack header: {k} in {e}"));
+        let num = |k: &str| {
+            field(e, k)
+                .and_then(|v| v.parse::<usize>().ok())
+                .ok_or(format!("pack header: {k} in {e}"))
+        };
         let dims = field(e, "dims").ok_or("pack header: dims")?;
         tensors.push(Entry {
             name: field(e, "name").ok_or("pack header: name")?.to_string(),
             dtype: field(e, "dtype").ok_or("pack header: dtype")?.to_string(),
-            dims: dims.trim_matches(['[', ']']).split(',').filter(|d| !d.is_empty()).map(|d| d.parse().unwrap_or(0)).collect(),
+            dims: dims
+                .trim_matches(['[', ']'])
+                .split(',')
+                .filter(|d| !d.is_empty())
+                .map(|d| d.parse().unwrap_or(0))
+                .collect(),
             offset: num("offset")?,
             bytes: num("bytes")?,
         });
     }
     let data_at = tensors.iter().map(|t| t.offset).min().unwrap_or(len);
-    Ok(Header { tensors, meta, data_at })
+    Ok(Header {
+        tensors,
+        meta,
+        data_at,
+    })
 }
 
 impl Header {
     pub fn get(&self, name: &str) -> Result<&Entry, String> {
-        self.tensors.iter().find(|t| t.name == name).ok_or_else(|| format!("pack: no tensor {name}"))
+        self.tensors
+            .iter()
+            .find(|t| t.name == name)
+            .ok_or_else(|| format!("pack: no tensor {name}"))
     }
 }
 
@@ -93,12 +110,17 @@ pub struct Pack {
 
 impl Pack {
     pub fn read(bytes: Vec<u8>) -> Result<Pack, String> {
-        Ok(Pack { header: header(&bytes)?, bytes })
+        Ok(Pack {
+            header: header(&bytes)?,
+            bytes,
+        })
     }
 
     pub fn u8(&self, name: &str) -> Result<&[u8], String> {
         let e = self.header.get(name)?;
-        self.bytes.get(e.offset..e.offset + e.bytes).ok_or_else(|| format!("pack: {name} past the end"))
+        self.bytes
+            .get(e.offset..e.offset + e.bytes)
+            .ok_or_else(|| format!("pack: {name} past the end"))
     }
 
     pub fn f32(&self, name: &str) -> Result<&[f32], String> {

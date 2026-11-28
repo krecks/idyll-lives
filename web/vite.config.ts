@@ -339,7 +339,7 @@ function rustClient(): Plugin {
           res.writeHead(302, { location: '/rs/' }).end();
           return;
         }
-        const file = path === '/rs/' || path === '/rs/index.html' ? 'rs/index.html' : /^\/assets\/[^/]+\.(?:js|wasm)$/.test(path) ? path.slice(1) : null;
+        const file = path === '/rs/' || path === '/rs/index.html' ? 'rs/index.html' : /^\/rs\/[\w-]+\.html$/.test(path) || /^\/assets\/[^/]+\.(?:js|wasm)$/.test(path) ? path.slice(1) : null;
         if (!file || !existsSync(join(RS_SITE, file))) {
           if (file === 'rs/index.html') res.writeHead(503, { 'content-type': 'text/plain' }).end('The Rust client is not built: bun run rs:dev in web/.');
           else next();

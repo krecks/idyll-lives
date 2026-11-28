@@ -18,7 +18,13 @@ impl<'a> Mat4<'a> {
         let q = p.u8(&format!("{name}.q"))?;
         let e = p.header.get(&format!("{name}.q"))?;
         let (n, k) = (e.dims[0] as usize, e.dims[1] as usize * 2);
-        Ok(Mat4 { q, s: p.f32(&format!("{name}.s"))?, z: p.u8(&format!("{name}.z"))?, n, k })
+        Ok(Mat4 {
+            q,
+            s: p.f32(&format!("{name}.s"))?,
+            z: p.u8(&format!("{name}.z"))?,
+            n,
+            k,
+        })
     }
 
     /// Row `r` dotted with `x`.
@@ -84,7 +90,11 @@ impl Shape {
             hidden: n("hidden")? as usize,
             ffn: n("ffn")? as usize,
             vocab: n("vocab")? as usize,
-            layers: meta_str(meta, "layers").ok_or("pack meta: no layers")?.chars().map(|c| c == 'a').collect(),
+            layers: meta_str(meta, "layers")
+                .ok_or("pack meta: no layers")?
+                .chars()
+                .map(|c| c == 'a')
+                .collect(),
             heads: n("heads")? as usize,
             kv_heads: n("kv_heads")? as usize,
             head_dim: n("head_dim")? as usize,
@@ -95,8 +105,20 @@ impl Shape {
 }
 
 enum Layer<'a> {
-    Conv { inp: Mat4<'a>, out: Mat4<'a>, taps: &'a [f32], state: Vec<f32> },
-    Attn { qkv: Mat4<'a>, o: Mat4<'a>, qn: &'a [f32], kn: &'a [f32], k: Vec<f32>, v: Vec<f32> },
+    Conv {
+        inp: Mat4<'a>,
+        out: Mat4<'a>,
+        taps: &'a [f32],
+        state: Vec<f32>,
+    },
+    Attn {
+        qkv: Mat4<'a>,
+        o: Mat4<'a>,
+        qn: &'a [f32],
+        kn: &'a [f32],
+        k: Vec<f32>,
+        v: Vec<f32>,
+    },
 }
 
 struct Block<'a> {
@@ -119,8 +141,16 @@ pub struct CpuLlm<'a> {
 }
 
 impl<'a> CpuLlm<'a> {
-    pub fn new(p: &'a Pack) -> Result<Self, String> {
-        let shape = Shape::of(&p.header.meta)?;
+    /// `ctx`: positions the KV cache holds (at most the model's).
+    pub fn new(p: &'a Pack, ctx: usize) -> Result<Self, String> {
+        let mut shape = Shape::of(&p.header.meta)?;
+        if ctx > shape.positions {
+            return Err(format!(
+                "spike: {ctx} positions, the model reads {}",
+                shape.positions
+            ));
+        }
+        shape.positions = ctx;
         let mut blocks = vec![];
         for (l, &attn) in shape.layers.iter().enumerate() {
             let layer = if attn {
@@ -200,19 +230,33 @@ impl<'a> CpuLlm<'a> {
         for b in &mut blocks {
             rms_norm(&x, b.norm_op, sh.eps, &mut n);
             match &mut b.layer {
-                Layer::Conv { inp, out, taps, state } => {
+                Layer::Conv {
+                    inp,
+                    out,
+                    taps,
+                    state,
+                } => {
                     let t = &mut big[..3 * h];
                     inp.gemv(&n, t);
                     for c in 0..h {
                         let bx = t[c] * t[2 * h + c];
-                        let conv = taps[c * 3] * state[c * 2] + taps[c * 3 + 1] * state[c * 2 + 1] + taps[c * 3 + 2] * bx;
+                        let conv = taps[c * 3] * state[c * 2]
+                            + taps[c * 3 + 1] * state[c * 2 + 1]
+                            + taps[c * 3 + 2] * bx;
                         state[c * 2] = state[c * 2 + 1];
                         state[c * 2 + 1] = bx;
                         n[c] = t[h + c] * conv;
                     }
                     out.gemv(&n, &mut y);
                 }
-                Layer::Attn { qkv, o, qn, kn, k, v } => {
+                Layer::Attn {
+                    qkv,
+                    o,
+                    qn,
+                    kn,
+                    k,
+                    v,
+                } => {
                     let (nq, nkv) = (sh.heads * d, sh.kv_heads * d);
                     let mut t = vec![0.0; nq + 2 * nkv];
                     qkv.gemv(&n, &mut t);
@@ -229,7 +273,8 @@ impl<'a> CpuLlm<'a> {
                         self.rope(&mut tmp);
                         let at = (kh * sh.positions + pos) * d;
                         k[at..at + d].copy_from_slice(&tmp);
-                        v[at..at + d].copy_from_slice(&t[nq + nkv + kh * d..nq + nkv + (kh + 1) * d]);
+                        v[at..at + d]
+                            .copy_from_slice(&t[nq + nkv + kh * d..nq + nkv + (kh + 1) * d]);
                     }
                     let scale = 1.0 / (d as f32).sqrt();
                     let group = sh.heads / sh.kv_heads;
@@ -246,7 +291,10 @@ impl<'a> CpuLlm<'a> {
                         let w: Vec<f32> = scores.iter().map(|s| (s - max).exp()).collect();
                         let total: f32 = w.iter().sum();
                         for i in 0..d {
-                            n[hd * d + i] = (0..=pos).map(|p| w[p] * v[(kh * sh.positions + p) * d + i]).sum::<f32>() / total;
+                            n[hd * d + i] = (0..=pos)
+                                .map(|p| w[p] * v[(kh * sh.positions + p) * d + i])
+                                .sum::<f32>()
+                                / total;
                         }
                     }
                     o.gemv(&n[..nq], &mut y);

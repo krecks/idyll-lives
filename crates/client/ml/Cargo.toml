@@ -19,7 +19,35 @@ wasm-bindgen = "=0.2.130"
 # As client-render: WebGPU only on the web, the patched copy (OD-3; `subgroups` reductions).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 client-web = { path = "../web" }
+# ML-01's bench pages and ML worker entry (spike/web.rs): fetch, streams, workers, messages.
+js-sys = "0.3"
 wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "DecompressionStream",
+  "CompressionFormat",
+  "DedicatedWorkerGlobalScope",
+  "Document",
+  "Element",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "Location",
+  "MessageEvent",
+  "Node",
+  "Navigator",
+  "Performance",
+  "ReadableStream",
+  "ReadableStreamDefaultReader",
+  "ReadableWritablePair",
+  "Response",
+  "Window",
+  "Worker",
+  "WorkerGlobalScope",
+  "WorkerNavigator",
+  "WorkerOptions",
+  "WorkerType",
+  "WritableStream",
+  "console",
+] }
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "webgpu", "wgsl"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "vulkan", "dx12"] }

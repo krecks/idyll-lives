@@ -387,11 +387,13 @@ dependencies = [
  "client-base",
  "client-media",
  "client-web",
+ "js-sys",
  "pollster",
  "sha2",
  "voice",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
  "wgpu",
 ]
 

@@ -19,15 +19,19 @@ use std::path::Path;
 use std::process::Command;
 
 /// The modules: their package under `web/.rs/pkg/`, the library's file stem, and the name they ship under.
-const MODULES: [(&str, &str, &str); 2] = [
+const MODULES: [(&str, &str, &str); 3] = [
     ("shell", "client_shell", "client-shell"),
     ("client", "client", "client"),
+    ("ml", "client_ml", "client-ml"),
 ];
 /// The worker entries: the script's name, the module it starts, and the module's entry function.
-const WORKERS: [(&str, &str, &str); 2] = [
+const WORKERS: [(&str, &str, &str); 3] = [
     ("client-worker", "client", "client_main"),
     ("job-worker", "client", "job_main"),
+    ("ml-worker", "client-ml", "ml_main"),
 ];
+/// The model bench pages (ML-01): `web/rs/<name>.html`, each with the ML module's line.
+const BENCH_PAGES: [&str; 2] = ["llm-bench", "voice-bench"];
 /// Where the page's generated line goes in `web/rs/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
 
@@ -123,6 +127,14 @@ fn run(args: &[String]) -> Result<(), String> {
         &workers[0],
     )?;
     std::fs::write(site.join("rs/index.html"), page).map_err(|e| format!("rs/index.html: {e}"))?;
+    for name in BENCH_PAGES {
+        let template = root.join(format!("web/rs/{name}.html"));
+        let html = String::from_utf8(read(&template)?)
+            .map_err(|e| format!("{}: {e}", template.display()))?;
+        let html = bench_page(&html, &glue[2], &wasm[2], &workers[2])?;
+        std::fs::write(site.join(format!("rs/{name}.html")), html)
+            .map_err(|e| format!("rs/{name}.html: {e}"))?;
+    }
     for file in glue.iter().chain(&wasm).chain(&workers) {
         let size = std::fs::metadata(assets.join(file))
             .map(|m| m.len())
@@ -179,6 +191,17 @@ fn page(
     Ok(template.replace(MARKER, &line))
 }
 
+/// A model bench page: its one line starts the ML module on the page, which sets the hooks and starts ML workers.
+fn bench_page(template: &str, glue: &str, wasm: &str, worker: &str) -> Result<String, String> {
+    if template.matches(MARKER).count() != 1 {
+        return Err(format!("a bench page needs exactly one {MARKER}"));
+    }
+    let line = format!(
+        "<script type=\"module\">import init, {{ ml_page_main }} from '../assets/{glue}'; await init({{ module_or_path: '../assets/{wasm}' }}); ml_page_main(new URL('../assets/{worker}', location.href).href);</script>"
+    );
+    Ok(template.replace(MARKER, &line))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +236,22 @@ mod tests {
         ));
         assert!(out.contains("shell_main('../assets/c.wasm', '../assets/w.js')"));
         assert!(page("<body></body>", "s.js", "s.wasm", "c.wasm", "w.js").is_err());
+    }
+
+    #[test]
+    fn a_bench_page_starts_the_ml_module_with_its_worker() {
+        let page = bench_page(
+            "<body><!-- client-loader --></body>",
+            "client-ml-1.js",
+            "client-ml-2.wasm",
+            "ml-worker-3.js",
+        )
+        .unwrap();
+        assert!(page.contains("import init, { ml_page_main } from '../assets/client-ml-1.js'"));
+        assert!(
+            page.contains("ml_page_main(new URL('../assets/ml-worker-3.js', location.href).href)")
+        );
+        assert!(bench_page("<body></body>", "a", "b", "c").is_err());
     }
 
     #[test]
