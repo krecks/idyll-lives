@@ -12,7 +12,10 @@
 //@ pipeline glow passes=main,mirror blend=add
 //@ pipeline film passes=main blend=alpha later
 #include "lib/vertex.wgsl"
+// (Depth passes carry no light: their modules stay small.)
+#if PASS_COLOR
 #include "lit.wgsl"
+#endif
 
 #if CUTOUT
 /// Off where MSAA does alpha-to-coverage (a preset value: one compile each, RUST-PLAN.md 2.2).
