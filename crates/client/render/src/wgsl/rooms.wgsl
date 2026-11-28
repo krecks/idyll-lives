@@ -118,7 +118,8 @@ fn lamp_shadow_cone(shadow: f32, spot: vec3f, l: vec3f, cone: vec2f) -> f32 {
 
 /// The light on `s` from the sky and the sun, in its room or underground (no lamps: R-07 adds them with
 /// `light_from`, a room's at a time), before `light_end`. `here`: its room, for the lamps.
-fn light_room(s: Surface, here: u32) -> Light {
+/// The room's light before the sun: `sun_share` out is the share of the sun's light that reaches the surface.
+fn light_room_sky(s: Surface, here: u32, sun_share: ptr<function, f32>) -> Light {
     var l = light_start(s);
     let u = under_at(s.world);
     if (u.grey) {
@@ -138,7 +139,14 @@ fn light_room(s: Surface, here: u32) -> Light {
     }
     l.ambient *= u.share.z;
     l.reflection *= u.share.z;
-    light_sun(&l, s, u.share.x * sky);
+    *sun_share = u.share.x * sky;
+    return l;
+}
+
+fn light_room(s: Surface, here: u32) -> Light {
+    var share = 1.0;
+    var l = light_room_sky(s, here, &share);
+    light_sun(&l, s, share);
     return l;
 }
 

@@ -22,6 +22,8 @@ pub mod flags {
     pub const CONE_OK: u32 = 1 << 5;
     /// Its pipeline draws both faces: its clusters are never left out for facing away.
     pub const BOTH_FACES: u32 = 1 << 6;
+    /// Its colour tints only where the vertex colour is white (a parked car's paint; `wgsl/surface.wgsl`).
+    pub const TINT_WHITE: u32 = 1 << 7;
 }
 
 /// An instance's row (`Instance` in the WGSL).

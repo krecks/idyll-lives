@@ -33,6 +33,8 @@ const POSES = {
   // The bench's orbit path at its start, held at 10 hours, and from the other side.
   orbit: { bench: 'village', hold: '1', freeze: '1', hour: '10', secs: '600', warmup: '0' },
   far: { bench: 'village', hold: '1', freeze: '1', hour: '10', at: '20', secs: '600', warmup: '0' },
+  // render.mjs's `orbit-day-0` (13 hours): the TS client's picture at the same pose.
+  day: { bench: 'village', hold: '1', freeze: '1', hour: '13', secs: '600', warmup: '0' },
   // The wide pose at 15 hours.
   wide: { bench: 'village', cam: 'wide', hold: '1', hour: '15', secs: '600', warmup: '0' },
   // The wall modes (H-03) at render.mjs's `play-day`, `play-day-b`, `up-day` and `down-day`: cut away from both

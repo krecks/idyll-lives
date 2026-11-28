@@ -15,7 +15,7 @@
 //
 // A surface's fragment stage fills a `Surface` and calls `lit`; one with its own lights or shares (rooms and lamps:
 // H-03, R-07; residents: H-02; finish layers: H-04) calls the parts: `light_start`, `light_from`, `light_sun`,
-// `light_end`.
+// `light_end` (itself `light_pbr`, then `light_look`: a finish's layers go between the two).
 #include "lib/bind.wgsl"
 #include "soft.wgsl"
 #include "fog.wgsl"
@@ -191,11 +191,15 @@ fn light_start(s: Surface) -> Light {
     l.direct = vec3f(0.0);
     l.ambient = ambient_sky(s.n) * (1.0 - spec);
     l.specular = vec3f(0.0);
-    // Lagarde's term: F0 + (max(gloss, F0) - F0) · (1 - n·v)⁵.
-    let f0 = max(spec, vec3f(0.001));
-    let slant = pow5(1.0 - saturate(dot(s.v, s.n)));
-    l.reflection = reflected_sky(reflect(-s.v, s.n), s.gloss) * (f0 + (max(vec3f(s.gloss), f0) - f0) * slant);
+    l.reflection = reflected_sky(reflect(-s.v, s.n), s.gloss) * lagarde(s);
     return l;
+}
+
+/// Lagarde's term, the share of what is around a surface it reflects: F0 + (max(gloss, F0) - F0) · (1 - n·v)⁵.
+fn lagarde(s: Surface) -> vec3f {
+    let f0 = max(specularity(s), vec3f(0.001));
+    let slant = pow5(1.0 - saturate(dot(s.v, s.n)));
+    return f0 + (max(vec3f(s.gloss), f0) - f0) * slant;
 }
 
 /// Adds a light: `to` towards it (unit), `colour` its light on a surface square on to it here (shadowed, fallen off).
@@ -216,6 +220,32 @@ fn light_sun(l: ptr<function, Light>, s: Surface, share: f32) {
 /// The surface's colour under `l`: occlusion, the look's units, PBR or the soft ramp, then the emission and the haze;
 /// or what `frame.look.z` asks for instead (the base colour, the normal: no light, no haze).
 fn light_end(l: Light, s: Surface) -> vec3f {
+    return light_look(light_pbr(l, s), l, s);
+}
+
+/// The light that falls on the surface (the fill and the direct light), occluded: what the diffuse colour takes.
+fn light_falling(l: Light, s: Surface) -> vec3f {
+    return (l.fill * s.contact + l.direct * mix(1.0, s.contact, frame.look.w)) * s.ao;
+}
+
+fn diffuse_colour(s: Surface) -> vec3f {
+    return s.albedo * ((1.0 - s.metal) * DIELECTRIC);
+}
+
+/// The plain PBR colour under `l`: diffuse, ambient, highlights in the look's units, reflection. (A finish's layers
+/// go over it before `light_look`: `surface.wgsl`.)
+fn light_pbr(l: Light, s: Surface) -> vec3f {
+    // Contact shading is for the light that falls on a surface: highlights and reflections keep theirs, or a tap a
+    // hand from the wall, which is all reflection, goes black.
+    let shine = s.ao * s.contact / max(s.contact, 0.05);
+    let diffuse = diffuse_colour(s);
+    return diffuse * light_falling(l, s) + diffuse * l.ambient * (s.ao * s.contact)
+        + (l.specular * frame.look.y + l.reflection) * shine;
+}
+
+/// `pbr` as shown: PBR or the soft ramp, then the emission and the haze; or what `frame.look.z` asks for instead
+/// (the base colour, the normal: no light, no haze).
+fn light_look(pbr: vec3f, l: Light, s: Surface) -> vec3f {
     let mode = u32(frame.look.z);
     if (mode == 1u) {
         return max(base_colour(s), vec3f(0.0));
@@ -223,16 +253,9 @@ fn light_end(l: Light, s: Surface) -> vec3f {
     if (mode == 2u) {
         return pow(s.n * 0.5 + 0.5, vec3f(2.2));
     }
-    let falling = (l.fill * s.contact + l.direct * mix(1.0, s.contact, frame.look.w)) * s.ao;
-    // Contact shading is for the light that falls on a surface: highlights and reflections keep theirs, or a tap a
-    // hand from the wall, which is all reflection, goes black.
-    let shine = s.ao * s.contact / max(s.contact, 0.05);
-    let diffuse = s.albedo * ((1.0 - s.metal) * DIELECTRIC);
-    let direct = diffuse * falling;
-    let pbr = direct + diffuse * l.ambient * (s.ao * s.contact) + (l.specular * frame.look.y + l.reflection) * shine;
     var colour = pbr;
     if (frame.look.x > 0.5) {
-        colour = soft_look(pbr, direct, base_colour(s), dot(s.n, s.v), s.saturation);
+        colour = soft_look(pbr, diffuse_colour(s) * light_falling(l, s), base_colour(s), dot(s.n, s.v), s.saturation);
     }
     return fogged(colour + s.emissive, s.world);
 }
