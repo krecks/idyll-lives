@@ -53,6 +53,8 @@ pub struct Life {
     stress: usize,
     stress_at: [f64; 2],
     stressed: bool,
+    /// The thread's time posing them and bringing them to the lot a frame, smoothed (ms).
+    ms: f64,
 }
 
 impl Life {
@@ -115,6 +117,7 @@ impl Life {
             stress,
             stress_at: at,
             stressed: false,
+            ms: 0.0,
         }
     }
 
@@ -140,6 +143,7 @@ impl Life {
         let Some(chars) = &mut self.chars else {
             return false;
         };
+        let started = (gpu.hooks.now)();
         chars.view_mut().camera = Some([
             camera.eye[0],
             camera.eye[1],
@@ -227,7 +231,9 @@ impl Life {
             }
         }
         self.drawn = chars.visible[..count].iter().filter(|v| **v != 0).count();
-        residents::sync(lot, gpu, chars, &self.shadows, count)
+        let changed = residents::sync(lot, gpu, chars, &self.shadows, count);
+        self.ms += ((gpu.hooks.now)() - started - self.ms) * 0.1;
+        changed
     }
 
     /// The things whose prop at rest is in someone's hand now.
@@ -235,8 +241,8 @@ impl Life {
         self.chars.as_ref().map(|c| &c.rest_taken)
     }
 
-    /// CPU time of the last pose (ms, smoothed).
+    /// The thread's time for the residents a frame (ms, smoothed): posed and brought to the lot.
     pub fn update_ms(&self) -> f64 {
-        self.chars.as_ref().map_or(0.0, |c| c.update_ms)
+        self.ms
     }
 }
