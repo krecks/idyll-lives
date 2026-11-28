@@ -121,11 +121,14 @@ jobs:
         working-directory: web
         run: bun install --frozen-lockfile
 
+      # `bun run rs`: the Rust client's shell and client (tools/wasm-cache.sh, optimised by `cargo wasm-opt`:
+      # no native wasm-opt here) and its page, served beside the game at /rs/; the build copies them into dist/.
       - name: WebAssembly, voice model and language model
         working-directory: web
         run: |
           bun run wasm
           bun run sound
+          bun run rs
           bun run voice
           bun run llm
 

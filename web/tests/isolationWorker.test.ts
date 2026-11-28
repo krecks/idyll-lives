@@ -31,6 +31,14 @@ describe('built', () => {
     expect(cacheOf('assets/index-Ab_d1-34.js')).toBe('littlelives-data');
   });
 
+  test("the Rust client's hashed files (cargo client-loader, copied into dist/assets/) go in the data cache; its page does not", () => {
+    for (const name of ['client-0a1b2c3d.wasm', 'client-0a1b2c3d.js', 'client-shell-0a1b2c3d.wasm', 'client-worker-0a1b2c3d.js', 'job-worker-0a1b2c3d.js']) {
+      expect(cacheOf(`assets/${name}`)).toBe('littlelives-data');
+    }
+    expect(cacheOf('rs/index.html')).toBeNull();
+    expect(cacheOf('rs/')).toBeNull();
+  });
+
   test("this build's query goes in this build's cache; another build's, or none, is not kept", () => {
     expect(cacheOf(`content/base.json?v=${BUILD}`)).toBe(`littlelives-build-${BUILD}`);
     expect(cacheOf('content/base.json?v=older')).toBeNull();

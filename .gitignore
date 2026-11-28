@@ -12,6 +12,8 @@ node_modules
 /bench-results
 /dev-logs
 /web/.assets
+# The Rust client's build (cargo client-loader): served at /rs/ by the dev server, copied into dist/ by the build
+/web/.rs
 __pycache__
 /tools/art/previews
 /web/.vite-cache
