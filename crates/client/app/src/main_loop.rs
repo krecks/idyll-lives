@@ -9,6 +9,7 @@
 
 use client_render::device::{Gpu, Hooks, wgpu};
 use client_render::frame::{Diag, Frame, Renderer};
+use client_render::pipelines;
 use client_web::events::{Held, Input, Queue};
 use client_web::worker::{self, Canvas, FromShell, Link, Start, ToClient, ToShell};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -58,6 +59,8 @@ pub struct Client {
     queue: Queue,
     /// The renderer, once its device is made.
     pub renderer: Option<Renderer>,
+    /// The session's pipelines (R-03), made in the background from the device's start.
+    pub pipelines: Option<(pipelines::Layouts, pipelines::Set)>,
     /// When the last frame was (the frame callback's clock), for the step between frames.
     last: f64,
     #[cfg(feature = "bench")]
@@ -84,6 +87,7 @@ impl Client {
             held: Held::default(),
             queue: Queue::default(),
             renderer: None,
+            pipelines: None,
             last: 0.0,
         }
     }
@@ -312,10 +316,39 @@ async fn start_renderer(looped: Rc<Loop>) {
     if device_probe::asked(&url) {
         renderer.measure_gpu(true);
     }
+    // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
+    let layouts = pipelines::Layouts::new(&renderer.gpu.device);
+    let key = pipelines::Key::new(&renderer.gpu, &renderer.quality.settings);
+    let log: Option<fn(&str)> = diag
+        .has("shaders")
+        .then_some(|line| web_sys::console::log_1(&line.into()));
+    // (In a bench build `&serial=1`: one at a time, to measure one's cost; `&salt=<n>`: new code, a cold measure.)
+    #[cfg(feature = "bench")]
+    let (serial, salt) = (
+        query.split('&').any(|p| p == "serial=1"),
+        query.split('&').find_map(|p| p.strip_prefix("salt=")?.parse().ok()).unwrap_or(0),
+    );
+    #[cfg(not(feature = "bench"))]
+    let (serial, salt) = (false, 0);
+    let how = pipelines::How { serial, log, salt };
+    let (set, fill) = pipelines::Set::start(&renderer.gpu, &layouts, key, how);
+    #[cfg(feature = "bench")]
+    let fill = {
+        let looped = looped.clone();
+        let probe = pipelines_probe::asked(&url);
+        async move {
+            fill.await;
+            if probe {
+                pipelines_probe::report(looped).await;
+            }
+        }
+    };
+    wasm_bindgen_futures::spawn_local(fill);
     if stopped() {
         return;
     }
     let mut client = looped.client.borrow_mut();
+    client.pipelines = Some((layouts, set));
     // (The window's size may have come while the device was being made, and configuring the canvas sets its size.)
     if client.size.device_width > 0 {
         let Size {
@@ -671,5 +704,75 @@ mod device_probe {
         });
         link.to_shell(&ToShell::Title(report.to_string()));
         running > 1
+    }
+}
+
+/// `?probe=pipelines` in a bench build: the pipeline table made in the browser, for `tools/render/check-pipelines.mjs`
+/// (R-03). After the session's set is made: its count and times, then every other preset's set, then the compiler's
+/// messages on every module, as JSON in the page's title. Validation errors reach the console as warnings
+/// (`HOOKS.error`).
+#[cfg(feature = "bench")]
+mod pipelines_probe {
+    use super::Loop;
+    use client_base::quality::{GraphicsPreset, quality};
+    use client_render::pipelines::{self, Key, Set};
+    use client_web::worker::ToShell;
+    use serde_json::json;
+    use std::rc::Rc;
+
+    pub fn asked(url: &str) -> bool {
+        url.split_once('?')
+            .is_some_and(|(_, q)| q.split(['&', '#']).any(|p| p == "probe=pipelines"))
+    }
+
+    fn progress(key: &Key, set: &Set) -> serde_json::Value {
+        let p = set.progress();
+        json!({ "samples": key.samples, "scene": format!("{:?}", key.scene), "prepass": key.prepass,
+            "lampShadows": key.lamp_shadows, "total": p.total, "first": p.first, "made": p.made,
+            "issueMs": p.issue_ms, "firstMs": p.first_ms, "allMs": p.all_ms })
+    }
+
+    pub async fn report(looped: Rc<Loop>) {
+        let (session, messages, mut keys) = {
+            let client = looped.client.borrow();
+            let (Some(renderer), Some((_, set))) = (&client.renderer, &client.pipelines) else {
+                return;
+            };
+            let gpu = &renderer.gpu;
+            let keys: Vec<Key> = [GraphicsPreset::Low, GraphicsPreset::Medium]
+                .iter()
+                .map(|&p| Key::new(gpu, &quality(p)))
+                .filter(|k| *k != set.key)
+                .collect();
+            (progress(&set.key, set), set.messages(), keys)
+        };
+        let mut messages = messages.await;
+        let mut others = Vec::new();
+        for key in keys.drain(..) {
+            let (set, fill) = {
+                let client = looped.client.borrow();
+                let (Some(renderer), Some((layouts, _))) = (&client.renderer, &client.pipelines)
+                else {
+                    return;
+                };
+                Set::start(&renderer.gpu, layouts, key, Default::default())
+            };
+            fill.await;
+            messages.extend(set.messages().await);
+            others.push(progress(&key, &set));
+        }
+        let standins = pipelines::MODULES.iter().filter(|m| m.standin).count();
+        let report = json!({
+            "session": session,
+            "others": others,
+            "modules": pipelines::MODULES.len(),
+            "standins": standins,
+            "rows": pipelines::RENDER.len(),
+            "compute": pipelines::COMPUTE.len(),
+            "madeInPlay": pipelines::made_in_play(),
+            "messages": messages.iter().map(|(m, s)| format!("{m}: {s}")).collect::<Vec<_>>(),
+        });
+        let client = looped.client.borrow();
+        client.link.to_shell(&ToShell::Title(report.to_string()));
     }
 }

@@ -405,6 +405,7 @@ dependencies = [
  "bytemuck",
  "client-base",
  "client-scene",
+ "naga",
  "pollster",
  "wgpu",
 ]
