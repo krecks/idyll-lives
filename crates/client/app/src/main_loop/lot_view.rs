@@ -14,7 +14,7 @@ use client_base::content_index::Content;
 use client_base::lens::{BETA_LIMITS, DEFAULT_ORBIT, LENS, RADIUS_LIMITS, WALL_HEIGHT};
 use client_base::protocol_build::ObjectPlacement;
 use client_base::render_types::Shading;
-use client_base::storeys::{StoreyLayout, object_centre, storey_of_row};
+use client_base::storeys::{StoreyLayout, storey_of_row};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::{ktx2, model};
@@ -22,8 +22,7 @@ use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::lot::{Camera, Light, Lot, Scene, Surface};
 use client_render::pipelines::{Layouts, Set};
-use client_scene::math::{compose, quat_yaw_pitch_roll};
-use client_scene::model_entry::{ModelEntryX, placement_variation};
+use client_scene::model_entry::ModelEntryX;
 use client_web::events::{Input, PointerKind};
 use client_web::fetch::{fetch_bytes, fetch_text, gunzip};
 use serde_json::Value;
@@ -299,7 +298,6 @@ async fn build(
 
     // One template a model; each thing a copy.
     let mut templates: HashMap<String, Option<usize>> = HashMap::new();
-    let mut m = [0.0; 16];
     for o in on_plot(&world, plot) {
         let def = content.object(&o.def);
         let key = def.map_or_else(|| format!("model.{}", o.def), |d| d.model.clone());
@@ -328,21 +326,9 @@ async fn build(
             .get(&key)
             .and_then(|e| e["vary"].as_f64())
             .unwrap_or(0.0);
-        let v = placement_variation(vary, o.x, o.z);
-        let (cx, cz) = object_centre(o.x, o.z, o.w, o.d, o.offset);
-        let yaw = o.rot * PI / 2.0 + o.turn.unwrap_or(0.0) * PI / 180.0 + v.turn;
-        let q = quat_yaw_pitch_roll(yaw, 0.0, 0.0);
-        compose(
-            v.size,
-            v.size,
-            v.size,
-            &q,
-            cx,
-            o.lift.unwrap_or(0.0),
-            cz,
-            &mut m,
-        );
-        scene.place(template, &m, flags::SHOWN | flags::CASTS_SUN);
+        // (The ground storey's rows: storey 0 from row 0.)
+        let (m, _) = client_scene::objects::object_matrix(o, vary, 0.0, 0.0);
+        scene.place(template, &m.map(f64::from), flags::SHOWN | flags::CASTS_SUN);
     }
 
     // The maps' GPU-ready copies.
