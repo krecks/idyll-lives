@@ -1,8 +1,8 @@
 //! The M0 scene (RUST-PLAN.md 8.1, R-05): the village save's home lot, lit by the game's clock in the Soft look,
 //! until the session (G-10) plays a game. The content and the save are fetched and the game started in the sim
 //! worker (A-03's bridge); once it runs, the home plot is the view, and the first world with its meshes is built
-//! into the lot: the simulation's floors and walls, the things on the plot from their model files and finishes
-//! (`client_render::lot`). The camera orbits the plot (drag, wheel), or takes the bench's held pose and hour.
+//! into the lot: the house (`client_scene::house`, S-01: its ground storey, cut away for the camera), the things on
+//! the plot from their model files and finishes (`client_render::lot`). The camera orbits the plot (drag, wheel), or takes the bench's held pose and hour.
 //!
 //! `?bench=<scene>` takes that bench save (`bench/<scene>.json.gz`), else `village`. The models and finishes come
 //! from `../assets/` (`manifest.json` and its packs); the compressed copies (models, the GPU-ready maps) from
@@ -31,6 +31,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::f64::consts::PI;
 use std::rc::Rc;
+
+mod house;
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
@@ -68,14 +70,16 @@ struct Assets {
     maps: HashMap<String, String>,
 }
 
-/// A lot's scene, its maps' files, its middle and reach.
-type Built = (Scene, Vec<(String, ktx2::Ktx2)>, [f32; 3], f32);
+/// A lot's scene (but the house's parts that follow the cutaway), those parts, its maps' files, its middle and reach.
+type Built = (Scene, Vec<house::CutMesh>, Vec<(String, ktx2::Ktx2)>, [f32; 3], f32);
 
 /// What comes from the network, filled by the tasks the lot starts.
 #[derive(Default)]
 struct Loading {
     bridge: Option<SimBridge>,
     content: Option<Content>,
+    /// The content's window styles (the index has none).
+    windows: Vec<client_base::content_types_b::WindowStyleDef>,
     assets: Option<Assets>,
     /// The lot made of the first world with meshes, and its maps' files, waiting for the GPU.
     scene: Option<Built>,
@@ -90,6 +94,9 @@ pub struct LotView {
     /// The newest world for the view with its meshes, until the lot is built of it.
     pending: Option<Rc<World>>,
     building: bool,
+    /// The lot's scene and maps, kept to make it again for another cutaway look (`house`), and the look it has.
+    kit: Option<Built>,
+    look: Option<u32>,
     lot: Option<Lot>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
@@ -262,6 +269,7 @@ async fn build(
     plot: [f64; 4],
     content: Rc<Content>,
     assets: Rc<Assets>,
+    looks: client_scene::house::HouseLooks,
 ) -> Result<Built, String> {
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
@@ -274,22 +282,7 @@ async fn build(
         })
     };
     let mut scene = Scene::default();
-    let meshes = world.meshes.as_ref().ok_or("the world has no meshes")?;
-    let mut sim = |key: &str, mesh, f| {
-        let entry = or_white(key);
-        let slot = scene.surface(Surface::of(&entry));
-        if let Some(t) = scene.sim_mesh(mesh, slot, colour(&entry.color)) {
-            scene.place(t, &IDENTITY, f);
-        }
-    };
-    // The walls cut away (the low walls) are what is seen; the full walls cast the sun's shadow.
-    sim(
-        "material.floor",
-        &meshes.floors,
-        flags::SHOWN | flags::CASTS_SUN,
-    );
-    sim("material.wall", &meshes.walls_low, flags::SHOWN);
-    sim("material.wall", &meshes.walls, flags::CASTS_SUN);
+    let cut = house::add(&mut scene, &world, plot, looks, &material);
     let [x, z, w, d] = plot;
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
@@ -357,7 +350,7 @@ async fn build(
         }
     }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
-    Ok((scene, maps, centre, reach))
+    Ok((scene, cut, maps, centre, reach))
 }
 
 impl LotView {
@@ -375,6 +368,10 @@ impl LotView {
                         l.content = Content::new(&content)
                             .map_err(|e| l.error = Some(e.to_string()))
                             .ok();
+                        l.windows = serde_json::from_str::<Value>(&content)
+                            .ok()
+                            .and_then(|v| serde_json::from_value(v["windowStyles"].clone()).ok())
+                            .unwrap_or_default();
                         l.bridge = Some(SimBridge::start(
                             port,
                             &content,
@@ -403,6 +400,8 @@ impl LotView {
             viewed: false,
             pending: None,
             building: false,
+            kit: None,
+            look: None,
             lot: None,
             centre: [0.0; 3],
             orbit: (
@@ -509,8 +508,9 @@ impl LotView {
         {
             self.building = true;
             let (into, wake) = (self.loading.clone(), self.wake.clone());
+            let looks = house::looks(&content, std::mem::take(&mut l.windows));
             wasm_bindgen_futures::spawn_local(async move {
-                let built = build(world, plot, Rc::new(content), Rc::new(assets)).await;
+                let built = build(world, plot, Rc::new(content), Rc::new(assets), looks).await;
                 let mut l = into.borrow_mut();
                 match built {
                     Ok(scene) => l.scene = Some(scene),
@@ -520,42 +520,44 @@ impl LotView {
                 wake();
             });
         }
-        // Made on the GPU once the session's pipelines are (none is made in play).
-        if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
+        // Made on the GPU once the session's pipelines are (none is made in play), and again when the cutaway's look
+        // changes (`house`).
+        if let Some(built) = l.scene.take() {
+            self.kit = Some(built);
+        }
+        let camera = self.camera(held.0);
+        let look = house::look(&camera);
+        if let (Some((layouts, set)), Some((base, cut, maps, centre, reach))) = (pipelines, &self.kit)
+            && (self.lot.is_none() || self.look != Some(look))
+        {
             if set.ready() {
-                let (scene, maps, centre, reach) = l.scene.take().expect("there");
+                let scene = house::cut_scene(base, cut, look);
                 let texels = (renderer.quality.settings.shadow_map_size as u32).clamp(1024, 4096);
-                match Lot::new(
-                    &renderer.gpu,
-                    layouts,
-                    set,
-                    &scene,
-                    &maps,
-                    centre,
-                    reach,
-                    texels,
-                ) {
+                match Lot::new(&renderer.gpu, layouts, set, &scene, maps, *centre, *reach, texels) {
                     Ok(lot) => {
-                        web_sys::console::log_1(
-                            &format!(
-                                "[client] the lot: {} templates, {} copies, {} material slots, {} maps; GPU bytes {:?}",
-                                scene.templates.len(),
-                                scene.placed.len(),
-                                scene.surfaces.len(),
-                                maps.len(),
-                                lot.bytes
-                            )
-                            .into(),
-                        );
-                        if !lot.missing.is_empty() {
-                            web_sys::console::warn_1(
-                                &format!("[client] maps drawn white: {:?}", lot.missing).into(),
+                        if self.look.is_none() {
+                            web_sys::console::log_1(
+                                &format!(
+                                    "[client] the lot: {} templates, {} copies, {} material slots, {} maps; GPU bytes {:?}",
+                                    scene.templates.len(),
+                                    scene.placed.len(),
+                                    scene.surfaces.len(),
+                                    maps.len(),
+                                    lot.bytes
+                                )
+                                .into(),
                             );
+                            if !lot.missing.is_empty() {
+                                web_sys::console::warn_1(&format!("[client] maps drawn white: {:?}", lot.missing).into());
+                            }
                         }
                         self.lot = Some(lot);
+                        self.look = Some(look);
+                        renderer.gate.scene_changed();
                     }
                     Err(why) => {
-                        web_sys::console::error_1(&format!("[client] the lot: {why}").into())
+                        web_sys::console::error_1(&format!("[client] the lot: {why}").into());
+                        self.kit = None;
                     }
                 }
             } else {
@@ -568,7 +570,6 @@ impl LotView {
         let Some(lot) = &self.lot else {
             return more;
         };
-        let camera = self.camera(held.0);
         let light = Light {
             minute: held.1.map_or(self.minute, |h| h * 60.0),
             shading: Shading::Soft,

@@ -100,6 +100,7 @@ impl Surface {
 }
 
 /// One mesh of a template, drawn by one kind.
+#[derive(Clone)]
 pub struct Part {
     pub kind: Kind,
     pub vertices: Vec<Vertex>,
@@ -107,7 +108,7 @@ pub struct Part {
 }
 
 /// What the lot is made of, before the GPU: material slots, templates, placements.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Scene {
     pub surfaces: Vec<Surface>,
     pub templates: Vec<Vec<Part>>,
@@ -169,6 +170,11 @@ impl Scene {
             }
         }
         out
+    }
+
+    /// A template of one mesh drawn by `kind` (the house's parts, S-01: `client_scene::house`); None if empty.
+    pub fn mesh(&mut self, kind: Kind, vertices: Vec<Vertex>, indices: Vec<u32>) -> Option<usize> {
+        (!indices.is_empty()).then(|| self.single(kind, vertices, indices))
     }
 
     fn single(&mut self, kind: Kind, vertices: Vec<Vertex>, mut indices: Vec<u32>) -> usize {
