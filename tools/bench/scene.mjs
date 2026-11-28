@@ -86,9 +86,9 @@ try {
   if (reached < goal) throw new Error(`the clock stopped at minute ${reached.toFixed(0)}, not ${goal}: no scene saved`);
   await page.waitForTimeout(500);
   const state = await page.evaluate(async () => (await import('/src/ui/services.ts')).services.controls.currentState());
-  const home = await page.evaluate(() => {
-    const plot = window.__osw.home()?.id;
-    return window.__osw.sims().filter((s) => s.plot === plot).map((s) => `${s.name}: ${s.doing ?? 'idle'}`);
+  const home = await page.evaluate(async () => {
+    const plot = (await window.__osw.home())?.id;
+    return (await window.__osw.sims()).filter((s) => s.plot === plot).map((s) => `${s.name}: ${s.doing ?? 'idle'}`);
   });
   const file = join(WEB, 'public/bench', `${name}.json.gz`);
   writeFileSync(file, gzipSync(state, { level: 9 }));

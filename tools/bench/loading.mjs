@@ -102,7 +102,7 @@ async function visit(page, cdp) {
   // (The page keeps its last 500 spans: read them after each moment, so none is lost.)
   const entries = new Map();
   const keep = async () => {
-    for (const e of (await page.evaluate(() => window.__perfReport?.().entries).catch(() => null)) ?? []) entries.set(`${e.name}@${e.start}`, e);
+    for (const e of (await page.evaluate(async () => (await window.__perfReport?.()).entries).catch(() => null)) ?? []) entries.set(`${e.name}@${e.start}`, e);
   };
   const polling = setInterval(() => void keep(), 1000);
   await page.goto(`${base}/?${query}`);
@@ -195,7 +195,7 @@ async function visit(page, cdp) {
   // Who lives in the town as the game starts (the player's household among them), and in how many homes.
   // (And the homes the game shows for sale: its own list, as the town panel and the tags have it.)
   const people = await page.evaluate(async () => {
-    const sims = window.__osw?.sims?.() ?? [];
+    const sims = (await window.__osw?.sims?.()) ?? [];
     const { game } = await import('/src/ui/state.svelte.ts');
     const { homesForSale } = await import('/src/ui/town/places.ts');
     const { services } = await import('/src/ui/services.ts');

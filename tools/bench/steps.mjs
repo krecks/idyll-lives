@@ -3,10 +3,10 @@
  * Draw counts in fixed steps (\`web/src/debug/benchTime.ts\`, through \`window.__bench\`): a game state loaded into one page, the camera held at each
  * pose, and exactly \`--frames\` frames drawn \`--ticks\` ticks apart, each run starting from the state as saved. The
  * counts depend on the state, the frames and the camera only, not on the machine's load: two runs of the same give
- * the same numbers (\`hash\`), so one run a pose is enough, and two builds compare frame for frame.
+ * the same numbers (\`hash\`: from schema 2 on a version-2 hash, not comparable with a schema 1 summary's; compare a client with itself), so one run a pose is enough, and two builds compare frame for frame.
  *
  *   bun tools/bench/steps.mjs --state town-day --poses centre:24,centre:60,home:24 [--frames 600] [--ticks 1]
- *     [--backends webgl,webgpu] [--runs 1] [--quality medium] [--cold] [--port <p> | --url http://127.0.0.1:5317] [--out dir]
+ *     [--client ts|rs] [--backends webgpu] [--runs 1] [--quality medium] [--cold] [--port <p> | --url http://127.0.0.1:5317] [--out dir]
  *
  * \`--state\`: a state by name (\`debug-states/<name>.json\`, else \`web/public/bench/<name>.json.gz\`: \`state.mjs --name\`).
  * A pose is \`home\` or \`centre\` and the camera's distance (m), from the game's opening angle. \`--runs 2\` runs each pose
@@ -17,7 +17,7 @@
  */
 
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { benchContext, launch, openBench, ROOT, serve } from './lib/browser.mjs';
+import { benchContext, CLIENT, launch, openBench, ROOT, SCHEMA, serve } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -29,7 +29,8 @@ const frames = Number(flag('frames', '600'));
 const ticks = Number(flag('ticks', '1'));
 const runs = Number(flag('runs', '1'));
 const quality = flag('quality', 'medium');
-const backends = flag('backends', 'webgl,webgpu').split(',');
+// (The Rust client is WebGPU alone; `--backends webgl,webgpu` still runs the TypeScript client's two.)
+const backends = CLIENT === 'rs' ? ['webgpu'] : flag('backends', 'webgpu').split(',');
 const poses = flag('poses', 'centre:24,centre:60,home:24').split(',').map((p) => {
   const [over, radius] = p.split(':');
   if (!['home', 'centre'].includes(over) || !(Number(radius) > 0)) throw new Error('steps: a pose is home:<m> or centre:<m>, not ' + p);
@@ -63,8 +64,8 @@ try {
         for (let run = 0; run < runs; run++) {
           const loaded = await page.evaluate((s) => window.__bench.load(s), state);
           const r = await page.evaluate(([n, t, p]) => window.__bench.run(n, { ticks: t, pose: p }), [frames, ticks, pose]);
-          r.minute = await page.evaluate(() => window.__osw?.snapshotMinute?.() ?? null);
-          const line = { backend, pose: pose.over + ':' + pose.radius, run, loaded, frames: r.frames, ticks: r.ticks, settleFrames: r.settleFrames, drawsMean: +r.drawsMean.toFixed(1), drawsMin: r.drawsMin, drawsMax: r.drawsMax, shadowMean: +(r.shadowDraws.reduce((a, n) => a + n, 0) / r.frames).toFixed(1), sunStill: r.sunShadows.whole, sunMoving: r.sunShadows.moving, why: r.sunShadows.why, hash: r.hash, building: r.building, ms: Math.round(r.ms) };
+          r.minute = await page.evaluate(async () => (await window.__osw?.snapshotMinute?.()) ?? null);
+          const line = { client: CLIENT, backend, pose: pose.over + ':' + pose.radius, run, loaded, frames: r.frames, ticks: r.ticks, settleFrames: r.settleFrames, drawsMean: +r.drawsMean.toFixed(1), drawsMin: r.drawsMin, drawsMax: r.drawsMax, shadowMean: +(r.shadowDraws.reduce((a, n) => a + n, 0) / r.frames).toFixed(1), sunStill: r.sunShadows.whole, sunMoving: r.sunShadows.moving, why: r.sunShadows.why, hash: r.hash, building: r.building, ms: Math.round(r.ms) };
           results.push(line);
           writeFileSync(out + '/' + backend + '-' + pose.over + pose.radius + '-' + run + '.json', JSON.stringify(r));
           // (The run's last frame as drawn: two runs of the same give the same picture.)
@@ -79,7 +80,7 @@ try {
     }
   }
 } finally {
-  writeFileSync(out + '/summary.json', JSON.stringify({ state, frames, ticks, runs, quality, results }, null, 2));
+  writeFileSync(out + '/summary.json', JSON.stringify({ client: CLIENT, schema: SCHEMA, state, frames, ticks, runs, quality, results }, null, 2));
   vite?.stop();
 }
 console.log('steps: ' + out);

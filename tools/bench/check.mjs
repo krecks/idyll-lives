@@ -233,11 +233,11 @@ function pageHelpers() {
   /** Most changes logged per clip and for the resident (a loop's rounds would go on). */
   const MAX_EVENTS = 200;
   let w = null;
-  function sample() {
+  async function sample() {
     const t = Math.round(performance.now() - w.t0);
     w.frames++;
-    const clips = window.__renderer?.objectClips?.(w.id);
-    for (const [name, c] of clips ?? []) {
+    const clips = new Map((await window.__renderer?.objectClips?.(w.id)) ?? []);
+    for (const [name, c] of clips) {
       const duration = c.duration;
       const clip = (w.clips[name] ??= { kind: c.kind, duration: +duration.toFixed(2), first: t, max: 0, state: 'rest', events: [] });
       clip.max = Math.max(clip.max, +c.time.toFixed(2));
@@ -246,11 +246,11 @@ function pageHelpers() {
       clip.state = state;
     }
     for (const [name, clip] of Object.entries(w.clips)) {
-      if (clips?.has(name) || clip.state === 'rest') continue;
+      if (clips.has(name) || clip.state === 'rest') continue;
       clip.state = 'rest';
       if (clip.events.length < MAX_EVENTS) clip.events.push([t, 'rest']);
     }
-    const s = window.__sims?.().find((x) => x.id === w.sim);
+    const s = (await window.__sims?.()).find((x) => x.id === w.sim);
     if (!s) return;
     const using = s.using && s.object === w.id;
     const now = { pose: s.pose, using, action: s.action, interaction: s.object === w.id ? s.interaction : null, doing: s.doing };
@@ -262,7 +262,7 @@ function pageHelpers() {
     // Fast while walking there, the use's own speed from a few tiles off (fast skips short uses);
     // a cook's steps at the fridge and the counter first go fast too (they aren't at it yet).
     if (w.slowedAt === null && (using || (s.object === w.id && Math.hypot(s.x - w.near.x, s.z - w.near.z) < w.near.r))) {
-      window.__send({ type: 'setSpeed', speed: w.near.speed });
+      await window.__send({ type: 'setSpeed', speed: w.near.speed });
       w.slowedAt = t;
     }
   }
@@ -271,12 +271,12 @@ function pageHelpers() {
    * through its instance's matrix; null when it isn't drawn (yet). Its vertices, not its meshes'
    * boxes: a box turned with the model is far bigger than a round crown.
    */
-  function points(id) {
-    return window.__renderer?.objectPoints?.(id, 50_000) ?? null;
+  async function points(id) {
+    return (await window.__renderer?.objectPoints?.(id, 50_000)) ?? null;
   }
   /** The corners of what `points` gives (`lo`, `hi`: x, y, z), or null. */
-  function bounds(id) {
-    const p = points(id);
+  async function bounds(id) {
+    const p = await points(id);
     if (!p) return null;
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
@@ -292,9 +292,9 @@ function pageHelpers() {
    * the top and the bottom); 0 when it isn't drawn. The camera stands at target + r (cos α sin β,
    * cos β, sin α sin β).
    */
-  function fit(id, { target, alpha, beta, keep = [0.9, 0.75] }) {
-    const p = points(id);
-    const cam = window.__renderer?.cameraInfo?.();
+  async function fit(id, { target, alpha, beta, keep = [0.9, 0.75] }) {
+    const p = await points(id);
+    const cam = await window.__renderer?.cameraInfo?.();
     if (!p || !cam) return 0;
     const [sa, ca, sb, cb] = [Math.sin(alpha), Math.cos(alpha), Math.sin(beta), Math.cos(beta)];
     const tanUp = Math.tan(cam.fov / 2) * keep[1];
@@ -309,10 +309,10 @@ function pageHelpers() {
     }
     return r;
   }
-  const frame = () => {
+  const frame = async () => {
     if (w) {
       try {
-        sample();
+        await sample();
       } catch (err) {
         if (w.errors.length < 5) w.errors.push(String(err));
       }
@@ -331,9 +331,9 @@ function pageHelpers() {
       w = { ...o, t0: performance.now(), frames: 0, clips: {}, resident: [], last: '', usingAt: null, slowedAt: null, busyAt: 0, errors: [] };
     },
     watched: () => w && { t: performance.now() - w.t0, usingAt: w.usingAt, busyAt: w.busyAt, slowedAt: w.slowedAt },
-    stop() {
+    async stop() {
       // The frame the caller saw last (a clip just back at rest), too.
-      if (w) sample();
+      if (w) await sample();
       const r = w && { ...w, last: undefined, fps: +((w.frames * 1000) / Math.max(1, performance.now() - w.t0)).toFixed(1) };
       w = null;
       return r;
@@ -592,20 +592,20 @@ if (what === 'play') {
     const t0 = Date.now();
     await page.goto(pageUrl('/', { state, debug: '', hour }), { timeout: 90_000 });
     // In play: the world is there and the household's portraits are drawn.
-    await page.waitForFunction(() => typeof window.__sims === 'function' && window.__world?.() && window.__sims().length > 0, null, { timeout: 90_000 });
+    await page.waitForFunction(async () => typeof window.__sims === 'function' && (await window.__world?.()) && (await window.__sims()).length > 0, null, { timeout: 90_000 });
     await loaded();
     await settle(page, 1500);
-    const [sent, unknown] = await page.evaluate(({ freeWill, sims, skills, needs, bonds }) => {
+    const [sent, unknown] = await page.evaluate(async ({ freeWill, sims, skills, needs, bonds }) => {
       const sent = window.__check.now();
-      window.__send({ type: 'setAutonomy', enabled: freeWill, household: 0 });
-      window.__addFunds(1_000_000);
-      const known = window.__content.skills.map((s) => s.id);
-      const needIds = [...window.__content.needs.map((n) => n.id), 'all'];
+      await window.__send({ type: 'setAutonomy', enabled: freeWill, household: 0 });
+      await window.__addFunds(1_000_000);
+      const known = (await window.__content()).skills.map((s) => s.id);
+      const needIds = [...(await window.__content()).needs.map((n) => n.id), 'all'];
       for (const sim of sims) {
-        for (const s of skills) if (known.includes(s.skill)) window.__send({ type: 'setSkill', sim, skill: s.skill, level: s.level });
-        for (const n of needs) if (needIds.includes(n.need)) window.__send({ type: 'setNeed', sim, need: n.need, value: n.value });
+        for (const s of skills) if (known.includes(s.skill)) await window.__send({ type: 'setSkill', sim, skill: s.skill, level: s.level });
+        for (const n of needs) if (needIds.includes(n.need)) await window.__send({ type: 'setNeed', sim, need: n.need, value: n.value });
       }
-      for (const b of bonds) window.__send(b);
+      for (const b of bonds) await window.__send(b);
       return [sent, [...skills.map((s) => s.skill).filter((s) => !known.includes(s)), ...needs.map((n) => n.need).filter((n) => !needIds.includes(n))]];
     }, { freeWill: has('free-will'), sims, skills, needs, bonds });
     if (unknown.length) fail(`no skill or need ${unknown.join(', ')} in the content`);
@@ -626,15 +626,18 @@ if (what === 'play') {
   /** Where each resident stood as the state opened: they go back there after each object, out of the way of the next. */
   const parks = new Map();
   async function goPark() {
-    await page.evaluate(({ parks, walk }) => {
-      window.__send({ type: 'setSpeed', speed: walk });
-      for (const [sim, [x, z]] of parks) window.__send({ type: 'moveTo', sim, x, z });
+    await page.evaluate(async ({ parks, walk }) => {
+      await window.__send({ type: 'setSpeed', speed: walk });
+      for (const [sim, [x, z]] of parks) await window.__send({ type: 'moveTo', sim, x, z });
     }, { parks: [...parks], walk });
     await page
-      .waitForFunction((parks) => parks.every(([sim, park]) => {
-        const s = window.__sims().find((x) => x.id === sim);
-        return s && !s.moving && Math.hypot(s.x - park[0], s.z - park[1]) < 1;
-      }), [...parks], { timeout: 15_000, polling: 200 })
+      .waitForFunction((parks) => (async () => {
+        const all = await window.__sims();
+        return parks.every(([sim, park]) => {
+          const s = all.find((x) => x.id === sim);
+          return s && !s.moving && Math.hypot(s.x - park[0], s.z - park[1]) < 1;
+        });
+      })(), [...parks], { timeout: 15_000, polling: 200 })
       .catch(() => noteError(`not all back where they started after 15 s`));
     await page.evaluate(() => window.__send({ type: 'setSpeed', speed: 1 }));
   }
@@ -660,14 +663,14 @@ if (what === 'play') {
    * drawn yet.
    */
   const placed = (id) =>
-    page.evaluate((id) => {
-      const o = window.__world().objects.find((x) => x.id === id);
+    page.evaluate(async (id) => {
+      const o = (await window.__world()).objects.find((x) => x.id === id);
       if (!o) return null;
       const d = window.__content.object(o.def);
       const [fw, fd] = d?.footprint ?? [1, 1];
       const [w, dd] = o.rot % 2 ? [fd, fw] : [fw, fd];
-      const box = window.__renderer?.objectBox?.(id) ?? null;
-      return { x: o.x, z: o.z, rot: o.rot, open: Boolean(o.open), growth: o.growth ?? null, mid: [o.x + w / 2, o.z + dd / 2], size: [w, dd], layer: d?.layer ?? 'floor', box, bounds: window.__check.bounds(id), fov: window.__renderer?.cameraInfo?.().fov ?? 0.7 };
+      const box = (await window.__renderer?.objectBox?.(id)) ?? null;
+      return { x: o.x, z: o.z, rot: o.rot, open: Boolean(o.open), growth: o.growth ?? null, mid: [o.x + w / 2, o.z + dd / 2], size: [w, dd], layer: d?.layer ?? 'floor', box, bounds: await window.__check.bounds(id), fov: (await window.__renderer?.cameraInfo?.()).fov ?? 0.7 };
     }, id);
 
   /** Models up to this tall (m) are looked at from the usual height; taller ones at their middle. */
@@ -702,10 +705,10 @@ if (what === 'play') {
     const fit = bounds ? await page.evaluate((a) => window.__check.fit(a.id, a), { id, target, alpha, beta }) : tall ? (1.4 * across) / Math.tan(fov / 2) : 0;
     const view = { alpha, beta, radius: num('radius', Math.max(near, fit)), target };
     // The pose the camera takes (its radius within its limits, as from its next frame).
-    const took = await page.evaluate((view) => {
-      window.__controls.follow(null);
-      const pose = window.__camera(view);
-      const [lo, hi] = window.__renderer?.cameraInfo?.().radius ?? [0, Infinity];
+    const took = await page.evaluate(async (view) => {
+      await window.__controls.follow(null);
+      const pose = await window.__camera(view);
+      const [lo, hi] = (await window.__renderer?.cameraInfo?.()).radius ?? [0, Infinity];
       return { ...pose, radius: Math.min(Math.max(pose.radius, lo), hi) };
     }, view);
     const round = (v) => v.map((x) => +x.toFixed(2));
@@ -741,21 +744,21 @@ if (what === 'play') {
 
   /** A resident (the first of `sims` by default) as `__sims()` has them (null: not there). */
   const resident = (who = sim) =>
-    page.evaluate((sim) => {
-      const s = window.__sims().find((x) => x.id === sim);
+    page.evaluate(async (sim) => {
+      const s = (await window.__sims()).find((x) => x.id === sim);
       return s && { id: s.id, pose: s.pose, using: s.using, object: s.object, interaction: s.interaction, action: s.action, partner: s.partner, doing: s.doing, queue: s.queue, x: +s.x.toFixed(2), z: +s.z.toFixed(2), needs: s.needs };
     }, who);
 
   /** Buys `def` (at `at`, or where the game finds room); its id and where it stands, or an error. */
   async function buy(def, at) {
     await loaded();
-    const [before, sent] = await page.evaluate(() => [window.__world().objects.map((o) => o.id), window.__check.now()]);
+    const [before, sent] = await page.evaluate(async () => [(await window.__world()).objects.map((o) => o.id), window.__check.now()]);
     await page.evaluate(
       ({ def, at, colors, turn }) => window.__send({ type: 'buy', household: 0, object: def, ...(at ? { at } : {}), ...(colors ? { colors } : {}), ...(turn ? { turn } : {}) }),
       { def, at, colors, turn },
     );
     const id = await page
-      .waitForFunction(({ def, before }) => window.__world().objects.find((o) => o.def === def && !before.includes(o.id))?.id, { def, before }, { timeout: 10_000 })
+      .waitForFunction(async ({ def, before }) => (await window.__world()).objects.find((o) => o.def === def && !before.includes(o.id))?.id, { def, before }, { timeout: 10_000 })
       .then((h) => h.jsonValue())
       .catch(() => null);
     if (id === null) {
@@ -775,7 +778,7 @@ if (what === 'play') {
   async function sell(id) {
     await page.evaluate((id) => window.__send({ type: 'sell', household: 0, object: id }), id);
     return page
-      .waitForFunction((id) => !window.__world().objects.some((o) => o.id === id), id, { timeout: 10_000 })
+      .waitForFunction(async (id) => !(await window.__world()).objects.some((o) => o.id === id), id, { timeout: 10_000 })
       .then(() => true)
       .catch(() => false);
   }
@@ -783,15 +786,18 @@ if (what === 'play') {
   /** Stops what the resident does and waits until they're free (and the object's use clips at rest, but for `held` ones). */
   async function stop(id, held) {
     for (let i = 0; i < 3; i++) {
-      await page.evaluate((sims) => {
-        window.__send({ type: 'setSpeed', speed: 1 });
-        for (const sim of sims) window.__send({ type: 'cancel', sim, index: 0 });
+      await page.evaluate(async (sims) => {
+        await window.__send({ type: 'setSpeed', speed: 1 });
+        for (const sim of sims) await window.__send({ type: 'cancel', sim, index: 0 });
       }, sims);
       const free = await page
-        .waitForFunction((sims) => sims.every((sim) => {
-          const s = window.__sims().find((x) => x.id === sim);
-          return s && !s.doing && !s.queue.length && !s.using;
-        }), sims, { timeout: 8_000, polling: 200 })
+        .waitForFunction((sims) => (async () => {
+          const all = await window.__sims();
+          return sims.every((sim) => {
+            const s = all.find((x) => x.id === sim);
+            return s && !s.doing && !s.queue.length && !s.using;
+          });
+        })(), sims, { timeout: 8_000, polling: 200 })
         .then(() => true)
         .catch(() => false);
       if (free) break;
@@ -799,7 +805,7 @@ if (what === 'play') {
     // A use's clips close as it ends (a door swinging shut): wait for them, a few seconds at most.
     await page
       .waitForFunction(
-        ({ id, held }) => ![...(window.__renderer?.objectClips?.(id) ?? [])].some(([name, c]) => ['use', 'loop', 'repeat'].includes(c.kind) && c.time > 1e-3 && !held.includes(name)),
+        async ({ id, held }) => ![...((await window.__renderer?.objectClips?.(id)) ?? [])].some(([name, c]) => ['use', 'loop', 'repeat'].includes(c.kind) && c.time > 1e-3 && !held.includes(name)),
         { id, held },
         { timeout: 5_000, polling: 'raf' },
       )
@@ -808,8 +814,8 @@ if (what === 'play') {
 
   /** The clips that always run, or run without a use (ambient, growth, night, clock hands): not "a clip played". */
   const background = (id) =>
-    page.evaluate((id) => {
-      const m = window.__renderer?.objectMotions?.(id);
+    page.evaluate(async (id) => {
+      const m = await window.__renderer?.objectMotions?.(id);
       return { names: m ? [m.idle, m.growth, m.night, m.clock?.hour, m.clock?.minute].filter(Boolean) : [], open: m?.open ?? null, any: Boolean(m) };
     }, id);
 
@@ -839,11 +845,11 @@ if (what === 'play') {
     const near = { x: bought.where.mid[0], z: bought.where.mid[1], r: 3 + Math.max(...bought.where.size) / 2, speed };
     const sent = await page.evaluate(() => window.__check.now());
     await page.evaluate(
-      ({ id, sim, interaction, walk, near, follow, view }) => {
+      async ({ id, sim, interaction, walk, near, follow, view }) => {
         window.__check.watch({ id, sim, near });
-        window.__send({ type: 'setSpeed', speed: walk });
-        window.__send({ type: 'use', sim, object: id, interaction });
-        if (follow) window.__controls.follow(sim, view);
+        await window.__send({ type: 'setSpeed', speed: walk });
+        await window.__send({ type: 'use', sim, object: id, interaction });
+        if (follow) await window.__controls.follow(sim, view);
       },
       { id: bought.id, sim, interaction: use.index, walk, near, follow, view: view(7) },
     );
@@ -860,8 +866,8 @@ if (what === 'play') {
         const arrived = await page.evaluate(() => window.__check.watched()?.usingAt !== null);
         if (arrived) break;
         await loaded();
-        const info = await page.evaluate(({ sim, id }) => {
-          const all = window.__sims();
+        const info = await page.evaluate(async ({ sim, id }) => {
+          const all = await window.__sims();
           const o = all.find((x) => x.id === sim);
           const w = window.__check.watched();
           return { t: Math.round(w?.t ?? 0), sim: o && { id: o.id, x: +o.x.toFixed(2), z: +o.z.toFixed(2), moving: o.moving, pose: o.pose, using: o.using && o.object === id } };
@@ -890,8 +896,8 @@ if (what === 'play') {
     if (sims.length > 1 && record.outcome === 'using') {
       const all = await page
         .waitForFunction(
-          ({ sims, id }) => {
-            const all = window.__sims();
+          async ({ sims, id }) => {
+            const all = await window.__sims();
             return sims.every((sim) => all.some((x) => x.id === sim && x.using && x.object === id));
           },
           { sims, id: bought.id },
@@ -914,16 +920,16 @@ if (what === 'play') {
           if (pose) await page.evaluate((v) => window.__camera(v), pose);
           await settle(page, pose ? 60 : 120);
           const info = await page.evaluate(
-            ({ sim, id, others }) => {
-              const all = window.__sims();
-              const clips = window.__renderer?.objectClips?.(id);
+            async ({ sim, id, others }) => {
+              const all = await window.__sims();
+              const clips = new Map((await window.__renderer?.objectClips?.(id)) ?? []);
               const at = (who) => {
                 const o = all.find((x) => x.id === who);
                 return o && { id: who, pose: o.pose, using: o.using && o.object === id, interaction: o.interaction, action: o.action, x: +o.x.toFixed(2), z: +o.z.toFixed(2) };
               };
-              const o = window.__world().objects.find((x) => x.id === id);
+              const o = (await window.__world()).objects.find((x) => x.id === id);
               // Each clip playing on it: how far in (s), of how long, and how it plays.
-              const playing = clips ? Object.fromEntries([...clips].map(([name, c]) => [name, { time: +c.time.toFixed(2), duration: +c.duration.toFixed(2), kind: c.kind }])) : null;
+              const playing = clips.size ? Object.fromEntries([...clips].map(([name, c]) => [name, { time: +c.time.toFixed(2), duration: +c.duration.toFixed(2), kind: c.kind }])) : null;
               return {
                 t: Math.round(window.__check.watched()?.t ?? 0),
                 object: o ? { x: o.x, z: o.z, rot: o.rot, open: Boolean(o.open) } : null,
@@ -988,7 +994,7 @@ if (what === 'play') {
   /** The state's own `def` (the first of its kind): its id and where it stands, or an error. */
   async function existing(def) {
     await loaded();
-    const id = await page.evaluate((def) => window.__world().objects.find((o) => o.def === def)?.id ?? null, def);
+    const id = await page.evaluate(async (def) => (await window.__world()).objects.find((o) => o.def === def)?.id ?? null, def);
     if (id === null) return { error: `no ${def} in ${state} (--use-existing takes what the state has)` };
     return { id, where: await placed(id) };
   }
@@ -1079,7 +1085,7 @@ if (what === 'play') {
     const j = startJob(`${talk.kind}/${talk.id}`);
     const with_ = sims[1] ?? null;
     const index = await page.evaluate(
-      ({ kind, id }) => (kind === 'social' ? window.__content.socials : window.__content.phoneActions).findIndex((x) => x.id === id),
+      async ({ kind, id }) => (kind === 'social' ? (await window.__content()).socials : (await window.__content()).phoneActions).findIndex((x) => x.id === id),
       talk,
     );
     const record = { [talk.kind]: talk.id, sim, with: with_, outcome: null, shots: [], errors: [] };
@@ -1098,18 +1104,18 @@ if (what === 'play') {
     await settle(page, 1500);
     const sent = await page.evaluate(() => window.__check.now());
     await page.evaluate(
-      ({ talk, index, sim, with_ }) => {
-        window.__send({ type: 'setSpeed', speed: 1 });
-        if (talk.kind === 'social') window.__send({ type: 'social', sim, target: with_, social: index });
-        else window.__send({ type: 'phone', sim, action: index, ...(with_ !== null && talk.id !== 'browse' ? { contact: with_ } : {}) });
+      async ({ talk, index, sim, with_ }) => {
+        await window.__send({ type: 'setSpeed', speed: 1 });
+        if (talk.kind === 'social') await window.__send({ type: 'social', sim, target: with_, social: index });
+        else await window.__send({ type: 'phone', sim, action: index, ...(with_ !== null && talk.id !== 'browse' ? { contact: with_ } : {}) });
       },
       { talk, index, sim, with_ },
     );
     const t0 = Date.now();
     record.outcome = await page
       .waitForFunction(
-        ({ kind, sim, with_, sent }) => {
-          const s = window.__sims().find((x) => x.id === sim);
+        async ({ kind, sim, with_, sent }) => {
+          const s = (await window.__sims()).find((x) => x.id === sim);
           if (!s) return false;
           const going = kind === 'social' ? s.partner === with_ && 'talking' : (s.action === 'phone' || s.action === 'phoneScreen') && 'on the phone';
           if (going) return going;
@@ -1128,8 +1134,8 @@ if (what === 'play') {
     else if (record.outcome !== 'timeout') {
       for (let i = 0; i < shots; i++) {
         await settle(page, 120);
-        const info = await page.evaluate((who) => {
-          const all = window.__sims();
+        const info = await page.evaluate(async (who) => {
+          const all = await window.__sims();
           return who.map((w) => {
             const s = all.find((x) => x.id === w);
             return s && { id: w, pose: s.pose, partner: s.partner, action: s.action, x: +s.x.toFixed(2), z: +s.z.toFixed(2) };
@@ -1203,7 +1209,7 @@ if (what === 'places') {
   const page = await newPage();
   startJob(`open ${state}`);
   await page.goto(pageUrl('/', { state, debug: '' }), { timeout: 90_000 });
-  await page.waitForFunction(() => typeof window.__places === 'function' && window.__world?.() && window.__sims?.().length > 0, null, { timeout: 120_000, polling: 250 });
+  await page.waitForFunction(async () => typeof window.__places === 'function' && (await window.__world?.()) && (await window.__sims?.()).length > 0, null, { timeout: 120_000, polling: 250 });
   await page.waitForFunction(() => !window.__check.loading(), null, { timeout: 120_000, polling: 250 });
   // Paused: the clock (and so the light and who is where) stays the state's.
   await page.evaluate(() => window.__send({ type: 'setSpeed', speed: 0 }));
@@ -1219,15 +1225,15 @@ if (what === 'places') {
   /** The camera on the lot's walls' box (else the lot), from its entry side `turn` round, as far off as the box needs. */
   const frame = (p, { storey = 0, low = 0, far = 1 } = {}) =>
     page.evaluate(
-      ({ plot, storey, beta, turn, far }) => {
-        const l = window.__world().plots[plot];
+      async ({ plot, storey, beta, turn, far }) => {
+        const l = (await window.__world()).plots[plot];
         const [x0, z0, x1, z1] = l.house ?? [l.x, l.z, l.x + l.w, l.z + l.d];
         const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
         const [ex, ez] = l.entry ?? [l.x + l.w / 2, l.z + l.d];
         const alpha = Math.atan2(ez - cz, ex - cx) + turn;
-        const y = window.__camera().target[1];
+        const y = (await window.__camera()).target[1];
         const radius = Math.max(12, Math.hypot(x1 - x0, z1 - z0) * 1.05 * far);
-        window.__camera({ alpha, beta, radius, target: [cx, y + storey * 3, cz] });
+        await window.__camera({ alpha, beta, radius, target: [cx, y + storey * 3, cz] });
         return { alpha, beta, radius, target: [cx, y, cz] };
       },
       { plot: p.plot, storey, beta: beta - low, turn, far },
@@ -1244,10 +1250,10 @@ if (what === 'places') {
     try {
       if (views.includes('closed')) {
         startJob(`${id}-closed-${tag}`, extra);
-        await page.evaluate((plot) => {
-          window.__controls.lookInside(null);
-          window.__controls.setStorey(0);
-          window.__showPlot(plot);
+        await page.evaluate(async (plot) => {
+          await window.__controls.lookInside(null);
+          await window.__controls.setStorey(0);
+          await window.__showPlot(plot);
         }, p.plot);
         await ready();
         const camera = await frame(p, { low: -0.3, far: 1.6 });
