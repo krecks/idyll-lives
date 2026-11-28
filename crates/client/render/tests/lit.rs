@@ -663,6 +663,8 @@ fn the_stand_in_lot_is_lit() {
             wgpu::BindingResource::TextureView(&resolved),
             wgpu::BindingResource::Sampler(&clamp),
             post_buffer.as_entire_binding(),
+            // (The bloom's place: no strength in `PostBlock::new`.)
+            wgpu::BindingResource::TextureView(&resolved),
         ],
     );
     let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {

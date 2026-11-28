@@ -434,7 +434,8 @@ async fn start_renderer(looped: Rc<Loop>) {
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
     let layouts = pipelines::Layouts::new(&renderer.gpu.device);
-    let key = pipelines::Key::new(&renderer.gpu, &renderer.quality.settings);
+    // (The post chain's options take MSAA and the pre-pass away under `?diag=` as today: R-10.)
+    let key = client_render::post::key(&renderer.gpu, &renderer.quality.settings, diag);
     let log: Option<fn(&str)> = diag
         .has("shaders")
         .then_some(|line| web_sys::console::log_1(&line.into()));

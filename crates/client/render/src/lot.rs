@@ -23,8 +23,9 @@ use crate::gpu::instances::{InstanceRow, flags};
 use crate::gpu::meshes::{CLUSTER_TRIS, Vertex};
 use crate::gpu::{Config, Core};
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
+use crate::post::Post;
 use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
-use crate::units::{FrameBlock, Mat4, PostBlock};
+use crate::units::{FrameBlock, Mat4};
 use bytemuck::{Pod, Zeroable};
 use client_base::assets_types::MaterialEntry;
 use client_base::protocol_build::MeshArrays;
@@ -85,9 +86,10 @@ const KINDS: [Kind; 7] = [
 ];
 /// The rows of `wgsl/surface.wgsl` the kinds are drawn with.
 const ROWS: [&str; 7] = ["object", "object_cutout", "glass", "house", "decal", "glow", "film"];
-/// The views: the main view and the sun map.
+/// The views: the main view, the sun map, and the depth pre-pass (the main camera's, for contact shading: R-10).
 const MAIN: usize = 0;
 const SUN: usize = 1;
+const PRE: usize = 2;
 
 /// The material row's flags (`MAT_*` in `wgsl/surface.wgsl`).
 pub mod mat {
@@ -819,6 +821,41 @@ fn page_clear(exposure: f64) -> [f64; 3] {
     c
 }
 
+/// What the maps group is made of (made again when the contact map is a new texture).
+struct MapParts {
+    layout: wgpu::BindGroupLayout,
+    albedo: wgpu::TextureView,
+    normal: wgpu::TextureView,
+    smp: wgpu::Sampler,
+    lamp_maps: wgpu::TextureView,
+    cmp: wgpu::Sampler,
+    room_mask: wgpu::TextureView,
+}
+
+impl MapParts {
+    fn group(
+        &self,
+        gpu: &Gpu,
+        sun: &wgpu::TextureView,
+        contact: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        group(
+            gpu,
+            &self.layout,
+            &[
+                wgpu::BindingResource::TextureView(&self.albedo),
+                wgpu::BindingResource::TextureView(&self.normal),
+                wgpu::BindingResource::Sampler(&self.smp),
+                wgpu::BindingResource::TextureView(sun),
+                wgpu::BindingResource::TextureView(&self.lamp_maps),
+                wgpu::BindingResource::Sampler(&self.cmp),
+                wgpu::BindingResource::TextureView(&self.room_mask),
+                wgpu::BindingResource::TextureView(contact),
+            ],
+        )
+    }
+}
+
 /// The bind groups a view's bundles take.
 struct Groups {
     frame: wgpu::BindGroup,
@@ -836,12 +873,11 @@ struct Targets {
     colour: wgpu::TextureView,
     resolved: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
-    post: wgpu::BindGroup,
 }
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 7]; 2],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 7]; 3],
     groups: &'a Groups,
     data: &'a wgpu::BindGroup,
     key: Key,
@@ -888,21 +924,20 @@ impl Recorder for Rec<'_> {
 pub struct Lot {
     core: Core,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 7]; 2],
-    present: wgpu::RenderPipeline,
-    post_layout: wgpu::BindGroupLayout,
+    pipes: [[Option<wgpu::RenderPipeline>; 7]; 3],
+    /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
+    pub post: Post,
     data_layout: wgpu::BindGroupLayout,
+    map_parts: MapParts,
     groups: Groups,
     /// The data group's buffers that are the lot's own: materials, rooms, lamps, arena.
     own: [wgpu::Buffer; 4],
     frame_buffer: wgpu::Buffer,
-    post_buffer: wgpu::Buffer,
     sun_view: wgpu::TextureView,
+    no_sun: wgpu::TextureView,
     sun_texels: u32,
-    clamp: wgpu::Sampler,
     targets: Option<Targets>,
     block: FrameBlock,
-    post: PostBlock,
     /// The sphere the lot is in: what the sun map covers.
     centre: [f32; 3],
     reach: f32,
@@ -912,6 +947,8 @@ pub struct Lot {
     pub bytes: (u64, u64, u64),
     /// Draw commands of the last frame: main view, sun map.
     pub draws: (u32, u32),
+    /// Draw commands of the last frame's depth pre-pass and post passes.
+    pub post_draws: (u32, u32),
     /// Maps that could not be used (no file given, not square, under `MAP_SIZE`): drawn without.
     pub missing: Vec<String>,
 }
@@ -956,7 +993,7 @@ impl Lot {
         let mut core = Core::with(
             gpu,
             &Config {
-                views: 2,
+                views: 3,
                 phases: 2,
                 cluster_tris: CLUSTER_TRIS,
                 vertices: parts()
@@ -970,7 +1007,7 @@ impl Lot {
                 instances: (scene.placed.len() as u32 * 2).max(64),
                 first_instance: None,
             },
-            cull::Cull::with(&gpu.device, 2, steps),
+            cull::Cull::with(&gpu.device, 3, steps),
         );
         // A template's parts, each its mesh and kind (every one an indexed batch: no surface row pulls clusters).
         let mut meshes: Vec<Vec<(u32, Kind)>> = Vec::with_capacity(scene.templates.len());
@@ -1105,7 +1142,6 @@ impl Lot {
             })
         };
         let frame_buffer = uniform("frame block", size_of::<FrameBlock>());
-        let post_buffer = uniform("post block", size_of::<PostBlock>());
 
         let texture = |format, side, label| {
             gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -1141,24 +1177,7 @@ impl Lot {
             &mut block.rooms,
         );
         let room_mask = room_mask.view;
-        let contact = texture(wgpu::TextureFormat::R8Unorm, 1, "contact");
-        gpu.queue.write_texture(
-            contact.as_image_copy(),
-            &[255],
-            wgpu::TexelCopyBufferLayout::default(),
-            wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 1,
-            },
-        );
-        let contact = contact.create_view(&Default::default());
         let smp = crate::assets::textures::sampler(&gpu.device, 8);
-        let clamp = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            ..Default::default()
-        });
         // The sun map's compare as `lit.wgsl` reads it: reversed-Z, lit where the surface is no farther.
         let cmp = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
@@ -1166,26 +1185,20 @@ impl Lot {
             compare: Some(wgpu::CompareFunction::GreaterEqual),
             ..Default::default()
         });
-        let maps_with = |sun: &wgpu::TextureView| {
-            group(
-                gpu,
-                &layouts.scene[2],
-                &[
-                    wgpu::BindingResource::TextureView(&albedo_view),
-                    wgpu::BindingResource::TextureView(&normal_view),
-                    wgpu::BindingResource::Sampler(&smp),
-                    wgpu::BindingResource::TextureView(sun),
-                    wgpu::BindingResource::TextureView(&lamp_maps),
-                    wgpu::BindingResource::Sampler(&cmp),
-                    wgpu::BindingResource::TextureView(&room_mask),
-                    wgpu::BindingResource::TextureView(&contact),
-                ],
-            )
+        let post = Post::new(gpu, layouts, set, &LOOK)?;
+        let map_parts = MapParts {
+            layout: layouts.scene[2].clone(),
+            albedo: albedo_view,
+            normal: normal_view,
+            smp,
+            lamp_maps,
+            cmp,
+            room_mask,
         };
         let groups = Groups {
             frame: group(gpu, &layouts.scene[0], &[frame_buffer.as_entire_binding()]),
-            maps: maps_with(&sun_view),
-            caster_maps: maps_with(&no_sun),
+            maps: map_parts.group(gpu, &sun_view, post.contact_map()),
+            caster_maps: map_parts.group(gpu, &no_sun, post.contact_map()),
             data: None,
         };
         let row = |name: &str, pass: Pass| pipelines::find(name, pass).map(|r| set.render(r));
@@ -1200,31 +1213,42 @@ impl Lot {
                 None,
                 None,
             ],
+            if key.prepass {
+                [
+                    row(ROWS[0], Pass::Prepass),
+                    row(ROWS[1], Pass::Prepass),
+                    None,
+                    row(ROWS[3], Pass::Prepass),
+                    None,
+                    None,
+                    None,
+                ]
+            } else {
+                [None, None, None, None, None, None, None]
+            },
         ];
-        let present = row("present", Pass::Post).ok_or("no present row")?;
         let (geometry, rest) = core.bytes();
         Ok(Lot {
             core,
             key,
             pipes,
-            present,
-            post_layout: layouts.post.clone(),
+            post,
             data_layout: layouts.scene[1].clone(),
+            map_parts,
             groups,
             own,
             frame_buffer,
-            post_buffer,
             sun_view,
+            no_sun,
             sun_texels,
-            clamp,
             targets: None,
             block,
-            post: PostBlock::new(&LOOK, 1, 1),
             centre,
             reach,
             drawn: None,
             bytes: (geometry, maps_bytes, rest),
             draws: (0, 0),
+            post_draws: (0, 0),
             missing,
         })
     }
@@ -1259,15 +1283,13 @@ impl Lot {
                 .create_view(&Default::default())
         };
         let picture = make(self.key.scene, 1);
-        let post = group(
-            gpu,
-            &self.post_layout,
-            &[
-                wgpu::BindingResource::TextureView(&picture),
-                wgpu::BindingResource::Sampler(&self.clamp),
-                self.post_buffer.as_entire_binding(),
-            ],
-        );
+        if self.post.resize(gpu, size, &picture) {
+            // The contact map is a new texture: the maps groups again, and the bundles that bind them recorded again.
+            let contact = self.post.contact_map();
+            self.groups.maps = self.map_parts.group(gpu, &self.sun_view, contact);
+            self.groups.caster_maps = self.map_parts.group(gpu, &self.no_sun, contact);
+            self.core.cull.generation += 1;
+        }
         // (With one sample the scene is drawn straight into the picture `present` reads.)
         let (colour, resolved) = if self.key.samples > 1 {
             (make(self.key.scene, self.key.samples), Some(picture))
@@ -1279,7 +1301,6 @@ impl Lot {
             colour,
             resolved,
             depth: make(DEPTH, self.key.samples),
-            post,
         });
     }
 
@@ -1320,30 +1341,34 @@ impl Lot {
         let from = [0, 1, 2].map(|k| c[k] + sun[k] * depth * 0.5);
         let sun_proj = mul(&ortho(self.reach, 0.0, depth), &look_at(from, c));
         b.set_sun_map(sun_proj, self.sun_texels, self.reach, 1.0);
-        self.post.set_size(&LOOK, size.0, size.1);
-        self.post.set_light(&lit, &LOOK, 1.0);
-        self.post.set_diag(light.diag);
         if light.page {
-            // The pages: the fill from straight above, no haze, no fade at the sun map's edge; exposure and ACES only.
+            // The pages: the fill from straight above, no haze, no fade at the sun map's edge.
             b.hemi = [0.0, 1.0, 0.0, 0.0];
             b.fog[3] = 0.0;
             b.sun_map[2] = 0.0;
-            let p = &mut self.post;
-            p.tone = [lit.exposure as f32, 1.0, 0.0, p.tone[3]];
-            p.vignette2 = [1.0, 1.0, 1.0, 0.0];
-            (p.curve_neutral, p.curve_positive, p.curve_negative) = ([1.0; 4], [0.0; 4], [0.0; 4]);
         }
         frame.write(&self.frame_buffer, 0, bytemuck::bytes_of(&self.block));
-        frame.write(&self.post_buffer, 0, bytemuck::bytes_of(&self.post));
+        self.targets(gpu, size);
+        self.post.set(
+            frame,
+            &lit,
+            &LOOK,
+            light.diag,
+            size,
+            camera.near,
+            camera.far,
+            light.page,
+        );
 
+        let main = View::new(
+            &flat(&self.block.view_proj),
+            camera.eye,
+            flags::SHOWN,
+            flags::HIDDEN,
+            0,
+        );
         let views = [
-            View::new(
-                &flat(&self.block.view_proj),
-                camera.eye,
-                flags::SHOWN,
-                flags::HIDDEN,
-                0,
-            ),
+            main,
             View::new(
                 &flat(&sun_proj),
                 sun.map(|s| -s),
@@ -1351,6 +1376,8 @@ impl Lot {
                 flags::HIDDEN,
                 cull::view::ORTHO,
             ),
+            // (The pre-pass sees what the main view sees; culled as a view of its own, its bundles are its own.)
+            main,
         ];
         self.core.compute(frame, &views, |_| {});
         let generation = self.core.generation();
@@ -1371,13 +1398,12 @@ impl Lot {
             ];
             self.groups.data = Some((generation, group(gpu, &self.data_layout, &entries)));
         }
-        self.targets(gpu, size);
         let Lot {
             core,
             pipes,
             groups,
             targets,
-            present,
+            post,
             key,
             sun_view,
             ..
@@ -1409,6 +1435,28 @@ impl Lot {
             rerecorded += issued.rerecorded;
             issued.draws
         };
+        // Passes 9 and 10: the depth pre-pass (1×, stored: the occlusion reads it), then contact shading.
+        let mut pre_draws = 0;
+        if let Some(depth) = post.prepass_depth() {
+            let mut pass = frame.pass(
+                "prepass",
+                wgpu::RenderPassDescriptor {
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(0.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                },
+            );
+            let issued = core.draw(&gpu.device, &mut pass, PRE, 0, &rec);
+            rerecorded += issued.rerecorded;
+            pre_draws = issued.draws;
+        }
+        post.contact(frame);
         let clear = if light.page {
             page_clear(lit.exposure)
         } else {
@@ -1455,31 +1503,13 @@ impl Lot {
             }
             draws
         };
-        {
-            let mut pass = frame.pass(
-                "present",
-                wgpu::RenderPassDescriptor {
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: canvas,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
-                },
-            );
-            pass.set_pipeline(present);
-            pass.set_bind_group(0, &targets.post, &[]);
-            pass.draw(0..3, 0..1);
-        }
-        frame.drew(main_draws + sun_draws + 1);
+        let post_draws = post.finish(frame, canvas);
+        frame.drew(main_draws + sun_draws + pre_draws + post_draws);
         for _ in 0..rerecorded {
             frame.rerecorded();
         }
         self.draws = (main_draws, sun_draws);
+        self.post_draws = (pre_draws, post_draws);
         self.drawn = Some((*camera, *light, size));
     }
 }

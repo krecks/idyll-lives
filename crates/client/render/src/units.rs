@@ -215,6 +215,8 @@ pub struct PostBlock {
     pub curve_positive: [f32; 4],
     pub curve_negative: [f32; 4],
     pub night_tint: [f32; 4],
+    /// The bloom: x its strength in the compose, y the threshold, z the knee (`post::Post` sets it).
+    pub bloom: [f32; 4],
 }
 
 impl PostBlock {
@@ -336,7 +338,7 @@ mod tests {
         let (members, size) = wgsl_struct("post.wgsl", "Post");
         assert_eq!(
             members,
-            offsets!(PostBlock: tone, vignette1, vignette2, curve_neutral, curve_positive, curve_negative, night_tint)
+            offsets!(PostBlock: tone, vignette1, vignette2, curve_neutral, curve_positive, curve_negative, night_tint, bloom)
         );
         assert_eq!(size as usize, size_of::<PostBlock>());
     }

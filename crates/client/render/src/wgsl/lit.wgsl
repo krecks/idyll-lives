@@ -109,11 +109,11 @@ fn bumped(n: vec3f, t: vec3f, strength: f32, dp1: vec3f, dp2: vec3f, duv1: vec2f
 
 /// Contact shading's share of the light at a fragment (`@builtin(position)`): 1 where nothing is near.
 fn contact_at(position: vec4f) -> f32 {
-    let size = textureDimensions(ao_map);
-    // shortcut: the nearest texel (exact for the 1 × 1 white map bound while there is no contact pass); R-10 makes it
-    // the filtered read of its half-size map.
-    let at = vec2u(position.xy * frame.pixel.xy * vec2f(size));
-    return textureLoad(ao_map, min(at, size - 1u), 0).r;
+    // The half-size map read between its texels (R-10; today's occlusion target is linear-filtered), clamped half a
+    // texel in from its edges as a clamping sampler would be (`smp` repeats).
+    let edge = 0.5 / vec2f(textureDimensions(ao_map));
+    let uv = clamp(position.xy * frame.pixel.xy, edge, 1.0 - edge);
+    return textureSampleLevel(ao_map, smp, uv, 0.0).r;
 }
 
 /// The sky's ambient light on a surface facing `n` (PlayCanvas's harmonics, its order).

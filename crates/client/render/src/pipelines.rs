@@ -289,6 +289,8 @@ impl Layouts {
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, B::Sampler(wgpu::SamplerBindingType::Filtering)),
                 (S::FRAGMENT, uniform),
+                // A second picture: the compose's bloom (R-10).
+                (S::FRAGMENT, texture(float, d2)),
             ],
         );
         let lines = group("lines", &[(S::VERTEX, uniform)]);
@@ -427,7 +429,8 @@ fn describe<R>(
         // Reflections are always `rgba16float` (Low's scene may be `rg11b10ufloat`).
         Pass::Mirror => Some(wgpu::TextureFormat::Rgba16Float),
         Pass::Post => Some(match row.target {
-            Target::Hdr => wgpu::TextureFormat::Rgba16Float,
+            // The scene's own format, as today's bloom chain takes it (R-10).
+            Target::Hdr => key.scene,
             Target::Ldr => wgpu::TextureFormat::Rgba8Unorm,
             Target::Canvas => key.canvas,
         }),
