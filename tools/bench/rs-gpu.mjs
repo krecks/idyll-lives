@@ -72,8 +72,11 @@ const MODES = {
   // Without `indirect-first-instance`: the uniform at a dynamic offset.
   'split-128-nofirst': { merged: 1, tris: 128, pulled: NOT_MAIN, first: 0 },
   // As a player has the frame: no GPU timing (its timestamp writes are glue calls too).
+  'merged-untimed': { merged: 1, gputime: 0 },
+  'pulled-128-untimed': { merged: 1, tris: 128, pulled: ALL, gputime: 0 },
   'split-128-untimed': { merged: 1, tris: 128, pulled: NOT_MAIN, gputime: 0 },
-  'day-split-128-untimed': { merged: 1, tris: 128, pulled: NOT_MAIN, drawn: 3, gputime: 0 },
+  'day-indexed-untimed': { merged: 1, drawn: 3, gputime: 0 },
+  'day-pulled-128-untimed': { merged: 1, tris: 128, pulled: ALL, drawn: 3, gputime: 0 },
 };
 const modes = flag('modes', Object.keys(MODES).join(',')).split(',');
 /** The capture's cameras: 0 wide, 1 orbit. */

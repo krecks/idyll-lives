@@ -253,6 +253,134 @@ mod tests {
             .to_vec()
     }
 
+    /// The cull run once for `views` outside a frame, and its lists read back.
+    fn culled(gpu: &Gpu, core: &mut Core, views: &[View]) -> (Vec<u32>, Vec<u32>) {
+        core.upload(&gpu.device, views, |buffer, offset, data| {
+            gpu.queue.write_buffer(buffer, offset, data)
+        });
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_compute_pass(&Default::default());
+            core.dispatch(&mut pass);
+        }
+        gpu.queue.submit([encoder.finish()]);
+        let read = core.read(gpu, true);
+        loop {
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            if let Some(back) = read.take() {
+                return back;
+            }
+        }
+    }
+
+    #[test]
+    fn distance_chooses_the_mesh_of_the_chain_in_each_view() {
+        let Some(renderer) = renderer(64, 64) else {
+            return;
+        };
+        let gpu = &renderer.gpu;
+        let mut core = Core::new(
+            gpu,
+            &Config {
+                views: 2,
+                phases: 1,
+                cluster_tris: 64,
+                vertices: 4096,
+                indices: 16_384,
+                instances: 64,
+                first_instance: None,
+            },
+        );
+        // Near, far and card: the near one has clusters.
+        let mesh = |core: &mut Core, rings, clustered| {
+            let (v, i) = ball(rings, 1.0, [255; 4]);
+            core.meshes
+                .add(gpu, None, &v, &i, clustered, false)
+                .expect("room")
+        };
+        let (near, far, card) = (
+            mesh(&mut core, 12, true),
+            mesh(&mut core, 6, false),
+            mesh(&mut core, 2, false),
+        );
+        core.meshes.link(near, far, 51.0);
+        core.meshes.link(far, card, 121.0);
+        // Twenty in a row, 10 m apart, from 5 m on.
+        let region = core.draws.add_region([0.0, 0.0, 100.0, 200.0]);
+        for k in 0..20 {
+            let z = 5.0 + k as f32 * 10.0;
+            let rows = [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, z],
+            ];
+            let id = core.instances.add(instances::InstanceRow::new(
+                rows,
+                near,
+                instances::flags::SHOWN,
+            ));
+            core.draws.place(region, 0, id);
+        }
+        // Everything is inside both views; the first measures from the origin and draws indexed batches, the
+        // second from 100 m along the row at twice the distances and pulls clusters.
+        let mut all = [0f32; 16];
+        (all[0], all[5], all[10], all[15]) = (1e-3, 1e-3, 1e-3, 1.0);
+        all[14] = 0.5;
+        let mut second = View::new(&all, [0.0, 0.0, 100.0], 0, 0, cull::view::CLUSTERS);
+        second.lod[3] = 2.0;
+        let views = [View::new(&all, [0.0; 3], 0, 0, 0), second];
+        let (indirect, visible) = culled(gpu, &mut core, &views);
+        // The GPU's lists are the CPU's.
+        let reference = cull::reference(
+            &views,
+            &core.draws.slots.rows,
+            &core.draws.batches.rows,
+            &core.instances.table.rows,
+            &core.meshes.table.rows,
+            &core.meshes.clusters.rows,
+        );
+        let (slots, batches) = (core.draws.slots.capacity(), core.draws.batches.capacity());
+        let equal = cull::compare(
+            &reference,
+            &core.draws.batches.rows,
+            &visible,
+            &indirect,
+            slots,
+            batches,
+        );
+        assert_eq!(equal, Ok(0));
+        // What each batch of each view holds.
+        let list = core.draws.batch_list();
+        let seen = |v: usize, mesh: u32| -> Vec<u32> {
+            let b = list
+                .iter()
+                .position(|b| b.is_some_and(|b| b.mesh == mesh))
+                .expect("a batch");
+            let count = indirect[(v * batches as usize + b) * 5 + 1] as usize;
+            let first = v * slots as usize + core.draws.batches.rows[b].first_slot as usize;
+            visible[first..first + count].to_vec()
+        };
+        // From the origin: 5 to 45 m near, 55 to 115 m far, the rest cards, each in order.
+        assert_eq!(seen(0, near), [0, 1, 2, 3, 4]);
+        assert_eq!(seen(0, far), [5, 6, 7, 8, 9, 10, 11]);
+        assert_eq!(seen(0, card), (12..20).collect::<Vec<_>>());
+        // From the middle at twice the distances: near within 25.5 m (as clusters, so no indexed near batch), far
+        // within 60.5 m, cards beyond.
+        assert_eq!(seen(1, near), [] as [u32; 0]);
+        assert_eq!(seen(1, far), [4, 5, 6, 13, 14, 15]);
+        assert_eq!(seen(1, card), [0, 1, 2, 3, 16, 17, 18, 19]);
+        let pulled = seen(1, meshes::NONE);
+        let clusters = core.meshes.row(near).cluster_count as usize;
+        assert_eq!(
+            pulled.len(),
+            6 * clusters,
+            "instances 7 to 12, every cluster"
+        );
+        let slot = |s: u32| core.draws.slots.rows[s as usize];
+        assert!(pulled.iter().all(|s| (7..=12).contains(&slot(*s).instance)));
+        assert!(pulled.windows(2).all(|w| w[0] < w[1]));
+    }
+
     #[test]
     fn a_region_keeps_its_room_and_the_buffers_grow_only_when_asked() {
         let Some(renderer) = renderer(64, 64) else {
