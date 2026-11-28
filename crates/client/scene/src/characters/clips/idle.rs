@@ -119,6 +119,28 @@ pub struct ArmAt {
     pub opts: ArmOptions,
 }
 
+impl ArmAt {
+    pub fn at(at: Vec3) -> ArmAt {
+        ArmAt { at, opts: ArmOptions::new() }
+    }
+    pub fn pole(mut self, p: Vec3) -> ArmAt {
+        self.opts.pole = Some(p);
+        self
+    }
+    pub fn pronate(mut self, p: f64) -> ArmAt {
+        self.opts.pronate = Some(p);
+        self
+    }
+    pub fn hand(mut self, h: Vec3) -> ArmAt {
+        self.opts.hand = Some(h);
+        self
+    }
+    pub fn palm(mut self) -> ArmAt {
+        self.opts.palm = true;
+        self
+    }
+}
+
 /// Both arms placed by IK on top of a body pose (omit a side to leave it).
 pub fn reach(body: &PoseSpec, l: Option<ArmAt>, r: Option<ArmAt>) -> PoseSpec {
     let mut out = PoseSpec::new();

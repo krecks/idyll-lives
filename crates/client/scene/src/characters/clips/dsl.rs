@@ -53,6 +53,13 @@ impl PoseSpec {
         }
         self
     }
+    /// `Object.assign(self, other)`.
+    pub fn assign(&mut self, other: PoseSpec) {
+        self.bones.extend(other.bones);
+        if other.mv.is_some() {
+            self.mv = other.mv;
+        }
+    }
     pub fn get(&self, key: &str) -> Option<Rot> {
         self.bones.get(key).copied()
     }
@@ -112,6 +119,15 @@ impl Key {
     pub fn ease(mut self, e: Ease) -> Key {
         self.ease = e;
         self
+    }
+    pub fn out(self) -> Key {
+        self.ease(Ease::Out)
+    }
+    pub fn ease_in(self) -> Key {
+        self.ease(Ease::In)
+    }
+    pub fn linear(self) -> Key {
+        self.ease(Ease::Linear)
     }
 }
 

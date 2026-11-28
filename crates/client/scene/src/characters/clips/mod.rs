@@ -2,10 +2,17 @@
 //! characters/clips/index.ts (S-03). Every name the runtime plays must be here. Arm and leg placement uses the IK
 //! helpers in `ik` (on the reference skeleton, while the clips bake).
 
+pub mod action;
+pub mod baby;
 pub mod dsl;
+pub mod garden;
 pub mod idle;
 pub mod ik;
+pub mod lie;
 pub mod locomotion;
+pub mod seated;
+pub mod serve;
+pub mod work;
 
 use super::data::{CharacterSet, Clip};
 use dsl::ClipDef;
@@ -14,6 +21,13 @@ use dsl::ClipDef;
 pub fn clip_defs() -> Vec<ClipDef> {
     let mut v = idle::idle_clips();
     v.extend(locomotion::locomotion_clips());
+    v.extend(seated::seated_clips());
+    v.extend(garden::garden_clips());
+    v.extend(lie::lie_clips());
+    v.extend(work::work_clips());
+    v.extend(action::action_clips());
+    v.extend(baby::baby_clips());
+    v.extend(serve::serve_clips());
     v
 }
 
