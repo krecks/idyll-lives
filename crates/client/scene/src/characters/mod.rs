@@ -5,4 +5,8 @@ pub mod actions;
 pub mod clips;
 pub mod data;
 pub mod gait;
+pub mod outfit;
+pub mod pose;
+pub mod seat_fit;
+pub mod seats;
 pub mod residents;

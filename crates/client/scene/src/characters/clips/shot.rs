@@ -156,11 +156,8 @@ pub fn ball_at(clip: &str, t: f64, palms: &[f32], rim: &[f32], feet: &[f32], yaw
     let r = BALL_R * size;
     let (fx, fz) = (yaw.sin(), yaw.cos());
     let pl = |i: usize| f64::from(palms[i]);
-    // Under the right palm; between the two, a little up from them.
-    let held = |k: usize| -> [f64; 3] { [(pl(0) + pl(3)) / 2.0, (pl(1) + pl(4)) / 2.0 + 0.8 * r, (pl(2) + pl(5)) / 2.0] };
     let low = floor + r;
     let rm = |i: usize| f64::from(rim[i]);
-    let _ = held;
     if t < T.gather - 0.15 {
         // To the floor and back: at the hand on the hand's top, on the floor half way.
         let y = low + (pl(1) - r - low) * (std::f64::consts::PI * t / 0.3).cos().abs();

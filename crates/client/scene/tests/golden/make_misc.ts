@@ -1,0 +1,88 @@
+// Writes misc.json: values of the TS client's characters code (pose, outfit, seat fit) the Rust port is held to.
+// Run from web/: `bun ../crates/client/scene/tests/golden/make_misc.ts`.
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+const WEB = new URL('../../../../../web/', import.meta.url).pathname;
+Object.assign(globalThis, { location: { href: 'http://localhost/', search: '', origin: 'http://localhost', pathname: '/' } });
+globalThis.fetch = (async (input: string | URL | Request) => {
+  const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, 'http://localhost/');
+  const path = `${WEB}public${decodeURIComponent(url.pathname)}`;
+  return existsSync(path) ? new Response(readFileSync(path)) : new Response('missing', { status: 404 });
+}) as typeof fetch;
+const dir = `${WEB}src/render/shared/characters`;
+const { loadCharacterSet, loadStage } = await import(`${dir}/data.ts`);
+const pose = await import(`${dir}/pose.ts`);
+const outfit = await import(`${dir}/outfit.ts`);
+const fit = await import(`${dir}/seatFit.ts`);
+const set = await loadCharacterSet('http://localhost/assets/characters/rig.json');
+const out: Record<string, unknown> = {};
+const round = (a: ArrayLike<number>, step = 1) => Array.from({ length: Math.ceil(a.length / step) }, (_, i) => a[i * step]);
+
+// Sampling and skinning: a walk and a sit, on the male and on the male child, placed, built, with an additive turn and a bigger head.
+const NB = set.bones.length;
+const child = await loadStage(set, set.bodies.get('male'), 'child');
+const cases: Record<string, unknown> = {};
+for (const [name, body] of [['male', set.bodies.get('male')], ['male.child', child], ['female', set.bodies.get('female')]] as const) {
+  for (const [clipName, time] of [['walk', 0.37], ['sit', 0.9], ['jogAlong', 0.21]] as const) {
+    const q = new Float32Array(NB * 4);
+    const p = new Float32Array(3);
+    pose.sampleClip(set, set.clips.get(clipName), time, q, p);
+    const add = pose.makeAdditive(NB);
+    pose.addRotation(add, set.bone.spine_02, 0, 1, 0, 0.3);
+    pose.addLocal(add, set.bone.eye_l, 1, 0, 0, 0.1);
+    pose.addRotation(add, set.bone.upperarm_l, 0, 0, 1, -0.2);
+    const scratch = new pose.PoseScratch(NB);
+    const out4 = new Float32Array(NB * 16);
+    const rows = new Float32Array(NB * 12);
+    const head = new Float32Array(3);
+    const yaw = 0.7;
+    const place = { x: 3.5, y: 0.2, z: -1.25, qx: 0, qy: Math.sin(yaw / 2), qz: 0, qw: Math.cos(yaw / 2), scale: 1.07, head: name.includes('child') ? 1.2 : undefined, build: 1.1, eyes: new Float32Array([0.004, 0.002, -0.001, 0.08]) };
+    pose.skin(set, body, q, p, add, place, scratch, out4, 0, head, false);
+    const headRows = new Float32Array(3);
+    pose.skin(set, body, q, p, add, place, scratch, rows, 0, headRows, true);
+    // Blend a second sample into the first, masked and not.
+    const q2 = new Float32Array(NB * 4);
+    const p2 = new Float32Array(3);
+    pose.sampleClip(set, set.clips.get('idle'), 0.5, q2, p2);
+    const qa = q.slice();
+    const pa = p.slice();
+    pose.blendInto(qa, pa, q2, p2, 0.37, null);
+    cases[`${name}/${clipName}`] = { q: round(q), p: round(p), skin: round(out4), rows: round(rows), head: round(head), blended: round(qa), blendedP: round(pa) };
+  }
+}
+out.pose = cases;
+
+// Outfits.
+const genders = ['male', 'female'];
+const apps = [
+  { body: '#5F86C9', skin: '#C08A64', hair: '#2B2320', hairStyle: 'short', height: 1, build: 1, top: 'top.tee', bottom: 'bottom.trousers', shoes: 'shoes.sneakers' },
+  { body: '#E98A6B', skin: '#F1C9A5', hair: '#8A6237', hairStyle: 'none', height: 1, top: 'top.jacket', bottom: 'bottom.skirt', shoes: 'shoes.dress', bottomColor: '#5C3B3B', shoesColor: '#222222', eyes: '#4E7BA6', stage: 'elder' },
+  { body: '#34405A', skin: '#6F4A32', hair: '#111111', hairStyle: 'afro', height: 1.05, top: 'top.suit', stage: 'adult' },
+  {},
+];
+const outfits: unknown[] = [];
+for (const [bn, body] of [['male', set.bodies.get('male')], ['female', set.bodies.get('female')], ['male.child', child]] as const) {
+  for (const [ai, a] of apps.entries()) {
+    for (const wear of outfit.WEARS) {
+      for (const o of [0, 1, 2]) {
+        const g = bn.startsWith('female') ? 'female' : 'male';
+        const appearance = ai === 3 ? null : a;
+        const fitO = wear === 'towel' || wear === 'swim' ? { chest: 1.2, hip: 0.9, knee: 0.5, neck: 1.45 } : undefined;
+        const r = outfit.outfitFor(ai * 7 + 3, g, appearance, body, wear, fitO, o, ai === 2);
+        const row = new Float32Array(36);
+        outfit.writeOutfit(r, row, 0);
+        outfits.push({ body: bn, ai, wear, outfit: o, params: r, row: Array.from(row) });
+      }
+    }
+  }
+}
+out.outfits = outfits;
+void genders;
+
+// Seat fit.
+const leg = { hy: 0.9, hz: -0.1, l1: 0.45, l2: 0.43, t0: 1.4, c0: 0.1 };
+const lt = [0, 0];
+fit.legTurn(leg, 0.05, 0.3, lt);
+out.seatFit = { legTurn: lt, perch: [0, 0.3, 0.6].map((d) => fit.perch(leg, -0.1, d, 0.9)), feetDown: [0.02, 0.5, 0.7, 1.0].map((f) => fit.feetDown(leg, f, 0.05)), seatSize: fit.seatSize(1.3) };
+writeFileSync(new URL('./misc.json', import.meta.url).pathname, JSON.stringify(out));
+console.log('misc.json', Object.keys(out));

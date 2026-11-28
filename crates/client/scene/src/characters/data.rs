@@ -832,3 +832,24 @@ pub mod testing {
         CharacterSet::parse("http://localhost/assets/characters/rig.json", &rig, &bufs, None).unwrap()
     }
 }
+
+#[cfg(test)]
+pub mod golden {
+    use super::testing::{public_bytes, set};
+    use super::*;
+
+    /// The shipped set with the male child's stage loaded (`goldens` are made with it: tests/golden/make_misc.ts).
+    pub fn set_with_child() -> CharacterSet {
+        let mut s = set();
+        let mesh = s.bodies.get("male").unwrap().stages["child"].mesh.clone();
+        let buf = public_bytes(&format!("assets/characters/{mesh}"));
+        s.add_stage("male", "child", &buf).expect("child stage");
+        s
+    }
+
+    /// `tests/golden/misc.json`.
+    pub fn misc() -> serde_json::Value {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/misc.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    }
+}
