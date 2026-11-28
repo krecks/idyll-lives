@@ -9,6 +9,11 @@ license.workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 client-base = { path = "../base" }
 client-scene = { path = "../scene" }
+# The loaders (R-04): meshopt geometry decoded in Rust, KTX2 levels zstd-supercompressed (OD-10), glTF's JSON.
+meshopt-pure = "1.3"
+ruzstd = { version = "0.7", default-features = false, features = ["std"] }
+serde.workspace = true
+serde_json.workspace = true
 
 # WebGPU only on the web (no WebGL, GLSL or SPIR-V; WGSL goes straight to the browser: no naga, no wgpu-core);
 # natively the Metal, Vulkan and DX12 backends for tests and offline bakes. The patched copy (patches/wgpu, OD-3).

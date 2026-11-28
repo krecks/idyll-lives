@@ -273,6 +273,11 @@ fn tasks(d: &Dirs) -> Result<Vec<Task>, String> {
     Ok(tasks)
 }
 
+/// Where a texture's GPU-ready copy is cached: beside its ETC1S copy, made from it.
+fn gpu_cached(t: &Task) -> PathBuf {
+    t.cached.with_extension("bc7.ktx2")
+}
+
 fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
     let started = std::time::Instant::now();
     let d = dirs();
@@ -280,7 +285,11 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
     std::fs::create_dir_all(&d.cache).map_err(|e| format!("{}: {e}", d.cache.display()))?;
     let todo: Vec<&Task> = tasks
         .iter()
-        .filter(|t| force || !t.cached.exists())
+        .filter(|t| {
+            force
+                || !t.cached.exists()
+                || matches!(t.kind, Kind::Texture(_)) && !gpu_cached(t).exists()
+        })
         .collect();
     if !todo.is_empty() {
         println!("[assets] encoding {} of {} files…", todo.len(), tasks.len());
@@ -295,6 +304,9 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
     // Why a model was left as it is (the game loads its source).
     let left: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
     let encode = |t: &Task| -> Result<(), String> {
+        if !force && t.cached.exists() {
+            return Ok(());
+        }
         let bytes = std::fs::read(d.src.join(&t.rel)).map_err(|e| format!("{}: {e}", t.rel))?;
         let made = match t.kind {
             Kind::Gzip => download::gzip9(&bytes)?,
@@ -312,6 +324,18 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
         download::write(&t.cached, &made)?;
         say(t, made.len());
         Ok(())
+    };
+    // Each texture's GPU-ready copy (BC7, for the Rust client: `texture::gpu_ready`), made from its ETC1S copy.
+    let gpu_copy = |t: &Task| -> Result<(), String> {
+        let gpu = gpu_cached(t);
+        if !force && gpu.exists() {
+            return Ok(());
+        }
+        let etc1s = std::fs::read(&t.cached).map_err(|e| format!("{}: {e}", t.rel))?;
+        download::write(
+            &gpu,
+            &texture::gpu_ready(&etc1s).map_err(|e| format!("{}: {e}", t.rel))?,
+        )
     };
     // Side by side, the largest first (a 1024 px texture takes a few seconds, a model a few milliseconds).
     let mut rest: Vec<&&Task> = todo.iter().collect();
@@ -331,7 +355,11 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
                     let Some(t) = rest.get(i) else {
                         break;
                     };
-                    if let Err(e) = encode(t) {
+                    let made = encode(t).and_then(|()| match t.kind {
+                        Kind::Texture(_) => gpu_copy(t),
+                        _ => Ok(()),
+                    });
+                    if let Err(e) = made {
                         failed.lock().expect("no panics").get_or_insert(e);
                         break;
                     }
@@ -349,6 +377,9 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
     // Each source's content hash (its encoding's too): what the game keys things drawn from it by
     // across releases (the catalog's pictures, `contentHash` in web/src/assets/registry.ts).
     let mut hashes = Map::new();
+    // Each texture's GPU-ready copy (the Rust client's, OD-10): source path -> [copy, width, height] (the client
+    // makes its texture arrays at their final layer counts from the sizes).
+    let mut gpu = Map::new();
     let mut totals: BTreeMap<String, (usize, usize, usize)> = BTreeMap::new();
     for t in &tasks {
         hashes.insert(t.rel.clone(), json!(&t.key[..12]));
@@ -365,6 +396,22 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
         }
         std::fs::copy(&t.cached, &dest).map_err(|e| format!("{}: {e}", dest.display()))?;
         index.insert(t.rel.clone(), json!(format!("opt/{}", t.out)));
+        if let (Kind::Texture(_), Some(base)) = (t.kind, t.out.strip_suffix(".ktx2")) {
+            let out = format!("opt/{base}.bc7.ktx2");
+            let made = std::fs::read(gpu_cached(t)).map_err(|e| format!("{out}: {e}"))?;
+            download::write(&d.out.join(&out), &made)?;
+            let word = |at: usize| {
+                made.get(at..at + 4)
+                    .map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            };
+            let sum = totals
+                .entry(format!("{} (bc7)", t.rel.split('/').next().unwrap_or("")))
+                .or_default();
+            sum.0 += 1;
+            sum.1 += t.size;
+            sum.2 += std::fs::metadata(d.out.join(&out)).map_or(0, |m| m.len() as usize);
+            gpu.insert(t.rel.clone(), json!([out, word(20), word(24)]));
+        }
         let group = format!(
             "{} ({})",
             t.rel.split('/').next().unwrap_or(""),
@@ -381,14 +428,23 @@ fn build(force: bool, jobs: usize, verbose: bool) -> Result<(), String> {
         .collect();
     download::write(
         &d.out.join("optimized.json"),
-        serde_json::to_string(&json!({ "version": version, "files": index, "hashes": hashes }))
-            .expect("JSON")
-            .as_bytes(),
+        serde_json::to_string(
+            &json!({ "version": version, "files": index, "hashes": hashes, "gpu": gpu }),
+        )
+        .expect("JSON")
+        .as_bytes(),
     )?;
     // Forget copies of files that changed or went away (keeps the CI cache from growing).
     let live: BTreeSet<_> = tasks
         .iter()
-        .filter_map(|t| t.cached.file_name().map(|n| n.to_owned()))
+        .flat_map(|t| {
+            [
+                Some(t.cached.clone()),
+                matches!(t.kind, Kind::Texture(_)).then(|| gpu_cached(t)),
+            ]
+        })
+        .flatten()
+        .filter_map(|p| p.file_name().map(|n| n.to_owned()))
         .collect();
     if let Ok(entries) = std::fs::read_dir(&d.cache) {
         for entry in entries.filter_map(Result::ok) {

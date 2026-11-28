@@ -11,7 +11,7 @@ use basisu_c_sys::extra::{
     BasisuEncoder, BasisuEncoderParams, BasisuTranscoder, ChannelType, SourceImage,
     SourceImageFormat, SupportedTextureCompression, basisu_encoder_init, basisu_transcoder_init,
 };
-use basisu_c_sys::{BasisTextureFormat, common};
+use basisu_c_sys::{BasisTextureFormat, TranscodeTargetFormat, common};
 
 /// What a texture holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +154,98 @@ pub fn levels(ktx2: &[u8]) -> Result<Vec<(u32, u32, Vec<u8>)>, String> {
     Ok(out)
 }
 
+/// The GPU-ready copy of a KTX2 (ETC1S) texture for the Rust client (OD-10): its levels transcoded to BC7 here,
+/// so the browser uploads blocks as they are (no transcoder in the client), in a KTX2 of its own whose levels are
+/// each zstd-supercompressed. Always BC7, never BC5 (the normal maps are encoded RGB) and never an sRGB format
+/// (the game decodes colour with `pow 2.2`).
+pub fn gpu_ready(etc1s: &[u8]) -> Result<Vec<u8>, String> {
+    basisu_transcoder_init();
+    let transcoder =
+        BasisuTranscoder::new(etc1s, SupportedTextureCompression::BC, ChannelType::Auto)
+            .map_err(|e| format!("not a KTX2 file the transcoder reads: {e}"))?;
+    let info = transcoder.get_info();
+    let image = transcoder
+        .transcode(Some(TranscodeTargetFormat::Bc7Rgba), Some(false))
+        .map_err(|e| format!("can't transcode to BC7: {e}"))?;
+    let mut levels = Vec::new();
+    let mut at = 0usize;
+    for level in 0..info.levels {
+        let blocks = |n: u32| (n >> level).max(1).div_ceil(4) as usize;
+        let n = blocks(info.width) * blocks(info.height) * 16;
+        let raw = image
+            .data
+            .get(at..at + n)
+            .ok_or("the transcoded levels are shorter than the header says")?;
+        levels.push((
+            zstd::bulk::compress(raw, 19).map_err(|e| format!("zstd: {e}"))?,
+            n,
+        ));
+        at += n;
+    }
+    Ok(ktx2_bc7(info.width, info.height, &levels))
+}
+
+/// A KTX2 file of BC7 levels (largest first: (zstd bytes, their length unpacked)), supercompression 2 (zstd),
+/// with the basic data format descriptor BC7 has and no key/value data.
+fn ktx2_bc7(width: u32, height: u32, levels: &[(Vec<u8>, usize)]) -> Vec<u8> {
+    const VK_FORMAT_BC7_UNORM_BLOCK: u32 = 145;
+    let mut dfd = Vec::new();
+    for word in [
+        44u32,                      // dfdTotalSize
+        0,                          // vendor 0, descriptor type 0
+        2 | (40 << 16),             // version 2, block size 24 + 16 (one sample)
+        128 | (1 << 8) | (1 << 16), // model BC7, primaries BT.709, transfer linear, flags 0
+        3 | (3 << 8),               // texel block 4x4x1x1 (each less one)
+        0,                          // bytes per plane: 0 when supercompressed
+        0,
+        127 << 16, // sample: bit offset 0, 128 bits, channel 0
+        0,         // sample position
+        0,         // lower
+        u32::MAX,  // upper
+    ] {
+        dfd.extend(word.to_le_bytes());
+    }
+    let header = 80 + 24 * levels.len();
+    let mut out = vec![
+        0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A,
+    ];
+    let count = levels.len() as u32;
+    for word in [
+        VK_FORMAT_BC7_UNORM_BLOCK,
+        1,
+        width,
+        height,
+        0,
+        0,
+        1,
+        count,
+        2,
+    ] {
+        out.extend(word.to_le_bytes());
+    }
+    for word in [header as u32, dfd.len() as u32, 0, 0] {
+        out.extend(word.to_le_bytes());
+    }
+    out.extend([0u8; 16]); // no supercompression global data (zstd has none)
+    // The levels are stored smallest first (the spec's order); the index lists them largest first.
+    let mut offset = (header + dfd.len()) as u64;
+    let mut index = vec![(0u64, 0u64, 0u64); levels.len()];
+    for (i, (bytes, raw)) in levels.iter().enumerate().rev() {
+        index[i] = (offset, bytes.len() as u64, *raw as u64);
+        offset += bytes.len() as u64;
+    }
+    for (offset, length, raw) in index {
+        for word in [offset, length, raw] {
+            out.extend(word.to_le_bytes());
+        }
+    }
+    out.extend(dfd);
+    for (bytes, _) in levels.iter().rev() {
+        out.extend(bytes);
+    }
+    out
+}
+
 /// The mean of each of red, green and blue over `pixels` (RGBA), 0 to 255.
 pub fn mean(pixels: &[u8]) -> [f64; 3] {
     let mut sum = [0u64; 3];
@@ -218,5 +310,30 @@ mod tests {
         assert_eq!((levels[0].0, levels[0].1), (64, 64));
         assert_eq!((levels[6].0, levels[6].1), (1, 1));
         assert!(psnr(&levels[0].2, img.as_raw()) > 24.0);
+
+        // Its GPU-ready copy: BC7, 7 levels, each a zstd frame as long as the index says.
+        let gpu = gpu_ready(&ktx2).unwrap();
+        assert_eq!(&gpu[..12], &ktx2[..12]);
+        let word = |at: usize| u32::from_le_bytes(gpu[at..at + 4].try_into().unwrap());
+        let long = |at: usize| u64::from_le_bytes(gpu[at..at + 8].try_into().unwrap()) as usize;
+        assert_eq!(
+            (word(12), word(20), word(24), word(40), word(44)),
+            (145, 64, 64, 7, 2)
+        );
+        for level in 0..7 {
+            let (offset, length, raw) = (
+                long(80 + 24 * level),
+                long(88 + 24 * level),
+                long(96 + 24 * level),
+            );
+            let blocks = (64usize >> level).max(1).div_ceil(4);
+            assert_eq!(raw, blocks * blocks * 16);
+            assert_eq!(
+                zstd::bulk::decompress(&gpu[offset..offset + length], raw)
+                    .unwrap()
+                    .len(),
+                raw
+            );
+        }
     }
 }
