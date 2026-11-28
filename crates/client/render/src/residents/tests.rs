@@ -419,6 +419,24 @@ fn the_skin_pass_puts_each_vertex_where_the_bones_do() {
         )
     };
     let view = town.chars.view();
+    // Every vertex of every part lies inside its resident's bounds (the sphere each view's cull tests).
+    for (p, g) in view.parts.iter().zip(&r.parts) {
+        for &row in &g.drawn {
+            let (slot, b) = (g.slots[row as usize] as usize, r.bounds[row as usize]);
+            for v in 0..p.source.len() {
+                let at = (units0 + slot + v) * 4;
+                let d = (0..3)
+                    .map(|k| (arena[at + k] - b[k]).powi(2))
+                    .sum::<f32>()
+                    .sqrt();
+                assert!(
+                    d < b[3],
+                    "{} row {row}: {d} m from the bounds' middle",
+                    p.name
+                );
+            }
+        }
+    }
     let (mut eyes, mut bodies, mut casters) = (0, 0, 0);
     for (p, g) in view.parts.iter().zip(&r.parts) {
         let part = p.name.split(':').nth(1).unwrap();

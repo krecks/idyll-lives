@@ -49,8 +49,10 @@ pub struct Life {
     /// Residents drawn at the last frame.
     pub drawn: usize,
     /// `?stress=<n>` (a bench build): this many more, walking and talking round the lot's middle
-    /// (`Characters::stress`), to measure what residents cost.
+    /// (`Characters::stress`), to measure what residents cost; where, and whether they are there yet.
     stress: usize,
+    stress_at: [f64; 2],
+    stressed: bool,
 }
 
 impl Life {
@@ -97,9 +99,6 @@ impl Life {
                     chars.restart_clock();
                     chars.build(&mut Fetch, world, Keep::None).await;
                     chars.build_props().await;
-                    if stress > 0 {
-                        chars.stress(stress, at[0], at[1]);
-                    }
                     *into.borrow_mut() = Some(chars);
                 } else {
                     web_sys::console::warn_1(&"[client] the residents' set did not load".into());
@@ -114,6 +113,8 @@ impl Life {
             shadows: vec![0.0; MAX_CHARACTERS * 16],
             drawn: 0,
             stress,
+            stress_at: at,
+            stressed: false,
         }
     }
 
@@ -201,7 +202,22 @@ impl Life {
         let count = f
             .curr
             .get(layout.header.sim_count as usize)
-            .map_or(0, |n| (*n as usize + self.stress).min(MAX_CHARACTERS));
+            .map_or(0, |n| *n as usize)
+            + layout
+                .header
+                .staff_count
+                .and_then(|s| f.curr.get(s as usize))
+                .map_or(0, |n| *n as usize);
+        if self.stress > 0 && !std::mem::replace(&mut self.stressed, true) {
+            // (After the snapshot's rows: the first frame draws without them.)
+            chars.stress_after(
+                count.min(MAX_CHARACTERS),
+                self.stress,
+                self.stress_at[0],
+                self.stress_at[1],
+            );
+        }
+        let count = (count + if self.stressed { self.stress } else { 0 }).min(MAX_CHARACTERS);
         // Contact shadows only near the camera: none far off the viewed lot.
         for i in 0..count {
             let s = &mut self.shadows[i * 16..i * 16 + 16];

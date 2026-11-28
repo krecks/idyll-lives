@@ -15,7 +15,7 @@
 //! The skin pass is one dispatch over the jobs of the frame: a slot is skinned again only when its resident's row
 //! changed. A part is one mesh of the core without vertices of its own (`Meshes::add_pulled`), drawn instanced for
 //! everyone wearing it: an instance has the resident's row in `colour`, the slot's place in `extra`, and as its
-//! transform the resident's bounds (a sphere from the feet to the head top), which every view's cull tests. Which
+//! transform the resident's bounds (a sphere round where its pelvis is posed), which every view's cull tests. Which
 //! parts a resident wears near and far (the LOD, with its hysteresis) is `Characters`' choice on the CPU: the part
 //! lists it gives. The shadow-only copies (the low-detail body and shells) cast into the sun's and the lamps' maps as
 //! movers and are drawn by no camera.
@@ -264,9 +264,10 @@ pub struct View {
     parts: Vec<PartRec>,
     quilts: Vec<QuiltRec>,
     pub props: Vec<PropDraw>,
-    /// Texels a pose row, and the set's bones (0: no set yet).
+    /// Texels a pose row, and the set's bones (0: no set yet); its pelvis.
     width: usize,
     bones: usize,
+    pelvis: usize,
     /// Bands of pose rows that changed (first, count), or all of them.
     bands: Vec<(u32, u32)>,
     all_rows: bool,
@@ -410,6 +411,7 @@ impl ResidentView for View {
     fn init(&mut self, set: &CharacterSet, _data: &mut [f32], width: usize, _rows: usize) {
         self.width = width;
         self.bones = set.bones.len();
+        self.pelvis = set.bone.get("pelvis").copied().unwrap_or(0);
         debug_assert_eq!(
             width,
             self.bones * BONE_TEXELS + APPEARANCE_TEXELS + MORPH_TEXELS
@@ -1085,7 +1087,7 @@ impl Residents {
         }
         for row in 0..MAX_CHARACTERS {
             if self.dirty[row] {
-                self.bounds[row] = bounds(chars, row);
+                self.bounds[row] = bounds(data, floats, view.pelvis, row);
             }
         }
         self.posed = chars.posed;
@@ -1347,23 +1349,20 @@ fn sphere_rows(s: [f32; 4]) -> [[f32; 4]; 3] {
     ]
 }
 
-/// Resident `row`'s bounds: a sphere round the middle between the feet and the head top, with room for the limbs
-/// (lying, the feet lie as far from the head as the body is long).
-fn bounds<V: ResidentView>(chars: &Characters<V>, row: usize) -> [f32; 4] {
-    let h = &chars.heads[row * 3..row * 3 + 3];
-    let Some(rig) = chars.rig(row) else {
-        return [h[0], h[1] - 0.9, h[2], 1.9];
-    };
-    let foot = [rig.x as f32, rig.floor_y as f32, rig.z as f32];
-    if h.iter().all(|v| *v == 0.0) {
-        return [foot[0], foot[1] + 0.9, foot[2], 1.9];
-    }
-    let d = (0..3).map(|k| (h[k] - foot[k]).powi(2)).sum::<f32>().sqrt();
+/// How far from the pelvis a resident reaches (m): the head, the feet, a hand held out.
+const REACH: f32 = 1.35;
+/// A point of every body at rest that its pelvis carries (m up its middle).
+const PELVIS_AT_REST: f32 = 0.95;
+
+/// Resident `row`'s bounds from its pose row (`data`, `floats` a row): a sphere round where its pelvis' matrix
+/// (`pelvis`: the bone) carries that point, standing, sitting or lying.
+fn bounds(data: &[f32], floats: usize, pelvis: usize, row: usize) -> [f32; 4] {
+    let m = &data[row * floats + pelvis * BONE_TEXELS * 4..][..12];
     [
-        (h[0] + foot[0]) / 2.0,
-        (h[1] + foot[1]) / 2.0,
-        (h[2] + foot[2]) / 2.0,
-        d / 2.0 + 1.0,
+        m[1] * PELVIS_AT_REST + m[3],
+        m[5] * PELVIS_AT_REST + m[7],
+        m[9] * PELVIS_AT_REST + m[11],
+        REACH,
     ]
 }
 
