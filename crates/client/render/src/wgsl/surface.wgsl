@@ -40,6 +40,7 @@ const MAT_FINISH_IN_ALPHA: u32 = 2u;
 const MAT_STRIPES: u32 = 4u;
 const MAT_WHITEWASH: u32 = 8u;
 const MAT_PLANAR_UV: u32 = 16u;
+const MAT_CLASSIC: u32 = 32u;
 /// The instance's colour only where the vertex colour is white (`gpu::instances::flags::TINT_WHITE`).
 const FLAG_TINT_WHITE: u32 = 128u;
 /// Under this a vertex colour's channel is not white: 255 is 1, 254 under it.
@@ -295,7 +296,12 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     if (room) {
         l.reflection = room_picture(dir) * lagarde(s) * room_around(l, s);
     }
-    let colour = light_look(layered(light_pbr(l, s), l, ly, s, room), l, s);
+    let pbr = layered(light_pbr(l, s), l, ly, s, room);
+    var colour = light_look(pbr, l, s);
+    if ((flags & MAT_CLASSIC) != 0u) {
+        // (Plain PBR in every look and view: the dev pages' lawn.)
+        colour = fogged(pbr + s.emissive, s.world);
+    }
 #if GLASS
     // See-through, its highlights and reflections kept (PlayCanvas's `opacityFadesSpecular` off).
     alpha = clamp(alpha + dot(l.specular + l.reflection, LUM), 0.0, 1.0);

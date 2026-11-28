@@ -10,7 +10,8 @@
 //!
 //! M0's choices (render-plan/notes/R-05.md): the walls are drawn cut away as the low walls, and the full walls cast
 //! the sun's shadow only; every mesh is an indexed batch (no surface row pulls clusters yet); the maps are one
-//! albedo and one normal array at 512² (the scene layout binds one of each); the ground is a flat stand-in.
+//! albedo and one normal array at 512² (the scene layout binds one of each; ARM maps are layers of the normal array,
+//! H-04); the ground is a flat stand-in. The kinds (H-04): opaque, cut-out, decal; glass, glow, film blended after.
 
 use crate::assets::ktx2::Ktx2;
 use crate::assets::model::{self, LoadedFile};
@@ -95,6 +96,8 @@ pub mod mat {
     pub const WHITEWASH: u32 = 8;
     /// UVs are the mesh's local x and z in metres (`projection: 'xz'`, flat meshes made with 0..1 UVs).
     pub const PLANAR_UV: u32 = 16;
+    /// Plain PBR whatever the look and the diag view (the dev pages' lawn, `pcStage.ts` `lawn`).
+    pub const CLASSIC: u32 = 32;
 }
 
 /// A material slot: its maps (by name: what `Lot::new` is given the files of) and scalars.
@@ -306,11 +309,11 @@ impl Scene {
         Some(self.single(Kind::Opaque, vertices, mesh.indices.clone()))
     }
 
-    /// A flat square `half` metres either side of (x, z) at height `y`, its UVs in metres.
+    /// A flat rectangle `[hx, hz]` metres either side of (x, z) at height `y`, its UVs in metres.
     pub fn ground(
         &mut self,
         [x, y, z]: [f32; 3],
-        half: f32,
+        [hx, hz]: [f32; 2],
         surface: u16,
         colour: [u8; 4],
     ) -> usize {
@@ -322,10 +325,10 @@ impl Scene {
             uv: [x + dx, z + dz],
         };
         let vertices = vec![
-            corner(-half, -half),
-            corner(half, -half),
-            corner(half, half),
-            corner(-half, half),
+            corner(-hx, -hz),
+            corner(hx, -hz),
+            corner(hx, hz),
+            corner(-hx, hz),
         ];
         self.single(Kind::Opaque, vertices, vec![0, 1, 2, 0, 2, 3])
     }
@@ -462,6 +465,18 @@ impl Scene {
         }
         self.templates.push(by_kind);
         self.templates.len() - 1
+    }
+
+    /// The box `template`'s vertices take up, in its own space (low corner, high corner).
+    pub fn bounds(&self, template: usize) -> ([f32; 3], [f32; 3]) {
+        let mut b = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+        for v in self.templates[template].iter().flat_map(|p| &p.vertices) {
+            for k in 0..3 {
+                b.0[k] = b.0[k].min(v.position[k]);
+                b.1[k] = b.1[k].max(v.position[k]);
+            }
+        }
+        b
     }
 
     /// A copy of `template` at `m` (column-major, `client_scene::math`'s layout).
@@ -713,6 +728,64 @@ pub struct Light {
     pub minute: f64,
     pub shading: Shading,
     pub diag: Diag,
+    /// The dev pages' stage instead of the clock (`page_lighting`: the gallery's light).
+    pub page: bool,
+}
+
+/// The dev pages' stage (`debug/pcStage.ts`, as the gallery has it): a sun of 3.2 shining down `[-0.45, -1, 0.35]`,
+/// the sky's fill 0.55 white from straight above and the lawn's green from below, the environment at 0.9, no haze,
+/// exposure 1.1 and ACES only (no vignette, contrast or curves), a sun map with no fade at its edge.
+pub fn page_lighting() -> Lighting {
+    let rgb = |r, g, b| client_scene::environment::RGB { r, g, b };
+    let n = (0.45f64 * 0.45 + 1.0 + 0.35 * 0.35).sqrt();
+    Lighting {
+        sun_direction: client_scene::environment::XYZ {
+            x: -0.45 / n,
+            y: -1.0 / n,
+            z: 0.35 / n,
+        },
+        sun_intensity: 3.2,
+        sun_color: rgb(1.0, 0.96, 0.88),
+        sky_intensity: 0.55,
+        sky_color: rgb(1.0, 1.0, 1.0),
+        ground_color: rgb(0.32, 0.36, 0.25),
+        env_intensity: 0.9,
+        exposure: 1.1,
+        night: 0.0,
+        sun_up: 1.0,
+        lamps: 0.0,
+        ..Lighting::default()
+    }
+}
+
+/// The pages' clear colour, `(0.62, 0.77, 0.9)` on screen (PlayCanvas writes it past the tone mapping): the linear
+/// colour the image processing at `exposure` shows as that.
+fn page_clear(exposure: f64) -> [f64; 3] {
+    const IN: [[f64; 3]; 3] = [
+        [0.59719, 0.35458, 0.04823],
+        [0.07600, 0.90834, 0.01566],
+        [0.02840, 0.13383, 0.83777],
+    ];
+    const OUT: [[f64; 3]; 3] = [
+        [1.60475, -0.53108, -0.07367],
+        [-0.10208, 1.10813, -0.00605],
+        [-0.00327, -0.07276, 1.07602],
+    ];
+    let mul = |m: &[[f64; 3]; 3], v: [f64; 3]| m.map(|r| r[0] * v[0] + r[1] * v[1] + r[2] * v[2]);
+    let shown = |c: [f64; 3]| {
+        let v = mul(&IN, c.map(|x| x * exposure));
+        let fit = v.map(|v| {
+            (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081)
+        });
+        mul(&OUT, fit).map(|x| x.clamp(0.0, 1.0).powf(1.0 / 2.2))
+    };
+    let want = [0.62, 0.77, 0.9];
+    let mut c = want.map(|x: f64| x.powf(2.2));
+    for _ in 0..40 {
+        let got = shown(c);
+        c = std::array::from_fn(|k| c[k] * (want[k] / got[k].max(1e-6)).powf(2.2));
+    }
+    c
 }
 
 /// The bind groups a view's bundles take.
@@ -1171,7 +1244,11 @@ impl Lot {
         let gpu = frame.gpu;
         let canvas = frame.view;
         let mut lit = Lighting::default();
-        lighting_at(light.minute, &LOOK, &mut lit);
+        if light.page {
+            lit = page_lighting();
+        } else {
+            lighting_at(light.minute, &LOOK, &mut lit);
+        }
         let b = &mut self.block;
         let aspect = size.0 as f32 / size.1.max(1) as f32;
         b.view_proj = mul(
@@ -1195,6 +1272,16 @@ impl Lot {
         self.post.set_size(&LOOK, size.0, size.1);
         self.post.set_light(&lit, &LOOK, 1.0);
         self.post.set_diag(light.diag);
+        if light.page {
+            // The pages: the fill from straight above, no haze, no fade at the sun map's edge; exposure and ACES only.
+            b.hemi = [0.0, 1.0, 0.0, 0.0];
+            b.fog[3] = 0.0;
+            b.sun_map[2] = 0.0;
+            let p = &mut self.post;
+            p.tone = [lit.exposure as f32, 1.0, 0.0, p.tone[3]];
+            p.vignette2 = [1.0, 1.0, 1.0, 0.0];
+            (p.curve_neutral, p.curve_positive, p.curve_negative) = ([1.0; 4], [0.0; 4], [0.0; 4]);
+        }
         frame.write(&self.frame_buffer, 0, bytemuck::bytes_of(&self.block));
         frame.write(&self.post_buffer, 0, bytemuck::bytes_of(&self.post));
 
@@ -1271,7 +1358,11 @@ impl Lot {
             rerecorded += issued.rerecorded;
             issued.draws
         };
-        let clear = crate::units::clear_colour(&lit);
+        let clear = if light.page {
+            page_clear(lit.exposure)
+        } else {
+            crate::units::clear_colour(&lit)
+        };
         let main_draws = {
             let mut pass = frame.pass(
                 "main",
@@ -1410,7 +1501,7 @@ mod tests {
             scene.surface(s)
         };
         let lawn = surface(&mut scene, &|_| {});
-        let ground = scene.ground([0.0; 3], 30.0, lawn, [90, 140, 60, 255]);
+        let ground = scene.ground([0.0; 3], [30.0; 2], lawn, [90, 140, 60, 255]);
         scene.place(ground, &at(0.0, 0.0, 0.0), flags::SHOWN);
         // (A thing: its template from `make(slot)`, the surface `f`, placed at (x, y) on the row facing the camera.)
         let mut spots: Vec<(f64, f64)> = Vec::new();
@@ -1632,6 +1723,7 @@ mod tests {
             minute: 12.0 * 60.0,
             shading: Shading::Classic,
             diag: Diag::default(),
+            page: false,
         };
         let shoot = |renderer: &mut crate::frame::Renderer, lot: &mut Lot, now: f64| {
             renderer.gate.scene_changed();
@@ -1865,7 +1957,7 @@ mod tests {
         pollster::block_on(fill);
         let mut scene = Scene::default();
         let plain = scene.surface(Surface::plain(0.8, 0.0));
-        let lawn = scene.ground([0.0; 3], 20.0, plain, [90, 140, 60, 255]);
+        let lawn = scene.ground([0.0; 3], [20.0; 2], plain, [90, 140, 60, 255]);
         let (v, i) = ball(12, 1.0, [255; 4]);
         scene.templates.push(vec![Part {
             kind: Kind::Opaque,
@@ -1896,6 +1988,7 @@ mod tests {
             minute: 10.0 * 60.0,
             shading: Shading::Soft,
             diag: Diag::default(),
+            page: false,
         };
         for now in [16.0, 33.0] {
             renderer.gate.scene_changed();

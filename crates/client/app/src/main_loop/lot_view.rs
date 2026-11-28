@@ -20,7 +20,7 @@ use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::{ktx2, model};
 use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
-use client_render::lot::{Camera, Light, Lot, Scene, Surface};
+use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
 use client_render::pipelines::{Layouts, Set};
 use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::model_entry::{ModelEntryX, placement_variation};
@@ -79,6 +79,8 @@ struct Loading {
     assets: Option<Assets>,
     /// The lot made of the first world with meshes, and its maps' files, waiting for the GPU.
     scene: Option<Built>,
+    /// The gallery's camera, made with its scene.
+    pose: Option<Pose>,
     error: Option<String>,
 }
 
@@ -100,6 +102,11 @@ pub struct LotView {
     /// What this frame draws: the camera and light (None: nothing to draw yet).
     now: Option<(Camera, Light, (u32, u32))>,
     reported: bool,
+    /// `?gallery=1`: the gallery's models instead of the game, and its camera once laid out.
+    gallery: Option<Gallery>,
+    pose: Option<Pose>,
+    /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
+    shading: Shading,
     #[cfg(feature = "bench")]
     said: String,
 }
@@ -299,7 +306,12 @@ async fn build(
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
-    let lawn = scene.ground([centre[0], -0.02, centre[2]], GROUND, slot, colour(LAWN));
+    let lawn = scene.ground(
+        [centre[0], -0.02, centre[2]],
+        [GROUND; 2],
+        slot,
+        colour(LAWN),
+    );
     scene.place(lawn, &IDENTITY, flags::SHOWN);
 
     // One template a model; each thing a copy.
@@ -309,20 +321,7 @@ async fn build(
         let def = content.object(&o.def);
         let key = def.map_or_else(|| format!("model.{}", o.def), |d| d.model.clone());
         if !templates.contains_key(&key) {
-            let entry: Option<ModelEntryX> = assets
-                .entries
-                .get(&key)
-                .and_then(|e| serde_json::from_value(e.clone()).ok());
-            let mut made = None;
-            if let Some(entry) = entry
-                && let Some(url) = entry.entry.url.clone()
-            {
-                let copy = assets.copies.get(&url).cloned().unwrap_or(url);
-                match bytes(&copy).await.and_then(|b| model::read(&b)) {
-                    Ok(file) => made = Some(scene.template(&entry, &file, &material)),
-                    Err(why) => web_sys::console::warn_1(&format!("[client] {key}: {why}").into()),
-                }
-            }
+            let made = template(&mut scene, &assets, &key).await;
             templates.insert(key.clone(), made);
         }
         let Some(template) = templates[&key] else {
@@ -350,7 +349,30 @@ async fn build(
         scene.place(template, &m, flags::SHOWN | flags::CASTS_SUN);
     }
 
-    // The maps' GPU-ready copies.
+    let maps = maps(&scene, &assets).await;
+    let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
+    Ok((scene, maps, centre, reach))
+}
+
+/// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
+async fn template(scene: &mut Scene, assets: &Assets, key: &str) -> Option<usize> {
+    let material = |key: &str| -> Option<MaterialEntry> {
+        serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+    };
+    let entry: ModelEntryX = serde_json::from_value(assets.entries.get(key)?.clone()).ok()?;
+    let url = entry.entry.url.clone()?;
+    let copy = assets.copies.get(&url).cloned().unwrap_or(url);
+    match bytes(&copy).await.and_then(|b| model::read(&b)) {
+        Ok(file) => Some(scene.template(&entry, &file, &material)),
+        Err(why) => {
+            web_sys::console::warn_1(&format!("[client] {key}: {why}").into());
+            None
+        }
+    }
+}
+
+/// The GPU-ready copies of the maps `scene` names.
+async fn maps(scene: &Scene, assets: &Assets) -> Vec<(String, ktx2::Ktx2)> {
     let mut maps = Vec::new();
     for name in scene.maps() {
         let Some(copy) = assets.maps.get(&name) else {
@@ -361,8 +383,140 @@ async fn build(
             Err(why) => web_sys::console::warn_1(&format!("[client] {name}: {why}").into()),
         }
     }
-    let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
-    Ok((scene, maps, centre, reach))
+    maps
+}
+
+/// `?gallery=1`: the dev gallery's models in a grid (`debug/gallery.ts`, its flags: `keys`, `cols`, `gap`, `ground=0`,
+/// `alpha`, `beta`, `radius`, `target`), under the dev pages' stage light (`lot::page_lighting`), Classic unless
+/// `look=soft`: what the TS gallery's pictures are compared with (`tools/bench/rs-gallery.mjs`). Not here: labels,
+/// residents for scale (`scale`), the game camera (`camera=game`), far versions (`far`), the wind.
+#[derive(Clone)]
+struct Gallery {
+    keys: Vec<String>,
+    cols: Option<usize>,
+    gap: Option<f64>,
+    ground: bool,
+    alpha: f64,
+    beta: f64,
+    radius: Option<f64>,
+    target: Vec<f64>,
+}
+
+/// An orbit: alpha, beta, radius, target.
+type Pose = (f64, f64, f64, [f64; 3]);
+
+impl Gallery {
+    fn of(url: &str) -> Option<Gallery> {
+        param(url, "gallery")?;
+        let decoded = |k: &str| {
+            param(url, k)
+                .map(|v| js_sys::decode_uri_component(v).map_or(v.to_string(), String::from))
+        };
+        let number = |k: &str| decoded(k).and_then(|v| v.parse::<f64>().ok());
+        Some(Gallery {
+            keys: decoded("keys")
+                .map(|k| k.split(',').map(String::from).collect())
+                .unwrap_or_default(),
+            cols: number("cols").filter(|c| *c >= 1.0).map(|c| c as usize),
+            gap: number("gap").filter(|g| *g > 0.0),
+            ground: decoded("ground").as_deref() != Some("0"),
+            alpha: number("alpha").unwrap_or(PI / 2.0 - 0.6),
+            beta: number("beta").unwrap_or(1.15),
+            radius: number("radius").filter(|r| *r > 0.0),
+            target: decoded("target")
+                .map(|t| t.split(',').filter_map(|x| x.parse().ok()).collect())
+                .unwrap_or_default(),
+        })
+    }
+}
+
+/// The gallery's scene and the camera's pose, as `gallery.ts` lays them out.
+async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built, Pose), String> {
+    let mut scene = Scene {
+        layers,
+        ..Scene::default()
+    };
+    let mut made = Vec::new();
+    for key in &g.keys {
+        made.push(template(&mut scene, &assets, key).await);
+    }
+    // (A model without a file: a metre's outline, nothing drawn.)
+    let bounds: Vec<([f64; 3], [f64; 3])> = made
+        .iter()
+        .map(|t| match t {
+            Some(t) => {
+                let (lo, hi) = scene.bounds(*t);
+                (lo.map(f64::from), hi.map(f64::from))
+            }
+            None => ([-0.5, 0.0, -0.5], [0.5, 0.0, 0.5]),
+        })
+        .collect();
+    let n = g.keys.len().max(1);
+    let cols = g.cols.unwrap_or((n as f64).sqrt().ceil() as usize).max(1);
+    let rows = n.div_ceil(cols);
+    let widest = bounds
+        .iter()
+        .map(|(lo, hi)| (hi[0] - lo[0]).max(hi[2] - lo[2]))
+        .fold(0.0, f64::max);
+    let gap = g.gap.unwrap_or((widest + 1.0).max(1.5));
+    if g.ground {
+        // The pages' lawn: `#6F9A3E`, fully rough, plain PBR in every look.
+        let mut lawn = Surface::plain(1.0, 0.0);
+        lawn.flags = mat::CLASSIC;
+        let slot = scene.surface(lawn);
+        let half = [
+            (cols as f64 * gap + 8.0) / 2.0,
+            (rows as f64 * gap + 8.0) / 2.0,
+        ]
+        .map(|h| h as f32);
+        let lawn = scene.ground([0.0; 3], half, slot, colour("#6F9A3E"));
+        scene.place(lawn, &IDENTITY, flags::SHOWN);
+    }
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for (i, (t, (blo, bhi))) in made.iter().zip(&bounds).enumerate() {
+        let x = ((i % cols) as f64 - (cols as f64 - 1.0) / 2.0) * gap;
+        let z = -((i / cols) as f64 - (rows as f64 - 1.0) / 2.0) * gap;
+        lo = [
+            lo[0].min(x + blo[0]),
+            lo[1].min(blo[1].min(bhi[1])),
+            lo[2].min(z + blo[2]),
+        ];
+        hi = [
+            hi[0].max(x + bhi[0]),
+            hi[1].max(bhi[1]),
+            hi[2].max(z + bhi[2]),
+        ];
+        if let Some(t) = t {
+            let mut m = IDENTITY;
+            (m[12], m[14]) = (x, z);
+            scene.place(*t, &m, flags::SHOWN | flags::CASTS_SUN);
+        }
+    }
+    if g.keys.is_empty() {
+        (lo, hi) = ([-0.5, 0.0, -0.5], [0.5, 1.0, 0.5]);
+    }
+    let mut target = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+    match g.target[..] {
+        [y] => target[1] = y,
+        [x, y, z] => target = [x, y, z],
+        _ => {}
+    }
+    let size = [0, 1, 2].map(|k| hi[k] - lo[k]);
+    let reach = ((size[0] * size[0] + size[1] * size[1] + size[2] * size[2]).sqrt() / 2.0).max(0.3);
+    let radius = g.radius.unwrap_or(reach / (0.8f64 / 2.0).sin() * 1.1);
+    // The sun's map over the models' square (`shadows.setSquare`).
+    let square = (size[0] * size[0] + size[2] * size[2]).sqrt() / 2.0 + 2.0;
+    let centre = [
+        (lo[0] + hi[0]) / 2.0,
+        (lo[1] + hi[1]) / 2.0,
+        (lo[2] + hi[2]) / 2.0,
+    ]
+    .map(|x| x as f32);
+    let maps = maps(&scene, &assets).await;
+    Ok((
+        (scene, maps, centre, square as f32),
+        (g.alpha, g.beta, radius, target),
+    ))
 }
 
 impl LotView {
@@ -371,8 +525,14 @@ impl LotView {
         let loading = Rc::new(RefCell::new(Loading::default()));
         let (into, page, port, woken) =
             (loading.clone(), url.to_string(), port.clone(), wake.clone());
+        let gallery = Gallery::of(url);
+        let only_assets = gallery.is_some();
         wasm_bindgen_futures::spawn_local(async move {
-            let got = game(&page).await;
+            let got = if only_assets {
+                Err(String::new())
+            } else {
+                game(&page).await
+            };
             {
                 let mut l = into.borrow_mut();
                 match got {
@@ -388,7 +548,8 @@ impl LotView {
                             woken.clone(),
                         ));
                     }
-                    Err(why) => l.error = Some(why),
+                    Err(why) if !why.is_empty() => l.error = Some(why),
+                    Err(_) => {}
                 }
             }
             woken();
@@ -419,6 +580,14 @@ impl LotView {
             minute: 12.0 * 60.0,
             now: None,
             reported: false,
+            shading: match param(url, "look") {
+                Some("soft") => Shading::Soft,
+                Some("classic") => Shading::Classic,
+                _ if gallery.is_some() => Shading::Classic,
+                _ => Shading::Soft,
+            },
+            gallery,
+            pose: None,
             #[cfg(feature = "bench")]
             said: String::new(),
         }
@@ -478,54 +647,81 @@ impl LotView {
         if let Some(why) = l.error.take() {
             web_sys::console::error_1(&format!("[client] the lot: {why}").into());
         }
-        let Some(bridge) = &l.bridge else {
-            return false;
+        let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
+        let more = if let Some(g) = &self.gallery {
+            // The gallery: its scene once the manifests are in.
+            if !self.building
+                && let Some(assets) = l.assets.take()
+            {
+                self.building = true;
+                let (into, wake, g) = (self.loading.clone(), self.wake.clone(), g.clone());
+                wasm_bindgen_futures::spawn_local(async move {
+                    let built = gallery(g, Rc::new(assets), layers).await;
+                    let mut l = into.borrow_mut();
+                    match built {
+                        Ok((scene, pose)) => (l.scene, l.pose) = (Some(scene), Some(pose)),
+                        Err(why) => l.error = Some(why),
+                    }
+                    drop(l);
+                    wake();
+                });
+            }
+            if let Some(pose) = l.pose.take() {
+                self.pose = Some(pose);
+            }
+            false
+        } else {
+            let Some(bridge) = &l.bridge else {
+                return false;
+            };
+            let delivery = bridge.sync(now);
+            for why in delivery.errors.iter().chain(&delivery.fatal) {
+                web_sys::console::warn_1(&format!("[client] sim: {why}").into());
+            }
+            if bridge.status() == Status::Running
+                && !self.viewed
+                && let Some(world) = bridge.world()
+                && let Some([x, z, w, d]) = home(&world)
+            {
+                self.viewed = true;
+                self.centre = [x + w / 2.0, 0.0, z + d / 2.0];
+                bridge.set_view(Some([x, z, x + w, z + d]));
+            }
+            if let Some(minute) = bridge.frame(now, |f, layout| {
+                f.curr.get(layout.header.minute as usize).copied()
+            }) {
+                self.minute = minute.map_or(self.minute, f64::from);
+            }
+            let more = bridge.alive() && self.lot.is_none();
+            // (Worlds come only for the newest view: the first after `set_view` has the plot's meshes.)
+            if let (true, Some(world)) =
+                (self.viewed, delivery.world.filter(|w| w.meshes.is_some()))
+            {
+                self.pending = Some(world);
+            }
+            // The lot of that world, once the content and the manifests are in.
+            if !self.building
+                && l.content.is_some()
+                && l.assets.is_some()
+                && let Some(world) = self.pending.take()
+                && let Some(plot) = home(&world)
+                && let (Some(content), Some(assets)) = (l.content.take(), l.assets.take())
+            {
+                self.building = true;
+                let (into, wake) = (self.loading.clone(), self.wake.clone());
+                wasm_bindgen_futures::spawn_local(async move {
+                    let built = build(world, plot, Rc::new(content), Rc::new(assets), layers).await;
+                    let mut l = into.borrow_mut();
+                    match built {
+                        Ok(scene) => l.scene = Some(scene),
+                        Err(why) => l.error = Some(why),
+                    }
+                    drop(l);
+                    wake();
+                });
+            }
+            more
         };
-        let delivery = bridge.sync(now);
-        for why in delivery.errors.iter().chain(&delivery.fatal) {
-            web_sys::console::warn_1(&format!("[client] sim: {why}").into());
-        }
-        if bridge.status() == Status::Running
-            && !self.viewed
-            && let Some(world) = bridge.world()
-            && let Some([x, z, w, d]) = home(&world)
-        {
-            self.viewed = true;
-            self.centre = [x + w / 2.0, 0.0, z + d / 2.0];
-            bridge.set_view(Some([x, z, x + w, z + d]));
-        }
-        if let Some(minute) = bridge.frame(now, |f, layout| {
-            f.curr.get(layout.header.minute as usize).copied()
-        }) {
-            self.minute = minute.map_or(self.minute, f64::from);
-        }
-        let more = bridge.alive() && self.lot.is_none();
-        // (Worlds come only for the newest view: the first after `set_view` has the plot's meshes.)
-        if let (true, Some(world)) = (self.viewed, delivery.world.filter(|w| w.meshes.is_some())) {
-            self.pending = Some(world);
-        }
-        // The lot of that world, once the content and the manifests are in.
-        if !self.building
-            && l.content.is_some()
-            && l.assets.is_some()
-            && let Some(world) = self.pending.take()
-            && let Some(plot) = home(&world)
-            && let (Some(content), Some(assets)) = (l.content.take(), l.assets.take())
-        {
-            self.building = true;
-            let (into, wake) = (self.loading.clone(), self.wake.clone());
-            let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
-            wasm_bindgen_futures::spawn_local(async move {
-                let built = build(world, plot, Rc::new(content), Rc::new(assets), layers).await;
-                let mut l = into.borrow_mut();
-                match built {
-                    Ok(scene) => l.scene = Some(scene),
-                    Err(why) => l.error = Some(why),
-                }
-                drop(l);
-                wake();
-            });
-        }
         // Made on the GPU once the session's pipelines are (none is made in play).
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
@@ -577,8 +773,9 @@ impl LotView {
         let camera = self.camera(held.0);
         let light = Light {
             minute: held.1.map_or(self.minute, |h| h * 60.0),
-            shading: Shading::Soft,
+            shading: self.shading,
             diag: renderer.diag,
+            page: self.gallery.is_some(),
         };
         let (w, h, _) = renderer.render_size();
         if !lot.same(&camera, &light, (w, h)) {
@@ -606,6 +803,21 @@ impl LotView {
 
     /// The camera: the bench's held pose (its path at `at` seconds, `debug/bench.ts` `before`), else the player's.
     fn camera(&self, held: Option<&Value>) -> Camera {
+        if let Some((alpha, beta, radius, target)) = self.pose {
+            // The pages' camera: a 0.8 rad lens from 0.1 m.
+            let eye = [
+                target[0] + radius * alpha.cos() * beta.sin(),
+                target[1] + radius * beta.cos(),
+                target[2] + radius * alpha.sin() * beta.sin(),
+            ];
+            return Camera {
+                eye: eye.map(|x| x as f32),
+                target: target.map(|x| x as f32),
+                fov: 0.8,
+                near: 0.1,
+                far: 2000.0,
+            };
+        }
         let (alpha, beta, radius, [tx, tz]) = match held {
             Some(v) => {
                 let (r, b, period) = if v["cam"] == "wide" {
