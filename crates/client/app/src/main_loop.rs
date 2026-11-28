@@ -694,7 +694,7 @@ mod device_probe {
 
 /// `?probe=gpu&set=<url>` in a bench build: the GPU-driven core measured on a real mesh set (RUST-PLAN.md R-02;
 /// `client_render::gpu::measure`, `tools/bench/rs-gpu.mjs`). The scene is drawn every refresh in the mode the URL
-/// gives (`merged`, `tris`, `pulled`, `region`, `camera`, `drawn`, `round`, `first`, `gputime`), and after each drawn frame
+/// gives (`merged`, `tris`, `min`, `pulled`, `region`, `camera`, `drawn`, `round`, `first`, `gputime`), and after each drawn frame
 /// the page's title says what the frame issued and what the GPU took. Keys: Z starts the averages again, K checks
 /// the cull's lists against the CPU's.
 #[cfg(feature = "bench")]
@@ -750,6 +750,7 @@ mod gpu_probe {
         Mode {
             merged: num("merged", 1.0) != 0.0,
             cluster_tris: num("tris", 0.0) as u32,
+            min_tris: num("min", 0.0) as u32,
             pulled: num("pulled", 0.0) as u32,
             region: num("region", f64::from(d.region)) as f32,
             camera: num("camera", 0.0) as usize,

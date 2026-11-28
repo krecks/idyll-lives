@@ -129,6 +129,8 @@ pub struct Mode {
     pub merged: bool,
     /// Triangles a cluster; 0: no mesh has clusters.
     pub cluster_tris: u32,
+    /// Meshes with fewer triangles than this have no clusters: they stay indexed batches in every view.
+    pub min_tris: u32,
     /// The views that pull clusters, a bit a view (`VIEWS`' order).
     pub pulled: u32,
     /// The side of a region's square (m): the stand-in for lots, street groups and land rings.
@@ -148,6 +150,7 @@ impl Default for Mode {
         Mode {
             merged: true,
             cluster_tris: 0,
+            min_tris: 0,
             pulled: 0,
             region: 64.0,
             camera: 0,
@@ -405,7 +408,12 @@ impl Measure {
         // (A blended draw keeps its place in the CPU's order: its mesh has no clusters.)
         let mut made: HashMap<(Vec<(u32, u32)>, bool), u32> = HashMap::new();
         let mut add = |core: &mut Core, parts: Vec<(u32, u32)>, flags: u32| {
-            let clustered = clustered && flags & SET_BLEND == 0;
+            let triangles: usize = parts
+                .iter()
+                .map(|(mesh, _)| set.meshes[*mesh as usize].1.len() / 3)
+                .sum();
+            let clustered =
+                clustered && flags & SET_BLEND == 0 && triangles >= mode.min_tris as usize;
             *made
                 .entry((parts, clustered))
                 .or_insert_with_key(|(parts, clustered)| {

@@ -54,6 +54,13 @@ const MODES = {
   'pulled-64': { merged: 1, tris: 64, pulled: ALL },
   'pulled-128': { merged: 1, tris: 128, pulled: ALL },
   'pulled-256': { merged: 1, tris: 256, pulled: ALL },
+  // Only the meshes of at least so many triangles have clusters: the small ones stay indexed batches.
+  'pulled-128-min256': { merged: 1, tris: 128, pulled: ALL, min: 256 },
+  'pulled-128-min1024': { merged: 1, tris: 128, pulled: ALL, min: 1024 },
+  'pulled-128-min4096': { merged: 1, tris: 128, pulled: ALL, min: 4096 },
+  'main-pulled-128-min256': { merged: 1, tris: 128, pulled: ALL, min: 256, drawn: 1 },
+  'main-pulled-128-min1024': { merged: 1, tris: 128, pulled: ALL, min: 1024, drawn: 1 },
+  'main-pulled-128-min4096': { merged: 1, tris: 128, pulled: ALL, min: 4096, drawn: 1 },
   // The main view by indexed batches, the others by cluster pulling.
   'split-64': { merged: 1, tris: 64, pulled: NOT_MAIN },
   'split-128': { merged: 1, tris: 128, pulled: NOT_MAIN },
