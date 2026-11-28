@@ -10,8 +10,12 @@ pub mod idle;
 pub mod ik;
 pub mod lie;
 pub mod locomotion;
+pub mod props;
 pub mod seated;
+#[path = "self_.rs"]
+pub mod self_;
 pub mod serve;
+pub mod social;
 pub mod work;
 
 use super::data::{CharacterSet, Clip};
@@ -28,6 +32,9 @@ pub fn clip_defs() -> Vec<ClipDef> {
     v.extend(action::action_clips());
     v.extend(baby::baby_clips());
     v.extend(serve::serve_clips());
+    v.extend(social::social_clips());
+    v.extend(self_::self_clips());
+    v.extend(props::prop_clips());
     v
 }
 
