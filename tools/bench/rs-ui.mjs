@@ -407,14 +407,15 @@ if (only.includes('pass14')) {
         continue;
       }
       await wait(1500); // (Past the start: the modules' tier-up, the first frames.)
-      // Three runs of 240 interface-only frames (a label changes each frame); the last 60 frames of each are timed.
+      // Six runs of 120 interface-only frames (a label changes each frame); the last 60 frames of each are timed.
+      // (Another process on the GPU stretches a pass: the least of the runs is the pass' own time.)
       const runs = [];
       let p = cold;
-      for (let run = 0; run < 3; run++) {
+      for (let run = 0; run < 6; run++) {
         await page.keyboard.press('KeyI');
         await until(page, 'p.run[0] > 0', 2000);
         await until(page, 'p.run[0] === 0', 15_000);
-        await wait(250);
+        await wait(150);
         p = await probe(page);
         runs.push({ gpu: pass(p, 'present'), cpu: p.cpuMs, layout: p.workMs.layout, paint: p.workMs.paint, mirror: p.workMs.mirror, frameMs: p.frameMs });
       }
@@ -448,7 +449,7 @@ if (only.includes('pass14')) {
       row.scene = { passes: Object.fromEntries(p.passes), frameGpuMs: p.gpuMs, cpuMs: p.cpuMs, frameMs: p.frameMs };
       result.pass14.push(row);
       const i = row.interface;
-      console.log(`     ${thread} ${kind}: ${row.canvas.join('×')} (picture ${row.render.join('×')}), ${row.quads} quads; pass 14 GPU ${ms(i.presentGpuMs)} ms (${ms(i.presentGpuRange[0])} to ${ms(i.presentGpuRange[1])}${i.coarse ? ', coarse' : ''}), client thread ${ms(i.cpuMs)} ms a frame (layout ${ms(i.layoutMs)}, paint ${ms(i.paintMs)}, mirror ${ms(i.mirrorMs)}); scene frame GPU ${ms(row.scene.frameGpuMs)} ms; first show: layout ${ms(row.cold.layoutMs)} + paint ${ms(row.cold.paintMs)} ms for ${row.cold.glyphs} glyphs`);
+      console.log(`     ${thread} ${kind}: ${row.canvas.join('×')} (picture ${row.render.join('×')}), ${row.quads} quads; pass 14 GPU ${ms(i.presentGpuRange[0])} ms at least, ${ms(i.presentGpuMs)} median, ${ms(i.presentGpuRange[1])} at most${i.coarse ? ' (coarse)' : ''}, client thread ${ms(i.cpuMs)} ms a frame (layout ${ms(i.layoutMs)}, paint ${ms(i.paintMs)}, mirror ${ms(i.mirrorMs)}); scene frame GPU ${ms(row.scene.frameGpuMs)} ms; first show: layout ${ms(row.cold.layoutMs)} + paint ${ms(row.cold.paintMs)} ms for ${row.cold.glyphs} glyphs`);
       await context.close();
     }
   }

@@ -7,7 +7,7 @@
 //! `&load=N` adds N more glass panels of text (a busy HUD's worth of quads) for the pass-14 measure; `&plain=1`
 //! makes the first panel plain white (the text samples beside the browser's), `&plain=2` every panel; `&bare=1`
 //! draws nothing of the interface and `&compose=copy` copies the picture instead of composing it (pass 14's
-//! floors). Keys: F3 the overlay; I runs 240 interface-only frames (a label changes each frame), S 240 scene frames.
+//! floors). Keys: F3 the overlay; I runs 120 interface-only frames (a label changes each frame), S 120 scene frames.
 
 use super::Size as Canvas;
 use client_render::device::Gpu;
@@ -57,7 +57,7 @@ const SAMPLES: [(f32, u16); 8] = [
 /// The panel's content width, the range's thumb, and the frames a run lasts.
 const WIDE: f32 = 352.0;
 const THUMB: f32 = 16.0;
-const RUN: u32 = 240;
+const RUN: u32 = 120;
 /// The overlay's text is at most this old (ms) on a drawn frame.
 const OVERLAY_MS: f64 = 250.0;
 
