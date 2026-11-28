@@ -276,6 +276,11 @@ impl SunShadows {
         self.now = true;
     }
 
+    /// The next redraw draws the still casters' picture again (what `still_pass` will say first).
+    pub fn whole(&self) -> bool {
+        self.whole
+    }
+
     /// Whether the map is drawn in this frame (the pass then calls `still_pass`); clears the ask.
     pub fn take_redraw(&mut self) -> bool {
         std::mem::take(&mut self.now) || self.overview

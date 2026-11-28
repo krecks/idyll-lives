@@ -15,6 +15,11 @@ pub struct Counts {
     pub bundles: u32,
     /// Command buffers submitted.
     pub submits: u32,
+    /// Draw commands issued into the sun's map (also in `draws`).
+    pub shadow_draws: u32,
+    /// The sun map's redraw in this frame: 0 none, 1 only what moves over the kept picture, 2 + the reason
+    /// (`policy::sun::Still`) the still casters' picture too.
+    pub sun: u8,
 }
 
 /// GPU memory held, in bytes, as `RenderStats.vram` reports it.

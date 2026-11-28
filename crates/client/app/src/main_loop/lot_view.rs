@@ -28,6 +28,7 @@ use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
 use client_render::pipelines::{Layouts, Set};
 use client_render::policy::lamps::{GlowLight, LampHooks, Lamps as Levels};
 use client_render::rooms::mark_rooms;
+use client_render::sun_shadow::{Square, SunShadow};
 use client_scene::camera::play::key_code;
 use client_scene::camera::{NoWorld, PlayCamera};
 use client_scene::environment::{Lighting, lighting_at};
@@ -52,6 +53,8 @@ const WIDE_PATH: (f64, f64, f64) = (80.0, 0.95, 90.0);
 const START_ALPHA: f64 = -PI * 0.62;
 /// The ground's stand-in reaches this far round the plot (m).
 const GROUND: f32 = 400.0;
+/// The sun map's square reaches this far past the plot's corners (`PlayCanvasRenderer.ts` `SHADOW_MARGIN`).
+const SHADOW_MARGIN: f64 = 10.0;
 /// The stand-in ground's tone over `material.ground` (its grass map is grey: the land's colour tones it, as
 /// `shared/roads.ts` `MEDIAN_GRASS` does an avenue's median).
 const LAWN: &str = "#6A8640";
@@ -243,6 +246,12 @@ pub struct LotView {
     lit: (u32, u32),
     #[cfg(feature = "bench")]
     said: String,
+    /// `?sunmovers=<n>` (a bench build): the first n things count as moving on their own and are posed every frame,
+    /// to measure the sun map's redraws for what moves before anything does (R-08).
+    #[cfg(feature = "bench")]
+    movers: usize,
+    #[cfg(feature = "bench")]
+    sun_draws: u32,
 }
 
 fn at(page: &str, path: &str) -> Result<String, String> {
@@ -739,6 +748,12 @@ impl LotView {
             lit: (0, 0),
             #[cfg(feature = "bench")]
             said: String::new(),
+            #[cfg(feature = "bench")]
+            movers: param(url, "sunmovers")
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0),
+            #[cfg(feature = "bench")]
+            sun_draws: 0,
         }
     }
 
@@ -937,9 +952,32 @@ impl LotView {
         // Made on the GPU once the session's pipelines are (none is made in play).
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
-                let (scene, maps, centre, reach, placed, mut contents) =
+                #[allow(unused_mut)]
+                let (mut scene, maps, centre, reach, placed, mut contents) =
                     l.scene.take().expect("there");
-                let texels = (renderer.quality.settings.shadow_map_size as u32).clamp(1024, 4096);
+                #[cfg(feature = "bench")]
+                for thing in scene
+                    .placed
+                    .iter_mut()
+                    .filter(|p| p.2 & flags::CASTS_SUN != 0 && p.2 & flags::SHOWN != 0)
+                    // (After the floors, the first that casts and is shown.)
+                    .skip(1)
+                    .take(self.movers)
+                {
+                    thing.2 |= flags::MOVER;
+                }
+                // The sun's map round the plot, as today's (`followShadows`: the plot's half diagonal and a margin).
+                let mut sun = SunShadow::new(
+                    &renderer.gpu,
+                    &mut renderer.budget,
+                    &renderer.quality.settings,
+                    renderer.diag,
+                );
+                sun.set_square(Square {
+                    centre,
+                    radius: reach - (WALL_HEIGHT - SHADOW_MARGIN) as f32,
+                    relief: 0.0,
+                });
                 match Lot::new(
                     &renderer.gpu,
                     layouts,
@@ -948,7 +986,7 @@ impl LotView {
                     &maps,
                     centre,
                     reach,
-                    texels,
+                    sun,
                 ) {
                     Ok(lot) => {
                         let mut levels = Levels::new(lamps::night_exposure());
@@ -1069,10 +1107,15 @@ impl LotView {
                 renderer.gate.scene_changed();
             }
         }
-        let lot = &*lot;
+        let lot = &mut *lot;
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
         }
+        #[cfg(feature = "bench")]
+        if self.movers > 0 {
+            lot.sun.posed();
+        }
+        lot.plan(&mut renderer.budget, &light);
         self.now = Some((camera, light, (w, h)));
         if !self.reported {
             self.reported = true;
@@ -1081,7 +1124,14 @@ impl LotView {
         // (A bench build says what the lot drew in the page's title, for `tools/bench/rs-lot.mjs`.)
         #[cfg(feature = "bench")]
         {
-            let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, lot.draws.1], "bytes": [lot.bytes.0,
+            // (The sun map's draws as last drawn: most frames draw nothing of it.)
+            let (still, moving) = lot.sun.draws;
+            if still + moving > 0 {
+                self.sun_draws = still + moving;
+            }
+            let sun = &lot.sun.policy.draws;
+            let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, self.sun_draws],
+                "sun": [sun.whole, sun.moving], "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
                 "lamps": [self.lit.0, self.lit.1],
                 "eye": camera.eye, "near": camera.near, "far": camera.far } })

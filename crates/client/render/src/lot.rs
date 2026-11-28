@@ -1,12 +1,13 @@
 //! The first lot (RUST-PLAN.md R-05): the simulation's lot meshes (floors, full and low walls), the placed things
 //! from their templates (a model file baked once into meshes, a mesh a pipeline kind; the copies are instances),
-//! and one sun map, drawn through the GPU-driven core (`gpu`) with the lit core (`wgsl/surface.wgsl`, H-01).
+//! and the sun's map (`sun_shadow`, R-08), drawn through the GPU-driven core (`gpu`) with the lit core
+//! (`wgsl/surface.wgsl`, H-01).
 //!
 //! `Scene` is the CPU side: materials (deduplicated into slots), templates and their placements; `Lot` is the GPU
 //! side made from it: the core's meshes, instances and one region, the material table, the two map arrays, the
-//! frame and post blocks, the sun map and the scene targets. A frame: the frame block, the core's compute pass (the
-//! cull of the two views), the sun map, the main pass (opaque, then glass) into the multisampled scene, `present`
-//! to the canvas.
+//! frame and post blocks and the scene targets. Before a frame, `plan` (the sun map's redraws put to the budgeter);
+//! a frame: the frame block, the core's compute pass (the cull of the main view and the sun's two), the sun map
+//! where it is drawn again, the main pass (opaque, then glass) into the multisampled scene, `present` to the canvas.
 //!
 //! M0's choices (render-plan/notes/R-05.md): the walls are drawn cut away as the low walls, and the full walls cast
 //! the sun's shadow only; every mesh is an indexed batch (no surface row pulls clusters yet); the maps are one
@@ -26,6 +27,7 @@ use crate::lamps;
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
 use crate::post::Post;
 use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
+use crate::sun_shadow::{self, SunShadow};
 use crate::units::{FrameBlock, Mat4};
 use bytemuck::{Pod, Zeroable};
 use client_base::assets_types::MaterialEntry;
@@ -99,10 +101,10 @@ const ROWS: [&str; 8] = [
     "glow",
     "film",
 ];
-/// The views: the main view, the sun map, and the depth pre-pass (the main camera's, for contact shading: R-10).
+/// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10).
 const MAIN: usize = 0;
 const SUN: usize = 1;
-const PRE: usize = 2;
+const PRE: usize = SUN + sun_shadow::VIEWS;
 
 /// The material row's flags (`MAT_*` in `wgsl/surface.wgsl`).
 pub mod mat {
@@ -793,16 +795,6 @@ pub fn perspective(fov: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
     ]
 }
 
-/// Reversed-Z parallel projection of a square `half` metres either side.
-fn ortho(half: f32, near: f32, far: f32) -> Mat4 {
-    [
-        [1.0 / half, 0.0, 0.0, 0.0],
-        [0.0, 1.0 / half, 0.0, 0.0],
-        [0.0, 0.0, -1.0 / (far - near), 0.0],
-        [0.0, 0.0, far / (far - near), 1.0],
-    ]
-}
-
 fn flat(m: &Mat4) -> [f32; 16] {
     std::array::from_fn(|i| m[i / 4][i % 4])
 }
@@ -974,13 +966,13 @@ impl Recorder for Rec<'_> {
         if path != Path::Indexed || blended != (phase == 1) {
             return None;
         }
-        self.pipes.get(view)?.get(pipeline as usize)?.as_ref()
+        self.pipes[if view == PRE { 2 } else { view.min(SUN) }].get(pipeline as usize)?.as_ref()
     }
 
     fn bind<'a>(&'a self, view: usize, _path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>) {
         bundle.set_bind_group(0, &self.groups.frame, &[]);
         bundle.set_bind_group(1, self.data, &[]);
-        let maps = if view == SUN {
+        let maps = if (SUN..PRE).contains(&view) {
             &self.groups.caster_maps
         } else {
             &self.groups.maps
@@ -991,7 +983,7 @@ impl Recorder for Rec<'_> {
 
 /// The lot on the GPU.
 pub struct Lot {
-    core: Core,
+    pub(crate) core: Core,
     key: Key,
     pipes: [[Option<wgpu::RenderPipeline>; 8]; 3],
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1002,14 +994,11 @@ pub struct Lot {
     /// The data group's buffers that are the lot's own: materials, rooms, lamps, arena.
     own: [wgpu::Buffer; 4],
     frame_buffer: wgpu::Buffer,
-    sun_view: wgpu::TextureView,
     no_sun: wgpu::TextureView,
-    sun_texels: u32,
+    /// The sun's shadow map: what moves or changes tells it (`SunShadow::wrote`, `posed`, `moved`).
+    pub sun: SunShadow,
     targets: Option<Targets>,
     block: FrameBlock,
-    /// The sphere the lot is in: what the sun map covers.
-    centre: [f32; 3],
-    reach: f32,
     /// What was last drawn: an equal frame needs no drawing.
     drawn: Option<(Camera, Light, (u32, u32))>,
     /// GPU bytes: geometry, maps, the rest.
@@ -1055,8 +1044,8 @@ fn place(
 
 impl Lot {
     /// The lot of `scene` on `gpu`, drawn with the session's `set` (best made: `Set::ready`), its maps from `maps` (a
-    /// name `Scene::maps` gives and its file). `centre`, `reach`: the sphere the lot is in; `sun_texels`: the sun
-    /// map's side.
+    /// name `Scene::maps` gives and its file). `centre`, `reach`: the sphere the lot is in; `sun`: the sun's map,
+    /// its square set.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         gpu: &Gpu,
@@ -1066,7 +1055,7 @@ impl Lot {
         maps: &[(String, Ktx2)],
         centre: [f32; 3],
         reach: f32,
-        sun_texels: u32,
+        sun: SunShadow,
     ) -> Result<Lot, String> {
         if !gpu
             .features
@@ -1093,7 +1082,7 @@ impl Lot {
         let mut core = Core::with(
             gpu,
             &Config {
-                views: 3,
+                views: 2 + sun_shadow::VIEWS as u32,
                 phases: 2,
                 cluster_tris: CLUSTER_TRIS,
                 vertices: parts()
@@ -1107,7 +1096,7 @@ impl Lot {
                 instances: (scene.placed.len() as u32 * 2).max(64),
                 first_instance: None,
             },
-            cull::Cull::with(&gpu.device, 3, steps),
+            cull::Cull::with(&gpu.device, 2 + sun_shadow::VIEWS as u32, steps),
         );
         // A template's parts, each its mesh and kind (every one an indexed batch: no surface row pulls clusters).
         let mut meshes: Vec<Vec<(u32, Kind)>> = Vec::with_capacity(scene.templates.len());
@@ -1264,7 +1253,6 @@ impl Lot {
                 view_formats: &[],
             })
         };
-        let sun_view = texture(DEPTH, sun_texels, "sun map").create_view(&Default::default());
         // What the sun pass binds in the sun map's place (it cannot be read while it is drawn).
         let no_sun = texture(DEPTH, 1, "no sun map").create_view(&Default::default());
         let lamp_maps = texture(DEPTH, 1, "lamp maps").create_view(&wgpu::TextureViewDescriptor {
@@ -1300,7 +1288,7 @@ impl Lot {
         };
         let groups = Groups {
             frame: group(gpu, &layouts.scene[0], &[frame_buffer.as_entire_binding()]),
-            maps: map_parts.group(gpu, &sun_view, post.contact_map()),
+            maps: map_parts.group(gpu, sun.view(), post.contact_map()),
             caster_maps: map_parts.group(gpu, &no_sun, post.contact_map()),
             data: None,
         };
@@ -1343,13 +1331,10 @@ impl Lot {
             groups,
             own,
             frame_buffer,
-            sun_view,
             no_sun,
-            sun_texels,
+            sun,
             targets: None,
             block,
-            centre,
-            reach,
             drawn: None,
             bytes: (geometry, maps_bytes, rest),
             draws: (0, 0),
@@ -1438,7 +1423,7 @@ impl Lot {
         if self.post.resize(gpu, size, &picture) {
             // The contact map is a new texture: the maps groups again, and the bundles that bind them recorded again.
             let contact = self.post.contact_map();
-            self.groups.maps = self.map_parts.group(gpu, &self.sun_view, contact);
+            self.groups.maps = self.map_parts.group(gpu, self.sun.view(), contact);
             self.groups.caster_maps = self.map_parts.group(gpu, &self.no_sun, contact);
             self.core.cull.generation += 1;
         }
@@ -1456,8 +1441,19 @@ impl Lot {
         });
     }
 
+    /// Before the renderer's frame: the sun map's redraw for the light's way now, put to the budgeter (which keeps
+    /// frames coming until it is drawn).
+    pub fn plan(&mut self, budget: &mut crate::budget::Budget, light: &Light) {
+        let mut lit = Lighting::default();
+        lighting_at(light.minute, &LOOK, &mut lit);
+        let d = &lit.sun_direction;
+        self.sun
+            .plan(budget, [-d.x as f32, -d.y as f32, -d.z as f32]);
+    }
+
     /// The frame: the lot from `camera` lit as `light` says, the scene at `size` (the render size), shown on the
-    /// canvas. Passes `compute` (the cull), `sun` (the map), `main` (opaque, then glass) and `present`.
+    /// canvas. Passes `compute` (the cull), `sun still` and `sun movers` (the map, where drawn again), `main`
+    /// (opaque, then glass) and `present`.
     pub fn draw(&mut self, frame: &mut Frame, camera: &Camera, light: &Light, size: (u32, u32)) {
         let gpu = frame.gpu;
         let canvas = frame.view;
@@ -1486,13 +1482,11 @@ impl Lot {
         b.set_diag(light.diag);
         b.rooms.set_walls(light.walls, camera.eye, camera.target);
         b.rooms.set_room_day(lit.lamps);
-        // The sun map: a square over the lot's sphere, looking down the light.
+        // The sun map: what it draws in this frame, and its fit.
         let sun = [b.sun_dir[0], b.sun_dir[1], b.sun_dir[2]];
-        let c = self.centre;
-        let depth = self.reach * 4.0;
-        let from = [0, 1, 2].map(|k| c[k] + sun[k] * depth * 0.5);
-        let sun_proj = mul(&ortho(self.reach, 0.0, depth), &look_at(from, c));
-        b.set_sun_map(sun_proj, self.sun_texels, self.reach, 1.0);
+        let [still, movers] = self.sun.begin(frame, &self.core, sun);
+        let (sun_proj, texels, half, strength) = self.sun.block();
+        b.set_sun_map(sun_proj, texels, half, strength);
         if light.page {
             // The pages: the fill from straight above, no haze, no fade at the sun map's edge.
             b.hemi = [0.0, 1.0, 0.0, 0.0];
@@ -1521,13 +1515,8 @@ impl Lot {
         );
         let views = [
             main,
-            View::new(
-                &flat(&sun_proj),
-                sun.map(|s| -s),
-                flags::CASTS_SUN,
-                flags::HIDDEN,
-                cull::view::ORTHO,
-            ),
+            still,
+            movers,
             // (The pre-pass sees what the main view sees; culled as a view of its own, its bundles are its own.)
             main,
         ];
@@ -1557,7 +1546,7 @@ impl Lot {
             targets,
             post,
             key,
-            sun_view,
+            sun,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -1568,25 +1557,12 @@ impl Lot {
             key: *key,
         };
         let mut rerecorded = 0;
-        let sun_draws = {
-            let mut pass = frame.pass(
-                "sun",
-                wgpu::RenderPassDescriptor {
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: sun_view,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(0.0),
-                            store: wgpu::StoreOp::Store,
-                        }),
-                        stencil_ops: None,
-                    }),
-                    ..Default::default()
-                },
-            );
-            let issued = core.draw(&gpu.device, &mut pass, SUN, 0, &rec);
+        sun.draw(frame, |pass, view| {
+            let issued = core.draw(&gpu.device, pass, SUN + view, 0, &rec);
             rerecorded += issued.rerecorded;
-            issued.draws
-        };
+            issued
+        });
+        let sun_draws = sun.draws.0 + sun.draws.1;
         // Passes 9 and 10: the depth pre-pass (1×, stored: the occlusion reads it), then contact shading.
         let mut pre_draws = 0;
         if let Some(depth) = post.prepass_depth() {
@@ -1685,6 +1661,24 @@ fn group(
         layout,
         entries: &entries,
     })
+}
+
+#[cfg(test)]
+/// A sun map for a test's lot: a square of `reach` round `centre`.
+#[cfg(test)]
+pub(crate) fn test_sun(renderer: &mut crate::frame::Renderer, centre: [f32; 3], reach: f32) -> SunShadow {
+    let mut sun = SunShadow::new(
+        &renderer.gpu,
+        &mut renderer.budget,
+        &renderer.quality.settings,
+        Diag::default(),
+    );
+    sun.set_square(sun_shadow::Square {
+        centre,
+        radius: reach,
+        relief: 0.0,
+    });
+    sun
 }
 
 #[cfg(test)]
@@ -1934,6 +1928,7 @@ mod tests {
         let decal = scene.single(Kind::Decal, v, i);
         scene.place(decal, &at(0.0, 0.0, -3.0), flags::SHOWN);
 
+        let sun = test_sun(&mut renderer, [0.0, 1.5, 0.0], 9.0);
         let mut lot = Lot::new(
             &renderer.gpu,
             &layouts,
@@ -1942,7 +1937,7 @@ mod tests {
             &[],
             [0.0, 1.5, 0.0],
             9.0,
-            2048,
+            sun,
         )
         .expect("made");
         let camera = Camera {
@@ -2211,8 +2206,19 @@ mod tests {
         scene.place(1, &at(-3.0, 0.5), flags::SHOWN);
         assert_eq!(scene.maps(), Vec::<String>::new());
         let gpu = &renderer.gpu;
+        let mut sun = SunShadow::new(
+            gpu,
+            &mut renderer.budget,
+            &renderer.quality.settings,
+            Diag::default(),
+        );
+        sun.set_square(sun_shadow::Square {
+            centre: [0.0; 3],
+            radius: 10.0,
+            relief: 0.0,
+        });
         let mut lot =
-            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, 1024).expect("made");
+            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, sun).expect("made");
         let camera = Camera {
             eye: [-8.0, 6.0, -8.0],
             target: [0.0; 3],
@@ -2228,18 +2234,18 @@ mod tests {
             walls: WallMode::Cutaway,
             page: false,
         };
-        for now in [16.0, 33.0] {
+        // Main view: the ground and two balls' batches; the sun map: the casting ones, drawn once.
+        for (now, draws) in [(16.0, (2, 1)), (33.0, (2, 0))] {
+            lot.plan(&mut renderer.budget, &light);
             renderer.gate.scene_changed();
             renderer.frame(now, 0.0, |frame| {
                 lot.draw(frame, &camera, &light, (320, 180))
             });
+            assert_eq!(
+                lot.draws, draws,
+                "one batch a (pipeline, mesh) in each view"
+            );
         }
-        // Main view: the ground and two balls' batches; the sun map: the casting ones.
-        assert_eq!(
-            lot.draws,
-            (2, 1),
-            "one batch a (pipeline, mesh) in each view"
-        );
         assert!(lot.same(&camera, &light, (320, 180)));
         assert_eq!(pipelines::made_in_play(), 0);
     }

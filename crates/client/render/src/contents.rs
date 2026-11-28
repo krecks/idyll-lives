@@ -632,9 +632,10 @@ mod tests {
         };
         scene.place(0, &at(0.0).map(f64::from), DRAWN);
         scene.place(grid, &at(0.0).map(f64::from), DRAWN);
+        let sun = crate::lot::test_sun(&mut renderer, [0.0; 3], 10.0);
         let gpu = &renderer.gpu;
         let mut lot =
-            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, 1024).expect("made");
+            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, sun).expect("made");
         let camera = Camera {
             eye: [-8.0, 6.0, -8.0],
             target: [0.0; 3],

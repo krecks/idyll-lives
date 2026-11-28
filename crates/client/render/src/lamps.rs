@@ -993,6 +993,8 @@ mod tests {
         // Room 3 on x 0..4, room 5 on x 4..8, rows 0..4.
         let rooms: Vec<u16> = (0..32).map(|i| if i % 8 < 4 { 3 } else { 5 }).collect();
         let mask = LampRooms::mark((8, 4), &rooms, &[], [0, 0, 8, 4], 0, &[0]);
+        let suns = [(); 2].map(|_| crate::lot::test_sun(&mut renderer, [4.0, 0.0, 2.0], 6.0));
+        let mut suns = suns.into_iter();
         let gpu = &renderer.gpu;
         // The lot with the mask, and with none (every fragment of no known room).
         let lots = [true, false].map(|masked| {
@@ -1004,7 +1006,7 @@ mod tests {
             scene.place(floor, &m, flags::SHOWN);
             scene.rooms = masked
                 .then(|| crate::rooms::mark_rooms((8, 4), &rooms, &[], [0, 0, 8, 4], 0, &[0]).0);
-            Lot::new(gpu, &layouts, &set, &scene, &[], [4.0, 0.0, 2.0], 6.0, 1024).expect("made")
+            Lot::new(gpu, &layouts, &set, &scene, &[], [4.0, 0.0, 2.0], 6.0, suns.next().expect("two")).expect("made")
         });
         let lamp = RoomLight {
             x: 3.5,
@@ -1124,6 +1126,7 @@ mod tests {
         let mask = LampRooms::mark((32, 32), &rooms, &[], [0, 0, 32, 32], 0, &[0]);
         scene.rooms =
             Some(crate::rooms::mark_rooms((32, 32), &rooms, &[], [0, 0, 32, 32], 0, &[0]).0);
+        let sun = crate::lot::test_sun(&mut renderer, [16.0, 0.0, 16.0], 24.0);
         let gpu = &renderer.gpu;
         let mut lot = Lot::new(
             gpu,
@@ -1133,7 +1136,7 @@ mod tests {
             &[],
             [16.0, 0.0, 16.0],
             24.0,
-            2048,
+            sun,
         )
         .expect("made");
         let camera = Camera {
