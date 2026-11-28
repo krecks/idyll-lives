@@ -557,6 +557,9 @@ pub struct Light {
     pub minute: f64,
     pub shading: Shading,
     pub diag: Diag,
+    /// The haze's density and where it begins (m from the eye): the camera's (`client_scene::camera::CameraFrame`,
+    /// the town view thins it and moves it out). None: the look's, from the eye.
+    pub fog: Option<[f32; 2]>,
 }
 
 /// The bind groups a view's bundles take.
@@ -1019,6 +1022,10 @@ impl Lot {
         let [x, y, z] = camera.eye;
         b.eye = [x, y, z, (frame.shown_ms / 1000.0) as f32];
         b.set_light(&lit, &LOOK, None);
+        if let Some([density, from]) = light.fog {
+            b.fog[3] = density;
+            b.haze[0] = from;
+        }
         b.set_sky(&SKY_SH);
         b.set_size(size.0, size.1);
         b.set_shading(light.shading);
@@ -1252,6 +1259,7 @@ mod tests {
             minute: 10.0 * 60.0,
             shading: Shading::Soft,
             diag: Diag::default(),
+            fog: None,
         };
         for now in [16.0, 33.0] {
             renderer.gate.scene_changed();

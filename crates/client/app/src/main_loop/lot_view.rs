@@ -2,7 +2,8 @@
 //! until the session (G-10) plays a game. The content and the save are fetched and the game started in the sim
 //! worker (A-03's bridge); once it runs, the home plot is the view, and the first world with its meshes is built
 //! into the lot: the simulation's floors and walls, the things on the plot from their model files and finishes
-//! (`client_render::lot`). The camera orbits the plot (drag, wheel), or takes the bench's held pose and hour.
+//! (`client_render::lot`). The camera is the game's (`client_scene::camera::PlayCamera`: the orbit's drags, wheel and
+//! keys, the town view's planes and haze), or takes the bench's held pose and hour.
 //!
 //! `?bench=<scene>` takes that bench save (`bench/<scene>.json.gz`), else `village`. The models and finishes come
 //! from `../assets/` (`manifest.json` and its packs); the compressed copies (models, the GPU-ready maps) from
@@ -11,9 +12,10 @@
 
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
-use client_base::lens::{BETA_LIMITS, DEFAULT_ORBIT, LENS, RADIUS_LIMITS, WALL_HEIGHT};
+use client_base::lens::{DEFAULT_ORBIT, LENS, WALL_HEIGHT};
 use client_base::protocol_build::ObjectPlacement;
-use client_base::render_types::Shading;
+use client_base::protocol_town::WorldSize;
+use client_base::render_types::{CameraPose, Shading};
 use client_base::storeys::{StoreyLayout, object_centre, storey_of_row};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
@@ -22,9 +24,12 @@ use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::lot::{Camera, Light, Lot, Scene, Surface};
 use client_render::pipelines::{Layouts, Set};
+use client_scene::camera::play::key_code;
+use client_scene::camera::{NoWorld, PlayCamera};
+use client_scene::focus::PanWorld;
 use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::model_entry::{ModelEntryX, placement_variation};
-use client_web::events::{Input, PointerKind};
+use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::fetch::{fetch_bytes, fetch_text, gunzip};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -93,9 +98,9 @@ pub struct LotView {
     lot: Option<Lot>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
-    /// The player's orbit (alpha, beta, radius) and the drag under way.
-    orbit: (f64, f64, f64),
-    drag: Option<(f64, f64)>,
+    /// The game's camera, and the time of the last frame (ms).
+    play: PlayCamera,
+    last: f64,
     minute: f64,
     /// What this frame draws: the camera and light (None: nothing to draw yet).
     now: Option<(Camera, Light, (u32, u32))>,
@@ -405,12 +410,8 @@ impl LotView {
             building: false,
             lot: None,
             centre: [0.0; 3],
-            orbit: (
-                DEFAULT_ORBIT.alpha,
-                DEFAULT_ORBIT.beta,
-                DEFAULT_ORBIT.radius,
-            ),
-            drag: None,
+            play: PlayCamera::new(),
+            last: f64::NAN,
             minute: 12.0 * 60.0,
             now: None,
             reported: false,
@@ -419,41 +420,43 @@ impl LotView {
         }
     }
 
-    /// The player's orbit: a left drag turns and tilts, the wheel zooms.
+    /// The player's input to the orbit (`OrbitControls.attach`'s listeners): drags turn and pan, the wheel and keys
+    /// zoom, turn and pan, a blur lets go.
     pub fn event(&mut self, event: &Input) {
-        match *event {
+        let o = &mut self.play.orbit;
+        match event {
             Input::Pointer {
-                kind: PointerKind::Down,
+                kind,
                 x,
                 y,
-                button: 0,
+                button,
+                mods,
+                id,
                 ..
-            } => self.drag = Some((x, y)),
-            Input::Pointer {
-                kind: PointerKind::Move,
-                x,
-                y,
-                buttons,
-                ..
-            } if buttons & 1 != 0 => {
-                if let Some((x0, y0)) = self.drag.replace((x, y)) {
-                    let (a, b, r) = self.orbit;
-                    let b = (b - (y - y0) * 0.005).clamp(BETA_LIMITS[0], BETA_LIMITS[1]);
-                    self.orbit = (a - (x - x0) * 0.005, b, r);
+            } => match kind {
+                PointerKind::Down => {
+                    o.pointer_down(*id, i32::from(*button), mods & CTRL != 0, *x, *y);
                 }
-            }
-            Input::Pointer {
-                kind: PointerKind::Up | PointerKind::Cancel,
+                PointerKind::Move => o.pointer_move(*id, *x, *y),
+                _ => {
+                    o.pointer_up(*id);
+                }
+            },
+            Input::Wheel { dy, delta_mode, .. } => o.wheel_event(*dy, *delta_mode == 1),
+            Input::Key {
+                down,
+                code,
+                mods,
+                editable: false,
                 ..
-            } => self.drag = None,
-            Input::Wheel { dy, .. } => {
-                let (a, b, r) = self.orbit;
-                self.orbit = (
-                    a,
-                    b,
-                    (r * (dy * 0.001).exp()).clamp(RADIUS_LIMITS[0], RADIUS_LIMITS[1]),
-                );
-            }
+            } => o.key_event(
+                key_code(code),
+                mods & CTRL != 0,
+                mods & ALT != 0,
+                mods & META != 0,
+                *down,
+            ),
+            Input::Focus(false) => o.blur(),
             _ => {}
         }
     }
@@ -487,6 +490,30 @@ impl LotView {
         {
             self.viewed = true;
             self.centre = [x + w / 2.0, 0.0, z + d / 2.0];
+            // The camera roams the land (`buildWorld`): a big world's preset's far plane, the landscape's ring
+            // (`landscapeRing`: 260 m round a world with a look, else 150). Framing the lot is the session's (G-10):
+            // here the default orbit over the plot's middle, as M0 had it.
+            let look = world.meta.as_ref().and_then(|m| m.world.as_ref());
+            let big = look.and_then(|l| l.size) == Some(WorldSize::Big);
+            let pan = PanWorld {
+                width: world.width,
+                depth: world.depth,
+                storey_depth: world.storey_depth,
+                world_size: big.then(|| "big".into()),
+            };
+            let far = if big {
+                renderer.quality.settings.open_world.far
+            } else {
+                LENS.far
+            };
+            self.play
+                .set_world(&pan, if look.is_some() { 260.0 } else { 150.0 }, far);
+            self.play.set_pose(&CameraPose {
+                alpha: DEFAULT_ORBIT.alpha,
+                beta: DEFAULT_ORBIT.beta,
+                radius: DEFAULT_ORBIT.radius,
+                target: self.centre,
+            });
             bridge.set_view(Some([x, z, x + w, z + d]));
         }
         if let Some(minute) = bridge.frame(now, |f, layout| {
@@ -565,16 +592,26 @@ impl LotView {
             }
         }
         drop(l);
-        let Some(lot) = &self.lot else {
+        if self.lot.is_none() {
             return more;
+        }
+        let (w, h, _) = renderer.render_size();
+        let dt = if self.last.is_finite() {
+            (now - self.last).clamp(0.0, 250.0)
+        } else {
+            0.0
         };
-        let camera = self.camera(held.0);
+        self.last = now;
+        let (camera, fog) = self.camera(held.0, dt, (w, h));
+        let lot = self.lot.as_ref().expect("made");
         let light = Light {
             minute: held.1.map_or(self.minute, |h| h * 60.0),
             shading: Shading::Soft,
             diag: renderer.diag,
+            fog: Some(fog),
         };
-        let (w, h, _) = renderer.render_size();
+        // (A camera still moving, the orbit's inertia: another frame.)
+        let moving = self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
         }
@@ -588,55 +625,55 @@ impl LotView {
         {
             let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, lot.draws.1], "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
-                "eye": camera.eye } })
+                "eye": camera.eye, "near": camera.near, "far": camera.far } })
             .to_string();
             if said != self.said {
                 link.to_shell(&client_web::worker::ToShell::Title(said.clone()));
                 self.said = said;
             }
         }
-        false
+        moving
     }
 
-    /// The camera: the bench's held pose (its path at `at` seconds, `debug/bench.ts` `before`), else the player's.
-    fn camera(&self, held: Option<&Value>) -> Camera {
-        let (alpha, beta, radius, [tx, tz]) = match held {
-            Some(v) => {
-                let (r, b, period) = if v["cam"] == "wide" {
-                    WIDE_PATH
-                } else {
-                    ORBIT_PATH
-                };
-                let t = v["at"].as_f64().unwrap_or(0.0);
-                let o = &v["orbit"];
-                (
-                    v["alpha"]
-                        .as_f64()
-                        .unwrap_or(START_ALPHA + 2.0 * PI * t / period),
-                    o["beta"].as_f64().unwrap_or(b),
-                    o["radius"].as_f64().unwrap_or(r),
-                    [
-                        o["tx"].as_f64().unwrap_or(0.0),
-                        o["tz"].as_f64().unwrap_or(0.0),
-                    ],
-                )
-            }
-            None => (self.orbit.0, self.orbit.1, self.orbit.2, [0.0; 2]),
-        };
-        let target = [self.centre[0] + tx, self.centre[1], self.centre[2] + tz];
-        // The arc camera: target + radius × (cos α sin β, cos β, sin α sin β).
-        let eye = [
-            target[0] + radius * alpha.cos() * beta.sin(),
-            target[1] + radius * beta.cos(),
-            target[2] + radius * alpha.sin() * beta.sin(),
-        ];
-        Camera {
+    /// The camera after `dt` ms: the bench's held pose (its path at `at` seconds, `debug/bench.ts` `before`), else
+    /// the player's; with the haze it gives the frame (density, where it begins).
+    fn camera(&mut self, held: Option<&Value>, dt: f64, (w, h): (u32, u32)) -> (Camera, [f32; 2]) {
+        let play = &mut self.play;
+        play.update(dt / 1000.0, &NoWorld);
+        play.frame(dt, &NoWorld);
+        if let Some(v) = held {
+            let (r, b, period) = if v["cam"] == "wide" {
+                WIDE_PATH
+            } else {
+                ORBIT_PATH
+            };
+            let t = v["at"].as_f64().unwrap_or(0.0);
+            let o = &v["orbit"];
+            let c = self.centre;
+            play.set_pose(&CameraPose {
+                alpha: v["alpha"]
+                    .as_f64()
+                    .unwrap_or(START_ALPHA + 2.0 * PI * t / period),
+                beta: o["beta"].as_f64().unwrap_or(b),
+                radius: o["radius"].as_f64().unwrap_or(r),
+                target: [
+                    c[0] + o["tx"].as_f64().unwrap_or(0.0),
+                    c[1],
+                    c[2] + o["tz"].as_f64().unwrap_or(0.0),
+                ],
+            });
+        }
+        let f = play.apply(f64::from(w), f64::from(h.max(1)), &NoWorld);
+        let cam = &play.camera;
+        let (eye, target) = cam.drawn();
+        let camera = Camera {
             eye: eye.map(|x| x as f32),
             target: target.map(|x| x as f32),
-            fov: LENS.fov as f32,
-            near: (radius * LENS.near_share).max(LENS.near) as f32,
-            far: LENS.far as f32,
-        }
+            fov: cam.lens().fov as f32,
+            near: cam.near() as f32,
+            far: cam.far() as f32,
+        };
+        (camera, [f.fog as f32, f.fog_from as f32])
     }
 
     /// Draws the lot into `frame`; false when there is nothing to draw yet.
