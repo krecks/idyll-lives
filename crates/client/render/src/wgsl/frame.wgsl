@@ -65,7 +65,8 @@ struct Frame {
     // xy: 1 / the scene target's size (pixels). zw: free.
     pixel: vec4f,
     // x: Soft (1) or Classic (0). y: the units of the lights' highlights (SPECULAR_UNITS). z: what is drawn (0 the
-    // lit colour, 1 the base colour, 2 the normal). w: the share of contact shading that direct light takes.
+    // lit colour, 1 the base colour, 2 the normal; + 4: encoded for the screen, the views that show the colour
+    // itself). w: the share of contact shading that direct light takes.
     look: vec4f,
     rooms: Rooms,
 }

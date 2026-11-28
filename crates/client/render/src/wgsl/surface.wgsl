@@ -19,7 +19,8 @@
 //@ pipeline object passes=main,mirror,prepass,sun,lamp
 //@ pipeline object_cutout passes=main,mirror,prepass,sun,lamp cutout cull=none
 //@ pipeline decal passes=main,mirror bias=2,2
-//@ pipeline glass passes=main,mirror blend=alpha cull=none defines=GLASS
+//@ pipeline glass passes=main,mirror blend=alpha depth=write defines=GLASS
+//@ pipeline house_glass passes=main,mirror vertex=house blend=alpha depth=write defines=GLASS
 //@ pipeline glow passes=main,mirror blend=add cull=none bias=4,0 defines=GLOW
 //@ pipeline film passes=main blend=alpha defines=FILM later
 #include "lib/vertex.wgsl"
@@ -101,6 +102,23 @@ fn vs(v: VertexIn) -> VsOut {
         o.clip = vec4f(0.0, 0.0, -2.0, 1.0);
     }
     return o;
+}
+
+/// A material's layer in the small map array has this bit (`lot.rs` `SMALL`).
+const MAP_SMALL: u32 = 0x10000u;
+
+/// A map (albedo, normal or ARM) read at its layer of its array, by `uv`'s change across a pixel (`dx`, `dy`: taken
+/// before any branch on a varying, so the read may stand under one).
+fn map_at(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+    if ((layer & MAP_SMALL) != 0u) {
+        return textureSampleGrad(small_maps, smp, uv, layer & 0xFFFFu, dx, dy);
+    }
+    return textureSampleGrad(big_maps, smp, uv, layer, dx, dy);
+}
+
+/// The side of a layer's array in texels.
+fn map_side(layer: u32) -> f32 {
+    return f32(select(textureDimensions(big_maps).x, textureDimensions(small_maps).x, (layer & MAP_SMALL) != 0u));
 }
 
 #if CUTOUT
@@ -234,15 +252,15 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let mat = materials[in.slot];
     let flags = mat.layers.w;
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
-    // Sampled, and the derivatives taken, before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
-    let base = textureSample(albedo_maps, smp, uv, mat.layers.x);
-    let bump = textureSample(normal_maps, smp, uv, mat.layers.y).xyz * 2.0 - 1.0;
-    // (Layer 0: no ARM map, the scalars alone.)
-    let arm = select(vec3f(1.0), textureSample(normal_maps, smp, uv, mat.layers.z).rgb, mat.layers.z != 0u);
+    // The derivatives taken before any branch on a varying (Tint's uniformity rule, RUST-PLAN.md 3).
     let dp1 = dpdx(in.world);
     let dp2 = dpdy(in.world);
     let duv1 = dpdx(uv);
     let duv2 = dpdy(uv);
+    let base = map_at(mat.layers.x, uv, duv1, duv2);
+    let bump = map_at(mat.layers.y, uv, duv1, duv2).xyz * 2.0 - 1.0;
+    // (Layer 0: no ARM map, the scalars alone.)
+    let arm = select(vec3f(1.0), map_at(mat.layers.z, uv, duv1, duv2).rgb, mat.layers.z != 0u);
     let stripe_at = (in.world.x + in.world.z) * 8.0;
     let stripe_width = fwidth(stripe_at);
     let in_alpha = (flags & MAT_FINISH_IN_ALPHA) != 0u;
@@ -254,7 +272,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     }
 #endif
 #if CUTOUT
-    alpha = cutout_alpha(alpha, uv * vec2f(textureDimensions(albedo_maps)), in.world);
+    alpha = cutout_alpha(alpha, uv * map_side(mat.layers.x), in.world);
     if (alpha < cutout_at(mat)) {
         discard;
     }
@@ -302,18 +320,29 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let sun = frame.sun_colour.rgb * (sun_share * sun_shadow(s.world, s.ng));
     light_layered_from(&l, &ly, s, frame.sun_dir.xyz, sun);
     let room = here >= 2u;
+    // (What a see-through thing's opacity takes of its reflection: in a room the room's unit picture, as PlayCanvas
+    // has it there, before the room's light.)
+    var mirrored = l.reflection;
     if (room) {
-        l.reflection = room_picture(dir) * lagarde(s) * room_around(l, s);
+        mirrored = room_picture(dir) * lagarde(s);
+        l.reflection = mirrored * room_around(l, s);
     }
     let pbr = layered(light_pbr(l, s), l, ly, s, room);
     var colour = light_look(pbr, l, s);
     if ((flags & MAT_CLASSIC) != 0u) {
         // (Plain PBR in every look and view: the dev pages' lawn.)
-        colour = fogged(pbr + s.emissive, s.world);
+        colour = shown(fogged(pbr + s.emissive, s.world));
     }
 #if GLASS
-    // See-through, its highlights and reflections kept (PlayCanvas's `opacityFadesSpecular` off).
-    alpha = clamp(alpha + dot(l.specular + l.reflection, LUM), 0.0, 1.0);
+    // See-through, its highlights and reflections kept (PlayCanvas's `opacityFadesSpecular` off). Its fronts only,
+    // and written to the depth, as today's glass is: a table top's far side or the shelf under it would lay a
+    // second sheet over the first.
+    var shine = dot(l.specular + mirrored, LUM);
+    if (frame.look.z >= 4.0) {
+        // (The views that show the colour itself take it decoded, as PlayCanvas does drawing onto the canvas.)
+        shine = pow(shine, 2.2);
+    }
+    alpha = clamp(alpha + shine, 0.0, 1.0);
 #endif
     return vec4f(colour, alpha);
 }
@@ -324,10 +353,10 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
 #if GLOW
-    return vec4f(decode_colour(in.colour.rgb) * in.tint.x * min(in.colour.a, 1.0), 1.0);
+    return vec4f(shown(decode_colour(in.colour.rgb) * in.tint.x * min(in.colour.a, 1.0)), 1.0);
 #else
     let c = in.colour * in.tint;
-    return vec4f(fogged(decode_colour(c.rgb), in.world), c.a);
+    return vec4f(shown(fogged(decode_colour(c.rgb), in.world)), c.a);
 #endif
 }
 #elif CUTOUT
@@ -335,8 +364,8 @@ fn fs(in: VsOut) -> @location(0) vec4f {
 fn fs(in: VsOut) {
     let mat = materials[in.slot];
     let uv = in.uv * mat.uv.xy + mat.uv.zw;
-    let base = textureSample(albedo_maps, smp, uv, mat.layers.x);
-    let alpha = cutout_alpha(base.a * in.colour.a, uv * vec2f(textureDimensions(albedo_maps)), in.world);
+    let base = map_at(mat.layers.x, uv, dpdx(uv), dpdy(uv));
+    let alpha = cutout_alpha(base.a * in.colour.a, uv * map_side(mat.layers.x), in.world);
     if (alpha < cutout_at(mat)) {
         discard;
     }

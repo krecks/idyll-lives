@@ -46,7 +46,8 @@ fn image_processing(colour: vec3f, uv: vec2f) -> vec3f {
 fn fs(in: VsOut) -> @location(0) vec4f {
     let scene = textureSample(source, smp, in.uv).rgb;
     if (post.tone.w > 0.5) {
-        return vec4f(pow(clamp(scene, vec3f(0.0), vec3f(1.0)), vec3f(1.0 / 2.2)), 1.0);
+        // (The colour itself: the scene drew it encoded for the screen, `fog.wgsl` `shown`.)
+        return vec4f(clamp(scene, vec3f(0.0), vec3f(1.0)), 1.0);
     }
     // The bloom (R-10) is added before the image processing, as PlayCanvas's compose adds it (0 by day).
     let bloomed = max(scene + textureSampleLevel(bloom_map, smp, in.uv, 0.0).rgb * post.bloom.x, vec3f(0.0));

@@ -174,7 +174,8 @@ pub fn add(
             HouseSurface::Glass { .. } | HouseSurface::NeighbourGlass { .. } => {
                 (Some(materials::CLEAR_GLASS), Kind::Glass)
             }
-            HouseSurface::ContactShadow => (None, Kind::Glass),
+            // (Black by its vertices' alpha: `overlay.wgsl`.)
+            HouseSurface::ContactShadow => (None, Kind::Contact),
         };
         let entry = key.and_then(material);
         let surface = entry
@@ -210,11 +211,12 @@ pub fn add(
             .chunks(4)
             .map(|k| [k[0], k[1], k[2], k[3]])
             .collect();
-        let t = if kind == Kind::Opaque {
-            scene.house_part(vs, indices, cuts)
-        } else {
-            scene.mesh(kind, vs, indices)
+        let cut = match kind {
+            Kind::Glass => Kind::HouseGlass,
+            Kind::Contact => Kind::HouseContact,
+            _ => Kind::House,
         };
+        let t = scene.house_part(cut, vs, indices, cuts);
         if let Some(t) = t {
             scene.place(t, &IDENTITY, flags::SHOWN | casts);
         }

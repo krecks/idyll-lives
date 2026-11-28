@@ -92,17 +92,23 @@ pub fn look_bits(dx: f32, dz: f32) -> u32 {
     bits
 }
 
+/// The look bits of the wall mode in view for a camera from `eye` to `target`: the walls that drop, cut away (0 with
+/// walls up or down). The things on those walls go with them (`LotObjects::cut_wall_items`).
+pub fn cut_bits(mode: WallMode, eye: [f32; 3], target: [f32; 3]) -> u32 {
+    let (dx, dz) = (target[0] - eye[0], target[2] - eye[2]);
+    let len = (dx * dx + dz * dz).sqrt();
+    if mode == WallMode::Cutaway && len > 0.0 {
+        look_bits(dx / len, dz / len)
+    } else {
+        0
+    }
+}
+
 impl RoomsBlock {
     /// The wall mode in view, for a camera from `eye` to `target`: up (nothing cut), cut away (the walls the camera
     /// looks across, by the look bits), down (every wall at the stub).
     pub fn set_walls(&mut self, mode: WallMode, eye: [f32; 3], target: [f32; 3]) {
-        let (dx, dz) = (target[0] - eye[0], target[2] - eye[2]);
-        let len = (dx * dx + dz * dz).sqrt();
-        let bits = if mode == WallMode::Cutaway && len > 0.0 {
-            look_bits(dx / len, dz / len)
-        } else {
-            0
-        };
+        let bits = cut_bits(mode, eye, target);
         self.cut = [
             f32::from(mode == WallMode::Down),
             WALL_STUB,

@@ -14,3 +14,13 @@ fn fog_left(world: vec3f) -> f32 {
 fn fogged(colour: vec3f, world: vec3f) -> vec3f {
     return mix(frame.fog.rgb, colour, fog_left(world));
 }
+
+/// A fragment's colour as the scene's target takes it: linear; or, in the views that show the colour itself
+/// (`?diag=linear`, `albedo`, `normals`: `frame.look.z` from 4), encoded for the screen there and then, as today's
+/// client draws them straight onto the canvas: what is blended over a surface there blends in gamma space.
+fn shown(colour: vec3f) -> vec3f {
+    if (frame.look.z >= 4.0) {
+        return pow(max(colour, vec3f(0.0)), vec3f(1.0 / 2.2));
+    }
+    return colour;
+}
