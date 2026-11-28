@@ -258,7 +258,8 @@ impl Ui {
                 padding: Rect {
                     left: length(10.0),
                     right: length(10.0),
-                    top: length(6.0),
+                    // (Where the browser centres a 12.5 px line in a 30 px field: its baseline 20 px down.)
+                    top: length(7.0),
                     bottom: length(0.0),
                 },
                 ..Default::default()
