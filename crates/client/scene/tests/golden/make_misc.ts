@@ -231,6 +231,52 @@ blanketMod.quiltTint('#E7E0D4', tint, 0);
 measures.push({}, {}, { tint: Array.from(tint) });
 out.measure = measures;
 
+// Cuddles: the grown-up's pose, the cradle's points, a baby carried and laid on the pad.
+const cuddleMod = await import(`${dir}/cuddles.ts`);
+const rigOf = (bn: string, yaw: number, reach: number, hold: number, feeding: boolean, cuddleT: number) => {
+  const r = {
+    body: set.bodies.get(bn), scale: 1.02, yaw, reachW: reach, holdW: hold, feeding, cuddleT, seed: 0.4,
+  } as unknown as Record<string, unknown>;
+  return r as never;
+};
+const holderRig = rigOf('male', 0.8, 0.7, 0.9, true, 0.5);
+const babyRig = rigOf('male.child', 0.1, 0, 0, false, -1);
+(holderRig as { seed: number }).seed = 0.2;
+const addC = pose.makeAdditive(NB);
+cuddleMod.cuddlePose(addC, set.bone, holderRig, 1.3);
+const tC = new Float32Array(NB * 3).map((_, k) => Math.sin(k * 0.37));
+const cC = new Float32Array(6);
+cuddleMod.writeCradle(set.bone, tC, cC, 1, holderRig);
+const qC = new Float32Array(12);
+const plC = { x: 1, y: 0.5, z: -2, qx: 0, qy: Math.sin(0.3), qz: 0, qw: Math.cos(0.3), scale: 1 };
+(babyRig as { size: number }).size = 1;
+cuddleMod.cradled(plC, qC, cC, babyRig, holderRig, 1, 0.6);
+const cradledOut = [plC.x, plC.y, plC.z, plC.qx, plC.qy, plC.qz, plC.qw];
+const crib = { def: 'crib', rot: 1, cx: 2, cz: 3 };
+const plP = { x: 1, y: 0.5, z: -2, qx: 0, qy: Math.sin(0.3), qz: 0, qw: Math.cos(0.3), scale: 1 };
+cuddleMod.onPad(plP, qC, babyRig, crib);
+out.cuddles = { add: Array.from(addC.q), cradle: Array.from(cC), cradled: cradledOut, pad: [plP.x, plP.y, plP.z, plP.qx, plP.qy, plP.qz, plP.qw] };
+
+// Props: placeHand for every prop on synthetic hands, and placeProp.
+const propsMod = await import(`${dir}/props.ts`);
+const palms = Float32Array.of(0.31, 1.02, 0.22, -0.28, 0.98, 0.25);
+const quats = Float32Array.of(0.1, 0.7, 0.2, 0.67, -0.3, 0.5, 0.1, 0.8);
+const headP = Float32Array.of(0, 1.55, 0.05);
+const headQ = Float32Array.of(0, 0.2, 0, 0.98);
+const aimP = Float32Array.of(0.1, 0.95, 0.4);
+const handsOut: Record<string, unknown> = {};
+for (const [name, p] of Object.entries(act.PROPS) as [string, never][]) {
+  handsOut[name] = [0, 1, 2].map((variant) => {
+    const hands = { palms, quats, head: headP, yaw: 0.4 + 0.5 * variant, floorY: 0, scale: 1 + 0.05 * variant, size: variant === 0 ? 1 : 0.8, ball: { clip: 'hoopShot172', t: 1.8, rim: Float32Array.of(1, 2.9, 2), feet: Float32Array.of(0, 0) }, aim: variant === 1 ? undefined : aimP, headQ };
+    const m = new Float32Array(32);
+    propsMod.placeHand(m, 1, p, hands);
+    return m.slice(0, 16).some((v) => v !== 0) || m.slice(16).some((v) => v !== 0) ? Array.from(m.slice(16)) : null;
+  });
+}
+const pm = new Float32Array(32);
+propsMod.placeProp(pm, 1, 1, 2, 3, 0.7, 0.9);
+out.props = { hands: handsOut, placeProp: Array.from(pm.slice(16)) };
+
 // Identity: faces from ids and what writeIdentity puts for them.
 const idMod = await import(`${dir}/identity.ts`);
 const identity: unknown[] = [];
