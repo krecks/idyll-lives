@@ -1,0 +1,26 @@
+[package]
+name = "client-render"
+description = "The wgpu renderer (WebGPU only in the browser; natively for tests and offline bakes)."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+client-base = { path = "../base" }
+client-scene = { path = "../scene" }
+
+# WebGPU only on the web (no WebGL, GLSL or SPIR-V; WGSL goes straight to the browser: no naga, no wgpu-core);
+# natively the Metal, Vulkan and DX12 backends for tests and offline bakes. The patched copy (patches/wgpu, OD-3).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "webgpu", "wgsl"] }
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "vulkan", "dx12"] }
+pollster = "0.4"
+
+[dev-dependencies]
+client-base = { path = "../base", features = ["test-support"] }
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"

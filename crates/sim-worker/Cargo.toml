@@ -1,0 +1,20 @@
+[package]
+name = "sim-worker"
+description = "The sim worker's loop (today web/src/core/sim.worker.ts) on sim-core."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+serde_json.workspace = true
+sim-core = { path = "../sim-core" }
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "MessageEvent", "MessagePort", "console"] }
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"

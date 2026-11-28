@@ -1,0 +1,30 @@
+[package]
+name = "client-ml"
+description = "The speech and language-model runtime on wgpu (own WGSL kernels), the tokenizer and the model files."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+client-base = { path = "../base" }
+client-media = { path = "../media" }
+# The weights' incremental SHA-256 (section 5): already in the lock.
+sha2 = "0.10"
+voice = { path = "../../voice" }
+wasm-bindgen = "=0.2.130"
+
+# As client-render: WebGPU only on the web, the patched copy (OD-3; `subgroups` reductions).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+client-web = { path = "../web" }
+wasm-bindgen-futures = "0.4"
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "webgpu", "wgsl"] }
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "vulkan", "dx12"] }
+pollster = "0.4"
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"
