@@ -6,10 +6,15 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+client-base = { path = "../base" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 js-sys = "0.3"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
+  "AbortController",
+  "AbortSignal",
   "AddEventListenerOptions",
   "AudioContext",
   "AudioContextOptions",
