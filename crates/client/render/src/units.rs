@@ -11,6 +11,7 @@
 //! same order (the tests hold each pair together). The renderer keeps one of each, sets what changed (a lighting
 //! step, the camera, the sun map, a resize) and writes the bytes.
 
+use crate::frame::Diag;
 use bytemuck::{Pod, Zeroable};
 use client_base::js;
 use client_base::render_types::Shading;
@@ -102,7 +103,8 @@ pub struct FrameBlock {
 }
 
 impl Default for FrameBlock {
-    /// Day, the Soft look, no sun map, no sky file, no haze: a device nobody has told the time.
+    /// Day, the Soft look, no sun map, no sky file, no haze: a device nobody has told the time. (Settings' own
+    /// default is Classic: the renderer tells it, `set_shading`.)
     fn default() -> Self {
         let [x, y, z] = SKY_FILL_DIRECTION;
         let len = (x * x + y * y + z * z).sqrt();
@@ -181,6 +183,15 @@ impl FrameBlock {
 
     pub fn set_output(&mut self, output: Output) {
         self.look[2] = output as u32 as f32;
+    }
+
+    /// `?diag=albedo` and `normals`: every lit surface as its base colour or its normal instead of its shading.
+    pub fn set_diag(&mut self, diag: Diag) {
+        self.set_output(match (diag.has("albedo"), diag.has("normals")) {
+            (true, _) => Output::Albedo,
+            (_, true) => Output::Normals,
+            _ => Output::Lit,
+        });
     }
 }
 
@@ -262,6 +273,11 @@ impl PostBlock {
     /// The colour itself, with no image processing or grade (`?diag=linear`, `albedo`, `normals`).
     pub fn set_plain(&mut self, plain: bool) {
         self.tone[3] = if plain { 1.0 } else { 0.0 };
+    }
+
+    /// `?diag=linear`, `albedo` and `normals` show the colour itself.
+    pub fn set_diag(&mut self, diag: Diag) {
+        self.set_plain(["linear", "albedo", "normals"].iter().any(|d| diag.has(d)));
     }
 }
 
@@ -351,6 +367,23 @@ mod tests {
         lighting_at(0.0, &LOOK, &mut l);
         p.set_light(&l, &LOOK, 1.0);
         assert!((p.tone[2] - 0.85).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_diag_views_reach_both_blocks() {
+        let mut f = FrameBlock::default();
+        let mut p = PostBlock::new(&LOOK, 16, 9);
+        for (names, output, plain) in [
+            (&["normals", "nosims"][..], 2.0, 1.0),
+            (&["albedo"][..], 1.0, 1.0),
+            (&["linear"][..], 0.0, 1.0),
+            (&["noshadows"][..], 0.0, 0.0),
+        ] {
+            let diag = Diag::from_names(names.iter().copied());
+            f.set_diag(diag);
+            p.set_diag(diag);
+            assert_eq!((f.look[2], p.tone[3]), (output, plain), "{names:?}");
+        }
     }
 
     #[test]
