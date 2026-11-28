@@ -757,6 +757,16 @@ fn map_array(gpu: &Gpu, size: u32, layers: u32, label: &str) -> (wgpu::Texture, 
     (texture, view)
 }
 
+/// The map array a file goes into (its place in `MAP_SIZES`): the biggest it fills. None for what `put_map` cannot
+/// take (not square, not a power of two, not BC7, no level chain down to a texel) or what is under the small array.
+fn size_class(file: &Ktx2) -> Option<usize> {
+    let ok = file.format == wgpu::TextureFormat::Bc7RgbaUnorm
+        && file.width == file.height
+        && file.width.is_power_of_two()
+        && file.levels.len() >= levels(file.width) as usize;
+    MAP_SIZES.iter().position(|&s| ok && file.width >= s)
+}
+
 /// A square BC7 file into `layer` from its level that is the array's size; false where it has none.
 fn put_map(gpu: &Gpu, texture: &wgpu::Texture, layer: u32, file: &Ktx2) -> bool {
     let size = texture.width();
@@ -1259,14 +1269,10 @@ impl Lot {
             if layers.contains_key(name) {
                 continue;
             }
-            // (What `put_map` takes: square, a power of two, BC7, down to its last level.)
-            let fits = maps.iter().find(|(n, _)| n == name).and_then(|(_, f)| {
-                let ok = f.format == wgpu::TextureFormat::Bc7RgbaUnorm
-                    && f.width == f.height
-                    && f.width.is_power_of_two()
-                    && f.levels.len() == levels(f.width) as usize;
-                MAP_SIZES.iter().position(|&s| ok && f.width >= s)
-            });
+            let fits = maps
+                .iter()
+                .find(|(n, _)| n == name)
+                .and_then(|(_, f)| size_class(f));
             let layer = match fits {
                 Some(class) => {
                     names[class].push(name);
@@ -2603,6 +2609,27 @@ mod tests {
     /// A ball on the ground, a wall that only casts and a low wall that is only shown, drawn twice through the
     /// renderer: both views draw, the sun map's casters are what cast, an equal frame is known as equal, and nothing
     /// is made in play or reported by the device (the test renderer panics on an error).
+    /// A map goes into the biggest array it fills (a larger file from its level of that size), or into none.
+    #[test]
+    fn a_map_takes_the_array_of_its_size() {
+        let file = |format, width: u32, height: u32, chain: u32| Ktx2 {
+            format,
+            width,
+            height,
+            levels: vec![Vec::new(); chain as usize],
+        };
+        let bc7 = wgpu::TextureFormat::Bc7RgbaUnorm;
+        assert_eq!(MAP_SIZES, [1024, 512]);
+        assert_eq!(size_class(&file(bc7, 1024, 1024, 11)), Some(0));
+        assert_eq!(size_class(&file(bc7, 2048, 2048, 12)), Some(0));
+        assert_eq!(size_class(&file(bc7, 512, 512, 10)), Some(1));
+        assert_eq!(size_class(&file(bc7, 256, 256, 9)), None);
+        assert_eq!(size_class(&file(bc7, 1024, 512, 11)), None);
+        assert_eq!(size_class(&file(bc7, 1024, 1024, 4)), None);
+        let etc = wgpu::TextureFormat::Etc2Rgba8Unorm;
+        assert_eq!(size_class(&file(etc, 1024, 1024, 11)), None);
+    }
+
     #[test]
     fn a_lot_draws_its_views() {
         let Some(mut renderer) = renderer(320, 180) else {
