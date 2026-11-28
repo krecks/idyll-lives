@@ -156,9 +156,7 @@ const PLANNED: &[(&str, &str, &str)] = &[
         "
         //@ pipeline bloom_down passes=post target=hdr later
         //@ pipeline bloom_up passes=post target=hdr blend=add later
-        //@ pipeline compose passes=post target=ldr
         //@ pipeline fxaa passes=post target=canvas
-        //@ pipeline present passes=post target=canvas
         //@ pipeline glass_blur passes=post target=ldr later",
     ),
     (
