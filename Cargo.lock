@@ -424,6 +424,7 @@ name = "client-scene"
 version = "0.9.0"
 dependencies = [
  "client-base",
+ "client-media",
  "client-worldgen",
  "libm",
  "serde",
