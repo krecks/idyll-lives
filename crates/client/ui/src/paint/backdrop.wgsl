@@ -55,6 +55,13 @@ fn compose(v: V) -> @location(0) vec4f {
   return vec4f(tone(textureSampleLevel(src, smp, v.uv, 0.0).rgb, v.uv), 1.0);
 }
 
+// Pass 14's first draw when the composed picture itself is kept (2.1 pass 13's target): a copy scaled to the
+// canvas. Here it copies the HDR stand-in as it is: the picture is wrong, the work is that of the copy.
+@fragment
+fn copy(v: V) -> @location(0) vec4f {
+  return vec4f(textureSampleLevel(src, smp, v.uv, 0.0).rgb, 1.0);
+}
+
 // The quarter-size copy, composed: four linear taps are the 4 × 4 box.
 @fragment
 fn down(v: V) -> @location(0) vec4f {

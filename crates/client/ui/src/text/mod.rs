@@ -3,7 +3,7 @@
 //! and no font scanning. Sizes are CSS pixels (half-pixel sizes as they come); the weight is the variable axis
 //! (550, 650 and 750 are in use). Shaping is kept by (text, style, width). Glyphs are rasterised one by one for the
 //! atlas (`paint::Atlas`) at the device's pixels, at a quarter-pixel place along the line, unhinted as Chrome draws
-//! them on a Mac.
+//! them on a Mac, and a line's baseline is where Chrome puts it there.
 //!
 //! Not here yet (U-02): the optical-size axis above 14 px (cosmic-text sets the weight axis only; at 14 px and
 //! under the face's default is the right cut), ellipsis, a slanted cut for the 8 italic hints.
@@ -71,6 +71,9 @@ pub struct Text {
     fonts: FontSystem,
     swash: SwashCache,
     family: String,
+    /// The face's ascent and descent, in ems.
+    ascent: f32,
+    descent: f32,
     shaped: HashMap<Key, Rc<Shaped>>,
     /// Shapings made (not found kept), for the frame's numbers.
     pub shapings: u64,
@@ -81,12 +84,18 @@ impl Text {
     pub fn new(font: Vec<u8>) -> Option<Text> {
         let mut db = fontdb::Database::new();
         db.load_font_data(font);
-        let family = db.faces().next()?.families.first()?.0.clone();
+        let face = db.faces().next()?;
+        let (id, family) = (face.id, face.families.first()?.0.clone());
         db.set_sans_serif_family(family.clone());
+        let mut fonts = FontSystem::new_with_locale_and_db("en".into(), db);
+        let metrics = *fonts.get_font(id, Weight::NORMAL)?.metrics();
+        let em = f32::from(metrics.units_per_em);
         Some(Text {
-            fonts: FontSystem::new_with_locale_and_db("en".into(), db),
+            fonts,
             swash: SwashCache::new(),
             family,
+            ascent: metrics.ascent / em,
+            descent: metrics.descent.abs() / em,
             shaped: HashMap::new(),
             shapings: 0,
         })
@@ -129,13 +138,22 @@ impl Text {
         buffer.set_size(width, None);
         buffer.set_text(text, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
+        // The baseline in its line as Chrome places it (on a Mac, where it lays out in CSS pixels): the ascent and
+        // the descent rounded to whole pixels, the lower half of what is left of the line's height above them.
+        let (ascent, descent) = (
+            (self.ascent * style.size).round(),
+            (self.descent * style.size).round(),
+        );
+        let baseline = ascent + ((style.size * style.line - ascent - descent) / 2.0).floor();
         let mut shaped = Shaped::default();
         for run in buffer.layout_runs() {
             shaped.width = shaped.width.max(run.line_w);
             shaped.height = shaped.height.max(run.line_top + run.line_height);
-            shaped
-                .glyphs
-                .extend(run.glyphs.iter().map(|g| (g.clone(), run.line_y)));
+            shaped.glyphs.extend(
+                run.glyphs
+                    .iter()
+                    .map(|g| (g.clone(), run.line_top + baseline)),
+            );
         }
         if text.is_empty() {
             shaped.height = style.size * style.line;

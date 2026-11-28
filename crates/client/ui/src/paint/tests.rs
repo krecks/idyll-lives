@@ -77,16 +77,16 @@ fn a_tree_becomes_quads_at_device_pixels() {
     let (tree, _) = panel(&mut text);
     let (mut list, mut atlas) = (List::default(), Atlas::default());
     draw(&mut list, &tree, &mut text, &mut atlas, 2.0);
-    // A shadow, the glass, nine letters, the button.
-    assert_eq!(list.len(), 2 + 9 + 1);
+    // The glass (with its shadow), nine letters, the button.
+    assert_eq!(list.len(), 1 + 9 + 1);
     // "Household" has eight different letters: eight rasterised (the two o's sit at different quarter pixels or
     // share one), none twice on a second build.
     let made = atlas.rasterised;
     assert!((8..=9).contains(&made), "{made}");
     draw(&mut list, &tree, &mut text, &mut atlas, 2.0);
     assert_eq!(atlas.rasterised, made);
-    assert_eq!(list.len(), 12);
-    // The glass' box in device pixels: 40 px in, 200 wide.
+    assert_eq!(list.len(), 11);
+    // The glass' quad in device pixels: the box (40 px in, 200 wide) and 32 px of shadow round it.
     let floats: Vec<f32> = list
         .data
         .as_chunks::<4>()
@@ -94,7 +94,7 @@ fn a_tree_becomes_quads_at_device_pixels() {
         .iter()
         .map(|b| f32::from_le_bytes(*b))
         .collect();
-    assert_eq!(floats[20..23], [80.0, 80.0, 400.0]);
+    assert_eq!(floats[0..3], [80.0 - 64.0, 80.0 - 64.0, 400.0 + 128.0]);
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn pass_14_draws_the_picture_then_the_quads() {
         Ok(gpu) => gpu,
         Err(why) => return eprintln!("skipped: {why}"),
     };
-    let mut painter = pollster::block_on(Painter::new(&gpu));
+    let mut painter = pollster::block_on(Painter::new(&gpu, false));
     let preset = GraphicsPreset::Medium;
     let mut renderer = Renderer::new(
         gpu,
@@ -200,6 +200,12 @@ fn pass_14_draws_the_picture_then_the_quads() {
     let inside = at(gx + gw - 6.0, gy + gh / 2.0);
     assert!(inside.iter().all(|c| *c > 180), "{inside:?}");
     assert!(at(gx + gw + 60.0, gy + gh / 2.0)[0] < inside[0]);
+    // Its shadow darkens the picture just under it: darker than the same row of sky well beside the panel.
+    let (below, beside) = (
+        at(gx + gw / 2.0, gy + gh + 6.0),
+        at(gx + gw + 150.0, gy + gh + 6.0),
+    );
+    assert!(below[0] + 8 < beside[0], "{below:?} {beside:?}");
     // The title has ink: dark pixels in its box, none in the gap under it.
     let [tx, ty, tw, th] = tree.rect(title).expect("shown");
     let dark = |x0: f32, y0: f32, x1: f32, y1: f32| {

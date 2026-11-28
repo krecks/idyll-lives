@@ -7,8 +7,8 @@
 //! once: the tools read `.value` right after they act, and the text field is the real `<input>` while it has the
 //! focus, so its rectangle must follow the drawn field without a tick's delay.
 //!
-//! A value the shell reported (typed, or moved by the arrow keys) is `heard`, not told back: an echo arriving after
-//! the next keystroke would undo it.
+//! A value the shell reported (typed, or moved by the arrow keys) is `heard`, not told back, and a change of
+//! anything else leaves the element's value alone: an echo arriving after the next keystroke would undo it.
 
 use std::collections::BTreeMap;
 
@@ -63,8 +63,13 @@ pub struct Node {
 /// A change for the shell.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Op {
-    /// A node made, or changed (the whole node: they are small).
-    Set(Node),
+    /// A node made, or changed (the whole node: they are small). `value`: the element's value is to be set (the
+    /// node is new, or the interface changed the value). Without it the element keeps what it holds: what was
+    /// typed since may be newer than what the interface knew when it said this.
+    Set {
+        node: Node,
+        value: bool,
+    },
     Remove(u32),
 }
 
@@ -84,12 +89,17 @@ impl Mirror {
         let mut ops = Vec::new();
         let mut waiting = false;
         for node in nodes {
-            if self.told.get(&node.id) == Some(node) {
+            let told = self.told.get(&node.id);
+            if told == Some(node) {
                 continue;
             }
             if due || node.role.form() {
+                let value = told.is_none_or(|t| t.value != node.value);
                 self.told.insert(node.id, node.clone());
-                ops.push(Op::Set(node.clone()));
+                ops.push(Op::Set {
+                    node: node.clone(),
+                    value,
+                });
             } else {
                 waiting = true;
             }
@@ -136,6 +146,13 @@ mod tests {
         }
     }
 
+    fn set(node: &Node, value: bool) -> Op {
+        Op::Set {
+            node: node.clone(),
+            value,
+        }
+    }
+
     const RANGE: Role = Role::Range {
         min: 0.0,
         max: 100.0,
@@ -158,10 +175,10 @@ mod tests {
         nodes[1].value = "41".into();
         nodes[2].name = "Pressed 1 times".into();
         let (ops, waiting) = m.diff(30.0, &nodes);
-        assert_eq!(ops, [Op::Set(nodes[1].clone())]);
+        assert_eq!(ops, [set(&nodes[1], true)]);
         assert!(waiting);
         let (ops, waiting) = m.diff(100.0, &nodes);
-        assert_eq!(ops, [Op::Set(nodes[2].clone())]);
+        assert_eq!(ops, [set(&nodes[2], false)]);
         assert!(!waiting);
         // A widget that went is removed.
         nodes.remove(0);
@@ -190,9 +207,9 @@ mod tests {
         assert_eq!(m.diff(5.0, &nodes), (vec![], false));
         // Set by the game: told, at once.
         nodes[0].value = "Bench Street".into();
-        assert_eq!(m.diff(6.0, &nodes).0, [Op::Set(nodes[0].clone())]);
-        // The field moved (a scrolling panel): told at once, not on the tick.
+        assert_eq!(m.diff(6.0, &nodes).0, [set(&nodes[0], true)]);
+        // The field moved (a scrolling panel): told at once, not on the tick, and its value is left alone.
         nodes[0].rect[1] += 3.0;
-        assert_eq!(m.diff(7.0, &nodes).0.len(), 1);
+        assert_eq!(m.diff(7.0, &nodes).0, [set(&nodes[0], false)]);
     }
 }

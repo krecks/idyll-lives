@@ -1,7 +1,8 @@
 //! Painting (RUST-PLAN.md 2.1 pass 14, 4.2, U-01): the interface as one list of quads drawn by one instanced draw
 //! in the present pass, over the kept picture composed onto the canvas.
 //!
-//! - `List`: the quads (80 bytes each): rounded rectangles with an inside border, glyphs, glass, soft shadows.
+//! - `List`: the quads (80 bytes each): rounded rectangles with an inside border, glyphs, glass with its shadow,
+//!   soft shadows.
 //! - `Atlas`: the glyphs rasterised so far in one 2048² `r8unorm` texture, by (glyph, size in device pixels,
 //!   weight, quarter-pixel place); new ones are uploaded before the pass.
 //! - `draw`: a laid-out `layout::Tree` into a list, at the device's pixels (boxes and baselines snapped to them).
@@ -36,7 +37,8 @@ pub const fn rgb(hex: u32, alpha: f32) -> Color {
 pub const GLASS_TINT: Color = [1.0, 1.0, 1.0, 0.72];
 pub const GLASS_BORDER: Color = [1.0, 1.0, 1.0, 0.55];
 pub const GLASS_BLUR: f32 = 20.0;
-const SHADOW: Color = rgb(0x141e32, 0.22);
+/// A glass panel's shadow (its colour, #141e32, is the shader's).
+const SHADOW_ALPHA: f32 = 0.22;
 const SHADOW_BLUR: f32 = 24.0;
 const SHADOW_DROP: f32 = 8.0;
 
@@ -76,9 +78,18 @@ impl List {
         border: Color,
         params: [f32; 4],
     ) {
-        for v in [rect, uv, color, border, params].as_flattened() {
-            self.data.extend_from_slice(&v.to_le_bytes());
+        // (One append a quad: a busy screen has thousands of them.)
+        let mut quad = [0; QUAD];
+        let floats = [rect, uv, color, border, params];
+        for (bytes, v) in quad
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(floats.as_flattened())
+        {
+            *bytes = v.to_le_bytes();
         }
+        self.data.extend_from_slice(&quad);
     }
 
     /// A rounded rectangle (canvas pixels) with an inside border (`border` 0: none).
@@ -99,7 +110,10 @@ impl List {
         );
     }
 
-    /// A glass panel: the blurred picture under `tint`, with a 1-pixel-wide border of `border` pixels.
+    /// A glass panel: the blurred picture under `tint` with a border of `border` pixels, and round it (in the
+    /// same quad, so nothing is blended under the panel) its shadow: blurred by `blur` pixels, `drop` pixels down,
+    /// at `shade` alpha.
+    #[allow(clippy::too_many_arguments)]
     pub fn glass(
         &mut self,
         rect: [f32; 4],
@@ -107,13 +121,19 @@ impl List {
         tint: Color,
         border: f32,
         border_color: Color,
+        blur: f32,
+        drop: f32,
+        shade: f32,
     ) {
+        let [x, y, w, h] = rect;
+        let reach = blur + drop;
+        let grown = [x - reach, y - reach, w + 2.0 * reach, h + 2.0 * reach];
         self.push(
-            rect,
-            [0.0; 4],
+            grown,
+            [reach, drop, shade, 0.0],
             tint,
             border_color,
-            [radius, border, 2.0, 0.0],
+            [radius, border, 2.0, blur],
         );
     }
 
@@ -242,17 +262,16 @@ fn build(list: &mut List, tree: &Tree, text: &mut Text, atlas: &mut Atlas, scale
             } => {
                 list.fill(rect, radius * scale, color, border * scale, border_color);
             }
-            Look::Glass { radius } => {
-                let dropped = [rect[0], rect[1] + SHADOW_DROP * scale, rect[2], rect[3]];
-                list.shadow(dropped, radius * scale, SHADOW_BLUR * scale, SHADOW);
-                list.glass(
-                    rect,
-                    radius * scale,
-                    GLASS_TINT,
-                    scale.round().max(1.0),
-                    GLASS_BORDER,
-                );
-            }
+            Look::Glass { radius } => list.glass(
+                rect,
+                radius * scale,
+                GLASS_TINT,
+                scale.round().max(1.0),
+                GLASS_BORDER,
+                SHADOW_BLUR * scale,
+                SHADOW_DROP * scale,
+                SHADOW_ALPHA,
+            ),
         }
         let Some(label) = element.label.as_ref().filter(|l| !l.hidden) else {
             continue;
@@ -347,8 +366,9 @@ const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const COPY: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl Painter {
-    /// The pipelines, made off the thread where the browser can (the carried patch), all at once.
-    pub async fn new(gpu: &Gpu) -> Painter {
+    /// The pipelines, made off the thread where the browser can (the carried patch), all at once. `copy`: pass 14
+    /// copies the picture instead of composing it (the measure of a kept composed picture, 2.1 pass 13).
+    pub async fn new(gpu: &Gpu, copy: bool) -> Painter {
         let device = &gpu.device;
         let module = |label, source: &str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -421,7 +441,11 @@ impl Painter {
             full("ui scene stand-in", "scene", HDR),
             full("glass down", "down", COPY),
             full("glass blur", "blur", COPY),
-            full("present compose", "compose", gpu.format),
+            full(
+                "present compose",
+                if copy { "copy" } else { "compose" },
+                gpu.format,
+            ),
         );
         let (scene, down, blur, compose, ui) =
             (scene.await, down.await, blur.await, compose.await, ui.await);
