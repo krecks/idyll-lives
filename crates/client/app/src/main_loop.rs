@@ -3,7 +3,12 @@
 //!
 //! A message wakes the loop: it asks for one frame, the frame acts on the events since the last one, and asks for
 //! another only while something moves. With nothing to do it asks for no frame (no wake-ups while paused).
+//!
+//! The renderer (`client_render::frame::Renderer`) comes once the device is made, which starts with the loop; its
+//! hold gate decides whether a frame draws and whether another is asked for. A lost device is fatal like a panic.
 
+use client_render::device::{Gpu, Hooks, wgpu};
+use client_render::frame::{Diag, Frame, Renderer};
 use client_web::events::{Held, Input, Queue};
 use client_web::worker::{self, Canvas, FromShell, Link, Start, ToClient, ToShell};
 use std::cell::{Cell, OnceCell, RefCell};
@@ -51,6 +56,8 @@ pub struct Client {
     pub size: Size,
     pub held: Held,
     queue: Queue,
+    /// The renderer, once its device is made.
+    pub renderer: Option<Renderer>,
     /// When the last frame was (the frame callback's clock), for the step between frames.
     last: f64,
     #[cfg(feature = "bench")]
@@ -76,6 +83,7 @@ impl Client {
             size: Size::default(),
             held: Held::default(),
             queue: Queue::default(),
+            renderer: None,
             last: 0.0,
         }
     }
@@ -116,6 +124,7 @@ impl Client {
     /// A frame at `now` (milliseconds on the frame callback's clock): the events since the last one acted on.
     /// Whether another frame is wanted without waiting for a message.
     fn frame(&mut self, now: f64) -> bool {
+        let start = worker::now();
         let step = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
         self.last = now;
         for event in self.queue.drain() {
@@ -135,30 +144,76 @@ impl Client {
                         device_height,
                         pixel_ratio,
                     };
-                    // (R-01 puts the resolution setting between the window's size and the canvas'.)
+                    // (The canvas stays at native pixels; the renderer draws the scene at the resolution setting.)
                     self.canvas
                         .set_size(device_width.max(1), device_height.max(1));
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.resize(device_width, device_height);
+                    }
                 }
                 Input::Focus(on) => self.focused = on,
-                Input::Visible(on) => self.visible = on,
+                Input::Visible(on) => {
+                    self.visible = on;
+                    if let (true, Some(renderer)) = (on, &mut self.renderer) {
+                        renderer.gate.scene_changed();
+                    }
+                }
                 _ => {}
             }
             #[cfg(feature = "bench")]
             if let Some(probe) = &mut self.probe {
                 probe.event(&self.link, &event, pressed);
             }
+            #[cfg(feature = "bench")]
+            if let (Some(renderer), true) = (&mut self.renderer, device_probe::asked(&self.url)) {
+                device_probe::event(renderer, &event);
+            }
             let _ = pressed;
         }
+        let mut more = false;
         #[cfg(feature = "bench")]
         if let Some(mut probe) = self.probe.take() {
-            let moving = probe.frame(self, step);
+            more = probe.frame(self, step);
             self.probe = Some(probe);
-            return moving;
         }
-        // (The game, the interface and the renderer take their frame here.)
+        // (The game and the interface take their frame here, before the renderer's.)
         let _ = step;
-        false
+        if let Some(renderer) = &mut self.renderer {
+            #[cfg(feature = "bench")]
+            let drawn = renderer.stats.frames;
+            more |= renderer.frame(now, start, draw);
+            #[cfg(feature = "bench")]
+            if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
+                more |= device_probe::report(&self.link, renderer);
+            }
+        }
+        more
     }
+}
+
+/// The M0 frame: the canvas cleared to the day sky's colour, in the pass that will be the present pass (14).
+fn draw(frame: &mut Frame) {
+    let view = frame.view;
+    let _pass = frame.pass(
+        "canvas",
+        wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color {
+                        r: 0.62,
+                        g: 0.75,
+                        b: 0.88,
+                        a: 1.0,
+                    }),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        },
+    );
 }
 
 /// The loop's parts, kept for good: the client, the frame callback, and whether a frame is asked for.
@@ -189,6 +244,93 @@ fn stopped() -> bool {
     LINK.with(|kept| kept.borrow().is_none())
 }
 
+/// The client stops for good: `why` goes to the shell (the crash screen; it has the game saved). The first is the
+/// one reported.
+fn fatal(why: &str) {
+    LINK.with(|kept| {
+        if let Some(link) = kept.borrow_mut().take() {
+            link.to_shell(&ToShell::Fatal(why.to_string()));
+        }
+    });
+}
+
+/// The device's hooks: a lost device is fatal; an error nothing caught is logged.
+const HOOKS: Hooks = Hooks {
+    lost: fatal,
+    error: |error| web_sys::console::warn_1(&format!("[client] WebGPU: {error}").into()),
+    now: worker::now,
+};
+
+/// The device on the client's canvas, then the renderer with the stored settings and the URL's overrides
+/// (`?quality=`, `?shadowrate=`, `?snapshot=0`, `?diag=`). No WebGPU: the "WebGPU required" screen (fatal).
+async fn start_renderer(looped: Rc<Loop>) {
+    let (target, (width, height), url, stored) = {
+        let client = looped.client.borrow();
+        #[cfg(target_arch = "wasm32")]
+        let target = Some(match &client.canvas {
+            Canvas::Offscreen(canvas) => wgpu::SurfaceTarget::OffscreenCanvas(canvas.clone()),
+            Canvas::Element(canvas) => wgpu::SurfaceTarget::Canvas(canvas.clone()),
+        });
+        // (Natively there is no canvas: the module runs only in the browser.)
+        #[cfg(not(target_arch = "wasm32"))]
+        let target = None;
+        let stored = client
+            .storage
+            .get(client_base::settings::STORAGE_KEY)
+            .cloned();
+        (target, client.canvas.size(), client.url.clone(), stored)
+    };
+    let gpu = match Gpu::new(target, width, height, HOOKS).await {
+        Ok(gpu) => gpu,
+        Err(why) => return fatal(&format!("WebGPU is required: {why}")),
+    };
+    let settings = client_base::settings::load(stored.as_deref());
+    let query = url.split_once('?').map_or("", |(_, q)| q);
+    let query = query.split_once('#').map_or(query, |(q, _)| q);
+    let pairs: Vec<(String, String)> = query
+        .split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            (k.to_string(), v.to_string())
+        })
+        .collect();
+    let quality = client_base::settings::quality_from_settings(&settings, &pairs);
+    let diag = Diag::from_names(client_logic::bench_flags::bench_diag(query));
+    let mut renderer = Renderer::new(gpu, quality, settings.resolution, settings.fps_cap, diag);
+    let names: Vec<_> = diag.names().collect();
+    web_sys::console::log_1(
+        &format!(
+            "[client] WebGPU device: {} ({:?}), canvas {:?}, diag {names:?}",
+            renderer.gpu.info.name,
+            renderer.gpu.format,
+            renderer.gpu.size()
+        )
+        .into(),
+    );
+    #[cfg(feature = "bench")]
+    if device_probe::asked(&url) {
+        renderer.measure_gpu(true);
+    }
+    if stopped() {
+        return;
+    }
+    let mut client = looped.client.borrow_mut();
+    // (The window's size may have come while the device was being made, and configuring the canvas sets its size.)
+    if client.size.device_width > 0 {
+        let Size {
+            device_width,
+            device_height,
+            ..
+        } = client.size;
+        client.canvas.set_size(device_width, device_height);
+        renderer.resize(device_width, device_height);
+    }
+    client.renderer = Some(renderer);
+    drop(client);
+    wake(&looped);
+}
+
 /// The client started with the shell's first message: it says it is alive and whether its thread is isolated, pushes
 /// the shell's rules, and from then on wakes on messages.
 pub fn run(start: JsValue) -> Result<(), JsValue> {
@@ -196,13 +338,7 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     let link = start.link.clone();
     // (A panic aborts: its message goes to the shell first, which says it on the page and has the game saved.)
     LINK.with(|kept| *kept.borrow_mut() = Some(link.clone()));
-    std::panic::set_hook(Box::new(|info| {
-        LINK.with(|kept| {
-            if let Some(link) = kept.borrow_mut().take() {
-                link.to_shell(&ToShell::Fatal(info.to_string()));
-            }
-        });
-    }));
+    std::panic::set_hook(Box::new(|info| fatal(&info.to_string())));
 
     let client = Client::new(start);
     let isolated = worker::isolated();
@@ -226,6 +362,7 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
         frame: OnceCell::new(),
         asked: Cell::new(false),
     });
+    wasm_bindgen_futures::spawn_local(start_renderer(looped.clone()));
     let framed = looped.clone();
     let frame = Closure::<dyn FnMut(f64)>::new(move |now: f64| {
         if stopped() {
@@ -450,5 +587,89 @@ mod probe {
             client.link.to_shell(&ToShell::Title(report.to_string()));
             right != 0.0 || forward != 0.0 || turn != 0.0 || tilt != 0.0
         }
+    }
+}
+
+/// `?probe=device` in a bench build: the renderer's numbers for the browser check (`tools/bench/rs-device.mjs`), as
+/// JSON in the page's title after each drawn frame (never on a held refresh: the report must not wake the loop).
+/// Keys: C changes the scene once, U the interface once, R moves the scene for 60 frames, L loses the device.
+#[cfg(feature = "bench")]
+mod device_probe {
+    use client_render::frame::Renderer;
+    use client_web::events::Input;
+    use client_web::worker::{Link, ToShell};
+    use serde_json::json;
+    use std::cell::Cell;
+
+    thread_local! {
+        /// Frames the scene still moves for (R).
+        static RUNNING: Cell<u32> = const { Cell::new(0) };
+    }
+
+    pub fn asked(url: &str) -> bool {
+        url.split_once('?')
+            .is_some_and(|(_, q)| q.split(['&', '#']).any(|p| p == "probe=device"))
+    }
+
+    pub fn event(renderer: &mut Renderer, event: &Input) {
+        let Input::Key {
+            down: true,
+            repeat: false,
+            code,
+            ..
+        } = event
+        else {
+            return;
+        };
+        match code.as_str() {
+            "KeyC" => renderer.gate.scene_changed(),
+            "KeyU" => renderer.gate.interface_changed(),
+            "KeyR" => {
+                RUNNING.set(60);
+                renderer.gate.scene_changed();
+            }
+            "KeyL" => renderer.gpu.lose(),
+            _ => {}
+        }
+    }
+
+    /// The report after a drawn frame; whether the scene moves on (another frame wanted).
+    pub fn report(link: &Link, renderer: &mut Renderer) -> bool {
+        let running = RUNNING.get();
+        if running > 0 {
+            RUNNING.set(running - 1);
+            renderer.gate.scene_changed();
+        }
+        let s = renderer.stats();
+        let gpu = &renderer.gpu;
+        let report = json!({
+            "frames": renderer.stats.frames,
+            "submits": renderer.stats.submits,
+            "held": renderer.stats.held,
+            "running": running,
+            "stats": {
+                "backend": s.backend, "preset": s.preset, "fps": s.fps, "frameMs": s.frame_ms, "cpuMs": s.cpu_ms,
+                "drawCalls": s.draw_calls, "holdStillFrames": s.hold_still_frames, "renderWidth": s.render_width,
+                "renderHeight": s.render_height, "renderScale": s.render_scale, "refreshHz": s.refresh_hz,
+                "refreshDivisor": s.refresh_divisor, "gpuMs": s.gpu_ms, "residentsMs": s.residents_ms,
+                "vram": s.vram.map(|v| json!({ "tex": v.tex, "geom": v.geom, "total": v.total })),
+            },
+            "passes": renderer.timing.passes().iter().map(|(n, ms)| json!([n, ms])).collect::<Vec<_>>(),
+            "coarse": renderer.timing.coarse(),
+            "timing": format!("{:?}", renderer.timing.mode),
+            "last": { "draws": renderer.stats.last.draws, "passes": renderer.stats.last.passes,
+                "writes": renderer.stats.last.writes, "submits": renderer.stats.last.submits },
+            "diag": renderer.diag.names().collect::<Vec<_>>(),
+            "shownMs": renderer.shown_ms(),
+            "canvas": gpu.size(),
+            "format": format!("{:?}", gpu.format),
+            "adapter": gpu.info.name,
+            "features": format!("{:?}", gpu.features),
+            "limits": { "maxBufferSize": gpu.limits.max_buffer_size,
+                "maxStorageBufferBindingSize": gpu.limits.max_storage_buffer_binding_size,
+                "maxTextureArrayLayers": gpu.limits.max_texture_array_layers },
+        });
+        link.to_shell(&ToShell::Title(report.to_string()));
+        running > 1
     }
 }
