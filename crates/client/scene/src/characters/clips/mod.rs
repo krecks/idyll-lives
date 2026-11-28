@@ -10,12 +10,15 @@ pub mod garden;
 pub mod idle;
 pub mod ik;
 pub mod lie;
+pub mod low;
 pub mod locomotion;
+pub mod play;
 pub mod props;
 pub mod seated;
 #[path = "self_.rs"]
 pub mod self_;
 pub mod serve;
+pub mod shot;
 pub mod social;
 pub mod street;
 pub mod work;
@@ -39,6 +42,9 @@ pub fn clip_defs() -> Vec<ClipDef> {
     v.extend(props::prop_clips());
     v.extend(street::street_clips());
     v.extend(games::game_clips());
+    v.extend(play::play_clips());
+    v.extend(shot::shot_clips());
+    v.extend(low::low_clips());
     v
 }
 
