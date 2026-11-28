@@ -12,7 +12,7 @@ crate-type = ["cdylib", "rlib"]
 # The bench builds' window.__* hooks (D-01, D-02).
 bench = []
 # The dev pages and debug modules (D-03), left out of the release.
-dev = []
+dev = ["client-render/dev"]
 
 [dependencies]
 client-audio = { path = "../audio" }
