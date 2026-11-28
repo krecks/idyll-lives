@@ -635,7 +635,9 @@ impl LotView {
             if still + moving > 0 {
                 self.sun_draws = still + moving;
             }
-            let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, self.sun_draws], "bytes": [lot.bytes.0,
+            let sun = &lot.sun.policy.draws;
+            let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, self.sun_draws],
+                "sun": [sun.whole, sun.moving], "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
                 "eye": camera.eye } })
             .to_string();
