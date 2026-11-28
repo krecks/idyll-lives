@@ -80,11 +80,11 @@ const fault = (line) => {
 async function lookAt(page, x, z, zoom = 1) {
   await page.evaluate(async ([x, z, zoom]) => {
     const view = document.querySelector('.view').getBoundingClientRect();
-    if (zoom !== 1) window.__land.zoom(zoom);
+    if (zoom !== 1) await window.__land.zoom(zoom);
     for (let k = 0; k < 4; k++) {
       await new Promise((r) => setTimeout(r, 700));
-      const c = window.__land.pick(view.left + view.width / 2, view.top + view.height / 2);
-      if (c) window.__land.pan(x - c.x, z - c.z);
+      const c = await window.__land.pick(view.left + view.width / 2, view.top + view.height / 2);
+      if (c) await window.__land.pan(x - c.x, z - c.z);
     }
     await new Promise((r) => setTimeout(r, 1200));
   }, [x, z, zoom]);
@@ -107,9 +107,9 @@ const inGame = (page) => page.waitForFunction(() => !!document.querySelector('.h
 /** Build mode's Land tab up (G), its land surveyed. */
 async function landTab(page) {
   await page.keyboard.press('g');
-  await page.waitForFunction(() => {
+  await page.waitForFunction(async () => {
     try {
-      return !!window.__land?.stats();
+      return !!(await window.__land?.stats());
     } catch {
       return false;
     }
@@ -117,16 +117,16 @@ async function landTab(page) {
   await page.waitForTimeout(2500);
 }
 
-const funds = (page) => page.evaluate(() => window.__osw.structure().funds);
+const funds = (page) => page.evaluate(async () => (await window.__osw.structure()).funds);
 
 /** The game camera on town point `at`, `radius` m off, looking down at it (`__camera`), and the town round it streamed in. */
 async function aim(page, at, radius) {
   await page.evaluate(
-    ([[x, z], radius]) => {
-      window.__controls.lookAt(x, z);
+    async ([[x, z], radius]) => {
+      await window.__controls.lookAt(x, z);
       return new Promise((res) =>
-        setTimeout(() => {
-          window.__camera({ target: [x, 0, z], radius, beta: 0.95 });
+        setTimeout(async () => {
+          await window.__camera({ target: [x, 0, z], radius, beta: 0.95 });
           res();
         }, 2500),
       );
@@ -144,19 +144,19 @@ async function aim(page, at, radius) {
  */
 async function roadCovered(page, at, span, kind) {
   return page.evaluate(
-    ([[x, z], span, kind]) => {
-      const first = window.__land.nearestRoad(x, z, kind);
+    async ([[x, z], span, kind]) => {
+      const first = await window.__land.nearestRoad(x, z, kind);
       if (!first) return null;
       const points = [];
       for (let k = -span; k <= span; k++) {
-        const r = window.__land.nearestRoad(x + first.along[0] * k, z + first.along[1] * k, kind);
+        const r = await window.__land.nearestRoad(x + first.along[0] * k, z + first.along[1] * k, kind);
         if (!r || r.road !== first.road) continue;
         for (const o of [-1, 1]) {
           const d = o * (r.width / 2 - 0.25);
           points.push([r.at[0] - r.along[1] * d, r.at[1] + r.along[0] * d]);
         }
       }
-      const drawn = window.__groundDrawn(points);
+      const drawn = await window.__groundDrawn(points);
       const worst = { terrain: { over: -Infinity, at: null }, grass: { over: -Infinity, at: null } };
       drawn.forEach((g, i) => {
         if (g.built === null) return;
@@ -179,13 +179,13 @@ const GAP_MOST = 0.005;
  * (`__streetGap`). `roadCovered` measures the terrain against the surface; this, the street against it.
  */
 async function streetOnLand(page) {
-  return page.evaluate(() => {
-    const h = window.__osw.home();
+  return page.evaluate(async () => {
+    const h = await window.__osw.home();
     const [cx, cz] = h ? [h.x + h.w / 2, h.z + h.d / 2] : [0, 0];
     const points = [];
     for (let a = -20; a <= 20; a++) for (let b = -20; b <= 20; b++) points.push([cx + a * 10, cz + b * 10]);
-    const gap = window.__streetGap?.(points);
-    return { onLand: !!window.__streetBridges?.().onLand, gap: gap == null ? null : +gap.toFixed(3) };
+    const gap = await window.__streetGap?.(points);
+    return { onLand: !!(await window.__streetBridges?.()).onLand, gap: gap == null ? null : +gap.toFixed(3) };
   });
 }
 
@@ -208,18 +208,18 @@ async function play(page, renderer, pond, shot) {
 /** The pond made in step 1 in play: water to the simulation, someone sent across it, the camera on it. */
 async function stepOnePond(page, renderer, pond, shot, r) {
   r.stepOnePond = await page.evaluate(async ([x, z]) => {
-    window.__controls.setMode('build');
-    window.__controls.setBuildTab('land');
+    await window.__controls.setMode('build');
+    await window.__controls.setBuildTab('land');
     for (let k = 0; k < 100 && !(() => { try { return window.__land.stats(); } catch { return null; } })(); k++) await new Promise((res) => setTimeout(res, 100));
     return window.__land.simWet(x, z);
   }, pond);
   if (!r.stepOnePond) fault(`${renderer} the pond made in step 1 isn't water in the game`);
   // Someone sent across the pond: the camera on them as they go round it.
   await page.evaluate(async ([x, z]) => {
-    window.__controls.setMode('live');
-    const sim = window.__osw.sims()[0];
-    window.__controls.walkTo(sim.id, x + 14, z + 2);
-    window.__controls.follow(sim.id);
+    await window.__controls.setMode('live');
+    const sim = (await window.__osw.sims())[0];
+    await window.__controls.walkTo(sim.id, x + 14, z + 2);
+    await window.__controls.follow(sim.id);
   }, pond);
   await page.waitForTimeout(9000);
   await shot('12-walking-to-the-pond');
@@ -240,8 +240,8 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
   await page.evaluate(() => window.__controls.setMode('live'));
   await landTab(page);
   await shot('14-land-tab');
-  const home = await page.evaluate(() => {
-    const h = window.__osw.home();
+  const home = await page.evaluate(async () => {
+    const h = await window.__osw.home();
     return h ? [h.x + h.w / 2, h.z + h.d / 2] : null;
   });
   const spot = await page.evaluate(([x, z]) => window.__land.findFree(14, [x, z]), home);
@@ -250,12 +250,12 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
     return r;
   }
   // The land round about, away from the strokes: as it is after the game comes back.
-  const grid = await page.evaluate(([sx, sz]) => {
-    const { cols, rows } = window.__land.stats();
+  const grid = await page.evaluate(async ([sx, sz]) => {
+    const { cols, rows } = await window.__land.stats();
     const out = [];
     for (let a = 1; a < 6; a++) for (let b = 1; b < 6; b++) {
       const [x, z] = [(a / 6) * cols * 2, (b / 6) * rows * 2];
-      if (Math.hypot(x - sx, z - sz) > 80) out.push([x, z, window.__land.heightAt(x, z), window.__land.wet(x, z)]);
+      if (Math.hypot(x - sx, z - sz) > 80) out.push([x, z, (await window.__land.heightAt(x, z)), (await window.__land.wet(x, z))]);
     }
     return out;
   }, spot);
@@ -314,14 +314,18 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
   await landTab(page);
   const kept = await page.evaluate(
     async ([[x, z], pond, stepOne]) => ({
-      height: window.__land.heightAt(x, z),
+      height: (await window.__land.heightAt(x, z)),
       pond: pond ? await window.__land.simWet(pond[0], pond[1]) : null,
-      pondDrawn: pond ? window.__land.wet(pond[0], pond[1]) : null,
+      pondDrawn: pond ? (await window.__land.wet(pond[0], pond[1])) : null,
       stepOnePond: stepOne ? await window.__land.simWet(stepOne[0], stepOne[1]) : null,
     }),
     [spot, pondAt, stepOne],
   );
-  const away = await page.evaluate((grid) => grid.filter(([x, z, h, wet]) => Math.abs(window.__land.heightAt(x, z) - h) > 0.02 || window.__land.wet(x, z) !== wet).length, grid);
+  const away = await page.evaluate((grid) => (async () => {
+    let n = 0;
+    for (const [x, z, h, wet] of grid) if (Math.abs((await window.__land.heightAt(x, z)) - h) > 0.02 || (await window.__land.wet(x, z)) !== wet) n++;
+    return n;
+  })(), grid);
   kept.awayChanged = away;
   if (away) fault(`${renderer} after continuing, ${away} of ${grid.length} points away from the strokes differ`);
   r.reloaded = kept;
@@ -386,10 +390,13 @@ async function builtStrokes(page, renderer, home, shot) {
       if (!c || c.dist > 60 || c.s < 40) continue;
       const straight = await page.evaluate(
         ([c]) =>
-          [-25, -12, 12, 25].every((k) => {
-            const o = window.__land.nearestRoad(c.at[0] + c.along[0] * k, c.at[1] + c.along[1] * k, 'country');
-            return o && o.road === c.road && o.dist < 0.6 && Math.abs(o.along[0] * c.along[0] + o.along[1] * c.along[1]) > 0.995;
-          }),
+          (async () => {
+            for (const k of [-25, -12, 12, 25]) {
+              const o = await window.__land.nearestRoad(c.at[0] + c.along[0] * k, c.at[1] + c.along[1] * k, 'country');
+              if (!(o && o.road === c.road && o.dist < 0.6 && Math.abs(o.along[0] * c.along[0] + o.along[1] * c.along[1]) > 0.995)) return false;
+            }
+            return true;
+          })(),
         [c],
       );
       if (straight) crossing = c;
@@ -473,8 +480,8 @@ async function fundsRunOut(page, renderer, spot, shot) {
   await page.evaluate((amount) => window.__addFunds(amount), 300 - start);
   await page.waitForTimeout(600);
   await page.getByRole('radio', { name: 'Raise' }).click();
-  const xy = await page.evaluate(([x, z]) => window.__osw.project(x, window.__land.heightAt(x, z), z), at);
-  const undo = await page.evaluate(() => window.__land.stats().undo);
+  const xy = await page.evaluate(async ([x, z]) => window.__osw.project(x, (await window.__land.heightAt(x, z)), z), at);
+  const undo = await page.evaluate(async () => (await window.__land.stats()).undo);
   await page.mouse.move(xy.x, xy.y);
   await page.mouse.down();
   for (let k = 0; k < 40; k++) {
@@ -486,7 +493,7 @@ async function fundsRunOut(page, renderer, spot, shot) {
   await page.waitForTimeout(1200);
   const left = await funds(page);
   const hint = await page.evaluate(() => document.querySelector('.palette .hint')?.textContent?.trim() ?? '');
-  const strokes = (await page.evaluate(() => window.__land.stats().undo)) - undo;
+  const strokes = (await page.evaluate(async () => (await window.__land.stats()).undo)) - undo;
   await page.evaluate((amount) => window.__addFunds(amount), start - left);
   await page.waitForTimeout(600);
   const out = { left, hint, strokes, refused: await page.evaluate(() => window.__land.refusal()) };
@@ -526,9 +533,9 @@ async function sizeEnds(page, renderer, mound, shot, stroke) {
   const [a, b] = [[spot[0] - 20.3, spot[1] - 10.6], [spot[0] + 19.7, spot[1] + 9.4]];
   const grid = (p) => [Math.round(p[0] / 2), Math.round(p[1] / 2)];
   const heights = (p) =>
-    page.evaluate(([[i0, j0]]) => {
+    page.evaluate(async ([[i0, j0]]) => {
       const out = [];
-      for (let j = j0 - 14; j <= j0 + 14; j++) for (let i = i0 - 24; i <= i0 + 24; i++) out.push(window.__land.heightAt(i * 2, j * 2));
+      for (let j = j0 - 14; j <= j0 + 14; j++) for (let i = i0 - 24; i <= i0 + 24; i++) out.push((await window.__land.heightAt(i * 2, j * 2)));
       return out;
     }, [p]);
   const centre = grid(spot);
@@ -607,9 +614,9 @@ try {
     // Shape the land: surveyed behind a spinner, then drawn from the field.
     const t0 = Date.now();
     await page.getByRole('radio', { name: 'Shape the land' }).click();
-    await page.waitForFunction(() => {
+    await page.waitForFunction(async () => {
       try {
-        return !!window.__land?.stats();
+        return !!(await window.__land?.stats());
       } catch {
         return false;
       }
@@ -745,7 +752,7 @@ try {
     await page.mouse.move(v.x - v.w * 0.2, v.y + v.h * 0.1);
     await page.waitForTimeout(500);
     await shot('9a-cursor');
-    const undoBefore = await page.evaluate(() => window.__land.stats().undo);
+    const undoBefore = await page.evaluate(async () => (await window.__land.stats()).undo);
     await page.mouse.down();
     for (let k = 1; k <= 30; k++) {
       await page.mouse.move(v.x - v.w * 0.2 + k * v.w * 0.012, v.y + v.h * 0.1 - k * v.h * 0.006);
@@ -759,11 +766,11 @@ try {
     await settled(page);
     await page.waitForTimeout(1200);
     await shot('9c-range');
-    const undoAfter = await page.evaluate(() => window.__land.stats().undo);
+    const undoAfter = await page.evaluate(async () => (await window.__land.stats()).undo);
     if (undoAfter !== undoBefore + 1) fault(`${renderer} the dragged range made ${undoAfter - undoBefore} strokes`);
     await page.getByRole('button', { name: 'Undo' }).click();
     await settled(page);
-    if ((await page.evaluate(() => window.__land.stats().undo)) !== undoBefore) fault(`${renderer} Undo didn't take the range back`);
+    if ((await page.evaluate(async () => (await window.__land.stats()).undo)) !== undoBefore) fault(`${renderer} Undo didn't take the range back`);
     // The camera by hand: a right-drag turns it, a middle-drag pans it.
     const pick = () => page.evaluate(([x, y]) => window.__land.pick(x, y), [v.x, v.y]);
     const p0 = await pick();

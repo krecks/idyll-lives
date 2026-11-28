@@ -116,19 +116,19 @@ async function open(tune, preset, backend, hour, more = '') {
     page.on('console', (m) => m.text().startsWith('[tune]') && errors.push(m.text()));
     const query = ['state=review-stage', 'debug', 'hud=0', `hour=${hour}`, `quality=${preset}`, backend === 'webgl' ? 'renderer=webgl' : '', 'res=1', tune ? `tune=${encodeURIComponent(tune)}` : '', more].filter(Boolean).join('&');
     await page.goto(`${base}/?${query}`, { timeout: 120_000 });
-    await page.waitForFunction(() => typeof window.__sims === 'function' && window.__world?.() && window.__sims().length > 0, null, { timeout: 120_000 });
+    await page.waitForFunction(async () => typeof window.__sims === 'function' && (await window.__world?.()) && (await window.__sims()).length > 0, null, { timeout: 120_000 });
     const settled = () => page.waitForFunction(() => !window.__loadingNow(), null, { timeout: 120_000, polling: 250 });
     await settled();
     await page.waitForTimeout(1000);
-    await page.evaluate(() => {
-      window.__send({ type: 'setAutonomy', enabled: false, household: 0 });
-      window.__addFunds(1_000_000);
+    await page.evaluate(async () => {
+      await window.__send({ type: 'setAutonomy', enabled: false, household: 0 });
+      await window.__addFunds(1_000_000);
     });
     for (const [def, at, offset] of ROOM) {
-      const before = await page.evaluate(() => window.__world().objects.map((o) => o.id));
+      const before = await page.evaluate(async () => (await window.__world()).objects.map((o) => o.id));
       await page.evaluate(({ def, at, offset }) => window.__send({ type: 'buy', household: 0, object: def, at, ...(offset ? { offset } : {}) }), { def, at, offset });
       const id = await page
-        .waitForFunction(({ def, before }) => window.__world().objects.find((o) => o.def === def && !before.includes(o.id))?.id, { def, before }, { timeout: 10_000 })
+        .waitForFunction(async ({ def, before }) => (await window.__world()).objects.find((o) => o.def === def && !before.includes(o.id))?.id, { def, before }, { timeout: 10_000 })
         .then((h) => h.jsonValue())
         .catch(() => null);
       if (id === null) errors.push(`not bought: ${def} at ${at} (${await page.evaluate(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent.trim()).join(' | '))})`);
@@ -144,9 +144,9 @@ async function open(tune, preset, backend, hour, more = '') {
     await page.waitForTimeout(1500);
     await page.evaluate(() => window.__send({ type: 'setSpeed', speed: 0 }));
     const look = async (radius) => {
-      await page.evaluate((pose) => {
-        window.__controls.follow(null);
-        window.__camera(pose);
+      await page.evaluate(async (pose) => {
+        await window.__controls.follow(null);
+        await window.__camera(pose);
       }, { ...CAMERA, target: [CAMERA.target[0] + nudge, CAMERA.target[1], CAMERA.target[2] + nudge], radius });
       await page.waitForTimeout(600);
       await settled();
@@ -183,7 +183,7 @@ if (gpuSecs) {
             const until = Date.now() + gpuSecs * 1000;
             while (Date.now() < until) {
               await page.waitForTimeout(250);
-              const ms = await page.evaluate(() => window.__gameStats?.().gpuMs ?? null);
+              const ms = await page.evaluate(async () => (await window.__gameStats?.()).gpuMs ?? null);
               if (ms !== null) samples.push(ms);
             }
             const ms = samples.length ? median(samples) : null;

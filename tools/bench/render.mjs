@@ -16,7 +16,11 @@
  *                              they are and reset after: no game load
  *     --scene village          web/public/bench/<scene>.json(.gz)
  *     --presets low,medium,high
- *     --backends webgpu,webgl
+ *     --client ts|rs           the TypeScript client (default, `/`) or the Rust client (`/rs/`, a build with the bench hooks:
+ *                              `--prod`, or `cargo client-loader --bench` behind a dev server); rs has no backend axis and
+ *                              runs without `--enable-unsafe-webgpu`. Every row of results.json says its `client` and `schema`
+ *     --backends webgpu        (ts only; `--backends webgpu,webgl` for both: rs is WebGPU alone)
+ *     --table <results.json>   the table of a results file again (an older one too: no `client`, schema 1 are read as ts)
  *     --scenarios orbit-day,orbit-night,dusk,build,wide   (also roam: a loop over the town at 12 m/s, the
  *                              street streaming and the focus lot changing as it goes; mirror-day, mirror-night, mirror-still:
  *                              the home lot's mirror in view from inside its room, the walls up, the
@@ -74,7 +78,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { attach, benchContext, keepInfo, launch, newWindow, openBench, ROOT, serve, step, twoFrames, WEB } from './lib/browser.mjs';
+import { attach, benchContext, CLIENT, keepInfo, launch, newWindow, openBench, ROOT, SCHEMA, serve, step, twoFrames, WEB } from './lib/browser.mjs';
 import { benchBuild } from './lib/build.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
@@ -272,13 +276,14 @@ function optionsOf(args) {
     fresh: has('fresh'),
     scene: flag('scene', 'village'),
     presets: list('presets', shots ? 'medium' : 'low,medium,high'),
-    backends: list('backends', shots ? 'webgpu' : 'webgpu,webgl'),
+    backends: CLIENT === 'rs' ? ['webgpu'] : list('backends', 'webgpu'),
     scenarios: list('scenarios', 'orbit-day,orbit-night,dusk,build,wide'),
     throttles: list('throttle', '1').map(Number),
     diags: list('diags', 'none'),
     res: flag('res', '1'),
     secs: Number(flag('secs', '20')),
-    warmup: Number(flag('warmup', shots ? '6' : '5')),
+    // (At least 5 s: the wasm's tier-up and the first builds are over before a measure.)
+    warmup: Math.max(5, Number(flag('warmup', shots ? '6' : '5'))),
     runs: Number(flag('runs', '1')),
     extra: flag('extra', ''),
     world: worldFlags(flag, null),
@@ -417,6 +422,10 @@ const queryOf = (o, preset, backend, more, scene = o.scene) =>
 
 /** One job: a comparison, shots, page shots or a measured matrix. */
 async function run(o) {
+  if (o.has('table')) {
+    console.log(table(o, JSON.parse(readFileSync(o.flag('table'), 'utf8'))));
+    return;
+  }
   if (o.has('compare')) {
     const i = o.args.indexOf('--compare');
     return compare(o.args[i + 1], o.args[i + 2], o.flag('out', null));
@@ -486,7 +495,7 @@ async function matrix(o) {
                 await opened?.done();
               }
               if (!result.ok) failed++;
-              Object.assign(result, { cell: { preset, backend, scenario, throttle, diag, throughput, run } });
+              Object.assign(result, { client: CLIENT, schema: SCHEMA, cell: { preset, backend, scenario, throttle, diag, throughput, run } });
               results.push(result);
               console.log(result.ok ? `${result.fps.toFixed(1)} fps, frame p50 ${result.interval?.p50.toFixed(1)} ms, CPU ${result.cpu?.frame.avg.toFixed(1)} ms, GPU ${result.gpu.frame ? result.gpu.frame.avg.toFixed(1) : 'n/a'} ms${result.gpu.overlapped ? ' (overlapped: not GPU time)' : ''}` : `failed: ${result.error}`);
               writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1));
@@ -501,6 +510,11 @@ async function matrix(o) {
   console.log(`\n${md}\nwritten to ${out}`);
 }
 
+/** A row's client as the table says it: rows made before `client` existed (schema 1) are the TypeScript client's, WebGL2 ones marked. */
+function clientOf(r) {
+  return `${r.client ?? 'ts'}${r.cell?.backend === 'webgl' ? ' (webgl)' : ''}`;
+}
+
 /** Medians over runs, one row per cell. */
 function table(o, results) {
   const { scene, res, throughput, secs, warmup, runs } = o;
@@ -511,7 +525,7 @@ function table(o, results) {
   const cells = new Map();
   for (const r of results) {
     const c = r.cell;
-    const key = [c.preset, c.backend, c.scenario, c.throttle, c.diag].join('|');
+    const key = [r.client ?? 'ts', c.preset, c.backend, c.scenario, c.throttle, c.diag].join('|');
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(r);
   }
@@ -521,20 +535,20 @@ function table(o, results) {
   const rows = [
     `Scene \`${scene}\`, 1920×1080 at DPR 1, resolution ${res}, ${throughput ? 'no vsync (throughput)' : 'vsync'}, ${secs} s after ${warmup} s warm-up, median of ${runs} run(s).${own}`,
     '',
-    '| preset | backend | scenario | diag | CPU× | fps | frame p50 / p95 / p99 ms | CPU ms (update + draw) | GPU ms avg / p95 | draws (shadow / mirror) | triangles M (shadow / mirror) | passes · M px×samples · targets MB | residents ms | lighting /s | reflections /s | sun map /s (whole + moving only) | long tasks | fingerprint |',
+    '| client | preset | scenario | diag | CPU× | fps | frame p50 / p95 / p99 ms | CPU ms (update + draw) | GPU ms avg / p95 | draws (shadow / mirror) | triangles M (shadow / mirror) | passes · M px×samples · targets MB | residents ms | lighting /s | reflections /s | sun map /s (whole + moving only) | long tasks | fingerprint |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
   ];
   for (const list of cells.values()) {
     const ok = list.filter((r) => r.ok);
     const c = list[0].cell;
     if (!ok.length) {
-      rows.push(`| ${c.preset} | ${c.backend} | ${c.scenario} | ${c.diag} | ${c.throttle} | failed: ${list[0].error ?? ''} |`);
+      rows.push(`| ${clientOf(list[0])} | ${c.preset} | ${c.scenario} | ${c.diag} | ${c.throttle} | failed: ${list[0].error ?? ''} |`);
       continue;
     }
     const m = (get) => median(ok.map(get));
     const r = ok[0];
     rows.push(
-      `| ${c.preset} | ${c.backend} | ${c.scenario} | ${c.diag} | ${c.throttle} | ${f(m((x) => x.fps))} | ${f(m((x) => x.interval?.p50))} / ${f(m((x) => x.interval?.p95))} / ${f(m((x) => x.interval?.p99))} | ${f(m((x) => x.cpu?.frame.avg), 2)} (${f(m((x) => x.cpu?.update.avg), 2)} + ${f(m((x) => x.cpu?.render.avg), 2)}) | ${r.gpu.frame ? `${f(m((x) => x.gpu.frame?.avg), 2)} / ${f(m((x) => x.gpu.frame?.p95), 2)}${r.gpu.overlapped ? ' (overlapped)' : ''}` : 'n/a'} | ${f(m((x) => x.drawCalls.total), 0)} (${f(m((x) => x.drawCalls.shadow), 0)} / ${f(m((x) => x.drawCalls.mirrors), 0)}) | ${f(m((x) => x.triangles.total / 1e6), 2)} (${f(m((x) => x.triangles.shadow / 1e6), 2)} / ${f(m((x) => x.triangles.mirrors / 1e6), 2)}) | ${r.passes.length} · ${f(r.pixelSamples / 1e6, 1)} · ${f(m((x) => x.targetBytes / 1e6), 0)} | ${f(m((x) => x.residentsMs), 2)} | ${f(m((x) => x.lightingPerSecond), 1)} | ${f(m((x) => x.reflectionsPerSecond ?? 0), 1)} | ${f(m((x) => x.sunShadowsPerSecond?.whole ?? 0), 1)} + ${f(m((x) => x.sunShadowsPerSecond?.moving ?? 0), 1)} | ${f(m((x) => x.longTasks.count), 0)} | ${r.fingerprint} |`,
+      `| ${clientOf(r)} | ${c.preset} | ${c.scenario} | ${c.diag} | ${c.throttle} | ${f(m((x) => x.fps))} | ${f(m((x) => x.interval?.p50))} / ${f(m((x) => x.interval?.p95))} / ${f(m((x) => x.interval?.p99))} | ${f(m((x) => x.cpu?.frame.avg), 2)} (${f(m((x) => x.cpu?.update.avg), 2)} + ${f(m((x) => x.cpu?.render.avg), 2)}) | ${r.gpu.frame ? `${f(m((x) => x.gpu.frame?.avg), 2)} / ${f(m((x) => x.gpu.frame?.p95), 2)}${r.gpu.overlapped ? ' (overlapped)' : ''}` : 'n/a'} | ${f(m((x) => x.drawCalls.total), 0)} (${f(m((x) => x.drawCalls.shadow), 0)} / ${f(m((x) => x.drawCalls.mirrors), 0)}) | ${f(m((x) => x.triangles.total / 1e6), 2)} (${f(m((x) => x.triangles.shadow / 1e6), 2)} / ${f(m((x) => x.triangles.mirrors / 1e6), 2)}) | ${r.passes.length} · ${f(r.pixelSamples / 1e6, 1)} · ${f(m((x) => x.targetBytes / 1e6), 0)} | ${f(m((x) => x.residentsMs), 2)} | ${f(m((x) => x.lightingPerSecond), 1)} | ${f(m((x) => x.reflectionsPerSecond ?? 0), 1)} | ${f(m((x) => x.sunShadowsPerSecond?.whole ?? 0), 1)} + ${f(m((x) => x.sunShadowsPerSecond?.moving ?? 0), 1)} | ${f(m((x) => x.longTasks.count), 0)} | ${r.fingerprint} |`,
     );
   }
   return rows.join('\n') + '\n';
@@ -600,6 +614,7 @@ async function shots(o) {
 
 /** The dev pages (`PAGES`), drawn still: one picture per page × backend × diag (the page's `__ready`). */
 async function pageShots(o) {
+  if (CLIENT === 'rs') throw new Error('--pages: the dev pages are the TypeScript client\'s (the Rust client\'s come with D-03)');
   const { backends, diags, extra, out } = o;
   const names = o.list('pages', Object.keys(PAGES).join(','));
   for (const backend of backends) {

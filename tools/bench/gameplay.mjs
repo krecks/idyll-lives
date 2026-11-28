@@ -84,7 +84,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { quiet } from './quiet.mjs';
 import { worldFlags } from './worldFlags.mjs';
-import { answers, devServer, freePort, launch, playwright, seeded, serve } from './lib/browser.mjs';
+import { answers, CLIENT, devServer, freePort, launch, playwright, seeded, serve } from './lib/browser.mjs';
 import { benchBuild } from './lib/build.mjs';
 import { median } from './lib/stats.mjs';
 
@@ -611,7 +611,7 @@ async function runOnce(n) {
     const role = byRole(tree);
     let game = null;
     try {
-      game = await page.evaluate(() => window.__gameStats?.() ?? null);
+      game = await page.evaluate(async () => (await window.__gameStats?.()) ?? null);
     } catch {
       game = null;
     }
@@ -619,11 +619,11 @@ async function runOnce(n) {
     const workerHeaps = workers ? await workers.heaps().catch(() => null) : null;
     let renderCensus = null;
     try {
-      renderCensus = await page.evaluate(() => window.__memCensus?.() ?? null);
+      renderCensus = await page.evaluate(async () => (await window.__memCensus?.()) ?? null);
     } catch {}
     let traced = null;
     try {
-      traced = await page.evaluate(() => window.__memtrace?.(30) ?? null);
+      traced = CLIENT === 'ts' ? await page.evaluate(() => window.__memtrace?.(30) ?? null) : null;
     } catch {}
     // (With the voices on: whether the engine is up and has spoken, from its own module: dev server only.)
     let voice = null;
@@ -720,8 +720,8 @@ async function runOnce(n) {
       }),
       15000,
     );
-    const game = await within(missed, 'game stats', page.evaluate(() => window.__gameStats?.() ?? null), 15000);
-    const census = await within(missed, 'census', page.evaluate(() => window.__memCensus?.() ?? null), 15000);
+    const game = await within(missed, 'game stats', page.evaluate(async () => (await window.__gameStats?.()) ?? null), 15000);
+    const census = await within(missed, 'census', page.evaluate(async () => (await window.__memCensus?.()) ?? null), 15000);
     const collect = async () => {
       await within(missed, 'collect garbage', cdp.send('HeapProfiler.collectGarbage'), 15000);
       await within(missed, "collect the workers' garbage", workers?.collect(), 15000);
@@ -745,7 +745,7 @@ async function runOnce(n) {
     }
     const usage = await within(missed, 'heap usage', heapUsage(cdp), 15000);
     const wh = workers ? await within(missed, "workers' heaps", workers.heaps(), 15000) : null;
-    const pausedMinute = await within(missed, 'paused minute', page.evaluate(() => window.__osw?.snapshotMinute?.() ?? null), 15000);
+    const pausedMinute = await within(missed, 'paused minute', page.evaluate(async () => (await window.__osw?.snapshotMinute?.()) ?? null), 15000);
     await page.keyboard.press(String(speedKey > 0 ? speedKey : 1));
     const storage = census ? Object.values(census.storage) : [];
     const read = {
@@ -1026,7 +1026,7 @@ async function runOnce(n) {
       }
       let gameStats = null;
       try {
-        gameStats = await page.evaluate(() => window.__gameStats?.() ?? null);
+        gameStats = await page.evaluate(async () => (await window.__gameStats?.()) ?? null);
       } catch (err) {
         fail(`page gone at ${((Date.now() - steadyFrom) / 1000).toFixed(0)}s: ${String(err).split('\n')[0]}`);
       }
@@ -1124,7 +1124,7 @@ async function runOnce(n) {
     timeline.steadyFrameSpanMs = Math.round(frameSpan);
 
     // ---- what the page and the browser say at the end.
-    perf = await page.evaluate(() => window.__perfReport?.() ?? null).catch(() => null);
+    perf = await page.evaluate(async () => (await window.__perfReport?.()) ?? null).catch(() => null);
     resources = await page.evaluate(() =>
       performance.getEntriesByType('resource').map((e) => ({ name: e.name, type: e.initiatorType, start: +e.startTime.toFixed(1), duration: +e.duration.toFixed(1), transfer: e.transferSize, decoded: e.decodedBodySize, encoded: e.encodedBodySize })),
     ).catch(() => []);
