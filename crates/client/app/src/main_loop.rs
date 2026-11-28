@@ -17,6 +17,9 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
+#[cfg(feature = "bench")]
+mod ui_spike;
+
 /// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
 /// residents' Tab, the debug keys, the storeys, undo and redo.
 const GAME_KEYS: [&str; 8] = [
@@ -70,6 +73,9 @@ pub struct Client {
     /// The bench's hooks (`window.__bench`...): D-01.
     #[cfg(feature = "bench")]
     bench: crate::bench::Bench,
+    /// The interface spike (`?probe=ui`), once its font and pipelines are in.
+    #[cfg(feature = "bench")]
+    ui: Option<ui_spike::Ui>,
 }
 
 impl Client {
@@ -81,6 +87,8 @@ impl Client {
             sim_probe: None,
             #[cfg(feature = "bench")]
             bench: crate::bench::Bench::new(&start.link, &start.url),
+            #[cfg(feature = "bench")]
+            ui: None,
             link: start.link,
             canvas: start.canvas,
             sim: start.sim,
@@ -126,6 +134,15 @@ impl Client {
                     ToClient::Storage { key: None, .. } => self.storage.clear(),
                     ToClient::ReducedMotion(on) => self.reduced_motion = on,
                     ToClient::Activated => self.activated = true,
+                    // (The interface's ARIA mirror: until the screens come, the spike's.)
+                    #[cfg(feature = "bench")]
+                    ToClient::Aria(event) => {
+                        if let Some(ui) = &mut self.ui {
+                            ui.hear(&event, &self.link);
+                        }
+                    }
+                    #[cfg(not(feature = "bench"))]
+                    ToClient::Aria(_) => {}
                     // (Their readers come with the interface and the saves: U-01, A-06.)
                     ToClient::Clipboard { .. } | ToClient::PageHide | ToClient::File { .. } => {}
                     #[cfg(feature = "bench")]
@@ -188,6 +205,10 @@ impl Client {
                 device_probe::event(renderer, &event);
             }
             #[cfg(feature = "bench")]
+            if let (Some(renderer), Some(ui)) = (&mut self.renderer, &mut self.ui) {
+                ui.event(&event, renderer);
+            }
+            #[cfg(feature = "bench")]
             if let (
                 Some(probe),
                 Input::Key {
@@ -214,6 +235,21 @@ impl Client {
         if let Some(renderer) = &mut self.renderer {
             #[cfg(feature = "bench")]
             let drawn = renderer.stats.frames;
+            // The interface spike takes the frame: pass 14 over its stand-in picture.
+            #[cfg(feature = "bench")]
+            if let Some(ui) = &mut self.ui {
+                more |= ui.frame(now, &self.size, renderer, &self.link);
+                let (width, height, _) = renderer.render_size();
+                let ratio = self.size.pixel_ratio;
+                more |= renderer.frame(now, start, |frame| ui.draw(frame, (width, height), ratio));
+                ui.report(
+                    &self.link,
+                    renderer,
+                    &self.size,
+                    renderer.stats.frames != drawn,
+                );
+                return more;
+            }
             #[cfg(feature = "bench")]
             let draws = self.bench.before(renderer, now);
             // (The client's own part of the frame ends here; the renderer's begins.)
@@ -368,7 +404,10 @@ async fn start_renderer(looped: Rc<Loop>) {
     #[cfg(feature = "bench")]
     let (serial, salt) = (
         query.split('&').any(|p| p == "serial=1"),
-        query.split('&').find_map(|p| p.strip_prefix("salt=")?.parse().ok()).unwrap_or(0),
+        query
+            .split('&')
+            .find_map(|p| p.strip_prefix("salt=")?.parse().ok())
+            .unwrap_or(0),
     );
     #[cfg(not(feature = "bench"))]
     let (serial, salt) = (false, 0);
@@ -386,11 +425,35 @@ async fn start_renderer(looped: Rc<Loop>) {
         }
     };
     wasm_bindgen_futures::spawn_local(fill);
+    // The interface spike: its font (beside the hashed files, `assets/fonts/Inter.ttf`) and its pipelines.
+    #[cfg(feature = "bench")]
+    let ui = if ui_spike::asked(&url) {
+        renderer.measure_gpu(true);
+        let (link, font) = {
+            let client = looped.client.borrow();
+            let module = worker::get(&client.files, "client.wasm").as_string();
+            let assets = module
+                .as_deref()
+                .and_then(|m| m.rsplit_once('/'))
+                .map_or("", |m| m.0);
+            (client.link.clone(), format!("{assets}/fonts/Inter.ttf"))
+        };
+        match ui_spike::Ui::new(&renderer.gpu, &link, &url, &font).await {
+            Ok(ui) => Some(ui),
+            Err(why) => return fatal(&why),
+        }
+    } else {
+        None
+    };
     if stopped() {
         return;
     }
     let mut client = looped.client.borrow_mut();
     client.pipelines = Some((layouts, set));
+    #[cfg(feature = "bench")]
+    {
+        client.ui = ui;
+    }
     // (The window's size may have come while the device was being made, and configuring the canvas sets its size.)
     if client.size.device_width > 0 {
         let Size {

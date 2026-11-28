@@ -164,6 +164,9 @@ pub enum ToClient {
     /// Bench builds: a call of a `window.__*` hook (`ToShell::Hooks`), answered by `ToShell::Answer` with this id.
     /// `name` as installed (`__bench.pose`, `__gameStats`); `args` the call's arguments as a JSON array.
     Hook { id: u32, name: String, args: String },
+    /// What happened on an element of the ARIA mirror (the shell's `mirror.rs` says the forms): a keyboard or
+    /// assistive click, a form element's new value, the focus, a composition.
+    Aria(Array),
 }
 
 /// Client to shell: what only the main thread can do.
@@ -215,6 +218,9 @@ pub enum ToShell {
         name: String,
         json: String,
     },
+    /// The interface's changes for the ARIA mirror and its real form elements, an array each (the shell's
+    /// `mirror.rs` says the forms).
+    Aria(Array),
 }
 
 fn text(value: Option<&str>) -> JsValue {
@@ -243,6 +249,7 @@ impl ToClient {
             ToClient::Hook { id, name, args } => {
                 Array::of4(&7.into(), &(*id).into(), &name.into(), &args.into())
             }
+            ToClient::Aria(event) => Array::of2(&8.into(), event),
         }
     }
 
@@ -269,6 +276,7 @@ impl ToClient {
                 name: m.get(2).as_string()?,
                 args: m.get(3).as_string()?,
             },
+            8 => ToClient::Aria(m.get(1).dyn_into().ok()?),
             _ => return None,
         })
     }
@@ -302,6 +310,7 @@ impl ToShell {
                 Array::of4(&12.into(), &(*id).into(), &(*ok).into(), &json.into())
             }
             ToShell::Mirror { name, json } => Array::of3(&13.into(), &name.into(), &json.into()),
+            ToShell::Aria(ops) => Array::of2(&14.into(), ops),
         }
     }
 
@@ -350,6 +359,7 @@ impl ToShell {
                 name: string(1)?,
                 json: string(2)?,
             },
+            14 => ToShell::Aria(m.get(1).dyn_into().ok()?),
             _ => return None,
         })
     }
