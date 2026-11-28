@@ -1204,6 +1204,7 @@ impl LotView {
                 "sun": [sun.whole, sun.moving], "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
                 "lamps": [self.lit.0, self.lit.1],
+                "lampShadows": lot.lamp.as_ref().map(|s| [s.casting() as u32, s.redraws, s.last_draws]),
                 "eye": camera.eye, "near": camera.near, "far": camera.far } })
             .to_string();
             if said != self.said {

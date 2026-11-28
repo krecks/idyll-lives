@@ -76,8 +76,9 @@ pub struct LampShadow {
     pub policy: LampShadows,
     /// Draw commands of the last frame, all layers.
     pub draws: u32,
-    /// Layers drawn since made (for the bench).
+    /// Layers drawn since made, and the draw commands of the last frame that drew one (for the bench).
     pub redraws: u32,
+    pub last_draws: u32,
     layers: Vec<Layer>,
     texture: wgpu::Texture,
     view: wgpu::TextureView,
@@ -152,6 +153,7 @@ impl LampShadow {
             policy: LampShadows::new(lights, count, q.lamp_shadow_rate),
             draws: 0,
             redraws: 0,
+            last_draws: 0,
             layers: vec![Layer::default(); count],
             texture,
             view,
@@ -189,6 +191,11 @@ impl LampShadow {
     /// Something that casts changed (`LampShadows::moved`: urgent, a thing placed or sold; else a moving part).
     pub fn moved(&mut self, urgent: bool, now: f64) {
         self.policy.moved(urgent, now);
+    }
+
+    /// How many layers a lamp holds now.
+    pub fn casting(&self) -> usize {
+        self.layers.iter().filter(|l| l.light.is_some()).count()
     }
 
     /// The strength of layer `k`'s lamp's shadows (-1: no lamp holds it).
@@ -321,6 +328,7 @@ impl LampShadow {
             );
             self.draws += casters(&mut pass, k).draws;
             self.redraws += 1;
+            self.last_draws = self.draws;
         }
     }
 
@@ -558,17 +566,6 @@ mod tests {
         };
         let before = plain.shot(16.0, 0.0);
         let one = shadowed.shot(16.0, 0.0);
-        if let Ok(dir) = std::env::var("LAMP_SHOTS") {
-            for (name, p) in [("before", &before), ("one", &one)] {
-                let file = std::fs::File::create(format!("{dir}/{name}.png")).expect("file");
-                let mut png = png::Encoder::new(std::io::BufWriter::new(file), 256, 128);
-                png.set_color(png::ColorType::Rgba);
-                png.write_header()
-                    .expect("png")
-                    .write_image_data(p)
-                    .expect("png");
-            }
-        }
         let s = shadowed.lot.lamp.as_ref().expect("made");
         assert!(s.policy.casting(0) && (s.policy.strength(0) - 0.8).abs() < 1e-9);
         assert!(s.draws >= 1, "the layer is drawn on taking it");
@@ -607,5 +604,160 @@ mod tests {
         shadowed.shot(50.0, 1.0 / 60.0);
         assert!(shadowed.lot.lamp.as_ref().expect("made").draws >= 1);
         assert_eq!(crate::pipelines::made_in_play(), 0);
+    }
+
+    /// The lamps' shadows' cost on the machine's GPU (run by hand: `cargo test -p client-render --lib --release
+    /// lamp_shadow::tests::lamp_shadow_cost -- --ignored --nocapture`): a floor filling a 1920 × 1080 picture with 4
+    /// lamps over it, each lighting every pixel, and 48 balls that cast; 0, 2 and 4 of the lamps casting. Prints the
+    /// main pass' median GPU time with the layers kept, and a layer's when every layer is drawn every frame.
+    #[test]
+    #[ignore]
+    fn lamp_shadow_cost() {
+        let (w, h) = (1920, 1080);
+        for count in [0usize, 2, 4] {
+            let Some(mut renderer) = renderer(w, h) else {
+                return;
+            };
+            renderer.measure_gpu(true);
+            renderer.quality.settings.lamp_shadows = count.max(1) as f64;
+            let layouts = Layouts::new(&renderer.gpu.device);
+            let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+            let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+            pollster::block_on(fill);
+            let mut scene = Scene::default();
+            let plain = scene.surface(Surface::plain(0.6, 0.0));
+            let floor = scene.ground([8.0, 0.0, 8.0], [10.0; 2], plain, [200, 200, 200, 255]);
+            let (v, i) = ball(16, 0.6, [255; 4]);
+            scene.templates.push(vec![Part {
+                kind: Kind::Opaque,
+                vertices: v,
+                indices: i,
+                cuts: Vec::new(),
+            }]);
+            let mut m = [0.0; 16];
+            (m[0], m[5], m[10], m[15]) = (1.0, 1.0, 1.0, 1.0);
+            scene.place(floor, &m, flags::SHOWN);
+            for k in 0..48 {
+                (m[12], m[13], m[14]) =
+                    (2.0 + (k % 8) as f64 * 1.7, 0.4, 2.0 + (k / 8) as f64 * 2.3);
+                scene.place(1, &m, flags::SHOWN | flags::CASTS_LAMP);
+            }
+            let sun = crate::lot::test_sun(&mut renderer, [8.0, 0.0, 8.0], 12.0);
+            let gpu = &renderer.gpu;
+            let mut lot = Lot::new(gpu, &layouts, &set, &scene, &[], [8.0, 0.0, 8.0], 12.0, sun)
+                .expect("made");
+            if count > 0 {
+                let shadow = LampShadow::new(
+                    gpu,
+                    &mut renderer.budget,
+                    &renderer.quality.settings,
+                    lamps::MANY,
+                    &layouts.scene[0],
+                );
+                lot.set_lamp_shadow(gpu, shadow);
+            }
+            let lights: Vec<RoomLight> = (0..4)
+                .map(|k| RoomLight {
+                    x: 4.0 + (k % 2) as f64 * 8.0,
+                    y: 2.5,
+                    z: 4.0 + (k / 2) as f64 * 8.0,
+                    room: 3,
+                    area: 200.0,
+                    fill: false,
+                    range: Some(7.0),
+                    power: None,
+                    lamp: Some(k),
+                    always: false,
+                    dir: None,
+                    casts: true,
+                })
+                .collect();
+            let rooms = vec![3u16; 16 * 16];
+            let mask = LampRooms::mark((16, 16), &rooms, &[], [0, 0, 16, 16], 0, &[0]);
+            let night = Night {
+                lamps: 1.0,
+                exposure: 1.7,
+                basement: false,
+                town: false,
+                many: true,
+                off: false,
+            };
+            let mut levels = Levels::new(lamps::night_exposure());
+            levels.place(lamps::uses(&lights, true));
+            let lit = lamps::light(&lights, &levels, &night, |_| false, &mask);
+            if let Some(s) = &mut lot.lamp {
+                let at: Vec<_> = lights
+                    .iter()
+                    .map(|l| {
+                        Some(ShadowLamp {
+                            x: l.x,
+                            y: l.y,
+                            z: l.z,
+                            room: 3,
+                            lamp: l.lamp,
+                            casts: true,
+                            lit: true,
+                        })
+                    })
+                    .collect();
+                s.placed(&at, 0.0);
+            }
+            lot.set_lamps(&renderer.gpu, &lit);
+            let camera = Camera {
+                eye: [8.0, 12.0, 8.01],
+                target: [8.0, 0.0, 8.0],
+                fov: 1.0,
+                near: 0.3,
+                far: 100.0,
+            };
+            let light = Light {
+                minute: 21.0 * 60.0,
+                shading: Shading::Soft,
+                diag: Diag::default(),
+                fog: None,
+                walls: client_base::render_types::WallMode::Cutaway,
+                page: false,
+            };
+            let (mut main, mut layer) = (Vec::new(), Vec::new());
+            for f in 0..180 {
+                let now = f64::from(f) * 16.0;
+                // (The second half: every layer drawn again every frame.)
+                if let Some(s) = &mut lot.lamp {
+                    if f >= 90 {
+                        s.moved(true, now);
+                    }
+                    s.plan(&mut renderer.budget, 0.0, (8.0, 8.0), &Flat, now);
+                }
+                renderer.gate.scene_changed();
+                renderer.frame(now, 0.0, |frame| lot.draw(frame, &camera, &light, (w, h)));
+                let _ = renderer
+                    .gpu
+                    .device
+                    .poll(wgpu::PollType::wait_indefinitely());
+                renderer.timing.collect();
+                let passes = renderer.timing.passes();
+                let ms = |name: &str| {
+                    passes
+                        .iter()
+                        .filter(|(p, _)| *p == name)
+                        .map(|(_, ms)| *ms)
+                        .sum::<f64>()
+                };
+                if (30..90).contains(&f) {
+                    main.push(ms("main"));
+                } else if f >= 120 {
+                    layer.push(ms("lamp layer") / count.max(1) as f64);
+                }
+            }
+            let median = |v: &mut Vec<f64>| {
+                v.sort_by(f64::total_cmp);
+                v.get(v.len() / 2).copied().unwrap_or(f64::NAN)
+            };
+            println!(
+                "{count} casting: main pass {:.3} ms (layers kept); a layer drawn {:.3} ms",
+                median(&mut main),
+                median(&mut layer)
+            );
+        }
     }
 }

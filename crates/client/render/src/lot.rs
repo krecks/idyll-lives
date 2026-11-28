@@ -1020,6 +1020,8 @@ pub struct Lot {
     lamp_lights: Vec<usize>,
     lamp_written: Vec<lamps::LampRow>,
     lamp_scratch: Vec<lamps::LampRow>,
+    /// The last frame's time (ms): what the lamps' layers' rate is counted from.
+    now: f64,
     targets: Option<Targets>,
     block: FrameBlock,
     /// What was last drawn: an equal frame needs no drawing.
@@ -1377,6 +1379,7 @@ impl Lot {
             lamp_lights: Vec::new(),
             lamp_written: Vec::new(),
             lamp_scratch: Vec::new(),
+            now: 0.0,
             targets: None,
             block,
             drawn: None,
@@ -1434,8 +1437,16 @@ impl Lot {
     /// Moves placement `placement` (of `Scene::placed`, or `add`) to `m` (column-major); the next frame draws it.
     pub fn set_placement(&mut self, placement: usize, m: &[f32; 16]) {
         let rows = InstanceRow::rows_of(m);
+        let mut casts = false;
         for &id in &self.placed[placement] {
             self.core.instances.set_transform(id, rows);
+            casts |= self.core.instances.get(id).flags & flags::CASTS_LAMP != 0;
+        }
+        // (A moving part's layers again at the lamps' rate.)
+        if let Some(lamp) = &mut self.lamp
+            && casts
+        {
+            lamp.moved(false, self.now);
         }
         self.drawn = None;
     }
@@ -1451,6 +1462,11 @@ impl Lot {
             (u32::MAX, 0),
         );
         self.placed.push(ids);
+        if let Some(lamp) = &mut self.lamp
+            && flags & flags::CASTS_LAMP != 0
+        {
+            lamp.moved(true, self.now);
+        }
         self.drawn = None;
         self.placed.len() - 1
     }
@@ -1458,6 +1474,11 @@ impl Lot {
     /// Placement `placement` goes (its number is not used again).
     pub fn remove_placement(&mut self, placement: usize) {
         for id in std::mem::take(&mut self.placed[placement]) {
+            if let Some(lamp) = &mut self.lamp
+                && self.core.instances.get(id).flags & flags::CASTS_LAMP != 0
+            {
+                lamp.moved(true, self.now);
+            }
             self.core.draws.unplace(self.region, id);
             self.core.instances.remove(id);
         }
@@ -1532,6 +1553,7 @@ impl Lot {
     pub fn draw(&mut self, frame: &mut Frame, camera: &Camera, light: &Light, size: (u32, u32)) {
         let gpu = frame.gpu;
         let canvas = frame.view;
+        self.now = frame.now;
         let mut lit = Lighting::default();
         if light.page {
             lit = page_lighting();
