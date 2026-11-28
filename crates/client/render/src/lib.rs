@@ -23,6 +23,7 @@ pub mod policy;
 pub mod post;
 pub mod preview;
 pub mod residents;
+pub mod rooms;
 pub mod sky;
 pub mod stats;
 pub mod street;

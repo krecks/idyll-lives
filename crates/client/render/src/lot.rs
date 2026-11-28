@@ -22,11 +22,12 @@ use crate::gpu::instances::{InstanceRow, flags};
 use crate::gpu::meshes::{CLUSTER_TRIS, Vertex};
 use crate::gpu::{Config, Core};
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
+use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
 use crate::units::{FrameBlock, Mat4, PostBlock};
 use bytemuck::{Pod, Zeroable};
 use client_base::assets_types::MaterialEntry;
 use client_base::protocol_build::MeshArrays;
-use client_base::render_types::Shading;
+use client_base::render_types::{Shading, WallMode};
 use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
 use client_scene::model_entry::{Align, MaterialOverride, ModelEntryX, entry_space, named_finish};
@@ -50,10 +51,12 @@ pub enum Kind {
     Opaque = 0,
     Cutout = 1,
     Glass = 2,
+    /// A house mesh with its wall-cut stream (`Part::cuts`): cut by the wall mode in view (H-03).
+    House = 3,
 }
 
 /// The rows of `wgsl/surface.wgsl` the kinds are drawn with.
-const ROWS: [&str; 3] = ["object", "object_cutout", "glass"];
+const ROWS: [&str; 4] = ["object", "object_cutout", "glass", "house"];
 /// The views: the main view and the sun map.
 const MAIN: usize = 0;
 const SUN: usize = 1;
@@ -104,6 +107,8 @@ pub struct Part {
     pub kind: Kind,
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
+    /// A house mesh's wall-cut stream, one a vertex (`Kind::House`; empty for the others).
+    pub cuts: Vec<[u8; 4]>,
 }
 
 /// What the lot is made of, before the GPU: material slots, templates, placements.
@@ -113,6 +118,9 @@ pub struct Scene {
     pub templates: Vec<Vec<Part>>,
     /// (template, transform rows, instance flags).
     pub placed: Vec<(usize, [[f32; 4]; 3], u32)>,
+    /// The rooms of the lot in view and its windowless tiles (`rooms.rs`; None: no mask, every room lit as the garden).
+    pub rooms: Option<RoomMask>,
+    pub dark: Option<DarkTiles>,
 }
 
 /// A triangle list wound so each front's edges cross against its normal (fronts counter-clockwise on screen in the
@@ -177,6 +185,7 @@ impl Scene {
             kind,
             vertices,
             indices,
+            cuts: Vec::new(),
         }]);
         self.templates.len() - 1
     }
@@ -198,6 +207,21 @@ impl Scene {
             })
             .collect();
         Some(self.single(Kind::Opaque, vertices, mesh.indices.clone()))
+    }
+
+    /// `sim_mesh` drawn as a house mesh with `cuts` (one a vertex of `mesh`): cut by the wall mode in view.
+    pub fn house_mesh(
+        &mut self,
+        mesh: &MeshArrays,
+        surface: u16,
+        colour: [u8; 4],
+        cuts: Vec<[u8; 4]>,
+    ) -> Option<usize> {
+        let t = self.sim_mesh(mesh, surface, colour)?;
+        let part = &mut self.templates[t][0];
+        assert_eq!(cuts.len(), part.vertices.len(), "a cut a vertex");
+        (part.kind, part.cuts) = (Kind::House, cuts);
+        Some(t)
     }
 
     /// A flat square `half` metres either side of (x, z) at height `y`, its UVs in metres.
@@ -344,6 +368,7 @@ impl Scene {
                         kind,
                         vertices: Vec::new(),
                         indices: Vec::new(),
+                        cuts: Vec::new(),
                     });
                     by_kind.len() - 1
                 });
@@ -557,6 +582,8 @@ pub struct Light {
     pub minute: f64,
     pub shading: Shading,
     pub diag: Diag,
+    /// Walls up, cut away or down.
+    pub walls: WallMode,
 }
 
 /// The bind groups a view's bundles take.
@@ -581,7 +608,7 @@ struct Targets {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 3]; 2],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 4]; 2],
     groups: &'a Groups,
     data: &'a wgpu::BindGroup,
     key: Key,
@@ -628,7 +655,7 @@ impl Recorder for Rec<'_> {
 pub struct Lot {
     core: Core,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 3]; 2],
+    pipes: [[Option<wgpu::RenderPipeline>; 4]; 2],
     present: wgpu::RenderPipeline,
     post_layout: wgpu::BindGroupLayout,
     data_layout: wgpu::BindGroupLayout,
@@ -721,6 +748,9 @@ impl Lot {
                     .meshes
                     .add(gpu, None, &part.vertices, &part.indices, false, true)
                     .ok_or("the mesh buffers are full")?;
+                if !part.cuts.is_empty() {
+                    core.meshes.set_cuts(gpu, id, &part.cuts);
+                }
                 ids.push((id, part.kind));
             }
             meshes.push(ids);
@@ -827,7 +857,10 @@ impl Lot {
         // (One room without lamps, a lamp never read, an empty arena: no lamps or residents at M0.)
         let own = [
             storage("lot materials", bytemuck::cast_slice(&rows)),
-            storage("lot rooms", &[0; 48]),
+            storage(
+                "lot rooms",
+                bytemuck::cast_slice(&room_rows(&Default::default())),
+            ),
             storage("lot lamps", &[0; 48]),
             storage("lot arena", &[0; 16]),
         ];
@@ -867,8 +900,15 @@ impl Lot {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let room_mask =
-            texture(wgpu::TextureFormat::R16Uint, 1, "room mask").create_view(&Default::default());
+        let mut block = FrameBlock::default();
+        let mut room_mask = RoomMaskMap::new(gpu);
+        room_mask.show(
+            gpu,
+            scene.rooms.as_ref(),
+            scene.dark.as_ref(),
+            &mut block.rooms,
+        );
+        let room_mask = room_mask.view;
         let contact = texture(wgpu::TextureFormat::R8Unorm, 1, "contact");
         gpu.queue.write_texture(
             contact.as_image_copy(),
@@ -919,7 +959,12 @@ impl Lot {
         let row = |name: &str, pass: Pass| pipelines::find(name, pass).map(|r| set.render(r));
         let pipes = [
             ROWS.map(|name| row(name, Pass::Main)),
-            [row(ROWS[0], Pass::Sun), row(ROWS[1], Pass::Sun), None],
+            [
+                row(ROWS[0], Pass::Sun),
+                row(ROWS[1], Pass::Sun),
+                None,
+                row(ROWS[3], Pass::Sun),
+            ],
         ];
         let present = row("present", Pass::Post).ok_or("no present row")?;
         let (geometry, rest) = core.bytes();
@@ -938,7 +983,7 @@ impl Lot {
             sun_texels,
             clamp,
             targets: None,
-            block: FrameBlock::default(),
+            block,
             post: PostBlock::new(&LOOK, 1, 1),
             centre,
             reach,
@@ -1023,6 +1068,8 @@ impl Lot {
         b.set_size(size.0, size.1);
         b.set_shading(light.shading);
         b.set_diag(light.diag);
+        b.rooms.set_walls(light.walls, camera.eye, camera.target);
+        b.rooms.set_room_day(lit.lamps);
         // The sun map: a square over the lot's sphere, looking down the light.
         let sun = [b.sun_dir[0], b.sun_dir[1], b.sun_dir[2]];
         let c = self.centre;
@@ -1227,6 +1274,7 @@ mod tests {
             kind: Kind::Opaque,
             vertices: v,
             indices: i,
+            cuts: Vec::new(),
         }]);
         let at = |x: f64, y: f64| {
             let mut m = [0.0; 16];
@@ -1252,6 +1300,7 @@ mod tests {
             minute: 10.0 * 60.0,
             shading: Shading::Soft,
             diag: Diag::default(),
+            walls: WallMode::Cutaway,
         };
         for now in [16.0, 33.0] {
             renderer.gate.scene_changed();

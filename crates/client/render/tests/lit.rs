@@ -465,7 +465,11 @@ fn the_stand_in_lot_is_lit() {
         ([-5.0, 0.0, 3.93], [5.0, 2.8, 4.07], true),
     ] {
         mesh.cuboid(min, max, cream, 0);
-        cut.resize(mesh.count() as usize * 4, away as u8);
+        // (Away: hidden with every wall down, `cutaway.wgsl`; the others kept.)
+        let c: [u8; 4] = if away { [15, 2, 15, 0] } else { [0; 4] };
+        while cut.len() < mesh.count() as usize * 4 {
+            cut.extend(c);
+        }
     }
     mesh.quad(
         [
@@ -679,6 +683,8 @@ fn the_stand_in_lot_is_lit() {
         eye: [eye[0], eye[1], eye[2], 0.0],
         ..Default::default()
     };
+    // Every wall down: the two away walls (kind hide) go, the others (kind keep) stand.
+    frame.rooms.cut[0] = 1.0;
     frame.set_light(&light, &LOOK, None);
     frame.set_sky(&SKY_SH);
     frame.set_size(W, H);

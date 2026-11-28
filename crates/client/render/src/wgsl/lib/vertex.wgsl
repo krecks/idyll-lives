@@ -2,6 +2,9 @@
 // (`*_POSITION`: the position alone, for depth passes).
 #include "lib/pack.wgsl"
 #include "lib/instance.wgsl"
+#if VERTEX_HOUSE || VERTEX_HOUSE_POSITION
+#include "cutaway.wgsl"
+#endif
 
 struct VertexIn {
     @builtin(vertex_index) vertex: u32,
@@ -49,10 +52,8 @@ fn local_vertex(v: VertexIn) -> Local {
     l.colour = vec4f(1.0);
 #endif
 #if VERTEX_HOUSE || VERTEX_HOUSE_POSITION
-    // A cut vertex collapses to a point (the cutaway's bits, RUST-PLAN.md 3).
-    if ((v.cut.x & 1u) != 0u) {
-        l.pos = vec3f(0.0);
-    }
+    // The wall mode in view (`cutaway.wgsl`; the shadow passes take the static format: the whole house casts).
+    l.pos = cut_vertex(l.pos, v.cut);
 #endif
 #if VERTEX_TERRAIN
     l.pos = v.pos;

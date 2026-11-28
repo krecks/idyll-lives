@@ -3,6 +3,38 @@
 // together). Colours are linear with their strengths and unit factors already in them (`units.rs`). Game space as
 // it is: y up, z south, nothing mirrored.
 
+// The house's state (H-03, `rooms.rs` `RoomsBlock`): the cutaway, Build mode's wall hole, the dug-out ground, the
+// underground and windowless rooms, the room mask's place and the rooms' shares of the sky's light.
+struct Rooms {
+    // x: 1 while every wall is down. y: the cut walls' stub height (m, in a storey's own space). z: the look bits
+    // (1 +x, 2 -x, 4 +z, 8 -z: where the camera looks along; `geometry.rs` `LOOK`). w: free.
+    cut: vec4f,
+    // Build mode's preview stands in for this stretch of wall: within `hole_span.x` m of the segment `hole` (x0, z0,
+    // x1, z1), between heights `hole_span.y` and `.z`. A zero width hides nothing.
+    hole: vec4f,
+    hole_span: vec4f,
+    // The ground dug away over a basement (x0, z0, x1, z1): the underground's rectangle too.
+    dig: vec4f,
+    // x: dug (1) or not. y: the ground is dug above this height (m).
+    dig_span: vec4f,
+    // xyz: the shares of the sun, the sky's fill and the environment that reach underground and into rooms
+    // without windows. w: 1 while the basement is in view (inside `dig` is underground then).
+    under: vec4f,
+    // The windowless rooms' tiles: heights (y0, y1; none while both are 0), and their place (x0, z0 in m, w, d in
+    // tiles) in the mask's rows from `DARK_ROW`.
+    dark_band: vec4f,
+    dark_area: vec4f,
+    // The room mask's place (x0, z0 in m, w, d in tiles) and storeys (the lowest, how many, the storey height, and 1
+    // while masking: nothing is masked at 0).
+    room_area: vec4f,
+    room_band: vec4f,
+    // rgb: the lamps' light off a room's walls and floor, at a room's full level.
+    room_bounce: vec4f,
+    // rgb: a room's shares of the sky's ambient and of its fill by day, in the room's tint (1: the garden's).
+    room_day_ambient: vec4f,
+    room_day_fill: vec4f,
+}
+
 struct Frame {
     view_proj: mat4x4f,
     // World to the sun map's clip space: x and y -1..1 across the square, z reversed (1 nearest the sun, 0 the far end).
@@ -35,4 +67,5 @@ struct Frame {
     // x: Soft (1) or Classic (0). y: the units of the lights' highlights (SPECULAR_UNITS). z: what is drawn (0 the
     // lit colour, 1 the base colour, 2 the normal). w: the share of contact shading that direct light takes.
     look: vec4f,
+    rooms: Rooms,
 }

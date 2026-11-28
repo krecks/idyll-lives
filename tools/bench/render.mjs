@@ -126,6 +126,8 @@ const POSES = {
   'up-day': 'cam=orbit&hour=13&at=0&beta=0.86&walls=up',
   'up-dusk': 'cam=orbit&hour=19&at=0&beta=0.86&walls=up',
   'up-night': 'cam=orbit&hour=21&at=0&beta=0.86&walls=up',
+  // (Not in the play set: the walls down, for the wall-mode shots of the Rust client's cutaway, H-03.)
+  'down-day': 'cam=orbit&hour=13&at=0&beta=0.86&walls=down',
   'street-day': 'cam=street&hour=13&walls=up',
   'street-night': 'cam=street&hour=21&walls=up',
   'town-day': 'cam=town&hour=16.5',
@@ -188,7 +190,7 @@ const CLOSE = ['close-day', 'close-day-b', 'close-dusk', 'close-night', 'close-e
 /** `--poses ref`: the reference pictures of the Rust client's lit core. */
 const REF = ['ref-8', 'ref-8-b', 'ref-8-up'];
 /** Poses outside the default list. */
-const NAMED_ONLY = /^(mirror|play|up|street|town|day|close|garden|ref)-/;
+const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref)-/;
 
 /**
  * Dev pages for `--shots --pages`: each held still (no wind, clips at a set time, residents' time

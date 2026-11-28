@@ -729,6 +729,7 @@ impl Draws {
         rec.bind(v, path, &mut bundle);
         if path == Path::Indexed {
             bundle.set_vertex_buffer(0, meshes.vertices.buffer.slice(..));
+            bundle.set_vertex_buffer(1, meshes.cuts.buffer.slice(..));
             bundle.set_index_buffer(meshes.indices.buffer.slice(..), wgpu::IndexFormat::Uint32);
         }
         let mut last = None;

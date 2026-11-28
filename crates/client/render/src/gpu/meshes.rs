@@ -107,6 +107,9 @@ pub struct Reservation {
 
 pub struct Meshes {
     pub vertices: Mega,
+    /// The wall-cut stream (u8 × 4 a vertex, H-03's `cutaway.wgsl`): beside `vertices`, the same size and offsets,
+    /// bound as the second vertex buffer; only house meshes write theirs (`set_cuts`).
+    pub cuts: Mega,
     pub indices: Mega,
     pub table: Table<MeshRow>,
     pub clusters: Table<ClusterRow>,
@@ -217,6 +220,7 @@ impl Meshes {
                 vertices,
                 wgpu::BufferUsages::VERTEX,
             ),
+            cuts: Mega::new(gpu, "wall cuts", 4, vertices, wgpu::BufferUsages::VERTEX),
             indices: Mega::new(gpu, "indices", 4, indices, wgpu::BufferUsages::INDEX),
             table: Table::new(&gpu.device, "meshes", 256, wgpu::BufferUsages::empty()),
             clusters: Table::new(&gpu.device, "clusters", 1024, wgpu::BufferUsages::empty()),
@@ -284,6 +288,7 @@ impl Meshes {
         };
         self.vertices
             .write(&gpu.queue, base_vertex, bytemuck::cast_slice(vertices));
+        self.fit_cuts(gpu);
         self.indices
             .write(&gpu.queue, first_index, bytemuck::cast_slice(indices));
         let (mut first_cluster, mut cluster_count) = (0, 0);
@@ -348,6 +353,22 @@ impl Meshes {
         (row.far, row.far_at) = (far, far_at);
     }
 
+    /// The cut stream as large as the vertices.
+    fn fit_cuts(&mut self, gpu: &Gpu) {
+        while self.cuts.size() < self.vertices.size()
+            && self.cuts.grow(gpu, self.vertices.size() - self.cuts.size())
+        {}
+    }
+
+    /// Mesh `id`'s wall-cut stream (one a vertex: mask A, kind, mask B, sink in mm).
+    pub fn set_cuts(&mut self, gpu: &Gpu, id: u32, cuts: &[[u8; 4]]) {
+        let row = self.table.rows[id as usize];
+        assert_eq!(cuts.len() as u32, row.vertex_count, "a cut a vertex");
+        self.fit_cuts(gpu);
+        self.cuts
+            .write(&gpu.queue, row.base_vertex, bytemuck::cast_slice(cuts));
+    }
+
     pub fn row(&self, id: u32) -> &MeshRow {
         &self.table.rows[id as usize]
     }
@@ -355,6 +376,7 @@ impl Meshes {
     /// Bumped when one of the four buffers is replaced: bind groups and bundles are made again.
     pub fn generation(&self) -> u32 {
         self.vertices.generation
+            + self.cuts.generation
             + self.indices.generation
             + self.table.generation
             + self.clusters.generation
@@ -362,7 +384,7 @@ impl Meshes {
 
     /// Geometry bytes held on the GPU (`RenderStats.vram.geom`).
     pub fn bytes(&self) -> u64 {
-        self.vertices.bytes() + self.indices.bytes()
+        self.vertices.bytes() + self.cuts.bytes() + self.indices.bytes()
     }
 }
 
