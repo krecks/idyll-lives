@@ -753,3 +753,87 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
     c.clear();
     assert!(c.view().parts.iter().all(|p| !p.enabled));
 }
+
+/// FNV-1a over float32 bits (the TS test's `hash`).
+fn hash(a: &[f32]) -> u32 {
+    let mut h: u32 = 2166136261;
+    for v in a {
+        h = (h ^ v.to_bits()).wrapping_mul(16777619);
+    }
+    h
+}
+
+/// Paused, those left as posed are drawn as when everyone is posed every frame.
+#[test]
+fn paused_those_left_as_posed_are_drawn_as_when_everyone_is_posed_every_frame() {
+    let run = |every_frame: bool| -> (Vec<String>, u32) {
+        let game = Rc::new(Cell::new(0.0));
+        // (Everyone near, faces large: posed every frame and in full whether `every_frame` or not, but for the pauses.)
+        let view = RecView { part_tops: true, cam: Some([0.0, 6.0, 12.0, 20000.0, 0.8]), ..RecView::default() };
+        let (mut c, lot, layout) = scripted(view, game.clone());
+        c.select(None);
+        c.set_sun(None);
+        c.every_frame = every_frame;
+        let cap = layout.capacity as usize;
+        let (mut prev, mut curr) = (vec![0f32; cap], vec![0f32; cap]);
+        let mut shadows = vec![0f32; MAX_CHARACTERS * 16];
+        let step_s = 1.0 / 20.0;
+        let mut tick = 0usize;
+        write_snapshot(&lot, &layout, &mut prev, 0.0);
+        write_snapshot(&lot, &layout, &mut curr, step_s);
+        let speaker = lot.actors.iter().position(|a| a.role == 1.0).unwrap();
+        let mut frames = Vec::new();
+        let mut paused_posed = 0;
+        let mut alpha = 0.0;
+        let mut now = 0.0;
+        for f in 0..450 {
+            // Paused three times: a voice line starting in the first, the contact shadows taken away a moment; in the
+            // second everyone out of view a moment, then a resident moved; in the third one getting up from bed.
+            let paused = (60..150).contains(&f) || (200..260).contains(&f) || (422..440).contains(&f);
+            if !paused {
+                game.set(game.get() + 1.0 / 30.0);
+                while (tick + 1) as f64 * step_s <= game.get() {
+                    tick += 1;
+                    prev.copy_from_slice(&curr);
+                    write_snapshot(&lot, &layout, &mut curr, (tick + 1) as f64 * step_s);
+                }
+                alpha = (game.get() - tick as f64 * step_s) / step_s;
+            }
+            let sp = layout.header.speed as usize;
+            prev[sp] = if paused { 0.0 } else { 1.0 };
+            curr[sp] = prev[sp];
+            if f == 90 {
+                c.set_speech(speaker, Some(track()), now / 1000.0);
+            }
+            if f == 230 {
+                curr[(layout.header_len + 7.0 * layout.sim_stride + layout.sim.x) as usize] += 3.0;
+            }
+            now = 1000.0 + (f as f64 / 30.0) * 1000.0;
+            let a = f as f64 * 0.01;
+            c.view_mut().cam = Some([a.sin() * 12.0, 6.0, a.cos() * 12.0, 20000.0, 0.8]);
+            c.chosen = 0;
+            let hidden = (210..214).contains(&f);
+            step(&mut c, &prev, &curr, alpha, &layout, now, &mut shadows, &|_, _, _| !hidden);
+            if (100..110).contains(&f) {
+                shadows.fill(0.0);
+            }
+            if paused {
+                paused_posed += c.chosen;
+            }
+            let mut line = format!("{f} {} {} {}", hash(c.data()), hash(&shadows), hash(&c.heads));
+            for (k, b) in &c.blankets {
+                line += &format!(" {k} {} {} {}", b.drawn, hash(&b.matrices[..b.drawn * 16]), hash(&b.ext[..b.drawn * 2]));
+            }
+            frames.push(line);
+        }
+        c.clear();
+        (frames, paused_posed)
+    };
+    let (left, left_posed) = run(false);
+    let (all, all_posed) = run(true);
+    for (a, b) in left.iter().zip(&all) {
+        assert_eq!(a, b);
+    }
+    // (Most of them left as posed while paused: not those lying down, holding a thing in hand or stepping in.)
+    assert!(left_posed * 2 < all_posed, "{left_posed} of {all_posed}");
+}

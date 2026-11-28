@@ -111,6 +111,7 @@ impl<V: ResidentView> Characters<V> {
         dt: f64,
         fresh: bool,
     ) {
+        self.chosen += 1;
         let partner_id = partner.and_then(|p| self.sims.get(p)).and_then(|r| r.as_ref()).map(|r| r.id);
         let pair = partner_id.map_or(i as i32, |p| (i as i32).min(p));
         let known = use_obj.is_some();

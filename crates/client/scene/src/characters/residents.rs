@@ -561,6 +561,8 @@ pub struct Characters<V: ResidentView> {
     lane_seq: HashMap<String, Rc<Vec<String>>>,
     /// Builds again the props drawn without a model file that came (`model_file_arrived`).
     refresh_props: bool,
+    /// Residents posed in full since this was last read (`choose`'s calls; the tests count them).
+    pub chosen: u32,
 }
 
 impl<V: ResidentView> Characters<V> {
@@ -752,6 +754,7 @@ impl<V: ResidentView> Characters<V> {
             bunk_down: super::actions::bunk_down(),
             lane_seq: HashMap::new(),
             refresh_props,
+            chosen: 0,
         }
     }
 
