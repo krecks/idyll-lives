@@ -22,6 +22,7 @@ pub mod serve;
 pub mod shot;
 pub mod social;
 pub mod street;
+pub mod uses;
 pub mod work;
 
 use super::data::{CharacterSet, Clip};
@@ -47,6 +48,7 @@ pub fn clip_defs() -> Vec<ClipDef> {
     v.extend(shot::shot_clips());
     v.extend(low::low_clips());
     v.extend(reach::reach_clips());
+    v.extend(uses::use_clips());
     v
 }
 
