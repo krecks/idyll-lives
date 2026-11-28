@@ -491,6 +491,13 @@ impl Scene {
         finish: &dyn Fn(&str) -> Option<MaterialEntry>,
     ) -> usize {
         let p = pieces(entry, file, finish);
+        let at = self.templates.len();
+        self.add_mirrors(at, entry, &p);
+        self.template_of(file, &p, None, finish)
+    }
+
+    /// Template `at`'s mirror glass: the pieces of a `mirror` override and the mirror parts, as `buildModel` finds them.
+    pub fn add_mirrors(&mut self, at: usize, entry: &ModelEntryX, p: &Pieces) {
         let faces = p.list.iter().filter_map(|(_, ov, data, _)| {
             let side = ov.as_ref()?.mirror?;
             Some(file_mirror(data, &data_box(&data.positions), side))
@@ -501,10 +508,8 @@ impl Scene {
             .iter()
             .flatten()
             .filter(|p| p.mirror.is_some());
-        let at = self.templates.len();
         let faces: Vec<_> = faces.chain(parts.map(mirror_surface)).collect();
         self.mirrors.extend(faces.into_iter().map(|f| (at, f)));
-        self.template_of(file, &p, None, finish)
     }
 
     /// A template of a model file's `pieces` as `buildFromFile` (`pc/models.ts`) builds it at rest (only those of

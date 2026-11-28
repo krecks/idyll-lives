@@ -213,6 +213,8 @@ fn model(
         }
         geometry.push((positions, indices));
     }
+    // The glass goes with the still body (R-12; the lot's copies are placed by it).
+    scene.add_mirrors(templates[0], entry, &p);
     let shape = contact
         .then(|| {
             let list: Vec<ContactPiece> = p
