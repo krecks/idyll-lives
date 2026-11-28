@@ -808,9 +808,7 @@ fn river_flow(
         ..
     } = land;
     let (cols, rows) = (*cols, *rows);
-    let Some(flow) = flow.as_mut() else {
-        return None;
-    };
+    let flow = flow.as_mut()?;
     let StrokeState {
         path,
         base,
@@ -854,7 +852,7 @@ fn river_flow(
                         Some(bf) if flow[k] == bf[k] => None,
                         _ => flow_of(flow[k]),
                     };
-                    
+
                     let code: u8 = if !blend {
                         if old.is_some() {
                             i += 1.0;
@@ -898,8 +896,8 @@ fn river_flow(
         };
     if !*flowing {
         *flowing = true;
-        for p in 0..path.len().saturating_sub(1) {
-            lay(flow, &mut changed, path[p][0], path[p][1], false);
+        for p in &path[..path.len().saturating_sub(1)] {
+            lay(flow, &mut changed, p[0], p[1], false);
         }
     } else if *turn && let Some(t) = *touched {
         let mut j = t.j0;

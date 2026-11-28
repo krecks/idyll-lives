@@ -181,7 +181,7 @@ pub struct Opening {
     pub head: Option<f64>,
 }
 
-/// replaced by transferred buffers in A-03
+/// Replaced by transferred buffers in A-03 (kept until then: the wire tests use it).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MeshArrays {

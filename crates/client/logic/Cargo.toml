@@ -9,7 +9,6 @@ license.workspace = true
 client-base = { path = "../base" }
 client-scene = { path = "../scene" }
 client-worldgen = { path = "../worldgen" }
-libm = "0.2"
 serde.workspace = true
 serde_json.workspace = true
 

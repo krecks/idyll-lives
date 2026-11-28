@@ -235,7 +235,6 @@ dependencies = [
  "client-base",
  "client-scene",
  "client-worldgen",
- "libm",
  "serde",
  "serde_json",
 ]

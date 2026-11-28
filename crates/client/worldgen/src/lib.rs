@@ -17,6 +17,7 @@ pub mod oneway;
 pub mod open_draft;
 pub mod porch;
 pub mod road_hierarchy_fixture;
+pub mod roads;
 pub mod roads_basics;
 pub mod roads_index;
 pub mod roads_query;

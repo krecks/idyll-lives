@@ -164,11 +164,10 @@ pub fn going_through(
         };
         let w = hand_at(pn.abs(), lead);
         let who = client_base::js::to_int32(m[4]);
-        if let Some(slot) = usize::try_from(who).ok().and_then(|k| hand.get_mut(k)) {
-            if w > f64::from(*slot) {
+        if let Some(slot) = usize::try_from(who).ok().and_then(|k| hand.get_mut(k))
+            && w > f64::from(*slot) {
                 *slot = w as f32;
             }
-        }
     }
     way
 }

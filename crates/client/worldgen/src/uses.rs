@@ -11,7 +11,6 @@
 pub use crate::open_draft::UseLayer;
 pub use client_base::render_types::{USE_KINDS, UseKind};
 
-use crate::roads_basics::Pt;
 use crate::town_types::NeighbourhoodDraft;
 use client_base::js;
 
@@ -237,14 +236,7 @@ pub fn uses_hash(layer: Option<&UseLayer>) -> String {
 /// builds the proposal's town as it is. Lots, places and parking don't count.
 pub fn layout_hash(plan: &NeighbourhoodDraft) -> String {
     let open = plan.open.as_ref();
-    let tuple: (
-        &f64,
-        &f64,
-        &Vec<client_base::protocol_town::RoadPlan>,
-        &Vec<Vec<Pt>>,
-        Option<&Vec<client_base::protocol_town::TownArea>>,
-        Option<&Vec<crate::open_draft::CentreOutline>>,
-    ) = (
+    let tuple = (
         &plan.width,
         &plan.depth,
         &plan.roads,
@@ -546,7 +538,7 @@ mod tests {
             no_centre: String,
             no_open: String,
             roads: Vec<RoadPlan>,
-            greens: Vec<Vec<Pt>>,
+            greens: Vec<Vec<[f64; 2]>>,
             areas: Vec<client_base::protocol_town::TownArea>,
             centre: Vec<crate::open_draft::CentreOutline>,
         }

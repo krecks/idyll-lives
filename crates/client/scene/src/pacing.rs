@@ -179,7 +179,7 @@ impl FramePacer {
         self.gaps[self.gap_count % SAMPLES] = gap;
         self.gap_count += 1;
         let count = self.gap_count;
-        if count != FIRST_ESTIMATE && count % ESTIMATE_EVERY != 0 {
+        if count != FIRST_ESTIMATE && !count.is_multiple_of(ESTIMATE_EVERY) {
             return;
         }
         let n = count.min(SAMPLES);

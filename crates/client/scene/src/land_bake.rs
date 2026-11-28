@@ -32,15 +32,14 @@ pub fn bake_land(layout: &dyn BakeSource, w: f64, d: f64) -> Land {
     let (cols, rows) = (land.cols as usize, land.rows as usize);
     for j in 0..rows {
         let z = j as f64 * LAND_CELL;
-        let mut k = j * cols;
         for i in 0..cols {
+            let k = j * cols + i;
             let x = i as f64 * LAND_CELL;
             // (An Int16Array store: the value is already clamped to its range.)
             land.h[k] = js::round(layout.ground(x, z) * 100.0).clamp(-32767.0, 32767.0) as i16;
             if layout.water_edge(x, z) > 0.0 {
                 land.wl[k] = SEA_CM;
             }
-            k += 1;
         }
     }
     let cw = ((cols as f64 * LAND_CELL) / COVER_CELL).ceil() as usize;
