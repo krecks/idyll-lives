@@ -1009,3 +1009,102 @@ pub mod golden {
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::testing::{public_bytes, set};
+    use super::*;
+    use std::rc::Rc;
+
+    /// The loader half of `closeUp.test.ts` (the half that needs no `Characters`, S-04's): the close-up body's
+    /// morphs come after the set's own, in a larger copy (the set's own untouched and shared with `closeUpMorphs`
+    /// until then); the vertices a morph moves point past the set's own texels; a life stage's close-up body shares
+    /// the base's morph slots and has its own shape; a family or stage the set doesn't have gives none.
+    #[test]
+    fn the_close_up_body_comes_after_the_sets_own_morphs() {
+        let mut set = set();
+        let own = set.morphs.clone().unwrap();
+        assert!(Rc::ptr_eq(&own, set.close_up_morphs.as_ref().unwrap()));
+        let used = set.morph_layout.unwrap().texels;
+        let before = own.data.clone();
+        assert!(!set.add_close_up("nobody", &[]));
+        // The family's file, then the stage's: a child's stage and its deltas.
+        let child_mesh = set.bodies.get("male").unwrap().stages["child"].mesh.clone();
+        set.add_stage(
+            "male",
+            "child",
+            &public_bytes(&format!("assets/characters/{child_mesh}")),
+        )
+        .unwrap();
+        assert!(set.add_close_up("male", &public_bytes("assets/characters/male.hd.bin")));
+        let hd = set.bodies.get("male").unwrap().stages["child"]
+            .hd
+            .as_ref()
+            .unwrap()
+            .mesh
+            .clone();
+        assert!(set.add_close_up_stage(
+            "male",
+            "child",
+            &public_bytes(&format!("assets/characters/{hd}"))
+        ));
+        // The set's own is as it was; the union is a larger copy, the same in every texel the set's own uses.
+        assert!(Rc::ptr_eq(set.morphs.as_ref().unwrap(), &own));
+        assert_eq!(own.data, before);
+        let union = set.close_up_morphs.clone().unwrap();
+        assert!(!Rc::ptr_eq(&union, &own));
+        assert!(union.height > own.height);
+        assert_eq!(union.data[..used * 4], own.data[..used * 4]);
+        assert!(set.morph_layout.unwrap().texels > used);
+        // The close-up body's vertices that morphs move point past the set's own texels.
+        let part = set
+            .bodies
+            .get("male.child")
+            .unwrap()
+            .parts
+            .get(CLOSE_UP)
+            .unwrap();
+        let slots = part.morph.as_ref().unwrap();
+        let mut moved = 0;
+        for v in 0..slots.len() / 4 {
+            if slots[v * 4] < 0.0 {
+                continue;
+            }
+            moved += 1;
+            assert_eq!(slots[v * 4] as usize, used);
+        }
+        assert!(moved > 1000);
+        // A life stage's shares the base's morph slots and has its own shape.
+        let base = set.bodies.get("male").unwrap().parts.get(CLOSE_UP).unwrap();
+        assert_eq!(part.morph, base.morph);
+        assert_ne!(part.positions, base.positions);
+        assert_eq!(part.positions.len(), base.positions.len());
+        // The other family has none until it is asked for; a file that doesn't come leaves the body drawn.
+        assert!(
+            set.bodies
+                .get("female")
+                .unwrap()
+                .parts
+                .get(CLOSE_UP)
+                .is_none()
+        );
+        assert!(!set.add_close_up_stage("female", "child", &[]));
+    }
+
+    /// Every body of
+    /// the shipped rig reads, with the morph texture laid out in the rig's order.
+    #[test]
+    fn the_shipped_set_loads() {
+        let set = set();
+        assert_eq!(
+            set.bodies.keys().cloned().collect::<Vec<_>>(),
+            vec!["male".to_string(), "female".to_string()]
+        );
+        assert_eq!(set.bones.len(), 33);
+        assert_eq!(set.clips.len(), 197);
+        let morphs = set.morphs.as_ref().unwrap();
+        assert_eq!(morphs.width, MORPH_WIDTH);
+        assert_eq!(morphs.expressions + 16, morphs.channels.len());
+        assert!(set.bodies.get("male").unwrap().parts.get("body").is_some());
+    }
+}
