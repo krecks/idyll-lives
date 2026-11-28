@@ -4,7 +4,10 @@
 pub mod actions;
 pub mod clips;
 pub mod data;
+pub mod expressions;
+pub mod face;
 pub mod gait;
+pub mod identity;
 pub mod outfit;
 pub mod pose;
 pub mod seat_fit;

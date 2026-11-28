@@ -84,5 +84,42 @@ const leg = { hy: 0.9, hz: -0.1, l1: 0.45, l2: 0.43, t0: 1.4, c0: 0.1 };
 const lt = [0, 0];
 fit.legTurn(leg, 0.05, 0.3, lt);
 out.seatFit = { legTurn: lt, perch: [0, 0.3, 0.6].map((d) => fit.perch(leg, -0.1, d, 0.9)), feetDown: [0.02, 0.5, 0.7, 1.0].map((f) => fit.feetDown(leg, f, 0.05)), seatSize: fit.seatSize(1.3) };
+// Face mixer: a sequence of calls and the pairs written.
+const faceMod = await import(`${dir}/face.ts`);
+const mixer = new faceMod.FaceMixer(set.morphs);
+const state = new Float32Array(set.morphs.expressions);
+const steps: number[][] = [];
+const moods = ['happy', 'sad', 'angry', 'kiss', 'disgusted', 'laugh'];
+for (let step = 0; step < 8; step++) {
+  const s = step;
+  mixer.begin();
+  mixer.mood(moods[step % 6], 0.7, 0.95, 1.05);
+  mixer.expression({ smile: 0.3 + 0.1 * s, frown: 0.2, smirk: 0.15 * (s - 2), wide: -0.4 + 0.2 * s, jaw: 0.1 * s, browUp: 0.3, browIn: 0.2, browDown: 0.1 * s, lidU: 0.5 - 0.3 * s, lidL: 0.4, gazeDown: 0, sneer: 0.2, press: 0.3 }, 0.93, 1.06);
+  mixer.micro(1.7 * s + 0.4, 0.37, 1);
+  mixer.settle(state, 0.4);
+  mixer.eyes(0.3 * (s % 2), 0.2 * s - 0.3);
+  mixer.viseme(10 + (step % 5), 0.8, 0.5);
+  mixer.viseme(1, 0.6, 0.2);
+  mixer.speaking(0.5);
+  mixer.raw({ jawOpen: 0.05 });
+  const o = new Float32Array(24 * 2);
+  mixer.write(o, 0);
+  steps.push(Array.from(o));
+}
+out.face = { steps };
+// Identity: faces from ids and what writeIdentity puts for them.
+const idMod = await import(`${dir}/identity.ts`);
+const identity: unknown[] = [];
+for (const id of [0, 7, 12345]) {
+  for (const bn of ['male', 'male.child', 'female']) {
+    const body = set.bodies.get(bn);
+    const face = idMod.faceOf(undefined, id);
+    const o = new Float32Array(16 * 2);
+    const eyes = new Float32Array(4);
+    idMod.writeIdentity(set.morphs, body, face, o, 0, eyes);
+    identity.push({ id, body: bn, face, out: Array.from(o), eyes: Array.from(eyes) });
+  }
+}
+out.identity = identity;
 writeFileSync(new URL('./misc.json', import.meta.url).pathname, JSON.stringify(out));
 console.log('misc.json', Object.keys(out));
