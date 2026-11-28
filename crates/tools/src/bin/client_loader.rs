@@ -1,15 +1,15 @@
 //! `cargo client-loader [--dev] [--bench] [--no-build]`: the Rust client's site in `web/.rs/` (RUST-PLAN.md 1.5),
 //! laid out as it is deployed: the page `rs/index.html` and the hashed files `assets/<name>-<8 hex>.{js,wasm}`.
 //!
-//! - Builds the shell's and the client's wasm packages through `tools/wasm-cache.sh` (release; `--dev` in the
+//! - Builds the shell's, the client's and the sim worker's wasm packages through `tools/wasm-cache.sh` (release; `--dev` in the
 //!   `client-dev` profile without wasm-opt; `--bench` the client with its `bench` feature). `--no-build` takes
 //!   the packages as they are in `web/.rs/pkg/`.
 //! - Copies each module and its wasm-bindgen glue under its content hash, so the isolation service worker keeps
 //!   them across builds (its `HASHED` rule: names directly under `assets/`).
 //! - Writes the generated JavaScript, the only JavaScript the client has: one entry script a worker kind (import
-//!   the glue, take the shell's compiled module, call the entry) and the page's one line (import the shell's glue,
-//!   start it, call `shell_main` with the client's files), put in place of `<!-- client-loader -->` in the static
-//!   page `web/rs/index.html`.
+//!   the glue, take the shell's compiled module, call the entry with the first message) and the page's one line
+//!   (import the shell's glue, start it, call `shell_main` with the site's other files by plain name), put in place
+//!   of `<!-- client-loader -->` in the static page `web/rs/index.html`.
 //!
 //! The Vite build copies `web/.rs/` into `dist/` (`rustClient` in web/vite.config.ts) and the dev server serves it.
 //! Taken over by `cargo site` at T-02.
@@ -19,14 +19,16 @@ use std::path::Path;
 use std::process::Command;
 
 /// The modules: their package under `web/.rs/pkg/`, the library's file stem, and the name they ship under.
-const MODULES: [(&str, &str, &str); 2] = [
+const MODULES: [(&str, &str, &str); 3] = [
     ("shell", "client_shell", "client-shell"),
     ("client", "client", "client"),
+    ("simworker", "sim_worker", "sim"),
 ];
 /// The worker entries: the script's name, the module it starts, and the module's entry function.
-const WORKERS: [(&str, &str, &str); 2] = [
+const WORKERS: [(&str, &str, &str); 3] = [
     ("client-worker", "client", "client_main"),
     ("job-worker", "client", "job_main"),
+    ("sim-worker", "sim", "sim_main"),
 ];
 /// Where the page's generated line goes in `web/rs/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
@@ -115,12 +117,18 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 
     let template = root.join("web/rs/index.html");
+    // (The shell gets every other file by its plain name: its own two are in the page's line.)
+    let files: Vec<&str> = glue[1..]
+        .iter()
+        .chain(&wasm[1..])
+        .chain(&workers)
+        .map(String::as_str)
+        .collect();
     let page = page(
         &String::from_utf8(read(&template)?).map_err(|e| format!("{}: {e}", template.display()))?,
         &glue[0],
         &wasm[0],
-        &wasm[1],
-        &workers[0],
+        &files,
     )?;
     std::fs::write(site.join("rs/index.html"), page).map_err(|e| format!("rs/index.html: {e}"))?;
     for file in glue.iter().chain(&wasm).chain(&workers) {
@@ -154,27 +162,40 @@ fn hashed(name: &str, ext: &str, bytes: &[u8]) -> String {
     format!("{name}-{hex}.{ext}")
 }
 
-/// A worker's script: its first message carries the shell's compiled module (one download, one compile).
+/// A worker's script: its first message carries the shell's compiled module (one download, one compile) and what
+/// the entry starts with. (The client's also runs as a script of the page, with `?thread=main`: there other
+/// messages reach the window, and only the one with a module is the start.)
 fn worker_entry(glue: &str, entry: &str) -> String {
     format!(
         "import init, {{ {entry} }} from './{glue}';\n\
-         self.onmessage = async (event) => {{\n  self.onmessage = null;\n  await init({{ module_or_path: event.data.module }});\n  {entry}();\n}};\n"
+         self.onmessage = async (event) => {{\n  if (!event.data?.module) return;\n  self.onmessage = null;\n  await init({{ module_or_path: event.data.module }});\n  {entry}(event.data);\n}};\n"
     )
 }
 
-/// The static page with its one generated line (paths relative to `rs/`, so the site works under any base).
+/// A hashed file's plain name: `client-worker-0a1b2c3d.js` is `client-worker.js`.
+fn plain(file: &str) -> String {
+    let (stem, ext) = file.rsplit_once('.').unwrap_or((file, ""));
+    format!("{}.{ext}", &stem[..stem.len().saturating_sub(9)])
+}
+
+/// The static page with its one generated line (paths relative to `rs/`, so the site works under any base): the
+/// shell's glue imported and started, `shell_main` called with the site's other `files` by plain name.
 fn page(
     template: &str,
     shell_glue: &str,
     shell_wasm: &str,
-    client_wasm: &str,
-    client_worker: &str,
+    files: &[&str],
 ) -> Result<String, String> {
     if template.matches(MARKER).count() != 1 {
         return Err(format!("web/rs/index.html: needs exactly one {MARKER}"));
     }
+    let files: Vec<String> = files
+        .iter()
+        .map(|f| format!("'{}': '../assets/{f}'", plain(f)))
+        .collect();
     let line = format!(
-        "<script type=\"module\">import init, {{ shell_main }} from '../assets/{shell_glue}'; await init({{ module_or_path: '../assets/{shell_wasm}' }}); await shell_main('../assets/{client_wasm}', '../assets/{client_worker}');</script>"
+        "<script type=\"module\">import init, {{ shell_main }} from '../assets/{shell_glue}'; await init({{ module_or_path: '../assets/{shell_wasm}' }}); await shell_main({{ {} }});</script>",
+        files.join(", ")
     );
     Ok(template.replace(MARKER, &line))
 }
@@ -200,19 +221,15 @@ mod tests {
 
     #[test]
     fn the_page_gets_one_line_in_place_of_the_marker() {
-        let out = page(
-            &format!("<body>{MARKER}</body>"),
-            "s.js",
-            "s.wasm",
-            "c.wasm",
-            "w.js",
-        )
-        .unwrap();
+        let files = ["client-0a1b2c3d.wasm", "client-worker-00ff00ff.js"];
+        let out = page(&format!("<body>{MARKER}</body>"), "s.js", "s.wasm", &files).unwrap();
         assert!(out.starts_with(
             "<body><script type=\"module\">import init, { shell_main } from '../assets/s.js';"
         ));
-        assert!(out.contains("shell_main('../assets/c.wasm', '../assets/w.js')"));
-        assert!(page("<body></body>", "s.js", "s.wasm", "c.wasm", "w.js").is_err());
+        assert!(out.contains(
+            "shell_main({ 'client.wasm': '../assets/client-0a1b2c3d.wasm', 'client-worker.js': '../assets/client-worker-00ff00ff.js' })"
+        ));
+        assert!(page("<body></body>", "s.js", "s.wasm", &files).is_err());
     }
 
     #[test]
@@ -220,5 +237,6 @@ mod tests {
         let entry = worker_entry("client-0a1b2c3d.js", "job_main");
         assert!(entry.starts_with("import init, { job_main } from './client-0a1b2c3d.js';"));
         assert!(entry.contains("module_or_path: event.data.module"));
+        assert!(entry.contains("job_main(event.data);"));
     }
 }

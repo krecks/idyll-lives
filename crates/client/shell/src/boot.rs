@@ -1,11 +1,12 @@
 //! Start-up (RUST-PLAN.md 1.3, 1.5): isolation first (the client needs `SharedArrayBuffer`; OD-5, no second path),
-//! then the client module compiled while it downloads and posted to the client worker. The loading bar in
-//! `rs/index.html` shows the steps.
+//! then the canvas, the threads (`channel.rs`: the modules compiled while they download, the sim worker, the client)
+//! and the page's listeners (`events.rs`). The loading bar in `rs/index.html` shows the steps.
 
-use js_sys::{Object, Reflect};
+use crate::{channel, events};
+use js_sys::Reflect;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Document, Window, Worker, WorkerOptions, WorkerType};
+use web_sys::{Document, Window};
 
 /// The URL parameter counting reloads made for isolation (a hard reload bypasses the service worker, so a
 /// `sessionStorage` flag would refuse wrongly).
@@ -13,7 +14,7 @@ const TRIES: &str = "isolate";
 /// Reloads tried before the page says it cannot run.
 const MAX_TRIES: u32 = 2;
 
-pub async fn run(client_wasm: &str, client_worker: &str) -> Result<(), JsValue> {
+pub async fn run(files: JsValue) -> Result<(), JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let document = window.document().ok_or("no document")?;
     bar(&document, 0.1);
@@ -24,38 +25,20 @@ pub async fn run(client_wasm: &str, client_worker: &str) -> Result<(), JsValue> 
     web_sys::console::log_1(&"[shell] alive, isolated: true".into());
     bar(&document, 0.3);
 
-    let download = JsFuture::from(window.fetch_with_str(client_wasm));
-    let module = JsFuture::from(js_sys::WebAssembly::compile_streaming(
-        &download.await?.into(),
-    ))
-    .await?;
-    bar(&document, 0.8);
-
-    let options = WorkerOptions::new();
-    options.set_type(WorkerType::Module);
-    let worker = Worker::new_with_options(client_worker, &options)?;
-    let shown = document.clone();
-    let heard =
-        Closure::<dyn Fn(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
-            let isolated = Reflect::get(&event.data(), &"isolated".into())
-                .ok()
-                .and_then(|v| v.as_bool());
-            web_sys::console::log_1(
-                &format!(
-                    "[shell] client worker alive, isolated: {}",
-                    isolated == Some(true)
-                )
-                .into(),
-            );
-            bar(&shown, 1.0);
-        });
-    worker.set_onmessage(Some(heard.as_ref().unchecked_ref()));
-    // (The shell lives as long as the page.)
-    heard.forget();
-    let start = Object::new();
-    Reflect::set(&start, &"module".into(), &module)?;
-    worker.post_message(&start)?;
-    Ok(())
+    // (`?thread=main`: the client on this thread instead of in its worker.)
+    let url = web_sys::Url::new(&window.location().href()?)?;
+    let main = url.search_params().get("thread").as_deref() == Some("main");
+    let files = channel::files(&files, &document)?;
+    let canvas = events::canvas(&document)?;
+    let threads = channel::open(&window, &document, &canvas, &files, main).await?;
+    events::listen(
+        &window,
+        &document,
+        &canvas,
+        &threads.link,
+        &threads.rules,
+        &threads.sim,
+    )
 }
 
 /// Not isolated yet: the isolation service worker registered, then one more load under it; at most `MAX_TRIES`.
@@ -122,7 +105,7 @@ fn forget_tries(window: &Window) -> Result<(), JsValue> {
 }
 
 /// The loading bar at `done` (0 to 1).
-fn bar(document: &Document, done: f64) {
+pub(crate) fn bar(document: &Document, done: f64) {
     if let Some(bar) = document.get_element_by_id("bar") {
         let _ = bar
             .unchecked_into::<web_sys::HtmlElement>()
@@ -131,8 +114,8 @@ fn bar(document: &Document, done: f64) {
     }
 }
 
-/// The plain screen that says why the game cannot start.
-fn refuse(document: &Document, why: &str) {
+/// The plain screen that says why the game cannot start, or go on.
+pub(crate) fn refuse(document: &Document, why: &str) {
     web_sys::console::error_1(&format!("[shell] {why}").into());
     if let Some(boot) = document.get_element_by_id("boot") {
         boot.set_class_name("refused");
