@@ -131,6 +131,8 @@ pub struct RenderRow {
     pub depth: Depth,
     pub target: Target,
     pub layout: Layout,
+    /// Depth bias towards the eye in the colour passes (steps, slope): decals over what they lie on, glows.
+    pub bias: (i32, f32),
     /// Alpha-tested leaf cards: alpha-to-coverage with MSAA (the `ALPHA_TEST` override off), the test without.
     pub cutout: bool,
     /// A line list.
@@ -479,7 +481,12 @@ fn describe<R>(
         bias: match row.pass {
             Pass::Sun => SUN_BIAS,
             Pass::Lamp => LAMP_BIAS,
-            _ => Default::default(),
+            // (Reversed-Z: towards the eye is up.)
+            _ => wgpu::DepthBiasState {
+                constant: row.bias.0,
+                slope_scale: row.bias.1,
+                clamp: 0.0,
+            },
         },
     });
     let fragment = (format.is_some() || row.cutout).then(|| wgpu::FragmentState {
@@ -596,7 +603,12 @@ pub struct How {
 
 impl Set {
     /// Starts making `key`'s set; the future fills it (spawn it; natively it is ready at once).
-    pub fn start(gpu: &Gpu, layouts: &Layouts, key: Key, how: How) -> (Set, impl Future<Output = ()> + 'static) {
+    pub fn start(
+        gpu: &Gpu,
+        layouts: &Layouts,
+        key: Key,
+        how: How,
+    ) -> (Set, impl Future<Output = ()> + 'static) {
         let How { serial, log, salt } = how;
         let device = gpu.device.clone();
         let now = gpu.hooks.now;
@@ -605,7 +617,10 @@ impl Set {
             .iter()
             .map(|m| {
                 let source = match m.standin && salt != 0 {
-                    true => m.source.replace(STANDIN_SALT, &format!("{STANDIN_SALT}{salt}")).into(),
+                    true => m
+                        .source
+                        .replace(STANDIN_SALT, &format!("{STANDIN_SALT}{salt}"))
+                        .into(),
                     false => m.source.into(),
                 };
                 device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -744,7 +759,11 @@ impl Set {
 
     /// Every message the device's compiler gave on the modules: (module, message). Empty when all compiled clean.
     pub fn messages(&self) -> impl Future<Output = Vec<(&'static str, String)>> + 'static {
-        let infos: Vec<_> = self.modules.iter().map(|m| m.get_compilation_info()).collect();
+        let infos: Vec<_> = self
+            .modules
+            .iter()
+            .map(|m| m.get_compilation_info())
+            .collect();
         async move {
             let mut out = Vec::new();
             for (m, info) in MODULES.iter().zip(infos) {

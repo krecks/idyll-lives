@@ -12,10 +12,13 @@ struct Instance {
 }
 
 struct Material {
-    layers: vec4u,     // albedo, normal, roughness-metal, emissive layers
+    layers: vec4u,     // x: albedo, y: normal, z: ARM (AO, roughness, metalness; a layer of the normal array), w: MAT_*
     uv: vec4f,         // scale xy, offset zw
-    rough_metal: vec4f,
-    emissive: vec4f,
+    rough_metal: vec4f, // x: roughness, y: metalness (both times the ARM map's), z: normal strength, w: cut-out at
+    emissive: vec4f,   // rgb (linear); w: free
+    colour: vec4f,     // rgb: the entry's colour (linear), times the maps and the vertex colour; w: free
+    sheen: vec4f,      // a finish's layers: the sheen's colour (linear; black: none), w its roughness;
+    coat: vec4f,       // x: the clear coat (0: none), y: its roughness; zw: free
 }
 
 struct Room {

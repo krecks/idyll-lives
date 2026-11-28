@@ -9,7 +9,8 @@
 //!   `PASS_COMPUTE`, `VERTEX_<LAYOUT>`, `CUTOUT` for a cut-out surface, and the row's `defines=`.
 //! - `//@ pipeline <name> passes=main,mirror,prepass,sun,lamp [vertex=static|house|terrain|lines|none]
 //!   [blend=opaque|alpha|premul|add|none] [cull=back|none] [depth=write|test|always|far] [target=hdr|ldr|canvas]
-//!   [layout=scene|post|lines] [defines=A,B] [cutout] [lines] [later] [dev]`: one row a pass. `post` is a pass too
+//!   [layout=scene|post|lines] [defines=A,B] [bias=<constant>,<slope>] [cutout] [lines] [later] [dev]`: one row a
+//!   pass (`bias`: towards the eye in the colour passes, depth steps and slope; decals, glows). `post` is a pass too
 //!   (a full-screen draw to `target`, no depth). `later`: not in the first view's set. `dev`: only with the `dev`
 //!   feature (the line-list debug pipelines).
 //! - `//@ compute <name> entry=<fn> [layout=compute|auto] [defines=A,B]` (`auto`: the layout the entry point's own
@@ -344,6 +345,11 @@ impl Table {
                             "scene"
                         },
                     );
+                    let bias = take("bias", &[], "0,0");
+                    let (constant, slope) = bias
+                        .split_once(',')
+                        .and_then(|(c, s)| Some((c.parse::<i32>().ok()?, s.parse::<f32>().ok()?)))
+                        .unwrap_or_else(|| panic!("{at}: bias={bias} is not <constant>,<slope>"));
                     let [cutout, lines, later, dev] =
                         ["cutout", "lines", "later", "dev"].map(|f| keys.remove(f).is_some());
                     assert!(keys.is_empty(), "{at}: unknown keys {:?}", keys.keys());
@@ -382,7 +388,7 @@ impl Table {
                             self.render,
                             "    RenderRow {{ name: {name:?}, pass: Pass::{}, module: {module}, vertex: Vertex::{}, \
                              blend: Blend::{}, cull: Cull::{}, depth: Depth::{}, target: Target::{}, layout: Layout::{}, \
-                             cutout: {cutout}, lines: {lines}, later: {later}, dev: {dev} }},",
+                             bias: ({constant}, {slope:?}), cutout: {cutout}, lines: {lines}, later: {later}, dev: {dev} }},",
                             camel(pass), camel(vertex), camel(&blend), camel(&cull), camel(&depth), camel(&target),
                             camel(&layout)
                         )

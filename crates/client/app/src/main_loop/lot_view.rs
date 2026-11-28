@@ -262,6 +262,7 @@ async fn build(
     plot: [f64; 4],
     content: Rc<Content>,
     assets: Rc<Assets>,
+    layers: bool,
 ) -> Result<Built, String> {
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
@@ -273,12 +274,16 @@ async fn build(
                 .expect("a colour is a material")
         })
     };
-    let mut scene = Scene::default();
+    let mut scene = Scene {
+        layers,
+        ..Scene::default()
+    };
     let meshes = world.meshes.as_ref().ok_or("the world has no meshes")?;
     let mut sim = |key: &str, mesh, f| {
         let entry = or_white(key);
-        let slot = scene.surface(Surface::of(&entry));
-        if let Some(t) = scene.sim_mesh(mesh, slot, colour(&entry.color)) {
+        // (The entry's colour is the slot's.)
+        let slot = scene.surface(Surface::of(&entry, layers));
+        if let Some(t) = scene.sim_mesh(mesh, slot, [255; 4]) {
             scene.place(t, &IDENTITY, f);
         }
     };
@@ -293,7 +298,7 @@ async fn build(
     let [x, z, w, d] = plot;
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
-    let slot = scene.surface(Surface::of(&ground));
+    let slot = scene.surface(Surface::of(&ground, layers));
     let lawn = scene.ground([centre[0], -0.02, centre[2]], GROUND, slot, colour(LAWN));
     scene.place(lawn, &IDENTITY, flags::SHOWN);
 
@@ -509,8 +514,9 @@ impl LotView {
         {
             self.building = true;
             let (into, wake) = (self.loading.clone(), self.wake.clone());
+            let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
             wasm_bindgen_futures::spawn_local(async move {
-                let built = build(world, plot, Rc::new(content), Rc::new(assets)).await;
+                let built = build(world, plot, Rc::new(content), Rc::new(assets), layers).await;
                 let mut l = into.borrow_mut();
                 match built {
                     Ok(scene) => l.scene = Some(scene),

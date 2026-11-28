@@ -50,51 +50,143 @@ pub enum Kind {
     Opaque = 0,
     Cutout = 1,
     Glass = 2,
+    /// Lit, drawn a little towards the eye over what it lies on (road paint); casts nothing.
+    Decal = 3,
+    /// Unlit, added on top (a lamp's shade, a screen); casts nothing.
+    Glow = 4,
+    /// Unlit, blended by its alpha (Build mode's films); casts nothing.
+    Film = 5,
 }
 
+impl Kind {
+    /// Drawn after the opaque things, blended.
+    fn blended(self) -> bool {
+        matches!(self, Kind::Glass | Kind::Glow | Kind::Film)
+    }
+
+    /// In the sun map.
+    fn casts(self) -> bool {
+        matches!(self, Kind::Opaque | Kind::Cutout)
+    }
+}
+
+const KINDS: [Kind; 6] = [
+    Kind::Opaque,
+    Kind::Cutout,
+    Kind::Glass,
+    Kind::Decal,
+    Kind::Glow,
+    Kind::Film,
+];
 /// The rows of `wgsl/surface.wgsl` the kinds are drawn with.
-const ROWS: [&str; 3] = ["object", "object_cutout", "glass"];
+const ROWS: [&str; 6] = ["object", "object_cutout", "glass", "decal", "glow", "film"];
 /// The views: the main view and the sun map.
 const MAIN: usize = 0;
 const SUN: usize = 1;
+
+/// The material row's flags (`MAT_*` in `wgsl/surface.wgsl`).
+pub mod mat {
+    /// An untextured opaque finish (`materials.ts` `plainFinish`): a metal's reflection never goes down.
+    pub const PLAIN: u32 = 1;
+    /// Roughness and metalness from the vertex colour's alpha (`encodeFinish`: a street's plain finishes in one draw).
+    pub const FINISH_IN_ALPHA: u32 = 2;
+    /// Wallpaper's stripes and limed wood over the surface's maps (`SurfacePattern`).
+    pub const STRIPES: u32 = 4;
+    pub const WHITEWASH: u32 = 8;
+    /// UVs are the mesh's local x and z in metres (`projection: 'xz'`, flat meshes made with 0..1 UVs).
+    pub const PLANAR_UV: u32 = 16;
+}
 
 /// A material slot: its maps (by name: what `Lot::new` is given the files of) and scalars.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Surface {
     pub albedo: Option<String>,
     pub normal: Option<String>,
+    /// The packed AO (R), roughness (G) and metalness (B) map: its channels times the scalars.
+    pub arm: Option<String>,
     /// Repeats a unit of UV (the manifest's `uvScale`).
     pub uv_scale: f32,
     pub roughness: f32,
     pub metal: f32,
     pub normal_strength: f32,
+    /// The entry's colour (linear), times the maps and the vertex colour.
+    pub colour: [f32; 3],
+    /// The alpha a cut-out is cut at (0: not a cut-out finish).
+    pub cutout: f32,
+    /// A finish's layers: the sheen's colour (linear; black: none) and roughness; the clear coat and its roughness.
+    pub sheen: [f32; 4],
+    pub coat: [f32; 2],
+    /// `mat::*`.
+    pub flags: u32,
+}
+
+/// sRGB (a manifest colour) to linear, as the look decodes it.
+fn linear(hex: &str) -> [f32; 3] {
+    hex_color(hex).map(|c| c.max(0.0).powf(2.2) as f32)
 }
 
 impl Surface {
-    /// A plain finish: no maps.
+    /// A surface without maps (a model file's own material: its colour in the vertex colours).
     pub fn plain(roughness: f64, metal: f64) -> Surface {
         Surface {
             albedo: None,
             normal: None,
+            arm: None,
             uv_scale: 1.0,
             roughness: roughness as f32,
             metal: metal as f32,
             normal_strength: 0.0,
+            colour: [1.0; 3],
+            cutout: 0.0,
+            sheen: [0.0; 4],
+            coat: [0.0; 2],
+            flags: 0,
         }
     }
 
-    /// A manifest material (`materials.ts` `create`): its albedo and normal map, tiling, roughness and metalness.
-    /// Its packed ARM map is not bound (the scene layout has no array for it): roughness is the entry's or 0.8,
-    /// metalness the entry's or 0. Map names are the entry's texture URLs as given (make them absolute first).
-    pub fn of(entry: &MaterialEntry) -> Surface {
+    /// A manifest material (`materials.ts` `create`): its colour, albedo, normal and ARM maps, tiling, roughness and
+    /// metalness (the entry's, else 1 and 1 over an ARM map, 0.8 and 0 without), cut-out, planar UVs; an untextured
+    /// opaque one is a plain finish; its layers (sheen, clear coat: `layer`) where `layers` (the preset's
+    /// `finishLayers`), else it is the surface under them. Map names are the entry's texture URLs as given (make them
+    /// absolute first).
+    pub fn of(entry: &MaterialEntry, layers: bool) -> Surface {
         let textures = client_base::assets_registry::material_textures(entry);
+        let arm = textures
+            .as_ref()
+            .and_then(|t| t.arm.clone())
+            .filter(|a| !a.is_empty());
+        let packed = arm.is_some();
+        let plain = textures.is_none() && entry.alpha.unwrap_or(1.0) >= 1.0;
+        let planar = entry.projection == Some(client_base::assets_types::Projection::Xz);
+        let sheen = match (&entry.sheen_color, entry.sheen_roughness) {
+            (Some(c), Some(r)) if layers => {
+                let [r0, g, b] = linear(c);
+                [r0, g, b, r as f32]
+            }
+            _ => [0.0; 4],
+        };
+        let coat = match entry.clearcoat {
+            Some(c) if layers && c > 0.0 => {
+                [c as f32, entry.clearcoat_roughness.unwrap_or(0.0) as f32]
+            }
+            _ => [0.0; 2],
+        };
         Surface {
             albedo: textures.as_ref().map(|t| t.texture.clone()),
             normal: textures.and_then(|t| t.normal).filter(|n| !n.is_empty()),
+            arm,
             uv_scale: entry.uv_scale.unwrap_or(1.0) as f32,
-            roughness: entry.roughness.unwrap_or(0.8) as f32,
-            metal: entry.metallic.unwrap_or(0.0) as f32,
+            roughness: entry.roughness.unwrap_or(if packed { 1.0 } else { 0.8 }) as f32,
+            metal: entry.metallic.unwrap_or(if packed { 1.0 } else { 0.0 }) as f32,
             normal_strength: entry.normal_strength.unwrap_or(1.0) as f32,
+            colour: linear(&entry.color),
+            cutout: entry
+                .cutout
+                .filter(|_| entry.texture.is_some())
+                .unwrap_or(0.0) as f32,
+            sheen,
+            coat,
+            flags: if plain { mat::PLAIN } else { 0 } | if planar { mat::PLANAR_UV } else { 0 },
         }
     }
 }
@@ -106,13 +198,27 @@ pub struct Part {
     pub indices: Vec<u32>,
 }
 
+/// A copy of a template.
+#[derive(Clone, Copy, Debug)]
+pub struct Placed {
+    pub template: usize,
+    /// The transform's rows (`InstanceRow::rows_of`).
+    pub rows: [[f32; 4]; 3],
+    pub flags: u32,
+    /// The instance's colour (sRGB, RGBA8 little-endian) and `extra` (`glow_extra`).
+    pub colour: u32,
+    pub extra: u32,
+}
+
 /// What the lot is made of, before the GPU: material slots, templates, placements.
 #[derive(Default)]
 pub struct Scene {
+    /// The finishes' layers are drawn (the preset's `finishLayers`, not `?diag=nolayers`): what `template` makes its
+    /// finishes with.
+    pub layers: bool,
     pub surfaces: Vec<Surface>,
     pub templates: Vec<Vec<Part>>,
-    /// (template, transform rows, instance flags).
-    pub placed: Vec<(usize, [[f32; 4]; 3], u32)>,
+    pub placed: Vec<Placed>,
 }
 
 /// A triangle list wound so each front's edges cross against its normal (fronts counter-clockwise on screen in the
@@ -161,7 +267,7 @@ impl Scene {
         for m in self
             .surfaces
             .iter()
-            .flat_map(|s| [&s.albedo, &s.normal])
+            .flat_map(|s| [&s.albedo, &s.normal, &s.arm])
             .flatten()
         {
             if !out.contains(m) {
@@ -285,7 +391,7 @@ impl Scene {
                 .and_then(|o| Some((o, finish(o.finish.as_deref()?)?)));
             let (surface, kind, data) = match finished {
                 Some((ov, entry)) => {
-                    let mut surface = Surface::of(&entry);
+                    let mut surface = Surface::of(&entry, self.layers);
                     let textured = surface.albedo.is_some();
                     surface.roughness = ov.roughness.map_or(surface.roughness, |r| r as f32);
                     surface.metal = ov.metallic.map_or(surface.metal, |m| m as f32);
@@ -293,6 +399,8 @@ impl Scene {
                     let data = restyled_data(&data, base, ov, alpha, full.as_ref(), textured);
                     let kind = if alpha < 1.0 {
                         Kind::Glass
+                    } else if surface.cutout > 0.0 {
+                        Kind::Cutout
                     } else {
                         Kind::Opaque
                     };
@@ -358,19 +466,67 @@ impl Scene {
 
     /// A copy of `template` at `m` (column-major, `client_scene::math`'s layout).
     pub fn place(&mut self, template: usize, m: &[f64; 16], flags: u32) {
-        self.placed
-            .push((template, InstanceRow::rows_of(&m.map(|x| x as f32)), flags));
+        self.place_tinted(template, m, flags, u32::MAX, 0);
     }
+
+    /// A copy with its instance colour (an instance-coloured thing, a car's paint with `flags::TINT_WHITE`, a glow's
+    /// strength) and `extra` (`glow_extra`).
+    pub fn place_tinted(
+        &mut self,
+        template: usize,
+        m: &[f64; 16],
+        flags: u32,
+        colour: u32,
+        extra: u32,
+    ) {
+        self.placed.push(Placed {
+            template,
+            rows: InstanceRow::rows_of(&m.map(|x| x as f32)),
+            flags,
+            colour,
+            extra,
+        });
+    }
+}
+
+/// An instance row's `extra` for a glow `strength` times its colour (past 1: a lamp's glass at `LAMP_GLASS`), over the
+/// slot offset in `extra`'s low bits (`wgsl/surface.wgsl` `glow_strength`).
+pub fn glow_extra(extra: u32, strength: f32) -> u32 {
+    (extra & 0xffff) | (((strength.max(1.0) * 256.0).round() as u32).min(0xffff) << 16)
 }
 
 /// A material's row (`Material` in `lib/bind.wgsl`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-struct MaterialRow {
-    layers: [u32; 4],
-    uv: [f32; 4],
-    rough_metal: [f32; 4],
-    emissive: [f32; 4],
+pub struct MaterialRow {
+    pub layers: [u32; 4],
+    pub uv: [f32; 4],
+    pub rough_metal: [f32; 4],
+    pub emissive: [f32; 4],
+    pub colour: [f32; 4],
+    pub sheen: [f32; 4],
+    pub coat: [f32; 4],
+}
+
+impl MaterialRow {
+    /// `s`'s row with its maps at layers `albedo`, `normal`, `arm` (0: none, the arrays' white layer).
+    pub fn of(s: &Surface, albedo: u32, normal: u32, arm: u32) -> MaterialRow {
+        let [r, g, b] = s.colour;
+        MaterialRow {
+            layers: [albedo, normal, arm, s.flags],
+            uv: [s.uv_scale, s.uv_scale, 0.0, 0.0],
+            rough_metal: [
+                s.roughness,
+                s.metal,
+                if normal == 0 { 0.0 } else { s.normal_strength },
+                s.cutout,
+            ],
+            emissive: [0.0; 4],
+            colour: [r, g, b, 1.0],
+            sheen: s.sheen,
+            coat: [s.coat[0], s.coat[1], 0.0, 0.0],
+        }
+    }
 }
 
 /// A BC7 block of opaque white (mode 6, every endpoint 127 with its p-bit 1): layer 0 of each array.
@@ -581,7 +737,7 @@ struct Targets {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 3]; 2],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 6]; 2],
     groups: &'a Groups,
     data: &'a wgpu::BindGroup,
     key: Key,
@@ -604,9 +760,9 @@ impl Recorder for Rec<'_> {
         pipeline: u32,
         path: Path,
     ) -> Option<&wgpu::RenderPipeline> {
-        // Phase 0: opaque and cut-out; phase 1: glass (the main view only).
-        let glass = pipeline == Kind::Glass as u32;
-        if path != Path::Indexed || glass != (phase == 1) {
+        // Phase 0: opaque, cut-out and decals; phase 1: glass, glows and films (the main view only).
+        let blended = KINDS.get(pipeline as usize).is_some_and(|k| k.blended());
+        if path != Path::Indexed || blended != (phase == 1) {
             return None;
         }
         self.pipes.get(view)?.get(pipeline as usize)?.as_ref()
@@ -628,7 +784,7 @@ impl Recorder for Rec<'_> {
 pub struct Lot {
     core: Core,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 3]; 2],
+    pipes: [[Option<wgpu::RenderPipeline>; 6]; 2],
     present: wgpu::RenderPipeline,
     post_layout: wgpu::BindGroupLayout,
     data_layout: wgpu::BindGroupLayout,
@@ -727,9 +883,9 @@ impl Lot {
         }
         // The region's sphere holds every member (the ground reaches past the lot).
         let mut radius = reach;
-        for (template, rows, _) in &scene.placed {
-            let row = InstanceRow::new(*rows, 0, 0);
-            for &(mesh, _) in &meshes[*template] {
+        for p in &scene.placed {
+            let row = InstanceRow::new(p.rows, 0, 0);
+            for &(mesh, _) in &meshes[p.template] {
                 let s = core.meshes.row(mesh).sphere;
                 let p = row.point([s[0], s[1], s[2]]);
                 let d = (0..3)
@@ -742,30 +898,36 @@ impl Lot {
         let region = core
             .draws
             .add_region([centre[0], centre[1], centre[2], radius]);
-        for (template, rows, f) in &scene.placed {
-            for &(mesh, kind) in &meshes[*template] {
-                // (Glass casts no sun shadow.)
-                let f = if kind == Kind::Glass {
-                    f & !flags::CASTS_SUN
+        for p in &scene.placed {
+            for &(mesh, kind) in &meshes[p.template] {
+                // (Only the opaque and the cut-out cast the sun's shadow.)
+                let f = if kind.casts() {
+                    p.flags
                 } else {
-                    *f
+                    p.flags & !flags::CASTS_SUN
                 };
-                let id = core.instances.add(InstanceRow::new(*rows, mesh, f));
+                let mut row = InstanceRow::new(p.rows, mesh, f);
+                (row.colour, row.extra) = (p.colour, p.extra);
+                let id = core.instances.add(row);
                 core.draws.place(region, kind as u32, id);
             }
         }
 
         // The maps: one albedo and one normal array, layer 0 white; each slot's maps at their layers.
-        let list = |pick: fn(&Surface) -> &Option<String>| {
+        let list = |pick: &dyn Fn(&Surface) -> Vec<&Option<String>>| {
             let mut names: Vec<&String> = Vec::new();
-            for n in scene.surfaces.iter().filter_map(|s| pick(s).as_ref()) {
+            for n in scene.surfaces.iter().flat_map(pick).flatten() {
                 if !names.contains(&n) {
                     names.push(n);
                 }
             }
             names
         };
-        let (albedo_names, normal_names) = (list(|s| &s.albedo), list(|s| &s.normal));
+        // (ARM maps are layers of the normal array: both are data maps, BC7 at the same size.)
+        let (albedo_names, normal_names) = (
+            list(&|s| vec![&s.albedo]),
+            list(&|s| vec![&s.normal, &s.arm]),
+        );
         let (albedo, albedo_view) = map_array(gpu, albedo_names.len() as u32 + 1, "lot albedo");
         let (normal, normal_view) = map_array(gpu, normal_names.len() as u32 + 1, "lot normal");
         let mut missing = Vec::new();
@@ -794,19 +956,12 @@ impl Lot {
             .surfaces
             .iter()
             .map(|s| {
-                let a = layer(&albedo_names, &albedo_layers, &s.albedo);
-                let n = layer(&normal_names, &normal_layers, &s.normal);
-                MaterialRow {
-                    layers: [a, n, 0, 0],
-                    uv: [s.uv_scale, s.uv_scale, 0.0, 0.0],
-                    rough_metal: [
-                        s.roughness,
-                        s.metal,
-                        if n == 0 { 0.0 } else { s.normal_strength },
-                        0.0,
-                    ],
-                    emissive: [0.0; 4],
-                }
+                MaterialRow::of(
+                    s,
+                    layer(&albedo_names, &albedo_layers, &s.albedo),
+                    layer(&normal_names, &normal_layers, &s.normal),
+                    layer(&normal_names, &normal_layers, &s.arm),
+                )
             })
             .collect();
         let per_layer: u64 = (0..levels(MAP_SIZE))
@@ -919,7 +1074,14 @@ impl Lot {
         let row = |name: &str, pass: Pass| pipelines::find(name, pass).map(|r| set.render(r));
         let pipes = [
             ROWS.map(|name| row(name, Pass::Main)),
-            [row(ROWS[0], Pass::Sun), row(ROWS[1], Pass::Sun), None],
+            [
+                row(ROWS[0], Pass::Sun),
+                row(ROWS[1], Pass::Sun),
+                None,
+                None,
+                None,
+                None,
+            ],
         ];
         let present = row("present", Pass::Post).ok_or("no present row")?;
         let (geometry, rest) = core.bytes();
@@ -1206,6 +1368,488 @@ mod tests {
     use super::*;
     use crate::gpu::measure::tests::{ball, renderer};
     use crate::pipelines::How;
+
+    /// A quad 1 m a side facing -z (the camera), its four corners' colours `c` (left bottom, right bottom, right top,
+    /// left top), uv 0..1.
+    fn quad(slot: u16, c: [[u8; 4]; 4]) -> (Vec<Vertex>, Vec<u32>) {
+        let at = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+        let v = (0..4)
+            .map(|i| Vertex {
+                position: [at[i][0], at[i][1], 0.0],
+                normal: [0, 0, -32767],
+                slot,
+                colour: c[i],
+                uv: [at[i][0] + 0.5, 0.5 - at[i][1]],
+            })
+            .collect();
+        (v, vec![0, 1, 2, 0, 2, 3])
+    }
+
+    fn at(x: f64, y: f64, z: f64) -> [f64; 16] {
+        let mut m = [0.0; 16];
+        (m[0], m[5], m[10], m[15], m[12], m[13], m[14]) = (1.0, 1.0, 1.0, 1.0, x, y, z);
+        m
+    }
+
+    /// H-04's features drawn side by side on this machine's GPU (Medium: MSAA 4, alpha to coverage) and read back
+    /// from the canvas: each against the same thing without it.
+    #[test]
+    fn the_surface_features_draw() {
+        let (w, h) = (960, 540);
+        let Some(mut renderer) = renderer(w, h) else {
+            return;
+        };
+        let layouts = Layouts::new(&renderer.gpu.device);
+        let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+        let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+        pollster::block_on(fill);
+        let mut scene = Scene::default();
+        let surface = |scene: &mut Scene, f: &dyn Fn(&mut Surface)| {
+            let mut s = Surface::plain(0.8, 0.0);
+            f(&mut s);
+            scene.surface(s)
+        };
+        let lawn = surface(&mut scene, &|_| {});
+        let ground = scene.ground([0.0; 3], 30.0, lawn, [90, 140, 60, 255]);
+        scene.place(ground, &at(0.0, 0.0, 0.0), flags::SHOWN);
+        // (A thing: its template from `make(slot)`, the surface `f`, placed at (x, y) on the row facing the camera.)
+        let mut spots: Vec<(f64, f64)> = Vec::new();
+        let mut thing = |scene: &mut Scene,
+                         kind: Kind,
+                         f: &dyn Fn(&mut Surface),
+                         make: &dyn Fn(u16) -> (Vec<Vertex>, Vec<u32>),
+                         (x, y): (f64, f64),
+                         (flag, colour, extra): (u32, u32, u32)| {
+            let slot = surface(scene, f);
+            let (v, i) = make(slot);
+            let t = scene.single(kind, v, i);
+            scene.place_tinted(t, &at(x, y, 0.0), flags::SHOWN | flag, colour, extra);
+            spots.push((x, y));
+            spots.len() - 1
+        };
+        let ball_of = |colour: [u8; 4]| {
+            move |slot: u16| {
+                let (mut v, i) = ball(16, 1.0, colour);
+                v.iter_mut().for_each(|v| v.slot = slot);
+                (v, i)
+            }
+        };
+        let plain_quad = |colour: [u8; 4]| move |slot: u16| quad(slot, [colour; 4]);
+        let none = (0, u32::MAX, 0);
+        let blue = u32::from_le_bytes([0, 0, 255, 255]);
+        let row = |i: usize, top: bool| ((i as f64 - 4.0) * 1.4, if top { 2.6 } else { 1.0 });
+        // Top row: tint-white on white and on red; stripes and without; whitewash and without; plain metal and not.
+        let tint_white = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|_| {},
+            &ball_of([255; 4]),
+            row(0, true),
+            (flags::TINT_WHITE, blue, 0),
+        );
+        let tint_red = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|_| {},
+            &ball_of([200, 40, 40, 255]),
+            row(1, true),
+            (flags::TINT_WHITE, blue, 0),
+        );
+        let grey = [128, 128, 128, 255];
+        let striped = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|s| s.flags = mat::STRIPES,
+            &plain_quad(grey),
+            row(2, true),
+            none,
+        );
+        let unstriped = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|_| {},
+            &plain_quad(grey),
+            row(3, true),
+            none,
+        );
+        let washed = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|s| s.flags = mat::WHITEWASH,
+            &plain_quad(grey),
+            row(4, true),
+            none,
+        );
+        let chrome = |flag: u32| {
+            move |s: &mut Surface| {
+                (s.roughness, s.metal, s.flags) = (0.1, 1.0, flag);
+            }
+        };
+        let plain_metal = thing(
+            &mut scene,
+            Kind::Opaque,
+            &chrome(mat::PLAIN),
+            &ball_of([255; 4]),
+            row(5, true),
+            none,
+        );
+        let file_metal = thing(
+            &mut scene,
+            Kind::Opaque,
+            &chrome(0),
+            &ball_of([255; 4]),
+            row(6, true),
+            none,
+        );
+        let in_alpha = {
+            let a = (client_scene::geometry::encode_finish(0.1, 1.0) * 255.0).round() as u8;
+            thing(
+                &mut scene,
+                Kind::Opaque,
+                &|s| s.flags = mat::PLAIN | mat::FINISH_IN_ALPHA,
+                &ball_of([255, 255, 255, a]),
+                row(7, true),
+                none,
+            )
+        };
+        // Bottom row: sheen and without; a clear coat; a cut-out; glass over red; two glows; a film.
+        let dark = [60, 50, 70, 255];
+        let sheen = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|s| s.sheen = [0.3, 0.3, 0.3, 0.5],
+            &ball_of(dark),
+            row(0, false),
+            none,
+        );
+        let unsheened = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|_| {},
+            &ball_of(dark),
+            row(1, false),
+            none,
+        );
+        let coat = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|s| s.coat = [1.0, 0.1],
+            &ball_of(dark),
+            row(2, false),
+            none,
+        );
+        let cut = thing(
+            &mut scene,
+            Kind::Cutout,
+            &|s| s.cutout = 0.5,
+            &|slot| {
+                quad(
+                    slot,
+                    [
+                        [200, 200, 200, 0],
+                        [200, 200, 200, 255],
+                        [200, 200, 200, 255],
+                        [200, 200, 200, 0],
+                    ],
+                )
+            },
+            row(3, false),
+            none,
+        );
+        let red = thing(
+            &mut scene,
+            Kind::Opaque,
+            &|_| {},
+            &plain_quad([220, 30, 30, 255]),
+            row(4, false),
+            none,
+        );
+        let glass = thing(
+            &mut scene,
+            Kind::Glass,
+            &|s| (s.roughness, s.colour) = (0.05, [0.72, 0.79, 0.81]),
+            &plain_quad([255, 255, 255, 71]),
+            (row(4, false).0, 1.0),
+            none,
+        );
+        // (The glass a little in front of the red, half as wide: the red's sides bare.)
+        let rows = &mut scene.placed.last_mut().expect("placed").rows;
+        (rows[2][3], rows[0][0]) = (-0.3, 0.5);
+        let glow = |strength: f32| (0, u32::MAX, glow_extra(0, strength));
+        let glow_one = thing(
+            &mut scene,
+            Kind::Glow,
+            &|_| {},
+            &ball_of([255, 200, 100, 255]),
+            row(5, false),
+            glow(1.0),
+        );
+        let glow_more = thing(
+            &mut scene,
+            Kind::Glow,
+            &|_| {},
+            &ball_of([255, 200, 100, 255]),
+            row(6, false),
+            glow(1.5),
+        );
+        let film = thing(
+            &mut scene,
+            Kind::Film,
+            &|_| {},
+            &plain_quad([40, 220, 40, 128]),
+            row(7, false),
+            none,
+        );
+        // A decal on the ground, in its plane, in front of the rows.
+        let paint = surface(&mut scene, &|_| {});
+        let (mut v, i) = quad(paint, [[250; 4]; 4]);
+        for v in &mut v {
+            v.position = [v.position[0] * 2.0, 0.0, v.position[1] * 2.0];
+            v.normal = [0, 32767, 0];
+        }
+        let decal = scene.single(Kind::Decal, v, i);
+        scene.place(decal, &at(0.0, 0.0, -3.0), flags::SHOWN);
+
+        let mut lot = Lot::new(
+            &renderer.gpu,
+            &layouts,
+            &set,
+            &scene,
+            &[],
+            [0.0, 1.5, 0.0],
+            9.0,
+            2048,
+        )
+        .expect("made");
+        let camera = Camera {
+            eye: [0.0, 2.2, -12.0],
+            target: [0.0, 1.7, 0.0],
+            fov: 0.7,
+            near: 0.3,
+            far: 400.0,
+        };
+        let light = Light {
+            minute: 12.0 * 60.0,
+            shading: Shading::Classic,
+            diag: Diag::default(),
+        };
+        let shoot = |renderer: &mut crate::frame::Renderer, lot: &mut Lot, now: f64| {
+            renderer.gate.scene_changed();
+            renderer.frame(now, 0.0, |frame| lot.draw(frame, &camera, &light, (w, h)));
+            let gpu = &renderer.gpu;
+            let texture = gpu.stand_in().expect("no canvas: the stand-in");
+            let read = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: u64::from(w * h * 4),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            encoder.copy_texture_to_buffer(
+                texture.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &read,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(w * 4),
+                        rows_per_image: None,
+                    },
+                },
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            gpu.queue.submit([encoder.finish()]);
+            read.slice(..)
+                .map_async(wgpu::MapMode::Read, |r| r.unwrap());
+            gpu.device
+                .poll(wgpu::PollType::wait_indefinitely())
+                .unwrap();
+            read.slice(..).get_mapped_range().unwrap().to_vec()
+        };
+        let px = shoot(&mut renderer, &mut lot, 16.0);
+        // Again with the finish-in-alpha ball's row turned into the same finish by the row's scalars.
+        let in_alpha_slot = scene
+            .surfaces
+            .iter()
+            .position(|s| s.flags & mat::FINISH_IN_ALPHA != 0)
+            .expect("slot");
+        let mut scalar = Surface::plain(0.1, 1.0);
+        scalar.flags = mat::PLAIN;
+        renderer.gpu.queue.write_buffer(
+            &lot.own[0],
+            (in_alpha_slot * size_of::<MaterialRow>()) as u64,
+            bytemuck::bytes_of(&MaterialRow::of(&scalar, 0, 0, 0)),
+        );
+        let px_scalar = shoot(&mut renderer, &mut lot, 33.0);
+        let gpu = &renderer.gpu;
+        // (The canvas' format: bgra or rgba.)
+        let bgra = matches!(
+            gpu.format,
+            wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
+        );
+        // The picture, to judge by eye: target/tmp/surface-features.png.
+        {
+            let rgba: Vec<u8> = px
+                .chunks(4)
+                .flat_map(|c| {
+                    if bgra {
+                        [c[2], c[1], c[0], 255]
+                    } else {
+                        [c[0], c[1], c[2], 255]
+                    }
+                })
+                .collect();
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/tmp");
+            std::fs::create_dir_all(&path).unwrap();
+            let file = std::fs::File::create(path.join("surface-features.png")).unwrap();
+            let mut png = png::Encoder::new(std::io::BufWriter::new(file), w, h);
+            png.set_color(png::ColorType::Rgba);
+            png.write_header().unwrap().write_image_data(&rgba).unwrap();
+        }
+        let vp = lot.block.view_proj;
+        let screen = |p: [f64; 3]| {
+            let c: Vec<f32> = (0..4)
+                .map(|r| {
+                    vp[0][r] * p[0] as f32
+                        + vp[1][r] * p[1] as f32
+                        + vp[2][r] * p[2] as f32
+                        + vp[3][r]
+                })
+                .collect();
+            (
+                ((c[0] / c[3]) * 0.5 + 0.5) * w as f32,
+                (0.5 - (c[1] / c[3]) * 0.5) * h as f32,
+            )
+        };
+        // The mean colour over a square `half` m either side of (x, y) + `d` on the thing's plane.
+        let mean_in = |px: &[u8], (x, y): (f64, f64), d: (f64, f64), half: f64| {
+            let (a, b) = (
+                screen([x + d.0 - half, y + d.1 + half, -0.5]),
+                screen([x + d.0 + half, y + d.1 - half, -0.5]),
+            );
+            let mut sum = [0.0f64; 3];
+            let mut n = 0.0;
+            for py in a.1 as u32..=b.1 as u32 {
+                for pxl in a.0 as u32..=b.0 as u32 {
+                    let o = ((py * w + pxl) * 4) as usize;
+                    let c = [px[o], px[o + 1], px[o + 2]];
+                    let c = if bgra { [c[2], c[1], c[0]] } else { c };
+                    (0..3).for_each(|k| sum[k] += f64::from(c[k]));
+                    n += 1.0;
+                }
+            }
+            sum.map(|s| s / n)
+        };
+        let mean = |at: (f64, f64), d: (f64, f64), half: f64| mean_in(&px, at, d, half);
+        let lum = |c: [f64; 3]| 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+        let s = |i: usize| spots[i];
+        // Tint-white: the white ball takes the blue, the red one keeps its own.
+        let (tw, tr) = (
+            mean(s(tint_white), (0.0, 0.0), 0.15),
+            mean(s(tint_red), (0.0, 0.0), 0.15),
+        );
+        assert!(tw[2] > tw[0] + 40.0, "tint on white: {tw:?}");
+        assert!(tr[0] > tr[2] + 40.0, "no tint on red: {tr:?}");
+        // Stripes vary along a row of pixels and darken a little; whitewash lightens.
+        let spread = |i: usize| {
+            let row: Vec<f64> = (0..20)
+                .map(|k| lum(mean(s(i), (-0.4 + k as f64 * 0.04, 0.0), 0.005)))
+                .collect();
+            let m = row.iter().sum::<f64>() / 20.0;
+            (
+                m,
+                (row.iter().map(|x| (x - m).powi(2)).sum::<f64>() / 20.0).sqrt(),
+            )
+        };
+        let ((sm, sd), (um, ud)) = (spread(striped), spread(unstriped));
+        assert!(
+            sd > ud + 2.0 && sm < um && sm > um * 0.85,
+            "stripes {sm} ± {sd} against {um} ± {ud}"
+        );
+        assert!(
+            lum(mean(s(washed), (0.0, 0.0), 0.3)) > um + 20.0,
+            "whitewash"
+        );
+        // A plain metal's lower half reflects the sky, not the ground: brighter than a file's metal.
+        let lower = |i: usize| lum(mean(s(i), (0.0, -0.3), 0.1));
+        assert!(
+            lower(plain_metal) > lower(file_metal) + 2.0,
+            "plain metal {} against {}",
+            lower(plain_metal),
+            lower(file_metal)
+        );
+        // The plain finish from the vertex alpha is the same as from the row's scalars (8 bits: roughness 0.098).
+        let fa = mean_in(&px, s(in_alpha), (0.0, 0.0), 0.35);
+        let fb = mean_in(&px_scalar, s(in_alpha), (0.0, 0.0), 0.35);
+        assert!(
+            (0..3).all(|k| (fa[k] - fb[k]).abs() < 2.5),
+            "finish in alpha {fa:?} against {fb:?}"
+        );
+        // Sheen brightens cloth towards its rim; a clear coat adds a highlight.
+        let rim = |i: usize| lum(mean(s(i), (0.4, 0.0), 0.04));
+        assert!(
+            rim(sheen) > rim(unsheened) + 3.0,
+            "sheen {} against {}",
+            rim(sheen),
+            rim(unsheened)
+        );
+        assert!(
+            lum(mean(s(coat), (0.0, 0.0), 0.4)) > lum(mean(s(unsheened), (0.0, 0.0), 0.4)) + 1.0,
+            "coat"
+        );
+        // The cut-out is gone where its alpha is under its cut, whole where over.
+        // (Beside it: the lawn behind.)
+        let sky = mean(s(cut), (-0.7, 0.0), 0.05);
+        let (gone, kept) = (
+            mean(s(cut), (-0.35, 0.0), 0.08),
+            mean(s(cut), (0.35, 0.0), 0.08),
+        );
+        assert!(
+            (0..3).all(|k| (gone[k] - sky[k]).abs() < 6.0),
+            "cut away {gone:?} against what is behind {sky:?}"
+        );
+        assert!(
+            (0..3).any(|k| (kept[k] - sky[k]).abs() > 30.0),
+            "kept {kept:?}"
+        );
+        // Glass: the red through it, changed.
+        let (through, bare) = (
+            mean(s(glass), (0.0, 0.0), 0.2),
+            mean(s(red), (0.4, 0.0), 0.04),
+        );
+        assert!(
+            through[0] > through[1] + 20.0 && (through[1] - bare[1]).abs() > 10.0,
+            "glass {through:?} over {bare:?}"
+        );
+        // Glows add, the stronger more; the film blends its green.
+        let (g1, g2) = (
+            lum(mean(s(glow_one), (0.0, 0.0), 0.2)),
+            lum(mean(s(glow_more), (0.0, 0.0), 0.2)),
+        );
+        assert!(g2 > g1 + 5.0, "glow 1.5 {g2} against 1 {g1}");
+        let behind = mean(s(film), (0.7, 0.0), 0.05);
+        let filmed = mean(s(film), (0.0, 0.0), 0.2);
+        assert!(
+            filmed[1] > filmed[0] + 30.0 && filmed[1] > behind[1] - 40.0,
+            "film {filmed:?} over {behind:?}"
+        );
+        // The decal in the ground's own plane wins over it.
+        let (paint_px, lawn_px) = (screen([0.0, 0.0, -3.0]), screen([2.5, 0.0, -3.0]));
+        let at_px = |(x, y): (f32, f32)| {
+            let o = ((y as u32 * w + x as u32) * 4) as usize;
+            lum([f64::from(px[o]), f64::from(px[o + 1]), f64::from(px[o + 2])])
+        };
+        assert!(
+            at_px(paint_px) > at_px(lawn_px) + 60.0,
+            "decal {} against the lawn {}",
+            at_px(paint_px),
+            at_px(lawn_px)
+        );
+        assert_eq!(pipelines::made_in_play(), 0);
+    }
 
     /// A ball on the ground, a wall that only casts and a low wall that is only shown, drawn twice through the
     /// renderer: both views draw, the sun map's casters are what cast, an equal frame is known as equal, and nothing
