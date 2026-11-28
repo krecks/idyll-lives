@@ -477,7 +477,7 @@ pub struct Variation {
 
 /// A hash of three integers in [0, 1).
 pub fn hash3(x: f64, y: f64, z: f64) -> f64 {
-    let sum = js::imul(js::to_int32(x), 374761393 as i32)
+    let sum = js::imul(js::to_int32(x), 374761393_i32)
         .wrapping_add(js::imul(js::to_int32(y), 668265263))
         .wrapping_add(js::imul(js::to_int32(z), 1440662683));
     let mut h = sum;

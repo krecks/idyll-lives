@@ -133,19 +133,16 @@ pub fn read_indices(file: &AccessorFile, index: usize) -> Result<Vec<u32>, Strin
     let a = &file.gltf.accessors.as_ref().ok_or("no accessors")?[index];
     if a.type_ == "SCALAR"
         && a.sparse.is_none()
-        && a.buffer_view.is_some()
         && a.component_type != 5126
+        && let Some(view) = a.buffer_view
     {
         // (The TS's typed-array path: exact 32-bit integers, no float in between.)
-        if let (Some(size), Some(Some(bytes))) = (
-            size_of(a.component_type),
-            file.views.get(a.buffer_view.unwrap()),
-        ) {
+        if let (Some(size), Some(Some(bytes))) = (size_of(a.component_type), file.views.get(view)) {
             let stride = file
                 .gltf
                 .buffer_views
                 .as_ref()
-                .and_then(|v| v.get(a.buffer_view.unwrap()))
+                .and_then(|v| v.get(view))
                 .and_then(|v| v.byte_stride)
                 .unwrap_or(size);
             let base = a.byte_offset.unwrap_or(0);

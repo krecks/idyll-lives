@@ -531,6 +531,7 @@ fn widened_on(roads: &[RoadPlan], i: usize, was: f64) -> Option<Vec<RoadPlan>> {
                 let mut pts = o.points.clone();
                 let mut changed = false;
                 let mut shift = 0.0;
+                #[allow(clippy::needless_range_loop)] // `e` also picks the end below
                 for e in 0..2usize {
                     let end = if e == 1 { pts[pts.len() - 1] } else { pts[0] };
                     // (A T: by its middle, not end to end with it, and short of its new kerb.)

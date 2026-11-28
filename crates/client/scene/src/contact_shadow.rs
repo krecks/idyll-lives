@@ -214,7 +214,7 @@ fn box_blur(src: &[f32], r: usize, step: usize, size: usize) -> Vec<f32> {
             if k + r < size {
                 sum += src[base + (k + r) * step] as f64;
             }
-            if k >= r + 1 {
+            if k > r {
                 sum -= src[base + (k - r - 1) * step] as f64;
             }
             out[base + k * step] = (sum / (2 * r + 1) as f64) as f32;

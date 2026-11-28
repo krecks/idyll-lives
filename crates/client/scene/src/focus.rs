@@ -894,8 +894,7 @@ mod tests {
                 def: "sofa".into(),
             }],
         };
-        assert!(WARM_MIN_GAIN > 1.0);
-        assert!(WARM_MIN_GAIN <= 3.0);
+        const { assert!(WARM_MIN_GAIN > 1.0 && WARM_MIN_GAIN <= 3.0) };
         let mut gains = Vec::new();
         let xs: Vec<f64> = warm_lots(&world, Some((0.0, 0.0)), 5.0, Some(&mut gains))
             .iter()

@@ -388,10 +388,11 @@ fn has_water(land: &Land, t: usize) -> bool {
     let cols = land.cols as usize;
     let [i0, j0, w, d] = tile_box(land.cols, land.rows, t);
     for j in j0..j0 + d {
-        for k in j * cols + i0..j * cols + i0 + w {
-            if land.wl[k] != NONE {
-                return true;
-            }
+        if land.wl[j * cols + i0..j * cols + i0 + w]
+            .iter()
+            .any(|&v| v != NONE)
+        {
+            return true;
         }
     }
     false
