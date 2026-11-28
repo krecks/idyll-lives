@@ -541,7 +541,6 @@ fn residents_draw_in_a_lot() {
 
     lot.residents = Some(Residents::new(&renderer.gpu, &set, &mut lot.core, plain));
     let mut town = Town::new(4);
-    town.chars.view_mut().plain = plain;
     let eye = [
         camera.eye[0],
         camera.eye[1],

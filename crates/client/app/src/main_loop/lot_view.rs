@@ -48,6 +48,7 @@ use std::rc::Rc;
 
 mod build_mode;
 mod house;
+mod residents;
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
@@ -85,6 +86,8 @@ pub fn asked(url: &str) -> bool {
 /// copies' index (source URL -> copy URL; source URL -> GPU-ready map URL).
 #[derive(Default)]
 struct Assets {
+    /// The manifests as fetched (address, JSON): the residents' registry is made of them (R-06).
+    manifests: Vec<(String, Value)>,
     entries: HashMap<String, Value>,
     copies: HashMap<String, String>,
     maps: HashMap<String, String>,
@@ -260,6 +263,9 @@ pub struct LotView {
     lamps_off: Option<HashSet<u32>>,
     /// The lot's things and items (R-21), the content and the plot view they were built with.
     contents: Option<Contents>,
+    /// The residents (R-06), from the lot's first world on; `?stress=<n>` (a bench build): n more of them.
+    life: Option<residents::Life>,
+    stress: usize,
     /// The simulation's newest items.
     items: Option<Rc<Vec<ItemPlacement>>>,
     content: Option<Rc<Content>>,
@@ -381,6 +387,7 @@ async fn manifests(url: String, assets: &mut Assets) -> Result<(), String> {
         stack.extend(packs.into_iter().rev());
     }
     for (base, manifest) in order {
+        assets.manifests.push((base.href(), manifest.clone()));
         for (key, entry) in manifest["entries"].as_object().into_iter().flatten() {
             let mut entry = entry.clone();
             resolve(&mut entry, &base);
@@ -809,6 +816,12 @@ impl LotView {
             lamps: None,
             lamps_off: None,
             contents: None,
+            life: None,
+            stress: if cfg!(feature = "bench") {
+                param(url, "stress").and_then(|n| n.parse().ok()).unwrap_or(0)
+            } else {
+                0
+            },
             items: None,
             content: None,
             view: None,
@@ -970,13 +983,40 @@ impl LotView {
                 .as_ref()
                 .map_or(self.centre, |(c, ..)| c.eye.map(f64::from));
             let (lot, contents) = (&mut self.lot, &mut self.contents);
+            let (life, seen, plot) = (
+                &mut self.life,
+                &self.now,
+                self.view.as_ref().map(|v| (v.plot, v.storey)),
+            );
             if let Some(minute) = bridge.frame(now, |f, layout| {
                 if let (Some(lot), Some(c)) = (lot.as_mut(), contents.as_mut()) {
                     moved = c.update(lot, f.curr, layout, now, eye).changed;
                 }
+                // The residents posed for the frame (the camera as last drawn: who is near, who is in view).
+                if let (Some(lot), Some(life), Some((camera, _, (w, h))), Some(plot)) =
+                    (lot.as_mut(), life.as_mut(), seen, plot)
+                {
+                    moved |= life.frame(
+                        lot,
+                        &renderer.gpu,
+                        f,
+                        layout,
+                        (camera, *h),
+                        *w as f32 / (*h).max(1) as f32,
+                        plot,
+                        renderer.quality.settings.resident_radius,
+                        renderer.diag.has("nosims"),
+                    );
+                    if let (Some(c), Some(taken)) = (contents.as_mut(), life.rest_taken()) {
+                        c.take_rest_props(lot, taken);
+                    }
+                }
                 f.curr.get(layout.header.minute as usize).copied()
             }) {
                 self.minute = minute.map_or(self.minute, f64::from);
+            }
+            if let Some(life) = &self.life {
+                renderer.stats.residents_ms = life.update_ms();
             }
             // New items from the simulation.
             if delivery.items.is_some() {
@@ -1020,6 +1060,14 @@ impl LotView {
                 let content = Rc::new(content);
                 self.content = Some(content.clone());
                 self.view = Some(plot_view(&world, plot));
+                self.life = Some(residents::Life::start(
+                    &assets,
+                    content.clone(),
+                    world.clone(),
+                    renderer.quality.settings.character_shadows,
+                    (self.stress, [plot[0] + plot[2] / 2.0, plot[1] + plot[3] / 2.0]),
+                    self.wake.clone(),
+                ));
                 let items = self.items.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     let assets = Rc::new(assets);
@@ -1078,6 +1126,8 @@ impl LotView {
                     radius: reach - (WALL_HEIGHT - SHADOW_MARGIN) as f32,
                     relief: 0.0,
                 });
+                // (The residents' quilts, blobs and ring take a slot without maps, R-06.)
+                let plain = scene.surface(Surface::plain(0.88, 0.0));
                 match Lot::new(
                     &renderer.gpu,
                     layouts,
@@ -1088,7 +1138,10 @@ impl LotView {
                     reach,
                     sun,
                 ) {
-                    Ok(lot) => {
+                    Ok(mut lot) => {
+                        if self.gallery.is_none() {
+                            client_render::residents::attach(&mut lot, &renderer.gpu, set, plain);
+                        }
                         let mut levels = Levels::new(lamps::night_exposure());
                         if let Some(off) = &self.lamps_off {
                             levels.set_lamps_off(off.clone());
@@ -1320,6 +1373,9 @@ impl LotView {
                 "lamps": [self.lit.0, self.lit.1],
                 "lampShadows": lot.lamp.as_ref().map(|s| [s.casting() as u32, s.redraws, s.last_draws]),
                 "eye": camera.eye, "near": camera.near, "far": camera.far },
+                "residents": self.life.as_ref().zip(lot.residents.as_ref()).map(|(l, r)| serde_json::json!({
+                    "drawn": l.drawn, "parts": r.stats.drawn, "jobs": r.stats.jobs, "skinned": r.stats.skinned,
+                    "bytes": r.bytes() })),
                 "build": { "calls": self.build.calls, "picked": self.build.picked, "target": camera.target } })
             .to_string();
             if said != self.said {

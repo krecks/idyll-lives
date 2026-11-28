@@ -282,8 +282,6 @@ pub struct View {
     pub quilt_range: [f32; 2],
     /// Builds a prop's model into the lot (None: nothing is held).
     pub builder: Option<PropBuilder>,
-    /// The material slot the quilts are drawn with.
-    pub plain: u16,
 }
 
 impl View {
@@ -501,7 +499,7 @@ impl ResidentView for View {
                 &geometry.positions,
                 &geometry.uvs,
                 &geometry.indices,
-                self.plain,
+                0,
                 [grey, grey, grey, 255],
             ),
             indices: geometry.indices.clone(),
@@ -684,6 +682,7 @@ pub struct Residents {
     ring_last: [f32; 16],
     quilts: Vec<QuiltGpu>,
     props: Vec<Vec<usize>>,
+    plain: u16,
     /// What the mirrors' policy asks: the head tops and who is drawn, as last posed.
     heads: Vec<f32>,
     visible: Vec<u8>,
@@ -843,6 +842,7 @@ impl Residents {
             ring_last: [0.0; 16],
             quilts: Vec::new(),
             props: Vec::new(),
+            plain,
             heads: Vec::new(),
             visible: Vec::new(),
             posed: false,
@@ -1291,6 +1291,10 @@ impl Residents {
             }
             let g = &mut self.quilts[*quilt];
             if g.mesh == NONE {
+                // (Drawn with the lot's plain slot.)
+                for v in &mut q.vertices {
+                    v.slot = self.plain;
+                }
                 g.mesh = core
                     .meshes
                     .add(gpu, None, &q.vertices, &q.indices, false, true)
@@ -1361,6 +1365,11 @@ fn bounds<V: ResidentView>(chars: &Characters<V>, row: usize) -> [f32; 4] {
         (h[2] + foot[2]) / 2.0,
         d / 2.0 + 1.0,
     ]
+}
+
+/// Gives `lot` its residents' GPU side, drawn with the session's `set` (`Residents::new`).
+pub fn attach(lot: &mut Lot, gpu: &Gpu, set: &Set, plain: u16) {
+    lot.residents = Some(Residents::new(gpu, set, &mut lot.core, plain));
 }
 
 /// After `Characters::update`: `lot`'s residents brought up to what `chars` are now (`Residents::apply`), and
