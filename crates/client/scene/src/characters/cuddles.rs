@@ -32,7 +32,18 @@ pub fn on_pad(pl: &mut Placement, q: &mut [f32], rig: &SimRig, crib: &PlacedObje
     let x = crib.cx - across * rx + CHANGE.back * fr.sin();
     let z = crib.cz - across * rz + CHANGE.back * fr.cos();
     let y = y0 + CHANGE.pad - beds().get("crib").map_or(0.56, |b| b.h);
-    qmul(0.0, (CHANGE.turn / 2.0).sin(), 0.0, (CHANGE.turn / 2.0).cos(), pl.qx, pl.qy, pl.qz, pl.qw, q, 0);
+    qmul(
+        0.0,
+        (CHANGE.turn / 2.0).sin(),
+        0.0,
+        (CHANGE.turn / 2.0).cos(),
+        pl.qx,
+        pl.qy,
+        pl.qz,
+        pl.qw,
+        q,
+        0,
+    );
     (pl.qx, pl.qy, pl.qz, pl.qw) = (f(q[0]), f(q[1]), f(q[2]), f(q[3]));
     rotate(pl.qx, pl.qy, pl.qz, pl.qw, 0.0, my, mz, q, 8);
     pl.x = x - f(q[8]);
@@ -47,7 +58,11 @@ pub fn write_cradle(b: &HashMap<String, usize>, t: &[f32], c: &mut [f32], i: usi
     let h = smooth(rig.hold_w);
     for a in 0..3 {
         let hands = (f(t[b["hand_l"] * 3 + a]) + f(t[b["hand_r"] * 3 + a])) / 2.0;
-        c[i * 3 + a] = lerp(hands, (hands + (f(t[b["lowerarm_l"] * 3 + a]) + f(t[b["lowerarm_r"] * 3 + a])) / 2.0) / 2.0, h) as f32;
+        c[i * 3 + a] = lerp(
+            hands,
+            (hands + (f(t[b["lowerarm_l"] * 3 + a]) + f(t[b["lowerarm_r"] * 3 + a])) / 2.0) / 2.0,
+            h,
+        ) as f32;
     }
     c[i * 3] = (f(c[i * 3]) + rig.yaw.sin() * CRADLE.forward * rig.scale * h) as f32;
     c[i * 3 + 2] = (f(c[i * 3 + 2]) + rig.yaw.cos() * CRADLE.forward * rig.scale * h) as f32;
@@ -58,7 +73,15 @@ pub fn write_cradle(b: &HashMap<String, usize>, t: &[f32], c: &mut [f32], i: usi
 /// towards them. Moves the body's middle (half way up its back) with the hands and turns it about that. `q` is 12
 /// floats of scratch.
 #[allow(clippy::too_many_arguments)]
-pub fn cradled(pl: &mut Placement, q: &mut [f32], c: &[f32], rig: &SimRig, holder: &SimRig, h: usize, e: f64) {
+pub fn cradled(
+    pl: &mut Placement,
+    q: &mut [f32],
+    c: &[f32],
+    rig: &SimRig,
+    holder: &SimRig,
+    h: usize,
+    e: f64,
+) {
     let s = rig.scale;
     let my = rig.body.height * 0.5 * s;
     let mz = -lie_back(rig);
@@ -70,8 +93,30 @@ pub fn cradled(pl: &mut Placement, q: &mut [f32], c: &[f32], rig: &SimRig, holde
     // In the arms: head towards the holder's left, along their front.
     let yaw = holder.yaw.cos().atan2(-holder.yaw.sin());
     let pitch = -std::f64::consts::FRAC_PI_2 + CRADLE.tilt;
-    qmul(0.0, (yaw / 2.0).sin(), 0.0, (yaw / 2.0).cos(), (pitch / 2.0).sin(), 0.0, 0.0, (pitch / 2.0).cos(), q, 0);
-    qmul(f(q[0]), f(q[1]), f(q[2]), f(q[3]), 0.0, (CRADLE.roll / 2.0).sin(), 0.0, (CRADLE.roll / 2.0).cos(), q, 4);
+    qmul(
+        0.0,
+        (yaw / 2.0).sin(),
+        0.0,
+        (yaw / 2.0).cos(),
+        (pitch / 2.0).sin(),
+        0.0,
+        0.0,
+        (pitch / 2.0).cos(),
+        q,
+        0,
+    );
+    qmul(
+        f(q[0]),
+        f(q[1]),
+        f(q[2]),
+        f(q[3]),
+        0.0,
+        (CRADLE.roll / 2.0).sin(),
+        0.0,
+        (CRADLE.roll / 2.0).cos(),
+        q,
+        4,
+    );
     // Blended with the crib's (the shorter way round).
     let dot = pl.qx * f(q[4]) + pl.qy * f(q[5]) + pl.qz * f(q[6]) + pl.qw * f(q[7]);
     let sg = if dot < 0.0 { -1.0 } else { 1.0 };
@@ -89,7 +134,8 @@ pub fn cradled(pl: &mut Placement, q: &mut [f32], c: &[f32], rig: &SimRig, holde
     // into the crib.)
     let at = smooth(clamp(e * 2.2, 0.0, 1.0));
     let x = lerp(x0, f(c[h * 3]), at);
-    let y = lerp(y0, f(c[h * 3 + 1]) + CRADLE.lift * s, at) + (at * std::f64::consts::PI).sin() * if holder.cuddle_t < 0.0 { 0.2 } else { 0.04 };
+    let y = lerp(y0, f(c[h * 3 + 1]) + CRADLE.lift * s, at)
+        + (at * std::f64::consts::PI).sin() * if holder.cuddle_t < 0.0 { 0.2 } else { 0.04 };
     let z = lerp(z0, f(c[h * 3 + 2]), at);
     rotate(qx, qy, qz, qw, 0.0, my, mz, q, 8);
     pl.x = x - f(q[8]);
@@ -108,13 +154,32 @@ pub fn cuddle_pose(add: &mut Additive, b: &HashMap<String, usize>, rig: &SimRig,
     let h = smooth(rig.hold_w);
     if r > 0.001 {
         // Bent over the rail (the taller, the further), the arms down into the crib, a little in.
-        let lean = CUDDLE.lean * clamp(1.0 + (rig.body.height * rig.scale - CUDDLE.height) * 1.2, 0.75, 1.4);
+        let lean = CUDDLE.lean
+            * clamp(
+                1.0 + (rig.body.height * rig.scale - CUDDLE.height) * 1.2,
+                0.75,
+                1.4,
+            );
         add_rotation(add, b["spine_01"], 1.0, 0.0, 0.0, lean * 0.67 * r);
         add_rotation(add, b["spine_02"], 1.0, 0.0, 0.0, lean * 0.33 * r);
         add_rotation(add, b["upperarm_l"], 0.0, 0.0, 1.0, 0.1 * r);
         add_rotation(add, b["upperarm_r"], 0.0, 0.0, 1.0, -0.1 * r);
-        add_rotation(add, b["upperarm_l"], 1.0, 0.0, 0.0, -(lean + CUDDLE.arms) * r);
-        add_rotation(add, b["upperarm_r"], 1.0, 0.0, 0.0, -(lean + CUDDLE.arms) * r);
+        add_rotation(
+            add,
+            b["upperarm_l"],
+            1.0,
+            0.0,
+            0.0,
+            -(lean + CUDDLE.arms) * r,
+        );
+        add_rotation(
+            add,
+            b["upperarm_r"],
+            1.0,
+            0.0,
+            0.0,
+            -(lean + CUDDLE.arms) * r,
+        );
         add_rotation(add, b["lowerarm_l"], 1.0, 0.0, 0.0, -0.15 * r);
         add_rotation(add, b["lowerarm_r"], 1.0, 0.0, 0.0, -0.15 * r);
         add_rotation(add, b["Head"], 1.0, 0.0, 0.0, 0.2 * r);
@@ -129,8 +194,8 @@ pub fn cuddle_pose(add: &mut Additive, b: &HashMap<String, usize>, rig: &SimRig,
         add_rotation(add, b["upperarm_r"], 0.0, 0.0, 1.0, 0.15 * h);
         add_rotation(add, b["upperarm_l"], 1.0, 0.0, 0.0, -0.15 * h);
         add_rotation(add, b["upperarm_r"], 1.0, 0.0, 0.0, -0.15 * h);
-        add_rotation(add, b["lowerarm_l"], 1.0, 0.0, 0.0, -1.0 * h);
-        add_rotation(add, b["lowerarm_r"], 1.0, 0.0, 0.0, -1.0 * h);
+        add_rotation(add, b["lowerarm_l"], 1.0, 0.0, 0.0, -h);
+        add_rotation(add, b["lowerarm_r"], 1.0, 0.0, 0.0, -h);
         add_rotation(add, b["lowerarm_l"], 0.0, 1.0, 0.0, 1.1 * h);
         add_rotation(add, b["lowerarm_r"], 0.0, 1.0, 0.0, -1.1 * h);
         // Feeding from a bottle: the right forearm up off the legs, the bottle in the hand over the baby (the teat
@@ -153,10 +218,19 @@ mod tests {
     use crate::characters::data::golden::{misc, set_with_child};
     use crate::characters::pose::make_additive;
 
-    fn rig_of(set: &super::super::data::CharacterSet, name: &str, yaw: f64, reach: f64, hold: f64, feeding: bool, cuddle_t: f64) -> SimRig {
+    fn rig_of(
+        set: &super::super::data::CharacterSet,
+        name: &str,
+        yaw: f64,
+        reach: f64,
+        hold: f64,
+        feeding: bool,
+        cuddle_t: f64,
+    ) -> SimRig {
         let body = set.bodies.get(name).unwrap().clone();
         let mut rig = SimRig::new(3, "x".into(), body, 1.02, 1.0, 0.0, 1.0, 1.0, 0);
-        (rig.yaw, rig.reach_w, rig.hold_w, rig.feeding, rig.cuddle_t) = (yaw, reach, hold, feeding, cuddle_t);
+        (rig.yaw, rig.reach_w, rig.hold_w, rig.feeding, rig.cuddle_t) =
+            (yaw, reach, hold, feeding, cuddle_t);
         rig
     }
 
@@ -174,25 +248,86 @@ mod tests {
         let mut add = make_additive(nb);
         cuddle_pose(&mut add, &set.bone, &holder, 1.3);
         for (i, w) in g["add"].as_array().unwrap().iter().enumerate() {
-            assert!((f64::from(add.q[i]) - w.as_f64().unwrap()).abs() < 1e-6, "add {i}");
+            assert!(
+                (f64::from(add.q[i]) - w.as_f64().unwrap()).abs() < 1e-6,
+                "add {i}"
+            );
         }
         let t: Vec<f32> = (0..nb * 3).map(|k| (k as f32 * 0.37).sin()).collect();
         let mut c = vec![0f32; 6];
         write_cradle(&set.bone, &t, &mut c, 1, &holder);
         for (i, w) in g["cradle"].as_array().unwrap().iter().enumerate() {
-            assert!((f64::from(c[i]) - w.as_f64().unwrap()).abs() < 1e-6, "cradle {i}");
+            assert!(
+                (f64::from(c[i]) - w.as_f64().unwrap()).abs() < 1e-6,
+                "cradle {i}"
+            );
         }
         let mut q = [0f32; 12];
-        let mut pl = Placement { x: 1.0, y: 0.5, z: -2.0, qx: 0.0, qy: 0.3f64.sin(), qz: 0.0, qw: 0.3f64.cos(), scale: 1.0, head: None, build: None, eyes: None };
+        let mut pl = Placement {
+            x: 1.0,
+            y: 0.5,
+            z: -2.0,
+            qx: 0.0,
+            qy: 0.3f64.sin(),
+            qz: 0.0,
+            qw: 0.3f64.cos(),
+            scale: 1.0,
+            head: None,
+            build: None,
+            eyes: None,
+        };
         cradled(&mut pl, &mut q, &c, &baby, &holder, 1, 0.6);
-        for (i, v) in [pl.x, pl.y, pl.z, pl.qx, pl.qy, pl.qz, pl.qw].iter().enumerate() {
-            assert!((v - g["cradled"][i].as_f64().unwrap()).abs() < 1e-6, "cradled {i}: {v}");
+        for (i, v) in [pl.x, pl.y, pl.z, pl.qx, pl.qy, pl.qz, pl.qw]
+            .iter()
+            .enumerate()
+        {
+            assert!(
+                (v - g["cradled"][i].as_f64().unwrap()).abs() < 1e-6,
+                "cradled {i}: {v}"
+            );
         }
-        let crib = PlacedObject { def: "crib".into(), rot: 1, yaw: 0.0, seat: Default::default(), stand: None, held: None, lift: 0.0, restful: true, built_in: false, quilt: None, footstool: None, ride: None, cx: 2.0, cz: 3.0, min_x: 0.0, min_z: 0.0, max_x: 0.0, max_z: 0.0 };
-        let mut pl = Placement { x: 1.0, y: 0.5, z: -2.0, qx: 0.0, qy: 0.3f64.sin(), qz: 0.0, qw: 0.3f64.cos(), scale: 1.0, head: None, build: None, eyes: None };
+        let crib = PlacedObject {
+            def: "crib".into(),
+            rot: 1,
+            yaw: 0.0,
+            seat: Default::default(),
+            stand: None,
+            held: None,
+            lift: 0.0,
+            restful: true,
+            built_in: false,
+            quilt: None,
+            footstool: None,
+            ride: None,
+            cx: 2.0,
+            cz: 3.0,
+            min_x: 0.0,
+            min_z: 0.0,
+            max_x: 0.0,
+            max_z: 0.0,
+        };
+        let mut pl = Placement {
+            x: 1.0,
+            y: 0.5,
+            z: -2.0,
+            qx: 0.0,
+            qy: 0.3f64.sin(),
+            qz: 0.0,
+            qw: 0.3f64.cos(),
+            scale: 1.0,
+            head: None,
+            build: None,
+            eyes: None,
+        };
         on_pad(&mut pl, &mut q, &baby, &crib);
-        for (i, v) in [pl.x, pl.y, pl.z, pl.qx, pl.qy, pl.qz, pl.qw].iter().enumerate() {
-            assert!((v - g["pad"][i].as_f64().unwrap()).abs() < 1e-6, "pad {i}: {v}");
+        for (i, v) in [pl.x, pl.y, pl.z, pl.qx, pl.qy, pl.qz, pl.qw]
+            .iter()
+            .enumerate()
+        {
+            assert!(
+                (v - g["pad"][i].as_f64().unwrap()).abs() < 1e-6,
+                "pad {i}: {v}"
+            );
         }
     }
 }

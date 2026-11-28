@@ -15,14 +15,50 @@ pub fn lie_pose(p: f64) -> PoseSpec {
         .with("pelvis", [-4.0, 0.0, 0.0])
         .with("spine_01", [2.0, 0.0, 0.0])
         .with("spine_02", [-1.4 * b, 0.0, 0.0])
-        .with("spine_03", [-1.0 * b, 0.0, 0.0])
+        .with("spine_03", [-b, 0.0, 0.0])
         .with("neck_01", [10.0, 4.0, 0.0])
         .with("Head", [8.0 + 0.6 * b, 9.0, 4.0]);
     let lift = 0.004 * b;
-    let ll = foot_ik('l', [-0.03, 0.002, -0.055], &body, LegOptions { foot: Some([30.0, -16.0, 0.0]), pole: Some([-0.2, 0.0, 1.0]), wide: None });
-    let lr = foot_ik('r', [0.03, 0.002, -0.055], &body, LegOptions { foot: Some([30.0, 16.0, 0.0]), pole: Some([0.2, 0.0, 1.0]), wide: None });
-    let al = arm_ik('l', [-0.08, 1.02, 0.14 + lift], &body, ArmOptions::new().palm().pole([-1.0, -0.4, -0.3]).pronate(60.0).hand(wrist('l', 10.0, 0.0)));
-    let ar = arm_ik('r', [0.07, 1.05, 0.15 + lift], &body, ArmOptions::new().palm().pole([1.0, -0.4, -0.3]).pronate(60.0).hand(wrist('r', 10.0, 0.0)));
+    let ll = foot_ik(
+        'l',
+        [-0.03, 0.002, -0.055],
+        &body,
+        LegOptions {
+            foot: Some([30.0, -16.0, 0.0]),
+            pole: Some([-0.2, 0.0, 1.0]),
+            wide: None,
+        },
+    );
+    let lr = foot_ik(
+        'r',
+        [0.03, 0.002, -0.055],
+        &body,
+        LegOptions {
+            foot: Some([30.0, 16.0, 0.0]),
+            pole: Some([0.2, 0.0, 1.0]),
+            wide: None,
+        },
+    );
+    let al = arm_ik(
+        'l',
+        [-0.08, 1.02, 0.14 + lift],
+        &body,
+        ArmOptions::new()
+            .palm()
+            .pole([-1.0, -0.4, -0.3])
+            .pronate(60.0)
+            .hand(wrist('l', 10.0, 0.0)),
+    );
+    let ar = arm_ik(
+        'r',
+        [0.07, 1.05, 0.15 + lift],
+        &body,
+        ArmOptions::new()
+            .palm()
+            .pole([1.0, -0.4, -0.3])
+            .pronate(60.0)
+            .hand(wrist('r', 10.0, 0.0)),
+    );
     spread!(body.clone(), ll, lr, al, ar)
 }
 

@@ -19,13 +19,23 @@ pub struct HangOver {
 
 impl HangOver {
     pub fn fwd(f: f64) -> HangOver {
-        HangOver { fwd: Some(f), ..HangOver::default() }
+        HangOver {
+            fwd: Some(f),
+            ..HangOver::default()
+        }
     }
     pub fn bend(b: f64) -> HangOver {
-        HangOver { bend: Some(b), ..HangOver::default() }
+        HangOver {
+            bend: Some(b),
+            ..HangOver::default()
+        }
     }
     pub fn fwd_bend(f: f64, b: f64) -> HangOver {
-        HangOver { fwd: Some(f), bend: Some(b), ..HangOver::default() }
+        HangOver {
+            fwd: Some(f),
+            bend: Some(b),
+            ..HangOver::default()
+        }
     }
 }
 
@@ -43,8 +53,14 @@ pub fn hang_arms_default() -> PoseSpec {
 pub fn hang_arms_lr(fwd: f64, out: f64, bend: f64, l: HangOver, r: HangOver) -> PoseSpec {
     let one = |side: char, o: HangOver| {
         PoseSpec::new()
-            .with(format!("upperarm_{side}"), hang(side, o.fwd.unwrap_or(fwd), o.out.unwrap_or(out)))
-            .with(format!("lowerarm_{side}"), elbow(side, o.bend.unwrap_or(bend), 12.0))
+            .with(
+                format!("upperarm_{side}"),
+                hang(side, o.fwd.unwrap_or(fwd), o.out.unwrap_or(out)),
+            )
+            .with(
+                format!("lowerarm_{side}"),
+                elbow(side, o.bend.unwrap_or(bend), 12.0),
+            )
             .with(format!("hand_{side}"), wrist(side, 8.0, 0.0))
     };
     one('l', l).merge(one('r', r))
@@ -54,7 +70,7 @@ pub fn hang_arms_lr(fwd: f64, out: f64, bend: f64, l: HangOver, r: HangOver) -> 
 pub fn breathe(p: f64, depth: f64) -> PoseSpec {
     let s = (p * TAU).sin();
     PoseSpec::new()
-        .with("spine_02", [-1.0 * s * depth, 0.0, 0.0])
+        .with("spine_02", [-s * depth, 0.0, 0.0])
         .with("spine_03", [-0.8 * s * depth, 0.0, 0.0])
         .with("clavicle", [0.0, 0.0, -0.8 * s * depth])
         .with("neck_01", [0.6 * s * depth, 0.0, 0.0])
@@ -83,7 +99,18 @@ pub struct StandOptions {
 
 impl Default for StandOptions {
     fn default() -> Self {
-        StandOptions { shift: 0.0, breath: 0.0, depth: 1.0, sink: 0.0, fwd: 0.0, lean: 0.0, twist: 0.0, head: [0.0; 3], feet: [0.0; 3], foot_r: None }
+        StandOptions {
+            shift: 0.0,
+            breath: 0.0,
+            depth: 1.0,
+            sink: 0.0,
+            fwd: 0.0,
+            lean: 0.0,
+            twist: 0.0,
+            head: [0.0; 3],
+            feet: [0.0; 3],
+            foot_r: None,
+        }
     }
 }
 
@@ -98,13 +125,43 @@ pub fn stand(o: StandOptions) -> PoseSpec {
     let body = PoseSpec::new()
         .with_move([0.022 * shift, -o.sink - 0.006 * shift.abs() + bm[1], o.fwd])
         .with("pelvis", [0.0, -2.0 * shift, 3.0 * shift])
-        .with("spine_01", [lean * 0.35, 1.0 * shift + twist * 0.2, -2.0 * shift])
-        .with("spine_02", [lean * 0.35 + bx("spine_02"), twist * 0.35, -1.2 * shift])
-        .with("spine_03", [lean * 0.3 + bx("spine_03"), twist * 0.45 + 1.0 * shift, -0.4 * shift])
+        .with(
+            "spine_01",
+            [lean * 0.35, 1.0 * shift + twist * 0.2, -2.0 * shift],
+        )
+        .with(
+            "spine_02",
+            [lean * 0.35 + bx("spine_02"), twist * 0.35, -1.2 * shift],
+        )
+        .with(
+            "spine_03",
+            [
+                lean * 0.3 + bx("spine_03"),
+                twist * 0.45 + 1.0 * shift,
+                -0.4 * shift,
+            ],
+        )
         .with_opt("clavicle_l", b.get("clavicle"))
-        .with("clavicle_r", [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])])
-        .with("neck_01", [-lean * 0.35 + bx("neck_01") + head[0] * 0.3, -twist * 0.3 + head[1] * 0.35, -shift * 1.0 + head[2] * 0.3])
-        .with("Head", [-lean * 0.35 + bx("Head") + head[0] * 0.7, -twist * 0.5 + head[1] * 0.65, head[2] * 0.7 + 1.5 * shift]);
+        .with(
+            "clavicle_r",
+            [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])],
+        )
+        .with(
+            "neck_01",
+            [
+                -lean * 0.35 + bx("neck_01") + head[0] * 0.3,
+                -twist * 0.3 + head[1] * 0.35,
+                -shift * 1.0 + head[2] * 0.3,
+            ],
+        )
+        .with(
+            "Head",
+            [
+                -lean * 0.35 + bx("Head") + head[0] * 0.7,
+                -twist * 0.5 + head[1] * 0.65,
+                head[2] * 0.7 + 1.5 * shift,
+            ],
+        );
     let fl = o.feet;
     let fr = o.foot_r.unwrap_or([-fl[0], fl[1], fl[2]]);
     let l = foot_ik('l', fl, &body, LegOptions::foot([0.0, -4.0, 0.0]));
@@ -121,7 +178,10 @@ pub struct ArmAt {
 
 impl ArmAt {
     pub fn at(at: Vec3) -> ArmAt {
-        ArmAt { at, opts: ArmOptions::new() }
+        ArmAt {
+            at,
+            opts: ArmOptions::new(),
+        }
     }
     pub fn pole(mut self, p: Vec3) -> ArmAt {
         self.opts.pole = Some(p);
@@ -162,7 +222,12 @@ fn idle_pose(p: f64) -> PoseSpec {
     // One breath per loop, the weight drifting from leg to leg; a glance aside and a small fidget.
     let shift = 0.55 * (p * TAU - 0.6).sin();
     let look = 6.0 * (p * TAU + 0.9).sin() * smooth(0.5 + 0.5 * (p * TAU).sin());
-    let body = stand(StandOptions { shift, breath: p, head: [1.5 * (p * TAU * 2.0).sin(), look, 1.5 * (p * TAU).sin()], ..Default::default() });
+    let body = stand(StandOptions {
+        shift,
+        breath: p,
+        head: [1.5 * (p * TAU * 2.0).sin(), look, 1.5 * (p * TAU).sin()],
+        ..Default::default()
+    });
     let fidget = bump(p, 0.55, 0.85, 0.1);
     let arms = hang_arms_lr(
         4.0 + 1.5 * (p * TAU + 2.0).sin(),
@@ -171,11 +236,26 @@ fn idle_pose(p: f64) -> PoseSpec {
         HangOver::fwd(3.0 - 1.5 * (p * TAU + 2.0).sin()),
         HangOver::fwd_bend(4.0 + 5.0 * fidget, 14.0 + 14.0 * fidget),
     );
-    spread!(body, arms, PoseSpec::new().with("hand_r", wrist('r', 8.0 + 12.0 * fidget * (p * TAU * 6.0).sin(), 4.0 * fidget)))
+    spread!(
+        body,
+        arms,
+        PoseSpec::new().with(
+            "hand_r",
+            wrist(
+                'r',
+                8.0 + 12.0 * fidget * (p * TAU * 6.0).sin(),
+                4.0 * fidget
+            )
+        )
+    )
 }
 
 fn mix_v(a: Vec3, b: Vec3, t: f64) -> Vec3 {
-    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
+    [
+        a[0] + (b[0] - a[0]) * t,
+        a[1] + (b[1] - a[1]) * t,
+        a[2] + (b[2] - a[2]) * t,
+    ]
 }
 
 /// Talking: three gestures in turn, nods on the beats.
@@ -189,29 +269,73 @@ fn talk_pose(p: f64) -> PoseSpec {
         breath: p,
         lean: 2.0 + 2.0 * g2,
         twist: 6.0 * g1 - 6.0 * g3,
-        head: [3.0 * g2 + 2.5 * beat.max(0.0) * (g1 + g3), 5.0 * g3 - 6.0 * g1, 3.0 * g1 - 3.0 * g3],
+        head: [
+            3.0 * g2 + 2.5 * beat.max(0.0) * (g1 + g3),
+            5.0 * g3 - 6.0 * g1,
+            3.0 * g1 - 3.0 * g3,
+        ],
         ..Default::default()
     });
     // Rest places of the hands (in front of the thighs), and the gesture places.
     let rest_l = [-0.2, 0.9, 0.08];
     let rest_r = [0.2, 0.9, 0.08];
-    let offer = [0.3 + 0.03 * (p * TAU * 3.0).sin(), 1.07 + 0.02 * beat * g1, 0.3];
+    let offer = [
+        0.3 + 0.03 * (p * TAU * 3.0).sin(),
+        1.07 + 0.02 * beat * g1,
+        0.3,
+    ];
     let shape_l = [-0.15 - 0.04 * (p * TAU * 3.0).sin(), 1.12, 0.3];
     let shape_r = [0.15 + 0.04 * (p * TAU * 3.0).sin(), 1.12, 0.3];
     let point = [-0.2, 1.15 + 0.035 * beat * g3, 0.32];
     let l = mix_v(mix_v(rest_l, shape_l, g2), point, g3);
     let r = mix_v(mix_v(rest_r, offer, g1), shape_r, g2);
-    let al = arm_ik('l', l, &body, ArmOptions::new().pronate(-50.0 * g2 - 10.0 * g3).hand(wrist('l', 10.0 - 20.0 * g2, 0.0)));
-    let ar = arm_ik('r', r, &body, ArmOptions::new().pronate(-70.0 * g1 - 50.0 * g2).hand(wrist('r', 10.0 - 25.0 * g1 - 20.0 * g2, 0.0)));
+    let al = arm_ik(
+        'l',
+        l,
+        &body,
+        ArmOptions::new()
+            .pronate(-50.0 * g2 - 10.0 * g3)
+            .hand(wrist('l', 10.0 - 20.0 * g2, 0.0)),
+    );
+    let ar = arm_ik(
+        'r',
+        r,
+        &body,
+        ArmOptions::new()
+            .pronate(-70.0 * g1 - 50.0 * g2)
+            .hand(wrist('r', 10.0 - 25.0 * g1 - 20.0 * g2, 0.0)),
+    );
     spread!(body, al, ar)
 }
 
 /// Arms folded across the chest, the left forearm over the right; weight on one leg.
 fn fold_pose(p: f64) -> PoseSpec {
-    let body = stand(StandOptions { shift: -0.6 + 0.12 * (p * TAU).sin(), breath: p, depth: 1.2, head: [-1.0, 4.0 * (p * TAU + 1.0).sin(), 3.0], ..Default::default() });
+    let body = stand(StandOptions {
+        shift: -0.6 + 0.12 * (p * TAU).sin(),
+        breath: p,
+        depth: 1.2,
+        head: [-1.0, 4.0 * (p * TAU + 1.0).sin(), 3.0],
+        ..Default::default()
+    });
     let lift = 0.004 * (p * TAU).sin();
-    let l = arm_ik('l', [0.15, 1.17 + lift, 0.18], &body, ArmOptions::new().pole([-0.3, -1.0, 0.05]).pronate(10.0).hand(wrist('l', 25.0, 0.0)));
-    let r = arm_ik('r', [-0.14, 1.14 + lift, 0.14], &body, ArmOptions::new().pole([0.3, -1.0, 0.05]).pronate(10.0).hand(wrist('r', 25.0, 0.0)));
+    let l = arm_ik(
+        'l',
+        [0.15, 1.17 + lift, 0.18],
+        &body,
+        ArmOptions::new()
+            .pole([-0.3, -1.0, 0.05])
+            .pronate(10.0)
+            .hand(wrist('l', 25.0, 0.0)),
+    );
+    let r = arm_ik(
+        'r',
+        [-0.14, 1.14 + lift, 0.14],
+        &body,
+        ArmOptions::new()
+            .pole([0.3, -1.0, 0.05])
+            .pronate(10.0)
+            .hand(wrist('r', 25.0, 0.0)),
+    );
     spread!(body, l, r)
 }
 
@@ -223,9 +347,36 @@ const PHONE_DEV: f64 = -30.0;
 /// Phone to the right ear, the left arm across the waist holding the right elbow; small nods and shifts.
 fn phone_pose(p: f64) -> PoseSpec {
     let talk = (p * TAU * 2.0).sin().max(0.0);
-    let body = stand(StandOptions { shift: 0.5 + 0.15 * (p * TAU).sin(), breath: p, twist: -4.0, head: [4.0 + 3.0 * talk * (p * TAU * 8.0).sin(), -6.0 + 4.0 * (p * TAU).sin(), -9.0], ..Default::default() });
-    let r = arm_ik('r', point_on(&body, "Head", PHONE_AT), &body, ArmOptions::new().palm().pole([0.5, -1.0, 0.5]).pronate(60.0).hand(wrist('r', -10.0, PHONE_DEV)));
-    let l = arm_ik('l', [0.12, 1.06, 0.13], &body, ArmOptions::new().pole([-0.3, -1.0, 0.0]).pronate(70.0).hand(wrist('l', 30.0, 0.0)));
+    let body = stand(StandOptions {
+        shift: 0.5 + 0.15 * (p * TAU).sin(),
+        breath: p,
+        twist: -4.0,
+        head: [
+            4.0 + 3.0 * talk * (p * TAU * 8.0).sin(),
+            -6.0 + 4.0 * (p * TAU).sin(),
+            -9.0,
+        ],
+        ..Default::default()
+    });
+    let r = arm_ik(
+        'r',
+        point_on(&body, "Head", PHONE_AT),
+        &body,
+        ArmOptions::new()
+            .palm()
+            .pole([0.5, -1.0, 0.5])
+            .pronate(60.0)
+            .hand(wrist('r', -10.0, PHONE_DEV)),
+    );
+    let l = arm_ik(
+        'l',
+        [0.12, 1.06, 0.13],
+        &body,
+        ArmOptions::new()
+            .pole([-0.3, -1.0, 0.0])
+            .pronate(70.0)
+            .hand(wrist('l', 30.0, 0.0)),
+    );
     spread!(body, r, l)
 }
 
@@ -233,14 +384,44 @@ fn phone_pose(p: f64) -> PoseSpec {
 fn read_pose(p: f64) -> PoseSpec {
     let turn = bump(p, 0.6, 0.85, 0.08);
     let across = (std::f64::consts::PI * ramp(p, 0.6, 0.85)).sin();
-    let body = stand(StandOptions { shift: 0.3 * (p * TAU).sin(), breath: p, lean: 3.0, head: [18.0 - 2.0 * turn, 3.0 * (p * TAU).sin() - 4.0 * across, 0.0], ..Default::default() });
-    let l = arm_ik('l', [-0.11, 1.22, 0.3], &body, ArmOptions::new().palm().pole([-0.3, -1.0, -0.2]).pronate(-60.0).hand(wrist('l', -10.0, 0.0)));
-    let r = arm_ik('r', [0.11 - 0.17 * across, 1.22 + 0.03 * turn, 0.3 + 0.02 * turn], &body, ArmOptions::new().palm().pole([0.3, -1.0, -0.2]).pronate(-60.0 + 50.0 * turn).hand(wrist('r', -10.0 + 20.0 * turn, 0.0)));
+    let body = stand(StandOptions {
+        shift: 0.3 * (p * TAU).sin(),
+        breath: p,
+        lean: 3.0,
+        head: [18.0 - 2.0 * turn, 3.0 * (p * TAU).sin() - 4.0 * across, 0.0],
+        ..Default::default()
+    });
+    let l = arm_ik(
+        'l',
+        [-0.11, 1.22, 0.3],
+        &body,
+        ArmOptions::new()
+            .palm()
+            .pole([-0.3, -1.0, -0.2])
+            .pronate(-60.0)
+            .hand(wrist('l', -10.0, 0.0)),
+    );
+    let r = arm_ik(
+        'r',
+        [0.11 - 0.17 * across, 1.22 + 0.03 * turn, 0.3 + 0.02 * turn],
+        &body,
+        ArmOptions::new()
+            .palm()
+            .pole([0.3, -1.0, -0.2])
+            .pronate(-60.0 + 50.0 * turn)
+            .hand(wrist('r', -10.0 + 20.0 * turn, 0.0)),
+    );
     spread!(body, l, r)
 }
 
 fn yes_base(p: f64, nod: f64) -> PoseSpec {
-    let body = stand(StandOptions { shift: 0.3, breath: p * 0.8, head: [nod, 0.0, 2.0], lean: nod * 0.08, ..Default::default() });
+    let body = stand(StandOptions {
+        shift: 0.3,
+        breath: p * 0.8,
+        head: [nod, 0.0, 2.0],
+        lean: nod * 0.08,
+        ..Default::default()
+    });
     spread!(body, hang_arms(5.0, 7.0, 16.0))
 }
 
@@ -269,9 +450,23 @@ pub fn idle_clips() -> Vec<ClipDef> {
         cycle("no", ClipOptions::new(2.5, true), |p| {
             let amp = 0.75 + 0.25 * (p * TAU).cos();
             let shake = (p * TAU * 3.0).sin();
-            let body = stand(StandOptions { shift: -0.4 * (p * TAU).cos(), breath: p, lean: -1.0, head: [2.0, 15.0 * amp * shake, -2.0 * shake], twist: -3.0 * shake, ..Default::default() });
+            let body = stand(StandOptions {
+                shift: -0.4 * (p * TAU).cos(),
+                breath: p,
+                lean: -1.0,
+                head: [2.0, 15.0 * amp * shake, -2.0 * shake],
+                twist: -3.0 * shake,
+                ..Default::default()
+            });
             let up = 0.5 + 0.5 * (p * TAU).cos();
-            let r = arm_ik('r', [0.24 + 0.03 * shake, 1.0 + 0.06 * up, 0.24], &body, ArmOptions::new().pronate(-40.0).hand(wrist('r', -20.0, 0.0)));
+            let r = arm_ik(
+                'r',
+                [0.24 + 0.03 * shake, 1.0 + 0.06 * up, 0.24],
+                &body,
+                ArmOptions::new()
+                    .pronate(-40.0)
+                    .hand(wrist('r', -20.0, 0.0)),
+            );
             spread!(body, hang_arms(5.0, 7.0, 16.0), r)
         }),
         cycle("phone", ClipOptions::new(88.0 / 30.0, true), phone_pose),
@@ -286,11 +481,25 @@ pub fn idle_clips() -> Vec<ClipDef> {
                 .map(|(i, &t)| {
                     key(t, move || {
                         let up = if t > 0.05 && t < 0.9 { 1.0 } else { 0.0 };
-                        let body = stand(StandOptions { shift: -0.3, breath: t, twist: 4.0 * up, head: [-2.0 * up, -4.0 * up, 4.0 * up], ..Default::default() });
+                        let body = stand(StandOptions {
+                            shift: -0.3,
+                            breath: t,
+                            twist: 4.0 * up,
+                            head: [-2.0 * up, -4.0 * up, 4.0 * up],
+                            ..Default::default()
+                        });
                         let side = if i % 2 == 1 { 0.05 } else { -0.05 };
                         let mut pose = spread!(body.clone(), hang_arms_default());
                         if up != 0.0 {
-                            pose = pose.merge(arm_ik('r', [0.33 + side, 1.63, 0.12], &body, ArmOptions::new().pole([1.0, -0.7, -0.2]).pronate(-10.0).hand(wrist('r', -10.0, side * 200.0))));
+                            pose = pose.merge(arm_ik(
+                                'r',
+                                [0.33 + side, 1.63, 0.12],
+                                &body,
+                                ArmOptions::new()
+                                    .pole([1.0, -0.7, -0.2])
+                                    .pronate(-10.0)
+                                    .hand(wrist('r', -10.0, side * 200.0)),
+                            ));
                         }
                         pose
                     })
@@ -299,4 +508,3 @@ pub fn idle_clips() -> Vec<ClipDef> {
         ),
     ]
 }
-

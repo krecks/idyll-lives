@@ -89,7 +89,8 @@ struct Furniture {
     footstools: BTreeMap<String, Vec<f64>>,
 }
 
-static FURNITURE: LazyLock<Furniture> = LazyLock::new(|| serde_json::from_str(include_str!("furniture.json")).expect("furniture.json"));
+static FURNITURE: LazyLock<Furniture> =
+    LazyLock::new(|| serde_json::from_str(include_str!("furniture.json")).expect("furniture.json"));
 
 /// Seat surface height (m) and forward offset of the hips from the object's centre, per object def.
 pub fn seats() -> &'static BTreeMap<String, Seat> {
@@ -133,7 +134,19 @@ pub struct Tuck {
     pub rate: f64,
     pub back: f64,
 }
-pub const TUCK: Tuck = Tuck { edge: 0.24, far: 0.3, knees: 0.56, knee_up: 0.11, toes: 0.62, toe_up: 0.12, clear: 0.02, max: 0.45, rise: 0.45, rate: 3.0, back: 4.0 };
+pub const TUCK: Tuck = Tuck {
+    edge: 0.24,
+    far: 0.3,
+    knees: 0.56,
+    knee_up: 0.11,
+    toes: 0.62,
+    toe_up: 0.12,
+    clear: 0.02,
+    max: 0.45,
+    rise: 0.45,
+    rate: 3.0,
+    back: 4.0,
+};
 /// The height (m) the seated clips are made for (their reaches scale with the body).
 pub const CLIP_HEIGHT: f64 = 1.77;
 
@@ -144,13 +157,19 @@ pub fn seat_of(def: Option<&ObjectDef>, id: &str) -> Seat {
     if let Some(s) = seats().get(id) {
         return s.clone();
     }
-    let Some(own) = own else { return default_seat().clone() };
+    let Some(own) = own else {
+        return default_seat().clone();
+    };
     Seat {
         h: own.height,
         fwd: own.forward.unwrap_or(0.0),
         back: own.facing == Some(SeatFront::Back),
         legs_out: own.legs == Some(Legs::Out),
-        pedals: own.pedals.as_ref().map(|p| SeatPedals { h: p.height, fwd: p.forward.unwrap_or(0.0), crank: p.crank }),
+        pedals: own.pedals.as_ref().map(|p| SeatPedals {
+            h: p.height,
+            fwd: p.forward.unwrap_or(0.0),
+            crank: p.crank,
+        }),
         recline: own.recline.map(|r| (r * std::f64::consts::PI) / 180.0),
         ..Seat::default()
     }
@@ -170,15 +189,44 @@ pub struct FeetUp {
     pub slide: f64,
     pub slouch: f64,
 }
-pub const FEET_UP: FeetUp = FeetUp { heel: 0.14, edge: 0.03, ankle: 0.075, side: 0.3, reach: 0.995, near: 0.6, slide: 0.18, slouch: 1.4 };
+pub const FEET_UP: FeetUp = FeetUp {
+    heel: 0.14,
+    edge: 0.03,
+    ankle: 0.075,
+    side: 0.3,
+    reach: 0.995,
+    near: 0.6,
+    slide: 0.18,
+    slouch: 1.4,
+};
 pub const NO_FEET_UP: [&str; 5] = ["music", "meditate", "toilet", "bath", "wash"];
 /// On a footrest (`Seat.rest`): the ankle this far (m, for the reference height) behind its front, the ball of the foot on it.
 pub const REST_BACK: f64 = 0.09;
 /// The sofas slept on for the night by whoever has no bed: lain along the seat, the head at one arm, under a blanket.
-pub const SOFA_NIGHTS: [&str; 5] = ["sofa", "loveseat", "sofaDesign", "sofaThree", "sofaThreeSeat"];
+pub const SOFA_NIGHTS: [&str; 5] = [
+    "sofa",
+    "loveseat",
+    "sofaDesign",
+    "sofaThree",
+    "sofaThreeSeat",
+];
 /// Beds whose sleepers get a blanket (pack hammocks and nap pods don't), and the sofas slept on for the night.
 pub fn blanket_beds() -> Vec<&'static str> {
-    let mut v = vec!["bed", "lazy.snoozecloudBed", "bedSingle", "bedBunk", "bedFuton", "bedKing", "bedDouble", "bedQueenUpholstered", "bedCanopy", "kidsBed", "kidsBedCar", "wallBed", "bedDaybed"];
+    let mut v = vec![
+        "bed",
+        "lazy.snoozecloudBed",
+        "bedSingle",
+        "bedBunk",
+        "bedFuton",
+        "bedKing",
+        "bedDouble",
+        "bedQueenUpholstered",
+        "bedCanopy",
+        "kidsBed",
+        "kidsBedCar",
+        "wallBed",
+        "bedDaybed",
+    ];
     v.extend(SOFA_NIGHTS);
     v
 }
@@ -223,7 +271,14 @@ pub struct SlingK {
     pub back: f64,
     pub crown: f64,
 }
-pub const SLING: SlingK = SlingK { pillow: 0.07, ankle: 0.07, feet: 0.12, lift: 0.7, back: 0.02, crown: 0.08 };
+pub const SLING: SlingK = SlingK {
+    pillow: 0.07,
+    ankle: 0.07,
+    feet: 0.12,
+    lift: 0.7,
+    back: 0.02,
+    crown: 0.08,
+};
 /// A sling's top `d` m from its middle along the sleeper (a parabola from `low` to `end` at the bars).
 pub fn sling_top(sling: &Sling, d: f64) -> f64 {
     sling.low + (sling.end - sling.low) * 1.0f64.min((d / sling.half).powi(2))
@@ -242,7 +297,10 @@ pub struct Pedal {
     pub turn: f64,
     pub ankle: [f64; 2],
 }
-pub const PEDAL: Pedal = Pedal { turn: 1.2, ankle: [0.08, -0.09] };
+pub const PEDAL: Pedal = Pedal {
+    turn: 1.2,
+    ankle: [0.08, -0.09],
+};
 /// On the weight bench: the knee this share of the thigh's length on from the hip, towards the feet.
 pub const BENCH_KNEE: f64 = 0.92;
 /// The hips' joints this far (m, the reference body) out from the middle.
@@ -275,7 +333,10 @@ pub fn rising() -> Vec<String> {
 }
 /// Sitting on the floor, and sitting down there.
 pub fn on_floor() -> Vec<String> {
-    FLOOR_SITS.iter().flat_map(|f| [format!("sit{}", f.name), format!("sitDown{}", f.name)]).collect()
+    FLOOR_SITS
+        .iter()
+        .flat_map(|f| [format!("sit{}", f.name), format!("sitDown{}", f.name)])
+        .collect()
 }
 /// How a seat `h` m over the floor under it is sat on: on a chair's clips (''), or on the floor by the floor clips:
 /// under 0.2 m cross-legged on a floor cushion or a hearth's (`Floor`), under 0.07 m on the ground against a tree's
@@ -296,12 +357,24 @@ pub struct SitClips {
     pub up: String,
 }
 pub fn sit_clips(name: &str) -> SitClips {
-    SitClips { sit: format!("sit{name}"), down: format!("sitDown{name}"), up: format!("standUp{name}") }
+    SitClips {
+        sit: format!("sit{name}"),
+        down: format!("sitDown{name}"),
+        up: format!("standUp{name}"),
+    }
 }
 /// Clips whose legs are placed by `legTo`: sitting (pedalling, legs out along a chaise), lying (in a hammock) and riding a bike.
 pub fn leg_clips() -> Vec<String> {
-    let mut v: Vec<String> = ["sit", "sitHands", "lie"].iter().map(|s| s.to_string()).collect();
-    v.extend(RIDE_BIKE.iter().chain(RIDE_BIKE_CHILD.iter()).map(|r| r.clip.clone()));
+    let mut v: Vec<String> = ["sit", "sitHands", "lie"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    v.extend(
+        RIDE_BIKE
+            .iter()
+            .chain(RIDE_BIKE_CHILD.iter())
+            .map(|r| r.clip.clone()),
+    );
     v
 }
 /// Pelvis offset of the seated clip for one body (scale 1).
@@ -385,7 +458,8 @@ mod tests {
 
     #[test]
     fn furniture_is_the_ts_file() {
-        let ts = client_base::testing::public_file("../src/render/shared/characters/furniture.json");
+        let ts =
+            client_base::testing::public_file("../src/render/shared/characters/furniture.json");
         assert_eq!(ts, include_str!("furniture.json"));
         assert_eq!(seats().len(), 77);
         assert_eq!(beds().len(), 27);
@@ -399,6 +473,17 @@ mod tests {
         assert_eq!(floor_sit(0.45), "");
         assert_eq!(seat_of(None, "sofa").h, 0.44);
         assert_eq!(seat_of(None, "unknownThing").h, 0.45);
-        assert_eq!(sling_top(&Sling { low: 0.4, end: 0.8, half: 1.0, head: 0.0 }, 2.0), 0.8);
+        assert_eq!(
+            sling_top(
+                &Sling {
+                    low: 0.4,
+                    end: 0.8,
+                    half: 1.0,
+                    head: 0.0
+                },
+                2.0
+            ),
+            0.8
+        );
     }
 }

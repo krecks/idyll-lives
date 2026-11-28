@@ -3,15 +3,21 @@
 //! the things used from inside or up against them (`STEP_IN`), rides, cuddles and carrying a baby, held instruments,
 //! a station's tools and what is put down there. The data of the residents' state machine, engine-neutral.
 
-use super::clips::games::{BOULDER, FOOS, FOOS_LANES, POOL, SMASH, YOGA_AT, dart_in_hand, foos_clip};
+use super::clips::games::{
+    BOULDER, FOOS, FOOS_LANES, POOL, SMASH, YOGA_AT, dart_in_hand, foos_clip,
+};
 use super::clips::low::{KNEEL_LANES, KNEEL_TABLE};
 use super::clips::play::{BALL_PIT, PLAY_TENT};
 use super::clips::props::TOSS_LET_GO;
 use super::clips::reach::{BOARD, CLOCK, CUPBOARD_OF, FEEDER, put_away};
-use super::clips::rides::{BUNK_DOWN, BUNK_UP, RIDE_HORSE, RIDE_ROUND, RIDE_SEESAW, RIDE_SPRING, RIDE_SWING, SLIDE};
+use super::clips::rides::{
+    BUNK_DOWN, BUNK_UP, RIDE_HORSE, RIDE_ROUND, RIDE_SEESAW, RIDE_SPRING, RIDE_SWING, SLIDE,
+};
 use super::clips::shot::{SHOT, STREET_SHOT};
 use super::clips::street::{CLIMB, CLIMB_LANES, FOUNTAIN, Fit, Fitted, Size, climb_clip};
-use super::clips::uses::{CUT_ROSE, EYEPIECE, LECTERN, PICK_APPLE, PICK_HIGH, PICK_LEMON, PLATE_HOLD, SHOWER_CHILD};
+use super::clips::uses::{
+    CUT_ROSE, EYEPIECE, LECTERN, PICK_APPLE, PICK_HIGH, PICK_LEMON, PLATE_HOLD, SHOWER_CHILD,
+};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
@@ -70,7 +76,9 @@ pub fn stand_back(def: &str) -> Option<f64> {
         "garden.herbs" | "foodie.herbGarden" => -0.5,
         "sink" => -0.35,
         "sinkPedestal" => -0.5,
-        "sinkConsole" | "sinkVessel" | "vanityDouble" | "farmhouseSink" | "counterSinkDouble" => -0.45,
+        "sinkConsole" | "sinkVessel" | "vanityDouble" | "farmhouseSink" | "counterSinkDouble" => {
+            -0.45
+        }
         "breakfastCounter" => -0.3,
         "chemistrySet" => -0.35,
         "dumbbells" => -0.6,
@@ -88,12 +96,22 @@ pub struct Hugged {
     pub at: f64,
 }
 pub fn hugged(def: &str) -> Option<Hugged> {
-    (def == "teddyBear").then_some(Hugged { reach: 0.58, at: 0.6 })
+    (def == "teddyBear").then_some(Hugged {
+        reach: 0.58,
+        at: 0.6,
+    })
 }
 /// Things talked to, looked at or listened to with the head level, not tipped down to them: the telescope, and the
 /// mirrors, looked into at eye height.
 pub fn level_gaze(def: &str) -> bool {
-    ["telescope", "mirror", "mirrorWall", "mirrorRound", "mirrorFloor"].contains(&def)
+    [
+        "telescope",
+        "mirror",
+        "mirrorWall",
+        "mirrorRound",
+        "mirrorFloor",
+    ]
+    .contains(&def)
 }
 /// Crouched (the `crouch` clip): the shoulders' height for a body's standing height.
 pub const CROUCH_SHOULDER: f64 = 0.55;
@@ -140,7 +158,14 @@ pub fn by_size<F: Fitted>(sizes: &[Size<F>], clips: impl Fn(&str) -> Vec<String>
         .iter()
         .map(|s| {
             let fit: Fit = s.fit.base();
-            StepBy { min: s.min, clips: clips(&s.clip), at: StepAt { to: fit.to, up: fit.up } }
+            StepBy {
+                min: s.min,
+                clips: clips(&s.clip),
+                at: StepAt {
+                    to: fit.to,
+                    up: fit.up,
+                },
+            }
         })
         .collect()
 }
@@ -148,28 +173,78 @@ fn own<F: Fitted>(sizes: &[Size<F>]) -> Vec<StepBy> {
     by_size(sizes, |c| vec![c.to_string()])
 }
 fn one(clips: &[&str], to: f64, up: Option<f64>) -> Vec<StepBy> {
-    vec![StepBy { min: 0.0, clips: clips.iter().map(|c| c.to_string()).collect(), at: StepAt { to, up } }]
+    vec![StepBy {
+        min: 0.0,
+        clips: clips.iter().map(|c| c.to_string()).collect(),
+        at: StepAt { to, up },
+    }]
 }
 /// Eating a picked fruit (after the pick), bite by bite.
 pub const EAT_FRUIT: [&str; 6] = ["eat", "idle", "eat", "idle", "eat", "idle"];
 
 fn step_in_entries() -> Vec<(String, StepIn)> {
     let e = |k: &str, v: StepIn| (k.to_string(), v);
-    let by = |by: Vec<StepBy>| StepIn { by, ..StepIn::default() };
-    let lanes = |by: Vec<StepBy>, l: &[f64]| StepIn { by, lanes: Some(l.to_vec()), ..StepIn::default() };
+    let by = |by: Vec<StepBy>| StepIn {
+        by,
+        ..StepIn::default()
+    };
+    let lanes = |by: Vec<StepBy>, l: &[f64]| StepIn {
+        by,
+        lanes: Some(l.to_vec()),
+        ..StepIn::default()
+    };
     let mut v = vec![
         e("drinkingFountain", by(own(&FOUNTAIN))),
         // Onto its floor (the plinth, 12 cm), facing the phone at the back.
-        e("phoneBooth", StepIn { by: one(&["phone"], -0.04, Some(0.12)), wait: Some(1.0), back: Some(0.25), out: Some(0.25), ..StepIn::default() }),
+        e(
+            "phoneBooth",
+            StepIn {
+                by: one(&["phone"], -0.04, Some(0.12)),
+                wait: Some(1.0),
+                back: Some(0.25),
+                out: Some(0.25),
+                ..StepIn::default()
+            },
+        ),
         // Side by side on the net (0.9 m wide, from -0.75 m), each round over the deck and down the pole.
-        e("climbingFrame", StepIn { by: by_size(&CLIMB, |c| (0..CLIMB_LANES.len()).map(|l| climb_clip(c, l)).collect()), lanes: Some(CLIMB_LANES.to_vec()), per_lane: true, ..StepIn::default() }),
+        e(
+            "climbingFrame",
+            StepIn {
+                by: by_size(&CLIMB, |c| {
+                    (0..CLIMB_LANES.len()).map(|l| climb_clip(c, l)).collect()
+                }),
+                lanes: Some(CLIMB_LANES.to_vec()),
+                per_lane: true,
+                ..StepIn::default()
+            },
+        ),
         // A round from the run-out's foot: round to the ladder, up it, down the chute and back.
         e("slide", by(own(&SLIDE))),
         // Games and sport up against the thing: bent over the pool table's long rail (two players, one on each long
         // side), at a pair of the foosball rods (one each side), at the plate stack and the crate, up on the
         // bouldering wall's crash mat, and on the yoga mat's front end, facing along it.
-        e("poolTable", StepIn { by: own(&POOL), lanes: Some(vec![-0.55, 0.55]), sides: true, ..StepIn::default() }),
-        e("foosball", StepIn { by: by_size(&FOOS, |c| (0..FOOS_LANES.len()).map(|l| foos_clip(c, l)).collect()), lanes: Some(FOOS_LANES.to_vec()), per_lane: true, square: true, sides: true, ..StepIn::default() }),
+        e(
+            "poolTable",
+            StepIn {
+                by: own(&POOL),
+                lanes: Some(vec![-0.55, 0.55]),
+                sides: true,
+                ..StepIn::default()
+            },
+        ),
+        e(
+            "foosball",
+            StepIn {
+                by: by_size(&FOOS, |c| {
+                    (0..FOOS_LANES.len()).map(|l| foos_clip(c, l)).collect()
+                }),
+                lanes: Some(FOOS_LANES.to_vec()),
+                per_lane: true,
+                square: true,
+                sides: true,
+                ..StepIn::default()
+            },
+        ),
         e("hotHeaded.smashBin", by(own(&SMASH))),
         e("energetic.boulderingWall", lanes(own(&BOULDER), &[0.0])),
         e("yogaMat", by(one(&["yoga"], YOGA_AT.to, Some(YOGA_AT.up)))),
@@ -194,9 +269,15 @@ fn step_in_entries() -> Vec<(String, StepIn)> {
         // Out on the court (2.5 m from the hoop's middle, a lane each for two), shooting; the streetball hoop's shot
         // from its two places 2.2 m out, a pace apart.
         e("basketballHoop:exercise", lanes(own(&SHOT), &[-0.45, 0.45])),
-        e("energetic.streetballHoop:exercise", lanes(own(&STREET_SHOT), &[-0.45, 0.45])),
+        e(
+            "energetic.streetballHoop:exercise",
+            lanes(own(&STREET_SHOT), &[-0.45, 0.45]),
+        ),
         // The arbour's roses tended at its front posts, the bloom there cut, not at the seat.
-        e("romantic.roseArbourSwing:prune", lanes(own(&CUT_ROSE), &[-0.84, 0.84])),
+        e(
+            "romantic.roseArbourSwing:prune",
+            lanes(own(&CUT_ROSE), &[-0.84, 0.84]),
+        ),
         // Reading the cookbook open on the lectern, the hands on it, from its place 0.52 m out.
         e("foodie.cookbookLectern:read", by(own(&LECTERN))),
         // Kneeling at the low train table's edge, the hands on its track and its little town, a lane each.
@@ -211,16 +292,36 @@ fn step_in_entries() -> Vec<(String, StepIn)> {
         // At the microwave on the counter's right, the hands at its door.
         e("microwave", lanes(one(&[], 0.55, None), &[-0.2])),
         // At the mic stand, singing into it; up on the stage, each at a mic stand.
-        e("cheerful.karaokeMachine", lanes(one(&[], 0.45, None), &[0.18])),
-        e("outgoing.karaokeStage", lanes(one(&[], 0.36, Some(0.146)), &[-0.36, 0.36])),
+        e(
+            "cheerful.karaokeMachine",
+            lanes(one(&[], 0.45, None), &[0.18]),
+        ),
+        e(
+            "outgoing.karaokeStage",
+            lanes(one(&[], 0.36, Some(0.146)), &[-0.36, 0.36]),
+        ),
         // Bent down to the eyepiece of the tube aimed up, from nearer than the tile.
         e("telescope:look", by(own(&EYEPIECE))),
         // Picking the fruit hanging at the front, then eating it; lemons are picked for the kitchen, one after another.
-        e("garden.apple:eat", by(by_size(&PICK_APPLE, |c| std::iter::once(c.to_string()).chain(EAT_FRUIT.iter().map(|s| s.to_string())).collect()))),
+        e(
+            "garden.apple:eat",
+            by(by_size(&PICK_APPLE, |c| {
+                std::iter::once(c.to_string())
+                    .chain(EAT_FRUIT.iter().map(|s| s.to_string()))
+                    .collect()
+            })),
+        ),
         e("garden.lemonTree:harvest", by(own(&PICK_LEMON))),
         // Children's play: over the ball pit's rim into its middle, wading, jumping and sitting in the balls; down at
         // the play tent's door, crawling in to play on its mat and back out.
-        e("ballPit", StepIn { by: own(&BALL_PIT), over: Some(BALL_PIT[0].fit.over), ..StepIn::default() }),
+        e(
+            "ballPit",
+            StepIn {
+                by: own(&BALL_PIT),
+                over: Some(BALL_PIT[0].fit.over),
+                ..StepIn::default()
+            },
+        ),
         e("playTent", by(own(&PLAY_TENT))),
     ]);
     v
@@ -239,7 +340,10 @@ static STEP_IN_OF: LazyLock<HashMap<String, StepInOf>> = LazyLock::new(|| {
             Some(at) => (key[..at].to_string(), Some(key[at + 1..].to_string())),
             None => (key.clone(), None),
         };
-        let of = m.entry(def).or_insert_with(|| StepInOf { all: None, uses: HashMap::new() });
+        let of = m.entry(def).or_insert_with(|| StepInOf {
+            all: None,
+            uses: HashMap::new(),
+        });
         match tag {
             None => of.all = Some(entry),
             Some(t) => {
@@ -254,7 +358,9 @@ static STEP_IN_OF: LazyLock<HashMap<String, StepInOf>> = LazyLock::new(|| {
 pub fn step_in(key: &str) -> Option<&'static StepIn> {
     match key.find(':') {
         None => STEP_IN_OF.get(key).and_then(|o| o.all.as_ref()),
-        Some(at) => STEP_IN_OF.get(&key[..at]).and_then(|o| o.uses.get(&key[at + 1..])),
+        Some(at) => STEP_IN_OF
+            .get(&key[..at])
+            .and_then(|o| o.uses.get(&key[at + 1..])),
     }
 }
 
@@ -278,7 +384,12 @@ pub struct WalkIn {
     pub turn: f64,
     pub side: f64,
 }
-pub const WALK_IN: WalkIn = WalkIn { min: 0.25, pace: 0.8, turn: 0.8, side: 0.55 };
+pub const WALK_IN: WalkIn = WalkIn {
+    min: 0.25,
+    pace: 0.8,
+    turn: 0.8,
+    side: 0.55,
+};
 /// Showers with a door: seconds of standing while it slides open before stepping in (`in_`), and when the use ends
 /// before stepping out, through the opening (`door`: its middle, m to the shower's right of its middle and ahead of it).
 pub struct WalkWait {
@@ -287,7 +398,11 @@ pub struct WalkWait {
     pub door: [f64; 2],
 }
 pub fn walk_wait(def: &str) -> Option<WalkWait> {
-    (def == "shower").then_some(WalkWait { in_: 0.7, out: 0.7, door: [0.21, 0.45] })
+    (def == "shower").then_some(WalkWait {
+        in_: 0.7,
+        out: 0.7,
+        door: [0.21, 0.45],
+    })
 }
 /// Over a rim (`StepIn.over`): up on it from this far (m) either side.
 pub const STEP_OVER: f64 = 0.3;
@@ -300,7 +415,10 @@ pub struct Ride {
     pub sync: bool,
 }
 fn ride_of<F>(s: &[Size<F>], sync: bool) -> Ride {
-    Ride { sizes: s.iter().map(|z| (z.clip.clone(), z.min)).collect(), sync }
+    Ride {
+        sizes: s.iter().map(|z| (z.clip.clone(), z.min)).collect(),
+        sync,
+    }
 }
 /// Rides sat astride, in a frame (`walksIn`: not walked onto).
 pub const STRADDLED: [&str; 3] = ["rockingHorse", "springRider", "seesaw"];
@@ -321,7 +439,10 @@ pub struct BunkLadder {
     pub fade: f64,
     pub lie: f64,
 }
-pub const BUNK_LADDER: BunkLadder = BunkLadder { fade: 0.3, lie: 0.12 };
+pub const BUNK_LADDER: BunkLadder = BunkLadder {
+    fade: 0.3,
+    lie: 0.12,
+};
 /// The clips of the ladder's `up` and `down`, by size (clip name, shortest resident).
 pub fn bunk_up() -> Vec<(String, f64)> {
     BUNK_UP.iter().map(|z| (z.clip.clone(), z.min)).collect()
@@ -354,7 +475,16 @@ pub struct Cuddle {
     pub height: f64,
     pub arms: f64,
 }
-pub const CUDDLE: Cuddle = Cuddle { pick: 2.6, put: 2.4, rail: 0.25, reach: 0.22, clear: 0.52, lean: 0.9, height: 1.7, arms: 0.4 };
+pub const CUDDLE: Cuddle = Cuddle {
+    pick: 2.6,
+    put: 2.4,
+    rail: 0.25,
+    reach: 0.22,
+    clear: 0.52,
+    lean: 0.9,
+    height: 1.7,
+    arms: 0.4,
+};
 /// Carrying a baby (sim-core `carry.rs`): the grown-up lifts them out of the crib as for a cuddle (fitted into the
 /// sim's `lift` game minutes), carries them cradled in the arms on the way, and lays them from the arms into the high
 /// chair (or back in the crib) as the cuddle puts them back, in the next `lift` minutes.
@@ -368,7 +498,11 @@ pub struct Change {
     pub back: f64,
     pub turn: f64,
 }
-pub const CHANGE: Change = Change { pad: 0.865, back: -0.19, turn: -std::f64::consts::FRAC_PI_2 };
+pub const CHANGE: Change = Change {
+    pad: 0.865,
+    back: -0.19,
+    turn: -std::f64::consts::FRAC_PI_2,
+};
 /// The held baby: its middle forward of the forearms' (body scale of the one holding them) and its back above them
 /// (its own); its head end raised (rad) and turned towards the one holding them.
 pub struct Cradle {
@@ -377,7 +511,12 @@ pub struct Cradle {
     pub tilt: f64,
     pub roll: f64,
 }
-pub const CRADLE: Cradle = Cradle { forward: 0.08, lift: -0.03, tilt: 0.22, roll: -0.55 };
+pub const CRADLE: Cradle = Cradle {
+    forward: 0.08,
+    lift: -0.03,
+    tilt: 0.22,
+    roll: -0.55,
+};
 /// A held guitar: where its body rests, from the spine's base (m, body scale 1: out to the front, to the right, up;
 /// `up_short` more for a short one, held higher), and how far up the instrument that is (its share of the
 /// instrument's height). Instruments `short` m long and shorter are held as short, `long` and longer as long.
@@ -390,7 +529,15 @@ pub struct Guitar {
     pub short: f64,
     pub long: f64,
 }
-pub const GUITAR: Guitar = Guitar { out: 0.17, right: 0.08, up: -0.03, up_short: 0.12, body: 0.27, short: 0.7, long: 0.9 };
+pub const GUITAR: Guitar = Guitar {
+    out: 0.17,
+    right: 0.08,
+    up: -0.03,
+    up_short: 0.12,
+    body: 0.27,
+    short: 0.7,
+    long: 0.9,
+};
 /// Playing a guitar or a ukulele (`strumShort` for a short one).
 pub const STRUM: [&str; 1] = ["strum"];
 pub const STRUM_SHORT: [&str; 1] = ["strumShort"];
@@ -414,7 +561,10 @@ pub const SHOWER_ONLY: [&str; 1] = ["shower"];
 pub const SHOWER_SMALL: [&str; 1] = ["showerChild"];
 /// Picking the apples (`ACTIONS.harvest` at a fruit tree): the size for a picker's height (m), the tallest first.
 fn pick_high(height: f64) -> Vec<String> {
-    let found = PICK_HIGH.iter().find(|z| height >= z.min).unwrap_or(&PICK_HIGH[PICK_HIGH.len() - 1]);
+    let found = PICK_HIGH
+        .iter()
+        .find(|z| height >= z.min)
+        .unwrap_or(&PICK_HIGH[PICK_HIGH.len() - 1]);
     vec![found.clip.clone()]
 }
 /// Crouched down (to hug the teddy).
@@ -422,11 +572,24 @@ pub const CROUCH_ONLY: [&str; 1] = ["crouch"];
 /// Writing desks with their chair built in close, the top only about 0.3 m ahead of the hips: written at with the
 /// hands nearer (`sitHandsNear`), on the top, not through its front.
 pub fn near_desk(def: &str) -> bool {
-    ["gloomy.journalDesk", "neat.organizerDesk", "romantic.letterBureau", "hotHeaded.grudgeJournal"].contains(&def)
+    [
+        "gloomy.journalDesk",
+        "neat.organizerDesk",
+        "romantic.letterBureau",
+        "hotHeaded.grudgeJournal",
+    ]
+    .contains(&def)
 }
 /// Ovens under a hob, near the floor: baking bends down to them.
 pub fn low_oven(def: &str) -> bool {
-    ["stoveElectric", "stoveGas", "rangeCooker", "chefStove", "kind.neighbourlyOven"].contains(&def)
+    [
+        "stoveElectric",
+        "stoveGas",
+        "rangeCooker",
+        "chefStove",
+        "kind.neighbourlyOven",
+    ]
+    .contains(&def)
 }
 /// Down to a dishwasher's rack and up again, a thing put in or taken out each time.
 const DISHWASHER_RACK: [&str; 4] = ["pickUp", "interact", "pickUp", "idle"];
@@ -480,7 +643,14 @@ pub struct Hands {
     pub keys: f64,
     pub open: f64,
 }
-pub const HANDS: Hands = Hands { grip: 0.1, hold: 0.35, relaxed: 0.6, rest: 0.78, keys: 0.75, open: 0.85 };
+pub const HANDS: Hands = Hands {
+    grip: 0.1,
+    hold: 0.35,
+    relaxed: 0.6,
+    rest: 0.78,
+    keys: 0.75,
+    open: 0.85,
+};
 
 /// How a prop is held (`HandProp.grip`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -520,7 +690,19 @@ pub struct HandProp {
 }
 
 fn hp(key: &'static str, grip: PropGrip) -> HandProp {
-    HandProp { key, grip, hand: None, at: None, turn: None, sip: false, clips: Vec::new(), during: Vec::new(), rest: false, reach: None, feeds: false }
+    HandProp {
+        key,
+        grip,
+        hand: None,
+        at: None,
+        turn: None,
+        sip: false,
+        clips: Vec::new(),
+        during: Vec::new(),
+        rest: false,
+        reach: None,
+        feeds: false,
+    }
 }
 impl HandProp {
     fn at(mut self, at: [f64; 3]) -> HandProp {
@@ -555,44 +737,164 @@ pub static PROPS: LazyLock<BTreeMap<&'static str, HandProp>> = LazyLock::new(|| 
     let bite = |key: &'static str| hp(key, Bite).at([0.0, 0.004, 0.04]).clips(&["eatFork"]);
     let tool = |key: &'static str, turn: [f64; 3]| hp(key, Hand).at([0.0; 3]).turn(turn);
     let mut m: Vec<(&'static str, HandProp)> = vec![
-        ("book", hp("tool.book", Face).at([0.0, 0.012, 0.03]).clips(&["lantern"])),
-        ("phoneEar", hp("tool.phone", Hand).at([-0.012, 0.0, -0.02]).turn([90.0, -90.0, 0.0]).clips(&["phone"])),
-        ("phoneHeld", hp("tool.phone", Face).at([0.0, 0.012, 0.0]).clips(&["phoneText"])),
+        (
+            "book",
+            hp("tool.book", Face)
+                .at([0.0, 0.012, 0.03])
+                .clips(&["lantern"]),
+        ),
+        (
+            "phoneEar",
+            hp("tool.phone", Hand)
+                .at([-0.012, 0.0, -0.02])
+                .turn([90.0, -90.0, 0.0])
+                .clips(&["phone"]),
+        ),
+        (
+            "phoneHeld",
+            hp("tool.phone", Face)
+                .at([0.0, 0.012, 0.0])
+                .clips(&["phoneText"]),
+        ),
         ("mug", hp("tool.mug", Level).at([-0.06, -0.045, 0.01]).sip()),
-        ("glass", hp("tool.glass", Level).at([-0.035, -0.05, 0.01]).sip()),
-        ("wine", hp("tool.wineGlass", Level).at([-0.03, -0.1, 0.01]).sip()),
-        ("can", hp("tool.can", Level).at([-0.035, -0.055, 0.01]).sip()),
-        ("shaker", hp("tool.shaker", Line).at([0.0, -0.08, 0.035]).clips(&["shake"])),
-        ("fork", hp("tool.fork", Bite).at([0.0, 0.004, 0.0]).clips(&["eatFork"])),
-        ("spoon", hp("tool.spoon", Bite).at([0.0, 0.004, 0.0]).clips(&["eatFork"])),
-        ("chopsticks", hp("tool.chopsticks", Bite).at([0.0, 0.004, -0.02]).clips(&["eatFork"])),
+        (
+            "glass",
+            hp("tool.glass", Level).at([-0.035, -0.05, 0.01]).sip(),
+        ),
+        (
+            "wine",
+            hp("tool.wineGlass", Level).at([-0.03, -0.1, 0.01]).sip(),
+        ),
+        (
+            "can",
+            hp("tool.can", Level).at([-0.035, -0.055, 0.01]).sip(),
+        ),
+        (
+            "shaker",
+            hp("tool.shaker", Line)
+                .at([0.0, -0.08, 0.035])
+                .clips(&["shake"]),
+        ),
+        (
+            "fork",
+            hp("tool.fork", Bite)
+                .at([0.0, 0.004, 0.0])
+                .clips(&["eatFork"]),
+        ),
+        (
+            "spoon",
+            hp("tool.spoon", Bite)
+                .at([0.0, 0.004, 0.0])
+                .clips(&["eatFork"]),
+        ),
+        (
+            "chopsticks",
+            hp("tool.chopsticks", Bite)
+                .at([0.0, 0.004, -0.02])
+                .clips(&["eatFork"]),
+        ),
         // (The ice cream cart's flat wooden spoon; the cup has none of its own.)
-        ("paddle", hp("tool.paddle", Bite).at([0.0, 0.004, 0.0]).clips(&["eatFork"])),
+        (
+            "paddle",
+            hp("tool.paddle", Bite)
+                .at([0.0, 0.004, 0.0])
+                .clips(&["eatFork"]),
+        ),
         // A drink served at the table as a plate is (`SIPPED`): the glass itself to the lips, as a cup is.
-        ("smoothie", hp("item.smoothie", Level).at([-0.04, -0.06, 0.01]).sip()),
-        ("coin", hp("tool.coin", Hand).at([-0.01, -0.02, 0.0]).turn([0.0, 0.0, 90.0]).clips(&["toss"]).during(vec![[0.0, TOSS_LET_GO]])),
-        ("jarCoin", hp("tool.coin", Hand).at([-0.01, -0.02, 0.0]).turn([0.0, 0.0, 90.0]).clips(&["interact"]).during(vec![[0.0, 0.45]])),
-        ("seed", HandProp { hand: Some('l'), feeds: true, ..hp("tool.seedBag", Level).at([0.0, 0.01, 0.0]) }),
-        ("dart", hp("tool.dart", Hand).at([0.0; 3]).turn([0.0, 180.0, 0.0]).clips(&["dartThrow"]).during(dart_in_hand().to_vec())),
-        ("bat", hp("tool.bat", Hand).at([0.0; 3]).turn([0.0, 0.0, 90.0]).clips(&["pingPong"])),
-        ("cue", hp("tool.cue", Cue).at([0.0, 0.0, 0.32]).clip_list(POOL.iter().map(|z| z.clip.clone()).collect())),
+        (
+            "smoothie",
+            hp("item.smoothie", Level).at([-0.04, -0.06, 0.01]).sip(),
+        ),
+        (
+            "coin",
+            hp("tool.coin", Hand)
+                .at([-0.01, -0.02, 0.0])
+                .turn([0.0, 0.0, 90.0])
+                .clips(&["toss"])
+                .during(vec![[0.0, TOSS_LET_GO]]),
+        ),
+        (
+            "jarCoin",
+            hp("tool.coin", Hand)
+                .at([-0.01, -0.02, 0.0])
+                .turn([0.0, 0.0, 90.0])
+                .clips(&["interact"])
+                .during(vec![[0.0, 0.45]]),
+        ),
+        (
+            "seed",
+            HandProp {
+                hand: Some('l'),
+                feeds: true,
+                ..hp("tool.seedBag", Level).at([0.0, 0.01, 0.0])
+            },
+        ),
+        (
+            "dart",
+            hp("tool.dart", Hand)
+                .at([0.0; 3])
+                .turn([0.0, 180.0, 0.0])
+                .clips(&["dartThrow"])
+                .during(dart_in_hand().to_vec()),
+        ),
+        (
+            "bat",
+            hp("tool.bat", Hand)
+                .at([0.0; 3])
+                .turn([0.0, 0.0, 90.0])
+                .clips(&["pingPong"]),
+        ),
+        (
+            "cue",
+            hp("tool.cue", Cue)
+                .at([0.0, 0.0, 0.32])
+                .clip_list(POOL.iter().map(|z| z.clip.clone()).collect()),
+        ),
         // The rest of G-70: the tools, the post box's card, the basketball.
-        ("wateringCan", hp("tool.wateringCan", Level).at([0.0, -0.262, 0.0])),
+        (
+            "wateringCan",
+            hp("tool.wateringCan", Level).at([0.0, -0.262, 0.0]),
+        ),
         // Held by its handle's middle, 13.8 cm over its soleplate, the point ahead.
         ("iron", hp("tool.iron", Level).at([0.0, -0.138, 0.0])),
         ("secateurs", tool("tool.secateurs", [0.0; 3])),
         ("paintbrush", tool("tool.paintbrush", [90.0, 0.0, 0.0])),
         ("chalk", tool("tool.chalk", [90.0, 0.0, 0.0])),
         ("postcard", tool("tool.postcard", [90.0, 0.0, 0.0])),
-        ("receiver", HandProp { rest: true, ..hp("tool.receiver", Span).at([0.0, 0.02, 0.0]).clips(&["phone"]) }),
+        (
+            "receiver",
+            HandProp {
+                rest: true,
+                ..hp("tool.receiver", Span)
+                    .at([0.0, 0.02, 0.0])
+                    .clips(&["phone"])
+            },
+        ),
         ("pen", tool("tool.pen", [90.0, 0.0, 0.0])),
         ("pencil", tool("tool.pencil", [90.0, 0.0, 0.0])),
         ("marker", tool("tool.marker", [90.0, 0.0, 0.0])),
-        ("babyBottle", HandProp { reach: Some(0.171), ..hp("tool.babyBottle", Aim) }),
-        ("basketball", hp("tool.basketball", Ball).clip_list(SHOT.iter().chain(STREET_SHOT.iter()).map(|z| z.clip.clone()).collect())),
+        (
+            "babyBottle",
+            HandProp {
+                reach: Some(0.171),
+                ..hp("tool.babyBottle", Aim)
+            },
+        ),
+        (
+            "basketball",
+            hp("tool.basketball", Ball).clip_list(
+                SHOT.iter()
+                    .chain(STREET_SHOT.iter())
+                    .map(|z| z.clip.clone())
+                    .collect(),
+            ),
+        ),
         // Cooking (2026-11-03): the step's tool in the right hand at the station (the board, the pot, the grill, the bowl).
         ("knife", tool("tool.knife", [134.0, -46.0, 9.0])),
-        ("woodenSpoon", tool("tool.woodenSpoon", [-175.0, 28.0, 118.0])),
+        (
+            "woodenSpoon",
+            tool("tool.woodenSpoon", [-175.0, 28.0, 118.0]),
+        ),
         ("spatula", tool("tool.spatula", [87.0, 45.0, 69.0])),
         ("whisk", tool("tool.whisk", [178.0, 28.0, 118.0])),
         // Bites of what is eaten by hand at the table (`BITES`), from the hand to the mouth as the fork is.
@@ -656,12 +958,17 @@ pub struct RestProp {
     pub turn: [f64; 3],
 }
 pub fn rest_prop(def: &str) -> Option<RestProp> {
-    (def == "phoneBooth").then_some(RestProp { key: "tool.receiver", at: [-0.1, 1.42, -0.31], turn: [-90.0, 0.0, 0.0] })
+    (def == "phoneBooth").then_some(RestProp {
+        key: "tool.receiver",
+        at: [-0.1, 1.42, -0.31],
+        turn: [-90.0, 0.0, 0.0],
+    })
 }
 /// What a plate is eaten with at the table (`ACTIONS.eat`; content `items`): the rest by hand.
 fn eaten_with(plate: &str) -> Option<&'static HandProp> {
     Some(match plate {
-        "mealPlate" | "leftovers" | "pieSlice" | "cakeSlice" | "freshPlate" | "bbqPlate" | "tastingPlate" => prop("fork"),
+        "mealPlate" | "leftovers" | "pieSlice" | "cakeSlice" | "freshPlate" | "bbqPlate"
+        | "tastingPlate" => prop("fork"),
         "iceCream" => prop("spoon"),
         "iceCreamCone" => prop("paddle"),
         "noodles" => prop("chopsticks"),
@@ -728,8 +1035,22 @@ pub fn drink_prop(def: &str) -> Option<&'static HandProp> {
         return Some(prop("shaker"));
     }
     const WINE: [&str; 2] = ["wineFridge", "wineGlasses"];
-    const CANS: [&str; 8] = ["fridge", "fridgeFrenchDoor", "fridgeRetro", "fridgeMiniRetro", "fridgeMini", "fridgeBuiltIn", "vendingDrink", "slob.gamingRecliner"];
-    const GLASSES: [&str; 4] = ["stoolCounter", "stoolBarHigh", "barStool", "outgoing.partyBar"];
+    const CANS: [&str; 8] = [
+        "fridge",
+        "fridgeFrenchDoor",
+        "fridgeRetro",
+        "fridgeMiniRetro",
+        "fridgeMini",
+        "fridgeBuiltIn",
+        "vendingDrink",
+        "slob.gamingRecliner",
+    ];
+    const GLASSES: [&str; 4] = [
+        "stoolCounter",
+        "stoolBarHigh",
+        "barStool",
+        "outgoing.partyBar",
+    ];
     Some(if WINE.contains(&def) {
         prop("wine")
     } else if CANS.contains(&def) {
@@ -758,7 +1079,16 @@ pub fn fruit_tree(def: &str) -> bool {
 }
 /// Flowers that bloom above about 0.7 m, smelt leaning in standing, a bloom held to the nose (`pick`).
 pub fn tall_flower(def: &str) -> bool {
-    ["garden.cosmos", "garden.flowerBox", "garden.lavender", "garden.lilies", "garden.lupins", "garden.roses", "garden.wheelbarrow"].contains(&def)
+    [
+        "garden.cosmos",
+        "garden.flowerBox",
+        "garden.lavender",
+        "garden.lilies",
+        "garden.lupins",
+        "garden.roses",
+        "garden.wheelbarrow",
+    ]
+    .contains(&def)
 }
 /// Toys played with down on the floor at the box (`kneel`, as the play mat and the doll house).
 pub fn floor_toy(def: &str) -> bool {
@@ -791,18 +1121,40 @@ fn seq(c: &[&str]) -> Option<Vec<String>> {
 /// The animation of action `tag` for an object `def` and a resident `height` (m), eating `plate` (content `items`
 /// id, '' for none), `seated` and `carried` (what they eat in the hand, not on the table before them): the TS's
 /// `ACTIONS[tag]` with its functions called. None for a tag it doesn't know.
-pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carried: bool) -> Option<ActionAnim> {
+pub fn action(
+    tag: &str,
+    def: &str,
+    height: f64,
+    plate: &str,
+    seated: bool,
+    carried: bool,
+) -> Option<ActionAnim> {
     let _ = seated;
     let hs = HANDS;
-    let a = |hands: f64| ActionAnim { hands: Some(hands), ..ActionAnim::default() };
+    let a = |hands: f64| ActionAnim {
+        hands: Some(hands),
+        ..ActionAnim::default()
+    };
     Some(match tag {
         // (With a fork, a spoon or chopsticks, for what wants them, or a bite of what is eaten by hand (`bite_of`),
         // seated at the table or standing with the plate on the left palm: the bite is `eatFork` (`eat_clip`), the
         // plate held in front between bites standing (`holdPlate`); a drink served as a plate sipped from its glass.)
-        "eat" => ActionAnim { stand: seq(&["eat", "idle"]), upper: Some("eat".into()), hands: Some(hs.hold), prop: bite_of(plate, carried), ..ActionAnim::default() },
+        "eat" => ActionAnim {
+            stand: seq(&["eat", "idle"]),
+            upper: Some("eat".into()),
+            hands: Some(hs.hold),
+            prop: bite_of(plate, carried),
+            ..ActionAnim::default()
+        },
         // Sips from a cup, spaced out (`drink_prop`); a cocktail shaken (`shaker`).
         "drink" => ActionAnim {
-            stand: if shaker(def) { seq(&["shake"]) } else if drink_prop(def).is_some() { seq(&["drink", "holdCup", "holdCup"]) } else { seq(&["drink", "idle", "idle"]) },
+            stand: if shaker(def) {
+                seq(&["shake"])
+            } else if drink_prop(def).is_some() {
+                seq(&["drink", "holdCup", "holdCup"])
+            } else {
+                seq(&["drink", "idle", "idle"])
+            },
             upper: Some("drink".into()),
             between: Some("holdCup"),
             hands: Some(hs.hold),
@@ -811,7 +1163,11 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
         },
         "cook" => ActionAnim {
             // (At an appliance on a counter, the microwave, the toaster: at it, not down at the floor.)
-            stand: if def == "microwave" || def == "breakfastCounter" { seq(&["spell", "interact"]) } else { seq(&["spell", "interact", "spell", "pickUp"]) },
+            stand: if def == "microwave" || def == "breakfastCounter" {
+                seq(&["spell", "interact"])
+            } else {
+                seq(&["spell", "interact", "spell", "pickUp"])
+            },
             sit: Some("sitHands".into()),
             hands: Some(hs.hold),
             ..ActionAnim::default()
@@ -819,36 +1175,103 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
         // (Seated at the dressing table, getting ready: brushing the hair in the mirror, clips/self.ts.)
         // (Clearing away into a dishwasher: down to its rack with the dirty thing.)
         "wash" => ActionAnim {
-            stand: if dishwasher(def) { seq(&DISHWASHER_RACK) } else { seq(&["spell", "interact"]) },
-            upper: Some(if def == "dressingTable" { "brushHair" } else { "" }.into()),
-            hands: Some(if def == "dressingTable" { hs.grip } else if dishwasher(def) { hs.hold } else { hs.relaxed }),
+            stand: if dishwasher(def) {
+                seq(&DISHWASHER_RACK)
+            } else {
+                seq(&["spell", "interact"])
+            },
+            upper: Some(
+                if def == "dressingTable" {
+                    "brushHair"
+                } else {
+                    ""
+                }
+                .into(),
+            ),
+            hands: Some(if def == "dressingTable" {
+                hs.grip
+            } else if dishwasher(def) {
+                hs.hold
+            } else {
+                hs.relaxed
+            }),
             ..ActionAnim::default()
         },
         // Washing the hair, turning round, soaping, rinsing (clips/uses.rs; a child turns only the chest).
-        "shower" => ActionAnim { stand: if height < SHOWER_CHILD { seq(&SHOWER_SMALL) } else { seq(&SHOWER_ONLY) }, hands: Some(hs.open), ..ActionAnim::default() },
+        "shower" => ActionAnim {
+            stand: if height < SHOWER_CHILD {
+                seq(&SHOWER_SMALL)
+            } else {
+                seq(&SHOWER_ONLY)
+            },
+            hands: Some(hs.open),
+            ..ActionAnim::default()
+        },
         "bath" | "sleep" | "nap" | "sit" => a(hs.open),
         "toilet" => a(hs.relaxed),
         // (At a fire on foot, warming the hands at it; beside the massage table, giving the massage.)
-        "relax" => ActionAnim { stand: if warm_at(def) { seq(&WARM_HANDS) } else if def == "massageTable" { seq(&["interact", "spell"]) } else { seq(&RELAX_STAND) }, hands: Some(hs.open), ..ActionAnim::default() },
-        "type" => ActionAnim { stand: seq(&["spell"]), sit: Some("sitHands".into()), hands: Some(hs.keys), ..ActionAnim::default() },
+        "relax" => ActionAnim {
+            stand: if warm_at(def) {
+                seq(&WARM_HANDS)
+            } else if def == "massageTable" {
+                seq(&["interact", "spell"])
+            } else {
+                seq(&RELAX_STAND)
+            },
+            hands: Some(hs.open),
+            ..ActionAnim::default()
+        },
+        "type" => ActionAnim {
+            stand: seq(&["spell"]),
+            sit: Some("sitHands".into()),
+            hands: Some(hs.keys),
+            ..ActionAnim::default()
+        },
         "write" => ActionAnim {
             stand: seq(&["interact", "spell"]),
-            sit: Some(if near_desk(def) { "sitHandsNear" } else { "sitHands" }.into()),
+            sit: Some(
+                if near_desk(def) {
+                    "sitHandsNear"
+                } else {
+                    "sitHands"
+                }
+                .into(),
+            ),
             hands: Some(hs.hold),
             // (A card posted at the post box; at a desk a pen, a pencil at the children's.)
-            prop: Some(if def == "postBox" { prop("postcard") } else if kids_desk(def) { prop("pencil") } else { prop("pen") }),
+            prop: Some(if def == "postBox" {
+                prop("postcard")
+            } else if kids_desk(def) {
+                prop("pencil")
+            } else {
+                prop("pen")
+            }),
             ..ActionAnim::default()
         },
         // (A notice board or the taxi rank's fares are read looking at them, not at a book in the hands; at the
         // cookbook lectern the book is the lectern's; the post read at the letterbox: a card in the hands.)
         "read" => ActionAnim {
-            stand: if def == "noticeBoard" || def == "busStop" { seq(&["idle"]) } else { seq(&["lantern"]) },
+            stand: if def == "noticeBoard" || def == "busStop" {
+                seq(&["idle"])
+            } else {
+                seq(&["lantern"])
+            },
             upper: Some("lantern".into()),
             hands: Some(hs.hold),
-            prop: if def == "foodie.cookbookLectern" { None } else if def == "letterbox" { Some(prop("postcard")) } else { Some(prop("book")) },
+            prop: if def == "foodie.cookbookLectern" {
+                None
+            } else if def == "letterbox" {
+                Some(prop("postcard"))
+            } else {
+                Some(prop("book"))
+            },
             ..ActionAnim::default()
         },
-        "watch" => ActionAnim { stand: seq(&["foldArms", "idle"]), hands: Some(hs.open), ..ActionAnim::default() },
+        "watch" => ActionAnim {
+            stand: seq(&["foldArms", "idle"]),
+            hands: Some(hs.open),
+            ..ActionAnim::default()
+        },
         // Darts thrown and the table-tennis bat swung (mimed, closed hands); the pool table and the foosball rods have
         // their clips in `STEP_IN`; toys down on the floor at the box; crouched at the low train table; other games
         // (the arcade's panel) the hands busy at it.
@@ -865,7 +1288,13 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
                 seq(&["spell"])
             },
             sit: Some("sitHands".into()),
-            hands: Some(if ["dartboard", "pingPongTable", "poolTable", "foosball"].contains(&def) { hs.grip } else { hs.keys }),
+            hands: Some(
+                if ["dartboard", "pingPongTable", "poolTable", "foosball"].contains(&def) {
+                    hs.grip
+                } else {
+                    hs.keys
+                },
+            ),
             prop: match def {
                 "dartboard" => Some(prop("dart")),
                 "pingPongTable" => Some(prop("bat")),
@@ -875,11 +1304,31 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
             ..ActionAnim::default()
         },
         // Keys and drums on the desk-hands clip; a cello is held upright between the knees.
-        "music" => ActionAnim { stand: seq(&["spell"]), sit: Some(if def.contains("cello") { "sit" } else { "sitHands" }.into()), hands: Some(hs.keys), ..ActionAnim::default() },
+        "music" => ActionAnim {
+            stand: seq(&["spell"]),
+            sit: Some(
+                if def.contains("cello") {
+                    "sit"
+                } else {
+                    "sitHands"
+                }
+                .into(),
+            ),
+            hands: Some(hs.keys),
+            ..ActionAnim::default()
+        },
         "paint" => ActionAnim {
             stand: seq(&["spell", "interact", "spell"]),
             hands: Some(hs.hold),
-            prop: if def == "kidsChalkboard" { Some(prop("chalk")) } else if def == "whiteboard" { Some(prop("marker")) } else if brushed(def) { Some(prop("paintbrush")) } else { None },
+            prop: if def == "kidsChalkboard" {
+                Some(prop("chalk"))
+            } else if def == "whiteboard" {
+                Some(prop("marker"))
+            } else if brushed(def) {
+                Some(prop("paintbrush"))
+            } else {
+                None
+            },
             ..ActionAnim::default()
         },
         // (The plate-smash bin, the bouldering wall and the yoga mat have their clips in `STEP_IN`.)
@@ -898,14 +1347,34 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
             },
             sit: Some("sitHands".into()),
             hands: Some(if def == "yogaMat" { hs.open } else { hs.grip }),
-            prop: if hoop(def) { Some(prop("basketball")) } else { None },
+            prop: if hoop(def) {
+                Some(prop("basketball"))
+            } else {
+                None
+            },
             ..ActionAnim::default()
         },
-        "run" => ActionAnim { stand: seq(&["jog"]), hands: Some(hs.grip), ..ActionAnim::default() },
-        "lift" => ActionAnim { stand: seq(&["pickUp"]), hands: Some(hs.grip), ..ActionAnim::default() },
-        "dance" => ActionAnim { stand: seq(&["dance"]), hands: Some(hs.relaxed), ..ActionAnim::default() },
+        "run" => ActionAnim {
+            stand: seq(&["jog"]),
+            hands: Some(hs.grip),
+            ..ActionAnim::default()
+        },
+        "lift" => ActionAnim {
+            stand: seq(&["pickUp"]),
+            hands: Some(hs.grip),
+            ..ActionAnim::default()
+        },
+        "dance" => ActionAnim {
+            stand: seq(&["dance"]),
+            hands: Some(hs.relaxed),
+            ..ActionAnim::default()
+        },
         // At the mic stand (`STEP_IN`), the hands free.
-        "talk" | "sing" => ActionAnim { stand: seq(&["talk"]), hands: Some(hs.relaxed), ..ActionAnim::default() },
+        "talk" | "sing" => ActionAnim {
+            stand: seq(&["talk"]),
+            hands: Some(hs.relaxed),
+            ..ActionAnim::default()
+        },
         "clean" => ActionAnim {
             stand: if def.contains("Mop") || def.contains("Vacuum") || def == "lawnMower" {
                 seq(&["push"])
@@ -920,11 +1389,24 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
             },
             hands: Some(hs.hold),
             // (Ironing: the iron in the hand, the board's own hidden meanwhile, its `iron_off`.)
-            prop: if def == IRONING_BOARD { Some(prop("iron")) } else { None },
+            prop: if def == IRONING_BOARD {
+                Some(prop("iron"))
+            } else {
+                None
+            },
             ..ActionAnim::default()
         },
         // Gardening, by task (older content and packs: `garden`).
-        "water" => ActionAnim { stand: seq(&["water"]), hands: Some(hs.hold), prop: if misted(def) { None } else { Some(prop("wateringCan")) }, ..ActionAnim::default() },
+        "water" => ActionAnim {
+            stand: seq(&["water"]),
+            hands: Some(hs.hold),
+            prop: if misted(def) {
+                None
+            } else {
+                Some(prop("wateringCan"))
+            },
+            ..ActionAnim::default()
+        },
         // Kneeling at the soil; a waist-high thing leant over standing, the staked tomatoes tied up standing, a raised
         // bed's soil bent over.
         "tend" => ActionAnim {
@@ -941,7 +1423,16 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
             ..ActionAnim::default()
         },
         // The baby picked up out of the crib and held (`CUDDLE`); fed from a bottle at the crib.
-        "cuddle" => ActionAnim { stand: seq(&["idle"]), hands: Some(hs.relaxed), prop: if plate == "babyBottle" { Some(prop("babyBottle")) } else { None }, ..ActionAnim::default() },
+        "cuddle" => ActionAnim {
+            stand: seq(&["idle"]),
+            hands: Some(hs.relaxed),
+            prop: if plate == "babyBottle" {
+                Some(prop("babyBottle"))
+            } else {
+                None
+            },
+            ..ActionAnim::default()
+        },
         // Spoon-feeding the baby in the high chair, from beside it: the hand out to the baby's mouth and back. On a
         // park bench, seed scattered for the birds from a bag on the lap.
         "feed" => ActionAnim {
@@ -949,11 +1440,19 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
             sit: Some("sit".into()),
             upper: Some(if def == "parkBench" { "scatter" } else { "" }.into()),
             hands: Some(hs.hold),
-            prop: if def == "parkBench" { Some(prop("seed")) } else { None },
+            prop: if def == "parkBench" {
+                Some(prop("seed"))
+            } else {
+                None
+            },
             ..ActionAnim::default()
         },
         // At the changing table, the baby on the pad (`CHANGE`): the hands busy over them.
-        "change" => ActionAnim { stand: seq(&["interact", "spell"]), hands: Some(hs.relaxed), ..ActionAnim::default() },
+        "change" => ActionAnim {
+            stand: seq(&["interact", "spell"]),
+            hands: Some(hs.relaxed),
+            ..ActionAnim::default()
+        },
         // (From the waist-high herb planter, standing; low crops crouched down to the soil; fruit picked from a
         // tree's low boughs, `pickHigh*` for their height.)
         "harvest" => ActionAnim {
@@ -970,7 +1469,16 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
             ..ActionAnim::default()
         },
         // (The bonsai is shaped with wire, by hand.)
-        "prune" => ActionAnim { stand: seq(&["interact", "spell", "interact"]), hands: Some(hs.grip), prop: if def == "loner.bonsaiBench" { None } else { Some(prop("secateurs")) }, ..ActionAnim::default() },
+        "prune" => ActionAnim {
+            stand: seq(&["interact", "spell", "interact"]),
+            hands: Some(hs.grip),
+            prop: if def == "loner.bonsaiBench" {
+                None
+            } else {
+                Some(prop("secateurs"))
+            },
+            ..ActionAnim::default()
+        },
         "garden" => ActionAnim {
             // (The bird feeder's box on its post: reached for standing at it.)
             stand: if def == "plant" || def.contains("Terrarium") || def.contains("bonsai") {
@@ -981,26 +1489,54 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
                 seq(&["harvest", "plant"])
             },
             hands: Some(hs.hold),
-            prop: if def == "plant" { Some(prop("wateringCan")) } else { None },
+            prop: if def == "plant" {
+                Some(prop("wateringCan"))
+            } else {
+                None
+            },
             ..ActionAnim::default()
         },
         "tinker" => ActionAnim {
             // (The longcase clock wound at its trunk door, its weights' chains: no stoop to the floor.)
-            stand: if def == "grandfatherClock" { seq(&["interact", "spell"]) } else { seq(&["interact", "spell", "pickUp"]) },
+            stand: if def == "grandfatherClock" {
+                seq(&["interact", "spell"])
+            } else {
+                seq(&["interact", "spell", "pickUp"])
+            },
             sit: Some("sitHands".into()),
             hands: Some(hs.grip),
             ..ActionAnim::default()
         },
         "look" => ActionAnim {
             // (At the telescope bent down to its eyepiece: `STEP_IN`. At the town fountain, a coin tossed in for a wish.)
-            stand: if def == "fountainTown" { seq(&["toss", "idle", "foldArms"]) } else { seq(&["idle", "foldArms"]) },
+            stand: if def == "fountainTown" {
+                seq(&["toss", "idle", "foldArms"])
+            } else {
+                seq(&["idle", "foldArms"])
+            },
             hands: Some(hs.relaxed),
-            prop: if def == "fountainTown" { Some(prop("coin")) } else { None },
+            prop: if def == "fountainTown" {
+                Some(prop("coin"))
+            } else {
+                None
+            },
             ..ActionAnim::default()
         },
         // Down to low flowers, leaning in to tall ones / up into a tree's crown (`activityPose` turns the head).
-        "smell" => ActionAnim { stand: if tall_flower(def) { seq(&["pick"]) } else { seq(&["crouch"]) }, hands: Some(hs.relaxed), ..ActionAnim::default() },
-        "admire" => ActionAnim { stand: seq(&["idle", "foldArms"]), hands: Some(hs.relaxed), ..ActionAnim::default() },
+        "smell" => ActionAnim {
+            stand: if tall_flower(def) {
+                seq(&["pick"])
+            } else {
+                seq(&["crouch"])
+            },
+            hands: Some(hs.relaxed),
+            ..ActionAnim::default()
+        },
+        "admire" => ActionAnim {
+            stand: seq(&["idle", "foldArms"]),
+            hands: Some(hs.relaxed),
+            ..ActionAnim::default()
+        },
         "phone" => ActionAnim {
             stand: seq(&["phone"]),
             sit: Some(if video_call(def) { "sitTalk" } else { "sit" }.into()),
@@ -1011,7 +1547,13 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
             prop: Some(if def == "phoneBooth" {
                 prop("receiver")
             } else if video_call(def) || no_mobile(def) {
-                return Some(ActionAnim { stand: seq(&["phone"]), sit: Some(if video_call(def) { "sitTalk" } else { "sit" }.into()), upper: Some(if video_call(def) { "" } else { "phone" }.into()), hands: Some(hs.hold), ..ActionAnim::default() });
+                return Some(ActionAnim {
+                    stand: seq(&["phone"]),
+                    sit: Some(if video_call(def) { "sitTalk" } else { "sit" }.into()),
+                    upper: Some(if video_call(def) { "" } else { "phone" }.into()),
+                    hands: Some(hs.hold),
+                    ..ActionAnim::default()
+                });
             } else {
                 prop("phoneEar")
             }),
@@ -1019,30 +1561,110 @@ pub fn action(tag: &str, def: &str, height: f64, plate: &str, seated: bool, carr
         },
         // Texting and scrolling (content `phone.actions[].anim`): the phone held in front, the head bowed over it, the
         // thumbs moving.
-        "phoneScreen" => ActionAnim { stand: seq(&["phoneText"]), sit: Some("sit".into()), upper: Some("phoneText".into()), hands: Some(hs.hold), prop: Some(prop("phoneHeld")), ..ActionAnim::default() },
-        "listen" => ActionAnim { stand: seq(&["idle", "foldArms"]), hands: Some(hs.open), ..ActionAnim::default() },
-        "meditate" => ActionAnim { stand: seq(&["idle"]), hands: Some(hs.open), ..ActionAnim::default() },
+        "phoneScreen" => ActionAnim {
+            stand: seq(&["phoneText"]),
+            sit: Some("sit".into()),
+            upper: Some("phoneText".into()),
+            hands: Some(hs.hold),
+            prop: Some(prop("phoneHeld")),
+            ..ActionAnim::default()
+        },
+        "listen" => ActionAnim {
+            stand: seq(&["idle", "foldArms"]),
+            hands: Some(hs.open),
+            ..ActionAnim::default()
+        },
+        "meditate" => ActionAnim {
+            stand: seq(&["idle"]),
+            hands: Some(hs.open),
+            ..ActionAnim::default()
+        },
         // (A coin into the giving jar.)
-        "idle" => ActionAnim { stand: if def == "kind.givingJar" { seq(&["interact", "idle"]) } else { seq(&["idle"]) }, hands: Some(hs.relaxed), prop: if def == "kind.givingJar" { Some(prop("jarCoin")) } else { None }, ..ActionAnim::default() },
+        "idle" => ActionAnim {
+            stand: if def == "kind.givingJar" {
+                seq(&["interact", "idle"])
+            } else {
+                seq(&["idle"])
+            },
+            hands: Some(hs.relaxed),
+            prop: if def == "kind.givingJar" {
+                Some(prop("jarCoin"))
+            } else {
+                None
+            },
+            ..ActionAnim::default()
+        },
         // A visitor at the front door: a knock, then waiting.
-        "knock" => ActionAnim { stand: seq(&["interact", "idle"]), hands: Some(hs.relaxed), ..ActionAnim::default() },
+        "knock" => ActionAnim {
+            stand: seq(&["interact", "idle"]),
+            hands: Some(hs.relaxed),
+            ..ActionAnim::default()
+        },
         // Cooking, step by step (content `recipes`): ingredients from the fridge, chopping on the board, stirring the
         // pan, turning things on the grill, putting a dish down.
-        "fetch" => ActionAnim { stand: if wall_cupboard(def) { seq(&["interact", "idle"]) } else { seq(&["interact", "pickUp", "idle"]) }, hands: Some(hs.hold), ..ActionAnim::default() },
+        "fetch" => ActionAnim {
+            stand: if wall_cupboard(def) {
+                seq(&["interact", "idle"])
+            } else {
+                seq(&["interact", "pickUp", "idle"])
+            },
+            hands: Some(hs.hold),
+            ..ActionAnim::default()
+        },
         // (A knife on the board, a wooden spoon in the pot, a turner at the grill, a whisk in the bowl: `PROPS`.)
-        "chop" => ActionAnim { stand: seq(&["chop", "interact", "chop"]), hands: Some(hs.grip), prop: Some(prop("knife")), ..ActionAnim::default() },
-        "stir" => ActionAnim { stand: seq(&["stir", "interact", "stir"]), hands: Some(hs.grip), prop: Some(prop("woodenSpoon")), ..ActionAnim::default() },
-        "flip" => ActionAnim { stand: seq(&["flip", "interact", "flip"]), hands: Some(hs.grip), prop: Some(prop("spatula")), ..ActionAnim::default() },
+        "chop" => ActionAnim {
+            stand: seq(&["chop", "interact", "chop"]),
+            hands: Some(hs.grip),
+            prop: Some(prop("knife")),
+            ..ActionAnim::default()
+        },
+        "stir" => ActionAnim {
+            stand: seq(&["stir", "interact", "stir"]),
+            hands: Some(hs.grip),
+            prop: Some(prop("woodenSpoon")),
+            ..ActionAnim::default()
+        },
+        "flip" => ActionAnim {
+            stand: seq(&["flip", "interact", "flip"]),
+            hands: Some(hs.grip),
+            prop: Some(prop("spatula")),
+            ..ActionAnim::default()
+        },
         // The dish set down on the table: bent over it, held at the top's height until it's let go (not a squat to the floor).
-        "serve" => ActionAnim { stand: seq(&["setDown"]), hands: Some(hs.hold), ..ActionAnim::default() },
+        "serve" => ActionAnim {
+            stand: seq(&["setDown"]),
+            hands: Some(hs.hold),
+            ..ActionAnim::default()
+        },
         // Batter stirred in a mixing bowl, pastry made (the bowl is drawn on the counter).
-        "mix" => ActionAnim { stand: seq(&["stir", "interact", "stir"]), hands: Some(hs.grip), prop: Some(prop("whisk")), ..ActionAnim::default() },
+        "mix" => ActionAnim {
+            stand: seq(&["stir", "interact", "stir"]),
+            hands: Some(hs.grip),
+            prop: Some(prop("whisk")),
+            ..ActionAnim::default()
+        },
         // A dish put in the oven or the microwave, then watched, bending to look in now and then: down to a cooker's
         // oven, at chest height to an oven tower's, a pizza oven's mouth or a microwave.
-        "bake" => ActionAnim { stand: if low_oven(def) { seq(&["pickUp", "idle", "foldArms", "idle"]) } else { seq(&["interact", "idle", "foldArms", "idle"]) }, hands: Some(hs.relaxed), ..ActionAnim::default() },
+        "bake" => ActionAnim {
+            stand: if low_oven(def) {
+                seq(&["pickUp", "idle", "foldArms", "idle"])
+            } else {
+                seq(&["interact", "idle", "foldArms", "idle"])
+            },
+            hands: Some(hs.relaxed),
+            ..ActionAnim::default()
+        },
         // Bought from a vendor at a cart, a stall or a counter, and served from behind it: once each, then standing by.
-        "buy" => ActionAnim { stand: seq(&["buy", "idle"]), hands: Some(hs.hold), ..ActionAnim::default() },
-        "sell" => ActionAnim { stand: seq(&["sell", "idle"]), hands: Some(hs.hold), ..ActionAnim::default() },
+        "buy" => ActionAnim {
+            stand: seq(&["buy", "idle"]),
+            hands: Some(hs.hold),
+            ..ActionAnim::default()
+        },
+        "sell" => ActionAnim {
+            stand: seq(&["sell", "idle"]),
+            hands: Some(hs.hold),
+            ..ActionAnim::default()
+        },
         _ => return None,
     })
 }
@@ -1152,10 +1774,75 @@ mod tests {
         let set = crate::characters::data::testing::set();
         let has = |c: &str| set.clips.get(c).is_some() || c.starts_with("turn");
         let mut missing = Vec::new();
-        for tag in ["eat", "drink", "cook", "wash", "shower", "relax", "type", "write", "read", "watch", "play", "music", "paint", "exercise", "run", "lift", "dance", "talk", "clean", "water", "tend", "cuddle", "feed", "change", "harvest", "prune", "garden", "tinker", "look", "smell", "admire", "phone", "phoneScreen", "listen", "meditate", "idle", "knock", "fetch", "chop", "stir", "flip", "serve", "mix", "bake", "buy", "sell"] {
-            for def in ["", "fridge", "dartboard", "poolTable", "stoveGas", "plant", "grill", "shaker", "barCart", "dressingTable", "telescope"] {
+        for tag in [
+            "eat",
+            "drink",
+            "cook",
+            "wash",
+            "shower",
+            "relax",
+            "type",
+            "write",
+            "read",
+            "watch",
+            "play",
+            "music",
+            "paint",
+            "exercise",
+            "run",
+            "lift",
+            "dance",
+            "talk",
+            "clean",
+            "water",
+            "tend",
+            "cuddle",
+            "feed",
+            "change",
+            "harvest",
+            "prune",
+            "garden",
+            "tinker",
+            "look",
+            "smell",
+            "admire",
+            "phone",
+            "phoneScreen",
+            "listen",
+            "meditate",
+            "idle",
+            "knock",
+            "fetch",
+            "chop",
+            "stir",
+            "flip",
+            "serve",
+            "mix",
+            "bake",
+            "buy",
+            "sell",
+        ] {
+            for def in [
+                "",
+                "fridge",
+                "dartboard",
+                "poolTable",
+                "stoveGas",
+                "plant",
+                "grill",
+                "shaker",
+                "barCart",
+                "dressingTable",
+                "telescope",
+            ] {
                 if let Some(a) = action(tag, def, 1.7, "", false, false) {
-                    for c in a.stand.iter().flatten().chain(a.sit.iter()).chain(a.upper.iter()) {
+                    for c in a
+                        .stand
+                        .iter()
+                        .flatten()
+                        .chain(a.sit.iter())
+                        .chain(a.upper.iter())
+                    {
                         if !c.is_empty() && !has(c) {
                             missing.push(format!("{tag}/{def}: {c}"));
                         }
@@ -1172,7 +1859,13 @@ mod tests {
                 }
             }
         }
-        for def in ["rockingHorse", "springRider", "seesaw", "merryGoRound", "swingSet"] {
+        for def in [
+            "rockingHorse",
+            "springRider",
+            "seesaw",
+            "merryGoRound",
+            "swingSet",
+        ] {
             for (c, _) in ride(def).unwrap().sizes {
                 if !has(&c) {
                     missing.push(c);
@@ -1198,7 +1891,10 @@ mod tests {
         assert!(step_in("poolTable").unwrap().sides);
         assert!(step_in("garden.apple:eat").is_some());
         assert_eq!(step_in_for("telescope", "look").unwrap().by.len(), 5);
-        assert_eq!(step_in("climbingFrame").unwrap().by[0].clips, vec!["climb172a".to_string(), "climb172b".to_string()]);
+        assert_eq!(
+            step_in("climbingFrame").unwrap().by[0].clips,
+            vec!["climb172a".to_string(), "climb172b".to_string()]
+        );
         assert!(step_in_for("wallCabinet", "fetch").is_some());
         assert_eq!(step_in("ballPit").unwrap().over.unwrap().h, 0.4);
         assert_eq!(PROPS.len(), 45);
@@ -1213,10 +1909,20 @@ mod tests {
         let list = g["actions"].as_array().unwrap();
         assert!(list.len() > 3_000);
         for c in list {
-            let (tag, def, height, plate, carried) = (c["tag"].as_str().unwrap(), c["def"].as_str().unwrap(), c["height"].as_f64().unwrap(), c["plate"].as_str().unwrap(), c["carried"].as_bool().unwrap());
-            let a = action(tag, def, height, plate, false, carried).unwrap_or_else(|| panic!("{tag}"));
+            let (tag, def, height, plate, carried) = (
+                c["tag"].as_str().unwrap(),
+                c["def"].as_str().unwrap(),
+                c["height"].as_f64().unwrap(),
+                c["plate"].as_str().unwrap(),
+                c["carried"].as_bool().unwrap(),
+            );
+            let a =
+                action(tag, def, height, plate, false, carried).unwrap_or_else(|| panic!("{tag}"));
             let what = format!("{tag}/{def}/{height}/{plate}/{carried}");
-            let strs = |v: &serde_json::Value| -> Option<Vec<String>> { v.as_array().map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect()) };
+            let strs = |v: &serde_json::Value| -> Option<Vec<String>> {
+                v.as_array()
+                    .map(|a| a.iter().map(|x| x.as_str().unwrap().to_string()).collect())
+            };
             assert_eq!(a.stand, strs(&c["stand"]), "{what} stand");
             assert_eq!(a.sit.as_deref(), c["sit"].as_str(), "{what} sit");
             assert_eq!(a.upper.as_deref(), c["upper"].as_str(), "{what} upper");
@@ -1224,28 +1930,66 @@ mod tests {
             assert_eq!(a.between, c["between"].as_str(), "{what} between");
             assert_eq!(a.prop.map(|p| p.key), c["prop"].as_str(), "{what} prop");
         }
-        assert_eq!(step_in_entries().len() as u64, g["stepInCount"].as_u64().unwrap());
+        assert_eq!(
+            step_in_entries().len() as u64,
+            g["stepInCount"].as_u64().unwrap()
+        );
         for (key, s) in step_in_entries() {
             let t = &g["stepIn"][&key];
             assert!(t.is_object(), "{key}");
             assert_eq!(s.by.len(), t["by"].as_array().unwrap().len(), "{key} by");
             for (i, b) in s.by.iter().enumerate() {
                 let tb = &t["by"][i];
-                assert!((b.min - tb[0].as_f64().unwrap()).abs() < 1e-12, "{key} min {i}");
-                let clips: Vec<&str> = tb[1].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
-                assert_eq!(b.clips.iter().map(String::as_str).collect::<Vec<_>>(), clips, "{key} clips {i}");
-                assert!((b.at.to - tb[2]["to"].as_f64().unwrap()).abs() < 1e-12, "{key} to {i}");
+                assert!(
+                    (b.min - tb[0].as_f64().unwrap()).abs() < 1e-12,
+                    "{key} min {i}"
+                );
+                let clips: Vec<&str> = tb[1]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x.as_str().unwrap())
+                    .collect();
+                assert_eq!(
+                    b.clips.iter().map(String::as_str).collect::<Vec<_>>(),
+                    clips,
+                    "{key} clips {i}"
+                );
+                assert!(
+                    (b.at.to - tb[2]["to"].as_f64().unwrap()).abs() < 1e-12,
+                    "{key} to {i}"
+                );
                 assert_eq!(b.at.up, tb[2]["up"].as_f64(), "{key} up {i}");
             }
-            let lanes: Option<Vec<f64>> = t["lanes"].as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect());
+            let lanes: Option<Vec<f64>> = t["lanes"]
+                .as_array()
+                .map(|a| a.iter().map(|x| x.as_f64().unwrap()).collect());
             assert_eq!(s.lanes, lanes, "{key} lanes");
-            assert_eq!(s.sides, t["sides"].as_bool().unwrap_or(false), "{key} sides");
-            assert_eq!(s.per_lane, t["perLane"].as_bool().unwrap_or(false), "{key} perLane");
-            assert_eq!(s.square, t["square"].as_bool().unwrap_or(false), "{key} square");
+            assert_eq!(
+                s.sides,
+                t["sides"].as_bool().unwrap_or(false),
+                "{key} sides"
+            );
+            assert_eq!(
+                s.per_lane,
+                t["perLane"].as_bool().unwrap_or(false),
+                "{key} perLane"
+            );
+            assert_eq!(
+                s.square,
+                t["square"].as_bool().unwrap_or(false),
+                "{key} square"
+            );
             assert_eq!(s.wait, t["wait"].as_f64(), "{key} wait");
             assert_eq!(s.back, t["back"].as_f64(), "{key} back");
             assert_eq!(s.out, t["out"].as_f64(), "{key} out");
-            assert_eq!(s.over.map(|o| (o.at, o.h)), t["over"].as_object().map(|o| (o["at"].as_f64().unwrap(), o["h"].as_f64().unwrap())), "{key} over");
+            assert_eq!(
+                s.over.map(|o| (o.at, o.h)),
+                t["over"]
+                    .as_object()
+                    .map(|o| (o["at"].as_f64().unwrap(), o["h"].as_f64().unwrap())),
+                "{key} over"
+            );
         }
     }
 }

@@ -10,8 +10,8 @@ pub mod garden;
 pub mod idle;
 pub mod ik;
 pub mod lie;
-pub mod low;
 pub mod locomotion;
+pub mod low;
 pub mod play;
 pub mod props;
 pub mod reach;
@@ -62,8 +62,8 @@ pub fn build_clips(set: &CharacterSet) -> Vec<(String, Clip)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::characters::data::testing::set;
     use crate::characters::clips::locomotion::{turn_clip, turn_def};
+    use crate::characters::data::testing::set;
 
     /// The TS client's baked clips (`tests/golden/make_clips.ts`): per clip its frames, speed, duration and a sample
     /// of `q` and `pelvis`.
@@ -79,7 +79,10 @@ mod tests {
         let set = set();
         let gold = golden();
         let mut clips: Vec<(String, Clip)> = build_clips(&set);
-        let turns: Vec<_> = [30, 90, 180].iter().flat_map(|&d| [turn_def(d, true, false), turn_def(d, false, true)]).collect();
+        let turns: Vec<_> = [30, 90, 180]
+            .iter()
+            .flat_map(|&d| [turn_def(d, true, false), turn_def(d, false, true)])
+            .collect();
         clips.extend(dsl::bake(&turns, &set).0);
         assert!(!clips.is_empty());
         let mut missing = Vec::new();
@@ -91,25 +94,44 @@ mod tests {
         for (name, c) in &clips {
             let g = &gold[name];
             assert!(g.is_object(), "{name}: not in the TS");
-            assert_eq!(c.frames as u64, g["frames"].as_u64().unwrap(), "{name} frames");
+            assert_eq!(
+                c.frames as u64,
+                g["frames"].as_u64().unwrap(),
+                "{name} frames"
+            );
             assert_eq!(c.looped, g["loop"].as_bool().unwrap(), "{name} loop");
-            assert!((c.speed - g["speed"].as_f64().unwrap()).abs() < 1e-9, "{name} speed");
-            assert!((c.duration - g["duration"].as_f64().unwrap()).abs() < 1e-9, "{name} duration");
-            let (len, step) = (g["q"]["len"].as_u64().unwrap() as usize, g["q"]["step"].as_u64().unwrap() as usize);
+            assert!(
+                (c.speed - g["speed"].as_f64().unwrap()).abs() < 1e-9,
+                "{name} speed"
+            );
+            assert!(
+                (c.duration - g["duration"].as_f64().unwrap()).abs() < 1e-9,
+                "{name} duration"
+            );
+            let (len, step) = (
+                g["q"]["len"].as_u64().unwrap() as usize,
+                g["q"]["step"].as_u64().unwrap() as usize,
+            );
             assert_eq!(c.q.len(), len, "{name} q length");
             let mut worst = 0i32;
             for (k, v) in g["q"]["v"].as_array().unwrap().iter().enumerate() {
                 worst = worst.max((i32::from(c.q[k * step]) - v.as_i64().unwrap() as i32).abs());
             }
             assert!(worst <= 3, "{name}: q differs by {worst}");
-            let (plen, pstep) = (g["pelvis"]["len"].as_u64().unwrap() as usize, g["pelvis"]["step"].as_u64().unwrap() as usize);
+            let (plen, pstep) = (
+                g["pelvis"]["len"].as_u64().unwrap() as usize,
+                g["pelvis"]["step"].as_u64().unwrap() as usize,
+            );
             assert_eq!(c.pelvis.len(), plen, "{name} pelvis length");
             for (k, v) in g["pelvis"]["v"].as_array().unwrap().iter().enumerate() {
                 let d = (f64::from(c.pelvis[k * pstep]) - v.as_f64().unwrap()).abs();
                 assert!(d < 1e-6, "{name}: pelvis differs by {d}");
             }
         }
-        assert!(missing.is_empty(), "clips of the TS this port lacks: {missing:?}");
+        assert!(
+            missing.is_empty(),
+            "clips of the TS this port lacks: {missing:?}"
+        );
         let _ = turn_clip;
     }
 }

@@ -16,7 +16,20 @@ use std::rc::Rc;
 pub type Vec3 = [f64; 3];
 pub type Rot = [f64; 3];
 
-const SIDED: [&str; 12] = ["clavicle", "upperarm", "lowerarm", "hand", "thumb_01", "thumb_02", "fingers_01", "fingers_02", "thigh", "calf", "foot", "ball"];
+const SIDED: [&str; 12] = [
+    "clavicle",
+    "upperarm",
+    "lowerarm",
+    "hand",
+    "thumb_01",
+    "thumb_02",
+    "fingers_01",
+    "fingers_02",
+    "thigh",
+    "calf",
+    "foot",
+    "ball",
+];
 
 /// A pose: Euler angles (degrees) by bone key, and the pelvis' `move`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -109,11 +122,19 @@ pub struct Key {
 
 /// A key made by a function of the pose, eased `smooth`.
 pub fn key(t: f64, pose: impl Fn() -> PoseSpec + 'static) -> Key {
-    Key { t, pose: Rc::new(pose), ease: Ease::Smooth }
+    Key {
+        t,
+        pose: Rc::new(pose),
+        ease: Ease::Smooth,
+    }
 }
 /// A key holding a fixed pose.
 pub fn key_pose(t: f64, pose: PoseSpec) -> Key {
-    Key { t, pose: Rc::new(move || pose.clone()), ease: Ease::Smooth }
+    Key {
+        t,
+        pose: Rc::new(move || pose.clone()),
+        ease: Ease::Smooth,
+    }
 }
 impl Key {
     pub fn ease(mut self, e: Ease) -> Key {
@@ -150,7 +171,12 @@ pub struct ClipOptions {
 
 impl ClipOptions {
     pub fn new(seconds: f64, looped: bool) -> ClipOptions {
-        ClipOptions { seconds, looped, speed: None, open_hands: false }
+        ClipOptions {
+            seconds,
+            looped,
+            speed: None,
+            open_hands: false,
+        }
     }
     pub fn speed(mut self, s: f64) -> ClipOptions {
         self.speed = Some(s);
@@ -174,7 +200,11 @@ struct Layer {
 /// The fist every clip holds: fingers curl past a right angle at the knuckles and more at the middle joints; the
 /// thumb turns in front of them and lies across.
 pub fn grip() -> PoseSpec {
-    PoseSpec::new().with("fingers_01", [0.0, 0.0, 100.0]).with("fingers_02", [0.0, 0.0, 110.0]).with("thumb_01", [11.0, -3.0, 12.0]).with("thumb_02", [48.0, -16.0, -23.0])
+    PoseSpec::new()
+        .with("fingers_01", [0.0, 0.0, 100.0])
+        .with("fingers_02", [0.0, 0.0, 110.0])
+        .with("thumb_01", [11.0, -3.0, 12.0])
+        .with("thumb_02", [48.0, -16.0, -23.0])
 }
 
 /// A clip: made by `clip` (keys) or `cycle` (a function of the phase); `layer` adds on top.
@@ -188,8 +218,17 @@ pub struct ClipDef {
 
 impl ClipDef {
     /// A layer over the clip: replaces the bones it names (within `mask`), or adds its angles (`additive`).
-    pub fn layer(mut self, pose: impl Fn(f64) -> PoseSpec + 'static, mask: Option<Mask>, additive: bool) -> ClipDef {
-        self.layers.push(Layer { pose: Rc::new(pose), mask, additive });
+    pub fn layer(
+        mut self,
+        pose: impl Fn(f64) -> PoseSpec + 'static,
+        mask: Option<Mask>,
+        additive: bool,
+    ) -> ClipDef {
+        self.layers.push(Layer {
+            pose: Rc::new(pose),
+            mask,
+            additive,
+        });
         self
     }
 }
@@ -204,7 +243,11 @@ pub fn clip(name: &str, options: ClipOptions, keys: Vec<Key>) -> ClipDef {
         if sorted.len() == 1 {
             return (sorted[0].pose)();
         }
-        let i = sorted.iter().position(|k| k.t > phase).map_or(-1i64, |p| p as i64) - 1;
+        let i = sorted
+            .iter()
+            .position(|k| k.t > phase)
+            .map_or(-1i64, |p| p as i64)
+            - 1;
         let (a, b, t0, t1);
         if i == -2 {
             // Past the last key: hold it, or (loops) blend towards the first.
@@ -224,15 +267,29 @@ pub fn clip(name: &str, options: ClipOptions, keys: Vec<Key>) -> ClipDef {
             t0 = a.t;
             t1 = b.t;
         }
-        let u = if t1 > t0 { (phase - t0) / (t1 - t0) } else { 0.0 };
+        let u = if t1 > t0 {
+            (phase - t0) / (t1 - t0)
+        } else {
+            0.0
+        };
         mix(&(a.pose)(), &(b.pose)(), b.ease.apply(u.max(0.0).min(1.0)))
     };
-    ClipDef { layers: Vec::new(), name: name.to_string(), options, sample: Rc::new(sample) }
+    ClipDef {
+        layers: Vec::new(),
+        name: name.to_string(),
+        options,
+        sample: Rc::new(sample),
+    }
 }
 
 /// A clip sampled from a function of the phase every frame (walk cycles, breathing).
 pub fn cycle(name: &str, options: ClipOptions, f: impl Fn(f64) -> PoseSpec + 'static) -> ClipDef {
-    ClipDef { layers: Vec::new(), name: name.to_string(), options, sample: Rc::new(f) }
+    ClipDef {
+        layers: Vec::new(),
+        name: name.to_string(),
+        options,
+        sample: Rc::new(f),
+    }
 }
 
 /// Euler angles per bone name (both sides expanded; side-less keys mirrored onto the right).
@@ -264,12 +321,23 @@ pub fn mix(a: &PoseSpec, b: &PoseSpec, t: f64) -> PoseSpec {
     for k in ea.keys().chain(eb.keys()) {
         let x = ea.get(k).unwrap_or(&zero);
         let y = eb.get(k).unwrap_or(&zero);
-        out.bones.insert(k.clone(), [x[0] + (y[0] - x[0]) * t, x[1] + (y[1] - x[1]) * t, x[2] + (y[2] - x[2]) * t]);
+        out.bones.insert(
+            k.clone(),
+            [
+                x[0] + (y[0] - x[0]) * t,
+                x[1] + (y[1] - x[1]) * t,
+                x[2] + (y[2] - x[2]) * t,
+            ],
+        );
     }
     if a.mv.is_some() || b.mv.is_some() {
         let ma = a.mv.unwrap_or(zero);
         let mb = b.mv.unwrap_or(zero);
-        out.mv = Some([ma[0] + (mb[0] - ma[0]) * t, ma[1] + (mb[1] - ma[1]) * t, ma[2] + (mb[2] - ma[2]) * t]);
+        out.mv = Some([
+            ma[0] + (mb[0] - ma[0]) * t,
+            ma[1] + (mb[1] - ma[1]) * t,
+            ma[2] + (mb[2] - ma[2]) * t,
+        ]);
     }
     out
 }
@@ -295,7 +363,10 @@ pub fn add(specs: &[PoseSpec]) -> PoseSpec {
 fn mask_has(mask: Mask, bone: &str) -> bool {
     let starts = |ps: &[&str]| ps.iter().any(|p| bone.starts_with(p));
     match mask {
-        Mask::Upper => starts(&["spine_02", "spine_03", "neck_01", "Head", "clavicle", "upperarm", "lowerarm", "hand", "thumb", "fingers"]),
+        Mask::Upper => starts(&[
+            "spine_02", "spine_03", "neck_01", "Head", "clavicle", "upperarm", "lowerarm", "hand",
+            "thumb", "fingers",
+        ]),
         Mask::Legs => starts(&["thigh_", "calf_", "foot_", "ball_"]),
         Mask::Hands => starts(&["hand", "thumb", "fingers"]),
     }
@@ -333,7 +404,11 @@ pub struct Written {
     pub torso: f64,
     pub eyes: f64,
 }
-pub const WRITTEN: Written = Written { pelvis: 0.947, torso: 0.4772, eyes: 0.1035 };
+pub const WRITTEN: Written = Written {
+    pelvis: 0.947,
+    torso: 0.4772,
+    eyes: 0.1035,
+};
 
 /// What `bake` tells of each limb an IK solve placed: the clip, the limb, how far its target was from the limb's
 /// root as a share of the limb's length, and the fold (the two bones' difference in length, the same share).
@@ -356,14 +431,20 @@ pub fn reached(limb: &str, want: f64, l1: f64, l2: f64) {
     REPORT.with(|r| {
         if let Some(v) = r.borrow_mut().as_mut() {
             let clip = BAKING.with(|b| b.borrow().clone());
-            v.push(Reach { clip, limb: limb.to_string(), reach: want / (l1 + l2), fold: (l1 - l2).abs() / (l1 + l2) });
+            v.push(Reach {
+                clip,
+                limb: limb.to_string(),
+                reach: want / (l1 + l2),
+                fold: (l1 - l2).abs() / (l1 + l2),
+            });
         }
     });
 }
 
 /// The reference skeleton; only while clips bake (for IK helpers).
 pub fn reference() -> Rc<Reference> {
-    REF.with(|r| r.borrow().clone()).expect("reference: only while baking clips")
+    REF.with(|r| r.borrow().clone())
+        .expect("reference: only while baking clips")
 }
 
 /// Thigh, calf and foot rotations that put the ankle of leg `side` at its rest position + `ankle` (m, reference
@@ -376,9 +457,15 @@ pub fn leg_ik(side: char, ankle: Vec3, mv: Vec3) -> PoseSpec {
     let dy = foot[1] + ankle[1] - (hip[1] + mv[1]);
     let dz = foot[2] + ankle[2] - (hip[2] + mv[2]);
     let (l1, l2) = (r.thigh, r.shin);
-    reached(&format!("leg_{side}"), (dx * dx + dy * dy + dz * dz).sqrt(), l1, l2);
+    reached(
+        &format!("leg_{side}"),
+        (dx * dx + dy * dy + dz * dz).sqrt(),
+        l1,
+        l2,
+    );
     let d = (dx * dx + dy * dy + dz * dz).sqrt().min((l1 + l2) * 0.9995);
-    let knee = std::f64::consts::PI - clamp((l1 * l1 + l2 * l2 - d * d) / (2.0 * l1 * l2), -1.0, 1.0).acos();
+    let knee = std::f64::consts::PI
+        - clamp((l1 * l1 + l2 * l2 - d * d) / (2.0 * l1 * l2), -1.0, 1.0).acos();
     let lift = clamp((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0).acos();
     let pitch = dz.atan2(-dy);
     let roll = clamp(dx / d.max(1e-6), -1.0, 1.0).asin();
@@ -388,14 +475,23 @@ pub fn leg_ik(side: char, ankle: Vec3, mv: Vec3) -> PoseSpec {
     let thigh = -(pitch + lift - rest1);
     let calf = rest2 - thigh - (pitch + lift - knee);
     let deg = 180.0 / std::f64::consts::PI;
-    PoseSpec::new().with(format!("thigh_{side}"), [thigh * deg, 0.0, roll * deg]).with(format!("calf_{side}"), [calf * deg, 0.0, 0.0]).with(format!("foot_{side}"), [-(thigh + calf) * deg, 0.0, -roll * deg])
+    PoseSpec::new()
+        .with(format!("thigh_{side}"), [thigh * deg, 0.0, roll * deg])
+        .with(format!("calf_{side}"), [calf * deg, 0.0, 0.0])
+        .with(
+            format!("foot_{side}"),
+            [-(thigh + calf) * deg, 0.0, -roll * deg],
+        )
 }
 
 // --- baking -----------------------------------------------------------------------------------
 
-fn reference_body<'a>(set: &'a CharacterSet) -> &'a crate::characters::data::BodyData {
+fn reference_body(set: &CharacterSet) -> &crate::characters::data::BodyData {
     let name = set.reference.as_ref().map_or("male", |r| r.body.as_str());
-    set.bodies.get(name).or_else(|| set.bodies.values().next()).expect("a body")
+    set.bodies
+        .get(name)
+        .or_else(|| set.bodies.values().next())
+        .expect("a body")
 }
 
 /// The reference skeleton's rest joint positions (model space) from its body's local translations.
@@ -406,10 +502,23 @@ fn reference_joints(set: &CharacterSet) -> Vec<Vec3> {
     for b in 0..n {
         let p = set.parents[b];
         for k in 0..3 {
-            world[b * 3 + k] = body.rest_t[b * 3 + k] + if p >= 0 { world[p as usize * 3 + k] } else { 0.0 };
+            world[b * 3 + k] = body.rest_t[b * 3 + k]
+                + if p >= 0 {
+                    world[p as usize * 3 + k]
+                } else {
+                    0.0
+                };
         }
     }
-    (0..n).map(|b| [f64::from(world[b * 3]), f64::from(world[b * 3 + 1]), f64::from(world[b * 3 + 2])]).collect()
+    (0..n)
+        .map(|b| {
+            [
+                f64::from(world[b * 3]),
+                f64::from(world[b * 3 + 1]),
+                f64::from(world[b * 3 + 2]),
+            ]
+        })
+        .collect()
 }
 
 /// Bakes clip definitions into the runtime's clips for `set`; also what each IK solve reached.
@@ -421,13 +530,38 @@ pub fn bake_with_report(defs: &[ClipDef], set: &CharacterSet) -> (OrdMap<Clip>, 
         ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
     };
     let body = reference_body(set);
-    let joints: HashMap<String, Vec3> = set.bones.iter().enumerate().map(|(i, n)| (n.clone(), list[i])).collect();
-    let parents: HashMap<String, String> = set.bones.iter().enumerate().map(|(i, n)| (n.clone(), if set.parents[i] >= 0 { set.bones[set.parents[i] as usize].clone() } else { String::new() })).collect();
+    let joints: HashMap<String, Vec3> = set
+        .bones
+        .iter()
+        .enumerate()
+        .map(|(i, n)| (n.clone(), list[i]))
+        .collect();
+    let parents: HashMap<String, String> = set
+        .bones
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            (
+                n.clone(),
+                if set.parents[i] >= 0 {
+                    set.bones[set.parents[i] as usize].clone()
+                } else {
+                    String::new()
+                },
+            )
+        })
+        .collect();
     let r = Reference {
         joints,
         parents,
-        thigh: set.reference.as_ref().map_or_else(|| len("thigh_l", "calf_l"), |r| r.thigh),
-        shin: set.reference.as_ref().map_or_else(|| len("calf_l", "foot_l"), |r| r.shin),
+        thigh: set
+            .reference
+            .as_ref()
+            .map_or_else(|| len("thigh_l", "calf_l"), |r| r.thigh),
+        shin: set
+            .reference
+            .as_ref()
+            .map_or_else(|| len("calf_l", "foot_l"), |r| r.shin),
         grip: body.grip.unwrap_or([-0.02, -0.055, 0.0]),
         torso: (joint("neck_01")[1] - joint("pelvis")[1]) / WRITTEN.torso,
         head: (joint("eye_l")[1] - joint("Head")[1]) / WRITTEN.eyes,
@@ -464,7 +598,11 @@ fn bake_one(def: &ClipDef, set: &CharacterSet) -> Clip {
     let mut q = vec![0i16; frames * cb * 4];
     let mut pelvis = vec![0f32; frames * 3];
     let sp = set.source_pelvis;
-    let grip = if def.options.open_hands { Expanded::new() } else { expand(&grip()) };
+    let grip = if def.options.open_hands {
+        Expanded::new()
+    } else {
+        expand(&grip())
+    };
     for f in 0..frames {
         let phase = f as f64 / steps as f64;
         let spec = (def.sample)(phase);
@@ -476,18 +614,29 @@ fn bake_one(def: &ClipDef, set: &CharacterSet) -> Clip {
         for layer in &def.layers {
             let over = (layer.pose)(phase);
             for (k, v) in expand(&over) {
-                if let Some(m) = layer.mask {
-                    if !mask_has(m, &k) {
-                        continue;
-                    }
+                if let Some(m) = layer.mask
+                    && !mask_has(m, &k)
+                {
+                    continue;
                 }
                 let o = pose.get(&k).copied().unwrap_or([0.0, 0.0, 0.0]);
-                pose.insert(k, if layer.additive { [o[0] + v[0], o[1] + v[1], o[2] + v[2]] } else { v });
+                pose.insert(
+                    k,
+                    if layer.additive {
+                        [o[0] + v[0], o[1] + v[1], o[2] + v[2]]
+                    } else {
+                        v
+                    },
+                );
             }
-            if let Some(m) = over.mv {
-                if layer.mask.is_none() || layer.mask == Some(Mask::Legs) {
-                    mv = if layer.additive { [mv[0] + m[0], mv[1] + m[1], mv[2] + m[2]] } else { m };
-                }
+            if let Some(m) = over.mv
+                && (layer.mask.is_none() || layer.mask == Some(Mask::Legs))
+            {
+                mv = if layer.additive {
+                    [mv[0] + m[0], mv[1] + m[1], mv[2] + m[2]]
+                } else {
+                    m
+                };
             }
         }
         for b in 0..cb {
@@ -519,5 +668,13 @@ fn bake_one(def: &ClipDef, set: &CharacterSet) -> Clip {
         pelvis[f * 3 + 1] = (sp[1] + mv[1]) as f32;
         pelvis[f * 3 + 2] = (sp[2] + mv[2]) as f32;
     }
-    Clip { name: def.name.clone(), frames, looped, q, pelvis, speed: def.options.speed.unwrap_or(0.0), duration: (if looped { frames } else { frames - 1 }) as f64 / set.fps }
+    Clip {
+        name: def.name.clone(),
+        frames,
+        looped,
+        q,
+        pelvis,
+        speed: def.options.speed.unwrap_or(0.0),
+        duration: (if looped { frames } else { frames - 1 }) as f64 / set.fps,
+    }
 }

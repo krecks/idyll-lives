@@ -21,10 +21,23 @@ pub struct PartialFace {
 }
 
 const fn mood(m: &'static str) -> PartialFace {
-    PartialFace { smile: None, frown: None, brow_down: None, brow_up: None, brow_in: None, lid_l: None, gaze_down: None, press: None, mood: Some(m) }
+    PartialFace {
+        smile: None,
+        frown: None,
+        brow_down: None,
+        brow_up: None,
+        brow_in: None,
+        lid_l: None,
+        gaze_down: None,
+        press: None,
+        mood: Some(m),
+    }
 }
 const fn mood_gaze(m: &'static str, gaze_down: f64) -> PartialFace {
-    PartialFace { gaze_down: Some(gaze_down), ..mood(m) }
+    PartialFace {
+        gaze_down: Some(gaze_down),
+        ..mood(m)
+    }
 }
 
 /// Expression per emotion id (content `emotions`, packs included); unknown ids stay neutral.
@@ -55,9 +68,30 @@ pub fn expression_of(emotion: &str) -> Option<PartialFace> {
 /// The resting face every expression starts from: a soft closed-lip smile, relaxed brows lifted a touch with soft
 /// inner ends, the lower lids a little raised as in a real smile. Scaled by mood (gone when a Sim is very unhappy) and
 /// left out under emotions that frown or knit the brows, which define the face themselves.
-pub const FRIENDLY: PartialFace = PartialFace { smile: Some(0.35), lid_l: Some(0.15), brow_up: Some(0.15), brow_in: Some(0.1), frown: None, brow_down: None, gaze_down: None, press: None, mood: None };
+pub const FRIENDLY: PartialFace = PartialFace {
+    smile: Some(0.35),
+    lid_l: Some(0.15),
+    brow_up: Some(0.15),
+    brow_in: Some(0.1),
+    frown: None,
+    brow_down: None,
+    gaze_down: None,
+    press: None,
+    mood: None,
+};
 /// Emotions that set the whole face themselves (no resting smile under them).
-pub const COLD: [&str; 10] = ["focused", "embarrassed", "sad", "tense", "uncomfortable", "bored", "angry", "dazed", "tired", "disgusted"];
+pub const COLD: [&str; 10] = [
+    "focused",
+    "embarrassed",
+    "sad",
+    "tense",
+    "uncomfortable",
+    "bored",
+    "angry",
+    "dazed",
+    "tired",
+    "disgusted",
+];
 /// Mood (0..1) below which the resting smile fades out, and where it is full.
 pub const MOOD_COLD: f64 = 0.2;
 pub const MOOD_WARM: f64 = 0.55;
@@ -66,20 +100,52 @@ pub const STANCE_SKIRT: f64 = -0.22;
 /// Clips whose arms hang at the sides.
 pub const RELAX_ARMS: [&str; 3] = ["idle", "yes", "no"];
 const fn closed(m: &'static str) -> PartialFace {
-    PartialFace { smile: Some(0.0), frown: Some(0.0), brow_down: Some(0.0), press: Some(0.0), ..mood(m) }
+    PartialFace {
+        smile: Some(0.0),
+        frown: Some(0.0),
+        brow_down: Some(0.0),
+        press: Some(0.0),
+        ..mood(m)
+    }
 }
-pub const ASLEEP: PartialFace = PartialFace { smile: Some(0.0), ..mood("asleep") };
+pub const ASLEEP: PartialFace = PartialFace {
+    smile: Some(0.0),
+    ..mood("asleep")
+};
 pub const LAUGH: PartialFace = closed("laugh");
 pub const KISS: PartialFace = closed("kiss");
 pub const HUG: PartialFace = closed("hug");
-pub const NONE: PartialFace = PartialFace { smile: None, frown: None, brow_down: None, brow_up: None, brow_in: None, lid_l: None, gaze_down: None, press: None, mood: None };
+pub const NONE: PartialFace = PartialFace {
+    smile: None,
+    frown: None,
+    brow_down: None,
+    brow_up: None,
+    brow_in: None,
+    lid_l: None,
+    gaze_down: None,
+    press: None,
+    mood: None,
+};
 /// Faces for how a social was taken, by the clip it's shown with; a laugh is `LAUGH`.
 pub fn social_face(clip: &str) -> Option<PartialFace> {
     Some(match clip {
-        "refuse" => PartialFace { smile: Some(0.0), ..mood("uncomfortable") },
-        "rebuffed" => PartialFace { smile: Some(0.0), gaze_down: Some(0.5), ..mood("sad") },
-        "shrug" => PartialFace { smile: Some(0.0), ..mood("embarrassed") },
-        "foldArms" => PartialFace { smile: Some(0.0), ..mood("bored") },
+        "refuse" => PartialFace {
+            smile: Some(0.0),
+            ..mood("uncomfortable")
+        },
+        "rebuffed" => PartialFace {
+            smile: Some(0.0),
+            gaze_down: Some(0.5),
+            ..mood("sad")
+        },
+        "shrug" => PartialFace {
+            smile: Some(0.0),
+            ..mood("embarrassed")
+        },
+        "foldArms" => PartialFace {
+            smile: Some(0.0),
+            ..mood("bored")
+        },
         _ => return None,
     })
 }
@@ -91,7 +157,9 @@ impl PartialFace {
         macro_rules! set {
             ($($k:ident),*) => {$(if let Some(v) = self.$k { f.$k = v; })*};
         }
-        set!(smile, frown, brow_down, brow_up, brow_in, lid_l, gaze_down, press);
+        set!(
+            smile, frown, brow_down, brow_up, brow_in, lid_l, gaze_down, press
+        );
         if let Some(m) = self.mood {
             f.mood = Some(m.to_string());
         }

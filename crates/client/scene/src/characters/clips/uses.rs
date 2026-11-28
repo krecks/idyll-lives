@@ -5,7 +5,10 @@
 
 use super::dsl::{ClipDef, ClipOptions, Key, PoseSpec, Vec3, clip, cycle, key, reference};
 use super::idle::{StandOptions, TAU, breathe, bump, hang_arms, hang_arms_default, stand};
-use super::ik::{ArmOptions, LegOptions, arm_ik, elbow, foot_ik, hang, len, lerp_v, point_on, ramp, sub, turned, wrist, wrist_roll};
+use super::ik::{
+    ArmOptions, LegOptions, arm_ik, elbow, foot_ik, hang, len, lerp_v, point_on, ramp, sub, turned,
+    wrist, wrist_roll,
+};
 use super::street::{Fit, Fitted, SHARES_177, SHARES_181, Size, sizes};
 use crate::spread;
 use client_base::noise::smooth;
@@ -21,7 +24,11 @@ const TUBE: [f64; 2] = [0.85, 0.15];
 /// The gaze into the eyepiece: this far (deg) below level.
 const SCOPE_GAZE: f64 = 20.0;
 /// Sizes from 1.81 m down to 1.12 m, the feet nearer the eyepiece the smaller they are (less bent over it).
-pub static EYEPIECE: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| sizes("eyepiece", &SHARES_181, |s| Fit::new(s, 0.54 + 0.41 * (s - 0.63))));
+pub static EYEPIECE: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| {
+    sizes("eyepiece", &SHARES_181, |s| {
+        Fit::new(s, 0.54 + 0.41 * (s - 0.63))
+    })
+});
 
 /// Bent over by `bend` degrees (the most of it at the hips), the knees giving as it deepens, the hips `back` m behind
 /// the feet and moved `side` m to the left; the face kept `gaze` degrees below level; the feet planted a little apart.
@@ -39,10 +46,25 @@ fn stoop_body(bend: f64, back: f64, side: f64, p: f64, gaze: f64) -> PoseSpec {
         .with("spine_02", [lean * 0.35 + bx("spine_02"), 0.0, 0.0])
         .with("spine_03", [lean * 0.3 + bx("spine_03"), 0.0, 0.0])
         .with_opt("clavicle_l", b.get("clavicle"))
-        .with("clavicle_r", [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])])
+        .with(
+            "clavicle_r",
+            [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])],
+        )
         .with("neck_01", [neck * 0.45, 0.0, 0.0])
         .with("Head", [neck * 0.55, 0.0, 0.0]);
-    body.clone().merge(foot_ik('l', [-0.04, 0.0, 0.01], &body, LegOptions::foot([0.0, -8.0, 0.0]))).merge(foot_ik('r', [0.04, 0.0, 0.01], &body, LegOptions::foot([0.0, 8.0, 0.0])))
+    body.clone()
+        .merge(foot_ik(
+            'l',
+            [-0.04, 0.0, 0.01],
+            &body,
+            LegOptions::foot([0.0, -8.0, 0.0]),
+        ))
+        .merge(foot_ik(
+            'r',
+            [0.04, 0.0, 0.01],
+            &body,
+            LegOptions::foot([0.0, 8.0, 0.0]),
+        ))
 }
 
 /// At the telescope's eyepiece: bent down to it with the right eye at the eyecup (found while baking: the bend for the
@@ -60,22 +82,54 @@ fn eyepiece_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
             let rf = reference();
             let socket = rf.joint("eye_r");
             let head = rf.joint("Head");
-            eye.set([socket[0] - head[0], socket[1] - head[1], socket[2] - head[2]]);
+            eye.set([
+                socket[0] - head[0],
+                socket[1] - head[1],
+                socket[2] - head[2],
+            ]);
             bend.set(30.0);
             for _ in 0..60 {
-                let e = point_on(&stoop_body(bend.get(), back.get(), -eye.get()[0], 0.0, SCOPE_GAZE), "Head", eye.get());
+                let e = point_on(
+                    &stoop_body(bend.get(), back.get(), -eye.get()[0], 0.0, SCOPE_GAZE),
+                    "Head",
+                    eye.get(),
+                );
                 bend.set((bend.get() + (e[1] - goal[1]) * 80.0).max(0.0).min(100.0));
                 back.set((back.get() + (goal[2] - e[2]) * 0.8).max(-0.35).min(0.15));
             }
         }
         // Up off the eyepiece for a look at the sky (0.62 to 0.8 of the loop), and back.
         let up = bump(p, 0.62, 0.8, 0.06);
-        let body = stoop_body(bend.get() - 12.0 * up, back.get(), -eye.get()[0] * (1.0 - up), p, SCOPE_GAZE - 45.0 * up);
+        let body = stoop_body(
+            bend.get() - 12.0 * up,
+            back.get(),
+            -eye.get()[0] * (1.0 - up),
+            p,
+            SCOPE_GAZE - 45.0 * up,
+        );
         let focus = bump(p, 0.15, 0.4, 0.06) * (p * TAU * 6.0).sin();
         // (On the left knee: just above its joint and in front.)
         let knee = point_on(&body, "calf_l", [0.0, 0.06, 0.06]);
-        let r = arm_ik('r', tube, &body, ArmOptions::new().palm().pole([0.8, -0.6, -0.2]).pronate(80.0 + 25.0 * focus).hand(wrist('r', -10.0, 0.0)));
-        let l = arm_ik('l', [knee[0], knee[1] + 0.03, knee[2] + 0.02], &body, ArmOptions::new().palm().pole([-0.8, -0.2, -0.5]).pronate(90.0).hand(wrist('l', -15.0, 0.0)));
+        let r = arm_ik(
+            'r',
+            tube,
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([0.8, -0.6, -0.2])
+                .pronate(80.0 + 25.0 * focus)
+                .hand(wrist('r', -10.0, 0.0)),
+        );
+        let l = arm_ik(
+            'l',
+            [knee[0], knee[1] + 0.03, knee[2] + 0.02],
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([-0.8, -0.2, -0.5])
+                .pronate(90.0)
+                .hand(wrist('l', -15.0, 0.0)),
+        );
         body.clone().merge(r).merge(l)
     }
 }
@@ -84,11 +138,23 @@ fn eyepiece_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
 /// over its bottom) and to the front of the trunk, for each size of picker (`SHARES_177`: a grown-up, a teen, a child).
 const GRIP_APPLE: f64 = 0.15;
 const GRIP_LEMON: f64 = 0.13;
-const FRUIT_APPLE: [Vec3; 3] = [[-0.06, 1.13 + GRIP_APPLE, 0.62], [-0.06, 1.13 + GRIP_APPLE, 0.62], [-0.06, 1.13 + GRIP_APPLE, 0.62]];
-const FRUIT_LEMON: [Vec3; 3] = [[-0.1, 1.62 + GRIP_LEMON, 0.6], [-0.15, 1.42 + GRIP_LEMON, 0.57], [0.12, 1.1 + GRIP_LEMON, 0.4]];
+const FRUIT_APPLE: [Vec3; 3] = [
+    [-0.06, 1.13 + GRIP_APPLE, 0.62],
+    [-0.06, 1.13 + GRIP_APPLE, 0.62],
+    [-0.06, 1.13 + GRIP_APPLE, 0.62],
+];
+const FRUIT_LEMON: [Vec3; 3] = [
+    [-0.1, 1.62 + GRIP_LEMON, 0.6],
+    [-0.15, 1.42 + GRIP_LEMON, 0.57],
+    [0.12, 1.1 + GRIP_LEMON, 0.4],
+];
 /// The apples "Pick the apples" reaches up to, a size's each on the low boughs, from the tile in front, 1 m out from
 /// the trunk, where the harvest is stood (not stepped in).
-const HARVEST_APPLE: [Vec3; 3] = [[0.16, 1.75 + GRIP_APPLE, 0.62], [0.3, 1.45 + GRIP_APPLE, 0.62], [0.24, 1.12 + GRIP_APPLE, 0.78]];
+const HARVEST_APPLE: [Vec3; 3] = [
+    [0.16, 1.75 + GRIP_APPLE, 0.62],
+    [0.3, 1.45 + GRIP_APPLE, 0.62],
+    [0.24, 1.12 + GRIP_APPLE, 0.78],
+];
 
 /// The pickers, and the feet's distance from the trunk for each (the shorter nearer, the fruit nearer overhead).
 #[derive(Clone, Copy, Debug)]
@@ -113,12 +179,43 @@ fn size_of(s: f64) -> usize {
         2
     }
 }
-pub static PICK_APPLE: LazyLock<Vec<Size<PickFit>>> =
-    LazyLock::new(|| sizes("pickApple", &SHARES_177, |s| PickFit { fit: Fit::new(s, if s > 0.9 { 1.02 } else if s > 0.7 { 0.95 } else { 0.72 }), fruit: FRUIT_APPLE[size_of(s)] }));
-pub static PICK_LEMON: LazyLock<Vec<Size<PickFit>>> =
-    LazyLock::new(|| sizes("pickLemon", &SHARES_177, |s| PickFit { fit: Fit::new(s, if s > 0.9 { 0.95 } else if s > 0.7 { 0.88 } else { 0.6 }), fruit: FRUIT_LEMON[size_of(s)] }));
+pub static PICK_APPLE: LazyLock<Vec<Size<PickFit>>> = LazyLock::new(|| {
+    sizes("pickApple", &SHARES_177, |s| PickFit {
+        fit: Fit::new(
+            s,
+            if s > 0.9 {
+                1.02
+            } else if s > 0.7 {
+                0.95
+            } else {
+                0.72
+            },
+        ),
+        fruit: FRUIT_APPLE[size_of(s)],
+    })
+});
+pub static PICK_LEMON: LazyLock<Vec<Size<PickFit>>> = LazyLock::new(|| {
+    sizes("pickLemon", &SHARES_177, |s| PickFit {
+        fit: Fit::new(
+            s,
+            if s > 0.9 {
+                0.95
+            } else if s > 0.7 {
+                0.88
+            } else {
+                0.6
+            },
+        ),
+        fruit: FRUIT_LEMON[size_of(s)],
+    })
+});
 /// Picking the apples (the apple tree's harvest), a size each.
-pub static PICK_HIGH: LazyLock<Vec<Size<PickFit>>> = LazyLock::new(|| sizes("pickHigh", &SHARES_177, |s| PickFit { fit: Fit::new(s, 1.0), fruit: HARVEST_APPLE[size_of(s)] }));
+pub static PICK_HIGH: LazyLock<Vec<Size<PickFit>>> = LazyLock::new(|| {
+    sizes("pickHigh", &SHARES_177, |s| PickFit {
+        fit: Fit::new(s, 1.0),
+        fruit: HARVEST_APPLE[size_of(s)],
+    })
+});
 /// The picking clip's length (s), and when (shares of it) the hand reaches the fruit, twists it off and is down with it.
 const PICK_S: f64 = 3.3;
 struct PickAt {
@@ -126,12 +223,22 @@ struct PickAt {
     twist: f64,
     down: f64,
 }
-const PICK_AT: PickAt = PickAt { reach: 0.42, twist: 0.6, down: 0.82 };
+const PICK_AT: PickAt = PickAt {
+    reach: 0.42,
+    twist: 0.6,
+    down: 0.82,
+};
 
 /// Standing to reach up: on tiptoe by `tip` (m, the clip's), the chest lifting and leaning back `back` degrees, the
 /// head tipped back `look` degrees to the hand (forward, if less than 0).
 fn reach_body(tip: f64, back: f64, look: f64, p: f64) -> PoseSpec {
-    let body = stand(StandOptions { breath: p, lean: -back, shift: 0.25, head: [-look, 4.0, 0.0], ..Default::default() });
+    let body = stand(StandOptions {
+        breath: p,
+        lean: -back,
+        shift: 0.25,
+        head: [-look, 4.0, 0.0],
+        ..Default::default()
+    });
     if tip <= 0.0 {
         return body;
     }
@@ -141,7 +248,22 @@ fn reach_body(tip: f64, back: f64, look: f64, p: f64) -> PoseSpec {
     let toe = (tip / 0.17).min(0.9).asin();
     let ankle = [0.0, tip, -0.17 * (1.0 - toe.cos())];
     let deg = (toe * 180.0) / std::f64::consts::PI;
-    lifted.clone().merge(foot_ik('l', ankle, &lifted, LegOptions::foot([deg, -4.0, 0.0]))).merge(foot_ik('r', ankle, &lifted, LegOptions::foot([deg, 4.0, 0.0]))).with("ball_l", [-deg, 0.0, 0.0]).with("ball_r", [-deg, 0.0, 0.0])
+    lifted
+        .clone()
+        .merge(foot_ik(
+            'l',
+            ankle,
+            &lifted,
+            LegOptions::foot([deg, -4.0, 0.0]),
+        ))
+        .merge(foot_ik(
+            'r',
+            ankle,
+            &lifted,
+            LegOptions::foot([deg, 4.0, 0.0]),
+        ))
+        .with("ball_l", [-deg, 0.0, 0.0])
+        .with("ball_r", [-deg, 0.0, 0.0])
 }
 
 /// Reaching for fruit at `at` (the clip's frame), found while baking: how high on tiptoe (enough for the right
@@ -156,10 +278,19 @@ fn reach_for(at: Vec3) -> Rc<dyn Fn() -> (f64, f64, f64)> {
         let rf = reference();
         let eye = rf.joint("eye_r");
         let look = ((at[1] - eye[1]).atan2(at[2] - eye[2]) * 180.0) / std::f64::consts::PI;
-        let back = 8.0 * ((at[1] - rf.joint("upperarm_r")[1]) / 0.3).max(0.0).min(1.0);
-        let arm = len(sub(rf.joint("upperarm_r"), rf.joint("lowerarm_r"))) + len(sub(rf.joint("lowerarm_r"), rf.joint("hand_r"))) + 0.06;
+        let back = 8.0
+            * ((at[1] - rf.joint("upperarm_r")[1]) / 0.3)
+                .max(0.0)
+                .min(1.0);
+        let arm = len(sub(rf.joint("upperarm_r"), rf.joint("lowerarm_r")))
+            + len(sub(rf.joint("lowerarm_r"), rf.joint("hand_r")))
+            + 0.06;
         let shoulder = point_on(&reach_body(0.0, back, look, 0.0), "upperarm_r", [0.0; 3]);
-        let f = ((len(sub(at, shoulder)) - arm * 0.96).max(0.0).min(0.1), back, look);
+        let f = (
+            (len(sub(at, shoulder)) - arm * 0.96).max(0.0).min(0.1),
+            back,
+            look,
+        );
         found.set(Some(f));
         f
     })
@@ -179,21 +310,63 @@ fn pick_keys(fit: PickFit) -> Vec<Key> {
         move |t: f64, twist: f64, k: f64| -> PoseSpec {
             let (tip, back, look) = reach();
             let body = reach_body(tip * k, back * k, look + 10.0 * k, t);
-            let r = arm_ik('r', [at[0], at[1] - 0.03 * (1.0 - k), at[2]], &body, ArmOptions::new().palm().pole([0.7, -0.4, -0.6]).pronate(-40.0 + 70.0 * twist).hand(wrist_roll('r', -25.0 + 15.0 * twist, 0.0, 0.0)));
-            let l = arm_ik('l', bough, &body, ArmOptions::new().palm().pole([-0.7, -0.4, -0.6]).pronate(40.0).hand(wrist('l', -20.0, 0.0)));
+            let r = arm_ik(
+                'r',
+                [at[0], at[1] - 0.03 * (1.0 - k), at[2]],
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole([0.7, -0.4, -0.6])
+                    .pronate(-40.0 + 70.0 * twist)
+                    .hand(wrist_roll('r', -25.0 + 15.0 * twist, 0.0, 0.0)),
+            );
+            let l = arm_ik(
+                'l',
+                bough,
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole([-0.7, -0.4, -0.6])
+                    .pronate(40.0)
+                    .hand(wrist('l', -20.0, 0.0)),
+            );
             body.clone().merge(r).merge(l)
         }
     };
     let down = |t: f64, k: f64| -> PoseSpec {
-        let body = stand(StandOptions { breath: t, shift: 0.2, head: [12.0 * k, 4.0 - 8.0 * k, 0.0], ..Default::default() });
-        let r = arm_ik('r', [0.08, 1.12, 0.3], &body, ArmOptions::new().palm().pole([0.6, -1.0, -0.3]).pronate(-50.0).hand(wrist('r', 15.0, 0.0)));
+        let body = stand(StandOptions {
+            breath: t,
+            shift: 0.2,
+            head: [12.0 * k, 4.0 - 8.0 * k, 0.0],
+            ..Default::default()
+        });
+        let r = arm_ik(
+            'r',
+            [0.08, 1.12, 0.3],
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([0.6, -1.0, -0.3])
+                .pronate(-50.0)
+                .hand(wrist('r', 15.0, 0.0)),
+        );
         spread!(body.clone(), hang_arms_default(), r)
     };
     let (u1, u2, u3, u4, u5) = (up.clone(), up.clone(), up.clone(), up.clone(), up);
     let r0 = reach.clone();
     vec![
         key(0.0, rest),
-        key(0.12, move || spread!(stand(StandOptions { breath: 0.12, shift: 0.2, head: [-r0().2, 4.0, 0.0], ..Default::default() }), hang_arms_default())),
+        key(0.12, move || {
+            spread!(
+                stand(StandOptions {
+                    breath: 0.12,
+                    shift: 0.2,
+                    head: [-r0().2, 4.0, 0.0],
+                    ..Default::default()
+                }),
+                hang_arms_default()
+            )
+        }),
         key(0.3, move || u1(0.3, 0.0, 0.6)),
         key(PICK_AT.reach, move || u2(PICK_AT.reach, 0.0, 1.0)),
         key(0.5, move || u3(0.5, 1.0, 1.0)),
@@ -218,8 +391,25 @@ fn pick_high_pose(fit: PickFit) -> impl Fn(f64) -> PoseSpec {
         let k = bump(n, 0.04, 0.5, 0.16);
         let twist = bump(n, 0.36, 0.5, 0.05);
         let body = reach_body(tip * k, back * 0.5 * k, 14.0 + (look - 14.0) * k, p);
-        let l = arm_ik('l', [-0.12, 0.98, 0.22], &body, ArmOptions::new().pole([-0.5, -0.8, -0.5]).pronate(-30.0).hand(wrist('l', 30.0, 0.0)));
-        let r = arm_ik('r', lerp_v(from, at, k), &body, ArmOptions::new().palm().pole([0.7, -0.4, -0.6]).pronate(40.0 + 60.0 * twist).hand(wrist('r', 10.0 + 20.0 * twist, 0.0)));
+        let l = arm_ik(
+            'l',
+            [-0.12, 0.98, 0.22],
+            &body,
+            ArmOptions::new()
+                .pole([-0.5, -0.8, -0.5])
+                .pronate(-30.0)
+                .hand(wrist('l', 30.0, 0.0)),
+        );
+        let r = arm_ik(
+            'r',
+            lerp_v(from, at, k),
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([0.7, -0.4, -0.6])
+                .pronate(40.0 + 60.0 * twist)
+                .hand(wrist('r', 10.0 + 20.0 * twist, 0.0)),
+        );
         body.clone().merge(l).merge(r)
     }
 }
@@ -229,7 +419,17 @@ fn pick_high_pose(fit: PickFit) -> impl Fn(f64) -> PoseSpec {
 /// as the apples are picked, the cut ones held at the hip.
 pub static CUT_ROSE: LazyLock<Vec<Size<PickFit>>> = LazyLock::new(|| {
     sizes("cutRose", &SHARES_177, |s| {
-        if s > 0.7 { PickFit { fit: Fit::new(s, 0.75), fruit: [0.0, 1.15 + GRIP_LEMON, 0.35] } } else { PickFit { fit: Fit::new(s, 0.58), fruit: [0.0, 1.15 + 0.05, 0.35] } }
+        if s > 0.7 {
+            PickFit {
+                fit: Fit::new(s, 0.75),
+                fruit: [0.0, 1.15 + GRIP_LEMON, 0.35],
+            }
+        } else {
+            PickFit {
+                fit: Fit::new(s, 0.58),
+                fruit: [0.0, 1.15 + 0.05, 0.35],
+            }
+        }
     })
 });
 
@@ -239,7 +439,8 @@ const BOOK_X: f64 = 0.17;
 const BOOK_Y: f64 = 1.02;
 const BOOK_Z: f64 = 0.12;
 const BOOK_MID: Vec3 = [0.0, 1.09, -0.01];
-pub static LECTERN: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| sizes("readLectern", &SHARES_177, |s| Fit::new(s, 0.52)));
+pub static LECTERN: LazyLock<Vec<Size<Fit>>> =
+    LazyLock::new(|| sizes("readLectern", &SHARES_177, |s| Fit::new(s, 0.52)));
 const LECTERN_S: f64 = 6.0;
 
 /// Reading at the lectern: leaning in a little, the hands resting on the book's lower corners, the head bowed to the
@@ -261,8 +462,26 @@ fn lectern_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
         let l = lerp_v(lerp_v(left, over, lift), across, lay * (1.0 - 0.5 * lift));
         let down = look().2;
         let body = reach_body(0.0, -8.0, down + 6.0 * lift, p);
-        let al = arm_ik('l', l, &body, ArmOptions::new().palm().pole([-0.7, -0.6, -0.3]).pronate(80.0 - 40.0 * lift).hand(wrist('l', -15.0 + 25.0 * lift, 0.0)));
-        let ar = arm_ik('r', right, &body, ArmOptions::new().palm().pole([0.7, -0.6, -0.3]).pronate(80.0).hand(wrist('r', -15.0, 0.0)));
+        let al = arm_ik(
+            'l',
+            l,
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([-0.7, -0.6, -0.3])
+                .pronate(80.0 - 40.0 * lift)
+                .hand(wrist('l', -15.0 + 25.0 * lift, 0.0)),
+        );
+        let ar = arm_ik(
+            'r',
+            right,
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([0.7, -0.6, -0.3])
+                .pronate(80.0)
+                .hand(wrist('r', -15.0, 0.0)),
+        );
         body.clone().merge(al).merge(ar)
     }
 }
@@ -279,7 +498,14 @@ struct Shower {
     back: [f64; 2],
     face: [f64; 2],
 }
-const SHOWER: Shower = Shower { lather: [0.04, 0.3], rinse: [0.3, 0.4], turn: [0.4, 0.48], soap: [0.48, 0.68], back: [0.68, 0.76], face: [0.76, 0.92] };
+const SHOWER: Shower = Shower {
+    lather: [0.04, 0.3],
+    rinse: [0.3, 0.4],
+    turn: [0.4, 0.48],
+    soap: [0.48, 0.68],
+    back: [0.68, 0.76],
+    face: [0.76, 0.92],
+};
 /// The turn's yaw (deg, + to the right), and the steps: each foot's times and turn. A child turns the chest instead:
 /// their hips are wider for their legs than the clips' reference's, so turned over planted feet they would slide.
 const SHOWER_TURN: f64 = -50.0;
@@ -293,10 +519,30 @@ struct Step {
     to: f64,
 }
 const SHOWER_STEPS: [Step; 4] = [
-    Step { side: 'l', t: [0.405, 0.435], from: 0.0, to: 1.0 },
-    Step { side: 'r', t: [0.44, 0.47], from: 0.0, to: 1.0 },
-    Step { side: 'r', t: [0.685, 0.715], from: 1.0, to: 0.0 },
-    Step { side: 'l', t: [0.72, 0.75], from: 1.0, to: 0.0 },
+    Step {
+        side: 'l',
+        t: [0.405, 0.435],
+        from: 0.0,
+        to: 1.0,
+    },
+    Step {
+        side: 'r',
+        t: [0.44, 0.47],
+        from: 0.0,
+        to: 1.0,
+    },
+    Step {
+        side: 'r',
+        t: [0.685, 0.715],
+        from: 1.0,
+        to: 0.0,
+    },
+    Step {
+        side: 'l',
+        t: [0.72, 0.75],
+        from: 1.0,
+        to: 0.0,
+    },
 ];
 
 /// A foot's ankle offset from rest with the body turned `yaw` degrees about its middle (and the foot turned with it).
@@ -327,14 +573,21 @@ fn shower_at(p: f64, turn: f64, twist: f64) -> PoseSpec {
         sink: 0.012,
         shift: 0.15,
         twist: twist * turn_k,
-        head: [nod + 2.0 * scrub * lather, 4.0 * (p * TAU * 3.0).sin() * soap + 0.6 * twist * turn_k, 0.0],
+        head: [
+            nod + 2.0 * scrub * lather,
+            4.0 * (p * TAU * 3.0).sin() * soap + 0.6 * twist * turn_k,
+            0.0,
+        ],
         lean: -3.0 * (rinse + face) + 6.0 * soap,
         ..Default::default()
     });
     // (The breath in the chest only: the hips move only to turn.)
     let m0 = body0.mv.unwrap();
     let p0 = body0.get("pelvis").unwrap();
-    let body = body0.clone().with_move([m0[0], -0.012, m0[2]]).with("pelvis", [p0[0], p0[1] + yaw, p0[2]]);
+    let body = body0
+        .clone()
+        .with_move([m0[0], -0.012, m0[2]])
+        .with("pelvis", [p0[0], p0[1] + yaw, p0[2]]);
     // The feet: planted where they last stepped, lifted between (the turn's two steps there and back).
     let feet = |side: char| -> PoseSpec {
         let mut at = 0.0;
@@ -354,7 +607,12 @@ fn shower_at(p: f64, turn: f64, twist: f64) -> PoseSpec {
         }
         let off = turned_foot(side, turn * at);
         let sx = if side == 'l' { -1.0 } else { 1.0 };
-        foot_ik(side, [off[0], off[1] + lift, off[2]], &body, LegOptions::foot([lift * 150.0, turn * at + 4.0 * sx, 0.0]))
+        foot_ik(
+            side,
+            [off[0], off[1] + lift, off[2]],
+            &body,
+            LegOptions::foot([lift * 150.0, turn * at + 4.0 * sx, 0.0]),
+        )
     };
     let legs = feet('l').merge(feet('r'));
     let head = |x: f64, y: f64, z: f64| -> Vec3 { point_on(&body, "Head", [x, y, z]) };
@@ -365,17 +623,44 @@ fn shower_at(p: f64, turn: f64, twist: f64) -> PoseSpec {
     let side = |sx: f64| -> PoseSpec {
         let k = if sx < 0.0 { 'l' } else { 'r' };
         let o = if sx < 0.0 { 0.0 } else { std::f64::consts::PI };
-        let scalp = head(sx * 0.075 + 0.015 * (p * TAU * 34.0 + o).cos(), 0.15 + 0.015 * (p * TAU * 34.0 + o).sin(), 0.0);
+        let scalp = head(
+            sx * 0.075 + 0.015 * (p * TAU * 34.0 + o).cos(),
+            0.15 + 0.015 * (p * TAU * 34.0 + o).sin(),
+            0.0,
+        );
         // Smoothing the hair back: from the forehead over the crown to the nape, twice.
         let back = ((p - s.rinse[0]) / (s.rinse[1] - s.rinse[0])) * 2.0 % 1.0;
-        let smooth_back = head(sx * 0.05, 0.12 + 0.06 * (std::f64::consts::PI * back).sin(), 0.1 - 0.2 * back);
+        let smooth_back = head(
+            sx * 0.05,
+            0.12 + 0.06 * (std::f64::consts::PI * back).sin(),
+            0.1 - 0.2 * back,
+        );
         // Wiping the face: the palms down it from the brow to the chin, twice.
         let wipe = ((p - s.face[0]) / (s.face[1] - s.face[0])) * 2.0 % 1.0;
         let down = head(sx * 0.045, 0.11 - 0.14 * wipe, 0.13);
         let w = lather + rinse + face;
-        let at = if lather != 0.0 { scalp } else if rinse != 0.0 { smooth_back } else { down };
+        let at = if lather != 0.0 {
+            scalp
+        } else if rinse != 0.0 {
+            smooth_back
+        } else {
+            down
+        };
         if w > 0.01 {
-            arm_ik(k, lerp_v(point_on(&body_rest, &format!("hand_{k}"), [0.0; 3]), at, smooth(1.0f64.min(w))), &body, ArmOptions::new().palm().pole([sx * 1.0, 0.1, -0.2]).pronate(if lather != 0.0 { 20.0 } else { -10.0 }).hand(wrist(k, -20.0, 0.0)))
+            arm_ik(
+                k,
+                lerp_v(
+                    point_on(&body_rest, &format!("hand_{k}"), [0.0; 3]),
+                    at,
+                    smooth(1.0f64.min(w)),
+                ),
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole([sx * 1.0, 0.1, -0.2])
+                    .pronate(if lather != 0.0 { 20.0 } else { -10.0 })
+                    .hand(wrist(k, -20.0, 0.0)),
+            )
         } else {
             PoseSpec::new()
         }
@@ -386,21 +671,126 @@ fn shower_at(p: f64, turn: f64, twist: f64) -> PoseSpec {
         let u = (p - s.soap[0]) / (s.soap[1] - s.soap[0]);
         let rub = (p * TAU * 26.0).sin();
         if u < 0.4 {
-            let held = body.clone().with("upperarm_l", hang('l', 25.0, 22.0)).with("lowerarm_l", elbow('l', 35.0, 40.0)).with("hand_l", wrist('l', 10.0, 0.0));
+            let held = body
+                .clone()
+                .with("upperarm_l", hang('l', 25.0, 22.0))
+                .with("lowerarm_l", elbow('l', 35.0, 40.0))
+                .with("hand_l", wrist('l', 10.0, 0.0));
             let along = 0.15 + 0.6 * (0.5 + 0.5 * ((u / 0.4) * std::f64::consts::PI * 3.0).sin());
-            let on = if along < 0.5 { point_on(&held, "upperarm_l", [-0.14 * (along / 0.5) * 2.0, -0.14 * (along / 0.5) * 2.0, 0.05]) } else { point_on(&held, "lowerarm_l", [-0.18 * (along - 0.5) * 2.0, -0.18 * (along - 0.5) * 2.0, 0.05]) };
-            let r = arm_ik('r', lerp_v(point_on(&body_rest, "hand_r", [0.0; 3]), on, soap), &body, ArmOptions::new().palm().pole([0.6, -0.8, -0.3]).pronate(60.0).hand(wrist('r', 10.0, 0.0)));
-            arms = rest.clone().with_opt("upperarm_l", held.get("upperarm_l")).with_opt("lowerarm_l", held.get("lowerarm_l")).with_opt("hand_l", held.get("hand_l")).merge(r);
+            let on = if along < 0.5 {
+                point_on(
+                    &held,
+                    "upperarm_l",
+                    [
+                        -0.14 * (along / 0.5) * 2.0,
+                        -0.14 * (along / 0.5) * 2.0,
+                        0.05,
+                    ],
+                )
+            } else {
+                point_on(
+                    &held,
+                    "lowerarm_l",
+                    [
+                        -0.18 * (along - 0.5) * 2.0,
+                        -0.18 * (along - 0.5) * 2.0,
+                        0.05,
+                    ],
+                )
+            };
+            let r = arm_ik(
+                'r',
+                lerp_v(point_on(&body_rest, "hand_r", [0.0; 3]), on, soap),
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole([0.6, -0.8, -0.3])
+                    .pronate(60.0)
+                    .hand(wrist('r', 10.0, 0.0)),
+            );
+            arms = rest
+                .clone()
+                .with_opt("upperarm_l", held.get("upperarm_l"))
+                .with_opt("lowerarm_l", held.get("lowerarm_l"))
+                .with_opt("hand_l", held.get("hand_l"))
+                .merge(r);
         } else if u < 0.8 {
-            let held = body.clone().with("upperarm_r", hang('r', 25.0, 22.0)).with("lowerarm_r", elbow('r', 35.0, 40.0)).with("hand_r", wrist('r', 10.0, 0.0));
-            let along = 0.15 + 0.6 * (0.5 + 0.5 * (((u - 0.4) / 0.4) * std::f64::consts::PI * 3.0).sin());
-            let on = if along < 0.5 { point_on(&held, "upperarm_r", [0.14 * (along / 0.5) * 2.0, -0.14 * (along / 0.5) * 2.0, 0.05]) } else { point_on(&held, "lowerarm_r", [0.18 * (along - 0.5) * 2.0, -0.18 * (along - 0.5) * 2.0, 0.05]) };
-            let l = arm_ik('l', lerp_v(point_on(&body_rest, "hand_l", [0.0; 3]), on, soap), &body, ArmOptions::new().palm().pole([-0.6, -0.8, -0.3]).pronate(60.0).hand(wrist('l', 10.0, 0.0)));
-            arms = rest.clone().with_opt("upperarm_r", held.get("upperarm_r")).with_opt("lowerarm_r", held.get("lowerarm_r")).with_opt("hand_r", held.get("hand_r")).merge(l);
+            let held = body
+                .clone()
+                .with("upperarm_r", hang('r', 25.0, 22.0))
+                .with("lowerarm_r", elbow('r', 35.0, 40.0))
+                .with("hand_r", wrist('r', 10.0, 0.0));
+            let along =
+                0.15 + 0.6 * (0.5 + 0.5 * (((u - 0.4) / 0.4) * std::f64::consts::PI * 3.0).sin());
+            let on = if along < 0.5 {
+                point_on(
+                    &held,
+                    "upperarm_r",
+                    [
+                        0.14 * (along / 0.5) * 2.0,
+                        -0.14 * (along / 0.5) * 2.0,
+                        0.05,
+                    ],
+                )
+            } else {
+                point_on(
+                    &held,
+                    "lowerarm_r",
+                    [
+                        0.18 * (along - 0.5) * 2.0,
+                        -0.18 * (along - 0.5) * 2.0,
+                        0.05,
+                    ],
+                )
+            };
+            let l = arm_ik(
+                'l',
+                lerp_v(point_on(&body_rest, "hand_l", [0.0; 3]), on, soap),
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole([-0.6, -0.8, -0.3])
+                    .pronate(60.0)
+                    .hand(wrist('l', 10.0, 0.0)),
+            );
+            arms = rest
+                .clone()
+                .with_opt("upperarm_r", held.get("upperarm_r"))
+                .with_opt("lowerarm_r", held.get("lowerarm_r"))
+                .with_opt("hand_r", held.get("hand_r"))
+                .merge(l);
         } else {
-            let chest = |sx: f64| -> Vec3 { point_on(&body, "spine_03", [sx * 0.07 + 0.03 * rub, -0.05 + 0.05 * (p * TAU * 26.0).cos(), 0.14]) };
-            let l = arm_ik('l', lerp_v(point_on(&body_rest, "hand_l", [0.0; 3]), chest(-1.0), soap), &body, ArmOptions::new().palm().pole([-0.8, -0.8, -0.2]).pronate(70.0).hand(wrist('l', 10.0, 0.0)));
-            let r = arm_ik('r', lerp_v(point_on(&body_rest, "hand_r", [0.0; 3]), chest(1.0), soap), &body, ArmOptions::new().palm().pole([0.8, -0.8, -0.2]).pronate(70.0).hand(wrist('r', 10.0, 0.0)));
+            let chest = |sx: f64| -> Vec3 {
+                point_on(
+                    &body,
+                    "spine_03",
+                    [
+                        sx * 0.07 + 0.03 * rub,
+                        -0.05 + 0.05 * (p * TAU * 26.0).cos(),
+                        0.14,
+                    ],
+                )
+            };
+            let l = arm_ik(
+                'l',
+                lerp_v(point_on(&body_rest, "hand_l", [0.0; 3]), chest(-1.0), soap),
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole([-0.8, -0.8, -0.2])
+                    .pronate(70.0)
+                    .hand(wrist('l', 10.0, 0.0)),
+            );
+            let r = arm_ik(
+                'r',
+                lerp_v(point_on(&body_rest, "hand_r", [0.0; 3]), chest(1.0), soap),
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole([0.8, -0.8, -0.2])
+                    .pronate(70.0)
+                    .hand(wrist('r', 10.0, 0.0)),
+            );
             arms = spread!(rest.clone(), l, r);
         }
     }
@@ -417,7 +807,10 @@ pub struct GuitarReach {
     pub long: f64,
     pub short: f64,
 }
-pub const GUITAR_REACH: GuitarReach = GuitarReach { long: 0.55, short: 0.27 };
+pub const GUITAR_REACH: GuitarReach = GuitarReach {
+    long: 0.55,
+    short: 0.27,
+};
 /// A short one (a ukulele) is held this much higher, up at the chest.
 const GUITAR_UP_SHORT: f64 = 0.12;
 
@@ -426,17 +819,50 @@ const GUITAR_UP_SHORT: f64 = 0.12;
 fn strum_pose(reach: f64, up: f64) -> impl Fn(f64) -> PoseSpec {
     move |p| {
         let nod = (p * TAU * 2.0).sin();
-        let body = stand(StandOptions { breath: p, shift: 0.3 + 0.1 * (p * TAU).sin(), lean: 4.0, twist: 4.0, head: [18.0 + 3.0 * nod, -14.0, -4.0], ..Default::default() });
+        let body = stand(StandOptions {
+            breath: p,
+            shift: 0.3 + 0.1 * (p * TAU).sin(),
+            lean: 4.0,
+            twist: 4.0,
+            head: [18.0 + 3.0 * nod, -14.0, -4.0],
+            ..Default::default()
+        });
         let base = point_on(&body, "spine_01", [0.0; 3]);
-        let b = [base[0] + GUITAR_BODY[0], base[1] + GUITAR_BODY[1] + up, base[2] + GUITAR_BODY[2]];
+        let b = [
+            base[0] + GUITAR_BODY[0],
+            base[1] + GUITAR_BODY[1] + up,
+            base[2] + GUITAR_BODY[2],
+        ];
         // The fretting hand moves up the neck and back once a loop (a chord change).
         let fret = reach * (1.0 - 0.12 * bump(p, 0.45, 0.95, 0.1));
-        let l = [b[0] + GUITAR_NECK[0] * fret, b[1] + GUITAR_NECK[1] * fret - 0.02, b[2] + GUITAR_NECK[2] * fret + 0.04];
+        let l = [
+            b[0] + GUITAR_NECK[0] * fret,
+            b[1] + GUITAR_NECK[1] * fret - 0.02,
+            b[2] + GUITAR_NECK[2] * fret + 0.04,
+        ];
         // Down-up strums, four a loop: over the sound hole, a hand's width out from the face.
         let strum = (p * TAU * 4.0).sin();
         let r = [b[0] - 0.05, b[1] + 0.02 + 0.06 * strum, b[2] + 0.09];
-        let al = arm_ik('l', l, &body, ArmOptions::new().palm().pole([-0.5, -1.0, -0.2]).pronate(-70.0).hand(wrist('l', 25.0, 10.0)));
-        let ar = arm_ik('r', r, &body, ArmOptions::new().palm().pole([0.7, 0.3, -0.6]).pronate(70.0).hand(wrist('r', 10.0 + 12.0 * strum, 0.0)));
+        let al = arm_ik(
+            'l',
+            l,
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([-0.5, -1.0, -0.2])
+                .pronate(-70.0)
+                .hand(wrist('l', 25.0, 10.0)),
+        );
+        let ar = arm_ik(
+            'r',
+            r,
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([0.7, 0.3, -0.6])
+                .pronate(70.0)
+                .hand(wrist('r', 10.0 + 12.0 * strum, 0.0)),
+        );
         body.clone().merge(al).merge(ar)
     }
 }
@@ -445,16 +871,47 @@ fn strum_pose(reach: f64, up: f64) -> impl Fn(f64) -> PoseSpec {
 /// bars running fore and aft, 0.26 m to either side, 0.96 m over the deck and 0.12 m ahead (`PLATE_GRIP`, m: across,
 /// up from the deck, ahead). A size per height.
 const PLATE_GRIP: Vec3 = [0.26, 0.96, 0.12];
-pub static PLATE_HOLD: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| sizes("plateHold", &SHARES_177, |s| Fit::new(s, 0.0)));
+pub static PLATE_HOLD: LazyLock<Vec<Size<Fit>>> =
+    LazyLock::new(|| sizes("plateHold", &SHARES_177, |s| Fit::new(s, 0.0)));
 
 /// Standing on the plate holding both grips, the knees soft, the weight shifting a little while it shakes.
 fn plate_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
     let s = fit.s;
     move |p| {
-        let body = stand(StandOptions { shift: 0.25 * (p * TAU).sin(), breath: p, lean: 3.0, head: [6.0, 3.0 * (p * TAU).sin(), 0.0], ..Default::default() });
-        let grip = |sx: f64| -> Vec3 { [(sx * PLATE_GRIP[0]) / s, PLATE_GRIP[1] / s, PLATE_GRIP[2] / s] };
-        let l = arm_ik('l', grip(-1.0), &body, ArmOptions::new().palm().pole([-0.5, -1.0, -0.4]).pronate(10.0).hand(wrist('l', 0.0, 0.0)));
-        let r = arm_ik('r', grip(1.0), &body, ArmOptions::new().palm().pole([0.5, -1.0, -0.4]).pronate(10.0).hand(wrist('r', 0.0, 0.0)));
+        let body = stand(StandOptions {
+            shift: 0.25 * (p * TAU).sin(),
+            breath: p,
+            lean: 3.0,
+            head: [6.0, 3.0 * (p * TAU).sin(), 0.0],
+            ..Default::default()
+        });
+        let grip = |sx: f64| -> Vec3 {
+            [
+                (sx * PLATE_GRIP[0]) / s,
+                PLATE_GRIP[1] / s,
+                PLATE_GRIP[2] / s,
+            ]
+        };
+        let l = arm_ik(
+            'l',
+            grip(-1.0),
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([-0.5, -1.0, -0.4])
+                .pronate(10.0)
+                .hand(wrist('l', 0.0, 0.0)),
+        );
+        let r = arm_ik(
+            'r',
+            grip(1.0),
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([0.5, -1.0, -0.4])
+                .pronate(10.0)
+                .hand(wrist('r', 0.0, 0.0)),
+        );
         body.clone().merge(l).merge(r)
     }
 }
@@ -469,36 +926,104 @@ fn warm_pose(p: f64) -> PoseSpec {
     let rub = bump(p, 0.5, 0.86, 0.1);
     let turn = (p * TAU * 2.0).sin() * (1.0 - rub);
     let scrub = (p * TAU * 14.0).sin() * rub;
-    let body = stand(StandOptions { shift: 0.4 * (p * TAU).sin(), breath: p * 2.0, lean: 7.0 - 3.0 * rub, head: [14.0 - 6.0 * rub, 4.0 * (p * TAU).sin(), 0.0], ..Default::default() });
-    let out = |sx: f64| -> Vec3 { [sx * (WARM_OUT[0] + 0.02 * turn * sx), WARM_OUT[1] + 0.01 * turn, WARM_OUT[2]] };
+    let body = stand(StandOptions {
+        shift: 0.4 * (p * TAU).sin(),
+        breath: p * 2.0,
+        lean: 7.0 - 3.0 * rub,
+        head: [14.0 - 6.0 * rub, 4.0 * (p * TAU).sin(), 0.0],
+        ..Default::default()
+    });
+    let out = |sx: f64| -> Vec3 {
+        [
+            sx * (WARM_OUT[0] + 0.02 * turn * sx),
+            WARM_OUT[1] + 0.01 * turn,
+            WARM_OUT[2],
+        ]
+    };
     let together = |sx: f64| -> Vec3 { [sx * 0.035, 1.07 + 0.03 * scrub * sx, 0.3 + 0.01 * scrub] };
     let at = |sx: f64| lerp_v(out(sx), together(sx), rub);
-    let l = arm_ik('l', at(-1.0), &body, ArmOptions::new().pole([-0.4, -1.0, -0.3]).pronate(75.0 - 75.0 * rub + 12.0 * turn).hand(wrist('l', -35.0 + 35.0 * rub, 0.0)));
-    let r = arm_ik('r', at(1.0), &body, ArmOptions::new().pole([0.4, -1.0, -0.3]).pronate(75.0 - 75.0 * rub - 12.0 * turn).hand(wrist('r', -35.0 + 35.0 * rub, 0.0)));
+    let l = arm_ik(
+        'l',
+        at(-1.0),
+        &body,
+        ArmOptions::new()
+            .pole([-0.4, -1.0, -0.3])
+            .pronate(75.0 - 75.0 * rub + 12.0 * turn)
+            .hand(wrist('l', -35.0 + 35.0 * rub, 0.0)),
+    );
+    let r = arm_ik(
+        'r',
+        at(1.0),
+        &body,
+        ArmOptions::new()
+            .pole([0.4, -1.0, -0.3])
+            .pronate(75.0 - 75.0 * rub - 12.0 * turn)
+            .hand(wrist('r', -35.0 + 35.0 * rub, 0.0)),
+    );
     spread!(body.clone(), l, r)
 }
 
 pub fn use_clips() -> Vec<ClipDef> {
     let mut out = Vec::new();
     for s in EYEPIECE.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(6.0, true), eyepiece_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(6.0, true),
+            eyepiece_pose(s.fit),
+        ));
     }
     for s in PICK_APPLE.iter().chain(PICK_LEMON.iter()) {
-        out.push(clip(&s.clip, ClipOptions::new(PICK_S, false), pick_keys(s.fit)));
+        out.push(clip(
+            &s.clip,
+            ClipOptions::new(PICK_S, false),
+            pick_keys(s.fit),
+        ));
     }
     for s in PICK_HIGH.iter().chain(CUT_ROSE.iter()) {
-        out.push(cycle(&s.clip, ClipOptions::new(3.2, true), pick_high_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(3.2, true),
+            pick_high_pose(s.fit),
+        ));
     }
     for s in LECTERN.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(LECTERN_S, true), lectern_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(LECTERN_S, true),
+            lectern_pose(s.fit),
+        ));
     }
-    out.push(cycle("shower", ClipOptions::new(SHOWER_S, true).open(), |p| shower_at(p, SHOWER_TURN, 0.0)));
-    out.push(cycle("showerChild", ClipOptions::new(SHOWER_S, true).open(), |p| shower_at(p, 0.0, SHOWER_TWIST)));
-    out.push(cycle("strum", ClipOptions::new(2.0, true), strum_pose(GUITAR_REACH.long, 0.0)));
-    out.push(cycle("strumShort", ClipOptions::new(2.0, true), strum_pose(GUITAR_REACH.short, GUITAR_UP_SHORT)));
-    out.push(cycle("warmHands", ClipOptions::new(WARM_S, true).open(), warm_pose));
+    out.push(cycle(
+        "shower",
+        ClipOptions::new(SHOWER_S, true).open(),
+        |p| shower_at(p, SHOWER_TURN, 0.0),
+    ));
+    out.push(cycle(
+        "showerChild",
+        ClipOptions::new(SHOWER_S, true).open(),
+        |p| shower_at(p, 0.0, SHOWER_TWIST),
+    ));
+    out.push(cycle(
+        "strum",
+        ClipOptions::new(2.0, true),
+        strum_pose(GUITAR_REACH.long, 0.0),
+    ));
+    out.push(cycle(
+        "strumShort",
+        ClipOptions::new(2.0, true),
+        strum_pose(GUITAR_REACH.short, GUITAR_UP_SHORT),
+    ));
+    out.push(cycle(
+        "warmHands",
+        ClipOptions::new(WARM_S, true).open(),
+        warm_pose,
+    ));
     for s in PLATE_HOLD.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(3.0, true), plate_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(3.0, true),
+            plate_pose(s.fit),
+        ));
     }
     out
 }

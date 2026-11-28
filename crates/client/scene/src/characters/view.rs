@@ -77,7 +77,14 @@ pub trait ResidentView {
     /// A body's quilt mesh (`geometry`, drawn instanced from `matrices`, 16 floats each, `ext`, 2 each: how far past the
     /// toes the quilt reaches and where it is folded down, and `tint`, 3 each: its linear colour over the cover's grey),
     /// disabled and drawing nothing.
-    fn create_quilt(&mut self, name: &str, geometry: &QuiltGeometry, matrices: &[f32], ext: &[f32], tint: &[f32]) -> Self::Quilt;
+    fn create_quilt(
+        &mut self,
+        name: &str,
+        geometry: &QuiltGeometry,
+        matrices: &[f32],
+        ext: &[f32],
+        tint: &[f32],
+    ) -> Self::Quilt;
     /// The quilt draws its first `count` instances (none: not drawn at all); `upload`: their data was rewritten (per
     /// frame), else only the count changed (`build`).
     fn quilt_rows(&mut self, quilt: &mut Self::Quilt, count: usize, upload: bool);

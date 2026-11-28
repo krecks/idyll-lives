@@ -60,7 +60,16 @@ const D2R: f64 = std::f64::consts::PI / 180.0;
 /// `add`. `walk_phase`, `walk_w`: the walk clip's phase (0..1, the left heel's strike at 0) and weight, for the swing
 /// (0 weight when not walking). Bones `b` by name.
 #[allow(clippy::too_many_arguments)]
-pub fn bearing(state: &mut [f32; BEARING_FLOATS], emotion: &str, free: Freedom, walk_phase: f64, walk_w: f64, dt: f64, add: &mut Additive, b: &HashMap<String, usize>) {
+pub fn bearing(
+    state: &mut [f32; BEARING_FLOATS],
+    emotion: &str,
+    free: Freedom,
+    walk_phase: f64,
+    walk_w: f64,
+    dt: f64,
+    add: &mut Additive,
+    b: &HashMap<String, usize>,
+) {
     let want = bearing_of(emotion);
     let f = 1.0 - (-dt * EASE).exp();
     let n = 6;
@@ -97,7 +106,12 @@ pub fn bearing(state: &mut [f32; BEARING_FLOATS], emotion: &str, free: Freedom, 
         if walk_w > 1e-3 {
             // The walk's arms swing 17 degrees forward and back against the legs (`WALK`), the left forward at the
             // right heel's strike: more or less of that.
-            let sw = -(2.0 * std::f64::consts::PI * (walk_phase - 0.05)).cos() * 17.0 * D2R * swing * wa * walk_w;
+            let sw = -(2.0 * std::f64::consts::PI * (walk_phase - 0.05)).cos()
+                * 17.0
+                * D2R
+                * swing
+                * wa
+                * walk_w;
             add_rotation(add, bone("upperarm_l"), 1.0, 0.0, 0.0, -sw);
             add_rotation(add, bone("upperarm_r"), 1.0, 0.0, 0.0, sw);
         }
@@ -124,16 +138,35 @@ mod tests {
         let mut state = [0f32; BEARING_FLOATS];
         for (n, emotion) in ["sad", "happy", "angry", "", "tense"].iter().enumerate() {
             let mut add = make_additive(nb);
-            let free = Freedom { posture: 1.0, arms: 0.8, head: 0.6 + 0.1 * n as f64 };
+            let free = Freedom {
+                posture: 1.0,
+                arms: 0.8,
+                head: 0.6 + 0.1 * n as f64,
+            };
             for k in 0..3 {
-                bearing(&mut state, emotion, free, 0.3 + 0.1 * k as f64, 0.7, 0.2, &mut add, &set.bone);
+                bearing(
+                    &mut state,
+                    emotion,
+                    free,
+                    0.3 + 0.1 * k as f64,
+                    0.7,
+                    0.2,
+                    &mut add,
+                    &set.bone,
+                );
             }
             let want = &g[n];
             for (i, w) in want["state"].as_array().unwrap().iter().enumerate() {
-                assert!((f64::from(state[i]) - w.as_f64().unwrap()).abs() < 1e-6, "{emotion} state {i}");
+                assert!(
+                    (f64::from(state[i]) - w.as_f64().unwrap()).abs() < 1e-6,
+                    "{emotion} state {i}"
+                );
             }
             for (i, w) in want["add"].as_array().unwrap().iter().enumerate() {
-                assert!((f64::from(add.q[i]) - w.as_f64().unwrap()).abs() < 1e-6, "{emotion} add {i}");
+                assert!(
+                    (f64::from(add.q[i]) - w.as_f64().unwrap()).abs() < 1e-6,
+                    "{emotion} add {i}"
+                );
             }
         }
     }

@@ -18,7 +18,13 @@ pub struct Serve {
     pub handed: f64,
     pub paid: f64,
 }
-pub const SERVE: Serve = Serve { ordered: 0.24, reach: 0.3, picked: 0.42, handed: 0.62, paid: 0.84 };
+pub const SERVE: Serve = Serve {
+    ordered: 0.24,
+    reach: 0.3,
+    picked: 0.42,
+    handed: 0.62,
+    paid: 0.84,
+};
 /// Who holds what changes hands, by clip and share of it: the vendor between picking it up and handing it over, the
 /// customer from then.
 pub fn handed(clip_name: &str) -> Option<[f64; 2]> {
@@ -48,13 +54,21 @@ fn a(at: Vec3, pronate: f64, hand: Vec3) -> ArmAt {
 
 // The vendor: behind the counter (its top about 0.9-1 m up, half a metre ahead).
 fn behind(f: impl FnOnce(&mut StandOptions)) -> PoseSpec {
-    let mut o = StandOptions { lean: 4.0, fwd: 0.02, ..Default::default() };
+    let mut o = StandOptions {
+        lean: 4.0,
+        fwd: 0.02,
+        ..Default::default()
+    };
     f(&mut o);
     stand(o)
 }
 /// Listening, the hands on the counter's edge.
 fn listen(nod: f64) -> PoseSpec {
-    hands(&behind(|o| o.head = [6.0 + 8.0 * nod, 0.0, 0.0]), Some(a([-0.2, 0.98, 0.34], 80.0, wrist('l', 10.0, 0.0))), Some(a([0.2, 0.98, 0.34], 80.0, wrist('r', 10.0, 0.0))))
+    hands(
+        &behind(|o| o.head = [6.0 + 8.0 * nod, 0.0, 0.0]),
+        Some(a([-0.2, 0.98, 0.34], 80.0, wrist('l', 10.0, 0.0))),
+        Some(a([0.2, 0.98, 0.34], 80.0, wrist('r', 10.0, 0.0))),
+    )
 }
 /// Down into the goods (turned a little to the right, where they are).
 fn into(deep: f64) -> PoseSpec {
@@ -66,7 +80,11 @@ fn into(deep: f64) -> PoseSpec {
             o.head = [16.0 + 8.0 * deep, -10.0, 0.0];
         }),
         Some(a([-0.2, 0.98, 0.32], 80.0, wrist('l', 10.0, 0.0))),
-        Some(a([0.16, 0.92 - 0.1 * deep, 0.48], 70.0, wrist('r', -10.0, 0.0))),
+        Some(a(
+            [0.16, 0.92 - 0.1 * deep, 0.48],
+            70.0,
+            wrist('r', -10.0, 0.0),
+        )),
     )
 }
 /// Holding it out over the top.
@@ -78,7 +96,11 @@ fn hold_out(far: f64) -> PoseSpec {
             o.head = [4.0, 0.0, 0.0];
         }),
         Some(a([-0.2, 0.98, 0.32], 80.0, wrist('l', 10.0, 0.0))),
-        Some(a([0.12, 1.14, 0.38 + 0.2 * far], 10.0, wrist('r', 15.0, 0.0))),
+        Some(a(
+            [0.12, 1.14, 0.38 + 0.2 * far],
+            10.0,
+            wrist('r', 15.0, 0.0),
+        )),
     )
 }
 /// The hand out, palm up, for the money; then into the till or the tin at the side.
@@ -109,7 +131,10 @@ fn rest() -> PoseSpec {
 
 // The customer: at the front, facing it.
 fn front(f: impl FnOnce(&mut StandOptions)) -> PoseSpec {
-    let mut o = StandOptions { lean: 2.0, ..Default::default() };
+    let mut o = StandOptions {
+        lean: 2.0,
+        ..Default::default()
+    };
     f(&mut o);
     stand(o)
 }
@@ -146,7 +171,11 @@ fn take() -> PoseSpec {
     )
 }
 fn holding() -> PoseSpec {
-    hands(&front(|o| o.head = [10.0, 0.0, 0.0]), None, Some(a([0.16, 1.02, 0.28], 0.0, wrist('r', 20.0, 0.0))))
+    hands(
+        &front(|o| o.head = [10.0, 0.0, 0.0]),
+        None,
+        Some(a([0.16, 1.02, 0.28], 0.0, wrist('r', 20.0, 0.0))),
+    )
 }
 /// Paying with the other hand while holding it.
 fn pay(out: f64) -> PoseSpec {
@@ -155,7 +184,11 @@ fn pay(out: f64) -> PoseSpec {
             o.lean = 4.0 + 3.0 * out;
             o.head = [8.0, 0.0, 0.0];
         }),
-        Some(a([-0.1, 1.05 + 0.08 * out, 0.26 + 0.22 * out], -60.0 * out, wrist('l', 10.0, 0.0))),
+        Some(a(
+            [-0.1, 1.05 + 0.08 * out, 0.26 + 0.22 * out],
+            -60.0 * out,
+            wrist('l', 10.0, 0.0),
+        )),
         Some(a([0.16, 1.02, 0.28], 0.0, wrist('r', 20.0, 0.0))),
     )
 }

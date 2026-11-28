@@ -75,7 +75,15 @@ pub fn sizes<F: Fitted>(name: &str, shares: &[f64], fit: impl Fn(f64) -> F) -> V
         .map(|(i, &s)| {
             let mut f = fit(s);
             f.set_s(s * leg_share(s * REF_HEIGHT));
-            Size { clip: format!("{name}{}", js_round(s * REF_HEIGHT * 100.0) as i64), min: if i < shares.len() - 1 { ((s + shares[i + 1]) / 2.0) * REF_HEIGHT } else { 0.0 }, fit: f }
+            Size {
+                clip: format!("{name}{}", js_round(s * REF_HEIGHT * 100.0) as i64),
+                min: if i < shares.len() - 1 {
+                    ((s + shares[i + 1]) / 2.0) * REF_HEIGHT
+                } else {
+                    0.0
+                },
+                fit: f,
+            }
         })
         .collect()
 }
@@ -108,11 +116,23 @@ impl Fitted for FountainFit {
 pub static FOUNTAIN: LazyLock<Vec<Size<FountainFit>>> = LazyLock::new(|| {
     sizes("fountainDrink", &SHARES_181, |s| {
         if s < 0.68 {
-            FountainFit { fit: Fit::new(s, 0.27).up(0.08), mouth: [1.04, 0.09], tip: Some(0.035) }
+            FountainFit {
+                fit: Fit::new(s, 0.27).up(0.08),
+                mouth: [1.04, 0.09],
+                tip: Some(0.035),
+            }
         } else if s < 0.78 {
-            FountainFit { fit: Fit::new(s, 0.29), mouth: [1.08, 0.07], tip: Some(0.035) }
+            FountainFit {
+                fit: Fit::new(s, 0.29),
+                mouth: [1.08, 0.07],
+                tip: Some(0.035),
+            }
         } else {
-            FountainFit { fit: Fit::new(s, 0.27 + 0.44 * (s - 0.63)), mouth: [1.13, 0.04], tip: None }
+            FountainFit {
+                fit: Fit::new(s, 0.27 + 0.44 * (s - 0.63)),
+                mouth: [1.13, 0.04],
+                tip: None,
+            }
         }
     })
 });
@@ -131,20 +151,39 @@ fn bent_body(bend: f64, back: f64, tip: f64, p: f64, turn: f64) -> PoseSpec {
     let head = [32.0 - 0.85 * bend, turn, -0.4 * turn];
     let bx = |k: &str| b.get(k).map_or(0.0, |v| v[0]);
     let body = PoseSpec::new()
-        .with_move([0.0, tip - 0.015 * smooth(bend / 60.0) + b.mv.map_or(0.0, |v| v[1]), back])
+        .with_move([
+            0.0,
+            tip - 0.015 * smooth(bend / 60.0) + b.mv.map_or(0.0, |v| v[1]),
+            back,
+        ])
         .with("pelvis", [hip, 0.0, 0.0])
         .with("spine_01", [lean * 0.35, 0.0, 0.0])
         .with("spine_02", [lean * 0.35 + bx("spine_02"), 0.0, 0.0])
         .with("spine_03", [lean * 0.3 + bx("spine_03"), 0.0, 0.0])
         .with_opt("clavicle_l", b.get("clavicle"))
-        .with("clavicle_r", [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])])
+        .with(
+            "clavicle_r",
+            [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])],
+        )
         .with("neck_01", [head[0] * 0.4, head[1] * 0.35, head[2] * 0.3])
         .with("Head", [head[0] * 0.6, head[1] * 0.65, head[2] * 0.7]);
     // On tiptoe the heels come up about the balls of the feet (0.17 m ahead of the ankles).
     let toe = (tip / 0.17).min(0.9).asin();
     let ankle = [0.0, tip, -0.17 * (1.0 - toe.cos())];
     let deg = (toe * 180.0) / std::f64::consts::PI;
-    body.clone().merge(foot_ik('l', ankle, &body, LegOptions::foot([deg, -4.0, 0.0]))).merge(foot_ik('r', ankle, &body, LegOptions::foot([deg, 4.0, 0.0])))
+    body.clone()
+        .merge(foot_ik(
+            'l',
+            ankle,
+            &body,
+            LegOptions::foot([deg, -4.0, 0.0]),
+        ))
+        .merge(foot_ik(
+            'r',
+            ankle,
+            &body,
+            LegOptions::foot([deg, 4.0, 0.0]),
+        ))
 }
 
 /// Drinking from the fountain's arc: bent over the bowl with the mouth at the water (found while baking), both hands
@@ -163,16 +202,44 @@ fn fountain_pose(fit: FountainFit) -> impl Fn(f64) -> PoseSpec {
         if bend.get() < 0.0 {
             bend.set(30.0);
             for _ in 0..40 {
-                let m = point_on(&bent_body(bend.get(), back.get(), tip, 0.0, 0.0), "Head", MOUTH);
+                let m = point_on(
+                    &bent_body(bend.get(), back.get(), tip, 0.0, 0.0),
+                    "Head",
+                    MOUTH,
+                );
                 bend.set((bend.get() + (m[1] - goal[1]) * 90.0).max(0.0).min(95.0));
                 back.set((back.get() + (goal[2] - m[2]) * 0.8).max(-0.25).min(0.18));
             }
         }
         // Two sips a loop: down to the water and up a little between them.
         let sip = bump(p, 0.05, 0.45, 0.12) + bump(p, 0.55, 0.95, 0.12);
-        let body = bent_body(bend.get() - 4.0 + 4.0 * sip, back.get(), tip, p, 10.0 + 3.0 * (p * TAU).sin());
-        let l = arm_ik('l', rim(-1.0), &body, ArmOptions::new().palm().pole([-0.9, -0.3, -0.3]).pronate(85.0).hand(wrist('l', -25.0, 0.0)));
-        let r = arm_ik('r', rim(1.0), &body, ArmOptions::new().palm().pole([0.9, -0.3, -0.3]).pronate(85.0).hand(wrist('r', -25.0, 0.0)));
+        let body = bent_body(
+            bend.get() - 4.0 + 4.0 * sip,
+            back.get(),
+            tip,
+            p,
+            10.0 + 3.0 * (p * TAU).sin(),
+        );
+        let l = arm_ik(
+            'l',
+            rim(-1.0),
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([-0.9, -0.3, -0.3])
+                .pronate(85.0)
+                .hand(wrist('l', -25.0, 0.0)),
+        );
+        let r = arm_ik(
+            'r',
+            rim(1.0),
+            &body,
+            ArmOptions::new()
+                .palm()
+                .pole([0.9, -0.3, -0.3])
+                .pronate(85.0)
+                .hand(wrist('r', -25.0, 0.0)),
+        );
         body.merge(l).merge(r)
     }
 }
@@ -198,7 +265,17 @@ impl Fitted for ClimbFit {
 /// 0.21 m apart from 4 cm up, 0.9 m wide; above it the deck (its top 1.13 m up) to 0.9 m out, under a roof whose
 /// front beam is 2.2 m up at 0.85 m out; the fireman's pole 0.55 m to the right of the middle, 0.95 m out, up to 2.05 m.
 pub static CLIMB: LazyLock<Vec<Size<ClimbFit>>> = LazyLock::new(|| {
-    sizes("climb", &SHARES_172, |s| ClimbFit { fit: Fit::new(s, 0.9 + 0.24 * s), reach: if s < 0.7 { 3.0 } else { 4.0 }, wide: if s < 0.7 { 0.024 } else if s > 0.9 { 0.004 } else { 0.0 } })
+    sizes("climb", &SHARES_172, |s| ClimbFit {
+        fit: Fit::new(s, 0.9 + 0.24 * s),
+        reach: if s < 0.7 { 3.0 } else { 4.0 },
+        wide: if s < 0.7 {
+            0.024
+        } else if s > 0.9 {
+            0.004
+        } else {
+            0.0
+        },
+    })
 });
 /// Where the climbers go up the net: m to the frame's right of its middle (their feet's middle).
 pub const CLIMB_LANES: [f64; 2] = [-0.53, -0.1];
@@ -224,7 +301,12 @@ struct Pole {
     r: f64,
     top: f64,
 }
-const POLE: Pole = Pole { x: 0.55, z: 0.95, r: 0.025, top: 1.98 };
+const POLE: Pole = Pole {
+    x: 0.55,
+    z: 0.95,
+    r: 0.025,
+    top: 1.98,
+};
 /// Room under the roof over the deck where the climbers go (m), and the top of the head from its joint.
 const HEADROOM: f64 = 1.0;
 const HEAD_TOP: Vec3 = [0.0, 0.19, 0.02];
@@ -242,7 +324,28 @@ struct Round {
     land: f64,
     back: f64,
 }
-const ROUND: [Round; 2] = [Round { net: 0.22, mount: 0.32, wait: 0.34, cross: 0.45, swing: 0.52, slide: 0.58, land: 0.62, back: 0.93 }, Round { net: 0.22, mount: 0.32, wait: 0.5, cross: 0.58, swing: 0.65, slide: 0.71, land: 0.75, back: 0.94 }];
+const ROUND: [Round; 2] = [
+    Round {
+        net: 0.22,
+        mount: 0.32,
+        wait: 0.34,
+        cross: 0.45,
+        swing: 0.52,
+        slide: 0.58,
+        land: 0.62,
+        back: 0.93,
+    },
+    Round {
+        net: 0.22,
+        mount: 0.32,
+        wait: 0.5,
+        cross: 0.58,
+        swing: 0.65,
+        slide: 0.71,
+        land: 0.75,
+        back: 0.94,
+    },
+];
 /// How far in from the deck's edge each lane goes across it (m out from the middle): the first behind the second.
 const DECK_Z: [f64; 2] = [0.42, 0.7];
 /// How far out (m) they walk back round to the net, clear of someone on it.
@@ -258,10 +361,20 @@ struct Hold {
     yaw: Option<f64>,
 }
 fn hold(t0: f64, t1: f64, at: Option<Vec3>) -> Hold {
-    Hold { t0, t1, at, yaw: None }
+    Hold {
+        t0,
+        t1,
+        at,
+        yaw: None,
+    }
 }
 fn hold_y(t0: f64, t1: f64, at: Vec3, yaw: f64) -> Hold {
-    Hold { t0, t1, at: Some(at), yaw: Some(yaw) }
+    Hold {
+        t0,
+        t1,
+        at: Some(at),
+        yaw: Some(yaw),
+    }
 }
 /// A key of the body: at `t`, the pelvis at `at` (the clip's metres), turned `yaw` and leant forward `lean` degrees.
 #[derive(Clone, Copy)]
@@ -283,12 +396,17 @@ fn hold_at(holds: &[Hold], p: f64, free: Vec3) -> (Vec3, f64, f64) {
         if p >= h.t0 && p <= h.t1 {
             return (h.at.unwrap_or(free), 0.0, h.yaw.unwrap_or(0.0));
         }
-        if let Some(n) = holds.get(i + 1) {
-            if p > h.t1 && p < n.t0 {
-                let u = smooth((p - h.t1) / (n.t0 - h.t1));
-                // (Lifted clear until it is all but there.)
-                return (lerp_v(h.at.unwrap_or(free), n.at.unwrap_or(free), u), (std::f64::consts::PI * u).sin().sqrt(), h.yaw.unwrap_or(0.0) + (n.yaw.unwrap_or(0.0) - h.yaw.unwrap_or(0.0)) * u);
-            }
+        if let Some(n) = holds.get(i + 1)
+            && p > h.t1
+            && p < n.t0
+        {
+            let u = smooth((p - h.t1) / (n.t0 - h.t1));
+            // (Lifted clear until it is all but there.)
+            return (
+                lerp_v(h.at.unwrap_or(free), n.at.unwrap_or(free), u),
+                (std::f64::consts::PI * u).sin().sqrt(),
+                h.yaw.unwrap_or(0.0) + (n.yaw.unwrap_or(0.0) - h.yaw.unwrap_or(0.0)) * u,
+            );
         }
     }
     let last = holds[holds.len() - 1];
@@ -303,7 +421,12 @@ fn body_at(keys: &[BodyKey], p: f64) -> BodyKey {
     }
     let (a, b) = (keys[i], keys[i + 1]);
     let u = smooth((p - a.t) / (b.t - a.t).max(1e-6));
-    BodyKey { t: p, at: lerp_v(a.at, b.at, u), yaw: a.yaw + (b.yaw - a.yaw) * u, lean: a.lean + (b.lean - a.lean) * u }
+    BodyKey {
+        t: p,
+        at: lerp_v(a.at, b.at, u),
+        yaw: a.yaw + (b.yaw - a.yaw) * u,
+        lean: a.lean + (b.lean - a.lean) * u,
+    }
 }
 
 /// The climber's body: the pelvis at `at` (the clip's metres), turned `yaw` and leant over `lean` degrees (the head
@@ -361,7 +484,11 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         let t = k - a;
         let [y0, z0] = rope(a);
         let [y1, z1] = rope(a + 1.0);
-        [y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, (std::f64::consts::PI * t).sin() * 0.06]
+        [
+            y0 + (y1 - y0) * t,
+            z0 + (z1 - z0) * t,
+            (std::f64::consts::PI * t).sin() * 0.06,
+        ]
     };
     let step = |c: f64, at: f64| {
         let x = c - at;
@@ -386,7 +513,17 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         };
         // (The hips 0.56 m over the lower foot and 0.4 m back from it, as the rest pose's are over the feet.)
         let rest = reference().joint("pelvis");
-        OnNet { pelvis: [rest[0] + shift, foot_y + 0.56 - 0.947 + rest[1], rest[2] + foot_z - 0.4], lf: ankle(-1.0, lf), rf: ankle(1.0, rf), lh: palm(-1.0, lh), rh: palm(1.0, rh) }
+        OnNet {
+            pelvis: [
+                rest[0] + shift,
+                foot_y + 0.56 - 0.947 + rest[1],
+                rest[2] + foot_z - 0.4,
+            ],
+            lf: ankle(-1.0, lf),
+            rf: ankle(1.0, rf),
+            lh: palm(-1.0, lh),
+            rh: palm(1.0, rh),
+        }
     };
 
     let make = move || -> Made {
@@ -398,7 +535,13 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         // front beam): leant over as far as the body's height needs, the rest in the knees.
         let lean = 50.0f64.min(((1.77 * s - HEADROOM) * 90.0).max(0.0));
         let mut crouch = 0.92;
-        while crouch > 0.42 && point_on(&climb_body([0.0, crouch, pz], 0.0, lean, 0.0, 0.0), "Head", HEAD_TOP)[1] > HEADROOM / s {
+        while crouch > 0.42
+            && point_on(
+                &climb_body([0.0, crouch, pz], 0.0, lean, 0.0, 0.0),
+                "Head",
+                HEAD_TOP,
+            )[1] > HEADROOM / s
+        {
             crouch -= 0.01;
         }
         let top = on_net(CLIMB_ROPES);
@@ -435,13 +578,29 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
             [c[0] + side * 0.2, c[1], c[2]]
         };
         lh.push(hold(0.0, m0, Some(top.lh)));
-        lh.push(hold(m(0.15), m(0.7), Some(hand(-1.0, lx, deck + 0.02, DECK[1] - 0.25))));
+        lh.push(hold(
+            m(0.15),
+            m(0.7),
+            Some(hand(-1.0, lx, deck + 0.02, DECK[1] - 0.25)),
+        ));
         rh.push(hold(0.0, m0, Some(top.rh)));
-        rh.push(hold(m(0.1), m(0.75), Some(hand(1.0, lx, deck + 0.02, DECK[1] - 0.22))));
+        rh.push(hold(
+            m(0.1),
+            m(0.75),
+            Some(hand(1.0, lx, deck + 0.02, DECK[1] - 0.22)),
+        ));
         rf.push(hold(0.0, m(0.3), Some(top.rf)));
-        rf.push(hold(m(0.6), 0.0, Some(ff(lx, deck, z_d + 0.12, 0.0, 0.1, 0.0))));
+        rf.push(hold(
+            m(0.6),
+            0.0,
+            Some(ff(lx, deck, z_d + 0.12, 0.0, 0.1, 0.0)),
+        ));
         lf.push(hold(0.0, m(0.55), Some(top.lf)));
-        lf.push(hold(m(0.85), 0.0, Some(ff(lx, deck, z_d + 0.05, 0.0, -0.1, 0.0))));
+        lf.push(hold(
+            m(0.85),
+            0.0,
+            Some(ff(lx, deck, z_d + 0.05, 0.0, -0.1, 0.0)),
+        ));
         lh.push(hold(m(0.95), r.cross + 0.2 * (r.swing - r.cross), None));
         rh.push(hold(m(0.95), r.cross + 0.25 * (r.swing - r.cross), None));
         // 3. A look round; then a quarter turn to the right of the frame and across the deck, crouched, and a
@@ -454,7 +613,12 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         body.push(bk(cr(0.8), pp(x_p, deck, z_d, crouch), -90.0, lean));
         body.push(bk(c1, pp(x_p, deck, z_d, crouch), -180.0, lean));
         // Footsteps: turning on the spot, then steps of about 0.3 m (the body's), then turning to face out.
-        let feet_deck = |x: f64, yaw: f64| (ff(x, deck, z_d, yaw, -0.1, 0.0), ff(x, deck, z_d, yaw, 0.1, 0.0));
+        let feet_deck = |x: f64, yaw: f64| {
+            (
+                ff(x, deck, z_d, yaw, -0.1, 0.0),
+                ff(x, deck, z_d, yaw, 0.1, 0.0),
+            )
+        };
         let turn_a = feet_deck(lx, -90.0);
         rf.last_mut().unwrap().t1 = cr(0.04);
         lf.last_mut().unwrap().t1 = cr(0.1);
@@ -472,7 +636,17 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
                 lf.push(hold_y(t, t + 0.04 * (c1 - c0), f.0, -90.0));
             }
             // (The hips between the feet as each lands.)
-            body.push(bk(t, pp(lx + (span * (f64::from(k) - 0.5)) / f64::from(n), deck, z_d, crouch), -90.0, lean));
+            body.push(bk(
+                t,
+                pp(
+                    lx + (span * (f64::from(k) - 0.5)) / f64::from(n),
+                    deck,
+                    z_d,
+                    crouch,
+                ),
+                -90.0,
+                lean,
+            ));
         }
         let last = feet_deck(x_p, -90.0);
         if n % 2 == 1 {
@@ -494,7 +668,11 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         // Round the pole: f from 0 (inside, facing out) to 1 (outside, facing in), by its left (the middle's side).
         let round = |f: f64| -> (f64, f64, f64) {
             let a = std::f64::consts::PI * f;
-            (x_p - ring * a.sin(), POLE.z - ring * a.cos(), -180.0 + 180.0 * f)
+            (
+                x_p - ring * a.sin(),
+                POLE.z - ring * a.cos(),
+                -180.0 + 180.0 * f,
+            )
         };
         let hang = h_top - 0.86 * s;
         let grip = |y: f64, f: f64, side: f64| -> Vec3 {
@@ -503,7 +681,11 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
             let (dx, dz) = (rx - x_p, rz - POLE.z);
             let d = dx.hypot(dz);
             let d = if d == 0.0 { 1.0 } else { d };
-            let c = cc(x_p + (dx / d) * POLE.r * 1.6, y, POLE.z + (dz / d) * POLE.r * 1.6);
+            let c = cc(
+                x_p + (dx / d) * POLE.r * 1.6,
+                y,
+                POLE.z + (dz / d) * POLE.r * 1.6,
+            );
             let side3 = turned([side * 0.02 / s, 0.0, 0.0], ryaw);
             [c[0] + side3[0], c[1], c[2] + side3[2]]
         };
@@ -518,12 +700,27 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
             // Stepping round on the deck's edge, still ducking under the roof's edge, until out past it, then
             // hanging from the hands.
             let down = smooth((f - 0.3) / 0.6);
-            body.push(bk(t, pp(rx, 0.0, rz, crouch + deck / s + (hang / s - crouch - deck / s) * down), ryaw, lean + (5.0 - lean) * down));
+            body.push(bk(
+                t,
+                pp(
+                    rx,
+                    0.0,
+                    rz,
+                    crouch + deck / s + (hang / s - crouch - deck / s) * down,
+                ),
+                ryaw,
+                lean + (5.0 - lean) * down,
+            ));
             lh.push(hold(t, t, Some(grip(h_top, f, 0.0))));
             rh.push(hold(t, t, Some(grip(h_low, f, 0.0))));
             if f <= 0.5 {
                 rf.push(hold_y(t, t, ff(rx, deck, rz, ryaw, 0.1, -0.05), ryaw));
-                lf.push(hold_y(t + 0.01, t + 0.01, ff(rx, deck, rz, ryaw, -0.1, -0.05), ryaw));
+                lf.push(hold_y(
+                    t + 0.01,
+                    t + 0.01,
+                    ff(rx, deck, rz, ryaw, -0.1, -0.05),
+                    ryaw,
+                ));
             }
         }
         // The legs round the pole: the ankles crossed behind it, a little below the knees' height.
@@ -546,20 +743,52 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         lh.push(hold(d1, d1, Some(grip(h_top - drop, 1.0, 0.0))));
         rh.push(hold(d1, d1, Some(grip(h_low - drop, 1.0, 0.0))));
         let slide_at = |k: f64| s1 + (d1 - s1) * k;
-        rf.push(hold(slide_at(0.75), slide_at(0.75), Some(wrapped(wrap_y - drop * 0.75, 0.6))));
-        lf.push(hold(slide_at(0.75), slide_at(0.75), Some(wrapped(wrap_y - 0.04 * s - drop * 0.75, -0.6))));
+        rf.push(hold(
+            slide_at(0.75),
+            slide_at(0.75),
+            Some(wrapped(wrap_y - drop * 0.75, 0.6)),
+        ));
+        lf.push(hold(
+            slide_at(0.75),
+            slide_at(0.75),
+            Some(wrapped(wrap_y - 0.04 * s - drop * 0.75, -0.6)),
+        ));
         // 6. Landed: feet either side of the pole's foot, knees giving; hands off it.
         let o = round(1.0);
-        let g = (ff(o.0, 0.0, o.1, 0.0, -0.12, -0.04), ff(o.0, 0.0, o.1, 0.0, 0.12, -0.04));
+        let g = (
+            ff(o.0, 0.0, o.1, 0.0, -0.12, -0.04),
+            ff(o.0, 0.0, o.1, 0.0, 0.12, -0.04),
+        );
         let l1 = r.land;
         rf.push(hold_y(d1, l1 + 0.01, g.1, 0.0));
         lf.push(hold_y(d1, l1 + 0.02, g.0, 0.0));
-        body.push(bk(d1 + (l1 - d1) * 0.4, pp(o.0, 0.0, o.1, (y_land - 0.08 * s) / s), 0.0, 12.0));
+        body.push(bk(
+            d1 + (l1 - d1) * 0.4,
+            pp(o.0, 0.0, o.1, (y_land - 0.08 * s) / s),
+            0.0,
+            12.0,
+        ));
         body.push(bk(l1, pp(o.0, 0.0, o.1, 0.92), 0.0, 0.0));
-        lh.push(hold(d1 + (l1 - d1) * 0.3, d1 + (l1 - d1) * 0.3, Some(grip(h_top - drop - 0.05 * s, 1.0, 0.0))));
-        rh.push(hold(d1 + (l1 - d1) * 0.2, d1 + (l1 - d1) * 0.2, Some(grip(h_low - drop - 0.05 * s, 1.0, 0.0))));
-        lh.push(hold(d1 + (l1 - d1) * 0.6, r.back + (1.0 - r.back) * 0.1, None));
-        rh.push(hold(d1 + (l1 - d1) * 0.5, r.back + (1.0 - r.back) * 0.2, None));
+        lh.push(hold(
+            d1 + (l1 - d1) * 0.3,
+            d1 + (l1 - d1) * 0.3,
+            Some(grip(h_top - drop - 0.05 * s, 1.0, 0.0)),
+        ));
+        rh.push(hold(
+            d1 + (l1 - d1) * 0.2,
+            d1 + (l1 - d1) * 0.2,
+            Some(grip(h_low - drop - 0.05 * s, 1.0, 0.0)),
+        ));
+        lh.push(hold(
+            d1 + (l1 - d1) * 0.6,
+            r.back + (1.0 - r.back) * 0.1,
+            None,
+        ));
+        rh.push(hold(
+            d1 + (l1 - d1) * 0.5,
+            r.back + (1.0 - r.back) * 0.2,
+            None,
+        ));
         // 7. Back: two steps back from the pole, a quarter turn, across, a quarter turn back to the net, in.
         let b0 = l1;
         let b1 = r.back;
@@ -574,7 +803,9 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         body.push(bk(bkf(0.75), pp(x_s, 0.0, z_b, 0.9), 90.0, 0.0));
         body.push(bk(bkf(0.84), pp(x_s, 0.0, z_b, 0.9), 0.0, 0.0));
         body.push(bk(b1, pp(x_s, 0.0, z_in, 0.92), 0.0, 0.0));
-        let gf = |x: f64, z: f64, yaw: f64| (ff(x, 0.0, z, yaw, -0.1, 0.0), ff(x, 0.0, z, yaw, 0.1, 0.0));
+        let gf = |x: f64, z: f64, yaw: f64| {
+            (ff(x, 0.0, z, yaw, -0.1, 0.0), ff(x, 0.0, z, yaw, 0.1, 0.0))
+        };
         let mut steps: Vec<(f64, char, Vec3, f64)> = Vec::new();
         let mid = (o.1 + z_b) / 2.0;
         steps.push((bkf(0.05), 'r', gf(o.0, mid, 0.0).1, 0.0));
@@ -588,11 +819,31 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
             let x = o.0 - (across * f64::from(k)) / f64::from(na);
             let f = gf(x, z_b, 90.0);
             let t = bkf(0.27 + (0.48 * f64::from(k)) / f64::from(na));
-            steps.push((t, if k % 2 == 1 { 'l' } else { 'r' }, if k % 2 == 1 { f.0 } else { f.1 }, 90.0));
-            body.push(bk(t, pp(o.0 - (across * (f64::from(k) - 0.5)) / f64::from(na), 0.0, z_b, 0.9), 90.0, 0.0));
+            steps.push((
+                t,
+                if k % 2 == 1 { 'l' } else { 'r' },
+                if k % 2 == 1 { f.0 } else { f.1 },
+                90.0,
+            ));
+            body.push(bk(
+                t,
+                pp(
+                    o.0 - (across * (f64::from(k) - 0.5)) / f64::from(na),
+                    0.0,
+                    z_b,
+                    0.9,
+                ),
+                90.0,
+                0.0,
+            ));
         }
         let fin = gf(x_s, z_b, 90.0);
-        steps.push((bkf(0.78), if na % 2 == 1 { 'r' } else { 'l' }, if na % 2 == 1 { fin.1 } else { fin.0 }, 90.0));
+        steps.push((
+            bkf(0.78),
+            if na % 2 == 1 { 'r' } else { 'l' },
+            if na % 2 == 1 { fin.1 } else { fin.0 },
+            90.0,
+        ));
         steps.push((bkf(0.81), 'l', gf(x_s, z_b, 0.0).0, 0.0));
         steps.push((bkf(0.84), 'r', gf(x_s, z_b, 0.0).1, 0.0));
         steps.push((bkf(0.92), 'l', gf(x_s, (z_b + z_in) / 2.0, 0.0).0, 0.0));
@@ -621,7 +872,13 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         rh.push(hold(b1 + (1.0 - b1) * 0.35, 1.0, Some(start.rh)));
         lh.push(hold(b1 + (1.0 - b1) * 0.2, 1.0, Some(start.lh)));
         body.sort_by(|a, b| a.t.partial_cmp(&b.t).unwrap_or(std::cmp::Ordering::Equal));
-        Made { body, lf, rf, lh, rh }
+        Made {
+            body,
+            lf,
+            rf,
+            lh,
+            rh,
+        }
     };
 
     move |p| {
@@ -641,7 +898,11 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         let yaw = if net { 0.0 } else { k.yaw };
         let lean = if net { 0.0 } else { k.lean };
         // On the net: the hips back, the back and head up to the hands; elsewhere upright (and leant over).
-        let on_it = if net { 1.0 } else { 1.0 - ramp(p, rd.net, rd.mount) + ramp(p, rd.back, 1.0) };
+        let on_it = if net {
+            1.0
+        } else {
+            1.0 - ramp(p, rd.net, rd.mount) + ramp(p, rd.back, 1.0)
+        };
         let look = bump(p, rd.mount, rd.wait + 0.02, 0.03);
         let body = climb_body(at, yaw, lean, on_it, 10.0 * look * (p * TAU * 6.0).sin());
         let foot = |side: char, holds: &[Hold], net_at: Vec3| -> PoseSpec {
@@ -650,34 +911,88 @@ fn climb_pose(fit: ClimbFit, lane: usize) -> impl Fn(f64) -> PoseSpec {
             let a = if net { net_at } else { h_at };
             let lift = if net { 0.0 } else { h_lift * 0.07 };
             let rest = rf_.joint(&format!("foot_{side}"));
-            let pole = lerp_v(turned([0.25 * sx, 0.0, 1.0], yaw), [0.6 * sx, 0.0, 0.8], on_it);
+            let pole = lerp_v(
+                turned([0.25 * sx, 0.0, 1.0], yaw),
+                [0.6 * sx, 0.0, 0.8],
+                on_it,
+            );
             let wrap = p > rd.cross + 0.3 * (rd.swing - rd.cross) && p < rd.slide;
             foot_ik(
                 side,
                 [a[0] - rest[0], a[1] + lift - rest[1], a[2] - rest[2]],
                 &body,
-                LegOptions { pole: Some(if wrap { turned([0.9 * sx, 0.0, 0.45], yaw) } else { pole }), foot: Some([if wrap { 30.0 } else { 0.0 }, (if net { 0.0 } else { h_yaw }) + 10.0 * sx * (0.3 + 0.7 * on_it), 0.0]), wide: Some(fit.wide) },
+                LegOptions {
+                    pole: Some(if wrap {
+                        turned([0.9 * sx, 0.0, 0.45], yaw)
+                    } else {
+                        pole
+                    }),
+                    foot: Some([
+                        if wrap { 30.0 } else { 0.0 },
+                        (if net { 0.0 } else { h_yaw }) + 10.0 * sx * (0.3 + 0.7 * on_it),
+                        0.0,
+                    ]),
+                    wide: Some(fit.wide),
+                },
             )
         };
         let arm = |side: char, holds: &[Hold], net_at: Vec3| -> PoseSpec {
             let sx = if side == 'l' { -1.0 } else { 1.0 };
             // Free across the deck and after the landing: by the sides, swinging a little.
-            let free = turned([sx * 0.2, -0.27, 0.06 + 0.04 * (p * TAU * 9.0 + if sx > 0.0 { 0.0 } else { std::f64::consts::PI }).sin()], yaw);
-            let target = if net { net_at } else { hold_at(holds, p, [at[0] + free[0], at[1] + free[1], at[2] + free[2]]).0 };
-            arm_ik(side, target, &body, ArmOptions::new().palm().pole(turned([0.8 * sx, -0.6, -0.3], yaw)).pronate(80.0).hand(wrist(side, -20.0, 0.0)))
+            let free = turned(
+                [
+                    sx * 0.2,
+                    -0.27,
+                    0.06 + 0.04
+                        * (p * TAU * 9.0 + if sx > 0.0 { 0.0 } else { std::f64::consts::PI }).sin(),
+                ],
+                yaw,
+            );
+            let target = if net {
+                net_at
+            } else {
+                hold_at(
+                    holds,
+                    p,
+                    [at[0] + free[0], at[1] + free[1], at[2] + free[2]],
+                )
+                .0
+            };
+            arm_ik(
+                side,
+                target,
+                &body,
+                ArmOptions::new()
+                    .palm()
+                    .pole(turned([0.8 * sx, -0.6, -0.3], yaw))
+                    .pronate(80.0)
+                    .hand(wrist(side, -20.0, 0.0)),
+            )
         };
-        body.clone().merge(foot('l', &made.lf, n.lf)).merge(foot('r', &made.rf, n.rf)).merge(arm('l', &made.lh, n.lh)).merge(arm('r', &made.rh, n.rh))
+        body.clone()
+            .merge(foot('l', &made.lf, n.lf))
+            .merge(foot('r', &made.rf, n.rf))
+            .merge(arm('l', &made.lh, n.lh))
+            .merge(arm('r', &made.rh, n.rh))
     }
 }
 
 pub fn street_clips() -> Vec<ClipDef> {
     let mut out = Vec::new();
     for s in FOUNTAIN.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(3.0, true), fountain_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(3.0, true),
+            fountain_pose(s.fit),
+        ));
     }
     for s in CLIMB.iter() {
         for lane in 0..CLIMB_LANES.len() {
-            out.push(cycle(&climb_clip(&s.clip, lane), ClipOptions::new(CLIMB_S, true), climb_pose(s.fit, lane)));
+            out.push(cycle(
+                &climb_clip(&s.clip, lane),
+                ClipOptions::new(CLIMB_S, true),
+                climb_pose(s.fit, lane),
+            ));
         }
     }
     out

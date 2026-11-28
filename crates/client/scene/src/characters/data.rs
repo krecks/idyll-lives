@@ -426,7 +426,14 @@ fn le_f32(buf: &[u8], off: usize, i: usize) -> f32 {
 
 /// The block of a part of `n` vertices with morphs `m`, from texel `at`: the block, the part's morph attribute and
 /// the texel after it.
-fn morph_block<'a>(buf: &'a [u8], m: &'a PartMorph, n: usize, c_count: usize, header_texels: usize, at: usize) -> (MorphBlock<'a>, Vec<f32>, usize) {
+fn morph_block<'a>(
+    buf: &'a [u8],
+    m: &'a PartMorph,
+    n: usize,
+    c_count: usize,
+    header_texels: usize,
+    at: usize,
+) -> (MorphBlock<'a>, Vec<f32>, usize) {
     let mut local = vec![-1i32; c_count];
     let mut used = 0usize;
     for c in 0..c_count {
@@ -445,12 +452,34 @@ fn morph_block<'a>(buf: &'a [u8], m: &'a PartMorph, n: usize, c_count: usize, he
         attr[o + 1] = s as f32;
         attr[o + 2] = m.count as f32;
     }
-    (MorphBlock { buf, m, base: at, local }, attr, at + header_texels + used * m.count * 2)
+    (
+        MorphBlock {
+            buf,
+            m,
+            base: at,
+            local,
+        },
+        attr,
+        at + header_texels + used * m.count * 2,
+    )
 }
 
 /// Writes `blocks` into the morph texture's `data` (`ps`, `ns`: what the binaries' positions and normals are times).
-fn write_morph_blocks(data: &mut [u16], blocks: &[MorphBlock], c_count: usize, header_texels: usize, ps: f64, ns: f64) {
-    for MorphBlock { buf, m, base, local } in blocks {
+fn write_morph_blocks(
+    data: &mut [u16],
+    blocks: &[MorphBlock],
+    c_count: usize,
+    header_texels: usize,
+    ps: f64,
+    ns: f64,
+) {
+    for MorphBlock {
+        buf,
+        m,
+        base,
+        local,
+    } in blocks
+    {
         for c in 0..c_count {
             data[(base + (c >> 2)) * 4 + (c & 3)] = to_half(f64::from(local[c]));
         }
@@ -462,8 +491,10 @@ fn write_morph_blocks(data: &mut [u16], blocks: &[MorphBlock], c_count: usize, h
             for e in m.ranges[c]..m.ranges[c + 1] {
                 let t = (start + le_u16(buf, m.morph_slots, e) as usize * 2) * 4;
                 for k in 0..3 {
-                    data[t + k] = to_half(f64::from(le_i16(buf, m.morph_positions, e * 4 + k)) * ps);
-                    data[t + 4 + k] = to_half(f64::from(buf[m.morph_normals + e * 4 + k] as i8) * ns);
+                    data[t + k] =
+                        to_half(f64::from(le_i16(buf, m.morph_positions, e * 4 + k)) * ps);
+                    data[t + 4 + k] =
+                        to_half(f64::from(buf[m.morph_normals + e * 4 + k] as i8) * ns);
                 }
             }
         }
@@ -563,11 +594,17 @@ fn stage_part(stage_scale: f64, part: &MeshPart, buf: &[u8], e: &DeltaEntry) -> 
     let mut normals = vec![0f32; n * 3];
     for v in 0..n {
         for k in 0..3 {
-            positions[v * 3 + k] = (f64::from(part.positions[v * 3 + k]) + f64::from(le_i16(buf, e.positions, v * 4 + k)) * inv) as f32;
+            positions[v * 3 + k] = (f64::from(part.positions[v * 3 + k])
+                + f64::from(le_i16(buf, e.positions, v * 4 + k)) * inv)
+                as f32;
             normals[v * 3 + k] = (f64::from(buf[e.normals + v * 4 + k] as i8) / 127.0) as f32;
         }
     }
-    MeshPart { positions, normals, ..part.clone() }
+    MeshPart {
+        positions,
+        normals,
+        ..part.clone()
+    }
 }
 
 /// Marks the head bone and its descendants (parents come before children in the rig).
@@ -584,20 +621,32 @@ impl CharacterSet {
     /// baked clips' binary if there is one.
     pub fn files(rig_json: &str) -> Result<(Vec<String>, Option<String>), String> {
         let rig: RigJson = serde_json::from_str(rig_json).map_err(|e| e.to_string())?;
-        Ok((rig.bodies.values().map(|b| b.mesh.clone()).collect(), rig.anims))
+        Ok((
+            rig.bodies.values().map(|b| b.mesh.clone()).collect(),
+            rig.anims,
+        ))
     }
 
     /// A set from its `rig.json` text, the bytes of the body binaries (`rig.bodies` order) and of the baked clips
     /// (`rig.anims`, if it names any). `url` is where the rig came from (`file` resolves names against it). Without
     /// baked clips the clips are made in code (`clips::build_clips`).
-    pub fn parse(url: &str, rig_json: &str, mesh_bufs: &[Vec<u8>], anim_buf: Option<&[u8]>) -> Result<CharacterSet, String> {
+    pub fn parse(
+        url: &str,
+        rig_json: &str,
+        mesh_bufs: &[Vec<u8>],
+        anim_buf: Option<&[u8]>,
+    ) -> Result<CharacterSet, String> {
         let rig: RigJson = serde_json::from_str(rig_json).map_err(|e| format!("{url}: {e}"))?;
         let nb = rig.bones.len();
         let cb = rig.clip_bones.unwrap_or(nb);
         let field_scale = 1.0 / rig.field_scale.unwrap_or(4000.0);
         let tone_scale = 1.0 / rig.tone_scale.unwrap_or(4000.0);
         if mesh_bufs.len() != rig.bodies.len() {
-            return Err(format!("{url}: {} binaries for {} bodies", mesh_bufs.len(), rig.bodies.len()));
+            return Err(format!(
+                "{url}: {} binaries for {} bodies",
+                mesh_bufs.len(),
+                rig.bodies.len()
+            ));
         }
         let mut clips = OrdMap::default();
         if let Some(buf) = anim_buf {
@@ -608,8 +657,12 @@ impl CharacterSet {
                         name: name.clone(),
                         frames: c.frames,
                         looped: c.looped,
-                        q: (0..c.frames * cb * 4).map(|i| le_i16(buf, c.offset, i)).collect(),
-                        pelvis: (0..c.frames * 3).map(|i| le_f32(buf, c.pelvis_offset, i)).collect(),
+                        q: (0..c.frames * cb * 4)
+                            .map(|i| le_i16(buf, c.offset, i))
+                            .collect(),
+                        pelvis: (0..c.frames * 3)
+                            .map(|i| le_f32(buf, c.pelvis_offset, i))
+                            .collect(),
                         speed: c.speed.unwrap_or(0.0),
                         duration: (if c.looped { c.frames } else { c.frames - 1 }) as f64 / rig.fps,
                     }),
@@ -617,7 +670,11 @@ impl CharacterSet {
             }
         }
         // Face morphs: lay out every part's block first, then fill the texture.
-        let channels: Vec<String> = rig.morphs.as_ref().map(|m| m.channels.clone()).unwrap_or_default();
+        let channels: Vec<String> = rig
+            .morphs
+            .as_ref()
+            .map(|m| m.channels.clone())
+            .unwrap_or_default();
         let c_count = channels.len();
         let header_texels = c_count.div_ceil(4);
         let mut blocks: Vec<MorphBlock> = Vec::new();
@@ -628,13 +685,14 @@ impl CharacterSet {
             let mut parts = OrdMap::default();
             for (part_name, p) in b.parts.iter() {
                 let mut part = read_part(buf, p, field_scale, tone_scale);
-                if let Some(m) = &p.morph {
-                    if c_count > 0 {
-                        let (block, attr, next) = morph_block(buf, m, p.vertices, c_count, header_texels, texels);
-                        texels = next;
-                        part.morph = Some(attr);
-                        blocks.push(block);
-                    }
+                if let Some(m) = &p.morph
+                    && c_count > 0
+                {
+                    let (block, attr, next) =
+                        morph_block(buf, m, p.vertices, c_count, header_texels, texels);
+                    texels = next;
+                    part.morph = Some(attr);
+                    blocks.push(block);
                 }
                 parts.insert(part_name.clone(), part);
             }
@@ -663,7 +721,10 @@ impl CharacterSet {
                     garments: b.garments.clone().unwrap_or_default(),
                     stages: b.stages.clone().unwrap_or_default(),
                     close_up: b.hd.clone(),
-                    body_chunks: b.body_chunks.clone().unwrap_or_else(|| OrdMap(vec![("body".into(), vec![])])),
+                    body_chunks: b
+                        .body_chunks
+                        .clone()
+                        .unwrap_or_else(|| OrdMap(vec![("body".into(), vec![])])),
                 }),
             );
         }
@@ -673,29 +734,58 @@ impl CharacterSet {
             let mj = rig.morphs.as_ref().unwrap();
             let height = texels.div_ceil(MORPH_WIDTH);
             let mut data = vec![0u16; MORPH_WIDTH * height * 4];
-            write_morph_blocks(&mut data, &blocks, c_count, header_texels, 1.0 / mj.scale, 1.0 / mj.normal_scale);
-            let channel: HashMap<String, usize> = channels.iter().enumerate().map(|(i, c)| (c.clone(), i)).collect();
+            write_morph_blocks(
+                &mut data,
+                &blocks,
+                c_count,
+                header_texels,
+                1.0 / mj.scale,
+                1.0 / mj.normal_scale,
+            );
+            let channel: HashMap<String, usize> = channels
+                .iter()
+                .enumerate()
+                .map(|(i, c)| (c.clone(), i))
+                .collect();
             let expressions = mj.identity.as_ref().map_or(c_count, |i| i.first);
             let mut eyes = HashMap::new();
             if let Some(identity) = &mj.identity {
                 for (body, moved) in identity.eyes.iter().flatten() {
                     let mut e = vec![0f32; (c_count - expressions) * 4];
                     for (name, v) in moved {
-                        if let Some(&ch) = channel.get(name) {
-                            if ch >= expressions {
-                                for (k, x) in v.iter().enumerate() {
-                                    e[(ch - expressions) * 4 + k] = *x as f32;
-                                }
+                        if let Some(&ch) = channel.get(name)
+                            && ch >= expressions
+                        {
+                            for (k, x) in v.iter().enumerate() {
+                                e[(ch - expressions) * 4 + k] = *x as f32;
                             }
                         }
                     }
                     eyes.insert(body.clone(), e);
                 }
             }
-            morphs = Some(Rc::new(MorphSet { channels: channels.clone(), channel, expressions, eyes, header_texels, width: MORPH_WIDTH, height, data }));
-            morph_layout = Some(MorphLayout { texels, positions: 1.0 / mj.scale, normals: 1.0 / mj.normal_scale });
+            morphs = Some(Rc::new(MorphSet {
+                channels: channels.clone(),
+                channel,
+                expressions,
+                eyes,
+                header_texels,
+                width: MORPH_WIDTH,
+                height,
+                data,
+            }));
+            morph_layout = Some(MorphLayout {
+                texels,
+                positions: 1.0 / mj.scale,
+                normals: 1.0 / mj.normal_scale,
+            });
         }
-        let bone: HashMap<String, usize> = rig.bones.iter().enumerate().map(|(i, n)| (n.clone(), i)).collect();
+        let bone: HashMap<String, usize> = rig
+            .bones
+            .iter()
+            .enumerate()
+            .map(|(i, n)| (n.clone(), i))
+            .collect();
         let mut set = CharacterSet {
             url: url.to_string(),
             clip_bones: cb,
@@ -707,7 +797,11 @@ impl CharacterSet {
             fps: rig.fps,
             source_pelvis: rig.source_pelvis,
             source_rest_q: rest_rotations(&Some(rig.source_rest_q), nb),
-            reference: rig.reference.map(|r| ReferenceJson { body: r.body, thigh: r.thigh, shin: r.shin }),
+            reference: rig.reference.map(|r| ReferenceJson {
+                body: r.body,
+                thigh: r.thigh,
+                shin: r.shin,
+            }),
             bodies,
             clips,
             anims: rig.anims,
@@ -742,7 +836,10 @@ impl CharacterSet {
         for (part_name, part) in base_body.parts.iter() {
             // (Not the close-up body: a stage's is in a file of its own.)
             if let Some(e) = info.parts.get(part_name) {
-                parts.insert(part_name.clone(), stage_part(self.stage_scale, part, buf, e));
+                parts.insert(
+                    part_name.clone(),
+                    stage_part(self.stage_scale, part, buf, e),
+                );
             }
         }
         let inverse_bind = floats(&info.inverse_bind);
@@ -775,29 +872,77 @@ impl CharacterSet {
     /// The close-up body of base body `base`, from the family's file: its part kept as the base's, its morphs added
     /// to `close_up_morphs` (a larger copy, the texels in use before unchanged). False when the set has none.
     pub fn add_close_up(&mut self, base: &str, buf: &[u8]) -> bool {
-        let Some(body) = self.bodies.get(base) else { return false };
-        let Some(entry) = body.close_up.as_ref().and_then(|i| i.parts.get(CLOSE_UP)).cloned() else { return false };
+        let Some(body) = self.bodies.get(base) else {
+            return false;
+        };
+        let Some(entry) = body
+            .close_up
+            .as_ref()
+            .and_then(|i| i.parts.get(CLOSE_UP))
+            .cloned()
+        else {
+            return false;
+        };
         let mut part = read_part(buf, &entry, 1.0 / self.field_scale, 1.0 / self.tone_scale);
-        if let (Some(m), Some(morphs), Some(layout)) = (&entry.morph, self.close_up_morphs.clone(), self.morph_layout) {
+        if let (Some(m), Some(morphs), Some(layout)) = (
+            &entry.morph,
+            self.close_up_morphs.clone(),
+            self.morph_layout,
+        ) {
             let c_count = morphs.channels.len();
-            let (block, attr, next) = morph_block(buf, m, entry.vertices, c_count, morphs.header_texels, layout.texels);
+            let (block, attr, next) = morph_block(
+                buf,
+                m,
+                entry.vertices,
+                c_count,
+                morphs.header_texels,
+                layout.texels,
+            );
             let height = next.div_ceil(morphs.width);
             let mut data = vec![0u16; morphs.width * height * 4];
             data[..morphs.data.len()].copy_from_slice(&morphs.data);
-            write_morph_blocks(&mut data, &[block], c_count, morphs.header_texels, layout.positions, layout.normals);
+            write_morph_blocks(
+                &mut data,
+                &[block],
+                c_count,
+                morphs.header_texels,
+                layout.positions,
+                layout.normals,
+            );
             part.morph = Some(attr);
-            self.morph_layout = Some(MorphLayout { texels: next, ..layout });
-            self.close_up_morphs = Some(Rc::new(MorphSet { height, data, ..(*morphs).clone() }));
+            self.morph_layout = Some(MorphLayout {
+                texels: next,
+                ..layout
+            });
+            self.close_up_morphs = Some(Rc::new(MorphSet {
+                height,
+                data,
+                ..(*morphs).clone()
+            }));
         }
-        Rc::make_mut(self.bodies.get_mut(base).unwrap()).parts.insert(CLOSE_UP.into(), part);
+        Rc::make_mut(self.bodies.get_mut(base).unwrap())
+            .parts
+            .insert(CLOSE_UP.into(), part);
         true
     }
 
     /// A life stage's close-up body from the stage's deltas file (`base`'s own must be there, and the stage loaded).
     pub fn add_close_up_stage(&mut self, base: &str, stage: &str, buf: &[u8]) -> bool {
-        let Some(body) = self.bodies.get(base) else { return false };
-        let Some(entry) = body.stages.get(stage).and_then(|s| s.hd.as_ref()).and_then(|h| h.parts.get(CLOSE_UP)).cloned() else { return false };
-        let Some(part) = body.parts.get(CLOSE_UP).cloned() else { return false };
+        let Some(body) = self.bodies.get(base) else {
+            return false;
+        };
+        let Some(entry) = body
+            .stages
+            .get(stage)
+            .and_then(|s| s.hd.as_ref())
+            .and_then(|h| h.parts.get(CLOSE_UP))
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(part) = body.parts.get(CLOSE_UP).cloned() else {
+            return false;
+        };
         let stage_part = stage_part(self.stage_scale, &part, buf, &entry);
         match self.bodies.get_mut(&format!("{base}.{stage}")) {
             Some(b) => {
@@ -820,7 +965,9 @@ pub mod testing {
 
     /// A file under `web/public`, as bytes.
     pub fn public_bytes(path: &str) -> Vec<u8> {
-        let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../web/public").join(path);
+        let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../web/public")
+            .join(path);
         std::fs::read(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()))
     }
 
@@ -828,8 +975,17 @@ pub mod testing {
     pub fn set() -> CharacterSet {
         let rig = client_base::testing::public_file("assets/characters/rig.json");
         let (meshes, _) = CharacterSet::files(&rig).unwrap();
-        let bufs: Vec<Vec<u8>> = meshes.iter().map(|m| public_bytes(&format!("assets/characters/{m}"))).collect();
-        CharacterSet::parse("http://localhost/assets/characters/rig.json", &rig, &bufs, None).unwrap()
+        let bufs: Vec<Vec<u8>> = meshes
+            .iter()
+            .map(|m| public_bytes(&format!("assets/characters/{m}")))
+            .collect();
+        CharacterSet::parse(
+            "http://localhost/assets/characters/rig.json",
+            &rig,
+            &bufs,
+            None,
+        )
+        .unwrap()
     }
 }
 

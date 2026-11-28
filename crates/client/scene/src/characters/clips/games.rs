@@ -8,7 +8,9 @@
 
 use super::dsl::{ClipDef, ClipOptions, PoseSpec, Rot, Vec3, cycle};
 use super::idle::{ArmAt, TAU, breathe, hang_arms_default};
-use super::ik::{ArmOptions, LegOptions, add_v, arm_ik, foot_ik, lerp_v, norm, point_on, sub, wrist};
+use super::ik::{
+    ArmOptions, LegOptions, add_v, arm_ik, foot_ik, lerp_v, norm, point_on, sub, wrist,
+};
 use super::street::{Fit, SHARES_172, Size, climb_clip, sizes};
 use client_base::noise::smooth;
 use std::cell::{Cell, RefCell};
@@ -34,10 +36,18 @@ pub struct TKey<T> {
 }
 
 pub fn tk<T>(t: f64, v: T) -> TKey<T> {
-    TKey { t, v, e: TEase::Smooth }
+    TKey {
+        t,
+        v,
+        e: TEase::Smooth,
+    }
 }
 pub fn tk_out<T>(t: f64, v: T) -> TKey<T> {
-    TKey { t, v, e: TEase::Out }
+    TKey {
+        t,
+        v,
+        e: TEase::Out,
+    }
 }
 pub fn tk_in<T>(t: f64, v: T) -> TKey<T> {
     TKey { t, v, e: TEase::In }
@@ -91,7 +101,10 @@ pub fn moved(keys: &[TKey<Vec3>], t: f64, lift: Vec3) -> Vec3 {
     for i in 1..keys.len() {
         let (t0, a) = (keys[i - 1].t, keys[i - 1].v);
         let (t1, b) = (keys[i].t, keys[i].v);
-        if t <= t0 || t >= t1 || ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt() < 1e-3 {
+        if t <= t0
+            || t >= t1
+            || ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt() < 1e-3
+        {
             continue;
         }
         let k = (std::f64::consts::PI * (t - t0) / (t1 - t0)).sin();
@@ -124,7 +137,22 @@ pub struct Body {
     pub kr: Option<Vec3>,
 }
 
-pub const BODY0: Body = Body { at: [0.0; 3], hip: 0.0, yaw: 0.0, bend: 0.0, twist: 0.0, side: 0.0, head: [0.0; 3], breath: 0.0, l: [0.0; 3], r: [0.0; 3], fl: [0.0, -4.0, 0.0], fr: [0.0, 4.0, 0.0], kl: None, kr: None };
+pub const BODY0: Body = Body {
+    at: [0.0; 3],
+    hip: 0.0,
+    yaw: 0.0,
+    bend: 0.0,
+    twist: 0.0,
+    side: 0.0,
+    head: [0.0; 3],
+    breath: 0.0,
+    l: [0.0; 3],
+    r: [0.0; 3],
+    fl: [0.0, -4.0, 0.0],
+    fr: [0.0, 4.0, 0.0],
+    kl: None,
+    kr: None,
+};
 
 impl Default for Body {
     fn default() -> Body {
@@ -142,14 +170,41 @@ pub fn body(o: Body) -> PoseSpec {
         .with_move(o.at)
         .with("pelvis", [o.hip, o.yaw, 0.0])
         .with("spine_01", [bend * 0.35, tw * 0.25, sd * 0.3])
-        .with("spine_02", [bend * 0.35 + bx("spine_02"), tw * 0.35, sd * 0.35])
-        .with("spine_03", [bend * 0.3 + bx("spine_03"), tw * 0.4, sd * 0.35])
+        .with(
+            "spine_02",
+            [bend * 0.35 + bx("spine_02"), tw * 0.35, sd * 0.35],
+        )
+        .with(
+            "spine_03",
+            [bend * 0.3 + bx("spine_03"), tw * 0.4, sd * 0.35],
+        )
         .with_opt("clavicle_l", b.get("clavicle"))
-        .with("clavicle_r", [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])])
+        .with(
+            "clavicle_r",
+            [0.0, 0.0, -b.get("clavicle").map_or(0.0, |v| v[2])],
+        )
         .with("neck_01", [h[0] * 0.4, h[1] * 0.35, h[2] * 0.3])
         .with("Head", [h[0] * 0.6, h[1] * 0.65, h[2] * 0.7]);
-    let l = foot_ik('l', o.l, &spec, LegOptions { foot: Some(o.fl), pole: o.kl, wide: None });
-    let r = foot_ik('r', o.r, &spec, LegOptions { foot: Some(o.fr), pole: o.kr, wide: None });
+    let l = foot_ik(
+        'l',
+        o.l,
+        &spec,
+        LegOptions {
+            foot: Some(o.fl),
+            pole: o.kl,
+            wide: None,
+        },
+    );
+    let r = foot_ik(
+        'r',
+        o.r,
+        &spec,
+        LegOptions {
+            foot: Some(o.fr),
+            pole: o.kr,
+            wide: None,
+        },
+    );
     spec.clone().merge(l).merge(r)
 }
 
@@ -158,7 +213,14 @@ pub type Hand = ArmAt;
 
 /// A hand with `palm` on.
 pub fn hp(at: Vec3, pole: Vec3, pronate: f64, hand: Rot) -> Hand {
-    ArmAt { at, opts: ArmOptions::new().palm().pole(pole).pronate(pronate).hand(hand) }
+    ArmAt {
+        at,
+        opts: ArmOptions::new()
+            .palm()
+            .pole(pole)
+            .pronate(pronate)
+            .hand(hand),
+    }
 }
 
 /// The arms placed by IK on `b` (a side None: hanging).
@@ -176,14 +238,21 @@ pub fn arms(b: &PoseSpec, l: Option<Hand>, r: Option<Hand>) -> PoseSpec {
 /// A hand held open (the clip's own fingers: the rest pose, not `GRIP`).
 pub fn open(side: char) -> PoseSpec {
     let z = [0.0; 3];
-    PoseSpec::new().with(format!("fingers_01_{side}"), z).with(format!("fingers_02_{side}"), z).with(format!("thumb_01_{side}"), [0.0, 0.0, 6.0]).with(format!("thumb_02_{side}"), z)
+    PoseSpec::new()
+        .with(format!("fingers_01_{side}"), z)
+        .with(format!("fingers_02_{side}"), z)
+        .with(format!("thumb_01_{side}"), [0.0, 0.0, 6.0])
+        .with(format!("thumb_02_{side}"), z)
 }
 
 /// The ankle raised on tiptoe by `tip` m (the heel up about the ball of the foot, 0.17 m ahead), and the foot's
 /// pitch for it (deg).
 pub fn tiptoe(tip: f64) -> (Vec3, f64) {
     let a = (tip / 0.17).min(0.9).asin();
-    ([0.0, tip, -0.17 * (1.0 - a.cos())], (a * 180.0) / std::f64::consts::PI)
+    (
+        [0.0, tip, -0.17 * (1.0 - a.cos())],
+        (a * 180.0) / std::f64::consts::PI,
+    )
 }
 
 // --- darts --------------------------------------------------------------------------------------
@@ -230,7 +299,20 @@ static DARTS: LazyLock<Darts> = LazyLock::new(|| {
     hand.push(tk(DART_S, AIM));
     // When a dart is in the throwing hand (shares of the clip): from taking the next from the left hand (1.2 s after
     // a throw) to letting it go (0.4 s into the throw), and back in hand for the first once the score is read.
-    let mut in_hand: Vec<[f64; 2]> = THROWS.iter().enumerate().map(|(i, &t0)| [if i > 0 { (THROWS[i - 1] + 1.2) / DART_S } else { 0.0 }, (t0 + 0.4) / DART_S]).collect();
+    let mut in_hand: Vec<[f64; 2]> = THROWS
+        .iter()
+        .enumerate()
+        .map(|(i, &t0)| {
+            [
+                if i > 0 {
+                    (THROWS[i - 1] + 1.2) / DART_S
+                } else {
+                    0.0
+                },
+                (t0 + 0.4) / DART_S,
+            ]
+        })
+        .collect();
     in_hand.push([6.8 / DART_S, 1.0]);
     flex.push(tk(5.0, 10.0));
     flex.push(tk(6.75, 10.0));
@@ -238,7 +320,13 @@ static DARTS: LazyLock<Darts> = LazyLock::new(|| {
     // The feet: the right on the line, back a step to read the score, and in again.
     let on_line = [-0.02, 0.0, 0.14];
     let stepped = [0.02, 0.0, -0.1];
-    let r = vec![tk(0.0, on_line), tk(5.05, on_line), tk(5.5, stepped), tk(6.3, stepped), tk(6.75, on_line)];
+    let r = vec![
+        tk(0.0, on_line),
+        tk(5.05, on_line),
+        tk(5.5, stepped),
+        tk(6.3, stepped),
+        tk(6.75, on_line),
+    ];
     // The pelvis: over the front foot throwing, over the back one while the front steps.
     let at = vec![
         tk(0.0, [0.02, -0.012, 0.05]),
@@ -248,8 +336,21 @@ static DARTS: LazyLock<Darts> = LazyLock::new(|| {
         tk(6.3, [-0.06, -0.008, -0.11]),
         tk(6.75, [0.02, -0.012, 0.05]),
     ];
-    let yaw = vec![tk(0.0, -30.0), tk(4.6, -30.0), tk(5.5, -14.0), tk(6.3, -14.0), tk(6.75, -30.0)];
-    Darts { hand, flex, in_hand, r, at, yaw }
+    let yaw = vec![
+        tk(0.0, -30.0),
+        tk(4.6, -30.0),
+        tk(5.5, -14.0),
+        tk(6.3, -14.0),
+        tk(6.75, -30.0),
+    ];
+    Darts {
+        hand,
+        flex,
+        in_hand,
+        r,
+        at,
+        yaw,
+    }
 });
 
 /// When a dart is in the throwing hand (shares of the clip; `PROPS.dart`).
@@ -262,10 +363,39 @@ fn dart_pose(p: f64) -> PoseSpec {
     let t = p * DART_S;
     let yaw = track(&d.yaw, t);
     // Leaning in a little more as each dart goes.
-    let lean = 4.0 + THROWS.iter().fold(0.0, |n, &t0| n + 5.0 * (1.0 - (t - t0 - 0.42).abs() / 0.3).max(0.0));
+    let lean = 4.0
+        + THROWS.iter().fold(0.0, |n, &t0| {
+            n + 5.0 * (1.0 - (t - t0 - 0.42).abs() / 0.3).max(0.0)
+        });
     let twist = -8.0;
-    let b = body(Body { breath: p * 2.0, at: track(&d.at, t), yaw, twist, bend: lean, head: [-6.0 - lean * 0.5, -(yaw + twist), 0.0], l: [-0.06, 0.0, -0.16], fl: [0.0, -55.0, 0.0], r: moved(&d.r, t, [0.0, 0.06, 0.0]), fr: [0.0, -15.0, 0.0], ..BODY0 });
-    arms(&b, Some(hp([-0.03, 1.1, 0.25], [-0.6, -1.0, -0.1], 30.0, wrist('l', 20.0, 0.0))), Some(hp(track(&d.hand, t), [0.1, -0.6, 0.8], 0.0, wrist('r', track(&d.flex, t), 0.0))))
+    let b = body(Body {
+        breath: p * 2.0,
+        at: track(&d.at, t),
+        yaw,
+        twist,
+        bend: lean,
+        head: [-6.0 - lean * 0.5, -(yaw + twist), 0.0],
+        l: [-0.06, 0.0, -0.16],
+        fl: [0.0, -55.0, 0.0],
+        r: moved(&d.r, t, [0.0, 0.06, 0.0]),
+        fr: [0.0, -15.0, 0.0],
+        ..BODY0
+    });
+    arms(
+        &b,
+        Some(hp(
+            [-0.03, 1.1, 0.25],
+            [-0.6, -1.0, -0.1],
+            30.0,
+            wrist('l', 20.0, 0.0),
+        )),
+        Some(hp(
+            track(&d.hand, t),
+            [0.1, -0.6, 0.8],
+            0.0,
+            wrist('r', track(&d.flex, t), 0.0),
+        )),
+    )
 }
 
 // --- pool ---------------------------------------------------------------------------------------
@@ -273,14 +403,27 @@ fn dart_pose(p: f64) -> PoseSpec {
 /// The pool table: the cloth 0.75 m up (the rails 0.785), the long rails' outer faces 0.7 m out from the middle. A
 /// shot from the long side: bent over the rail, the left hand bridging on the cloth, the right forearm hanging from
 /// the elbow; two practice strokes, a slow back swing and the stroke through, then up to watch the balls and chalk the cue.
-pub static POOL: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| sizes("poolShot", &SHARES_172, |s| Fit::new(s, 0.72 + 0.32 * s)));
+pub static POOL: LazyLock<Vec<Size<Fit>>> =
+    LazyLock::new(|| sizes("poolShot", &SHARES_172, |s| Fit::new(s, 0.72 + 0.32 * s)));
 const BED: f64 = 0.75;
 const POOL_S: f64 = 8.0;
 
 fn pool_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
     let (s, to) = (fit.s, fit.to);
     // The stroke (m along the cue, + through): two practice strokes, the back swing, the shot.
-    let stroke = vec![tk(0.0, 0.0), tk(1.2, 0.0), tk(1.55, -0.1), tk(1.9, 0.05), tk(2.25, -0.1), tk(2.6, 0.03), tk(2.9, 0.0), tk(3.3, -0.15), tk_out(3.45, 0.17), tk(4.2, 0.17), tk(4.9, 0.1)];
+    let stroke = vec![
+        tk(0.0, 0.0),
+        tk(1.2, 0.0),
+        tk(1.55, -0.1),
+        tk(1.9, 0.05),
+        tk(2.25, -0.1),
+        tk(2.6, 0.03),
+        tk(2.9, 0.0),
+        tk(3.3, -0.15),
+        tk_out(3.45, 0.17),
+        tk(4.2, 0.17),
+        tk(4.9, 0.1),
+    ];
     // How far down into the stance (0 up, 1 down over the cue).
     let down_keys = vec![tk(0.0, 0.0), tk(1.2, 1.0), tk(4.2, 1.0), tk(5.0, 0.0)];
     let bridge = [-0.02, (BED + 0.025) / s, (to - (0.62 - 0.2 * s)) / s];
@@ -288,7 +431,11 @@ fn pool_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
     let stance = |lean: f64, down: f64, p: f64| -> PoseSpec {
         body(Body {
             breath: p * 3.0,
-            at: [0.02, -0.03 * down, -0.1 * (lean * std::f64::consts::PI / 180.0).sin()],
+            at: [
+                0.02,
+                -0.03 * down,
+                -0.1 * (lean * std::f64::consts::PI / 180.0).sin(),
+            ],
             hip: 0.5 * lean,
             bend: 0.5 * lean + 3.0,
             yaw: -28.0,
@@ -307,7 +454,10 @@ fn pool_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
         if lean_c.get() < 0.0 {
             let mut lean = 20.0f64;
             for _ in 0..40 {
-                lean = (lean + (point_on(&stance(lean, 1.0, 0.0), "Head", [0.0; 3])[1] - goal) * 100.0).max(0.0).min(72.0);
+                lean = (lean
+                    + (point_on(&stance(lean, 1.0, 0.0), "Head", [0.0; 3])[1] - goal) * 100.0)
+                    .max(0.0)
+                    .min(72.0);
             }
             lean_c.set(lean);
         }
@@ -325,8 +475,18 @@ fn pool_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
         let u = smooth(down);
         arms(
             &b,
-            Some(hp(lerp_v(chalk_l, bridge, u), [-1.0, -0.4, -0.1], 10.0 + 80.0 * u, wrist('l', 10.0 - 40.0 * u, 0.0))),
-            Some(hp(lerp_v(chalk_r, grip, u), lerp_v([0.6, -1.0, -0.2], [0.3, 1.0, -0.6], u), 20.0, wrist('r', 10.0, 0.0))),
+            Some(hp(
+                lerp_v(chalk_l, bridge, u),
+                [-1.0, -0.4, -0.1],
+                10.0 + 80.0 * u,
+                wrist('l', 10.0 - 40.0 * u, 0.0),
+            )),
+            Some(hp(
+                lerp_v(chalk_r, grip, u),
+                lerp_v([0.6, -1.0, -0.2], [0.3, 1.0, -0.6], u),
+                20.0,
+                wrist('r', 10.0, 0.0),
+            )),
         )
         .merge(open('l'))
     }
@@ -336,7 +496,8 @@ fn pool_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
 
 /// The foosball table: eight rods 0.15 m apart, the front team's handles 0.84 m up and 0.46 m out from the middle; a
 /// player at each pair (`STEP_IN` lanes, a clip each: `foos_clip`, the hands `FOOS_HANDS` either side).
-pub static FOOS: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| sizes("foosball", &SHARES_172, |s| Fit::new(s, 0.47 + 0.33 * s)));
+pub static FOOS: LazyLock<Vec<Size<Fit>>> =
+    LazyLock::new(|| sizes("foosball", &SHARES_172, |s| Fit::new(s, 0.47 + 0.33 * s)));
 pub const FOOS_LANES: [f64; 2] = [-0.45, 0.075];
 /// Half the spacing of each lane's two handles (m).
 const FOOS_HANDS: [f64; 2] = [0.075, 0.15];
@@ -356,11 +517,30 @@ fn foos_pose(fit: Fit, lane: usize) -> impl Fn(f64) -> PoseSpec {
         let kick = ((t / 0.8) * TAU).sin();
         let block = ((t / 1.6) * TAU + 1.0).sin();
         let follow = (p * TAU).sin();
-        let b = body(Body { breath: p * 2.0, at: [0.015 * follow, -0.035, 0.02], bend: 14.0 + 2.0 * kick.abs(), twist: 4.0 * follow, head: [28.0, 6.0 * follow, 0.0], l: [-0.05, 0.0, 0.0], r: [0.05, 0.0, 0.0], ..BODY0 });
+        let b = body(Body {
+            breath: p * 2.0,
+            at: [0.015 * follow, -0.035, 0.02],
+            bend: 14.0 + 2.0 * kick.abs(),
+            twist: 4.0 * follow,
+            head: [28.0, 6.0 * follow, 0.0],
+            l: [-0.05, 0.0, 0.0],
+            r: [0.05, 0.0, 0.0],
+            ..BODY0
+        });
         arms(
             &b,
-            Some(hp([-hx, hy, hz - 0.025 * (p * TAU * 2.0).sin()], [-0.7, -0.6, -0.4], 70.0 + 30.0 * block, wrist('l', 15.0, 0.0))),
-            Some(hp([hx, hy, hz + 0.03 * (p * TAU * 2.0 + 1.0).sin()], [0.7, -0.6, -0.4], 70.0 + 45.0 * kick, wrist('r', 15.0, 0.0))),
+            Some(hp(
+                [-hx, hy, hz - 0.025 * (p * TAU * 2.0).sin()],
+                [-0.7, -0.6, -0.4],
+                70.0 + 30.0 * block,
+                wrist('l', 15.0, 0.0),
+            )),
+            Some(hp(
+                [hx, hy, hz + 0.03 * (p * TAU * 2.0 + 1.0).sin()],
+                [0.7, -0.6, -0.4],
+                70.0 + 45.0 * kick,
+                wrist('r', 15.0, 0.0),
+            )),
         )
     }
 }
@@ -381,11 +561,55 @@ struct Pong {
 }
 
 static PONG: LazyLock<Pong> = LazyLock::new(|| Pong {
-    hand: vec![tk(0.0, READY), tk(0.3, [0.44, 0.93, 0.04]), tk_out(0.42, [0.06, 1.2, 0.54]), tk(0.55, [-0.06, 1.3, 0.5]), tk(0.9, READY), tk(1.15, [-0.06, 0.98, 0.2]), tk_out(1.27, [0.25, 1.12, 0.5]), tk(1.4, [0.35, 1.18, 0.42]), tk(PONG_S, READY)],
-    twist: vec![tk(0.0, 0.0), tk(0.3, 32.0), tk_out(0.42, -14.0), tk(0.55, -22.0), tk(0.9, 0.0), tk(1.15, -14.0), tk_out(1.27, 8.0), tk(1.4, 14.0), tk(PONG_S, 0.0)],
-    pron: vec![tk(0.0, 20.0), tk(0.3, -30.0), tk(0.55, 10.0), tk(0.9, 20.0), tk(1.15, 75.0), tk(1.4, 60.0), tk(PONG_S, 20.0)],
-    flex: vec![tk(0.0, 0.0), tk(0.3, -25.0), tk(0.42, 15.0), tk(0.9, 0.0), tk(1.15, 40.0), tk(1.27, -10.0), tk(PONG_S, 0.0)],
-    shift: vec![tk(0.0, 0.0), tk(0.3, 0.04), tk(0.5, -0.02), tk(0.9, 0.0), tk(1.15, -0.02), tk(1.35, 0.03), tk(PONG_S, 0.0)],
+    hand: vec![
+        tk(0.0, READY),
+        tk(0.3, [0.44, 0.93, 0.04]),
+        tk_out(0.42, [0.06, 1.2, 0.54]),
+        tk(0.55, [-0.06, 1.3, 0.5]),
+        tk(0.9, READY),
+        tk(1.15, [-0.06, 0.98, 0.2]),
+        tk_out(1.27, [0.25, 1.12, 0.5]),
+        tk(1.4, [0.35, 1.18, 0.42]),
+        tk(PONG_S, READY),
+    ],
+    twist: vec![
+        tk(0.0, 0.0),
+        tk(0.3, 32.0),
+        tk_out(0.42, -14.0),
+        tk(0.55, -22.0),
+        tk(0.9, 0.0),
+        tk(1.15, -14.0),
+        tk_out(1.27, 8.0),
+        tk(1.4, 14.0),
+        tk(PONG_S, 0.0),
+    ],
+    pron: vec![
+        tk(0.0, 20.0),
+        tk(0.3, -30.0),
+        tk(0.55, 10.0),
+        tk(0.9, 20.0),
+        tk(1.15, 75.0),
+        tk(1.4, 60.0),
+        tk(PONG_S, 20.0),
+    ],
+    flex: vec![
+        tk(0.0, 0.0),
+        tk(0.3, -25.0),
+        tk(0.42, 15.0),
+        tk(0.9, 0.0),
+        tk(1.15, 40.0),
+        tk(1.27, -10.0),
+        tk(PONG_S, 0.0),
+    ],
+    shift: vec![
+        tk(0.0, 0.0),
+        tk(0.3, 0.04),
+        tk(0.5, -0.02),
+        tk(0.9, 0.0),
+        tk(1.15, -0.02),
+        tk(1.35, 0.03),
+        tk(PONG_S, 0.0),
+    ],
 });
 
 fn pong_pose(p: f64) -> PoseSpec {
@@ -393,11 +617,33 @@ fn pong_pose(p: f64) -> PoseSpec {
     let t = p * PONG_S;
     let tw = track(&g.twist, t);
     let shift = track(&g.shift, t);
-    let b = body(Body { breath: p, at: [shift, -0.07, 0.03], hip: 10.0, bend: 16.0, twist: tw, head: [12.0, -0.8 * tw, 0.0], l: [-0.09, 0.0, 0.03], fl: [0.0, -12.0, 0.0], r: [0.09, 0.0, -0.03], fr: [0.0, 12.0, 0.0], ..BODY0 });
+    let b = body(Body {
+        breath: p,
+        at: [shift, -0.07, 0.03],
+        hip: 10.0,
+        bend: 16.0,
+        twist: tw,
+        head: [12.0, -0.8 * tw, 0.0],
+        l: [-0.09, 0.0, 0.03],
+        fl: [0.0, -12.0, 0.0],
+        r: [0.09, 0.0, -0.03],
+        fr: [0.0, 12.0, 0.0],
+        ..BODY0
+    });
     arms(
         &b,
-        Some(hp([-0.22 - 0.4 * shift, 1.02, 0.28 - 0.003 * tw], [-0.6, -1.0, -0.2], 20.0, wrist('l', 10.0, 0.0))),
-        Some(hp(track(&g.hand, t), [0.7, -1.0, -0.3], track(&g.pron, t), wrist('r', track(&g.flex, t), 0.0))),
+        Some(hp(
+            [-0.22 - 0.4 * shift, 1.02, 0.28 - 0.003 * tw],
+            [-0.6, -1.0, -0.2],
+            20.0,
+            wrist('l', 10.0, 0.0),
+        )),
+        Some(hp(
+            track(&g.hand, t),
+            [0.7, -1.0, -0.3],
+            track(&g.pron, t),
+            wrist('r', track(&g.flex, t), 0.0),
+        )),
     )
 }
 
@@ -407,7 +653,8 @@ fn pong_pose(p: f64) -> PoseSpec {
 /// plates stacked to 0.58 m on the stool 0.28 m to their left, 0.25 m out. Turned and bent to the stack, a plate
 /// taken in both hands, up and back over the right shoulder, and thrown down into the crate overarm; a look in
 /// after it. The plate is mimed.
-pub static SMASH: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| sizes("smashPlate", &SHARES_172, |s| Fit::new(s, 0.48 + 0.15 * s)));
+pub static SMASH: LazyLock<Vec<Size<Fit>>> =
+    LazyLock::new(|| sizes("smashPlate", &SHARES_172, |s| Fit::new(s, 0.48 + 0.15 * s)));
 const SMASH_S: f64 = 3.4;
 
 fn smash_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
@@ -435,16 +682,44 @@ fn smash_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
         tk(2.3, [-0.22, 1.0, 0.06]),
         tk(SMASH_S, [-0.18, 0.98, 0.14]),
     ];
-    let bend_k = vec![tk(0.0, 2.0), tk(0.75, 8.0 + 40.0 * reach), tk(0.95, 8.0 + 40.0 * reach), tk(1.5, -6.0), tk_out(1.72, 26.0), tk(2.3, 28.0), tk(SMASH_S, 2.0)];
-    let twist_k = vec![tk(0.0, 0.0), tk(0.75, -26.0), tk(0.95, -26.0), tk(1.5, 30.0), tk_out(1.72, -16.0), tk(2.3, -6.0), tk(SMASH_S, 0.0)];
-    let sink_k = vec![tk(0.0, 0.0), tk(0.75, 0.1 * reach), tk(0.95, 0.1 * reach), tk(1.5, 0.0), tk(1.72, 0.03), tk(2.3, 0.03), tk(SMASH_S, 0.0)];
+    let bend_k = vec![
+        tk(0.0, 2.0),
+        tk(0.75, 8.0 + 40.0 * reach),
+        tk(0.95, 8.0 + 40.0 * reach),
+        tk(1.5, -6.0),
+        tk_out(1.72, 26.0),
+        tk(2.3, 28.0),
+        tk(SMASH_S, 2.0),
+    ];
+    let twist_k = vec![
+        tk(0.0, 0.0),
+        tk(0.75, -26.0),
+        tk(0.95, -26.0),
+        tk(1.5, 30.0),
+        tk_out(1.72, -16.0),
+        tk(2.3, -6.0),
+        tk(SMASH_S, 0.0),
+    ];
+    let sink_k = vec![
+        tk(0.0, 0.0),
+        tk(0.75, 0.1 * reach),
+        tk(0.95, 0.1 * reach),
+        tk(1.5, 0.0),
+        tk(1.72, 0.03),
+        tk(2.3, 0.03),
+        tk(SMASH_S, 0.0),
+    ];
     move |p| {
         let t = p * SMASH_S;
         let bend = track(&bend_k, t);
         let tw = track(&twist_k, t);
         let b = body(Body {
             breath: p,
-            at: [-0.03 * (-tw / 26.0).max(0.0), -track(&sink_k, t), 0.02 - 0.08 * ((bend - 10.0) / 40.0).max(0.0)],
+            at: [
+                -0.03 * (-tw / 26.0).max(0.0),
+                -track(&sink_k, t),
+                0.02 - 0.08 * ((bend - 10.0) / 40.0).max(0.0),
+            ],
             hip: 0.4 * bend.max(0.0),
             bend: 0.6 * bend,
             yaw: 0.15 * tw,
@@ -456,7 +731,21 @@ fn smash_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
             fr: [0.0, 14.0, 0.0],
             ..BODY0
         });
-        arms(&b, Some(hp(track(&other, t), [-0.6, -1.0, -0.2], 40.0, wrist('l', 10.0, 0.0))), Some(hp(track(&hand, t), [0.8, -0.5, -0.4], 30.0, wrist('r', 10.0, 0.0))))
+        arms(
+            &b,
+            Some(hp(
+                track(&other, t),
+                [-0.6, -1.0, -0.2],
+                40.0,
+                wrist('l', 10.0, 0.0),
+            )),
+            Some(hp(
+                track(&hand, t),
+                [0.8, -0.5, -0.4],
+                30.0,
+                wrist('r', 10.0, 0.0),
+            )),
+        )
     }
 }
 
@@ -468,7 +757,11 @@ fn smash_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
 /// foot and a hand to the top, a look down, and a drop to the mat, landing on bent knees; up, and a shake of the
 /// arms. The route is made for the reference body and scaled to each size, each place moved onto the nearest real
 /// hold in reach.
-pub static BOULDER: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| sizes("boulder", &SHARES_172, |s| Fit::new(s, 0.12 + 0.05 * s).up(0.22)));
+pub static BOULDER: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| {
+    sizes("boulder", &SHARES_172, |s| {
+        Fit::new(s, 0.12 + 0.05 * s).up(0.22)
+    })
+});
 const WALL_LEAN: f64 = 12.0 * std::f64::consts::PI / 180.0;
 const WALL_Y: f64 = 0.02;
 const WALL_Z: f64 = -0.38;
@@ -497,7 +790,11 @@ const HOLDS: [[f64; 2]; 18] = [
 const CRASH: f64 = 0.22;
 /// A point `up` m up the panel from its foot and `out` m out of it, `x` to the wall's right (the object's metres).
 fn on_panel(x: f64, up: f64, out: f64) -> Vec3 {
-    [x, WALL_Y + up * WALL_LEAN.cos() - out * WALL_LEAN.sin(), WALL_Z + up * WALL_LEAN.sin() + out * WALL_LEAN.cos()]
+    [
+        x,
+        WALL_Y + up * WALL_LEAN.cos() - out * WALL_LEAN.sin(),
+        WALL_Z + up * WALL_LEAN.sin() + out * WALL_LEAN.cos(),
+    ]
 }
 /// The panel's face (m out from the middle) at height y.
 fn face_z(y: f64) -> f64 {
@@ -525,7 +822,13 @@ struct Move {
     t1: f64,
 }
 const fn mv(limb: Limb, x: f64, up: f64, t0: f64, t1: f64) -> Move {
-    Move { limb, x, up, t0, t1 }
+    Move {
+        limb,
+        x,
+        up,
+        t0,
+        t1,
+    }
 }
 const ROUTE: [Move; 8] = [
     mv(Limb::Lh, -0.45, 1.5, 0.05, 0.09),
@@ -545,7 +848,12 @@ struct Drop {
     land: f64,
     up: f64,
 }
-const DROP: Drop = Drop { off: 0.66, drop: 0.69, land: 0.72, up: 0.8 };
+const DROP: Drop = Drop {
+    off: 0.66,
+    drop: 0.69,
+    land: 0.72,
+    up: 0.8,
+};
 const NAN3: Vec3 = [f64::NAN; 3];
 
 struct Climb {
@@ -599,22 +907,35 @@ fn boulder_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
         let rest_p = [0.0, 0.947, 0.0];
         let mut pelvis = vec![tk(0.0, rest_p), tk(0.05, rest_p)];
         // The pelvis for the limbs' places: over the feet (bent legs) but up to the higher hand, out from the face.
-        let hips = |lf_: Vec3, rf_: Vec3, lh_: Option<Vec3>, rh_: Option<Vec3>, mat: bool| -> Vec3 {
-            let hands: Vec<Vec3> = [lh_, rh_].into_iter().flatten().collect();
-            let foot_y = (lf_[1] + rf_[1]) / 2.0;
-            let low_foot = lf_[1].min(rf_[1]);
-            let top = hands.iter().fold(f64::NEG_INFINITY, |a, h| a.max(h[1]));
-            // (Both feet still on the mat: standing, the knees soft.)
-            let y = if mat { 0.92 } else { (foot_y + 0.55).max((low_foot + 0.84).min(top - 1.0)) };
-            // Out from the face (the object's depth at that height, in the clip's metres: forward is towards it).
-            let y_obj = y * s + CRASH;
-            let z = (to - face_z(y_obj)) / s - 0.26;
-            let x = (lf_[0] + rf_[0] + hands.iter().fold(0.0, |n, h| n + h[0]) * (2.0 / 1.0f64.max(hands.len() as f64))) / 4.0;
-            [x, y, z.min(0.06)]
-        };
+        let hips =
+            |lf_: Vec3, rf_: Vec3, lh_: Option<Vec3>, rh_: Option<Vec3>, mat: bool| -> Vec3 {
+                let hands: Vec<Vec3> = [lh_, rh_].into_iter().flatten().collect();
+                let foot_y = (lf_[1] + rf_[1]) / 2.0;
+                let low_foot = lf_[1].min(rf_[1]);
+                let top = hands.iter().fold(f64::NEG_INFINITY, |a, h| a.max(h[1]));
+                // (Both feet still on the mat: standing, the knees soft.)
+                let y = if mat {
+                    0.92
+                } else {
+                    (foot_y + 0.55).max((low_foot + 0.84).min(top - 1.0))
+                };
+                // Out from the face (the object's depth at that height, in the clip's metres: forward is towards it).
+                let y_obj = y * s + CRASH;
+                let z = (to - face_z(y_obj)) / s - 0.26;
+                let x = (lf_[0]
+                    + rf_[0]
+                    + hands.iter().fold(0.0, |n, h| n + h[0])
+                        * (2.0 / 1.0f64.max(hands.len() as f64)))
+                    / 4.0;
+                [x, y, z.min(0.06)]
+            };
         for m in &ROUTE {
             let [hx, hu] = snap(-m.x * s, up_mat + m.up * s);
-            let at = if m.limb.hand() { hand(hx, hu) } else { foot(hx, hu) };
+            let at = if m.limb.hand() {
+                hand(hx, hu)
+            } else {
+                foot(hx, hu)
+            };
             let (keys, was) = match m.limb {
                 Limb::Lh => (&mut lh, where_lh),
                 Limb::Rh => (&mut rh, where_rh),
@@ -639,14 +960,32 @@ fn boulder_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
                     rf_moved = true;
                 }
             }
-            pelvis.push(tk(m.t1 + 0.01, hips(where_lf, where_rf, where_lh, where_rh, !lf_moved && !rf_moved)));
+            pelvis.push(tk(
+                m.t1 + 0.01,
+                hips(
+                    where_lf,
+                    where_rf,
+                    where_lh,
+                    where_rh,
+                    !lf_moved && !rf_moved,
+                ),
+            ));
         }
         // At the top: a look down; the feet off the holds, hanging; the hands let go; the drop onto the mat.
-        let top = hips(where_lf, where_rf, where_lh, where_rh, !lf_moved && !rf_moved);
+        let top = hips(
+            where_lf,
+            where_rf,
+            where_lh,
+            where_rh,
+            !lf_moved && !rf_moved,
+        );
         pelvis.push(tk(DROP.off, top));
         let hang = [top[0], top[1] - 0.12, top[2] - 0.08];
         pelvis.push(tk(DROP.drop, hang));
-        for (sx, keys, w, rest) in [(-1.0, &mut lf, where_lf, foot_rest_l), (1.0, &mut rf, where_rf, foot_rest_r)] {
+        for (sx, keys, w, rest) in [
+            (-1.0, &mut lf, where_lf, foot_rest_l),
+            (1.0, &mut rf, where_rf, foot_rest_r),
+        ] {
             keys.push(tk(DROP.off, w));
             keys.push(tk(DROP.drop, [sx * 0.12, hang[1] - 0.84, hang[2] - 0.05]));
             keys.push(tk(DROP.land, rest));
@@ -660,7 +999,15 @@ fn boulder_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
         pelvis.push(tk(DROP.land + 0.015, [0.0, 0.6, -0.07]));
         pelvis.push(tk(DROP.up, rest_p));
         pelvis.push(tk(1.0, rest_p));
-        Climb { lh, rh, lf, rf, pelvis, rest_l: foot_rest_l, rest_r: foot_rest_r }
+        Climb {
+            lh,
+            rh,
+            lf,
+            rf,
+            pelvis,
+            rest_l: foot_rest_l,
+            rest_r: foot_rest_r,
+        }
     };
     move |p| {
         if made.borrow().is_none() {
@@ -690,8 +1037,13 @@ fn boulder_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
                 }
             }
         };
-        let land = (std::f64::consts::PI * ((p - DROP.land) / (DROP.up - DROP.land)).min(1.0).max(0.0)).sin();
-        let shake = (p * TAU * 24.0).sin() * (std::f64::consts::PI * ((p - 0.82) / 0.12).min(1.0).max(0.0)).sin().max(0.0);
+        let land = (std::f64::consts::PI
+            * ((p - DROP.land) / (DROP.up - DROP.land)).min(1.0).max(0.0))
+        .sin();
+        let shake = (p * TAU * 24.0).sin()
+            * (std::f64::consts::PI * ((p - 0.82) / 0.12).min(1.0).max(0.0))
+                .sin()
+                .max(0.0);
         let foot = |keys: &[TKey<Vec3>]| moved(keys, p, [0.0, 0.06, -0.08]);
         let b = body(Body {
             breath: p * 5.0,
@@ -703,16 +1055,39 @@ fn boulder_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
             r: sub(foot(&made.rf), made.rest_r),
             fl: [if climbing { -10.0 } else { 0.0 }, -8.0, 0.0],
             fr: [if climbing { -10.0 } else { 0.0 }, 8.0, 0.0],
-            kl: if climbing { Some([-0.6, 0.0, 1.0]) } else { None },
-            kr: if climbing { Some([0.6, 0.0, 1.0]) } else { None },
+            kl: if climbing {
+                Some([-0.6, 0.0, 1.0])
+            } else {
+                None
+            },
+            kr: if climbing {
+                Some([0.6, 0.0, 1.0])
+            } else {
+                None
+            },
             ..BODY0
         });
         let arm = |side: char, keys: &[TKey<Vec3>]| -> Hand {
             let sx = if side == 'l' { -1.0 } else { 1.0 };
-            let free = [pel[0] + sx * 0.24, pel[1] - 0.1 + 0.05 * shake, pel[2] + 0.06];
+            let free = [
+                pel[0] + sx * 0.24,
+                pel[1] - 0.1 + 0.05 * shake,
+                pel[2] + 0.06,
+            ];
             // (A hand off the wall, NaN in its keys: by the side.)
-            let k: Vec<TKey<Vec3>> = keys.iter().map(|key| TKey { t: key.t, v: if key.v[0].is_nan() { free } else { key.v }, e: key.e }).collect();
-            let at = if k.is_empty() { free } else { moved(&k, p, [0.0, 0.04, -0.1]) };
+            let k: Vec<TKey<Vec3>> = keys
+                .iter()
+                .map(|key| TKey {
+                    t: key.t,
+                    v: if key.v[0].is_nan() { free } else { key.v },
+                    e: key.e,
+                })
+                .collect();
+            let at = if k.is_empty() {
+                free
+            } else {
+                moved(&k, p, [0.0, 0.04, -0.1])
+            };
             hp(at, [0.9 * sx, -0.5, -0.2], 80.0, wrist(side, -20.0, 0.0))
         };
         arms(&b, Some(arm('l', &made.lh)), Some(arm('r', &made.rh)))
@@ -746,18 +1121,110 @@ struct YogaPose {
 const FLOOR: f64 = 0.03;
 
 fn yoga_flow() -> Vec<(f64, YogaPose, f64)> {
-    let mountain = YogaPose { b: BODY0, hl: [-0.21, 0.88, 0.05], hr: [0.21, 0.88, 0.05], pron: -10.0, flex: 5.0 };
-    let heart = YogaPose { hl: [-0.03, 1.22, 0.2], hr: [0.03, 1.22, 0.2], pron: -5.0, flex: -70.0, b: Body { head: [6.0, 0.0, 0.0], ..mountain.b }, ..mountain };
-    let salute = YogaPose { hl: [-0.11, 2.1, 0.06], hr: [0.11, 2.1, 0.06], pron: -10.0, flex: -10.0, b: Body { bend: -9.0, head: [-22.0, 0.0, 0.0], ..mountain.b }, ..mountain };
-    let fold = YogaPose { b: Body { at: [0.0, -0.04, -0.13], hip: 78.0, bend: 42.0, head: [12.0, 0.0, 0.0], ..BODY0 }, hl: [-0.17, FLOOR, 0.3], hr: [0.17, FLOOR, 0.3], pron: 85.0, flex: -55.0 };
-    let half = YogaPose { b: Body { at: [0.0, -0.03, -0.12], hip: 70.0, bend: 2.0, head: [-28.0, 0.0, 0.0], ..BODY0 }, hl: [-0.12, 0.47, 0.2], hr: [0.12, 0.47, 0.2], pron: 85.0, flex: -10.0 };
+    let mountain = YogaPose {
+        b: BODY0,
+        hl: [-0.21, 0.88, 0.05],
+        hr: [0.21, 0.88, 0.05],
+        pron: -10.0,
+        flex: 5.0,
+    };
+    let heart = YogaPose {
+        hl: [-0.03, 1.22, 0.2],
+        hr: [0.03, 1.22, 0.2],
+        pron: -5.0,
+        flex: -70.0,
+        b: Body {
+            head: [6.0, 0.0, 0.0],
+            ..mountain.b
+        },
+    };
+    let salute = YogaPose {
+        hl: [-0.11, 2.1, 0.06],
+        hr: [0.11, 2.1, 0.06],
+        pron: -10.0,
+        flex: -10.0,
+        b: Body {
+            bend: -9.0,
+            head: [-22.0, 0.0, 0.0],
+            ..mountain.b
+        },
+    };
+    let fold = YogaPose {
+        b: Body {
+            at: [0.0, -0.04, -0.13],
+            hip: 78.0,
+            bend: 42.0,
+            head: [12.0, 0.0, 0.0],
+            ..BODY0
+        },
+        hl: [-0.17, FLOOR, 0.3],
+        hr: [0.17, FLOOR, 0.3],
+        pron: 85.0,
+        flex: -55.0,
+    };
+    let half = YogaPose {
+        b: Body {
+            at: [0.0, -0.03, -0.12],
+            hip: 70.0,
+            bend: 2.0,
+            head: [-28.0, 0.0, 0.0],
+            ..BODY0
+        },
+        hl: [-0.12, 0.47, 0.2],
+        hr: [0.12, 0.47, 0.2],
+        pron: 85.0,
+        flex: -10.0,
+    };
     let (tip, toes) = tiptoe(0.07);
-    let dog = YogaPose { b: Body { at: [0.0, -0.08, 0.2], hip: 108.0, bend: -12.0, head: [8.0, 0.0, 0.0], l: tip, r: tip, fl: [toes, -4.0, 0.0], fr: [toes, 4.0, 0.0], ..BODY0 }, hl: [-0.2, FLOOR, 0.84], hr: [0.2, FLOOR, 0.84], pron: 85.0, flex: -60.0 };
+    let dog = YogaPose {
+        b: Body {
+            at: [0.0, -0.08, 0.2],
+            hip: 108.0,
+            bend: -12.0,
+            head: [8.0, 0.0, 0.0],
+            l: tip,
+            r: tip,
+            fl: [toes, -4.0, 0.0],
+            fr: [toes, 4.0, 0.0],
+            ..BODY0
+        },
+        hl: [-0.2, FLOOR, 0.84],
+        hr: [0.2, FLOOR, 0.84],
+        pron: 85.0,
+        flex: -60.0,
+    };
     let front = [0.0, 0.0, 0.6];
-    let lunge = YogaPose { b: Body { at: [0.0, -0.5, 0.3], hip: 62.0, bend: 18.0, head: [-16.0, 0.0, 0.0], r: front, fr: [0.0, 4.0, 0.0], kr: Some([0.0, 0.0, 1.0]), ..dog.b }, hl: [-0.21, FLOOR, 0.74], hr: [0.21, FLOOR, 0.74], ..dog };
+    let lunge = YogaPose {
+        b: Body {
+            at: [0.0, -0.5, 0.3],
+            hip: 62.0,
+            bend: 18.0,
+            head: [-16.0, 0.0, 0.0],
+            r: front,
+            fr: [0.0, 4.0, 0.0],
+            kr: Some([0.0, 0.0, 1.0]),
+            ..dog.b
+        },
+        hl: [-0.21, FLOOR, 0.74],
+        hr: [0.21, FLOOR, 0.74],
+        ..dog
+    };
     // Warrior I: the hips square to the front of the mat, the back heel down and turned out, the arms up.
     let warrior = YogaPose {
-        b: Body { at: [0.0, -0.21, 0.3], yaw: -6.0, hip: -4.0, bend: -8.0, head: [-14.0, 6.0, 0.0], l: [0.0; 3], fl: [0.0, -45.0, 0.0], kl: Some([-0.5, 0.0, 1.0]), r: front, fr: [0.0, 4.0, 0.0], kr: Some([0.0, 0.0, 1.0]), ..BODY0 },
+        b: Body {
+            at: [0.0, -0.21, 0.3],
+            yaw: -6.0,
+            hip: -4.0,
+            bend: -8.0,
+            head: [-14.0, 6.0, 0.0],
+            l: [0.0; 3],
+            fl: [0.0, -45.0, 0.0],
+            kl: Some([-0.5, 0.0, 1.0]),
+            r: front,
+            fr: [0.0, 4.0, 0.0],
+            kr: Some([0.0, 0.0, 1.0]),
+            ..BODY0
+        },
         hl: [-0.1, 1.86, 0.36],
         hr: [0.1, 1.86, 0.36],
         pron: -10.0,
@@ -766,12 +1233,81 @@ fn yoga_flow() -> Vec<(f64, YogaPose, f64)> {
     // Kneeling: on the knees and the tops of the feet, sitting on the heels (`seated`), the hands on the thighs.
     let kneel = [0.0, -0.035, -0.02];
     let flat = [170.0, 0.0, 0.0];
-    let table = YogaPose { b: Body { at: [0.0, -0.48, 0.32], hip: 85.0, bend: -6.0, head: [-6.0, 0.0, 0.0], l: kneel, r: kneel, fl: flat, fr: flat, kl: Some([0.0, -0.3, 1.0]), kr: Some([0.0, -0.3, 1.0]), ..BODY0 }, hl: [-0.2, FLOOR, 0.8], hr: [0.2, FLOOR, 0.8], pron: 85.0, flex: -60.0 };
-    let child = YogaPose { b: Body { at: [0.0, -0.62, 0.0], hip: 112.0, bend: 30.0, head: [20.0, 0.0, 0.0], ..table.b }, hl: [-0.16, FLOOR, 0.78], hr: [0.16, FLOOR, 0.78], ..table };
-    let seated = YogaPose { b: Body { at: [0.0, -0.62, -0.02], hip: -2.0, bend: 2.0, head: [6.0, 0.0, 0.0], ..table.b }, hl: [-0.13, 0.42, 0.3], hr: [0.13, 0.42, 0.3], pron: 85.0, flex: 10.0, ..table };
+    let table = YogaPose {
+        b: Body {
+            at: [0.0, -0.48, 0.32],
+            hip: 85.0,
+            bend: -6.0,
+            head: [-6.0, 0.0, 0.0],
+            l: kneel,
+            r: kneel,
+            fl: flat,
+            fr: flat,
+            kl: Some([0.0, -0.3, 1.0]),
+            kr: Some([0.0, -0.3, 1.0]),
+            ..BODY0
+        },
+        hl: [-0.2, FLOOR, 0.8],
+        hr: [0.2, FLOOR, 0.8],
+        pron: 85.0,
+        flex: -60.0,
+    };
+    let child = YogaPose {
+        b: Body {
+            at: [0.0, -0.62, 0.0],
+            hip: 112.0,
+            bend: 30.0,
+            head: [20.0, 0.0, 0.0],
+            ..table.b
+        },
+        hl: [-0.16, FLOOR, 0.78],
+        hr: [0.16, FLOOR, 0.78],
+        ..table
+    };
+    let seated = YogaPose {
+        b: Body {
+            at: [0.0, -0.62, -0.02],
+            hip: -2.0,
+            bend: 2.0,
+            head: [6.0, 0.0, 0.0],
+            ..table.b
+        },
+        hl: [-0.13, 0.42, 0.3],
+        hr: [0.13, 0.42, 0.3],
+        pron: 85.0,
+        flex: 10.0,
+    };
     let tuck_pitch = 80.0;
-    let tucked = YogaPose { b: Body { at: [0.0, -0.56, -0.02], l: [0.0, 0.07, -0.02], r: [0.0, 0.07, -0.02], fl: [tuck_pitch, -4.0, 0.0], fr: [tuck_pitch, 4.0, 0.0], ..seated.b }, hl: [-0.15, 0.45, 0.35], hr: [0.15, 0.45, 0.35], ..seated };
-    let squat = YogaPose { b: Body { at: [0.0, -0.52, -0.14], hip: 40.0, bend: 22.0, head: [-14.0, 0.0, 0.0], fl: [0.0, -18.0, 0.0], fr: [0.0, 18.0, 0.0], kl: Some([-0.4, 0.0, 1.0]), kr: Some([0.4, 0.0, 1.0]), ..BODY0 }, hl: [-0.14, 0.62, 0.42], hr: [0.14, 0.62, 0.42], pron: 30.0, flex: 0.0 };
+    let tucked = YogaPose {
+        b: Body {
+            at: [0.0, -0.56, -0.02],
+            l: [0.0, 0.07, -0.02],
+            r: [0.0, 0.07, -0.02],
+            fl: [tuck_pitch, -4.0, 0.0],
+            fr: [tuck_pitch, 4.0, 0.0],
+            ..seated.b
+        },
+        hl: [-0.15, 0.45, 0.35],
+        hr: [0.15, 0.45, 0.35],
+        ..seated
+    };
+    let squat = YogaPose {
+        b: Body {
+            at: [0.0, -0.52, -0.14],
+            hip: 40.0,
+            bend: 22.0,
+            head: [-14.0, 0.0, 0.0],
+            fl: [0.0, -18.0, 0.0],
+            fr: [0.0, 18.0, 0.0],
+            kl: Some([-0.4, 0.0, 1.0]),
+            kr: Some([0.4, 0.0, 1.0]),
+            ..BODY0
+        },
+        hl: [-0.14, 0.62, 0.42],
+        hr: [0.14, 0.62, 0.42],
+        pron: 30.0,
+        flex: 0.0,
+    };
     // The flow: (time, pose, go) a hold from each key to the next one's start, moved between them over `go` s.
     vec![
         (0.0, mountain, 0.0),
@@ -805,7 +1341,13 @@ fn yoga_at(flow: &[(f64, YogaPose, f64)], t: f64) -> (YogaPose, f64, YogaPose, Y
         let u = smooth(0f64.max((t - (t1 - go)) / go));
         let n = |x: f64, y: f64| x + (y - x) * u;
         let v = |x: Vec3, y: Vec3| lerp_v(x, y, u);
-        let vk = |x: Option<Vec3>, y: Option<Vec3>, d: Vec3| if x.is_some() || y.is_some() { Some(lerp_v(x.unwrap_or(d), y.unwrap_or(d), u)) } else { None };
+        let vk = |x: Option<Vec3>, y: Option<Vec3>, d: Vec3| {
+            if x.is_some() || y.is_some() {
+                Some(lerp_v(x.unwrap_or(d), y.unwrap_or(d), u))
+            } else {
+                None
+            }
+        };
         let (ab, bb) = (a.b, b.b);
         let pose = YogaPose {
             b: Body {
@@ -838,48 +1380,116 @@ fn yoga_pose(flow: &[(f64, YogaPose, f64)], p: f64) -> PoseSpec {
     let t = p * YOGA_S;
     let (y, u, from, to) = yoga_at(flow, t);
     // (Lifted clear until it is all but there.)
-    let lifting = if u > 0.0 && u < 1.0 { (std::f64::consts::PI * u).sin().sqrt() } else { 0.0 };
+    let lifting = if u > 0.0 && u < 1.0 {
+        (std::f64::consts::PI * u).sin().sqrt()
+    } else {
+        0.0
+    };
     // A foot that moves on along the mat steps (lifted); in the dog the heels pedal, in turn.
     let step = |a: Vec3, b: Vec3, yv: Vec3| -> Vec3 {
-        if (b[0] - a[0]).hypot(b[2] - a[2]) > 0.2 { add_v(yv, [0.0, 0.1, 0.0], lifting) } else { yv }
+        if (b[0] - a[0]).hypot(b[2] - a[2]) > 0.2 {
+            add_v(yv, [0.0, 0.1, 0.0], lifting)
+        } else {
+            yv
+        }
     };
-    let pedal = if t > 21.0 && t < 26.0 { (((t - 21.0) / 2.5) * TAU).sin() } else { 0.0 };
-    let l = add_v(step(from.b.l, to.b.l, y.b.l), [0.0, -0.035 * pedal.max(0.0), 0.0], 1.0);
-    let r = add_v(step(from.b.r, to.b.r, y.b.r), [0.0, -0.035 * (-pedal).max(0.0), 0.0], 1.0);
-    let b = body(Body { breath: t / 5.0, l, r, ..y.b });
+    let pedal = if t > 21.0 && t < 26.0 {
+        (((t - 21.0) / 2.5) * TAU).sin()
+    } else {
+        0.0
+    };
+    let l = add_v(
+        step(from.b.l, to.b.l, y.b.l),
+        [0.0, -0.035 * pedal.max(0.0), 0.0],
+        1.0,
+    );
+    let r = add_v(
+        step(from.b.r, to.b.r, y.b.r),
+        [0.0, -0.035 * (-pedal).max(0.0), 0.0],
+        1.0,
+    );
+    let b = body(Body {
+        breath: t / 5.0,
+        l,
+        r,
+        ..y.b
+    });
     // On the floor from place to place (walked out to the dog and back), the hands go in turn, lifted.
     let hand = |side: char| -> Vec3 {
-        let (a, c, yv) = if side == 'l' { (from.hl, to.hl, y.hl) } else { (from.hr, to.hr, y.hr) };
+        let (a, c, yv) = if side == 'l' {
+            (from.hl, to.hl, y.hl)
+        } else {
+            (from.hr, to.hr, y.hr)
+        };
         if a[1] != FLOOR || c[1] != FLOOR || (c[2] - a[2]).abs() < 0.2 {
             return yv;
         }
-        let k = (2.0 * u - if side == 'l' { 0.0 } else { 1.0 }).max(0.0).min(1.0);
-        add_v(lerp_v(a, c, smooth(k)), [0.0, 0.05, 0.0], (std::f64::consts::PI * k).sin())
+        let k = (2.0 * u - if side == 'l' { 0.0 } else { 1.0 })
+            .max(0.0)
+            .min(1.0);
+        add_v(
+            lerp_v(a, c, smooth(k)),
+            [0.0, 0.05, 0.0],
+            (std::f64::consts::PI * k).sin(),
+        )
     };
     arms(
         &b,
-        Some(hp(hand('l'), [-0.8, -0.5, -0.3], y.pron, wrist('l', y.flex, 0.0))),
-        Some(hp(hand('r'), [0.8, -0.5, -0.3], y.pron, wrist('r', y.flex, 0.0))),
+        Some(hp(
+            hand('l'),
+            [-0.8, -0.5, -0.3],
+            y.pron,
+            wrist('l', y.flex, 0.0),
+        )),
+        Some(hp(
+            hand('r'),
+            [0.8, -0.5, -0.3],
+            y.pron,
+            wrist('r', y.flex, 0.0),
+        )),
     )
 }
 
 pub fn game_clips() -> Vec<ClipDef> {
-    let mut out = vec![cycle("dartThrow", ClipOptions::new(DART_S, true), dart_pose), cycle("pingPong", ClipOptions::new(PONG_S, true), pong_pose)];
+    let mut out = vec![
+        cycle("dartThrow", ClipOptions::new(DART_S, true), dart_pose),
+        cycle("pingPong", ClipOptions::new(PONG_S, true), pong_pose),
+    ];
     let flow = Rc::new(yoga_flow());
-    out.push(cycle("yoga", ClipOptions::new(YOGA_S, true).open(), move |p| yoga_pose(&flow, p)));
+    out.push(cycle(
+        "yoga",
+        ClipOptions::new(YOGA_S, true).open(),
+        move |p| yoga_pose(&flow, p),
+    ));
     for s in POOL.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(POOL_S, true), pool_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(POOL_S, true),
+            pool_pose(s.fit),
+        ));
     }
     for s in FOOS.iter() {
         for lane in 0..FOOS_LANES.len() {
-            out.push(cycle(&foos_clip(&s.clip, lane), ClipOptions::new(FOOS_S, true), foos_pose(s.fit, lane)));
+            out.push(cycle(
+                &foos_clip(&s.clip, lane),
+                ClipOptions::new(FOOS_S, true),
+                foos_pose(s.fit, lane),
+            ));
         }
     }
     for s in SMASH.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(SMASH_S, true), smash_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(SMASH_S, true),
+            smash_pose(s.fit),
+        ));
     }
     for s in BOULDER.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(BOULDER_S, true), boulder_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(BOULDER_S, true),
+            boulder_pose(s.fit),
+        ));
     }
     out
 }

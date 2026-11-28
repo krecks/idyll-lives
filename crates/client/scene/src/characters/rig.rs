@@ -29,11 +29,19 @@ pub const POSE_LIE: i32 = 2;
 /// How far the feet reach past the slot centre for a lying Sim: babies (much smaller) lie centred in the crib, on the mattress.
 pub fn lie_centre(rig: &SimRig) -> f64 {
     // (A smaller body than its family's base body, a child's, lies with its head where a grown-up's would be, on the pillow.)
-    (if rig.body.stage == "baby" { rig.body.height * 0.5 } else { LIE_CENTRE - (rig.body.height / rig.size) * (1.0 - rig.size) }) * rig.scale
+    (if rig.body.stage == "baby" {
+        rig.body.height * 0.5
+    } else {
+        LIE_CENTRE - (rig.body.height / rig.size) * (1.0 - rig.size)
+    }) * rig.scale
 }
 /// Their back's height above the feet line.
 pub fn lie_back(rig: &SimRig) -> f64 {
-    (if rig.body.stage == "baby" { LIE_BACK * 0.45 } else { LIE_BACK * rig.size }) * rig.scale
+    (if rig.body.stage == "baby" {
+        LIE_BACK * 0.45
+    } else {
+        LIE_BACK * rig.size
+    }) * rig.scale
 }
 /// How far in front of its middle a body's chest stands out (m, `EMBRACE`).
 pub fn chest_depth(rig: &SimRig) -> f64 {
@@ -44,7 +52,11 @@ pub fn chest_depth(rig: &SimRig) -> f64 {
 pub fn embrace_step(rig: &SimRig, partner: Option<&SimRig>, gap: f64) -> f64 {
     let Some(p) = partner else { return 0.0 };
     let d = (p.x - rig.x).hypot(p.z - rig.z);
-    clamp((d - chest_depth(rig) - chest_depth(p) - gap) / 2.0, 0.0, EMBRACE.most)
+    clamp(
+        (d - chest_depth(rig) - chest_depth(p) - gap) / 2.0,
+        0.0,
+        EMBRACE.most,
+    )
 }
 /// How far (m) the other's shoulders are below a hugger's (0 when level or higher, `EMBRACE`).
 pub fn shoulder_drop(rig: &SimRig, partner: Option<&SimRig>) -> f64 {
@@ -87,7 +99,18 @@ pub struct Player {
 }
 
 pub fn player() -> Player {
-    Player { clip: None, key: String::new(), time: 0.0, rate: 1.0, repeat: false, root_y: 0.0, root_fwd: 0.0, root_pitch: 0.0, frame: None, frozen: None }
+    Player {
+        clip: None,
+        key: String::new(),
+        time: 0.0,
+        rate: 1.0,
+        repeat: false,
+        root_y: 0.0,
+        root_fwd: 0.0,
+        root_pitch: 0.0,
+        frame: None,
+        frozen: None,
+    }
 }
 
 /// `to` takes `from`'s clip and root and drops the pose it held: it samples its clip again.
@@ -105,7 +128,10 @@ pub fn copy_player(from: &Player, to: &mut Player) {
 }
 /// `to` stops sampling its clip and holds `q` / `p`, a pose the blend had reached, until it is copied into again.
 pub fn freeze_player(to: &mut Player, q: &[f32], p: &[f32]) {
-    to.frozen = Some(Frozen { q: q.to_vec(), p: p.to_vec() });
+    to.frozen = Some(Frozen {
+        q: q.to_vec(),
+        p: p.to_vec(),
+    });
 }
 
 /// Seconds floats a rig keeps for its bearing: the six of `Bearing`, then the weights of the posture, the arms and the head.
@@ -371,7 +397,17 @@ pub struct SimRig {
 impl SimRig {
     /// The record `residents.ts` `build` makes for a new row (`expressions`: the morph set's expression channels, 0 without one).
     #[allow(clippy::too_many_arguments)]
-    pub fn new(id: i32, who: String, body: Rc<BodyData>, scale: f64, head: f64, stoop: f64, build: f64, size: f64, expressions: usize) -> SimRig {
+    pub fn new(
+        id: i32,
+        who: String,
+        body: Rc<BodyData>,
+        scale: f64,
+        head: f64,
+        stoop: f64,
+        build: f64,
+        size: f64,
+        expressions: usize,
+    ) -> SimRig {
         use super::actions::HANDS;
         use client_base::noise::hash_int;
         let fid = f64::from(id);
@@ -584,15 +620,36 @@ pub fn unit(x: f64, y: f64, z: f64) -> [f32; 3] {
 }
 /// Sets a frame (`Characters.placeFrame`): its x, y and z axes, then its origin.
 #[allow(clippy::too_many_arguments)]
-pub fn set_frame(f: &mut [f32], xx: f64, xy: f64, xz: f64, yx: f64, yy: f64, yz: f64, zx: f64, zy: f64, zz: f64, ox: f64, oy: f64, oz: f64) {
-    for (i, v) in [xx, xy, xz, yx, yy, yz, zx, zy, zz, ox, oy, oz].into_iter().enumerate() {
+pub fn set_frame(
+    f: &mut [f32],
+    xx: f64,
+    xy: f64,
+    xz: f64,
+    yx: f64,
+    yy: f64,
+    yz: f64,
+    zx: f64,
+    zy: f64,
+    zz: f64,
+    ox: f64,
+    oy: f64,
+    oz: f64,
+) {
+    for (i, v) in [xx, xy, xz, yx, yy, yz, zx, zy, zz, ox, oy, oz]
+        .into_iter()
+        .enumerate()
+    {
         f[i] = v as f32;
     }
 }
 /// Getting into bed: sitting down on its edge (until the crossfade to lying), as `choose` plays it.
 pub fn getting_in(rig: &SimRig) -> bool {
     let clip = &rig.cur.clip;
-    (rig.last_pose == POSE_STAND && rig.cur.key != "sitDown") || (rig.cur.key == "sitDown" && clip.as_ref().is_some_and(|c| rig.cur.time < c.duration - 0.35))
+    (rig.last_pose == POSE_STAND && rig.cur.key != "sitDown")
+        || (rig.cur.key == "sitDown"
+            && clip
+                .as_ref()
+                .is_some_and(|c| rig.cur.time < c.duration - 0.35))
 }
 /// 0 before `from`, easing to 1 over `length` after it.
 pub fn ramp(t: f64, from: f64, length: f64) -> f64 {
@@ -751,40 +808,93 @@ mod tests {
     fn rig_helpers_equal_the_ts() {
         let g = &misc()["rig"];
         let mats: [[f32; 16]; 6] = [
-            [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 3.0, 4.0, 5.0, 1.0],
-            [0.8, 0.6, 0.0, 0.0, -0.6, 0.8, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
-            [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 1.0],
-            [-2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0],
-            [0.36, 0.48, -0.8, 0.0, -0.8, 0.6, 0.0, 0.0, 0.48, 0.64, 0.6, 0.0, 0.0, 0.0, 0.0, 1.0],
-            [0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0],
+            [
+                1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 3.0, 4.0, 5.0, 1.0,
+            ],
+            [
+                0.8, 0.6, 0.0, 0.0, -0.6, 0.8, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+            ],
+            [
+                0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, -1.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 1.0,
+            ],
+            [
+                -2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+            ],
+            [
+                0.36, 0.48, -0.8, 0.0, -0.8, 0.6, 0.0, 0.0, 0.48, 0.64, 0.6, 0.0, 0.0, 0.0, 0.0,
+                1.0,
+            ],
+            [
+                0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+            ],
         ];
         for (i, m) in mats.iter().enumerate() {
             let q = rotation_of(m);
             for k in 0..4 {
-                assert!((q[k] - g["rotations"][i][k].as_f64().unwrap()).abs() < 1e-12, "rotation {i}[{k}]");
+                assert!(
+                    (q[k] - g["rotations"][i][k].as_f64().unwrap()).abs() < 1e-12,
+                    "rotation {i}[{k}]"
+                );
             }
         }
         let set = set_with_child();
         for (i, bn) in ["male", "female", "male.child"].iter().enumerate() {
-            let body = set.bodies.get(*bn).unwrap();
+            let body = set.bodies.get(bn).unwrap();
             for b in 0..set.bones.len() {
                 let y = bind_y(&body.inverse_bind, b);
-                assert!((y - g["bindY"][i][b].as_f64().unwrap()).abs() < 1e-12, "bindY {bn} {b}: {y}");
+                assert!(
+                    (y - g["bindY"][i][b].as_f64().unwrap()).abs() < 1e-12,
+                    "bindY {bn} {b}: {y}"
+                );
             }
         }
-        for (i, (p, r, t)) in [(0, 1, 3.0), (3, 1, 4.5), (3, 2, 4.5), (7, 2, 100.0), (2, 3, 5.0)].iter().enumerate() {
-            assert_eq!(speaking(*p, *r, *t), g["speaking"][i].as_bool().unwrap(), "speaking {i}");
+        for (i, (p, r, t)) in [
+            (0, 1, 3.0),
+            (3, 1, 4.5),
+            (3, 2, 4.5),
+            (7, 2, 100.0),
+            (2, 3, 5.0),
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert_eq!(
+                speaking(*p, *r, *t),
+                g["speaking"][i].as_bool().unwrap(),
+                "speaking {i}"
+            );
         }
         for (i, a) in [0.0, 4.0, -4.0, 7.0, 10.0, -10.0, 3.2].iter().enumerate() {
-            assert!((wrap_angle(*a) - g["wrap"][i].as_f64().unwrap()).abs() < 1e-12, "wrap {a}");
+            assert!(
+                (wrap_angle(*a) - g["wrap"][i].as_f64().unwrap()).abs() < 1e-12,
+                "wrap {a}"
+            );
         }
         for (i, k) in ["a:b", "abc:d:e", "noColon"].iter().enumerate() {
             let (a, b) = split_key(k);
-            assert_eq!((a, b), (g["split"][i][0].as_str().unwrap(), g["split"][i][1].as_str().unwrap()), "split {k}");
+            assert_eq!(
+                (a, b),
+                (
+                    g["split"][i][0].as_str().unwrap(),
+                    g["split"][i][1].as_str().unwrap()
+                ),
+                "split {k}"
+            );
         }
-        for (i, h) in [None, Some(0.5), Some(1.3), Some(f64::NAN)].iter().enumerate() {
-            assert_eq!(clamp_height(*h), g["heights"][i][0].as_f64().unwrap(), "height {i}");
-            assert_eq!(clamp_build(*h), g["heights"][i][1].as_f64().unwrap(), "build {i}");
+        for (i, h) in [None, Some(0.5), Some(1.3), Some(f64::NAN)]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                clamp_height(*h),
+                g["heights"][i][0].as_f64().unwrap(),
+                "height {i}"
+            );
+            assert_eq!(
+                clamp_build(*h),
+                g["heights"][i][1].as_f64().unwrap(),
+                "build {i}"
+            );
         }
     }
 }

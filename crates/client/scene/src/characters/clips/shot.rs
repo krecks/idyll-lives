@@ -39,8 +39,20 @@ impl Fitted for ShotFit {
 }
 
 /// Three sizes; the smallest shoots two-handed from the chest.
-pub static SHOT: LazyLock<Vec<Size<ShotFit>>> = LazyLock::new(|| sizes("hoopShot", &SHARES_177, |s| ShotFit { fit: Fit::new(s, 2.5), push: s < 0.7, rim: RIM }));
-pub static STREET_SHOT: LazyLock<Vec<Size<ShotFit>>> = LazyLock::new(|| sizes("streetShot", &SHARES_177, |s| ShotFit { fit: Fit::new(s, 2.2), push: s < 0.7, rim: STREET_RIM }));
+pub static SHOT: LazyLock<Vec<Size<ShotFit>>> = LazyLock::new(|| {
+    sizes("hoopShot", &SHARES_177, |s| ShotFit {
+        fit: Fit::new(s, 2.5),
+        push: s < 0.7,
+        rim: RIM,
+    })
+});
+pub static STREET_SHOT: LazyLock<Vec<Size<ShotFit>>> = LazyLock::new(|| {
+    sizes("streetShot", &SHARES_177, |s| ShotFit {
+        fit: Fit::new(s, 2.2),
+        push: s < 0.7,
+        rim: STREET_RIM,
+    })
+});
 const SHOT_S: f64 = 3.2;
 /// When (s into the round) the ball is gathered, the dip, the jump, the release and the landing.
 struct Times {
@@ -51,7 +63,14 @@ struct Times {
     land: f64,
     settle: f64,
 }
-const T: Times = Times { gather: 1.05, dip: 1.35, jump: 1.55, release: 1.72, land: 1.95, settle: 2.3 };
+const T: Times = Times {
+    gather: 1.05,
+    dip: 1.35,
+    jump: 1.55,
+    release: 1.72,
+    land: 1.95,
+    settle: 2.3,
+};
 
 /// A round at the hoop: three dribbles at the right hip, the ball gathered to the chest, the knees dipping, up off
 /// the floor with the ball to the set point over the forehead, let go at the top towards the rim, down onto bent
@@ -63,16 +82,55 @@ fn shot_pose(fit: ShotFit) -> impl Fn(f64) -> PoseSpec {
     let aim = ((rim[1] - 1.6).atan2(rim[2]) * 180.0) / std::f64::consts::PI;
     // The pelvis: low for the dip, up off the floor in the jump (a child's hop smaller), and the knees bent on landing.
     let up = if push { 0.06 } else { 0.13 };
-    let y_keys = vec![tk(0.0, -0.04), tk(T.gather, -0.03), tk(T.dip, -0.12), tk_out(T.jump, 0.0), tk_out(T.release, up), tk_in(T.land, -0.02), tk_out(T.land + 0.12, -0.1), tk(T.settle, -0.03), tk(SHOT_S, -0.04)];
+    let y_keys = vec![
+        tk(0.0, -0.04),
+        tk(T.gather, -0.03),
+        tk(T.dip, -0.12),
+        tk_out(T.jump, 0.0),
+        tk_out(T.release, up),
+        tk_in(T.land, -0.02),
+        tk_out(T.land + 0.12, -0.1),
+        tk(T.settle, -0.03),
+        tk(SHOT_S, -0.04),
+    ];
     // The feet: off the floor while the pelvis is up past standing (toes pointed), back where they were.
-    let lift_keys = vec![tk(0.0, 0.0), tk(T.jump, 0.0), tk_out(T.release, up * 0.9), tk_in(T.land, 0.0), tk(SHOT_S, 0.0)];
-    let bend_keys = vec![tk(0.0, 14.0), tk(T.gather, 10.0), tk(T.dip, 18.0), tk(T.jump, 4.0), tk(T.release, -2.0), tk(T.land + 0.12, 14.0), tk(T.settle, 6.0), tk(SHOT_S, 14.0)];
+    let lift_keys = vec![
+        tk(0.0, 0.0),
+        tk(T.jump, 0.0),
+        tk_out(T.release, up * 0.9),
+        tk_in(T.land, 0.0),
+        tk(SHOT_S, 0.0),
+    ];
+    let bend_keys = vec![
+        tk(0.0, 14.0),
+        tk(T.gather, 10.0),
+        tk(T.dip, 18.0),
+        tk(T.jump, 4.0),
+        tk(T.release, -2.0),
+        tk(T.land + 0.12, 14.0),
+        tk(T.settle, 6.0),
+        tk(SHOT_S, 14.0),
+    ];
     // The right hand: the dribbles at the hip (down, up), to the chest, the set point, let go up towards the rim, the
     // follow-through, down.
-    let bounce = |t: f64| -> Vec3 { [0.25, 0.85 - 0.18 * (0.5 - 0.5 * ((t / 0.3) * TAU).cos()), 0.3] };
+    let bounce = |t: f64| -> Vec3 {
+        [
+            0.25,
+            0.85 - 0.18 * (0.5 - 0.5 * ((t / 0.3) * TAU).cos()),
+            0.3,
+        ]
+    };
     let chest = [0.06, 1.2, 0.3];
-    let set = if push { [0.08, 1.28, 0.32] } else { [0.12, 1.75, 0.16] };
-    let out = if push { [0.08, 1.6, 0.6] } else { [0.1, 2.05, 0.45] };
+    let set = if push {
+        [0.08, 1.28, 0.32]
+    } else {
+        [0.12, 1.75, 0.16]
+    };
+    let out = if push {
+        [0.08, 1.6, 0.6]
+    } else {
+        [0.1, 2.05, 0.45]
+    };
     let r_keys: Vec<TKey<Vec3>> = vec![
         tk(T.gather - 0.15, [0.25, 0.85, 0.3]),
         tk(T.gather + 0.1, chest),
@@ -84,7 +142,11 @@ fn shot_pose(fit: ShotFit) -> impl Fn(f64) -> PoseSpec {
         tk(SHOT_S - 0.35, [0.22, 1.0, 0.28]),
         tk(SHOT_S, [0.25, 0.85, 0.3]),
     ];
-    let l_set = if push { [-0.08, 1.28, 0.32] } else { [-0.04, 1.78, 0.22] };
+    let l_set = if push {
+        [-0.08, 1.28, 0.32]
+    } else {
+        [-0.04, 1.78, 0.22]
+    };
     let l_keys: Vec<TKey<Vec3>> = vec![
         tk(0.0, [-0.2, 0.95, 0.2]),
         tk(T.gather - 0.1, [-0.15, 1.0, 0.3]),
@@ -92,21 +154,48 @@ fn shot_pose(fit: ShotFit) -> impl Fn(f64) -> PoseSpec {
         tk(T.dip, [-0.1, 1.2, 0.33]),
         tk(T.jump + 0.05, l_set),
         tk(T.release, l_set),
-        tk_out(T.release + 0.1, if push { [-0.08, 1.6, 0.6] } else { [-0.12, 1.85, 0.3] }),
-        tk(T.settle, if push { [-0.08, 1.55, 0.58] } else { [-0.14, 1.8, 0.28] }),
+        tk_out(
+            T.release + 0.1,
+            if push {
+                [-0.08, 1.6, 0.6]
+            } else {
+                [-0.12, 1.85, 0.3]
+            },
+        ),
+        tk(
+            T.settle,
+            if push {
+                [-0.08, 1.55, 0.58]
+            } else {
+                [-0.14, 1.8, 0.28]
+            },
+        ),
         tk(SHOT_S - 0.3, [-0.2, 0.95, 0.2]),
         tk(SHOT_S, [-0.2, 0.95, 0.2]),
     ];
     // The wrist: cocked back under the ball, flicked through at the release.
-    let flick_keys = vec![tk(T.gather - 0.15, 0.0), tk(T.jump, -45.0), tk(T.release, -50.0), tk_out(T.release + 0.1, 55.0), tk(T.settle, 50.0), tk(SHOT_S - 0.3, 0.0)];
+    let flick_keys = vec![
+        tk(T.gather - 0.15, 0.0),
+        tk(T.jump, -45.0),
+        tk(T.release, -50.0),
+        tk_out(T.release + 0.1, 55.0),
+        tk(T.settle, 50.0),
+        tk(SHOT_S - 0.3, 0.0),
+    ];
     // The palm down on the dribble, turned up under the ball from the gather.
-    let pron_keys = vec![tk(T.gather - 0.15, 70.0), tk(T.gather + 0.1, if push { -60.0 } else { -30.0 }), tk(T.settle, if push { -60.0 } else { -30.0 }), tk(SHOT_S - 0.2, 70.0)];
+    let pron_keys = vec![
+        tk(T.gather - 0.15, 70.0),
+        tk(T.gather + 0.1, if push { -60.0 } else { -30.0 }),
+        tk(T.settle, if push { -60.0 } else { -30.0 }),
+        tk(SHOT_S - 0.2, 70.0),
+    ];
     move |p| {
         let t = p * SHOT_S;
         let lift = track(&lift_keys, t);
         let y = track(&y_keys, t);
         // Looking down at the dribble, up at the rim from the gather.
-        let look = ((t - 0.85) / 0.4).max(0.0).min(1.0) * (1.0 - ((t - (SHOT_S - 0.4)) / 0.4).max(0.0).min(1.0));
+        let look = ((t - 0.85) / 0.4).max(0.0).min(1.0)
+            * (1.0 - ((t - (SHOT_S - 0.4)) / 0.4).max(0.0).min(1.0));
         let nod = 22.0 * (1.0 - look) - look * 40.0f64.min(aim * 0.9);
         let b = body(Body {
             breath: p,
@@ -120,12 +209,34 @@ fn shot_pose(fit: ShotFit) -> impl Fn(f64) -> PoseSpec {
             fr: [lift * 160.0, 6.0, 0.0],
             ..BODY0
         });
-        let r = if t < T.gather - 0.15 { bounce(t) } else { track(&r_keys, t) };
+        let r = if t < T.gather - 0.15 {
+            bounce(t)
+        } else {
+            track(&r_keys, t)
+        };
         let flick = track(&flick_keys, t);
         arms(
             &b,
-            Some(hp(track(&l_keys, t), [-0.8, -0.5, -0.4], if push { -60.0 } else { -80.0 }, wrist('l', -10.0, 0.0))),
-            Some(hp(r, [0.6, -0.7, -0.3], track(&pron_keys, t), wrist('r', if t < T.gather - 0.15 { 20.0 * ((t / 0.3) * TAU).sin() } else { flick }, 0.0))),
+            Some(hp(
+                track(&l_keys, t),
+                [-0.8, -0.5, -0.4],
+                if push { -60.0 } else { -80.0 },
+                wrist('l', -10.0, 0.0),
+            )),
+            Some(hp(
+                r,
+                [0.6, -0.7, -0.3],
+                track(&pron_keys, t),
+                wrist(
+                    'r',
+                    if t < T.gather - 0.15 {
+                        20.0 * ((t / 0.3) * TAU).sin()
+                    } else {
+                        flick
+                    },
+                    0.0,
+                ),
+            )),
         )
     }
 }
@@ -137,7 +248,10 @@ pub fn rim_of(clip: &str) -> Option<Rim> {
     fit_of(clip).map(|f| f.rim)
 }
 fn fit_of(clip: &str) -> Option<ShotFit> {
-    SHOT.iter().chain(STREET_SHOT.iter()).find(|s| s.clip == clip).map(|s| s.fit)
+    SHOT.iter()
+        .chain(STREET_SHOT.iter())
+        .find(|s| s.clip == clip)
+        .map(|s| s.fit)
 }
 /// When (s into the round) the ball reaches the rim, and the floor under it after dropping through the net.
 const RIM_AT: f64 = T.release + 0.5;
@@ -154,8 +268,21 @@ fn ease(u: f64) -> f64 {
 /// through the net to the floor and back to the hand in two bounces for the next round. `palms`: the right's, then
 /// the left's, as just posed; `feet` (x, z) and `yaw` the shooter's; `floor` the floor's height; `scale` the body's,
 /// `size` the ball's (the hands'). False for a clip that isn't a round at a hoop.
-pub fn ball_at(clip: &str, t: f64, palms: &[f32], rim: &[f32], feet: &[f32], yaw: f64, floor: f64, scale: f64, size: f64, out: &mut [f32]) -> bool {
-    let Some(fit) = fit_of(clip) else { return false };
+pub fn ball_at(
+    clip: &str,
+    t: f64,
+    palms: &[f32],
+    rim: &[f32],
+    feet: &[f32],
+    yaw: f64,
+    floor: f64,
+    scale: f64,
+    size: f64,
+    out: &mut [f32],
+) -> bool {
+    let Some(fit) = fit_of(clip) else {
+        return false;
+    };
     let r = BALL_R * size;
     let (fx, fz) = (yaw.sin(), yaw.cos());
     let pl = |i: usize| f64::from(palms[i]);
@@ -172,7 +299,11 @@ pub fn ball_at(clip: &str, t: f64, palms: &[f32], rim: &[f32], feet: &[f32], yaw
     if t < T.release {
         // From under the right hand into both, gathered to the chest, up to the set point.
         let w = ease((t - (T.gather - 0.15)) / 0.25);
-        let h = [(pl(0) + pl(3)) / 2.0, (pl(1) + pl(4)) / 2.0 + 0.8 * r, (pl(2) + pl(5)) / 2.0];
+        let h = [
+            (pl(0) + pl(3)) / 2.0,
+            (pl(1) + pl(4)) / 2.0 + 0.8 * r,
+            (pl(2) + pl(5)) / 2.0,
+        ];
         out[0] = (pl(0) + (h[0] - pl(0)) * w) as f32;
         out[1] = (pl(1) - r + (h[1] - (pl(1) - r)) * w) as f32;
         out[2] = (pl(2) + (h[2] - pl(2)) * w) as f32;
@@ -180,7 +311,11 @@ pub fn ball_at(clip: &str, t: f64, palms: &[f32], rim: &[f32], feet: &[f32], yaw
     }
     if t < RIM_AT {
         // Let go from the set point (the clip's hands there, on this body) in an arc to the rim, a little over it.
-        let set = if fit.push { [0.0, 1.28, 0.32] } else { [0.04, 1.77, 0.19] };
+        let set = if fit.push {
+            [0.0, 1.28, 0.32]
+        } else {
+            [0.04, 1.77, 0.19]
+        };
         let sx = f64::from(feet[0]) + (fz * set[0] + fx * set[2]) * scale;
         let sy = floor + set[1] * scale + 0.8 * r;
         let sz = f64::from(feet[1]) + (-fx * set[0] + fz * set[2]) * scale;
@@ -200,7 +335,11 @@ pub fn ball_at(clip: &str, t: f64, palms: &[f32], rim: &[f32], feet: &[f32], yaw
     }
     // Back to the shooter in two bounces, up into the right hand for the next round's first dribble.
     let u = (t - DOWN_AT) / (SHOT_S - DOWN_AT);
-    let bounce = 0.45 * (2.0 * std::f64::consts::PI * u.min(0.75) / 0.75).sin().abs() * (1.0 - u);
+    let bounce = 0.45
+        * (2.0 * std::f64::consts::PI * u.min(0.75) / 0.75)
+            .sin()
+            .abs()
+        * (1.0 - u);
     let lift = ease((u - 0.75) / 0.25);
     out[0] = (rm(0) + (pl(0) - rm(0)) * ease(u)) as f32;
     out[2] = (rm(2) + (pl(2) - rm(2)) * ease(u)) as f32;
@@ -209,5 +348,8 @@ pub fn ball_at(clip: &str, t: f64, palms: &[f32], rim: &[f32], feet: &[f32], yaw
 }
 
 pub fn shot_clips() -> Vec<ClipDef> {
-    SHOT.iter().chain(STREET_SHOT.iter()).map(|s| cycle(&s.clip, ClipOptions::new(SHOT_S, true), shot_pose(s.fit))).collect()
+    SHOT.iter()
+        .chain(STREET_SHOT.iter())
+        .map(|s| cycle(&s.clip, ClipOptions::new(SHOT_S, true), shot_pose(s.fit)))
+        .collect()
 }

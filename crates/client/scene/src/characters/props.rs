@@ -22,7 +22,12 @@ pub fn palm_at(scratch: &PoseScratch, rig: &SimRig, b: usize, side: f64, out: &m
     let gx = -g[0] * side * s;
     let gy = g[1] * s;
     let gz = g[2] * s;
-    let (qx, qy, qz, qw) = (f(q[b * 4]), f(q[b * 4 + 1]), f(q[b * 4 + 2]), f(q[b * 4 + 3]));
+    let (qx, qy, qz, qw) = (
+        f(q[b * 4]),
+        f(q[b * 4 + 1]),
+        f(q[b * 4 + 2]),
+        f(q[b * 4 + 3]),
+    );
     // Rotated by the hand: v + 2 w (q x v) + 2 q x (q x v).
     let cx = qy * gz - qz * gy;
     let cy = qz * gx - qx * gz;
@@ -142,7 +147,11 @@ fn unit_into(out: &mut [f32], o: usize, x: f64, y: f64, z: f64) {
 /// `fr`'s third axis from its first two (x cross y), so the frame turns and doesn't mirror.
 fn third(fr: &mut [f32; 12]) {
     let g = |i: usize| f(fr[i]);
-    let (a, b, c) = (g(1) * g(5) - g(2) * g(4), g(2) * g(3) - g(0) * g(5), g(0) * g(4) - g(1) * g(3));
+    let (a, b, c) = (
+        g(1) * g(5) - g(2) * g(4),
+        g(2) * g(3) - g(0) * g(5),
+        g(0) * g(4) - g(1) * g(3),
+    );
     fr[6] = a as f32;
     fr[7] = b as f32;
     fr[8] = c as f32;
@@ -156,7 +165,11 @@ fn smoothstep(t: f64) -> f64 {
 /// `fr`'s origin: `(x, y, z)` moved `a` along its own axes.
 fn along(fr: &mut [f32; 12], x: f64, y: f64, z: f64, a: &[f32; 3]) {
     let g = |i: usize| f(fr[i]);
-    let (o0, o1, o2) = (x + g(0) * f(a[0]) + g(3) * f(a[1]) + g(6) * f(a[2]), y + g(1) * f(a[0]) + g(4) * f(a[1]) + g(7) * f(a[2]), z + g(2) * f(a[0]) + g(5) * f(a[1]) + g(8) * f(a[2]));
+    let (o0, o1, o2) = (
+        x + g(0) * f(a[0]) + g(3) * f(a[1]) + g(6) * f(a[2]),
+        y + g(1) * f(a[0]) + g(4) * f(a[1]) + g(7) * f(a[2]),
+        z + g(2) * f(a[0]) + g(5) * f(a[1]) + g(8) * f(a[2]),
+    );
     fr[9] = o0 as f32;
     fr[10] = o1 as f32;
     fr[11] = o2 as f32;
@@ -185,7 +198,15 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
         PropGrip::Hand => {
             euler_axes(p.turn, left, &mut a);
             for c in 0..3 {
-                turn(h.quats, qo, f(a[c * 3]), f(a[c * 3 + 1]), f(a[c * 3 + 2]), &mut fr, c * 3);
+                turn(
+                    h.quats,
+                    qo,
+                    f(a[c * 3]),
+                    f(a[c * 3 + 1]),
+                    f(a[c * 3 + 2]),
+                    &mut fr,
+                    c * 3,
+                );
             }
             turn(h.quats, qo, f(v[0]), f(v[1]), f(v[2]), &mut fr, 9);
             fr[9] = (f(fr[9]) + pm(b)) as f32;
@@ -195,7 +216,12 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
         PropGrip::Level => {
             // Upright, turned the way they face; a cup tipped to the lips as the hand comes up to the mouth (`at` along
             // their right and ahead of the palm; its base `at[1]` up from there along it).
-            let ang = if p.sip { 55.0 * D * smoothstep((pm(b + 1) - (f(h.head[1]) - 0.3 * h.scale)) / (0.2 * h.scale)) } else { 0.0 };
+            let ang = if p.sip {
+                55.0 * D
+                    * smoothstep((pm(b + 1) - (f(h.head[1]) - 0.3 * h.scale)) / (0.2 * h.scale))
+            } else {
+                0.0
+            };
             let (c, s) = (ang.cos(), ang.sin());
             fr[0] = fz as f32;
             fr[1] = 0.0;
@@ -227,11 +253,21 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
         }
         PropGrip::Line => {
             // Up the line from this palm to the other, its front the way they face, its x their right.
-            uni!(fr, 3, pm(o) - pm(b), pm(o + 1) - pm(b + 1), pm(o + 2) - pm(b + 2));
+            uni!(
+                fr,
+                3,
+                pm(o) - pm(b),
+                pm(o + 1) - pm(b + 1),
+                pm(o + 2) - pm(b + 2)
+            );
             let d = fx * f(fr[3]) + fz * f(fr[5]);
             uni!(fr, 6, fx - d * f(fr[3]), -d * f(fr[4]), fz - d * f(fr[5]));
             let g = |i: usize| f(fr[i]);
-            let (x0, x1, x2) = (g(4) * g(8) - g(5) * g(7), g(5) * g(6) - g(3) * g(8), g(3) * g(7) - g(4) * g(6));
+            let (x0, x1, x2) = (
+                g(4) * g(8) - g(5) * g(7),
+                g(5) * g(6) - g(3) * g(8),
+                g(3) * g(7) - g(4) * g(6),
+            );
             fr[0] = x0 as f32;
             fr[1] = x1 as f32;
             fr[2] = x2 as f32;
@@ -240,11 +276,21 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
         PropGrip::Bite => {
             // From the palm to the mouth (a little ahead of and under the head joint), its face up, moved `at` along itself.
             let s = h.scale;
-            uni!(fr, 6, f(h.head[0]) + fx * 0.088 * s - pm(b), f(h.head[1]) - 0.026 * s - pm(b + 1), f(h.head[2]) + fz * 0.088 * s - pm(b + 2));
+            uni!(
+                fr,
+                6,
+                f(h.head[0]) + fx * 0.088 * s - pm(b),
+                f(h.head[1]) - 0.026 * s - pm(b + 1),
+                f(h.head[2]) + fz * 0.088 * s - pm(b + 2)
+            );
             let d = fz * f(fr[6]) - fx * f(fr[8]);
             uni!(fr, 0, fz - d * f(fr[6]), -d * f(fr[7]), -fx - d * f(fr[8]));
             let g = |i: usize| f(fr[i]);
-            let (x3, x4, x5) = (g(7) * g(2) - g(8) * g(1), g(8) * g(0) - g(6) * g(2), g(6) * g(1) - g(7) * g(0));
+            let (x3, x4, x5) = (
+                g(7) * g(2) - g(8) * g(1),
+                g(8) * g(0) - g(6) * g(2),
+                g(6) * g(1) - g(7) * g(0),
+            );
             fr[3] = x3 as f32;
             fr[4] = x4 as f32;
             fr[5] = x5 as f32;
@@ -256,19 +302,30 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
             let mut ax = [0f32; 3];
             unit_into(&mut ax, 0, pm(3) - pm(0), pm(4) - pm(1), pm(5) - pm(2));
             let up = smoothstep((-f(ax[1]) - 0.2) / 0.5);
-            uni!(fr, 6, f(ax[0]) * (1.0 - up), f(ax[1]) * (1.0 - up) + up, f(ax[2]) * (1.0 - up));
+            uni!(
+                fr,
+                6,
+                f(ax[0]) * (1.0 - up),
+                f(ax[1]) * (1.0 - up) + up,
+                f(ax[2]) * (1.0 - up)
+            );
             // Its side: their right, square to it; y = z x x.
             let d = fz * f(fr[6]) - fx * f(fr[8]);
             uni!(fr, 0, fz - d * f(fr[6]), -d * f(fr[7]), -fx - d * f(fr[8]));
             let g = |i: usize| f(fr[i]);
-            let (x3, x4, x5) = (g(7) * g(2) - g(8) * g(1), g(8) * g(0) - g(6) * g(2), g(6) * g(1) - g(7) * g(0));
+            let (x3, x4, x5) = (
+                g(7) * g(2) - g(8) * g(1),
+                g(8) * g(0) - g(6) * g(2),
+                g(6) * g(1) - g(7) * g(0),
+            );
             fr[3] = x3 as f32;
             fr[4] = x4 as f32;
             fr[5] = x5 as f32;
             // The butt `at[2]` back from the right palm along it; or, upright, on the floor under the left hand.
             let reach = (pm(4) - h.floor_y) / 0.3f64.max(f(fr[7]));
             for c in 0..3 {
-                fr[9 + c] = ((pm(c) - f(fr[6 + c]) * f(v[2])) * (1.0 - up) + (pm(3 + c) - f(fr[6 + c]) * reach) * up) as f32;
+                fr[9 + c] = ((pm(c) - f(fr[6 + c]) * f(v[2])) * (1.0 - up)
+                    + (pm(3 + c) - f(fr[6 + c]) * reach) * up) as f32;
             }
         }
         PropGrip::Aim => {
@@ -286,17 +343,29 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
                 place_frame(m, i, &fr, k);
                 return;
             };
-            uni!(fr, 3, f(t[0]) - pm(b), f(t[1]) - pm(b + 1), f(t[2]) - pm(b + 2));
+            uni!(
+                fr,
+                3,
+                f(t[0]) - pm(b),
+                f(t[1]) - pm(b + 1),
+                f(t[2]) - pm(b + 2)
+            );
             let d = fx * f(fr[3]) + fz * f(fr[5]);
             uni!(fr, 6, fx - d * f(fr[3]), -d * f(fr[4]), fz - d * f(fr[5]));
             let g = |i: usize| f(fr[i]);
-            let (x0, x1, x2) = (g(4) * g(8) - g(5) * g(7), g(5) * g(6) - g(3) * g(8), g(3) * g(7) - g(4) * g(6));
+            let (x0, x1, x2) = (
+                g(4) * g(8) - g(5) * g(7),
+                g(5) * g(6) - g(3) * g(8),
+                g(3) * g(7) - g(4) * g(6),
+            );
             fr[0] = x0 as f32;
             fr[1] = x1 as f32;
             fr[2] = x2 as f32;
             // Its tip (`reach` m up from its foot) at the point: the foot that far short of it, kept in the hand (8 cm
             // below the palm to 5 cm above it).
-            let far = (f(t[0]) - pm(b)).hypot(f(t[1]) - pm(b + 1)).hypot(f(t[2]) - pm(b + 2));
+            let far = (f(t[0]) - pm(b))
+                .hypot(f(t[1]) - pm(b + 1))
+                .hypot(f(t[2]) - pm(b + 2));
             v[1] = (0.05f64.min((-0.08f64).max(far - p.reach.unwrap_or(0.0) * k))) as f32;
             along(&mut fr, pm(b), pm(b + 1), pm(b + 2), &v);
         }
@@ -310,23 +379,47 @@ pub fn place_hand(m: &mut [f32], i: usize, p: &HandProp, h: &Hands) {
             turn(q, 0, side * 0.09 * s, 0.045 * s, 0.0, &mut a, 0);
             turn(q, 0, side * 0.035 * s, 0.0, 0.11 * s, &mut a, 3);
             // a: the ear (0..2) and the mouth (3..5) from the head joint.
-            uni!(fr, 6, f(a[0]) - f(a[3]), f(a[1]) - f(a[4]), f(a[2]) - f(a[5]));
+            uni!(
+                fr,
+                6,
+                f(a[0]) - f(a[3]),
+                f(a[1]) - f(a[4]),
+                f(a[2]) - f(a[5])
+            );
             // Its up (+y) away from the cheek: out from the head's middle, square to its length.
             turn(q, 0, side, 0.0, 0.0, &mut a, 6);
             let d = f(a[6]) * f(fr[6]) + f(a[7]) * f(fr[7]) + f(a[8]) * f(fr[8]);
-            uni!(fr, 3, f(a[6]) - d * f(fr[6]), f(a[7]) - d * f(fr[7]), f(a[8]) - d * f(fr[8]));
+            uni!(
+                fr,
+                3,
+                f(a[6]) - d * f(fr[6]),
+                f(a[7]) - d * f(fr[7]),
+                f(a[8]) - d * f(fr[8])
+            );
             let g = |i: usize| f(fr[i]);
-            let (x0, x1, x2) = (g(4) * g(8) - g(5) * g(7), g(5) * g(6) - g(3) * g(8), g(3) * g(7) - g(4) * g(6));
+            let (x0, x1, x2) = (
+                g(4) * g(8) - g(5) * g(7),
+                g(5) * g(6) - g(3) * g(8),
+                g(3) * g(7) - g(4) * g(6),
+            );
             fr[0] = x0 as f32;
             fr[1] = x1 as f32;
             fr[2] = x2 as f32;
-            along(&mut fr, f(h.head[0]) + (f(a[0]) + f(a[3])) / 2.0, f(h.head[1]) + (f(a[1]) + f(a[4])) / 2.0, f(h.head[2]) + (f(a[2]) + f(a[5])) / 2.0, &v);
+            along(
+                &mut fr,
+                f(h.head[0]) + (f(a[0]) + f(a[3])) / 2.0,
+                f(h.head[1]) + (f(a[1]) + f(a[4])) / 2.0,
+                f(h.head[2]) + (f(a[2]) + f(a[5])) / 2.0,
+                &v,
+            );
         }
         PropGrip::Ball => {
             // Upright, its middle where the round has it; its origin is at its foot.
             let Some(bl) = &h.ball else { return };
             let mut out = [0f32; 9];
-            if !ball_at(bl.clip, bl.t, h.palms, bl.rim, bl.feet, h.yaw, h.floor_y, h.scale, k, &mut out) {
+            if !ball_at(
+                bl.clip, bl.t, h.palms, bl.rim, bl.feet, h.yaw, h.floor_y, h.scale, k, &mut out,
+            ) {
                 return;
             }
             fr[..9].fill(0.0);
@@ -362,25 +455,55 @@ mod tests {
         for (n, (name, p)) in PROPS.iter().enumerate() {
             let want = &g["hands"][name.to_string()];
             for (variant, w) in want.as_array().unwrap().iter().enumerate() {
-                let (yaw, scale, size) = (0.4 + 0.5 * variant as f64, 1.0 + 0.05 * variant as f64, if variant == 0 { 1.0 } else { 0.8 });
-                let ball = BallRound { clip: "hoopShot172", t: 1.8, rim: &rim, feet: &feet };
-                let h = Hands { palms: &palms, quats: &quats, head: &head, yaw, floor_y: 0.0, scale, size, ball: Some(ball), aim: if variant == 1 { None } else { Some(&aim) }, head_q: Some(&head_q) };
+                let (yaw, scale, size) = (
+                    0.4 + 0.5 * variant as f64,
+                    1.0 + 0.05 * variant as f64,
+                    if variant == 0 { 1.0 } else { 0.8 },
+                );
+                let ball = BallRound {
+                    clip: "hoopShot172",
+                    t: 1.8,
+                    rim: &rim,
+                    feet: &feet,
+                };
+                let h = Hands {
+                    palms: &palms,
+                    quats: &quats,
+                    head: &head,
+                    yaw,
+                    floor_y: 0.0,
+                    scale,
+                    size,
+                    ball: Some(ball),
+                    aim: if variant == 1 { None } else { Some(&aim) },
+                    head_q: Some(&head_q),
+                };
                 let mut mm = vec![0f32; 32];
                 place_hand(&mut mm, 1, p, &h);
                 if w.is_null() {
-                    assert!(mm.iter().all(|v| *v == 0.0), "{name} {variant} draws nothing");
+                    assert!(
+                        mm.iter().all(|v| *v == 0.0),
+                        "{name} {variant} draws nothing"
+                    );
                     continue;
                 }
                 for (k, v) in w.as_array().unwrap().iter().enumerate() {
                     let v = v.as_f64().unwrap();
-                    assert!((f64::from(mm[16 + k]) - v).abs() <= 1e-5 * (1.0 + v.abs()), "{name} {variant} [{k}] ({n}): {} against {v}", mm[16 + k]);
+                    assert!(
+                        (f64::from(mm[16 + k]) - v).abs() <= 1e-5 * (1.0 + v.abs()),
+                        "{name} {variant} [{k}] ({n}): {} against {v}",
+                        mm[16 + k]
+                    );
                 }
             }
         }
         let mut mm = vec![0f32; 32];
         place_prop(&mut mm, 1, 1.0, 2.0, 3.0, 0.7, 0.9);
         for (k, v) in g["placeProp"].as_array().unwrap().iter().enumerate() {
-            assert!((f64::from(mm[16 + k]) - v.as_f64().unwrap()).abs() < 1e-6, "placeProp {k}");
+            assert!(
+                (f64::from(mm[16 + k]) - v.as_f64().unwrap()).abs() < 1e-6,
+                "placeProp {k}"
+            );
         }
     }
 }

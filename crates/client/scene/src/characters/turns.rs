@@ -18,7 +18,10 @@ pub const TURN_FADE: f64 = 0.2;
 /// Whether `key` is a turn on the spot (`^turn[LR]\d`).
 pub fn is_turn(key: &str) -> bool {
     let b = key.as_bytes();
-    b.len() > 5 && key.starts_with("turn") && (b[4] == b'L' || b[4] == b'R') && b[5].is_ascii_digit()
+    b.len() > 5
+        && key.starts_with("turn")
+        && (b[4] == b'L' || b[4] == b'R')
+        && b[5].is_ascii_digit()
 }
 
 /// The turn clip `key` (`turn_clip`'s name for one of `turn_angles`), baked into `set` if it isn't there yet; None for
@@ -54,7 +57,13 @@ pub fn turn_clip_in(set: &mut CharacterSet, key: &str) -> Option<Rc<Clip>> {
 /// standing free, nothing else turning them; `face`: the way they should face; `child`: a child's turn clips, baked
 /// into `set` the first time one is needed. Starts a turn when `face` is `TURN_MIN` or more off, and drops one no
 /// longer `still` (a walk takes over, from the yaw it had got to).
-pub fn turn_on_spot(set: &mut CharacterSet, rig: &mut SimRig, still: bool, face: f64, child: bool) -> Option<f64> {
+pub fn turn_on_spot(
+    set: &mut CharacterSet,
+    rig: &mut SimRig,
+    still: bool,
+    face: f64,
+    child: bool,
+) -> Option<f64> {
     if !still {
         rig.turn_key.clear();
         return None;
@@ -66,7 +75,13 @@ pub fn turn_on_spot(set: &mut CharacterSet, rig: &mut SimRig, still: bool, face:
         }
         let deg = (by.abs() * 180.0) / std::f64::consts::PI;
         let angles = turn_angles();
-        rig.turn_deg = angles.iter().fold(angles[0], |best, &a| if (f64::from(a) - deg).abs() < (f64::from(best) - deg).abs() { a } else { best });
+        rig.turn_deg = angles.iter().fold(angles[0], |best, &a| {
+            if (f64::from(a) - deg).abs() < (f64::from(best) - deg).abs() {
+                a
+            } else {
+                best
+            }
+        });
         // (+ yaw turns the body towards its +x, its right.)
         rig.turn_key = turn_clip(rig.turn_deg, by > 0.0, child);
         let key = rig.turn_key.clone();
@@ -81,14 +96,24 @@ pub fn turn_on_spot(set: &mut CharacterSet, rig: &mut SimRig, still: bool, face:
 /// The yaw of a resident turning on the spot, where their turn clip has got to (again once it has advanced this frame:
 /// the feet stay put only with the yaw of the frame they're drawn at).
 pub fn turn_yaw(rig: &SimRig) -> f64 {
-    let clip = if rig.turn_started && rig.cur.key == rig.turn_key { rig.cur.clip.as_ref() } else { None };
+    let clip = if rig.turn_started && rig.cur.key == rig.turn_key {
+        rig.cur.clip.as_ref()
+    } else {
+        None
+    };
     let p = clip.map_or(0.0, |c| 1.0f64.min(rig.cur.time / c.duration));
     wrap_angle(rig.turn_from + rig.turn_by * turn_share(rig.turn_deg, p))
 }
 
 /// Whether the turn `rig` is making has played to its end (`choose` then goes on with what they do).
 pub fn turn_done(rig: &SimRig) -> bool {
-    rig.turn_started && rig.cur.key == rig.turn_key && rig.cur.clip.as_ref().is_some_and(|c| rig.cur.time >= c.duration)
+    rig.turn_started
+        && rig.cur.key == rig.turn_key
+        && rig
+            .cur
+            .clip
+            .as_ref()
+            .is_some_and(|c| rig.cur.time >= c.duration)
 }
 
 #[cfg(test)]
@@ -99,17 +124,22 @@ mod tests {
 
     #[test]
     fn turns_are_baked_when_asked_for_and_tracked() {
-        assert!(is_turn("turnR90") && is_turn("turnL180Child") && !is_turn("turn") && !is_turn("walk"));
+        assert!(
+            is_turn("turnR90") && is_turn("turnL180Child") && !is_turn("turn") && !is_turn("walk")
+        );
         let mut set = set_with_child();
         assert!(set.clips.get("turnR35").is_none());
         let clip = turn_clip_in(&mut set, "turnR35").unwrap();
         assert!(set.clips.get("turnR35").is_some());
         assert!((clip.duration - super::super::clips::locomotion::turn_seconds(35)).abs() < 0.04);
-        assert!(turn_clip_in(&mut set, "turnR37").is_none() && turn_clip_in(&mut set, "walk").is_some());
+        assert!(
+            turn_clip_in(&mut set, "turnR37").is_none() && turn_clip_in(&mut set, "walk").is_some()
+        );
         // A turn of 90 degrees starts a clip and ends where it was asked to.
         let body = set.bodies.get("male").unwrap().clone();
         let mut rig = SimRig::new(1, "x".into(), body, 1.0, 1.0, 0.0, 1.0, 1.0, 0);
-        let yaw = turn_on_spot(&mut set, &mut rig, true, std::f64::consts::FRAC_PI_2, false).unwrap();
+        let yaw =
+            turn_on_spot(&mut set, &mut rig, true, std::f64::consts::FRAC_PI_2, false).unwrap();
         assert!(yaw.abs() < 1e-9 && rig.turn_key == "turnR90" && rig.turn_deg == 90);
         rig.turn_started = true;
         rig.cur = player();
@@ -120,6 +150,9 @@ mod tests {
         assert!((turn_yaw(&rig) - std::f64::consts::FRAC_PI_2).abs() < 1e-9);
         assert!(turn_done(&rig));
         let _ = copy_player;
-        assert!(turn_on_spot(&mut set, &mut rig, false, 0.0, false).is_none() && rig.turn_key.is_empty());
+        assert!(
+            turn_on_spot(&mut set, &mut rig, false, 0.0, false).is_none()
+                && rig.turn_key.is_empty()
+        );
     }
 }

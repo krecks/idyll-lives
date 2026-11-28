@@ -41,7 +41,12 @@ impl Fitted for PitFit {
 
 /// The ball pit: 0.42 m inside, its rim 0.36-0.4 m up, the balls heaped to about 0.43 m, its middle 0.035 m to the
 /// front. The child stands in its middle on the bottom (3 cm up), stepping in over the rim.
-pub static BALL_PIT: LazyLock<Vec<Size<PitFit>>> = LazyLock::new(|| sizes("ballPit", &[0.63], |s| PitFit { fit: Fit::new(s, 0.035).up(0.03), over: Over { at: 0.47, h: 0.4 } }));
+pub static BALL_PIT: LazyLock<Vec<Size<PitFit>>> = LazyLock::new(|| {
+    sizes("ballPit", &[0.63], |s| PitFit {
+        fit: Fit::new(s, 0.035).up(0.03),
+        over: Over { at: 0.47, h: 0.4 },
+    })
+});
 const PIT_S: f64 = 12.0;
 /// The balls' top over the bottom (m).
 const BALLS: f64 = 0.4;
@@ -62,7 +67,19 @@ fn pit_pose(f: PitFit) -> impl Fn(f64) -> PoseSpec {
         tk(9.9, [0.0, -0.46, -0.06]),
         tk(10.5, [0.0, 0.0, 0.0]),
     ];
-    let hip_keys = vec![tk(0.0, 4.0), tk(2.4, 4.0), tk(2.7, 26.0), tk(2.95, 0.0), tk(3.2, 26.0), tk(3.6, 4.0), tk(4.1, 34.0), tk(4.6, -4.0), tk(9.4, -4.0), tk(9.9, 34.0), tk(10.5, 4.0)];
+    let hip_keys = vec![
+        tk(0.0, 4.0),
+        tk(2.4, 4.0),
+        tk(2.7, 26.0),
+        tk(2.95, 0.0),
+        tk(3.2, 26.0),
+        tk(3.6, 4.0),
+        tk(4.1, 34.0),
+        tk(4.6, -4.0),
+        tk(9.4, -4.0),
+        tk(9.9, 34.0),
+        tk(10.5, 4.0),
+    ];
     let feet_keys = vec![
         tk(0.0, [0.0, 0.0, 0.0]),
         tk(2.7, [0.0, 0.0, 0.0]),
@@ -74,23 +91,58 @@ fn pit_pose(f: PitFit) -> impl Fn(f64) -> PoseSpec {
         tk(9.9, [0.0, 0.0, 0.08]),
         tk(10.5, [0.0, 0.0, 0.0]),
     ];
-    let knee_keys = vec![tk(0.0, 0.0), tk(4.1, 0.0), tk(4.6, 1.0), tk(9.4, 1.0), tk(9.9, 0.0)];
-    let look_keys = vec![tk(0.0, 10.0), tk(2.4, 10.0), tk(2.95, -10.0), tk(3.6, 10.0), tk(4.6, 0.0), tk(9.4, 0.0), tk(10.5, 10.0)];
+    let knee_keys = vec![
+        tk(0.0, 0.0),
+        tk(4.1, 0.0),
+        tk(4.6, 1.0),
+        tk(9.4, 1.0),
+        tk(9.9, 0.0),
+    ];
+    let look_keys = vec![
+        tk(0.0, 10.0),
+        tk(2.4, 10.0),
+        tk(2.95, -10.0),
+        tk(3.6, 10.0),
+        tk(4.6, 0.0),
+        tk(9.4, 0.0),
+        tk(10.5, 10.0),
+    ];
     move |p| {
         let t = p * PIT_S;
         // Wading (a bounce in the knees), a jump, down to sit in the balls, up again.
-        let wade = (if t < 2.4 || t > 10.8 { 1.0 } else { 0.0 }) * 0.5 * (1.0 - (((t % 0.8) / 0.8) * TAU).cos());
+        let wade = (if t < 2.4 || t > 10.8 { 1.0 } else { 0.0 })
+            * 0.5
+            * (1.0 - (((t % 0.8) / 0.8) * TAU).cos());
         let at = track(&at_keys, t);
         let hip = track(&hip_keys, t);
         // The feet: on the bottom, drawn up in the jump, out in front sitting (the knees up).
         let feet = moved(&feet_keys, t, [0.0, 0.05, 0.0]);
         let knee = track(&knee_keys, t);
         // Sitting, a ball scooped up and tossed: the left at 5.0, the right at 6.2, ... (1.2 s each).
-        let toss = if t > 4.8 && t < 9.6 { ((t - 4.8) / 1.2) % 1.0 } else { -1.0 };
+        let toss = if t > 4.8 && t < 9.6 {
+            ((t - 4.8) / 1.2) % 1.0
+        } else {
+            -1.0
+        };
         let left_toss = t > 4.8 && t < 9.6 && ((t - 4.8) / 1.2).floor() % 2.0 == 0.0;
-        let up = if toss < 0.0 { 0.0 } else { (std::f64::consts::PI * smooth(toss)).sin() };
+        let up = if toss < 0.0 {
+            0.0
+        } else {
+            (std::f64::consts::PI * smooth(toss)).sin()
+        };
         let look = track(&look_keys, t);
-        let b = Body { at: add_v(at, [0.0, -0.035 * wade, 0.0], 1.0), hip: hip + 6.0 * wade, bend: 6.0, head: [look - 30.0 * up, 0.0, 0.0], breath: t / 4.0, l: feet, r: feet, kl: Some([-0.12 - 0.3 * knee, knee * 0.8, 1.0]), kr: Some([0.12 + 0.3 * knee, knee * 0.8, 1.0]), ..BODY0 };
+        let b = Body {
+            at: add_v(at, [0.0, -0.035 * wade, 0.0], 1.0),
+            hip: hip + 6.0 * wade,
+            bend: 6.0,
+            head: [look - 30.0 * up, 0.0, 0.0],
+            breath: t / 4.0,
+            l: feet,
+            r: feet,
+            kl: Some([-0.12 - 0.3 * knee, knee * 0.8, 1.0]),
+            kr: Some([0.12 + 0.3 * knee, knee * 0.8, 1.0]),
+            ..BODY0
+        };
         let pose = body(b);
         // The hands through the balls standing (swishing them about), over the head in the jump, scooping and
         // tossing sitting.
@@ -102,14 +154,40 @@ fn pit_pose(f: PitFit) -> impl Fn(f64) -> PoseSpec {
             let air = [sx * 0.28, 1.9, 0.12];
             let low = [sx * 0.26, top - 0.02, 0.36];
             let high = [sx * 0.14, top + 0.75, 0.24];
-            let seat = if tossing { [low[0] + (high[0] - low[0]) * up, low[1] + (high[1] - low[1]) * up, low[2] + (high[2] - low[2]) * up] } else { low };
-            let stood = [wading[0] + (air[0] - wading[0]) * jump, wading[1] + (air[1] - wading[1]) * jump, wading[2] + (air[2] - wading[2]) * jump];
-            [stood[0] + (seat[0] - stood[0]) * sitting, stood[1] + (seat[1] - stood[1]) * sitting, stood[2] + (seat[2] - stood[2]) * sitting]
+            let seat = if tossing {
+                [
+                    low[0] + (high[0] - low[0]) * up,
+                    low[1] + (high[1] - low[1]) * up,
+                    low[2] + (high[2] - low[2]) * up,
+                ]
+            } else {
+                low
+            };
+            let stood = [
+                wading[0] + (air[0] - wading[0]) * jump,
+                wading[1] + (air[1] - wading[1]) * jump,
+                wading[2] + (air[2] - wading[2]) * jump,
+            ];
+            [
+                stood[0] + (seat[0] - stood[0]) * sitting,
+                stood[1] + (seat[1] - stood[1]) * sitting,
+                stood[2] + (seat[2] - stood[2]) * sitting,
+            ]
         };
         arms(
             &pose,
-            Some(hp(hand(-1.0, left_toss), [-0.8, -0.5, -0.3], 40.0, wrist('l', 10.0, 0.0))),
-            Some(hp(hand(1.0, !left_toss && toss >= 0.0), [0.8, -0.5, -0.3], 40.0, wrist('r', 10.0, 0.0))),
+            Some(hp(
+                hand(-1.0, left_toss),
+                [-0.8, -0.5, -0.3],
+                40.0,
+                wrist('l', 10.0, 0.0),
+            )),
+            Some(hp(
+                hand(1.0, !left_toss && toss >= 0.0),
+                [0.8, -0.5, -0.3],
+                40.0,
+                wrist('r', 10.0, 0.0),
+            )),
         )
     }
 }
@@ -133,7 +211,12 @@ impl Fitted for TentFit {
 /// The play tent: a six-sided teepee 0.46 m out to its corners, its front face 0.4 m from the middle with the door
 /// in it (0.32 m wide at the foot, 0.56 m high), a mat on its floor (3 cm). The child kneels down at the door (the
 /// feet `to` m out), crawls in `crawl` m (the hips to the middle) and sits back on the heels.
-pub static PLAY_TENT: LazyLock<Vec<Size<TentFit>>> = LazyLock::new(|| sizes("tentPlay", &[0.63], |s| TentFit { fit: Fit::new(s, 0.66), crawl: 0.64 }));
+pub static PLAY_TENT: LazyLock<Vec<Size<TentFit>>> = LazyLock::new(|| {
+    sizes("tentPlay", &[0.63], |s| TentFit {
+        fit: Fit::new(s, 0.66),
+        crawl: 0.64,
+    })
+});
 const TENT_S: f64 = 24.0;
 /// On hands and knees (the yoga's table, a child's): the pelvis, its pitch, the hands ahead.
 const TABLE_AT: Vec3 = [0.0, -0.48, 0.32];
@@ -157,7 +240,11 @@ fn gait(t: f64, t0: f64, t1: f64, n: f64, half: f64) -> (f64, f64) {
 }
 
 fn mixv(a: Vec3, b: Vec3, u: f64) -> Vec3 {
-    [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u]
+    [
+        a[0] + (b[0] - a[0]) * u,
+        a[1] + (b[1] - a[1]) * u,
+        a[2] + (b[2] - a[2]) * u,
+    ]
 }
 
 fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
@@ -165,8 +252,22 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
     // In, then out (the same steps backwards).
     let in_: [f64; 2] = [1.8, 4.8];
     let out: [f64; 2] = [20.0, 23.0];
-    let down_keys = vec![tk(0.0, 0.0), tk(0.7, 0.5), tk(1.6, 1.0), tk(19.9, 1.0), tk(23.2, 1.0), tk(23.6, 0.5), tk(24.0, 0.0)];
-    let sat_keys = vec![tk(0.0, 0.0), tk(5.0, 0.0), tk(5.8, 1.0), tk(19.0, 1.0), tk(19.8, 0.0)];
+    let down_keys = vec![
+        tk(0.0, 0.0),
+        tk(0.7, 0.5),
+        tk(1.6, 1.0),
+        tk(19.9, 1.0),
+        tk(23.2, 1.0),
+        tk(23.6, 0.5),
+        tk(24.0, 0.0),
+    ];
+    let sat_keys = vec![
+        tk(0.0, 0.0),
+        tk(5.0, 0.0),
+        tk(5.8, 1.0),
+        tk(19.0, 1.0),
+        tk(19.8, 0.0),
+    ];
     move |p| {
         let t = p * TENT_S;
         let going = if t < 12.0 { in_ } else { out };
@@ -191,8 +292,21 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
         let crouched = [0.0, -0.42, -0.06];
         let table = add_v(TABLE_AT, [0.0, 0.0, reach], 1.0);
         let seated = add_v(SEATED_AT, [0.0, 0.0, d], 1.0);
-        let pelvis = mixv(if down < 0.5 { mixv(stood, crouched, down * 2.0) } else { mixv(crouched, table, (down - 0.5) * 2.0) }, seated, sat);
-        let hip = (if down < 0.5 { 30.0 * down * 2.0 } else { 30.0 + (TABLE_HIP - 30.0) * (down - 0.5) * 2.0 }) * (1.0 - sat) + SEATED_HIP * sat;
+        let pelvis = mixv(
+            if down < 0.5 {
+                mixv(stood, crouched, down * 2.0)
+            } else {
+                mixv(crouched, table, (down - 0.5) * 2.0)
+            },
+            seated,
+            sat,
+        );
+        let hip = (if down < 0.5 {
+            30.0 * down * 2.0
+        } else {
+            30.0 + (TABLE_HIP - 30.0) * (down - 0.5) * 2.0
+        }) * (1.0 - sat)
+            + SEATED_HIP * sat;
         // Playing, sat back: the hands busy on the mat in front, the head down to them; a look up now and then.
         let play = sat * (0.5 + 0.5 * ((t / 1.4) * TAU).sin());
         let look_up = sat * (1.0 - (t - 12.5).abs() / 1.2).max(0.0);
@@ -203,7 +317,11 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
             at: pelvis,
             hip,
             bend: -6.0 * (1.0 - sat) + 8.0 * sat,
-            head: [-6.0 * (1.0 - sat) + (22.0 - 34.0 * look_up) * sat, 10.0 * ((t / 5.0) * TAU).sin() * sat, 0.0],
+            head: [
+                -6.0 * (1.0 - sat) + (22.0 - 34.0 * look_up) * sat,
+                10.0 * ((t / 5.0) * TAU).sin() * sat,
+                0.0,
+            ],
             breath: t / 4.0,
             l: ankle(kl),
             r: ankle(kr),
@@ -214,18 +332,40 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
             ..BODY0
         };
         let pose = body(b);
-        let on_floor = |z: f64, lift: f64, sx: f64| -> Vec3 { [sx * 0.2, 0.03 + 0.05 * lift, TABLE_HANDS + z] };
-        let toys = |sx: f64| -> Vec3 { [sx * (0.12 + 0.05 * play), 0.12 + 0.06 * if sx < 0.0 { play } else { 1.0 - play }, d + 0.42] };
+        let on_floor = |z: f64, lift: f64, sx: f64| -> Vec3 {
+            [sx * 0.2, 0.03 + 0.05 * lift, TABLE_HANDS + z]
+        };
+        let toys = |sx: f64| -> Vec3 {
+            [
+                sx * (0.12 + 0.05 * play),
+                0.12 + 0.06 * if sx < 0.0 { play } else { 1.0 - play },
+                d + 0.42,
+            ]
+        };
         let hand = |sx: f64, z: f64, lift: f64| -> Vec3 {
             let floor = on_floor(z, lift, sx);
             let knees = [sx * 0.14, 0.62, 0.3];
-            let at = if down < 1.0 { mixv(knees, floor, (down * 2.0 - 1.0).max(0.0)) } else { floor };
+            let at = if down < 1.0 {
+                mixv(knees, floor, (down * 2.0 - 1.0).max(0.0))
+            } else {
+                floor
+            };
             mixv(at, toys(sx), sat)
         };
         arms(
             &pose,
-            Some(hp(hand(-1.0, hl, lift_hl), [-0.8, -0.5, -0.3], 85.0, wrist('l', -50.0 * (1.0 - sat), 0.0))),
-            Some(hp(hand(1.0, hr, lift_hr), [0.8, -0.5, -0.3], 85.0, wrist('r', -50.0 * (1.0 - sat), 0.0))),
+            Some(hp(
+                hand(-1.0, hl, lift_hl),
+                [-0.8, -0.5, -0.3],
+                85.0,
+                wrist('l', -50.0 * (1.0 - sat), 0.0),
+            )),
+            Some(hp(
+                hand(1.0, hr, lift_hr),
+                [0.8, -0.5, -0.3],
+                85.0,
+                wrist('r', -50.0 * (1.0 - sat), 0.0),
+            )),
         )
     }
 }
@@ -233,10 +373,18 @@ fn tent_pose(f: TentFit) -> impl Fn(f64) -> PoseSpec {
 pub fn play_clips() -> Vec<ClipDef> {
     let mut out = Vec::new();
     for s in BALL_PIT.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(PIT_S, true).open(), pit_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(PIT_S, true).open(),
+            pit_pose(s.fit),
+        ));
     }
     for s in PLAY_TENT.iter() {
-        out.push(cycle(&s.clip, ClipOptions::new(TENT_S, true).open(), tent_pose(s.fit)));
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(TENT_S, true).open(),
+            tent_pose(s.fit),
+        ));
     }
     out
 }

@@ -31,14 +31,23 @@ pub struct SeatFitK {
     pub rim: f64,
     pub stretch: f64,
 }
-pub const SEAT_FIT: SeatFitK = SeatFitK { slope: 0.3, clear: 0.08, rim: 0.16, stretch: 0.12 };
+pub const SEAT_FIT: SeatFitK = SeatFitK {
+    slope: 0.3,
+    clear: 0.08,
+    rim: 0.16,
+    stretch: 0.12,
+};
 
 /// Turns a leg (`fit`) so its ankle reaches (`y`, `z`) (the knee bent forward; out of reach, straightened towards it):
 /// the thigh's and the calf's rotations about x into `out` (the calf's relative to the turned thigh), added to the
 /// clip's (a positive x rotation swings a limb from +z towards -y).
 pub fn leg_turn(fit: &LegSide, y: f64, z: f64, out: &mut [f64; 2]) {
     let LegSide { hy, hz, l1, l2, .. } = *fit;
-    let r = clamp((y - hy).hypot(z - hz), (l1 - l2).abs() + 0.01, l1 + l2 - 0.002);
+    let r = clamp(
+        (y - hy).hypot(z - hz),
+        (l1 - l2).abs() + 0.01,
+        l1 + l2 - 0.002,
+    );
     // Direction angles from straight down (-y) towards the front (+z).
     let d = (z - hz).atan2(hy - y);
     let thigh = d + clamp((l1 * l1 + r * r - l2 * l2) / (2.0 * l1 * r), -1.0, 1.0).acos();
@@ -53,7 +62,11 @@ pub fn leg_turn(fit: &LegSide, y: f64, z: f64, out: &mut [f64; 2]) {
 pub fn perch(fit: &LegSide, pelvis_z: f64, depth: f64, size: f64) -> f64 {
     // (The knee as far back as it comes with the thigh sloping down to the floor: `feet_down`.)
     let knee = fit.hz + fit.l1 * (fit.t0 - SEAT_FIT.slope).sin() - pelvis_z;
-    clamp(depth + SEAT_FIT.clear * size - knee, 0.0, 0f64.max(depth - SEAT_FIT.rim * size))
+    clamp(
+        depth + SEAT_FIT.clear * size - knee,
+        0.0,
+        0f64.max(depth - SEAT_FIT.rim * size),
+    )
 }
 
 /// Where the ankle goes (body space, scale 1) for the foot to stand on the floor, the ankle `floor` m up (body space:
@@ -65,7 +78,11 @@ pub fn feet_down(fit: &LegSide, floor: f64, stretch: f64) -> [f64; 2] {
     let t = fit.t0 - SEAT_FIT.slope;
     let knee = [fit.hy - fit.l1 * t.cos(), fit.hz + fit.l1 * t.sin()];
     let lowest = knee[0] - fit.l2;
-    if floor >= lowest { [floor, z] } else { [lowest, z.min(knee[1] + 0.02)] }
+    if floor >= lowest {
+        [floor, z]
+    } else {
+        [lowest, z.min(knee[1] + 0.02)]
+    }
 }
 
 /// A body's height over the reference's (`SEAT_FIT`'s lengths are the reference's).
@@ -82,7 +99,14 @@ mod tests {
     #[test]
     fn the_leg_maths_equals_the_ts() {
         let g = &misc()["seatFit"];
-        let fit = LegSide { hy: 0.9, hz: -0.1, l1: 0.45, l2: 0.43, t0: 1.4, c0: 0.1 };
+        let fit = LegSide {
+            hy: 0.9,
+            hz: -0.1,
+            l1: 0.45,
+            l2: 0.43,
+            t0: 1.4,
+            c0: 0.1,
+        };
         let mut out = [0.0; 2];
         leg_turn(&fit, 0.05, 0.3, &mut out);
         let n = |v: &serde_json::Value| v.as_f64().unwrap();
@@ -90,11 +114,18 @@ mod tests {
             assert!((out[k] - n(&g["legTurn"][k])).abs() < 1e-12, "legTurn {k}");
         }
         for (i, d) in [0.0, 0.3, 0.6].iter().enumerate() {
-            assert!((perch(&fit, -0.1, *d, 0.9) - n(&g["perch"][i])).abs() < 1e-12, "perch {i}");
+            assert!(
+                (perch(&fit, -0.1, *d, 0.9) - n(&g["perch"][i])).abs() < 1e-12,
+                "perch {i}"
+            );
         }
         for (i, f) in [0.02, 0.5, 0.7, 1.0].iter().enumerate() {
             let r = feet_down(&fit, *f, 0.05);
-            assert!((r[0] - n(&g["feetDown"][i][0])).abs() < 1e-12 && (r[1] - n(&g["feetDown"][i][1])).abs() < 1e-12, "feetDown {i}");
+            assert!(
+                (r[0] - n(&g["feetDown"][i][0])).abs() < 1e-12
+                    && (r[1] - n(&g["feetDown"][i][1])).abs() < 1e-12,
+                "feetDown {i}"
+            );
         }
         assert!((seat_size(1.3) - n(&g["seatSize"])).abs() < 1e-15);
     }

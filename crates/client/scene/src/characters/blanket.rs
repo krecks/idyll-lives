@@ -48,7 +48,14 @@ fn round(v: f64) -> f64 {
 /// and `drop`, how far its sides and foot end hang down past the top (a curled-up sleeper's throw on a sofa: short of
 /// its arm, and just over the seat cushion's front edge); `tucked`, its top edge tucked down to the mattress (a bed's),
 /// else lying over the body there (a throw pulled up to the neck).
-pub fn quilt_geometry(lying: &[f32], chest_z: f64, feet_z: f64, past: f64, drop: f64, tucked: bool) -> QuiltGeometry {
+pub fn quilt_geometry(
+    lying: &[f32],
+    chest_z: f64,
+    feet_z: f64,
+    past: f64,
+    drop: f64,
+    tucked: bool,
+) -> QuiltGeometry {
     let top_z = chest_z;
     let toe_z = feet_z + 0.03;
     let foot_z = feet_z + past;
@@ -82,10 +89,14 @@ pub fn quilt_geometry(lying: &[f32], chest_z: f64, feet_z: f64, past: f64, drop:
         for l in 0..lines {
             let base = l * line_stride;
             for a in 1..count {
-                h[base + a * stride] = f(h[base + a * stride]).max(f(h[base + (a - 1) * stride]) - slope * CELL) as f32;
+                h[base + a * stride] = f(h[base + a * stride])
+                    .max(f(h[base + (a - 1) * stride]) - slope * CELL)
+                    as f32;
             }
             for a in (0..count - 1).rev() {
-                h[base + a * stride] = f(h[base + a * stride]).max(f(h[base + (a + 1) * stride]) - slope * CELL) as f32;
+                h[base + a * stride] = f(h[base + a * stride])
+                    .max(f(h[base + (a + 1) * stride]) - slope * CELL)
+                    as f32;
             }
         }
     };
@@ -128,7 +139,10 @@ pub fn quilt_geometry(lying: &[f32], chest_z: f64, feet_z: f64, past: f64, drop:
             let k = j * nx + i;
             let mut v = f(h[k]) + 0.04;
             if z > toe_z {
-                v = v.min(f(h[round((toe_z - top_z) / CELL) as usize * nx + i]) + 0.04 - 1.1 * (z - toe_z));
+                v = v.min(
+                    f(h[round((toe_z - top_z) / CELL) as usize * nx + i]) + 0.04
+                        - 1.1 * (z - toe_z),
+                );
             }
             // Floor: over the bed's own throw / runner at the foot end.
             h[k] = v.max(FLOOR) as f32;
@@ -140,7 +154,9 @@ pub fn quilt_geometry(lying: &[f32], chest_z: f64, feet_z: f64, past: f64, drop:
             let e = i.min(nx - 1 - i) as f64 * CELL;
             if e < 0.08 {
                 let k = j * nx + i;
-                h[k] = (FLOOR * 0.6).max(f(h[k]) * (0.35 + 0.65 * (e / 0.08)) + 0.012 * (1.0 - e / 0.08)) as f32;
+                h[k] = (FLOOR * 0.6)
+                    .max(f(h[k]) * (0.35 + 0.65 * (e / 0.08)) + 0.012 * (1.0 - e / 0.08))
+                    as f32;
             }
         }
     }
@@ -161,14 +177,28 @@ pub fn quilt_geometry(lying: &[f32], chest_z: f64, feet_z: f64, past: f64, drop:
     let (w, d) = (xs.len(), zs.len());
     let mut pos = vec![0f32; w * d * 3];
     let mut uv = vec![0f32; w * d * 2];
-    let h_at = |c: i64, r: i64| f(h[(r.max(0).min(nz as i64 - 1)) as usize * nx + (c.max(0).min(nx as i64 - 1)) as usize]);
+    let h_at = |c: i64, r: i64| {
+        f(h[(r.max(0).min(nz as i64 - 1)) as usize * nx + (c.max(0).min(nx as i64 - 1)) as usize])
+    };
     for r in 0..d {
         for c in 0..w {
             let gi = c as i64 - 2;
             let gj = r as i64 - 1;
             let mut y = h_at(gi, gj);
-            let side_drop = if c == 0 || c == w - 1 { drop } else if c == 1 || c == w - 2 { 0.05 } else { 0.0 };
-            let foot_drop = if r == d - 1 { drop } else if r == d - 2 { 0.05 } else { 0.0 };
+            let side_drop = if c == 0 || c == w - 1 {
+                drop
+            } else if c == 1 || c == w - 2 {
+                0.05
+            } else {
+                0.0
+            };
+            let foot_drop = if r == d - 1 {
+                drop
+            } else if r == d - 2 {
+                0.05
+            } else {
+                0.0
+            };
             y -= side_drop.max(foot_drop);
             if r == 0 {
                 // Thick top edge, tucked to the mattress (or sagging over the shoulder).
@@ -194,7 +224,14 @@ pub fn quilt_geometry(lying: &[f32], chest_z: f64, feet_z: f64, past: f64, drop:
             idx.extend([a, dd, cc, a, cc, b]);
         }
     }
-    QuiltGeometry { positions: pos, uvs: uv, indices: idx, foot_z, toe_z, top_z }
+    QuiltGeometry {
+        positions: pos,
+        uvs: uv,
+        indices: idx,
+        foot_z,
+        toe_z,
+        top_z,
+    }
 }
 
 /// Depth (m, from the top edge) of the turned-down sheet band, which keeps its own colour.

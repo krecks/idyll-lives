@@ -25,11 +25,17 @@ pub fn shell_bit(part: &str) -> u32 {
 }
 /// The body's skin chunks a Sim wearing `parts` shows (those no worn garment hides completely).
 pub fn skin_chunks(body: &BodyData, parts: &[String]) -> Vec<String> {
-    body.body_chunks.iter().filter(|(_, hiders)| !hiders.iter().any(|h| parts.contains(h))).map(|(chunk, _)| chunk.clone()).collect()
+    body.body_chunks
+        .iter()
+        .filter(|(_, hiders)| !hiders.iter().any(|h| parts.contains(h)))
+        .map(|(chunk, _)| chunk.clone())
+        .collect()
 }
 /// A held part's name and its colours from the end of its prop key (`<part>@<colorsKey>`, see `PlacedObject.held`).
 pub fn part_colors(r: &str) -> (&str, Option<HashMap<String, String>>) {
-    let Some(at) = r.find('@') else { return (r, None) };
+    let Some(at) = r.find('@') else {
+        return (r, None);
+    };
     let colors = r[at + 1..]
         .split(',')
         .map(|p| match p.find(':') {

@@ -12,7 +12,9 @@ use client_base::noise::hash_int;
 use std::collections::HashMap;
 
 /// The voice engine's viseme names, in its order (`client_media::visemes::VISEMES`; a test holds the two equal).
-pub const VISEMES: [&str; 15] = ["sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U"];
+pub const VISEMES: [&str; 15] = [
+    "sil", "PP", "FF", "TH", "DD", "kk", "CH", "SS", "nn", "RR", "aa", "E", "I", "O", "U",
+];
 
 /// Facial adjustments (all roughly 0..1): smile / frown (lip corners up / down), smirk (one-sided smile, + left, -
 /// right), wide (corners apart, negative = pucker), jaw (mouth open), browUp, browIn (inner ends up: worry,
@@ -37,7 +39,10 @@ pub struct Face {
     pub mood: Option<String>,
 }
 
-pub const FACE_KEYS: [&str; 13] = ["smile", "frown", "smirk", "wide", "jaw", "browUp", "browIn", "browDown", "lidU", "lidL", "gazeDown", "sneer", "press"];
+pub const FACE_KEYS: [&str; 13] = [
+    "smile", "frown", "smirk", "wide", "jaw", "browUp", "browIn", "browDown", "lidU", "lidL",
+    "gazeDown", "sneer", "press",
+];
 
 impl Face {
     /// The blending number named `key` (one of `FACE_KEYS`).
@@ -81,7 +86,10 @@ impl Face {
 
 /// A face with nothing set (`NEUTRAL`: the mood is the empty string).
 pub fn neutral() -> Face {
-    Face { mood: Some(String::new()), ..Face::default() }
+    Face {
+        mood: Some(String::new()),
+        ..Face::default()
+    }
 }
 
 type Recipe = &'static [(&'static str, f64)];
@@ -90,27 +98,259 @@ type Recipe = &'static [(&'static str, f64)];
 /// the emoji expressions of TalkingHead by Mika Suominen (MIT, https://github.com/met4citizen/TalkingHead), made for
 /// the same ARKit face units.
 pub const MOODS: [(&str, Recipe); 22] = [
-    ("happy", &[("browInnerUp", 0.4), ("eyeSquint", 0.8), ("cheekSquint", 0.5), ("mouthSmile", 0.9), ("mouthDimple", 0.2), ("noseSneer", 0.25)]),
-    ("playful", &[("browInnerUp", 0.3), ("eyeSquint", 0.9), ("jawOpen", 0.2), ("mouthDimple", 0.2), ("mouthPress", 0.3), ("mouthRollLower", 0.3), ("mouthShrugUpper", 0.3), ("mouthSmile", 0.7), ("mouthUpperUp", 0.3), ("noseSneer", 0.3)]),
-    ("energized", &[("browInnerUp", 0.6), ("eyeWide", 0.6), ("jawOpen", 0.2), ("mouthDimple", 0.2), ("mouthPress", 0.3), ("mouthRollLower", 0.3), ("mouthShrugUpper", 0.3), ("mouthSmile", 0.7), ("mouthUpperUp", 0.3), ("noseSneer", 0.3)]),
-    ("inspired", &[("browInnerUp", 0.6), ("browOuterUp", 0.3), ("jawOpen", 0.15), ("mouthDimple", 0.2), ("mouthPress", 0.3), ("mouthShrugUpper", 0.3), ("mouthSmile", 0.6), ("mouthUpperUp", 0.2), ("noseSneer", 0.2)]),
-    ("flirty", &[("browInnerUp", 0.4), ("browOuterUp", 0.2), ("eyeBlink", 0.35), ("eyeSquint", 0.3), ("mouthSmile", 0.45), ("mouthSmileLeft", 0.2), ("mouthDimple", 0.1), ("mouthPressLeft", 0.2), ("mouthShrugUpper", 0.2), ("mouthUpperUp", 0.1)]),
-    ("confident", &[("mouthSmile", 0.4), ("mouthSmileLeft", 0.15), ("eyeSquint", 0.3), ("browDown", 0.1), ("mouthPress", 0.15)]),
-    ("relaxed", &[("mouthSmile", 0.35), ("eyeBlink", 0.25), ("browInnerUp", 0.1)]),
-    ("focused", &[("browDown", 0.4), ("eyeSquint", 0.4), ("mouthPress", 0.3), ("mouthRollLower", 0.2)]),
-    ("embarrassed", &[("browInnerUp", 0.9), ("eyeWide", 0.3), ("mouthClose", 0.2), ("mouthFunnel", 0.3), ("mouthPucker", 0.3), ("mouthRollLower", 0.4), ("mouthRollUpper", 0.4), ("mouthSmile", 0.15)]),
-    ("sad", &[("browInnerUp", 0.9), ("eyeSquint", 0.6), ("eyeBlink", 0.25), ("mouthClose", 0.15), ("mouthFrown", 0.8), ("mouthPress", 0.3), ("mouthPucker", 0.5), ("mouthRollLower", 0.5), ("mouthUpperUp", 0.4)]),
-    ("tense", &[("browDown", 0.6), ("browInnerUp", 0.7), ("mouthDimple", 0.3), ("mouthLowerDown", 0.5), ("mouthPress", 0.3), ("mouthStretch", 0.6), ("mouthUpperUp", 0.5)]),
-    ("uncomfortable", &[("browDownRight", 0.1), ("browInnerUp", 0.5), ("browOuterUpRight", 0.15), ("eyeSquintLeft", 0.7), ("eyeSquintRight", 0.55), ("mouthFrown", 0.6), ("mouthLeft", 0.15), ("mouthPucker", 0.35), ("mouthRollLower", 0.15), ("mouthStretchLeft", 0.35)]),
-    ("bored", &[("browInnerUp", 0.3), ("eyeBlink", 0.35), ("mouthPucker", 0.3), ("mouthRollLower", 0.4), ("mouthRollUpper", 0.3), ("mouthLeft", 0.2)]),
-    ("angry", &[("browDown", 1.0), ("eyeSquint", 0.3), ("jawForward", 0.3), ("mouthFrown", 0.8), ("mouthRollLower", 0.2), ("mouthShrugLower", 0.3)]),
-    ("dazed", &[("browInnerUp", 0.4), ("eyeWide", 0.3), ("eyeBlink", 0.2), ("jawOpen", 0.1)]),
-    ("surprised", &[("browInnerUp", 0.8), ("browOuterUp", 0.6), ("eyeWide", 0.6), ("jawOpen", 0.4), ("mouthFunnel", 0.4)]),
-    ("tired", &[("eyeBlink", 0.55), ("browInnerUp", 0.3), ("mouthShrugLower", 0.1), ("jawOpen", 0.04)]),
-    ("disgusted", &[("browDownLeft", 0.7), ("browDownRight", 0.1), ("browInnerUp", 0.3), ("eyeSquint", 0.8), ("mouthLeft", 0.3), ("mouthPressLeft", 0.3), ("mouthRollLower", 0.3), ("mouthShrugLower", 0.3), ("mouthShrugUpper", 0.6), ("mouthUpperUpLeft", 0.3), ("noseSneerLeft", 0.9), ("noseSneerRight", 0.6)]),
-    ("laugh", &[("browInnerUp", 0.3), ("eyeSquint", 1.0), ("eyeBlink", 0.35), ("jawOpen", 0.3), ("mouthDimple", 0.2), ("mouthPress", 0.4), ("mouthShrugUpper", 0.4), ("mouthSmile", 0.8), ("mouthUpperUp", 0.3), ("noseSneer", 0.4)]),
-    ("kiss", &[("browInnerUp", 0.6), ("eyeBlink", 1.0), ("eyeSquint", 1.0), ("mouthPucker", 0.6), ("noseSneer", 0.4), ("U", 0.8)]),
-    ("hug", &[("browInnerUp", 0.6), ("eyeSquint", 0.8), ("mouthSmile", 0.7), ("noseSneer", 0.4)]),
+    (
+        "happy",
+        &[
+            ("browInnerUp", 0.4),
+            ("eyeSquint", 0.8),
+            ("cheekSquint", 0.5),
+            ("mouthSmile", 0.9),
+            ("mouthDimple", 0.2),
+            ("noseSneer", 0.25),
+        ],
+    ),
+    (
+        "playful",
+        &[
+            ("browInnerUp", 0.3),
+            ("eyeSquint", 0.9),
+            ("jawOpen", 0.2),
+            ("mouthDimple", 0.2),
+            ("mouthPress", 0.3),
+            ("mouthRollLower", 0.3),
+            ("mouthShrugUpper", 0.3),
+            ("mouthSmile", 0.7),
+            ("mouthUpperUp", 0.3),
+            ("noseSneer", 0.3),
+        ],
+    ),
+    (
+        "energized",
+        &[
+            ("browInnerUp", 0.6),
+            ("eyeWide", 0.6),
+            ("jawOpen", 0.2),
+            ("mouthDimple", 0.2),
+            ("mouthPress", 0.3),
+            ("mouthRollLower", 0.3),
+            ("mouthShrugUpper", 0.3),
+            ("mouthSmile", 0.7),
+            ("mouthUpperUp", 0.3),
+            ("noseSneer", 0.3),
+        ],
+    ),
+    (
+        "inspired",
+        &[
+            ("browInnerUp", 0.6),
+            ("browOuterUp", 0.3),
+            ("jawOpen", 0.15),
+            ("mouthDimple", 0.2),
+            ("mouthPress", 0.3),
+            ("mouthShrugUpper", 0.3),
+            ("mouthSmile", 0.6),
+            ("mouthUpperUp", 0.2),
+            ("noseSneer", 0.2),
+        ],
+    ),
+    (
+        "flirty",
+        &[
+            ("browInnerUp", 0.4),
+            ("browOuterUp", 0.2),
+            ("eyeBlink", 0.35),
+            ("eyeSquint", 0.3),
+            ("mouthSmile", 0.45),
+            ("mouthSmileLeft", 0.2),
+            ("mouthDimple", 0.1),
+            ("mouthPressLeft", 0.2),
+            ("mouthShrugUpper", 0.2),
+            ("mouthUpperUp", 0.1),
+        ],
+    ),
+    (
+        "confident",
+        &[
+            ("mouthSmile", 0.4),
+            ("mouthSmileLeft", 0.15),
+            ("eyeSquint", 0.3),
+            ("browDown", 0.1),
+            ("mouthPress", 0.15),
+        ],
+    ),
+    (
+        "relaxed",
+        &[
+            ("mouthSmile", 0.35),
+            ("eyeBlink", 0.25),
+            ("browInnerUp", 0.1),
+        ],
+    ),
+    (
+        "focused",
+        &[
+            ("browDown", 0.4),
+            ("eyeSquint", 0.4),
+            ("mouthPress", 0.3),
+            ("mouthRollLower", 0.2),
+        ],
+    ),
+    (
+        "embarrassed",
+        &[
+            ("browInnerUp", 0.9),
+            ("eyeWide", 0.3),
+            ("mouthClose", 0.2),
+            ("mouthFunnel", 0.3),
+            ("mouthPucker", 0.3),
+            ("mouthRollLower", 0.4),
+            ("mouthRollUpper", 0.4),
+            ("mouthSmile", 0.15),
+        ],
+    ),
+    (
+        "sad",
+        &[
+            ("browInnerUp", 0.9),
+            ("eyeSquint", 0.6),
+            ("eyeBlink", 0.25),
+            ("mouthClose", 0.15),
+            ("mouthFrown", 0.8),
+            ("mouthPress", 0.3),
+            ("mouthPucker", 0.5),
+            ("mouthRollLower", 0.5),
+            ("mouthUpperUp", 0.4),
+        ],
+    ),
+    (
+        "tense",
+        &[
+            ("browDown", 0.6),
+            ("browInnerUp", 0.7),
+            ("mouthDimple", 0.3),
+            ("mouthLowerDown", 0.5),
+            ("mouthPress", 0.3),
+            ("mouthStretch", 0.6),
+            ("mouthUpperUp", 0.5),
+        ],
+    ),
+    (
+        "uncomfortable",
+        &[
+            ("browDownRight", 0.1),
+            ("browInnerUp", 0.5),
+            ("browOuterUpRight", 0.15),
+            ("eyeSquintLeft", 0.7),
+            ("eyeSquintRight", 0.55),
+            ("mouthFrown", 0.6),
+            ("mouthLeft", 0.15),
+            ("mouthPucker", 0.35),
+            ("mouthRollLower", 0.15),
+            ("mouthStretchLeft", 0.35),
+        ],
+    ),
+    (
+        "bored",
+        &[
+            ("browInnerUp", 0.3),
+            ("eyeBlink", 0.35),
+            ("mouthPucker", 0.3),
+            ("mouthRollLower", 0.4),
+            ("mouthRollUpper", 0.3),
+            ("mouthLeft", 0.2),
+        ],
+    ),
+    (
+        "angry",
+        &[
+            ("browDown", 1.0),
+            ("eyeSquint", 0.3),
+            ("jawForward", 0.3),
+            ("mouthFrown", 0.8),
+            ("mouthRollLower", 0.2),
+            ("mouthShrugLower", 0.3),
+        ],
+    ),
+    (
+        "dazed",
+        &[
+            ("browInnerUp", 0.4),
+            ("eyeWide", 0.3),
+            ("eyeBlink", 0.2),
+            ("jawOpen", 0.1),
+        ],
+    ),
+    (
+        "surprised",
+        &[
+            ("browInnerUp", 0.8),
+            ("browOuterUp", 0.6),
+            ("eyeWide", 0.6),
+            ("jawOpen", 0.4),
+            ("mouthFunnel", 0.4),
+        ],
+    ),
+    (
+        "tired",
+        &[
+            ("eyeBlink", 0.55),
+            ("browInnerUp", 0.3),
+            ("mouthShrugLower", 0.1),
+            ("jawOpen", 0.04),
+        ],
+    ),
+    (
+        "disgusted",
+        &[
+            ("browDownLeft", 0.7),
+            ("browDownRight", 0.1),
+            ("browInnerUp", 0.3),
+            ("eyeSquint", 0.8),
+            ("mouthLeft", 0.3),
+            ("mouthPressLeft", 0.3),
+            ("mouthRollLower", 0.3),
+            ("mouthShrugLower", 0.3),
+            ("mouthShrugUpper", 0.6),
+            ("mouthUpperUpLeft", 0.3),
+            ("noseSneerLeft", 0.9),
+            ("noseSneerRight", 0.6),
+        ],
+    ),
+    (
+        "laugh",
+        &[
+            ("browInnerUp", 0.3),
+            ("eyeSquint", 1.0),
+            ("eyeBlink", 0.35),
+            ("jawOpen", 0.3),
+            ("mouthDimple", 0.2),
+            ("mouthPress", 0.4),
+            ("mouthShrugUpper", 0.4),
+            ("mouthSmile", 0.8),
+            ("mouthUpperUp", 0.3),
+            ("noseSneer", 0.4),
+        ],
+    ),
+    (
+        "kiss",
+        &[
+            ("browInnerUp", 0.6),
+            ("eyeBlink", 1.0),
+            ("eyeSquint", 1.0),
+            ("mouthPucker", 0.6),
+            ("noseSneer", 0.4),
+            ("U", 0.8),
+        ],
+    ),
+    (
+        "hug",
+        &[
+            ("browInnerUp", 0.6),
+            ("eyeSquint", 0.8),
+            ("mouthSmile", 0.7),
+            ("noseSneer", 0.4),
+        ],
+    ),
     ("asleep", &[("eyeBlink", 1.0), ("jawOpen", 0.03)]),
 ];
 
@@ -202,10 +442,27 @@ impl FaceMixer {
     pub fn new(set: &MorphSet) -> FaceMixer {
         // (The expression's channels only: the identity channels after them are the resident's own, `identity`.)
         let ch = &set.channel;
-        let u = UNITS.iter().map(|n| (*n, ch.get(*n).map_or(-1, |c| *c as i32))).collect();
-        let visemes = VISEMES.iter().map(|v| ch.get(*v).map_or(-1, |c| *c as i32)).collect();
-        let moods = MOODS.iter().map(|(id, recipe)| (*id, resolve(ch, recipe))).collect();
-        FaceMixer { w: vec![0.0; set.expressions], t: vec![0.0; set.expressions], u, visemes, moods, pick: [0; MORPH_PAIRS], channel: ch.clone() }
+        let u = UNITS
+            .iter()
+            .map(|n| (*n, ch.get(*n).map_or(-1, |c| *c as i32)))
+            .collect();
+        let visemes = VISEMES
+            .iter()
+            .map(|v| ch.get(*v).map_or(-1, |c| *c as i32))
+            .collect();
+        let moods = MOODS
+            .iter()
+            .map(|(id, recipe)| (*id, resolve(ch, recipe)))
+            .collect();
+        FaceMixer {
+            w: vec![0.0; set.expressions],
+            t: vec![0.0; set.expressions],
+            u,
+            visemes,
+            moods,
+            pick: [0; MORPH_PAIRS],
+            channel: ch.clone(),
+        }
     }
 
     fn unit(&self, name: &str) -> i32 {
@@ -227,12 +484,20 @@ impl FaceMixer {
 
     /// Adds mood `id` at `amount`, with a little asymmetry (`left` / `right` scale each side).
     pub fn mood(&mut self, id: Option<&str>, amount: f64, left: f64, right: f64) {
-        let Some(m) = id.and_then(|i| self.moods.get(i)) else { return };
+        let Some(m) = id.and_then(|i| self.moods.get(i)) else {
+            return;
+        };
         if amount <= 0.0 {
             return;
         }
         for k in 0..m.c.len() {
-            let s = if m.side[k] < 0 { left } else if m.side[k] > 0 { right } else { 1.0 };
+            let s = if m.side[k] < 0 {
+                left
+            } else if m.side[k] > 0 {
+                right
+            } else {
+                1.0
+            };
             let c = m.c[k];
             self.t[c] = (f(self.t[c]) + f(m.v[k]) * amount * s) as f32;
         }
@@ -320,7 +585,15 @@ impl FaceMixer {
     /// Blinks and closed eyes (`closed` 0..1) over the face, and the upper lids following the eyes' pitch (rad, + down).
     pub fn eyes(&mut self, closed: f64, pitch: f64) {
         let (bl, br) = (self.unit("eyeBlinkLeft"), self.unit("eyeBlinkRight"));
-        let pairs = [(bl, br, true), (self.unit("eyeWideLeft"), self.unit("eyeWideRight"), false), (self.unit("eyeSquintLeft"), self.unit("eyeSquintRight"), false)];
+        let pairs = [
+            (bl, br, true),
+            (self.unit("eyeWideLeft"), self.unit("eyeWideRight"), false),
+            (
+                self.unit("eyeSquintLeft"),
+                self.unit("eyeSquintRight"),
+                false,
+            ),
+        ];
         for (l, r, blink) in pairs {
             if l < 0 || r < 0 {
                 continue;
@@ -334,10 +607,20 @@ impl FaceMixer {
                 self.w[r] = (f(self.w[r]) * (1.0 - closed)) as f32;
             }
         }
-        let open = 1.0 - if bl >= 0 { f(self.w[bl as usize]) } else { closed };
+        let open = 1.0
+            - if bl >= 0 {
+                f(self.w[bl as usize])
+            } else {
+                closed
+            };
         let down = (pitch.max(0.0) / LOOK_PITCH).min(1.0) * open;
         let up_look = ((-pitch).max(0.0) / LOOK_PITCH).min(1.0) * open;
-        for (name, v) in [("eyeLookDownLeft", down), ("eyeLookDownRight", down), ("eyeLookUpLeft", up_look), ("eyeLookUpRight", up_look)] {
+        for (name, v) in [
+            ("eyeLookDownLeft", down),
+            ("eyeLookDownRight", down),
+            ("eyeLookUpLeft", up_look),
+            ("eyeLookUpRight", up_look),
+        ] {
             let c = self.unit(name);
             if c >= 0 {
                 self.w[c as usize] = (f(self.w[c as usize]) + v) as f32;
@@ -354,7 +637,11 @@ impl FaceMixer {
         if c < 0 {
             return;
         }
-        let strength = if CLOSED_VISEMES.contains(&v) { 1.0 } else { 0.45 + 0.55 * energy };
+        let strength = if CLOSED_VISEMES.contains(&v) {
+            1.0
+        } else {
+            0.45 + 0.55 * energy
+        };
         let c = c as usize;
         self.w[c] = (f(self.w[c]) + weight * strength) as f32;
     }
@@ -372,10 +659,10 @@ impl FaceMixer {
     /// Adds raw channel weights (debugging: `{ jawOpen: 1 }`).
     pub fn raw(&mut self, weights: &[(&str, f64)]) {
         for (name, v) in weights {
-            if let Some(&c) = self.channel.get(*name) {
-                if c < self.w.len() {
-                    self.w[c] = (f(self.w[c]) + v) as f32;
-                }
+            if let Some(&c) = self.channel.get(*name)
+                && c < self.w.len()
+            {
+                self.w[c] = (f(self.w[c]) + v) as f32;
             }
         }
     }
@@ -425,12 +712,25 @@ impl FaceMixer {
 fn resolve(ch: &HashMap<String, usize>, recipe: Recipe) -> MoodEntry {
     let (mut c, mut v, mut side) = (Vec::new(), Vec::new(), Vec::new());
     for (name, raw) in recipe {
-        let value = if name.starts_with("eyeSquint") { raw * SQUINT } else { *raw };
+        let value = if name.starts_with("eyeSquint") {
+            raw * SQUINT
+        } else {
+            *raw
+        };
         if let Some(&k) = ch.get(*name) {
             c.push(k);
             v.push(value as f32);
-            side.push(if name.ends_with("Left") { -1 } else if name.ends_with("Right") { 1 } else { 0 });
-        } else if let (Some(&l), Some(&r)) = (ch.get(&format!("{name}Left")), ch.get(&format!("{name}Right"))) {
+            side.push(if name.ends_with("Left") {
+                -1
+            } else if name.ends_with("Right") {
+                1
+            } else {
+                0
+            });
+        } else if let (Some(&l), Some(&r)) = (
+            ch.get(&format!("{name}Left")),
+            ch.get(&format!("{name}Right")),
+        ) {
             c.extend([l, r]);
             v.extend([value as f32, value as f32]);
             side.extend([-1, 1]);
@@ -461,8 +761,27 @@ mod tests {
         for (step, want) in g["steps"].as_array().unwrap().iter().enumerate() {
             let s = step as f64;
             mixer.begin();
-            mixer.mood(Some(["happy", "sad", "angry", "kiss", "disgusted", "laugh"][step % 6]), 0.7, 0.95, 1.05);
-            let face = Face { smile: 0.3 + 0.1 * s, frown: 0.2, smirk: 0.15 * (s - 2.0), wide: -0.4 + 0.2 * s, jaw: 0.1 * s, brow_up: 0.3, brow_in: 0.2, brow_down: 0.1 * s, lid_u: 0.5 - 0.3 * s, lid_l: 0.4, sneer: 0.2, press: 0.3, ..Face::default() };
+            mixer.mood(
+                Some(["happy", "sad", "angry", "kiss", "disgusted", "laugh"][step % 6]),
+                0.7,
+                0.95,
+                1.05,
+            );
+            let face = Face {
+                smile: 0.3 + 0.1 * s,
+                frown: 0.2,
+                smirk: 0.15 * (s - 2.0),
+                wide: -0.4 + 0.2 * s,
+                jaw: 0.1 * s,
+                brow_up: 0.3,
+                brow_in: 0.2,
+                brow_down: 0.1 * s,
+                lid_u: 0.5 - 0.3 * s,
+                lid_l: 0.4,
+                sneer: 0.2,
+                press: 0.3,
+                ..Face::default()
+            };
             mixer.expression(&face, 0.93, 1.06);
             mixer.micro(1.7 * s + 0.4, 0.37, 1.0);
             mixer.settle(&mut state, 0.4);
@@ -474,7 +793,11 @@ mod tests {
             mixer.write(&mut out, 0);
             for (i, w) in want.as_array().unwrap().iter().enumerate() {
                 let w = w.as_f64().unwrap();
-                assert!((f64::from(out[i]) - w).abs() <= 1e-6 * (1.0 + w.abs()), "step {step} [{i}]: {} against {w}", out[i]);
+                assert!(
+                    (f64::from(out[i]) - w).abs() <= 1e-6 * (1.0 + w.abs()),
+                    "step {step} [{i}]: {} against {w}",
+                    out[i]
+                );
             }
         }
     }
