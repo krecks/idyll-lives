@@ -187,6 +187,12 @@ fn hear(
             let _ = canvas.style().set_property("cursor", &css);
         }
         ToShell::Title(title) => document.set_title(&title),
+        // (The bar's track hides; the screen stays for a crash's words.)
+        ToShell::Shown => {
+            if let Some(track) = document.get_element_by_id("bar").and_then(|b| b.parent_element()) {
+                let _ = track.set_attribute("hidden", "");
+            }
+        }
         ToShell::StorageSet { key, value } => {
             // (Full, or blocked: the browser's reason is the one worth reading.)
             if let Some(Err(err)) = storage().map(|s| s.set_item(&key, &value)) {

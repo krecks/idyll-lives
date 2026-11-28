@@ -221,6 +221,8 @@ pub enum ToShell {
     /// The interface's changes for the ARIA mirror and its real form elements, an array each (the shell's
     /// `mirror.rs` says the forms).
     Aria(Array),
+    /// The first picture is on the canvas: the loading screen goes.
+    Shown,
 }
 
 fn text(value: Option<&str>) -> JsValue {
@@ -311,6 +313,7 @@ impl ToShell {
             }
             ToShell::Mirror { name, json } => Array::of3(&13.into(), &name.into(), &json.into()),
             ToShell::Aria(ops) => Array::of2(&14.into(), ops),
+            ToShell::Shown => Array::of1(&15.into()),
         }
     }
 
@@ -360,6 +363,7 @@ impl ToShell {
                 json: string(2)?,
             },
             14 => ToShell::Aria(m.get(1).dyn_into().ok()?),
+            15 => ToShell::Shown,
             _ => return None,
         })
     }
