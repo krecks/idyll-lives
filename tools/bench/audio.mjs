@@ -8,7 +8,7 @@
  *
  * Needs the Rust client's site with the dev feature (the spike's exports in the client module):
  *   LL_RS_PROFILE=client-dev LL_RS_FEATURES=dev tools/wasm-cache.sh client && tools/wasm-cache.sh shell &&
- *   tools/wasm-cache.sh audio && cargo client-loader --no-build
+ *   tools/wasm-cache.sh audio && tools/wasm-cache.sh simworker && tools/wasm-cache.sh ml && cargo client-loader --no-build
  *
  * Steps: the offline check (one second through the worklet, sample by sample against the sums made in Rust); the
  * latency of today's graph (`new AudioContext()`, buffer → gain → biquad → panner → compressor, as the TS client);
