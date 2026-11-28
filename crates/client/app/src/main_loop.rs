@@ -21,6 +21,7 @@ use wasm_bindgen::prelude::*;
 mod assets_probe;
 #[cfg(feature = "bench")]
 mod gpu_probe;
+mod lot_view;
 #[cfg(feature = "bench")]
 mod ui_spike;
 
@@ -68,6 +69,8 @@ pub struct Client {
     pub renderer: Option<Renderer>,
     /// The session's pipelines (R-03), made in the background from the device's start.
     pub pipelines: Option<(pipelines::Layouts, pipelines::Set)>,
+    /// The M0 scene: the village save's home lot (R-05), on every page but the probes'.
+    lot: Option<lot_view::LotView>,
     /// When the last frame was (the frame callback's clock), for the step between frames.
     last: f64,
     #[cfg(feature = "bench")]
@@ -109,6 +112,7 @@ impl Client {
             queue: Queue::default(),
             renderer: None,
             pipelines: None,
+            lot: None,
             last: 0.0,
         }
     }
@@ -202,6 +206,9 @@ impl Client {
             if let Some(probe) = &mut self.probe {
                 probe.event(&self.link, &event, pressed);
             }
+            if let Some(lot) = &mut self.lot {
+                lot.event(&event);
+            }
             #[cfg(feature = "bench")]
             self.bench.event(&event, self.renderer.as_mut());
             #[cfg(feature = "bench")]
@@ -265,10 +272,22 @@ impl Client {
             let updated = worker::now();
             #[cfg(not(feature = "bench"))]
             let draws = true;
-            // (`?probe=gpu` draws its scene in the frame's place.)
+            // The lot's frame: the bench's held pose and hour, if it holds them.
             #[cfg(feature = "bench")]
+            let held = (self.bench.view(), self.bench.hour());
+            #[cfg(not(feature = "bench"))]
+            let held = (None, None);
+            if let Some(lot) = &mut self.lot {
+                more |= lot.frame(now, renderer, self.pipelines.as_ref(), held, &self.link);
+            }
+            let lot = &mut self.lot;
+            // (`?probe=gpu` draws its scene in the frame's place; the lot once it is made, else the clear.)
             let draw = |frame: &mut Frame| {
-                if !gpu_probe::draw(frame) {
+                #[cfg(feature = "bench")]
+                if gpu_probe::draw(frame) {
+                    return;
+                }
+                if !lot.as_mut().is_some_and(|l| l.draw(frame)) {
                     draw(frame);
                 }
             };
@@ -525,6 +544,18 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
         frame: OnceCell::new(),
         asked: Cell::new(false),
     });
+    {
+        let weak = Rc::downgrade(&looped);
+        let woken: Rc<dyn Fn()> = Rc::new(move || {
+            if let Some(looped) = weak.upgrade() {
+                wake(&looped);
+            }
+        });
+        let mut client = looped.client.borrow_mut();
+        if lot_view::asked(&client.url) {
+            client.lot = Some(lot_view::LotView::start(&client.url, &client.sim, woken));
+        }
+    }
     wasm_bindgen_futures::spawn_local(start_renderer(looped.clone()));
     let framed = looped.clone();
     let frame = Closure::<dyn FnMut(f64)>::new(move |now: f64| {
