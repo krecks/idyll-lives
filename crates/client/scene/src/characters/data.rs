@@ -288,7 +288,7 @@ pub struct CharacterSet {
     pub source_rest_q: Vec<f32>,
     pub reference: Option<ReferenceJson>,
     pub bodies: OrdMap<Rc<BodyData>>,
-    pub clips: OrdMap<Clip>,
+    pub clips: OrdMap<Rc<Clip>>,
     /// The baked clips' binary, if the set ships them.
     pub anims: Option<String>,
     /// Stage position deltas: int16 per metre.
@@ -604,7 +604,7 @@ impl CharacterSet {
             for (name, c) in rig.clips.iter().flat_map(|m| m.iter()) {
                 clips.insert(
                     name.clone(),
-                    Clip {
+                    Rc::new(Clip {
                         name: name.clone(),
                         frames: c.frames,
                         looped: c.looped,
@@ -612,7 +612,7 @@ impl CharacterSet {
                         pelvis: (0..c.frames * 3).map(|i| le_f32(buf, c.pelvis_offset, i)).collect(),
                         speed: c.speed.unwrap_or(0.0),
                         duration: (if c.looped { c.frames } else { c.frames - 1 }) as f64 / rig.fps,
-                    },
+                    }),
                 );
             }
         }
@@ -722,7 +722,7 @@ impl CharacterSet {
         // Without baked clips, the clips are made in code (clips/).
         if anim_buf.is_none() {
             for (name, clip) in super::clips::build_clips(&set) {
-                set.clips.insert(name, clip);
+                set.clips.insert(name, Rc::new(clip));
             }
         }
         Ok(set)

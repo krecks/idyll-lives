@@ -170,6 +170,26 @@ out.actions = actions;
 out.stepIn = Object.fromEntries(Object.entries(act.STEP_IN).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]));
 out.stepInCount = Object.keys(act.STEP_IN).length;
 
+// Rig helpers: rotationOf of matrices, bindY of a body's bones, speaking, wrapAngle, splitKey.
+const rigMod = await import(`${dir}/rig.ts`);
+const mats = [
+  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 3, 4, 5, 1],
+  [0.8, 0.6, 0, 0, -0.6, 0.8, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+  [0, 0, 1, 0, 0, 1, 0, 0, -1, 0, 0, 0, 1, 2, 3, 1],
+  [-2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1],
+  [0.36, 0.48, -0.8, 0, -0.8, 0.6, 0, 0, 0.48, 0.64, 0.6, 0, 0, 0, 0, 1],
+  [0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+];
+const rot = { qx: 0, qy: 0, qz: 0, qw: 1 };
+out.rig = {
+  rotations: mats.map((m) => (rigMod.rotationOf(Float32Array.from(m), rot), [rot.qx, rot.qy, rot.qz, rot.qw])),
+  bindY: ['male', 'female', 'male.child'].map((bn) => Array.from({ length: NB }, (_, b) => rigMod.bindY(set.bodies.get(bn).inverseBind, b))),
+  speaking: [[0, 1, 3], [3, 1, 4.5], [3, 2, 4.5], [7, 2, 100], [2, 3, 5]].map(([p, r, t]) => rigMod.speaking(p, r, t)),
+  wrap: [0, 4, -4, 7, 10, -10, 3.2].map((a) => rigMod.wrapAngle(a)),
+  split: ['a:b', 'abc:d:e', 'noColon'].map((k) => rigMod.splitKey(k)),
+  heights: [undefined, 0.5, 1.3, NaN].map((h) => [rigMod.clampHeight(h), rigMod.clampBuild(h)]),
+};
+
 // Identity: faces from ids and what writeIdentity puts for them.
 const idMod = await import(`${dir}/identity.ts`);
 const identity: unknown[] = [];

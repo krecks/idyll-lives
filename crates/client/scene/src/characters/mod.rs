@@ -10,6 +10,7 @@ pub mod gait;
 pub mod identity;
 pub mod outfit;
 pub mod pose;
+pub mod rig;
 pub mod seat_fit;
 pub mod seats;
 pub mod stride;
