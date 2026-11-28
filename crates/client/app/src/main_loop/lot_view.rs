@@ -49,6 +49,9 @@ mod house;
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
 const WIDE_PATH: (f64, f64, f64) = (80.0, 0.95, 90.0);
+/// `bench.ts` `MIRROR_PATH`: the eye's distance from the glass, the orbit's radius and height angle, the turn from
+/// straight in front, the swing either side of it and its period (s).
+const MIRROR_PATH: (f64, f64, f64, f64, f64, f64) = (4.4, 6.0, 0.8, -0.4, 0.2, 20.0);
 /// `benchTime.ts` `START_ALPHA`.
 const START_ALPHA: f64 = -PI * 0.62;
 /// The ground's stand-in reaches this far round the plot (m).
@@ -955,6 +958,8 @@ impl LotView {
                 #[allow(unused_mut)]
                 let (mut scene, maps, centre, reach, placed, mut contents) =
                     l.scene.take().expect("there");
+                scene.mirror_quality =
+                    client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
                 #[cfg(feature = "bench")]
                 for thing in scene
                     .placed
@@ -1050,7 +1055,13 @@ impl LotView {
         let (camera, fog) = self.camera(held.0, dt, (w, h));
         let lot = self.lot.as_mut().expect("made");
         // The bench's walls (`__bench.pose` `walls`), else the game's default: cut away.
+        let mirror_cam = held
+            .0
+            .and_then(|v| v["cam"].as_str())
+            .is_some_and(|c| c.starts_with("mirror"));
         let walls = match held.0.and_then(|v| v["walls"].as_str()) {
+            // (The mirror camera has the walls up, as `bench.ts` does: the cutaway drops the glass's wall.)
+            _ if mirror_cam => WallMode::Up,
             Some("up") => WallMode::Up,
             Some("down") => WallMode::Down,
             _ => WallMode::Cutaway,
@@ -1124,6 +1135,7 @@ impl LotView {
         // (A bench build says what the lot drew in the page's title, for `tools/bench/rs-lot.mjs`.)
         #[cfg(feature = "bench")]
         {
+            let m = &lot.mirrors;
             // (The sun map's draws as last drawn: most frames draw nothing of it.)
             let (still, moving) = lot.sun.draws;
             if still + moving > 0 {
@@ -1131,7 +1143,9 @@ impl LotView {
             }
             let sun = &lot.sun.policy.draws;
             let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, self.sun_draws],
-                "sun": [sun.whole, sun.moving], "bytes": [lot.bytes.0,
+                "sun": [sun.whole, sun.moving],
+                "mirrors": { "glasses": m.count(), "live": m.live(), "spot": m.spot(), "reflections": m.reflections, "draws": m.draws,
+                "bytes": m.bytes() }, "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
                 "lamps": [self.lit.0, self.lit.1],
                 "eye": camera.eye, "near": camera.near, "far": camera.far } })
@@ -1166,7 +1180,35 @@ impl LotView {
         let play = &mut self.play;
         play.update(dt / 1000.0, &NoWorld);
         play.frame(dt, &NoWorld);
-        if let Some(v) = held {
+        let spot = self.lot.as_ref().and_then(|l| l.mirrors.spot());
+        if let (Some(v), Some((g, n))) = (
+            held,
+            spot.filter(|_| {
+                held.is_some_and(|v| v["cam"].as_str().is_some_and(|c| c.starts_with("mirror")))
+            }),
+        ) {
+            // `bench.ts`'s mirror camera: in front of the glass (α along its normal), swinging round it (`mirror`) or
+            // held in the swing's middle (`mirror-still`), aiming past it.
+            let (distance, radius, beta, turn, swing, period) = MIRROR_PATH;
+            let t = v["at"].as_f64().unwrap_or(0.0);
+            let swung = if v["cam"] == "mirror" {
+                swing * (2.0 * PI * t / period).sin()
+            } else {
+                0.0
+            };
+            let alpha = n[2].atan2(n[0]) + turn + swung;
+            let (k, s) = (distance - radius, beta.sin());
+            play.set_pose(&CameraPose {
+                alpha,
+                beta,
+                radius,
+                target: [
+                    g[0] + k * alpha.cos() * s,
+                    g[1] + k * beta.cos(),
+                    g[2] + k * alpha.sin() * s,
+                ],
+            });
+        } else if let Some(v) = held {
             let (r, b, period) = if v["cam"] == "wide" {
                 WIDE_PATH
             } else {

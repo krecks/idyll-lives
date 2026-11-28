@@ -24,6 +24,7 @@ use crate::gpu::instances::{InstanceRow, flags};
 use crate::gpu::meshes::{CLUSTER_TRIS, Vertex};
 use crate::gpu::{Config, Core};
 use crate::lamps;
+use crate::mirrors::{self, Mirrors};
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
 use crate::post::Post;
 use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
@@ -37,7 +38,9 @@ use client_scene::environment::{Lighting, lighting_at};
 use client_scene::look::LOOK;
 use client_scene::model_entry::{Align, MaterialOverride, ModelEntryX, entry_space, named_finish};
 use client_scene::model_parts_a::{Floats, VData, copy_data, flip_faces, transform_data};
-use client_scene::model_parts_b::{fit_into, hex_color, restyled_data};
+use client_scene::model_parts_b::{
+    MirrorFace, data_box, file_mirror, fit_into, hex_color, mirror_surface, restyled_data,
+};
 
 /// The map arrays' side: every map of the lot at this size (a larger file from its level of this size).
 pub const MAP_SIZE: u32 = 512;
@@ -105,6 +108,8 @@ const ROWS: [&str; 8] = [
 const MAIN: usize = 0;
 const SUN: usize = 1;
 const PRE: usize = SUN + sun_shadow::VIEWS;
+/// The mirrors' views follow (`mirrors::SLOTS` of them, off while not drawn).
+const MIRROR: usize = PRE + 1;
 
 /// The material row's flags (`MAT_*` in `wgsl/surface.wgsl`).
 pub mod mat {
@@ -249,6 +254,10 @@ pub struct Scene {
     /// The rooms of the lot in view and its windowless tiles (`rooms.rs`; None: no mask, every room lit as the garden).
     pub rooms: Option<RoomMask>,
     pub dark: Option<DarkTiles>,
+    /// The templates' mirror glass (template, face in its space; `mirrors.rs`), and how the reflections are drawn
+    /// (the preset's; count 0: none).
+    pub mirrors: Vec<(usize, MirrorFace)>,
+    pub mirror_quality: crate::mirrors::Quality,
 }
 
 /// A triangle list wound so each front's edges cross against its normal (fronts counter-clockwise on screen in the
@@ -452,7 +461,7 @@ impl Scene {
         self.single(Kind::Opaque, vertices, vec![0, 1, 2, 0, 2, 3])
     }
 
-    /// A template of a whole model file as `buildFromFile` builds it at rest (`pieces`, then `template_of`).
+    /// A template of a whole model file as `buildFromFile` builds it at rest (`pieces`, then `template_of`); its mirror glass (`mirrors`: the pieces of a `mirror` override and the mirror parts, as `buildModel` finds them) is found here.
     pub fn template(
         &mut self,
         entry: &ModelEntryX,
@@ -460,6 +469,14 @@ impl Scene {
         finish: &dyn Fn(&str) -> Option<MaterialEntry>,
     ) -> usize {
         let p = pieces(entry, file, finish);
+        let faces = p.list.iter().filter_map(|(_, ov, data, _)| {
+            let side = ov.as_ref()?.mirror?;
+            Some(file_mirror(data, &data_box(&data.positions), side))
+        });
+        let parts = entry.extras.parts.iter().flatten().filter(|p| p.mirror.is_some());
+        let at = self.templates.len();
+        let faces: Vec<_> = faces.chain(parts.map(mirror_surface)).collect();
+        self.mirrors.extend(faces.into_iter().map(|f| (at, f)));
         self.template_of(file, &p, None, finish)
     }
 
@@ -923,6 +940,8 @@ struct Groups {
     maps: wgpu::BindGroup,
     /// The same with a stand-in sun map, for the pass that draws it.
     caster_maps: wgpu::BindGroup,
+    /// The same with no contact shading, for the reflections (the main view's map is not their picture).
+    mirror_maps: wgpu::BindGroup,
     /// Made again when the core's buffers are (`Core::generation`).
     data: Option<(u32, wgpu::BindGroup)>,
 }
@@ -938,8 +957,9 @@ struct Targets {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 8]; 3],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 8]; 4],
     groups: &'a Groups,
+    mirrors: &'a Mirrors,
     data: &'a wgpu::BindGroup,
     key: Key,
 }
@@ -947,10 +967,15 @@ struct Rec<'a> {
 impl Recorder for Rec<'_> {
     fn target(&self, view: usize) -> Target {
         let main = view == MAIN;
+        let mirror = view >= MIRROR;
         Target {
-            colour: main.then_some(self.key.scene),
+            colour: if mirror {
+                Some(mirrors::FORMAT)
+            } else {
+                main.then_some(self.key.scene)
+            },
             depth: Some(DEPTH),
-            samples: if main { self.key.samples } else { 1 },
+            samples: if main || mirror { self.key.samples } else { 1 },
         }
     }
 
@@ -966,16 +991,21 @@ impl Recorder for Rec<'_> {
         if path != Path::Indexed || blended != (phase == 1) {
             return None;
         }
-        self.pipes[if view == PRE { 2 } else { view.min(SUN) }].get(pipeline as usize)?.as_ref()
+        self.pipes[if view == PRE { 2 } else if view >= MIRROR { 3 } else { view.min(SUN) }].get(pipeline as usize)?.as_ref()
     }
 
     fn bind<'a>(&'a self, view: usize, _path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>) {
-        bundle.set_bind_group(0, &self.groups.frame, &[]);
-        bundle.set_bind_group(1, self.data, &[]);
-        let maps = if (SUN..PRE).contains(&view) {
-            &self.groups.caster_maps
+        let frame = if view >= MIRROR {
+            self.mirrors.group(view - MIRROR)
         } else {
-            &self.groups.maps
+            &self.groups.frame
+        };
+        bundle.set_bind_group(0, frame, &[]);
+        bundle.set_bind_group(1, self.data, &[]);
+        let maps = match view {
+            SUN => &self.groups.caster_maps,
+            v if v >= MIRROR => &self.groups.mirror_maps,
+            _ => &self.groups.maps,
         };
         bundle.set_bind_group(2, maps, &[]);
     }
@@ -985,7 +1015,9 @@ impl Recorder for Rec<'_> {
 pub struct Lot {
     pub(crate) core: Core,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 8]; 3],
+    pipes: [[Option<wgpu::RenderPipeline>; 8]; 4],
+    /// The mirrors' reflections (R-12).
+    pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
     pub post: Post,
     data_layout: wgpu::BindGroupLayout,
@@ -1082,7 +1114,7 @@ impl Lot {
         let mut core = Core::with(
             gpu,
             &Config {
-                views: 2 + sun_shadow::VIEWS as u32,
+                views: (MIRROR + mirrors::SLOTS) as u32,
                 phases: 2,
                 cluster_tris: CLUSTER_TRIS,
                 vertices: parts()
@@ -1096,7 +1128,7 @@ impl Lot {
                 instances: (scene.placed.len() as u32 * 2).max(64),
                 first_instance: None,
             },
-            cull::Cull::with(&gpu.device, 2 + sun_shadow::VIEWS as u32, steps),
+            cull::Cull::with(&gpu.device, (MIRROR + mirrors::SLOTS) as u32, steps),
         );
         // A template's parts, each its mesh and kind (every one an indexed batch: no surface row pulls clusters).
         let mut meshes: Vec<Vec<(u32, Kind)>> = Vec::with_capacity(scene.templates.len());
@@ -1286,10 +1318,40 @@ impl Lot {
             cmp,
             room_mask,
         };
+        // (No contact shading: a white texel.)
+        let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("no contact"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        gpu.queue.write_texture(
+            white.as_image_copy(),
+            &[255; 4],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: 1,
+            },
+        );
         let groups = Groups {
             frame: group(gpu, &layouts.scene[0], &[frame_buffer.as_entire_binding()]),
             maps: map_parts.group(gpu, sun.view(), post.contact_map()),
             caster_maps: map_parts.group(gpu, &no_sun, post.contact_map()),
+            mirror_maps: map_parts.group(gpu, sun.view(), &white.create_view(&Default::default())),
             data: None,
         };
         let row = |name: &str, pass: Pass| pipelines::find(name, pass).map(|r| set.render(r));
@@ -1319,12 +1381,34 @@ impl Lot {
             } else {
                 [const { None }; 8]
             },
+            ROWS.map(|name| row(name, Pass::Mirror)),
         ];
+        // The glasses: each face of a copy's template, in the world.
+        let faces: Vec<(bool, [f64; 16])> = scene
+            .placed
+            .iter()
+            .flat_map(|p| {
+                let mut m = [0.0f64; 16];
+                for (r, row) in p.rows.iter().enumerate() {
+                    for (c, x) in row.iter().enumerate() {
+                        m[c * 4 + r] = f64::from(*x);
+                    }
+                }
+                m[15] = 1.0;
+                scene.mirrors.iter().filter(move |(t, _)| *t == p.template).map(move |(_, f)| {
+                    let mut world = [0.0; 16];
+                    client_scene::math::multiply(&f.matrix, &m, &mut world);
+                    (f.round, world)
+                })
+            })
+            .collect();
+        let mirrors = Mirrors::new(gpu, layouts, set, key, &faces, scene.mirror_quality);
         let (geometry, rest) = core.bytes();
         Ok(Lot {
             core,
             key,
             pipes,
+            mirrors,
             post,
             data_layout: layouts.scene[1].clone(),
             map_parts,
@@ -1392,7 +1476,8 @@ impl Lot {
 
     /// Whether a frame from `camera` with `light` at `size` would draw what was drawn last (nothing to draw).
     pub fn same(&self, camera: &Camera, light: &Light, size: (u32, u32)) -> bool {
-        self.drawn == Some((*camera, *light, size))
+        // (A reflection marked and not yet due wants its frame.)
+        self.drawn == Some((*camera, *light, size)) && !self.mirrors.waiting()
     }
 
     /// The scene targets at `size`, made when it changes.
@@ -1465,10 +1550,11 @@ impl Lot {
         }
         let b = &mut self.block;
         let aspect = size.0 as f32 / size.1.max(1) as f32;
-        b.view_proj = mul(
-            &perspective(camera.fov, aspect, camera.near, camera.far),
-            &look_at(camera.eye, camera.target),
+        let (proj, view) = (
+            perspective(camera.fov, aspect, camera.near, camera.far),
+            look_at(camera.eye, camera.target),
         );
+        b.view_proj = mul(&proj, &view);
         let [x, y, z] = camera.eye;
         b.eye = [x, y, z, (frame.shown_ms / 1000.0) as f32];
         b.set_light(&lit, &LOOK, None);
@@ -1494,6 +1580,20 @@ impl Lot {
             b.sun_map[2] = 0.0;
         }
         frame.write(&self.frame_buffer, 0, bytemuck::bytes_of(&self.block));
+        // The mirrors (pass 7): which reflections draw now, their frame blocks and the glasses'.
+        let told = self.drawn.is_some_and(|(_, l, _)| {
+            (l.shading, l.diag, l.walls, l.page) == (light.shading, light.diag, light.walls, light.page)
+        });
+        self.mirrors.frame(
+            gpu,
+            frame.now,
+            (&view, &proj),
+            camera.eye,
+            size,
+            (light.minute, !told),
+            None,
+        );
+        self.mirrors.write(frame, &self.block, &self.block.view_proj);
         self.targets(gpu, size);
         self.post.set(
             frame,
@@ -1520,6 +1620,8 @@ impl Lot {
             // (The pre-pass sees what the main view sees; culled as a view of its own, its bundles are its own.)
             main,
         ];
+        let [m0, m1] = self.mirrors.views();
+        let views = [views[0], views[1], views[2], m0, m1];
         self.core.compute(frame, &views, |_| {});
         let generation = self.core.generation();
         if self.groups.data.as_ref().map(|d| d.0) != Some(generation) {
@@ -1547,12 +1649,14 @@ impl Lot {
             post,
             key,
             sun,
+            mirrors,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
         let rec = Rec {
             pipes,
             groups,
+            mirrors,
             data: &groups.data.as_ref().expect("made").1,
             key: *key,
         };
@@ -1563,6 +1667,24 @@ impl Lot {
             issued
         });
         let sun_draws = sun.draws.0 + sun.draws.1;
+        let clear = if light.page {
+            page_clear(lit.exposure)
+        } else {
+            crate::units::clear_colour(&lit)
+        };
+        // Pass 7: the reflections drawn now, each into its glass's rectangle.
+        let (mut mirror_draws, mut last) = (0, None);
+        for s in mirrors.drawing() {
+            let mut pass = mirrors.pass(frame, s, clear);
+            let mut draws = 0;
+            for phase in 0..2 {
+                let issued = core.draw(&gpu.device, &mut pass, MIRROR + s, phase, &rec);
+                rerecorded += issued.rerecorded;
+                draws += issued.draws;
+            }
+            mirror_draws += draws;
+            last = Some(draws);
+        }
         // Passes 9 and 10: the depth pre-pass (1×, stored: the occlusion reads it), then contact shading.
         let mut pre_draws = 0;
         if let Some(depth) = post.prepass_depth() {
@@ -1585,11 +1707,6 @@ impl Lot {
             pre_draws = issued.draws;
         }
         post.contact(frame);
-        let clear = if light.page {
-            page_clear(lit.exposure)
-        } else {
-            crate::units::clear_colour(&lit)
-        };
         let main_draws = {
             let mut pass = frame.pass(
                 "main",
@@ -1628,11 +1745,18 @@ impl Lot {
                 let issued = core.draw(&gpu.device, &mut pass, MAIN, phase, &rec);
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
+                if phase == 0 {
+                    // (The glasses are opaque: after the opaque things, before the blended ones.)
+                    draws += mirrors.glass(&mut pass);
+                }
             }
             draws
         };
+        if let Some(d) = last {
+            mirrors.draws = d;
+        }
         let post_draws = post.finish(frame, canvas);
-        frame.drew(main_draws + sun_draws + pre_draws + post_draws);
+        frame.drew(main_draws + sun_draws + pre_draws + post_draws + mirror_draws);
         for _ in 0..rerecorded {
             frame.rerecorded();
         }
