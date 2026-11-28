@@ -1267,7 +1267,7 @@ pub(crate) mod tests {
     }
 
     /// The stand-in canvas' pixels.
-    fn picture(renderer: &Renderer) -> Vec<u8> {
+    pub(crate) fn picture(renderer: &Renderer) -> Vec<u8> {
         let gpu = &renderer.gpu;
         let texture = gpu.stand_in().expect("no canvas");
         let (width, height) = gpu.size();

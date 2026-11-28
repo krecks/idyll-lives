@@ -16,24 +16,28 @@ use client_base::lens::{DEFAULT_ORBIT, LENS, WALL_HEIGHT};
 use client_base::protocol_build::ObjectPlacement;
 use client_base::protocol_town::WorldSize;
 use client_base::render_types::{CameraPose, Shading, WallMode};
-use client_base::storeys::{StoreyLayout, storey_of_row};
+use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::{ktx2, model};
 use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
+use client_render::lamps::{self, LampRooms, RoomLight};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
 use client_render::pipelines::{Layouts, Set};
+use client_render::policy::lamps::{GlowLight, LampHooks, Lamps as Levels};
 use client_render::rooms::mark_rooms;
 use client_scene::camera::play::key_code;
 use client_scene::camera::{NoWorld, PlayCamera};
+use client_scene::environment::{Lighting, lighting_at};
 use client_scene::focus::PanWorld;
+use client_scene::look::LOOK;
 use client_scene::model_entry::ModelEntryX;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::fetch::{fetch_bytes, fetch_text, gunzip};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 use std::rc::Rc;
 
@@ -75,8 +79,109 @@ struct Assets {
     maps: HashMap<String, String>,
 }
 
-/// A lot's scene, its maps' files, its middle and reach.
-type Built = (Scene, Vec<(String, ktx2::Ktx2)>, [f32; 3], f32);
+/// A lot's scene, its maps' files, its middle and reach, its lights.
+type Built = (Scene, Vec<(String, ktx2::Ktx2)>, [f32; 3], f32, LotLamps);
+
+/// The lot's interior lights as placed (`lamps::place_lights`, ground storey) and the rooms they keep to.
+struct LotLamps {
+    lights: Vec<RoomLight>,
+    rooms: LampRooms,
+}
+
+impl LotLamps {
+    /// No lights (the gallery's models).
+    fn none() -> LotLamps {
+        LotLamps {
+            lights: Vec::new(),
+            rooms: LampRooms::default(),
+        }
+    }
+}
+
+/// The lamps between frames: where they stand, their fades, the switched-off set and what was last sent up.
+struct LampState {
+    placed: LotLamps,
+    /// `placed.lights` in the order the interior lights take them (`lamps::assign`).
+    order: Vec<RoomLight>,
+    levels: Levels,
+    /// The time of day's lamp level and exposure, the preset's many lamps, `nolamps`, when last worked out.
+    night: Option<(f64, f64, bool, bool)>,
+    /// Something to send up (the placement, a fade, the lamps switched).
+    dirty: bool,
+    last: f64,
+}
+
+/// Nothing glows yet (the glows' draws are H-04's, their wiring R-07's open point): no drawn change to tell.
+struct NoGlows;
+
+impl LampHooks for NoGlows {
+    fn set_window_glow(&mut self, _: &HashMap<u32, f64>) -> bool {
+        false
+    }
+    fn apply_glow(&mut self, _: &GlowLight) -> bool {
+        false
+    }
+    fn pools(&mut self) -> bool {
+        false
+    }
+}
+
+/// The lights of the home `plot` on the ground storey and the rooms they keep to (`PlayCanvasRenderer.placeRoomLights`,
+/// `lamps.ts` `markRooms`).
+fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], content: &Content) -> LotLamps {
+    let layout = StoreyLayout {
+        depth: world.depth,
+        storey_depth: world.storey_depth,
+        storeys: world.storeys,
+        basement: world.basement,
+    };
+    let (width, depth) = (world.width as u32, world.depth as u32);
+    let row = storey_row(&layout, 0.0);
+    let diagonals = world.diagonals.as_deref().map_or(&[][..], Vec::as_slice);
+    let in_view = |tx: f64, tz: f64| {
+        storey_of_row(&layout, tz) == 0.0
+            && tx >= x
+            && tx < x + w
+            && tz - row >= z
+            && tz - row < z + d
+    };
+    let rect = [x, z + row, x + w, z + row + d].map(|v| v.max(0.0) as u32);
+    let tiles = lamps::room_tiles(width, &world.rooms, diagonals, rect, |tx, tz| {
+        in_view(f64::from(tx), f64::from(tz))
+    });
+    let room_at = |tx: f64, tz: f64| {
+        let (tx, tz) = (tx as u32, tz as u32);
+        if tx < width && tz < depth {
+            world
+                .rooms
+                .get((tz * width + tx) as usize)
+                .copied()
+                .unwrap_or(0)
+        } else {
+            0
+        }
+    };
+    let mut lights = lamps::place_lights(
+        world.objects.iter().map(|o| o.as_ref()),
+        room_at,
+        in_view,
+        &tiles,
+        |def| content.object(def).and_then(|d| d.light.as_ref()),
+    );
+    // (Lot rows to the storey's own: the ground's are its first rows.)
+    for l in &mut lights {
+        l.z -= row;
+    }
+    let rooms = LampRooms::mark(
+        (width, depth),
+        &world.rooms,
+        diagonals,
+        [x, z, w, d].map(|v| v.max(0.0) as u32),
+        0,
+        &[row as u32],
+    );
+    LotLamps { lights, rooms }
+}
 
 /// What comes from the network, filled by the tasks the lot starts.
 #[derive(Default)]
@@ -102,6 +207,9 @@ pub struct LotView {
     pending: Option<Rc<World>>,
     building: bool,
     lot: Option<Lot>,
+    lamps: Option<LampState>,
+    /// The lamps switched off (sim-core `lights.rs`), as the newest delivery had them.
+    lamps_off: Option<HashSet<u32>>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
     /// The game's camera, and the time of the last frame (ms).
@@ -116,6 +224,8 @@ pub struct LotView {
     pose: Option<Pose>,
     /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
     shading: Shading,
+    /// The lamps lighting and those crossing rooms (`lamps::Lit`), as last sent up.
+    lit: (u32, u32),
     #[cfg(feature = "bench")]
     said: String,
 }
@@ -321,7 +431,8 @@ async fn build(
         slot,
         colour(LAWN),
     );
-    scene.place(lawn, &IDENTITY, flags::SHOWN);
+    // (The landscape is kept out of the lamps: the garden's pools light it.)
+    scene.place(lawn, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
 
     // One template a model; each thing a copy.
     let mut templates: HashMap<String, Option<usize>> = HashMap::new();
@@ -347,7 +458,8 @@ async fn build(
 
     let maps = maps(&scene, &assets).await;
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
-    Ok((scene, maps, centre, reach))
+    let lamps = lot_lamps(&world, plot, &content);
+    Ok((scene, maps, centre, reach, lamps))
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -510,7 +622,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
     .map(|x| x as f32);
     let maps = maps(&scene, &assets).await;
     Ok((
-        (scene, maps, centre, square as f32),
+        (scene, maps, centre, square as f32, LotLamps::none()),
         (g.alpha, g.beta, radius, target),
     ))
 }
@@ -570,6 +682,8 @@ impl LotView {
             pending: None,
             building: false,
             lot: None,
+            lamps: None,
+            lamps_off: None,
             centre: [0.0; 3],
             play: PlayCamera::new(),
             last: f64::NAN,
@@ -584,6 +698,7 @@ impl LotView {
             },
             gallery,
             pose: None,
+            lit: (0, 0),
             #[cfg(feature = "bench")]
             said: String::new(),
         }
@@ -714,6 +829,14 @@ impl LotView {
             }) {
                 self.minute = minute.map_or(self.minute, f64::from);
             }
+            if let Some(off) = &delivery.lamps {
+                let off: HashSet<u32> = off.iter().map(|&id| id as u32).collect();
+                if let Some(state) = &mut self.lamps {
+                    state.levels.set_lamps_off(off.clone());
+                    state.dirty = true;
+                }
+                self.lamps_off = Some(off);
+            }
             let more = bridge.alive() && self.lot.is_none();
             // (Worlds come only for the newest view: the first after `set_view` has the plot's meshes.)
             if let (true, Some(world)) =
@@ -733,8 +856,15 @@ impl LotView {
                 let (into, wake) = (self.loading.clone(), self.wake.clone());
                 let looks = house::looks(&content, std::mem::take(&mut l.windows));
                 wasm_bindgen_futures::spawn_local(async move {
-                    let built =
-                        build(world, plot, Rc::new(content), Rc::new(assets), layers, looks).await;
+                    let built = build(
+                        world,
+                        plot,
+                        Rc::new(content),
+                        Rc::new(assets),
+                        layers,
+                        looks,
+                    )
+                    .await;
                     let mut l = into.borrow_mut();
                     match built {
                         Ok(scene) => l.scene = Some(scene),
@@ -749,7 +879,7 @@ impl LotView {
         // Made on the GPU once the session's pipelines are (none is made in play).
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
-                let (scene, maps, centre, reach) = l.scene.take().expect("there");
+                let (scene, maps, centre, reach, placed) = l.scene.take().expect("there");
                 let texels = (renderer.quality.settings.shadow_map_size as u32).clamp(1024, 4096);
                 match Lot::new(
                     &renderer.gpu,
@@ -762,6 +892,18 @@ impl LotView {
                     texels,
                 ) {
                     Ok(lot) => {
+                        let mut levels = Levels::new(lamps::night_exposure());
+                        if let Some(off) = &self.lamps_off {
+                            levels.set_lamps_off(off.clone());
+                        }
+                        self.lamps = Some(LampState {
+                            order: Vec::new(),
+                            placed,
+                            levels,
+                            night: None,
+                            dirty: true,
+                            last: now,
+                        });
                         web_sys::console::log_1(
                             &format!(
                                 "[client] the lot: {} templates, {} copies, {} material slots, {} maps; GPU bytes {:?}",
@@ -802,7 +944,7 @@ impl LotView {
         };
         self.last = now;
         let (camera, fog) = self.camera(held.0, dt, (w, h));
-        let lot = self.lot.as_ref().expect("made");
+        let lot = self.lot.as_mut().expect("made");
         // The bench's walls (`__bench.pose` `walls`), else the game's default: cut away.
         let walls = match held.0.and_then(|v| v["walls"].as_str()) {
             Some("up") => WallMode::Up,
@@ -819,6 +961,49 @@ impl LotView {
         };
         // (A camera still moving, the orbit's inertia: another frame.)
         let moving = self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
+        if let Some(state) = &mut self.lamps {
+            let many = renderer.quality.settings.clustered_lamps;
+            let mut lit = Lighting::default();
+            lighting_at(light.minute, &LOOK, &mut lit);
+            let night = (lit.lamps, lit.exposure, many, renderer.diag.has("nolamps"));
+            let slots = if many { lamps::MANY } else { lamps::FEW };
+            if state.order.is_empty() || (state.dirty && state.placed.lights.len() > slots) {
+                // The order the lights take: switched-off lamps last (`assign`, again when they are short).
+                let off = self.lamps_off.clone().unwrap_or_default();
+                state.order = lamps::assign(&state.placed.lights, |id| off.contains(&id), |_| 0);
+                state.levels.place(lamps::uses(&state.order, many));
+            }
+            let told = state.levels.frame(
+                ((now - state.last) / 1000.0).max(0.0),
+                &HashSet::new(),
+                &HashSet::new(),
+                &mut NoGlows,
+            );
+            state.last = now;
+            if state.dirty || told.lights || state.night != Some(night) {
+                let n = lamps::Night {
+                    lamps: night.0,
+                    exposure: night.1,
+                    basement: false,
+                    town: false,
+                    many,
+                    off: night.3,
+                };
+                let lit = lamps::light(
+                    &state.order,
+                    &state.levels,
+                    &n,
+                    |_| false,
+                    &state.placed.rooms,
+                );
+                lot.set_lamps(&renderer.gpu, &lit);
+                self.lit = (lit.lit, lit.crossing);
+                state.night = Some(night);
+                state.dirty = false;
+                renderer.gate.scene_changed();
+            }
+        }
+        let lot = &*lot;
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
         }
@@ -832,6 +1017,7 @@ impl LotView {
         {
             let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, lot.draws.1], "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
+                "lamps": [self.lit.0, self.lit.1],
                 "eye": camera.eye, "near": camera.near, "far": camera.far } })
             .to_string();
             if said != self.said {

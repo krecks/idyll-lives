@@ -3,6 +3,8 @@
 #include "lib/bind.wgsl"
 
 const FLAG_HIDDEN: u32 = 1u;
+/// Kept out of the lamps (`instances.rs` `flags::NO_LAMPS`).
+const FLAG_NO_LAMPS: u32 = 1u << 10u;
 
 fn instance_at(instance_index: u32) -> Instance {
     return instances[visible[instance_index]];

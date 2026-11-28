@@ -22,6 +22,7 @@ use crate::gpu::draws::{Path, Recorder, Target};
 use crate::gpu::instances::{InstanceRow, flags};
 use crate::gpu::meshes::{CLUSTER_TRIS, Vertex};
 use crate::gpu::{Config, Core};
+use crate::lamps;
 use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
 use crate::post::Post;
 use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
@@ -85,7 +86,15 @@ const KINDS: [Kind; 7] = [
     Kind::Film,
 ];
 /// The rows of `wgsl/surface.wgsl` the kinds are drawn with.
-const ROWS: [&str; 7] = ["object", "object_cutout", "glass", "house", "decal", "glow", "film"];
+const ROWS: [&str; 7] = [
+    "object",
+    "object_cutout",
+    "glass",
+    "house",
+    "decal",
+    "glow",
+    "film",
+];
 /// The views: the main view, the sun map, and the depth pre-pass (the main camera's, for contact shading: R-10).
 const MAIN: usize = 0;
 const SUN: usize = 1;
@@ -1142,14 +1151,17 @@ impl Lot {
             gpu.queue.write_buffer(&buffer, 0, bytes);
             buffer
         };
-        // (One room without lamps, a lamp never read, an empty arena: no lamps or residents at M0.)
+        // (Every room the open sky's without lamps until `set_lamps`; an empty arena: no residents yet.)
         let own = [
             storage("lot materials", bytemuck::cast_slice(&rows)),
             storage(
                 "lot rooms",
                 bytemuck::cast_slice(&room_rows(&Default::default())),
             ),
-            storage("lot lamps", &[0; 48]),
+            storage(
+                "lot lamps",
+                bytemuck::cast_slice(&[lamps::LampRow::default(); lamps::MANY]),
+            ),
             storage("lot arena", &[0; 16]),
         ];
         let uniform = |label: &str, size: usize| {
@@ -1270,6 +1282,17 @@ impl Lot {
             post_draws: (0, 0),
             missing,
         })
+    }
+
+    /// The lamps lighting now (`lamps::light`): their records and the rooms' rows; the next frame draws.
+    pub fn set_lamps(&mut self, gpu: &Gpu, lit: &lamps::Lit) {
+        let n = lit.lamps.len().min(lamps::MANY);
+        gpu.queue
+            .write_buffer(&self.own[2], 0, bytemuck::cast_slice(&lit.lamps[..n]));
+        gpu.queue
+            .write_buffer(&self.own[1], 0, bytemuck::cast_slice(&lit.rooms));
+        self.block.rooms.set_room_bounce(lamps::room_bounce());
+        self.drawn = None;
     }
 
     /// Whether a frame from `camera` with `light` at `size` would draw what was drawn last (nothing to draw).
