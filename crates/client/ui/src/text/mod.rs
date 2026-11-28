@@ -1,1 +1,238 @@
-//! Planned module: written by U-01 (RUST-PLAN.md 8.3).
+//! Text (RUST-PLAN.md 4.2, U-01): the one shipped face (`web/public/assets/fonts/Inter.ttf`: Inter Variable, the
+//! weight and optical-size axes, cut to today's coverage) shaped and measured by cosmic-text, with no system fonts
+//! and no font scanning. Sizes are CSS pixels (half-pixel sizes as they come); the weight is the variable axis
+//! (550, 650 and 750 are in use). Shaping is kept by (text, style, width). Glyphs are rasterised one by one for the
+//! atlas (`paint::Atlas`) at the device's pixels, at a quarter-pixel place along the line, unhinted as Chrome draws
+//! them on a Mac.
+//!
+//! Not here yet (U-02): the optical-size axis above 14 px (cosmic-text sets the weight axis only; at 14 px and
+//! under the face's default is the right cut), ellipsis, a slanted cut for the 8 italic hints.
+
+use cosmic_text::{
+    Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FeatureTag, FontFeatures, FontSystem,
+    LayoutGlyph, Metrics, Shaping, SwashCache, SwashContent, Weight, Wrap, fontdb,
+};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// How a run of text is set.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Style {
+    /// CSS pixels.
+    pub size: f32,
+    /// The variable weight (100 to 900).
+    pub weight: u16,
+    /// Tabular numerals (`font-variant-numeric: tabular-nums`).
+    pub tabular: bool,
+    /// The line's height as a multiple of the size.
+    pub line: f32,
+}
+
+impl Style {
+    pub const fn new(size: f32, weight: u16) -> Style {
+        Style {
+            size,
+            weight,
+            tabular: false,
+            line: 1.4,
+        }
+    }
+
+    pub const fn tabular(mut self) -> Style {
+        self.tabular = true;
+        self
+    }
+}
+
+/// A shaped text: its size in CSS pixels and its glyphs, each with its line's baseline.
+#[derive(Debug, Default)]
+pub struct Shaped {
+    pub width: f32,
+    pub height: f32,
+    pub glyphs: Vec<(LayoutGlyph, f32)>,
+}
+
+/// A rasterised glyph: coverage a pixel, a row after another, and where its box sits from the pen (`top` upwards).
+pub struct Mask {
+    pub left: i32,
+    pub top: i32,
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+type Key = (String, u32, u16, bool, u32, Option<u32>);
+
+/// More kept shapings than this and all are let go (a screen holds a few hundred).
+const KEPT: usize = 4096;
+
+/// The face, the shaper and what was shaped.
+pub struct Text {
+    fonts: FontSystem,
+    swash: SwashCache,
+    family: String,
+    shaped: HashMap<Key, Rc<Shaped>>,
+    /// Shapings made (not found kept), for the frame's numbers.
+    pub shapings: u64,
+}
+
+impl Text {
+    /// From the font file's bytes; None when they are not a font.
+    pub fn new(font: Vec<u8>) -> Option<Text> {
+        let mut db = fontdb::Database::new();
+        db.load_font_data(font);
+        let family = db.faces().next()?.families.first()?.0.clone();
+        db.set_sans_serif_family(family.clone());
+        Some(Text {
+            fonts: FontSystem::new_with_locale_and_db("en".into(), db),
+            swash: SwashCache::new(),
+            family,
+            shaped: HashMap::new(),
+            shapings: 0,
+        })
+    }
+
+    /// The face's family name, as the shell's `@font-face` names it.
+    pub fn family(&self) -> &str {
+        &self.family
+    }
+
+    /// `text` shaped in `style`, wrapped at `width` CSS pixels (None: one line a paragraph).
+    pub fn shape(&mut self, text: &str, style: Style, width: Option<f32>) -> Rc<Shaped> {
+        let key = (
+            text.to_string(),
+            style.size.to_bits(),
+            style.weight,
+            style.tabular,
+            style.line.to_bits(),
+            width.map(f32::to_bits),
+        );
+        if let Some(kept) = self.shaped.get(&key) {
+            return kept.clone();
+        }
+        self.shapings += 1;
+        let mut features = FontFeatures::new();
+        if style.tabular {
+            features.enable(FeatureTag::new(b"tnum"));
+        }
+        let attrs = Attrs::new()
+            .family(Family::Name(&self.family))
+            .weight(Weight(style.weight))
+            .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
+            .font_features(features);
+        let mut buffer = Buffer::new_empty(Metrics::new(style.size, style.size * style.line));
+        buffer.set_wrap(if width.is_some() {
+            Wrap::WordOrGlyph
+        } else {
+            Wrap::None
+        });
+        buffer.set_size(width, None);
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        buffer.shape_until_scroll(&mut self.fonts, false);
+        let mut shaped = Shaped::default();
+        for run in buffer.layout_runs() {
+            shaped.width = shaped.width.max(run.line_w);
+            shaped.height = shaped.height.max(run.line_top + run.line_height);
+            shaped
+                .glyphs
+                .extend(run.glyphs.iter().map(|g| (g.clone(), run.line_y)));
+        }
+        if text.is_empty() {
+            shaped.height = style.size * style.line;
+        }
+        if self.shaped.len() >= KEPT {
+            self.shaped.clear();
+        }
+        let shaped = Rc::new(shaped);
+        self.shaped.insert(key, shaped.clone());
+        shaped
+    }
+
+    /// The glyph of `key` rasterised (None: it has no ink, a space).
+    pub fn raster(&mut self, key: CacheKey) -> Option<Mask> {
+        let image = self.swash.get_image_uncached(&mut self.fonts, key)?;
+        if image.content != SwashContent::Mask || image.placement.width == 0 {
+            return None;
+        }
+        Some(Mask {
+            left: image.placement.left,
+            top: image.placement.top,
+            width: image.placement.width,
+            height: image.placement.height,
+            data: image.data,
+        })
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// The shipped face.
+    pub fn text() -> Text {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../web/public/assets/fonts/Inter.ttf"
+        );
+        Text::new(std::fs::read(path).expect("the font file")).expect("a font")
+    }
+
+    #[test]
+    fn the_face_is_inter_variable_with_todays_coverage() {
+        let mut t = text();
+        assert_eq!(t.family(), "Inter Variable");
+        // Latin, Latin Extended, Vietnamese, Cyrillic, Greek: every letter has a glyph (glyph 0 is the missing one).
+        let s = t.shape("Aa éß Łő Ễ Жд Ωλ €", Style::new(12.0, 400), None);
+        assert!(s.glyphs.iter().all(|(g, _)| g.glyph_id != 0), "{s:?}");
+        // Outside the coverage (CJK) there is no glyph: the text field shows it, the drawn text cannot.
+        let cjk = t.shape("日本", Style::new(12.0, 400), None);
+        assert!(cjk.glyphs.iter().all(|(g, _)| g.glyph_id == 0));
+    }
+
+    #[test]
+    fn weights_between_the_named_ones_are_their_own_cut() {
+        let mut t = text();
+        let width =
+            |t: &mut Text, weight| t.shape("Household", Style::new(13.0, weight), None).width;
+        let (w500, w550, w600) = (width(&mut t, 500), width(&mut t, 550), width(&mut t, 600));
+        assert!(w500 < w550 && w550 < w600, "{w500} {w550} {w600}");
+        // And the ink follows: the 750 cut covers more than the 550 one.
+        let ink = |t: &mut Text, weight| {
+            let s = t.shape("m", Style::new(13.0, weight), None);
+            let key = s.glyphs[0].0.physical((0.0, 0.0), 2.0).cache_key;
+            let mask = t.raster(key).expect("ink");
+            mask.data.iter().map(|&a| u32::from(a)).sum::<u32>()
+        };
+        assert!(ink(&mut t, 550) < ink(&mut t, 750));
+    }
+
+    #[test]
+    fn half_pixel_sizes_tabular_numerals_and_wrapping() {
+        let mut t = text();
+        let (a, b, c) = (
+            t.shape("Sample", Style::new(11.0, 500), None).width,
+            t.shape("Sample", Style::new(11.5, 500), None).width,
+            t.shape("Sample", Style::new(12.0, 500), None).width,
+        );
+        assert!(a < b && b < c);
+        // Tabular: 1 is as wide as 0; proportional: narrower.
+        let tab = Style::new(12.0, 500).tabular();
+        assert_eq!(
+            t.shape("1111", tab, None).width,
+            t.shape("0000", tab, None).width
+        );
+        assert!(
+            t.shape("1111", Style::new(12.0, 500), None).width
+                < t.shape("0000", Style::new(12.0, 500), None).width
+        );
+        // Wrapped at a width: more lines, no line wider.
+        let long = "The household moved in on a quiet street";
+        let one = t.shape(long, Style::new(12.0, 400), None);
+        let wrapped = t.shape(long, Style::new(12.0, 400), Some(100.0));
+        assert!(wrapped.width <= 100.0 && wrapped.height > one.height * 2.0);
+        // Kept: the same question is not shaped again.
+        let before = t.shapings;
+        t.shape(long, Style::new(12.0, 400), Some(100.0));
+        assert_eq!(t.shapings, before);
+    }
+}
