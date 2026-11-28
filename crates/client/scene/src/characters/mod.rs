@@ -2,6 +2,7 @@
 //! web/src/render/shared/characters/* but `residents.ts` (S-03; `residents` is S-04's).
 
 pub mod actions;
+pub mod body_language;
 pub mod clips;
 pub mod data;
 pub mod expressions;
@@ -14,4 +15,5 @@ pub mod rig;
 pub mod seat_fit;
 pub mod seats;
 pub mod stride;
+pub mod turns;
 pub mod residents;

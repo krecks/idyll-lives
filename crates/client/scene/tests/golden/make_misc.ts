@@ -190,6 +190,15 @@ out.rig = {
   heights: [undefined, 0.5, 1.3, NaN].map((h) => [rigMod.clampHeight(h), rigMod.clampBuild(h)]),
 };
 
+// Body language: a bearing eased over a few frames for five emotions.
+const bl = await import(`${dir}/bodyLanguage.ts`);
+const bearingState = new Float32Array(bl.BEARING_FLOATS);
+out.bearing = ['sad', 'happy', 'angry', '', 'tense'].map((emotion, n) => {
+  const addB = pose.makeAdditive(NB);
+  for (let k = 0; k < 3; k++) bl.bearing(bearingState, emotion, { posture: 1, arms: 0.8, head: 0.6 + 0.1 * n }, 0.3 + 0.1 * k, 0.7, 0.2, addB, set.bone);
+  return { state: Array.from(bearingState), add: Array.from(addB.q) };
+});
+
 // Identity: faces from ids and what writeIdentity puts for them.
 const idMod = await import(`${dir}/identity.ts`);
 const identity: unknown[] = [];
