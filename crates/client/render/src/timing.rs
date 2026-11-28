@@ -138,6 +138,11 @@ impl Timing {
         Some(self.recent[..n].iter().sum::<f64>() / n as f64)
     }
 
+    /// Frames timed so far and the newest one's time (ms), while measured (the bench's per-frame GPU times).
+    pub fn latest(&self) -> Option<(usize, f64)> {
+        (self.on() && self.count > 0).then(|| (self.count, self.recent[(self.count - 1) % RECENT]))
+    }
+
     /// Each timed pass' last time (ms).
     pub fn passes(&self) -> &[(&'static str, f64)] {
         &self.passes

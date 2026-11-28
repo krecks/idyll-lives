@@ -18,8 +18,16 @@ wgpu = { version = "30.0.1", default-features = false, features = ["std", "webgp
 wgpu = { version = "30.0.1", default-features = false, features = ["std", "parking_lot", "wgsl", "metal", "vulkan", "dx12"] }
 pollster = "0.4"
 
+[features]
+# The line-list debug pipelines (R-03) and the dev pages' needs (D-03).
+dev = []
+
 [dev-dependencies]
 client-base = { path = "../base", features = ["test-support"] }
+# The WGSL is validated by naga in `cargo test` (R-03); in the browser it goes straight to Tint.
+naga = { version = "30", features = ["wgsl-in"] }
+# The lit check's pictures (tests/lit.rs).
+png = "0.18"
 
 # The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
 [lints.cargo]

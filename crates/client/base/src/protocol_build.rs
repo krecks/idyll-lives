@@ -298,7 +298,7 @@ pub struct SimInfo {
     pub household: f64,
     pub gender: String,
     pub attracted_to: Vec<String>,
-    pub appearance: Appearance,
+    pub appearance: SimLook,
     pub traits: Vec<String>,
     pub perks: Vec<String>,
     /// Died or moved away: the slot (and its snapshot row) stays, but they're not listed or drawn.
@@ -313,6 +313,27 @@ pub struct SimInfo {
     /// The outfit they changed into at a wardrobe (absent: 0, the creator's; characters/outfit.ts `spareLook`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outfit: Option<f64>,
+}
+
+/// A resident's look as the simulation carries it (it never reads it): a whole look, or, for a resident the town
+/// made, the seed the page draws one from (`game/session.ts` `Seeded`). (protocol.ts types it `Appearance`; the
+/// village's townies come as `{"seed": n}`: A-03's wire review.)
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum SimLook {
+    Look(Box<Appearance>),
+    Seeded(SeededLook),
+}
+
+/// A look to be drawn from `seed` (and the parents' looks); a voice stored with it is kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SeededLook {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parents: Option<Vec<f64>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<crate::voices::VoiceChoice>,
 }
 
 /// Someone whose slot a newcomer took; story events name them with `FORMER | index`.

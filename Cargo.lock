@@ -352,10 +352,14 @@ dependencies = [
  "client-render",
  "client-scene",
  "client-ui",
+ "client-web",
  "client-worldgen",
+ "js-sys",
  "serde",
  "serde_json",
  "sim-core",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -405,6 +409,8 @@ dependencies = [
  "bytemuck",
  "client-base",
  "client-scene",
+ "naga",
+ "png",
  "pollster",
  "wgpu",
 ]
@@ -435,9 +441,11 @@ dependencies = [
 name = "client-ui"
 version = "0.9.0"
 dependencies = [
+ "client-base",
  "client-logic",
  "client-render",
  "cosmic-text",
+ "pollster",
  "serde",
  "serde_json",
  "taffy",
@@ -1669,7 +1677,11 @@ dependencies = [
 name = "sim-worker"
 version = "0.9.0"
 dependencies = [
+ "client-base",
+ "client-web",
+ "flate2",
  "js-sys",
+ "serde",
  "serde_json",
  "sim-core",
  "wasm-bindgen",

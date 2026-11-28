@@ -9,12 +9,18 @@
 
 use client_render::device::{Gpu, Hooks, wgpu};
 use client_render::frame::{Diag, Frame, Renderer};
+use client_render::pipelines;
 use client_web::events::{Held, Input, Queue};
 use client_web::worker::{self, Canvas, FromShell, Link, Start, ToClient, ToShell};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
+
+#[cfg(feature = "bench")]
+mod gpu_probe;
+#[cfg(feature = "bench")]
+mod ui_spike;
 
 /// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
 /// residents' Tab, the debug keys, the storeys, undo and redo.
@@ -58,10 +64,20 @@ pub struct Client {
     queue: Queue,
     /// The renderer, once its device is made.
     pub renderer: Option<Renderer>,
+    /// The session's pipelines (R-03), made in the background from the device's start.
+    pub pipelines: Option<(pipelines::Layouts, pipelines::Set)>,
     /// When the last frame was (the frame callback's clock), for the step between frames.
     last: f64,
     #[cfg(feature = "bench")]
     probe: Option<probe::Probe>,
+    #[cfg(feature = "bench")]
+    sim_probe: Option<sim_probe::SimProbe>,
+    /// The bench's hooks (`window.__bench`...): D-01.
+    #[cfg(feature = "bench")]
+    bench: crate::bench::Bench,
+    /// The interface spike (`?probe=ui`), once its font and pipelines are in.
+    #[cfg(feature = "bench")]
+    ui: Option<ui_spike::Ui>,
 }
 
 impl Client {
@@ -69,6 +85,12 @@ impl Client {
         Client {
             #[cfg(feature = "bench")]
             probe: probe::Probe::asked(&start.url),
+            #[cfg(feature = "bench")]
+            sim_probe: None,
+            #[cfg(feature = "bench")]
+            bench: crate::bench::Bench::new(&start.link, &start.url),
+            #[cfg(feature = "bench")]
+            ui: None,
             link: start.link,
             canvas: start.canvas,
             sim: start.sim,
@@ -84,6 +106,7 @@ impl Client {
             held: Held::default(),
             queue: Queue::default(),
             renderer: None,
+            pipelines: None,
             last: 0.0,
         }
     }
@@ -113,8 +136,21 @@ impl Client {
                     ToClient::Storage { key: None, .. } => self.storage.clear(),
                     ToClient::ReducedMotion(on) => self.reduced_motion = on,
                     ToClient::Activated => self.activated = true,
+                    // (The interface's ARIA mirror: until the screens come, the spike's.)
+                    #[cfg(feature = "bench")]
+                    ToClient::Aria(event) => {
+                        if let Some(ui) = &mut self.ui {
+                            ui.hear(&event, &self.link);
+                        }
+                    }
+                    #[cfg(not(feature = "bench"))]
+                    ToClient::Aria(_) => {}
                     // (Their readers come with the interface and the saves: U-01, A-06.)
                     ToClient::Clipboard { .. } | ToClient::PageHide | ToClient::File { .. } => {}
+                    #[cfg(feature = "bench")]
+                    ToClient::Hook { id, name, args } => self.bench.call(id, name, &args),
+                    #[cfg(not(feature = "bench"))]
+                    ToClient::Hook { .. } => {}
                 }
             }
             None => {}
@@ -165,6 +201,8 @@ impl Client {
                 probe.event(&self.link, &event, pressed);
             }
             #[cfg(feature = "bench")]
+            self.bench.event(&event, self.renderer.as_mut());
+            #[cfg(feature = "bench")]
             if let (Some(renderer), true) = (&mut self.renderer, device_probe::asked(&self.url)) {
                 device_probe::event(renderer, &event);
             }
@@ -172,9 +210,27 @@ impl Client {
             if let (Some(renderer), true) = (&mut self.renderer, gpu_probe::asked(&self.url)) {
                 gpu_probe::event(renderer, &event);
             }
+            #[cfg(feature = "bench")]
+            if let (Some(renderer), Some(ui)) = (&mut self.renderer, &mut self.ui) {
+                ui.event(&event, renderer);
+            }
+            #[cfg(feature = "bench")]
+            if let (
+                Some(probe),
+                Input::Key {
+                    down: true, key, ..
+                },
+            ) = (&mut self.sim_probe, &event)
+            {
+                probe.key(key);
+            }
             let _ = pressed;
         }
         let mut more = false;
+        #[cfg(feature = "bench")]
+        if let Some(probe) = &mut self.sim_probe {
+            return probe.frame(now, &self.link);
+        }
         #[cfg(feature = "bench")]
         if let Some(mut probe) = self.probe.take() {
             more = probe.frame(self, step);
@@ -185,13 +241,38 @@ impl Client {
         if let Some(renderer) = &mut self.renderer {
             #[cfg(feature = "bench")]
             let drawn = renderer.stats.frames;
+            // The interface spike takes the frame: pass 14 over its stand-in picture.
+            #[cfg(feature = "bench")]
+            if let Some(ui) = &mut self.ui {
+                more |= ui.frame(now, &self.size, renderer, &self.link);
+                let (width, height, _) = renderer.render_size();
+                let ratio = self.size.pixel_ratio;
+                more |= renderer.frame(now, start, |frame| ui.draw(frame, (width, height), ratio));
+                ui.report(
+                    &self.link,
+                    renderer,
+                    &self.size,
+                    renderer.stats.frames != drawn,
+                );
+                return more;
+            }
+            #[cfg(feature = "bench")]
+            let draws = self.bench.before(renderer, now);
+            // (The client's own part of the frame ends here; the renderer's begins.)
+            #[cfg(feature = "bench")]
+            let updated = worker::now();
+            #[cfg(not(feature = "bench"))]
+            let draws = true;
+            // (`?probe=gpu` draws its scene in the frame's place.)
             #[cfg(feature = "bench")]
             let draw = |frame: &mut Frame| {
                 if !gpu_probe::draw(frame) {
                     draw(frame);
                 }
             };
-            more |= renderer.frame(now, start, draw);
+            if draws {
+                more |= renderer.frame(now, start, draw);
+            }
             #[cfg(feature = "bench")]
             if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
                 more |= device_probe::report(&self.link, renderer);
@@ -199,6 +280,10 @@ impl Client {
             #[cfg(feature = "bench")]
             if renderer.stats.frames != drawn && gpu_probe::asked(&self.url) {
                 more |= gpu_probe::report(&self.link, renderer);
+            }
+            #[cfg(feature = "bench")]
+            {
+                more |= self.bench.after(renderer, now, start, updated, more);
             }
         }
         more
@@ -326,10 +411,66 @@ async fn start_renderer(looped: Rc<Loop>) {
     if device_probe::asked(&url) || gpu_probe::timed(&url) {
         renderer.measure_gpu(true);
     }
+    // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
+    let layouts = pipelines::Layouts::new(&renderer.gpu.device);
+    let key = pipelines::Key::new(&renderer.gpu, &renderer.quality.settings);
+    let log: Option<fn(&str)> = diag
+        .has("shaders")
+        .then_some(|line| web_sys::console::log_1(&line.into()));
+    // (In a bench build `&serial=1`: one at a time, to measure one's cost; `&salt=<n>`: new code, a cold measure.)
+    #[cfg(feature = "bench")]
+    let (serial, salt) = (
+        query.split('&').any(|p| p == "serial=1"),
+        query
+            .split('&')
+            .find_map(|p| p.strip_prefix("salt=")?.parse().ok())
+            .unwrap_or(0),
+    );
+    #[cfg(not(feature = "bench"))]
+    let (serial, salt) = (false, 0);
+    let how = pipelines::How { serial, log, salt };
+    let (set, fill) = pipelines::Set::start(&renderer.gpu, &layouts, key, how);
+    #[cfg(feature = "bench")]
+    let fill = {
+        let looped = looped.clone();
+        let probe = pipelines_probe::asked(&url);
+        async move {
+            fill.await;
+            if probe {
+                pipelines_probe::report(looped).await;
+            }
+        }
+    };
+    wasm_bindgen_futures::spawn_local(fill);
+    // The interface spike: its font (beside the hashed files, `assets/fonts/Inter.ttf`) and its pipelines.
+    #[cfg(feature = "bench")]
+    let ui = if ui_spike::asked(&url) {
+        renderer.measure_gpu(true);
+        let (link, font) = {
+            let client = looped.client.borrow();
+            let module = worker::get(&client.files, "client.wasm").as_string();
+            let assets = module
+                .as_deref()
+                .and_then(|m| m.rsplit_once('/'))
+                .map_or("", |m| m.0);
+            (client.link.clone(), format!("{assets}/fonts/Inter.ttf"))
+        };
+        match ui_spike::Ui::new(&renderer.gpu, &link, &url, &font).await {
+            Ok(ui) => Some(ui),
+            Err(why) => return fatal(&why),
+        }
+    } else {
+        None
+    };
     if stopped() {
         return;
     }
     let mut client = looped.client.borrow_mut();
+    client.pipelines = Some((layouts, set));
+    #[cfg(feature = "bench")]
+    {
+        client.ui = ui;
+    }
     // (The window's size may have come while the device was being made, and configuring the canvas sets its size.)
     if client.size.device_width > 0 {
         let Size {
@@ -394,6 +535,17 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     });
     // (Kept for good, as the client is.)
     let _ = looped.frame.set(frame.into_js_value().unchecked_into());
+    #[cfg(feature = "bench")]
+    {
+        let weak = Rc::downgrade(&looped);
+        let woken: Rc<dyn Fn()> = Rc::new(move || {
+            if let Some(looped) = weak.upgrade() {
+                wake(&looped);
+            }
+        });
+        let mut client = looped.client.borrow_mut();
+        client.sim_probe = sim_probe::SimProbe::asked(&client.url, &client.sim, woken);
+    }
     let heard = looped.clone();
     let message =
         Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
@@ -692,189 +844,334 @@ mod device_probe {
     }
 }
 
-/// `?probe=gpu&set=<url>` in a bench build: the GPU-driven core measured on a real mesh set (RUST-PLAN.md R-02;
-/// `client_render::gpu::measure`, `tools/bench/rs-gpu.mjs`). The scene is drawn every refresh in the mode the URL
-/// gives (`merged`, `tris`, `min`, `pulled`, `region`, `camera`, `drawn`, `round`, `first`, `gputime`), and after each drawn frame
-/// the page's title says what the frame issued and what the GPU took. Keys: Z starts the averages again, K checks
-/// the cull's lists against the CPU's.
+/// `?probe=pipelines` in a bench build: the pipeline table made in the browser, for `tools/render/check-pipelines.mjs`
+/// (R-03). After the session's set is made: its count and times, then every other preset's set, then the compiler's
+/// messages on every module, as JSON in the page's title. Validation errors reach the console as warnings
+/// (`HOOKS.error`).
 #[cfg(feature = "bench")]
-mod gpu_probe {
-    use super::{Loop, wake};
-    use client_render::frame::{Frame, Renderer};
-    use client_render::gpu::measure::{Checked, Measure, MeshSet, Mode, VIEWS};
-    use client_web::events::Input;
-    use client_web::worker::{Link, ToShell};
+mod pipelines_probe {
+    use super::Loop;
+    use client_base::quality::{GraphicsPreset, quality};
+    use client_render::pipelines::{self, Key, Set};
+    use client_web::worker::ToShell;
     use serde_json::json;
-    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    pub fn asked(url: &str) -> bool {
+        url.split_once('?')
+            .is_some_and(|(_, q)| q.split(['&', '#']).any(|p| p == "probe=pipelines"))
+    }
+
+    fn progress(key: &Key, set: &Set) -> serde_json::Value {
+        let p = set.progress();
+        json!({ "samples": key.samples, "scene": format!("{:?}", key.scene), "prepass": key.prepass,
+            "lampShadows": key.lamp_shadows, "total": p.total, "first": p.first, "made": p.made,
+            "issueMs": p.issue_ms, "firstMs": p.first_ms, "allMs": p.all_ms })
+    }
+
+    pub async fn report(looped: Rc<Loop>) {
+        let (session, messages, mut keys) = {
+            let client = looped.client.borrow();
+            let (Some(renderer), Some((_, set))) = (&client.renderer, &client.pipelines) else {
+                return;
+            };
+            let gpu = &renderer.gpu;
+            let keys: Vec<Key> = [GraphicsPreset::Low, GraphicsPreset::Medium]
+                .iter()
+                .map(|&p| Key::new(gpu, &quality(p)))
+                .filter(|k| *k != set.key)
+                .collect();
+            (progress(&set.key, set), set.messages(), keys)
+        };
+        let mut messages = messages.await;
+        let mut others = Vec::new();
+        for key in keys.drain(..) {
+            let (set, fill) = {
+                let client = looped.client.borrow();
+                let (Some(renderer), Some((layouts, _))) = (&client.renderer, &client.pipelines)
+                else {
+                    return;
+                };
+                Set::start(&renderer.gpu, layouts, key, Default::default())
+            };
+            fill.await;
+            messages.extend(set.messages().await);
+            others.push(progress(&key, &set));
+        }
+        let standins = pipelines::MODULES.iter().filter(|m| m.standin).count();
+        let report = json!({
+            "session": session,
+            "others": others,
+            "modules": pipelines::MODULES.len(),
+            "standins": standins,
+            "rows": pipelines::RENDER.len(),
+            "compute": pipelines::COMPUTE.len(),
+            "madeInPlay": pipelines::made_in_play(),
+            "messages": messages.iter().map(|(m, s)| format!("{m}: {s}")).collect::<Vec<_>>(),
+        });
+        let client = looped.client.borrow();
+        client.link.to_shell(&ToShell::Title(report.to_string()));
+    }
+}
+
+/// `?probe=sim` in a bench build: the sim link checked from a browser (`tools/bench/rs-sim.mjs`, A-03) before the
+/// session (G-10) drives it. Loads the content and a bench save (`&scene=`, default the village), starts the game at
+/// speed 1 in the sim worker, views the whole town (or `&view=x0,z0,x1,z1`), and says what the bridge has as JSON in
+/// the page's title: the newest snapshot's step and counts, the world's parts, the UI updates, the sim's own stats.
+/// Key 8 asks for a save, key 7 has the simulation panic on purpose.
+#[cfg(feature = "bench")]
+mod sim_probe {
+    use client_base::protocol_worker::Crash;
+    use client_game::bridge::{SimBridge, Source, Status, merge_content};
+    use client_web::fetch;
+    use client_web::worker::{Link, ToShell};
+    use serde_json::{Value, json};
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     #[derive(Default)]
-    struct Probe {
-        measure: Option<Measure>,
-        failed: Option<String>,
-        /// Since the averages were started: frames, each pass' GPU time summed, the client thread's time.
+    struct Loaded {
+        bridge: Option<SimBridge>,
+        error: Option<String>,
+        /// Milliseconds the content and the save took to fetch and read, and their sizes.
+        load_ms: f64,
+        bytes: [usize; 2],
+    }
+
+    pub struct SimProbe {
+        url: String,
+        loaded: Rc<RefCell<Loaded>>,
+        started: f64,
+        ready_at: Option<f64>,
+        world_at: Option<f64>,
+        viewed: bool,
         frames: u32,
-        passes: Vec<(&'static str, f64)>,
-        cpu: f64,
-        checked: Option<Checked>,
+        worlds: u32,
+        ui: u32,
+        items: usize,
+        lamps: usize,
+        errors: Vec<String>,
+        fatal: Option<String>,
+        saved: Rc<Cell<f64>>,
+        wake: Rc<dyn Fn()>,
+        /// The interpolation's least and most alpha seen, and the frames whose prev and curr were not in step order.
+        alpha: [f64; 2],
+        report: Value,
     }
 
-    thread_local! {
-        static PROBE: RefCell<Probe> = RefCell::new(Probe::default());
-    }
-
-    fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
-        let (_, query) = url.split_once('?')?;
+    fn param<'a>(url: &'a str, name: &str) -> Option<&'a str> {
+        let query = url.split_once('?')?.1;
         query
-            .split(['&', '#'])
-            .filter_map(|p| p.split_once('='))
-            .find_map(|(k, v)| (k == key).then_some(v))
+            .split('&')
+            .find_map(|p| p.strip_prefix(name)?.strip_prefix('='))
     }
 
-    pub fn asked(url: &str) -> bool {
-        param(url, "probe") == Some("gpu")
-    }
-
-    /// GPU times are taken (`gputime=0`: not, a frame as a player has it, for the glue calls' count).
-    pub fn timed(url: &str) -> bool {
-        asked(url) && param(url, "gputime") != Some("0")
-    }
-
-    fn mode(url: &str) -> Mode {
-        let num = |key: &str, fallback: f64| {
-            param(url, key)
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(fallback)
+    async fn load(url: String) -> Result<(String, String, [usize; 2]), String> {
+        let at = |path: &str| {
+            web_sys::Url::new_with_base(path, &url)
+                .map(|u| u.href())
+                .map_err(|e| format!("{e:?}"))
         };
-        let d = Mode::default();
-        Mode {
-            merged: num("merged", 1.0) != 0.0,
-            cluster_tris: num("tris", 0.0) as u32,
-            min_tris: num("min", 0.0) as u32,
-            pulled: num("pulled", 0.0) as u32,
-            region: num("region", f64::from(d.region)) as f32,
-            camera: num("camera", 0.0) as usize,
-            drawn: num("drawn", f64::from(d.drawn)) as u32,
-            first_instance: (num("first", 1.0) == 0.0).then_some(false),
-            round_s: num("round", f64::from(d.round_s)) as f32,
+        let base = fetch::fetch_text(&at("../content/base.json")?)
+            .await
+            .map_err(|e| e.to_string())?;
+        let includes: Vec<String> = serde_json::from_str::<Value>(&base)
+            .ok()
+            .and_then(|v| serde_json::from_value(v["include"].clone()).ok())
+            .unwrap_or_default();
+        let mut files = vec![("base.json".to_string(), base)];
+        for name in includes {
+            let text = fetch::fetch_text(&at(&format!("../content/{name}"))?)
+                .await
+                .map_err(|e| e.to_string())?;
+            files.push((name, text));
         }
+        let named: Vec<(&str, &str)> = files
+            .iter()
+            .map(|(n, t)| (n.as_str(), t.as_str()))
+            .collect();
+        let content = merge_content(&named)?;
+        let scene = param(&url, "scene").unwrap_or("village");
+        let mut bytes = fetch::fetch_bytes(&at(&format!("../bench/{scene}.json.gz"))?)
+            .await
+            .map_err(|e| e.to_string())?;
+        // (A server may have unpacked it already.)
+        if bytes.starts_with(&[0x1f, 0x8b]) {
+            bytes = fetch::gunzip(&bytes).await.map_err(|e| e.to_string())?;
+        }
+        let save = String::from_utf8(bytes).map_err(|e| e.to_string())?;
+        let sizes = [content.len(), save.len()];
+        Ok((content, save, sizes))
     }
 
-    /// Fetches the mesh set and puts it through the core.
-    pub async fn load(looped: Rc<Loop>, url: String) {
-        let set = match param(&url, "set").map(js_sys::decode_uri_component) {
-            Some(Ok(set)) => String::from(set),
-            _ => return PROBE.with_borrow_mut(|p| p.failed = Some("no set= in the URL".into())),
-        };
-        let made = match client_web::fetch::fetch_bytes(&set).await {
-            Ok(bytes) => MeshSet::parse(&bytes),
-            Err(e) => Err(format!("{set}: {e:?}")),
-        };
-        let mut client = looped.client.borrow_mut();
-        let Some(renderer) = &mut client.renderer else {
-            return;
-        };
-        PROBE.with_borrow_mut(|p| match made {
-            Ok(set) => p.measure = Some(Measure::new(&renderer.gpu, &set, mode(&url))),
-            Err(why) => p.failed = Some(why),
-        });
-        renderer.gate.scene_changed();
-        drop(client);
-        wake(&looped);
-    }
-
-    /// The measure's frame, once the scene is there.
-    pub fn draw(frame: &mut Frame) -> bool {
-        PROBE.with_borrow_mut(|p| match &mut p.measure {
-            Some(measure) => {
-                measure.draw(frame);
-                true
-            }
-            None => false,
-        })
-    }
-
-    pub fn event(renderer: &mut Renderer, event: &Input) {
-        let Input::Key {
-            down: true,
-            repeat: false,
-            code,
-            ..
-        } = event
-        else {
-            return;
-        };
-        PROBE.with_borrow_mut(|p| match code.as_str() {
-            "KeyZ" => {
-                p.frames = 0;
-                p.cpu = 0.0;
-                p.passes.clear();
-            }
-            "KeyK" => {
-                p.checked = None;
-                if let Some(measure) = &mut p.measure {
-                    measure.check(&renderer.gpu);
+    impl SimProbe {
+        pub fn asked(
+            url: &str,
+            port: &web_sys::MessagePort,
+            wake: Rc<dyn Fn()>,
+        ) -> Option<SimProbe> {
+            (param(url, "probe") == Some("sim")).then(|| {
+                let loaded = Rc::new(RefCell::new(Loaded::default()));
+                let (into, port, page, woken) =
+                    (loaded.clone(), port.clone(), url.to_string(), wake.clone());
+                let started = client_web::worker::now();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let got = load(page).await;
+                    let mut l = into.borrow_mut();
+                    l.load_ms = client_web::worker::now() - started;
+                    match got {
+                        Ok((content, save, bytes)) => {
+                            l.bytes = bytes;
+                            l.bridge = Some(SimBridge::start(
+                                port,
+                                &content,
+                                Source::Save(&save),
+                                Some(1.0),
+                                wake.clone(),
+                            ));
+                        }
+                        Err(e) => l.error = Some(e),
+                    }
+                    drop(l);
+                    wake();
+                });
+                SimProbe {
+                    url: url.to_string(),
+                    loaded,
+                    started,
+                    ready_at: None,
+                    world_at: None,
+                    viewed: false,
+                    frames: 0,
+                    worlds: 0,
+                    ui: 0,
+                    items: 0,
+                    lamps: 0,
+                    errors: Vec::new(),
+                    fatal: None,
+                    saved: Rc::new(Cell::new(-1.0)),
+                    wake: woken,
+                    alpha: [f64::INFINITY, f64::NEG_INFINITY],
+                    report: Value::Null,
                 }
-            }
-            _ => {}
-        });
-    }
+            })
+        }
 
-    /// The report after a drawn frame; the scene moves on while there is one.
-    pub fn report(link: &Link, renderer: &mut Renderer) -> bool {
-        PROBE.with_borrow_mut(|p| {
-            let Some(measure) = &mut p.measure else {
-                let report = json!({ "ready": false, "failed": p.failed });
-                link.to_shell(&ToShell::Title(report.to_string()));
-                return false;
+        pub fn key(&mut self, key: &str) {
+            let loaded = self.loaded.borrow();
+            let Some(bridge) = &loaded.bridge else { return };
+            match key {
+                "7" => bridge.debug_crash(Crash::Panic),
+                "8" => {
+                    let (answer, saved, wake) =
+                        (bridge.request_save(), self.saved.clone(), self.wake.clone());
+                    wasm_bindgen_futures::spawn_local(async move {
+                        saved.set(answer.await.map_or(-2.0, |s| s.len() as f64));
+                        wake();
+                    });
+                }
+                _ => {}
+            }
+        }
+
+        /// The frame: the bridge synced, the report said. Whether another frame is wanted (while the game runs).
+        pub fn frame(&mut self, now: f64, link: &Link) -> bool {
+            let loaded = self.loaded.borrow();
+            let at = client_web::worker::now() - self.started;
+            let mut report = json!({ "phase": "loading", "error": loaded.error, "loadMs": loaded.load_ms,
+                "bytes": loaded.bytes, "at": at });
+            let Some(bridge) = &loaded.bridge else {
+                drop(loaded);
+                return self.say(link, report);
             };
-            if let Some(checked) = measure.checked() {
-                p.checked = Some(checked);
+            let d = bridge.sync(now);
+            self.frames += 1;
+            self.ui += d.ui.len() as u32;
+            self.errors.extend(d.errors);
+            if let Some(items) = d.items {
+                self.items = items.len();
             }
-            p.frames += 1;
-            p.cpu += renderer.stats.cpu_ms;
-            for (name, ms) in renderer.timing.passes() {
-                match p.passes.iter_mut().find(|(n, _)| n == name) {
-                    Some(sum) => sum.1 += ms,
-                    None => p.passes.push((name, *ms)),
+            if let Some(lamps) = d.lamps {
+                self.lamps = lamps.len();
+            }
+            if d.world.is_some() {
+                self.worlds += 1;
+            }
+            if let Some(world) = d.world.filter(|w| w.meshes.is_some()) {
+                self.world_at.get_or_insert(at);
+                let _ = world;
+            }
+            if d.fatal.is_some() {
+                self.fatal = d.fatal;
+            }
+            let status = bridge.status();
+            if status == Status::Running {
+                self.ready_at.get_or_insert(at);
+                if !std::mem::replace(&mut self.viewed, true) {
+                    // (`&view=x0,z0,x1,z1`: a tile rectangle; else the whole town.)
+                    let region = param(&self.url, "view").and_then(|v| {
+                        let n: Vec<f64> = v.split(',').filter_map(|x| x.parse().ok()).collect();
+                        <[f64; 4]>::try_from(n).ok()
+                    });
+                    bridge.set_view(region);
                 }
             }
-            let frames = f64::from(p.frames);
-            let b = measure.built;
-            let last = renderer.stats.last;
-            let report = json!({
-                "ready": true,
-                "frames": p.frames,
-                "mode": format!("{:?}", measure.mode),
-                "features": format!("{:?}", renderer.gpu.features),
-                "firstInstance": measure.core.first_instance,
-                "built": { "meshes": b.meshes, "instances": b.instances, "regions": b.regions, "batches": b.batches,
-                    "slots": b.slots, "clusters": b.clusters, "pipelines": b.pipelines, "geometry": b.geometry,
-                    "other": b.other },
-                "views": VIEWS.iter().zip(&measure.issued).map(|(name, i)| json!({
-                    "name": name, "draws": i.draws, "bundles": i.bundles,
-                    "ms": p.passes.iter().find(|(n, _)| n == name).map(|(_, ms)| ms / frames),
-                })).collect::<Vec<_>>(),
-                "computeMs": p.passes.iter().find(|(n, _)| *n == "compute").map(|(_, ms)| ms / frames),
-                "gpuMs": renderer.timing.recent_ms(),
-                "coarse": renderer.timing.coarse(),
-                "timing": format!("{:?}", renderer.timing.mode),
-                "cpuMs": p.cpu / frames,
-                "frameMs": renderer.stats.frame_ms,
-                "last": { "draws": last.draws, "passes": last.passes, "writes": last.writes,
-                    "bundles": last.bundles },
-                "rerecorded": measure.core.draws.rerecorded,
-                "checked": p.checked.as_ref().map(|c| json!({
-                    "equal": c.equal.is_ok(), "turned": c.equal.as_ref().ok(), "differs": c.equal.as_ref().err(),
-                    "unsure": c.unsure,
-                    "views": c.views.iter().map(|s| json!({ "live": s.live, "instances": s.instances,
-                        "pairs": s.pairs, "triangles": s.triangles, "vertexRuns": s.vertex_runs }))
-                        .collect::<Vec<_>>(),
-                })),
+            let snapshot = bridge.frame(now, |f, layout| {
+                self.alpha = [self.alpha[0].min(f.alpha), self.alpha[1].max(f.alpha)];
+                let h = &layout.header;
+                let read = |i: Option<f64>| i.map_or(0.0, |i| f64::from(f.curr[i as usize]));
+                json!({ "tick": read(Some(h.tick)), "day": read(Some(h.day)), "minute": read(Some(h.minute)),
+                    "speed": read(Some(h.speed)), "sims": read(Some(h.sim_count)), "staff": read(h.staff_count),
+                    "cars": read(h.car_count), "lights": read(h.light_count), "ticksPerSecond": layout.ticks_per_second })
             });
-            link.to_shell(&ToShell::Title(report.to_string()));
-            renderer.gate.scene_changed();
-            true
-        })
+            let world = bridge.world().map(|w| {
+                let mesh = w.meshes.as_ref().map(|m| [m.walls.positions.len(), m.walls_low.positions.len(), m.floors.positions.len()]);
+                json!({ "version": w.version, "objects": w.objects.len(), "walls": w.walls.len(), "rooms": w.rooms.len(),
+                    "sims": w.sims.len(), "plots": w.plots.len(), "width": w.width, "depth": w.depth, "meshes": mesh,
+                    "meta": w.meta.is_some() })
+            });
+            report["phase"] = json!(match &status {
+                Status::Starting => "starting",
+                Status::Running => "running",
+                Status::Refused { .. } => "refused",
+                Status::Gone(_) => "gone",
+            });
+            report["status"] = json!(format!("{status:?}"));
+            report["readyMs"] = json!(self.ready_at);
+            report["worldMs"] = json!(self.world_at);
+            report["step"] = json!(bridge.latest_step());
+            report["now"] = json!(now);
+            report["snapshot"] = json!(snapshot);
+            report["world"] = json!(world);
+            report["worlds"] = json!(self.worlds);
+            report["ui"] = json!(self.ui);
+            report["items"] = json!(self.items);
+            report["lamps"] = json!(self.lamps);
+            report["stats"] = json!(bridge.thread_stats().map(|s| [
+                s.steps_per_second,
+                s.ticks_per_second,
+                s.step_ms,
+                s.busy,
+                s.memory_bytes
+            ]));
+            report["alpha"] = json!(self.alpha);
+            report["errors"] = json!(self.errors);
+            report["fatal"] = json!(self.fatal);
+            report["saved"] = json!(self.saved.get());
+            report["frames"] = json!(self.frames);
+            let running = bridge.alive();
+            drop(loaded);
+            self.say(link, report);
+            running
+        }
+
+        /// The report in the page's title, when it changed.
+        fn say(&mut self, link: &Link, report: Value) -> bool {
+            if report != self.report {
+                link.to_shell(&ToShell::Title(report.to_string()));
+                self.report = report;
+            }
+            false
+        }
     }
 }
