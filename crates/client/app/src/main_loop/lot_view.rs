@@ -23,9 +23,11 @@ use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
 use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
+use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
 use client_render::pipelines::{Layouts, Set};
+use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
 use client_render::policy::lamps::{GlowLight, LampHooks, Lamps as Levels};
 use client_render::rooms::mark_rooms;
 use client_render::sun_shadow::{Square, SunShadow};
@@ -125,6 +127,24 @@ struct LampState {
     /// Something to send up (the placement, a fade, the lamps switched).
     dirty: bool,
     last: f64,
+}
+
+/// The lot's ground storey, the only one drawn (R-05), seen from the play camera (never the town view).
+struct GroundStorey;
+
+impl ShadowView for GroundStorey {
+    fn storey(&self) -> i32 {
+        0
+    }
+    fn storey_of(&self, _: f64) -> i32 {
+        0
+    }
+    fn row_of(&self, _: i32) -> f64 {
+        0.0
+    }
+    fn whole(&self) -> bool {
+        false
+    }
 }
 
 /// Nothing glows yet (the glows' draws are H-04's, their wiring R-07's open point): no drawn change to tell.
@@ -1098,6 +1118,16 @@ impl LotView {
                             );
                         }
                         let mut lot = lot;
+                        if renderer.quality.settings.lamp_shadows > 0.0 {
+                            let shadow = LampShadow::new(
+                                &renderer.gpu,
+                                &mut renderer.budget,
+                                &renderer.quality.settings,
+                                lamps::MANY,
+                                &layouts.scene[0],
+                            );
+                            lot.set_lamp_shadow(&renderer.gpu, shadow);
+                        }
                         if let (Some(c), Some(items), Some(content), Some(view)) =
                             (&mut contents, &self.items, &self.content, &self.view)
                         {
@@ -1182,11 +1212,13 @@ impl LotView {
             lighting_at(light.minute, &LOOK, &mut lit);
             let night = (lit.lamps, lit.exposure, many, renderer.diag.has("nolamps"));
             let slots = if many { lamps::MANY } else { lamps::FEW };
+            let mut placed = false;
             if state.order.is_empty() || (state.dirty && state.placed.lights.len() > slots) {
                 // The order the lights take: switched-off lamps last (`assign`, again when they are short).
                 let off = self.lamps_off.clone().unwrap_or_default();
                 state.order = lamps::assign(&state.placed.lights, |id| off.contains(&id), |_| 0);
                 state.levels.place(lamps::uses(&state.order, many));
+                placed = true;
             }
             let told = state.levels.frame(
                 ((now - state.last) / 1000.0).max(0.0),
@@ -1211,6 +1243,30 @@ impl LotView {
                     |_| false,
                     &state.placed.rooms,
                 );
+                // The lamps as their shadows need them: lit ones are those with a record.
+                if let Some(shadow) = &mut lot.lamp {
+                    let at: Vec<Option<ShadowLamp>> = state
+                        .order
+                        .iter()
+                        .enumerate()
+                        .map(|(i, l)| {
+                            Some(ShadowLamp {
+                                x: l.x,
+                                y: l.y,
+                                z: l.z,
+                                room: u32::from(l.room),
+                                lamp: l.lamp,
+                                casts: l.casts,
+                                lit: lit.light.contains(&i),
+                            })
+                        })
+                        .collect();
+                    if placed {
+                        shadow.placed(&at, now);
+                    } else {
+                        shadow.set_lamps(&at);
+                    }
+                }
                 lot.set_lamps(&renderer.gpu, &lit);
                 self.lit = (lit.lit, lit.crossing);
                 state.night = Some(night);
@@ -1219,6 +1275,20 @@ impl LotView {
             }
         }
         let lot = &mut *lot;
+        // The lamps' shadows: which cast, their fades, the layers to draw (nearest what the camera looks at).
+        if let Some(shadow) = &mut lot.lamp {
+            let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
+            if shadow.plan(
+                &mut renderer.budget,
+                dt / 1000.0,
+                target,
+                &GroundStorey,
+                now,
+            ) {
+                lot.lamps_changed();
+                renderer.gate.scene_changed();
+            }
+        }
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
         }
@@ -1248,6 +1318,7 @@ impl LotView {
                 "bytes": m.bytes() }, "bytes": [lot.bytes.0,
                 lot.bytes.1, lot.bytes.2], "missing": lot.missing, "minute": light.minute, "frames": renderer.stats.frames,
                 "lamps": [self.lit.0, self.lit.1],
+                "lampShadows": lot.lamp.as_ref().map(|s| [s.casting() as u32, s.redraws, s.last_draws]),
                 "eye": camera.eye, "near": camera.near, "far": camera.far },
                 "build": { "calls": self.build.calls, "picked": self.build.picked, "target": camera.target } })
             .to_string();
