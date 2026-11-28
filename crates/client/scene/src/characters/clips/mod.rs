@@ -14,6 +14,7 @@ pub mod low;
 pub mod locomotion;
 pub mod play;
 pub mod props;
+pub mod reach;
 pub mod seated;
 #[path = "self_.rs"]
 pub mod self_;
@@ -45,6 +46,7 @@ pub fn clip_defs() -> Vec<ClipDef> {
     v.extend(play::play_clips());
     v.extend(shot::shot_clips());
     v.extend(low::low_clips());
+    v.extend(reach::reach_clips());
     v
 }
 
