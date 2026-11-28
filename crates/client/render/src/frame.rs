@@ -250,6 +250,13 @@ impl Frame<'_> {
         self.counts.draws += n;
     }
 
+    /// The sun's map was drawn again with `draws` draw commands (`drew` counts them too): over the kept picture of
+    /// the still casters, or (`why`) that picture too.
+    pub fn sun_drew(&mut self, draws: u32, why: Option<crate::policy::sun::Still>) {
+        self.counts.shadow_draws += draws;
+        self.counts.sun = why.map_or(1, |w| 2 + w as u8);
+    }
+
     /// A buffer upload, counted.
     pub fn write(&mut self, buffer: &wgpu::Buffer, offset: u64, data: &[u8]) {
         self.counts.writes += 1;

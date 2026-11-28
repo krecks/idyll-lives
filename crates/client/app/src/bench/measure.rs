@@ -32,6 +32,11 @@ pub struct Measure {
     gpu: Vec<f64>,
     gpu_seen: usize,
     draws: f64,
+    /// Draw commands into the sun's map; its redraws (with the still casters' picture, of what moves only) and why
+    /// the picture was drawn again (`policy::sun::Still`'s order).
+    shadow: f64,
+    sun: (u32, u32),
+    sun_why: [u32; 8],
     callbacks: u32,
     last: Option<f64>,
     slow: Vec<Value>,
@@ -51,6 +56,9 @@ impl Measure {
             gpu: Vec::new(),
             gpu_seen: 0,
             draws: 0.0,
+            shadow: 0.0,
+            sun: (0, 0),
+            sun_why: [0; 8],
             callbacks: 0,
             last: None,
             slow: Vec::new(),
@@ -137,7 +145,17 @@ impl Measure {
         self.cpu_frame.push(end - start);
         self.cpu_update.push(updated - start);
         self.cpu_render.push(end - updated);
-        self.draws += f64::from(renderer.stats.last.draws);
+        let last = &renderer.stats.last;
+        self.draws += f64::from(last.draws);
+        self.shadow += f64::from(last.shadow_draws);
+        match last.sun {
+            0 => {}
+            1 => self.sun.1 += 1,
+            why => {
+                self.sun.0 += 1;
+                self.sun_why[usize::from(why - 2)] += 1;
+            }
+        }
         // A new whole-frame GPU time (they arrive a few frames late).
         if let Some((n, ms)) = renderer.timing.latest()
             && n != self.gpu_seen
@@ -181,6 +199,10 @@ impl Measure {
         let long_ms: Vec<f64> = long.iter().filter_map(|t| t["ms"].as_f64()).collect();
         let (width, height, scale) = renderer.render_size();
         let q = &renderer.quality.settings;
+        let sun_why: serde_json::Map<String, Value> = client_render::policy::sun::Still::ALL
+            .iter()
+            .map(|w| (w.name().to_string(), json!(self.sun_why[*w as usize])))
+            .collect();
         let ok = error.is_none();
         let navigator =
             js_sys::Reflect::get(&js_sys::global(), &"navigator".into()).unwrap_or_default();
@@ -219,8 +241,8 @@ impl Measure {
                 "render": report::stats(&self.cpu_render) }) } else { Value::Null },
             "gpu": { "frame": gpu_frame, "source": if !timed.is_empty() { "frame" } else if passes.is_empty() { "none" } else { "passes" },
                 "overlapped": overlapped, "passes": report::gpu_passes(renderer) },
-            // (Draws are the renderer's commands, OD-7; shadow and mirror passes and triangle counts come with R-02 on.)
-            "drawCalls": { "total": per(self.draws), "shadow": 0, "mirrors": 0 },
+            // (Draws are the renderer's commands, OD-7; mirror passes and triangle counts come with their packages.)
+            "drawCalls": { "total": per(self.draws), "shadow": per(self.shadow), "mirrors": 0 },
             "triangles": { "total": 0, "shadow": 0, "mirrors": 0 },
             "passes": passes,
             "pixelSamples": samples,
@@ -228,8 +250,8 @@ impl Measure {
             "residentsMs": renderer.stats.residents_ms,
             "lightingPerSecond": 0,
             "reflectionsPerSecond": 0,
-            "sunShadowsPerSecond": { "whole": 0, "moving": 0 },
-            "sunShadowWhy": { "why": {}, "by": {} },
+            "sunShadowsPerSecond": { "whole": f64::from(self.sun.0) / secs.max(1e-9), "moving": f64::from(self.sun.1) / secs.max(1e-9) },
+            "sunShadowWhy": { "why": sun_why, "by": {} },
             "longTasks": { "count": long.len(), "maxMs": long_ms.iter().copied().fold(0.0, f64::max), "totalMs": long_ms.iter().sum::<f64>() },
             "over33": self.intervals.iter().filter(|ms| **ms > 33.4).count(),
             "slow": self.slow,
