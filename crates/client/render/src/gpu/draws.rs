@@ -638,7 +638,14 @@ impl Draws {
             if region.batches.is_empty() || (r == 0 && !pulls) || !view.touches(region.sphere) {
                 continue;
             }
-            let key = (region.version, generation, view.need, view.skip, view.flags);
+            // (Of the view's flags only whether it pulls clusters chooses a bundle's batches.)
+            let key = (
+                region.version,
+                generation,
+                view.need,
+                view.skip,
+                view.flags & view::CLUSTERS,
+            );
             if region.bundles[at].as_ref().map(|b| b.key) != Some(key) {
                 let (bundle, draws) = self.record(device, r, v, phase, view, rec, meshes);
                 self.regions[r].bundles[at] = Some(Bundle { bundle, draws, key });
