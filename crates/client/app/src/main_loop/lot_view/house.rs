@@ -24,7 +24,7 @@ const IDENTITY: [f64; 16] = [
 
 /// The world as the house reads it. shortcut: a copy of its walls, rooms and lists (the planner takes a
 /// `WorldStructure`); the session (G-10) should hand it a borrowed view instead.
-fn structure(world: &World) -> WorldStructure {
+pub(super) fn structure(world: &World) -> WorldStructure {
     let empty = || MeshArrays {
         positions: vec![],
         normals: vec![],
@@ -92,7 +92,12 @@ fn snorm(v: f64) -> i16 {
 
 /// A part's vertices in slot `slot`, its colours times the material's (sRGB, and its alpha), turned `turn` radians
 /// about y round `pivot` (a door leaf shut).
-fn vertices(geo: &Geo, slot: u16, tint: [f64; 4], turn: Option<([f64; 2], f64)>) -> Vec<Vertex> {
+pub(super) fn vertices(
+    geo: &Geo,
+    slot: u16,
+    tint: [f64; 4],
+    turn: Option<([f64; 2], f64)>,
+) -> Vec<Vertex> {
     let (p, n, t, c) = (geo.pos(), geo.nor(), geo.uv(), geo.col());
     let (cs, sn) = turn.map_or((1.0, 0.0), |(_, a)| (a.cos(), a.sin()));
     let [px, pz] = turn.map_or([0.0, 0.0], |(p, _)| p);
@@ -172,9 +177,16 @@ pub fn add(
             HouseSurface::ContactShadow => (None, Kind::Glass),
         };
         let entry = key.and_then(material);
-        let surface = entry.as_ref().map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, layers));
+        let surface = entry
+            .as_ref()
+            .map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, layers));
         // (The entry's colour is the slot's; the vertices carry its alpha.)
-        let tint = [1.0, 1.0, 1.0, entry.as_ref().map_or(1.0, |e| e.alpha.unwrap_or(1.0))];
+        let tint = [
+            1.0,
+            1.0,
+            1.0,
+            entry.as_ref().map_or(1.0, |e| e.alpha.unwrap_or(1.0)),
+        ];
         let slot = scene.surface(surface);
         let vs = vertices(&part.geo, slot, tint, turn);
         let indices = part.geo.idx().to_vec();

@@ -894,6 +894,16 @@ struct Targets {
     depth: wgpu::TextureView,
 }
 
+/// Room for vertices added in play (`Lot::add`); indices three times as many.
+const ADDED_VERTICES: u32 = 65_536;
+
+/// What `Lot::add` added: its meshes and instances.
+#[derive(Default, Debug)]
+pub struct Added {
+    pub meshes: Vec<u32>,
+    pub instances: Vec<u32>,
+}
+
 /// What a bundle is recorded with.
 struct Rec<'a> {
     pipes: &'a [[Option<wgpu::RenderPipeline>; 7]; 3],
@@ -942,6 +952,11 @@ impl Recorder for Rec<'_> {
 /// The lot on the GPU.
 pub struct Lot {
     core: Core,
+    /// The lot's one region, and each placement's instances (`Scene::placed`'s order).
+    region: u32,
+    placed: Vec<Vec<u32>>,
+    /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
+    house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
     pipes: [[Option<wgpu::RenderPipeline>; 7]; 3],
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1015,15 +1030,10 @@ impl Lot {
                 views: 3,
                 phases: 2,
                 cluster_tris: CLUSTER_TRIS,
-                vertices: parts()
-                    .map(|p| p.vertices.len() as u32)
-                    .sum::<u32>()
-                    .max(1024),
-                indices: parts()
-                    .map(|p| p.indices.len() as u32)
-                    .sum::<u32>()
-                    .max(4096),
-                instances: (scene.placed.len() as u32 * 2).max(64),
+                // (Room for what is added in play: Build mode's previews, the thing in hand; `Lot::add`.)
+                vertices: parts().map(|p| p.vertices.len() as u32).sum::<u32>() + ADDED_VERTICES,
+                indices: parts().map(|p| p.indices.len() as u32).sum::<u32>() + ADDED_VERTICES * 3,
+                instances: (scene.placed.len() as u32 * 2).max(64) + 256,
                 first_instance: None,
             },
             cull::Cull::with(&gpu.device, 3, steps),
@@ -1061,7 +1071,9 @@ impl Lot {
         let region = core
             .draws
             .add_region([centre[0], centre[1], centre[2], radius]);
+        let mut placed = Vec::with_capacity(scene.placed.len());
         for p in &scene.placed {
+            let mut ids = Vec::new();
             for &(mesh, kind) in &meshes[p.template] {
                 // (Only the opaque and the cut-out cast the sun's shadow.)
                 let f = if kind.casts() {
@@ -1073,7 +1085,9 @@ impl Lot {
                 (row.colour, row.extra) = (p.colour, p.extra);
                 let id = core.instances.add(row);
                 core.draws.place(region, kind as u32, id);
+                ids.push(id);
             }
+            placed.push(ids);
         }
 
         // The maps: one albedo and one normal array, layer 0 white; each slot's maps at their layers.
@@ -1247,8 +1261,12 @@ impl Lot {
             },
         ];
         let (geometry, rest) = core.bytes();
+        let house_preview = pipelines::find("house_preview", Pass::Main).map(|r| set.render(r));
         Ok(Lot {
             core,
+            region,
+            placed,
+            house_preview,
             key,
             pipes,
             post,
@@ -1275,6 +1293,100 @@ impl Lot {
     /// Whether a frame from `camera` with `light` at `size` would draw what was drawn last (nothing to draw).
     pub fn same(&self, camera: &Camera, light: &Light, size: (u32, u32)) -> bool {
         self.drawn == Some((*camera, *light, size))
+    }
+
+    /// The next frame draws whatever its camera and light (something drawn moved: R-11's interaction).
+    pub fn touch(&mut self) {
+        self.drawn = None;
+    }
+
+    /// The instances of placement `i` (`Scene::placed`'s order).
+    pub fn placed(&self, i: usize) -> &[u32] {
+        self.placed.get(i).map_or(&[], |v| v)
+    }
+
+    /// Instances `ids` hidden or shown (the thing picked up, and what stands on it: a bit, not a matrix).
+    pub fn set_hidden(&mut self, ids: &[u32], hidden: bool) {
+        for &id in ids {
+            self.core.instances.set_hidden(id, hidden);
+        }
+        self.drawn = None;
+    }
+
+    /// Instances `ids` moved to `m` (column-major): the thing in hand, a pop.
+    pub fn set_matrix(&mut self, ids: &[u32], m: &[f32; 16]) {
+        let rows = InstanceRow::rows_of(m);
+        for &id in ids {
+            self.core.instances.set_transform(id, rows);
+        }
+        self.drawn = None;
+    }
+
+    /// A template's `parts` added in play at `m` with `flags` (Build mode's previews built for real, the thing in
+    /// hand): their meshes and instances, made with the lot's material slots (`slot` in the vertices). None when
+    /// there is no room left.
+    pub fn add(&mut self, gpu: &Gpu, parts: &[Part], m: &[f32; 16], flags: u32) -> Option<Added> {
+        let mut added = Added::default();
+        let rows = InstanceRow::rows_of(m);
+        for part in parts.iter().filter(|p| !p.indices.is_empty()) {
+            let Some(mesh) =
+                self.core
+                    .meshes
+                    .add(gpu, None, &part.vertices, &part.indices, false, true)
+            else {
+                self.remove(added);
+                return None;
+            };
+            if !part.cuts.is_empty() {
+                self.core.meshes.set_cuts(gpu, mesh, &part.cuts);
+            }
+            let f = if part.kind.casts() {
+                flags
+            } else {
+                flags & !flags::CASTS_SUN
+            };
+            let id = self.core.instances.add(InstanceRow::new(rows, mesh, f));
+            self.core.draws.place(self.region, part.kind as u32, id);
+            added.meshes.push(mesh);
+            added.instances.push(id);
+        }
+        self.drawn = None;
+        Some(added)
+    }
+
+    /// What `add` added, gone.
+    pub fn remove(&mut self, added: Added) {
+        for id in added.instances {
+            self.core.draws.unplace(self.region, id);
+            self.core.instances.remove(id);
+        }
+        for mesh in added.meshes {
+            self.core.meshes.remove(mesh, None);
+        }
+        self.drawn = None;
+    }
+
+    /// Build mode's wall hole (`rooms.rs` `set_hole`): the house drawn by `house_preview` (whose fragments in it are
+    /// dropped) while there is one.
+    pub fn set_hole(&mut self, hole: Option<([f32; 4], f32, f32, f32)>) {
+        let had = self.block.rooms.hole_span[0] > 0.0;
+        self.block.rooms.set_hole(hole);
+        if had != hole.is_some()
+            && let Some(p) = &mut self.house_preview
+        {
+            let house = &mut self.pipes[MAIN][Kind::House as usize];
+            if let Some(h) = house {
+                std::mem::swap(h, p);
+            }
+            // (The bundles bind the pipeline: recorded again.)
+            self.core.cull.generation += 1;
+        }
+        self.drawn = None;
+    }
+
+    /// The frame block's buffer (the overlays' group 0: `layout=lines`).
+    pub fn frame_buffer(&self) -> &wgpu::Buffer {
+        &self.frame_buffer
     }
 
     /// The scene targets at `size`, made when it changes.
@@ -1326,6 +1438,19 @@ impl Lot {
     /// The frame: the lot from `camera` lit as `light` says, the scene at `size` (the render size), shown on the
     /// canvas. Passes `compute` (the cull), `sun` (the map), `main` (opaque, then glass) and `present`.
     pub fn draw(&mut self, frame: &mut Frame, camera: &Camera, light: &Light, size: (u32, u32)) {
+        self.draw_with(frame, camera, light, size, |_| 0);
+    }
+
+    /// `draw`, with `over` drawing into the main pass after the blended things (R-11's overlays: films, the thing
+    /// in hand's red copy, handles); it says how many draws it made.
+    pub fn draw_with(
+        &mut self,
+        frame: &mut Frame,
+        camera: &Camera,
+        light: &Light,
+        size: (u32, u32),
+        over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+    ) {
         let gpu = frame.gpu;
         let canvas = frame.view;
         let mut lit = Lighting::default();
@@ -1520,7 +1645,7 @@ impl Lot {
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
             }
-            draws
+            draws + over(&mut pass)
         };
         let post_draws = post.finish(frame, canvas);
         frame.drew(main_draws + sun_draws + pre_draws + post_draws);
