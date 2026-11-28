@@ -100,6 +100,8 @@ pub struct FrameBlock {
     pub cloud: [f32; 4],
     pub pixel: [f32; 4],
     pub look: [f32; 4],
+    /// The house's part (H-03, `rooms.rs`).
+    pub rooms: crate::rooms::RoomsBlock,
 }
 
 impl Default for FrameBlock {
@@ -117,6 +119,7 @@ impl Default for FrameBlock {
             hemi: [x / len, y / len, z / len, 0.0],
             pixel: [1.0, 1.0, 0.0, 0.0],
             look: [1.0, SPECULAR_UNITS, 0.0, CONTACT_DIRECT],
+            rooms: Default::default(),
             ..Zeroable::zeroed()
         }
     }
@@ -319,9 +322,17 @@ mod tests {
         let (members, size) = wgsl_struct("frame.wgsl", "Frame");
         assert_eq!(
             members,
-            offsets!(FrameBlock: view_proj, sun_proj, eye, sun_dir, sun_colour, sun_map, sky, ground, hemi, sh, fog, haze, cloud, pixel, look)
+            offsets!(FrameBlock: view_proj, sun_proj, eye, sun_dir, sun_colour, sun_map, sky, ground, hemi, sh, fog, haze, cloud, pixel, look, rooms)
         );
         assert_eq!(size as usize, size_of::<FrameBlock>());
+        let (members, size) = wgsl_struct("frame.wgsl", "Rooms");
+        use crate::rooms::RoomsBlock;
+        assert_eq!(
+            members,
+            offsets!(RoomsBlock: cut, hole, hole_span, dig, dig_span, under, dark_band, dark_area, room_area, room_band,
+                room_bounce, room_day_ambient, room_day_fill)
+        );
+        assert_eq!(size as usize, size_of::<RoomsBlock>());
         let (members, size) = wgsl_struct("post.wgsl", "Post");
         assert_eq!(
             members,

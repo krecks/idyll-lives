@@ -3,7 +3,8 @@
 // M0 stage, written with the lit core (H-01) so the first lot (R-05) has something real to draw with: the material
 // row's two maps and scalars, the vertex and instance colours, a normal map, then `lit`. The surface features are
 // H-04's and not here yet: plain finishes (roughness and metal in the vertex alpha), instance tints, patterns,
-// finish layers, decals, the room's reflection; nor the cutaway's preview hole (H-03).
+// finish layers, decals, the room's reflection. The rooms' and the underground's light, the cutaway and the preview's
+// wall hole are H-03's (`rooms.wgsl`, `cutaway.wgsl`).
 //@ pipeline house passes=main,mirror,prepass,sun,lamp vertex=house
 //@ pipeline house_preview passes=main,mirror vertex=house defines=PREVIEW later
 //@ pipeline object passes=main,mirror,prepass,sun,lamp
@@ -14,7 +15,7 @@
 #include "lib/vertex.wgsl"
 // (Depth passes carry no light: their modules stay small.)
 #if PASS_COLOR
-#include "lit.wgsl"
+#include "rooms.wgsl"
 #endif
 
 #if CUTOUT
@@ -65,6 +66,12 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let duv1 = dpdx(uv);
     let duv2 = dpdy(uv);
     let alpha = base.a * in.colour.a;
+#if PREVIEW
+    // (Build mode's preview stands in for this stretch of the house's wall.)
+    if (in_wall_hole(in.world)) {
+        discard;
+    }
+#endif
 #if CUTOUT
     if (ALPHA_TEST && alpha < 0.5) {
         discard;
@@ -82,7 +89,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     s.gloss = 1.0 - mat.rough_metal.x;
     s.contact = contact_at(in.clip);
     s.emissive = mat.emissive.rgb;
-    return vec4f(lit(s), alpha);
+    return vec4f(lit_room(s), alpha);
 }
 #elif CUTOUT
 @fragment

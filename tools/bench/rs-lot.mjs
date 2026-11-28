@@ -35,6 +35,12 @@ const POSES = {
   far: { bench: 'village', hold: '1', freeze: '1', hour: '10', at: '20', secs: '600', warmup: '0' },
   // The wide pose at 15 hours.
   wide: { bench: 'village', cam: 'wide', hold: '1', hour: '15', secs: '600', warmup: '0' },
+  // The wall modes (H-03) at render.mjs's `play-day`, `play-day-b`, `up-day` and `down-day`: cut away from both
+  // sides, up, down.
+  cutaway: { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '0', beta: '0.86', secs: '600', warmup: '0' },
+  'cutaway-b': { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '20', beta: '0.86', secs: '600', warmup: '0' },
+  up: { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '0', beta: '0.86', walls: 'up', secs: '600', warmup: '0' },
+  down: { bench: 'village', hold: '1', freeze: '1', hour: '13', at: '0', beta: '0.86', walls: 'down', secs: '600', warmup: '0' },
   // What the surfaces give: the base colour and the normals.
   albedo: { diag: 'albedo' },
   normals: { diag: 'normals' },

@@ -14,8 +14,9 @@ use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
 use client_base::lens::{DEFAULT_ORBIT, LENS, WALL_HEIGHT};
 use client_base::protocol_build::ObjectPlacement;
+use client_base::protocol_build::{Axis, MeshArrays};
 use client_base::protocol_town::WorldSize;
-use client_base::render_types::{CameraPose, Shading};
+use client_base::render_types::{CameraPose, Shading, WallMode};
 use client_base::storeys::{StoreyLayout, storey_of_row};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
@@ -24,6 +25,7 @@ use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::lot::{Camera, Light, Lot, Scene, Surface};
 use client_render::pipelines::{Layouts, Set};
+use client_render::rooms::mark_rooms;
 use client_scene::camera::play::key_code;
 use client_scene::camera::{NoWorld, PlayCamera};
 use client_scene::focus::PanWorld;
@@ -32,7 +34,7 @@ use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::fetch::{fetch_bytes, fetch_text, gunzip};
 use serde_json::Value;
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 use std::rc::Rc;
 
@@ -260,6 +262,119 @@ fn colour(hex: &str) -> [u8; 4] {
     [r, g, b, 1.0].map(|c| (c * 255.0).round() as u8)
 }
 
+/// The sim's full walls as a house mesh with a wall-cut stream (`Geo`'s `cut`: mask A, kind, mask B, sink), each
+/// triangle its own three vertices, cut as `house.ts` cuts its walls: a wall on a grid line by the rooms on its two
+/// sides (`edgeMask`), a corner where walls meet by both lines' walls (mask A the h walls', mask B the v walls'), what is
+/// over an opening hidden, the rest clamped to the stub; a diagonal wall drops whichever way the camera looks. Walls off
+/// the `plot` (a neighbour's, in the region the sim built) are kept whole, as today's neighbours' houses are.
+/// shortcut: a stand-in for S-01's house meshes (no trims, frames or per-room faces; a merged run's face is cut by
+/// the tile at its middle; diagonal tiles' halves not read); goes when the lot draws `house.rs`'s meshes.
+fn cut_walls(
+    walls: &MeshArrays,
+    world: &World,
+    [px, pz, pw, pd]: [f64; 4],
+) -> (MeshArrays, Vec<[u8; 4]>) {
+    const ALL: u8 = 15;
+    const NEAR: f32 = 0.09;
+    let w = world.width as i64;
+    let room = |px: f64, pz: f64| {
+        let (x, z) = (px.floor() as i64, pz.floor() as i64);
+        x >= 0
+            && z >= 0
+            && x < w
+            && world
+                .rooms
+                .get((z * w + x) as usize)
+                .is_some_and(|r| *r != 0)
+    };
+    let edge_mask = |h: bool, x: f64, z: f64| -> u8 {
+        if h {
+            (if room(x + 0.5, z + 0.25) { 4 } else { 0 })
+                | (if room(x + 0.5, z - 0.25) { 8 } else { 0 })
+        } else {
+            (if room(x + 0.25, z + 0.5) { 1 } else { 0 })
+                | (if room(x - 0.25, z + 0.5) { 2 } else { 0 })
+        }
+    };
+    let key = |a: Axis, x: f64, z: f64| (a == Axis::H, x as i64, z as i64);
+    let openings: HashSet<_> = world
+        .openings
+        .iter()
+        .map(|o| key(o.edge.axis, o.edge.x, o.edge.z))
+        .collect();
+    let edges: HashSet<_> = world
+        .walls
+        .iter()
+        .map(|e| key(e.axis, e.x, e.z))
+        .chain(openings.iter().copied())
+        .collect();
+    let wall = |h: bool, x: f64, z: f64| edges.contains(&(h, x as i64, z as i64));
+    let opening = |h: bool, x: f64, z: f64| openings.contains(&(h, x as i64, z as i64));
+    let mut out = MeshArrays {
+        positions: Vec::with_capacity(walls.indices.len() * 3),
+        normals: Vec::with_capacity(walls.indices.len() * 3),
+        uvs: Vec::with_capacity(walls.indices.len() * 2),
+        indices: (0..walls.indices.len() as u32).collect(),
+    };
+    let mut cuts = Vec::with_capacity(walls.indices.len());
+    for t in walls.indices.as_chunks::<3>().0 {
+        let p = |i: u32, k: usize| walls.positions[i as usize * 3 + k];
+        let (mut lo, mut hi, mut mid) = ([f32::MAX; 3], [f32::MIN; 3], [0.0f32; 3]);
+        for &i in t {
+            for k in 0..3 {
+                lo[k] = lo[k].min(p(i, k));
+                hi[k] = hi[k].max(p(i, k));
+                mid[k] += p(i, k) / 3.0;
+            }
+        }
+        let (xl, zl) = (mid[0].round(), mid[2].round());
+        let on = |l: f32, lo: f32, hi: f32| (lo - l).abs() <= NEAR && (hi - l).abs() <= NEAR;
+        let (h, v) = (on(zl, lo[2], hi[2]), on(xl, lo[0], hi[0]));
+        let (xl, zl) = (f64::from(xl), f64::from(zl));
+        let and = |pairs: [(f64, f64); 2], h: bool| {
+            pairs
+                .into_iter()
+                .filter(|&(x, z)| wall(h, x, z))
+                .fold(ALL, |m, (x, z)| m & edge_mask(h, x, z))
+        };
+        let off = |m: f32, a: f64, len: f64| f64::from(m) < a - 0.1 || f64::from(m) > a + len + 0.1;
+        let cut = match (h, v) {
+            _ if off(mid[0], px, pw) || off(mid[2], pz, pd) => [0; 4],
+            (true, true) => [
+                and([(xl - 1.0, zl), (xl, zl)], true),
+                1,
+                and([(xl, zl - 1.0), (xl, zl)], false),
+                0,
+            ],
+            (true, false) | (false, true) => {
+                let (x, z) = if h {
+                    (f64::from(mid[0]).floor(), zl)
+                } else {
+                    (xl, f64::from(mid[2]).floor())
+                };
+                let kind = if opening(h, x, z) && lo[1] >= client_render::rooms::WALL_STUB {
+                    2
+                } else {
+                    1
+                };
+                [edge_mask(h, x, z), kind, ALL, 0]
+            }
+            (false, false) => [ALL, 1, ALL, 0],
+        };
+        for &i in t {
+            let i = i as usize;
+            out.positions
+                .extend_from_slice(&walls.positions[i * 3..i * 3 + 3]);
+            out.normals
+                .extend_from_slice(walls.normals.get(i * 3..i * 3 + 3).unwrap_or(&[0.0; 3]));
+            out.uvs
+                .extend_from_slice(walls.uvs.get(i * 2..i * 2 + 2).unwrap_or(&[0.0; 2]));
+            cuts.push(cut);
+        }
+    }
+    (out, cuts)
+}
+
 /// The lot of `world`: fetches its model files and maps, builds its scene. (A thing whose file fails is left out.)
 async fn build(
     world: Rc<World>,
@@ -286,15 +401,34 @@ async fn build(
             scene.place(t, &IDENTITY, f);
         }
     };
-    // The walls cut away (the low walls) are what is seen; the full walls cast the sun's shadow.
     sim(
         "material.floor",
         &meshes.floors,
         flags::SHOWN | flags::CASTS_SUN,
     );
-    sim("material.wall", &meshes.walls_low, flags::SHOWN);
-    sim("material.wall", &meshes.walls, flags::CASTS_SUN);
+    drop(sim);
+    // The full walls, cut by the wall mode in view (H-03's cutaway); they cast whole.
+    let (walls, cuts) = cut_walls(&meshes.walls, &world, plot);
+    let entry = or_white("material.wall");
+    let slot = scene.surface(Surface::of(&entry));
+    if let Some(t) = scene.house_mesh(&walls, slot, colour(&entry.color), cuts) {
+        scene.place(t, &IDENTITY, flags::SHOWN | flags::CASTS_SUN);
+    }
     let [x, z, w, d] = plot;
+    // The rooms of the plot's ground storey (`lamps.ts` `markRooms`): rooms by day take their share of the sky.
+    let tile = |v: f64| v.max(0.0) as u32;
+    let diagonals = world.diagonals.as_deref().map_or(&[][..], |d| &d[..]);
+    scene.rooms = Some(
+        mark_rooms(
+            (tile(world.width), tile(world.depth)),
+            &world.rooms,
+            diagonals,
+            [tile(x), tile(z), tile(w), tile(d)],
+            0,
+            &[0],
+        )
+        .0,
+    );
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground));
@@ -590,11 +724,18 @@ impl LotView {
         self.last = now;
         let (camera, fog) = self.camera(held.0, dt, (w, h));
         let lot = self.lot.as_ref().expect("made");
+        // The bench's walls (`__bench.pose` `walls`), else the game's default: cut away.
+        let walls = match held.0.and_then(|v| v["walls"].as_str()) {
+            Some("up") => WallMode::Up,
+            Some("down") => WallMode::Down,
+            _ => WallMode::Cutaway,
+        };
         let light = Light {
             minute: held.1.map_or(self.minute, |h| h * 60.0),
             shading: Shading::Soft,
             diag: renderer.diag,
             fog: Some(fog),
+            walls,
         };
         // (A camera still moving, the orbit's inertia: another frame.)
         let moving = self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
