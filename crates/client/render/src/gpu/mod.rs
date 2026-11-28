@@ -6,8 +6,8 @@
 //! paths was made from (`render-plan/notes/R-02.md`).
 //!
 //! A frame: `Core::compute` uploads what changed and runs the frame's one compute pass (the skin's dispatch first,
-//! then the cull's five, each over every view); then each view's pass calls `Core::draw` a phase at a time, which executes the
-//! bundles of the regions touching the view. Nothing is read back; the CPU never walks draws.
+//! then the cull's five, each over every view); then each view's pass calls `Core::draw` a phase at a time, which
+//! executes the bundles of the regions touching the view. Nothing is read back; the CPU never walks draws.
 
 pub mod alloc;
 pub mod cull;
@@ -75,7 +75,13 @@ fn inputs<'a>(meshes: &'a Meshes, instances: &'a Instances, draws: &'a Draws) ->
 }
 
 impl Core {
+    /// The core with a cull of its own pipelines, made here and now (tests, the bench's measure).
     pub fn new(gpu: &Gpu, config: &Config) -> Core {
+        Core::with(gpu, config, Cull::new(&gpu.device, config.views))
+    }
+
+    /// The core on `cull` (`Cull::with`: the pipelines of the session's set).
+    pub fn with(gpu: &Gpu, config: &Config, cull: Cull) -> Core {
         let first_instance = config.first_instance.unwrap_or(true)
             && gpu
                 .features
@@ -84,7 +90,7 @@ impl Core {
             meshes: Meshes::new(gpu, config.vertices, config.indices, config.cluster_tris),
             instances: Instances::new(&gpu.device, config.instances),
             draws: Draws::new(&gpu.device, config.views, config.phases, first_instance),
-            cull: Cull::new(&gpu.device, config.views),
+            cull,
             views: Vec::new(),
             first_instance,
         }

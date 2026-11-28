@@ -113,6 +113,9 @@ pub enum Layout {
     Lines,
     /// 0: a uniform, a read-only storage buffer, two read-write ones.
     Compute,
+    /// The layout the entry point's own bindings make (a compute step with tables of its own: the cull's five,
+    /// `gpu/cull.rs`).
+    Auto,
 }
 
 /// A render pipeline of the table.
@@ -319,8 +322,9 @@ impl Layouts {
         }
     }
 
-    pub fn pipeline(&self, shape: Layout) -> &wgpu::PipelineLayout {
-        &self.pipeline[shape as usize]
+    /// The shape's pipeline layout (None for `Auto`: the pipeline makes its own).
+    pub fn pipeline(&self, shape: Layout) -> Option<&wgpu::PipelineLayout> {
+        self.pipeline.get(shape as usize)
     }
 }
 
@@ -486,7 +490,7 @@ fn describe<R>(
     });
     make(&wgpu::RenderPipelineDescriptor {
         label: Some(row.name),
-        layout: Some(layouts.pipeline(row.layout)),
+        layout: layouts.pipeline(row.layout),
         vertex: wgpu::VertexState {
             module,
             entry_point: Some("vs"),
@@ -530,7 +534,7 @@ fn describe_compute<R>(
 ) -> R {
     make(&wgpu::ComputePipelineDescriptor {
         label: Some(row.name),
-        layout: Some(layouts.pipeline(row.layout)),
+        layout: layouts.pipeline(row.layout),
         module: &modules[row.module],
         entry_point: Some(row.entry),
         compilation_options: Default::default(),

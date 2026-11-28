@@ -161,22 +161,43 @@ fn storage(
     })
 }
 
+/// The cull's steps in order: their rows of the pipeline table (`pipelines::find_compute`), their entry points
+/// and the bindings each uses.
+pub const STEPS: [(&str, &str, &[u32]); 5] = [
+    ("cull_test", "test", &[0, 1, 2, 3, 4, 6]),
+    ("cull_sum", "sum", &[0, 6, 7]),
+    ("cull_prefix", "prefix", &[0, 7]),
+    ("cull_base", "base", &[0, 5, 6, 7, 8, 9]),
+    ("cull_scatter", "scatter", &[0, 4, 5, 6, 7, 8, 10]),
+];
+
 impl Cull {
-    /// The cull for up to `views` views a frame.
+    /// The cull for up to `views` views a frame, with pipelines of its own, made here and now (tests, the bench's
+    /// measure, bakes). The game takes them from the session's set: `with`.
     pub fn new(device: &wgpu::Device, views: u32) -> Cull {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("cull"),
             source: wgpu::ShaderSource::Wgsl(include_str!("../wgsl/cull.wgsl").into()),
         });
-        let stage = |entry: &'static str, bindings: &'static [u32]| Stage {
-            pipeline: device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+        let made = STEPS.map(|(_, entry, _)| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
                 label: Some(entry),
                 layout: None,
                 module: &module,
                 entry_point: Some(entry),
                 compilation_options: Default::default(),
                 cache: None,
-            }),
+            })
+        });
+        Cull::with(device, views, made)
+    }
+
+    /// The cull on the pipelines of `STEPS`' rows, in their order (`Set::compute(find_compute(name))`: made with
+    /// the session's set, off the frame).
+    pub fn with(device: &wgpu::Device, views: u32, pipelines: [wgpu::ComputePipeline; 5]) -> Cull {
+        let mut pipelines = pipelines.into_iter();
+        let mut stage = |bindings: &'static [u32]| Stage {
+            pipeline: pipelines.next().expect("five"),
             bindings,
             group: None,
         };
@@ -188,13 +209,7 @@ impl Cull {
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
-            stages: [
-                stage("test", &[0, 1, 2, 3, 4, 6]),
-                stage("sum", &[0, 6, 7]),
-                stage("prefix", &[0, 7]),
-                stage("base", &[0, 5, 6, 7, 8, 9]),
-                stage("scatter", &[0, 4, 5, 6, 7, 8, 10]),
-            ],
+            stages: STEPS.map(|(_, _, bindings)| stage(bindings)),
             bits: None,
             sums: None,
             bases: None,

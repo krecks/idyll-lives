@@ -13,6 +13,14 @@
 // A slot is an (instance, mesh) pair of an indexed batch or an (instance, cluster) pair of a cluster batch. The
 // slots of a batch are in a row, in instance order, so the compaction keeps the order: the same picture every
 // frame for instances at the same depth.
+//
+// Each step binds only the tables it uses (at most 6 storage buffers of the 8 a stage may have), so each has the
+// layout its own bindings make.
+//@ compute cull_test entry=test layout=auto
+//@ compute cull_sum entry=sum layout=auto
+//@ compute cull_prefix entry=prefix layout=auto
+//@ compute cull_base entry=base layout=auto
+//@ compute cull_scatter entry=scatter layout=auto
 
 const NONE: u32 = 0xffffffffu;
 // Instance flags (`gpu/instances.rs`).
