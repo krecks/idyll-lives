@@ -152,12 +152,10 @@ const PLANNED: &[(&str, &str, &str)] = &[
         //@ pipeline far_depth passes=main vertex=none blend=none depth=far later",
     ),
     (
-        "post/post.wgsl",
+        // (The bloom and FXAA rows are R-10's `post/bloom.wgsl` and `post/fxaa.wgsl`.)
+        "post/glass.wgsl",
         "lib/standin_post.wgsl",
         "
-        //@ pipeline bloom_down passes=post target=hdr later
-        //@ pipeline bloom_up passes=post target=hdr blend=add later
-        //@ pipeline fxaa passes=post target=canvas
         //@ pipeline glass_blur passes=post target=ldr later",
     ),
     (

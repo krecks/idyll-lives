@@ -287,6 +287,8 @@ impl Layouts {
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, B::Sampler(wgpu::SamplerBindingType::Filtering)),
                 (S::FRAGMENT, uniform),
+                // A second picture: the compose's bloom (R-10).
+                (S::FRAGMENT, texture(float, d2)),
             ],
         );
         let lines = group("lines", &[(S::VERTEX, uniform)]);
@@ -425,7 +427,8 @@ fn describe<R>(
         // Reflections are always `rgba16float` (Low's scene may be `rg11b10ufloat`).
         Pass::Mirror => Some(wgpu::TextureFormat::Rgba16Float),
         Pass::Post => Some(match row.target {
-            Target::Hdr => wgpu::TextureFormat::Rgba16Float,
+            // The scene's own format, as today's bloom chain takes it (R-10).
+            Target::Hdr => key.scene,
             Target::Ldr => wgpu::TextureFormat::Rgba8Unorm,
             Target::Canvas => key.canvas,
         }),
@@ -596,7 +599,12 @@ pub struct How {
 
 impl Set {
     /// Starts making `key`'s set; the future fills it (spawn it; natively it is ready at once).
-    pub fn start(gpu: &Gpu, layouts: &Layouts, key: Key, how: How) -> (Set, impl Future<Output = ()> + 'static) {
+    pub fn start(
+        gpu: &Gpu,
+        layouts: &Layouts,
+        key: Key,
+        how: How,
+    ) -> (Set, impl Future<Output = ()> + 'static) {
         let How { serial, log, salt } = how;
         let device = gpu.device.clone();
         let now = gpu.hooks.now;
@@ -605,7 +613,10 @@ impl Set {
             .iter()
             .map(|m| {
                 let source = match m.standin && salt != 0 {
-                    true => m.source.replace(STANDIN_SALT, &format!("{STANDIN_SALT}{salt}")).into(),
+                    true => m
+                        .source
+                        .replace(STANDIN_SALT, &format!("{STANDIN_SALT}{salt}"))
+                        .into(),
                     false => m.source.into(),
                 };
                 device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -744,7 +755,11 @@ impl Set {
 
     /// Every message the device's compiler gave on the modules: (module, message). Empty when all compiled clean.
     pub fn messages(&self) -> impl Future<Output = Vec<(&'static str, String)>> + 'static {
-        let infos: Vec<_> = self.modules.iter().map(|m| m.get_compilation_info()).collect();
+        let infos: Vec<_> = self
+            .modules
+            .iter()
+            .map(|m| m.get_compilation_info())
+            .collect();
         async move {
             let mut out = Vec::new();
             for (m, info) in MODULES.iter().zip(infos) {

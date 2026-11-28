@@ -7,6 +7,7 @@
  *
  *   cargo assets && cargo client-loader [--dev] --bench && bun tools/bench/rs-lot.mjs
  *       [--poses orbit,wide,day,diag] [--thread main|worker] [--out <dir>] [--port 5398] [--headed]
+ *       [--extra 'quality=low&diag=noao'] [--size 1920x1080]
  *
  * The dev server serves sources only: `cargo assets`' output (web/.assets/out) is served here on another origin and
  * named by `?opt=`. Needs Playwright like render.mjs (`PLAYWRIGHT`). Exits non-zero when a check fails.
@@ -38,7 +39,17 @@ const POSES = {
   // What the surfaces give: the base colour and the normals.
   albedo: { diag: 'albedo' },
   normals: { diag: 'normals' },
+  // render.mjs's play set by day, at dusk and by night (the same `cam=orbit&hour=…&at=0&beta=0.86`), held still.
+  ...Object.fromEntries(
+    [['play-day', '13'], ['play-dusk', '19'], ['play-night', '21']].map(([n, hour]) => [
+      n,
+      { bench: 'village', hold: '1', freeze: '1', hour, at: '0', beta: '0.86', secs: '600', warmup: '0' },
+    ]),
+  ),
 };
+// More of the query on every pose (`quality=low`, `diag=noao`), and the page's size.
+const extra = Object.fromEntries(new URLSearchParams(flag('extra', '')));
+const [width, height] = flag('size', '1600x900').split('x').map(Number);
 const poses = flag('poses', 'play,orbit,far,wide,albedo').split(',');
 
 const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
@@ -67,11 +78,11 @@ const check = (name, ok, got) => {
 for (const name of poses) {
   const pose = POSES[name];
   if (!pose) throw new Error(`no pose ${name}: ${Object.keys(POSES).join(', ')}`);
-  const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+  const page = await browser.newPage({ viewport: { width, height } });
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-  const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...pose, ...(thread === 'main' ? { thread: 'main' } : {}) });
+  const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...pose, ...extra, ...(thread === 'main' ? { thread: 'main' } : {}) });
   const started = Date.now();
   await page.goto(`${server.url}/rs/?${query}`);
   const lot = () => page.evaluate(() => { try { return JSON.parse(document.title).lot ?? null; } catch { return null; } });
