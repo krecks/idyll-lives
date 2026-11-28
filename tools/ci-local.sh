@@ -65,7 +65,7 @@ step() {
       out=$(mktemp -d)
       # (Gone even when a test fails, which ends the script, as are samples still being made; the
       # path taken now, as `out` is this step's own.)
-      trap "kill \$(jobs -p) 2>/dev/null; rm -rf '$out'" EXIT
+      trap "kill \$(jobs -p) 2>/dev/null || true; rm -rf '$out'" EXIT
       # Worlds three per kind (every one Big), the same seed base making the same worlds: every base's
       # made at once (one process each), then the houses once.
       # (`--no-timing`: their time budgets were measured on an M3 Pro, so a slower or busy machine
