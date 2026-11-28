@@ -315,6 +315,7 @@ dependencies = [
  "js-sys",
  "serde",
  "serde_json",
+ "sound",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

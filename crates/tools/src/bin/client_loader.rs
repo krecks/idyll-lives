@@ -7,9 +7,10 @@
 //! - Copies each module and its wasm-bindgen glue under its content hash, so the isolation service worker keeps
 //!   them across builds (its `HASHED` rule: names directly under `assets/`).
 //! - Writes the generated JavaScript, the only JavaScript the client has: one entry script a worker kind (import
-//!   the glue, take the shell's compiled module, call the entry) and the page's one line (import the shell's glue,
-//!   start it, call `shell_main` with the client's files), put in place of `<!-- client-loader -->` in the static
-//!   page `web/rs/index.html`.
+//!   the glue, take the shell's compiled module, call the entry), the audio worklet's processor (`WORKLET`: the
+//!   engine has no glue) beside the engine's bare module, and the page's one line (import the shell's glue, start
+//!   it, call `shell_main` with the client's files), put in place of `<!-- client-loader -->` in the static page
+//!   `web/rs/index.html`.
 //!
 //! The Vite build copies `web/.rs/` into `dist/` (`rustClient` in web/vite.config.ts) and the dev server serves it.
 //! Taken over by `cargo site` at T-02.
@@ -28,6 +29,56 @@ const WORKERS: [(&str, &str, &str); 2] = [
     ("client-worker", "client", "client_main"),
     ("job-worker", "client", "job_main"),
 ];
+/// The audio engine: its package (a bare module, no wasm-bindgen), the module's file, the names it and its
+/// processor ship under.
+const AUDIO: (&str, &str, &str, &str) = (
+    "audio",
+    "audio_engine.wasm",
+    "audio-engine",
+    "audio-worklet",
+);
+/// The audio worklet's processor (RUST-PLAN.md 1.2): the engine instantiated from the compiled module in
+/// `processorOptions` (the scope has no `TextDecoder` for wasm-bindgen's glue, and no `fetch`); each quantum the
+/// ring's new records copied in with one `set` (two across its end), `process` called, the channels copied out,
+/// the one stage slice the engine asks for copied into its memory, its stats copied to the ring's header. Views
+/// are made once: the memory is fixed. `clock` (optional): a Float64Array another thread keeps at
+/// `performance.now()`, which the scope lacks; the quantum's time goes to the next `process`. The layout is
+/// `client-web`'s `audio` (header words, stats at word 64, records from byte 512) and `audio-engine`'s exports.
+const WORKLET: &str = r#"class Mixer extends AudioWorkletProcessor {
+  constructor({ processorOptions: o }) {
+    super();
+    const e = (this.e = new WebAssembly.Instance(o.module, {}).exports), m = e.memory.buffer;
+    e.init(sampleRate);
+    this.h = new Int32Array(o.ring, 0, 128);
+    this.r = new Uint8Array(o.ring, 512);
+    this.cap = this.r.length / 16;
+    this.cmd = new Uint8Array(m, e.cmd_ptr(), e.cmd_cap() * 16);
+    this.out = new Float32Array(m, e.out_ptr(), 256);
+    this.cp = new Uint32Array(m, e.copy_ptr(), 3);
+    this.st = new Int32Array(m, e.stats_ptr(), 64);
+    this.heap = new Float32Array(m);
+    this.stage = new Float32Array(o.stage);
+    this.clock = o.clock ? new Float64Array(o.clock) : null;
+    this.spent = -1;
+  }
+  process(_, [[l, r]]) {
+    const t = this.clock ? this.clock[0] : 0, h = this.h, at = h[1] >>> 0;
+    const n = Math.min((Atomics.load(h, 0) - at) >>> 0, this.cmd.length / 16), i = at % this.cap, a = Math.min(n, this.cap - i);
+    this.cmd.set(this.r.subarray(i * 16, (i + a) * 16));
+    if (a < n) this.cmd.set(this.r.subarray(0, (n - a) * 16), a * 16);
+    this.e.process(n, this.spent);
+    Atomics.store(h, 1, at + n);
+    l.set(this.out.subarray(0, 128));
+    if (r) r.set(this.out.subarray(128));
+    const c = this.cp;
+    if (c[2]) this.heap.set(this.stage.subarray(c[0], c[0] + c[2]), c[1]);
+    h.set(this.st, 64);
+    if (this.clock) this.spent = (this.clock[0] - t) * 1000;
+    return true;
+  }
+}
+registerProcessor('mixer', Mixer);
+"#;
 /// Where the page's generated line goes in `web/rs/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
 
@@ -55,7 +106,7 @@ fn run(args: &[String]) -> Result<(), String> {
     }
     let root = ll_tools::repo_root();
     if build {
-        for (pkg, _, _) in MODULES {
+        for pkg in MODULES.map(|m| m.0).into_iter().chain([AUDIO.0]) {
             let mut cmd = Command::new(root.join("tools/wasm-cache.sh"));
             cmd.arg(pkg).current_dir(&root);
             cmd.env("LL_RS_PROFILE", if dev { "client-dev" } else { "release" });
@@ -114,6 +165,13 @@ fn run(args: &[String]) -> Result<(), String> {
         )?);
     }
 
+    // (The engine and its processor are not in the page's line yet: the shell starts sound at A-02 and AU-03.)
+    let audio = site.join("pkg").join(AUDIO.0).join(AUDIO.1);
+    let audio = [
+        put(&assets, AUDIO.2, "wasm", &read(&audio)?)?,
+        put(&assets, AUDIO.3, "js", WORKLET.as_bytes())?,
+    ];
+
     let template = root.join("web/rs/index.html");
     let page = page(
         &String::from_utf8(read(&template)?).map_err(|e| format!("{}: {e}", template.display()))?,
@@ -123,7 +181,7 @@ fn run(args: &[String]) -> Result<(), String> {
         &workers[0],
     )?;
     std::fs::write(site.join("rs/index.html"), page).map_err(|e| format!("rs/index.html: {e}"))?;
-    for file in glue.iter().chain(&wasm).chain(&workers) {
+    for file in glue.iter().chain(&wasm).chain(&workers).chain(&audio) {
         let size = std::fs::metadata(assets.join(file))
             .map(|m| m.len())
             .unwrap_or(0);
@@ -213,6 +271,19 @@ mod tests {
         ));
         assert!(out.contains("shell_main('../assets/c.wasm', '../assets/w.js')"));
         assert!(page("<body></body>", "s.js", "s.wasm", "c.wasm", "w.js").is_err());
+    }
+
+    #[test]
+    fn the_worklet_processor_needs_no_glue_and_matches_the_layout() {
+        // The worklet scope cannot import wasm-bindgen's glue or fetch: the processor imports nothing.
+        assert!(!WORKLET.contains("import"));
+        assert!(!WORKLET.contains("fetch"));
+        assert!(WORKLET.contains("registerProcessor('mixer', Mixer)"));
+        // client-web's audio layout: header words 0 (written) and 1 (read), stats at word 64, records from byte 512.
+        assert!(WORKLET.contains("new Uint8Array(o.ring, 512)"));
+        assert!(WORKLET.contains("h.set(this.st, 64)"));
+        assert!(WORKLET.contains("Atomics.load(h, 0)"));
+        assert!(WORKLET.contains("Atomics.store(h, 1, at + n)"));
     }
 
     #[test]

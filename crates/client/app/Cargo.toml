@@ -28,6 +28,8 @@ client-worldgen = { path = "../worldgen" }
 js-sys = "0.3"
 serde.workspace = true
 serde_json.workspace = true
+# (AU-01's spike makes its sounds; AU-03 moves that into client-audio.)
+sound = { path = "../../sound" }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "console"] }
