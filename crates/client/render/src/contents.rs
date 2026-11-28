@@ -1,1 +1,674 @@
-//! Planned module: written by R-21 (RUST-PLAN.md 8.3).
+//! The viewed lot's contents drawn (RUST-PLAN.md R-21): the placed things from `client_scene::objects` (S-02's
+//! `LotObjects`: which show, their matrices, moving parts, chairs pulled up, ridden things hidden), their contact
+//! shadows, the props at rest on them, and the items (food, dishes, the mould on food gone off), as copies of the
+//! lot's templates (`lot::Scene`, `lot::Lot`).
+//!
+//! A thing's model is built as `buildFromFile` builds it, a template a moving part (-1: the still body), so each part
+//! draws from its own matrix buffer (`GroupDraws::buffer_of`); the motion writes those buffers and `apply` sends the
+//! rows it changed to the copies drawn from them. A contact shadow shape is a grid of vertices at its tile's texel
+//! centres, its opacity in the vertex alpha (`wgsl/overlay.wgsl`): the same bilinear read as the TS's atlas, without a
+//! texture binding the scene layout does not have.
+//!
+//! Not here (render-plan/notes/R-21.md): fences, gates and garden light pools (their geometry and rules are S-06's,
+//! not ported yet), glows (the lamps' light, R-07), mirrors (R-12), a player's resizing and paint, the entries'
+//! primitive parts and stand-in blocks for missing files.
+
+use crate::assets::model::LoadedFile;
+use crate::gpu::instances::flags;
+use crate::gpu::meshes::Vertex;
+use crate::lot::{Kind, Lot, Part, Pieces, Scene, Surface, pieces, wound};
+use client_base::assets_types::MaterialEntry;
+use client_base::content_index::Content;
+use client_base::content_types_a::Layer;
+use client_base::lens::WALL_HEIGHT;
+use client_base::protocol_build::ItemPlacement;
+use client_base::snapshot_layout::SnapshotLayout;
+use client_base::storeys::{StoreyLayout, storey_of_row, storey_row, storey_shown};
+use client_scene::contact_shadow::{CONTACT_TILE, ContactPiece, ContactShape, contact_shape};
+use client_scene::items::{ItemView, MOLD_COLOR, MOLD_OPACITY, place_items, shown_items};
+use client_scene::math::{invert, multiply};
+use client_scene::model_clips::{ClipTrack, ModelClip};
+use client_scene::model_entry::ModelEntryX;
+use client_scene::model_parts_a::{Floats, sphere_data};
+use client_scene::model_parts_b::data_box;
+use client_scene::object_motion::MotionParts;
+use client_scene::objects::{
+    LotObjects, LotView, LotWorld, Outline, RestProps, TemplateInfo, Updated, plan,
+};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+/// The props drawn at rest on a thing, by its kind: the prop's model, where and turned how (degrees) in the thing's
+/// frame. (`characters/actions.ts` `REST_PROPS`, S-03's table, one entry; read from there once it is ported.)
+const REST_PROPS: &[(&str, &str, [f64; 3], [f64; 3])] = &[(
+    "phoneBooth",
+    "tool.receiver",
+    [-0.1, 1.42, -0.31],
+    [-90.0, 0.0, 0.0],
+)];
+
+/// The things' instance flags: drawn, and casting the sun's shadow.
+const DRAWN: u32 = flags::SHOWN | flags::CASTS_SUN;
+
+/// The lot in view: its storeys' rows, the plot (tiles: x, z, w, d on the ground's rows) and the storey in view.
+#[derive(Clone, Copy, Debug)]
+pub struct PlotView {
+    pub layout: StoreyLayout,
+    pub plot: [f64; 4],
+    pub storey: f64,
+}
+
+impl PlotView {
+    fn inside(&self, x: f64, z: f64, margin: f64) -> bool {
+        let [px, pz, w, d] = self.plot;
+        x >= px - margin && x <= px + w + margin && z >= pz - margin && z <= pz + d + margin
+    }
+}
+
+impl LotView for PlotView {
+    fn storey(&self) -> f64 {
+        self.storey
+    }
+    fn storey_of(&self, z: f64) -> f64 {
+        storey_of_row(&self.layout, z)
+    }
+    fn row_of(&self, k: f64) -> f64 {
+        storey_row(&self.layout, k)
+    }
+    fn in_view(&self, x: f64, z: f64, margin: f64) -> bool {
+        self.inside(x, z, margin)
+    }
+    // shortcut: no flat is closed; the flats' rule comes with the session's lot view (R-19/G-10).
+    fn closed(&self, _: f64, _: f64, _: f64) -> bool {
+        false
+    }
+}
+
+impl ItemView for PlotView {
+    fn storey_of(&self, z: f64) -> f64 {
+        storey_of_row(&self.layout, z)
+    }
+    fn shown(&self, k: f64) -> bool {
+        storey_shown(k, self.storey)
+    }
+    fn ground_z(&self, z: f64) -> f64 {
+        z - storey_row(&self.layout, storey_of_row(&self.layout, z))
+    }
+    fn storey_height(&self) -> f64 {
+        WALL_HEIGHT
+    }
+    fn in_view(&self, x: f64, z: f64, _: f64) -> bool {
+        self.inside(x, z, 0.0)
+    }
+}
+
+/// The model keys the contents of `world` in `view` need files for: the shown things', the items', the props'.
+pub fn models(
+    world: &LotWorld,
+    items: &[ItemPlacement],
+    content: &Content,
+    entry: &dyn Fn(&str) -> Option<Rc<ModelEntryX>>,
+    view: &PlotView,
+) -> Vec<String> {
+    let groups = plan(world, content, entry, view);
+    let mut out: Vec<String> = groups.iter().map(|g| g.model.clone()).collect();
+    out.extend(
+        shown_items(items, content, view)
+            .into_iter()
+            .map(|(m, _)| m),
+    );
+    for &(kind, key, ..) in REST_PROPS {
+        if groups
+            .iter()
+            .any(|g| g.objects.iter().any(|&i| world.objects[i].def == kind))
+        {
+            out.push(key.to_string());
+        }
+    }
+    let mut seen = HashSet::new();
+    out.retain(|m| seen.insert(m.clone()));
+    out
+}
+
+/// A model built for the lot: its scene templates, one a moving part (the still body first), what the lot's logic
+/// reads of it, and each template's triangles in model space (the table tuck's CPU copy).
+struct Model {
+    templates: Vec<usize>,
+    info: Rc<TemplateInfo>,
+    geometry: Vec<(Vec<f32>, Vec<u32>)>,
+}
+
+/// `buildClips`: a file's clips in a build's model space (`space`; no resize, so no hinge shifts).
+fn build_clips(clips: &[(String, ModelClip)], space: &[f64; 16]) -> Vec<(String, ModelClip)> {
+    let mut inverse = [0.0; 16];
+    invert(space, &mut inverse);
+    let built = |poses: &[f32]| -> Vec<f32> {
+        let mut out = Vec::with_capacity(poses.len());
+        let (mut back, mut done) = ([0.0; 16], [0.0; 16]);
+        for pose in poses.as_chunks::<16>().0 {
+            // Into the file's space, posed, and out again.
+            let pose: Vec<f64> = pose.iter().map(|&v| f64::from(v)).collect();
+            multiply(&inverse, &pose, &mut back);
+            multiply(&back, space, &mut done);
+            out.extend(done.map(|v| v as f32));
+        }
+        out
+    };
+    clips
+        .iter()
+        .map(|(name, clip)| {
+            let tracks = clip
+                .tracks
+                .iter()
+                .map(|t| ClipTrack {
+                    part: t.part,
+                    poses: built(&t.poses),
+                    depth: t.depth,
+                })
+                .collect();
+            (
+                name.clone(),
+                ModelClip {
+                    duration: clip.duration,
+                    tracks,
+                },
+            )
+        })
+        .collect()
+}
+
+fn floats(f: &Floats) -> Vec<f32> {
+    (0..f.len()).map(|i| f.get(i) as f32).collect()
+}
+
+/// The model `entry` of `file`: a template a moving part, its height, bottom and outline, its moving parts and clips,
+/// and with `contact` its contact shadow's shape (things on the floor or a top).
+fn model(
+    scene: &mut Scene,
+    entry: &ModelEntryX,
+    file: &LoadedFile,
+    finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+    contact: bool,
+) -> Model {
+    let p: Pieces = pieces(entry, file, finish);
+    let boxes: Vec<_> = p.list.iter().map(|x| data_box(&x.2.positions)).collect();
+    let lo = |k: usize| boxes.iter().map(|b| b.lo[k]).fold(f64::INFINITY, f64::min);
+    let hi = |k: usize| {
+        boxes
+            .iter()
+            .map(|b| b.hi[k])
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
+    let parts: Vec<i32> = (-1..file.parts.len() as i32).collect();
+    let mut templates = Vec::with_capacity(parts.len());
+    let mut geometry = Vec::with_capacity(parts.len());
+    for &part in &parts {
+        templates.push(scene.template_of(file, &p, Some(part), finish));
+        let (mut positions, mut indices) = (Vec::new(), Vec::new());
+        for x in p.list.iter().filter(|x| file.pieces[x.0].part == part) {
+            let first = (positions.len() / 3) as u32;
+            positions.extend(floats(&x.2.positions));
+            indices.extend(x.2.indices.iter().map(|i| first + i));
+        }
+        geometry.push((positions, indices));
+    }
+    let shape = contact
+        .then(|| {
+            let list: Vec<ContactPiece> = p
+                .list
+                .iter()
+                .map(|x| ContactPiece {
+                    positions: x.2.positions.clone(),
+                    indices: x.2.indices.clone(),
+                })
+                .collect();
+            contact_shape(&list)
+        })
+        .flatten();
+    let some = !boxes.is_empty();
+    let info = TemplateInfo {
+        height: if some { hi(1).max(0.0) } else { 0.0 },
+        bottom: some.then(|| lo(1)),
+        outline: some.then(|| Outline {
+            min_x: lo(0),
+            max_x: hi(0),
+            min_z: lo(2),
+            max_z: hi(2),
+        }),
+        motion: (!file.parts.is_empty()).then(|| {
+            Rc::new(MotionParts {
+                parts: parts.clone(),
+                clips: build_clips(&file.clips, &p.space),
+            })
+        }),
+        contact: shape.map(Rc::new),
+        glows: Vec::new(),
+        mirrors: Vec::new(),
+    };
+    Model {
+        templates,
+        info: Rc::new(info),
+        geometry,
+    }
+}
+
+/// A contact shadow's mesh: a vertex at each texel centre of its tile over the unit square (x along the tile's
+/// columns, z along its rows: `contactBlob`'s u and v), its opacity the texel's.
+fn contact_grid(scene: &mut Scene, shape: &ContactShape) -> usize {
+    let slot = scene.surface(Surface::plain(1.0, 0.0));
+    let t = CONTACT_TILE;
+    let at = |i: usize| (i as f32 + 0.5) / t as f32 - 0.5;
+    let vertices: Vec<Vertex> = (0..t * t)
+        .map(|n| Vertex {
+            position: [at(n % t), 0.0, at(n / t)],
+            normal: [0, 32767, 0],
+            slot,
+            colour: [0, 0, 0, shape.alpha[n]],
+            uv: [0.0; 2],
+        })
+        .collect();
+    let mut indices = Vec::with_capacity((t - 1) * (t - 1) * 6);
+    for j in 0..t - 1 {
+        for i in 0..t - 1 {
+            let a = (j * t + i) as u32;
+            let (b, c, d) = (a + 1, a + t as u32, a + t as u32 + 1);
+            indices.extend([a, b, c, b, d, c]);
+        }
+    }
+    // (Wound as every surface is: the GPU cull's normal cone takes it as facing up.)
+    wound(&vertices, &mut indices);
+    scene.templates.push(vec![Part {
+        kind: Kind::Contact,
+        vertices,
+        indices,
+        cuts: Vec::new(),
+    }]);
+    scene.templates.len() - 1
+}
+
+/// The lot's contents as drawn: the things' logic and, per matrix buffer, the placements its copies are.
+pub struct Contents {
+    pub objects: LotObjects,
+    /// Per `ObjectBuffers` buffer: (copy, placement) for each copy drawn from it.
+    copies: HashMap<usize, Vec<(usize, usize)>>,
+    /// The props at rest, each kind's copies' placements.
+    rest: Vec<(RestProps, Vec<usize>)>,
+    /// Per item model: its template and height (None: no file).
+    item_models: HashMap<String, Option<(usize, f64)>>,
+    mould: usize,
+    /// The items' placements now.
+    items: Vec<usize>,
+}
+
+impl Contents {
+    /// The contents of `world` in `view` into `scene` (its templates and the things' copies; the items are placed on
+    /// the made lot by `set_items`): the shown things built by S-02's `LotObjects` with their templates from `files`
+    /// (by model key; a model without a file draws nothing), their contact shadows and props at rest, and templates for
+    /// the shown items' models.
+    #[allow(clippy::too_many_arguments)]
+    pub fn build(
+        scene: &mut Scene,
+        world: &LotWorld,
+        items: &[ItemPlacement],
+        content: &Content,
+        entry: &dyn Fn(&str) -> Option<Rc<ModelEntryX>>,
+        files: &HashMap<String, LoadedFile>,
+        finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+        view: &PlotView,
+    ) -> Contents {
+        let groups = plan(world, content, entry, view);
+        // One model a key and shadow rule (a player's size and paint are not built yet: their groups share it).
+        let mut by_model: HashMap<String, Option<Rc<Model>>> = HashMap::new();
+        let mut built: Vec<Option<Rc<Model>>> = Vec::with_capacity(groups.len());
+        for g in &groups {
+            let def = content.object(&world.objects[g.objects[0]].def);
+            let contact = matches!(
+                def.and_then(|d| d.layer),
+                None | Some(Layer::Floor | Layer::Surface)
+            );
+            let m = by_model
+                .entry(format!("{}|{contact}", g.model))
+                .or_insert_with(|| {
+                    let (e, f) = (entry(&g.model)?, files.get(&g.model)?);
+                    Some(Rc::new(model(scene, &e, f, finish, contact)))
+                })
+                .clone();
+            built.push(m);
+        }
+        let infos = built
+            .iter()
+            .map(|m| m.as_ref().map_or_else(Default::default, |m| m.info.clone()))
+            .collect();
+        let geometry = |n: usize| {
+            built[n]
+                .as_ref()
+                .map_or_else(Vec::new, |m| m.geometry.clone())
+        };
+        let mut objects = LotObjects::new();
+        // (Moving parts cast on every preset this lot draws; Low's rule is R-08's.)
+        objects.build(world, content, entry, view, groups, infos, true, &geometry);
+        let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+        let mut put =
+            |scene: &mut Scene, buffer: usize, i: usize, template: usize, m: [f32; 16], f: u32| {
+                copies
+                    .entry(buffer)
+                    .or_default()
+                    .push((i, scene.placed.len()));
+                scene.place(template, &m.map(f64::from), f);
+            };
+        for n in 0..objects.draws.len() {
+            let Some(model) = &built[n] else { continue };
+            let motion = objects.templates[n].motion.clone();
+            let d = objects.draws[n].clone();
+            for (j, &template) in model.templates.iter().enumerate() {
+                let buffer = d.buffer_of(motion.as_deref(), j);
+                for i in 0..d.count {
+                    let m = objects.motion.hooks.row(buffer, i);
+                    put(scene, buffer, i, template, m, DRAWN);
+                }
+            }
+        }
+        // Contact shadows: a mesh a shape, a copy a thing with one (the shadow buffer's copy i is thing i's).
+        if let Some(buffer) = objects.shadows.as_ref().map(|s| s.buffer) {
+            let mut grids: Vec<(Rc<ContactShape>, usize)> = Vec::new();
+            for i in 0..objects.placed.len() {
+                let group = objects.placed[i].group;
+                let Some(shape) = objects.templates[group].contact.clone() else {
+                    continue;
+                };
+                let template = match grids.iter().find(|(s, _)| Rc::ptr_eq(s, &shape)) {
+                    Some(&(_, t)) => t,
+                    None => {
+                        let t = contact_grid(scene, &shape);
+                        grids.push((shape, t));
+                        t
+                    }
+                };
+                let m = objects.motion.hooks.row(buffer, i);
+                put(scene, buffer, i, template, m, flags::SHOWN);
+            }
+        }
+        // The props at rest on the things shown.
+        let mut rest = Vec::new();
+        for &(kind, key, at, turn) in REST_PROPS {
+            let on: Vec<(f64, [f32; 16])> = objects
+                .placed
+                .iter()
+                .filter(|p| world.objects.iter().any(|o| o.id == p.id && o.def == kind))
+                .map(|p| (p.id, objects.motion.hooks.row(p.pop.matrices, p.pop.index)))
+                .collect();
+            let (Some(e), Some(f), false) = (entry(key), files.get(key), on.is_empty()) else {
+                continue;
+            };
+            let template = scene.template_of(f, &pieces(&e, f, finish), None, finish);
+            let props = RestProps::new(&on, at, turn);
+            let placed = props
+                .matrices
+                .as_chunks::<16>()
+                .0
+                .iter()
+                .map(|m| {
+                    scene.place(template, &m.map(f64::from), DRAWN);
+                    scene.placed.len() - 1
+                })
+                .collect();
+            rest.push((props, placed));
+        }
+        // The items' models, and the mould's film (a flattened sphere, blended, casting nothing).
+        let mut item_models = HashMap::new();
+        for (key, _) in shown_items(items, content, view) {
+            let made = entry(&key).zip(files.get(&key)).map(|(e, f)| {
+                let p = pieces(&e, f, finish);
+                let height = p
+                    .list
+                    .iter()
+                    .map(|x| data_box(&x.2.positions).hi[1])
+                    .fold(0.0, f64::max);
+                (scene.template_of(f, &p, None, finish), height)
+            });
+            item_models.insert(key, made);
+        }
+        let slot = scene.surface(Surface::plain(0.9, 0.0));
+        let colour = MOLD_COLOR.map(|c| (c * 255.0).round() as u8);
+        let film = sphere_data(1.0, 1.0, 1.0, 6.0);
+        let mut vertices = crate::assets::model::vertices(&film, slot);
+        for v in &mut vertices {
+            v.colour = [
+                colour[0],
+                colour[1],
+                colour[2],
+                (MOLD_OPACITY * 255.0).round() as u8,
+            ];
+        }
+        let mut indices = film.indices;
+        wound(&vertices, &mut indices);
+        scene.templates.push(vec![Part {
+            kind: Kind::Glass,
+            vertices,
+            indices,
+            cuts: Vec::new(),
+        }]);
+        let mould = scene.templates.len() - 1;
+        // (Every buffer is in the scene as built.)
+        objects.buffers().take_uploads();
+        Contents {
+            objects,
+            copies,
+            rest,
+            item_models,
+            mould,
+            items: Vec::new(),
+        }
+    }
+
+    /// Sends the rows the things' logic changed (`ObjectBuffers::take_uploads`) to their copies on `lot`. Whether any.
+    pub fn apply(&mut self, lot: &mut Lot) -> bool {
+        let uploads = self.objects.buffers().take_uploads();
+        for &(buffer, _) in &uploads {
+            for &(i, placement) in self.copies.get(&buffer).into_iter().flatten() {
+                lot.set_placement(placement, &self.objects.motion.hooks.row(buffer, i));
+            }
+        }
+        !uploads.is_empty()
+    }
+
+    /// The game's frame (`LotObjects::update`: clips, screens, fires) from the snapshot, sent to `lot`.
+    pub fn update(
+        &mut self,
+        lot: &mut Lot,
+        curr: &[f32],
+        layout: &SnapshotLayout,
+        now: f64,
+        eye: [f64; 3],
+    ) -> Updated {
+        let updated = self.objects.update(curr, layout, now, eye);
+        self.apply(lot);
+        updated
+    }
+
+    /// Hides the props at rest on the things in `taken` (in a resident's hand), shows the others again.
+    pub fn take_rest_props(&mut self, lot: &mut Lot, taken: &HashSet<i64>) {
+        for (props, placed) in &mut self.rest {
+            if props.take(taken) {
+                for (m, &p) in props.matrices.as_chunks::<16>().0.iter().zip(placed.iter()) {
+                    lot.set_placement(p, m);
+                }
+            }
+        }
+    }
+
+    /// The items drawn on `lot` anew (`ItemLayer.rebuild`): those shown, a copy each of its model's template, and the
+    /// mould's films. shortcut: a model whose template was not built with the lot (no file then) draws nothing until
+    /// the lot is built again; the stand-in block and building it on arrival come with the template cache (S-12).
+    pub fn set_items(
+        &mut self,
+        lot: &mut Lot,
+        items: &[ItemPlacement],
+        content: &Content,
+        view: &PlotView,
+    ) {
+        for p in self.items.drain(..) {
+            lot.remove_placement(p);
+        }
+        let models = &self.item_models;
+        let height = |m: &str| models.get(m).copied().flatten().map_or(0.0, |t| t.1);
+        let built = place_items(
+            items,
+            content,
+            view,
+            shown_items(items, content, view),
+            &height,
+        );
+        for (model, matrices) in &built.models {
+            let Some(&Some((template, _))) = self.item_models.get(model) else {
+                continue;
+            };
+            for m in matrices.as_chunks::<16>().0 {
+                self.items.push(lot.add_placement(template, m, DRAWN));
+            }
+        }
+        for m in built.molds.as_chunks::<16>().0 {
+            self.items
+                .push(lot.add_placement(self.mould, m, flags::SHOWN));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frame::Diag;
+    use crate::gpu::measure::tests::{ball, renderer};
+    use crate::lot::{Camera, Light};
+    use crate::pipelines::{How, Key, Layouts, Set};
+    use client_base::render_types::Shading;
+
+    /// A clip in the identity space is the file's; in a turned space each pose is the turn's inverse, the pose, the
+    /// turn (row-vector layout: a vertex times them in that order).
+    #[test]
+    fn clips_follow_the_build_space() {
+        let mut pose = [0.0f32; 16];
+        (pose[0], pose[5], pose[10], pose[15], pose[12]) = (1.0, 1.0, 1.0, 1.0, 2.0);
+        let clips = vec![(
+            "open".to_string(),
+            ModelClip {
+                duration: 1.0,
+                tracks: vec![ClipTrack {
+                    part: 0.0,
+                    poses: pose.to_vec(),
+                    depth: 0.0,
+                }],
+            },
+        )];
+        let mut id = [0.0; 16];
+        client_scene::math::identity(&mut id);
+        assert_eq!(build_clips(&clips, &id), clips);
+        // A half turn about y: the part's move along +x in the file is along -x in the build.
+        let mut half = [0.0; 16];
+        client_scene::math::rotation_y(std::f64::consts::PI, &mut half);
+        let built = &build_clips(&clips, &half)[0].1.tracks[0].poses;
+        assert!(
+            (built[12] + 2.0).abs() < 1e-5 && built[14].abs() < 1e-5,
+            "{built:?}"
+        );
+    }
+
+    /// A contact shadow's grid holds its tile's texels at their centres, rows along +z.
+    #[test]
+    fn a_contact_grid_is_its_tile() {
+        let t = CONTACT_TILE;
+        let mut alpha = vec![0u8; t * t];
+        alpha[t + 2] = 200;
+        let shape = ContactShape {
+            min_x: -1.0,
+            max_x: 1.0,
+            min_z: -0.5,
+            max_z: 0.5,
+            alpha,
+        };
+        let mut scene = Scene::default();
+        let g = contact_grid(&mut scene, &shape);
+        let part = &scene.templates[g][0];
+        assert_eq!(part.kind, Kind::Contact);
+        assert_eq!(part.vertices.len(), t * t);
+        assert_eq!(part.indices.len(), (t - 1) * (t - 1) * 6);
+        let v = &part.vertices[t + 2];
+        assert_eq!(v.colour[3], 200);
+        let at = |i: f32| (i + 0.5) / t as f32 - 0.5;
+        assert_eq!(v.position, [at(2.0), 0.0, at(1.0)]);
+    }
+
+    /// Through the renderer: a thing, its contact shadow (blended, never in the sun map), a copy moved, one added and
+    /// one removed; each frame draws without a device error and nothing is made in play.
+    #[test]
+    fn copies_move_come_and_go() {
+        let Some(mut renderer) = renderer(320, 180) else {
+            return;
+        };
+        let layouts = Layouts::new(&renderer.gpu.device);
+        let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+        let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+        pollster::block_on(fill);
+        let mut scene = Scene::default();
+        let (v, i) = ball(12, 1.0, [255; 4]);
+        scene.templates.push(vec![Part {
+            kind: Kind::Opaque,
+            vertices: v,
+            indices: i,
+            cuts: Vec::new(),
+        }]);
+        let shape = ContactShape {
+            min_x: -0.5,
+            max_x: 0.5,
+            min_z: -0.5,
+            max_z: 0.5,
+            alpha: vec![255; CONTACT_TILE * CONTACT_TILE],
+        };
+        let grid = contact_grid(&mut scene, &shape);
+        let at = |x: f32| {
+            let mut m = [0.0f32; 16];
+            (m[0], m[5], m[10], m[15], m[12], m[13]) = (1.0, 1.0, 1.0, 1.0, x, 0.5);
+            m
+        };
+        scene.place(0, &at(0.0).map(f64::from), DRAWN);
+        scene.place(grid, &at(0.0).map(f64::from), DRAWN);
+        let gpu = &renderer.gpu;
+        let mut lot =
+            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, 1024).expect("made");
+        let camera = Camera {
+            eye: [-8.0, 6.0, -8.0],
+            target: [0.0; 3],
+            fov: 0.7,
+            near: 0.3,
+            far: 400.0,
+        };
+        let light = Light {
+            minute: 600.0,
+            shading: Shading::Soft,
+            diag: Diag::default(),
+            fog: None,
+            walls: client_base::render_types::WallMode::Cutaway,
+            page: false,
+        };
+        let mut frame = |lot: &mut Lot, now: f64| {
+            renderer.gate.scene_changed();
+            renderer.frame(now, 0.0, |f| lot.draw(f, &camera, &light, (320, 180)));
+        };
+        frame(&mut lot, 16.0);
+        // Main: the ball and the shadow; the sun map: the ball alone.
+        assert_eq!(lot.draws, (2, 1));
+        lot.set_placement(0, &at(1.0));
+        assert!(
+            !lot.same(&camera, &light, (320, 180)),
+            "a moved copy draws again"
+        );
+        let added = lot.add_placement(0, &at(-2.0), DRAWN);
+        frame(&mut lot, 33.0);
+        assert_eq!(lot.draws, (2, 1), "one batch a mesh, however many copies");
+        lot.remove_placement(added);
+        lot.remove_placement(1);
+        frame(&mut lot, 50.0);
+        assert_eq!(lot.draws, (1, 1));
+        assert_eq!(crate::pipelines::made_in_play(), 0);
+    }
+}

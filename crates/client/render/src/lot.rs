@@ -49,25 +49,27 @@ pub const SKY_SH: [f32; 27] = [
 ];
 
 /// How a part is drawn: the pipeline it takes (its key in the core's batches).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Kind {
     Opaque = 0,
     Cutout = 1,
-    Glass = 2,
+    /// A contact shadow (`wgsl/overlay.wgsl`): blended before the glass, casts nothing.
+    Contact = 2,
+    Glass = 3,
     /// A house mesh with its wall-cut stream (`Part::cuts`): cut by the wall mode in view (H-03).
-    House = 3,
+    House = 4,
     /// Lit, drawn a little towards the eye over what it lies on (road paint); casts nothing.
-    Decal = 4,
+    Decal = 5,
     /// Unlit, added on top (a lamp's shade, a screen); casts nothing.
-    Glow = 5,
+    Glow = 6,
     /// Unlit, blended by its alpha (Build mode's films); casts nothing.
-    Film = 6,
+    Film = 7,
 }
 
 impl Kind {
     /// Drawn after the opaque things, blended.
     fn blended(self) -> bool {
-        matches!(self, Kind::Glass | Kind::Glow | Kind::Film)
+        matches!(self, Kind::Contact | Kind::Glass | Kind::Glow | Kind::Film)
     }
 
     /// In the sun map.
@@ -76,9 +78,10 @@ impl Kind {
     }
 }
 
-const KINDS: [Kind; 7] = [
+const KINDS: [Kind; 8] = [
     Kind::Opaque,
     Kind::Cutout,
+    Kind::Contact,
     Kind::Glass,
     Kind::House,
     Kind::Decal,
@@ -86,9 +89,10 @@ const KINDS: [Kind; 7] = [
     Kind::Film,
 ];
 /// The rows of `wgsl/surface.wgsl` the kinds are drawn with.
-const ROWS: [&str; 7] = [
+const ROWS: [&str; 8] = [
     "object",
     "object_cutout",
+    "contact_shadow",
     "glass",
     "house",
     "decal",
@@ -247,7 +251,7 @@ pub struct Scene {
 
 /// A triangle list wound so each front's edges cross against its normal (fronts counter-clockwise on screen in the
 /// game's left-handed space, as the pipelines take them), whatever the source's winding.
-fn wound(vertices: &[Vertex], indices: &mut [u32]) {
+pub(crate) fn wound(vertices: &[Vertex], indices: &mut [u32]) {
     for t in indices.as_chunks_mut::<3>().0 {
         let p = |i: u32| vertices[i as usize].position;
         let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
@@ -269,6 +273,64 @@ fn wound(vertices: &[Vertex], indices: &mut [u32]) {
 /// sRGB from linear 0..1 (glTF base colours and the files' baked shading are linear; vertex colours are sRGB).
 fn srgb(linear: f64) -> f64 {
     linear.max(0.0).powf(1.0 / 2.2)
+}
+
+/// A model file's shown pieces as a build has them: each (its index in the file, its override, its data and its
+/// grown-in full data) in the build's model space, and that space (the file's vertices times it: the entry's
+/// `scale`, `rotationY` and `offset`, then `fit`).
+pub struct Pieces {
+    pub list: Vec<(usize, Option<MaterialOverride>, VData, Option<VData>)>,
+    pub space: [f64; 16],
+}
+
+/// The shown pieces of `file` for `entry` (`buildFromFile`'s first steps): hidden ones left out, moved into the
+/// entry's space, fitted.
+pub fn pieces(
+    entry: &ModelEntryX,
+    file: &LoadedFile,
+    finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+) -> Pieces {
+    let overrides = entry.extras.materials.as_ref();
+    let has = |key: &str| finish(key).is_some();
+    let override_for = |name: &str| -> Option<MaterialOverride> {
+        overrides
+            .and_then(|o| o.get(name).cloned())
+            .or_else(|| named_finish(name, Some(&has)))
+            .or_else(|| overrides.and_then(|o| o.get("*").cloned()))
+    };
+    let mut space = [0.0; 16];
+    entry_space(entry, &mut space);
+    let moved = |data: &VData| {
+        let mut data = copy_data(data);
+        transform_data(&mut data, &space);
+        data
+    };
+    let mut list: Vec<(usize, Option<MaterialOverride>, VData, Option<VData>)> = Vec::new();
+    for (i, p) in file.pieces.iter().enumerate() {
+        let ov = override_for(&p.material_name);
+        if ov.as_ref().is_none_or(|o| o.hide != Some(true)) {
+            list.push((i, ov, moved(&p.data), p.full.as_ref().map(moved)));
+        }
+    }
+    if let (Some(fit), false) = (entry.extras.fit, list.is_empty()) {
+        let mut datas: Vec<VData> = list.iter().map(|p| p.2.clone()).collect();
+        let align = entry.extras.align.unwrap_or(Align::Centre);
+        let fitted = fit_into(
+            &mut datas,
+            fit,
+            align,
+            entry.entry.offset.unwrap_or([0.0; 3]),
+        );
+        for (p, d) in list.iter_mut().zip(datas) {
+            p.2 = d;
+            if let Some(full) = &mut p.3 {
+                transform_data(full, &fitted);
+            }
+        }
+        let before = space;
+        client_scene::math::multiply(&before, &fitted, &mut space);
+    }
+    Pieces { list, space }
 }
 
 impl Scene {
@@ -388,55 +450,34 @@ impl Scene {
         self.single(Kind::Opaque, vertices, vec![0, 1, 2, 0, 2, 3])
     }
 
-    /// A template of a model file as `buildFromFile` (`pc/models.ts`) builds it at rest: in the entry's space (its
-    /// `scale`, `rotationY` and `offset`, or `fit`), each piece in its override's finish (`finish(key)`, a manifest
-    /// material) or in its file material (base colour, roughness, metalness; blended or cut out as the file says),
-    /// merged into one mesh a kind; pieces the entry hides left out. Not here yet (S-02, S-12): the entry's
-    /// primitive `parts`, a player's resizing and colours, glows, mirrors, far versions.
+    /// A template of a whole model file as `buildFromFile` builds it at rest (`pieces`, then `template_of`).
     pub fn template(
         &mut self,
         entry: &ModelEntryX,
         file: &LoadedFile,
         finish: &dyn Fn(&str) -> Option<MaterialEntry>,
     ) -> usize {
-        let overrides = entry.extras.materials.as_ref();
-        let has = |key: &str| finish(key).is_some();
-        let override_for = |name: &str| -> Option<MaterialOverride> {
-            overrides
-                .and_then(|o| o.get(name).cloned())
-                .or_else(|| named_finish(name, Some(&has)))
-                .or_else(|| overrides.and_then(|o| o.get("*").cloned()))
-        };
-        let mut space = [0.0; 16];
-        entry_space(entry, &mut space);
-        let moved = |data: &VData| {
-            let mut data = copy_data(data);
-            transform_data(&mut data, &space);
-            data
-        };
-        let mut pieces: Vec<(usize, Option<MaterialOverride>, VData, Option<VData>)> = Vec::new();
-        for (i, p) in file.pieces.iter().enumerate() {
-            let ov = override_for(&p.material_name);
-            if ov.as_ref().is_none_or(|o| o.hide != Some(true)) {
-                pieces.push((i, ov, moved(&p.data), p.full.as_ref().map(moved)));
-            }
-        }
-        if let (Some(fit), false) = (entry.extras.fit, pieces.is_empty()) {
-            let mut datas: Vec<VData> = pieces.iter().map(|p| p.2.clone()).collect();
-            let align = entry.extras.align.unwrap_or(Align::Centre);
-            let fitted = fit_into(
-                &mut datas,
-                fit,
-                align,
-                entry.entry.offset.unwrap_or([0.0; 3]),
-            );
-            for (p, d) in pieces.iter_mut().zip(datas) {
-                p.2 = d;
-                if let Some(full) = &mut p.3 {
-                    transform_data(full, &fitted);
-                }
-            }
-        }
+        let p = pieces(entry, file, finish);
+        self.template_of(file, &p, None, finish)
+    }
+
+    /// A template of a model file's `pieces` as `buildFromFile` (`pc/models.ts`) builds it at rest (only those of
+    /// moving part `part` with `Some`; -1: the still body): each piece in its override's finish (`finish(key)`, a
+    /// manifest material) or in its file material (base colour, roughness, metalness; blended or cut out as the file
+    /// says), merged into one mesh a kind. Not here yet (S-12): the entry's primitive `parts`, a player's resizing and
+    /// colours, glows, mirrors, far versions.
+    pub fn template_of(
+        &mut self,
+        file: &LoadedFile,
+        pieces: &Pieces,
+        part: Option<i32>,
+        finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+    ) -> usize {
+        let pieces = pieces
+            .list
+            .iter()
+            .filter(|p| part.is_none_or(|k| file.pieces[p.0].part == k))
+            .cloned();
         let mut by_kind: Vec<Part> = Vec::new();
         for (i, ov, data, full) in pieces {
             let source = &file.pieces[i];
@@ -905,7 +946,7 @@ struct Targets {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 7]; 3],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 8]; 3],
     groups: &'a Groups,
     data: &'a wgpu::BindGroup,
     key: Key,
@@ -952,7 +993,7 @@ impl Recorder for Rec<'_> {
 pub struct Lot {
     core: Core,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 7]; 3],
+    pipes: [[Option<wgpu::RenderPipeline>; 8]; 3],
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
     pub post: Post,
     data_layout: wgpu::BindGroupLayout,
@@ -979,6 +1020,37 @@ pub struct Lot {
     pub post_draws: (u32, u32),
     /// Maps that could not be used (no file given, not square, under `MAP_SIZE`): drawn without.
     pub missing: Vec<String>,
+    /// Per template its meshes and kinds; the lot's region; per placement its instances (empty: removed).
+    meshes: Vec<Vec<(u32, Kind)>>,
+    region: u32,
+    placed: Vec<Vec<u32>>,
+}
+
+/// The instances of a copy of a template (`meshes`) at `rows` in `region`. (Only what `Kind::casts` casts the sun's shadow.)
+fn place(
+    core: &mut Core,
+    region: u32,
+    meshes: &[(u32, Kind)],
+    rows: [[f32; 4]; 3],
+    f: u32,
+    (colour, extra): (u32, u32),
+) -> Vec<u32> {
+    meshes
+        .iter()
+        .map(|&(mesh, kind)| {
+            // (Only the opaque, the cut-out and the house cast the sun's shadow.)
+            let f = if kind.casts() {
+                f
+            } else {
+                f & !flags::CASTS_SUN
+            };
+            let mut row = InstanceRow::new(rows, mesh, f);
+            (row.colour, row.extra) = (colour, extra);
+            let id = core.instances.add(row);
+            core.draws.place(region, kind as u32, id);
+            id
+        })
+        .collect()
 }
 
 impl Lot {
@@ -1070,20 +1142,20 @@ impl Lot {
         let region = core
             .draws
             .add_region([centre[0], centre[1], centre[2], radius]);
-        for p in &scene.placed {
-            for &(mesh, kind) in &meshes[p.template] {
-                // (Only the opaque and the cut-out cast the sun's shadow.)
-                let f = if kind.casts() {
-                    p.flags
-                } else {
-                    p.flags & !flags::CASTS_SUN
-                };
-                let mut row = InstanceRow::new(p.rows, mesh, f);
-                (row.colour, row.extra) = (p.colour, p.extra);
-                let id = core.instances.add(row);
-                core.draws.place(region, kind as u32, id);
-            }
-        }
+        let placed = scene
+            .placed
+            .iter()
+            .map(|p| {
+                place(
+                    &mut core,
+                    region,
+                    &meshes[p.template],
+                    p.rows,
+                    p.flags,
+                    (p.colour, p.extra),
+                )
+            })
+            .collect();
 
         // The maps: one albedo and one normal array, layer 0 white; each slot's maps at their layers.
         let list = |pick: &dyn Fn(&Surface) -> Vec<&Option<String>>| {
@@ -1239,7 +1311,8 @@ impl Lot {
                 row(ROWS[0], Pass::Sun),
                 row(ROWS[1], Pass::Sun),
                 None,
-                row(ROWS[3], Pass::Sun),
+                None,
+                row(ROWS[4], Pass::Sun),
                 None,
                 None,
                 None,
@@ -1249,13 +1322,14 @@ impl Lot {
                     row(ROWS[0], Pass::Prepass),
                     row(ROWS[1], Pass::Prepass),
                     None,
-                    row(ROWS[3], Pass::Prepass),
+                    None,
+                    row(ROWS[4], Pass::Prepass),
                     None,
                     None,
                     None,
                 ]
             } else {
-                [None, None, None, None, None, None, None]
+                [const { None }; 8]
             },
         ];
         let (geometry, rest) = core.bytes();
@@ -1281,6 +1355,9 @@ impl Lot {
             draws: (0, 0),
             post_draws: (0, 0),
             missing,
+            meshes,
+            region,
+            placed,
         })
     }
 
@@ -1292,6 +1369,39 @@ impl Lot {
         gpu.queue
             .write_buffer(&self.own[1], 0, bytemuck::cast_slice(&lit.rooms));
         self.block.rooms.set_room_bounce(lamps::room_bounce());
+        self.drawn = None;
+    }
+
+    /// Moves placement `placement` (of `Scene::placed`, or `add`) to `m` (column-major); the next frame draws it.
+    pub fn set_placement(&mut self, placement: usize, m: &[f32; 16]) {
+        let rows = InstanceRow::rows_of(m);
+        for &id in &self.placed[placement] {
+            self.core.instances.set_transform(id, rows);
+        }
+        self.drawn = None;
+    }
+
+    /// A new copy of `scene`'s template `template` at `m` with `flags`; its placement.
+    pub fn add_placement(&mut self, template: usize, m: &[f32; 16], flags: u32) -> usize {
+        let ids = place(
+            &mut self.core,
+            self.region,
+            &self.meshes[template],
+            InstanceRow::rows_of(m),
+            flags,
+            (u32::MAX, 0),
+        );
+        self.placed.push(ids);
+        self.drawn = None;
+        self.placed.len() - 1
+    }
+
+    /// Placement `placement` goes (its number is not used again).
+    pub fn remove_placement(&mut self, placement: usize) {
+        for id in std::mem::take(&mut self.placed[placement]) {
+            self.core.draws.unplace(self.region, id);
+            self.core.instances.remove(id);
+        }
         self.drawn = None;
     }
 
