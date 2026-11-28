@@ -18,7 +18,11 @@ unsafe impl GlobalAlloc for Counting {
             if TRACE.with(Cell::get) {
                 ON.with(|o| o.set(false));
                 let bt = std::backtrace::Backtrace::force_capture().to_string();
-                let site: Vec<&str> = bt.lines().filter(|l| l.contains("client_scene::") && !l.contains("allocs")).take(3).collect();
+                let site: Vec<&str> = bt
+                    .lines()
+                    .filter(|l| l.contains("client_scene::") && !l.contains("allocs"))
+                    .take(3)
+                    .collect();
                 SITES.with(|s| s.borrow_mut().push(site.join(" <- ")));
                 ON.with(|o| o.set(true));
             }
@@ -34,8 +38,15 @@ unsafe impl GlobalAlloc for Counting {
             if TRACE.with(Cell::get) {
                 ON.with(|o| o.set(false));
                 let bt = std::backtrace::Backtrace::force_capture().to_string();
-                let site: Vec<&str> = bt.lines().filter(|l| l.contains("client_scene::") && !l.contains("allocs")).take(3).collect();
-                SITES.with(|s| s.borrow_mut().push(format!("realloc {}", site.join(" <- "))));
+                let site: Vec<&str> = bt
+                    .lines()
+                    .filter(|l| l.contains("client_scene::") && !l.contains("allocs"))
+                    .take(3)
+                    .collect();
+                SITES.with(|s| {
+                    s.borrow_mut()
+                        .push(format!("realloc {}", site.join(" <- ")))
+                });
                 ON.with(|o| o.set(true));
             }
         }
@@ -60,7 +71,11 @@ fn counted(f: impl FnOnce()) -> usize {
 #[test]
 fn no_allocation_per_frame() {
     let t = Rc::new(Cell::new(0.0));
-    let view = RecView { part_tops: true, cam: Some([0.0, 6.0, 12.0, 720.0, 0.8]), ..RecView::default() };
+    let view = RecView {
+        part_tops: true,
+        cam: Some([0.0, 6.0, 12.0, 720.0, 0.8]),
+        ..RecView::default()
+    };
     let (mut c, lot, layout) = scripted(view, t.clone());
     let cap = layout.capacity as usize;
     let (mut prev, mut curr) = (vec![0f32; cap], vec![0f32; cap]);
@@ -81,9 +96,22 @@ fn no_allocation_per_frame() {
         let alpha = (tt - tick as f64 * step_s) / step_s;
         let now = 1000.0 + tt * 1000.0;
         block_on(c.build_props());
-        c.view_mut().cam = Some([(tt * 0.3).sin() * (2.0 + tt), 1.6 + tt * 0.4, (tt * 0.3).cos() * (2.0 + tt), 720.0, 0.8]);
+        c.view_mut().cam = Some([
+            (tt * 0.3).sin() * (2.0 + tt),
+            1.6 + tt * 0.4,
+            (tt * 0.3).cos() * (2.0 + tt),
+            720.0,
+            0.8,
+        ]);
         c.set_clock_ms(now);
-        let frame = ResidentFrame { prev: &prev, curr: &curr, alpha, steps: 1.0, layout: &layout, now };
+        let frame = ResidentFrame {
+            prev: &prev,
+            curr: &curr,
+            alpha,
+            steps: 1.0,
+            layout: &layout,
+            now,
+        };
         TRACE.with(|x| x.set(f >= 60 && std::env::var("ALLOC_TRACE").is_ok()));
         let n = counted(|| c.update(&frame, &all, &mut shadows, f64::INFINITY, None));
         TRACE.with(|x| x.set(false));
@@ -98,7 +126,7 @@ fn no_allocation_per_frame() {
             _ => counts.push((1, s)),
         }
     }
-    counts.sort_by(|a, b| b.0.cmp(&a.0));
+    counts.sort_by_key(|c| std::cmp::Reverse(c.0));
     for (n, s) in counts.iter().take(25) {
         eprintln!("{n} {s}");
     }
@@ -106,16 +134,40 @@ fn no_allocation_per_frame() {
     let warm = &per_frame[60..];
     let quiet = warm.iter().filter(|&&n| n == 0).count();
     let total: usize = warm.iter().sum();
-    eprintln!("frames allocating: {} of {}, {total} allocations; worst {}", warm.len() - quiet, warm.len(), warm.iter().max().unwrap());
-    assert!(quiet * 10 >= warm.len() * 9, "{} of {} frames allocate", warm.len() - quiet, warm.len());
+    eprintln!(
+        "frames allocating: {} of {}, {total} allocations; worst {}",
+        warm.len() - quiet,
+        warm.len(),
+        warm.iter().max().unwrap()
+    );
+    assert!(
+        quiet * 10 >= warm.len() * 9,
+        "{} of {} frames allocate",
+        warm.len() - quiet,
+        warm.len()
+    );
 }
 
 /// Six residents standing about and two walking up and down, warm: not one allocation in 8 s of frames (idle
 /// variations, blinks, glances, gaits and all).
 #[test]
 fn no_allocation_in_a_steady_scene() {
-    let mut c = characters(RecView { cam: Some([0.0, 1.6, 6.0, 720.0, 0.8]), ..RecView::default() }, true);
-    let sims: Vec<SimInfo> = (0..8).map(|i| sim(i, if i % 2 == 1 { "female" } else { "male" }, serde_json::json!({}))).collect();
+    let mut c = characters(
+        RecView {
+            cam: Some([0.0, 1.6, 6.0, 720.0, 0.8]),
+            ..RecView::default()
+        },
+        true,
+    );
+    let sims: Vec<SimInfo> = (0..8)
+        .map(|i| {
+            sim(
+                i,
+                if i % 2 == 1 { "female" } else { "male" },
+                serde_json::json!({}),
+            )
+        })
+        .collect();
     build(&mut c, &sims, &[], Keep::None);
     let (tps, tpm, ds) = tick_rates();
     let layout = layout(&FIELDS, tps, tpm, ds);
@@ -127,7 +179,34 @@ fn no_allocation_in_a_steady_scene() {
             let o = layout.header_len + i as f64 * layout.sim_stride;
             let walker = i >= 6;
             let u = (t * 0.2 + i as f64) % 2.0;
-            for (f, v) in [(k.id, i as f64), (k.x, i as f64 * 1.5), (k.z, if walker { 4.0 * if u > 1.0 { 2.0 - u } else { u } } else { 0.0 }), (k.yaw, if walker && u > 1.0 { std::f64::consts::PI } else { 0.0 }), (k.pose, 0.0), (k.moving, if walker { 1.0 } else { 0.0 }), (k.partner, -1.0), (k.emotion, 1.0), (k.object, -1.0), (k.action, -1.0), (k.mood.unwrap(), 0.5), (k.away, 0.0)] {
+            for (f, v) in [
+                (k.id, i as f64),
+                (k.x, i as f64 * 1.5),
+                (
+                    k.z,
+                    if walker {
+                        4.0 * if u > 1.0 { 2.0 - u } else { u }
+                    } else {
+                        0.0
+                    },
+                ),
+                (
+                    k.yaw,
+                    if walker && u > 1.0 {
+                        std::f64::consts::PI
+                    } else {
+                        0.0
+                    },
+                ),
+                (k.pose, 0.0),
+                (k.moving, if walker { 1.0 } else { 0.0 }),
+                (k.partner, -1.0),
+                (k.emotion, 1.0),
+                (k.object, -1.0),
+                (k.action, -1.0),
+                (k.mood.unwrap(), 0.5),
+                (k.away, 0.0),
+            ] {
                 snap[(o + f) as usize] = v as f32;
             }
         }
@@ -148,7 +227,14 @@ fn no_allocation_in_a_steady_scene() {
         }
         let alpha = (t * tps - tick as f64).min(1.0);
         c.set_clock_ms(t * 1000.0);
-        let frame = ResidentFrame { prev: &prev, curr: &curr, alpha, steps: 1.0, layout: &layout, now: t * 1000.0 };
+        let frame = ResidentFrame {
+            prev: &prev,
+            curr: &curr,
+            alpha,
+            steps: 1.0,
+            layout: &layout,
+            now: t * 1000.0,
+        };
         TRACE.with(|x| x.set(n >= 60 && std::env::var("ALLOC_TRACE").is_ok()));
         let a = counted(|| c.update(&frame, &all, &mut shadows, f64::INFINITY, None));
         TRACE.with(|x| x.set(false));
@@ -160,5 +246,10 @@ fn no_allocation_in_a_steady_scene() {
         eprintln!("site {s}");
     }
     let total: usize = allocs.iter().sum();
-    assert_eq!(total, 0, "{} frames allocate", allocs.iter().filter(|&&a| a > 0).count());
+    assert_eq!(
+        total,
+        0,
+        "{} frames allocate",
+        allocs.iter().filter(|&&a| a > 0).count()
+    );
 }

@@ -4,7 +4,9 @@ use super::frame::LIE;
 use super::*;
 use crate::char_socials::anim;
 use crate::characters::actions::is_lying;
-use crate::characters::expressions::{ASLEEP, COLD, FRIENDLY, HUG, KISS, LAUGH, NONE, PartialFace, expression_of, social_face};
+use crate::characters::expressions::{
+    ASLEEP, COLD, FRIENDLY, HUG, KISS, LAUGH, NONE, PartialFace, expression_of, social_face,
+};
 use crate::characters::face::{FACE_KEYS, Face};
 use crate::characters::pose::add_local;
 use crate::characters::rig::{BABBLE, eyes_below_top, speaking, wrap_angle};
@@ -69,19 +71,46 @@ impl<V: ResidentView> Characters<V> {
     /// Face: blinks at irregular intervals, eyes that look at the conversation partner (or now and then at the camera
     /// / around), an expression from the Sim's emotion and conversation, and the mouth moving while it speaks.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn animate_face(&mut self, set: &CharacterSet, rig: &mut SimRig, i: usize, social: i32, role: i32, partner: Option<usize>, pose: f64, moving: bool, time: f64, dt: f64) {
+    pub(crate) fn animate_face(
+        &mut self,
+        set: &CharacterSet,
+        rig: &mut SimRig,
+        i: usize,
+        social: i32,
+        role: i32,
+        partner: Option<usize>,
+        pose: f64,
+        moving: bool,
+        time: f64,
+        dt: f64,
+    ) {
         let b = self.b;
-        let (Some(eye_l), Some(eye_r)) = (b.eye_l, b.eye_r) else { return };
-        let Some(mut mixer) = self.mixer.take() else { return };
-        let partner_rig = partner.and_then(|p| self.sims.get(p)).and_then(|r| r.as_deref());
+        let (Some(eye_l), Some(eye_r)) = (b.eye_l, b.eye_r) else {
+            return;
+        };
+        let Some(mut mixer) = self.mixer.take() else {
+            return;
+        };
+        let partner_rig = partner
+            .and_then(|p| self.sims.get(p))
+            .and_then(|r| r.as_deref());
         let pair = partner_rig.map_or(i as i32, |p| (i as i32).min(p.id));
-        let asleep = pose == LIE && is_lying(&rig.cur.key) && (!rig.tag_known || rig.tag == "sleep" || rig.tag == "nap");
+        let asleep = pose == LIE
+            && is_lying(&rig.cur.key)
+            && (!rig.tag_known || rig.tag == "sleep" || rig.tag == "nap");
 
         // Target expression: the friendly resting face, then the emotion, then the conversation / activity on top.
         let mut tgt = std::mem::take(&mut self.face_tmp);
-        let emotion = usize::try_from(rig.emotion - 1).ok().and_then(|e| self.emotion_ids.get(e)).map_or("", String::as_str);
+        let emotion = usize::try_from(rig.emotion - 1)
+            .ok()
+            .and_then(|e| self.emotion_ids.get(e))
+            .map_or("", String::as_str);
         neutral_into(&mut tgt);
-        let warmth = if COLD.contains(&emotion) { 0.0 } else { rig.warmth };
+        let warmth = if COLD.contains(&emotion) {
+            0.0
+        } else {
+            rig.warmth
+        };
         if warmth > 0.0 {
             for k in FACE_KEYS {
                 tgt.set(k, tgt.get(k) + part(&FRIENDLY, k).unwrap_or(0.0) * warmth);
@@ -90,7 +119,11 @@ impl<V: ResidentView> Characters<V> {
         assign(&mut tgt, &expression_of(emotion).unwrap_or(NONE));
         let mut eyes_closed = 0.0;
         let mut talking = false;
-        let reaction = if social != 0 { social_face(&rig.cur.key) } else { None };
+        let reaction = if social != 0 {
+            social_face(&rig.cur.key)
+        } else {
+            None
+        };
         if let Some(r) = reaction {
             assign(&mut tgt, &r);
         } else if social != 0 {
@@ -168,7 +201,9 @@ impl<V: ResidentView> Characters<V> {
 
         // A voice line takes over from the conversation's turn-taking.
         let now = self.clock_ms / 1000.0;
-        let voiced = rig.speech.as_ref().is_some_and(|s| now - rig.speech_start < s.times.last().map_or(0.0, |&t| f64::from(t)) + 0.3);
+        let voiced = rig.speech.as_ref().is_some_and(|s| {
+            now - rig.speech_start < s.times.last().map_or(0.0, |&t| f64::from(t)) + 0.3
+        });
         if voiced {
             talking = true;
         }
@@ -177,11 +212,23 @@ impl<V: ResidentView> Characters<V> {
         if time >= rig.next_blink {
             rig.blink_at = time;
             let r = hash_int((time * 10.0).floor() + i as f64 * 7919.0);
-            let gap = if talking { 1.0 + 2.6 * hash_int((time * 13.0).floor() + i as f64 * 31.0) } else { 1.5 + 4.5 * hash_int((time * 13.0).floor() + i as f64 * 31.0) };
+            let gap = if talking {
+                1.0 + 2.6 * hash_int((time * 13.0).floor() + i as f64 * 31.0)
+            } else {
+                1.5 + 4.5 * hash_int((time * 13.0).floor() + i as f64 * 31.0)
+            };
             rig.next_blink = time + if r < 0.15 { 0.32 } else { gap };
         }
         let bt = (time - rig.blink_at) / 0.17;
-        let blink = if !still && (0.0..1.0).contains(&bt) { if bt < 0.4 { bt / 0.4 } else { 1.0 - (bt - 0.4) / 0.6 } } else { 0.0 };
+        let blink = if !still && (0.0..1.0).contains(&bt) {
+            if bt < 0.4 {
+                bt / 0.4
+            } else {
+                1.0 - (bt - 0.4) / 0.6
+            }
+        } else {
+            0.0
+        };
         let closed = eyes_closed.max(smooth(blink.min(1.0)));
 
         // Gaze: the partner's eyes; otherwise, now and then, the camera or a glance around.
@@ -205,7 +252,10 @@ impl<V: ResidentView> Characters<V> {
                 0
             };
             // A big shift of gaze often comes with a blink.
-            if mode != rig.gaze_mode && hash_int((time * 11.0).floor() + i as f64 * 3.0) < 0.4 && time - rig.blink_at > 0.5 {
+            if mode != rig.gaze_mode
+                && hash_int((time * 11.0).floor() + i as f64 * 3.0) < 0.4
+                && time - rig.blink_at > 0.5
+            {
                 rig.next_blink = time;
             }
             rig.gaze_mode = mode;
@@ -214,12 +264,20 @@ impl<V: ResidentView> Characters<V> {
             rig.glance_pitch = (hash_int((time * 3.0).floor() + i as f64 + 5.0) - 0.6) * 0.3;
         }
         if !asleep && closed < 0.99 {
-            let audience = rig.audience.and_then(|a| self.sims.get(a as usize)).and_then(|r| r.as_deref()).filter(|a| a.visible);
+            let audience = rig
+                .audience
+                .and_then(|a| self.sims.get(a as usize))
+                .and_then(|r| r.as_deref())
+                .filter(|a| a.visible);
             let look = audience.or(partner_rig);
             if rig.gaze_mode == 1
                 && let Some(l) = look.filter(|l| l.visible)
             {
-                let (lx, ly, lz) = (hd(l.id as usize * 3), hd(l.id as usize * 3 + 1) - eyes_below_top(l), hd(l.id as usize * 3 + 2));
+                let (lx, ly, lz) = (
+                    hd(l.id as usize * 3),
+                    hd(l.id as usize * 3 + 1) - eyes_below_top(l),
+                    hd(l.id as usize * 3 + 2),
+                );
                 self.gaze_at(rig, ex, eye_y, ez, lx, ly, lz);
                 gy = f64::from(self.gaze[0]);
                 gp = f64::from(self.gaze[1]);
@@ -263,7 +321,10 @@ impl<V: ResidentView> Characters<V> {
 
         // Morphs: the expression (lids following the eyes), then speech. Faces too small on screen skip their morphs.
         let morph_row = self.row(i) + set.bones.len() * BONE_FLOATS + APPEARANCE_TEXELS * 4;
-        if f64::from(self.face_px[i]) < crate::characters::parts::MORPH_PX && dir.is_none() && dbg.is_none() {
+        if f64::from(self.face_px[i]) < crate::characters::parts::MORPH_PX
+            && dir.is_none()
+            && dbg.is_none()
+        {
             FaceMixer::off(&mut self.data, morph_row);
         } else {
             mixer.begin();
@@ -288,7 +349,8 @@ impl<V: ResidentView> Characters<V> {
             if let Some(d) = &dbg
                 && !d.channels.is_empty()
             {
-                let raw: Vec<(&str, f64)> = d.channels.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+                let raw: Vec<(&str, f64)> =
+                    d.channels.iter().map(|(k, v)| (k.as_str(), *v)).collect();
                 mixer.raw(&raw);
             }
             mixer.write(&mut self.data, morph_row);
@@ -299,7 +361,16 @@ impl<V: ResidentView> Characters<V> {
 
     /// Head-relative eye yaw / pitch towards a point (into `gaze`, float32); false if it's behind the Sim.
     #[allow(clippy::too_many_arguments)]
-    fn gaze_at(&mut self, rig: &SimRig, ex: f64, ey: f64, ez: f64, tx: f64, ty: f64, tz: f64) -> bool {
+    fn gaze_at(
+        &mut self,
+        rig: &SimRig,
+        ex: f64,
+        ey: f64,
+        ez: f64,
+        tx: f64,
+        ty: f64,
+        tz: f64,
+    ) -> bool {
         let dx = tx - ex;
         let dz = tz - ez;
         self.gaze[0] = wrap_angle(dx.atan2(dz) - rig.yaw - rig.look_yaw) as f32;
@@ -309,7 +380,9 @@ impl<V: ResidentView> Characters<V> {
 
     /// Lip sync: `track` plays on Sim row `index` from `start_time` (s, the owner's clock); None stops it.
     pub fn set_speech(&mut self, index: usize, track: Option<VisemeTrack>, start_time: f64) {
-        let Some(rig) = self.sims.get_mut(index).and_then(|r| r.as_deref_mut()) else { return };
+        let Some(rig) = self.sims.get_mut(index).and_then(|r| r.as_deref_mut()) else {
+            return;
+        };
         rig.speech = track.filter(|t| !t.visemes.is_empty());
         rig.speech_start = start_time;
         rig.speech_seg = 0;
@@ -338,9 +411,15 @@ fn speak(mixer: &mut FaceMixer, rig: &mut SimRig, track: &VisemeTrack, t: f64) {
         return;
     }
     let e = &track.energy;
-    let energy = if e.is_empty() { 1.0 } else { f64::from(e[((t * ENERGY_RATE).floor().max(0.0) as usize).min(e.len() - 1)]) };
+    let energy = if e.is_empty() {
+        1.0
+    } else {
+        f64::from(e[((t * ENERGY_RATE).floor().max(0.0) as usize).min(e.len() - 1)])
+    };
     // Fade in before the first segment and out after the last.
-    let edge = 1f64.min((tt - tm(0) + 0.08) / 0.08).min((tm(n) + 0.08 - tt) / 0.08);
+    let edge = 1f64
+        .min((tt - tm(0) + 0.08) / 0.08)
+        .min((tm(n) + 0.08 - tt) / 0.08);
     let a = smooth(clamp((tt - tm(k)) / 0.07, 0.0, 1.0));
     mixer.viseme(usize::from(track.visemes[k]), a * edge, energy);
     if k > 0 && a < 1.0 {

@@ -7,7 +7,15 @@ use client_base::lens::{DEFAULT_ORBIT, LENS, RADIUS_LIMITS};
 /// Six residents along x, a metre and a half apart.
 const N: usize = 6;
 fn six() -> Vec<SimInfo> {
-    (0..N).map(|i| sim(i, if i % 2 == 1 { "female" } else { "male" }, serde_json::json!({}))).collect()
+    (0..N)
+        .map(|i| {
+            sim(
+                i,
+                if i % 2 == 1 { "female" } else { "male" },
+                serde_json::json!({}),
+            )
+        })
+        .collect()
 }
 fn write(layout: &SnapshotLayout, snap: &mut [f32], away: i64) {
     let k = &layout.sim;
@@ -34,14 +42,20 @@ fn six_layout() -> SnapshotLayout {
 }
 /// The rows every part draws now, by resident, shadow-only copies apart (of the parts from `first` on).
 fn drawn_rows(c: &Chars, shadow: bool, first: usize) -> Vec<usize> {
-    let mut ids: Vec<usize> = c.view().parts[first..].iter().filter(|p| p.shadow == shadow).flat_map(PartRec::ids).collect();
+    let mut ids: Vec<usize> = c.view().parts[first..]
+        .iter()
+        .filter(|p| p.shadow == shadow)
+        .flat_map(PartRec::ids)
+        .collect();
     ids.sort_unstable();
     ids.dedup();
     ids
 }
 /// Whether a part named `name` (not a shadow copy, of those from `first` on) draws anyone.
 fn drawn(c: &Chars, name: &str, first: usize) -> bool {
-    c.view().parts[first..].iter().any(|p| p.name.ends_with(&format!(":{name}")) && !p.shadow && p.count > 0)
+    c.view().parts[first..]
+        .iter()
+        .any(|p| p.name.ends_with(&format!(":{name}")) && !p.shadow && p.count > 0)
 }
 fn cam(c: &mut Chars, x: f64, y: f64, z: f64, height: f64, fov: f64) {
     c.view_mut().cam = Some([x, y, z, height, fov]);
@@ -61,18 +75,40 @@ struct Six {
 }
 impl Six {
     fn new() -> Six {
-        let mut c = characters(RecView { cam: Some([0.0, 1.6, 6.0, 720.0, 0.8]), ..RecView::default() }, true);
+        let mut c = characters(
+            RecView {
+                cam: Some([0.0, 1.6, 6.0, 720.0, 0.8]),
+                ..RecView::default()
+            },
+            true,
+        );
         build(&mut c, &six(), &[], Keep::None);
         let layout = six_layout();
         let cap = layout.capacity as usize;
         let (mut prev, mut curr) = (vec![0f32; cap], vec![0f32; cap]);
         write(&layout, &mut prev, -1);
         write(&layout, &mut curr, -1);
-        Six { c, layout, prev, curr, shadows: vec![0f32; MAX_CHARACTERS * 16], now: 0.0 }
+        Six {
+            c,
+            layout,
+            prev,
+            curr,
+            shadows: vec![0f32; MAX_CHARACTERS * 16],
+            now: 0.0,
+        }
     }
     fn frame(&mut self, in_view: &dyn Fn(f64, f64, f64) -> bool) {
         self.now += 1000.0 / 60.0;
-        step(&mut self.c, &self.prev, &self.curr, 0.0, &self.layout, self.now, &mut self.shadows, in_view);
+        step(
+            &mut self.c,
+            &self.prev,
+            &self.curr,
+            0.0,
+            &self.layout,
+            self.now,
+            &mut self.shadows,
+            in_view,
+        );
     }
 }
 
@@ -84,7 +120,14 @@ fn residents_not_drawn_are_in_no_part_nor_in_its_shadow_copy_near_or_far() {
     write(&s.layout, &mut s.curr, 1);
     let in_view = |x: f64, _: f64, _: f64| (x - 4.5).abs() > 0.1;
     for far in [false, true, false] {
-        cam(&mut s.c, 0.0, 1.6, if far { 120.0 } else { 6.0 }, 720.0, 0.8);
+        cam(
+            &mut s.c,
+            0.0,
+            1.6,
+            if far { 120.0 } else { 6.0 },
+            720.0,
+            0.8,
+        );
         for _ in 0..10 {
             s.frame(&in_view);
         }
@@ -105,15 +148,26 @@ fn residents_not_drawn_are_in_no_part_nor_in_its_shadow_copy_near_or_far() {
 fn the_default_camera_draws_the_full_body_at_any_size_of_drawing_and_poses_them_in_turn() {
     let mut s = Six::new();
     let mid = ((N - 1) as f64 * 1.5) / 2.0;
-    let mut run = |s: &mut Six, radius: f64, height: f64, frames: usize| {
+    let run = |s: &mut Six, radius: f64, height: f64, frames: usize| {
         let (alpha, beta) = (DEFAULT_ORBIT.alpha, DEFAULT_ORBIT.beta);
-        cam(&mut s.c, mid + radius * alpha.cos() * beta.sin(), radius * beta.cos(), radius * alpha.sin() * beta.sin(), height, LENS.fov);
+        cam(
+            &mut s.c,
+            mid + radius * alpha.cos() * beta.sin(),
+            radius * beta.cos(),
+            radius * alpha.sin() * beta.sin(),
+            height,
+            LENS.fov,
+        );
         let mut lagging = 0;
         for _ in 0..frames {
             s.frame(&all);
             lagging += (0..N).filter(|&i| s.c.rig(i).unwrap().lag > 0.0).count();
         }
-        (drawn(&s.c, "body", 0), drawn(&s.c, "lod.body", 0), lagging as f64 / (frames * N) as f64)
+        (
+            drawn(&s.c, "body", 0),
+            drawn(&s.c, "lod.body", 0),
+            lagging as f64 / (frames * N) as f64,
+        )
     };
     for height in [720.0, 1080.0, 1440.0, 2160.0] {
         let (body, lod, _) = run(&mut s, DEFAULT_ORBIT.radius, height, 6);
@@ -136,7 +190,7 @@ fn the_default_camera_draws_the_full_body_at_any_size_of_drawing_and_poses_them_
 fn the_body_or_its_low_detail_copy_is_drawn_by_the_distance_and_not_both() {
     let mut s = Six::new();
     // This view's camera: 720 px tall at 0.8 rad, so 42.6 px per 5 cm at 1 m.
-    let mut run = |s: &mut Six, dist: f64, frames: usize| {
+    let run = |s: &mut Six, dist: f64, frames: usize| {
         cam(&mut s.c, 0.0, 1.6, dist, 720.0, 0.8);
         for _ in 0..frames {
             s.frame(&all);
@@ -173,7 +227,8 @@ fn only_those_posed_in_the_shadow_square_draw_the_suns_map_again() {
 }
 
 #[test]
-fn the_shadow_only_copies_draw_only_those_who_may_cast_and_one_who_comes_there_draws_the_suns_again() {
+fn the_shadow_only_copies_draw_only_those_who_may_cast_and_one_who_comes_there_draws_the_suns_again()
+ {
     let mut s = Six::new();
     for _ in 0..5 {
         s.frame(&all);
@@ -226,12 +281,22 @@ fn far_off_posed_in_full_every_few_frames_and_carried_along_between() {
         }
         let alpha = (f % 3) as f64 / 3.0;
         s.now += 1000.0 / 60.0;
-        step(&mut s.c, &s.prev, &s.curr, alpha, &s.layout, s.now, &mut s.shadows, &all);
+        step(
+            &mut s.c,
+            &s.prev,
+            &s.curr,
+            alpha,
+            &s.layout,
+            s.now,
+            &mut s.shadows,
+            &all,
+        );
         if f < 30 {
             continue;
         }
         for i in 0..N {
-            let o = (s.layout.header_len + i as f64 * s.layout.sim_stride + s.layout.sim.x) as usize;
+            let o =
+                (s.layout.header_len + i as f64 * s.layout.sim_stride + s.layout.sim.x) as usize;
             let x = f64::from(s.prev[o]) + (f64::from(s.curr[o]) - f64::from(s.prev[o])) * alpha;
             // Where the snapshot has them, every frame (their contact shadow under them), posed in full or not.
             worst = worst.max((f64::from(s.shadows[i * 16 + 12]) - x).abs());
@@ -248,7 +313,13 @@ fn far_off_posed_in_full_every_few_frames_and_carried_along_between() {
 
 #[test]
 fn the_pose_textures_changed_rows_go_up_in_bands_not_one_band_from_the_first_to_the_last() {
-    let mut c = characters(RecView { record_uploads: true, ..RecView::default() }, true);
+    let mut c = characters(
+        RecView {
+            record_uploads: true,
+            ..RecView::default()
+        },
+        true,
+    );
     let stride = c.width() * 4;
     // Rows 0-2 and 6 (three rows between: one band), then rows 700 and 702 (hundreds on: a band of their own).
     for i in [0, 1, 2, 6, 700, 702] {
@@ -267,27 +338,55 @@ fn the_pose_textures_changed_rows_go_up_in_bands_not_one_band_from_the_first_to_
 }
 
 #[test]
-fn a_seat_or_a_bed_under_a_resident_is_found_in_their_square_of_the_town_the_same_one_as_among_them_all() {
+fn a_seat_or_a_bed_under_a_resident_is_found_in_their_square_of_the_town_the_same_one_as_among_them_all()
+ {
     let mut c = characters(RecView::default(), true);
     // Sofas, beds and chairs across the squares' edges (every 4 m), either side of 0, touching and overlapping.
-    let defs = ["sofaThree", "bedDouble", "diningChair", "chaise", "bed", "diningChair"];
+    let defs = [
+        "sofaThree",
+        "bedDouble",
+        "diningChair",
+        "chaise",
+        "bed",
+        "diningChair",
+    ];
     let objects: Vec<ObjectPlacement> = (0..24)
         .map(|j| {
             let def = defs[j % defs.len()];
-            let (w, d) = content().object(def).and_then(|d| d.footprint).unwrap_or((1.0, 1.0));
-            object(j, def, ((j * 7) % 19) as f64 - 9.0, ((j * 5) % 13) as f64 - 6.0, (j % 4) as f64, w, d)
+            let (w, d) = content()
+                .object(def)
+                .and_then(|d| d.footprint)
+                .unwrap_or((1.0, 1.0));
+            object(
+                j,
+                def,
+                ((j * 7) % 19) as f64 - 9.0,
+                ((j * 5) % 13) as f64 - 6.0,
+                (j % 4) as f64,
+                w,
+                d,
+            )
         })
         .collect();
     build(&mut c, &[], &objects, Keep::None);
-    let mut placed: Vec<(i64, Rc<PlacedObject>)> = c.object_by_id.iter().map(|(k, v)| (*k, v.clone())).collect();
+    let mut placed: Vec<(i64, Rc<PlacedObject>)> = c
+        .object_by_id
+        .iter()
+        .map(|(k, v)| (*k, v.clone()))
+        .collect();
     placed.sort_by_key(|p| p.0);
-    let all: Vec<Rc<PlacedObject>> = placed.into_iter().map(|p| p.1).filter(|o| o.restful).collect();
+    let all: Vec<Rc<PlacedObject>> = placed
+        .into_iter()
+        .map(|p| p.1)
+        .filter(|o| o.restful)
+        .collect();
     // (`objectAt` as it was: over every seat and bed in town, the nearest middle, the first of equals.)
     let among = |x: f64, z: f64| {
         let mut best: Option<&Rc<PlacedObject>> = None;
         let mut best_d = f64::INFINITY;
         for o in &all {
-            if x < o.min_x - 0.05 || x > o.max_x + 0.05 || z < o.min_z - 0.05 || z > o.max_z + 0.05 {
+            if x < o.min_x - 0.05 || x > o.max_x + 0.05 || z < o.min_z - 0.05 || z > o.max_z + 0.05
+            {
                 continue;
             }
             let d = (x - o.cx).abs() + (z - o.cz).abs();
@@ -304,7 +403,11 @@ fn a_seat_or_a_bed_under_a_resident_is_found_in_their_square_of_the_town_the_sam
         while z <= 10.0 {
             let o = c.object_at(x, z);
             let a = among(x, z);
-            assert_eq!(o.as_ref().map(Rc::as_ptr), a.as_ref().map(Rc::as_ptr), "at {x}, {z}");
+            assert_eq!(
+                o.as_ref().map(Rc::as_ptr),
+                a.as_ref().map(Rc::as_ptr),
+                "at {x}, {z}"
+            );
             if o.is_some() {
                 found += 1;
             }
@@ -318,7 +421,9 @@ fn a_seat_or_a_bed_under_a_resident_is_found_in_their_square_of_the_town_the_sam
 
 #[test]
 fn the_pose_textures_rows_are_the_skinning_matrices() {
-    use crate::characters::pose::{Placement, PoseScratch, bone_matrix, make_additive, reset_additive, sample_clip, skin};
+    use crate::characters::pose::{
+        Placement, PoseScratch, bone_matrix, make_additive, reset_additive, sample_clip, skin,
+    };
     let c = characters(RecView::default(), true);
     let set = c.set().unwrap();
     let nb = set.bones.len();
@@ -329,11 +434,47 @@ fn the_pose_textures_rows_are_the_skinning_matrices() {
     reset_additive(&mut add);
     let mut head = [0f32; 3];
     for body in set.bodies.values() {
-        let place = Placement { x: 3.0, y: 0.2, z: -4.0, qx: 0.0, qy: 0.4f64.sin(), qz: 0.0, qw: 0.4f64.cos(), scale: 1.05, head: Some(1.1), build: Some(1.15), eyes: None };
+        let place = Placement {
+            x: 3.0,
+            y: 0.2,
+            z: -4.0,
+            qx: 0.0,
+            qy: 0.4f64.sin(),
+            qz: 0.0,
+            qw: 0.4f64.cos(),
+            scale: 1.05,
+            head: Some(1.1),
+            build: Some(1.15),
+            eyes: None,
+        };
         let mut columns = vec![0f32; nb * 16];
         let mut rows = vec![0f32; nb * 12 + 8];
-        skin(set, body, &q, &p, &add, &place, &mut PoseScratch::new(nb), &mut columns, 0, &mut head, false);
-        skin(set, body, &q, &p, &add, &place, &mut PoseScratch::new(nb), &mut rows, 8, &mut head, true);
+        skin(
+            set,
+            body,
+            &q,
+            &p,
+            &add,
+            &place,
+            &mut PoseScratch::new(nb),
+            &mut columns,
+            0,
+            &mut head,
+            false,
+        );
+        skin(
+            set,
+            body,
+            &q,
+            &p,
+            &add,
+            &place,
+            &mut PoseScratch::new(nb),
+            &mut rows,
+            8,
+            &mut head,
+            true,
+        );
         let mut m = [0f32; 16];
         for b in 0..nb {
             bone_matrix(&rows, 8, b, &mut m);
@@ -353,7 +494,12 @@ const SECONDS: f64 = 4.0;
 /// they were each frame.
 fn walk(land: Option<fn(f64, f64) -> f64>) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
     let mut c = characters(RecView::default(), false);
-    build(&mut c, &[sim(0, "female", serde_json::json!({}))], &[], Keep::None);
+    build(
+        &mut c,
+        &[sim(0, "female", serde_json::json!({}))],
+        &[],
+        Keep::None,
+    );
     if let Some(l) = land {
         c.set_ground(Some(Box::new(l)));
     }
@@ -364,7 +510,19 @@ fn walk(land: Option<fn(f64, f64) -> f64>) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
         let o = layout.header_len;
         snap[layout.header.speed as usize] = 1.0;
         snap[layout.header.sim_count as usize] = 1.0;
-        for (f, v) in [(k.id, 0.0), (k.x, (SPEED * n as f64) / tps), (k.z, 10.0), (k.yaw, std::f64::consts::FRAC_PI_2), (k.pose, 0.0), (k.moving, 1.0), (k.partner, -1.0), (k.emotion, 1.0), (k.object, -1.0), (k.action, -1.0), (k.mood.unwrap(), 0.5)] {
+        for (f, v) in [
+            (k.id, 0.0),
+            (k.x, (SPEED * n as f64) / tps),
+            (k.z, 10.0),
+            (k.yaw, std::f64::consts::FRAC_PI_2),
+            (k.pose, 0.0),
+            (k.moving, 1.0),
+            (k.partner, -1.0),
+            (k.emotion, 1.0),
+            (k.object, -1.0),
+            (k.action, -1.0),
+            (k.mood.unwrap(), 0.5),
+        ] {
             snap[(o + f) as usize] = v as f32;
         }
     };
@@ -385,7 +543,16 @@ fn walk(land: Option<fn(f64, f64) -> f64>) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
             w(&mut curr, tick);
         }
         let alpha = (t * tps - tick as f64).min(1.0);
-        step(&mut c, &prev, &curr, alpha, &layout, t * 1000.0, &mut shadows, &all);
+        step(
+            &mut c,
+            &prev,
+            &curr,
+            alpha,
+            &layout,
+            t * 1000.0,
+            &mut shadows,
+            &all,
+        );
         // (Past the first half second: walking, not setting off.)
         if t > 0.5
             && let Some(h) = c.head(0)

@@ -4,7 +4,10 @@
 use super::frame::{LIE, SIT};
 use super::*;
 use crate::char_vehicles::{MOST_CADENCE, Mount};
-use crate::characters::actions::{GUITAR, HOLD_DROP, HandProp, PropGrip, SET_DOWN_SIDE, set_down_spots, spot_on, station_prop, station_spots};
+use crate::characters::actions::{
+    GUITAR, HOLD_DROP, HandProp, PropGrip, SET_DOWN_SIDE, set_down_spots, spot_on, station_prop,
+    station_spots,
+};
 use crate::characters::clips::shot::rim_of;
 use crate::characters::props::{BallRound, Hands, palm_at, place_frame, place_hand, place_prop};
 use crate::characters::rig::{lerp_angle, set_frame, unit};
@@ -69,7 +72,9 @@ impl<V: ResidentView> Characters<V> {
         if id == NONE {
             return None;
         }
-        self.props.built(&self.prop_keys[id as usize]).map(|p| p.prop.borrow_mut())
+        self.props
+            .built(&self.prop_keys[id as usize])
+            .map(|p| p.prop.borrow_mut())
     }
 
     /// Builds the props asked for since (the owner awaits this between frames; the TS's view promise), then fetches
@@ -115,7 +120,8 @@ impl<V: ResidentView> Characters<V> {
     /// Per frame: a prop nobody holds or works with isn't drawn.
     pub(crate) fn show_props(&mut self) {
         let count = self.sims.len().min(MAX_CHARACTERS);
-        let (props, ids, uses, view) = (&self.props, &self.prop_ids, &self.prop_uses, &mut self.view);
+        let (props, ids, uses, view) =
+            (&self.props, &self.prop_ids, &self.prop_uses, &mut self.view);
         props.for_each_built(|p, key| {
             let used = ids.get(key).is_some_and(|&id| uses[id as usize] > 0);
             view.show_prop(&mut p.prop.borrow_mut(), if used { count } else { 0 });
@@ -125,10 +131,11 @@ impl<V: ResidentView> Characters<V> {
     /// Sim row `i` draws prop `key` (NONE: none) in `slot`; the old one's matrix is cleared. Whether its matrices are there.
     pub(crate) fn write_prop(&mut self, slot: Slot, i: usize, key: u32) -> bool {
         let old = self.slot(slot)[i];
-        if old != NONE && old != key {
-            if let Some(mut p) = self.built(old) {
-                p.matrices()[i * 16..i * 16 + 16].fill(0.0);
-            }
+        if old != NONE
+            && old != key
+            && let Some(mut p) = self.built(old)
+        {
+            p.matrices()[i * 16..i * 16 + 16].fill(0.0);
         }
         if old != key {
             if old != NONE {
@@ -144,17 +151,35 @@ impl<V: ResidentView> Characters<V> {
 
     /// What Sim row `i` holds of the object it uses (content `held`), placed by the hands as just posed.
     pub(crate) fn write_held(&mut self, rig: &SimRig, i: usize, pose: f64, moving: bool) {
-        let obj = if !moving && rig.tag_known && pose != SIT && !self.is_rising(&rig.cur.key) { rig.use_obj.clone() } else { None };
+        let obj = if !moving && rig.tag_known && pose != SIT && !self.is_rising(&rig.cur.key) {
+            rig.use_obj.clone()
+        } else {
+            None
+        };
         let held = obj.as_ref().and_then(|o| o.held.as_ref());
-        let grip = held.as_ref().map(|h| h.grip).filter(|&g| (g == Grip::Bar) == (pose == LIE));
-        let left_key = if grip == Some(Grip::Pair) { self.intern(&held.as_ref().unwrap().keys[0]) } else { NONE };
+        let grip = held
+            .as_ref()
+            .map(|h| h.grip)
+            .filter(|&g| (g == Grip::Bar) == (pose == LIE));
+        let left_key = if grip == Some(Grip::Pair) {
+            self.intern(&held.as_ref().unwrap().keys[0])
+        } else {
+            NONE
+        };
         let left = self.write_prop(Slot::Left, i, left_key);
         let right_key = match grip {
-            Some(g) => held.as_ref().unwrap().keys.get(if g == Grip::Pair { 1 } else { 0 }).map_or(NONE, |k| self.intern(k)),
+            Some(g) => held
+                .as_ref()
+                .unwrap()
+                .keys
+                .get(if g == Grip::Pair { 1 } else { 0 })
+                .map_or(NONE, |k| self.intern(k)),
             None => NONE,
         };
         let right = self.write_prop(Slot::Right, i, right_key);
-        let (Some(grip), Some(held)) = (grip, held) else { return };
+        let (Some(grip), Some(held)) = (grip, held) else {
+            return;
+        };
         let b = self.b;
         let s = rig.scale;
         let size = s.min(1.0);
@@ -162,13 +187,30 @@ impl<V: ResidentView> Characters<V> {
         let fz = rig.yaw.cos();
         if grip == Grip::Pair {
             // A dumbbell in each fist, lying across it, level.
-            for (on, bone, side, slot) in [(left, b.hand_l, -1.0, left_key), (right, b.hand_r, 1.0, right_key)] {
+            for (on, bone, side, slot) in [
+                (left, b.hand_l, -1.0, left_key),
+                (right, b.hand_r, 1.0, right_key),
+            ] {
                 if !on {
                     continue;
                 }
                 palm_at(&self.scratch, rig, bone, side, &mut self.palm);
                 let pl = self.palm.map(f64::from);
-                set_frame(&mut self.frame3, fz, 0.0, -fx, 0.0, 1.0, 0.0, fx, 0.0, fz, pl[0], pl[1], pl[2]);
+                set_frame(
+                    &mut self.frame3,
+                    fz,
+                    0.0,
+                    -fx,
+                    0.0,
+                    1.0,
+                    0.0,
+                    fx,
+                    0.0,
+                    fz,
+                    pl[0],
+                    pl[1],
+                    pl[2],
+                );
                 if let Some(mut p) = self.built(slot) {
                     place_frame(p.matrices(), i, &self.frame3, size);
                 }
@@ -186,14 +228,30 @@ impl<V: ResidentView> Characters<V> {
             // Across both palms, level.
             let [x, y, z] = unit(pl[0] - lx, pl[1] - ly, pl[2] - lz).map(f64::from);
             let [ux, uy, uz] = unit(-x * y, 1.0 - y * y, -z * y).map(f64::from);
-            set_frame(&mut self.frame3, x, y, z, ux, uy, uz, y * uz - z * uy, z * ux - x * uz, x * uy - y * ux, (pl[0] + lx) / 2.0, (pl[1] + ly) / 2.0, (pl[2] + lz) / 2.0);
+            set_frame(
+                &mut self.frame3,
+                x,
+                y,
+                z,
+                ux,
+                uy,
+                uz,
+                y * uz - z * uy,
+                z * ux - x * uz,
+                x * uy - y * ux,
+                (pl[0] + lx) / 2.0,
+                (pl[1] + ly) / 2.0,
+                (pl[2] + lz) / 2.0,
+            );
             if let Some(mut p) = self.built(right_key) {
                 place_frame(p.matrices(), i, &self.frame3, 1.0);
             }
             return;
         }
         let top_id = self.intern(&held.keys[0]);
-        let Some(top) = self.built(top_id).map(|p| p.top()) else { return };
+        let Some(top) = self.built(top_id).map(|p| p.top()) else {
+            return;
+        };
         if grip == Grip::Guitar {
             // Upright along its neck from where its body rests against the belly to the left hand; its face to the front.
             let reach_g = self.guitar_reach(rig);
@@ -208,7 +266,21 @@ impl<V: ResidentView> Characters<V> {
             let d = fx * yx + fz * yz;
             let [zx, zy, zz] = unit(fx - yx * d, -yy * d, fz - yz * d).map(f64::from);
             let along = top[1] * g.body * size;
-            set_frame(&mut self.frame3, yy * zz - yz * zy, yz * zx - yx * zz, yx * zy - yy * zx, yx, yy, yz, zx, zy, zz, bx - yx * along, by - yy * along, bz - yz * along);
+            set_frame(
+                &mut self.frame3,
+                yy * zz - yz * zy,
+                yz * zx - yx * zz,
+                yx * zy - yy * zx,
+                yx,
+                yy,
+                yz,
+                zx,
+                zy,
+                zz,
+                bx - yx * along,
+                by - yy * along,
+                bz - yz * along,
+            );
             if let Some(mut p) = self.built(right_key) {
                 place_frame(p.matrices(), i, &self.frame3, size);
             }
@@ -225,7 +297,21 @@ impl<V: ResidentView> Characters<V> {
         let turn = (-ahead).atan2(high) - top[2].atan2(top[1]);
         let c = turn.cos();
         let n = turn.sin();
-        set_frame(&mut self.frame3, fz, 0.0, -fx, fx * n, c, fz * n, fx * c, -n, fz * c, gx + fx * ahead, rig.floor_y, gz + fz * ahead);
+        set_frame(
+            &mut self.frame3,
+            fz,
+            0.0,
+            -fx,
+            fx * n,
+            c,
+            fz * n,
+            fx * c,
+            -n,
+            fz * c,
+            gx + fx * ahead,
+            rig.floor_y,
+            gz + fz * ahead,
+        );
         if let Some(mut p) = self.built(right_key) {
             place_frame(p.matrices(), i, &self.frame3, size);
         }
@@ -233,23 +319,47 @@ impl<V: ResidentView> Characters<V> {
 
     /// How long the guitar Sim `rig` plays is for its size: 0 short (a ukulele) to 1 long (a guitar; also while it loads).
     pub(crate) fn guitar_reach(&mut self, rig: &SimRig) -> f64 {
-        let key = rig.use_obj.as_ref().and_then(|o| o.held.as_ref()).and_then(|h| h.keys.first()).map_or("", String::as_str);
+        let key = rig
+            .use_obj
+            .as_ref()
+            .and_then(|o| o.held.as_ref())
+            .and_then(|h| h.keys.first())
+            .map_or("", String::as_str);
         let id = self.intern(key);
         match self.built(id).map(|p| p.top()) {
-            Some(top) => clamp((top[1] * rig.scale.min(1.0) / rig.scale - GUITAR.short) / (GUITAR.long - GUITAR.short), 0.0, 1.0),
+            Some(top) => clamp(
+                (top[1] * rig.scale.min(1.0) / rig.scale - GUITAR.short)
+                    / (GUITAR.long - GUITAR.short),
+                0.0,
+                1.0,
+            ),
             None => 1.0,
         }
     }
 
     /// The prop in a Sim's hand for what they do (`ACTIONS[tag].prop`); none while walking, talking, lying, sitting
     /// down or getting up.
-    pub(crate) fn hand_prop_of(&mut self, rig: &SimRig, pose: f64, busy: bool, tag: &str, plate: &str, carried: bool) -> Option<&'static HandProp> {
-        let still = !busy && rig.tag_known && rig.walk_t < 0.0 && pose != LIE && !self.is_rising(&rig.cur.key);
+    pub(crate) fn hand_prop_of(
+        &mut self,
+        rig: &SimRig,
+        pose: f64,
+        busy: bool,
+        tag: &str,
+        plate: &str,
+        carried: bool,
+    ) -> Option<&'static HandProp> {
+        let still = !busy
+            && rig.tag_known
+            && rig.walk_t < 0.0
+            && pose != LIE
+            && !self.is_rising(&rig.cur.key);
         if !still {
             return None;
         }
         let height = rig.body.height * rig.scale;
-        self.actions.get(tag, &rig.use_def, height, plate, pose == SIT, carried).and_then(|a| a.prop)
+        self.actions
+            .get(tag, &rig.use_def, height, plate, pose == SIT, carried)
+            .and_then(|a| a.prop)
     }
 
     /// Prop `p` in Sim row `i`'s hand, placed by the hands as just posed; not outside the clips it is held in.
@@ -290,13 +400,26 @@ impl<V: ResidentView> Characters<V> {
         for k in 0..3 {
             head[k] = t[b.head * 3 + k];
         }
-        let ball = if shown.grip == PropGrip::Ball { self.ball_round(rig) } else { false };
+        let ball = if shown.grip == PropGrip::Ball {
+            self.ball_round(rig)
+        } else {
+            false
+        };
         // (The baby fed: their mouth, a little up from the head joint as last posed; they're posed after the one holding them.)
-        let baby = if shown.grip == PropGrip::Aim { rig.cuddle_baby } else { -1 };
+        let baby = if shown.grip == PropGrip::Aim {
+            rig.cuddle_baby
+        } else {
+            -1
+        };
         let aim = if baby >= 0 && self.head_joints[baby as usize * 3 + 1] != 0.0 {
             let bb = baby as usize;
-            self.aim_at.copy_from_slice(&self.head_joints[bb * 3..bb * 3 + 3]);
-            let sc = self.sims.get(bb).and_then(|r| r.as_ref()).map_or(1.0, |r| r.scale);
+            self.aim_at
+                .copy_from_slice(&self.head_joints[bb * 3..bb * 3 + 3]);
+            let sc = self
+                .sims
+                .get(bb)
+                .and_then(|r| r.as_ref())
+                .map_or(1.0, |r| r.scale);
             self.aim_at[1] = (f64::from(self.aim_at[1]) + 0.026 * sc) as f32;
             true
         } else {
@@ -311,7 +434,16 @@ impl<V: ResidentView> Characters<V> {
             floor_y: rig.floor_y,
             scale: rig.scale,
             size: rig.scale.min(1.0),
-            ball: if ball { Some(BallRound { clip, t: self.ball_t, rim: &self.ball_rim, feet: &self.ball_feet }) } else { None },
+            ball: if ball {
+                Some(BallRound {
+                    clip,
+                    t: self.ball_t,
+                    rim: &self.ball_rim,
+                    feet: &self.ball_feet,
+                })
+            } else {
+                None
+            },
             aim: if aim { Some(&self.aim_at) } else { None },
             head_q: Some(&self.head_q),
         };
@@ -322,11 +454,19 @@ impl<V: ResidentView> Characters<V> {
 
     /// The basketball's round: the shot clip playing and how far into it, the rim, and where they stand.
     fn ball_round(&mut self, rig: &SimRig) -> bool {
-        let Some(rim) = rim_of(&rig.cur.key) else { return false };
-        let (Some(obj), Some(clip)) = (&rig.use_obj, &rig.cur.clip) else { return false };
+        let Some(rim) = rim_of(&rig.cur.key) else {
+            return false;
+        };
+        let (Some(obj), Some(clip)) = (&rig.use_obj, &rig.cur.clip) else {
+            return false;
+        };
         let d = clip.duration;
         let f = (f64::from(obj.rot) * std::f64::consts::PI) / 2.0;
-        self.ball_rim = [(obj.cx + f.sin() * rim.z) as f32, (rig.floor_y + rim.y) as f32, (obj.cz + f.cos() * rim.z) as f32];
+        self.ball_rim = [
+            (obj.cx + f.sin() * rim.z) as f32,
+            (rig.floor_y + rim.y) as f32,
+            (obj.cz + f.cos() * rim.z) as f32,
+        ];
         self.ball_feet = [rig.x as f32, rig.z as f32];
         self.ball_t = ((rig.cur.time % d) + d) % d;
         true
@@ -336,7 +476,11 @@ impl<V: ResidentView> Characters<V> {
     /// gone and a bike's cranks with its back wheel; between its place and there as they get on or off.
     pub(crate) fn write_mount(&mut self, rig: &SimRig, i: usize, dt: f64) {
         let id = self.mount_id[i];
-        let obj = if id >= 0 { self.object_by_id.get(&i64::from(id)).cloned() } else { None };
+        let obj = if id >= 0 {
+            self.object_by_id.get(&i64::from(id)).cloned()
+        } else {
+            None
+        };
         let on = f64::from(self.mount_on[i]);
         let ride = obj.as_ref().and_then(|o| o.ride.clone());
         let (Some(obj), Some(ride)) = (obj, ride) else {
@@ -353,11 +497,17 @@ impl<V: ResidentView> Characters<V> {
         }
         let m: Mount = ride.mount;
         // The way gone (m), and the cranks round with the back wheel (no quicker than `MOST_CADENCE`).
-        let way = if self.mounting.is_some() { rig.speed * dt } else { 0.0 };
+        let way = if self.mounting.is_some() {
+            rig.speed * dt
+        } else {
+            0.0
+        };
         self.wheel_turn[i] = ((f64::from(self.wheel_turn[i]) + way) % 1e4) as f32;
         let back = m.wheels[m.wheels.len() - 1].r;
         if let Some(c) = m.cranks {
-            self.crank_turn[i] = ((f64::from(self.crank_turn[i]) + (way / back / c.gear).min(MOST_CADENCE * std::f64::consts::PI * 2.0 * dt)) % (std::f64::consts::PI * 2.0)) as f32;
+            self.crank_turn[i] = ((f64::from(self.crank_turn[i])
+                + (way / back / c.gear).min(MOST_CADENCE * std::f64::consts::PI * 2.0 * dt))
+                % (std::f64::consts::PI * 2.0)) as f32;
         }
         let e = smooth(on);
         let fx = rig.yaw.sin();
@@ -365,32 +515,69 @@ impl<V: ResidentView> Characters<V> {
         let park = self.park_at[i];
         let x = lerp(park.map_or(obj.cx, |p| p.x), rig.x - fx * m.seat.0, e);
         let z = lerp(park.map_or(obj.cz, |p| p.z), rig.z - fz * m.seat.0, e);
-        let yaw = lerp_angle(park.map_or(ride.yaw, |p| p.yaw), rig.yaw - std::f64::consts::PI / 2.0, e);
+        let yaw = lerp_angle(
+            park.map_or(ride.yaw, |p| p.yaw),
+            rig.yaw - std::f64::consts::PI / 2.0,
+            e,
+        );
         let mut base = [0f64; 16];
-        crate::math::compose(1.0, 1.0, 1.0, &[0.0, (yaw / 2.0).sin(), 0.0, (yaw / 2.0).cos()], x, rig.floor_y * e, z, &mut base);
+        crate::math::compose(
+            1.0,
+            1.0,
+            1.0,
+            &[0.0, (yaw / 2.0).sin(), 0.0, (yaw / 2.0).cos()],
+            x,
+            rig.floor_y * e,
+            z,
+            &mut base,
+        );
         let base32 = base.map(|v| v as f32);
         self.mount_m[0] = base32;
         let nodes = ride.keys.len();
         for k in 0..nodes.min(4) {
             let key = self.intern(&ride.keys[k]);
             let has = self.write_prop(Slot::Mount(k), i, key);
-            let pivot = self.built(key).and_then(|p| p.pivot().map(|v| [f64::from(v[12]), f64::from(v[13]), f64::from(v[14])]));
-            let (true, Some([px, py, pz])) = (has, pivot) else { continue };
+            let pivot = self.built(key).and_then(|p| {
+                p.pivot()
+                    .map(|v| [f64::from(v[12]), f64::from(v[13]), f64::from(v[14])])
+            });
+            let (true, Some([px, py, pz])) = (has, pivot) else {
+                continue;
+            };
             // Each node turned about its axle: the wheels forward as they roll, the cranks round to where the feet are.
             let w = k as i64 - m.still.len() as i64;
-            let wheel = if w >= 0 && (w as usize) < m.wheels.len() { Some(m.wheels[w as usize]) } else { None };
+            let wheel = if w >= 0 && (w as usize) < m.wheels.len() {
+                Some(m.wheels[w as usize])
+            } else {
+                None
+            };
             let angle = match (wheel, m.cranks) {
                 (Some(wh), _) => -f64::from(self.wheel_turn[i]) / wh.r,
-                (None, Some(c)) if w as usize == m.wheels.len() => -(c.rest + f64::from(self.crank_turn[i])),
+                (None, Some(c)) if w as usize == m.wheels.len() => {
+                    -(c.rest + f64::from(self.crank_turn[i]))
+                }
                 _ => 0.0,
             };
             let out = if angle != 0.0 {
                 let mut turn = [0f64; 16];
-                crate::math::compose(1.0, 1.0, 1.0, &[0.0, 0.0, (angle / 2.0).sin(), (angle / 2.0).cos()], 0.0, 0.0, 0.0, &mut turn);
+                crate::math::compose(
+                    1.0,
+                    1.0,
+                    1.0,
+                    &[0.0, 0.0, (angle / 2.0).sin(), (angle / 2.0).cos()],
+                    0.0,
+                    0.0,
+                    0.0,
+                    &mut turn,
+                );
                 // (Through float32, as the TS's scratch matrices.)
                 let mut t32 = turn.map(|v| v as f32);
                 let tf = |i: usize| f64::from(t32[i]);
-                let (a, bb, c) = (px - (tf(0) * px + tf(4) * py + tf(8) * pz), py - (tf(1) * px + tf(5) * py + tf(9) * pz), pz - (tf(2) * px + tf(6) * py + tf(10) * pz));
+                let (a, bb, c) = (
+                    px - (tf(0) * px + tf(4) * py + tf(8) * pz),
+                    py - (tf(1) * px + tf(5) * py + tf(9) * pz),
+                    pz - (tf(2) * px + tf(6) * py + tf(10) * pz),
+                );
                 t32[12] = a as f32;
                 t32[13] = bb as f32;
                 t32[14] = c as f32;
@@ -414,14 +601,23 @@ impl<V: ResidentView> Characters<V> {
         if let Some(&k) = self.item_keys.get(&item.id) {
             return k;
         }
-        let key = item.model.clone().unwrap_or_else(|| format!("item.{}", item.id));
+        let key = item
+            .model
+            .clone()
+            .unwrap_or_else(|| format!("item.{}", item.id));
         let k = self.intern(&key);
         self.item_keys.insert(item.id.clone(), k);
         k
     }
 
     /// What Sim row `i` carries (`item`): on the right palm (`side` -1: the left), or held in front between both palms.
-    pub(crate) fn write_carried(&mut self, rig: &SimRig, i: usize, item: Option<&ItemDef>, side: f64) {
+    pub(crate) fn write_carried(
+        &mut self,
+        rig: &SimRig,
+        i: usize,
+        item: Option<&ItemDef>,
+        side: f64,
+    ) {
         let key = item.map_or(NONE, |it| self.item_key(it));
         let has = self.write_prop(Slot::Held, i, key);
         let Some(item) = item else { return };
@@ -430,7 +626,11 @@ impl<V: ResidentView> Characters<V> {
         }
         let b = self.b;
         let both = item.hold == Some(Hold::Both);
-        let (bone, s) = if side > 0.0 || both { (b.hand_r, 1.0) } else { (b.hand_l, -1.0) };
+        let (bone, s) = if side > 0.0 || both {
+            (b.hand_r, 1.0)
+        } else {
+            (b.hand_l, -1.0)
+        };
         palm_at(&self.scratch, rig, bone, s, &mut self.palm);
         let [mut x, mut y, mut z] = self.palm.map(f64::from);
         if both {
@@ -440,12 +640,27 @@ impl<V: ResidentView> Characters<V> {
             z = (z + f64::from(self.palm[2])) / 2.0;
         }
         if let Some(mut p) = self.built(key) {
-            place_prop(p.matrices(), i, x, y - HOLD_DROP * rig.scale, z, rig.yaw, rig.scale.min(1.0));
+            place_prop(
+                p.matrices(),
+                i,
+                x,
+                y - HOLD_DROP * rig.scale,
+                z,
+                rig.yaw,
+                rig.scale.min(1.0),
+            );
         }
     }
 
     /// What Sim row `i` carried in, put down on the station it works at: at its place there, else beside the tool.
-    pub(crate) fn write_set_down(&mut self, rig: &SimRig, i: usize, item: Option<&ItemDef>, tag: &str, station: Option<&Rc<PlacedObject>>) {
+    pub(crate) fn write_set_down(
+        &mut self,
+        rig: &SimRig,
+        i: usize,
+        item: Option<&ItemDef>,
+        tag: &str,
+        station: Option<&Rc<PlacedObject>>,
+    ) {
         let key = match (item, station) {
             (Some(it), Some(_)) => self.item_key(it),
             _ => NONE,
@@ -459,13 +674,40 @@ impl<V: ResidentView> Characters<V> {
         let side = station_side(rig, station);
         let at = spot_on(set_down_spots(&station.def, tag), side);
         let spot = self.tool_spot(rig, station, tag);
-        let surface = self.content.as_ref().and_then(|c| c.object(&station.def)).and_then(|d| d.surface.as_ref()).map(|s| s.height);
-        let fallback = self.content.as_ref().and_then(|c| c.cooking.default_surface_height).unwrap_or(0.9);
-        let top = at.map(|a| a[2]).or(surface).or(spot.map(|s| s[2])).unwrap_or(fallback);
-        let sgn = |v: f64| if v > 0.0 { 1.0 } else if v < 0.0 { -1.0 } else { 0.0 };
+        let surface = self
+            .content
+            .as_ref()
+            .and_then(|c| c.object(&station.def))
+            .and_then(|d| d.surface.as_ref())
+            .map(|s| s.height);
+        let fallback = self
+            .content
+            .as_ref()
+            .and_then(|c| c.cooking.default_surface_height)
+            .unwrap_or(0.9);
+        let top = at
+            .map(|a| a[2])
+            .or(surface)
+            .or(spot.map(|s| s[2]))
+            .unwrap_or(fallback);
+        let sgn = |v: f64| {
+            if v > 0.0 {
+                1.0
+            } else if v < 0.0 {
+                -1.0
+            } else {
+                0.0
+            }
+        };
         let x = match (at, spot) {
             (Some(a), _) => a[0],
-            (None, Some(s)) => s[0] + sgn(if s[0] == 0.0 || s[0].is_nan() { 1.0 } else { s[0] }) * SET_DOWN_SIDE,
+            (None, Some(s)) => {
+                s[0] + sgn(if s[0] == 0.0 || s[0].is_nan() {
+                    1.0
+                } else {
+                    s[0]
+                }) * SET_DOWN_SIDE
+            }
             _ => SET_DOWN_SIDE,
         };
         let z = match (at, spot) {
@@ -474,12 +716,26 @@ impl<V: ResidentView> Characters<V> {
             _ => 0.0,
         };
         if let Some(mut p) = self.built(key) {
-            place_prop(p.matrices(), i, station.cx + x * f.cos() + z * f.sin(), rig.floor_y + top, station.cz - x * f.sin() + z * f.cos(), f, 1.0);
+            place_prop(
+                p.matrices(),
+                i,
+                station.cx + x * f.cos() + z * f.sin(),
+                rig.floor_y + top,
+                station.cz - x * f.sin() + z * f.cos(),
+                f,
+                1.0,
+            );
         }
     }
 
     /// The tool on the station Sim row `i` cooks at (by action tag): at its place (`tool_spot`).
-    pub(crate) fn write_tool(&mut self, rig: &SimRig, i: usize, tag: &str, station: Option<&Rc<PlacedObject>>) {
+    pub(crate) fn write_tool(
+        &mut self,
+        rig: &SimRig,
+        i: usize,
+        tag: &str,
+        station: Option<&Rc<PlacedObject>>,
+    ) {
         let prop = station_prop(tag);
         let spot = match (station, prop) {
             (Some(s), Some(_)) => self.tool_spot(rig, s, tag),
@@ -490,37 +746,85 @@ impl<V: ResidentView> Characters<V> {
             _ => NONE,
         };
         let has = self.write_prop(Slot::Tool, i, key);
-        let (Some(station), Some([x, z, y])) = (station, spot) else { return };
+        let (Some(station), Some([x, z, y])) = (station, spot) else {
+            return;
+        };
         if !has {
             return;
         }
         let f = station.yaw;
         if let Some(mut p) = self.built(key) {
-            place_prop(p.matrices(), i, station.cx + x * f.cos() + z * f.sin(), rig.floor_y + y, station.cz - x * f.sin() + z * f.cos(), rig.yaw, 1.0);
+            place_prop(
+                p.matrices(),
+                i,
+                station.cx + x * f.cos() + z * f.sin(),
+                rig.floor_y + y,
+                station.cz - x * f.sin() + z * f.cos(),
+                rig.yaw,
+                1.0,
+            );
         }
     }
 
     /// Where on `station` (its own frame) the tool of Sim `rig`'s step `tag` goes; None: done inside it, not drawn.
-    pub(crate) fn tool_spot(&self, rig: &SimRig, station: &PlacedObject, tag: &str) -> Option<[f64; 3]> {
+    pub(crate) fn tool_spot(
+        &self,
+        rig: &SimRig,
+        station: &PlacedObject,
+        tag: &str,
+    ) -> Option<[f64; 3]> {
         let side = station_side(rig, station);
         let spots = station_spots(&station.def, tag);
         if spots.is_some() {
             return spot_on(spots, side);
         }
         let def = self.content.as_ref().and_then(|c| c.object(&station.def));
-        let top = def.and_then(|d| d.surface.as_ref()).map(|s| s.height).or_else(|| self.content.as_ref().and_then(|c| c.cooking.default_surface_height)).unwrap_or(0.9);
-        let width = def.and_then(|d| d.surface.as_ref()).and_then(|s| s.size).map(|s| s.0).or_else(|| def.and_then(|d| d.footprint).map(|f| f.0)).unwrap_or(1.0);
-        let mid = def.and_then(|d| d.surface.as_ref()).and_then(|s| s.at).map_or(0.0, |a| a.0);
+        let top = def
+            .and_then(|d| d.surface.as_ref())
+            .map(|s| s.height)
+            .or_else(|| {
+                self.content
+                    .as_ref()
+                    .and_then(|c| c.cooking.default_surface_height)
+            })
+            .unwrap_or(0.9);
+        let width = def
+            .and_then(|d| d.surface.as_ref())
+            .and_then(|s| s.size)
+            .map(|s| s.0)
+            .or_else(|| def.and_then(|d| d.footprint).map(|f| f.0))
+            .unwrap_or(1.0);
+        let mid = def
+            .and_then(|d| d.surface.as_ref())
+            .and_then(|s| s.at)
+            .map_or(0.0, |a| a.0);
         let half = (width / 2.0 - TOOL_END_MARGIN).max(0.0);
         let f = station.yaw;
         let ahead = (rig.x - station.cx) * f.sin() + (rig.z - station.cz) * f.cos();
-        let sgn = if ahead > 0.0 { 1.0 } else if ahead < 0.0 { -1.0 } else { 0.0 };
-        Some([(mid + half).min((mid - half).max(side)), sgn * 0.15f64.min(ahead.abs() * 0.3), top + 0.005])
+        let sgn = if ahead > 0.0 {
+            1.0
+        } else if ahead < 0.0 {
+            -1.0
+        } else {
+            0.0
+        };
+        Some([
+            (mid + half).min((mid - half).max(side)),
+            sgn * 0.15f64.min(ahead.abs() * 0.3),
+            top + 0.005,
+        ])
     }
 
     /// How far (m) Sim `rig` steps in from where it stands, and across, to work at the tool on `station`.
-    pub(crate) fn station_reach(&self, rig: &SimRig, station: &PlacedObject, tag: &str) -> (f64, f64) {
-        let Some(spot) = self.tool_spot(rig, station, tag) else { return (0.0, 0.0) };
+    pub(crate) fn station_reach(
+        &self,
+        rig: &SimRig,
+        station: &PlacedObject,
+        tag: &str,
+    ) -> (f64, f64) {
+        let Some(spot) = self.tool_spot(rig, station, tag) else {
+            return (0.0, 0.0);
+        };
         let fx = rig.yaw.sin();
         let fz = rig.yaw.cos();
         let f = station.yaw;
@@ -528,9 +832,21 @@ impl<V: ResidentView> Characters<V> {
         let sz = station.cz - spot[0] * f.sin() + spot[1] * f.cos();
         let ahead = (sx - rig.x) * fx + (sz - rig.z) * fz;
         let across = (sx - rig.x) * fz - (sz - rig.z) * fx;
-        let slots = self.content.as_ref().and_then(|c| c.object(&station.def)).and_then(|d| d.slots).unwrap_or(1.0);
-        let along = if slots > 1.0 { STATION_ALONG_SHARED } else { STATION_ALONG_MAX };
-        (STATION_STEP_MAX.min((ahead - STATION_REACH * rig.scale).max(0.0)), along.min((-along).max(across)))
+        let slots = self
+            .content
+            .as_ref()
+            .and_then(|c| c.object(&station.def))
+            .and_then(|d| d.slots)
+            .unwrap_or(1.0);
+        let along = if slots > 1.0 {
+            STATION_ALONG_SHARED
+        } else {
+            STATION_ALONG_MAX
+        };
+        (
+            STATION_STEP_MAX.min((ahead - STATION_REACH * rig.scale).max(0.0)),
+            along.min((-along).max(across)),
+        )
     }
 }
 
@@ -539,9 +855,9 @@ fn hand_shown(rig: &SimRig, p: &HandProp) -> bool {
     if p.clips.is_empty() {
         return true;
     }
-    let on = if p.clips.iter().any(|c| *c == rig.cur.key) {
+    let on = if p.clips.contains(&rig.cur.key) {
         Some(&rig.cur)
-    } else if rig.upper_w > 0.5 && p.clips.iter().any(|c| *c == rig.upper.key) {
+    } else if rig.upper_w > 0.5 && p.clips.contains(&rig.upper.key) {
         Some(&rig.upper)
     } else {
         None
@@ -552,6 +868,10 @@ fn hand_shown(rig: &SimRig, p: &HandProp) -> bool {
         return true;
     }
     let d = clip.duration;
-    let f = if clip.looped { ((on.time % d) + d) % d / d } else { on.time / d };
+    let f = if clip.looped {
+        ((on.time % d) + d) % d / d
+    } else {
+        on.time / d
+    };
     p.during.iter().any(|[a, b]| f >= *a && f <= *b)
 }

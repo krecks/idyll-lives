@@ -38,7 +38,9 @@ use super::rig::{MAX_CHARACTERS, SimRig, advance, clamp_build, clamp_height, pla
 use super::seats::{LegFit, PlacedObject, SeatFit, SitClips, sit_clips};
 use super::stride::{StrideCache, new_stride};
 use super::view::{ResidentProp, ResidentView};
-use crate::char_layout::{APPEARANCE_TEXELS, BONE_FLOATS, BONE_TEXELS, EXPRESSION_TEXELS, MORPH_TEXELS};
+use crate::char_layout::{
+    APPEARANCE_TEXELS, BONE_FLOATS, BONE_TEXELS, EXPRESSION_TEXELS, MORPH_TEXELS,
+};
 use crate::char_socials::Gesture;
 use crate::char_sway::SWAY_FLOATS;
 use crate::objects::TableRoom;
@@ -125,18 +127,31 @@ fn file_of(url: &str, name: &str) -> String {
 
 /// Loads the character set at `url` (its rig, then its bodies' binaries and its baked clips, if any).
 pub async fn load_set(files: &mut impl CharacterFiles, url: &str) -> Result<CharacterSet, String> {
-    let rig = files.fetch(url).await.ok_or_else(|| format!("{url}: missing"))?;
+    let rig = files
+        .fetch(url)
+        .await
+        .ok_or_else(|| format!("{url}: missing"))?;
     let rig = String::from_utf8(rig).map_err(|e| e.to_string())?;
     let (meshes, anims) = CharacterSet::files(&rig)?;
     let mut bufs = Vec::with_capacity(meshes.len());
     for m in &meshes {
         let f = file_of(url, m);
-        bufs.push(files.fetch(&f).await.ok_or_else(|| format!("{f}: missing"))?);
+        bufs.push(
+            files
+                .fetch(&f)
+                .await
+                .ok_or_else(|| format!("{f}: missing"))?,
+        );
     }
     let anim = match &anims {
         Some(a) => {
             let f = file_of(url, a);
-            Some(files.fetch(&f).await.ok_or_else(|| format!("{f}: missing"))?)
+            Some(
+                files
+                    .fetch(&f)
+                    .await
+                    .ok_or_else(|| format!("{f}: missing"))?,
+            )
         }
         None => None,
     };
@@ -191,6 +206,20 @@ pub struct ResidentFrame<'a> {
 /// last frame), as the car is drawn this frame: (x, z, yaw); None when they aren't in one.
 pub type CarRide = Box<dyn FnMut(&ResidentFrame, f64, f64, f64, bool) -> Option<(f64, f64, f64)>>;
 
+/// A test of a spot on the ground (x, z): in the shadow map, may cast, in the full-detail area.
+pub type SpotTest = Box<dyn Fn(f64, f64) -> bool>;
+/// The seat of the car at a spot.
+pub type CarSeat = Box<dyn Fn(f64, f64) -> Option<super::seats::Seat>>;
+/// Where an object's moving seat has its riders now (world space, from rest), by object id.
+pub type RideOf = Box<dyn Fn(f64) -> Option<[f32; 16]>>;
+/// Which way the sun's light goes (x, z), if there is a sun.
+pub type SunOf = Box<dyn Fn() -> Option<(f64, f64)>>;
+/// How far round an object's loop is (0..1), by object id.
+pub type LoopOf = Box<dyn Fn(f64) -> Option<f64>>;
+/// The height of the land at (x, z).
+pub type Ground = Box<dyn Fn(f64, f64) -> f64>;
+type Grips = HashMap<String, Option<Rc<Vec<(String, f64)>>>>;
+
 /// A prop as built, in the cache: the prop (its matrices written per frame through the cache's shared refs) and the
 /// files it was built without.
 pub struct PropCell<P> {
@@ -200,7 +229,10 @@ pub struct PropCell<P> {
 impl<P: ResidentProp> PropCell<P> {
     fn new(p: P) -> Self {
         let failed = p.failed().to_vec();
-        PropCell { prop: RefCell::new(p), failed }
+        PropCell {
+            prop: RefCell::new(p),
+            failed,
+        }
     }
 }
 impl<P> CachedTemplate for PropCell<P> {
@@ -323,9 +355,28 @@ pub(crate) enum Slot {
     Hand,
     Mount(usize),
 }
-const SLOTS: [Slot; 9] = [Slot::Held, Slot::Tool, Slot::Left, Slot::Right, Slot::Hand, Slot::Mount(0), Slot::Mount(1), Slot::Mount(2), Slot::Mount(3)];
+const SLOTS: [Slot; 9] = [
+    Slot::Held,
+    Slot::Tool,
+    Slot::Left,
+    Slot::Right,
+    Slot::Hand,
+    Slot::Mount(0),
+    Slot::Mount(1),
+    Slot::Mount(2),
+    Slot::Mount(3),
+];
 /// The slots a pose carried along takes with it (`carry_pose`).
-const CARRIED_SLOTS: [Slot; 8] = [Slot::Held, Slot::Tool, Slot::Left, Slot::Right, Slot::Mount(0), Slot::Mount(1), Slot::Mount(2), Slot::Mount(3)];
+const CARRIED_SLOTS: [Slot; 8] = [
+    Slot::Held,
+    Slot::Tool,
+    Slot::Left,
+    Slot::Right,
+    Slot::Mount(0),
+    Slot::Mount(1),
+    Slot::Mount(2),
+    Slot::Mount(3),
+];
 
 /// The actions' answers kept per input (`action` builds its sequences anew: asked once per input, not per frame).
 #[derive(Default)]
@@ -333,12 +384,22 @@ pub(crate) struct ActionCache {
     by: HashMap<u64, Option<Rc<ActionAnim>>>,
 }
 impl ActionCache {
-    pub(crate) fn get(&mut self, tag: &str, def: &str, height: f64, plate: &str, seated: bool, carried: bool) -> Option<Rc<ActionAnim>> {
+    pub(crate) fn get(
+        &mut self,
+        tag: &str,
+        def: &str,
+        height: f64,
+        plate: &str,
+        seated: bool,
+        carried: bool,
+    ) -> Option<Rc<ActionAnim>> {
         use std::hash::{BuildHasher, Hasher};
         if tag.is_empty() {
             return None;
         }
-        let mut h = std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default().build_hasher();
+        let mut h =
+            std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default()
+                .build_hasher();
         h.write(tag.as_bytes());
         h.write_u8(0xff);
         h.write(def.as_bytes());
@@ -346,7 +407,10 @@ impl ActionCache {
         h.write_u64(height.to_bits());
         h.write(plate.as_bytes());
         h.write_u8(u8::from(seated) | (u8::from(carried) << 1));
-        self.by.entry(h.finish()).or_insert_with(|| action(tag, def, height, plate, seated, carried).map(Rc::new)).clone()
+        self.by
+            .entry(h.finish())
+            .or_insert_with(|| action(tag, def, height, plate, seated, carried).map(Rc::new))
+            .clone()
     }
 }
 
@@ -367,8 +431,8 @@ pub struct Characters<V: ResidentView> {
     pub posed: bool,
     /// The last `update` changed how a Sim looks where it casts into the sun's map: their shadows are drawn again.
     pub shadow_posed: bool,
-    in_map: Option<Box<dyn Fn(f64, f64) -> bool>>,
-    casts_at: Option<Box<dyn Fn(f64, f64) -> bool>>,
+    in_map: Option<SpotTest>,
+    casts_at: Option<SpotTest>,
     casting: Vec<u8>,
     cast_gained: bool,
     posed_at: Vec<f32>,
@@ -385,10 +449,10 @@ pub struct Characters<V: ResidentView> {
     /// Seat ids by the placed object (the TS's `Map<PlacedObject, number>`, by address).
     seat_ids: HashMap<*const PlacedObject, i64>,
     footstools: Vec<Rc<PlacedObject>>,
-    ride_of: Option<Box<dyn Fn(f64) -> Option<[f32; 16]>>>,
-    car_seat_at: Option<Box<dyn Fn(f64, f64) -> Option<super::seats::Seat>>>,
+    ride_of: Option<RideOf>,
+    car_seat_at: Option<CarSeat>,
     car_ride: Option<CarRide>,
-    ground: Option<Box<dyn Fn(f64, f64) -> f64>>,
+    ground: Option<Ground>,
     ride_m: [f32; 16],
     lanes_taken: Vec<f64>,
     action_tags: Rc<Vec<String>>,
@@ -451,7 +515,7 @@ pub struct Characters<V: ResidentView> {
     glide_from: Vec<f64>,
     glide_to: Vec<f64>,
     glide_k: Vec<f64>,
-    detail: Option<Box<dyn Fn(f64, f64) -> bool>>,
+    detail: Option<SpotTest>,
     in_area: Vec<u8>,
     reveal_at: Vec<f64>,
     mount_id: Vec<i32>,
@@ -486,8 +550,8 @@ pub struct Characters<V: ResidentView> {
     sit_pelvis: HashMap<String, SeatFit>,
     floor_pelvis: HashMap<String, HashMap<&'static str, SeatFit>>,
     leg_fits: HashMap<String, HashMap<String, LegFit>>,
-    sun_of: Option<Box<dyn Fn() -> Option<(f64, f64)>>>,
-    loop_of: Option<Box<dyn Fn(f64) -> Option<f64>>>,
+    sun_of: Option<SunOf>,
+    loop_of: Option<LoopOf>,
     leg_add: [f32; 2],
     sling_at: [f32; 2],
     /// `?debug`: force a clip on every Sim, and keep the standing stance layers on it.
@@ -555,7 +619,7 @@ pub struct Characters<V: ResidentView> {
     blanket_beds: Vec<&'static str>,
     upper_buf: String,
     up_buf: String,
-    grips: HashMap<String, Option<Rc<Vec<(String, f64)>>>>,
+    grips: Grips,
     bunk_up: Vec<(String, f64)>,
     bunk_down: Vec<(String, f64)>,
     lane_seq: HashMap<String, Rc<Vec<String>>>,
@@ -568,7 +632,13 @@ pub struct Characters<V: ResidentView> {
 impl<V: ResidentView> Characters<V> {
     /// `refresh_props`: builds again the props drawn without a model file that came (`model_file_arrived`; the
     /// game's). `casts_shadows`: Sims cast sun shadows (the shadow-only copies are built).
-    pub fn new(view: V, assets: Rc<AssetRegistry>, content: Option<Rc<Content>>, refresh_props: bool, casts_shadows: bool) -> Self {
+    pub fn new(
+        view: V,
+        assets: Rc<AssetRegistry>,
+        content: Option<Rc<Content>>,
+        refresh_props: bool,
+        casts_shadows: bool,
+    ) -> Self {
         let n = MAX_CHARACTERS;
         Characters {
             view,
@@ -738,7 +808,11 @@ impl<V: ResidentView> Characters<V> {
             clock_ms: 0.0,
             actions: ActionCache::default(),
             gestures: HashMap::new(),
-            sit_names: [("", sit_clips("")), ("Floor", sit_clips("Floor")), ("Ground", sit_clips("Ground"))],
+            sit_names: [
+                ("", sit_clips("")),
+                ("Floor", sit_clips("Floor")),
+                ("Ground", sit_clips("Ground")),
+            ],
             rising: super::seats::rising(),
             on_floor: super::seats::on_floor(),
             rides: HashMap::new(),
@@ -802,7 +876,12 @@ impl<V: ResidentView> Characters<V> {
         self.on_floor.iter().any(|r| r == key)
     }
     pub(crate) fn sit_clips(&self, floor: &str) -> &SitClips {
-        &self.sit_names.iter().find(|(n, _)| *n == floor).unwrap_or(&self.sit_names[0]).1
+        &self
+            .sit_names
+            .iter()
+            .find(|(n, _)| *n == floor)
+            .unwrap_or(&self.sit_names[0])
+            .1
     }
 
     /// Loads the character set and creates the pose texture; false if unavailable.
@@ -839,7 +918,8 @@ impl<V: ResidentView> Characters<V> {
         self.width = nb * BONE_TEXELS + APPEARANCE_TEXELS + MORPH_TEXELS;
         self.data = vec![0.0; self.width * MAX_CHARACTERS * 4];
         self.uploaded = vec![0.0; self.data.len()];
-        self.view.init(&set, &mut self.data, self.width, MAX_CHARACTERS);
+        self.view
+            .init(&set, &mut self.data, self.width, MAX_CHARACTERS);
         if let Some(m) = &set.morphs {
             self.mixer = Some(FaceMixer::new(m));
         }
@@ -873,8 +953,19 @@ impl<V: ResidentView> Characters<V> {
         self.finger_mask = vec![0.0; nb];
         for (b, n) in set.bones.iter().enumerate() {
             for finger in ["index", "middle", "ring", "pinky", "thumb", "fingers"] {
-                let Some(d) = n.strip_prefix(finger).and_then(|r| r.strip_prefix("_0")).and_then(|r| r.chars().next()).and_then(|c| c.to_digit(10)) else { continue };
-                let joint = (d as usize).checked_sub(1).and_then(|j| JOINT_OPEN.get(j)).copied().unwrap_or(1.0);
+                let Some(d) = n
+                    .strip_prefix(finger)
+                    .and_then(|r| r.strip_prefix("_0"))
+                    .and_then(|r| r.chars().next())
+                    .and_then(|c| c.to_digit(10))
+                else {
+                    continue;
+                };
+                let joint = (d as usize)
+                    .checked_sub(1)
+                    .and_then(|j| JOINT_OPEN.get(j))
+                    .copied()
+                    .unwrap_or(1.0);
                 self.finger_mask[b] = (finger_open(finger).unwrap_or(f64::NAN) * joint) as f32;
                 break;
             }
@@ -884,9 +975,16 @@ impl<V: ResidentView> Characters<V> {
             self.measure_body(&set, body);
         }
         let mut kit = PoseKit::new(&set);
-        let lying: Vec<_> = bodies.iter().map(|b| (b.clone(), lying_pose(&mut kit, b, "lie"))).collect();
+        let lying: Vec<_> = bodies
+            .iter()
+            .map(|b| (b.clone(), lying_pose(&mut kit, b, "lie")))
+            .collect();
         // One stretch range for both quilts (their toes are within a centimetre).
-        let toe_z = lying.iter().map(|(_, l)| l.feet_z).fold(f64::NEG_INFINITY, f64::max) + 0.03;
+        let toe_z = lying
+            .iter()
+            .map(|(_, l)| l.feet_z)
+            .fold(f64::NEG_INFINITY, f64::max)
+            + 0.03;
         self.view.quilt_material(toe_z, toe_z + 0.29);
         self.quilted = true;
         for (body, l) in &lying {
@@ -912,7 +1010,12 @@ impl<V: ResidentView> Characters<V> {
     }
 
     /// Loads a life stage's body (`female` as a `child`) once; None when the set has none or its file doesn't come.
-    async fn load_stage(&mut self, files: &mut impl CharacterFiles, base: &str, stage: &str) -> Option<Rc<BodyData>> {
+    async fn load_stage(
+        &mut self,
+        files: &mut impl CharacterFiles,
+        base: &str,
+        stage: &str,
+    ) -> Option<Rc<BodyData>> {
         let set = self.set.as_ref()?;
         let name = format!("{base}.{stage}");
         if let Some(b) = set.bodies.get(&name) {
@@ -931,19 +1034,30 @@ impl<V: ResidentView> Characters<V> {
 
     /// Fetches the close-up body for residents of `gender` at life stage `stage` (the base body's without one), once,
     /// and gives the view the morphs with its own among them. Resolves to whether it is there.
-    pub async fn close_up(&mut self, files: &mut impl CharacterFiles, gender: &str, stage: Option<&str>) -> bool {
+    pub async fn close_up(
+        &mut self,
+        files: &mut impl CharacterFiles,
+        gender: &str,
+        stage: Option<&str>,
+    ) -> bool {
         if !self.init(files).await {
             return false;
         }
         let base = self.base_body(gender);
         let stage = stage.unwrap_or(&base.stage).to_string();
         let base_name = base.name.clone();
-        let Some(info) = base.close_up.clone() else { return false };
+        let Some(info) = base.close_up.clone() else {
+            return false;
+        };
         if !info.parts.contains_key(CLOSE_UP) {
             return false;
         }
         // The family's file, once.
-        let have = self.set.as_ref().and_then(|s| s.bodies.get(&base_name)).is_some_and(|b| b.parts.contains(CLOSE_UP));
+        let have = self
+            .set
+            .as_ref()
+            .and_then(|s| s.bodies.get(&base_name))
+            .is_some_and(|b| b.parts.contains(CLOSE_UP));
         if !have {
             let url = file_of(&self.set.as_ref().unwrap().url, &info.mesh);
             let Some(buf) = files.fetch(&url).await else {
@@ -957,16 +1071,31 @@ impl<V: ResidentView> Characters<V> {
         let mut ok = true;
         if stage != base.stage {
             let name = format!("{base_name}.{stage}");
-            let done = self.set.as_ref().and_then(|s| s.bodies.get(&name)).is_some_and(|b| b.parts.contains(CLOSE_UP));
+            let done = self
+                .set
+                .as_ref()
+                .and_then(|s| s.bodies.get(&name))
+                .is_some_and(|b| b.parts.contains(CLOSE_UP));
             if !done {
                 let body = self.load_stage(files, &base_name, &stage).await;
-                let base_now = self.set.as_ref().unwrap().bodies.get(&base_name).cloned().unwrap();
+                let base_now = self
+                    .set
+                    .as_ref()
+                    .unwrap()
+                    .bodies
+                    .get(&base_name)
+                    .cloned()
+                    .unwrap();
                 let deltas = base_now.stages.get(&stage).and_then(|s| s.hd.clone());
                 ok = match (body, deltas) {
                     (Some(_), Some(d)) if d.parts.contains_key(CLOSE_UP) => {
                         let url = file_of(&self.set.as_ref().unwrap().url, &d.mesh);
                         match files.fetch(&url).await {
-                            Some(buf) => self.set.as_mut().unwrap().add_close_up_stage(&base_name, &stage, &buf),
+                            Some(buf) => self
+                                .set
+                                .as_mut()
+                                .unwrap()
+                                .add_close_up_stage(&base_name, &stage, &buf),
                             None => {
                                 eprintln!("[render] close-up body unavailable {name}");
                                 false
@@ -1008,7 +1137,11 @@ impl<V: ResidentView> Characters<V> {
 /// The base body (young adult) of `set` for a gender.
 fn base_body_of(set: &CharacterSet, gender: &str) -> Rc<BodyData> {
     {
-        set.bodies.get(if gender == "female" { "female" } else { "male" }).or_else(|| set.bodies.values().next()).cloned().unwrap()
+        set.bodies
+            .get(if gender == "female" { "female" } else { "male" })
+            .or_else(|| set.bodies.values().next())
+            .cloned()
+            .unwrap()
     }
 }
 
@@ -1026,7 +1159,10 @@ impl<V: ResidentView> Characters<V> {
     fn write_ring(&mut self, time: f64) {
         let m = &mut self.ring_matrix;
         m.fill(0.0);
-        let rig = self.selected.and_then(|id| self.sims.get(id)).and_then(|r| r.as_deref());
+        let rig = self
+            .selected
+            .and_then(|id| self.sims.get(id))
+            .and_then(|r| r.as_deref());
         if let Some(rig) = rig
             && rig.visible
             && !super::actions::is_lying(&rig.cur.key)
@@ -1065,7 +1201,10 @@ impl<V: ResidentView> Characters<V> {
             return out;
         }
         for (key, p) in &self.meshes {
-            let small = [":eyes", ":brows", ":lashes", ":teeth", ":tongue", ":shoes."].iter().any(|s| key.contains(s)) || key.ends_with(".wisps");
+            let small = [":eyes", ":brows", ":lashes", ":teeth", ":tongue", ":shoes."]
+                .iter()
+                .any(|s| key.contains(s))
+                || key.ends_with(".wisps");
             if p.enabled && !small {
                 out.push(&p.mesh);
             }
@@ -1090,7 +1229,9 @@ impl<V: ResidentView> Characters<V> {
                 continue;
             }
             let base = self.base_body(&s.gender);
-            let Some(stage) = look(s).and_then(|a| a.stage) else { continue };
+            let Some(stage) = look(s).and_then(|a| a.stage) else {
+                continue;
+            };
             if stage == base.stage {
                 continue;
             }
@@ -1113,15 +1254,26 @@ impl<V: ResidentView> Characters<V> {
         }
         let set = self.set.take().unwrap();
         // Positions arrive in lot rows, which hold every storey.
-        self.storey_depth = if world.storeys.unwrap_or(1.0) > 1.0 || world.basement.is_some() { world.storey_depth.unwrap_or(0.0) } else { 0.0 };
-        let mut kept = if keep != Keep::None { std::mem::take(&mut self.sims) } else { Vec::new() };
+        self.storey_depth = if world.storeys.unwrap_or(1.0) > 1.0 || world.basement.is_some() {
+            world.storey_depth.unwrap_or(0.0)
+        } else {
+            0.0
+        };
+        let mut kept = if keep != Keep::None {
+            std::mem::take(&mut self.sims)
+        } else {
+            Vec::new()
+        };
         self.sims.clear();
         self.ghosts.clear();
         self.data.fill(0.0);
         self.visible.fill(0);
         self.bare.fill(0);
         let mut groups: Vec<(String, Vec<f64>)> = Vec::new();
-        let push = |groups: &mut Vec<(String, Vec<f64>)>, key: String, id: f64| match groups.iter_mut().find(|(k, _)| *k == key) {
+        let push = |groups: &mut Vec<(String, Vec<f64>)>, key: String, id: f64| match groups
+            .iter_mut()
+            .find(|(k, _)| *k == key)
+        {
             Some((_, l)) => l.push(id),
             None => groups.push((key, vec![id])),
         };
@@ -1133,18 +1285,44 @@ impl<V: ResidentView> Characters<V> {
             let base = base_body_of(&set, &s.gender);
             let stage = ap.as_ref().and_then(|a| a.stage.clone());
             let body = match &stage {
-                Some(st) if *st != base.stage => set.bodies.get(&format!("{}.{st}", base.name)).cloned().unwrap_or_else(|| base.clone()),
+                Some(st) if *st != base.stage => set
+                    .bodies
+                    .get(&format!("{}.{st}", base.name))
+                    .cloned()
+                    .unwrap_or_else(|| base.clone()),
                 _ => base.clone(),
             };
             let shaped = stage.as_ref().is_some_and(|st| body.stage == *st);
-            let hair_key = self.hair_part(&ap.as_ref().map_or("short".to_string(), |a| serde_json::to_value(&a.hair_style).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()));
-            let outfit_id = world.outfit_ids.iter().find(|(id, _)| *id == s.id).map_or(s.id, |(_, o)| *o);
+            let hair_key = self.hair_part(&ap.as_ref().map_or("short".to_string(), |a| {
+                serde_json::to_value(a.hair_style)
+                    .ok()
+                    .and_then(|v| v.as_str().map(str::to_string))
+                    .unwrap_or_default()
+            }));
+            let outfit_id = world
+                .outfit_ids
+                .iter()
+                .find(|(id, _)| *id == s.id)
+                .map_or(s.id, |(_, o)| *o);
             let fine = world.close_up.contains(&s.id) && body.parts.contains(CLOSE_UP);
             let outfit = s.outfit.unwrap_or(0.0) as i32;
-            let day = outfit_for(outfit_id, &s.gender, ap.as_ref(), &body, Wear::Day, None, outfit, fine);
+            let day = outfit_for(
+                outfit_id,
+                &s.gender,
+                ap.as_ref(),
+                &body,
+                Wear::Day,
+                None,
+                outfit,
+                fine,
+            );
             // (Pyjamas are the same garments, so the same chunks show at night.)
             for chunk in skin_chunks(&body, &day.parts) {
-                let part = if fine && chunk == "body" { CLOSE_UP.to_string() } else { chunk };
+                let part = if fine && chunk == "body" {
+                    CLOSE_UP.to_string()
+                } else {
+                    chunk
+                };
                 if body.parts.contains(&part) {
                     push(&mut groups, format!("{}:{part}", body.name), s.id);
                 }
@@ -1156,7 +1334,9 @@ impl<V: ResidentView> Characters<V> {
             }
             // The hair and the beard, each with its wisps.
             let mut hair = vec![hair_key];
-            if ap.as_ref().and_then(|a| a.beard).unwrap_or(false) && !YOUNG_STAGES.contains(&body.stage.as_str()) {
+            if ap.as_ref().and_then(|a| a.beard).unwrap_or(false)
+                && !YOUNG_STAGES.contains(&body.stage.as_str())
+            {
                 hair.push("hair.beard".to_string());
             }
             for h in &hair {
@@ -1172,16 +1352,28 @@ impl<V: ResidentView> Characters<V> {
                 }
             }
             // The low-detail body and clothes (drawn instead when the Sim is far from the camera).
-            for part in std::iter::once("lod.body".to_string()).chain(day.parts.iter().map(|p| format!("lod.{p}"))) {
+            for part in std::iter::once("lod.body".to_string())
+                .chain(day.parts.iter().map(|p| format!("lod.{p}")))
+            {
                 if body.parts.contains(&part) {
                     push(&mut groups, format!("{}:{part}", body.name), s.id);
                 }
             }
             let height = clamp_height(ap.as_ref().map(|a| a.height));
-            let stage_scale = if shaped { 1.0 } else { ap.as_ref().and_then(|a| a.stage_scale).unwrap_or(1.0) };
-            let scale = (super::actions::base_height(&base.name).unwrap_or(1.72) / base.height) * height * stage_scale;
+            let stage_scale = if shaped {
+                1.0
+            } else {
+                ap.as_ref().and_then(|a| a.stage_scale).unwrap_or(1.0)
+            };
+            let scale = (super::actions::base_height(&base.name).unwrap_or(1.72) / base.height)
+                * height
+                * stage_scale;
             let build = clamp_build(ap.as_ref().and_then(|a| a.build));
-            let head = if shaped { 1.0 } else { ap.as_ref().and_then(|a| a.stage_head).unwrap_or(1.0) };
+            let head = if shaped {
+                1.0
+            } else {
+                ap.as_ref().and_then(|a| a.stage_head).unwrap_or(1.0)
+            };
             let stoop = ap.as_ref().and_then(|a| a.stage_stoop).unwrap_or(0.0);
             let size = body.height / base.height;
             let who = format!(
@@ -1207,10 +1399,37 @@ impl<V: ResidentView> Characters<V> {
                     old.worn = None;
                     old
                 }
-                _ => Box::new(SimRig::new(id as i32, who, body.clone(), scale, head, stoop, build, size, set.morphs.as_ref().map_or(0, |m| m.expressions))),
+                _ => Box::new(SimRig::new(
+                    id as i32,
+                    who,
+                    body.clone(),
+                    scale,
+                    head,
+                    stoop,
+                    build,
+                    size,
+                    set.morphs.as_ref().map_or(0, |m| m.expressions),
+                )),
             };
             let fit = outfit_fit(&set, &base);
-            let outfits: HashMap<_, _> = WEARS.iter().map(|&w| (w, outfit_for(outfit_id, &s.gender, ap.as_ref(), &body, w, Some(fit), outfit, fine))).collect();
+            let outfits: HashMap<_, _> = WEARS
+                .iter()
+                .map(|&w| {
+                    (
+                        w,
+                        outfit_for(
+                            outfit_id,
+                            &s.gender,
+                            ap.as_ref(),
+                            &body,
+                            w,
+                            Some(fit),
+                            outfit,
+                            fine,
+                        ),
+                    )
+                })
+                .collect();
             let day_worn = outfits[&Wear::Day].clone();
             rig.outfits = Some(outfits);
             self.wear(&set, &mut rig, id, &day_worn);
@@ -1228,8 +1447,12 @@ impl<V: ResidentView> Characters<V> {
         self.has_lod = set.bodies.values().any(|b| b.parts.contains("lod.body"));
         for (key, ids) in &groups {
             let (body_name, part) = split_key(key);
-            let Some(body) = set.bodies.get(body_name).cloned() else { continue };
-            let Some(pm) = self.part_mesh(&body, part, false) else { continue };
+            let Some(body) = set.bodies.get(body_name).cloned() else {
+                continue;
+            };
+            let Some(pm) = self.part_mesh(&body, part, false) else {
+                continue;
+            };
             self.set_instances(pm, false, ids);
             self.enable_part(pm, false, true);
             // Every Sim casts its sun shadow from the low-detail body and clothes (no hair, no face).
@@ -1243,7 +1466,11 @@ impl<V: ResidentView> Characters<V> {
         }
         // Objects Sims sit, lie or stand at (for seat heights and object-use animations).
         self.object_by_id.clear();
-        let objects: Vec<Rc<PlacedObject>> = world.objects.iter().map(|o| Rc::new(self.placed_object(o))).collect();
+        let objects: Vec<Rc<PlacedObject>> = world
+            .objects
+            .iter()
+            .map(|o| Rc::new(self.placed_object(o)))
+            .collect();
         self.still_key += 1.0;
         self.restful.clear();
         for o in &objects {
@@ -1254,14 +1481,25 @@ impl<V: ResidentView> Characters<V> {
             while cx <= rest_cell(o.max_x + REST_MARGIN) {
                 let mut cz = rest_cell(o.min_z - REST_MARGIN);
                 while cz <= rest_cell(o.max_z + REST_MARGIN) {
-                    self.restful.entry(rest_key(cx, cz)).or_default().push(o.clone());
+                    self.restful
+                        .entry(rest_key(cx, cz))
+                        .or_default()
+                        .push(o.clone());
                     cz += 1.0;
                 }
                 cx += 1.0;
             }
         }
-        self.usable = objects.iter().filter(|o| super::actions::use_seq(&o.def).is_some()).cloned().collect();
-        self.footstools = objects.iter().filter(|o| o.footstool.is_some()).cloned().collect();
+        self.usable = objects
+            .iter()
+            .filter(|o| super::actions::use_seq(&o.def).is_some())
+            .cloned()
+            .collect();
+        self.footstools = objects
+            .iter()
+            .filter(|o| o.footstool.is_some())
+            .cloned()
+            .collect();
         for (j, o) in world.objects.iter().enumerate() {
             self.object_by_id.insert(o.id as i64, objects[j].clone());
         }
@@ -1272,14 +1510,25 @@ impl<V: ResidentView> Characters<V> {
             }
         }
         let blanket_beds = super::seats::blanket_beds();
-        let beds = world.objects.iter().any(|o| blanket_beds.contains(&o.def.as_str()));
-        let bodies: HashSet<String> = self.sims.iter().flatten().map(|r| r.body.name.clone()).collect();
+        let beds = world
+            .objects
+            .iter()
+            .any(|o| blanket_beds.contains(&o.def.as_str()));
+        let bodies: HashSet<String> = self
+            .sims
+            .iter()
+            .flatten()
+            .map(|r| r.body.name.clone())
+            .collect();
         let rows = self.sims.len();
         for (_, b) in self.blankets.iter_mut() {
             // `update` compacts the covered rows; with none, not drawn at all.
             b.shown = 0;
             self.view.quilt_rows(&mut b.quilt, 0, false);
-            self.view.quilt_enabled(&mut b.quilt, rows > 0 && beds && (b.base || bodies.contains(&b.body)));
+            self.view.quilt_enabled(
+                &mut b.quilt,
+                rows > 0 && beds && (b.base || bodies.contains(&b.body)),
+            );
         }
         self.view.upload_poses();
         self.uploaded.copy_from_slice(&self.data);
@@ -1300,34 +1549,65 @@ impl<V: ResidentView> Characters<V> {
         // (A thing on a top used sitting is used from the seat pulled up to the top, not sat on.)
         let restful = S::seats().contains_key(&o.def)
             || S::beds().contains_key(&o.def)
-            || def.is_some_and(|d| d.layer != Some(Layer::Surface) && d.interactions.iter().any(|i| matches!(i.pose, Some(P::Sit | P::Lie))));
+            || def.is_some_and(|d| {
+                d.layer != Some(Layer::Surface)
+                    && d.interactions
+                        .iter()
+                        .any(|i| matches!(i.pose, Some(P::Sit | P::Lie)))
+            });
         let lift = o.tall.unwrap_or(0.0) / 100.0;
         let seat = S::seat_of(def, &o.def);
-        let stand = def.and_then(|d| d.stand.as_ref()).map(|s| S::StandOn { h: s.height + lift, motion: s.motion });
-        let mount = if def.is_some_and(|d| d.vehicle.is_some()) { crate::char_vehicles::mount(&o.def) } else { None };
+        let stand = def.and_then(|d| d.stand.as_ref()).map(|s| S::StandOn {
+            h: s.height + lift,
+            motion: s.motion,
+        });
+        let mount = if def.is_some_and(|d| d.vehicle.is_some()) {
+            crate::char_vehicles::mount(&o.def)
+        } else {
+            None
+        };
         let paint = if def.is_some_and(|d| d.held.is_some()) || mount.is_some() {
             let entry = match def.and_then(|d| self.assets.get(&d.model, AssetType::Model)) {
                 Some(AssetEntry::Model(m)) => Some(m.clone()),
                 _ => None,
             };
-            client_base::protocol_build::colors_key(crate::model_entry::paint_colors(entry.as_ref(), o.colors.as_ref()).as_ref())
+            client_base::protocol_build::colors_key(
+                crate::model_entry::paint_colors(entry.as_ref(), o.colors.as_ref()).as_ref(),
+            )
         } else {
             String::new()
         };
-        let at = if paint.is_empty() { String::new() } else { format!("@{paint}") };
-        let held = def.and_then(|d| d.held.as_ref().map(|h| (d, h))).map(|(d, h)| {
-            let parts: Vec<String> = match &h.part {
-                OneOrMany::One(p) => vec![p.clone()],
-                OneOrMany::Many(v) => v.clone(),
-            };
-            S::HeldProp { keys: parts.iter().map(|p| format!("{}#{p}{at}", d.model)).collect(), grip: h.grip }
-        });
-        let yaw_of = |o: &ObjectPlacement| ((o.rot * 90.0 + o.turn.unwrap_or(0.0)) * std::f64::consts::PI) / 180.0;
+        let at = if paint.is_empty() {
+            String::new()
+        } else {
+            format!("@{paint}")
+        };
+        let held = def
+            .and_then(|d| d.held.as_ref().map(|h| (d, h)))
+            .map(|(d, h)| {
+                let parts: Vec<String> = match &h.part {
+                    OneOrMany::One(p) => vec![p.clone()],
+                    OneOrMany::Many(v) => v.clone(),
+                };
+                S::HeldProp {
+                    keys: parts
+                        .iter()
+                        .map(|p| format!("{}#{p}{at}", d.model))
+                        .collect(),
+                    grip: h.grip,
+                }
+            });
+        let yaw_of = |o: &ObjectPlacement| {
+            ((o.rot * 90.0 + o.turn.unwrap_or(0.0)) * std::f64::consts::PI) / 180.0
+        };
         // (Ridden, drawn under its rider: `write_mount`.)
         let ride = match (mount, def.and_then(|d| d.vehicle.as_ref().map(|v| (d, v)))) {
             (Some(m), Some((d, v))) => Some(S::Ride {
-                mount: m.clone(),
-                keys: crate::char_vehicles::mount_nodes(m).iter().map(|n| format!("{}#node:{n}{at}", d.model)).collect(),
+                mount: *m,
+                keys: crate::char_vehicles::mount_nodes(m)
+                    .iter()
+                    .map(|n| format!("{}#node:{n}{at}", d.model))
+                    .collect(),
                 speed: v.speed,
                 yaw: yaw_of(o),
             }),
@@ -1339,13 +1619,23 @@ impl<V: ResidentView> Characters<V> {
             hd: (st[1] / 2.0) * o.size.map_or(1.0, |s| s[1] / (made.1 * 100.0)),
             yaw: yaw_of(o),
         });
-        let quilt = if S::blanket_beds().contains(&o.def.as_str()) { self.bedding_of(&o.def, def.map(|d| d.model.as_str()), o.colors.as_ref()) } else { None };
-        let built_in = def.is_some_and(|d| d.surface.is_some() && d.interactions.iter().any(|i| i.pose == Some(P::Sit)));
+        let quilt = if S::blanket_beds().contains(&o.def.as_str()) {
+            self.bedding_of(&o.def, def.map(|d| d.model.as_str()), o.colors.as_ref())
+        } else {
+            None
+        };
+        let built_in = def.is_some_and(|d| {
+            d.surface.is_some() && d.interactions.iter().any(|i| i.pose == Some(P::Sit))
+        });
         PlacedObject {
             def: o.def.clone(),
             rot: o.rot as i32,
-            yaw: (o.rot * std::f64::consts::PI) / 2.0 + (o.turn.unwrap_or(0.0) * std::f64::consts::PI) / 180.0,
-            seat: S::Seat { h: seat.h + lift, ..seat },
+            yaw: (o.rot * std::f64::consts::PI) / 2.0
+                + (o.turn.unwrap_or(0.0) * std::f64::consts::PI) / 180.0,
+            seat: S::Seat {
+                h: seat.h + lift,
+                ..seat
+            },
             stand,
             held,
             lift,
@@ -1381,7 +1671,10 @@ impl<V: ResidentView> Characters<V> {
         const CLIPS: [&str; 6] = ["idle", "walk", "talk", "foldArms", "idle", "walk"];
         // Young adults of both genders in a T-shirt, trousers and sneakers.
         let bodies = [base_body_of(&set, "male"), base_body_of(&set, "female")];
-        let clothes: Vec<String> = ["top.tee", "bottom.trousers", "shoes.sneakers"].iter().map(|s| s.to_string()).collect();
+        let clothes: Vec<String> = ["top.tee", "bottom.trousers", "shoes.sneakers"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         let mut parts: Vec<String> = FACE_PARTS.iter().map(|s| s.to_string()).collect();
         parts.push("hair.short".into());
         parts.extend(clothes.iter().cloned());
@@ -1400,7 +1693,11 @@ impl<V: ResidentView> Characters<V> {
         let mut k = 0;
         while k < n && count + k < MAX_CHARACTERS {
             let id = count + k;
-            self.ghosts.push(Ghost { x: x + (k % 5) as f64 * 1.1, z: z + (k / 5) as f64 * 1.1, clip: CLIPS[k % CLIPS.len()] });
+            self.ghosts.push(Ghost {
+                x: x + (k % 5) as f64 * 1.1,
+                z: z + (k / 5) as f64 * 1.1,
+                clip: CLIPS[k % CLIPS.len()],
+            });
             let body = bodies[k % 2].clone();
             // (`{ ...base, ... }`: the first resident's state, with its own body, players and face.)
             let mut rig = Box::new(base.clone());
@@ -1432,7 +1729,16 @@ impl<V: ResidentView> Characters<V> {
                 r##"{"body":"#5F86C9","skin":"#C08A64","hair":"#2B2320","hairStyle":"short","height":1,"top":"top.tee","bottom":"bottom.trousers","shoes":"shoes.sneakers"}"##,
             )
             .unwrap();
-            let o = outfit_for(id as f64, &body.name, Some(&look), &body, Wear::Day, None, 0, false);
+            let o = outfit_for(
+                id as f64,
+                &body.name,
+                Some(&look),
+                &body,
+                Wear::Day,
+                None,
+                0,
+                false,
+            );
             let at = self.row(id) + set.bones.len() * BONE_FLOATS;
             write_outfit(&o, &mut self.data, at);
             if self.sims.len() <= id {
@@ -1444,7 +1750,11 @@ impl<V: ResidentView> Characters<V> {
         // The ghosts' meshes (and the low-detail ones' shadow copies), even where nobody in the world wears them.
         for body in &bodies {
             for part in &parts {
-                let shadows: &[bool] = if self.casts_shadows && part.starts_with("lod.") { &[false, true] } else { &[false] };
+                let shadows: &[bool] = if self.casts_shadows && part.starts_with("lod.") {
+                    &[false, true]
+                } else {
+                    &[false]
+                };
                 for &shadow in shadows {
                     if let Some(pm) = self.part_mesh(body, part, shadow)
                         && !self.pm(pm, shadow).enabled
@@ -1456,9 +1766,17 @@ impl<V: ResidentView> Characters<V> {
             }
         }
         for shadow in [false, true] {
-            let n = if shadow { self.shadow_meshes.len() } else { self.meshes.len() };
+            let n = if shadow {
+                self.shadow_meshes.len()
+            } else {
+                self.meshes.len()
+            };
             for at in 0..n {
-                let (key, pm) = if shadow { &self.shadow_meshes[at] } else { &self.meshes[at] };
+                let (key, pm) = if shadow {
+                    &self.shadow_meshes[at]
+                } else {
+                    &self.meshes[at]
+                };
                 if !pm.enabled {
                     continue;
                 }
@@ -1479,18 +1797,37 @@ impl<V: ResidentView> Characters<V> {
         for k in 0..self.ghosts.len() {
             let i = count + k;
             let (gx, gz, clip) = (self.ghosts[k].x, self.ghosts[k].z, self.ghosts[k].clip);
-            let Some(mut rig) = self.sims[i].take() else { continue };
+            let Some(mut rig) = self.sims[i].take() else {
+                continue;
+            };
             if rig.cur.key != clip {
                 self.start(set, &mut rig, clip, 0.2, 1.0, true, 0.0, 0.0, 0.0);
             }
             advance(&mut rig.cur, dt);
             rig.w = 1.0;
-            super::pose::sample_clip(set, rig.cur.clip.as_ref().unwrap(), rig.cur.time, &mut self.q_a, &mut self.p_a);
+            super::pose::sample_clip(
+                set,
+                rig.cur.clip.as_ref().unwrap(),
+                rig.cur.time,
+                &mut self.q_a,
+                &mut self.p_a,
+            );
             let pa = self.p_a;
-            super::pose::blend_into(&mut self.q_a, &mut self.p_a, &set.source_rest_q, &pa, 0.6, Some(&self.finger_mask));
+            super::pose::blend_into(
+                &mut self.q_a,
+                &mut self.p_a,
+                &set.source_rest_q,
+                &pa,
+                0.6,
+                Some(&self.finger_mask),
+            );
             reset_additive(&mut self.add);
             // (The TS's ghost is `{ ...base }`: it shares the first resident's bearing array, eased by each in turn.)
-            let base = self.sims.iter().position(Option::is_some).filter(|&b| b < count);
+            let base = self
+                .sims
+                .iter()
+                .position(Option::is_some)
+                .filter(|&b| b < count);
             if let Some(b) = base {
                 rig.bearing = self.sims[b].as_ref().unwrap().bearing;
             }
@@ -1514,7 +1851,19 @@ impl<V: ResidentView> Characters<V> {
                 eyes: Some(&rig.eyes),
             };
             let row = self.row(i);
-            super::pose::skin(set, &rig.body, &self.q_a, &self.p_a, &self.add, &pl, &mut self.scratch, &mut self.data, row, &mut self.head_tmp, true);
+            super::pose::skin(
+                set,
+                &rig.body,
+                &self.q_a,
+                &self.p_a,
+                &self.add,
+                &pl,
+                &mut self.scratch,
+                &mut self.data,
+                row,
+                &mut self.head_tmp,
+                true,
+            );
             self.visible[i] = 1;
             self.sims[i] = Some(rig);
         }
@@ -1554,12 +1903,27 @@ impl<V: ResidentView> Characters<V> {
         self.spots.fill(f32::NAN);
         self.on_pad_of.fill(None);
         self.park_at.fill(None);
-        for rows in [&mut self.posed_at, &mut self.cradle, &mut self.storeys, &mut self.group_middle, &mut self.mount_on, &mut self.wheel_turn, &mut self.crank_turn, &mut self.head_joints, &mut self.sway] {
+        for rows in [
+            &mut self.posed_at,
+            &mut self.cradle,
+            &mut self.storeys,
+            &mut self.group_middle,
+            &mut self.mount_on,
+            &mut self.wheel_turn,
+            &mut self.crank_turn,
+            &mut self.head_joints,
+            &mut self.sway,
+        ] {
             rows.fill(0.0);
         }
         self.bare.fill(0);
         self.groups.fill(0);
-        for rows in [&mut self.far, &mut self.pose_far, &mut self.in_car, &mut self.in_area] {
+        for rows in [
+            &mut self.far,
+            &mut self.pose_far,
+            &mut self.in_car,
+            &mut self.in_area,
+        ] {
             rows.fill(0);
         }
         // Props built without their files are built (and their files tried) afresh in the next session.
@@ -1605,7 +1969,12 @@ impl<V: ResidentView> Characters<V> {
         }
         let at = (cur.time + rig.lag * cur.rate) / clip.duration;
         let gear = super::actions::GEARS.iter().position(|g| *g == cur.key)?;
-        Some((at - at.floor(), cur.rate / clip.duration, gear, (self.bare[i] & super::outfit::SHELL_BITS.shoes) != 0))
+        Some((
+            at - at.floor(),
+            cur.rate / clip.duration,
+            gear,
+            (self.bare[i] & super::outfit::SHELL_BITS.shoes) != 0,
+        ))
     }
 
     /// Where Sim `i` stands (x, z), also when not drawn; None while away or unknown.
@@ -1613,7 +1982,10 @@ impl<V: ResidentView> Characters<V> {
         if i >= MAX_CHARACTERS || self.spots[i * 2].is_nan() {
             return None;
         }
-        Some((f64::from(self.spots[i * 2]), f64::from(self.spots[i * 2 + 1])))
+        Some((
+            f64::from(self.spots[i * 2]),
+            f64::from(self.spots[i * 2 + 1]),
+        ))
     }
 
     pub(crate) fn row(&self, i: usize) -> usize {
@@ -1621,14 +1993,28 @@ impl<V: ResidentView> Characters<V> {
     }
 
     /// Gives Sim `i` its own face (`identity`): its identity texels, and what the face moves of its eyeballs.
-    fn write_face(&mut self, set: &CharacterSet, rig: &mut SimRig, i: usize, face: &HashMap<String, f64>) {
+    fn write_face(
+        &mut self,
+        set: &CharacterSet,
+        rig: &mut SimRig,
+        i: usize,
+        face: &HashMap<String, f64>,
+    ) {
         let Some(m) = &set.morphs else { return };
-        let o = self.row(i) + set.bones.len() * BONE_FLOATS + (APPEARANCE_TEXELS + EXPRESSION_TEXELS) * 4;
+        let o = self.row(i)
+            + set.bones.len() * BONE_FLOATS
+            + (APPEARANCE_TEXELS + EXPRESSION_TEXELS) * 4;
         super::identity::write_identity(m, &rig.body, face, &mut self.data, o, &mut rig.eyes);
     }
 
     /// Puts `worn` (one of its `outfits`) on Sim `i`: its appearance texels, and the shells it doesn't draw (`bare`).
-    pub(crate) fn wear(&mut self, set: &CharacterSet, rig: &mut SimRig, i: usize, worn: &OutfitParams) {
+    pub(crate) fn wear(
+        &mut self,
+        set: &CharacterSet,
+        rig: &mut SimRig,
+        i: usize,
+        worn: &OutfitParams,
+    ) {
         rig.worn = Some(worn.clone());
         let at = self.row(i) + set.bones.len() * BONE_FLOATS;
         write_outfit(worn, &mut self.data, at);
@@ -1636,7 +2022,8 @@ impl<V: ResidentView> Characters<V> {
             self.shadows_bare = true;
         }
         self.bare[i] = worn.bare;
-        rig.skirt = worn.parts.iter().any(|p| p == "bottom.skirt") && (worn.bare & super::outfit::SHELL_BITS.bottom) == 0;
+        rig.skirt = worn.parts.iter().any(|p| p == "bottom.skirt")
+            && (worn.bare & super::outfit::SHELL_BITS.bottom) == 0;
     }
 
     /// Uploads the pose texture's rows that changed since the last upload, in bands of rows (none while paused).
@@ -1660,7 +2047,8 @@ impl<V: ResidentView> Characters<V> {
             }
             self.uploaded[k..end].copy_from_slice(&self.data[k..end]);
             if lo >= 0 && i as i64 - hi > UPLOAD_GAP as i64 + 1 {
-                self.view.upload_pose_rows(lo as usize, (hi - lo + 1) as usize);
+                self.view
+                    .upload_pose_rows(lo as usize, (hi - lo + 1) as usize);
                 lo = -1;
             }
             if lo < 0 {
@@ -1670,13 +2058,19 @@ impl<V: ResidentView> Characters<V> {
             if shadowed {
                 continue;
             }
-            shadowed = self.in_map.as_ref().is_none_or(|m| m(f64::from(self.posed_at[i * 2]), f64::from(self.posed_at[i * 2 + 1])));
+            shadowed = self.in_map.as_ref().is_none_or(|m| {
+                m(
+                    f64::from(self.posed_at[i * 2]),
+                    f64::from(self.posed_at[i * 2 + 1]),
+                )
+            });
         }
         self.posed = lo >= 0;
         self.shadow_posed = shadowed || self.cast_gained;
         self.cast_gained = false;
         if lo >= 0 {
-            self.view.upload_pose_rows(lo as usize, (hi - lo + 1) as usize);
+            self.view
+                .upload_pose_rows(lo as usize, (hi - lo + 1) as usize);
         }
     }
 
@@ -1684,10 +2078,17 @@ impl<V: ResidentView> Characters<V> {
     /// kept for the next.
     fn same_frame(&mut self, frame: &ResidentFrame, n: usize) -> bool {
         let n = n.min(frame.prev.len()).min(frame.curr.len());
-        let mut same = frame.alpha == self.still_alpha && frame.steps == self.still_steps && self.still_prev.len() == n;
+        let mut same = frame.alpha == self.still_alpha
+            && frame.steps == self.still_steps
+            && self.still_prev.len() == n;
         let mut j = 0;
         while same && j < n {
-            let (a, b, c, d) = (frame.prev[j], self.still_prev[j], frame.curr[j], self.still_curr[j]);
+            let (a, b, c, d) = (
+                frame.prev[j],
+                self.still_prev[j],
+                frame.curr[j],
+                self.still_curr[j],
+            );
             same = (a == b || (a.is_nan() && b.is_nan())) && (c == d || (c.is_nan() && d.is_nan()));
             j += 1;
         }
@@ -1706,7 +2107,11 @@ impl<V: ResidentView> Characters<V> {
     }
 
     /// The seat a sitting Sim is on: the object they use if it's a seat, else the seat under them.
-    pub(crate) fn seat_under(&self, rig: &SimRig, use_obj: Option<&Rc<PlacedObject>>) -> Option<Rc<PlacedObject>> {
+    pub(crate) fn seat_under(
+        &self,
+        rig: &SimRig,
+        use_obj: Option<&Rc<PlacedObject>>,
+    ) -> Option<Rc<PlacedObject>> {
         if let Some(u) = use_obj
             && u.restful
         {
@@ -1723,8 +2128,16 @@ impl<V: ResidentView> Characters<V> {
         }
         let mut best: Option<&Rc<PlacedObject>> = None;
         let mut best_d = f64::INFINITY;
-        for o in self.restful.get(&rest_key(cx, cz)).map_or(&[][..], |v| &v[..]) {
-            if x < o.min_x - REST_MARGIN || x > o.max_x + REST_MARGIN || z < o.min_z - REST_MARGIN || z > o.max_z + REST_MARGIN {
+        for o in self
+            .restful
+            .get(&rest_key(cx, cz))
+            .map_or(&[][..], |v| &v[..])
+        {
+            if x < o.min_x - REST_MARGIN
+                || x > o.max_x + REST_MARGIN
+                || z < o.min_z - REST_MARGIN
+                || z > o.max_z + REST_MARGIN
+            {
                 continue;
             }
             let d = (x - o.cx).abs() + (z - o.cz).abs();
@@ -1773,21 +2186,24 @@ impl<V: ResidentView> Characters<V> {
             if !rig.visible || rig.tuck_seat < 0 || rig.tuck <= 0.001 {
                 continue;
             }
-            let e = self.pulled.entry(i64::from(rig.tuck_seat)).or_insert(rig.tuck);
+            let e = self
+                .pulled
+                .entry(i64::from(rig.tuck_seat))
+                .or_insert(rig.tuck);
             *e = e.min(rig.tuck);
         }
     }
 
     /// Whether a spot casts into the sun's map (None: everywhere): only residents posed there draw the map again.
-    pub fn set_shadow_test(&mut self, in_map: Option<Box<dyn Fn(f64, f64) -> bool>>) {
+    pub fn set_shadow_test(&mut self, in_map: Option<SpotTest>) {
         self.in_map = in_map;
     }
     /// Whether a spot may cast into a shadow map (None: everywhere): the shadow-only copies draw only the Sims there.
-    pub fn set_cast_test(&mut self, casts_at: Option<Box<dyn Fn(f64, f64) -> bool>>) {
+    pub fn set_cast_test(&mut self, casts_at: Option<SpotTest>) {
         self.casts_at = casts_at;
     }
     /// The seat of the car at a spot, for those sitting there with no object under them.
-    pub fn set_car_seat(&mut self, seat_at: Option<Box<dyn Fn(f64, f64) -> Option<super::seats::Seat>>>) {
+    pub fn set_car_seat(&mut self, seat_at: Option<CarSeat>) {
         self.car_seat_at = seat_at;
     }
     /// Where those sat in a car that drives sit as it is drawn this frame.
@@ -1795,23 +2211,23 @@ impl<V: ResidentView> Characters<V> {
         self.car_ride = ride;
     }
     /// The land under the residents (the landscape's `heightAt`); None: flat.
-    pub fn set_ground(&mut self, ground: Option<Box<dyn Fn(f64, f64) -> f64>>) {
+    pub fn set_ground(&mut self, ground: Option<Ground>) {
         self.ground = ground;
     }
     /// Where the sim moves residents every tick (None: everywhere).
-    pub fn set_detail_area(&mut self, test: Option<Box<dyn Fn(f64, f64) -> bool>>) {
+    pub fn set_detail_area(&mut self, test: Option<SpotTest>) {
         self.detail = test;
     }
     /// Where residents sitting or lying on an object are carried by its moving seat (`ObjectMotion::ride`).
-    pub fn set_ride(&mut self, ride_of: Option<Box<dyn Fn(f64) -> Option<[f32; 16]>>>) {
+    pub fn set_ride(&mut self, ride_of: Option<RideOf>) {
         self.ride_of = ride_of;
     }
     /// Which way the sun's light goes (x, z).
-    pub fn set_sun(&mut self, sun_of: Option<Box<dyn Fn() -> Option<(f64, f64)>>>) {
+    pub fn set_sun(&mut self, sun_of: Option<SunOf>) {
         self.sun_of = sun_of;
     }
     /// How far round an object's loop is (`ObjectMotion::loop_phase`).
-    pub fn set_loop(&mut self, loop_of: Option<Box<dyn Fn(f64) -> Option<f64>>>) {
+    pub fn set_loop(&mut self, loop_of: Option<LoopOf>) {
         self.loop_of = loop_of;
     }
 
@@ -1830,15 +2246,28 @@ impl<V: ResidentView> Characters<V> {
     /// A body's seated pelvis offsets and its legs in the clips.
     fn measure_body(&mut self, set: &CharacterSet, body: &BodyData) {
         let mut kit = PoseKit::new(set);
-        self.sit_pelvis.insert(body.name.clone(), measure_sit(&mut kit, body, "sit"));
-        let floors = super::clips::seated::FLOOR_SITS.iter().map(|f| (f.name, measure_sit(&mut kit, body, &sit_clips(f.name).sit))).collect();
+        self.sit_pelvis
+            .insert(body.name.clone(), measure_sit(&mut kit, body, "sit"));
+        let floors = super::clips::seated::FLOOR_SITS
+            .iter()
+            .map(|f| (f.name, measure_sit(&mut kit, body, &sit_clips(f.name).sit)))
+            .collect();
         self.floor_pelvis.insert(body.name.clone(), floors);
-        self.leg_fits.insert(body.name.clone(), measure_legs(&mut kit, body));
+        self.leg_fits
+            .insert(body.name.clone(), measure_legs(&mut kit, body));
     }
 
     /// What a Sim wears now: pyjamas for a night's sleep, the shoes off for a nap on a bed, a towel in the shower and
     /// sat in a bath (swimwear in a hot tub), else the day clothes.
-    pub(crate) fn wear_for(&mut self, rig: &SimRig, pose: f64, moving: bool, w: f64, use_obj: Option<&Rc<PlacedObject>>, tag: &str) -> Wear {
+    pub(crate) fn wear_for(
+        &mut self,
+        rig: &SimRig,
+        pose: f64,
+        moving: bool,
+        w: f64,
+        use_obj: Option<&Rc<PlacedObject>>,
+        tag: &str,
+    ) -> Wear {
         use residents_poses::*;
         if moving {
             return Wear::Day;
@@ -1851,10 +2280,23 @@ impl<V: ResidentView> Characters<V> {
             if !rig.tag_known || tag == "sleep" {
                 return Wear::Night;
             }
-            return if tag == "nap" && rig.bed.as_ref().is_some_and(|b| self.slept_in(&b.def.clone())) { Wear::Rest } else { Wear::Day };
+            return if tag == "nap"
+                && rig
+                    .bed
+                    .as_ref()
+                    .is_some_and(|b| self.slept_in(&b.def.clone()))
+            {
+                Wear::Rest
+            } else {
+                Wear::Day
+            };
         }
         let def = use_obj.map_or("", |o| o.def.as_str());
-        let water = super::seats::bath_wear(def).or(if tag == "bath" || tag == "shower" { Some(Wear::Towel) } else { None });
+        let water = super::seats::bath_wear(def).or(if tag == "bath" || tag == "shower" {
+            Some(Wear::Towel)
+        } else {
+            None
+        });
         match water {
             Some(w) if pose == SIT || tag == "shower" => w,
             _ => Wear::Day,
@@ -1866,7 +2308,17 @@ impl<V: ResidentView> Characters<V> {
         if let Some(&b) = self.beds.get(def) {
             return b;
         }
-        let b = self.content.as_ref().and_then(|c| c.object(def)).is_some_and(|d| d.interactions.iter().any(|x| x.tags.as_ref().is_some_and(|t| t.iter().any(|t| t == "sleep"))));
+        let b = self
+            .content
+            .as_ref()
+            .and_then(|c| c.object(def))
+            .is_some_and(|d| {
+                d.interactions.iter().any(|x| {
+                    x.tags
+                        .as_ref()
+                        .is_some_and(|t| t.iter().any(|t| t == "sleep"))
+                })
+            });
         self.beds.insert(def.to_string(), b);
         b
     }

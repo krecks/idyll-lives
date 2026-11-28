@@ -10,11 +10,11 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-mod cost;
-mod rides;
+mod allocs;
 mod blend;
 mod close_up;
-mod allocs;
+mod cost;
+mod rides;
 
 // ---------------------------------------------------------------------------------------------------------------
 // The page's world in a test: files from web/public, the shipped content and manifests, a recording view.
@@ -39,13 +39,16 @@ pub(super) struct Public {
 impl CharacterFiles for Public {
     async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
         let page = Url::parse("http://localhost/", None);
-        let path = Url::parse(url, page.as_ref()).map_or(url.to_string(), |u| u.pathname().to_string());
+        let path =
+            Url::parse(url, page.as_ref()).map_or(url.to_string(), |u| u.pathname().to_string());
         let name = path.rsplit('/').next().unwrap_or("").to_string();
         self.fetched.push(name.clone());
         if self.missing.contains(&name) {
             return None;
         }
-        let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../web/public").join(path.trim_start_matches('/'));
+        let file = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../web/public")
+            .join(path.trim_start_matches('/'));
         std::fs::read(file).ok()
     }
 }
@@ -91,6 +94,7 @@ impl PartRec {
 }
 #[derive(Clone, Debug, Default)]
 pub(super) struct QuiltRec {
+    #[allow(dead_code)]
     pub name: String,
     pub enabled: bool,
     pub count: usize,
@@ -118,6 +122,9 @@ impl ResidentProp for TestProp {
     }
 }
 
+/// Each node's pivot (`model#node:<name>`) as a test's view builds it.
+pub(super) type Pivots = fn(&str) -> Option<Vec<f32>>;
+
 /// The recording view (residents.test.ts's, and `support/residentView.ts`'s stand-in with what a test gives).
 #[derive(Default)]
 pub(super) struct RecView {
@@ -130,7 +137,7 @@ pub(super) struct RecView {
     /// Props built with a part's top ([0, 0.95, 0.12]: the residents test's).
     pub part_tops: bool,
     /// Each node's pivot (`model#node:<name>`, the bike tests').
-    pub pivots: Option<fn(&str) -> Option<Vec<f32>>>,
+    pub pivots: Option<Pivots>,
     pub morphs: Vec<usize>,
     pub uploads: Vec<(usize, usize)>,
     pub record_uploads: bool,
@@ -165,7 +172,17 @@ impl ResidentView for RecView {
         if !shadow {
             self.made.push(format!("{}:{part}", body.name));
         }
-        self.parts.push(PartRec { name: format!("{}:{}:{part}", if shadow { "shadow" } else { "part" }, body.name), shadow, enabled: true, rows: Vec::new(), count: 0 });
+        self.parts.push(PartRec {
+            name: format!(
+                "{}:{}:{part}",
+                if shadow { "shadow" } else { "part" },
+                body.name
+            ),
+            shadow,
+            enabled: true,
+            rows: Vec::new(),
+            count: 0,
+        });
         self.parts.len() - 1
     }
     fn part_enabled(&mut self, mesh: &mut usize, on: bool) {
@@ -196,8 +213,19 @@ impl ResidentView for RecView {
             self.log.push(format!("quilts {toe_z} {foot_z}"));
         }
     }
-    fn create_quilt(&mut self, name: &str, _g: &crate::characters::blanket::QuiltGeometry, _m: &[f32], _e: &[f32], _t: &[f32]) -> usize {
-        self.quilts.push(QuiltRec { name: name.to_string(), enabled: false, count: 0 });
+    fn create_quilt(
+        &mut self,
+        name: &str,
+        _g: &crate::characters::blanket::QuiltGeometry,
+        _m: &[f32],
+        _e: &[f32],
+        _t: &[f32],
+    ) -> usize {
+        self.quilts.push(QuiltRec {
+            name: name.to_string(),
+            enabled: false,
+            count: 0,
+        });
         self.quilts.len() - 1
     }
     fn quilt_rows(&mut self, quilt: &mut usize, count: usize, _upload: bool) {
@@ -209,8 +237,18 @@ impl ResidentView for RecView {
     fn create_ring(&mut self, _matrix: &[f32]) {}
     fn ring_moved(&mut self) {}
     async fn build_prop(&mut self, key: &str) -> Option<TestProp> {
-        let top = if self.part_tops && key.contains('#') { [0.0, 0.95, 0.12] } else { [0.0; 3] };
-        Some(TestProp { key: key.to_string(), matrices: vec![0.0; MAX_CHARACTERS * 16], top, pivot: self.pivots.and_then(|p| p(key)), count: 0 })
+        let top = if self.part_tops && key.contains('#') {
+            [0.0, 0.95, 0.12]
+        } else {
+            [0.0; 3]
+        };
+        Some(TestProp {
+            key: key.to_string(),
+            matrices: vec![0.0; MAX_CHARACTERS * 16],
+            top,
+            pivot: self.pivots.and_then(|p| p(key)),
+            count: 0,
+        })
     }
     fn show_prop(&mut self, prop: &mut TestProp, count: usize) {
         prop.count = count;
@@ -244,23 +282,46 @@ pub(super) fn characters(view: RecView, casts_shadows: bool) -> Chars {
     c
 }
 pub(super) fn build(c: &mut Chars, sims: &[SimInfo], objects: &[ObjectPlacement], keep: Keep) {
-    block_on(c.build(&mut Public::default(), World { sims, objects, ..World::default() }, keep));
+    block_on(c.build(
+        &mut Public::default(),
+        World {
+            sims,
+            objects,
+            ..World::default()
+        },
+        keep,
+    ));
 }
 
 /// A resident as the tests write them (`SimInfo`), with `look` over the plain tee-and-trousers look.
 pub(super) fn sim(id: usize, gender: &str, look: serde_json::Value) -> SimInfo {
     let mut a = serde_json::json!({ "body": "#5F86C9", "skin": "#C08A64", "hair": "#2B2320", "hairStyle": "short", "height": 1, "build": 1, "top": "top.tee", "bottom": "bottom.trousers", "shoes": "shoes.sneakers" });
-    a.as_object_mut().unwrap().extend(look.as_object().unwrap().clone());
+    a.as_object_mut()
+        .unwrap()
+        .extend(look.as_object().unwrap().clone());
     serde_json::from_value(serde_json::json!({ "id": id, "name": format!("sim{id}"), "household": 0, "gender": gender, "attractedTo": [], "appearance": a, "traits": [], "perks": [] })).unwrap()
 }
 
 /// An object as the tests place them.
-pub(super) fn object(id: usize, def: &str, x: f64, z: f64, rot: f64, w: f64, d: f64) -> ObjectPlacement {
+pub(super) fn object(
+    id: usize,
+    def: &str,
+    x: f64,
+    z: f64,
+    rot: f64,
+    w: f64,
+    d: f64,
+) -> ObjectPlacement {
     serde_json::from_value(serde_json::json!({ "id": id, "def": def, "x": x, "z": z, "rot": rot, "w": w, "d": d, "quality": 0, "sellValue": null })).unwrap()
 }
 
 /// The tests' snapshot layout: these fields, room for every row, the shipped content's actions and items.
-pub(super) fn layout(fields: &[SimField], ticks_per_second: f64, ticks_per_minute: f64, drive_scale: f64) -> SnapshotLayout {
+pub(super) fn layout(
+    fields: &[SimField],
+    ticks_per_second: f64,
+    ticks_per_minute: f64,
+    drive_scale: f64,
+) -> SnapshotLayout {
     let c = content();
     SnapshotLayout {
         capacity: 6.0 + fields.len() as f64 * MAX_CHARACTERS as f64,
@@ -270,7 +331,15 @@ pub(super) fn layout(fields: &[SimField], ticks_per_second: f64, ticks_per_minut
         ticks_per_second,
         ticks_per_minute,
         drive_scale,
-        header: HeaderLayout { tick: 0.0, day: 1.0, minute: 2.0, speed: 3.0, sim_count: 4.0, structure_version: 5.0, ..HeaderLayout::default() },
+        header: HeaderLayout {
+            tick: 0.0,
+            day: 1.0,
+            minute: 2.0,
+            speed: 3.0,
+            sim_count: 4.0,
+            structure_version: 5.0,
+            ..HeaderLayout::default()
+        },
         sim: sim_fields(fields),
         actions: c.animations.clone(),
         items: Some(c.items.iter().map(|it| it.id.clone()).collect()),
@@ -298,21 +367,46 @@ pub(super) const FIELDS: [SimField; 17] = [
 ];
 /// sim-core's rates (`TICKS_PER_SECOND`, `TICKS_PER_MINUTE`, `DRIVE_SCALE`: the TS tests' `TICK_RATES`).
 pub(super) fn tick_rates() -> (f64, f64, f64) {
-    let src = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sim-core/src/lib.rs")).unwrap();
+    let src = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../sim-core/src/lib.rs"),
+    )
+    .unwrap();
     let c = |name: &str| -> f64 {
-        let at = src.find(&format!("const {name}:")).unwrap_or_else(|| panic!("{name}"));
+        let at = src
+            .find(&format!("const {name}:"))
+            .unwrap_or_else(|| panic!("{name}"));
         let line = &src[at..];
         let v = &line[line.find('=').unwrap() + 1..line.find(';').unwrap()];
         v.trim().replace('_', "").parse().unwrap()
     };
-    (c("TICKS_PER_SECOND"), c("TICKS_PER_MINUTE"), c("DRIVE_SCALE"))
+    (
+        c("TICKS_PER_SECOND"),
+        c("TICKS_PER_MINUTE"),
+        c("DRIVE_SCALE"),
+    )
 }
 
 /// One frame: `update` at `now` (ms, the owner's clock too), `in_view` deciding who is drawn.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn step(c: &mut Chars, prev: &[f32], curr: &[f32], alpha: f64, layout: &SnapshotLayout, now: f64, shadows: &mut [f32], in_view: &dyn Fn(f64, f64, f64) -> bool) {
+pub(super) fn step(
+    c: &mut Chars,
+    prev: &[f32],
+    curr: &[f32],
+    alpha: f64,
+    layout: &SnapshotLayout,
+    now: f64,
+    shadows: &mut [f32],
+    in_view: &dyn Fn(f64, f64, f64) -> bool,
+) {
     c.set_clock_ms(now);
-    let frame = ResidentFrame { prev, curr, alpha, steps: 1.0, layout, now };
+    let frame = ResidentFrame {
+        prev,
+        curr,
+        alpha,
+        steps: 1.0,
+        layout,
+        now,
+    };
     c.update(&frame, in_view, shadows, f64::INFINITY, None);
 }
 pub(super) fn all(_: f64, _: f64, _: f64) -> bool {
@@ -341,7 +435,10 @@ pub(super) fn base64(text: &str) -> Vec<u8> {
     out
 }
 fn f32s(text: &str) -> Vec<f32> {
-    base64(text).chunks(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
+    base64(text)
+        .chunks(4)
+        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -353,38 +450,75 @@ fn numbers(v: &serde_json::Value) -> Vec<f64> {
         return a.iter().map(|x| x.as_f64().unwrap()).collect();
     }
     if let Some(s) = v.get("f32") {
-        return f32s(s.as_str().unwrap()).into_iter().map(f64::from).collect();
+        return f32s(s.as_str().unwrap())
+            .into_iter()
+            .map(f64::from)
+            .collect();
     }
     if let Some(s) = v.get("f64") {
-        return base64(s.as_str().unwrap()).chunks(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect();
+        return base64(s.as_str().unwrap())
+            .chunks(8)
+            .map(|c| f64::from_le_bytes(c.try_into().unwrap()))
+            .collect();
     }
-    base64(v["u32"].as_str().unwrap()).chunks(4).map(|c| f64::from(u32::from_le_bytes(c.try_into().unwrap()))).collect()
+    base64(v["u32"].as_str().unwrap())
+        .chunks(4)
+        .map(|c| f64::from(u32::from_le_bytes(c.try_into().unwrap())))
+        .collect()
 }
 
 /// The Babylon matrix maths the residents' code uses (`compose`, `multiply`, `rotation_of`, `bind_y`) against
 /// Babylon's own, number for number (`fixtures/babylon/residents.json`).
 #[test]
 fn babylon_matrix_maths_the_residents_code_uses() {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../web/tests/fixtures/babylon/residents.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../web/tests/fixtures/babylon/residents.json");
     let b: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let cases = b["cases"].as_u64().unwrap() as usize;
     assert_eq!(cases, 200);
     let c = &b["compose"];
-    let [q, t, ride, composed, multiplied, rotation] = ["q", "t", "ride", "composed", "multiplied", "rotation"].map(|k| numbers(&c[k]));
+    let [q, t, ride, composed, multiplied, rotation] =
+        ["q", "t", "ride", "composed", "multiplied", "rotation"].map(|k| numbers(&c[k]));
     for n in 0..cases {
         // A placement carried by a ride, as Babylon composes, multiplies and decomposes it (in float32 matrices).
         let mut m = [0f64; 16];
         let f = |v: f64| v;
-        crate::math::compose(1.0, 1.0, 1.0, &[f(q[n * 4]), f(q[n * 4 + 1]), f(q[n * 4 + 2]), f(q[n * 4 + 3])], f(t[n * 3]), f(t[n * 3 + 1]), f(t[n * 3 + 2]), &mut m);
+        crate::math::compose(
+            1.0,
+            1.0,
+            1.0,
+            &[
+                f(q[n * 4]),
+                f(q[n * 4 + 1]),
+                f(q[n * 4 + 2]),
+                f(q[n * 4 + 3]),
+            ],
+            f(t[n * 3]),
+            f(t[n * 3 + 1]),
+            f(t[n * 3 + 2]),
+            &mut m,
+        );
         let ours: [f32; 16] = m.map(|v| v as f32);
-        assert_eq!(ours.map(f64::from).to_vec(), composed[n * 16..n * 16 + 16].to_vec(), "composed {n}");
+        assert_eq!(
+            ours.map(f64::from).to_vec(),
+            composed[n * 16..n * 16 + 16].to_vec(),
+            "composed {n}"
+        );
         let r: [f64; 16] = std::array::from_fn(|k| f(ride[n * 16 + k]));
         let mut out = [0f64; 16];
         crate::math::multiply(&ours.map(f64::from), &r, &mut out);
         let ours: [f32; 16] = out.map(|v| v as f32);
-        assert_eq!(ours.map(f64::from).to_vec(), multiplied[n * 16..n * 16 + 16].to_vec(), "multiplied {n}");
+        assert_eq!(
+            ours.map(f64::from).to_vec(),
+            multiplied[n * 16..n * 16 + 16].to_vec(),
+            "multiplied {n}"
+        );
         let rot = crate::characters::rig::rotation_of(&ours);
-        assert_eq!(rot.to_vec(), rotation[n * 4..n * 4 + 4].to_vec(), "rotation {n}");
+        assert_eq!(
+            rot.to_vec(),
+            rotation[n * 4..n * 4 + 4].to_vec(),
+            "rotation {n}"
+        );
     }
     // A bone's height at rest, as Babylon inverts the inverse bind matrix.
     let inverse = numbers(&b["bindY"]["inverseBinds"]);
@@ -394,7 +528,11 @@ fn babylon_matrix_maths_the_residents_code_uses() {
         for k in 0..16 {
             m[16 + k] = inverse[n * 16 + k] as f32;
         }
-        assert_eq!(crate::characters::rig::bind_y(&m, 1), heights[n], "bind_y {n}");
+        assert_eq!(
+            crate::characters::rig::bind_y(&m, 1),
+            heights[n],
+            "bind_y {n}"
+        );
     }
 }
 
@@ -444,17 +582,57 @@ pub(super) fn lot() -> Lot {
         x
     }
     let stations = vec![
-        s(|x| (x.def, x.tag, x.pose, x.pair) = (Some("bedDouble"), Some("sleep"), Some(2.0), true)),
-        s(|x| (x.def, x.script) = (Some("bed"), vec![(3.0, 0.0, None), (6.0, 2.0, Some("sleep"))])),
-        s(|x| (x.def, x.baby, x.female, x.script) = (Some("crib"), true, true, vec![(3.0, 0.0, Some("idle")), (15.0, 0.0, Some("cuddle")), (3.0, 0.0, Some("idle"))])),
-        s(|x| (x.def, x.script) = (Some("diningChair"), vec![(2.0, 0.0, None), (8.0, 1.0, Some("eat"))])),
-        s(|x| (x.def, x.tag, x.pose, x.stage) = (Some("rockingHorse"), Some("play"), Some(1.0), Some("child"))),
-        s(|x| (x.def, x.tag, x.pose, x.female) = (Some("sofaThree"), Some("watch"), Some(1.0), true)),
+        s(
+            |x| {
+                (x.def, x.tag, x.pose, x.pair) = (Some("bedDouble"), Some("sleep"), Some(2.0), true)
+            },
+        ),
+        s(|x| {
+            (x.def, x.script) = (
+                Some("bed"),
+                vec![(3.0, 0.0, None), (6.0, 2.0, Some("sleep"))],
+            )
+        }),
+        s(|x| {
+            (x.def, x.baby, x.female, x.script) = (
+                Some("crib"),
+                true,
+                true,
+                vec![
+                    (3.0, 0.0, Some("idle")),
+                    (15.0, 0.0, Some("cuddle")),
+                    (3.0, 0.0, Some("idle")),
+                ],
+            )
+        }),
+        s(|x| {
+            (x.def, x.script) = (
+                Some("diningChair"),
+                vec![(2.0, 0.0, None), (8.0, 1.0, Some("eat"))],
+            )
+        }),
+        s(|x| {
+            (x.def, x.tag, x.pose, x.stage) =
+                (Some("rockingHorse"), Some("play"), Some(1.0), Some("child"))
+        }),
+        s(|x| {
+            (x.def, x.tag, x.pose, x.female) = (Some("sofaThree"), Some("watch"), Some(1.0), true)
+        }),
         s(|x| (x.def, x.tag, x.female) = (Some("guitarAcoustic"), Some("music"), true)),
         s(|x| (x.def, x.tag) = (Some("shower"), Some("shower"))),
         s(|x| (x.def, x.tag, x.held) = (Some("counter"), Some("chop"), Some("ingredients"))),
-        s(|x| (x.def, x.tag, x.pose, x.female, x.stage) = (Some("chaise"), Some("relax"), Some(1.0), true, Some("elder"))),
-        s(|x| (x.def, x.tag, x.pose, x.female) = (Some("bedDaybed"), Some("relax"), Some(2.0), true)),
+        s(|x| {
+            (x.def, x.tag, x.pose, x.female, x.stage) = (
+                Some("chaise"),
+                Some("relax"),
+                Some(1.0),
+                true,
+                Some("elder"),
+            )
+        }),
+        s(|x| {
+            (x.def, x.tag, x.pose, x.female) = (Some("bedDaybed"), Some("relax"), Some(2.0), true)
+        }),
         s(|x| x.social = Some(1.0)),
         s(|x| x.social = Some(6.0)),
         s(|x| (x.held, x.walk, x.female) = (Some("mealPlate"), true, true)),
@@ -468,8 +646,27 @@ pub(super) fn lot() -> Lot {
         let cz = (n / 5) as f64 * 3.4 - 3.4;
         if s.social.is_some() {
             let l = actors.len() as f64;
-            actors.push(Actor { station: n, x: cx, z: cz - 0.5, yaw: 0.0, object: -1.0, partner: l + 1.0, role: 1.0, ..Actor::default() });
-            actors.push(Actor { station: n, x: cx, z: cz + 0.5, yaw: std::f64::consts::PI, object: -1.0, partner: l, role: 2.0, female: true, ..Actor::default() });
+            actors.push(Actor {
+                station: n,
+                x: cx,
+                z: cz - 0.5,
+                yaw: 0.0,
+                object: -1.0,
+                partner: l + 1.0,
+                role: 1.0,
+                ..Actor::default()
+            });
+            actors.push(Actor {
+                station: n,
+                x: cx,
+                z: cz + 0.5,
+                yaw: std::f64::consts::PI,
+                object: -1.0,
+                partner: l,
+                role: 2.0,
+                female: true,
+                ..Actor::default()
+            });
         } else if let Some(def_id) = s.def {
             let def = c.object(def_id);
             let (w, d) = def.and_then(|d| d.footprint).unwrap_or((1.0, 1.0));
@@ -480,16 +677,57 @@ pub(super) fn lot() -> Lot {
             let at = |k: usize| crate::object_motion::slot_place(&objects[id], def, k);
             let (fx, fz) = (ox + ((w - 1.0) / 2.0).floor() + 0.5, oz + d + 0.5);
             let (x, z, yaw) = at(0);
-            actors.push(Actor { station: n, x, z, yaw, object: id as f64, partner: -1.0, front_x: fx, front_z: fz, female: s.female, ..Actor::default() });
+            actors.push(Actor {
+                station: n,
+                x,
+                z,
+                yaw,
+                object: id as f64,
+                partner: -1.0,
+                front_x: fx,
+                front_z: fz,
+                female: s.female,
+                ..Actor::default()
+            });
             if s.baby {
-                actors.push(Actor { station: n, x, z, yaw, object: id as f64, partner: -1.0, front_x: fx, front_z: fz, baby: true, ..Actor::default() });
+                actors.push(Actor {
+                    station: n,
+                    x,
+                    z,
+                    yaw,
+                    object: id as f64,
+                    partner: -1.0,
+                    front_x: fx,
+                    front_z: fz,
+                    baby: true,
+                    ..Actor::default()
+                });
             }
             if s.pair {
                 let (x, z, yaw) = at(1);
-                actors.push(Actor { station: n, x, z, yaw, object: id as f64, partner: -1.0, front_x: fx, front_z: fz, female: true, ..Actor::default() });
+                actors.push(Actor {
+                    station: n,
+                    x,
+                    z,
+                    yaw,
+                    object: id as f64,
+                    partner: -1.0,
+                    front_x: fx,
+                    front_z: fz,
+                    female: true,
+                    ..Actor::default()
+                });
             }
         } else {
-            actors.push(Actor { station: n, x: cx, z: cz, object: -1.0, partner: -1.0, female: s.female, ..Actor::default() });
+            actors.push(Actor {
+                station: n,
+                x: cx,
+                z: cz,
+                object: -1.0,
+                partner: -1.0,
+                female: s.female,
+                ..Actor::default()
+            });
         }
     }
     let sims = actors
@@ -514,7 +752,12 @@ pub(super) fn lot() -> Lot {
             sim(i, if a.female { "female" } else { "male" }, look)
         })
         .collect();
-    Lot { stations, actors, objects, sims }
+    Lot {
+        stations,
+        actors,
+        objects,
+        sims,
+    }
 }
 
 /// The residents test's snapshot at time `t` (s).
@@ -524,9 +767,16 @@ fn write_snapshot(lot: &Lot, layout: &SnapshotLayout, snap: &mut [f32], t: f64) 
     let actions = &layout.actions;
     let items = layout.items.as_ref().unwrap();
     let set = |snap: &mut [f32], o: f64, f: f64, v: f64| snap[(o + f) as usize] = v as f32;
-    snap[layout.header.speed as usize] = if t < 14.0 { 1.0 } else if t < 18.0 { 3.0 } else { 1.0 };
+    snap[layout.header.speed as usize] = if t < 14.0 {
+        1.0
+    } else if t < 18.0 {
+        3.0
+    } else {
+        1.0
+    };
     snap[layout.header.sim_count as usize] = lot.actors.len() as f32;
-    let index = |list: &[String], s: &str| list.iter().position(|x| x == s).map_or(-1.0, |p| p as f64);
+    let index =
+        |list: &[String], s: &str| list.iter().position(|x| x == s).map_or(-1.0, |p| p as f64);
     for (i, a) in lot.actors.iter().enumerate() {
         let s = &lot.stations[a.station];
         let o = layout.header_len + i as f64 * layout.sim_stride;
@@ -552,32 +802,96 @@ fn write_snapshot(lot: &Lot, layout: &SnapshotLayout, snap: &mut [f32], t: f64) 
         set(snap, o, k.id, i as f64);
         set(snap, o, k.x, if standing { a.front_x } else { a.x });
         set(snap, o, k.z, if standing { a.front_z } else { a.z });
-        set(snap, o, k.yaw, if standing { std::f64::consts::PI } else { a.yaw });
+        set(
+            snap,
+            o,
+            k.yaw,
+            if standing {
+                std::f64::consts::PI
+            } else {
+                a.yaw
+            },
+        );
         set(snap, o, k.pose, pose);
         set(snap, o, k.moving, 0.0);
         if s.walk {
             let u = (t * 0.45) % 2.0;
-            set(snap, o, k.z, a.z - 0.9 + 1.8 * if u > 1.0 { 2.0 - u } else { u });
-            set(snap, o, k.yaw, if u > 1.0 { std::f64::consts::PI } else { 0.0 });
+            set(
+                snap,
+                o,
+                k.z,
+                a.z - 0.9 + 1.8 * if u > 1.0 { 2.0 - u } else { u },
+            );
+            set(
+                snap,
+                o,
+                k.yaw,
+                if u > 1.0 { std::f64::consts::PI } else { 0.0 },
+            );
             set(snap, o, k.moving, 1.0);
         }
-        set(snap, o, k.held.unwrap(), s.held.map_or(0.0, |h| index(items, h) + 1.0));
-        set(snap, o, k.social, if s.social.is_some() { 1.0 } else { 0.0 });
+        set(
+            snap,
+            o,
+            k.held.unwrap(),
+            s.held.map_or(0.0, |h| index(items, h) + 1.0),
+        );
+        set(
+            snap,
+            o,
+            k.social,
+            if s.social.is_some() { 1.0 } else { 0.0 },
+        );
         set(snap, o, k.anim, s.social.unwrap_or(0.0));
-        set(snap, o, k.outcome, if s.social.is_some() && t > 8.0 { 1.0 } else { 0.0 });
+        set(
+            snap,
+            o,
+            k.outcome,
+            if s.social.is_some() && t > 8.0 {
+                1.0
+            } else {
+                0.0
+            },
+        );
         set(snap, o, k.partner, a.partner);
         set(snap, o, k.role, a.role);
-        set(snap, o, k.emotion, ((t / 3.0).floor() + i as f64) % (c.emotions.len() as f64 + 1.0));
+        set(
+            snap,
+            o,
+            k.emotion,
+            ((t / 3.0).floor() + i as f64) % (c.emotions.len() as f64 + 1.0),
+        );
         set(snap, o, k.away, 0.0);
-        set(snap, o, k.object, if !s.script.is_empty() && pose == 0.0 && tag.is_empty() { -1.0 } else { a.object });
-        set(snap, o, k.action, if s.social.is_some() { index(actions, "talk") } else if !tag.is_empty() { index(actions, tag) } else { -1.0 });
+        set(
+            snap,
+            o,
+            k.object,
+            if !s.script.is_empty() && pose == 0.0 && tag.is_empty() {
+                -1.0
+            } else {
+                a.object
+            },
+        );
+        set(
+            snap,
+            o,
+            k.action,
+            if s.social.is_some() {
+                index(actions, "talk")
+            } else if !tag.is_empty() {
+                index(actions, tag)
+            } else {
+                -1.0
+            },
+        );
         set(snap, o, k.mood.unwrap(), 0.3 + (i % 5) as f64 * 0.15);
     }
 }
 
 /// A rocking horse's ride (`setRide`: as Babylon's `Matrix.Compose`, in a float32 matrix).
 fn rock(t: f64) -> [f32; 16] {
-    let q = crate::math::quat_yaw_pitch_roll(0.0, 0.2 * (t * 3.0).sin(), 0.0).map(|v| f64::from(v as f32));
+    let q = crate::math::quat_yaw_pitch_roll(0.0, 0.2 * (t * 3.0).sin(), 0.0)
+        .map(|v| f64::from(v as f32));
     let mut m = [0f64; 16];
     crate::math::compose(1.0, 1.0, 1.0, &q, 0.0, 0.03, 0.0, &mut m);
     m.map(|v| v as f32)
@@ -585,7 +899,19 @@ fn rock(t: f64) -> [f32; 16] {
 
 /// The tables the residents test gives every object (one top 0.75 m up, a box in front).
 fn tables(objects: &[ObjectPlacement]) -> HashMap<i64, TableRoom> {
-    objects.iter().map(|o| (o.id as i64, TableRoom { host: o.id, top: 0.75, boxes: vec![-0.5, 0.5, 0.7, 0.76, 0.35, 1.1] })).collect()
+    objects
+        .iter()
+        .map(|o| {
+            (
+                o.id as i64,
+                TableRoom {
+                    host: o.id,
+                    top: 0.75,
+                    boxes: vec![-0.5, 0.5, 0.7, 0.76, 0.35, 1.1],
+                },
+            )
+        })
+        .collect()
 }
 
 /// The residents test's script set up: the lot built, its tables, the rocking horse's ride (on the clock `t` holds,
@@ -600,7 +926,9 @@ fn scripted(view: RecView, t: Rc<Cell<f64>>) -> (Chars, Lot, SnapshotLayout) {
     c.set_tables(tables(&lot.objects));
     let defs: Vec<String> = lot.objects.iter().map(|o| o.def.clone()).collect();
     let tr = t.clone();
-    c.set_ride(Some(Box::new(move |id| (defs.get(id as usize).map(String::as_str) == Some("rockingHorse")).then(|| rock(tr.get())))));
+    c.set_ride(Some(Box::new(move |id| {
+        (defs.get(id as usize).map(String::as_str) == Some("rockingHorse")).then(|| rock(tr.get()))
+    })));
     c.set_sun(Some(Box::new(|| Some((-0.45, -0.35)))));
     let tl = t.clone();
     c.set_loop(Some(Box::new(move |_| Some((tl.get() * 0.4) % 1.0))));
@@ -610,7 +938,11 @@ fn scripted(view: RecView, t: Rc<Cell<f64>>) -> (Chars, Lot, SnapshotLayout) {
 use std::cell::Cell;
 
 fn track() -> client_media::visemes::VisemeTrack {
-    client_media::visemes::VisemeTrack { times: vec![0.0, 0.12, 0.3, 0.45, 0.7, 0.9], visemes: vec![10, 11, 13, 1, 4], energy: vec![0.4, 0.8, 1.0, 0.6, 0.3] }
+    client_media::visemes::VisemeTrack {
+        times: vec![0.0, 0.12, 0.3, 0.45, 0.7, 0.9],
+        visemes: vec![10, 11, 13, 1, 4],
+        energy: vec![0.4, 0.8, 1.0, 0.6, 0.3],
+    }
 }
 
 /// Pose data, rows, props and quilts per frame, as the TS client has them (`residents.json`: the numbers behind the
@@ -618,9 +950,20 @@ fn track() -> client_media::visemes::VisemeTrack {
 /// and hugging, carrying, a guitar, a shower stepped into, walkers, the stress ghosts, a rebuild) over 24 s.
 #[test]
 fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
-    let g: serde_json::Value = serde_json::from_slice(&std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/residents.json")).unwrap()).unwrap();
+    let g: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/residents.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
     let t = Rc::new(Cell::new(0.0));
-    let view = RecView { part_tops: true, keep_log: true, cam: Some([0.0, 6.0, 12.0, 720.0, 0.8]), ..RecView::default() };
+    let view = RecView {
+        part_tops: true,
+        keep_log: true,
+        cam: Some([0.0, 6.0, 12.0, 720.0, 0.8]),
+        ..RecView::default()
+    };
     let (mut c, lot, layout) = scripted(view, t.clone());
     let width = c.width();
     assert_eq!(width as u64, g["width"].as_u64().unwrap());
@@ -650,7 +993,13 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
         }
         let alpha = (tt - tick as f64 * step_s) / step_s;
         let now = 1000.0 + tt * 1000.0;
-        c.view_mut().cam = Some([(tt * 0.3).sin() * (2.0 + tt), 1.6 + tt * 0.4, (tt * 0.3).cos() * (2.0 + tt), 720.0, 0.8]);
+        c.view_mut().cam = Some([
+            (tt * 0.3).sin() * (2.0 + tt),
+            1.6 + tt * 0.4,
+            (tt * 0.3).cos() * (2.0 + tt),
+            720.0,
+            0.8,
+        ]);
         if f == 60 {
             c.set_speech(speaker, Some(track()), now);
         }
@@ -662,7 +1011,16 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             block_on(c.build_props());
             build(&mut c, &lot.sims, &lot.objects, Keep::Residents);
         }
-        step(&mut c, &prev, &curr, alpha, &layout, now, &mut shadows, &all);
+        step(
+            &mut c,
+            &prev,
+            &curr,
+            alpha,
+            &layout,
+            now,
+            &mut shadows,
+            &all,
+        );
         // The rows' numbers (`make_residents.ts`).
         let data = c.data();
         for i in 0..rows {
@@ -670,7 +1028,18 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             let s: f64 = row.iter().map(|&v| f64::from(v)).sum();
             let m: f64 = row.iter().map(|&v| f64::from(v).abs()).sum();
             let h = &c.heads;
-            let ours = [s, m, f64::from(h[i * 3]), f64::from(h[i * 3 + 1]), f64::from(h[i * 3 + 2]), f64::from(shadows[i * 16]), f64::from(shadows[i * 16 + 12]), f64::from(shadows[i * 16 + 13]), f64::from(shadows[i * 16 + 14]), f64::from(c.visible[i])];
+            let ours = [
+                s,
+                m,
+                f64::from(h[i * 3]),
+                f64::from(h[i * 3 + 1]),
+                f64::from(h[i * 3 + 2]),
+                f64::from(shadows[i * 16]),
+                f64::from(shadows[i * 16 + 12]),
+                f64::from(shadows[i * 16 + 13]),
+                f64::from(shadows[i * 16 + 14]),
+                f64::from(c.visible[i]),
+            ];
             for (n, &v) in ours.iter().enumerate() {
                 let want = f64::from(sums[(f * rows + i) * per + n]);
                 // (The golden's sums are float32: within its rounding, and float noise.)
@@ -690,22 +1059,49 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             for (k, (&v, &w)) in data[..rows * width * 4].iter().zip(&want).enumerate() {
                 let (v, w) = (f64::from(v), f64::from(w));
                 if (v - w).abs() > 1e-5 * w.abs().max(1.0) && bad.len() < 40 {
-                    bad.push(format!("frame {f} row {} float {}: {v} vs {w}", k / (width * 4), k % (width * 4)));
+                    bad.push(format!(
+                        "frame {f} row {} float {}: {v} vs {w}",
+                        k / (width * 4),
+                        k % (width * 4)
+                    ));
                 }
             }
         }
         if let Some(d) = fr["drawn"].as_array() {
             drawn_ts = d.iter().map(|x| x.as_str().unwrap().to_string()).collect();
         }
-        let mut drawn: Vec<String> = c.view().parts.iter().filter(|p| p.enabled && p.count > 0).map(|p| format!("{} {}", p.name, p.ids().iter().map(|i| i.to_string()).collect::<Vec<_>>().join(","))).collect();
+        let mut drawn: Vec<String> = c
+            .view()
+            .parts
+            .iter()
+            .filter(|p| p.enabled && p.count > 0)
+            .map(|p| {
+                format!(
+                    "{} {}",
+                    p.name,
+                    p.ids()
+                        .iter()
+                        .map(|i| i.to_string())
+                        .collect::<Vec<_>>()
+                        .join(",")
+                )
+            })
+            .collect();
         drawn.sort();
         if drawn != drawn_ts && bad.len() < 40 {
             let missing: Vec<_> = drawn_ts.iter().filter(|d| !drawn.contains(d)).collect();
             let extra: Vec<_> = drawn.iter().filter(|d| !drawn_ts.contains(d)).collect();
-            bad.push(format!("frame {f} drawn: missing {missing:?} extra {extra:?}"));
+            bad.push(format!(
+                "frame {f} drawn: missing {missing:?} extra {extra:?}"
+            ));
         }
         let log: Vec<String> = std::mem::take(&mut c.view_mut().log);
-        let log_ts: Vec<String> = fr["log"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+        let log_ts: Vec<String> = fr["log"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect();
         if log != log_ts && bad.len() < 40 {
             bad.push(format!("frame {f} log: {log:?} vs {log_ts:?}"));
         }
@@ -722,13 +1118,27 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             .iter()
             .filter(|(_, b)| b.drawn > 0)
             .map(|(k, b)| {
-                let s = |a: &[f32], n: usize| a[..n].iter().map(|v| f64::from(*v).abs()).sum::<f64>();
-                (format!("simBlanket:{k}"), b.drawn, s(&b.matrices, b.drawn * 16), s(&b.ext, b.drawn * 2), s(&b.tint, b.drawn * 3))
+                let s =
+                    |a: &[f32], n: usize| a[..n].iter().map(|v| f64::from(*v).abs()).sum::<f64>();
+                (
+                    format!("simBlanket:{k}"),
+                    b.drawn,
+                    s(&b.matrices, b.drawn * 16),
+                    s(&b.ext, b.drawn * 2),
+                    s(&b.tint, b.drawn * 3),
+                )
             })
             .collect();
         let covered_ts = fr["covered"].as_array().unwrap();
         let same = covered.len() == covered_ts.len()
-            && covered.iter().zip(covered_ts).all(|(a, b)| a.0 == b[0].as_str().unwrap() && a.1 as u64 == b[1].as_u64().unwrap() && [a.2, a.3, a.4].iter().zip(2..5).all(|(v, k)| (v - b[k].as_f64().unwrap()).abs() <= 1e-3 * b[k].as_f64().unwrap().abs().max(1.0)));
+            && covered.iter().zip(covered_ts).all(|(a, b)| {
+                a.0 == b[0].as_str().unwrap()
+                    && a.1 as u64 == b[1].as_u64().unwrap()
+                    && [a.2, a.3, a.4].iter().zip(2..5).all(|(v, k)| {
+                        (v - b[k].as_f64().unwrap()).abs()
+                            <= 1e-3 * b[k].as_f64().unwrap().abs().max(1.0)
+                    })
+            });
         if !same && bad.len() < 40 {
             bad.push(format!("frame {f} quilts {covered:?} vs {covered_ts:?}"));
         }
@@ -737,20 +1147,40 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
         c.props.for_each_built(|p, _| {
             let p = p.prop.borrow();
             if p.count > 0 {
-                held.push((p.key.clone(), p.matrices[..rows * 16].iter().map(|v| f64::from(*v).abs()).sum()));
+                held.push((
+                    p.key.clone(),
+                    p.matrices[..rows * 16]
+                        .iter()
+                        .map(|v| f64::from(*v).abs())
+                        .sum(),
+                ));
             }
         });
         held.sort_by(|a, b| a.0.cmp(&b.0));
         let held_ts = fr["held"].as_array().unwrap();
-        let same = held.len() == held_ts.len() && held.iter().zip(held_ts).all(|(a, b)| a.0 == b[0].as_str().unwrap() && (a.1 - b[1].as_f64().unwrap()).abs() <= 1e-3 * b[1].as_f64().unwrap().abs().max(1.0));
+        let same = held.len() == held_ts.len()
+            && held.iter().zip(held_ts).all(|(a, b)| {
+                a.0 == b[0].as_str().unwrap()
+                    && (a.1 - b[1].as_f64().unwrap()).abs()
+                        <= 1e-3 * b[1].as_f64().unwrap().abs().max(1.0)
+            });
         if !same && bad.len() < 40 {
             bad.push(format!("frame {f} held {held:?} vs {held_ts:?}"));
         }
         let mut pulled: Vec<(i64, f64)> = c.pulled.iter().map(|(k, v)| (*k, *v)).collect();
         pulled.sort_by_key(|p| p.0);
-        let mut pulled_ts: Vec<(i64, f64)> = fr["pulled"].as_array().unwrap().iter().map(|p| (p[0].as_i64().unwrap(), p[1].as_f64().unwrap())).collect();
+        let mut pulled_ts: Vec<(i64, f64)> = fr["pulled"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| (p[0].as_i64().unwrap(), p[1].as_f64().unwrap()))
+            .collect();
         pulled_ts.sort_by_key(|p| p.0);
-        let same = pulled.len() == pulled_ts.len() && pulled.iter().zip(&pulled_ts).all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-6);
+        let same = pulled.len() == pulled_ts.len()
+            && pulled
+                .iter()
+                .zip(&pulled_ts)
+                .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < 1e-6);
         if !same && bad.len() < 40 {
             bad.push(format!("frame {f} pulled {pulled:?} vs {pulled_ts:?}"));
         }
@@ -777,7 +1207,11 @@ fn paused_those_left_as_posed_are_drawn_as_when_everyone_is_posed_every_frame() 
     let run = |every_frame: bool| -> (Vec<String>, u32) {
         let game = Rc::new(Cell::new(0.0));
         // (Everyone near, faces large: posed every frame and in full whether `every_frame` or not, but for the pauses.)
-        let view = RecView { part_tops: true, cam: Some([0.0, 6.0, 12.0, 20000.0, 0.8]), ..RecView::default() };
+        let view = RecView {
+            part_tops: true,
+            cam: Some([0.0, 6.0, 12.0, 20000.0, 0.8]),
+            ..RecView::default()
+        };
         let (mut c, lot, layout) = scripted(view, game.clone());
         c.select(None);
         c.set_sun(None);
@@ -797,7 +1231,8 @@ fn paused_those_left_as_posed_are_drawn_as_when_everyone_is_posed_every_frame() 
         for f in 0..450 {
             // Paused three times: a voice line starting in the first, the contact shadows taken away a moment; in the
             // second everyone out of view a moment, then a resident moved; in the third one getting up from bed.
-            let paused = (60..150).contains(&f) || (200..260).contains(&f) || (422..440).contains(&f);
+            let paused =
+                (60..150).contains(&f) || (200..260).contains(&f) || (422..440).contains(&f);
             if !paused {
                 game.set(game.get() + 1.0 / 30.0);
                 while (tick + 1) as f64 * step_s <= game.get() {
@@ -821,16 +1256,35 @@ fn paused_those_left_as_posed_are_drawn_as_when_everyone_is_posed_every_frame() 
             c.view_mut().cam = Some([a.sin() * 12.0, 6.0, a.cos() * 12.0, 20000.0, 0.8]);
             c.chosen = 0;
             let hidden = (210..214).contains(&f);
-            step(&mut c, &prev, &curr, alpha, &layout, now, &mut shadows, &|_, _, _| !hidden);
+            step(
+                &mut c,
+                &prev,
+                &curr,
+                alpha,
+                &layout,
+                now,
+                &mut shadows,
+                &|_, _, _| !hidden,
+            );
             if (100..110).contains(&f) {
                 shadows.fill(0.0);
             }
             if paused {
                 paused_posed += c.chosen;
             }
-            let mut line = format!("{f} {} {} {}", hash(c.data()), hash(&shadows), hash(&c.heads));
+            let mut line = format!(
+                "{f} {} {} {}",
+                hash(c.data()),
+                hash(&shadows),
+                hash(&c.heads)
+            );
             for (k, b) in &c.blankets {
-                line += &format!(" {k} {} {} {}", b.drawn, hash(&b.matrices[..b.drawn * 16]), hash(&b.ext[..b.drawn * 2]));
+                line += &format!(
+                    " {k} {} {} {}",
+                    b.drawn,
+                    hash(&b.matrices[..b.drawn * 16]),
+                    hash(&b.ext[..b.drawn * 2])
+                );
             }
             frames.push(line);
         }

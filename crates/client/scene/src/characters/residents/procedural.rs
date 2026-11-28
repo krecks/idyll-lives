@@ -11,14 +11,29 @@ use crate::characters::expressions::{RELAX_ARMS, STANCE_SKIRT};
 use crate::characters::pose::add_rotation;
 use crate::characters::rig::{lie_back, shoulder_drop, wrap_angle};
 use crate::characters::seat_fit::{LegSide, SEAT_FIT, feet_down, leg_turn, perch, seat_size};
-use crate::characters::seats::{self as S, BENCH_HIP, BENCH_KNEE, FEET_UP, LEGS_OUT_DROP, PEDAL, REST_BACK, SLING, Seat, SeatPedals, Sling, sling_top};
+use crate::characters::seats::{
+    self as S, BENCH_HIP, BENCH_KNEE, FEET_UP, LEGS_OUT_DROP, PEDAL, REST_BACK, SLING, Seat,
+    SeatPedals, Sling, sling_top,
+};
 use crate::characters::turns::is_turn;
 use client_base::noise::{clamp, hash_int, smooth};
 
 impl<V: ResidentView> Characters<V> {
     /// Look-at, flirting, kissing and hugging at the partner's height, punches aimed at theirs, on top of the clips.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn procedural(&mut self, set: &mut CharacterSet, rig: &mut SimRig, i: usize, social: i32, role: i32, partner: Option<usize>, pose: f64, moving: bool, time: f64, dt: f64) {
+    pub(crate) fn procedural(
+        &mut self,
+        set: &mut CharacterSet,
+        rig: &mut SimRig,
+        i: usize,
+        social: i32,
+        role: i32,
+        partner: Option<usize>,
+        pose: f64,
+        moving: bool,
+        time: f64,
+        dt: f64,
+    ) {
         let b = self.b;
         // Look at the conversation partner (head and neck turn, limited).
         let mut want_yaw = 0.0;
@@ -26,7 +41,9 @@ impl<V: ResidentView> Characters<V> {
         let dir = rig.dir.clone();
         let still = dir.as_ref().is_some_and(|d| d.still);
         let h = |v: &Vec<f32>, k: usize| f64::from(v[k]);
-        let partner_rig = partner.and_then(|p| self.sims.get(p)).and_then(|r| r.as_deref());
+        let partner_rig = partner
+            .and_then(|p| self.sims.get(p))
+            .and_then(|r| r.as_deref());
         if let Some(l) = dir.as_ref().and_then(|d| d.look_at) {
             // Directed: the head turns partway towards the point (the eyes do the rest).
             let dx = l.x - h(&self.heads, i * 3);
@@ -40,7 +57,11 @@ impl<V: ResidentView> Characters<V> {
             && let Some(p) = partner_rig.filter(|p| p.visible)
             && pose != LIE
         {
-            let audience = rig.audience.and_then(|a| self.sims.get(a as usize)).and_then(|r| r.as_deref()).filter(|a| a.visible);
+            let audience = rig
+                .audience
+                .and_then(|a| self.sims.get(a as usize))
+                .and_then(|r| r.as_deref())
+                .filter(|a| a.visible);
             let ph = audience.unwrap_or(p).id as usize * 3;
             let dx = h(&self.heads, ph) - h(&self.heads, i * 3);
             let dz = h(&self.heads, ph + 2) - h(&self.heads, i * 3 + 2);
@@ -50,7 +71,13 @@ impl<V: ResidentView> Characters<V> {
         } else if !moving && pose != LIE && self.force.is_none() && rig.cuddle_t < 0.0 {
             // Idle glances.
             let g = (time / 3.7 + rig.seed * 5.0).floor();
-            want_yaw = (hash_int(g * 13.0 + i as f64) - 0.5) * 0.9 * if hash_int(g * 5.0 + i as f64) < 0.5 { 1.0 } else { 0.0 };
+            want_yaw = (hash_int(g * 13.0 + i as f64) - 0.5)
+                * 0.9
+                * if hash_int(g * 5.0 + i as f64) < 0.5 {
+                    1.0
+                } else {
+                    0.0
+                };
         }
         let f = if still { 1.0 } else { 1.0 - (-dt * 5.0).exp() };
         rig.look_yaw += (want_yaw - rig.look_yaw) * f;
@@ -82,7 +109,11 @@ impl<V: ResidentView> Characters<V> {
                 None
             };
             let is_cur = rig.cur.key == "walk";
-            let walk_w = (if is_cur { smooth(rig.w) } else { 1.0 - smooth(rig.w) }) * gait_sway(&rig.body.family).unwrap_or(0.0);
+            let walk_w = (if is_cur {
+                smooth(rig.w)
+            } else {
+                1.0 - smooth(rig.w)
+            }) * gait_sway(&rig.body.family).unwrap_or(0.0);
             let mut hip_lift = 0.0;
             if let Some(walk) = walk
                 && let Some(c) = &walk.clip
@@ -96,11 +127,16 @@ impl<V: ResidentView> Characters<V> {
                 // The legs stay as the clip has them, under the hips; the body up by the standing leg's drop.
                 add_rotation(add, b.thigh_l, 0.0, 0.0, 1.0, -roll);
                 add_rotation(add, b.thigh_r, 0.0, 0.0, 1.0, -roll);
-                hip_lift = (f64::from(rig.body.rest_t[b.thigh_l * 3]) * roll.sin()).abs() * rig.scale;
+                hip_lift =
+                    (f64::from(rig.body.rest_t[b.thigh_l * 3]) * roll.sin()).abs() * rig.scale;
             }
             rig.hip_lift = hip_lift;
             // A hand on a door's handle: the right arm out and across to the handle's height.
-            let door = if moving && rig.carry_t < 0.0 && rig.lift_w <= 0.0 { rig.door_hand } else { 0.0 };
+            let door = if moving && rig.carry_t < 0.0 && rig.lift_w <= 0.0 {
+                rig.door_hand
+            } else {
+                0.0
+            };
             let add = &mut self.add;
             if door > 0.01 {
                 add_rotation(add, b.upperarm_r, 0.0, 0.0, 1.0, -0.16 * door);
@@ -111,12 +147,30 @@ impl<V: ResidentView> Characters<V> {
             if !still {
                 // Breathing (quicker when worked up) and a faint sway of the head.
                 let s = social as u32;
-                let rate = if s == anim::ARGUE || s == anim::FIGHT || moving { 2.2 } else { 1.55 };
+                let rate = if s == anim::ARGUE || s == anim::FIGHT || moving {
+                    2.2
+                } else {
+                    1.55
+                };
                 let breath = (time * rate + rig.seed * 6.0).sin();
                 add_rotation(add, b.spine_02, 1.0, 0.0, 0.0, -0.014 * breath);
                 add_rotation(add, b.spine_03, 1.0, 0.0, 0.0, -0.008 * breath);
-                add_rotation(add, b.head, 1.0, 0.0, 0.0, 0.012 * breath + 0.012 * (time * 0.53 + rig.seed * 11.0).sin());
-                add_rotation(add, b.head, 0.0, 1.0, 0.0, 0.018 * (time * 0.37 + rig.seed * 17.0).sin());
+                add_rotation(
+                    add,
+                    b.head,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.012 * breath + 0.012 * (time * 0.53 + rig.seed * 11.0).sin(),
+                );
+                add_rotation(
+                    add,
+                    b.head,
+                    0.0,
+                    1.0,
+                    0.0,
+                    0.018 * (time * 0.37 + rig.seed * 17.0).sin(),
+                );
             }
         }
         // (A refused hug or kiss plays its own clips: nobody leans in or holds anyone.)
@@ -124,7 +178,9 @@ impl<V: ResidentView> Characters<V> {
         if !rest {
             self.body_language(set, rig, i, social, pose, moving, refused, dt);
         }
-        let partner_rig = partner.and_then(|p| self.sims.get(p)).and_then(|r| r.as_deref());
+        let partner_rig = partner
+            .and_then(|p| self.sims.get(p))
+            .and_then(|r| r.as_deref());
         let add = &mut self.add;
         match social as u32 {
             anim::FLIRT => {
@@ -136,16 +192,53 @@ impl<V: ResidentView> Characters<V> {
             }
             anim::KISS if !refused => {
                 // To the other's lips at any two heights: the taller bends and bows the head, the shorter lifts the face.
-                let dh = partner_rig.map_or(0.0, |p| rig.body.height * rig.scale - p.body.height * p.scale);
+                let dh = partner_rig.map_or(0.0, |p| {
+                    rig.body.height * rig.scale - p.body.height * p.scale
+                });
                 let taller = dh > 0.01 || (dh.abs() <= 0.01 && role == 1);
                 let up = dh.max(0.0);
                 let down = (-dh).max(0.0);
                 let k = KISS_FIT;
-                add_rotation(add, b.spine_02, 1.0, 0.0, 0.0, k.lean + k.most.min(up * k.bend));
-                add_rotation(add, b.spine_03, 1.0, 0.0, 0.0, k.most.min(up * k.bend) * 0.5 - k.most.min(down * k.lift) * 0.3);
-                add_rotation(add, b.neck_01, 1.0, 0.0, 0.0, k.most.min(up * k.nod) - k.most.min(down * k.lift));
-                add_rotation(add, b.head, 0.0, 0.0, 1.0, if role == 1 { 0.22 } else { -0.22 });
-                add_rotation(add, b.head, 1.0, 0.0, 0.0, 0.1 - k.most.min(down * k.lift) * 0.5);
+                add_rotation(
+                    add,
+                    b.spine_02,
+                    1.0,
+                    0.0,
+                    0.0,
+                    k.lean + k.most.min(up * k.bend),
+                );
+                add_rotation(
+                    add,
+                    b.spine_03,
+                    1.0,
+                    0.0,
+                    0.0,
+                    k.most.min(up * k.bend) * 0.5 - k.most.min(down * k.lift) * 0.3,
+                );
+                add_rotation(
+                    add,
+                    b.neck_01,
+                    1.0,
+                    0.0,
+                    0.0,
+                    k.most.min(up * k.nod) - k.most.min(down * k.lift),
+                );
+                add_rotation(
+                    add,
+                    b.head,
+                    0.0,
+                    0.0,
+                    1.0,
+                    if role == 1 { 0.22 } else { -0.22 },
+                );
+                add_rotation(
+                    add,
+                    b.head,
+                    1.0,
+                    0.0,
+                    0.0,
+                    0.1 - k.most.min(down * k.lift) * 0.5,
+                );
                 if taller {
                     hug_arms(add, &b, k.waist, time + f64::from(role) / 1.5, k.waist_wrap);
                 } else {
@@ -158,7 +251,15 @@ impl<V: ResidentView> Characters<V> {
                 add_rotation(add, b.spine_02, 1.0, 0.0, 0.0, 0.1 + drop * EMBRACE.bend);
                 add_rotation(add, b.spine_03, 0.0, 0.0, 1.0, -EMBRACE.aside);
                 add_rotation(add, b.head, 0.0, 1.0, 0.0, 0.5);
-                hug_arms(add, &b, EMBRACE.low.max((if role == 1 { 1.3 } else { 1.05 }) - drop * EMBRACE.lower), time + f64::from(role) / 1.5, EMBRACE.wrap + drop * EMBRACE.wrap_small);
+                hug_arms(
+                    add,
+                    &b,
+                    EMBRACE
+                        .low
+                        .max((if role == 1 { 1.3 } else { 1.05 }) - drop * EMBRACE.lower),
+                    time + f64::from(role) / 1.5,
+                    EMBRACE.wrap + drop * EMBRACE.wrap_small,
+                );
             }
             anim::ARGUE => add_rotation(add, b.spine_03, 1.0, 0.0, 0.0, 0.08),
             anim::FIGHT => {
@@ -166,9 +267,15 @@ impl<V: ResidentView> Characters<V> {
                     // Attacker: leans into punches aimed at the other's head.
                     add_rotation(add, b.spine_02, 1.0, 0.0, 0.0, 0.15);
                     add_rotation(add, b.spine_01, 1.0, 0.0, 0.0, 0.1);
-                    let drop = partner_rig.map_or(0.0, |p| (rig.body.height * rig.scale - p.body.height * p.scale) * AIM.head);
+                    let drop = partner_rig.map_or(0.0, |p| {
+                        (rig.body.height * rig.scale - p.body.height * p.scale) * AIM.head
+                    });
                     let angle = clamp(drop.atan2(AIM.reach * rig.scale), -AIM.most, AIM.most);
-                    let bend = if angle > 0.0 { angle * AIM.bend } else { angle * AIM.straighten };
+                    let bend = if angle > 0.0 {
+                        angle * AIM.bend
+                    } else {
+                        angle * AIM.straighten
+                    };
                     add_rotation(add, b.spine_01, 1.0, 0.0, 0.0, bend * 0.5);
                     add_rotation(add, b.spine_02, 1.0, 0.0, 0.0, bend * 0.5);
                     add_rotation(add, b.upperarm_l, 1.0, 0.0, 0.0, angle - bend);
@@ -193,12 +300,20 @@ impl<V: ResidentView> Characters<V> {
         }
         // Lying: a bench press, or resting.
         if pose == LIE && rig.cur.key == "lie" && rig.tag == "lift" {
-            if let Some(feet) = rig.bed.as_ref().and_then(|bd| S::beds().get(&bd.def)).and_then(|bd| bd.feet) {
+            if let Some(feet) = rig
+                .bed
+                .as_ref()
+                .and_then(|bd| S::beds().get(&bd.def))
+                .and_then(|bd| bd.feet)
+            {
                 self.bench_legs(rig, feet);
             }
             let press = 0.5 - 0.5 * (time * 2.2 + rig.seed * 6.0).cos();
             let add = &mut self.add;
-            for (ua, la, sgn) in [(b.upperarm_l, b.lowerarm_l, 1.0), (b.upperarm_r, b.lowerarm_r, -1.0)] {
+            for (ua, la, sgn) in [
+                (b.upperarm_l, b.lowerarm_l, 1.0),
+                (b.upperarm_r, b.lowerarm_r, -1.0),
+            ] {
                 add_rotation(add, ua, 0.0, 0.0, 1.0, sgn * 0.55);
                 add_rotation(add, ua, 1.0, 0.0, 0.0, -1.2 - press * 0.1);
                 add_rotation(add, la, 1.0, 0.0, 0.0, -1.4 + press * 1.3);
@@ -206,9 +321,19 @@ impl<V: ResidentView> Characters<V> {
         } else if pose == LIE && rig.cur.key == "lie" {
             // The head turns slowly to one side, each Sim its own way (asleep: deeper, less movement).
             let asleep = rig.tag == "sleep" || rig.tag == "nap";
-            let head_turn = (rig.seed - 0.5) * 0.7 * (if asleep { 1.0 } else { 1.5 }) * if rig.sling.is_some() { 0.5 } else { 1.0 };
-            add_rotation(&mut self.add, b.head, 0.0, 1.0, 0.0, head_turn + (time * 0.2 + rig.seed * 8.0).sin() * 0.02);
-            if let Some(sl) = rig.sling.clone() {
+            let head_turn = (rig.seed - 0.5)
+                * 0.7
+                * (if asleep { 1.0 } else { 1.5 })
+                * if rig.sling.is_some() { 0.5 } else { 1.0 };
+            add_rotation(
+                &mut self.add,
+                b.head,
+                0.0,
+                1.0,
+                0.0,
+                head_turn + (time * 0.2 + rig.seed * 8.0).sin() * 0.02,
+            );
+            if let Some(sl) = rig.sling {
                 self.sling_pose(rig, &sl);
             } else if !asleep {
                 let leg_shift = (time * 0.25 + rig.seed * 7.0).sin() * 0.03;
@@ -224,14 +349,32 @@ impl<V: ResidentView> Characters<V> {
 
     /// Body language for the Sim's emotion, as far as what they do leaves the body free.
     #[allow(clippy::too_many_arguments)]
-    fn body_language(&mut self, set: &CharacterSet, rig: &mut SimRig, i: usize, social: i32, pose: f64, moving: bool, refused: bool, dt: f64) {
-        let mut free = Freedom { posture: 0.0, arms: 0.0, head: 1.0 };
+    fn body_language(
+        &mut self,
+        set: &CharacterSet,
+        rig: &mut SimRig,
+        i: usize,
+        social: i32,
+        pose: f64,
+        moving: bool,
+        refused: bool,
+        dt: f64,
+    ) {
+        let mut free = Freedom {
+            posture: 0.0,
+            arms: 0.0,
+            head: 1.0,
+        };
         let key = &rig.cur.key;
         let s = social as u32;
         if rig.dir.is_some() || rig.body.stage == "baby" || pose == LIE || self.force.is_some() {
             free.head = 0.0;
         } else if pose == SIT {
-            free.posture = if key == "sit" || key == "sitTalk" { 0.3 } else { 0.0 };
+            free.posture = if key == "sit" || key == "sitTalk" {
+                0.3
+            } else {
+                0.0
+            };
         } else if self.mounting.is_some() {
             // (Riding: the hands on the grips.)
             free.posture = 0.3;
@@ -243,16 +386,36 @@ impl<V: ResidentView> Characters<V> {
             || rig.lift_w > 0.0
             || self.held_by[i] >= 0
             || rig.inside.is_some()
-            || (!moving && rig.use_seq.as_ref().is_some_and(|q| q.iter().any(|c| c == key))))
+            || (!moving
+                && rig
+                    .use_seq
+                    .as_ref()
+                    .is_some_and(|q| q.iter().any(|c| c == key))))
         {
             free.posture = 1.0;
             free.arms = if rig.upper_w > 0.05 { 0.0 } else { 1.0 };
         }
         let walking = key == "walk" && rig.cur.clip.is_some();
-        let phase = if walking { (rig.cur.time / rig.cur.clip.as_ref().unwrap().duration) % 1.0 } else { 0.0 };
+        let phase = if walking {
+            (rig.cur.time / rig.cur.clip.as_ref().unwrap().duration) % 1.0
+        } else {
+            0.0
+        };
         let ww = if walking { smooth(rig.w) } else { 0.0 };
-        let emotion = usize::try_from(rig.emotion - 1).ok().and_then(|e| self.emotion_ids.get(e)).map_or("", String::as_str);
-        bearing(&mut rig.bearing, emotion, free, phase, ww, dt, &mut self.add, &set.bone);
+        let emotion = usize::try_from(rig.emotion - 1)
+            .ok()
+            .and_then(|e| self.emotion_ids.get(e))
+            .map_or("", String::as_str);
+        bearing(
+            &mut rig.bearing,
+            emotion,
+            free,
+            phase,
+            ww,
+            dt,
+            &mut self.add,
+            &set.bone,
+        );
     }
 
     /// Procedural layers for activities the clips only approximate: reclining, instruments, meditation, gazes at
@@ -269,7 +432,14 @@ impl<V: ResidentView> Characters<V> {
             rig.seat_turn.fill(0.0);
         }
         let d = rig.use_def.as_str();
-        let (cello, drum, pottery, sunrise, plain_gaze, hug) = (d.contains("cello"), d.contains("drum"), d == "potteryWheel", d.contains("sunrise"), !d.is_empty() && !level_gaze(d), hugged(d));
+        let (cello, drum, pottery, sunrise, plain_gaze, hug) = (
+            d.contains("cello"),
+            d.contains("drum"),
+            d == "potteryWheel",
+            d.contains("sunrise"),
+            !d.is_empty() && !level_gaze(d),
+            hugged(d),
+        );
         if pose == SIT && !rising {
             let seat = rig.use_obj.as_ref().map(|o| o.seat.clone());
             if on_floor {
@@ -277,7 +447,10 @@ impl<V: ResidentView> Characters<V> {
             } else if let Some(p) = seat.as_ref().and_then(|s| s.pedals.clone()) {
                 self.pedal(rig, &p);
             } else if seat.as_ref().is_some_and(|s| s.legs_out) {
-                self.legs_out(rig, seat.as_ref().and_then(|s| s.room).unwrap_or(f64::INFINITY));
+                self.legs_out(
+                    rig,
+                    seat.as_ref().and_then(|s| s.room).unwrap_or(f64::INFINITY),
+                );
             } else if rig.feet_up {
                 self.feet_up(rig);
             } else if rig.tag != "meditate" {
@@ -359,14 +532,19 @@ impl<V: ResidentView> Characters<V> {
                         add_rotation(add, b.lowerarm_r, 1.0, 0.0, 0.0, -0.55 * r);
                         add_rotation(add, b.head, 1.0, 0.0, 0.0, (time * 4.5).sin() * 0.05);
                     } else {
-                        add_rotation(add, b.spine_02, 0.0, 0.0, 1.0, (time * 1.1 + seed).sin() * 0.04);
+                        add_rotation(
+                            add,
+                            b.spine_02,
+                            0.0,
+                            0.0,
+                            1.0,
+                            (time * 1.1 + seed).sin() * 0.04,
+                        );
                     }
                 }
-                "tinker" => {
-                    if pottery {
-                        add_rotation(add, b.thigh_l, 0.0, 1.0, 0.0, -0.55);
-                        add_rotation(add, b.thigh_r, 0.0, 1.0, 0.0, 0.55);
-                    }
+                "tinker" if pottery => {
+                    add_rotation(add, b.thigh_l, 0.0, 1.0, 0.0, -0.55);
+                    add_rotation(add, b.thigh_r, 0.0, 1.0, 0.0, 0.55);
                 }
                 _ => {}
             }
@@ -375,8 +553,16 @@ impl<V: ResidentView> Characters<V> {
         if pose != STAND {
             return;
         }
-        let grip = rig.use_obj.as_ref().and_then(|o| o.held.as_ref()).map(|h| h.grip);
-        let motion = rig.use_obj.as_ref().and_then(|o| o.stand).and_then(|s| s.motion);
+        let grip = rig
+            .use_obj
+            .as_ref()
+            .and_then(|o| o.held.as_ref())
+            .map(|h| h.grip);
+        let motion = rig
+            .use_obj
+            .as_ref()
+            .and_then(|o| o.stand)
+            .and_then(|s| s.motion);
         let add = &mut self.add;
         match rig.tag.as_str() {
             "lift" => {
@@ -397,7 +583,13 @@ impl<V: ResidentView> Characters<V> {
                     // Hugging the teddy, crouched: the arms round its neck, the cheek on its head.
                     let shoulder = rig.body.height * rig.scale * CROUCH_SHOULDER;
                     add_rotation(add, b.head, 0.0, 1.0, 0.0, 0.5);
-                    hug_arms(add, &b, 0.35 + 0.45 * clamp((hg.at + 0.35 - shoulder) / 0.3, 0.0, 1.0), time, 0.95);
+                    hug_arms(
+                        add,
+                        &b,
+                        0.35 + 0.45 * clamp((hg.at + 0.35 - shoulder) / 0.3, 0.0, 1.0),
+                        time,
+                        0.95,
+                    );
                 }
             }
             "smell" => {
@@ -407,7 +599,14 @@ impl<V: ResidentView> Characters<V> {
             "admire" => {
                 add_rotation(add, b.spine_03, 1.0, 0.0, 0.0, -0.08);
                 add_rotation(add, b.neck_01, 1.0, 0.0, 0.0, -0.25);
-                add_rotation(add, b.head, 1.0, 0.0, 0.0, -0.4 + (time * 0.4 + seed).sin() * 0.05);
+                add_rotation(
+                    add,
+                    b.head,
+                    1.0,
+                    0.0,
+                    0.0,
+                    -0.4 + (time * 0.4 + seed).sin() * 0.05,
+                );
             }
             "talk" | "look" | "listen" => {
                 if plain_gaze {
@@ -451,8 +650,13 @@ impl<V: ResidentView> Characters<V> {
     /// Pedalling (content `seat.pedals`): each foot on its pedal, in time with the object's loop.
     fn pedal(&mut self, rig: &SimRig, pedals: &SeatPedals) {
         let Some(obj) = &rig.use_obj else { return };
-        let ahead = (obj.cx - rig.x) * rig.yaw.sin() + (obj.cz - rig.z) * rig.yaw.cos() + pedals.fwd;
-        let looped = if rig.use_id >= 0 { self.loop_of.as_ref().and_then(|l| l(f64::from(rig.use_id))) } else { None };
+        let ahead =
+            (obj.cx - rig.x) * rig.yaw.sin() + (obj.cz - rig.z) * rig.yaw.cos() + pedals.fwd;
+        let looped = if rig.use_id >= 0 {
+            self.loop_of.as_ref().and_then(|l| l(f64::from(rig.use_id)))
+        } else {
+            None
+        };
         let phase = looped.unwrap_or((rig.act_time / PEDAL.turn) % 1.0);
         self.pedal_at(rig, pedals.h, ahead, pedals.crank, phase);
     }
@@ -465,18 +669,35 @@ impl<V: ResidentView> Characters<V> {
 
     /// The feet on pedals turning round an axle `h` m up and `ahead` m in front, on cranks `crank` m long.
     fn pedal_at(&mut self, rig: &SimRig, h: f64, ahead: f64, crank: f64, phase: f64) {
-        let Some(fits) = self.leg_fits.get(&rig.body.name).and_then(|m| m.get(&rig.cur.key)).copied() else { return };
+        let Some(fits) = self
+            .leg_fits
+            .get(&rig.body.name)
+            .and_then(|m| m.get(&rig.cur.key))
+            .copied()
+        else {
+            return;
+        };
         let b = self.b;
         let s = rig.scale;
         let w = smooth(rig.w);
-        for (fit, thigh, calf, foot, half) in [(fits.l, b.thigh_l, b.calf_l, b.foot_l, 0.5), (fits.r, b.thigh_r, b.calf_r, b.foot_r, 0.0)] {
+        for (fit, thigh, calf, foot, half) in [
+            (fits.l, b.thigh_l, b.calf_l, b.foot_l, 0.5),
+            (fits.r, b.thigh_r, b.calf_r, b.foot_r, 0.0),
+        ] {
             let a = (phase + half) * std::f64::consts::PI * 2.0;
             let y = h - crank * a.cos() + PEDAL.ankle[0] * s;
             let z = ahead - crank * a.sin() + PEDAL.ankle[1] * s;
             let turn = self.leg_to(&fit, (y - rig.cur.root_y) / s, (z - rig.cur.root_fwd) / s);
             add_rotation(&mut self.add, thigh, 1.0, 0.0, 0.0, turn[0] * w);
             add_rotation(&mut self.add, calf, 1.0, 0.0, 0.0, turn[1] * w);
-            add_rotation(&mut self.add, foot, 1.0, 0.0, 0.0, (-(turn[0] + turn[1]) * 0.75 + 0.15 * a.sin()) * w);
+            add_rotation(
+                &mut self.add,
+                foot,
+                1.0,
+                0.0,
+                0.0,
+                (-(turn[0] + turn[1]) * 0.75 + 0.15 * a.sin()) * w,
+            );
         }
     }
 
@@ -506,32 +727,59 @@ impl<V: ResidentView> Characters<V> {
     /// On a deep seat (`Seat.front`), how far forward (m) the hips sit for the knees to clear its front.
     pub(crate) fn perch(&self, rig: &SimRig, seat: &Seat, sp: SeatFit) -> f64 {
         let fit = self.leg_fits.get(&rig.body.name).and_then(|m| m.get("sit"));
-        let (Some(front), Some(fit)) = (seat.front, fit) else { return 0.0 };
-        if seat.back || seat.along.is_some_and(|a| a != 0) || seat.legs_out || seat.pedals.is_some() {
+        let (Some(front), Some(fit)) = (seat.front, fit) else {
+            return 0.0;
+        };
+        if seat.back || seat.along.is_some_and(|a| a != 0) || seat.legs_out || seat.pedals.is_some()
+        {
             return 0.0;
         }
         let s = rig.scale;
-        perch(&fit.l, sp.z, (front - seat.fwd) / s, seat_size(rig.body.height)) * s
+        perch(
+            &fit.l,
+            sp.z,
+            (front - seat.fwd) / s,
+            seat_size(rig.body.height),
+        ) * s
     }
 
     /// Seated: each foot down on the floor under the knee, the thigh sloping off the seat's front to reach it, the feet
     /// hanging where it can't; `stretch`: relaxing, the feet further out. Kept in `rig.seat_turn` for standing up.
     fn seat_legs(&mut self, rig: &mut SimRig, stretch: bool) {
         let fits = self.leg_fits.get(&rig.body.name);
-        let Some(fit) = fits.and_then(|f| f.get(&rig.cur.key).or_else(|| f.get("sit"))).copied() else { return };
+        let Some(fit) = fits
+            .and_then(|f| f.get(&rig.cur.key).or_else(|| f.get("sit")))
+            .copied()
+        else {
+            return;
+        };
         let b = self.b;
         let s = rig.scale;
         let w = smooth(rig.w);
         let lift = rig.use_obj.as_ref().map_or(0.0, |o| o.lift);
         let floor = fit.ankle - (rig.cur.root_y - lift) / s;
-        let out = if stretch { SEAT_FIT.stretch * seat_size(rig.body.height) } else { 0.0 };
+        let out = if stretch {
+            SEAT_FIT.stretch * seat_size(rig.body.height)
+        } else {
+            0.0
+        };
         // A footrest: the ankles `REST_BACK` behind its front and as high over it as standing.
         let rest = rig.use_obj.as_ref().and_then(|o| o.seat.rest.clone());
-        let rest_y = rest.as_ref().map_or(0.0, |r| fit.ankle + (r[0] + lift - rig.cur.root_y) / s);
-        let rest_z = rest.as_ref().map_or(0.0, |r| (r[1] - REST_BACK * seat_size(rig.body.height) - rig.cur.root_fwd) / s);
-        for (k, side, thigh, calf, foot) in [(0usize, fit.l, b.thigh_l, b.calf_l, b.foot_l), (4, fit.r, b.thigh_r, b.calf_r, b.foot_r)] {
+        let rest_y = rest
+            .as_ref()
+            .map_or(0.0, |r| fit.ankle + (r[0] + lift - rig.cur.root_y) / s);
+        let rest_z = rest.as_ref().map_or(0.0, |r| {
+            (r[1] - REST_BACK * seat_size(rig.body.height) - rig.cur.root_fwd) / s
+        });
+        for (k, side, thigh, calf, foot) in [
+            (0usize, fit.l, b.thigh_l, b.calf_l, b.foot_l),
+            (4, fit.r, b.thigh_r, b.calf_r, b.foot_r),
+        ] {
             let [mut y, mut z] = feet_down(&side, floor, out * if k != 0 { 0.85 } else { 1.0 });
-            if rest.is_some() && y > floor + 0.01 && (rest_y - side.hy).hypot(rest_z - side.hz) < side.l1 + side.l2 - 0.01 {
+            if rest.is_some()
+                && y > floor + 0.01
+                && (rest_y - side.hy).hypot(rest_z - side.hz) < side.l1 + side.l2 - 0.01
+            {
                 (y, z) = (rest_y, rest_z - if k != 0 { 0.02 } else { 0.0 });
             }
             let turn = self.leg_to(&side, y, z);
@@ -551,7 +799,10 @@ impl<V: ResidentView> Characters<V> {
         }
         let b = self.b;
         let t = &rig.seat_turn;
-        for (k, thigh, calf, foot) in [(0usize, b.thigh_l, b.calf_l, b.foot_l), (4, b.thigh_r, b.calf_r, b.foot_r)] {
+        for (k, thigh, calf, foot) in [
+            (0usize, b.thigh_l, b.calf_l, b.foot_l),
+            (4, b.thigh_r, b.calf_r, b.foot_r),
+        ] {
             bend_leg(&mut self.add, t, k, thigh, calf, foot, w);
             add_rotation(&mut self.add, thigh, 0.0, 0.0, 1.0, f64::from(t[k + 3]) * w);
         }
@@ -559,12 +810,22 @@ impl<V: ResidentView> Characters<V> {
 
     /// Lying on a bench to lift (`Bed.feet`), the feet down on the floor either side of it, `out` m from its middle.
     fn bench_legs(&mut self, rig: &mut SimRig, out: f64) {
-        let Some(fit) = self.leg_fits.get(&rig.body.name).and_then(|m| m.get("lie")).copied() else { return };
+        let Some(fit) = self
+            .leg_fits
+            .get(&rig.body.name)
+            .and_then(|m| m.get("lie"))
+            .copied()
+        else {
+            return;
+        };
         let b = self.b;
         let s = rig.scale;
         let w = smooth(rig.w);
         let floor = fit.ankle + (rig.bed.as_ref().map_or(0.0, |bd| bd.lift) - rig.cur.root_y) / s;
-        for (k, side, sx, thigh, calf, foot) in [(0usize, fit.l, -1.0, b.thigh_l, b.calf_l, b.foot_l), (4, fit.r, 1.0, b.thigh_r, b.calf_r, b.foot_r)] {
+        for (k, side, sx, thigh, calf, foot) in [
+            (0usize, fit.l, -1.0, b.thigh_l, b.calf_l, b.foot_l),
+            (4, fit.r, 1.0, b.thigh_r, b.calf_r, b.foot_r),
+        ] {
             let vx = sx * (out / s - BENCH_HIP * seat_size(rig.body.height));
             let vy = -side.l1 * BENCH_KNEE;
             let across = vx.hypot(vy);
@@ -574,34 +835,79 @@ impl<V: ResidentView> Characters<V> {
             rig.seat_turn[k + 2] = -0.35;
             rig.seat_turn[k + 3] = vx.atan2(-vy) as f32;
             bend_leg(&mut self.add, &rig.seat_turn, k, thigh, calf, foot, w);
-            add_rotation(&mut self.add, thigh, 0.0, 0.0, 1.0, f64::from(rig.seat_turn[k + 3]) * w);
+            add_rotation(
+                &mut self.add,
+                thigh,
+                0.0,
+                0.0,
+                1.0,
+                f64::from(rig.seat_turn[k + 3]) * w,
+            );
         }
     }
 
     /// Legs out along the seat (a chaise): nearly straight, the heels on it, the toes up; in a short tub the knees up.
     fn legs_out(&mut self, rig: &SimRig, room: f64) {
-        let Some(fits) = self.leg_fits.get(&rig.body.name).and_then(|m| m.get(&rig.cur.key)).copied() else { return };
+        let Some(fits) = self
+            .leg_fits
+            .get(&rig.body.name)
+            .and_then(|m| m.get(&rig.cur.key))
+            .copied()
+        else {
+            return;
+        };
         let b = self.b;
         let w = smooth(rig.w);
         let reach = room / rig.scale;
         add_rotation(&mut self.add, b.spine_01, 1.0, 0.0, 0.0, -0.2 * w);
         add_rotation(&mut self.add, b.spine_02, 1.0, 0.0, 0.0, -0.08 * w);
         add_rotation(&mut self.add, b.head, 1.0, 0.0, 0.0, 0.18 * w);
-        for (fit, thigh, calf, foot, bend) in [(fits.l, b.thigh_l, b.calf_l, b.foot_l, 0.96), (fits.r, b.thigh_r, b.calf_r, b.foot_r, 0.93)] {
-            let turn = self.leg_to(&fit, fit.hy - LEGS_OUT_DROP, fit.hz + ((fit.l1 + fit.l2) * bend).min(reach));
+        for (fit, thigh, calf, foot, bend) in [
+            (fits.l, b.thigh_l, b.calf_l, b.foot_l, 0.96),
+            (fits.r, b.thigh_r, b.calf_r, b.foot_r, 0.93),
+        ] {
+            let turn = self.leg_to(
+                &fit,
+                fit.hy - LEGS_OUT_DROP,
+                fit.hz + ((fit.l1 + fit.l2) * bend).min(reach),
+            );
             add_rotation(&mut self.add, thigh, 1.0, 0.0, 0.0, turn[0] * w);
             add_rotation(&mut self.add, calf, 1.0, 0.0, 0.0, turn[1] * w);
-            add_rotation(&mut self.add, foot, 1.0, 0.0, 0.0, -(turn[0] + turn[1]) * 0.25 * w);
+            add_rotation(
+                &mut self.add,
+                foot,
+                1.0,
+                0.0,
+                0.0,
+                -(turn[0] + turn[1]) * 0.25 * w,
+            );
         }
     }
 
     /// Whether a Sim sitting on `rig.use_obj` (playing `key`, its root at `root_y` and `root_fwd`) puts their feet up on
     /// a footstool, and where (`rig.feet_up`, `rig.feet`).
-    pub(crate) fn footstool_for(&self, rig: &mut SimRig, key: &str, root_y: f64, root_fwd: f64) -> bool {
+    pub(crate) fn footstool_for(
+        &self,
+        rig: &mut SimRig,
+        key: &str,
+        root_y: f64,
+        root_fwd: f64,
+    ) -> bool {
         let own = rig.use_obj.clone();
-        let fit = self.leg_fits.get(&rig.body.name).and_then(|m| m.get(key)).map(|f| f.l);
+        let fit = self
+            .leg_fits
+            .get(&rig.body.name)
+            .and_then(|m| m.get(key))
+            .map(|f| f.l);
         let Some(fit) = fit else { return false };
-        if key != "sit" || self.footstools.is_empty() || own.as_ref().is_some_and(|o| o.footstool.is_some() || o.seat.back) || rig.tuck > 0.01 || S::NO_FEET_UP.contains(&rig.tag.as_str()) {
+        if key != "sit"
+            || self.footstools.is_empty()
+            || own
+                .as_ref()
+                .is_some_and(|o| o.footstool.is_some() || o.seat.back)
+            || rig.tuck > 0.01
+            || S::NO_FEET_UP.contains(&rig.tag.as_str())
+        {
             return false;
         }
         let s = rig.scale;
@@ -610,7 +916,10 @@ impl<V: ResidentView> Characters<V> {
         let hip_fwd = root_fwd + fit.hz * s;
         let hip_y = root_y + fit.hy * s;
         let legs = (fit.l1 + fit.l2) * s;
-        let reach = hip_fwd.abs() + legs * FEET_UP.reach + (FEET_UP.slide - FEET_UP.edge).abs() + FEET_UP.side * 0.5;
+        let reach = hip_fwd.abs()
+            + legs * FEET_UP.reach
+            + (FEET_UP.slide - FEET_UP.edge).abs()
+            + FEET_UP.side * 0.5;
         let mut best = f64::INFINITY;
         for o in &self.footstools {
             let f = o.footstool.unwrap();
@@ -645,11 +954,20 @@ impl<V: ResidentView> Characters<V> {
                 continue;
             }
             // Nobody sitting on it.
-            if self.sims.iter().flatten().any(|r| r.id != rig.id && r.use_obj.as_ref().is_some_and(|u| Rc::ptr_eq(u, o)) && f64::from(r.last_pose) == SIT) {
+            if self.sims.iter().flatten().any(|r| {
+                r.id != rig.id
+                    && r.use_obj.as_ref().is_some_and(|u| Rc::ptr_eq(u, o))
+                    && f64::from(r.last_pose) == SIT
+            }) {
                 continue;
             }
             best = slide;
-            rig.feet = [(o.seat.h + FEET_UP.ankle * s) as f32, heel as f32, side as f32, slide as f32];
+            rig.feet = [
+                (o.seat.h + FEET_UP.ankle * s) as f32,
+                heel as f32,
+                side as f32,
+                slide as f32,
+            ];
         }
         rig.feet_up = best < f64::INFINITY;
         rig.feet_up
@@ -657,7 +975,14 @@ impl<V: ResidentView> Characters<V> {
 
     /// Feet up on a footstool: the legs out to it, the heels on its top, turned towards it if it's to one side.
     fn feet_up(&mut self, rig: &mut SimRig) {
-        let Some(fits) = self.leg_fits.get(&rig.body.name).and_then(|m| m.get(&rig.cur.key)).copied() else { return };
+        let Some(fits) = self
+            .leg_fits
+            .get(&rig.body.name)
+            .and_then(|m| m.get(&rig.cur.key))
+            .copied()
+        else {
+            return;
+        };
         let b = self.b;
         let w = smooth(rig.w);
         let s = rig.scale;
@@ -667,7 +992,10 @@ impl<V: ResidentView> Characters<V> {
         let slouch = 0.08 + rig.approach * FEET_UP.slouch;
         add_rotation(&mut self.add, b.spine_01, 1.0, 0.0, 0.0, -slouch * w);
         add_rotation(&mut self.add, b.head, 1.0, 0.0, 0.0, slouch * 0.6 * w);
-        for (k, fit, thigh, calf, foot) in [(0usize, fits.l, b.thigh_l, b.calf_l, b.foot_l), (4, fits.r, b.thigh_r, b.calf_r, b.foot_r)] {
+        for (k, fit, thigh, calf, foot) in [
+            (0usize, fits.l, b.thigh_l, b.calf_l, b.foot_l),
+            (4, fits.r, b.thigh_r, b.calf_r, b.foot_r),
+        ] {
             let flat = (z - fit.hz).hypot(side / s);
             let t = self.leg_to(&fit, y, fit.hz + flat);
             rig.seat_turn[k] = t[0] as f32;
@@ -675,7 +1003,14 @@ impl<V: ResidentView> Characters<V> {
             rig.seat_turn[k + 2] = (-(t[0] + t[1]) * 0.3) as f32;
             rig.seat_turn[k + 3] = 0.0;
             bend_leg(&mut self.add, &rig.seat_turn, k, thigh, calf, foot, w);
-            add_rotation(&mut self.add, thigh, 0.0, 1.0, 0.0, (side / s).atan2(z - fit.hz) * w);
+            add_rotation(
+                &mut self.add,
+                thigh,
+                0.0,
+                1.0,
+                0.0,
+                (side / s).atan2(z - fit.hz) * w,
+            );
         }
     }
 
@@ -683,13 +1018,29 @@ impl<V: ResidentView> Characters<V> {
     fn stance(&mut self, rig: &mut SimRig, pose: f64, moving: bool, dt: f64) {
         let b = self.b;
         let standing = pose == STAND && !moving && (self.force.is_none() || self.force_stance);
-        let arms = if standing && rig.skirt && (RELAX_ARMS.contains(&rig.cur.key.as_str()) || is_turn(&rig.cur.key)) && !(rig.upper_w > 0.05) && rig.cuddle_t < 0.0 { 1.0 } else { 0.0 };
+        let arms = if standing
+            && rig.skirt
+            && (RELAX_ARMS.contains(&rig.cur.key.as_str()) || is_turn(&rig.cur.key))
+            && !(rig.upper_w > 0.05)
+            && rig.cuddle_t < 0.0
+        {
+            1.0
+        } else {
+            0.0
+        };
         let still = rig.dir.as_ref().is_some_and(|d| d.still);
         rig.relax_arms += (arms - rig.relax_arms) * if still { 1.0 } else { (dt * 5.0).min(1.0) };
         let a = smooth(clamp(rig.relax_arms, 0.0, 1.0));
         if a > 1e-3 {
             add_rotation(&mut self.add, b.upperarm_l, 0.0, 0.0, 1.0, STANCE_SKIRT * a);
-            add_rotation(&mut self.add, b.upperarm_r, 0.0, 0.0, 1.0, -STANCE_SKIRT * a);
+            add_rotation(
+                &mut self.add,
+                b.upperarm_r,
+                0.0,
+                0.0,
+                1.0,
+                -STANCE_SKIRT * a,
+            );
         }
     }
 
@@ -704,19 +1055,43 @@ impl<V: ResidentView> Characters<V> {
 
     /// Lying in a hammock's sling: the root's height and forward offset that put the hips down in the dip with the back
     /// on the sling and, the upper body raised by `rig.sling_lift`, the head on the pillow. None without the body's fit.
-    pub(crate) fn in_sling(&mut self, rig: &mut SimRig, sling: &Sling, lift: f64, fwd0: f64) -> Option<[f32; 2]> {
-        let fit = self.leg_fits.get(&rig.body.name).and_then(|m| m.get("lie")).copied()?;
+    pub(crate) fn in_sling(
+        &mut self,
+        rig: &mut SimRig,
+        sling: &Sling,
+        lift: f64,
+        fwd0: f64,
+    ) -> Option<[f32; 2]> {
+        let fit = self
+            .leg_fits
+            .get(&rig.body.name)
+            .and_then(|m| m.get("lie"))
+            .copied()?;
         let s = rig.scale;
         let dy = (fit.head[0] - fit.spine[0]) * s;
         let dz = (fit.head[1] - fit.spine[1]) * s;
         let reach = dy.hypot(dz);
         let lean = dz.atan2(dy);
-        let want = sling_top(sling, SLING.crown - sling.head) + lift + lie_back(rig) + fit.head[1] * s + SLING.pillow;
+        let want = sling_top(sling, SLING.crown - sling.head)
+            + lift
+            + lie_back(rig)
+            + fit.head[1] * s
+            + SLING.pillow;
         let mut fwd = fwd0;
         for _ in 0..3 {
             let base = fwd - fit.spine[0] * s;
             self.sling_at[0] = (sling_top(sling, base) + lift + lie_back(rig) + SLING.back) as f32;
-            let rise = clamp(clamp((want - f64::from(self.sling_at[0]) - fit.spine[1] * s) / reach, -1.0, 1.0).asin() - lean, 0.0, SLING.lift);
+            let rise = clamp(
+                clamp(
+                    (want - f64::from(self.sling_at[0]) - fit.spine[1] * s) / reach,
+                    -1.0,
+                    1.0,
+                )
+                .asin()
+                    - lean,
+                0.0,
+                SLING.lift,
+            );
             rig.sling_lift = rise;
             fwd += SLING.crown - sling.head - (base - (dy * rise.cos() - dz * rise.sin()));
         }
@@ -726,7 +1101,14 @@ impl<V: ResidentView> Characters<V> {
 
     /// The pose in a hammock's sling: the back curved up from the hips to the raised head, the knees up.
     fn sling_pose(&mut self, rig: &SimRig, sling: &Sling) {
-        let Some(fits) = self.leg_fits.get(&rig.body.name).and_then(|m| m.get("lie")).copied() else { return };
+        let Some(fits) = self
+            .leg_fits
+            .get(&rig.body.name)
+            .and_then(|m| m.get("lie"))
+            .copied()
+        else {
+            return;
+        };
         let b = self.b;
         let w = smooth(rig.w);
         let rise = rig.sling_lift * w;
@@ -736,19 +1118,39 @@ impl<V: ResidentView> Characters<V> {
         let s = rig.scale;
         let lift = rig.bed.as_ref().map_or(0.0, |bd| bd.lift);
         let (root_y, root_fwd) = (rig.cur.root_y, rig.cur.root_fwd);
-        for (fit, thigh, calf, foot, short) in [(fits.l, b.thigh_l, b.calf_l, b.foot_l, 0.0), (fits.r, b.thigh_r, b.calf_r, b.foot_r, 0.05)] {
+        for (fit, thigh, calf, foot, short) in [
+            (fits.l, b.thigh_l, b.calf_l, b.foot_l, 0.0),
+            (fits.r, b.thigh_r, b.calf_r, b.foot_r, 0.05),
+        ] {
             let hip = root_fwd - fit.hy * s;
             let at = (sling.half - SLING.feet - short).min(hip + (fit.l1 + fit.l2) * s * 0.97);
-            let turn = self.leg_to(&fit, (root_fwd - at) / s, (sling_top(sling, at) + lift + SLING.ankle * s - root_y) / s);
+            let turn = self.leg_to(
+                &fit,
+                (root_fwd - at) / s,
+                (sling_top(sling, at) + lift + SLING.ankle * s - root_y) / s,
+            );
             add_rotation(&mut self.add, thigh, 1.0, 0.0, 0.0, turn[0] * w);
             add_rotation(&mut self.add, calf, 1.0, 0.0, 0.0, turn[1] * w);
-            add_rotation(&mut self.add, foot, 1.0, 0.0, 0.0, -(turn[0] + turn[1]) * 0.4 * w);
+            add_rotation(
+                &mut self.add,
+                foot,
+                1.0,
+                0.0,
+                0.0,
+                -(turn[0] + turn[1]) * 0.4 * w,
+            );
         }
     }
 }
 
 /// Arms round someone or something hugged: raised forward `raise` (rad), elbows wrapping in by `wrap`; a slow squeeze.
-fn hug_arms(add: &mut crate::characters::pose::Additive, b: &Bones, raise: f64, time: f64, wrap: f64) {
+fn hug_arms(
+    add: &mut crate::characters::pose::Additive,
+    b: &Bones,
+    raise: f64,
+    time: f64,
+    wrap: f64,
+) {
     let squeeze = (time * 1.5).sin() * 0.05;
     add_rotation(add, b.upperarm_l, 0.0, 0.0, 1.0, -0.35);
     add_rotation(add, b.upperarm_r, 0.0, 0.0, 1.0, 0.35);
@@ -759,7 +1161,15 @@ fn hug_arms(add: &mut crate::characters::pose::Additive, b: &Bones, raise: f64, 
 }
 
 /// A leg bent at the hip, knee and ankle (about x) by the turns kept for it (`turns[k..k + 2]`), at weight `w`.
-fn bend_leg(add: &mut crate::characters::pose::Additive, turns: &[f32; 8], k: usize, thigh: usize, calf: usize, foot: usize, w: f64) {
+fn bend_leg(
+    add: &mut crate::characters::pose::Additive,
+    turns: &[f32; 8],
+    k: usize,
+    thigh: usize,
+    calf: usize,
+    foot: usize,
+    w: f64,
+) {
     add_rotation(add, thigh, 1.0, 0.0, 0.0, f64::from(turns[k]) * w);
     add_rotation(add, calf, 1.0, 0.0, 0.0, f64::from(turns[k + 1]) * w);
     add_rotation(add, foot, 1.0, 0.0, 0.0, f64::from(turns[k + 2]) * w);
