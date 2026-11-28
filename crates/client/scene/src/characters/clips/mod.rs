@@ -16,6 +16,7 @@ pub mod seated;
 pub mod self_;
 pub mod serve;
 pub mod social;
+pub mod street;
 pub mod work;
 
 use super::data::{CharacterSet, Clip};
@@ -35,6 +36,7 @@ pub fn clip_defs() -> Vec<ClipDef> {
     v.extend(social::social_clips());
     v.extend(self_::self_clips());
     v.extend(props::prop_clips());
+    v.extend(street::street_clips());
     v
 }
 
