@@ -1,6 +1,7 @@
 //! The Rust client's main-thread part (RUST-PLAN.md 1.1): the isolation check and reload, the loading bar, the
-//! client module's streaming compile and the client worker. Later: DOM events and their rules (A-02), what only the
-//! main thread has, the text field and the ARIA mirror (U-01), the crash screen (U-06), the service worker (A-08).
+//! modules' streaming compile, the sim worker and the client (in its worker, or here with `?thread=main`), the DOM's
+//! events and their rules, and what only the main thread has. Later: the text field and the ARIA mirror (U-01), the
+//! crash screen (U-06), the service worker (A-08).
 //! `rs/index.html`'s one generated line calls `shell_main`.
 
 pub mod boot;
@@ -15,9 +16,9 @@ pub mod textfield;
 
 use wasm_bindgen::prelude::*;
 
-/// The page's entry: `client_wasm` and `client_worker` are the hashed URLs of the client module and of the client
-/// worker's generated script, as `cargo client-loader` wrote them into the page.
+/// The page's entry: `files` maps the plain name of every hashed file of the site (`client.wasm`,
+/// `client-worker.js`, `sim.wasm`, `sim-worker.js`...) to its URL, as `cargo client-loader` wrote them into the page.
 #[wasm_bindgen]
-pub async fn shell_main(client_wasm: String, client_worker: String) -> Result<(), JsValue> {
-    boot::run(&client_wasm, &client_worker).await
+pub async fn shell_main(files: JsValue) -> Result<(), JsValue> {
+    boot::run(files).await
 }

@@ -32,7 +32,7 @@ serde_json.workspace = true
 sound = { path = "../../sound" }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "console"] }
+web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "MessageEvent", "MessagePort", "console"] }
 
 # The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
 [lints.cargo]
