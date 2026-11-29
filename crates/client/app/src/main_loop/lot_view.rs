@@ -431,6 +431,9 @@ pub struct LotView {
     movers: usize,
     #[cfg(feature = "bench")]
     sun_draws: u32,
+    /// The grass's vertex work as last counted (R-14), for the report.
+    #[cfg(feature = "bench")]
+    grass: Option<serde_json::Value>,
 }
 
 fn at(page: &str, path: &str) -> Result<String, String> {
@@ -1260,6 +1263,8 @@ impl LotView {
                 .unwrap_or(0),
             #[cfg(feature = "bench")]
             sun_draws: 0,
+            #[cfg(feature = "bench")]
+            grass: None,
         }
     }
 
@@ -2053,7 +2058,14 @@ impl LotView {
                 self.sun_draws = still + moving;
             }
             let sun = &lot.sun.policy.draws;
-            let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, self.sun_draws],
+            // (The grass's vertex work, R-14: counted now and then, not in every frame.)
+            if self.grass.is_none() || renderer.stats.frames.is_multiple_of(120) {
+                self.grass = lot.lawn.as_ref().and_then(|l| l.census()).map(|c| {
+                    serde_json::json!({ "patches": c.patches, "bunches": c.bunches, "vertices": c.vertices,
+                        "indices": c.indices, "before": c.before, "bytes": lot.lawn.as_ref().map(|l| l.bytes()) })
+                });
+            }
+            let said = serde_json::json!({ "lot": { "draws": [lot.draws.0, self.sun_draws], "grass": self.grass,
                 "sun": [sun.whole, sun.moving],
                 "mirrors": { "glasses": m.count(), "live": m.live(), "spot": m.spot(), "reflections": m.reflections, "draws": m.draws,
                 "bytes": m.bytes() }, "bytes": [lot.bytes.0,

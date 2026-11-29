@@ -1,5 +1,6 @@
 // What the lawn's blades and the ground under them share (RUST-PLAN.md 3 "Grass blades and the lawn ground"; H-05;
-// today's shaders/grass.ts): the lawn's block and maps (group 3 of the `ground` layout shape, `lawn.rs` `LawnBlock`),
+// today's shaders/grass.ts): the lawn's block and maps (the first eight bindings of group 3 in the `ground` and `lawn`
+// layout shapes, `lawn.rs` `Maps`),
 // the look's numbers, the gusts, the lawn map's read, its tone and the grade.
 #include "lib/bind.wgsl"
 
@@ -14,11 +15,12 @@ struct Lawn {
     // tone fades out on the ground, w: to how far.
     town: vec4f,
     // x: the preset's share of the blades (`grassShare`), y: the share of the lawn map's tone drawn (less on a thinner
-    // lawn), zw: free.
+    // lawn), zw: the corner (game xz) of the blades' window of patches (`grass.rs`).
     look: vec4f,
     // The pad mask's corner (x0, z0) and size (texels, a metre each; 0: no mask).
     pads: vec4f,
-    // x: the ground's material row; y: its instance flags (the dig's, `cutaway.wgsl`); zw: free.
+    // x: the stand-in ground's material row; y: its instance flags (the dig's, `cutaway.wgsl`); z: the blades'
+    // window's side (patches); w: free.
     ground: vec4u,
     // Up to 16 residents pushing the blades aside: x, z, strength each, the strongest first (0: none after).
     push: array<vec4f, 16>,
@@ -37,9 +39,7 @@ struct Lawn {
 @group(3) @binding(5) var lawn_pads: texture_2d<f32>;
 @group(3) @binding(6) var lawn_clamp: sampler;
 @group(3) @binding(7) var lawn_repeat: sampler;
-// The blades' patches (`lawn.rs` `Patch`): two vec4f each, (corner x, its ground's height, corner z, draw) and (slope
-// along x, along z, -, -), in the draws' order.
-@group(3) @binding(8) var<storage, read> lawn_patches: array<vec4f>;
+// (Bindings 8 and up are the includer's: the blades' lists in `grass.wgsl`, the ground's own in `ground.wgsl`.)
 
 const LAWN_LUM: vec3f = vec3f(0.2126, 0.7152, 0.0722);
 

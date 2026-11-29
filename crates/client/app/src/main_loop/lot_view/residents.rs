@@ -60,6 +60,9 @@ pub struct Life {
     /// The full-detail area (x0, z0, x1, z1), and whether the residents have it.
     detail: Option<[f64; 4]>,
     detail_set: bool,
+    /// Those pushing the grass aside (R-14; `PlayCanvasRenderer.pushGrass`), and the clock they were last eased at.
+    push: client_scene::nature::grass::GrassPush,
+    pushed: f64,
 }
 
 impl Life {
@@ -128,6 +131,8 @@ impl Life {
             ms: 0.0,
             detail: None,
             detail_set: false,
+            push: Default::default(),
+            pushed: 0.0,
         }
     }
 
@@ -247,6 +252,19 @@ impl Life {
             }
         }
         self.drawn = chars.visible[..count].iter().filter(|v| **v != 0).count();
+        // The residents walking on the ground push the grass aside, the nearest the eye first.
+        if let Some(lawn) = &mut lot.lawn {
+            self.push.begin();
+            for i in (0..count).filter(|i| chars.on_ground(*i)) {
+                if let Some(head) = chars.head(i) {
+                    let d = (0..3).map(|k| (head[k] - f64::from(camera.eye[k])).powi(2));
+                    self.push
+                        .add(i as u32, head[0], head[2], d.sum::<f64>().sqrt());
+                }
+            }
+            let dt = (f.now - std::mem::replace(&mut self.pushed, f.now)) / 1000.0;
+            lawn.set_pushers(self.push.end(dt.clamp(0.0, 1.0)));
+        }
         let changed = residents::sync(lot, gpu, chars, &self.shadows, count);
         self.ms += ((gpu.hooks.now)() - started - self.ms) * 0.1;
         changed

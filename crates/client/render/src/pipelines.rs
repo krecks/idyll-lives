@@ -116,11 +116,12 @@ pub enum Layout {
     /// `Scene`'s three and 3: the water's flow map and ripples, the clouds' picture, a clamping and a repeating
     /// sampler (`wgsl/lib/outdoor.wgsl`; H-07).
     Outdoor,
-    /// `Scene`'s three and 3: the ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's
-    /// maps, their sampler, the ground block). Its depth passes have a fragment stage (the pad mask discards).
+    /// `Scene`'s three and 3: the lawn's maps (`wgsl/lib/lawn.wgsl`, `lawn.rs` `Maps`: 8 bindings), then the
+    /// ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's maps, their sampler, the ground
+    /// block). Its depth passes have a fragment stage (the pad mask discards).
     Ground,
-    /// `Scene`'s three and 3: the lawn's block, maps, samplers and the blades' patches (`wgsl/lib/lawn.wgsl`,
-    /// `lawn.rs`): the stand-in ground and the grass.
+    /// `Scene`'s three and 3: the lawn's maps, then the blades' bunches and their window (`wgsl/grass.wgsl`,
+    /// `grass.rs`): the grass and the stand-in ground.
     Lawn,
     /// The layout the entry point's own bindings make (a compute step with tables of its own: the cull's five,
     /// `gpu/cull.rs`).
@@ -331,30 +332,33 @@ impl Layouts {
                 (S::FRAGMENT, filtering),
             ],
         );
+        let vertex_float = (vf, texture(float, d2));
+        // The lawn's maps (`lawn.rs` `Maps`): the first eight bindings of both shapes' group 3.
+        let maps = [
+            (vf, uniform),
+            vertex_float,
+            vertex_float,
+            vertex_float,
+            vertex_float,
+            (S::FRAGMENT, texture(float, d2)),
+            (vf, filtering),
+            (vf, filtering),
+        ];
+        let after = |own: &[(S, B)]| [&maps[..], own].concat();
         let ground = group(
             "ground",
-            &[
+            &after(&[
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, filtering),
                 (S::FRAGMENT, uniform),
-            ],
+            ]),
         );
-        let vertex_float = (vf, texture(float, d2));
+        // (The blades' bunches and their window of patches, `grass.rs`.)
         let lawn = group(
             "lawn",
-            &[
-                (vf, uniform),
-                vertex_float,
-                vertex_float,
-                vertex_float,
-                vertex_float,
-                (S::FRAGMENT, texture(float, d2)),
-                (vf, B::Sampler(wgpu::SamplerBindingType::Filtering)),
-                (vf, B::Sampler(wgpu::SamplerBindingType::Filtering)),
-                (S::VERTEX, storage(true)),
-            ],
+            &after(&[(S::VERTEX, storage(true)), (S::VERTEX, storage(true))]),
         );
         let layout = |label, groups: &[&wgpu::BindGroupLayout]| {
             let groups: Vec<_> = groups.iter().map(|g| Some(*g)).collect();

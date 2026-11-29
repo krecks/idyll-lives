@@ -1,9 +1,11 @@
-// The lawn's blades (RUST-PLAN.md 3 "Grass blades and the lawn ground"; H-05; today's shaders/grass.ts `GAME_GRASS`),
-// built in the vertex stage from nothing but the vertex and instance numbers: no mesh. An instance is a 2 m patch
-// (`lawn_patches`: its corner on the ground, its draw and its ground's slope); a vertex is (blade, t along it, side)
-// from `vertex_index`, its blade `6 · segments − 3` vertices (a quad a segment, the last a triangle to the tip; the
-// segments are its draw's, `GRASS.lods`: 3, 2, then 1). From a hash of the patch and the blade's number come its root,
-// turn, height, width and shade; then, as today:
+// The lawn's blades (RUST-PLAN.md 3 "Grass blades and the lawn ground"; H-05, R-14; today's shaders/grass.ts
+// `GAME_GRASS`), built in the vertex stage from nothing but the vertex and instance numbers: no mesh. An instance is a
+// bunch of `BUNCH` blades of a 2 m patch, chosen by the compute pass (`grass_cull.wgsl`: a patch in view gets the
+// blades the share at its nearest point asks for, in one of three classes, `lawn_bunches`); a class is one indexed
+// draw whose vertex numbers say the class (its blades' segments: 3, 2, 1), the blade of the bunch and the corner of
+// the blade (`grass.rs` `bunch_indices`: `2 · segments + 1` vertices a blade, a quad a segment and the last a
+// triangle to the tip, each vertex shaded once). From a hash of the patch and the blade's number come its root, turn,
+// height, width and shade; then, as today:
 //
 // - a blade is drawn only while its number is within the share drawn at its distance (`grass_share`), shrinking to
 //   nothing over the last fifth of it and widened by the share's inverse; towards the reach every blade shrinks away;
@@ -16,7 +18,7 @@
 //
 // Lit matte (no highlight, no reflection: PlayCanvas's specular 0), both faces alike, the sun's shadow received, no
 // contact shading, no lamps (the landscape is kept out of them). Casts nothing. A blade with nothing to show is a
-// point under the ground: R-14's compute pass leaves out the patches and blades past the share before they are drawn.
+// point under the ground.
 //@ pipeline grass passes=main vertex=none cull=none layout=lawn
 #include "lib/lawn.wgsl"
 #include "lit.wgsl"
@@ -42,44 +44,33 @@ fn grass_hash(vin: vec3u) -> vec3u {
     return v;
 }
 
-/// A blade's segments in draw `lod` (`GRASS.lods`).
-fn segments(lod: u32) -> u32 {
-    return u32(max(1, 3 - i32(lod)));
-}
+// The blades a bunch (`grass.rs` `BUNCH`).
+const BUNCH: u32 = 16u;
 
-/// (t, side, blade) of vertex `vertex` of a patch drawn with `segs` segments a blade, as today's patch mesh has them:
-/// per blade the two sides of each segment's foot, then the tip; a quad a segment, the last a triangle to the tip.
-fn blade_vertex(vertex: u32, segs: u32) -> vec3f {
-    let per = 6u * segs - 3u;
-    let blade = vertex / per;
-    let r = vertex % per;
-    let tri = r / 3u;
-    let corner = r % 3u;
-    var v: u32;
-    if (tri < 2u * (segs - 1u)) {
-        let a = (tri / 2u) * 2u;
-        var quad = array<u32, 6>(a, a + 1u, a + 3u, a, a + 3u, a + 2u);
-        v = quad[(tri % 2u) * 3u + corner];
-    } else {
-        let top = 2u * (segs - 1u);
-        var last = array<u32, 3>(top, top + 1u, 2u * segs);
-        v = last[corner];
-    }
-    if (v == 2u * segs) {
-        return vec3f(1.0, 0.0, f32(blade));
-    }
-    return vec3f(f32(v / 2u) / f32(segs), select(-1.0, 1.0, (v % 2u) == 1u), f32(blade));
-}
+// Each class's first bunch (3 words, 1 free), then the bunches, class after class in the patches' order: the patch's
+// cell of the window (16 bits), then the bunch of the patch (`grass_cull.wgsl`).
+@group(3) @binding(8) var<storage, read> lawn_bunches: array<u32>;
+// The window's cells (`lawn.ground.z` across, from `lawn.look.zw`): a patch's ground at its corner, its slope along x
+// and along z, 1 where any grass grows.
+@group(3) @binding(9) var<storage, read> lawn_window: array<vec4f>;
 
 @vertex
 fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> VsOut {
-    let head = lawn_patches[instance * 2u];
-    let slope = lawn_patches[instance * 2u + 1u].xy;
-    let local = blade_vertex(vertex, segments(u32(head.w)));
-    let t = local.x;
-    let side = local.y;
-    let b = local.z;
-    let o = head.xyz;
+    // The draw's class, the blade of the bunch and its corner (`bunch_indices`).
+    let kind = vertex >> 8u;
+    let segs = 3u - kind;
+    let per = 2u * segs + 1u;
+    let corner = (vertex & 255u) % per;
+    let bunch = lawn_bunches[lawn_bunches[kind] + instance];
+    let cell = bunch & 0xffffu;
+    let b = f32((bunch >> 16u) * BUNCH + (vertex & 255u) / per);
+    // (Per blade the two sides of each segment's foot, then the tip.)
+    let t = select(f32(corner / 2u) / f32(segs), 1.0, corner == 2u * segs);
+    let side = select(select(-1.0, 1.0, (corner % 2u) == 1u), 0.0, corner == 2u * segs);
+    let across_window = lawn.ground.z;
+    let ground = lawn_window[cell];
+    let slope = ground.yz;
+    let o = vec3f(lawn.look.z + f32(cell % across_window) * PATCH, ground.x, lawn.look.w + f32(cell / across_window) * PATCH);
     let h = grass_hash(vec3u(vec2u(vec2i(floor(o.xz / PATCH + 0.5)) + vec2i(32768)), u32(b)));
     let r = vec3f(h) / 4294967295.0;
     let r2 = vec3f(grass_hash(h ^ vec3u(0x9e3779b9u, 0x85ebca6bu, 0xc2b2ae35u))) / 4294967295.0;
@@ -111,6 +102,14 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
         let town = textureSampleLevel(lawn_town, lawn_clamp, tu, 0.0);
         cover = min(cover, town.r);
         shade = town.g;
+    }
+    if (cover <= 0.15) {
+        // (No lawn at its root, a street, a floor, a wall's foot: the same point, before the reads below.)
+        out.world = o + vec3f(root.x, y - 0.05, root.y);
+        out.clip = frame.view_proj * vec4f(out.world, 1.0);
+        return out;
+    }
+    if (in_town(tu)) {
         map = textureSampleLevel(lawn_map, lawn_clamp, lawn_uv(w), 0.0);
     }
     let rough = max(map.a, 1.0 - LAWN_MOWN);
