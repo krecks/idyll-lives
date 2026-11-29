@@ -25,7 +25,7 @@ use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
-use client_render::lawn::{Lawn, LawnParts, PadMask, ground_grid};
+use client_render::lawn::{Lawn, LawnParts, ground_grid};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
 use client_render::pipelines::{Layouts, Set};
 use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
@@ -653,7 +653,19 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
     use client_scene::nature::grass::grass_field;
     use client_scene::nature::{Growth, LandscapeLayout};
     let t0 = js_sys::Date::now();
-    let structure = house::structure(world);
+    // (The house's copy leaves out what the lawn reads: fences' damp feet and shade, the roads' junctions, the poles.)
+    let structure = client_base::protocol_world::WorldStructure {
+        fences: world.fences.as_deref().cloned(),
+        junctions: world.junctions.as_deref().cloned(),
+        parking: world.parking.as_deref().cloned(),
+        car_parks: world.car_parks.as_deref().cloned(),
+        light_poles: world.light_poles.as_deref().cloned(),
+        taxi_bays: world.taxi_bays.as_deref().cloned(),
+        pull_over_streets: world.pull_over_streets.as_deref().cloned(),
+        flats: world.flats.as_deref().cloned(),
+        exits: (*world.exits).clone(),
+        ..house::structure(world)
+    };
     let layout = LandscapeLayout::new(&structure, Growth::default());
     let painter = layout.painter();
     let mut field = grass_field(&structure, &painter, layout.ring);
@@ -673,22 +685,13 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
             c
         },
     );
-    let pads = layout.surface.as_ref().map(|s| {
-        let pads = client_scene::roads::pads::pads_of(s, structure.plots.len());
-        let (w, d) = (
-            structure.width,
-            structure.storey_depth.unwrap_or(structure.depth),
-        );
-        PadMask {
-            bytes: client_scene::roads::pads::pad_mask(&pads, w, d),
-            w: w.ceil().max(1.0) as u32,
-            d: d.ceil().max(1.0) as u32,
-        }
-    });
+    // shortcut: no pad mask: the lots' slabs (R-13) are not drawn yet, so the grid stands in for them too (inside a
+    // lot the built surface is the pad's height); pass the mask (`roads::pads::pad_mask`) once the slabs come.
+    let pads = None;
     let count = |v: &[u8]| v.iter().filter(|b| **b > 0).count();
     web_sys::console::log_1(
         &format!(
-            "[client] the lot's lawn: {:.0} ms; field {}x{}, patches {}/{}, town {}x{} ({} lawn), lawn map {} B, ground {} vertices",
+            "[client] the lot's lawn: {:.0} ms; field {}x{}, patches {}/{}, town {}x{} ({} lawn, {} of {} shaded), lawn map {} B, ground {} vertices",
             js_sys::Date::now() - t0,
             field.w,
             field.d,
@@ -697,6 +700,8 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
             field.town_w,
             field.town_d,
             count(&field.town),
+            count(&field.shade),
+            field.shade.len(),
             field.lawn.len(),
             ground.vertices.len()
         )
