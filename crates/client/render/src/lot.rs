@@ -1189,6 +1189,9 @@ pub struct Lot {
     /// The lawn round the lot: its ground and blades (H-05's stand-in until R-13's tiles and R-14's grass), drawn
     /// after the opaque things in the pre-pass and the main pass.
     pub lawn: Option<crate::lawn::Lawn>,
+    /// The town view's buildings and movers (R-18, `town_view.rs`): drawn after the opaque things in the main pass
+    /// only; handed from lot to lot by its owner.
+    pub town: Option<crate::town_view::TownView>,
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
     /// them one by one with reference pictures. The session's: set once.
     pub mix: Option<[f64; 3]>,
@@ -1692,6 +1695,7 @@ impl Lot {
             core,
             residents: None,
             lawn: None,
+            town: None,
             mix: None,
             wind: 1.0,
             daylight: None,
@@ -2426,6 +2430,7 @@ impl Lot {
             sky,
             ground,
             lawn,
+            town,
             outdoor,
             outdoor_draws,
             side,
@@ -2580,6 +2585,9 @@ impl Lot {
                     // (The lawn and the glasses are opaque: after the opaque things, before the blended ones.)
                     if let Some(l) = lawn {
                         draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], false);
+                    }
+                    if let Some(t) = town {
+                        draws += t.draw(&mut pass, &groups.frame, &groups.maps);
                     }
                     draws += mirrors.glass(&mut pass);
                     // The sky where nothing nearer is (not on the dev pages' stage), then its clouds' band and the

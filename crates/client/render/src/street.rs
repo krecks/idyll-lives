@@ -34,7 +34,7 @@ use client_scene::geometry::Geo;
 use client_scene::house::{HousePart, HousePlanner, HouseSurface, materials};
 use client_scene::street::building_dress::{PANE_SETS, pane_set_lit};
 use client_scene::street::plan::Mode;
-use client_scene::street::town_buildings::{LitPart, lit_at};
+use client_scene::street::town_buildings::{LitPart, RoofKind, TownLotHouse, lit_at};
 use client_scene::street::{
     ChunkPlan, FOLIAGE, HEDGE, Inst, NO_FOCUS, ObjectLook, StreetBase, StreetSource, TownBuilding,
     TownStreet, casts_shadow, instance_matrix,
@@ -318,6 +318,10 @@ pub struct Street {
     now: fn() -> f64,
     /// What the far LOD was last made for (the chunks drawn, the focus, the world): made again only when it changes.
     far_for: Option<(Vec<i64>, f64, usize)>,
+    /// The town view draws the far lots' houses (`set_town_view`, R-18): the far LOD is hidden meanwhile.
+    town_view: bool,
+    /// The far lots' houses as the town view draws them (`town_houses`) and the key they were made for.
+    town_houses: Option<(String, Rc<Vec<TownLotHouse>>)>,
 }
 
 /// The draw names of a chunk's own parts.
@@ -531,6 +535,8 @@ impl Street {
             stats: Stats::default(),
             now: || 0.0,
             far_for: None,
+            town_view: false,
+            town_houses: None,
         }
     }
 
@@ -1597,7 +1603,7 @@ impl Street {
         }
         let reach = self.options.far_cull + SUPERCHUNK * 0.71;
         for f in self.far.values_mut() {
-            let shown = (f.centre[0] - x).hypot(f.centre[1] - z) <= reach;
+            let shown = !self.town_view && (f.centre[0] - x).hypot(f.centre[1] - z) <= reach;
             if shown != f.shown {
                 f.shown = shown;
                 lot.side_hidden(&f.added.instances, !shown);
@@ -1605,6 +1611,71 @@ impl Street {
             }
         }
         changed
+    }
+
+    /// The town view is in (R-18, `pc/street.ts` `setTownView`): it draws the far lots' houses, so the far LOD's are
+    /// hidden; chosen again at the next `frame`.
+    pub fn set_town_view(&mut self, on: bool) {
+        if on != self.town_view {
+            self.town_view = on;
+            self.framed = None;
+        }
+    }
+
+    /// Whether chunk `id` is drawn in full (streamed in, or every chunk is): the town view leaves its houses out.
+    pub fn chunk_drawn(&self, id: f64) -> bool {
+        self.wanted.as_ref().is_none_or(|w| w.contains(&(id as i64)))
+    }
+
+    /// The lots' houses the far LOD draws, each with its chunk and how it looks far off (`HousePlanner::far_look`,
+    /// the town view's: `pc/street.ts` `townHouses`), on its pad; the focus lot's left out. Made again only when the
+    /// layout, the focus, the land under the town or the named places' looks change.
+    pub fn town_houses(&mut self) -> Rc<Vec<TownLotHouse>> {
+        let Some(l) = &mut self.layout else {
+            return Rc::default();
+        };
+        let key = format!(
+            "{}|{}|{}|{}",
+            l.key,
+            self.focus,
+            l.town.surface_moves(),
+            l.town.dress_key()
+        );
+        if let Some((k, list)) = &self.town_houses
+            && *k == key
+        {
+            return list.clone();
+        }
+        let planner = &l._owned.planner;
+        let list: Vec<TownLotHouse> = l
+            .town
+            .town_houses(self.focus)
+            .into_iter()
+            .map(|(chunk, plot, pad, far, dress)| {
+                let look = planner.far_look(&far);
+                TownLotHouse {
+                    id: plot.id,
+                    chunk,
+                    r#box: look.r#box,
+                    storeys: plot.storeys.unwrap_or(1.0),
+                    wall: look.wall,
+                    roof: look.roof,
+                    shape: match look.shape {
+                        client_base::content_types_b::RoofShape::Gable => RoofKind::Gable,
+                        client_base::content_types_b::RoofShape::Hip => RoofKind::Hip,
+                        client_base::content_types_b::RoofShape::Flat => RoofKind::Flat,
+                    },
+                    parts: look.parts,
+                    pad,
+                    hours: dress.as_ref().and_then(|d| d.hours.clone()),
+                    flats: dress.as_ref().is_some_and(|d| d.flats),
+                    look: dress.map(|d| d.look),
+                }
+            })
+            .collect();
+        let list = Rc::new(list);
+        self.town_houses = Some((key, list.clone()));
+        list
     }
 
     /// Who is up in the neighbours' houses (`houses()` of them, in group order): only theirs glow at night.
