@@ -326,8 +326,11 @@ fn light_pbr(l: Light, s: Surface) -> vec3f {
     // hand from the wall, which is all reflection, goes black.
     let shine = s.ao * s.contact / max(s.contact, 0.05);
     let diffuse = diffuse_colour(s);
+    // The reflection is occluded twice, as PlayCanvas does it: `occludeSpecular` multiplies `dReflection` whole, its
+    // weight (a) with its colour, and the look gives the contact back to the colour alone. (Measured on the village:
+    // roofs, road and lawn were 1 to 3.5 of 255 lighter than the TS's without it.)
     return diffuse * light_falling(l, s) + diffuse * l.ambient * (s.ao * s.contact)
-        + (l.specular * frame.look.y + l.reflection) * shine;
+        + l.specular * (frame.look.y * shine) + l.reflection * (shine * s.ao * s.contact);
 }
 
 /// `pbr` as shown: PBR or the soft ramp, then the emission and the haze; or what `frame.look.z` asks for instead

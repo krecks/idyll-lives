@@ -563,6 +563,15 @@ async fn manifests(url: String, assets: &mut Assets) -> Result<(), String> {
         for (key, entry) in manifest["entries"].as_object().into_iter().flatten() {
             let mut entry = entry.clone();
             resolve(&mut entry, &base);
+            // A pack's model over the one it overrides keeps that one's `vary` unless it gives its own
+            // (`registry.ts` `extended`): the trees' and garden plants' turn and size.
+            if let Some(below) = assets.entries.get(key) {
+                if below["type"] == "model" && entry["type"] == "model" && entry["vary"].is_null() {
+                    if let Some(vary) = below.get("vary").filter(|v| !v.is_null()) {
+                        entry["vary"] = vary.clone();
+                    }
+                }
+            }
             assets.entries.insert(key.clone(), entry);
         }
     }
