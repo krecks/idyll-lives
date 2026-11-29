@@ -176,6 +176,8 @@ pub struct Key {
     pub prepass: bool,
     /// Lamps cast shadows.
     pub lamp_shadows: bool,
+    /// The surfaces' maps' anisotropic filtering (4 on Low, else 8): the sampler's, no pipeline's.
+    pub anisotropy: u16,
 }
 
 impl Key {
@@ -194,6 +196,7 @@ impl Key {
             canvas: gpu.format,
             prepass: q.contact_shading,
             lamp_shadows: q.lamp_shadows > 0.0,
+            anisotropy: q.anisotropy as u16,
         }
     }
 
@@ -844,6 +847,7 @@ mod tests {
             canvas: wgpu::TextureFormat::Bgra8Unorm,
             prepass: q.contact_shading,
             lamp_shadows: q.lamp_shadows > 0.0,
+            anisotropy: q.anisotropy as u16,
         }
     }
 

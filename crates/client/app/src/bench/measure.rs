@@ -90,14 +90,19 @@ impl Measure {
         let moving = !(bench.frozen && f.hold);
         match self.phase {
             Phase::Scene => return false,
+            // (The warm-up counts from the scene's first drawn frame: until the lot is built only the canvas is
+            // cleared, and without vsync those frames come thousands a second.)
             Phase::Warm { until } if until.is_nan() => {
-                self.phase = Phase::Warm {
-                    until: at + f.warmup * 1000.0,
-                };
+                if renderer.stats.last.draws > 0 {
+                    self.phase = Phase::Warm {
+                        until: at + f.warmup * 1000.0,
+                    };
+                }
             }
             Phase::Warm { until } if at >= until => {
                 bench.mirror("__benchReady", &json!(true));
                 self.long_from = bench.long_tasks.len();
+                renderer.timing.restart();
                 self.phase = Phase::Measured {
                     from: at,
                     until: at + f.secs * 1000.0,
@@ -132,7 +137,11 @@ impl Measure {
                 _ => 0.0,
             };
             bench.view["at"] = json!(bench.flags.at + (at - from) / 1000.0);
-            renderer.gate.scene_changed();
+            // (Not while the lot is still being built: its first frame marks the scene itself, and clears drawn as
+            // fast as they come starve the loading without vsync.)
+            if !matches!(self.phase, Phase::Warm { until } if until.is_nan()) {
+                renderer.gate.scene_changed();
+            }
         }
         false
     }
@@ -235,7 +244,8 @@ impl Measure {
             },
             "frames": frames,
             "secs": secs,
-            "fps": if secs > 0.0 { f64::from(self.callbacks) / secs } else { 0.0 },
+            // (Frames drawn, not callbacks: a capped or held refresh is not a frame.)
+            "fps": if secs > 0.0 { frames as f64 / secs } else { 0.0 },
             "interval": report::stats(&self.intervals),
             "cpu": if frames > 0 { json!({ "frame": report::stats(&self.cpu_frame), "update": report::stats(&self.cpu_update),
                 "render": report::stats(&self.cpu_render) }) } else { Value::Null },
@@ -274,9 +284,8 @@ pub fn start(bench: &mut Bench, renderer: &mut Renderer) {
     if let BenchRes::Res(lines) = f.res {
         renderer.set_resolution(lines);
     }
-    if f.cap > 0.0 {
-        renderer.set_fps_cap(f.cap);
-    }
+    // (0: every refresh, as `bench.ts` sets it: a new player's 60 a second would halve a 120 Hz run's frames.)
+    renderer.set_fps_cap(f.cap);
     if f.gpu {
         renderer.measure_gpu(true);
     }

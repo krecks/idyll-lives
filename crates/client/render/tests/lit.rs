@@ -455,6 +455,7 @@ fn the_stand_in_lot_is_lit() {
         canvas: gpu.format,
         prepass: true,
         lamp_shadows: true,
+        anisotropy: 8,
     };
     let (set, fill) = Set::start(&gpu, &layouts, key, How::default());
     pollster::block_on(fill);
