@@ -7,7 +7,7 @@
 //! - `#if A`, `#if !A`, `#if A || B`, `#if A && !B` (`&&` binds tighter), `#elif …`, `#else`, `#endif`: defines are
 //!   names, on or off. Each module gets `PASS_COLOR` | `PASS_PREPASS` | `PASS_SHADOW` | `PASS_POST` |
 //!   `PASS_COMPUTE`, `VERTEX_<LAYOUT>`, `CUTOUT` for a cut-out surface, and the row's `defines=`.
-//! - `//@ pipeline <name> passes=main,mirror,prepass,sun,lamp [vertex=static|house|terrain|lines|none]
+//! - `//@ pipeline <name> passes=main,mirror,prepass,sun,lamp,bake [vertex=static|house|terrain|lines|none]
 //!   [blend=opaque|alpha|premul|add|none] [cull=back|none] [depth=write|test|always|far] [target=hdr|ldr|canvas]
 //!   [layout=scene|post|lines|outdoor|ground] [defines=A,B] [bias=<constant>,<slope>] [cutout] [lines] [later] [dev]`: one row a
 //!   pass (`bias`: towards the eye in the colour passes, depth steps and slope; decals, glows). `post` is a pass too
@@ -153,7 +153,7 @@ const PLANNED: &[(&str, &str, &str)] = &[
     ),
 ];
 
-const PASSES: &[&str] = &["main", "mirror", "prepass", "sun", "lamp", "post"];
+const PASSES: &[&str] = &["main", "mirror", "prepass", "sun", "lamp", "post", "bake"];
 const VERTEX: &[&str] = &["static", "house", "terrain", "lines", "none"];
 const BLEND: &[&str] = &["opaque", "alpha", "premul", "add", "none"];
 const CULL: &[&str] = &["back", "none"];
@@ -361,7 +361,7 @@ impl Table {
                         }
                         let vertex = vertex.as_str();
                         let kind = match pass {
-                            "main" | "mirror" => "PASS_COLOR",
+                            "main" | "mirror" | "bake" => "PASS_COLOR",
                             "prepass" => "PASS_PREPASS",
                             "sun" | "lamp" => "PASS_SHADOW",
                             _ => "PASS_POST",
