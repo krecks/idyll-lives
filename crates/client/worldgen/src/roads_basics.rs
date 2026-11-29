@@ -14,7 +14,7 @@ pub const LANE_WIDTH: f64 = 6.0;
 pub const SIDEWALK: f64 = 1.35;
 
 /// The area a town's roads are laid out in (m).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Box {
     pub w: f64,
     pub d: f64,
