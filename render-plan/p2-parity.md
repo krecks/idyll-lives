@@ -1,161 +1,166 @@
-# P2 parity: the village, both clients (2026-11-29)
+# P2 parity: the village, both clients (2026-11-29, second round)
 
 Milestone P2 (RUST-PLAN.md 8.1): "street, land, grass, woods, water, sky, cars, signals, birds, streaming, town view,
-overview". Checked on `p2/parity` (af42ce678: `feat/render-rs` 37d694ed4 with this package's fixes), release bench
-build (`cargo client-loader --bench`), Chromium 1248 headless, M3 Pro, 1920 × 1080, Medium, WebGPU, Soft, `nosims`.
-The TS side is the production build (players' textures, `reference.md` "Which TS build"). Every pair was looked at on
-its sheet (TS left, RS right).
+overview". Checked on `p2/parity` (3a0bb1db8: `feat/render-rs` 6052561c0, every P2 package merged, with this
+package's fixes), release bench build (`cargo client-loader --bench`), Chromium 1248 headless, M3 Pro, 1920 × 1080,
+Medium, WebGPU, Soft, `nosims`. The TS side is the production build (players' textures, `reference.md` "Which TS
+build"). Pictures and bench files (git-ignored) in `bench-results/p2-parity/`: `ts`, `rs1` (before this round),
+`rs-final`, `sheet-final` (TS left, RS right), `diff-rs10`, `gpu-final*`.
 
-**P2 is not at parity: 18 of 27 pictures are inside the agreed difference** (mean ≤ 2 of 255, ≤ 5 % of pixels over
-8, whole picture). What keeps the other 9 out is, in every one, something no merged package draws: R-15 (woods,
-flowers, impostor cards) and R-18 (cars, signals, birds, parked rides, town view, overview) did not merge, and
-their modules (`client-render/src/{plants,movers,town_view,overview}.rs`) are one-line stubs.
-
-Pictures (git-ignored) in `bench-results/p2-parity/`: `ts-soft` (27 poses), `rs6` (the final round), `sheet-rs6`,
-`terms/` (the sun, sky and ambient terms alone, both clients, dev server), `gpu-5…7` (GPU time by pass).
+**24 of 27 pictures are inside the agreed difference** (mean ≤ 2 of 255, ≤ 5 % of pixels over 8, whole picture;
+23 before this round, 18 before R-15 and R-18). The three outside are the town view by day at 400 and 900 m, by the
+far woods' cards texel by texel. **The GPU budget is not met**: 3.03 / 3.21 / 4.3 ms (day / night / wide) against
+2.4 / 2.7 / 2.6. Not drawn at all: traffic lights, birds, the menus' town (`cam=town`), lot highlights, ghosts.
 
 ## How
 
 ```sh
-# web/: vite --port 5470; web/.assets/out (cargo assets) served with CORS on 5471
+# web/: vite --port 5490; web/.assets/out (cargo assets) served with CORS on 5491
 P=day-east-13,day-east-16,day-north-13,play-day-b,play-day,play-dusk,play-night,ref-8-b,ref-8,ref-8-up,sky-day,sky-dusk,sky-night,street-day,street-night,town-centre-400-day,town-centre-900-day,town-home-150-day,town-home-400-day,town-home-400-night,up-day,up-night,water-day,water-dusk,water-low,wide-day-0,wide-night-45
-bun tools/bench/render.mjs --url http://localhost:5470 --client rs --shots $S/rs6 --scene village --poses $P --presets medium --headless --diags nosims --extra 'look=soft&opt=http://localhost:5471/'
-bun tools/bench/render.mjs --prod --assets prod --client ts --shots $S/ts-soft --scene village --poses $P --presets medium --backends webgpu --headless --diags nosims --extra look=soft
-cargo shots sheet --out $S/sheet-rs6 --name ts --name rs $S/ts-soft $S/rs6
+bun tools/bench/render.mjs --url http://localhost:5490 --client rs --shots $S/rs-final --scene village --poses $P --presets medium --headless --diags nosims --extra 'look=soft&opt=http://localhost:5491/'
+bun tools/bench/render.mjs --prod --assets prod --client ts --shots $S/ts --scene village --poses $P --presets medium --backends webgpu --headless --diags nosims --extra look=soft
+cargo shots sheet --out $S/sheet-final --name ts --name rs $S/ts $S/rs-final
 ```
 
-`--scene village` matters: without it the `town-*` poses ask for the `town-day`/`town-night` scenes, which are not
-in the tree, and the page never gets ready (246 s a pose). `cargo shots compare` counts pixels over 2 and 16; the
-agreed line's "over 8" was counted with a short script (the largest channel difference a pixel).
+The numbers: the mean of the absolute difference over every channel, and the share of pixels whose largest channel
+difference is over 8 (a short script; `cargo shots compare` counts over 2 and over 16). `--scene village` matters
+for the `town-*` poses (without it they wait for scenes that are not in the tree).
 
 ## Numbers (whole picture; mean of 255, pixels over 8)
 
-| Pose | Before this run (e79534b25) | Now | Inside |
+| Pose | Before this round (6052561c0) | Now | Inside |
 |---|---|---|---|
-| `ref-8` | 2.35, 3.5 % | 1.29, 3.3 % | yes |
-| `ref-8-b` | 1.90, 2.6 % | 1.15, 2.5 % | yes |
-| `ref-8-up` | 2.34, 3.5 % | 1.28, 3.3 % | yes |
-| `play-day` | 2.68, 5.4 % | 1.70, 4.7 % | yes |
-| `play-day-b` | 1.82, 2.2 % | 1.39, 2.1 % | yes |
-| `play-dusk` | 2.03, 2.2 % | 1.04, 2.1 % | yes |
-| `play-night` | 1.06, 1.8 % | 0.89, 1.8 % | yes |
-| `up-day` | 2.67, 5.4 % | 1.69, 4.7 % | yes |
-| `up-night` | 1.10, 1.9 % | 0.93, 1.8 % | yes |
-| `day-east-13` | 3.64, 7.1 % | 2.57, 5.5 % | **no** |
-| `day-east-16` | 3.31, 2.9 % | 1.68, 2.3 % | yes |
-| `day-north-13` | 6.26, 13.5 % | 1.15, 2.2 % | yes |
-| `sky-day` | 3.31, 7.7 % | 2.06, 6.1 % | **no** |
-| `sky-dusk` | 2.41, 4.3 % | 1.37, 2.8 % | yes |
-| `sky-night` | 1.37, 2.8 % | 1.12, 2.2 % | yes |
-| `street-day` | 1.73, 2.3 % | 1.19, 2.1 % | yes |
-| `street-night` | 1.08, 1.9 % | 1.17, 1.8 % | yes |
-| `wide-day-0` | 2.04, 3.7 % | 0.89, 1.8 % | yes |
-| `wide-night-45` | 0.89, 1.6 % | 0.59, 0.7 % | yes |
-| `water-day` | 3.92, 11.4 % | 2.99, 11.0 % | **no** |
-| `water-dusk` | 2.73, 9.9 % | 1.62, 9.4 % | **no** |
-| `water-low` | 3.50, 6.1 % | 3.31, 6.1 % | **no** |
-| `town-home-150-day` | 1.97, 6.1 % | 1.40, 4.9 % | yes |
-| `town-home-400-day` | 6.28, 19.7 % | 4.83, 18.5 % | **no** |
-| `town-home-400-night` | 1.83, 8.9 % | 1.58, 8.3 % | **no** |
-| `town-centre-400-day` | 5.38, 15.8 % | 3.89, 14.6 % | **no** |
-| `town-centre-900-day` | 6.33, 20.2 % | 4.99, 20.0 % | **no** |
+| `day-east-13` | 1.73, 4.3 % | 1.67, 4.1 % | yes |
+| `day-east-16` | 0.93, 1.0 % | 0.87, 0.8 % | yes |
+| `day-north-13` | 1.14, 2.2 % | 1.09, 1.9 % | yes |
+| `play-day-b` | 1.34, 2.0 % | 1.16, 1.4 % | yes |
+| `play-day` | 1.28, 4.0 % | 1.04, 2.5 % | yes |
+| `play-dusk` | 0.79, 1.4 % | 0.60, 0.5 % | yes |
+| `play-night` | 0.73, 1.2 % | 0.62, 0.7 % | yes |
+| `ref-8-b` | 1.08, 1.9 % | 0.92, 1.4 % | yes |
+| `ref-8` | 0.98, 2.2 % | 0.80, 1.3 % | yes |
+| `ref-8-up` | 0.97, 2.1 % | 0.80, 1.2 % | yes |
+| `sky-day` | 1.58, 5.2 % | 1.30, 3.5 % | yes (was no) |
+| `sky-dusk` | 1.03, 1.9 % | 0.79, 0.8 % | yes |
+| `sky-night` | 0.96, 1.5 % | 0.81, 0.8 % | yes |
+| `street-day` | 1.27, 2.1 % | 0.98, 1.3 % | yes |
+| `street-night` | 1.23, 1.9 % | 1.10, 1.4 % | yes |
+| `town-centre-400-day` | 2.04, 8.1 % | 1.79, 7.1 % | **no** |
+| `town-centre-900-day` | 2.63, 12.7 % | 2.56, 12.6 % | **no** |
+| `town-home-150-day` | 1.00, 2.4 % | 0.88, 1.5 % | yes |
+| `town-home-400-day` | 2.22, 9.5 % | 1.89, 8.3 % | **no** |
+| `town-home-400-night` | 0.83, 2.4 % | 0.71, 1.8 % | yes |
+| `up-day` | 1.28, 4.0 % | 1.03, 2.5 % | yes |
+| `up-night` | 0.76, 1.3 % | 0.66, 0.8 % | yes |
+| `water-day` | 0.84, 1.5 % | 0.84, 1.5 % | yes |
+| `water-dusk` | 0.47, 0.7 % | 0.47, 0.7 % | yes |
+| `water-low` | 0.87, 0.5 % | 0.84, 0.5 % | yes |
+| `wide-day-0` | 0.76, 1.2 % | 0.66, 1.0 % | yes |
+| `wide-night-45` | 0.57, 0.6 % | 0.51, 0.4 % | yes |
 
-`feat/render-rs` itself (37d694ed4) draws black on Medium and High (below): its numbers are 27 to 103.
+## Fixed in this round
 
-## Per area
+- **The depth pre-pass drew the land, the lawn and the plants** (`lot.rs`): the TS leaves them out of the depth its
+  contact shading is made from (`post.ts` `withoutContact`: the terrain under the grass, the blades, every plant
+  finish). With the ground in it, nothing shaded a fence's foot as the TS does (every picket's lower 12 cm, all
+  over `sky-day`, `play-day`, `ref-8`). Now the pre-pass has the opaque, cut-out and house kinds only; it is also
+  shorter (below).
+- **The other lots' gates were not drawn** (`street.rs` `town_gates`): the street's chunks leave every gate to the
+  game (`buildWorld`'s `townGates`). Planned shut on their lots' pads, a mesh a 32 m square.
+- **The viewed lot's hedges had the street's stretch** (one scale along, another up): the TS draws them at one
+  scale every way (`placeDecor`). Every second hedge piece of `sky-day` had its tufts elsewhere.
+- **The far residents were not the town view's movers** (`lot_view/residents.rs` `far_people`): each resident out
+  of doors whom the near drawing leaves out is a figure (and a bike under a rider), as `updateTownMovers`.
+- **The bench's freeze did not stop the simulation** (`lot_view.rs`): the TS's sets the game's speed to 0; the Rust
+  client's taxis and cars drove on between the poses of a run.
+- **A tree's card was chosen tree by tree at 250 m from the eye**; the TS chooses by a model's copies in a square
+  (the box round them: its middle less its reach across 250 m from the eye, `frameImpostors`). In the village the
+  squares are sectors round the town, hundreds of metres across: the TS drew trees where the Rust client drew
+  cards (`town-home-400-day`'s nearer woods: 29 % of their pixels over 8, now 3.5 %). `plants.rs` `Cell`; the LOD
+  chain (two empty meshes, a slot more a mesh and a card) is gone.
+- **A street model drew its far version far off whenever it had one**; the TS only where the model is drawn group
+  by group (copies in more than one group, a mesh of 36,000 triangles or more over them all, `instances`'
+  `farWanted`): a model of few copies (the blossom trees of `town-home-400-day`) is its full model everywhere. `street.rs` `regroup`, chosen again
+  as groups stream.
+- **Bikes and scooters on other lots** are drawn (by the street, as any thing there: a shortcut, below).
+- **Contact shadows are in the haze and pulled towards the eye by their slope** (`overlay.wgsl`; the TS's unlit
+  black takes the fog, `slopeDepthBias` -2).
 
-| Area | Matches | Differs (how) | Missing |
-|---|---|---|---|
-| **Street** (neighbours' houses, roofs, porches, roads, sidewalks, paths, fences, hedges, lamp posts, mailboxes, lot trees) | Every house, road, sidewalk, fence, hedge and prop where the TS has it, from every pose; by night the lit windows, lamp glass and pools (`street-night` 1.17, `wide-night-45` 0.59) | Roofs seen close and face on (`day-east-13`): the TS's shingles show more relief (fine-detail contrast 10.6 against 8.4 of 255), the RS roof a little paler; not found (same maps, sizes, anisotropy 8) | `set_up` has no caller: every neighbour's home glows at night, the TS's only where someone is up (R-17's open point; in `nosims` shots both light all) |
-| **Land** (tiles, town ground map, farmland, pads) | Relief, fields, sand round the water, paths and pads | In the town view the woods' floor shows as dark green patches the TS covers with trees | — |
-| **Grass** | The lawn's tone and blades (inside the line on every lot pose) | Lawn 0 to 1 of 255 off after the reflection fix (was 1 to 3 lighter) | **Flowers in the lawn** (daisies, the coloured dots of `play-day`, `sky-day`): R-15 |
-| **Woods** | The trees that are things on lots (the street's models), now with their turn and size | — | **Every tree, bush row and hay bale of the landscape** (`water-*`: the tree line, the shrubs along the field; the hill's trees behind the houses in `sky-day`), **the town view's woods** (`town-*-400/900`: the largest difference of the set, 15 to 20 % of pixels) and impostor cards: R-15, and T-04's impostor bake was not written |
-| **Water** | The lake's shape, colour, ripples and shore by day and at dusk | — | Nothing of its own: `water-*` are out by the trees round it alone |
-| **Sky** | Dome, haze, clouds' band at 13, 19 and 21 h (`sky-dusk` 1.37, `sky-night` 1.12) | — | — |
-| **Cars** | — | — | **Parked cars** (`play-day`, `day-east-13`, `sky-day`: the estate car on the drive), driving cars, car doors, garages' cars: R-18. S-08's `client-scene/src/cars.rs` is not drawn by anything |
-| **Signals** | — | — | Signal heads at junctions: R-18 (not in any pose of this set; not checked) |
-| **Birds** | — | — | Garden birds: R-18 (S-09's `birds.rs` not drawn; none in a `nosims` shot, not checked) |
-| **Parked rides** | Bikes that are things on the viewed lot | — | Residents' rides parked on other lots (`day-east-13`: the blue one by the wall): R-18 |
-| **Streaming** | The street streams round the camera (R-17: roam bench without a frame over 33 ms); the bench's settle now waits for it and for the windows | — | Not measured again here |
-| **Town view** (`cam=over`, 150 to 900 m) | The same town street for street, buildings, fields, ponds, lamps and windows by night; `town-home-150-day` inside the line | Drawn as the play view from far: no small-prop hiding, no `setTownView`, lots' own detail kept | The town view's own form, woods, tags, ghosts, highlights: R-18, R-15 |
-| **Overview** | — | — | The overview and its use overlay: R-18. `cam=town` (the menus' town) not shot |
+## Remaining differences, by area
 
-## Fixed here (this run and the one before it on this branch)
-
-- **Medium and High drew black** on `feat/render-rs` since the scene went to `rg11b10ufloat` on every preset: the
-  cut-out rows (`leaves`, `object_cutout`, `resident_shell`) asked for alpha-to-coverage, which WebGPU refuses on a
-  target without alpha, so every command buffer was invalid (native wgpu does not check; R-14's notes name it).
-  Now a cut-out's shader writes its cover as the sample mask (`surface.wgsl`, `resident.wgsl` `Cut`), the
-  pipelines never ask for alpha-to-coverage: the owner's format stays, and the picture is the `rgba16float` one
-  within 0.4 of 255 mean (0.0 to 0.2 % of pixels over 8). **This fix is needed on `feat/render-rs` whatever
-  becomes of the rest.**
-- **Reflections out of doors 1 to 3.5 of 255 too light** on roofs, roads, sidewalks and the lawn (every day
-  picture: the whole-picture mean fell by about 1). PlayCanvas's `occludeSpecular` multiplies `dReflection`
-  whole, a `vec4` whose alpha is the reflection's weight, so the AO map takes the reflection twice, and the look
-  gives the contact shading back to the colour alone, so the contact stays once. `lit.wgsl` `light_pbr` does the
-  same now. Found term by term (`terms/`: sun, sky fill and ambient alone on both clients; the ambient term was
-  4 to 5 of 255 lighter on up-facing surfaces by the materials' AO means: roof 0.76, road 0.73, siding 0.97).
-- **Trees and garden plants had no turn or size of their own**: the trees pack overrides `model.tree*` without
-  `vary`, and the lot view's manifest read dropped the overridden entry's (`registry.ts` `extended` keeps it).
-  `day-north-13` 6.26 → 1.15.
-- **Night shots taken within a second of a day pose had the day's window panes** (all lit, or the last hour's):
-  the street lights its panes at most once a second, and the bench's settle did not wait for it.
-- From the run before (commits 3b966327f to e79534b25): the bench's street, over and zoom cameras; a batch hidden
-  when its bundle was recorded is drawn once shown (street lamps' pools after a day, groups streamed in); the land
-  drawn with the opaque things and after them; the viewed lot's fences and hedges; the sky's reach in the town
-  view; the street lamps' glass a face at a time; settle waits for the street.
+| Area | Differs (how, where seen) | Whose |
+|---|---|---|
+| **Woods' cards** | Texel by texel in the town view from 400 m: in the zone where the TS draws cards (24 % of `town-home-400-day`) 23.5 % of pixels are over 8, 5.7 % of the picture (the TS's own cards against its own trees there: 51 %). The Rust cards are a CPU bake per vertex (the map's mean colour, no normal map, the ARM map's mean), the TS's a GPU bake with the game's shaders; Rust cards are about 4 of 255 darker and more contrasty. Only the same bake (the lot's pipelines drawn into the layer, or T-04's offline tool) can meet the line. Tried and dropped: the cards without the blend between sides (worse: 14.0 %), the nearer mip level (worse: 9.1 %), the colour maps read texel by texel (no change in the village, where every woods tree is a far version; +0.9 s of load) | R-15, T-04 |
+| **Woods' cards** | A full model's leaf cards (cut-out) are baked as whole quads: a card of a near-woods tree (none in the village) would be a blob | R-15 |
+| **Woods** | A model whose heaviest mesh is under 36,000 triangles over its copies has no cards in the TS; counted here by material row (the TS: by mesh): could differ for a model near the line (none seen) | P2-PARITY |
+| **Town view** | The viewed lot's house is the cutaway's ground storey; the TS shows it whole, roof on, past 120 m (`townWhole`): 0.3 % of the 400 m pictures | R-05 / R-18 |
+| **Town view** | A dark line along road edges where the TS has a blue-grey one (1 px, both kerbs, every road: by an estimate 1.5 % of the 400 m pictures; in the albedo view black against blue-grey). Not the contact shadows' fog (fixed, no change there); not found | open |
+| **Town view** | The residents' figures are grey where the look is drawn from a seed (the town's own residents) or is a vendor's: `Seeded` looks are not ported | P3 |
+| **Town view** | Faint mowing stripes on paved squares and parking stripes in the TS (the town ground map), not in the Rust picture | R-13 |
+| **Street** | Siding's grooves and roofs' shingles show less relief close up (`sky-day`, `day-east-13`): thin dark lines in the TS, fainter here; same maps, sizes, anisotropy. Not found (two rounds) | open |
+| **Street** | A 1 px strip at a kerb's top seen from the pavement side is darker in the TS (`sky-day`: 100 against 120 to 160 of 255) | open |
+| **Street** | Rides on other lots stand at home while ridden, in the model's own colours, not where a rider left one out (`parkedRides.ts` not ported: the street draws them) | P3 |
+| **Street** | No gate swings | P3 |
+| **Street** | The viewed lot's windows do not glow by its rooms' light at night (`street-night`: the living room's window); `set_up` (who is up next door) has no caller | R-07 / R-17 |
+| **Cars** | Whole, no doors, wheels, tilt or contact shadow (the dark under a parked car, `sky-day`) | R-18 |
+| **Signals** | Not drawn (rule ported and tested; no pose of the set shows one) | R-18 |
+| **Birds** | Not drawn (`sky-day`: one on the hedge in the TS) | R-18 |
+| **Overview** | The menus' town (`cam=town`) draws the play camera; highlights, step-2 ghosts, the use overlay on the GPU: not built | R-18 |
+| **Grass, land, water, sky** | Inside the line on every pose that shows them; the Rust picture is 0.2 to 1.2 of 255 lower in blue than the TS on average (every pose) | — |
 
 ## GPU budget (`gpu-budget.md`): not met
 
-Medium, full clock (`--throughput`, `thread=main`, median of 2 runs; machine load 4 to 9 from other agents' builds):
+Medium, full clock (`--throughput`, `thread=main`), release build, median of 2 runs (`gpu-final`), machine load 2.5
+to 6 from other agents; own time by pass:
 
-| scenario | budget | before this run | now | compute | prepass | contact | main | present |
+| scenario | budget | frame | compute | prepass | contact | main | bloom | present |
 |---|---|---|---|---|---|---|---|---|
-| orbit-day | 2.4 | 3.52 | **2.92** | 0.26 | 0.31 | 0.33 | 1.86 | 0.11 |
-| orbit-night | 2.7 | 3.70 | **3.13** | 0.28 | 0.32 | 0.33 | 1.86 | 0.11 (bloom 0.17) |
-| wide | 2.6 | 4.59 | **4.04** | 0.30 | 0.63 | 0.32 | 2.63 | 0.11 |
+| orbit-day | 2.4 | **3.03** | 0.38 | 0.24 | 0.32 | 1.94 | – | 0.11 |
+| orbit-night | 2.7 | **3.21** | 0.39 | 0.24 | 0.32 | 1.95 | 0.16 | 0.11 |
+| wide | 2.6 | **4.38** (4.25 in the toggles' session) | 0.40 | 0.58 | 0.33 | 2.89 | – | 0.11 |
 
-Over by 0.5 ms in the play view and 1.4 ms wide; under the TS village's 5.0 in all three. Pass budgets: `compute`
-0.26 to 0.30 against 0.25, `prepass` 0.31 to 0.63 against 0.18, `main` 1.86 to 2.63 against 1.30. At vsync (120
-frames drawn a second): 4.4 to 5.0 ms average on Low, Medium and High, under the TS's 5.3 (a clock-bound number).
+Pass budgets: `compute` 0.38 against 0.25, `prepass` 0.24 (wide 0.58) against 0.18, `main` 1.94 (wide 2.89) against
+1.30. Under the TS village's 5.0 in all three.
 
-What each part costs (by toggle or by leaving it out, one session each):
+By toggle (one session, `gpu-final-toggles`; frame ms):
 
-| Part | orbit-day | wide |
+| | orbit-day | wide |
 |---|---|---|
-| The street, whole (`street=0`), before the cut | 1.06 | 2.43 |
-| — its models' copies (trees, hedges, bikes, mailboxes, lamps) | 0.08 | **0.72** |
-| — props and fences | 0.15 | 0.33 |
-| — ground layers and sidewalks | 0.13 | 0.30 |
-| — house silhouettes | 0.05 | 0.20 |
-| The lawn's blades (`nograss`) | 0.41 | 0.05 |
-| The land against the flat stand-in (`standin=1`) | 0.37 | 0.45 |
-| Water, clouds (`nowater`, `noclouds`) | 0 | 0 |
+| none | 3.00 | 4.25 |
+| `nograss` (the lawn's blades) | 2.67 (−0.33, all `main`) | 4.21 |
+| `noao` (pre-pass and contact) | 2.60 (−0.40) | 3.55 (−0.70) |
+| `nofarwoods` | 3.03 (compute −0.04) | 4.18 (compute −0.05) |
+| `nocars` | 3.04 | 4.26 |
 
-Cut here: a street group's big meshes are one mesh a 32 m square instead of one a 128 m group (`street.rs`
-`split`): the cull leaves out what is not in view. −0.5 ms in both views (prepass 0.58 → 0.31, main 2.19 → 1.86 in
-the play view), 1,556 → 2,806 draws, client thread 2.3 → 1.8 ms a frame, the picture the same pixel for pixel.
+What this round changed: the pre-pass without land, lawn and plants (0.31 → 0.24 in the play view against the
+last round's table); the cards without their LOD chain (the far woods' share of `compute` 0.04 to 0.05, 0.06
+with the chain; R-15's 0.16 was `nonature`, which switches the lawn's cull off too). What it added, as the TS draws it: the rides and gates on other lots, and full models for the
+street's models of few copies (the wide view: pre-pass 0.50 → 0.58, main 2.64 → 2.80 between two sessions of this
+round). Tried and dropped: the cull's dispatches a row a view that is on (10 views, 8 off: no change, 0.35 against
+0.36).
 
-What is left, by size: the wide view's model copies (0.72: every tree, hedge and bike within 100 m of the target
-at full detail; far versions exist for few models), the blades (0.41, R-14's open point), the land's discard
-(0.37, R-13's lever), the street in the pre-pass. None is a one-line cut; R-15's impostors and cluster pulling for
-the street's models are the plan's answers. The missing woods, flowers and cars will add to these numbers.
+**The town view at 783 m, High** (RUST-PLAN.md 7: ≤ 9 ms, ≤ 250 batches; `gpu-final-town`, median of 2):
+**8.47 ms** with cards (R-15: 11.65), 13.82 with `noimpostors`, 6.99 with `nonature`; no pre-pass or contact pass
+there (R-18). 2,761 draws (R-15: 5,700): the time is met, the batches are not (the street's groups a 32 m square).
+
+Where the budget goes, largest first: the scene pass over the lot's own 0.77 (land's shader on half the picture,
+the street's props and houses, the blades 0.33); contact shading with its pre-pass 0.40 to 0.70; the wide view's
+model copies at full detail within 100 m of the target (as the TS: far versions only past it). None is a small
+cut: the blade worked out once in compute (R-14's open point), the land's maps read behind fewer branches, cluster
+pulling or far versions by the eye's distance for the street's models.
 
 ## Verdict per area (P2: at parity against the agreed difference)
 
 | Area | Met |
 |---|---|
-| Street | yes (roof relief close up open; who is up not wired) |
-| Land | yes |
-| Grass | yes for the lawn; **no** for flowers (R-15) |
-| Woods | **no** (R-15, T-04's impostor bake) |
-| Water | yes (its poses are out by the trees round it) |
-| Sky | yes |
-| Cars, signals, birds, parked rides | **no** (R-18) |
+| Street | yes (close-up relief, kerb lines open; rides and gates still) |
+| Land, grass, water, sky | yes |
+| Woods | yes near and in the play view; **no** as cards in the town view by day (three poses) |
+| Cars | yes where parked or far (whole, no doors or wheels) |
+| Signals, birds | **no** (not drawn) |
 | Streaming | yes (R-17's measure; not measured again) |
-| Town view | **no** (R-18; drawn as the play view from far, without woods) |
-| Overview | **no** (R-18) |
-| GPU budget | **no** (2.92 / 3.13 / 4.04 against 2.4 / 2.7 / 2.6) |
+| Town view | 150 m and night: yes; 400 and 900 m by day: **no** (cards, the viewed house, kerb lines) |
+| Overview | **no** (not built) |
+| GPU budget | **no** (3.03 / 3.21 / 4.3 against 2.4 / 2.7 / 2.6); the town view's 9 ms at 783 m: yes |
 
-Not checked: Low and High against the TS (both draw: High is Medium within 0.4 of 255; Low was not compared),
-Classic, residents on (every set is `nosims`), `cam=town`, Firefox and Safari.
+Not checked: Low and High against the TS, Classic, residents on (every set is `nosims`), Firefox and Safari.
