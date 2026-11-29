@@ -105,7 +105,8 @@ fn cell_key(cx: i64, cz: i64) -> i64 {
     (cx + 32768) * 65536 + (cz + 32768)
 }
 
-pub struct CountryRoads<'a> {
+#[derive(Default)]
+pub struct CountryRoads {
     /// Country roads, each from the town's edge outwards.
     pub roads: Vec<Vec<Point>>,
     /// Side roads joining the ends of a town's streets (flat, on the apron round the town).
@@ -119,13 +120,13 @@ pub struct CountryRoads<'a> {
     pub decks: HashMap<usize, Deck>,
     /// The town's name (its welcome signs).
     pub name: String,
-    land: &'a RoadLand<'a>,
     grid: OnceCell<HashMap<i64, Vec<usize>>>,
 }
 
-impl<'a> CountryRoads<'a> {
-    pub fn new(land: &'a RoadLand<'a>, world: &WorldStructure, name: &str) -> Self {
-        let mut me = CountryRoads { roads: Vec::new(), links: Vec::new(), motorways: BTreeSet::new(), barriers: Vec::new(), pairs: HashMap::new(), decks: HashMap::new(), name: name.to_string(), land, grid: OnceCell::new() };
+impl CountryRoads {
+    /// The roads of `world` laid on `land` (read only while they are laid).
+    pub fn new(land: &RoadLand, world: &WorldStructure, name: &str) -> Self {
+        let mut me = CountryRoads { roads: Vec::new(), links: Vec::new(), motorways: BTreeSet::new(), barriers: Vec::new(), pairs: HashMap::new(), decks: HashMap::new(), name: name.to_string(), grid: OnceCell::new() };
         let exits = town_exits(world);
         // An older town of several streets: side roads joining their ends, the country roads beyond them.
         let mut streets: Vec<_> = match world.meta.as_ref() {
@@ -154,13 +155,13 @@ impl<'a> CountryRoads<'a> {
             if is_motor(e.x, e.z) {
                 continue;
             }
-            let road = me.lay(e.x + if several { e.dx * TOWN_WIDTH } else { 0.0 }, e.z, e.dx, e.dz, k);
+            let road = Self::lay(land, e.x + if several { e.dx * TOWN_WIDTH } else { 0.0 }, e.z, e.dx, e.dz, k);
             me.roads.push(road);
         }
         let ends: Vec<_> = exits.iter().filter(|e| is_motor(e.x, e.z)).collect();
         for (k, e) in ends.iter().enumerate() {
             let Some(pair) = ends.iter().enumerate().position(|(j, o)| j > k && pmath::hypot(o.x - e.x, o.z - e.z) < MOTORWAY_PAIR) else { continue };
-            let (a, b) = (me.straight(e.x, e.z, e.dx, e.dz), me.straight(ends[pair].x, ends[pair].z, ends[pair].dx, ends[pair].dz));
+            let (a, b) = (Self::straight(land, e.x, e.z, e.dx, e.dz), Self::straight(land, ends[pair].x, ends[pair].z, ends[pair].dx, ends[pair].dz));
             let n = a.road.len().min(b.road.len());
             if n < 2 {
                 continue;
@@ -197,8 +198,7 @@ impl<'a> CountryRoads<'a> {
     /// surface the ground along it, smoothed (a little higher than a country road's, over the hills); over the water (and
     /// `DECK_SHORE` m up its banks) on a deck (`on`) `DECK_OVER` m over it, coming down to that from the town's bridge where
     /// it leaves town on one. `bed`: the ground at each point.
-    fn straight(&self, x: f64, z: f64, ux: f64, uz: f64) -> Straight {
-        let land = self.land;
+    fn straight(land: &RoadLand, x: f64, z: f64, ux: f64, uz: f64) -> Straight {
         let mut flat: Vec<[f64; 2]> = Vec::new();
         let mut i = 0;
         while i < 400 && (land.distance_to_town)(x + ux * STEP * i as f64, z + uz * STEP * i as f64) < land.ring + 25.0 {
@@ -236,8 +236,7 @@ impl<'a> CountryRoads<'a> {
     /// A road from (`x`, `z`) out of town, heading (`ux`, `uz`) (the `k`th way out): straight for a little, then wandering
     /// gently, never turning back towards town and steering away from the water, out to the end of the land. Its surface
     /// follows the ground, smoothed so it rises and falls gently.
-    fn lay(&self, x0: f64, z0: f64, ux: f64, uz: f64, k: usize) -> Vec<Point> {
-        let land = self.land;
+    fn lay(land: &RoadLand, x0: f64, z0: f64, ux: f64, uz: f64, k: usize) -> Vec<Point> {
         let (mut x, mut z) = (x0, z0);
         // An older town's two roads, west and east, wander as they always have.
         let tag: f64 = if ux == -1.0 && k == 0 { f64::from(0x7a0d1) } else if ux == 1.0 && k == 1 { f64::from(0x7a0d2) } else { f64::from(0x7a0d3) + k as f64 * 977.0 };
