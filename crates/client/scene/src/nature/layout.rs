@@ -1903,6 +1903,11 @@ impl<'l, 'w> Painter<'l, 'w> {
         self.l
     }
 
+    /// The same layout painted with no farmland at all (the tests' "bare" land).
+    pub fn without_fields(&self) -> Painter<'l, 'w> {
+        Painter { l: self.l, pw: None }
+    }
+
     /// The farmland's patchwork (None: no farmland).
     pub fn patchwork(&self) -> Option<&Patchwork<'l>> {
         self.pw.as_ref()
@@ -1917,7 +1922,7 @@ impl<'l, 'w> Painter<'l, 'w> {
     /// colour (RGBA, sRGB) into `colors`, in alpha how much of it is lawn.
     pub fn shade_terrain(&self, positions: &mut [f32], colors: &mut [f32]) {
         let mut tmp = RGB::default();
-        for (p, c) in positions.chunks_exact_mut(3).zip(colors.chunks_exact_mut(4)) {
+        for (p, c) in positions.as_chunks_mut::<3>().0.iter_mut().zip(colors.as_chunks_mut::<4>().0.iter_mut()) {
             let (x, z) = (f64::from(p[0]), f64::from(p[2]));
             let h = self.l.terrain_at(x, z);
             p[1] = h as f32;

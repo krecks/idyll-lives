@@ -1411,14 +1411,5 @@ mod tests {
         );
     }
 
-    // not ported: landBake.test.ts "the land surveyed" (all five cases) needs LandscapeLayout (nature)
-    // not ported: landBake.test.ts "an island's survey" needs LandscapeLayout (nature)
-    // not ported: landBake.test.ts "a river through the edge ends there ..." and "a generated land reaches the edge only with the sea ..." need LandscapeLayout and landEdit
-    // not ported: landBake.test.ts "where the sea leaves the land ..." (the water past the edge rounded) needs LandscapeLayout
-    // not ported: landBake.test.ts "a coast meeting the edge at a slant" needs LandscapeLayout
-    // not ported: landBake.test.ts "the sea's far shore meeting the edge behind a rim of land" (all three cases) needs LandscapeLayout
-    // not ported: landBake.test.ts "a sea's way out wider than a river's ..." needs LandscapeLayout
-    // not ported: landBake.test.ts "a river's way out opens into a valley" (all three cases) needs LandscapeLayout
-    // not ported: landBake.test.ts "a coast is no way out" needs LandscapeLayout
-    // not ported: landBake.test.ts "woods on a field grow square by square" needs LandscapeLayout and CountryRoads
+    // The landBake.test.ts cases that need the landscape (LandscapeLayout) are in nature/tests/bake.rs (S-07).
 }

@@ -1288,5 +1288,5 @@ mod tests {
         assert_eq!(a, b);
     }
 
-    // not ported: farmland.test.ts "the ground's own colour" "no crop or hedge shade on what is built or a road's verge" needs nature (LandscapeLayout) and countryRoads
+    // farmland.test.ts "the ground's own colour" (it needs the landscape) is in nature/tests/farmland.rs (S-07).
 }
