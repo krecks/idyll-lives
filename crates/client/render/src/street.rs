@@ -59,6 +59,9 @@ const DATA_KEPT: usize = 24 << 20;
 /// How often (ms) at most the window glass is drawn again as lights go on and off.
 const WINDOWS_EVERY_MS: f64 = 1000.0;
 /// A group's region: the superchunk's circle and what stands in it (the tallest tree, a church's spire).
+/// A group's mesh of `SPLIT_FROM` vertices or more is cut into one a square of this many metres (`split`).
+const CULL_CELL: f32 = 32.0;
+const SPLIT_FROM: usize = 2048;
 const GROUP_REACH: f32 = (SUPERCHUNK * 0.71) as f32 + 40.0;
 
 /// The street's preset knobs (`QualitySettings`).
@@ -420,6 +423,45 @@ fn merge(parts: &[&Part]) -> Option<Part> {
         }
     }
     Some(out)
+}
+
+/// `part` as one mesh a square of `CULL_CELL` metres (a triangle goes where its first corner stands), in the squares'
+/// order; whole when it is small. The cull takes an instance by its mesh's sphere: a group's sidewalks, fences and
+/// props as one mesh were drawn whole from anywhere near (P2-PARITY: 0.5 ms of the play view's frame).
+fn split(part: Part) -> Vec<Part> {
+    if part.vertices.len() < SPLIT_FROM {
+        return vec![part];
+    }
+    let cell = |v: &Vertex| {
+        let at = |c: f32| (c / CULL_CELL).floor() as i32;
+        (at(v.position[0]), at(v.position[2]))
+    };
+    let mut cells: std::collections::BTreeMap<(i32, i32), (Part, HashMap<u32, u32>)> =
+        std::collections::BTreeMap::new();
+    for t in part.indices.as_chunks::<3>().0 {
+        let (out, seen) = cells
+            .entry(cell(&part.vertices[t[0] as usize]))
+            .or_insert_with(|| {
+                let empty = Part {
+                    kind: part.kind,
+                    vertices: Vec::new(),
+                    indices: Vec::new(),
+                    cuts: Vec::new(),
+                };
+                (empty, HashMap::new())
+            });
+        for &i in t {
+            let at = *seen.entry(i).or_insert_with(|| {
+                out.vertices.push(part.vertices[i as usize]);
+                if let Some(c) = part.cuts.get(i as usize) {
+                    out.cuts.push(*c);
+                }
+                out.vertices.len() as u32 - 1
+            });
+            out.indices.push(at);
+        }
+    }
+    cells.into_values().map(|(p, _)| p).collect()
 }
 
 /// An sRGB colour (0..1 a channel, clamped) as an instance's RGBA8.
@@ -1156,7 +1198,7 @@ impl Street {
             let p = self.planned.get(id)?.iter().find(|p| &p.key == key)?;
             members.push(p.parts.as_deref()?);
         }
-        let parts: Vec<Part> = plan
+        let (parts, names): (Vec<Part>, Vec<String>) = plan
             .names
             .iter()
             .filter_map(|n| {
@@ -1164,10 +1206,10 @@ impl Street {
                     .iter()
                     .flat_map(|m| m.iter().filter(|(k, _)| k == n).map(|(_, x)| x))
                     .collect();
-                merge(&list)
+                Some((merge(&list)?, n))
             })
-            .collect();
-        let names = plan.names.clone();
+            .flat_map(|(p, n)| split(p).into_iter().map(move |p| (p, n.clone())))
+            .unzip();
         let centre = plan.centre;
         let m = self.lifted();
         let lift = m[13];

@@ -517,3 +517,54 @@ fn pools_hidden_by_day_are_drawn_by_night() {
         "as many draws at night whether the day came first or not"
     );
 }
+
+/// A big mesh is cut into one a 32 m square, every triangle kept with its corners and its wall cuts; a small one
+/// stays whole.
+#[test]
+fn a_groups_big_mesh_is_cut_by_square_and_a_small_one_is_not() {
+    let corner = |x: f32, z: f32| Vertex {
+        position: [x, 0.0, z],
+        normal: [0, 32767, 0],
+        slot: 3,
+        colour: [255; 4],
+        uv: [x, z],
+    };
+    // Triangles along x from 0 to 96 m: three squares of 32 m.
+    let n = SPLIT_FROM as u32;
+    let mut part = Part {
+        kind: Kind::House,
+        vertices: Vec::new(),
+        indices: Vec::new(),
+        cuts: Vec::new(),
+    };
+    for t in 0..n {
+        let x = 96.0 * t as f32 / n as f32;
+        part.vertices
+            .extend([corner(x, 1.0), corner(x + 0.01, 1.0), corner(x, 1.01)]);
+        part.cuts.extend([[t as u8, 0, 0, 0]; 3]);
+        part.indices.extend([t * 3, t * 3 + 1, t * 3 + 2]);
+    }
+    let whole = part.clone();
+    let cut = split(part);
+    assert_eq!(cut.len(), 3);
+    let mut triangles = 0;
+    for (square, p) in cut.iter().enumerate() {
+        assert_eq!(p.cuts.len(), p.vertices.len());
+        for t in p.indices.as_chunks::<3>().0 {
+            let first = p.vertices[t[0] as usize];
+            assert_eq!((first.position[0] / CULL_CELL).floor() as usize, square);
+            // (The corner's cut is the one it had: the triangle's number.)
+            let was = (first.position[0] / 96.0 * n as f32).round() as u32;
+            assert_eq!(p.cuts[t[0] as usize][0], was as u8);
+            triangles += 1;
+        }
+    }
+    assert_eq!(triangles, whole.indices.len() / 3);
+    let small = Part {
+        kind: Kind::Opaque,
+        vertices: whole.vertices[..300].to_vec(),
+        indices: whole.indices[..300].to_vec(),
+        cuts: Vec::new(),
+    };
+    assert_eq!(split(small).len(), 1);
+}

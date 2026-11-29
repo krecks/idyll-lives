@@ -303,14 +303,19 @@ impl Draws {
     fn hidden_differs(&self, r: usize, instances: &Instances) -> bool {
         let region = &self.regions[r];
         let mut shown = vec![false; region.batches.len()];
-        let slots = &self.slots.rows[region.slot_rows.first as usize..][..region.slot_count as usize];
+        let slots =
+            &self.slots.rows[region.slot_rows.first as usize..][..region.slot_count as usize];
         for slot in slots.iter().filter(|s| s.instance != NONE) {
             if instances.get(slot.instance).flags & flags::HIDDEN == 0 {
                 shown[(slot.batch - region.batch_rows.first) as usize] = true;
             }
         }
         let left_out = |b: &Batch| b.all & flags::HIDDEN != 0;
-        region.batches.iter().zip(shown).any(|(b, s)| left_out(b) && s)
+        region
+            .batches
+            .iter()
+            .zip(shown)
+            .any(|(b, s)| left_out(b) && s)
     }
 
     /// A member of `region` changed its mesh or a flag a view asks for (not its transform; the hidden bit:
