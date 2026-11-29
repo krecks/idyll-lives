@@ -95,7 +95,7 @@ fn vs(v: VertexIn) -> VsOut {
     o.colour = leaf_tinted(i, l.colour, o.normal, frame.sky.w);
     // (The cards' bake keeps how much of its plant's tint each leaf takes: `plants/bake.rs`, the surface picture's blue.)
     if ((u32(frame.look.z) & 3u) == 3u) {
-        o.tint.a = leaf_share(l.colour);
+        o.tint.a = leaf_share(pow(max(l.colour.rgb, vec3f(0.0)), vec3f(2.2)));
     }
 #endif
 #if GLOW

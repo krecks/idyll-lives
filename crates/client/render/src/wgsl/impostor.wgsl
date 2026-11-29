@@ -137,14 +137,15 @@ fn fs(in: CardOut) -> @location(0) vec4f {
     // (The derivatives before any branch on a varying: Tint's uniformity rule, RUST-PLAN.md 3.)
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
-    let day = card_read(in, 0u, dx, dy, false);
-    if (day.a < CARD_ALPHA_TEST) {
+    // Wholly by day or by night one colour picture is read, not both (a branch on a uniform: four reads of sixteen
+    // less; the two pictures' opacity is the same, the tree's outline). Between, the two blended as the daylight goes.
+    let daylight = frame.sky.w;
+    let first = card_read(in, select(0u, 1u, daylight <= 0.0), dx, dy, false);
+    if (first.a < CARD_ALPHA_TEST) {
         discard;
     }
-    // (By day the night's picture is not read: a branch on a uniform, four reads of sixteen less.)
-    let daylight = frame.sky.w;
-    var colour = day.rgb;
-    if (daylight < 1.0) {
+    var colour = first.rgb;
+    if (daylight > 0.0 && daylight < 1.0) {
         colour = mix(card_read(in, 1u, dx, dy, false).rgb, colour, daylight);
     }
     let packed = card_read(in, 2u, dx, dy, true).rgb * 2.0 - 1.0;

@@ -83,9 +83,8 @@ fn plant_moved(i: Instance, p: vec3f, kind: vec4f) -> vec3f {
     return veil_sunk(i, wind_moved(i, p, kind));
 }
 
-/// How much of its plant's tint a leaf of vertex colour `stored` takes (a petal, light already, keeps its colour).
-fn leaf_share(stored: vec4f) -> f32 {
-    let c = pow(max(stored.rgb, vec3f(0.0)), vec3f(2.2));
+/// How much of its plant's tint a leaf of colour `c` (linear) takes (a petal, light already, keeps its colour).
+fn leaf_share(c: vec3f) -> f32 {
     return 1.0 - smoothstep(LEAF_PETAL.x, LEAF_PETAL.y, max(c.r, max(c.g, c.b)));
 }
 
@@ -94,7 +93,8 @@ fn leaf_share(stored: vec4f) -> f32 {
 /// (PlayCanvas's `vertexColorGamma` decodes it first), and clamped to 1 as its fragment stage takes it.
 fn leaf_tinted(i: Instance, stored: vec4f, normal: vec3f, daylight: f32) -> vec4f {
     let c = pow(max(stored.rgb, vec3f(0.0)), vec3f(2.2));
-    let leaf = leaf_share(stored);
+    // (Leaves only: a petal, light already, keeps its colour.)
+    let leaf = leaf_share(c);
     var tint = mix(vec3f(1.0), plant_tint(i), leaf);
     // Lit from above: what faces the sky lighter and a little warmer, what faces the ground darker; less on a
     // conifer's blue-green needles (by how blue the green is).
