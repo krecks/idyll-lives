@@ -468,3 +468,38 @@ fn what_the_street_costs_a_frame() {
         with - without
     );
 }
+
+/// The lamps' pools, hidden through the day a street is first lit in, are drawn once night comes (a page opened by
+/// day and stepped to the night had none).
+#[test]
+fn pools_hidden_by_day_are_drawn_by_night() {
+    let world = Rc::new(town());
+    let night = 22.0 * 60.0;
+    let glow = [1.0, 0.8, 0.5];
+    let mut drawn = Vec::new();
+    for day_first in [false, true] {
+        let mut street = Street::new(Options::default());
+        planned(&mut street, &world, 0.0);
+        let Some(mut s) = shot() else {
+            return;
+        };
+        let mut lot = lot_with(&mut s, &mut street);
+        if day_first {
+            street.set_light(&mut lot, &s.renderer.gpu, 0.0, glow, 780.0, 2.0, 0.0);
+            draw(&mut s, &mut lot, 780.0, 16.0);
+        }
+        street.set_light(&mut lot, &s.renderer.gpu, lamps_at(night), glow, night, 2.0, 2000.0);
+        draw(&mut s, &mut lot, night, 2016.0);
+        draw(&mut s, &mut lot, night, 2032.0);
+        let pools: Vec<u32> = street.on.values().flat_map(|o| o.pools.clone()).collect();
+        assert!(!pools.is_empty());
+        let side = lot.side.as_ref().expect("the street's core");
+        let hidden = pools
+            .iter()
+            .filter(|&&i| side.instances.get(i).flags & flags::HIDDEN != 0)
+            .count();
+        assert_eq!(hidden, 0, "every pool is shown at night (day first: {day_first})");
+        drawn.push(lot.draws.0);
+    }
+    assert_eq!(drawn[0], drawn[1], "as many draws at night whether the day came first or not");
+}

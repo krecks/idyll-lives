@@ -17,7 +17,7 @@
 
 use super::alloc::Alloc;
 use super::cull::{View, view};
-use super::instances::Instances;
+use super::instances::{Instances, flags};
 use super::meshes::{Meshes, NONE};
 use super::table::Table;
 use bytemuck::{Pod, Zeroable};
@@ -699,9 +699,11 @@ impl Draws {
             Path::Indexed
         };
         let pulls = view.flags & view::CLUSTERS != 0;
+        // (The hidden bit leaves no batch out: it changes without a rebuild (`touch`), and a batch recorded while all
+        // its members were hidden would stay out once they are shown. The cull empties its draw meanwhile.)
         let drawn = |b: &Batch| {
             b.any & view.need == view.need
-                && b.all & view.skip == 0
+                && b.all & view.skip & !flags::HIDDEN == 0
                 && !(path == Path::Indexed && pulls && b.clustered)
         };
         let batches: Vec<(u32, &Batch, &wgpu::RenderPipeline)> = region

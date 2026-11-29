@@ -361,6 +361,13 @@ fn the_sky_and_the_water_are_drawn() {
                 false,
                 &[255],
             )),
+            // (The sky's reflections, T-04's atlas: black, a lot without its sky file.)
+            wgpu::BindingResource::TextureView(&one(
+                &gpu,
+                wgpu::TextureFormat::Rgba8Unorm,
+                false,
+                &[0; 4],
+            )),
             // (The clouds' shadows: none, the frame block's strength is 0.)
             wgpu::BindingResource::TextureView(&one(
                 &gpu,
