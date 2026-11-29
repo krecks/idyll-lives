@@ -270,6 +270,58 @@ impl Life {
         changed
     }
 
+    /// The residents out of doors whom the near drawing leaves out, for the town view's movers (`updateTownMovers`):
+    /// where each stands (x, z), its turn, its body's colour (a hex), whether it rides. Whoever is within 2.6 m of
+    /// one of `cars` (the far cars) is in it.
+    /// shortcut: the vendors, the shopkeepers and the town's own residents (a look drawn from a seed, `Seeded`: not
+    /// ported) are grey; give them their colour once the looks are drawn (P3's session).
+    pub fn far_people(
+        &self,
+        f: &FrameState,
+        layout: &SnapshotLayout,
+        cars: &[(f64, f64)],
+    ) -> Vec<(f64, f64, f64, String, bool)> {
+        let Some(chars) = &self.chars else {
+            return Vec::new();
+        };
+        let read = |i: f64| f.curr.get(i as usize).map_or(0.0, |v| f64::from(*v));
+        let staff = layout.header.staff_count.map_or(0.0, read);
+        let count = ((read(layout.header.sim_count) + staff) as usize).min(MAX_CHARACTERS);
+        let world = &self.world;
+        let depth = world.storey_depth.unwrap_or(world.depth);
+        let mut out = Vec::new();
+        for i in 0..count {
+            let Some((x, z)) = chars.spot(i).filter(|_| chars.head(i).is_none()) else {
+                continue;
+            };
+            // (Indoors, upstairs or in a car: not drawn.)
+            let (ix, iz) = (x.floor(), z.floor());
+            let room = ix >= 0.0
+                && iz >= 0.0
+                && ix < world.width
+                && world
+                    .rooms
+                    .get((iz * world.width + ix) as usize)
+                    .is_some_and(|r| *r != 0);
+            if iz >= depth
+                || room
+                || cars
+                    .iter()
+                    .any(|c| (c.0 - x).abs() < 2.6 && (c.1 - z).abs() < 2.6)
+            {
+                continue;
+            }
+            let o = layout.header_len + i as f64 * layout.sim_stride;
+            let body = match world.sims.get(i).map(|s| &s.appearance) {
+                Some(client_base::protocol_build::SimLook::Look(a)) => a.body.as_str(),
+                _ => "#B0B0B0",
+            };
+            let rides = layout.sim.ride.is_some_and(|r| read(o + r) >= 0.0);
+            out.push((x, z, read(o + layout.sim.yaw), body.to_string(), rides));
+        }
+        out
+    }
+
     /// A world whose residents differ from the one built (one came or went, grew up, looks different): built again
     /// on the same set, those who stay carrying on as they were (`Keep::Residents`). They stand still meanwhile.
     /// False: the set is not in yet (ask again).

@@ -317,6 +317,17 @@ pub struct Part {
     pub cuts: Vec<[u8; 4]>,
 }
 
+/// The triangles of `parts`' heaviest material (a mesh of the TS's templates: `splitsByGroup` counts those).
+pub fn mesh_triangles(parts: &[Part]) -> usize {
+    let mut by_slot: HashMap<u16, usize> = HashMap::new();
+    for p in parts {
+        for t in p.indices.as_chunks::<3>().0 {
+            *by_slot.entry(p.vertices[t[0] as usize].slot).or_default() += 1;
+        }
+    }
+    by_slot.into_values().max().unwrap_or(0)
+}
+
 /// A copy of a template.
 #[derive(Clone, Copy, Debug)]
 pub struct Placed {
@@ -1669,8 +1680,10 @@ impl Lot {
         let pipes = [
             rows(Pass::Main, &|_| true),
             rows(Pass::Sun, &Kind::casts),
+            // (The depth contact shading is made from: not the land, the lawn or the plants, which take none and are
+            // left out of it as `post.ts` `withoutContact` leaves them; a fence's foot shades as it does there.)
             rows(Pass::Prepass, &|k| {
-                key.prepass && (k.casts() || k == Kind::Ground)
+                key.prepass && matches!(k, Kind::Opaque | Kind::Cutout | Kind::House)
             }),
             rows(Pass::Mirror, &|_| true),
             rows(Pass::Lamp, &|k| {
@@ -2582,14 +2595,9 @@ impl Lot {
                     ..Default::default()
                 },
             );
-            for phase in [0, GROUND_PHASE] {
-                let issued = both(core, &mut side, &mut pass, PRE, phase);
-                rerecorded += issued.rerecorded;
-                pre_draws += issued.draws;
-            }
-            if let Some(l) = lawn {
-                pre_draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], true);
-            }
+            let issued = both(core, &mut side, &mut pass, PRE, 0);
+            rerecorded += issued.rerecorded;
+            pre_draws += issued.draws;
         }
         post.contact(frame);
         let main_draws = {

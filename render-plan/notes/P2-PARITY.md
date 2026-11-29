@@ -1,89 +1,94 @@
 # P2-PARITY The village against the TS client
 
-Branch `p2/parity` (worktree `idyll-lives-worktrees/p2-parity`), on `feat/render-rs` 37d694ed4 (every merged P2
-package). Not a plan row. The report with the numbers per pose, the differences per area and the GPU table is
-`render-plan/p2-parity.md`; pictures and bench files (git-ignored) in `bench-results/p2-parity/`.
+Branch `p2/parity` (worktree `idyll-lives-worktrees/p2-parity`), on `feat/render-rs` 6052561c0 (every P2 package
+merged: R-15 and R-18 since this package's first round). Not a plan row. The report with the numbers per pose, each
+remaining difference and the GPU table is `render-plan/p2-parity.md`; pictures and bench files (git-ignored) in
+`bench-results/p2-parity/`.
 
-**Result: partial.** 18 of 27 pictures are inside the agreed difference (8 before this run); the 9 outside all
-show something R-15 (woods, flowers, impostors) or R-18 (cars, signals, birds, parked rides, town view, overview)
-would draw, and neither merged. The GPU budget is not met: 2.92 / 3.13 / 4.04 ms (day / night / wide) against
-2.4 / 2.7 / 2.6.
+**Result: partial.** 24 of 27 pictures are inside the agreed difference (23 on `feat/render-rs` before this round,
+18 before R-15 and R-18). Outside: the town view by day at 400 and 900 m (8.3 %, 7.1 %, 12.6 % of pixels over 8), by
+the far woods' cards texel by texel. The GPU budget is not met: 3.03 / 3.21 / 4.3 ms (day / night / wide) against
+2.4 / 2.7 / 2.6. Traffic lights, birds and the menus' town are not drawn.
 
-## What was built
+## What was built (second round)
 
-- **Cut-outs without alpha-to-coverage** (`wgsl/surface.wgsl`, `wgsl/resident.wgsl`, `pipelines.rs`):
-  `feat/render-rs` drew black on Medium and High since the scene went to `rg11b10ufloat` (WebGPU refuses
-  alpha-to-coverage on a target without alpha; native wgpu does not check, so every test passed). A cut-out's
-  fragment entry now returns its colour and `@builtin(sample_mask)`: as many of the 4 samples as the alpha's
-  share, all of them under the alpha test (1 sample). The lit body is `shade`, the entry a wrapper. The picture
-  against `rgba16float` with alpha-to-coverage: mean 0.35 to 0.40 of 255.
-- **The reflection occluded as PlayCanvas does it** (`wgsl/lit.wgsl` `light_pbr`): `l.reflection * (shine * s.ao
-  * s.contact)`, the highlights as before. Why: `aoSpecOcc` multiplies `dReflection` (colour and weight) by the
-  occlusion, the final colour is `rgb * a`, and `softLook.ts` divides the contact out of the colour only. Shared
-  lit code: every lit row changes (rooms reflect their own picture a little less where an AO map or contact
-  shading is). The lot's poses moved towards the TS (`ref-8` 2.35 → 1.29, `play-dusk` 2.03 → 1.04).
-  Tried and dropped: the highlights occluded twice too (roofs in the sun 7 to 9 of 255 too dark).
-- **`vary` kept through a pack's override** (`app/src/main_loop/lot_view.rs` `manifests`): as `registry.ts`
-  `extended`. `client-base/src/assets_registry.rs` already has the rule; the lot view reads the manifests itself.
-- **The bench's settle waits for the windows** (`street.rs` `settled`: `!windows_due`).
-- **A group's big meshes a mesh a 32 m square** (`street.rs` `split`, `CULL_CELL`, `SPLIT_FROM` 2,048 vertices;
-  test `a_groups_big_mesh_is_cut_by_square_and_a_small_one_is_not`): the cull takes an instance by its mesh's
-  sphere, and a group's sidewalks, props and fences were one mesh each over 128 m.
-- From the run before on this branch: the bench's `street`, `over` and `zoom` cameras (`lot_view.rs`), hidden
-  batches drawn once shown (`gpu/draws.rs`), the land with and after the opaque things (`lot.rs`), the viewed
-  lot's fences and hedges, the sky's reach in the town view, the lamps' glass (`street.rs`, `units.rs`).
+- **The pre-pass without the land, the lawn and the plants** (`lot.rs`: its rows the opaque, cut-out and house
+  kinds; no ground phase, no lawn draw): the TS's `withoutContact`. A fence's foot now shades as the TS's; the
+  pre-pass is shorter (0.31 → 0.24 ms in the play view). R-10's open point 7.
+- **The other lots' gates** (`street.rs` `fences_planned`, `town_gates`; `LotOnGpu.gates`): planned shut on the
+  street's levels, a region of their own, cut by 32 m square. `shortcut:` none swings.
+- **The viewed lot's hedges at one scale** (`street.rs` `lot_fences`).
+- **The far residents as the town view's movers** (`lot_view/residents.rs` `Life::far_people`, wired in
+  `lot_view.rs`): `updateTownMovers`'s people and their bikes. `shortcut:` grey where the look is drawn from a seed.
+- **The bench's freeze stops the simulation** (`frame.rs` `Renderer::frozen`, `lot_view.rs`: `SetSpeed` 0).
+- **Cards by a model's copies in a square** (`plants.rs` `Cell`, `frame` takes the eye): the TS's `woodsCells` rule
+  (the box round the copies: its middle less its reach across `SWITCH` m from the eye; only models drawn square by
+  square have cards, `SPLIT_TRIANGLES`). The LOD chain between tree, empty mesh and card is gone: a card is a
+  hidden instance beside its tree. `lot::mesh_triangles` counts a template's heaviest material.
+- **A street model's far version only when it is drawn group by group** (`street.rs` `regroup`, `OnGpu.grouped`):
+  the TS's `farWanted`, chosen again as groups stream.
+- **Rides on other lots drawn by the street** (`lot_view/street.rs` `look`: one line). `shortcut:` at home while
+  ridden, the model's own colours.
+- **Contact shadows in the haze, pulled towards the eye by their slope** (`overlay.wgsl`).
+- First round (in `feat/render-rs` since 33b3fd06b): cut-outs by sample mask, the reflection occluded as
+  PlayCanvas does, `vary` through a pack's override, the bench's settle, a group's big meshes by 32 m square.
 
 ## Shared code touched (for the merger)
 
-`wgsl/lit.wgsl` (`light_pbr`: one line), `wgsl/surface.wgsl` and `wgsl/resident.wgsl` (the fragment entries),
-`pipelines.rs` (`alpha_to_coverage_enabled: false`), `street.rs` (`upload`, `split`, `settled`), `gpu/draws.rs`,
-`lot.rs`, `app/src/main_loop/lot_view.rs`, `app/src/bench/mod.rs`, `render-plan/hooks.md` (`__bench.settle`).
-The merge of `feat/render-rs` conflicted once (`tests/outdoor.rs`: both sides bound the sky atlas; theirs kept).
+`lot.rs` (the pre-pass' rows and draw; `mesh_triangles`), `wgsl/overlay.wgsl` (contact shadows), `frame.rs`
+(`frozen`), `street.rs` (R-17's: gates, hedges, `regroup`), `plants.rs` and `plants/tests.rs` (R-15's: cells in
+place of the chain; `set_template` takes the scene, `frame` the eye), `app/src/main_loop/lot_view.rs`,
+`lot_view/residents.rs`, `lot_view/street.rs`. `feat/render-rs` merged in without conflict (a fast-forward).
 
 ## Measures
 
-- **Pictures**: `p2-parity.md`'s table. Day lot poses fell by about 1 of 255 mean (the reflection), `day-north-13`
-  6.26 → 1.15 (the tree's turn and size), night poses hold between runs (the settle).
-- **GPU of what was added** (Medium, full clock, `gpu-5` before, `gpu-7` after): the sample mask and the
-  reflection's two factors are inside the sessions' drift (not measured build against build); the split is −0.5
-  ms a frame in the play view and wide (3.50 → 2.96, 4.60 → 3.98 in one session each), prepass 0.58 → 0.31, client
-  thread 2.3 → 1.8 ms, draws 1,556 → 2,806. Nothing added costs GPU time.
-- **Where the budget goes** (`p2-parity.md` "GPU budget"): the street 1.06 ms in the play view and 2.43 wide
-  before the split; wide, its model copies alone are 0.72; blades 0.41; the land 0.37 over the stand-in.
-- Tests: `cargo test -p client-render` (187 lib, the rest pass), `cargo test -p client --features bench`; clippy
+- **Pictures**: `p2-parity.md`'s table. `sky-day` 5.2 % → 3.5 % (inside), `play-day` 4.0 → 2.5, `ref-8` 2.2 → 1.3,
+  `town-home-400-day` 9.5 → 8.3, `town-centre-400-day` 8.1 → 7.1. Every pair looked at on its sheet; the kerb, the
+  hedge, the fences' feet, the cards and the trees enlarged, in the albedo and normals views too.
+- **GPU of what was added** (Medium, full clock, release build, own time by pass, `gpu-final*`): the pre-pass
+  0.24 ms in the play view (was 0.31), 0.58 wide; the gates and rides are in the street's draws (wide: pre-pass
+  +0.08, main +0.16 with the full models the TS's rule brings back; not above the sessions' drift in the play
+  view); the far residents and the cells are CPU only (a loop over the cells a frame, writes on a change). The
+  frame: 3.03 / 3.21 / 4.38 against 2.4 / 2.7 / 2.6. The town view at 783 m on High: 8.47 ms (R-15: 11.65; the
+  plan's 9 ms met, its 250 batches not: 2,761 draws).
+- Tests: `cargo test -p client-render` (210 lib and the rest pass; new:
+  `only_a_model_drawn_group_by_group_has_its_far_version_far_off`,
+  `a_templates_heaviest_mesh_is_a_materials_triangles`; `placed_in_a_lot_and_hidden_by_square` and
+  `a_far_oak_is_drawn_as_its_card` now hold the cells' rule), `cargo test -p client --features bench`; clippy
   `-D warnings` on `client-render` (native, all targets) and `client-render` + `client` (wasm32, with and without
-  `bench`); `cargo client-loader --bench` builds the wasm of both.
-- No TS test is assigned to this package (`tests.md`).
+  `bench`); `cargo client-loader --bench` builds the wasm. No TS test is assigned to this package (`tests.md`).
 
 ## Different from the task
 
-1. **R-15 and R-18 were not worked round by drawing their things**: woods, flowers, cars, signals, birds, parked
-   rides, the town view's form and the overview are not drawn. Each is a package of its own (L); here they are
-   listed, per area, with what in each picture is theirs.
-2. **The budget is not met** and no further cut was found that is small: see the levers in `p2-parity.md`.
-3. Only Medium, Soft, `nosims` was compared against the TS. High and Low were drawn once each (not black).
+1. **Three poses stay outside** and cannot be met by a fix here: the cards need the TS's bake (a GPU bake with the
+   lot's pipelines, or T-04's offline tool). What was tried is in `p2-parity.md`.
+2. **The budget is not met**; no small cut was found (the cull's off views cost nothing measurable). The rides,
+   gates and full models of few copies cost what the TS's cost.
+3. **Signals, birds, the menus' town, highlights, ghosts were not built**: each is R-18's remaining work, listed.
+4. Rides are the street's things, not `parkedRides.ts`'s port.
+5. Only Medium, Soft, `nosims` was compared against the TS.
 
 ## Open points
 
-- **R-15, R-18** (above), and T-04's impostor bake for the far trees.
-- **Budget**: the wide view's model copies (far versions or cluster pulling for the street's models), the blades,
-  the land's discard, the street in the pre-pass. `CULL_CELL` 16 was not tried.
-- **Roofs close up** show less relief than the TS's (`day-east-13`, the one lot pose still outside: 2.57, 5.5 %,
-  with the missing car and ride). Maps, sizes and anisotropy are the same; the cause was not found.
-- **The reflection's second AO factor is in every lit row**, sheen and clear coat excepted (PlayCanvas multiplies
-  `sReflection` too; the coat's not): the layers were left as they were. The gallery sets (H-04) and P1's house
-  polygons were not taken again with it; the whole-picture numbers of the lot poses improved.
-- `set_up` (who is up in each neighbour's home) still has no caller.
-- The term shots (`terms/`) are dev-server TS pictures (sharper normal maps than players get): use them for a
-  term's level, not its texture.
-- `render.mjs --client rs` with the `town-*` poses needs `--scene village` (or the town scenes made by
-  `scene.mjs`); without, each pose waits 246 s and fails. Not changed.
+- The cards' bake (above); a near-woods model's leaf cards are baked as whole quads (none in the village).
+- The dark line along road edges in the town view (TS blue-grey; black in the albedo view), the kerb top's strip,
+  the siding's and roofs' relief close up: not found.
+- The viewed lot's house whole from the town view; its windows' glow by its rooms' light at night.
+- `Seeded` looks (grey figures), gates swinging, rides ridden: P3's session.
+- Budget levers: the blades in compute, the land's shader, the street's models far by the eye.
+- `tools/bench/rs-hooks.mjs` fails two checks, as it did on `feat/render-rs` before this round: "hour, freeze and
+  settle" takes 5.9 s against its 5 s (6.2 s before), and two `run(60)` give different hashes (the simulation is
+  not stepped by the bench yet, G-01). With the freeze stopping the simulation the run's settle is steady after
+  about 200 frames; before, it ran to its limit of 2,000.
+- `regroup` counts the groups planned; the TS counts the chunks drawn at each `instances` call: the same once the
+  street has streamed in, not checked while it streams.
 
 ## How to check again
 
 ```
-cargo test -p client-render --lib street:: pipelines::
+cargo test -p client-render --lib -- plants street
 cargo client-loader --bench      # web/: vite --port P; web/.assets/out served with CORS on port Q
 bun tools/bench/render.mjs --url http://localhost:P --client rs --shots <rs> --scene village --poses <the 27 of p2-parity.md> --presets medium --headless --diags nosims --extra 'look=soft&opt=http://localhost:Q/'
-bun tools/bench/render.mjs --url http://localhost:P --client rs --presets medium --scenarios orbit-day,orbit-night,wide --throughput --warmup 12 --runs 2 --extra 'thread=main&opt=http://localhost:Q/'
+bun tools/bench/render.mjs --url http://localhost:P --client rs --presets medium --scenarios orbit-day,orbit-night,wide --scene village --throughput --warmup 12 --runs 2 --extra 'thread=main&opt=http://localhost:Q/'
+bun tools/bench/render.mjs --url http://localhost:P --client rs --presets high --scenarios wide --scene village --throughput --runs 2 --diags none,noimpostors --extra 'thread=main&radius=783&opt=http://localhost:Q/'
 ```

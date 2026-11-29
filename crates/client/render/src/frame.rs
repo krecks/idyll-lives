@@ -373,6 +373,11 @@ impl Renderer {
         self.frozen = on;
     }
 
+    /// The clocks stand (`?diag=freeze`, `set_frozen`).
+    pub fn frozen(&self) -> bool {
+        self.frozen
+    }
+
     /// `n` frames drawn in full whatever holds; the number of drawn frames at which they are done
     /// (`framesRendered`: the caller waits for `stats.frames` to reach it).
     pub fn want_frames(&mut self, n: u32) -> u64 {

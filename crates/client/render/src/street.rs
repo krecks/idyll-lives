@@ -29,7 +29,7 @@ use crate::lot::{Added, Kind, Lot, Part, Scene, Surface, glow_extra, mat};
 use client_base::assets_types::MaterialEntry;
 use client_base::chunks::{CHUNK, SUPERCHUNK, chunk_coords, distance_to_rect, group_of};
 use client_base::content_types_b::FenceStyleDef;
-use client_base::protocol_build::Axis;
+use client_base::protocol_build::{Axis, FenceEdge, FenceKind};
 use client_base::protocol_world::WorldStructure;
 use client_scene::geometry::Geo;
 use client_scene::house::{HousePart, HousePlanner, HouseSurface, materials};
@@ -230,6 +230,8 @@ struct OnGpu {
     panes: Option<u32>,
     /// Per model its near and far copies' instances (far empty without a far version).
     models: Vec<(Vec<u32>, Vec<u32>)>,
+    /// Per model, whether it is drawn group by group (`Street::regroup`): its far copies far off, else never.
+    grouped: Vec<bool>,
     /// The small things' copies (`SMALL_PROP`), near and far: hidden from the full town view.
     small: Vec<u32>,
     far_now: bool,
@@ -249,6 +251,8 @@ struct FarGroup {
 struct LotOnGpu {
     region: u32,
     added: Added,
+    /// The other lots' gates, in a region the whole town's size.
+    gates: Option<(u32, Added)>,
     glows: Vec<u32>,
     pools: Vec<u32>,
     porches: Vec<(u32, Vec<u32>)>,
@@ -309,6 +313,10 @@ pub struct Street {
     /// The street's models (their parts in the street's slots: near, and far where drawn), and their meshes on the
     /// side core (near, far).
     model_parts: HashMap<String, (Vec<Part>, Option<Vec<Part>>)>,
+    /// Each model's heaviest mesh (triangles), and the models drawn group by group now: only those draw their far
+    /// version far off (`regroup`).
+    model_triangles: HashMap<String, usize>,
+    grouped: HashSet<String>,
     model_meshes: HashMap<String, ModelMeshes>,
     /// The plan the lot's share was drawn from.
     share_key: Option<String>,
@@ -573,6 +581,8 @@ impl Street {
             far: HashMap::new(),
             lot_share: None,
             model_parts: HashMap::new(),
+            model_triangles: HashMap::new(),
+            grouped: HashSet::new(),
             model_meshes: HashMap::new(),
             share_key: None,
             swap: Vec::new(),
@@ -1101,7 +1111,54 @@ impl Street {
     /// Model `key`'s parts (near, and far where the street draws a far version), made in a lot's scene whose first
     /// slots are the street's (`register`); `adopt` takes the slots its finishes added.
     pub fn set_model(&mut self, key: &str, near: Vec<Part>, far: Option<Vec<Part>>) {
+        self.model_triangles
+            .insert(key.to_string(), crate::lot::mesh_triangles(&near));
         self.model_parts.insert(key.to_string(), (near, far));
+    }
+
+    /// Which models are drawn group by group now (`pc/street.ts` `instances`, each time the chunks drawn change: a
+    /// model's copies in more than one group, and a mesh of it `SPLIT_TRIANGLES` or more over them all): only those
+    /// draw their far version far off, a model of few copies its full one everywhere. The groups up are shown again
+    /// where that changed.
+    fn regroup(&mut self, lot: &mut Lot) {
+        let mut count: HashMap<&str, (usize, usize)> = HashMap::new();
+        for m in self.groups.values().flat_map(|g| &g.models) {
+            let c = count.entry(&m.0).or_default();
+            *c = (c.0 + m.1.len(), c.1 + 1);
+        }
+        let triangles = &self.model_triangles;
+        let grouped: HashSet<String> = count
+            .into_iter()
+            .filter(|(k, (copies, groups))| {
+                *groups > 1
+                    && triangles.get(*k).copied().unwrap_or(0) * copies
+                        >= crate::plants::SPLIT_TRIANGLES
+            })
+            .map(|(k, _)| k.to_string())
+            .collect();
+        if grouped == self.grouped {
+            return;
+        }
+        self.grouped = grouped;
+        for (g, on) in &mut self.on {
+            let Some(plan) = self
+                .groups
+                .get(g)
+                .filter(|p| p.models.len() == on.models.len())
+            else {
+                continue;
+            };
+            let now: Vec<bool> = plan
+                .models
+                .iter()
+                .map(|m| self.grouped.contains(&m.0))
+                .collect();
+            if now != on.grouped {
+                on.grouped = now;
+                let shown = on.shown;
+                Self::show(lot, on, shown, self.small_hidden);
+            }
+        }
     }
 
     /// The scene's slots so far are the street's from now on (its models' finishes added after `register`): every
@@ -1240,6 +1297,7 @@ impl Street {
             pools,
             panes: None,
             models: Vec::new(),
+            grouped: Vec::new(),
             small: Vec::new(),
             far_now: false,
             shown: !hidden,
@@ -1272,6 +1330,7 @@ impl Street {
         on.added = added;
         let models: Vec<(String, Vec<[f32; 16]>, bool)> = plan.models.clone();
         for (key, copies, cast) in &models {
+            on.grouped.push(self.grouped.contains(key));
             let Some((near, far)) = self.model_meshes(lot, gpu, key) else {
                 on.models.push((Vec::new(), Vec::new()));
                 continue;
@@ -1326,8 +1385,8 @@ impl Street {
             .filter(|i| !skip.contains(i))
             .collect();
         lot.side_hidden(&base, !shown);
-        for (near, far) in &on.models {
-            let far_now = on.far_now && !far.is_empty();
+        for ((near, far), grouped) in on.models.iter().zip(&on.grouped) {
+            let far_now = on.far_now && *grouped && !far.is_empty();
             lot.side_hidden(near, !shown || far_now);
             lot.side_hidden(far, !shown || !far_now);
         }
@@ -1417,6 +1476,7 @@ impl Street {
                 self.drop_group(lot, old);
             }
         }
+        self.regroup(lot);
         let t0 = (self.now)();
         self.far_lod(lot, gpu);
         let t1 = (self.now)();
@@ -1583,6 +1643,10 @@ impl Street {
         if let Some(l) = self.lot_share.take() {
             lot.side_remove(l.region, l.added);
             self.spare_regions.push(l.region);
+            if let Some((region, added)) = l.gates {
+                lot.side_remove(region, added);
+                self.spare_regions.push(region);
+            }
         }
         let Some(chunk) = chunk else {
             return;
@@ -1615,6 +1679,25 @@ impl Street {
         );
         let (fences, hedges) = self.lot_fences();
         parts.extend(fences);
+        // The other lots' gates (`buildWorld`'s `townGates`: the chunks leave every gate to the game), shut, on their
+        // lots' pads in the street's frame; a mesh a `CULL_CELL` square.
+        // shortcut: no gate swings (`swung_gate`), move its leaf's vertices once residents walk through them.
+        let gates: Vec<Part> = self.town_gates().into_iter().flat_map(split).collect();
+        let gates = (!gates.is_empty())
+            .then(|| {
+                let region = lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]);
+                let (added, ..) = add_parts(
+                    lot,
+                    gpu,
+                    region,
+                    &gates,
+                    &named(&gates),
+                    false,
+                    &self.lifted(),
+                )?;
+                Some((region, added))
+            })
+            .flatten();
         let (cx, cz) = chunk_coords(chunk);
         let region = self.region(lot, gpu, [(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK]);
         // (Planned at the lot's own 0: not lowered.)
@@ -1646,6 +1729,7 @@ impl Street {
         self.lot_share = Some(LotOnGpu {
             region,
             added,
+            gates,
             glows,
             pools,
             porches: lamps,
@@ -1658,37 +1742,69 @@ impl Street {
     /// the plot through `buildFences`, posts left out at walls, gates shut) and its hedges' copies (`lotHedges`): the
     /// street's chunks leave both to the lot (`fence_key`).
     fn lot_fences(&self) -> (Option<Part>, Vec<[f32; 16]>) {
-        let Some(l) = &self.layout else {
+        let Some((list, part)) = self.fences_planned(true) else {
             return (None, Vec::new());
         };
+        let styles = &self.layout.as_ref().expect("planned")._owned.fence_styles;
+        let hedges = fence_hedges(&list, styles)
+            .iter()
+            .map(|h| {
+                // (`placeDecor`: the viewed lot draws a hedge at one scale every way.)
+                let mut m = [0.0f32; 16];
+                instance_matrix(&Inst { sy: h.s, ..*h }, false, &mut m);
+                m
+            })
+            .collect();
+        (part, hedges)
+    }
+
+    /// The other lots' gates (`buildWorld`: `shownFences` outside the plot that are gates, through `buildFences` on
+    /// the pads).
+    fn town_gates(&self) -> Option<Part> {
+        self.fences_planned(false)?.1
+    }
+
+    /// The shown fences inside the focus lot (`ours`), or the gates outside it, and their mesh in the plain finish:
+    /// posts left out at walls, gates shut, the gates outside on the street's levels.
+    fn fences_planned(&self, ours: bool) -> Option<(Vec<FenceEdge>, Option<Part>)> {
+        let l = self.layout.as_ref()?;
         let (world, styles) = (&*l.now, &l._owned.fence_styles);
-        let Some(p) = world.plots.iter().find(|p| p.id == self.focus) else {
-            return (None, Vec::new());
-        };
+        let p = world.plots.iter().find(|p| p.id == self.focus);
+        if ours && p.is_none() {
+            return None;
+        }
         let end = |on: bool| if on { 1.0 } else { 0.0 };
-        let list: Vec<_> = shown_fences(world, styles)
-            .into_iter()
-            .filter(|f| {
+        let on_lot = |f: &FenceEdge| {
+            p.is_some_and(|p| {
                 f.x >= p.x
                     && f.z >= p.z
                     && f.x + end(f.axis == Axis::H) <= p.x + p.w
                     && f.z + end(f.axis == Axis::V) <= p.z + p.d
             })
+        };
+        let list: Vec<_> = shown_fences(world, styles)
+            .into_iter()
+            .filter(|f| {
+                if ours {
+                    on_lot(f)
+                } else {
+                    f.kind == FenceKind::Gate && !on_lot(f)
+                }
+            })
             .collect();
         let walls = wall_corners(world.walls.iter().map(|w| (w.axis, w.x, w.z)));
         let wall_at = |x: f64, z: f64| has_corner(&walls, x, z);
+        let level = |x: f64, z: f64| l.town.level_at(x, z).unwrap_or(0.0);
+        let ground: Option<&dyn Fn(f64, f64) -> f64> =
+            if ours || l.town.level_at(0.0, 0.0).is_none() {
+                None
+            } else {
+                Some(&level)
+            };
         let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
-        let part = plan_fences(&list, styles, false, Some(&wall_at), None)
+        let part = plan_fences(&list, styles, false, Some(&wall_at), ground)
             .and_then(|f| part_of(&f.geo, Kind::Opaque, plain, true, 1.0));
-        let hedges = fence_hedges(&list, styles)
-            .iter()
-            .map(|h| {
-                let mut m = [0.0f32; 16];
-                instance_matrix(h, true, &mut m);
-                m
-            })
-            .collect();
-        (part, hedges)
+        Some((list, part))
     }
 
     /// The cutaway (the look bits it drops walls for, or all walls `down`): the viewed lot's porch lamps go with their
