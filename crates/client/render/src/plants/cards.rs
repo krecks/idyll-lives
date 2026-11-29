@@ -68,10 +68,9 @@ pub fn fit(pixels: &[u8], half: f32) -> Option<(f32, f32)> {
         .map(|(b, e)| ((b.0 + b.1) / 2.0 - mid) / per_metre / f64::from(e).cos())
         .sum::<f64>()
         / ROWS as f64;
-    let reach = bands
-        .iter()
-        .fold(f64::NEG_INFINITY, |m, b| m.max(((b.1 - b.0) / 2.0).max(b.2)))
-        / per_metre;
+    let reach = bands.iter().fold(f64::NEG_INFINITY, |m, b| {
+        m.max(((b.1 - b.0) / 2.0).max(b.2))
+    }) / per_metre;
     Some((drop as f32, (reach * MARGIN) as f32))
 }
 
@@ -84,7 +83,10 @@ pub fn compose(pixels: &[u8], band: usize, normals: bool) -> Vec<u8> {
         .iter()
         .flat_map(|&e| {
             (0..COLUMNS).map(move |col| {
-                let (a, e) = (col as f64 / COLUMNS as f64 * std::f64::consts::TAU, f64::from(e));
+                let (a, e) = (
+                    col as f64 / COLUMNS as f64 * std::f64::consts::TAU,
+                    f64::from(e),
+                );
                 let f = [a.cos() * e.cos(), e.sin(), a.sin() * e.cos()];
                 // right = f × up, up' = right × f
                 let l = f[2].hypot(f[0]);
@@ -108,12 +110,14 @@ pub fn compose(pixels: &[u8], band: usize, normals: bool) -> Vec<u8> {
                 continue;
             }
             if normals {
-                let g: [f64; 3] = std::array::from_fn(|k| f64::from(pixels[n + x * 4 + k]) / 255.0 * 2.0 - 1.0);
+                let g: [f64; 3] =
+                    std::array::from_fn(|k| f64::from(pixels[n + x * 4 + k]) / 255.0 * 2.0 - 1.0);
                 let view = &views[y / TILE * COLUMNS + x / TILE];
                 for (k, axis) in view.iter().enumerate() {
                     let d = axis[0] * g[0] + axis[1] * g[1] + axis[2] * g[2];
                     // (JS's `Math.round`, halves up, into a `Uint8Array`: a normal longer than one wraps there.)
-                    out[o + k] = (((d * 0.5 + 0.5) * 255.0 + 0.5).floor() as i64).rem_euclid(256) as u8;
+                    out[o + k] =
+                        (((d * 0.5 + 0.5) * 255.0 + 0.5).floor() as i64).rem_euclid(256) as u8;
                 }
             } else {
                 out[o..o + 3].copy_from_slice(&pixels[i..i + 3]);
@@ -132,8 +136,9 @@ pub fn bleed(px: &mut [u8]) {
     let around = |i: usize| {
         let (x, y) = (i % WIDTH, i / WIDTH);
         let (x0, y0) = (x / TILE * TILE, y / TILE * TILE);
-        (y.max(y0 + 1) - 1..=(y + 1).min(y0 + TILE - 1))
-            .flat_map(move |yy| (x.max(x0 + 1) - 1..=(x + 1).min(x0 + TILE - 1)).map(move |xx| yy * WIDTH + xx))
+        (y.max(y0 + 1) - 1..=(y + 1).min(y0 + TILE - 1)).flat_map(move |yy| {
+            (x.max(x0 + 1) - 1..=(x + 1).min(x0 + TILE - 1)).map(move |xx| yy * WIDTH + xx)
+        })
     };
     // The clear texels beside the picture: this pass's.
     let mut queued = vec![false; filled.len()];

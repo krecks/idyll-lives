@@ -25,6 +25,11 @@
 #include "lib/pack.wgsl"
 #include "lit.wgsl"
 
+// The cards' pictures (`plants/bake.rs`): four layers a tree model, `rgba8unorm-srgb`, and their sampler (linear, the
+// nearer mipmap, clamped: today's `impostors.ts` pictures'). Declared here alone: no other module reads them.
+@group(2) @binding(10) var card_maps: texture_2d_array<f32>;
+@group(2) @binding(11) var card_smp: sampler;
+
 const CARD_COLUMNS: f32 = 8.0;
 const CARD_ROWS: f32 = 2.0;
 /// A card's texels drawn from this opacity (its leaves' edges thinning in the far mipmaps).
@@ -136,7 +141,12 @@ fn fs(in: CardOut) -> @location(0) vec4f {
     if (day.a < CARD_ALPHA_TEST) {
         discard;
     }
-    let night = card_read(in, 1u, dx, dy, false);
+    // (By day the night's picture is not read: a branch on a uniform, four reads of sixteen less.)
+    let daylight = frame.sky.w;
+    var colour = day.rgb;
+    if (daylight < 1.0) {
+        colour = mix(card_read(in, 1u, dx, dy, false).rgb, colour, daylight);
+    }
     let packed = card_read(in, 2u, dx, dy, true).rgb * 2.0 - 1.0;
     let surface = card_read(in, 3u, dx, dy, false);
     // The tree's own normals across the eye's view (`vs`'s frame, from this pixel's way to the eye).
@@ -145,10 +155,9 @@ fn fs(in: CardOut) -> @location(0) vec4f {
     let up = cross(right, f);
     var s = surface_at(in.world, normalize(right * packed.x + up * packed.y + f * packed.z));
     s.ng = normalize(in.normal);
-    let daylight = frame.sky.w;
     let now = mix(vec3f(1.0), in.tint, surface.b);
     let was = mix(vec3f(1.0), LEAF_BAKED, surface.b);
-    s.albedo = mix(night.rgb, day.rgb, daylight) * pow(now / was, vec3f(2.2));
+    s.albedo = colour * pow(now / was, vec3f(2.2));
     s.gloss = surface.g * pow(clamp(length(packed), 0.0, 1.0), CARD_TOKSVIG) + 0.0000001;
     s.ao = surface.r;
     return vec4f(lit(s), 1.0);

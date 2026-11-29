@@ -198,9 +198,16 @@ impl Baker {
         let [materials, rooms, lamps, arena] = &lot.own;
         let data = group(
             &layouts.scene[1],
-            &[instances, visible, materials.clone(), rooms.clone(), lamps.clone(), arena.clone()]
-                .each_ref()
-                .map(|b| b.as_entire_binding()),
+            &[
+                instances,
+                visible,
+                materials.clone(),
+                rooms.clone(),
+                lamps.clone(),
+                arena.clone(),
+            ]
+            .each_ref()
+            .map(|b| b.as_entire_binding()),
         );
         let staging = buffer(
             "tree card pixels",
@@ -246,7 +253,12 @@ impl Baker {
         ];
         let mut frames = vec![0u8; self.stride * VIEWS * BANDS];
         for band in 0..BANDS {
-            let output = [Output::Albedo, Output::Albedo, Output::Normals, Output::Surface][band];
+            let output = [
+                Output::Albedo,
+                Output::Albedo,
+                Output::Normals,
+                Output::Surface,
+            ][band];
             block.set_output(output, true);
             // (The leaves' tint by day, and in the second band by night.)
             block.sky[3] = if band == 1 { 0.0 } else { 1.0 };
@@ -378,7 +390,11 @@ impl Baker {
                 // (Its pixels never came: the model keeps its trees.)
                 _ => return None,
             }
-            let pixels = self.staging.slice(..).get_mapped_range().map(|r| r.to_vec());
+            let pixels = self
+                .staging
+                .slice(..)
+                .get_mapped_range()
+                .map(|r| r.to_vec());
             self.staging.unmap();
             let pixels = pixels.ok()?;
             #[cfg(test)]
@@ -403,7 +419,10 @@ impl Baker {
         let levels = cards::picture(round.pixels.as_ref()?, round.band, &self.srgb);
         let layer = (round.job.card * BANDS + round.band) as u32;
         for (level, texels) in levels.iter().enumerate() {
-            let (w, h) = ((WIDTH >> level).max(1) as u32, (HEIGHT >> level).max(1) as u32);
+            let (w, h) = (
+                (WIDTH >> level).max(1) as u32,
+                (HEIGHT >> level).max(1) as u32,
+            );
             gpu.queue.write_texture(
                 wgpu::TexelCopyTextureInfo {
                     texture: &lot.cards,
