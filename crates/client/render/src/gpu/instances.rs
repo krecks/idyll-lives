@@ -105,6 +105,8 @@ fn cone_flag(r: &[[f32; 4]; 3], flags: u32) -> u32 {
 pub struct Instances {
     pub table: Table<InstanceRow>,
     free: Vec<u32>,
+    /// The instances hidden or shown since `Core::upload` last took them (`Draws::shown_changed`).
+    pub flips: Vec<u32>,
 }
 
 impl Instances {
@@ -112,6 +114,7 @@ impl Instances {
         Instances {
             table: Table::new(device, "instances", capacity, wgpu::BufferUsages::empty()),
             free: Vec::new(),
+            flips: Vec::new(),
         }
     }
 
@@ -157,6 +160,7 @@ impl Instances {
         };
         if flags != was {
             self.table.edit(id).flags = flags;
+            self.flips.push(id);
         }
     }
 
