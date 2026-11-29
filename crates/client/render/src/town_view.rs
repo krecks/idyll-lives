@@ -21,7 +21,9 @@ use crate::gpu::meshes::Vertex;
 use crate::lot::{MaterialRow, Surface, mat};
 use crate::pipelines::{self, Layouts, Pass, Set};
 use client_scene::geometry::Geo;
-use client_scene::street::town_buildings::{FINISH, ROOFS, RoofKind, TownBuilding, lit_at, unit_meshes};
+use client_scene::street::town_buildings::{
+    FINISH, ROOFS, RoofKind, TownBuilding, lit_at, unit_meshes,
+};
 
 /// How bright a lit window glows at night (times the street's window glow).
 const GLOW: f64 = 1.4;
@@ -163,7 +165,8 @@ pub fn mover_rows(movers: &[Mover], grow: f64, datum: f64) -> (Vec<InstanceRow>,
             ];
             let mut r = InstanceRow::new(rows, 0, flags::SHOWN | flags::NO_LAMPS);
             let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
-            r.colour = q(m.colour[0]) | (q(m.colour[1]) << 8) | (q(m.colour[2]) << 16) | (255 << 24);
+            r.colour =
+                q(m.colour[0]) | (q(m.colour[1]) << 8) | (q(m.colour[2]) << 16) | (255 << 24);
             out.push(r);
         }
     }
@@ -452,7 +455,12 @@ impl TownView {
 
     /// Draws the buildings and the movers into `pass` (the main pass) with the lot's frame and maps groups; the
     /// draws made.
-    pub fn draw(&mut self, pass: &mut wgpu::RenderPass, frame: &wgpu::BindGroup, maps: &wgpu::BindGroup) -> u32 {
+    pub fn draw(
+        &mut self,
+        pass: &mut wgpu::RenderPass,
+        frame: &wgpu::BindGroup,
+        maps: &wgpu::BindGroup,
+    ) -> u32 {
         let (mut draws, mut tris) = (0, 0u64);
         let mut first = 0u32;
         let mut bound = false;

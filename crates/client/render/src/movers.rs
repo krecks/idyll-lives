@@ -14,7 +14,9 @@
 use client_base::chunks::chunk_at;
 use client_base::snapshot_layout::SnapshotLayout;
 use client_scene::cars::way::{WayPose, pose_on_way, way_of};
-use client_scene::cars::{CAR_PAINT, CARS, CarAge, TAXI_BODY, TAXI_PAINT, car_age, car_row_at, car_row_is_taxi};
+use client_scene::cars::{
+    CAR_PAINT, CARS, CarAge, TAXI_BODY, TAXI_PAINT, car_age, car_row_at, car_row_is_taxi,
+};
 use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::street::signals::SignalRows;
 use std::collections::HashSet;
@@ -141,7 +143,9 @@ impl Signals {
     /// The chunks streamed in (None: the whole town) and the camera's target (x, z): heads outside them, or further
     /// than `FAR`, aren't drawn.
     pub fn set_view(&mut self, chunks: Option<&[f64]>, x: f64, z: f64) {
-        let moved = !((x - self.eye[0]).hypot(z - self.eye[1]) < REFRAME);
+        // (The first view: no eye yet, NaN, moved.)
+        let d = (x - self.eye[0]).hypot(z - self.eye[1]);
+        let moved = d.is_nan() || d >= REFRAME;
         let chunks: Option<HashSet<i64>> = chunks.map(|c| c.iter().map(|&i| i as i64).collect());
         if chunks == self.chunks && !moved {
             return;
@@ -228,7 +232,12 @@ impl Signals {
                 }
                 // (A pedestrians' head only where there's a crosswalk to cross.)
                 let row = rows.row[k] as usize;
-                if ped && self.crosswalks.as_ref().is_none_or(|c| c.get(row) == Some(&1)) {
+                if ped
+                    && self
+                        .crosswalks
+                        .as_ref()
+                        .is_none_or(|c| c.get(row) == Some(&1))
+                {
                     if moved {
                         d.housing.push(head);
                     }
@@ -310,7 +319,12 @@ pub struct CarPoses {
 impl CarPoses {
     /// The world's cars (built again only when they change): their rows the structure's order.
     pub fn build(&mut self, list: &[CarInfo]) -> bool {
-        let key = format!("{:?}", list.iter().map(|c| [c.body, c.paint, c.age.unwrap_or(-1.0)]).collect::<Vec<_>>());
+        let key = format!(
+            "{:?}",
+            list.iter()
+                .map(|c| [c.body, c.paint, c.age.unwrap_or(-1.0)])
+                .collect::<Vec<_>>()
+        );
         if key == self.key {
             return false;
         }
@@ -356,10 +370,15 @@ impl CarPoses {
         {
             return false;
         }
-        if self.chunks.as_ref().is_some_and(|c| !c.contains(&(chunk_at(x, z) as i64))) {
+        if self
+            .chunks
+            .as_ref()
+            .is_some_and(|c| !c.contains(&(chunk_at(x, z) as i64)))
+        {
             return false;
         }
-        self.eye.is_none_or(|[ex, ez]| (x - ex).hypot(z - ez) <= FAR)
+        self.eye
+            .is_none_or(|[ex, ez]| (x - ex).hypot(z - ez) <= FAR)
     }
 
     /// Each car where the snapshots have it this frame: `prev` and `curr` `steps` sim steps apart, the frame at
@@ -534,7 +553,11 @@ impl CarDraws {
                         made
                     }
                 };
-                let f = flags::HIDDEN | flags::SHOWN | flags::CASTS_SUN | flags::MOVER | flags::NO_LAMPS;
+                let f = flags::HIDDEN
+                    | flags::SHOWN
+                    | flags::CASTS_SUN
+                    | flags::MOVER
+                    | flags::NO_LAMPS;
                 let f = if car.taxi { f } else { f | flags::TINT_WHITE };
                 let ids = lot.side_place(gpu, region, &meshes, &[[0.0; 16]], f);
                 let paint = if car.taxi {
@@ -544,13 +567,26 @@ impl CarDraws {
                 };
                 let c = client_scene::model_parts_b::hex_color(&paint);
                 let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
-                lot.side_tint(&ids, q(c[0]) | (q(c[1]) << 8) | (q(c[2]) << 16) | (255 << 24), 0);
+                lot.side_tint(
+                    &ids,
+                    q(c[0]) | (q(c[1]) << 8) | (q(c[2]) << 16) | (255 << 24),
+                    0,
+                );
                 self.copies.push((ids, false));
             }
             let (ids, shown) = &mut self.copies[i];
             if car.near {
                 let q = quat_yaw_pitch_roll(car.yaw, 0.0, 0.0);
-                compose(1.0, 1.0, 1.0, &q, car.x, ground(car.x, car.z) - datum + LIFT, car.z, &mut m);
+                compose(
+                    1.0,
+                    1.0,
+                    1.0,
+                    &q,
+                    car.x,
+                    ground(car.x, car.z) - datum + LIFT,
+                    car.z,
+                    &mut m,
+                );
                 let rows = InstanceRow::rows_of(&m.map(|v| v as f32));
                 changed |= lot.side_move(ids, rows);
             }

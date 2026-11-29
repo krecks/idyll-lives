@@ -10,9 +10,18 @@ fn snapshot(layout: &SnapshotLayout, first: f64) -> Vec<f32> {
     let f = layout.light.as_ref().unwrap();
     let mut snap = vec![0.0f32; layout.capacity as usize];
     snap[layout.header.light_count.unwrap() as usize] = 2.0;
-    for (k, [x, z, state]) in [[10.0, 20.0, first], [30.0, 40.0, f.states.red]].into_iter().enumerate() {
+    for (k, [x, z, state]) in [[10.0, 20.0, first], [30.0, 40.0, f.states.red]]
+        .into_iter()
+        .enumerate()
+    {
         let o = (layout.light_base.unwrap() + k as f64 * layout.light_stride.unwrap()) as usize;
-        for (at, v) in [(f.shown, 1.0), (f.x, x), (f.z, z), (f.yaw, 0.0), (f.state, state)] {
+        for (at, v) in [
+            (f.shown, 1.0),
+            (f.x, x),
+            (f.z, z),
+            (f.yaw, 0.0),
+            (f.state, state),
+        ] {
             snap[o + at as usize] = v as f32;
         }
     }
@@ -39,7 +48,10 @@ fn a_lamp_changing_lights_the_glow_where_its_pole_stands_not_looking_the_ground_
     assert_eq!(looks.get(), 0);
     // The first head's amber glow where its pole stands, on the ground there (1 m up at x 10).
     let d = &signals.draws;
-    assert_eq!(d.glows[usize::from(client_scene::street::signals::AMBER)], vec![d.near[0]]);
+    assert_eq!(
+        d.glows[usize::from(client_scene::street::signals::AMBER)],
+        vec![d.near[0]]
+    );
     assert!((d.near[0][13] - 1.0).abs() < 1e-6);
 }
 
@@ -60,7 +72,8 @@ mod right_hand {
     /// sim-core's `LANE` (crate-private: read from its source, as the TS test reads it).
     fn lane() -> f64 {
         let src = include_str!("../../../../sim-core/src/cars/mod.rs");
-        let at = src.find("const LANE: f32 = ").expect("LANE in cars/mod.rs") + "const LANE: f32 = ".len();
+        let at = src.find("const LANE: f32 = ").expect("LANE in cars/mod.rs")
+            + "const LANE: f32 = ".len();
         src[at..src[at..].find(';').unwrap() + at].parse().unwrap()
     }
 
@@ -70,7 +83,12 @@ mod right_hand {
 
     /// The game's view: a 1920 × 1080 picture through the game's camera.
     fn camera() -> GameCamera {
-        GameCamera::new(Lens { fov: std::f64::consts::FRAC_PI_4, near: 0.1, far: 1000.0, near_share: 0.0 })
+        GameCamera::new(Lens {
+            fov: std::f64::consts::FRAC_PI_4,
+            near: 0.1,
+            far: 1000.0,
+            near_share: 0.0,
+        })
     }
 
     fn screen_x(c: &GameCamera, x: f64, z: f64) -> f64 {
@@ -86,7 +104,16 @@ mod right_hand {
     /// The camera 20 m behind the car (`behind` 1) or in front of it (-1), looking at it.
     fn look(c: &mut GameCamera, behind: f64) {
         let f = forward();
-        c.set_pose((-f[1] * behind).atan2(-f[0] * behind), 1.1, 20.0, 0.0, 0.0, 0.0, 0.0, 0.0);
+        c.set_pose(
+            (-f[1] * behind).atan2(-f[0] * behind),
+            1.1,
+            20.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        );
     }
 
     #[test]
@@ -143,7 +170,10 @@ mod right_hand {
             }
         }
         // (Two carriageways along +x: going +x at z = 0, its pair going -x at z = 9, on its left.)
-        let roads = [road(0.0, 9.0, "motorway", Some(1)), road(9.0, 9.0, "motorway", Some(-1))];
+        let roads = [
+            road(0.0, 9.0, "motorway", Some(1)),
+            road(9.0, 9.0, "motorway", Some(-1)),
+        ];
         // (Its inside, towards the pair: -1, the other side from (t.z, -t.x), +z.)
         assert_eq!(inside_of(&roads, 0), -1);
         assert!(screen_x(&c, 0.0, 9.0) < 960.0 - 10.0);

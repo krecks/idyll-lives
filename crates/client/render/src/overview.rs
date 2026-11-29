@@ -67,9 +67,18 @@ pub fn dirty_rect(
     cols: i64,
 ) -> Option<CellRect> {
     let n = codes.len();
-    let rows = if cols > 0 { (n as i64 + cols - 1) / cols } else { 0 };
+    let rows = if cols > 0 {
+        (n as i64 + cols - 1) / cols
+    } else {
+        0
+    };
     let Some(before) = before.filter(|b| b.len() == n) else {
-        return (n > 0).then_some(CellRect { i0: 0, j0: 0, i1: cols, j1: rows });
+        return (n > 0).then_some(CellRect {
+            i0: 0,
+            j0: 0,
+            i1: cols,
+            j1: rows,
+        });
     };
     let at = |h: Option<&[u8]>, k: usize| h.and_then(|h| h.get(k)).copied().unwrap_or(0);
     let mut r: Option<CellRect> = None;
@@ -79,7 +88,12 @@ pub fn dirty_rect(
             continue;
         }
         let (i, j) = (k as i64 % cols, k as i64 / cols);
-        let c = r.get_or_insert(CellRect { i0: i, j0: j, i1: i + 1, j1: j + 1 });
+        let c = r.get_or_insert(CellRect {
+            i0: i,
+            j0: j,
+            i1: i + 1,
+            j1: j + 1,
+        });
         c.i0 = c.i0.min(i);
         c.i1 = c.i1.max(i + 1);
         c.j1 = j + 1;
@@ -89,7 +103,15 @@ pub fn dirty_rect(
 
 /// Row `j`'s runs of one use (none left out) from column `i0` up to `i1`, a new run where the use or the hatching
 /// changes. Into `out` (emptied first).
-pub fn row_runs(codes: &[u8], hatch: Option<&[u8]>, cols: i64, j: i64, i0: i64, i1: i64, out: &mut Vec<UseRun>) {
+pub fn row_runs(
+    codes: &[u8],
+    hatch: Option<&[u8]>,
+    cols: i64,
+    j: i64,
+    i0: i64,
+    i1: i64,
+    out: &mut Vec<UseRun>,
+) {
     out.clear();
     let base = j * cols;
     let mut open = false;
@@ -97,13 +119,22 @@ pub fn row_runs(codes: &[u8], hatch: Option<&[u8]>, cols: i64, j: i64, i0: i64, 
         let k = (base + i) as usize;
         let code = codes[k];
         let hatched = code != 0 && hatch.is_some_and(|h| h.get(k).is_some_and(|&v| v != 0));
-        if open && let Some(run) = out.last_mut().filter(|r| r.code == code && r.hatched == hatched) {
+        if open
+            && let Some(run) = out
+                .last_mut()
+                .filter(|r| r.code == code && r.hatched == hatched)
+        {
             run.n += 1;
             continue;
         }
         open = code != 0 && use_of_code(f64::from(code)).is_some();
         if open {
-            out.push(UseRun { i, n: 1, code, hatched });
+            out.push(UseRun {
+                i,
+                n: 1,
+                code,
+                hatched,
+            });
         }
     }
 }
@@ -113,8 +144,13 @@ pub fn tiles_of(r: CellRect, cols: i64, rows: i64) -> Vec<i64> {
     let up = |a: i64| (a + TILE - 1).div_euclid(TILE);
     let across = up(cols);
     let (t0, u0) = (r.i0.div_euclid(TILE).max(0), r.j0.div_euclid(TILE).max(0));
-    let (t1, u1) = (across.min(up(cols.min(r.i1))), up(rows).min(up(rows.min(r.j1))));
-    (u0..u1).flat_map(|u| (t0..t1).map(move |t| u * across + t)).collect()
+    let (t1, u1) = (
+        across.min(up(cols.min(r.i1))),
+        up(rows).min(up(rows.min(r.j1))),
+    );
+    (u0..u1)
+        .flat_map(|u| (t0..t1).map(move |t| u * across + t))
+        .collect()
 }
 
 /// A tile's mesh: positions (game space), sRGB colours with their alpha, triangles; shown or put out.
@@ -129,7 +165,8 @@ pub struct TileMesh {
 impl TileMesh {
     fn vertex(&mut self, x: f64, y: f64, z: f64, rgb: [u8; 3], alpha: f64) -> u32 {
         self.positions.push([x as f32, y as f32, z as f32]);
-        self.colours.push([rgb[0], rgb[1], rgb[2], (alpha * 255.0).round() as u8]);
+        self.colours
+            .push([rgb[0], rgb[1], rgb[2], (alpha * 255.0).round() as u8]);
         self.positions.len() as u32 - 1
     }
 }
@@ -139,7 +176,9 @@ fn palette() -> (Vec<[u8; 3]>, Vec<[u8; 3]>) {
     let mut rgb = vec![[0; 3]];
     let mut shade = vec![[0; 3]];
     for hex in USE_COLORS {
-        let c: [u8; 3] = std::array::from_fn(|k| u8::from_str_radix(&hex[1 + 2 * k..3 + 2 * k], 16).unwrap_or(0));
+        let c: [u8; 3] = std::array::from_fn(|k| {
+            u8::from_str_radix(&hex[1 + 2 * k..3 + 2 * k], 16).unwrap_or(0)
+        });
         shade.push(c.map(|v| (f64::from(v) * STRIPE_SHADE).round() as u8));
         rgb.push(c);
     }
@@ -225,9 +264,20 @@ impl UseOverlay {
             || self.scale != self.drawn_scale
             || layer != self.layer;
         let rect = if whole {
-            Some(CellRect { i0: 0, j0: 0, i1: cols, j1: rows })
+            Some(CellRect {
+                i0: 0,
+                j0: 0,
+                i1: cols,
+                j1: rows,
+            })
         } else {
-            dirty_rect(self.codes.as_deref(), codes, self.hatch.as_deref(), hatch, cols)
+            dirty_rect(
+                self.codes.as_deref(),
+                codes,
+                self.hatch.as_deref(),
+                hatch,
+                cols,
+            )
         };
         if whole {
             for t in self.tiles.values_mut() {
@@ -242,7 +292,12 @@ impl UseOverlay {
             return;
         };
         // (A neighbour of a changed cell may gain or lose its edge band.)
-        let grown = CellRect { i0: r.i0 - 1, j0: r.j0 - 1, i1: r.i1 + 1, j1: r.j1 + 1 };
+        let grown = CellRect {
+            i0: r.i0 - 1,
+            j0: r.j0 - 1,
+            i1: r.i1 + 1,
+            j1: r.j1 + 1,
+        };
         for t in tiles_of(grown, cols, rows) {
             self.draw_tile(t, drape);
         }
@@ -268,7 +323,11 @@ impl UseOverlay {
         let edge = (USE_CELL * EDGE_MAX).min(EDGE_W.max(MIN_EDGE_PX * self.scale));
         let mut m = TileMesh::default();
         let at = |i: i64, j: i64| {
-            if i < 0 || j < 0 || i >= cols || j >= rows { 0 } else { codes[(j * cols + i) as usize] }
+            if i < 0 || j < 0 || i >= cols || j >= rows {
+                0
+            } else {
+                codes[(j * cols + i) as usize]
+            }
         };
         let mut runs = Vec::new();
         let c = USE_CELL;
@@ -282,7 +341,13 @@ impl UseOverlay {
                 strip(&mut m, [x0, x1], run.n, [z, z + c], rgb, fill, drape);
                 if run.hatched {
                     for k in 0..run.n {
-                        stripes(&mut m, (run.i + k) as f64 * c, z, self.shade[run.code as usize], drape);
+                        stripes(
+                            &mut m,
+                            (run.i + k) as f64 * c,
+                            z,
+                            self.shade[run.code as usize],
+                            drape,
+                        );
                     }
                 }
                 // Edge bands: along the run's top and bottom where the row beyond has another use, and at its ends
@@ -344,8 +409,22 @@ fn strip(
 fn stripes(m: &mut TileMesh, x: f64, z: f64, rgb: [u8; 3], drape: &dyn Fn(f64, f64) -> f64) {
     let (c, a) = (USE_CELL, STRIPE_HALF);
     let mut v = |u: f64, w: f64| m.vertex(x + u, drape(x + u, z + w) + LIFT, z + w, rgb, STRIPE);
-    let hex = [v(0.0, 0.0), v(a, 0.0), v(c, c - a), v(c, c), v(c - a, c), v(0.0, a)];
-    let corners = [v(c - a, 0.0), v(c, 0.0), v(c, a), v(0.0, c - a), v(a, c), v(0.0, c)];
+    let hex = [
+        v(0.0, 0.0),
+        v(a, 0.0),
+        v(c, c - a),
+        v(c, c),
+        v(c - a, c),
+        v(0.0, a),
+    ];
+    let corners = [
+        v(c - a, 0.0),
+        v(c, 0.0),
+        v(c, a),
+        v(0.0, c - a),
+        v(a, c),
+        v(0.0, c),
+    ];
     for k in 1..5 {
         m.indices.extend([hex[0], hex[k], hex[k + 1]]);
     }

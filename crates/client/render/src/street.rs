@@ -1777,7 +1777,9 @@ impl Street {
 
     /// Whether chunk `id` is drawn in full (streamed in, or every chunk is): the town view leaves its houses out.
     pub fn chunk_drawn(&self, id: f64) -> bool {
-        self.wanted.as_ref().is_none_or(|w| w.contains(&(id as i64)))
+        self.wanted
+            .as_ref()
+            .is_none_or(|w| w.contains(&(id as i64)))
     }
 
     /// The lots' houses the far LOD draws, each with its chunk and how it looks far off (`HousePlanner::far_look`,
