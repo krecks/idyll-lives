@@ -73,16 +73,29 @@ fn vs(v: VertexIn) -> VsOut {
     return o;
 }
 
-/// Inside a lot's pad (`pad_mask`), for the terrain.
-fn on_pad(world: vec3f, flags: u32) -> bool {
-    if ((flags & FLAG_PADS) == 0u) {
-        return false;
-    }
-    let t = floor(world.xz - ground.pad_area.xy);
+/// Whether the pad mask is set at `at` (game space).
+fn masked(at: vec2f) -> bool {
+    let t = floor(at - ground.pad_area.xy);
     if (t.x < 0.0 || t.y < 0.0 || t.x >= ground.pad_area.z || t.y >= ground.pad_area.w) {
         return false;
     }
     return textureLoad(pad_mask, vec2i(t), 0).r > 0.5;
+}
+
+/// The terrain's pixel wholly inside a lot's pad (`pad_mask`; `reach`: half the pixel's footprint on the ground, m).
+/// A pixel on a lot's edge is drawn whole: the discard is the pixel's, not each sample's, and a pixel half on the
+/// slab would leave its other samples empty (the sky through a seam, every metre or two along each lot).
+fn on_pad(world: vec3f, flags: u32, reach: vec2f) -> bool {
+    if ((flags & FLAG_PADS) == 0u || !masked(world.xz)) {
+        return false;
+    }
+    return masked(world.xz + vec2f(reach.x, reach.y)) && masked(world.xz - vec2f(reach.x, reach.y))
+        && masked(world.xz + vec2f(reach.x, -reach.y)) && masked(world.xz - vec2f(reach.x, -reach.y));
+}
+
+/// Half a pixel's footprint on the ground at `world` (before any branch: Tint's uniformity rule).
+fn footprint(world: vec3f) -> vec2f {
+    return 0.5 * (abs(dpdx(world.xz)) + abs(dpdy(world.xz)));
 }
 
 #if PASS_COLOR
@@ -119,7 +132,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let base = map_at(mat.layers.x, uv, duv1, duv2);
     let bump = map_at(mat.layers.y, uv, duv1, duv2).xyz * 2.0 - 1.0;
     let arm = select(vec3f(1.0), map_at(mat.layers.z, uv, duv1, duv2).rgb, mat.layers.z != 0u);
-    if (on_pad(in.world, in.flags)) {
+    if (on_pad(in.world, in.flags, footprint(in.world))) {
         discard;
     }
 #if DIG
@@ -146,7 +159,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
 #else
 @fragment
 fn fs(in: VsOut) {
-    if (on_pad(in.world, in.flags)) {
+    if (on_pad(in.world, in.flags, footprint(in.world))) {
         discard;
     }
 #if DIG

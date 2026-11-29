@@ -93,7 +93,7 @@ pub struct Ground<'w> {
 impl<'w> Ground<'w> {
     /// The ground of `layout`'s land: every tile shaded (its two coarser levels made), the pads drawn and their mask,
     /// the maps' paths laid.
-    pub fn new(layout: LandscapeLayout<'w>, looks: Looks, painter: paths::Painter) -> Ground<'w> {
+    pub fn new(layout: LandscapeLayout<'w>, looks: Looks) -> Ground<'w> {
         let mut tiles = Tiles::new(&layout, looks.reach);
         for k in 0..tiles.tiles.len() {
             tiles.shade_tile(&layout, k);
@@ -125,7 +125,7 @@ impl<'w> Ground<'w> {
             maps,
             gpu: None,
             block_dirty: true,
-            painter,
+            painter: paths::Painter::default(),
             maps_waiting: false,
         }
     }
@@ -135,8 +135,10 @@ impl<'w> Ground<'w> {
     }
 
     /// The ground put on `lot`'s GPU: its region, the levels' shared indices, a mesh row a level made, an instance
-    /// a tile, the pads, the maps drawn, and the ground's group 3 (its textures and block).
-    pub fn attach(&mut self, lot: &mut Lot, gpu: &Gpu, layouts: &Layouts) {
+    /// a tile, the pads, the maps drawn by `painter` (once its pipelines are: `frame` draws them then), and the
+    /// ground's group 3 (its textures and block).
+    pub fn attach(&mut self, lot: &mut Lot, gpu: &Gpu, layouts: &Layouts, painter: &paths::Painter) {
+        self.painter = painter.clone();
         let core = &mut lot.core;
         let f = self.frame_of();
         let (w, d) = tiles::world_size(&self.layout);

@@ -22,6 +22,8 @@ use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
 use client_render::frame::{Frame, Renderer};
+use client_render::ground::paths::Painter;
+use client_render::ground::{Ground, Looks};
 use client_render::gpu::instances::flags;
 use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
@@ -60,6 +62,8 @@ const MIRROR_PATH: (f64, f64, f64, f64, f64, f64) = (4.4, 6.0, 0.8, -0.4, 0.2, 2
 const START_ALPHA: f64 = -PI * 0.62;
 /// The ground's stand-in reaches this far round the plot (m).
 const GROUND: f32 = 400.0;
+/// The town view's blend over which the town's ground map comes in (`PlayCanvasRenderer.ts` `TOWN_FADE`).
+const TOWN_FADE: f64 = 0.03;
 /// The sun map's square reaches this far past the plot's corners (`PlayCanvasRenderer.ts` `SHADOW_MARGIN`).
 const SHADOW_MARGIN: f64 = 10.0;
 /// The stand-in ground's tone over `material.ground` (its grass map is grey: the land's colour tones it, as
@@ -267,6 +271,8 @@ struct Loading {
     scene: Option<Built>,
     /// The gallery's camera, made with its scene.
     pose: Option<Pose>,
+    /// A big world's ground (R-13), made with the lot's scene.
+    ground: Option<Ground<'static>>,
     /// What the lot was made of, for Build mode (R-11): the world, its plot, the looks, the manifests, the things.
     made: Option<MadeOf>,
     error: Option<String>,
@@ -281,6 +287,13 @@ pub struct LotView {
     pending: Option<Rc<World>>,
     building: bool,
     lot: Option<Lot>,
+    /// A big world's ground (R-13) once on the GPU with the lot, and the path renderer its maps are drawn by.
+    ground: Option<Ground<'static>>,
+    painter: Option<Painter>,
+    /// The town view's blend and the camera's radius as last framed (the ground's levels and map).
+    town: (f64, f64),
+    /// `?standin=1` (a bench build): a big world drawn on the flat stand-in, not its ground (what the ground costs).
+    standin: bool,
     lamps: Option<LampState>,
     /// The lamps switched off (sim-core `lights.rs`), as the newest delivery had them.
     lamps_off: Option<HashSet<u32>>,
@@ -496,7 +509,8 @@ async fn build(
     assets: Rc<Assets>,
     layers: bool,
     looks: client_scene::house::HouseLooks,
-) -> Result<(Built, Vec<build_mode::Thing>, Option<usize>), String> {
+    reach: Option<[f64; 2]>,
+) -> Result<(Built, Vec<build_mode::Thing>, Option<usize>, Option<Ground<'static>>), String> {
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
     };
@@ -549,14 +563,27 @@ async fn build(
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
-    let lawn = scene.ground(
-        [centre[0], -0.02, centre[2]],
-        [GROUND; 2],
-        slot,
-        colour(LAWN),
-    );
-    // (The landscape is kept out of the lamps: the garden's pools light it.)
-    scene.place(lawn, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
+    // A big world's ground (R-13): its tiles shaded and its pads drawn here; else the flat stand-in.
+    let big = world
+        .meta
+        .as_ref()
+        .and_then(|m| m.world.as_ref())
+        .and_then(|l| l.size)
+        == Some(WorldSize::Big);
+    let land = reach.filter(|_| big).map(|reach| {
+        let stone = scene.surface(Surface::of(&or_white("material.wall.stone"), layers));
+        land_ground(&world, [x + w / 2.0, z + d / 2.0], slot, stone, reach)
+    });
+    if land.is_none() {
+        let lawn = scene.ground(
+            [centre[0], -0.02, centre[2]],
+            [GROUND; 2],
+            slot,
+            colour(LAWN),
+        );
+        // (The landscape is kept out of the lamps: the garden's pools light it.)
+        scene.place(lawn, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
+    }
 
     // The things, their contact shadows and props, the items' models (`client_render::contents`, R-21).
     let entries: RefCell<HashMap<String, Option<Rc<ModelEntryX>>>> = RefCell::default();
@@ -621,7 +648,24 @@ async fn build(
         (scene, maps, centre, reach, lamps, Some(contents)),
         things,
         star,
+        land,
     ))
+}
+
+/// A big world's ground (R-13): its land laid out (the world's size, lots, meta and junctions: `land_world`), every
+/// tile shaded, the pads drawn; `home`: the viewed plot's middle, whose pad is the datum. shortcut: the land's world is
+/// leaked (the layout borrows it for as long as the lot lives; one a load here), until the session (G-10) keeps the
+/// world the landscape is laid from.
+fn land_ground(world: &World, home: [f64; 2], slot: u16, stone: u16, reach: [f64; 2]) -> Ground<'static> {
+    let mut s = house::structure(world);
+    s.junctions = world.junctions.as_deref().cloned();
+    s.parking = world.parking.as_deref().cloned();
+    s.car_parks = world.car_parks.as_deref().cloned();
+    let land: &'static client_base::protocol_world::WorldStructure =
+        Box::leak(Box::new(client_scene::nature::render_data::land_world(&s)));
+    let layout = client_scene::nature::LandscapeLayout::new(land, client_scene::nature::Growth::default());
+    let datum = layout.pad_at(home[0], home[1]).unwrap_or(0.0);
+    Ground::new(layout, Looks { slot, stone, datum, reach })
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -844,6 +888,10 @@ impl LotView {
             pending: None,
             building: false,
             lot: None,
+            ground: None,
+            painter: None,
+            town: (0.0, 0.0),
+            standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
             lamps: None,
             lamps_off: None,
             contents: None,
@@ -952,6 +1000,12 @@ impl LotView {
             web_sys::console::error_1(&format!("[client] the lot: {why}").into());
         }
         let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
+        if self.painter.is_none() && self.gallery.is_none() {
+            // The ground maps' path renderer, made with the session's pipelines (none in a drawn frame).
+            let (painter, fill) = Painter::start(&renderer.gpu);
+            wasm_bindgen_futures::spawn_local(fill);
+            self.painter = Some(painter);
+        }
         let mut moved = false;
         let more = if let Some(g) = &self.gallery {
             // The gallery: its scene once the manifests are in.
@@ -1111,6 +1165,7 @@ impl LotView {
                     self.wake.clone(),
                 ));
                 let items = self.items.clone();
+                let reach = (!self.standin).then_some(renderer.quality.settings.open_world.tiles);
                 wasm_bindgen_futures::spawn_local(async move {
                     let assets = Rc::new(assets);
                     let built = build(
@@ -1121,12 +1176,14 @@ impl LotView {
                         assets.clone(),
                         layers,
                         looks.clone(),
+                        reach,
                     )
                     .await;
                     let mut l = into.borrow_mut();
                     match built {
-                        Ok((scene, things, star)) => {
+                        Ok((scene, things, star, ground)) => {
                             l.scene = Some(scene);
+                            l.ground = ground;
                             l.made = Some((world, plot, looks, assets, things, star));
                         }
                         Err(why) => l.error = Some(why),
@@ -1243,6 +1300,10 @@ impl LotView {
                                 star,
                             };
                             self.build.made(&renderer.gpu, layouts, set, &mut lot, made);
+                        }
+                        if let (Some(mut ground), Some(painter)) = (l.ground.take(), &self.painter) {
+                            ground.attach(&mut lot, &renderer.gpu, layouts, painter);
+                            self.ground = Some(ground);
                         }
                         lot.mix = self.mix;
                         self.cut = None;
@@ -1408,6 +1469,20 @@ impl LotView {
                 renderer.gate.scene_changed();
             }
         }
+        // The ground's levels by the camera's target, the town's map by the town view's blend (R-13).
+        if let Some(ground) = &mut self.ground {
+            let (blend, radius) = self.town;
+            let map = if renderer.diag.has("notownground") {
+                0.0
+            } else {
+                (blend / TOWN_FADE).min(1.0)
+            };
+            let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
+            let town = if renderer.diag.has("notownwoods") { 0.0 } else { blend };
+            if ground.frame(lot, &renderer.gpu, target, (town, radius), map) {
+                renderer.gate.scene_changed();
+            }
+        }
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
         }
@@ -1527,6 +1602,8 @@ impl LotView {
         let f = play.apply(f64::from(w), f64::from(h.max(1)), &NoWorld);
         let cam = &play.camera;
         let (eye, target) = cam.drawn();
+        let radius = (0..3).map(|k| (eye[k] - target[k]).powi(2)).sum::<f64>().sqrt();
+        self.town = (f.blend, radius);
         let camera = Camera {
             eye: eye.map(|x| x as f32),
             target: target.map(|x| x as f32),
