@@ -90,6 +90,8 @@ pub enum Kind {
     /// The landscape's ground (`ground`, R-13: `wgsl/ground.wgsl`, the ground layout's group 3): the main view and the
     /// pre-pass only; casts nothing.
     Ground = 13,
+    /// A tree's impostor card (`wgsl/impostor.wgsl`, R-15: `plants`): the main view only; casts nothing.
+    Impostor = 14,
 }
 
 impl Kind {
@@ -104,6 +106,7 @@ impl Kind {
                 | Kind::Trunk
                 | Kind::Foliage
                 | Kind::Leaves
+                | Kind::Impostor
         )
     }
 
@@ -126,7 +129,7 @@ impl Kind {
     }
 }
 
-const KINDS: [Kind; 14] = [
+const KINDS: [Kind; 15] = [
     Kind::Opaque,
     Kind::Cutout,
     Kind::Contact,
@@ -141,9 +144,10 @@ const KINDS: [Kind; 14] = [
     Kind::Foliage,
     Kind::Leaves,
     Kind::Ground,
+    Kind::Impostor,
 ];
 /// The rows of `wgsl/surface.wgsl` and `overlay.wgsl` the kinds are drawn with.
-const ROWS: [&str; 14] = [
+const ROWS: [&str; 15] = [
     "object",
     "object_cutout",
     "contact_shadow",
@@ -158,6 +162,7 @@ const ROWS: [&str; 14] = [
     "foliage",
     "leaves",
     "ground",
+    "impostor",
 ];
 /// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
 const MAIN: usize = 0;
@@ -315,6 +320,9 @@ pub struct Scene {
     /// (the preset's; count 0: none).
     pub mirrors: Vec<(usize, MirrorFace)>,
     pub mirror_quality: crate::mirrors::Quality,
+    /// The trees' impostor cards (R-15, `plants`): a slot's material row takes these for its `uv` (half the card, its
+    /// middle's height, the pictures' two heights: `wgsl/impostor.wgsl`).
+    pub cards: Vec<(u16, [f32; 4])>,
 }
 
 /// A triangle list wound so each front's edges cross against its normal (fronts counter-clockwise on screen in the
@@ -1062,7 +1070,7 @@ pub struct Added {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 14]; 5],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 15]; 5],
     groups: &'a Groups,
     mirrors: &'a Mirrors,
     residents: Option<&'a Residents>,
@@ -1156,7 +1164,7 @@ pub struct Lot {
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 14]; 5],
+    pipes: [[Option<wgpu::RenderPipeline>; 15]; 5],
     /// The mirrors' reflections (R-12).
     pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1194,7 +1202,7 @@ pub struct Lot {
     /// Maps that could not be used (no file given, not square, under the small array's size): drawn without.
     pub missing: Vec<String>,
     /// Per template its meshes and kinds; the lot's region; per placement its instances (empty: removed).
-    meshes: Vec<Vec<(u32, Kind)>>,
+    pub(crate) meshes: Vec<Vec<(u32, Kind)>>,
     region: u32,
     placed: Vec<Vec<u32>>,
     /// The ground's group 3 (`ground::Ground::attach`); the bundles are recorded again when it is replaced.
@@ -1202,7 +1210,7 @@ pub struct Lot {
 }
 
 /// The instances of a copy of a template (`meshes`) at `rows` in `region`. (Only what `Kind::casts` casts the sun's shadow.)
-fn place(
+pub(crate) fn place(
     core: &mut Core,
     region: u32,
     meshes: &[(u32, Kind)],
@@ -1372,11 +1380,14 @@ impl Lot {
             }
         }
         let layer = |name: &Option<String>| name.as_ref().map_or(0, |n| layers[n]);
-        let rows: Vec<MaterialRow> = scene
+        let mut rows: Vec<MaterialRow> = scene
             .surfaces
             .iter()
             .map(|s| MaterialRow::of(s, layer(&s.albedo), layer(&s.normal), layer(&s.arm)))
             .collect();
+        for &(slot, uv) in &scene.cards {
+            rows[usize::from(slot)].uv = uv;
+        }
         let maps_bytes: u64 = (0..2)
             .map(|class| {
                 let per_layer: u64 = (0..levels(MAP_SIZES[class]))
