@@ -47,14 +47,16 @@ pub fn cloud_cover(size: usize) -> Vec<u8> {
 
 /// The clouds' shadows' map on the GPU (R8, `COVER_SIZE`², read at its one level by the scene's sampler, which tiles).
 pub fn cloud_map(gpu: &Gpu) -> wgpu::TextureView {
+    // (Made once a session: every lot built takes it.)
+    static COVER: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
     let side = COVER_SIZE as u32;
-    let texels = cloud_cover(COVER_SIZE);
+    let texels = COVER.get_or_init(|| cloud_cover(COVER_SIZE));
     texture(
         gpu,
         "cloud shadows",
         wgpu::TextureFormat::R8Unorm,
         (side, side),
-        &texels,
+        texels,
         1,
     )
 }

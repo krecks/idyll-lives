@@ -385,6 +385,12 @@ impl Water {
         self.rows = Some((0, size.1));
     }
 
+    /// What is drawn: the sheet, the tiles with ponds, the squares with water.
+    pub fn drawn(&self) -> (bool, usize, usize) {
+        let wet = self.blocks.chunks(2).filter(|b| !b[0].is_nan()).count();
+        (self.sheet.is_some(), self.ponds.len(), wet)
+    }
+
     /// Whether any of the water drawn is in `view` (`Landscape.waterInView`: a square of the land's water, or with no
     /// height field the sheet).
     pub fn in_view(&self, view: &View) -> bool {
@@ -421,12 +427,15 @@ impl Water {
         use crate::sky::{CLOUDS_H, CLOUDS_W, chain, texture};
         let rgba = wgpu::TextureFormat::Rgba8Unorm;
         let side = RIPPLE_SIZE as u32;
+        // (Made once a session: every lot built takes them.)
+        static RIPPLES: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        let texels = RIPPLES.get_or_init(|| ripple_texels(RIPPLE_SIZE));
         let ripples = texture(
             gpu,
             "water ripples",
             rgba,
             (side, side),
-            &ripple_texels(RIPPLE_SIZE),
+            texels,
             chain(side, side),
         );
         let (cw, ch) = (CLOUDS_W as u32, CLOUDS_H as u32);
@@ -760,6 +769,13 @@ mod tests {
             lot.draws.0
         };
         let before = draw(&mut renderer, &mut lot, 16.0);
+        let centre = |renderer: &crate::frame::Renderer| {
+            let p = crate::gpu::measure::tests::picture(renderer);
+            let (w, h) = renderer.gpu.size();
+            let at = ((h / 2 * w + w / 2) * 4) as usize;
+            [p[at], p[at + 1], p[at + 2]]
+        };
+        let bed = centre(&renderer);
         let mut w = Water::new(&ground.layout, ground.tiles.frame.expect("laid"), 0.0);
         let layouts = Layouts::new(&renderer.gpu.device);
         w.attach(
@@ -772,11 +788,48 @@ mod tests {
         assert!(g.sheet.is_some());
         assert_eq!(lot.block.outdoor.water_area[2], 1.5 / w.size.0 as f32);
         let after = draw(&mut renderer, &mut lot, 33.0);
+        let lake = centre(&renderer);
+        // The lake's bed under the sheet, blue through it.
+        assert!(
+            lake[2] > lake[0] + 40 && bed[0] > bed[2],
+            "bed {bed:?} lake {lake:?}"
+        );
         // The sheet's batch and the band.
         assert!(after >= before + 2, "{before} → {after}");
         assert_eq!(lot.block.outdoor.clouds[3], 1.0, "the band shown");
         assert!(w.in_view(&lot.main_view()));
         assert!(!w.sync(&mut lot, &renderer.gpu), "nothing more to write");
+    }
+
+    /// What the water and the sky make once a lot (`cargo test -p client-render --release --lib -- --ignored
+    /// made_once --nocapture`): the band's picture, the shadows' map, the ripples, the plain fixture's water.
+    #[test]
+    #[ignore]
+    fn made_once_timing() {
+        let ms = |f: &mut dyn FnMut()| {
+            let t = std::time::Instant::now();
+            f();
+            t.elapsed().as_secs_f64() * 1000.0
+        };
+        let world = plain();
+        let layout = land(&world);
+        let frame = TileFrame::of(&layout);
+        eprintln!(
+            "clouds_rgba {:.1} ms",
+            ms(&mut || drop(crate::sky::clouds_rgba()))
+        );
+        eprintln!(
+            "cloud_cover {:.1} ms",
+            ms(&mut || drop(crate::sky::cloud_cover(256)))
+        );
+        eprintln!(
+            "ripple_texels {:.1} ms",
+            ms(&mut || drop(ripple_texels(RIPPLE_SIZE)))
+        );
+        eprintln!(
+            "Water::new {:.1} ms",
+            ms(&mut || drop(Water::new(&layout, frame, 0.0)))
+        );
     }
 
     #[test]

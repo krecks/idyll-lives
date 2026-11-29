@@ -389,6 +389,8 @@ pub struct LotView {
     town: (f64, f64),
     /// `?standin=1` (a bench build): a big world drawn on the flat stand-in, not its ground (what the ground costs).
     standin: bool,
+    /// `?nowater=1` (a bench build): no water and no clouds' band (what they cost, R-16).
+    nowater: bool,
     lamps: Option<LampState>,
     /// The lamps switched off (sim-core `lights.rs`), as the newest delivery had them.
     lamps_off: Option<HashSet<u32>>,
@@ -1094,6 +1096,7 @@ impl LotView {
             painter: None,
             town: (0.0, 0.0),
             standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
+            nowater: cfg!(feature = "bench") && param(url, "nowater") == Some("1"),
             lamps: None,
             lamps_off: None,
             contents: None,
@@ -1682,9 +1685,15 @@ impl LotView {
                             (l.ground.take(), &self.painter)
                         {
                             ground.attach(&mut lot, &renderer.gpu, layouts, painter);
-                            water.attach(&mut lot, &renderer.gpu, layouts, &clouds);
+                            if !self.nowater {
+                                water.attach(&mut lot, &renderer.gpu, layouts, &clouds);
+                                let (sheet, ponds, wet) = water.drawn();
+                                web_sys::console::log_1(
+                                    &format!("[client] water: sheet {sheet}, {ponds} tiles with ponds, {wet} squares wet").into(),
+                                );
+                                self.water = Some(water);
+                            }
                             self.ground = Some(ground);
-                            self.water = Some(water);
                             self.haze = LandHaze::default();
                         }
                         // The clouds' shadows (the preset's, not `noclouds`) and the water flowing (not `noflow`).
