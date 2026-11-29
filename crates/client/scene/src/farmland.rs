@@ -122,12 +122,12 @@ pub enum FieldVerdict {
 /// What decides a field is farmed, asked at points across it (a 4 x 4 grid): `In` the farmland, `Out` of it (the
 /// town's apron too: a field may reach a road or a lot, which its map leaves clear; water and the world's edge, which
 /// `FieldClip` cuts it at), or `Never` (a mountain past its trees: no field there whatever the rest).
-pub type FieldTest = Box<dyn Fn(f64, f64) -> FieldVerdict>;
+pub type FieldTest<'a> = Box<dyn Fn(f64, f64) -> FieldVerdict + 'a>;
 
 /// Where the fields stop at (x, z), as the landscape asks (`Patchwork`'s clip): metres inside the farmland's own edge
 /// (a hedge along it) and metres inside the dry land (past the beach and the world's edge: a grass margin along it),
 /// each below 0 outside. The pair is `[edge, dry]`.
-pub type FieldClip = Box<dyn Fn(f64, f64) -> [f64; 2]>;
+pub type FieldClip<'a> = Box<dyn Fn(f64, f64) -> [f64; 2] + 'a>;
 
 /// A field's points asked across it and along it (`included`), and the share of them in the farmland for it to be
 /// farmed: half of it or more (cut at the farmland's edge, its crop is all inside it).
@@ -159,22 +159,22 @@ pub struct RowSpec {
 /// the grid's size) from its own shift. A field is farmed when the farmland covers most of it (`included`); its edges
 /// are the patchwork's straight lines, but where the farmland's own edge or the dry land's runs through it, which cut
 /// it there (`clip`, `cut`).
-pub struct Patchwork {
+pub struct Patchwork<'a> {
     pub depth: f64,
     pub grid: FieldGrid,
     pub seed: f64,
     c: f64,
     s: f64,
-    test: FieldTest,
-    clip: Option<FieldClip>,
+    test: FieldTest<'a>,
+    clip: Option<FieldClip<'a>>,
     rows: RefCell<HashMap<i64, RowSpec>>,
     farmed: RefCell<HashMap<i64, bool>>,
     cuts: RefCell<HashMap<i64, Option<Rc<FieldCut>>>>,
     kept: RefCell<HashMap<String, Vec<[f64; 2]>>>,
 }
 
-impl Patchwork {
-    pub fn new(grid: FieldGrid, seed: f64, test: FieldTest, clip: Option<FieldClip>) -> Self {
+impl<'a> Patchwork<'a> {
+    pub fn new(grid: FieldGrid, seed: f64, test: FieldTest<'a>, clip: Option<FieldClip<'a>>) -> Self {
         Patchwork {
             depth: grid.size * 0.8,
             c: libm::cos(grid.angle),
@@ -1000,7 +1000,7 @@ mod tests {
     use std::collections::HashSet;
 
     /// Farmland in a disc of radius 150 m round (300, 300), a pond at (420, 300).
-    fn disc() -> FieldTest {
+    fn disc() -> FieldTest<'static> {
         Box::new(|x, z| {
             if (x - 420.0).hypot(z - 300.0) < 30.0 {
                 return FieldVerdict::Never;
@@ -1164,10 +1164,10 @@ mod tests {
     fn dry(_x: f64, z: f64) -> f64 {
         (z - 300.0).abs() - 26.0
     }
-    fn clip() -> Option<FieldClip> {
+    fn clip() -> Option<FieldClip<'static>> {
         Some(Box::new(|x, z| [edge(x, z), dry(x, z)]))
     }
-    fn clipped() -> FieldTest {
+    fn clipped() -> FieldTest<'static> {
         Box::new(|x, z| {
             if edge(x, z) > 0.0 && dry(x, z) > 0.0 {
                 FieldVerdict::In
