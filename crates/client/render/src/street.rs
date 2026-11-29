@@ -29,11 +29,14 @@ use crate::lot::{Added, Kind, Lot, Part, Scene, Surface, glow_extra, mat};
 use client_base::assets_types::MaterialEntry;
 use client_base::chunks::{CHUNK, SUPERCHUNK, chunk_coords, distance_to_rect, group_of};
 use client_base::content_types_b::FenceStyleDef;
+use client_base::protocol_build::Axis;
 use client_base::protocol_world::WorldStructure;
 use client_scene::geometry::Geo;
 use client_scene::house::{HousePart, HousePlanner, HouseSurface, materials};
 use client_scene::street::building_dress::{PANE_SETS, pane_set_lit};
+use client_scene::street::fences::{fence_hedges, has_corner, plan_fences, wall_corners};
 use client_scene::street::plan::Mode;
+use client_scene::street::shown_fences::shown_fences;
 use client_scene::street::town_buildings::{LitPart, lit_at};
 use client_scene::street::{
     ChunkPlan, FOLIAGE, HEDGE, Inst, NO_FOCUS, ObjectLook, StreetBase, StreetSource, TownBuilding,
@@ -1027,6 +1030,8 @@ impl Street {
             .values()
             .flat_map(|g| g.models.iter().map(|m| m.0.clone()))
             .collect();
+        // (The viewed lot's hedges: `lot_fences`.)
+        out.push(FOLIAGE[HEDGE].to_string());
         out.sort();
         out.dedup();
         out
@@ -1505,10 +1510,12 @@ impl Street {
                 })
                 .collect()
         };
-        let (parts, porches): (Vec<Part>, Vec<(u32, Vec<Part>)>) = (
+        let (mut parts, porches): (Vec<Part>, Vec<(u32, Vec<Part>)>) = (
             share.parts.clone(),
             share.porches.iter().map(|(l, p)| (*l, p.clone())).collect(),
         );
+        let (fences, hedges) = self.lot_fences();
+        parts.extend(fences);
         let (cx, cz) = chunk_coords(chunk);
         let region = self.region(lot, gpu, [(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK]);
         // (Planned at the lot's own 0: not lowered.)
@@ -1517,6 +1524,16 @@ impl Street {
         else {
             return;
         };
+        // (The lot's hedges: the hedge model's copies, as the groups place theirs.)
+        if !hedges.is_empty()
+            && let Some((near, _)) = self.model_meshes(lot, gpu, FOLIAGE[HEDGE])
+        {
+            let casts = casts_shadow(FOLIAGE[HEDGE]) && self.options.shadows;
+            let f = flags::SHOWN | flags::NO_LAMPS | if casts { flags::CASTS_SUN } else { 0 };
+            added
+                .instances
+                .extend(lot.side_place(gpu, region, &near, &hedges, f));
+        }
         let mut lamps = Vec::new();
         for (look, p) in porches {
             if let Some((a, g, q)) = add_parts(lot, gpu, region, &p, &named(&p), false, &IDENTITY) {
@@ -1536,6 +1553,43 @@ impl Street {
         });
         let (bits, down) = self.cut;
         self.cut_lot(lot, bits, down);
+    }
+
+    /// The viewed lot's own fences as today's lot layer builds them (`buildWorld`'s `lotFences`: `shownFences` inside
+    /// the plot through `buildFences`, posts left out at walls, gates shut) and its hedges' copies (`lotHedges`): the
+    /// street's chunks leave both to the lot (`fence_key`).
+    fn lot_fences(&self) -> (Option<Part>, Vec<[f32; 16]>) {
+        let Some(l) = &self.layout else {
+            return (None, Vec::new());
+        };
+        let (world, styles) = (&*l.now, &l._owned.fence_styles);
+        let Some(p) = world.plots.iter().find(|p| p.id == self.focus) else {
+            return (None, Vec::new());
+        };
+        let end = |on: bool| if on { 1.0 } else { 0.0 };
+        let list: Vec<_> = shown_fences(world, styles)
+            .into_iter()
+            .filter(|f| {
+                f.x >= p.x
+                    && f.z >= p.z
+                    && f.x + end(f.axis == Axis::H) <= p.x + p.w
+                    && f.z + end(f.axis == Axis::V) <= p.z + p.d
+            })
+            .collect();
+        let walls = wall_corners(world.walls.iter().map(|w| (w.axis, w.x, w.z)));
+        let wall_at = |x: f64, z: f64| has_corner(&walls, x, z);
+        let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
+        let part = plan_fences(&list, styles, false, Some(&wall_at), None)
+            .and_then(|f| part_of(&f.geo, Kind::Opaque, plain, true, 1.0));
+        let hedges = fence_hedges(&list, styles)
+            .iter()
+            .map(|h| {
+                let mut m = [0.0f32; 16];
+                instance_matrix(h, true, &mut m);
+                m
+            })
+            .collect();
+        (part, hedges)
     }
 
     /// The cutaway (the look bits it drops walls for, or all walls `down`): the viewed lot's porch lamps go with their
@@ -1647,7 +1701,10 @@ impl Street {
             self.lamps = lamps;
             let g = ((lamps - 0.3) / 0.45).clamp(0.0, 1.0);
             // Pale glass by day, a warm glow at night (`LAMP_GLASS` times as bright, to bloom).
-            let glass = rgba8([0.62 + g * 1.7, 0.62 + g * 0.95, 0.58 + g * 0.2]);
+            // (Half of it, in linear light, a face: today's glass is opaque and shows its front faces; the glow
+            // here is added with both faces drawn, and a lantern is closed, so every pixel of it has two.)
+            let glass = [0.62 + g * 1.7, 0.62 + g * 0.95, 0.58 + g * 0.2];
+            let glass = rgba8(glass.map(|c| c.min(1.0) * 0.5f64.powf(1.0 / 2.2)));
             let strength = glow_extra(0, (1.0 + (crate::units::LAMP_GLASS - 1.0) * g) as f32);
             let pool = rgba8([0.62 * g, 0.46 * g, 0.26 * g]);
             let (mut glows, mut pools): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
@@ -1775,6 +1832,13 @@ impl Street {
     /// Whether every chunk to draw is planned and its group made (`plan` has nothing left).
     pub fn is_planned(&self) -> bool {
         self.todo.is_empty() && self.dirty.is_empty()
+    }
+
+    /// Whether nothing is left to plan, put up or swap in: the street drawn is the one asked for (the bench's
+    /// `settle`).
+    pub fn settled(&self) -> bool {
+        let up = |(g, p): (&i64, &GroupPlan)| self.on.get(g).is_some_and(|o| o.key == p.key);
+        self.is_planned() && self.swap.is_empty() && self.groups.iter().all(up)
     }
 }
 

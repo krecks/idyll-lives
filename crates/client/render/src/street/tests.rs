@@ -488,7 +488,15 @@ fn pools_hidden_by_day_are_drawn_by_night() {
             street.set_light(&mut lot, &s.renderer.gpu, 0.0, glow, 780.0, 2.0, 0.0);
             draw(&mut s, &mut lot, 780.0, 16.0);
         }
-        street.set_light(&mut lot, &s.renderer.gpu, lamps_at(night), glow, night, 2.0, 2000.0);
+        street.set_light(
+            &mut lot,
+            &s.renderer.gpu,
+            lamps_at(night),
+            glow,
+            night,
+            2.0,
+            2000.0,
+        );
         draw(&mut s, &mut lot, night, 2016.0);
         draw(&mut s, &mut lot, night, 2032.0);
         let pools: Vec<u32> = street.on.values().flat_map(|o| o.pools.clone()).collect();
@@ -498,8 +506,14 @@ fn pools_hidden_by_day_are_drawn_by_night() {
             .iter()
             .filter(|&&i| side.instances.get(i).flags & flags::HIDDEN != 0)
             .count();
-        assert_eq!(hidden, 0, "every pool is shown at night (day first: {day_first})");
+        assert_eq!(
+            hidden, 0,
+            "every pool is shown at night (day first: {day_first})"
+        );
         drawn.push(lot.draws.0);
     }
-    assert_eq!(drawn[0], drawn[1], "as many draws at night whether the day came first or not");
+    assert_eq!(
+        drawn[0], drawn[1],
+        "as many draws at night whether the day came first or not"
+    );
 }

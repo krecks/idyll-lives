@@ -109,6 +109,9 @@ impl Kind {
                 | Kind::Trunk
                 | Kind::Foliage
                 | Kind::Leaves
+                // (The land is opaque: drawn after the glass, which writes its depth, nothing of it showed through a
+                // window, and the contact shadows drawn before it were lost under it.)
+                | Kind::Ground
         )
     }
 
@@ -1196,6 +1199,8 @@ pub struct Lot {
     pub wind: f32,
     /// The daylight the plants' tint takes (`?daylight=` on the gallery), not the hour's.
     pub daylight: Option<f32>,
+    /// The sky's dome's radius (m): `SKY_RADIUS`, moved out in the town view (`sky_reach`).
+    pub sky_reach: f32,
     /// The sky's ambient harmonics (`set_sky`).
     sky_sh: [f32; 27],
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
@@ -1695,6 +1700,7 @@ impl Lot {
             mix: None,
             wind: 1.0,
             daylight: None,
+            sky_reach: crate::units::SKY_RADIUS,
             sky_sh: SKY_SH,
             region,
             placed,
@@ -2259,6 +2265,7 @@ impl Lot {
             b.sky[3] = d;
         }
         b.outdoor.set_light(&lit);
+        b.outdoor.set_reach(self.sky_reach);
         self.outdoor_draws
             .frame(b, frame.shown_ms, &lit, light.page, self.outdoor.is_some());
         if let Some([density, from]) = light.fog {

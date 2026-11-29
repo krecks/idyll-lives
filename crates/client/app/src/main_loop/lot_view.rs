@@ -2245,6 +2245,8 @@ impl LotView {
                 renderer.gate.scene_changed();
             }
         }
+        // The sky's dome moved out with the town view's far plane (`lotContents.ts` `skyReach`).
+        lot.sky_reach = client_render::units::sky_reach(camera.far, self.town.0 as f32);
         // The ground's levels by the camera's target, the town's map by the town view's blend (R-13).
         if let Some(ground) = &mut self.ground {
             let (blend, radius) = self.town;
@@ -2580,6 +2582,14 @@ impl LotView {
             far: cam.far() as f32,
         };
         (camera, [f.fog as f32, f.fog_from as f32])
+    }
+
+    /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera): the
+    /// bench's `settle` waits for it.
+    #[cfg(feature = "bench")]
+    pub fn busy(&self) -> bool {
+        let street = self.street.as_ref();
+        self.lot.is_none() || self.builds.busy() || street.is_some_and(|s| !s.borrow().settled())
     }
 
     /// Draws the lot into `frame`; false when there is nothing to draw yet.
