@@ -1,0 +1,470 @@
+//! The street drawn: the `neighbourGlass` counterpart (the panes a set at a time are the mesh one geometry of them all
+//! gives), and through the renderer on the machine's GPU: a town of the street tests (`streetChunks.test.ts`'s) planned
+//! and attached to a lot, lit by day and by night (pane sets written a bit at a time, nothing recorded again),
+//! streamed (groups up hidden within the byte budget, shown together), and what it costs a frame.
+
+use super::*;
+use crate::frame::Diag;
+use crate::gpu::measure::tests::renderer;
+use crate::lot::{Camera, Light};
+use crate::pipelines::{How, Key, Layouts, Set};
+use client_base::render_types::{Shading, WallMode};
+use client_scene::street::panes::{concat_mesh_data, pane_data};
+use serde_json::{Value, json};
+
+// ---- neighbourGlass.test.ts's counterpart ----
+
+/// The TS test's sets: three sets of panes, coloured and cut their own ways, one empty.
+fn sets() -> Vec<Geo> {
+    let mut sets: Vec<Geo> = (0..3)
+        .map(|k| {
+            let mut g = Geo::new();
+            g.color(if k > 0 { "#336699" } else { "#ffffff" }, 1.0);
+            for i in 0..=k {
+                let (i, k) = (i as f64, k as f64);
+                g.poly(
+                    &[
+                        [i, 0.0, k],
+                        [i + 1.0, 0.0, k],
+                        [i + 1.0, 1.0, k],
+                        [i, 1.0, k],
+                    ],
+                    [0.0, 0.0, 1.0],
+                    None,
+                    None,
+                    None,
+                );
+            }
+            g
+        })
+        .collect();
+    sets.push(Geo::new());
+    sets
+}
+
+#[test]
+fn the_neighbours_glass_a_set_at_a_time_is_one_geometrys_mesh_of_them() {
+    let sets = sets();
+    let panes: Vec<Panes> = sets.iter().map(|g| panes_of(g, 7)).collect();
+    let (placed, indices) = pane_mesh(panes.iter());
+    let ours: Vec<Vertex> = placed
+        .iter()
+        .flat_map(|s| s.vertices.iter().copied())
+        .collect();
+    // One geometry of them all, as the street would draw it whole.
+    let mut all = Geo::new();
+    for g in &sets {
+        all.append(g);
+    }
+    let whole = panes_of(&all, 7);
+    assert_eq!(ours, whole.0);
+    assert_eq!(indices, whole.1);
+    // The very arrays the TS's mesh has (`concatMeshData` of each set's `paneData`): positions, normals, uvs, the
+    // glass's one colour, its triangles (wound as every mesh here is).
+    let joined = concat_mesh_data(&sets.iter().map(pane_data).collect::<Vec<_>>()).unwrap();
+    assert_eq!(ours.len(), joined.positions.len() / 3);
+    for (i, v) in ours.iter().enumerate() {
+        assert_eq!(v.position, [0, 1, 2].map(|k| joined.positions[i * 3 + k]));
+        assert_eq!(v.uv, [0, 1].map(|k| joined.uvs[i * 2 + k]));
+        assert_eq!(
+            v.colour,
+            [0, 1, 2, 3].map(|k| joined.colors.as_ref().unwrap()[i * 4 + k])
+        );
+        assert_eq!(
+            v.normal,
+            [0, 1, 2].map(|k| snorm(f64::from(joined.normals[i * 3 + k])))
+        );
+        assert_eq!(v.slot, 7);
+    }
+    let mut theirs: Vec<u32> = match &joined.indices {
+        client_scene::geometry::Indices::U16(i) => i.iter().map(|&x| u32::from(x)).collect(),
+        client_scene::geometry::Indices::U32(i) => i.clone(),
+    };
+    crate::lot::wound(&ours, &mut theirs);
+    assert_eq!(indices, theirs);
+    // Each set's range is where its own vertices are: a set lit is its range written again, nothing else.
+    for (s, p) in placed.iter().zip(&panes) {
+        assert_eq!(&ours[s.first as usize..][..p.0.len()], &p.0[..]);
+    }
+    assert!(placed[3].vertices.is_empty());
+}
+
+// ---- the town through the renderer ----
+
+const LOTS: usize = 12;
+const LOT_W: f64 = 20.0;
+
+/// `streetChunks.test.ts`'s town: lots along both sides of a road along x at z = 23, a public lot, benches.
+fn town() -> WorldStructure {
+    let (mut plots, mut paths, mut facing, mut openings) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for i in 0..LOTS {
+        for north in [true, false] {
+            let x = i as f64 * LOT_W;
+            let z = if north { 0.0 } else { 26.0 };
+            let id = plots.len();
+            let house = if north {
+                json!([x + 3.0, 5, x + 13.0, 14])
+            } else {
+                json!([x + 4.0, 31, x + 14.0, 40])
+            };
+            let door = x + 8.0;
+            let public = i == 5 && north;
+            let mut p = json!({ "id": id, "name": id.to_string(), "x": x, "z": z, "w": LOT_W, "d": 20,
+                "public": public, "entry": [door + 0.5, if north { 18 } else { 28 }] });
+            if !public {
+                p["house"] = house;
+                // A window in the house's front wall, so its glass glows at night.
+                let wz = if north { 14 } else { 31 };
+                openings.push(json!({ "axis": "h", "x": x + 6.0, "z": wz, "kind": "window" }));
+            }
+            plots.push(p);
+            paths.push(if north {
+                json!({ "x": door, "z": 14, "w": 1, "d": 6 })
+            } else {
+                json!({ "x": door, "z": 26, "w": 1, "d": 5 })
+            });
+            paths.push(if north {
+                json!({ "x": x + 14.6, "z": 9.6, "w": 3, "d": 10.4 })
+            } else {
+                json!({ "x": x + 15.6, "z": 26, "w": 3, "d": 10.4 })
+            });
+            facing.push(if north { 2 } else { 0 });
+        }
+    }
+    let (w, d) = (LOTS as f64 * LOT_W, 46.0);
+    let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
+    let objects: Vec<Value> = [(1.0, 44.0, 2.0), (2.0, 61.0, 30.0), (3.0, 141.0, 3.0)]
+        .iter()
+        .map(|(id, x, z)| {
+            json!({ "id": id, "def": "gardenBench", "x": x, "z": z, "w": 2, "d": 1, "rot": 0, "quality": 0,
+                "sellValue": null })
+        })
+        .collect();
+    serde_json::from_value(json!({ "version": 0, "lotVersion": 0, "mode": "living", "exits": [], "sims": [],
+        "households": [], "walls": [], "openings": openings, "objects": objects,
+        "meshes": { "walls": m, "wallsLow": m, "floors": m },
+        "width": w, "depth": d, "plots": plots, "rooms": vec![0; (w * d) as usize],
+        "meta": { "kind": "town", "name": "Test", "streets": [], "paths": paths, "facing": facing, "seed": 1,
+            "roads": [{ "points": [[-10, 23], [w + 10.0, 23]], "width": 6, "ends": ["out", "out"] }] } }))
+    .expect("a world")
+}
+
+fn source() -> Source {
+    Source {
+        has: Box::new(|_| true),
+        vary: Box::new(|_| 0.0),
+        look: Box::new(|_| {
+            Some(ObjectLook {
+                model: "model.gardenBench".into(),
+                footprint: [2.0, 1.0],
+                stand_in: client_scene::model_entry::StandIn {
+                    layer: None,
+                    radius: 0.0,
+                },
+            })
+        }),
+        fence_styles: Vec::new(),
+        planner: HousePlanner::new(),
+    }
+}
+
+/// The street planned whole for `focus`.
+fn planned(street: &mut Street, world: &Rc<WorldStructure>, focus: f64) {
+    street.set_world(world.clone(), focus, source);
+    while street.plan(&|_| None, &|| 0.0, &mut || true) {}
+    assert!(street.is_planned());
+}
+
+struct Shot {
+    renderer: crate::frame::Renderer,
+    layouts: Layouts,
+    set: Set,
+}
+
+fn shot() -> Option<Shot> {
+    let renderer = renderer(480, 270)?;
+    let layouts = Layouts::new(&renderer.gpu.device);
+    let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+    let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+    pollster::block_on(fill);
+    Some(Shot {
+        renderer,
+        layouts,
+        set,
+    })
+}
+
+const CENTRE: [f32; 3] = [120.0, 0.0, 23.0];
+
+fn lot_with(s: &mut Shot, street: &mut Street) -> Lot {
+    let mut scene = Scene::default();
+    street.register(&mut scene);
+    let sun = crate::lot::test_sun(&mut s.renderer, CENTRE, 60.0);
+    let mut lot = Lot::new(
+        &s.renderer.gpu,
+        &s.layouts,
+        &s.set,
+        &scene,
+        &[],
+        CENTRE,
+        10.0,
+        sun,
+    )
+    .expect("made");
+    street.attach(&mut lot, &s.renderer.gpu);
+    lot
+}
+
+const CAMERA: Camera = Camera {
+    eye: [60.0, 30.0, -30.0],
+    target: CENTRE,
+    fov: 0.8,
+    near: 0.3,
+    far: 800.0,
+};
+
+fn draw(s: &mut Shot, lot: &mut Lot, minute: f64, now: f64) {
+    let light = Light {
+        minute,
+        shading: Shading::Soft,
+        diag: Diag::default(),
+        fog: None,
+        walls: WallMode::Cutaway,
+        page: false,
+    };
+    s.renderer.gate.scene_changed();
+    lot.plan(&mut s.renderer.budget, &light);
+    s.renderer
+        .frame(now, 0.0, |f| lot.draw(f, &CAMERA, &light, (480, 270)));
+}
+
+fn lamps_at(minute: f64) -> f64 {
+    let mut lit = client_scene::environment::Lighting::default();
+    client_scene::environment::lighting_at(minute, &client_scene::look::LOOK, &mut lit);
+    lit.lamps
+}
+
+#[test]
+fn the_town_is_drawn_by_group_and_lit_a_pane_set_at_a_time() {
+    let world = Rc::new(town());
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, 0.0);
+    let Some(mut s) = shot() else {
+        return;
+    };
+    let mut lot = lot_with(&mut s, &mut street);
+    let st = street.stats();
+    // 240 m of town in 64 m chunks (and the road's end past x = 0): a group a 128 m, every chunk drawn.
+    assert!(st.chunks >= 4, "{st:?}");
+    assert!(st.groups >= 2 && st.groups < st.chunks, "{st:?}");
+    assert!(st.upload_last > 0);
+    draw(&mut s, &mut lot, 13.0 * 60.0, 16.0);
+    let day = lot.draws.0;
+    assert!(day > 4, "the street's batches are drawn: {day}");
+    // Night: the lamps' glass glows, pools come, the panes go into the lit glass a set at a time.
+    let night = 22.0 * 60.0;
+    let glow = [1.0, 0.8, 0.5];
+    assert!(street.set_light(
+        &mut lot,
+        &s.renderer.gpu,
+        lamps_at(night),
+        glow,
+        night,
+        2.0,
+        2000.0
+    ));
+    let written = street.stats().panes_written;
+    assert!(
+        written > 0,
+        "some panes are lit at 22:00: {} houses, lamps {}",
+        street.houses(),
+        lamps_at(night)
+    );
+    draw(&mut s, &mut lot, night, 2016.0);
+    let recorded = side_rerecorded(&lot);
+    // Later that night nobody is up in the homes: their sets written again; no bundle is recorded again.
+    street.set_up(&vec![false; street.houses()]);
+    assert!(street.set_light(
+        &mut lot,
+        &s.renderer.gpu,
+        lamps_at(night),
+        glow,
+        night,
+        2.0,
+        3100.0
+    ));
+    assert!(street.stats().panes_written > written);
+    draw(&mut s, &mut lot, night, 3116.0);
+    assert_eq!(
+        side_rerecorded(&lot),
+        recorded,
+        "a pane set's bit records nothing"
+    );
+    // (Within the second: nothing is written again.)
+    street.set_up(&vec![true; street.houses()]);
+    let now = street.stats().panes_written;
+    street.set_light(
+        &mut lot,
+        &s.renderer.gpu,
+        lamps_at(night),
+        glow,
+        night,
+        2.0,
+        3500.0,
+    );
+    assert_eq!(street.stats().panes_written, now);
+    assert_eq!(crate::pipelines::made_in_play(), 0);
+}
+
+/// Bundles of the side core recorded again so far.
+fn side_rerecorded(lot: &Lot) -> u64 {
+    lot.side.as_ref().map_or(0, |s| s.draws.rerecorded)
+}
+
+#[test]
+fn a_lot_built_again_takes_the_street_as_it_is() {
+    let world = Rc::new(town());
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, 0.0);
+    let Some(mut s) = shot() else {
+        return;
+    };
+    let lot = lot_with(&mut s, &mut street);
+    let first = street.stats().upload_last;
+    assert!(first > 0);
+    // The focus next door: a new lot takes the last one's side core; only the groups planned again go up.
+    street.new_build();
+    planned(&mut street, &world, 2.0);
+    let (sun, lamp, picture) = lot.into_parts();
+    assert!(lamp.is_none());
+    let mut scene = Scene::default();
+    street.register(&mut scene);
+    let mut lot = Lot::new(
+        &s.renderer.gpu,
+        &s.layouts,
+        &s.set,
+        &scene,
+        &[],
+        CENTRE,
+        10.0,
+        sun,
+    )
+    .expect("made");
+    lot.set_picture(&s.renderer.gpu, picture);
+    let swaps = street.stats().swaps;
+    street.attach(&mut lot, &s.renderer.gpu);
+    let st = street.stats();
+    assert!(
+        st.swaps > swaps && (st.swaps - swaps) as usize <= 2,
+        "{st:?}"
+    );
+    assert!(
+        st.upload_last < first,
+        "{} of {first} bytes up again",
+        st.upload_last
+    );
+    draw(&mut s, &mut lot, 13.0 * 60.0, 16.0);
+    assert!(lot.draws.0 > 4);
+    assert_eq!(crate::pipelines::made_in_play(), 0);
+}
+
+#[test]
+fn a_focus_moving_next_door_plans_only_its_chunks_and_streaming_swaps_groups_whole() {
+    let world = Rc::new(town());
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, 0.0);
+    let all = street.stats().chunks;
+    // The focus next door: only the chunks round the two lots planned again.
+    street.new_build();
+    planned(&mut street, &world, 2.0);
+    let again = street.stats().planned;
+    assert!((1..=3).contains(&again), "{again} of {all} planned again");
+    // Back on the first lot: its plans are kept.
+    street.new_build();
+    planned(&mut street, &world, 0.0);
+    assert_eq!(street.stats().planned, 0, "the last plans are kept");
+    let Some(mut s) = shot() else {
+        return;
+    };
+    // Streaming: only the west chunks in full, the rest as the far LOD.
+    let west = [
+        client_base::chunks::chunk_at(10.0, 10.0),
+        client_base::chunks::chunk_at(10.0, 40.0),
+    ];
+    street.set_chunks(Some(&west));
+    while street.plan(&|_| None, &|| 0.0, &mut || true) {}
+    let mut lot = lot_with(&mut s, &mut street);
+    let first = street.stats();
+    assert!(
+        first.streamed && first.groups == 1 && first.far >= 1,
+        "{first:?}"
+    );
+    draw(&mut s, &mut lot, 13.0 * 60.0, 16.0);
+    // The camera goes east: every chunk asked for, planned, uploaded hidden a group a frame, shown together.
+    street.set_chunks(None);
+    while street.plan(&|_| None, &|| 0.0, &mut || true) {}
+    let mut frames = 0;
+    while !street.stream(&mut lot, &s.renderer.gpu, 1) {
+        frames += 1;
+        assert!(frames < 10);
+        // (Meanwhile the old groups are what is shown.)
+        assert_eq!(street.stats().groups, 1);
+        draw(
+            &mut s,
+            &mut lot,
+            13.0 * 60.0,
+            32.0 + f64::from(frames) * 16.0,
+        );
+    }
+    let after = street.stats();
+    assert!(
+        frames >= 1,
+        "the new groups took more than one frame's budget"
+    );
+    assert!(after.groups >= 2 && after.far == 0, "{after:?}");
+    assert_eq!(
+        (after.swaps - first.swaps) as usize,
+        after.groups,
+        "every group came in one swap"
+    );
+    draw(&mut s, &mut lot, 13.0 * 60.0, 400.0);
+    assert_eq!(crate::pipelines::made_in_play(), 0);
+}
+
+/// What the street adds to a frame on this GPU (`--ignored --nocapture`): the town drawn with and without it, frames
+/// back to back at the full clock (as `gpu-budget.md` asks), median of 5 runs of 200.
+#[test]
+#[ignore]
+fn what_the_street_costs_a_frame() {
+    let world = Rc::new(town());
+    let Some(mut s) = shot() else {
+        return;
+    };
+    let time = |street: &mut Street, s: &mut Shot| -> f64 {
+        let mut lot = lot_with(s, street);
+        let mut runs = Vec::new();
+        for r in 0..5 {
+            let t0 = std::time::Instant::now();
+            for i in 0..200 {
+                draw(s, &mut lot, 13.0 * 60.0, f64::from(r * 200 + i) * 16.0);
+            }
+            let _ = s
+                .renderer
+                .gpu
+                .device
+                .poll(wgpu::PollType::wait_indefinitely());
+            runs.push(t0.elapsed().as_secs_f64() * 1000.0 / 200.0);
+        }
+        runs.sort_by(f64::total_cmp);
+        runs[2]
+    };
+    let without = time(&mut Street::new(Options::default()), &mut s);
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, 0.0);
+    let with = time(&mut street, &mut s);
+    println!(
+        "street: {:.3} ms a frame ({with:.3} with, {without:.3} without)",
+        with - without
+    );
+}
