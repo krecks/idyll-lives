@@ -3,6 +3,7 @@
 mod country_roads;
 mod golden;
 mod hierarchy;
+mod hierarchy_surface;
 mod junctions;
 mod land_surface;
 mod markings;
