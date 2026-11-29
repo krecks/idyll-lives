@@ -233,3 +233,50 @@ const out: Record<string, unknown> = {};
   out.profiles = { land: landOf(land), cases: cases.map((c) => ({ ...c, out: B.profileOf(c.points, c.kind as never, land, c.ends) })) };
 }
 write('surface.json', out);
+
+// ---- the land editor (landEdit.ts): the built land's guard, the zones, strokes and their prices, the sim's water ----
+{
+  const E = await import('../../../../web/src/game/landEdit.ts');
+  const { fbm } = await import('../../../../web/src/game/noise.ts');
+  const PRICES = { earth: 3, mountain: 0.02, water: 2, woods: 6, meadow: 1, fields: 2, clear: 1.5 };
+  const road: RoadPlan = { points: Array.from({ length: 33 }, (_, k): [number, number] => [k * 8, 200]), width: 7, ends: ['out', 'out'], kind: 'country', bridge: [40, 80] };
+  const built = { width: 256, depth: 256, plots: [{ x: 100, z: 100, w: 20, d: 30 }, { x: 37.5, z: 20.25, w: 11, d: 9 }], roads: [road, line([150, 0], [180, 120], 6, 'lane', ['out', 'dead'])] };
+  const guard = new E.Protection(128, 128, built);
+  const land = L.blankLand(256, 256);
+  for (let j = 0; j < land.rows; j++) for (let i = 0; i < land.cols; i++) land.h[j * land.cols + i] = Math.round((2 + fbm(i / 20, j / 20, 7, 3) * 6) * 100);
+  for (let k = 0; k < land.h.length; k++) if (land.h[k] < 300) land.wl[k] = 300;
+  const start = { h: Array.from(land.h), wl: Array.from(land.wl) };
+  const editor = E.LandEditor.forWorld(land, built, { water: undefined, zones: [{ kind: 'hill', poly: [[0, 0], [40, 0], [40, 40]] }] });
+  const brushes: [Parameters<typeof editor.stroke>[0], [number, number][]][] = [
+    [{ tool: 'raise', radius: 24, strength: 0.8 }, [[60, 60], [70, 64], [90, 80], [90, 80], [90, 80]]],
+    [{ tool: 'lake', radius: 14, strength: 0.5 }, [[200, 60], [210, 70]]],
+    [{ tool: 'woods', radius: 20, strength: 1 }, [[40, 160], [80, 170]]],
+    [{ tool: 'river', radius: 5, strength: 0.5 }, Array.from({ length: 30 }, (_, k): [number, number] => [20 + k * 7, 240 - k * 2])],
+    [{ tool: 'peak', radius: 40, strength: 1, height: 20 }, [[180, 180]]],
+    [{ tool: 'flatten', radius: 2, strength: 1 }, [[30.4, 120.2], [36.9, 125.1], [50, 125]]],
+  ];
+  const costs: number[] = [];
+  for (const [b, pts] of brushes) {
+    const p = editor.stroke(b, pts);
+    costs.push(p ? editor.cost(p, PRICES) : NaN);
+  }
+  const back = editor.undo()!;
+  costs.push(editor.cost(back, PRICES));
+  editor.reset();
+  const resetUndone = editor.undo()!;
+  costs.push(editor.cost(resetUndone, PRICES));
+  write('edit.json', {
+    dist: guard.dist,
+    dry: guard.dry,
+    dryLots: guard.dryLots,
+    built,
+    start,
+    costs,
+    after: { h: land.h.slice(), wl: land.wl.slice(), cover: land.cover.slice(), flow: land.flow!.slice() },
+    water: editor.water(),
+    zones: editor.zonesOf(),
+    allZones: E.landZones(land),
+    tiles: editor.waterTiles({ i0: 15, j0: 90, i1: 45, j1: 110 }),
+    stats: editor.stats(),
+  });
+}
