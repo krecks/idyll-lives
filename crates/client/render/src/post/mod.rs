@@ -213,6 +213,10 @@ pub struct Post {
     targets: Option<Targets>,
     /// GPU bytes of the targets.
     pub bytes: u64,
+    /// How much of the contact shading is drawn (0..1): the town view fades it out (`post.ts` `setContact`).
+    pub contact_share: f64,
+    /// The share the contact shading was last drawn with: once at 0 (its map all unshaded), then not drawn.
+    contact_drawn: f64,
 }
 
 const ATTACH: wgpu::TextureUsages =
@@ -270,6 +274,8 @@ impl Post {
             },
         );
         Ok(Post {
+            contact_share: 1.0,
+            contact_drawn: 1.0,
             key,
             layout: layouts.post.clone(),
             block: PostBlock::new(look, 1, 1),
@@ -498,13 +504,25 @@ impl Post {
         );
         frame.write(&self.buffer, 0, bytemuck::bytes_of(&self.block));
         if let Some(c) = self.targets.as_ref().and_then(|t| t.contact.as_ref()) {
-            let block = AoBlock::new(c.half.0, c.half.1, near, far);
+            let mut block = AoBlock::new(c.half.0, c.half.1, near, far);
+            block.d[0] *= self.contact_share.clamp(0.0, 1.0) as f32;
             frame.write(&self.ao_buffer, 0, bytemuck::bytes_of(&block));
         }
     }
 
-    /// Pass 10: contact shading from the pre-pass's depth (after the pre-pass, before the scene).
-    pub fn contact(&self, frame: &mut Frame) {
+    /// Whether the depth pre-pass is drawn this frame: not once the town view has faded the contact shading out
+    /// (`post.ts` `setContact`: `depthIdle`).
+    pub fn prepass_due(&self) -> bool {
+        self.contact_share > 0.0
+    }
+
+    /// Pass 10: contact shading from the pre-pass's depth (after the pre-pass, before the scene); faded out, drawn
+    /// once more at 0 (every texel unshaded) and then left.
+    pub fn contact(&mut self, frame: &mut Frame) {
+        let drawn = std::mem::replace(&mut self.contact_drawn, self.contact_share);
+        if self.contact_share <= 0.0 && drawn <= 0.0 {
+            return;
+        }
         let (Some([ao, blur]), Some(c)) = (
             &self.ao,
             self.targets.as_ref().and_then(|t| t.contact.as_ref()),

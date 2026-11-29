@@ -412,6 +412,8 @@ pub struct LotView {
     painter: Option<Painter>,
     /// The town view's blend and the camera's radius as last framed (the ground's levels and map).
     town: (f64, f64),
+    /// The far lots' houses and the chunks streamed in the town view's buildings were last made for (R-18).
+    town_lots: Option<(Rc<Vec<client_scene::street::town_buildings::TownLotHouse>>, Vec<f64>)>,
     /// `?standin=1` (a bench build): a big world drawn on the flat stand-in, not its ground (what the ground costs).
     standin: bool,
     /// `?nowater=1` (a bench build): no water and no clouds' band (what they cost, R-16).
@@ -1312,6 +1314,7 @@ impl LotView {
             haze: LandHaze::default(),
             painter: None,
             town: (0.0, 0.0),
+            town_lots: None,
             standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
             nowater: cfg!(feature = "bench") && param(url, "nowater") == Some("1"),
             lamps: None,
@@ -1999,6 +2002,15 @@ impl LotView {
                                 .into(),
                             );
                         }
+                        // The town view's drawing (R-18), handed on from the lot before.
+                        if self.street.is_some() {
+                            lot.town = self
+                                .lot
+                                .as_mut()
+                                .and_then(|o| o.town.take())
+                                .or_else(|| Some(client_render::town_view::TownView::new(&renderer.gpu, layouts, set)));
+                            self.town_lots = None;
+                        }
                         self.street_cut = None;
                         self.cut = None;
                         self.lot = Some(lot);
@@ -2141,6 +2153,41 @@ impl LotView {
                 // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
                 // lot it makes only swaps them in.)
                 s.prepare(lot, &renderer.gpu, STREAM_BYTES);
+            }
+            // The town view by its blend (`PlayCanvasRenderer.ts` `frameTownView`; nothing at 0: the play camera draws
+            // as it always has): the street's far LOD hidden and its small things from the full view, the contact
+            // shading faded out, the far lots' houses (those of the chunks not streamed in) fading in, lit by the hour.
+            {
+                use client_scene::street::town_buildings::lot_building;
+                let diag = renderer.diag;
+                let blend = if diag.has("notown") { 0.0 } else { self.town.0 };
+                s.set_town_view(blend > 0.0);
+                changed |= s.set_small_hidden(lot, blend >= 1.0);
+                lot.post.contact_share = 1.0 - blend;
+                let datum = s.pad().unwrap_or(0.0);
+                let fade = if diag.has("notownbuildings") { 0.0 } else { (blend / TOWN_FADE).min(1.0) };
+                if let Some(town) = &mut lot.town {
+                    town.set_fade(fade, client_render::town_view::night_glow(lit.lamps, glow));
+                    if blend > 0.0 {
+                        town.set_time(light.minute, self.weekday);
+                        let houses = s.town_houses();
+                        let chunks = if self.stream { self.roam.chunks.clone() } else { Vec::new() };
+                        if self.town_lots.as_ref().is_none_or(|(h, c)| !Rc::ptr_eq(h, &houses) || *c != chunks) {
+                            let land = self.ground.as_ref().map(|g| &g.layout);
+                            let ground = |x: f64, z: f64| land.map_or(0.0, |l| l.height_at(x, z));
+                            town.set_lots(
+                                houses
+                                    .iter()
+                                    .filter(|h| !s.chunk_drawn(h.chunk))
+                                    .flat_map(|h| lot_building(h, &ground, false))
+                                    .collect(),
+                            );
+                            self.town_lots = Some((houses, chunks));
+                            changed = true;
+                        }
+                    }
+                    town.frame(&renderer.gpu, &[], 1.0 + client_render::town_view::MOVER_GROW * blend, datum);
+                }
             }
             if changed {
                 renderer.gate.scene_changed();

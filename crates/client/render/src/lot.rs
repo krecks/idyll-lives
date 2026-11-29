@@ -2535,7 +2535,7 @@ impl Lot {
         }
         // Passes 9 and 10: the depth pre-pass (1×, stored: the occlusion reads it), then contact shading.
         let mut pre_draws = 0;
-        if let Some(depth) = post.prepass_depth() {
+        if let Some(depth) = post.prepass_depth().filter(|_| post.prepass_due()) {
             let mut pass = frame.pass(
                 "prepass",
                 wgpu::RenderPassDescriptor {
