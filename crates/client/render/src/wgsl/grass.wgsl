@@ -92,6 +92,13 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     let share = min(1.0, NEAR / max(d, 0.001)) * lawn.look.x;
     // (And towards the reach, they all shrink away: the ground carries the lawn past it.)
     let keep = (1.0 - smoothstep(share * 0.8, share, (b + 0.5) / PER_PATCH)) * (1.0 - smoothstep(reach * 0.75, reach, d));
+    var out: VsOut;
+    if (keep <= 0.0) {
+        // (Past the share or the reach: a point under the ground, before any of the reads below.)
+        out.world = o + vec3f(root.x, y - 0.05, root.y);
+        out.clip = frame.view_proj * vec4f(out.world, 1.0);
+        return out;
+    }
     // Where it grows: the land's grassiness, and in town the lawn's mask.
     let field = textureSampleLevel(lawn_colour, lawn_clamp, (w - lawn.area.xy) * lawn.area.zw, 0.0);
     var cover = field.a;
@@ -170,7 +177,6 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     if (ht < 0.004) {
         at = vec3f(root.x, y - 0.05, root.y);
     }
-    var out: VsOut;
     out.world = o + at;
     out.normal = n;
     out.colour = vec4f(mix(near_colour, lin * LAWN_FAR, far), t);

@@ -643,8 +643,10 @@ async fn build(
     ))
 }
 
-/// The ground's mesh this far round the lot's middle (m): 2 m squares, as a big world's nearest tiles.
+/// The ground's mesh this far round the lot's middle (m).
 const LAWN_REACH: f32 = 256.0;
+/// The ground's finest squares (2 m) this far round it.
+const LAWN_NEAR: f32 = 64.0;
 
 /// The lawn round the lot at `centre`: the land laid out as the landscape does (`LandscapeLayout`), the grass field
 /// with the town's mask (`grass_field`, the TS's `nature: grass field`), the ground's grid shaded by the land, all
@@ -674,17 +676,28 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
     for k in (0..field.ground.len()).step_by(3) {
         field.ground[k] -= datum;
     }
-    let ground = ground_grid(
-        [centre[0] - LAWN_REACH, centre[2] - LAWN_REACH],
-        2.0,
-        LAWN_REACH as usize,
-        datum,
-        |p| {
-            let mut c = vec![0.0; p.len() / 3 * 4];
-            painter.shade_terrain(p, &mut c);
-            c
-        },
-    );
+    // A big world's nearest tiles' 2 m squares round the lot, its far tiles' 8 m past them, that one lowered 0.3 m
+    // so the near grid is the one seen where both are.
+    let shade = |p: &mut [f32]| {
+        let mut c = vec![0.0; p.len() / 3 * 4];
+        painter.shade_terrain(p, &mut c);
+        c
+    };
+    let grid = |reach: f32, step: f32, lower: f32| {
+        let at = [centre[0] - reach, centre[2] - reach];
+        ground_grid(
+            at,
+            step,
+            (reach * 2.0 / step) as usize,
+            datum + lower,
+            shade,
+        )
+    };
+    let mut ground = grid(LAWN_NEAR, 2.0, 0.0);
+    let far = grid(LAWN_REACH, 8.0, 0.3);
+    let base = ground.vertices.len() as u32;
+    ground.vertices.extend(far.vertices);
+    ground.indices.extend(far.indices.iter().map(|i| i + base));
     // shortcut: no pad mask: the lots' slabs (R-13) are not drawn yet, so the grid stands in for them too (inside a
     // lot the built surface is the pad's height); pass the mask (`roads::pads::pad_mask`) once the slabs come.
     let pads = None;
