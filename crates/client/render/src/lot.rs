@@ -1034,6 +1034,12 @@ struct Targets {
     depth: wgpu::TextureView,
 }
 
+/// A lot's targets that are the picture's size, not the lot's: the post chain's and the scene's (`Lot::into_parts`).
+pub struct Picture {
+    post: Post,
+    targets: Option<Targets>,
+}
+
 /// Room for vertices added in play (`Lot::add`); indices three times as many.
 const ADDED_VERTICES: u32 = 65_536;
 
@@ -1202,7 +1208,7 @@ fn place(
 
 impl Lot {
     /// The lot of `scene` on `gpu`, drawn with the session's `set` (best made: `Set::ready`), its maps from `maps` (a
-    /// name `Scene::maps` gives and its file). `centre`, `reach`: the sphere the lot is in; `sun`: the sun's map,
+    /// name `Scene::maps` gives and its file, shared: the owner may keep a file read for the next lot). `centre`, `reach`: the sphere the lot is in; `sun`: the sun's map,
     /// its square set.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1210,7 +1216,7 @@ impl Lot {
         layouts: &Layouts,
         set: &Set,
         scene: &Scene,
-        maps: &[(String, Ktx2)],
+        maps: &[(String, std::rc::Rc<Ktx2>)],
         centre: [f32; 3],
         reach: f32,
         sun: SunShadow,
@@ -1606,6 +1612,28 @@ impl Lot {
         );
         self.core.cull.generation += 1;
         self.lamp = Some(lamp);
+        self.drawn = None;
+    }
+
+    /// The lot gives way to one built again (R-19: another lot in view, or a change that cannot be patched), which
+    /// takes over what a session makes once: the sun's map and the lamps' layers (the budgeter's jobs are theirs:
+    /// new ones a build would fill its 64), and the picture's own targets (`set_picture`). The rest is dropped.
+    pub fn into_parts(self) -> (SunShadow, Option<LampShadow>, Picture) {
+        let picture = Picture {
+            post: self.post,
+            targets: self.targets,
+        };
+        (self.sun, self.lamp, picture)
+    }
+
+    /// The last lot's picture targets in this one's place (before `set_lamp_shadow`): nothing the size of the
+    /// picture is made again for a lot built again.
+    pub fn set_picture(&mut self, gpu: &Gpu, picture: Picture) {
+        (self.post, self.targets) = (picture.post, picture.targets);
+        let contact = self.post.contact_map();
+        self.groups.maps = self.map_parts.group(gpu, self.sun.view(), None, contact);
+        self.groups.caster_maps = self.map_parts.group(gpu, &self.no_sun, None, contact);
+        self.core.cull.generation += 1;
         self.drawn = None;
     }
 
@@ -2905,6 +2933,10 @@ mod tests {
         renderer.frame(16.0, 0.0, |frame| {
             lot.draw(frame, &camera, &light, (320, 180))
         });
-        assert_eq!(lot.draws, (5, 3), "the ground, three balls and the sky; three cast");
+        assert_eq!(
+            lot.draws,
+            (5, 3),
+            "the ground, three balls and the sky; three cast"
+        );
     }
 }
