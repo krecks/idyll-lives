@@ -1654,6 +1654,16 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// A glow's placement at its brightness (`colour`), its strength past 1 (`extra`, `glow_extra`), or hidden.
+    pub fn set_glow(&mut self, placement: usize, colour: u32, extra: u32, hidden: bool) {
+        for &id in &self.placed[placement] {
+            self.core.instances.set_colour(id, colour);
+            self.core.instances.set_extra(id, extra);
+            self.core.instances.set_hidden(id, hidden);
+        }
+        self.drawn = None;
+    }
+
     /// A template's `parts` added in play at `m` with `flags` (Build mode's previews built for real, the thing in
     /// hand): their meshes and instances, made with the lot's material slots (`slot` in the vertices). None when
     /// there is no room left.

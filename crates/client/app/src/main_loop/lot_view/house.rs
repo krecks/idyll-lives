@@ -5,7 +5,7 @@
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
 use client_base::content_types_b::WindowStyleDef;
-use client_base::protocol_build::MeshArrays;
+use client_base::protocol_build::{Axis, MeshArrays, WallEdge};
 use client_base::protocol_world::{GameKind, WorldMeshes, WorldStructure};
 use client_base::render_types::ViewRect;
 use client_base::storeys::{StoreyLayout, storey_row};
@@ -15,7 +15,7 @@ use client_render::gpu::meshes::Vertex;
 use client_render::lot::{Kind, Scene, Surface};
 use client_scene::geometry::Geo;
 use client_scene::house::{
-    HouseLooks, HousePart, HousePlanner, HouseSurface, StoreyBuild, materials,
+    HouseLooks, HousePart, HousePlanner, HouseSurface, SilhouetteSpec, StoreyBuild, materials,
 };
 
 const IDENTITY: [f64; 16] = [
@@ -136,8 +136,31 @@ pub fn add(
     material: &dyn Fn(&str) -> Option<MaterialEntry>,
     layers: bool,
 ) {
-    let structure = structure(world);
+    let mut structure = structure(world);
     let [x, z, w, d] = plot;
+    // The neighbour's walls standing on the plot's edge are its house's, not this one's: an edge on the plot's
+    // outline with a room only on its outer side is left out (the TS draws it too, hidden in the neighbour's house).
+    let room = |tx: f64, tz: f64| {
+        tx >= 0.0
+            && tz >= 0.0
+            && tx < world.width
+            && world
+                .rooms
+                .get((tz * world.width + tx) as usize)
+                .is_some_and(|r| *r != 0)
+    };
+    let neighbours = |e: &WallEdge| {
+        let (inner, outer) = match e.axis {
+            Axis::V if e.x == x => ((e.x, e.z), (e.x - 1.0, e.z)),
+            Axis::V if e.x == x + w => ((e.x - 1.0, e.z), (e.x, e.z)),
+            Axis::H if e.z == z => ((e.x, e.z), (e.x, e.z - 1.0)),
+            Axis::H if e.z == z + d => ((e.x, e.z - 1.0), (e.x, e.z)),
+            _ => return false,
+        };
+        !room(inner.0, inner.1) && room(outer.0, outer.1)
+    };
+    structure.walls.retain(|e| !neighbours(e));
+    structure.openings.retain(|o| !neighbours(&o.edge));
     let layout = StoreyLayout {
         depth: world.depth,
         storey_depth: world.storey_depth,
@@ -228,5 +251,48 @@ pub fn add(
         for part in &door.parts {
             put(scene, part, Some((door.pivot, door.close)));
         }
+    }
+    // Its porches and porch pieces (`street.ts`'s viewed lot's share, `dressingOnly`); they go with their wall.
+    // shortcut: no garage (its door's side needs the street's plot layout) and no porch lamps; P2's street brings both.
+    let Some(info) = world.plots.iter().find(|p| p.x == x && p.z == z) else {
+        return;
+    };
+    let porches: Vec<_> = (world.porches.as_deref())
+        .into_iter()
+        .flatten()
+        .filter(|p| p.plot == info.id)
+        .cloned()
+        .collect();
+    let pieces: Vec<_> = (world.porch_pieces.as_deref())
+        .into_iter()
+        .flatten()
+        .filter(|p| p.plot == info.id)
+        .cloned()
+        .collect();
+    let (Some([x0, z0, x1, z1]), false) = (info.house, porches.is_empty() && pieces.is_empty())
+    else {
+        return;
+    };
+    let walled = |axis: Axis, ex: f64, ez: f64| {
+        let on = |e: &WallEdge| e.axis == axis && e.x == ex && e.z == ez;
+        world.walls.iter().any(on) || world.openings.iter().any(|o| on(&o.edge))
+    };
+    let spec = SilhouetteSpec {
+        x0,
+        z0,
+        x1,
+        z1,
+        lot: [info.x, info.z],
+        home: true,
+        dressing_only: true,
+        porches: Some(porches),
+        pieces: Some(pieces),
+        walled: Some(&walled),
+        roof: info.roof,
+        storeys: info.storeys,
+        ..Default::default()
+    };
+    for part in &planner.silhouettes(&[spec], &[], Some(&layout)).parts {
+        put(scene, part, None);
     }
 }
