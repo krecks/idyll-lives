@@ -9,7 +9,7 @@
 //!   `PASS_COMPUTE`, `VERTEX_<LAYOUT>`, `CUTOUT` for a cut-out surface, and the row's `defines=`.
 //! - `//@ pipeline <name> passes=main,mirror,prepass,sun,lamp [vertex=static|house|terrain|lines|none]
 //!   [blend=opaque|alpha|premul|add|none] [cull=back|none] [depth=write|test|always|far] [target=hdr|ldr|canvas]
-//!   [layout=scene|post|lines] [defines=A,B] [bias=<constant>,<slope>] [cutout] [lines] [later] [dev]`: one row a
+//!   [layout=scene|post|lines|outdoor] [defines=A,B] [bias=<constant>,<slope>] [cutout] [lines] [later] [dev]`: one row a
 //!   pass (`bias`: towards the eye in the colour passes, depth steps and slope; decals, glows). `post` is a pass too
 //!   (a full-screen draw to `target`, no depth). `later`: not in the first view's set. `dev`: only with the `dev`
 //!   feature (the line-list debug pipelines).
@@ -99,20 +99,6 @@ const PLANNED: &[(&str, &str, &str)] = &[
         //@ pipeline grass passes=main vertex=none cull=none",
     ),
     (
-        "wind.wgsl",
-        "lib/standin.wgsl",
-        "
-        //@ pipeline trunk passes=main,prepass,sun,lamp
-        //@ pipeline leaves passes=main,prepass,sun,lamp cutout cull=none
-        //@ pipeline plant passes=main,sun cutout cull=none",
-    ),
-    (
-        "impostor.wgsl",
-        "lib/standin.wgsl",
-        "
-        //@ pipeline impostor passes=main,sun vertex=none cutout cull=none",
-    ),
-    (
         "water.wgsl",
         "lib/standin.wgsl",
         "
@@ -173,7 +159,7 @@ const BLEND: &[&str] = &["opaque", "alpha", "premul", "add", "none"];
 const CULL: &[&str] = &["back", "none"];
 const DEPTH: &[&str] = &["write", "test", "always", "far"];
 const TARGET: &[&str] = &["hdr", "ldr", "canvas"];
-const LAYOUT: &[&str] = &["scene", "post", "lines", "compute", "auto"];
+const LAYOUT: &[&str] = &["scene", "post", "lines", "compute", "outdoor", "auto"];
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/wgsl");

@@ -36,6 +36,7 @@ import { lookAtStage, palette } from '../game/household';
 import { Characters, MAX_CHARACTERS } from '../render/pc/characters';
 import { Instances } from '../render/pc/instancing';
 import { buildModel } from '../render/pc/models';
+import { setDaylight } from '../render/pc/daylight';
 import { setWind, windStill } from '../render/pc/nature';
 import { translation } from '../render/shared/math';
 
@@ -78,6 +79,8 @@ const { app, assets, lib, orbit } = stage;
 // `?still`: time stands still once the residents have settled, and no wind (the plants stand still).
 const still = params.has('still');
 if (still) setWind(app, 0);
+// `?daylight=0`: the leaves as by night (their tops a grey, petals greyed: `nature.ts` `LEAVES`), under the same stage light.
+if (params.has('daylight')) setDaylight(app.graphicsDevice, Number(params.get('daylight')));
 
 // Every model the game knows, from the base manifest and the packs it lists (most models live in packs).
 const filter = params.get('filter');

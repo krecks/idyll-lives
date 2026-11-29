@@ -790,8 +790,8 @@ mod tests {
             renderer.frame(now, 0.0, |f| lot.draw(f, &camera, &light, (320, 180)));
         };
         frame(&mut lot, 16.0);
-        // Main: the ball and the shadow; the sun map: the ball alone.
-        assert_eq!(lot.draws, (2, 1));
+        // Main: the ball and the shadow, and the sky; the sun map: the ball alone.
+        assert_eq!(lot.draws, (3, 1));
         lot.set_placement(0, &at(1.0));
         assert!(
             !lot.same(&camera, &light, (320, 180)),
@@ -799,11 +799,11 @@ mod tests {
         );
         let added = lot.add_placement(0, &at(-2.0), DRAWN);
         frame(&mut lot, 216.0);
-        assert_eq!(lot.draws, (2, 1), "one batch a mesh, however many copies");
+        assert_eq!(lot.draws, (3, 1), "one batch a mesh, however many copies");
         lot.remove_placement(added);
         lot.remove_placement(1);
         frame(&mut lot, 416.0);
-        assert_eq!(lot.draws, (1, 1));
+        assert_eq!(lot.draws, (2, 1));
         assert_eq!(crate::pipelines::made_in_play(), 0);
     }
 }

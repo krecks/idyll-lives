@@ -703,7 +703,8 @@ mod tests {
         };
         assert_eq!(
             day.post_draws,
-            (day.draws.0, 1),
+            // (The sky is not in the pre-pass.)
+            (day.draws.0 - 1, 1),
             "the pre-pass's batches; present alone by day"
         );
         let (map, depth) = map.expect("contact shading on Medium");
