@@ -391,6 +391,10 @@ pub struct LotView {
     datum: Datum,
     light: LightSteps,
     speed: f64,
+    /// The simulation was told to stand (the bench's freeze).
+    sim_frozen: bool,
+    /// The residents the town view draws as movers this frame (`Life::far_people`).
+    town_people: Vec<(f64, f64, f64, String, bool)>,
     /// The last build: off the frame (thread ms, turns given, longest stretch), on the GPU (ms).
     build_ms: (f64, u32, f64, f64),
     /// Things patched in place so far (opened, closed, grown).
@@ -1406,6 +1410,8 @@ impl LotView {
             datum: Datum::default(),
             light: LightSteps::default(),
             speed: 1.0,
+            sim_frozen: false,
+            town_people: Vec::new(),
             build_ms: (0.0, 0, 0.0, 0.0),
             patched_things: 0,
             building: false,
@@ -1587,6 +1593,12 @@ impl LotView {
                 return false;
             };
             let delivery = bridge.sync(now);
+            // (`bench.ts` `freeze`: the game stands with the picture, so cars and taxis stay where they are.)
+            if bridge.status() == Status::Running && self.sim_frozen != renderer.frozen() {
+                self.sim_frozen = renderer.frozen();
+                let speed = if self.sim_frozen { 0.0 } else { 1.0 };
+                bridge.send(client_base::protocol_command::Command::SetSpeed { speed });
+            }
             if let Some(u) = delivery.ui.last() {
                 self.weekday = u.weekday;
             }
@@ -1695,6 +1707,8 @@ impl LotView {
                 &self.now,
                 self.view.as_ref().map(|v| (v.plot, v.storey)),
             );
+            let town_on = self.town.0 > 0.0 && !renderer.diag.has("notown");
+            let mut people = Vec::new();
             if let Some((minute, speed)) = bridge.frame(now, |f, layout| {
                 if let (Some(lot), Some(c)) = (lot.as_mut(), contents.as_mut()) {
                     moved = c.update(lot, f.curr, layout, now, eye).changed;
@@ -1731,6 +1745,15 @@ impl LotView {
                     * f.steps
                     / rate;
                 poses.pose(f.prev, f.curr, layout, f.alpha, f.steps, ahead);
+                if let (true, Some(life)) = (town_on, life.as_ref()) {
+                    let far: Vec<(f64, f64)> = poses
+                        .cars
+                        .iter()
+                        .filter(|c| c.shown != 0 && !c.near)
+                        .map(|c| (c.x, c.z))
+                        .collect();
+                    people = life.far_people(f, layout, &far);
+                }
                 (
                     f.curr.get(h.minute as usize).copied(),
                     f.curr.get(h.speed as usize).copied(),
@@ -1739,6 +1762,7 @@ impl LotView {
                 self.minute = minute.map_or(self.minute, f64::from);
                 self.speed = speed.map_or(self.speed, f64::from);
             }
+            self.town_people = people;
             if let Some(life) = &self.life {
                 renderer.stats.residents_ms = life.update_ms();
             }
@@ -2359,6 +2383,19 @@ impl LotView {
                             yaw: c.yaw,
                             colour: client_scene::model_parts_b::hex_color(c.paint_hex()),
                         })
+                        .chain(self.town_people.iter().flat_map(|(x, z, yaw, body, rides)| {
+                            // (`updateTownMovers`: a rider sits 0.55 m up on a bike of its own.)
+                            let y = ground(*x, *z);
+                            let at = |kind, y, colour| Mover { kind, x: *x, y, z: *z, yaw: *yaw, colour };
+                            let lift = if *rides { 0.55 } else { 0.0 };
+                            let body = client_scene::model_parts_b::hex_color(body);
+                            [
+                                Some(at(MoverKind::Person, y + lift, body)),
+                                rides.then(|| at(MoverKind::Bike, y, [0.22, 0.22, 0.24])),
+                            ]
+                            .into_iter()
+                            .flatten()
+                        }))
                         .collect()
                 } else {
                     Vec::new()

@@ -1669,8 +1669,10 @@ impl Lot {
         let pipes = [
             rows(Pass::Main, &|_| true),
             rows(Pass::Sun, &Kind::casts),
+            // (The depth contact shading is made from: not the land, the lawn or the plants, which take none and are
+            // left out of it as `post.ts` `withoutContact` leaves them; a fence's foot shades as it does there.)
             rows(Pass::Prepass, &|k| {
-                key.prepass && (k.casts() || k == Kind::Ground)
+                key.prepass && matches!(k, Kind::Opaque | Kind::Cutout | Kind::House)
             }),
             rows(Pass::Mirror, &|_| true),
             rows(Pass::Lamp, &|k| {
@@ -2582,14 +2584,9 @@ impl Lot {
                     ..Default::default()
                 },
             );
-            for phase in [0, GROUND_PHASE] {
-                let issued = both(core, &mut side, &mut pass, PRE, phase);
-                rerecorded += issued.rerecorded;
-                pre_draws += issued.draws;
-            }
-            if let Some(l) = lawn {
-                pre_draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], true);
-            }
+            let issued = both(core, &mut side, &mut pass, PRE, 0);
+            rerecorded += issued.rerecorded;
+            pre_draws += issued.draws;
         }
         post.contact(frame);
         let main_draws = {

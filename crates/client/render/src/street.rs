@@ -29,7 +29,7 @@ use crate::lot::{Added, Kind, Lot, Part, Scene, Surface, glow_extra, mat};
 use client_base::assets_types::MaterialEntry;
 use client_base::chunks::{CHUNK, SUPERCHUNK, chunk_coords, distance_to_rect, group_of};
 use client_base::content_types_b::FenceStyleDef;
-use client_base::protocol_build::Axis;
+use client_base::protocol_build::{Axis, FenceEdge, FenceKind};
 use client_base::protocol_world::WorldStructure;
 use client_scene::geometry::Geo;
 use client_scene::house::{HousePart, HousePlanner, HouseSurface, materials};
@@ -249,6 +249,8 @@ struct FarGroup {
 struct LotOnGpu {
     region: u32,
     added: Added,
+    /// The other lots' gates, in a region the whole town's size.
+    gates: Option<(u32, Added)>,
     glows: Vec<u32>,
     pools: Vec<u32>,
     porches: Vec<(u32, Vec<u32>)>,
@@ -1583,6 +1585,10 @@ impl Street {
         if let Some(l) = self.lot_share.take() {
             lot.side_remove(l.region, l.added);
             self.spare_regions.push(l.region);
+            if let Some((region, added)) = l.gates {
+                lot.side_remove(region, added);
+                self.spare_regions.push(region);
+            }
         }
         let Some(chunk) = chunk else {
             return;
@@ -1615,6 +1621,18 @@ impl Street {
         );
         let (fences, hedges) = self.lot_fences();
         parts.extend(fences);
+        // The other lots' gates (`buildWorld`'s `townGates`: the chunks leave every gate to the game), shut, on their
+        // lots' pads in the street's frame; a mesh a `CULL_CELL` square.
+        // shortcut: no gate swings (`swung_gate`), move its leaf's vertices once residents walk through them.
+        let gates: Vec<Part> = self.town_gates().into_iter().flat_map(split).collect();
+        let gates = (!gates.is_empty())
+            .then(|| {
+                let region = lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]);
+                let (added, ..) =
+                    add_parts(lot, gpu, region, &gates, &named(&gates), false, &self.lifted())?;
+                Some((region, added))
+            })
+            .flatten();
         let (cx, cz) = chunk_coords(chunk);
         let region = self.region(lot, gpu, [(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK]);
         // (Planned at the lot's own 0: not lowered.)
@@ -1646,6 +1664,7 @@ impl Street {
         self.lot_share = Some(LotOnGpu {
             region,
             added,
+            gates,
             glows,
             pools,
             porches: lamps,
@@ -1658,37 +1677,59 @@ impl Street {
     /// the plot through `buildFences`, posts left out at walls, gates shut) and its hedges' copies (`lotHedges`): the
     /// street's chunks leave both to the lot (`fence_key`).
     fn lot_fences(&self) -> (Option<Part>, Vec<[f32; 16]>) {
-        let Some(l) = &self.layout else {
+        let Some((list, part)) = self.fences_planned(true) else {
             return (None, Vec::new());
         };
+        let styles = &self.layout.as_ref().expect("planned")._owned.fence_styles;
+        let hedges = fence_hedges(&list, styles)
+            .iter()
+            .map(|h| {
+                // (`placeDecor`: the viewed lot draws a hedge at one scale every way.)
+                let mut m = [0.0f32; 16];
+                instance_matrix(&Inst { sy: h.s, ..*h }, false, &mut m);
+                m
+            })
+            .collect();
+        (part, hedges)
+    }
+
+    /// The other lots' gates (`buildWorld`: `shownFences` outside the plot that are gates, through `buildFences` on
+    /// the pads).
+    fn town_gates(&self) -> Option<Part> {
+        self.fences_planned(false)?.1
+    }
+
+    /// The shown fences inside the focus lot (`ours`), or the gates outside it, and their mesh in the plain finish:
+    /// posts left out at walls, gates shut, the gates outside on the street's levels.
+    fn fences_planned(&self, ours: bool) -> Option<(Vec<FenceEdge>, Option<Part>)> {
+        let l = self.layout.as_ref()?;
         let (world, styles) = (&*l.now, &l._owned.fence_styles);
-        let Some(p) = world.plots.iter().find(|p| p.id == self.focus) else {
-            return (None, Vec::new());
-        };
+        let p = world.plots.iter().find(|p| p.id == self.focus);
+        if ours && p.is_none() {
+            return None;
+        }
         let end = |on: bool| if on { 1.0 } else { 0.0 };
-        let list: Vec<_> = shown_fences(world, styles)
-            .into_iter()
-            .filter(|f| {
+        let on_lot = |f: &FenceEdge| {
+            p.is_some_and(|p| {
                 f.x >= p.x
                     && f.z >= p.z
                     && f.x + end(f.axis == Axis::H) <= p.x + p.w
                     && f.z + end(f.axis == Axis::V) <= p.z + p.d
             })
+        };
+        let list: Vec<_> = shown_fences(world, styles)
+            .into_iter()
+            .filter(|f| if ours { on_lot(f) } else { f.kind == FenceKind::Gate && !on_lot(f) })
             .collect();
         let walls = wall_corners(world.walls.iter().map(|w| (w.axis, w.x, w.z)));
         let wall_at = |x: f64, z: f64| has_corner(&walls, x, z);
+        let level = |x: f64, z: f64| l.town.level_at(x, z).unwrap_or(0.0);
+        let ground: Option<&dyn Fn(f64, f64) -> f64> =
+            if ours || l.town.level_at(0.0, 0.0).is_none() { None } else { Some(&level) };
         let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
-        let part = plan_fences(&list, styles, false, Some(&wall_at), None)
+        let part = plan_fences(&list, styles, false, Some(&wall_at), ground)
             .and_then(|f| part_of(&f.geo, Kind::Opaque, plain, true, 1.0));
-        let hedges = fence_hedges(&list, styles)
-            .iter()
-            .map(|h| {
-                let mut m = [0.0f32; 16];
-                instance_matrix(h, true, &mut m);
-                m
-            })
-            .collect();
-        (part, hedges)
+        Some((list, part))
     }
 
     /// The cutaway (the look bits it drops walls for, or all walls `down`): the viewed lot's porch lamps go with their
