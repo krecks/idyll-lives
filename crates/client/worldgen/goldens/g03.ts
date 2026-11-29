@@ -280,3 +280,142 @@ write('surface.json', out);
     stats: editor.stats(),
   });
 }
+
+// ---- a land the town follows (landFollow.ts): a made-up place's draft on the generator's heights, its preview ----
+{
+  const { existsSync, readFileSync } = await import('node:fs');
+  const PUBLIC = new URL('../../../../web/public', import.meta.url).pathname;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, 'http://localhost/');
+    const path = `${PUBLIC}${decodeURIComponent(url.pathname)}`;
+    return existsSync(path) ? new Response(readFileSync(path)) : new Response('missing', { status: 404 });
+  }) as typeof fetch;
+  const { Content } = await import('../../../../web/src/content/content.ts');
+  const content = await Content.load('http://localhost/content/base.json');
+  const careers = content.careerCategories;
+  const F = await import('../../../../web/src/game/landFollow.ts');
+  const E = await import('../../../../web/src/game/landEdit.ts');
+  const M = await import('../../../../web/src/game/landMasks.ts');
+  const { DEFAULT_LANDSCAPE } = await import('../../../../web/src/core/protocol.ts');
+  const [W, D] = [480, 360];
+  const cell = 16;
+  const [gc, gr] = [Math.ceil(W / cell), Math.ceil(D / cell)];
+  const h = new Float32Array(gc * gr);
+  for (let r = 0; r < gr; r++) for (let c = 0; c < gc; c++) h[r * gc + c] = 20 + 12 * Math.sin(c / 4) + 0.5 * r + 25 * Math.exp(-(((c - 25) / 3) ** 2 + ((r - 18) / 3) ** 2));
+  const ring = (cx: number, cz: number, R: number, n = 12): [number, number][] => Array.from({ length: n }, (_, k) => [cx + R * Math.cos((k / n) * 2 * Math.PI), cz + R * Math.sin((k / n) * 2 * Math.PI)]);
+  const zones = [
+    { kind: 'water', poly: ring(380, 80, 30) },
+    { kind: 'water', poly: ring(100, 300, 8, 8) },
+    { kind: 'water', poly: [[0, 0], [14, 0], [14, 360], [0, 360]] },
+    { kind: 'woods', poly: ring(300, 40, 25, 7) },
+    { kind: 'fields', poly: [[60, 200], [130, 200], [130, 260], [60, 260]] },
+    { kind: 'meadow', poly: ring(220, 300, 30, 9) },
+    { kind: 'hill', poly: ring(440, 40, 20, 6) },
+  ];
+  const mask = new Uint8Array(W * D);
+  for (let z = 0; z < D; z++) for (let x = 0; x < 14; x++) mask[z * W + x] = 1;
+  const roads: RoadPlan[] = [
+    line([40, 120], [260, 120], 7, 'street', ['out', 'join'], { area: 0, name: 'High Street' }),
+    line([150, 123.5], [150, 220], 6, 'lane', ['join', 'dead'], { area: 0 }),
+    line([260, 120], [400, 300], 7, 'country', ['join', 'join']),
+    line([360, 300], [460, 300], 7, 'street', ['dead', 'dead'], { area: 1 }),
+    line([460, 300], [479, 250], 7, 'country', ['join', 'out']),
+    line([40, 123.5], [30, 340], 7, 'country', ['join', 'dead']),
+    line([150, 220], [200, 300], 2, 'trail', ['join', 'dead']),
+  ];
+  type Slot = Record<string, unknown>;
+  const slots: Slot[] = [];
+  const slot = (kind: string, area: number, x: number, z: number, w: number, d: number, facing: number, name = '') => slots.push({ index: slots.length, kind, area, template: 'cottage', name, x, z, facing, lot: 'small', w, d });
+  for (let k = 0; k < 7; k++) slot(k === 1 ? 'shop' : 'house', 0, 50 + k * 24, 100, 20, 16, 2, `No. ${k + 1}`);
+  for (let k = 0; k < 3; k++) slot(k === 2 ? 'shop' : 'house', 0, 154, 140 + k * 26, 16, 20, 1, k === 2 ? 'The Shop' : '');
+  for (let k = 0; k < 3; k++) slot('house', 1, 370 + k * 25, 280, 20, 16, 2);
+  slot('house', 0, 300, 60, 16, 16, 0);
+  slot('shop', 0, 200, 124, 20, 16, 0, 'The Office');
+  const places = [
+    { name: 'The Shop', kind: 'shop', x: 162, z: 202, plot: 9, work: [careers[0].id, careers[1].id], area: 0 },
+    { name: 'The Office', kind: 'office', x: 210, z: 130, plot: 14, area: 0 },
+    { name: 'No. 2', kind: 'cafe', x: 84, z: 110, plot: 1, work: [careers[2].id, careers[3].id], area: 0 },
+  ];
+  const centrePoly: [number, number][] = [[60, 108], [220, 108], [220, 134], [60, 134]];
+  const landscape = { ...DEFAULT_LANDSCAPE, hills: 4, rise: 40, slope: 0.4, mountains: 30 };
+  const options = { town: 'village', villages: 'few', hills: 'mountains', woods: 'some' };
+  const draft = {
+    name: 'Follow',
+    width: W,
+    depth: D,
+    seed: 77,
+    world: { kind: 'heath', tagline: '', landscape, options },
+    slots,
+    roads,
+    greens: [],
+    households: [],
+    shells: [{ slot: 3 }, { slot: 9 }, { slot: 12 }],
+    open: {
+      areas: [{ name: 'Follow', kind: 'hamlet', x: 40, z: 90, w: 230, d: 140 }, { name: 'Up', kind: 'hamlet', x: 360, z: 270, w: 110, d: 40 }],
+      zones,
+      water: M.rle(mask),
+      pads: { 0: 1, 3: 2, 9: 3, 12: 4 },
+      parking: [],
+      places,
+      carParks: [{ area: 0, poly: [[150, 230], [160, 230], [160, 240]], sign: [0, 0, 0], serves: 9 }, { area: 0, poly: [[0, 0], [1, 0], [1, 1]], sign: [0, 0, 0], serves: 14 }],
+      heights: { cell, cols: gc, rows: gr, h },
+      highStreets: [{ area: 0, poly: centrePoly, road: 0, s0: 20, s1: 180, band: 14 }],
+      centre: [{ area: 0, poly: centrePoly }],
+    },
+  };
+  const preview = (d: typeof draft) => ({
+    width: d.width,
+    depth: d.depth,
+    plots: d.slots.map((s, i) => ({ id: i, name: s.name, x: s.x, z: s.z, w: s.w, d: s.d, public: s.kind !== 'house', entry: null, house: null, angle: 0 })),
+    meta: { roads: d.roads, areas: d.open.areas, facing: d.slots.map((s) => s.facing), world: { kind: 'heath', landscape, options } },
+    junctions: [],
+  });
+  const dumpDraft = (d: typeof draft) => ({
+    slots: d.slots,
+    roads: d.roads,
+    shells: d.shells,
+    diagnostics: (d as { diagnostics?: unknown }).diagnostics,
+    open: { ...d.open, heights: undefined, land: (d.open as { land?: Land }).land && { h: (d.open as { land?: Land }).land!.h, wl: (d.open as { land?: Land }).land!.wl, cover: (d.open as { land?: Land }).land!.cover } },
+  });
+  const bare = F.seedBare(draft as never);
+  const smooth = F.smoothHeights(bare);
+  const world = preview(draft);
+  const gentleLand = { ...bare, h: bare.h.slice() };
+  const planes = F.gentleUnder(gentleLand, world as never, slots.map((s) => s.area as number));
+  let seeded: Land | null = null;
+  const laid = F.withLand(draft as never, world as never, (l) => (seeded = l));
+  const easedLaid = F.withLand(draft as never, world as never, undefined, [roads[2], roads[5]]);
+  const graded = (laid.open as { land: Land }).land;
+  const measure = F.measureLand(world as never, graded, seeded!);
+  const measured = { ...measure, pads: [...measure.pads], roads: [...measure.roads], over: { pads: [...measure.over.pads], roads: [...measure.over.roads] } };
+  const opened = { ...bare, cover: bare.cover.slice() };
+  const openZones = F.openUnderBuilt(opened, world as never, zones as never).zones;
+  const settled = F.settleLand(draft as never, preview as never, undefined, careers);
+  const kept = F.settleLand(draft as never, preview as never, undefined, careers, { keepRoads: true });
+  // Step 2: a plan on the land as laid, then a lot on the village's hill, then a steep street.
+  const plan = { ...settled.draft, open: { ...settled.draft.open!, land: seeded! } };
+  const s1 = { ...plan, slots: [...plan.slots, { index: plan.slots.length, kind: 'house', area: 1, template: 'cottage', name: 'Hill Top', x: 395, z: 312, w: 20, d: 20, facing: 0, lot: 'small' }] };
+  const s2 = { ...s1, roads: [...s1.roads, line([300, 200], [330, 330], 7, 'street', ['dead', 'dead'], { name: 'Steep Lane' })] };
+  const edit = F.settleEdit(s2 as never, preview as never, undefined, [plan, s1, s2] as never);
+  const editBefore = F.settleEdit(s2 as never, preview as never, [], [plan, s1, s2] as never);
+  const words = (['climb', 'cut', 'edge', 'edgePad'] as const).map((what) => F.overWords({ what, by: 0.2134, most: 0.08 }, 'Mill Lane', 'lane'));
+  write('follow.json', {
+    draft: { ...draft, open: { ...draft.open, heights: { ...draft.open.heights, h: Array.from(h) } } },
+    bare: { h: bare.h, wl: bare.wl, cover: bare.cover },
+    smooth,
+    planes,
+    gentle: gentleLand.h,
+    laid: dumpDraft(laid as never),
+    eased: (easedLaid.open as { land: Land }).land.h,
+    seeded: seeded!.h,
+    measured,
+    openZones,
+    opened: opened.cover,
+    settled: { draft: dumpDraft(settled.draft as never), marks: settled.marks },
+    kept: { draft: dumpDraft(kept.draft as never), marks: kept.marks },
+    edit: { draft: dumpDraft(edit.draft as never), refused: edit.refused, marks: edit.marks, step: edit.step, s1: s1.slots.at(-1), s2: s2.roads.at(-1) },
+    editBefore: { refused: editBefore.refused, marks: editBefore.marks, step: editBefore.step },
+    words,
+    removed: dumpDraft({ ...(F as never as Record<string, never>), ...{} } && (await import('../../../../web/src/game/edit/lots.ts')).removeLots(draft as never, new Set([0, 3, 9])) as never),
+  });
+}
