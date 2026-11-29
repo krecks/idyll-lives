@@ -12,6 +12,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# The parking rules are held to the simulation's own (`parking::tests`).
+sim-core = { path = "../../sim-core" }
 # The ported tests read the shipped content and files (`client_base::testing`).
 client-base = { path = "../base", features = ["test-support"] }
 # The Bun goldens hold 17-digit numbers: parsed to the bit (serde_json's default parse can be one unit off).

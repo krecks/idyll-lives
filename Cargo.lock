@@ -477,6 +477,7 @@ dependencies = [
  "libm",
  "serde",
  "serde_json",
+ "sim-core",
 ]
 
 [[package]]

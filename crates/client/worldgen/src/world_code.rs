@@ -373,5 +373,5 @@ mod tests {
         }
     }
 
-    // not ported: worldCode.test.ts "land sizes" (sizeFor, townFits) need world.ts (not in W0-049)
+    // worldCode.test.ts "land sizes" (sizeFor, townFits): in `world.rs` (G-02).
 }
