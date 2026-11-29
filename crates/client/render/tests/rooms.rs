@@ -116,6 +116,8 @@ struct Rig {
     cmp: wgpu::Sampler,
     /// The sky atlas (T-04): black here, read by the reflection.
     sky: wgpu::TextureView,
+    /// The clouds' shadows' map and its sampler (`light_sun` reads it; the block's strength is 0: none).
+    clouds: wgpu::TextureView,
     smp: wgpu::Sampler,
 }
 
@@ -177,27 +179,29 @@ impl Rig {
             ..Default::default()
         });
         let mask = RoomMaskMap::new(&gpu);
-        let sky = gpu
-            .device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: None,
-                size: wgpu::Extent3d {
-                    width: 1,
-                    height: 1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&Default::default());
+        let tex = |format| {
+            gpu.device
+                .create_texture(&wgpu::TextureDescriptor {
+                    label: None,
+                    size: wgpu::Extent3d {
+                        width: 1,
+                        height: 1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                })
+                .create_view(&Default::default())
+        };
+        let sky = tex(wgpu::TextureFormat::Rgba8Unorm);
+        let clouds = tex(wgpu::TextureFormat::R8Unorm);
         let smp = gpu.device.create_sampler(&Default::default());
         Some(Rig {
             sky,
-            smp,
             gpu,
             module,
             frame,
@@ -205,6 +209,8 @@ impl Rig {
             mask,
             sun,
             cmp,
+            clouds,
+            smp,
         })
     }
 
@@ -263,6 +269,7 @@ impl Rig {
                 (5, wgpu::BindingResource::Sampler(&self.cmp)),
                 (6, wgpu::BindingResource::TextureView(&self.mask.view)),
                 (8, wgpu::BindingResource::TextureView(&self.sky)),
+                (9, wgpu::BindingResource::TextureView(&self.clouds)),
             ],
             &[
                 (0, input.as_entire_binding()),

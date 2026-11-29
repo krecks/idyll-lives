@@ -26,6 +26,7 @@ use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::ground::paths::Painter;
 use client_render::ground::{Ground, Looks};
+use client_render::haze::LandHaze;
 use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
 use client_render::lawn::{Lawn, LawnParts, ground_grid};
@@ -35,6 +36,7 @@ use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
 use client_render::policy::lamps::{GlowLight, LampHooks, Lamps as Levels};
 use client_render::rooms::mark_rooms;
 use client_render::sun_shadow::{Square, SunShadow};
+use client_render::water::{WATER_HZ, Water};
 use client_render::world::datum::{self, Datum};
 use client_render::world::jobs::{Frames, Running, Turns};
 use client_render::world::ladder::{Builds, Now, Seen, Step, Work};
@@ -283,8 +285,8 @@ struct Loading {
     scene: Option<Built>,
     /// The gallery's camera, made with its scene.
     pose: Option<Pose>,
-    /// A big world's ground (R-13), made with the lot's scene.
-    ground: Option<Ground<'static>>,
+    /// A big world's ground (R-13) and its water with the clouds' band's picture (R-16), made with the lot's scene.
+    ground: Option<Land>,
     /// What the lot was made of, for Build mode (R-11): the world, its plot, the looks, the manifests, the things.
     made: Option<MadeOf>,
     /// The sky file (T-04), until the lot takes it.
@@ -384,11 +386,16 @@ pub struct LotView {
     lot: Option<Lot>,
     /// A big world's ground (R-13) once on the GPU with the lot, and the path renderer its maps are drawn by.
     ground: Option<Ground<'static>>,
+    /// Its water and its haze at the landscape's edge (R-16).
+    water: Option<Water>,
+    haze: LandHaze,
     painter: Option<Painter>,
     /// The town view's blend and the camera's radius as last framed (the ground's levels and map).
     town: (f64, f64),
     /// `?standin=1` (a bench build): a big world drawn on the flat stand-in, not its ground (what the ground costs).
     standin: bool,
+    /// `?nowater=1` (a bench build): no water and no clouds' band (what they cost, R-16).
+    nowater: bool,
     lamps: Option<LampState>,
     /// The lamps switched off (sim-core `lights.rs`), as the newest delivery had them.
     lamps_off: Option<HashSet<u32>>,
@@ -628,15 +635,7 @@ async fn build(
     reach: Option<[f64; 2]>,
     turns: &Turns,
     pacing: &Pacing,
-) -> Result<
-    Option<(
-        Built,
-        Vec<build_mode::Thing>,
-        Option<usize>,
-        Option<Ground<'static>>,
-    )>,
-    String,
-> {
+) -> Result<Option<(Built, Vec<build_mode::Thing>, Option<usize>, Option<Land>)>, String> {
     // A turn for the frames when the slice is spent; true: the roaming camera settled on another lot meanwhile.
     let pace = async || {
         turns
@@ -832,13 +831,7 @@ async fn build(
 /// tile shaded, the pads drawn; `home`: the viewed plot's middle, whose pad is the datum. shortcut: the land's world is
 /// leaked (the layout borrows it for as long as the lot lives; one a load here), until the session (G-10) keeps the
 /// world the landscape is laid from.
-fn land_ground(
-    world: &World,
-    home: [f64; 2],
-    slot: u16,
-    stone: u16,
-    reach: [f64; 2],
-) -> Ground<'static> {
+fn land_ground(world: &World, home: [f64; 2], slot: u16, stone: u16, reach: [f64; 2]) -> Land {
     let mut s = house::structure(world);
     s.junctions = world.junctions.as_deref().cloned();
     s.parking = world.parking.as_deref().cloned();
@@ -848,7 +841,7 @@ fn land_ground(
     let layout =
         client_scene::nature::LandscapeLayout::new(land, client_scene::nature::Growth::default());
     let datum = layout.pad_at(home[0], home[1]).unwrap_or(0.0);
-    Ground::new(
+    let ground = Ground::new(
         layout,
         Looks {
             slot,
@@ -856,7 +849,10 @@ fn land_ground(
             datum,
             reach,
         },
-    )
+    );
+    // Its water (R-16): the flow worked out, the sheet, the ponds; the clouds' band's picture.
+    let water = Water::new(&ground.layout, ground.tiles.frame.expect("laid"), datum);
+    (ground, water, client_render::sky::clouds_rgba())
 }
 
 /// The ground's mesh this far round the lot's middle (m).
@@ -943,6 +939,9 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
         pads,
     }
 }
+
+/// A big world's ground, its water and the clouds' band's picture (`land_ground`).
+type Land = (Ground<'static>, Water, Vec<u8>);
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
 async fn template(scene: &mut Scene, assets: &Assets, key: &str) -> Option<usize> {
@@ -1235,9 +1234,12 @@ impl LotView {
             building: false,
             lot: None,
             ground: None,
+            water: None,
+            haze: LandHaze::default(),
             painter: None,
             town: (0.0, 0.0),
             standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
+            nowater: cfg!(feature = "bench") && param(url, "nowater") == Some("1"),
             lamps: None,
             lamps_off: None,
             contents: None,
@@ -1839,11 +1841,25 @@ impl LotView {
                             };
                             self.build.made(&renderer.gpu, layouts, set, &mut lot, made);
                         }
-                        if let (Some(mut ground), Some(painter)) = (l.ground.take(), &self.painter)
+                        if let (Some((mut ground, mut water, clouds)), Some(painter)) =
+                            (l.ground.take(), &self.painter)
                         {
                             ground.attach(&mut lot, &renderer.gpu, layouts, painter);
+                            if !self.nowater {
+                                water.attach(&mut lot, &renderer.gpu, layouts, &clouds);
+                                let (sheet, ponds, wet) = water.drawn();
+                                web_sys::console::log_1(
+                                    &format!("[client] water: sheet {sheet}, {ponds} tiles with ponds, {wet} squares wet").into(),
+                                );
+                                self.water = Some(water);
+                            }
                             self.ground = Some(ground);
+                            self.haze = LandHaze::default();
                         }
+                        // The clouds' shadows (the preset's, not `noclouds`) and the water flowing (not `noflow`).
+                        lot.outdoor_draws.shadows = renderer.quality.settings.cloud_shadows
+                            && !renderer.diag.has("noclouds");
+                        lot.outdoor_draws.flowing = !renderer.diag.has("noflow");
                         lot.mix = self.mix;
                         (lot.wind, lot.daylight) = (self.wind, self.daylight);
                         self.cut = None;
@@ -2065,6 +2081,48 @@ impl LotView {
             };
             if ground.frame(lot, &renderer.gpu, target, (town, radius), map) {
                 renderer.gate.scene_changed();
+            }
+            // Its water (R-16): what changed written; flowing in view, a held view goes on at `WATER_HZ`.
+            if let Some(water) = &mut self.water {
+                if water.sync(lot, &renderer.gpu) {
+                    renderer.gate.scene_changed();
+                }
+                let flows = lot.outdoor_draws.flowing && water.in_view(&lot.main_view());
+                renderer.gate.flow(flows.then_some(WATER_HZ));
+            }
+            // The haze at the landscape's edge, only from an eye past it looking back at its cut edge.
+            let l = &ground.layout;
+            let (lw, ld) = client_render::ground::tiles::world_size(l);
+            let reach = client_scene::land_veil::VeilBox {
+                x0: -l.ring,
+                z0: -l.ring,
+                x1: lw + l.ring,
+                z1: ld + l.ring,
+            };
+            let datum = ground.looks.datum;
+            let [ex, ey, ez] = camera.eye.map(f64::from);
+            let [tx, ty, tz] = camera.target.map(f64::from);
+            let r = ((ex - tx).powi(2) + (ey - ty).powi(2) + (ez - tz).powi(2))
+                .sqrt()
+                .max(1e-6);
+            let orbit = (
+                (ez - tz).atan2(ex - tx),
+                ((ey - ty) / r).clamp(-1.0, 1.0).acos(),
+            );
+            let lens = (f64::from(camera.fov), f64::from(w) / f64::from(h.max(1)));
+            if self.haze.world(
+                reach,
+                &|x, z| l.height_at(x, z),
+                "world",
+                [ex, ey + datum, ez],
+                orbit,
+                lens,
+                lot.outdoor_block(),
+            ) {
+                renderer.gate.scene_changed();
+            }
+            if let Some((_, set)) = pipelines {
+                self.haze.upload(lot, &renderer.gpu, set, datum);
             }
         }
         if !lot.same(&camera, &light, (w, h)) {
