@@ -104,9 +104,122 @@ pub struct FrameBlock {
     pub rooms: crate::rooms::RoomsBlock,
     /// The plants (H-06): x the wind's strength.
     pub plants: [f32; 4],
-    /// The land's veil: its clear rectangle (middle, half sizes) and its fade (`frame.wgsl`).
-    pub land_veil: [f32; 4],
+    /// The sky, the land's veil and the water (H-07).
+    pub outdoor: OutdoorBlock,
+}
+
+/// `wgsl/frame.wgsl`'s `Outdoor` (its comments say what each field is).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+pub struct OutdoorBlock {
+    pub low: [f32; 4],
+    pub high: [f32; 4],
+    pub sun: [f32; 4],
+    pub glow: [f32; 4],
+    pub clouds: [f32; 4],
+    pub veil: [f32; 4],
     pub veil_fade: [f32; 4],
+    pub water_area: [f32; 4],
+    pub water_clock: [f32; 4],
+}
+
+/// The sky's dome's radius (m; today's lotContents.ts `SKY_RADIUS`): the town view moves it out (`OutdoorBlock::low`'s
+/// w).
+pub const SKY_RADIUS: f32 = 700.0;
+
+/// The vertices of the sky's dome (`wgsl/sky.wgsl`: 32 quads round, 16 rows, two triangles a quad) and of the clouds'
+/// band (48 sides).
+pub const SKY_VERTICES: u32 = 32 * 16 * 6;
+pub const CLOUD_VERTICES: u32 = 48 * 6;
+
+impl Default for OutdoorBlock {
+    /// A grey sky round a dome of `SKY_RADIUS` (today's `setSky(null)`), no clouds, no veil, still water.
+    fn default() -> Self {
+        OutdoorBlock {
+            low: [0.6, 0.6, 0.6, SKY_RADIUS],
+            high: [0.6, 0.6, 0.6, 0.0],
+            sun: [0.0, 1.0, 0.0, 0.0],
+            veil_fade: [1.0, 0.0, 1.0, 0.0],
+            water_area: [1.0, 1.0, 0.5, 0.5],
+            water_clock: [0.0, 1.0, 0.0, 0.0],
+            ..Zeroable::zeroed()
+        }
+    }
+}
+
+impl OutdoorBlock {
+    /// The hour's sky (a lighting step; today's `Sky.update`): the dome's colours, from the horizon's (the clear
+    /// colour) to the zenith's, the glow round the sun strongest at golden hour, faint at noon, a dim halo round the
+    /// moon at night; the clouds' lit side sky-bright by day, sunset-tinted at golden hour, dim at night, decoded twice
+    /// as today's (handed to PlayCanvas as an sRGB colour it decodes again). The dome's radius and the clouds' turn are
+    /// kept.
+    pub fn set_light(&mut self, l: &Lighting) {
+        let strength = (l.sun_intensity / 2.5).min(1.0) * (0.35 + 0.65 * (1.0 - l.sun_up));
+        let rgb = |c: &RGB| [c.r as f32, c.g as f32, c.b as f32];
+        let [c, z, s] = [rgb(&l.clear_color), rgb(&l.zenith_color), rgb(&l.sun_color)];
+        let d = &l.sun_direction;
+        self.low = [c[0], c[1], c[2], self.low[3]];
+        self.high = [z[0], z[1], z[2], self.high[3]];
+        self.sun = [-d.x as f32, -d.y as f32, -d.z as f32, 0.0];
+        let g = strength as f32;
+        self.glow = [s[0] * g, s[1] * g, s[2] * g, 0.0];
+        let k = 0.35 + 0.25 * (1.0 - l.sun_up);
+        let bright = (0.25 + l.sun_intensity * 0.28).min(1.15);
+        let lit = |c: f64, s: f64| to_linear(to_linear((c + (s - c) * k) * bright)) as f32;
+        let (c, s) = (&l.clear_color, &l.sun_color);
+        self.clouds = [lit(c.r, s.r), lit(c.g, s.g), lit(c.b, s.b), self.clouds[3]];
+    }
+
+    /// The dome's radius (m; `SKY_RADIUS` in the game): it hides what lies past it (today's `Sky.reach`).
+    pub fn set_reach(&mut self, radius: f32) {
+        self.low[3] = radius;
+    }
+
+    /// The clouds' band: drawn (`shown`, its picture bound) and turned `turn` radians about y (today's `Sky.drift`:
+    /// `4e-6` a millisecond).
+    pub fn set_clouds(&mut self, shown: bool, turn: f32) {
+        self.clouds[3] = if shown { 1.0 } else { 0.0 };
+        self.high[3] = turn;
+    }
+
+    /// The menus' land's veil (today's `setLandVeil`, game space): clear within `half` (x, z) m either side of
+    /// `middle`, whole `fade` m past that, at `strength` (0: none), whole from `near` m from the eye, whole whatever
+    /// its strength over the last `edge` m before it is whole (0: not).
+    pub fn set_veil(
+        &mut self,
+        middle: [f32; 2],
+        half: [f32; 2],
+        fade: f32,
+        strength: f32,
+        near: f32,
+        edge: f32,
+    ) {
+        self.veil = [middle[0], middle[1], half[0], half[1]];
+        self.veil_fade = [
+            fade.max(1.0),
+            strength.clamp(0.0, 1.0),
+            near.max(1.0),
+            edge.max(0.0),
+        ];
+    }
+
+    /// The water's flow map over `cols` × `rows` samples `cell` m apart from the origin, with a still `border` of
+    /// texels round them (today's `WaterFlowMap.resize`), and the water's clock (s) and the second still layer's drift
+    /// (1; 0 with Reduce motion).
+    pub fn set_water(
+        &mut self,
+        cols: u32,
+        rows: u32,
+        cell: f32,
+        border: u32,
+        clock: f32,
+        drift: f32,
+    ) {
+        let (w, h) = ((cols + 2 * border) as f32, (rows + 2 * border) as f32);
+        let b = border as f32 + 0.5;
+        self.water_area = [1.0 / (w * cell), 1.0 / (h * cell), b / w, b / h];
+        self.water_clock = [clock, drift, 0.0, 0.0];
+    }
 }
 
 impl Default for FrameBlock {
@@ -126,6 +239,7 @@ impl Default for FrameBlock {
             look: [1.0, SPECULAR_UNITS, 0.0, CONTACT_DIRECT],
             rooms: Default::default(),
             plants: [1.0, 0.0, 0.0, 0.0],
+            outdoor: Default::default(),
             ..Zeroable::zeroed()
         }
     }
@@ -335,7 +449,8 @@ mod tests {
         let (members, size) = wgsl_struct("frame.wgsl", "Frame");
         assert_eq!(
             members,
-            offsets!(FrameBlock: view_proj, sun_proj, eye, sun_dir, sun_colour, sun_map, sky, ground, hemi, sh, fog, haze, cloud, pixel, look, rooms, plants, land_veil, veil_fade)
+            offsets!(FrameBlock: view_proj, sun_proj, eye, sun_dir, sun_colour, sun_map, sky, ground, hemi, sh, fog, haze, cloud, pixel, look, rooms, plants,
+                outdoor)
         );
         assert_eq!(size as usize, size_of::<FrameBlock>());
         let (members, size) = wgsl_struct("frame.wgsl", "Rooms");
@@ -346,6 +461,12 @@ mod tests {
                 room_bounce, room_day_ambient, room_day_fill)
         );
         assert_eq!(size as usize, size_of::<RoomsBlock>());
+        let (members, size) = wgsl_struct("frame.wgsl", "Outdoor");
+        assert_eq!(
+            members,
+            offsets!(OutdoorBlock: low, high, sun, glow, clouds, veil, veil_fade, water_area, water_clock)
+        );
+        assert_eq!(size as usize, size_of::<OutdoorBlock>());
         let (members, size) = wgsl_struct("post.wgsl", "Post");
         assert_eq!(
             members,

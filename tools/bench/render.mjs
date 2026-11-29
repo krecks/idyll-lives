@@ -160,6 +160,12 @@ const POSES = {
   'ref-8': 'cam=orbit&hour=8&at=0&beta=0.86',
   'ref-8-b': 'cam=orbit&hour=8&at=20&beta=0.86',
   'ref-8-up': 'cam=orbit&hour=8&at=0&beta=0.86&walls=up',
+  // The sky set (`--poses sky`, H-07): the play camera at its lowest (beta 1.35, the game's limit) over the home lot,
+  // the sky over the street, by day, at dusk from both sides (the sun's glow) and by night.
+  'sky-day': 'cam=orbit&hour=13&at=0&beta=1.35',
+  'sky-dusk': 'cam=orbit&hour=19&at=0&beta=1.35',
+  'sky-dusk-b': 'cam=orbit&hour=19&at=20&beta=1.35',
+  'sky-night': 'cam=orbit&hour=21&at=0&beta=1.35',
 };
 /**
  * The town set (`--poses town`): the town view held over the main town's centre and over
@@ -189,8 +195,10 @@ const DAY = ['day-home-9', 'day-home-13', 'day-home-16', 'day-back-13', 'day-eas
 const CLOSE = ['close-day', 'close-day-b', 'close-dusk', 'close-night', 'close-east-day', 'close-east-night', 'garden-night'];
 /** `--poses ref`: the reference pictures of the Rust client's lit core. */
 const REF = ['ref-8', 'ref-8-b', 'ref-8-up'];
+/** `--poses sky`: the sky over the street (H-07). */
+const SKY = ['sky-day', 'sky-dusk', 'sky-dusk-b', 'sky-night'];
 /** Poses outside the default list. */
-const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref)-/;
+const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref|sky)-/;
 
 /**
  * Dev pages for `--shots --pages`: each held still (no wind, clips at a set time, residents' time
@@ -588,7 +596,7 @@ function passTable(cells, median, f) {
  */
 async function shots(o) {
   const { backends, presets, diags, warmup, out } = o;
-  const poses = o.list('poses', Object.keys(POSES).filter((p) => !NAMED_ONLY.test(p)).join(',')).flatMap((p) => (p === 'play' ? PLAY : p === 'day' ? DAY : p === 'close' ? CLOSE : p === 'ref' ? REF : p === 'town' ? TOWN : [p]));
+  const poses = o.list('poses', Object.keys(POSES).filter((p) => !NAMED_ONLY.test(p)).join(',')).flatMap((p) => (p === 'play' ? PLAY : p === 'day' ? DAY : p === 'close' ? CLOSE : p === 'ref' ? REF : p === 'sky' ? SKY : p === 'town' ? TOWN : [p]));
   const started = performance.now();
   let taken = 0;
   for (const backend of backends) {

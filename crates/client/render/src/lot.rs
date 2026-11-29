@@ -1141,6 +1141,8 @@ pub struct Lot {
     /// The data group's buffers that are the lot's own: materials, rooms, lamps, arena.
     own: [wgpu::Buffer; 4],
     frame_buffer: wgpu::Buffer,
+    /// The sky's dome (`wgsl/sky.wgsl` `sky`, H-07) and the frame block bound for it: drawn after the opaque things.
+    sky: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
     no_sun: wgpu::TextureView,
     /// The sun's shadow map: what moves or changes tells it (`SunShadow::wrote`, `posed`, `moved`).
     pub sun: SunShadow,
@@ -1527,6 +1529,12 @@ impl Lot {
         let mirrors = Mirrors::new(gpu, layouts, set, key, &faces, scene.mirror_quality);
         let (geometry, rest) = core.bytes();
         let house_preview = pipelines::find("house_preview", Pass::Main).map(|r| set.render(r));
+        let sky = row("sky", Pass::Main).map(|p| {
+            (
+                p,
+                group(gpu, &layouts.lines, &[frame_buffer.as_entire_binding()]),
+            )
+        });
         Ok(Lot {
             core,
             residents: None,
@@ -1545,6 +1553,7 @@ impl Lot {
             groups,
             own,
             frame_buffer,
+            sky,
             no_sun,
             sun,
             lamp: None,
@@ -1876,6 +1885,7 @@ impl Lot {
         if let Some(d) = self.daylight {
             b.sky[3] = d;
         }
+        b.outdoor.set_light(&lit);
         if let Some([density, from]) = light.fog {
             b.fog[3] = density;
             b.haze[0] = from;
@@ -1999,6 +2009,7 @@ impl Lot {
             mirrors,
             lamp,
             residents,
+            sky,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -2114,6 +2125,13 @@ impl Lot {
                 if phase == 0 {
                     // (The glasses are opaque: after the opaque things, before the blended ones.)
                     draws += mirrors.glass(&mut pass);
+                    // The sky where nothing nearer is (not on the dev pages' stage).
+                    if let Some((pipeline, frame_group)) = sky.as_ref().filter(|_| !light.page) {
+                        pass.set_pipeline(pipeline);
+                        pass.set_bind_group(0, frame_group, &[]);
+                        pass.draw(0..crate::units::SKY_VERTICES, 0..1);
+                        draws += 1;
+                    }
                 }
             }
             draws + over(&mut pass)
@@ -2749,8 +2767,8 @@ mod tests {
             walls: WallMode::Cutaway,
             page: false,
         };
-        // Main view: the ground and two balls' batches; the sun map: the casting ones, drawn once.
-        for (now, draws) in [(16.0, (2, 1)), (33.0, (2, 0))] {
+        // Main view: the ground and two balls' batches, and the sky; the sun map: the casting ones, drawn once.
+        for (now, draws) in [(16.0, (3, 1)), (33.0, (3, 0))] {
             lot.plan(&mut renderer.budget, &light);
             renderer.gate.scene_changed();
             renderer.frame(now, 0.0, |frame| {
@@ -2887,6 +2905,6 @@ mod tests {
         renderer.frame(16.0, 0.0, |frame| {
             lot.draw(frame, &camera, &light, (320, 180))
         });
-        assert_eq!(lot.draws, (4, 3), "the ground and three balls; three cast");
+        assert_eq!(lot.draws, (5, 3), "the ground, three balls and the sky; three cast");
     }
 }

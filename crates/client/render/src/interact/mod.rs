@@ -423,8 +423,8 @@ mod tests {
         };
         let lists = i.meshes(camera.eye, camera.target, &lit, 0.0, &|_, _| 0.0);
         let px = shoot(&mut renderer, &mut lot, &mut overlay, 16.0, &lists);
-        // Overlays: veil and over; the lot's lawn and the ball.
-        assert_eq!(lot.draws.0, 2 + 2);
+        // Overlays: veil and over; the lot's lawn and the ball; the sky.
+        assert_eq!(lot.draws.0, 2 + 2 + 1);
         let none = shoot(
             &mut renderer,
             &mut lot,
@@ -469,7 +469,8 @@ mod tests {
             50.0,
             &Default::default(),
         );
-        assert_eq!(lot.draws.0, 1);
+        // (The lot without the added ball, and the sky.)
+        assert_eq!(lot.draws.0, 2);
         assert_eq!(pipelines::made_in_play(), 0);
     }
 }

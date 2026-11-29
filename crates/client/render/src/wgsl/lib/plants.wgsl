@@ -2,6 +2,7 @@
 // plants' surfaces (`wind.wgsl`) and the trees' cards (`impostor.wgsl`).
 #include "lib/bind.wgsl"
 #include "lib/instance.wgsl"
+#include "fog.wgsl"
 
 /// A part grown from nothing: it bends but does not flutter (flat at rest, it stays hidden; `ModelMesh.windStill`).
 const FLAG_WIND_STILL: u32 = 1u << 11u;
@@ -31,8 +32,6 @@ const LEAF_NEEDLE: vec2f = vec2f(0.24, 0.36);
 const LEAF_NEEDLES: f32 = 0.75;
 const LEAF_NIGHT: f32 = 1.2;
 const LEAF_PETAL_NIGHT: f32 = 0.85;
-/// The veil's band near the eye (`land_veil.rs` `VEIL_EDGE_SOFT`).
-const VEIL_EDGE_SOFT: vec2f = vec2f(500.0, 1000.0);
 
 /// The copy's column `k` of its transform (today's `instance_line1..4`).
 fn column(i: Instance, k: u32) -> vec3f {
@@ -72,25 +71,10 @@ fn wind_moved(i: Instance, p: vec3f, kind: vec4f) -> vec3f {
     return p + lw * (sway * kind.x * h * h) + wave * fl / scale;
 }
 
-/// How much of the land's veil there is at `world` (0 clear, 1 whole): `frame.wgsl`'s `land_veil` and `veil_fade`,
-/// as today's `fogPS` and `veilSinkCode` work it out.
-fn veil_at(world: vec3f) -> f32 {
-    let f = frame.veil_fade;
-    // (Nothing to work out without a veil, as the game nearly always is.)
-    if (f.y <= 0.0 && f.w <= 0.0) {
-        return 0.0;
-    }
-    let out = length(max(abs(world.xz - frame.land_veil.xy) - frame.land_veil.zw, vec2f(0.0)));
-    let eye = distance(world, frame.eye.xyz);
-    let over = mix(f.x, max(f.w, 1e-3), smoothstep(VEIL_EDGE_SOFT.x, VEIL_EDGE_SOFT.y, eye));
-    let strength = max(f.y, step(1e-6, f.w) * smoothstep(f.x - over, f.x, out));
-    return strength * smoothstep(0.0, f.x, out) * smoothstep(0.0, f.z, eye);
-}
-
 /// `p` (the mesh's space) sunk about the copy's foot into the land as far as the veil takes where it stands: a dark
 /// crown on a field gone to haze stood out as a dome.
 fn veil_sunk(i: Instance, p: vec3f) -> vec3f {
-    let left = 1.0 - veil_at(column(i, 3u));
+    let left = 1.0 - veiled(column(i, 3u));
     return p * (left * left);
 }
 
