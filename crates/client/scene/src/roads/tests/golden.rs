@@ -148,7 +148,7 @@ fn the_junction_scenes_are_the_tss() {
             "kerb": { "length": k.length, "at": ([0.0, 10.0, 33.3, 90.0].map(|x| k.at(x, 0.5))), "yaw": ([0.0, 33.0].map(|x| k.yaw(x))), "open": ([0.0, 10.0, 49.0, 51.0, 60.0, 99.0].map(|x| k.open(x))), "along": k.along(30.0, 55.0) },
         });
         let mut wrong = Vec::new();
-        same(&ours, &s, name, &mut wrong);
+        same(&ours, s, name, &mut wrong);
         assert!(wrong.is_empty(), "{name}: {} differences, the first: {:?}", wrong.len(), &wrong[..wrong.len().min(8)]);
     }
 }

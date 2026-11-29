@@ -64,7 +64,7 @@ fn laid_for_traffic_on_the_right_each_carriageway_the_other_on_the_left_its_ramp
         assert!((mm[0] - p[0]) * left[0] + (mm[1] - p[1]) * left[1] < -4.0);
     }
     // Eastbound (+x) to the south (-z: north is +z).
-    assert!(EAST_Z < WEST_Z);
+    const { assert!(EAST_Z < WEST_Z) };
 }
 
 #[test]

@@ -5,6 +5,9 @@
 //! paved ground; `street_ground` the paved ground near; `country_roads` the roads out of town; `land_surface` the heights
 //! on a land the town follows; `pads` the lots' slabs; `overview_keys` what the menus' town is built from.
 
+// The port keeps the TS's nested ifs and its caches' shapes.
+#![allow(clippy::collapsible_if, clippy::type_complexity, clippy::large_enum_variant)]
+
 pub mod country_roads;
 pub mod land_surface;
 pub mod markings;

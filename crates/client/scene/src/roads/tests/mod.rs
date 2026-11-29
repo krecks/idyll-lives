@@ -1,8 +1,14 @@
 //! The road port held to the TS: the golden (`golden.ts`, run in bun on web/src) and the ported test files.
 
+mod country_roads;
 mod golden;
 mod hierarchy;
+mod junctions;
+mod land_surface;
 mod markings;
+mod motorway;
+mod paving;
+mod roads;
 
 use client_base::protocol_town::{CarPark, ParkingBay, PlotInfo, WorldMeta};
 use client_base::protocol_world::WorldStructure;
