@@ -178,7 +178,7 @@ pub fn made_in_play() -> u32 {
 pub struct Key {
     /// 4 (Medium, High) or 1 (Low).
     pub samples: u32,
-    /// The scene's format: `rgba16float`, Low `rg11b10ufloat` where it renders.
+    /// The scene's format: `rg11b10ufloat` where it renders, else `rgba16float`.
     pub scene: wgpu::TextureFormat,
     pub canvas: wgpu::TextureFormat,
     /// The depth pre-pass (contact shading on).
@@ -191,10 +191,10 @@ pub struct Key {
 
 impl Key {
     pub fn new(gpu: &Gpu, q: &QualitySettings) -> Key {
-        let lean = q.lean_targets
-            && gpu
-                .features
-                .contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE);
+        // Every preset (owner, 2026-11-29, render-plan/gpu-budget.md): 0.04-0.07 ms and 45 MB less, mean diff < 0.5/255.
+        let lean = gpu
+            .features
+            .contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE);
         Key {
             samples: if q.msaa_samples >= 4.0 { 4 } else { 1 },
             scene: if lean {
@@ -489,7 +489,7 @@ fn describe<R>(
     let samples = if colour { key.samples } else { 1 };
     let format = match row.pass {
         Pass::Main => Some(key.scene),
-        // Reflections are always `rgba16float` (Low's scene may be `rg11b10ufloat`).
+        // Reflections are always `rgba16float` (the scene may be `rg11b10ufloat`).
         Pass::Mirror => Some(wgpu::TextureFormat::Rgba16Float),
         Pass::Post => Some(match row.target {
             // The scene's own format, as today's bloom chain takes it (R-10).
@@ -899,11 +899,7 @@ mod tests {
         let q = quality(preset);
         Key {
             samples: if q.msaa_samples >= 4.0 { 4 } else { 1 },
-            scene: if q.lean_targets {
-                wgpu::TextureFormat::Rg11b10Ufloat
-            } else {
-                wgpu::TextureFormat::Rgba16Float
-            },
+            scene: wgpu::TextureFormat::Rg11b10Ufloat,
             canvas: wgpu::TextureFormat::Bgra8Unorm,
             prepass: q.contact_shading,
             lamp_shadows: q.lamp_shadows > 0.0,

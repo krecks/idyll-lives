@@ -142,8 +142,7 @@ clock, in one session.**
 colour 66 → 33 MB, the resolve 16 → 8, the bloom chain half). The picture against `rgba16float`: mean 0.11 to 0.48
 of 255, at most 0.08 % of pixels over 2 and 0.001 % over 16 (8 poses, `bench-results/perf1/shots/medium-rg11`
 against `medium-px0`). Inside the agreed difference by itself, but the lot is already at that line against the TS
-(Soft 1.7 to 2.4 mean), and 5 or 6 bits a channel can band on a dark, even wall. Not switched on: one line
-(`pipelines.rs` `Key::new`, `lean`) when the owner has looked at night pictures.
+(Soft 1.7 to 2.4 mean), and 5 or 6 bits a channel can band on a dark, even wall. **Switched on for every preset (owner, 2026-11-29)** in `pipelines.rs` `Key::new`.
 
 ## Budget for P2 (ms a frame, full clock, a frame alone; Medium orbit-day unless said)
 
