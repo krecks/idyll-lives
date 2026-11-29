@@ -13,20 +13,21 @@
 //! model's unsplit meshes, bark mostly, drawn whole). The near woods cast the sun's shadow (`landscapeShadows`), the
 //! far ones do not, as today.
 //!
-//! The trees' impostors (`pc/impostors.ts`, `frameImpostors`): `bake_cards` bakes each tree model's pictures on the CPU
-//! (`cards`) into a layer of the maps' big array with a material row of its own; `attach` gives every tree copy a
-//! card instance beside its meshes, hidden. In the town view `frame` shows a model's cards in a square and hides its
-//! trees there once the square, less its reach, is `SWITCH` m from the eye (a `Cell`: the TS's `woodsCells`, a model's
-//! draws a square); out of it no card is shown, as the TS shows none there.
+//! The trees' impostors (`pc/impostors.ts`, `frameImpostors`): `reserve_cards` gives each tree model a material row
+//! and four layers of the lot's cards' array; `attach` gives every tree copy a card instance beside its meshes,
+//! hidden; `start_bake` and `bake` draw each model's pictures on the GPU with the plants' own rows, a step a frame
+//! (`bake.rs`, `cards.rs`). In the town view `frame` shows a model's cards in a square and hides its trees there once
+//! the square, less its reach, is `SWITCH` m from the eye (a `Cell`: the TS's `woodsCells`, a model's draws a
+//! square) and the model's card is baked; out of it no card is shown, as the TS shows none there.
 
+pub mod bake;
 pub mod cards;
 
-use crate::assets::ktx2::Ktx2;
-use crate::device::{Gpu, wgpu};
+use crate::device::Gpu;
 use crate::frame::Diag;
 use crate::gpu::instances::{InstanceRow, flags};
 use crate::lot::{self, Kind, Lot, Scene, Surface};
-use std::rc::Rc;
+use crate::pipelines::{Layouts, Set};
 use client_base::protocol_world::WorldStructure;
 use client_base::quality::QualitySettings;
 use client_scene::nature::{LandscapeLayout, LawnMask, Matrix, hide_lawn, lawn_layer};
@@ -71,6 +72,8 @@ pub struct Cell {
     pub reach: f64,
     pub trees: Vec<u32>,
     pub cards: Vec<u32>,
+    /// Its model's card (`Plants::cards`).
+    pub card: usize,
     /// Whether its trees and its cards are hidden, as the instances were last told.
     pub hidden: (bool, bool),
 }
@@ -104,19 +107,27 @@ pub struct Plants {
     region: Option<u32>,
     /// Where the squares were last chosen from (the target's x, z; in the town view).
     framed: Option<(f64, f64, bool)>,
-    /// The tree models' cards (`bake_cards`), and once attached their copies by square.
+    /// The tree models' cards (`reserve_cards`), and once attached their copies by square.
     pub cards: Vec<CardModel>,
     pub cells: Vec<Cell>,
+    /// What bakes the cards (`start_bake`), until every one is in.
+    baker: Option<bake::Baker>,
     /// Instances placed (`attach`): a copy's meshes and its card.
     pub instances: usize,
 }
 
-/// A tree model's card: its key, its material slot, its sphere in the model's space (round the card).
+/// A tree model's card: its key, its material slot, its place among the scene's cards, the template it is baked
+/// from and that template's box, its sphere in the model's space (round the card, however the bake frames it), and
+/// whether its pictures are in (`bake`): until then its trees are drawn.
 #[derive(Clone, Debug)]
 pub struct CardModel {
     pub key: String,
     pub slot: u16,
+    pub place: usize,
+    pub template: usize,
+    pub bounds: ([f32; 3], [f32; 3]),
     pub sphere: [f32; 4],
+    pub baked: bool,
 }
 
 /// The woods' rocks: no impostor (`pc/nature.ts` `ROCK`).
@@ -128,12 +139,6 @@ pub const SWITCH: f64 = 250.0;
 /// A model's copies are drawn square by square, and so have cards, from this many triangles of a mesh over them all
 /// (`shared/nature.ts` `SPLIT_TRIANGLES`, `splitsByGroup`).
 pub const SPLIT_TRIANGLES: usize = 36_000;
-
-/// The mean RGBA (0..1) of a BC7 map: its smallest level's texel.
-fn map_mean(file: &Ktx2) -> Option<[f32; 4]> {
-    let t = cards::bc7_texel(file.levels.last()?)?;
-    Some(t.map(|c| f32::from(c) / 255.0))
-}
 
 /// The square of flowers laid out without squares.
 const ALWAYS: &str = "*";
@@ -171,6 +176,7 @@ impl Plants {
             framed: None,
             cards: Vec::new(),
             cells: Vec::new(),
+            baker: None,
             instances: 0,
         };
         let mut squares: HashMap<(String, u8), u32> = HashMap::new();
@@ -302,7 +308,7 @@ impl Plants {
         (all, drawn)
     }
 
-    /// The tree models a card is baked for (`bake_card`): every woods model but the rocks, once.
+    /// The tree models that have a card (`reserve_cards`): every woods model but the rocks, once.
     pub fn card_keys(&self) -> Vec<String> {
         let mut keys: Vec<String> = self
             .batches
@@ -315,53 +321,79 @@ impl Plants {
         keys
     }
 
-    /// What `scene`'s material slots show a bake, their maps' means from the maps' files (`maps`).
-    pub fn finishes(scene: &Scene, maps: &[(String, Rc<Ktx2>)]) -> Vec<cards::Finish> {
-        let mean = |name: &str| {
-            maps.iter()
-                .find(|(n, _)| n == name)
-                .and_then(|(_, f)| map_mean(f))
-        };
-        scene.surfaces.iter().map(|s| cards::Finish::of(s, &mean)).collect()
+    /// A card for every tree model (`card_keys`), before the lot is made of `scene`: a material slot of its own and
+    /// its place among the scene's cards (four layers of the lot's cards' array), baked from the model's full
+    /// version where the woods have one, else its far one (`nature.ts`'s `bakeFrom`).
+    pub fn reserve_cards(&mut self, scene: &mut Scene) {
+        for key in self.card_keys() {
+            let of = |lod: u8| {
+                self.batches
+                    .iter()
+                    .find(|b| b.key == key && b.lod == lod)
+                    .and_then(|b| b.template)
+            };
+            let Some(template) = of(0).or_else(|| of(1)) else {
+                continue;
+            };
+            let bounds = scene.bounds(template);
+            let (middle, half) = cards::loose(bounds.0, bounds.1);
+            scene.surfaces.push(Surface {
+                flags: lot::mat::CARD,
+                ..Surface::plain(0.9, 0.0)
+            });
+            let slot = (scene.surfaces.len() - 1) as u16;
+            let [e0, e1] = cards::ELEVATIONS;
+            // (Its size once baked: `bake::Baker` writes it.)
+            scene.cards.push((slot, [0.0, 0.0, e0, e1]));
+            self.cards.push(CardModel {
+                key,
+                slot,
+                place: scene.cards.len() - 1,
+                template,
+                bounds,
+                // (The first framing's card and a tenth: the bake's own framing is within it.)
+                sphere: [0.0, middle, 0.0, half * std::f32::consts::SQRT_2 * 1.1],
+                baked: false,
+            });
+        }
     }
 
-    /// Tree model `key`'s card baked from its template in `scene` (the full model where the woods have one, else its
-    /// far version, as `nature.ts`'s `bakeFrom`) with the slots' `finishes`: a material slot of `scene` whose albedo is the map
-    /// named `card:<key>`, returned with its file for `Lot::new` (None: nothing to bake).
-    pub fn bake_card(
-        &mut self,
-        scene: &mut Scene,
-        finishes: &[cards::Finish],
-        key: &str,
-    ) -> Option<(String, Rc<Ktx2>)> {
-        let of = |lod: u8| {
-            self.batches
-                .iter()
-                .find(|b| b.key == key && b.lod == lod)
-                .and_then(|b| b.template)
-        };
-        let template = of(0).or_else(|| of(1))?;
-        let card = cards::bake(&scene.templates[template], finishes)?;
-        let name = format!("card:{key}");
-        let slot = scene.surface(Surface {
-            albedo: Some(name.clone()),
-            ..Surface::plain(0.9, 0.0)
-        });
-        let [e0, e1] = cards::ELEVATIONS;
-        scene.cards.push((slot, [card.half, card.middle, e0, e1]));
-        self.cards.push(CardModel {
-            key: key.to_string(),
-            slot,
-            sphere: [0.0, card.middle, 0.0, card.half * std::f32::consts::SQRT_2],
-        });
-        let side = cards::SIDE as u32;
-        let file = Ktx2 {
-            format: wgpu::TextureFormat::Bc7RgbaUnorm,
-            width: side,
-            height: side,
-            levels: card.levels,
-        };
-        Some((name, Rc::new(file)))
+    /// Starts baking the cards that stand somewhere (`attach`ed to `lot`, whose pipelines are `set`'s): `bake` goes on
+    /// with it each frame.
+    pub fn start_bake(&mut self, gpu: &Gpu, layouts: &Layouts, set: &Set, lot: &Lot) {
+        let jobs: Vec<bake::Job> = self
+            .cards
+            .iter()
+            .enumerate()
+            .filter(|(i, c)| !c.baked && self.cells.iter().any(|cell| cell.card == *i))
+            .map(|(_, c)| bake::Job {
+                card: c.place,
+                slot: c.slot,
+                template: c.template,
+                bounds: c.bounds,
+            })
+            .collect();
+        self.baker = (!jobs.is_empty()).then(|| bake::Baker::new(gpu, layouts, set, lot, jobs));
+    }
+
+    /// Cards still being baked.
+    pub fn baking(&self) -> usize {
+        self.baker.as_ref().map_or(0, bake::Baker::left)
+    }
+
+    /// A frame's step of the cards' bake (`bake::Baker::step`). Some: the last card is in, after so many ms of this
+    /// thread in all and at most in one step.
+    pub fn bake(&mut self, gpu: &Gpu, lot: &mut Lot) -> Option<(f64, f64)> {
+        let baker = self.baker.as_mut()?;
+        if let Some(place) = baker.step(gpu, lot) {
+            for c in self.cards.iter_mut().filter(|c| c.place == place) {
+                c.baked = true;
+            }
+        }
+        if baker.left() > 0 {
+            return None;
+        }
+        self.baker.take().map(|b| b.busy_ms)
     }
 
     /// Every copy placed in `lot` (whose scene made the templates): a region of its own, an instance a mesh of a
@@ -411,13 +443,13 @@ impl Plants {
         // A model's copies have cards where the TS draws them square by square (`instanced`: more than one square,
         // and a mesh heavy enough over all its copies); its cells by square.
         let mut cell_of: HashMap<(usize, u32), usize> = HashMap::new();
-        let carded: Vec<Option<u16>> = self
+        let carded: Vec<Option<usize>> = self
             .batches
             .iter()
             .map(|b| {
-                let slot = self.cards.iter().find(|c| c.key == b.key)?.slot;
+                let at = self.cards.iter().position(|c| c.key == b.key)?;
                 let squares = b.square.iter().collect::<std::collections::HashSet<_>>().len();
-                (card.is_some() && squares > 1 && b.triangles * b.matrices.len() >= SPLIT_TRIANGLES).then_some(slot)
+                (card.is_some() && squares > 1 && b.triangles * b.matrices.len() >= SPLIT_TRIANGLES).then_some(at)
             })
             .collect();
         self.cells.clear();
@@ -455,7 +487,7 @@ impl Plants {
             if batch.hidden[i] {
                 continue;
             }
-            let (Some(slot), Some(card)) = (carded[b], card) else {
+            let (Some(model), Some(card)) = (carded[b], card) else {
                 sq.ids.extend(ids);
                 continue;
             };
@@ -463,7 +495,7 @@ impl Plants {
             // the box round the cell's copies of the model's box, as drawn (`Instances.updateBox`).
             let row = rows(&batch.matrices[i]);
             let f = (f & !flags::CASTS_SUN) | flags::HIDDEN;
-            let extra = u32::from(slot) << 16;
+            let extra = u32::from(self.cards[model].slot) << 16;
             let cards = lot::place(&mut lot.core, region, &[(card, Kind::Impostor)], row, f, (u32::MAX, extra));
             self.instances += cards.len();
             let at = *cell_of.entry((b, s)).or_insert_with(|| {
@@ -473,6 +505,7 @@ impl Plants {
                     reach: f64::NEG_INFINITY,
                     trees: Vec::new(),
                     cards: Vec::new(),
+                    card: model,
                     hidden: (false, true),
                 });
                 highs.extend([f64::NEG_INFINITY; 3]);
@@ -534,7 +567,7 @@ impl Plants {
         }
         for cell in &mut self.cells {
             let d = (0..3).map(|k| (cell.centre[k] - eye[k]).powi(2)).sum::<f64>().sqrt();
-            let far = town && d - cell.reach > SWITCH;
+            let far = town && self.cards[cell.card].baked && d - cell.reach > SWITCH;
             let sq = &self.squares[cell.square as usize];
             let hidden = (!sq.shown || far, !sq.shown || !far);
             if hidden == cell.hidden {

@@ -919,30 +919,11 @@ async fn build(
     // The selection marker's star (R-11), made with the lot, placed by Build mode's overlays.
     let star = template(&mut scene, &assets, "model.marker").await;
     turns.resumed();
-    let mut maps = maps(&scene, &assets, Some(turns)).await;
+    let maps = maps(&scene, &assets, Some(turns)).await;
     turns.resumed();
-    // The trees' impostor cards (R-15), baked from their templates a model a slice; their pictures join the maps.
+    // The trees' impostor cards (R-15): a material row and four layers of pictures each, baked once the lot is made.
     if let Some((_, plants)) = land.as_mut().filter(|_| !diag.has("noimpostors")) {
-        let finishes = Plants::finishes(&scene, &maps);
-        let (t0, mut busy) = (js_sys::Date::now(), 0.0);
-        for key in plants.card_keys() {
-            let t = js_sys::Date::now();
-            if let Some(card) = plants.bake_card(&mut scene, &finishes, &key) {
-                maps.push(card);
-            }
-            busy += js_sys::Date::now() - t;
-            if pace().await {
-                return Ok(None);
-            }
-        }
-        web_sys::console::log_1(
-            &format!(
-                "[client] the trees' cards: {} baked in {busy:.0} ms ({:.0} ms with the frames between)",
-                plants.cards.len(),
-                js_sys::Date::now() - t0
-            )
-            .into(),
-        );
+        plants.reserve_cards(&mut scene);
     }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
     let lamps = lot_lamps(&world, plot, &content);
@@ -2187,6 +2168,7 @@ impl LotView {
                         }
                         self.plants = l.plants.take().map(|mut plants| {
                             plants.attach(&mut lot, &renderer.gpu);
+                            plants.start_bake(&renderer.gpu, layouts, set, &lot);
                             web_sys::console::log_1(
                                 &format!(
                                     "[client] the land's plants placed: {} instances, {} cards",
@@ -2656,6 +2638,16 @@ impl LotView {
         }
         // The plants' squares by the camera's target, all the woods in the town view (R-15).
         if let Some(plants) = &mut self.plants {
+            // (The cards' bake, a step a frame until every one is in.)
+            if plants.baking() > 0 {
+                if let Some((all, most)) = plants.bake(&renderer.gpu, lot) {
+                    web_sys::console::log_1(
+                        &format!("[client] the trees' cards baked: {all:.0} ms in all, {most:.1} ms the longest step")
+                            .into(),
+                    );
+                }
+                renderer.gate.scene_changed();
+            }
             let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
             if plants.frame(lot, target, camera.eye.map(f64::from), self.town.0 > 0.0) {
                 renderer.gate.scene_changed();
@@ -2943,7 +2935,10 @@ impl LotView {
     #[cfg(feature = "bench")]
     pub fn busy(&self) -> bool {
         let street = self.street.as_ref();
-        self.lot.is_none() || self.builds.busy() || street.is_some_and(|s| !s.borrow().settled())
+        self.lot.is_none()
+            || self.builds.busy()
+            || street.is_some_and(|s| !s.borrow().settled())
+            || self.plants.as_ref().is_some_and(|p| p.baking() > 0)
     }
 
     /// Draws the lot into `frame`; false when there is nothing to draw yet.

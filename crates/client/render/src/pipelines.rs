@@ -41,6 +41,8 @@ pub enum Pass {
     Lamp,
     /// A full-screen draw to `Target` (passes 12 to 14).
     Post,
+    /// The trees' cards' bake (`plants/bake.rs`): the main pass' surface into `rgba8unorm`, one sample.
+    Bake,
 }
 
 /// The vertex formats (RUST-PLAN.md 2.2 "Mega buffers"). `*Position`: only the position declared, for depth passes.
@@ -222,7 +224,7 @@ impl Key {
 
     /// Whether `row` is in the first view's set (the rest are made after it, behind the cover).
     pub fn first(&self, row: &RenderRow) -> bool {
-        !row.later && !matches!(row.pass, Pass::Mirror | Pass::Lamp)
+        !row.later && !matches!(row.pass, Pass::Mirror | Pass::Lamp | Pass::Bake)
     }
 }
 
@@ -300,6 +302,10 @@ impl Layouts {
                     (S::FRAGMENT, texture(float, d2)),
                     // The clouds' shadows' map (R-16).
                     (S::FRAGMENT, texture(float, d2)),
+                    // The trees' cards' pictures and their sampler (`plants/bake.rs`, `wgsl/impostor.wgsl`). With them the
+                    // ground's layout has 16 sampled textures in its fragment stage: WebGPU's limit.
+                    (S::FRAGMENT, texture(float, d2a)),
+                    (S::FRAGMENT, B::Sampler(wgpu::SamplerBindingType::Filtering)),
                 ],
             ),
         ];
@@ -493,12 +499,17 @@ fn describe<R>(
     layouts: &Layouts,
     make: impl FnOnce(&wgpu::RenderPipelineDescriptor) -> R,
 ) -> R {
-    let colour = matches!(row.pass, Pass::Main | Pass::Mirror);
-    let samples = if colour { key.samples } else { 1 };
+    let colour = matches!(row.pass, Pass::Main | Pass::Mirror | Pass::Bake);
+    let samples = if colour && row.pass != Pass::Bake {
+        key.samples
+    } else {
+        1
+    };
     let format = match row.pass {
         Pass::Main => Some(key.scene),
         // Reflections are always `rgba16float` (the scene may be `rg11b10ufloat`).
         Pass::Mirror => Some(wgpu::TextureFormat::Rgba16Float),
+        Pass::Bake => Some(wgpu::TextureFormat::Rgba8Unorm),
         Pass::Post => Some(match row.target {
             // The scene's own format, as today's bloom chain takes it (R-10).
             Target::Hdr => key.scene,

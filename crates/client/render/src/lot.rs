@@ -211,6 +211,9 @@ pub mod mat {
     /// Its emissive is set in play (`Lot::set_emissive`: the street's lit window glass): a slot of its own, never
     /// shared with an equal surface without it. The shaders do not read the bit.
     pub const EMISSIVE: u32 = 64;
+    /// A tree's card (`plants::Plants::reserve_cards`): a slot of its own, its `layers.x` the first of its pictures'
+    /// layers in the cards' array, its `uv` the card's size and heights. The shaders do not read the bit.
+    pub const CARD: u32 = 128;
 }
 
 /// A material slot: its maps (by name: what `Lot::new` is given the files of) and scalars.
@@ -1039,6 +1042,9 @@ struct MapParts {
     sky_view: wgpu::TextureView,
     /// The clouds' shadows' map (`sky::cloud_map`, R-16).
     clouds: wgpu::TextureView,
+    /// The trees' cards' pictures and their sampler (`plants::bake`).
+    cards: wgpu::TextureView,
+    card_smp: wgpu::Sampler,
 }
 
 impl MapParts {
@@ -1063,6 +1069,8 @@ impl MapParts {
                 wgpu::BindingResource::TextureView(contact),
                 wgpu::BindingResource::TextureView(&self.sky_view),
                 wgpu::BindingResource::TextureView(&self.clouds),
+                wgpu::BindingResource::TextureView(&self.cards),
+                wgpu::BindingResource::Sampler(&self.card_smp),
             ],
         )
     }
@@ -1241,9 +1249,11 @@ pub struct Lot {
     pub post: Post,
     data_layout: wgpu::BindGroupLayout,
     map_parts: MapParts,
+    /// The trees' cards' pictures (`plants::bake` writes them; four layers a card of `Scene::cards`).
+    pub(crate) cards: wgpu::Texture,
     groups: Groups,
     /// The data group's buffers that are the lot's own: materials, rooms, lamps, arena.
-    own: [wgpu::Buffer; 4],
+    pub(crate) own: [wgpu::Buffer; 4],
     frame_buffer: wgpu::Buffer,
     /// The sky's dome (`wgsl/sky.wgsl` `sky`, H-07) and the frame block bound for it: drawn after the opaque things.
     sky: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
@@ -1516,9 +1526,11 @@ impl Lot {
             .iter()
             .map(|s| MaterialRow::of(s, layer(&s.albedo), layer(&s.normal), layer(&s.arm)))
             .collect();
-        for &(slot, uv) in &scene.cards {
-            rows[usize::from(slot)].uv = uv;
+        for (k, &(slot, uv)) in scene.cards.iter().enumerate() {
+            let row = &mut rows[usize::from(slot)];
+            (row.uv, row.layers[0]) = (uv, (k * crate::plants::cards::BANDS) as u32);
         }
+        let (cards, card_view, card_smp, card_bytes) = crate::plants::bake::array(gpu, scene.cards.len());
         let maps_bytes: u64 = (0..2)
             .map(|class| {
                 let per_layer: u64 = (0..levels(MAP_SIZES[class]))
@@ -1526,7 +1538,8 @@ impl Lot {
                     .sum();
                 per_layer * (names[class].len() as u64 + 1)
             })
-            .sum();
+            .sum::<u64>()
+            + card_bytes;
 
         let storage = |label: &str, bytes: &[u8]| {
             let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
@@ -1628,6 +1641,8 @@ impl Lot {
             cmp,
             room_mask,
             clouds: crate::sky::cloud_map(gpu),
+            cards: card_view,
+            card_smp,
         };
         // (No contact shading: a white texel.)
         let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -1745,6 +1760,7 @@ impl Lot {
             post,
             data_layout: layouts.scene[1].clone(),
             map_parts,
+            cards,
             groups,
             own,
             frame_buffer,
@@ -2207,6 +2223,11 @@ impl Lot {
     /// GPU bytes as they are now (geometry, the rest): `bytes` is what the lot was made with.
     pub fn bytes_now(&self) -> (u64, u64) {
         self.core.bytes()
+    }
+
+    /// The maps' group as the main view binds it (the cards' bake draws with it).
+    pub(crate) fn maps_group(&self) -> &wgpu::BindGroup {
+        &self.groups.maps
     }
 
     /// The frame block's buffer (the overlays' group 0: `layout=lines`).
