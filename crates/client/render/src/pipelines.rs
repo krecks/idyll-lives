@@ -116,6 +116,9 @@ pub enum Layout {
     /// `Scene`'s three and 3: the water's flow map and ripples, the clouds' picture, a clamping and a repeating
     /// sampler (`wgsl/lib/outdoor.wgsl`; H-07).
     Outdoor,
+    /// `Scene`'s three and 3: the ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's
+    /// maps, their sampler, the ground block). Its depth passes have a fragment stage (the pad mask discards).
+    Ground,
     /// The layout the entry point's own bindings make (a compute step with tables of its own: the cull's five,
     /// `gpu/cull.rs`).
     Auto,
@@ -227,7 +230,8 @@ pub struct Layouts {
     pub lines: wgpu::BindGroupLayout,
     pub compute: wgpu::BindGroupLayout,
     pub outdoor: wgpu::BindGroupLayout,
-    pipeline: [wgpu::PipelineLayout; 5],
+    pub ground: wgpu::BindGroupLayout,
+    pipeline: [wgpu::PipelineLayout; 6],
 }
 
 impl Layouts {
@@ -323,6 +327,16 @@ impl Layouts {
                 (S::FRAGMENT, filtering),
             ],
         );
+        let ground = group(
+            "ground",
+            &[
+                (S::FRAGMENT, texture(float, d2)),
+                (S::FRAGMENT, texture(float, d2)),
+                (S::FRAGMENT, texture(float, d2)),
+                (S::FRAGMENT, filtering),
+                (S::FRAGMENT, uniform),
+            ],
+        );
         let layout = |label, groups: &[&wgpu::BindGroupLayout]| {
             let groups: Vec<_> = groups.iter().map(|g| Some(*g)).collect();
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -337,6 +351,7 @@ impl Layouts {
             layout("lines", &[&lines]),
             layout("compute", &[&compute]),
             layout("outdoor", &[&scene[0], &scene[1], &scene[2], &outdoor]),
+            layout("ground", &[&scene[0], &scene[1], &scene[2], &ground]),
         ];
         Layouts {
             scene,
@@ -344,6 +359,7 @@ impl Layouts {
             lines,
             compute,
             outdoor,
+            ground,
             pipeline,
         }
     }
@@ -514,11 +530,13 @@ fn describe<R>(
             },
         },
     });
-    let fragment = (format.is_some() || row.cutout).then(|| wgpu::FragmentState {
-        module,
-        entry_point: Some("fs"),
-        compilation_options: options.clone(),
-        targets: if format.is_some() { &targets } else { &[] },
+    let fragment = (format.is_some() || row.cutout || row.layout == Layout::Ground).then(|| {
+        wgpu::FragmentState {
+            module,
+            entry_point: Some("fs"),
+            compilation_options: options.clone(),
+            targets: if format.is_some() { &targets } else { &[] },
+        }
     });
     make(&wgpu::RenderPipelineDescriptor {
         label: Some(row.name),

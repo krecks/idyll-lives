@@ -19,5 +19,11 @@ pub mod road_meshes;
 pub mod street_ground;
 pub mod town_paving;
 
+/// The generator's road helpers the renderer's ground map paints with (client-render has no dependency of its own on
+/// the generator: R-13).
+pub use client_worldgen::junctions::{carriageway, has_sidewalks, plan_junctions};
+pub use client_worldgen::roads_basics::lengths;
+pub use client_worldgen::roads_index::{bridge_spans, raised_spans, stretch_of};
+
 #[cfg(test)]
 mod tests;

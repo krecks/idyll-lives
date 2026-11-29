@@ -10,6 +10,8 @@ use client_base::js;
 use client_worldgen::land::{
     COVER, COVER_CELL, LAND_CELL, Land, LandRect, NONE, SEA_CM, blank_land,
 };
+/// The height field's types as the renderer names them (client-render has no dependency of its own on the generator).
+pub use client_worldgen::land::{LAND_CELL as CELL, Land as HeightField, LandRect as SampleRect};
 
 /// What `bake_land` reads of the landscape (`LandscapeLayout`): the land's height, the water's edge and the zones' cover.
 pub trait BakeSource {
