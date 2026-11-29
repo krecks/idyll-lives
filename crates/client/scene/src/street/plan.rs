@@ -2186,7 +2186,7 @@ impl<'a> TownStreet<'a> {
                     .flatten()
                     .filter_map(|c| {
                         let half = ((all.get(c.road as usize).map_or(7.0, |r| r.width)) / 2.0 + 2.0) * 1.6;
-                        (c.s > s0 && c.s < s1).then(|| [c.s - s0 - half, c.s - s0 + half])
+                        (c.s > s0 && c.s < s1).then_some([c.s - s0 - half, c.s - s0 + half])
                     })
                     .collect();
                 let d = deck_fn(s0);

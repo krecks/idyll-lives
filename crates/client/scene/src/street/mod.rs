@@ -3,6 +3,9 @@
 //! `game/gardenFences.ts`'s `townFences` (`garden_fences`). `TownStreet` lays the town out once and plans it per 64 m
 //! chunk for a focus lot (`ChunkPlan`); the renderer (R-17) draws the plans. No GPU code.
 
+// The TS's own literals (`6.28`, not TAU: the turns it gives), its nested ifs and its tuple-shaped caches, kept.
+#![allow(clippy::approx_constant, clippy::collapsible_if, clippy::type_complexity)]
+
 pub mod building_dress;
 pub mod decks;
 pub mod fences;

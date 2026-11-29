@@ -1,6 +1,14 @@
 //! The street port held to the TS: the golden (`golden.ts`, run in bun on web/src) and the ported test files.
 
+mod building_dress;
+mod fences;
+mod fixtures;
 mod golden;
+mod signals;
+mod street_chunks;
+mod street_tests;
+mod town_buildings;
+mod window_pools;
 
 use crate::geometry::Geo;
 use client_base::protocol_world::WorldStructure;
