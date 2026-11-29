@@ -13,6 +13,7 @@ pub mod haze;
 pub mod interact;
 pub mod lamp_shadow;
 pub mod lamps;
+pub mod lawn;
 pub mod lot;
 pub mod mirrors;
 pub mod movers;

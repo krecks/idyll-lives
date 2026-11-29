@@ -25,6 +25,7 @@ use client_render::frame::{Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
+use client_render::lawn::{Lawn, LawnParts, PadMask, ground_grid};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
 use client_render::pipelines::{Layouts, Set};
 use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
@@ -101,6 +102,7 @@ type Built = (
     f32,
     LotLamps,
     Option<Contents>,
+    Option<LawnParts>,
 );
 
 /// The lot's interior lights as placed (`lamps::place_lights`, ground storey) and the rooms they keep to.
@@ -549,14 +551,23 @@ async fn build(
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
-    let lawn = scene.ground(
-        [centre[0], -0.02, centre[2]],
+    // The lawn round the lot (H-05): the ground's mesh near it and the grass field (`client_render::lawn`).
+    let lawn = lawn_parts(&world, centre, slot);
+    // Past it, the flat stand-in, under it.
+    let below = lawn
+        .ground
+        .vertices
+        .iter()
+        .fold(0f32, |m, v| m.min(v.position[1]))
+        - 0.5;
+    let stand_in = scene.ground(
+        [centre[0], below, centre[2]],
         [GROUND; 2],
         slot,
         colour(LAWN),
     );
     // (The landscape is kept out of the lamps: the garden's pools light it.)
-    scene.place(lawn, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
+    scene.place(stand_in, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
 
     // The things, their contact shadows and props, the items' models (`client_render::contents`, R-21).
     let entries: RefCell<HashMap<String, Option<Rc<ModelEntryX>>>> = RefCell::default();
@@ -618,10 +629,85 @@ async fn build(
         });
     }
     Ok((
-        (scene, maps, centre, reach, lamps, Some(contents)),
+        (
+            scene,
+            maps,
+            centre,
+            reach,
+            lamps,
+            Some(contents),
+            Some(lawn),
+        ),
         things,
         star,
     ))
+}
+
+/// The ground's mesh this far round the lot's middle (m): 2 m squares, as a big world's nearest tiles.
+const LAWN_REACH: f32 = 256.0;
+
+/// The lawn round the lot at `centre`: the land laid out as the landscape does (`LandscapeLayout`), the grass field
+/// with the town's mask (`grass_field`, the TS's `nature: grass field`), the ground's grid shaded by the land, all
+/// lowered by the datum (a land the town follows: the lot's pad), the lots left out there.
+fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
+    use client_scene::nature::grass::grass_field;
+    use client_scene::nature::{Growth, LandscapeLayout};
+    let t0 = js_sys::Date::now();
+    let structure = house::structure(world);
+    let layout = LandscapeLayout::new(&structure, Growth::default());
+    let painter = layout.painter();
+    let mut field = grass_field(&structure, &painter, layout.ring);
+    let (cx, cz) = (f64::from(centre[0]), f64::from(centre[2]));
+    let datum = layout.pad_at(cx, cz).unwrap_or(0.0) as f32;
+    for k in (0..field.ground.len()).step_by(3) {
+        field.ground[k] -= datum;
+    }
+    let ground = ground_grid(
+        [centre[0] - LAWN_REACH, centre[2] - LAWN_REACH],
+        2.0,
+        LAWN_REACH as usize,
+        datum,
+        |p| {
+            let mut c = vec![0.0; p.len() / 3 * 4];
+            painter.shade_terrain(p, &mut c);
+            c
+        },
+    );
+    let pads = layout.surface.as_ref().map(|s| {
+        let pads = client_scene::roads::pads::pads_of(s, structure.plots.len());
+        let (w, d) = (
+            structure.width,
+            structure.storey_depth.unwrap_or(structure.depth),
+        );
+        PadMask {
+            bytes: client_scene::roads::pads::pad_mask(&pads, w, d),
+            w: w.ceil().max(1.0) as u32,
+            d: d.ceil().max(1.0) as u32,
+        }
+    });
+    let count = |v: &[u8]| v.iter().filter(|b| **b > 0).count();
+    web_sys::console::log_1(
+        &format!(
+            "[client] the lot's lawn: {:.0} ms; field {}x{}, patches {}/{}, town {}x{} ({} lawn), lawn map {} B, ground {} vertices",
+            js_sys::Date::now() - t0,
+            field.w,
+            field.d,
+            count(&field.patches),
+            field.patches.len(),
+            field.town_w,
+            field.town_d,
+            count(&field.town),
+            field.lawn.len(),
+            ground.vertices.len()
+        )
+        .into(),
+    );
+    LawnParts {
+        field,
+        ground,
+        slot,
+        pads,
+    }
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -784,7 +870,15 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
     .map(|x| x as f32);
     let maps = maps(&scene, &assets).await;
     Ok((
-        (scene, maps, centre, square as f32, LotLamps::none(), None),
+        (
+            scene,
+            maps,
+            centre,
+            square as f32,
+            LotLamps::none(),
+            None,
+            None,
+        ),
         (g.alpha, g.beta, radius, target),
     ))
 }
@@ -1141,7 +1235,7 @@ impl LotView {
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
                 #[allow(unused_mut)]
-                let (mut scene, maps, centre, reach, placed, mut contents) =
+                let (mut scene, maps, centre, reach, placed, mut contents, lawn) =
                     l.scene.take().expect("there");
                 scene.mirror_quality =
                     client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
@@ -1181,6 +1275,15 @@ impl LotView {
                     sun,
                 ) {
                     Ok(mut lot) => {
+                        lot.lawn = lawn.map(|parts| {
+                            Lawn::new(
+                                &renderer.gpu,
+                                layouts,
+                                set,
+                                parts,
+                                renderer.quality.settings.grass,
+                            )
+                        });
                         if self.gallery.is_none() {
                             client_render::residents::attach(&mut lot, &renderer.gpu, set, plain);
                         }

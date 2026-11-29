@@ -173,7 +173,7 @@ const BLEND: &[&str] = &["opaque", "alpha", "premul", "add", "none"];
 const CULL: &[&str] = &["back", "none"];
 const DEPTH: &[&str] = &["write", "test", "always", "far"];
 const TARGET: &[&str] = &["hdr", "ldr", "canvas"];
-const LAYOUT: &[&str] = &["scene", "post", "lines", "compute", "auto"];
+const LAYOUT: &[&str] = &["scene", "post", "lines", "compute", "ground", "auto"];
 
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/wgsl");
