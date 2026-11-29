@@ -342,7 +342,7 @@ impl SunShadow {
     /// In the frame, before the cull: what the map draws in it, as the cull's two views (the still casters, what
     /// moves; `view::OFF` where nothing is drawn). The map is fitted to `sun` (as `plan`) and `core`'s casters when
     /// the picture is drawn again.
-    pub fn begin(&mut self, frame: &Frame, core: &Core, sun: [f32; 3]) -> [View; VIEWS] {
+    pub fn begin(&mut self, frame: &Frame, cores: &[&Core], sun: [f32; 3]) -> [View; VIEWS] {
         self.now = Redraw::None;
         self.draws = (0, 0);
         let whole = self.policy.whole();
@@ -351,7 +351,7 @@ impl SunShadow {
             .has(if whole { self.jobs.0 } else { self.jobs.1 });
         let redraw = !self.off && due && self.policy.take_redraw();
         if redraw && whole {
-            self.refit(core, sun.map(|s| -f64::from(s)));
+            self.refit(cores, sun.map(|s| -f64::from(s)));
         }
         let flat: [f32; 16] = std::array::from_fn(|i| self.proj[i / 4][i % 4]);
         if redraw {
@@ -387,14 +387,17 @@ impl SunShadow {
     }
 
     /// The map's fit for light travelling `way`: as high and low as the casters within reach go.
-    fn refit(&mut self, core: &Core, way: [f64; 3]) {
+    fn refit(&mut self, cores: &[&Core], way: [f64; 3]) {
         let c = self.square.centre.map(f64::from);
         let relief = f64::from(self.square.relief);
         let reach = f64::from(self.square.radius) + CASTER_REACH;
         let (mut low, mut high) = (c[1] - relief, c[1] + relief);
         // shortcut: every row is looked at, each time the picture is drawn again (a few times a second at most); a
         // town's rows want only the regions that touch the square (R-17).
-        for row in &core.instances.table.rows {
+        for (core, row) in cores
+            .iter()
+            .flat_map(|c| c.instances.table.rows.iter().map(move |r| (c, r)))
+        {
             if row.flags & (flags::CASTS_SUN | flags::HIDDEN) != flags::CASTS_SUN
                 || row.flags & self.skip != 0
             {

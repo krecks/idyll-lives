@@ -1,1 +1,1700 @@
-//! Planned module: written by R-17 (RUST-PLAN.md 8.3).
+//! The street drawn (R-17, RUST-PLAN.md 8.3; today's `render/pc/street.ts`): the town outside the viewed lot as S-06's
+//! `client_scene::street` plans it, chunk by chunk (64 m), drawn per draw group (a 128 m superchunk): each group one
+//! region of the lot's GPU core (`Lot::add_region`), so the cull leaves out every group off the screen or out of the
+//! sun's square, and a chunk planned again (the focus lot moved beside it) builds only its group's meshes again.
+//!
+//! - **Planning** (`Street::plan`, CPU, sliced by the caller between frames): the town laid out once (`TownStreet`, kept
+//!   while its layout key holds; another world only `set_world`), every chunk drawn planned for the focus lot when its
+//!   key changed, its plan kept as GPU-ready parts (`Part`s by draw name, in the street's own material slots); the last
+//!   `PLANS_KEPT` plans of a chunk kept, their parts within `DATA_KEPT` bytes for the chunks not drawn.
+//! - **Material slots**: the street's surfaces take a lot scene's first slots (`register`, before anything else), so a
+//!   group's vertices are the same in every lot: a lot built again (a focus switch) takes the groups' parts as they are.
+//! - **Drawn** (`attach` in the frame a lot is made; `stream` between builds): a group's parts in its region, the
+//!   instanced models (`model.street.*`, the foliage, other lots' things) as copies of the lot's templates in the
+//!   group's region, near or far version by the group's distance from the camera's target (`FAR_MODELS`; Low's
+//!   `streetLod` 1: the far version everywhere). Streaming uploads a new group's meshes hidden within a byte budget a
+//!   frame, then shows every new group and drops the old ones in one frame (the group swap). The far LOD (the houses of
+//!   the chunks not streamed in) is one mesh a group, left out past `far_cull`.
+//! - **Night** (`set_light`): the street lamps' glass and pools by the lamp level (pools hidden by day), the neighbours'
+//!   lit window glass by its slot's emissive, and which panes are lit as a **bit a set of panes**: each set is a range of
+//!   one pane mesh a group, taken into the lit or the dark glass slot by writing its vertices again (`Lot::rewrite`), at
+//!   most once a second: no mesh, batch or bundle is made again.
+//! - **The viewed lot's own** (its garage, porch, their lamps): a region of its own; the porch lamps go with their wall
+//!   in the cutaway (`cut_lot`).
+
+use crate::device::Gpu;
+use crate::gpu::instances::flags;
+use crate::gpu::meshes::Vertex;
+use crate::lot::{Added, Kind, Lot, Part, Scene, Surface, glow_extra, mat};
+use client_base::assets_types::MaterialEntry;
+use client_base::chunks::{CHUNK, SUPERCHUNK, chunk_coords, distance_to_rect, group_of};
+use client_base::content_types_b::FenceStyleDef;
+use client_base::protocol_world::WorldStructure;
+use client_scene::geometry::Geo;
+use client_scene::house::{HousePart, HousePlanner, HouseSurface, materials};
+use client_scene::street::building_dress::{PANE_SETS, pane_set_lit};
+use client_scene::street::plan::Mode;
+use client_scene::street::town_buildings::{LitPart, lit_at};
+use client_scene::street::{
+    ChunkPlan, FOLIAGE, HEDGE, Inst, NO_FOCUS, ObjectLook, StreetBase, StreetSource, TownBuilding,
+    TownStreet, casts_shadow, instance_matrix,
+};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+/// A model's draw group further than this (m, from the camera's target to the group's nearest point) draws the
+/// model's far version where it has one (today's `FAR_MODELS`).
+pub const FAR_MODELS: f64 = 100.0;
+/// The far LOD's houses past this (m) from the camera's target are not drawn (`OpenWorldQuality.farCull`'s default).
+pub const FAR_CULL: f64 = 650.0;
+/// The far choices are made again once the camera's target has moved this far (m).
+const REFRAME: f64 = 1.0;
+/// Plans kept per chunk: the focus lot's chunks with it and without it, and one more.
+const PLANS_KEPT: usize = 3;
+/// Parts kept for the chunks not drawn (bytes): a chunk back in view costs only its group's meshes while they last.
+const DATA_KEPT: usize = 24 << 20;
+/// How often (ms) at most the window glass is drawn again as lights go on and off.
+const WINDOWS_EVERY_MS: f64 = 1000.0;
+/// A group's region: the superchunk's circle and what stands in it (the tallest tree, a church's spire).
+const GROUP_REACH: f32 = (SUPERCHUNK * 0.71) as f32 + 40.0;
+
+/// The street's preset knobs (`QualitySettings`).
+#[derive(Clone, Copy, Debug)]
+pub struct Options {
+    /// `streetLod`: 1 the models' far versions everywhere, 0 full detail with far versions past `FAR_MODELS`.
+    pub lod: u8,
+    /// `streetShadows`: the street casts the sun's shadows.
+    pub shadows: bool,
+    /// `openWorld.farCull` (m).
+    pub far_cull: f64,
+    /// The finishes' layers (`finishLayers`), as the lot's scene makes its surfaces.
+    pub layers: bool,
+}
+
+impl Default for Options {
+    fn default() -> Options {
+        Options {
+            lod: 0,
+            shadows: true,
+            far_cull: FAR_CULL,
+            layers: true,
+        }
+    }
+}
+
+/// What the street asks of the game: the manifests and the content (`StreetSource`'s closures, owned), the planner
+/// with the content's looks.
+pub struct Source {
+    pub has: Box<dyn Fn(&str) -> bool>,
+    pub vary: Box<dyn Fn(&str) -> f64>,
+    pub look: Box<LookOf>,
+    pub fence_styles: Vec<FenceStyleDef>,
+    pub planner: HousePlanner,
+}
+
+/// What a thing on another lot looks like (`StreetSource::look`).
+pub type LookOf = dyn Fn(&str) -> Option<ObjectLook>;
+/// A model's meshes on the side core, each with its kind: near, and far (empty without).
+type ModelMeshes = (Vec<(u32, Kind)>, Vec<(u32, Kind)>);
+
+/// The town laid out, with what it borrows. `TownStreet` borrows its planner, source, base and world; they are boxed
+/// here (their addresses never move) and `town` is declared first, so it is dropped before them.
+struct Layout {
+    town: TownStreet<'static>,
+    // (Borrowed by `town` through `'static` references: never moved out, dropped after it.)
+    _base: Box<StreetBase<'static>>,
+    _source: Box<StreetSource<'static>>,
+    _owned: Box<Source>,
+    /// The world the layout was made of (the base borrows it) and the world now (`set_world`).
+    _first: Rc<WorldStructure>,
+    now: Rc<WorldStructure>,
+    key: String,
+}
+
+impl Layout {
+    fn new(world: Rc<WorldStructure>, owned: Source) -> Layout {
+        let key = TownStreet::layout_key(&world, Mode::Game);
+        let owned = Box::new(owned);
+        // SAFETY: each reference points into a box or an `Rc` this layout holds and never moves or frees before
+        // `town` (fields drop in declaration order); `set_world` keeps the world it hands on in `now`.
+        let w: &'static WorldStructure = unsafe { &*Rc::as_ptr(&world) };
+        let o: *const Source = &*owned;
+        let o: &'static Source = unsafe { &*o };
+        let base = Box::new(StreetBase::new(w));
+        let b: *const StreetBase<'static> = &*base;
+        let b: &'static StreetBase<'static> = unsafe { &*b };
+        let source = Box::new(StreetSource {
+            has: &*o.has,
+            vary: &*o.vary,
+            lived: true,
+            look: Some(&*o.look),
+            ground: true,
+            fence_styles: &o.fence_styles,
+        });
+        let s: *const StreetSource<'static> = &*source;
+        let s: &'static StreetSource<'static> = unsafe { &*s };
+        let town = TownStreet::new(&o.planner, w, b, s, Mode::Game, None);
+        Layout {
+            town,
+            _base: base,
+            _source: source,
+            _owned: owned,
+            _first: world.clone(),
+            now: world,
+            key,
+        }
+    }
+
+    fn set_world(&mut self, world: Rc<WorldStructure>) {
+        if Rc::ptr_eq(&world, &self.now) {
+            return;
+        }
+        // SAFETY: as in `new`: `now` keeps the world alive while `town` holds it.
+        let w: &'static WorldStructure = unsafe { &*Rc::as_ptr(&world) };
+        self.town.set_world(w);
+        self.now = world;
+    }
+}
+
+/// A set of panes: its vertices (in the dark glass slot to start with) and its triangles.
+type Panes = (Vec<Vertex>, Vec<u32>);
+
+/// A chunk as planned for a focus: its parts by draw name (None: let go while it was not drawn), its window glass,
+/// the focus lot's own and its instances.
+struct Planned {
+    key: String,
+    parts: Option<Vec<(String, Part)>>,
+    bytes: usize,
+    drawn_at: u64,
+    /// The neighbours' houses' panes (lit while someone is up: `set_up`) and the buildings drawn closed with theirs.
+    homes: Vec<Panes>,
+    buildings: Vec<(TownBuilding, Vec<Panes>)>,
+    batches: Vec<(String, Vec<Inst>)>,
+    lot: Option<LotShare>,
+}
+
+/// The viewed lot's own share: its parts, and its porches' lamps by the look bits of the wall each goes with.
+struct LotShare {
+    parts: Vec<Part>,
+    porches: Vec<(u32, Vec<Part>)>,
+}
+
+/// A pane set: where its vertices are in its group's pane mesh, and whether they are in the lit glass now.
+struct PaneSet {
+    first: u32,
+    vertices: Vec<Vertex>,
+    lit: bool,
+}
+
+/// A building drawn closed, its sets of panes (their indices in the group's `sets`).
+struct Lights {
+    building: TownBuilding,
+    sets: Vec<usize>,
+}
+
+/// A draw group as planned: its chunks' parts merged by draw name, its panes, its models' copies.
+struct GroupPlan {
+    /// The member chunks' keys: the group is made again when they change.
+    key: String,
+    /// Its chunks and the keys of their plans (whose parts `upload` merges by draw name), the draw names in order
+    /// (what each part is drawn with).
+    members: Vec<(i64, String)>,
+    names: Vec<String>,
+    /// The pane mesh: every set after another (homes, then the buildings' sets).
+    pane_indices: Vec<u32>,
+    sets: Vec<PaneSet>,
+    homes: Vec<usize>,
+    lights: Vec<Lights>,
+    /// (model key, its copies' matrices, it casts).
+    models: Vec<(String, Vec<[f32; 16]>, bool)>,
+    centre: [f64; 2],
+    bytes: usize,
+}
+
+/// A group on the lot's GPU core: its region, meshes and instances.
+struct OnGpu {
+    region: u32,
+    key: String,
+    added: Added,
+    glows: Vec<u32>,
+    pools: Vec<u32>,
+    panes: Option<u32>,
+    /// Per model its near and far copies' instances (far empty without a far version).
+    models: Vec<(Vec<u32>, Vec<u32>)>,
+    far_now: bool,
+    shown: bool,
+}
+
+/// The far LOD's mesh of a group (the houses of its chunks not streamed in).
+struct FarGroup {
+    key: String,
+    region: u32,
+    added: Added,
+    centre: [f64; 2],
+    shown: bool,
+}
+
+/// The viewed lot's share on the GPU: its region, what was added, its glows and pools, its porches' lamps.
+struct LotOnGpu {
+    region: u32,
+    added: Added,
+    glows: Vec<u32>,
+    pools: Vec<u32>,
+    porches: Vec<(u32, Vec<u32>)>,
+}
+
+/// What the street draws now, for the bench.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Stats {
+    pub chunks: usize,
+    pub groups: usize,
+    pub far: usize,
+    pub streamed: bool,
+    /// Parts kept on the CPU (MB): every group's, and the plans kept.
+    pub data_mb: f64,
+    /// Chunks planned since `new_build`, and the longest one took (ms).
+    pub planned: usize,
+    pub plan_ms: f64,
+    /// Bytes uploaded by the last frame that uploaded any, and the most one frame took.
+    pub upload_last: usize,
+    pub upload_most: usize,
+    /// Groups swapped in by streaming so far; pane sets written again so far.
+    pub swaps: u32,
+    pub panes_written: u32,
+}
+
+/// The street (see the file's comment).
+pub struct Street {
+    options: Options,
+    layout: Option<Layout>,
+    focus: f64,
+    /// The focus lot's pad (m; None on flat land): the street is drawn that much lower, the lot at 0 (today's
+    /// lowered world). shortcut: R-19's frame draws the world at its game height and lifts the lot by the datum
+    /// (`world::datum`), which the lot does not do yet (no land, R-13); once it does, `lifted` goes.
+    pad: Option<f64>,
+    /// The chunks to draw (None: every one the town has).
+    wanted: Option<HashSet<i64>>,
+    /// Every chunk planned, its last plans, newest first; and the key of the plan each drawn chunk has.
+    planned: HashMap<i64, Vec<Planned>>,
+    drawn: HashMap<i64, String>,
+    clock: u64,
+    /// The planning work left: the chunks whose key is to be looked at (the last first).
+    todo: Vec<i64>,
+    /// The street's material slots (a lot's first), by what made them.
+    surfaces: Vec<Surface>,
+    slot_keys: HashMap<String, u16>,
+    /// The groups as planned, and those waiting for a new plan.
+    groups: HashMap<i64, GroupPlan>,
+    dirty: HashSet<i64>,
+    /// The lot the street is drawn into now: its groups, the far LOD, the lot's share, the templates by model key
+    /// (near, far), and those of the lot being built (`set_templates`, taken by `attach`).
+    on: HashMap<i64, OnGpu>,
+    far: HashMap<i64, FarGroup>,
+    lot_share: Option<LotOnGpu>,
+    /// The street's models (their parts in the street's slots: near, and far where drawn), and their meshes on the
+    /// side core (near, far).
+    model_parts: HashMap<String, (Vec<Part>, Option<Vec<Part>>)>,
+    model_meshes: HashMap<String, ModelMeshes>,
+    /// The plan the lot's share was drawn from.
+    share_key: Option<String>,
+    /// Groups uploaded hidden, waiting to be shown with the rest of the swap.
+    swap: Vec<(i64, OnGpu)>,
+    spare_regions: Vec<u32>,
+    /// The lamp level last applied, the hour the buildings were lit for.
+    lamps: f64,
+    lights_key: i64,
+    windows_due: bool,
+    windows_drawn: f64,
+    /// Who is up in the neighbours' houses (`set_up`), by house in group order.
+    up: Vec<bool>,
+    cut: (u32, bool),
+    framed: Option<[f64; 2]>,
+    stats: Stats,
+}
+
+/// The draw names of a chunk's own parts.
+const PROPS: &str = "streetProps";
+const LAMPS: &str = "streetLamps";
+const POOLS: &str = "streetLightPools";
+const SHADOWS: &str = "streetShadows";
+const WALK: &str = "streetSidewalks";
+/// The slots made of no manifest entry: the plain finishes (roughness and metal in the vertex alpha), and unlit.
+const PLAIN: &str = "|plain";
+const UNLIT: &str = "|unlit";
+/// The window glass a pane is in: lit (today's `material.window`, glowing at night) and dark (its `dark` variant).
+const LIT_GLASS: &str = "|windowLit";
+const DARK_GLASS: &str = "|windowDark";
+
+const IDENTITY: [f32; 16] = [
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+];
+
+fn snorm(v: f64) -> i16 {
+    (v.clamp(-1.0, 1.0) * 32767.0).round() as i16
+}
+
+/// `geo`'s vertices in slot `slot`: its vertex colours (or white with `colors` off), their alpha times `alpha`.
+pub fn vertices(geo: &Geo, slot: u16, colors: bool, alpha: f64) -> Vec<Vertex> {
+    let (p, n, t, c) = (geo.pos(), geo.nor(), geo.uv(), geo.col());
+    (0..geo.vertex_count())
+        .map(|i| Vertex {
+            position: [p[i * 3] as f32, p[i * 3 + 1] as f32, p[i * 3 + 2] as f32],
+            normal: [snorm(n[i * 3]), snorm(n[i * 3 + 1]), snorm(n[i * 3 + 2])],
+            slot,
+            colour: if colors {
+                [
+                    c[i * 4],
+                    c[i * 4 + 1],
+                    c[i * 4 + 2],
+                    (f64::from(c[i * 4 + 3]) * alpha).round().clamp(0.0, 255.0) as u8,
+                ]
+            } else {
+                [255; 4]
+            },
+            uv: [t[i * 2] as f32, t[i * 2 + 1] as f32],
+        })
+        .collect()
+}
+
+/// A part of `geo` drawn by `kind` (with its wall-cut stream for the house kinds); None when empty.
+fn part_of(geo: &Geo, kind: Kind, slot: u16, colors: bool, alpha: f64) -> Option<Part> {
+    if geo.empty() {
+        return None;
+    }
+    let vertices = vertices(geo, slot, colors, alpha);
+    let mut indices = geo.idx().to_vec();
+    crate::lot::wound(&vertices, &mut indices);
+    let house = matches!(kind, Kind::House | Kind::HouseGlass | Kind::HouseContact);
+    let cuts = if house {
+        geo.cut()
+            .chunks(4)
+            .map(|k| [k[0], k[1], k[2], k[3]])
+            .collect()
+    } else {
+        Vec::new()
+    };
+    Some(Part {
+        kind,
+        cuts,
+        vertices,
+        indices,
+    })
+}
+
+fn part_bytes(p: &Part) -> usize {
+    p.vertices.len() * size_of::<Vertex>() + p.indices.len() * 4 + p.cuts.len() * 4
+}
+
+/// Parts of one draw name, one after another as one (None: none).
+fn merge(parts: &[&Part]) -> Option<Part> {
+    let first = parts.first()?;
+    let mut out = Part {
+        kind: first.kind,
+        vertices: Vec::with_capacity(parts.iter().map(|p| p.vertices.len()).sum()),
+        indices: Vec::with_capacity(parts.iter().map(|p| p.indices.len()).sum()),
+        cuts: Vec::new(),
+    };
+    let cut = parts.iter().any(|p| !p.cuts.is_empty());
+    for p in parts {
+        let base = out.vertices.len() as u32;
+        out.vertices.extend_from_slice(&p.vertices);
+        out.indices.extend(p.indices.iter().map(|i| base + i));
+        if cut {
+            if p.cuts.is_empty() {
+                out.cuts
+                    .extend(std::iter::repeat_n([0; 4], p.vertices.len()));
+            } else {
+                out.cuts.extend_from_slice(&p.cuts);
+            }
+        }
+    }
+    Some(out)
+}
+
+/// An sRGB colour (0..1 a channel, clamped) as an instance's RGBA8.
+fn rgba8([r, g, b]: [f64; 3]) -> u32 {
+    let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+    byte(r) | (byte(g) << 8) | (byte(b) << 16) | (255 << 24)
+}
+
+/// `parts` added to `region` one by one, each with the flags its draw name asks for: what was added, and its glows'
+/// and pools' instances. None when the buffers are full.
+fn add_parts(
+    lot: &mut Lot,
+    gpu: &Gpu,
+    region: u32,
+    parts: &[Part],
+    names: &[String],
+    hidden: bool,
+    m: &[f32; 16],
+) -> Option<(Added, Vec<u32>, Vec<u32>)> {
+    let mut added = Added::default();
+    let (mut glows, mut pools) = (Vec::new(), Vec::new());
+    for (part, name) in parts.iter().zip(names) {
+        let mut f = flags::NO_LAMPS;
+        if hidden {
+            f |= flags::HIDDEN;
+        }
+        if !name.contains("|shadow") {
+            f |= flags::SHOWN;
+        }
+        if name.contains("|cast") {
+            f |= flags::CASTS_SUN;
+        }
+        if name.starts_with("ground|") {
+            // (The ground layers as the lot's own: in its lamps' light.)
+            f &= !flags::NO_LAMPS;
+        }
+        let Some(a) = lot.side_add(gpu, region, std::slice::from_ref(part), m, f) else {
+            lot.side_remove(region, added);
+            return None;
+        };
+        match part.kind {
+            Kind::Glow => glows.extend(&a.instances),
+            Kind::Pool => pools.extend(&a.instances),
+            _ => {}
+        }
+        added.meshes.extend(a.meshes);
+        added.instances.extend(a.instances);
+    }
+    Some((added, glows, pools))
+}
+
+/// Sets of panes one after another as one mesh: each set's place in it, and the mesh's triangles.
+fn pane_mesh<'p>(list: impl Iterator<Item = &'p Panes>) -> (Vec<PaneSet>, Vec<u32>) {
+    let (mut sets, mut indices) = (Vec::new(), Vec::new());
+    let mut first = 0u32;
+    for (v, i) in list {
+        indices.extend(i.iter().map(|x| first + x));
+        sets.push(PaneSet {
+            first,
+            vertices: v.clone(),
+            lit: false,
+        });
+        first += v.len() as u32;
+    }
+    (sets, indices)
+}
+
+/// A set of panes as the street draws it: in the glass's one colour (`pc/street.ts` `paneData`), slot `slot`.
+fn panes_of(g: &Geo, slot: u16) -> Panes {
+    let v = vertices(g, slot, false, 1.0);
+    let mut i = g.idx().to_vec();
+    crate::lot::wound(&v, &mut i);
+    (v, i)
+}
+
+/// A drawn chunk's parts (kept while it is drawn: `evict` lets go only of the others).
+fn parts_of(p: &Planned) -> &[(String, Part)] {
+    p.parts.as_deref().expect("a drawn chunk keeps its parts")
+}
+
+impl Street {
+    pub fn new(options: Options) -> Street {
+        Street {
+            options,
+            layout: None,
+            focus: NO_FOCUS,
+            pad: None,
+            wanted: None,
+            planned: HashMap::new(),
+            drawn: HashMap::new(),
+            clock: 0,
+            todo: Vec::new(),
+            surfaces: Vec::new(),
+            slot_keys: HashMap::new(),
+            groups: HashMap::new(),
+            dirty: HashSet::new(),
+            on: HashMap::new(),
+            far: HashMap::new(),
+            lot_share: None,
+            model_parts: HashMap::new(),
+            model_meshes: HashMap::new(),
+            share_key: None,
+            swap: Vec::new(),
+            spare_regions: Vec::new(),
+            lamps: -1.0,
+            lights_key: i64::MIN,
+            windows_due: false,
+            windows_drawn: f64::NEG_INFINITY,
+            up: Vec::new(),
+            cut: (0, false),
+            framed: None,
+            stats: Stats::default(),
+        }
+    }
+
+    pub fn options(&self) -> Options {
+        self.options
+    }
+
+    /// The town for `world` with lot `focus` in view (`NO_FOCUS`: none): laid out again only when its layout key
+    /// changed (with `source()`), else it takes the world. The chunks are looked at again by `plan`.
+    pub fn set_world(
+        &mut self,
+        world: Rc<WorldStructure>,
+        focus: f64,
+        source: impl FnOnce() -> Source,
+    ) {
+        let key = TownStreet::layout_key(&world, Mode::Game);
+        match &mut self.layout {
+            Some(l) if l.key == key => l.set_world(world),
+            _ => {
+                // (Another layout: every plan was of the old one.)
+                self.planned.clear();
+                self.drawn.clear();
+                self.dirty.extend(self.groups.keys().copied());
+                self.layout = Some(Layout::new(world, source()));
+            }
+        }
+        self.focus = focus;
+        // (The focus lot's pad on the land the town follows: `BuiltSurface::pad_y`, today's datum.)
+        let world = &self.layout.as_ref().expect("laid out").now;
+        let index = world.plots.iter().position(|p| p.id == focus);
+        let l = self.layout.as_mut().expect("laid out");
+        self.pad = index.and_then(|i| Some(l.town.surface_mut()?.pad_y(i)));
+        self.queue();
+    }
+
+    /// The focus lot's pad (m) on the land the town follows (None: flat, or no focus): the datum the street is drawn
+    /// lower by, so the lot stands at 0.
+    pub fn pad(&self) -> Option<f64> {
+        self.pad
+    }
+
+    /// The street's frame: the world that much lower (`pad`).
+    fn lifted(&self) -> [f32; 16] {
+        let mut m = IDENTITY;
+        m[13] = -self.pad.unwrap_or(0.0) as f32;
+        m
+    }
+
+    /// Draws only these chunks (None: all of the town's) from the next `plan` on. True when that changed them.
+    pub fn set_chunks(&mut self, ids: Option<&[f64]>) -> bool {
+        let ids: Option<HashSet<i64>> = ids.map(|l| l.iter().map(|&i| i as i64).collect());
+        if ids == self.wanted {
+            return false;
+        }
+        self.wanted = ids;
+        self.queue();
+        true
+    }
+
+    /// Whether the chunks are streamed (some are not drawn in full).
+    pub fn streamed(&self) -> bool {
+        self.wanted.is_some()
+    }
+
+    /// Every chunk to draw to be looked at again; those no longer drawn go.
+    fn queue(&mut self) {
+        let Some(l) = &mut self.layout else {
+            return;
+        };
+        let mut all: Vec<i64> = l.town.chunk_ids().into_iter().map(|i| i as i64).collect();
+        all.sort_unstable();
+        let wanted = &self.wanted;
+        let gone: Vec<i64> = self
+            .drawn
+            .keys()
+            .copied()
+            .filter(|id| {
+                wanted.as_ref().is_some_and(|w| !w.contains(id)) || all.binary_search(id).is_err()
+            })
+            .collect();
+        for id in gone {
+            self.drawn.remove(&id);
+            self.dirty.insert(group_of(id as f64) as i64);
+        }
+        self.todo = all
+            .into_iter()
+            .rev()
+            .filter(|id| wanted.as_ref().is_none_or(|w| w.contains(id)))
+            .collect();
+    }
+
+    /// Plans the chunks waiting for it, then makes their groups' parts, while `more()` says the slice lasts
+    /// (`material`: a manifest material by key; `clock`: ms, for the stats). True when work is left: call again
+    /// after a turn.
+    pub fn plan(
+        &mut self,
+        material: &dyn Fn(&str) -> Option<MaterialEntry>,
+        clock: &dyn Fn() -> f64,
+        more: &mut dyn FnMut() -> bool,
+    ) -> bool {
+        let Some(layout) = &mut self.layout else {
+            return false;
+        };
+        let focus = self.focus;
+        while let Some(&id) = self.todo.last() {
+            let key = layout.town.chunk_key(id as f64, focus);
+            if self.drawn.get(&id) != Some(&key) {
+                let kept = self.planned.entry(id).or_default();
+                let at = kept.iter().position(|p| p.key == key);
+                if at.is_none_or(|i| kept[i].parts.is_none()) {
+                    let t0 = clock();
+                    let plan = layout.town.chunk(id as f64, focus);
+                    let made = Self::planned_of(
+                        &mut self.surfaces,
+                        &mut self.slot_keys,
+                        self.options,
+                        material,
+                        plan,
+                        &key,
+                    );
+                    self.stats.planned += 1;
+                    self.stats.plan_ms = self.stats.plan_ms.max(clock() - t0);
+                    match at {
+                        Some(i) => kept[i] = made,
+                        None => kept.insert(0, made),
+                    }
+                }
+                let i = kept
+                    .iter()
+                    .position(|p| p.key == key)
+                    .expect("planned above");
+                let p = kept.remove(i);
+                kept.insert(0, p);
+                kept.truncate(PLANS_KEPT);
+                self.drawn.insert(id, key);
+                self.dirty.insert(group_of(id as f64) as i64);
+            }
+            self.clock += 1;
+            if let Some(p) = self.planned.get_mut(&id).and_then(|k| k.first_mut()) {
+                p.drawn_at = self.clock;
+            }
+            self.todo.pop();
+            if !more() {
+                return true;
+            }
+        }
+        // (The plots' and fences' planned parts are kept for the chunks drawn.)
+        layout.town.keep_units(self.wanted.as_ref(), focus);
+        let mut dirty: Vec<i64> = self.dirty.iter().copied().collect();
+        dirty.sort_unstable();
+        for g in dirty {
+            self.dirty.remove(&g);
+            match self.group_plan(g) {
+                Some(plan) => self.groups.insert(g, plan),
+                None => self.groups.remove(&g),
+            };
+            if !self.dirty.is_empty() && !more() {
+                return true;
+            }
+        }
+        self.evict();
+        false
+    }
+
+    /// Lets go of the parts of the plans not drawn past `DATA_KEPT`, least recently drawn first.
+    fn evict(&mut self) {
+        let mut spare: Vec<(u64, i64, usize, usize)> = Vec::new();
+        for (id, list) in &self.planned {
+            let drawn = self.drawn.get(id);
+            for (i, p) in list.iter().enumerate() {
+                if p.parts.is_some() && drawn != Some(&p.key) {
+                    spare.push((p.drawn_at, *id, i, p.bytes));
+                }
+            }
+        }
+        let mut total: usize = spare.iter().map(|s| s.3).sum();
+        if total <= DATA_KEPT {
+            return;
+        }
+        spare.sort_unstable();
+        for (_, id, i, bytes) in spare {
+            if total <= DATA_KEPT {
+                break;
+            }
+            total -= bytes;
+            let p = &mut self.planned.get_mut(&id).expect("listed")[i];
+            p.parts = None;
+            p.bytes = 0;
+        }
+    }
+
+    /// The street's slot for surface `key` (made with `make` the first time; equal surfaces share a slot).
+    fn slot(
+        surfaces: &mut Vec<Surface>,
+        keys: &mut HashMap<String, u16>,
+        key: &str,
+        make: impl FnOnce() -> Surface,
+    ) -> u16 {
+        if let Some(&s) = keys.get(key) {
+            return s;
+        }
+        let s = make();
+        let at = surfaces.iter().position(|x| *x == s).unwrap_or_else(|| {
+            surfaces.push(s);
+            surfaces.len() - 1
+        }) as u16;
+        keys.insert(key.to_string(), at);
+        at
+    }
+
+    /// A chunk's plan as kept: its parts in the street's slots (`pc/street.ts` `draws`: how each mesh is drawn).
+    fn planned_of(
+        surfaces: &mut Vec<Surface>,
+        keys: &mut HashMap<String, u16>,
+        options: Options,
+        material: &dyn Fn(&str) -> Option<MaterialEntry>,
+        plan: ChunkPlan,
+        key: &str,
+    ) -> Planned {
+        let layers = options.layers;
+        let of = |e: Option<&MaterialEntry>| {
+            e.map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, layers))
+        };
+        // (The slots made of no manifest entry first: the plain finish, unlit, the window glass lit and dark.)
+        let plain = Self::slot(surfaces, keys, PLAIN, || {
+            let mut s = Surface::plain(1.0, 0.0);
+            s.flags = mat::PLAIN | mat::FINISH_IN_ALPHA;
+            s
+        });
+        let unlit = Self::slot(surfaces, keys, UNLIT, || Surface::plain(1.0, 0.0));
+        let glass = material(materials::GLASS);
+        let dark = Self::slot(surfaces, keys, DARK_GLASS, || of(glass.as_ref()));
+        Self::slot(surfaces, keys, LIT_GLASS, || {
+            let mut s = of(glass.as_ref());
+            s.flags |= mat::EMISSIVE;
+            s
+        });
+        let mut slot_of = |key: &str| -> (u16, f64) {
+            let entry = material(key);
+            let alpha = entry.as_ref().and_then(|e| e.alpha).unwrap_or(1.0);
+            (
+                Self::slot(surfaces, keys, key, || of(entry.as_ref())),
+                alpha,
+            )
+        };
+        // A house part as the viewed house's are drawn, roofs too (a neighbour's walls are always up).
+        let house_part =
+            |part: &HousePart, slot_of: &mut dyn FnMut(&str) -> (u16, f64)| -> Option<Part> {
+                let (slot, alpha, kind) = match &part.surface {
+                    HouseSurface::Surface { key, .. } => {
+                        let (s, a) = slot_of(key);
+                        (s, a, Kind::Opaque)
+                    }
+                    HouseSurface::Glass { .. } => {
+                        let (s, a) = slot_of(materials::CLEAR_GLASS);
+                        (s, a, Kind::Glass)
+                    }
+                    HouseSurface::ContactShadow => (unlit, 1.0, Kind::Contact),
+                    HouseSurface::NeighbourGlass { .. } => (dark, 1.0, Kind::Opaque),
+                };
+                let kind = match (part.cut, kind) {
+                    (true, Kind::Glass) => Kind::HouseGlass,
+                    (true, Kind::Contact) => Kind::HouseContact,
+                    (true, _) => Kind::House,
+                    (false, k) => k,
+                };
+                part_of(&part.geo, kind, slot, true, alpha)
+            };
+        let cast = if options.shadows { "|cast" } else { "" };
+        let mut parts: Vec<(String, Part)> = Vec::new();
+        for p in &plan.silhouettes.parts {
+            let name = format!(
+                "{}{}{}",
+                p.name,
+                if p.shadow_only { "|shadow" } else { "" },
+                if p.cast { cast } else { "" }
+            );
+            if let Some(part) = house_part(p, &mut slot_of) {
+                parts.push((name, part));
+            }
+        }
+        let walk = slot_of("material.sidewalk").0;
+        let own = [
+            (
+                WALK.to_string(),
+                part_of(&plan.walk, Kind::Opaque, walk, true, 1.0),
+            ),
+            (
+                format!("{PROPS}{cast}"),
+                part_of(&plan.props, Kind::Opaque, plain, true, 1.0),
+            ),
+            (
+                LAMPS.into(),
+                part_of(&plan.glow, Kind::Glow, unlit, false, 1.0),
+            ),
+            (
+                POOLS.into(),
+                part_of(&plan.pools, Kind::Pool, unlit, false, 1.0),
+            ),
+            (
+                SHADOWS.into(),
+                part_of(&plan.shadows, Kind::Contact, unlit, true, 1.0),
+            ),
+        ];
+        parts.extend(own.into_iter().filter_map(|(n, p)| Some((n, p?))));
+        // The ground layers as the lot draws its own; road paint in the plain finish over the road.
+        for g in &plan.ground {
+            let (kind, slot) = if g.paint {
+                (Kind::Decal, plain)
+            } else {
+                (Kind::Opaque, slot_of(&g.material).0)
+            };
+            if let Some(p) = part_of(&g.geo, kind, slot, g.paint || g.toned, 1.0) {
+                parts.push((format!("ground|{}|{}", g.name, g.material), p));
+            }
+        }
+        let panes = |g: &Geo| panes_of(g, dark);
+        let homes = plan
+            .silhouettes
+            .homes
+            .iter()
+            .map(|(_, g)| panes(g))
+            .collect();
+        let buildings = plan
+            .buildings
+            .iter()
+            .map(|(t, sets)| (t.clone(), sets.iter().map(panes).collect()))
+            .collect();
+        let lot = plan.lot.map(|lot| {
+            let mut parts: Vec<Part> = lot
+                .silhouettes
+                .parts
+                .iter()
+                .filter_map(|p| house_part(p, &mut slot_of))
+                .collect();
+            parts.extend(part_of(&lot.props, Kind::Opaque, plain, true, 1.0));
+            parts.extend(part_of(&lot.glow, Kind::Glow, unlit, false, 1.0));
+            parts.extend(part_of(&lot.pools, Kind::Pool, unlit, false, 1.0));
+            let porches = lot
+                .porches
+                .iter()
+                .map(|p| {
+                    let mut l = Vec::new();
+                    l.extend(part_of(&p.props, Kind::Opaque, plain, true, 1.0));
+                    l.extend(part_of(&p.glow, Kind::Glow, unlit, false, 1.0));
+                    l.extend(part_of(&p.pools, Kind::Pool, unlit, false, 1.0));
+                    (p.look, l)
+                })
+                .collect();
+            LotShare { parts, porches }
+        });
+        let bytes = parts.iter().map(|(_, p)| part_bytes(p)).sum();
+        Planned {
+            key: key.to_string(),
+            parts: Some(parts),
+            bytes,
+            drawn_at: 0,
+            homes,
+            buildings,
+            batches: plan.batches,
+            lot,
+        }
+    }
+
+    /// Group `g`'s plan from its drawn chunks, or the one it has if they are the same (None: none drawn).
+    fn group_plan(&mut self, g: i64) -> Option<GroupPlan> {
+        let mut members: Vec<i64> = self
+            .drawn
+            .keys()
+            .copied()
+            .filter(|&id| group_of(id as f64) as i64 == g)
+            .collect();
+        if members.is_empty() {
+            return None;
+        }
+        members.sort_unstable();
+        let plans: Vec<&Planned> = members
+            .iter()
+            .map(|id| {
+                let key = &self.drawn[id];
+                self.planned[id]
+                    .iter()
+                    .find(|p| &p.key == key)
+                    .expect("a drawn chunk's plan is kept")
+            })
+            .collect();
+        let key = plans
+            .iter()
+            .map(|p| p.key.as_str())
+            .collect::<Vec<_>>()
+            .join("|");
+        if self.groups.get(&g).is_some_and(|p| p.key == key) {
+            return self.groups.remove(&g);
+        }
+        // The parts by draw name, in the first chunk's order, then what the others add.
+        let mut names: Vec<String> = Vec::new();
+        for p in &plans {
+            for (n, _) in parts_of(p) {
+                if !names.contains(n) {
+                    names.push(n.clone());
+                }
+            }
+        }
+        let members: Vec<(i64, String)> = members
+            .iter()
+            .zip(&plans)
+            .map(|(id, p)| (*id, p.key.clone()))
+            .collect();
+        // The panes: the homes', then each building's sets, each a range of one mesh.
+        let home_sets: Vec<&Panes> = plans.iter().flat_map(|p| &p.homes).collect();
+        let building_sets: Vec<&Panes> = plans
+            .iter()
+            .flat_map(|p| p.buildings.iter().flat_map(|(_, l)| l))
+            .collect();
+        let (sets, pane_indices) = pane_mesh(home_sets.iter().chain(&building_sets).copied());
+        let homes: Vec<usize> = (0..home_sets.len()).collect();
+        let mut next = home_sets.len();
+        let mut lights = Vec::new();
+        for (t, list) in plans.iter().flat_map(|p| &p.buildings) {
+            lights.push(Lights {
+                building: t.clone(),
+                sets: (next..next + list.len()).collect(),
+            });
+            next += list.len();
+        }
+        // The models' copies, by model in the chunks' order.
+        let mut models: Vec<(String, Vec<[f32; 16]>, bool)> = Vec::new();
+        for p in &plans {
+            for (k, list) in &p.batches {
+                if list.is_empty() {
+                    continue;
+                }
+                let at = match models.iter().position(|m| &m.0 == k) {
+                    Some(i) => i,
+                    None => {
+                        models.push((
+                            k.clone(),
+                            Vec::new(),
+                            casts_shadow(k) && self.options.shadows,
+                        ));
+                        models.len() - 1
+                    }
+                };
+                let flat = k == FOLIAGE[HEDGE];
+                for it in list {
+                    let mut m = [0.0f32; 16];
+                    instance_matrix(it, flat, &mut m);
+                    models[at].1.push(m);
+                }
+            }
+        }
+        let pane_vertices: usize = sets.iter().map(|s| s.vertices.len()).sum();
+        let bytes = plans.iter().map(|p| p.bytes).sum::<usize>()
+            + pane_vertices * (size_of::<Vertex>() + 4)
+            + pane_indices.len() * 4;
+        let (cx, cz) = chunk_coords(g as f64);
+        Some(GroupPlan {
+            key,
+            members,
+            names,
+            pane_indices,
+            sets,
+            homes,
+            lights,
+            models,
+            centre: [(cx + 0.5) * SUPERCHUNK, (cz + 0.5) * SUPERCHUNK],
+            bytes,
+        })
+    }
+
+    /// Every surface the street draws with (a lot's scene takes them first: `register`).
+    pub fn surfaces(&self) -> &[Surface] {
+        &self.surfaces
+    }
+
+    /// The street's surfaces as `scene`'s first slots (the scene has none yet).
+    pub fn register(&self, scene: &mut Scene) {
+        assert!(scene.surfaces.is_empty(), "the street's slots come first");
+        for (i, s) in self.surfaces.iter().enumerate() {
+            let at = scene.surface(s.clone());
+            assert_eq!(usize::from(at), i, "the street's slots are all different");
+        }
+    }
+
+    /// The model keys the planned groups place.
+    pub fn models(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .groups
+            .values()
+            .flat_map(|g| g.models.iter().map(|m| m.0.clone()))
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Whether model `key`'s parts are in (`set_model`).
+    pub fn has_model(&self, key: &str) -> bool {
+        self.model_parts.contains_key(key)
+    }
+
+    /// Model `key`'s parts (near, and far where the street draws a far version), made in a lot's scene whose first
+    /// slots are the street's (`register`); `adopt` takes the slots its finishes added.
+    pub fn set_model(&mut self, key: &str, near: Vec<Part>, far: Option<Vec<Part>>) {
+        self.model_parts.insert(key.to_string(), (near, far));
+    }
+
+    /// The scene's slots so far are the street's from now on (its models' finishes added after `register`): every
+    /// later lot takes them first too.
+    pub fn adopt(&mut self, scene: &Scene) {
+        if scene.surfaces.len() > self.surfaces.len() {
+            self.surfaces = scene.surfaces.clone();
+        }
+    }
+
+    /// Draws the street into `lot` (made in this frame): its side core as the last lot handed it on (or a new one:
+    /// everything goes up again), the groups planned since swapped in, the far LOD, the viewed lot's own.
+    pub fn attach(&mut self, lot: &mut Lot, gpu: &Gpu) {
+        if !lot.has_side() {
+            self.on.clear();
+            self.far.clear();
+            self.lot_share = None;
+            self.share_key = None;
+            self.swap.clear();
+            self.spare_regions.clear();
+            self.model_meshes.clear();
+        }
+        self.stream(lot, gpu, usize::MAX);
+        self.far_lod(lot, gpu);
+        self.lot_share(lot, gpu);
+        self.gather_up();
+        self.lamps = -1.0;
+        self.lights_key = i64::MIN;
+        self.framed = None;
+    }
+
+    fn note_upload(&mut self, bytes: usize) {
+        if bytes > 0 {
+            self.stats.upload_last = bytes;
+            self.stats.upload_most = self.stats.upload_most.max(bytes);
+        }
+    }
+
+    /// A region of the side core for what stands round `centre`: a spare one, or a new one.
+    fn region(&mut self, lot: &mut Lot, gpu: &Gpu, centre: [f64; 2]) -> u32 {
+        let sphere = [centre[0] as f32, 0.0, centre[1] as f32, GROUP_REACH];
+        let side = lot.side(gpu);
+        match self.spare_regions.pop() {
+            Some(r) => {
+                side.draws.set_sphere(r, sphere);
+                r
+            }
+            None => side.draws.add_region(sphere),
+        }
+    }
+
+    /// Model `key`'s meshes on the side core (near, far), put up the first time.
+    fn model_meshes(&mut self, lot: &mut Lot, gpu: &Gpu, key: &str) -> Option<ModelMeshes> {
+        if let Some(m) = self.model_meshes.get(key) {
+            return Some(m.clone());
+        }
+        let (near, far) = self.model_parts.get(key)?;
+        let side = lot.side(gpu);
+        let mut up = |parts: &[Part]| -> Vec<(u32, Kind)> {
+            parts
+                .iter()
+                .filter(|p| !p.indices.is_empty())
+                .filter_map(|p| {
+                    let mesh = side
+                        .meshes
+                        .add(gpu, None, &p.vertices, &p.indices, false, true)?;
+                    if !p.cuts.is_empty() {
+                        side.meshes.set_cuts(gpu, mesh, &p.cuts);
+                    }
+                    Some((mesh, p.kind))
+                })
+                .collect()
+        };
+        let made = (up(near), far.as_deref().map(&mut up).unwrap_or_default());
+        self.model_meshes.insert(key.to_string(), made.clone());
+        Some(made)
+    }
+
+    /// Group `g`'s parts (its chunks' merged by draw name), panes and copies into a region of the side core
+    /// (`hidden`: shown by `show`). None when a member's parts went (planned again since: the next `plan` makes the
+    /// group again).
+    fn upload(&mut self, lot: &mut Lot, gpu: &Gpu, g: i64, hidden: bool) -> Option<(OnGpu, usize)> {
+        let plan = self.groups.get(&g)?;
+        let mut members = Vec::with_capacity(plan.members.len());
+        for (id, key) in &plan.members {
+            let p = self.planned.get(id)?.iter().find(|p| &p.key == key)?;
+            members.push(p.parts.as_deref()?);
+        }
+        let parts: Vec<Part> = plan
+            .names
+            .iter()
+            .filter_map(|n| {
+                let list: Vec<&Part> = members
+                    .iter()
+                    .flat_map(|m| m.iter().filter(|(k, _)| k == n).map(|(_, x)| x))
+                    .collect();
+                merge(&list)
+            })
+            .collect();
+        let names = plan.names.clone();
+        let centre = plan.centre;
+        let m = self.lifted();
+        let lift = m[13];
+        let region = self.region(lot, gpu, centre);
+        let (mut added, glows, pools) = add_parts(lot, gpu, region, &parts, &names, hidden, &m)?;
+        let mut bytes = parts.iter().map(part_bytes).sum::<usize>();
+        drop(parts);
+        let plan = &self.groups[&g];
+        let mut on = OnGpu {
+            region,
+            key: plan.key.clone(),
+            added: Added::default(),
+            glows,
+            pools,
+            panes: None,
+            models: Vec::new(),
+            far_now: false,
+            shown: !hidden,
+        };
+        if !plan.sets.is_empty() {
+            let panes = Part {
+                kind: Kind::House,
+                vertices: plan
+                    .sets
+                    .iter()
+                    .flat_map(|s| s.vertices.iter().copied())
+                    .collect(),
+                indices: plan.pane_indices.clone(),
+                cuts: vec![[0; 4]; plan.sets.iter().map(|s| s.vertices.len()).sum()],
+            };
+            bytes += part_bytes(&panes);
+            let hide = if hidden { flags::HIDDEN } else { 0 };
+            if let Some(a) = lot.side_add(
+                gpu,
+                region,
+                &[panes],
+                &m,
+                hide | flags::SHOWN | flags::NO_LAMPS,
+            ) {
+                on.panes = a.meshes.first().copied();
+                added.meshes.extend(a.meshes);
+                added.instances.extend(a.instances);
+            }
+        }
+        on.added = added;
+        let models: Vec<(String, Vec<[f32; 16]>, bool)> = plan.models.clone();
+        for (key, copies, cast) in &models {
+            let Some((near, far)) = self.model_meshes(lot, gpu, key) else {
+                on.models.push((Vec::new(), Vec::new()));
+                continue;
+            };
+            let copies: Vec<[f32; 16]> = copies
+                .iter()
+                .map(|c| {
+                    let mut c = *c;
+                    c[13] += lift;
+                    c
+                })
+                .collect();
+            let f = flags::HIDDEN
+                | flags::SHOWN
+                | flags::NO_LAMPS
+                | if *cast { flags::CASTS_SUN } else { 0 };
+            // (Low's far version stands in for the near one already: `set_model`. Full detail: both, one hidden by
+            // the group's distance.)
+            let n = lot.side_place(gpu, region, &near, &copies, f);
+            let fv = if far.is_empty() {
+                Vec::new()
+            } else {
+                lot.side_place(gpu, region, &far, &copies, f)
+            };
+            bytes += copies.len() * 64 * (near.len() + far.len());
+            on.models.push((n, fv));
+        }
+        if !hidden {
+            Self::show(lot, &mut on, true);
+        }
+        Some((on, bytes))
+    }
+
+    /// A group's instances shown (or hidden): its near or far copies by `far_now`; the pools as the night has them.
+    fn show(lot: &mut Lot, on: &mut OnGpu, shown: bool) {
+        on.shown = shown;
+        let skip: HashSet<u32> = on
+            .models
+            .iter()
+            .flat_map(|(n, f)| n.iter().chain(f))
+            .chain(&on.pools)
+            .copied()
+            .collect();
+        let base: Vec<u32> = on
+            .added
+            .instances
+            .iter()
+            .copied()
+            .filter(|i| !skip.contains(i))
+            .collect();
+        lot.side_hidden(&base, !shown);
+        for (near, far) in &on.models {
+            let far_now = on.far_now && !far.is_empty();
+            lot.side_hidden(near, !shown || far_now);
+            lot.side_hidden(far, !shown || !far_now);
+        }
+        if !shown {
+            lot.side_hidden(&on.pools, true);
+        }
+    }
+
+    /// A group's meshes and instances taken away; its region is kept for the next.
+    fn drop_group(&mut self, lot: &mut Lot, on: OnGpu) {
+        for (near, far) in &on.models {
+            lot.side_unplace(on.region, near);
+            lot.side_unplace(on.region, far);
+        }
+        lot.side_remove(on.region, on.added);
+        self.spare_regions.push(on.region);
+    }
+
+    /// Between builds: the groups planned since go up hidden, `budget` bytes a frame (at least one group); once every
+    /// one is up they are shown and the old ones go, in one frame (the group swap). Nothing while planning is left.
+    /// True when the picture changed.
+    pub fn stream(&mut self, lot: &mut Lot, gpu: &Gpu, budget: usize) -> bool {
+        if !self.is_planned() {
+            return false;
+        }
+        let up = |g: &i64, key: &str, on: &HashMap<i64, OnGpu>, swap: &[(i64, OnGpu)]| {
+            on.get(g).is_some_and(|o| o.key == key)
+                || swap.iter().any(|(s, o)| s == g && o.key == key)
+        };
+        let mut waiting: Vec<i64> = self
+            .groups
+            .iter()
+            .filter(|(g, p)| !up(g, &p.key, &self.on, &self.swap))
+            .map(|(g, _)| *g)
+            .collect();
+        waiting.sort_unstable();
+        let gone: Vec<i64> = self
+            .on
+            .keys()
+            .copied()
+            .filter(|g| !self.groups.contains_key(g))
+            .collect();
+        if waiting.is_empty() && gone.is_empty() && self.swap.is_empty() {
+            return false;
+        }
+        let mut bytes = 0;
+        for g in waiting {
+            if bytes > 0 && bytes + self.groups[&g].bytes > budget {
+                break;
+            }
+            // (An upload of the group's older plan goes first.)
+            if let Some(i) = self.swap.iter().position(|(s, _)| *s == g) {
+                let (_, old) = self.swap.remove(i);
+                self.drop_group(lot, old);
+            }
+            if let Some((on, b)) = self.upload(lot, gpu, g, true) {
+                bytes += b;
+                self.swap.push((g, on));
+            }
+        }
+        self.note_upload(bytes);
+        let whole = self
+            .groups
+            .iter()
+            .all(|(g, p)| up(g, &p.key, &self.on, &self.swap));
+        if !whole {
+            return false;
+        }
+        for (g, mut on) in std::mem::take(&mut self.swap) {
+            if let Some(old) = self.on.remove(&g) {
+                self.drop_group(lot, old);
+            }
+            Self::show(lot, &mut on, true);
+            self.on.insert(g, on);
+            self.stats.swaps += 1;
+        }
+        for g in gone {
+            if let Some(old) = self.on.remove(&g) {
+                self.drop_group(lot, old);
+            }
+        }
+        self.far_lod(lot, gpu);
+        self.lot_share(lot, gpu);
+        self.gather_up();
+        self.framed = None;
+        self.lamps = -1.0;
+        self.lights_key = i64::MIN;
+        true
+    }
+
+    /// The far LOD: the houses of the chunks not drawn in full, one mesh a group, made again where that changed.
+    fn far_lod(&mut self, lot: &mut Lot, gpu: &Gpu) {
+        let Some(layout) = &mut self.layout else {
+            return;
+        };
+        let mut parts: HashMap<i64, (Vec<String>, Vec<Part>)> = HashMap::new();
+        if let Some(wanted) = &self.wanted {
+            let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
+            let mut all: Vec<i64> = layout
+                .town
+                .chunk_ids()
+                .into_iter()
+                .map(|i| i as i64)
+                .collect();
+            all.sort_unstable();
+            for id in all.into_iter().filter(|id| !wanted.contains(id)) {
+                let Some((key, geo)) = layout.town.far_chunk(id as f64, self.focus) else {
+                    continue;
+                };
+                let e = parts.entry(group_of(id as f64) as i64).or_default();
+                e.0.push(key);
+                e.1.extend(part_of(geo, Kind::Opaque, plain, true, 1.0));
+            }
+        }
+        let old: Vec<i64> = self.far.keys().copied().collect();
+        for g in old {
+            let same = parts
+                .get(&g)
+                .is_some_and(|p| p.0.join("|") == self.far[&g].key);
+            if !same && let Some(f) = self.far.remove(&g) {
+                lot.side_remove(f.region, f.added);
+                self.spare_regions.push(f.region);
+            }
+        }
+        for (g, (keys, list)) in parts {
+            if self.far.contains_key(&g) {
+                continue;
+            }
+            let Some(part) = merge(&list.iter().collect::<Vec<_>>()) else {
+                continue;
+            };
+            let (cx, cz) = chunk_coords(g as f64);
+            let centre = [(cx + 0.5) * SUPERCHUNK, (cz + 0.5) * SUPERCHUNK];
+            let region = self.region(lot, gpu, centre);
+            let m = self.lifted();
+            if let Some(added) =
+                lot.side_add(gpu, region, &[part], &m, flags::SHOWN | flags::NO_LAMPS)
+            {
+                let key = keys.join("|");
+                self.far.insert(
+                    g,
+                    FarGroup {
+                        key,
+                        region,
+                        added,
+                        centre,
+                        shown: true,
+                    },
+                );
+            }
+        }
+        // (Chosen by distance at the next `frame`.)
+        self.framed = None;
+    }
+
+    /// The viewed lot's own share (its garage, porch and their lamps), drawn again when its plan changed.
+    fn lot_share(&mut self, lot: &mut Lot, gpu: &Gpu) {
+        let chunk = self
+            .layout
+            .as_ref()
+            .and_then(|l| l.town.focus_chunk(self.focus));
+        let key = chunk
+            .and_then(|c| self.drawn.get(&(c as i64)))
+            .map(|k| format!("{}|{k}", self.focus));
+        if key == self.share_key && (self.lot_share.is_some() || key.is_none()) {
+            return;
+        }
+        self.share_key = key;
+        if let Some(l) = self.lot_share.take() {
+            lot.side_remove(l.region, l.added);
+            self.spare_regions.push(l.region);
+        }
+        let Some(chunk) = chunk else {
+            return;
+        };
+        let id = chunk as i64;
+        let Some(share) = self
+            .drawn
+            .get(&id)
+            .and_then(|key| self.planned.get(&id)?.iter().find(|p| &p.key == key))
+            .and_then(|p| p.lot.as_ref())
+        else {
+            return;
+        };
+        let cast = if self.options.shadows { "|cast" } else { "" };
+        let named = |parts: &[Part]| -> Vec<String> {
+            parts
+                .iter()
+                .map(|p| {
+                    if p.kind.casts() {
+                        cast.to_string()
+                    } else {
+                        String::new()
+                    }
+                })
+                .collect()
+        };
+        let (parts, porches): (Vec<Part>, Vec<(u32, Vec<Part>)>) = (
+            share.parts.clone(),
+            share.porches.iter().map(|(l, p)| (*l, p.clone())).collect(),
+        );
+        let (cx, cz) = chunk_coords(chunk);
+        let region = self.region(lot, gpu, [(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK]);
+        // (Planned at the lot's own 0: not lowered.)
+        let Some((mut added, mut glows, mut pools)) =
+            add_parts(lot, gpu, region, &parts, &named(&parts), false, &IDENTITY)
+        else {
+            return;
+        };
+        let mut lamps = Vec::new();
+        for (look, p) in porches {
+            if let Some((a, g, q)) = add_parts(lot, gpu, region, &p, &named(&p), false, &IDENTITY) {
+                lamps.push((look, a.instances.clone()));
+                glows.extend(g);
+                pools.extend(q);
+                added.meshes.extend(a.meshes);
+                added.instances.extend(a.instances);
+            }
+        }
+        self.lot_share = Some(LotOnGpu {
+            region,
+            added,
+            glows,
+            pools,
+            porches: lamps,
+        });
+        let (bits, down) = self.cut;
+        self.cut_lot(lot, bits, down);
+    }
+
+    /// The cutaway (the look bits it drops walls for, or all walls `down`): the viewed lot's porch lamps go with their
+    /// wall, as the porch's canopy does in the shader; its pools only at night.
+    pub fn cut_lot(&mut self, lot: &mut Lot, bits: u32, down: bool) {
+        self.cut = (bits, down);
+        let night = self.lamps > 0.3;
+        if let Some(l) = &self.lot_share {
+            lot.side_hidden(&l.pools, !night);
+            for (look, ids) in &l.porches {
+                let gone = down || bits & look != 0;
+                let lit: Vec<u32> = ids
+                    .iter()
+                    .copied()
+                    .filter(|i| !l.pools.contains(i))
+                    .collect();
+                lot.side_hidden(&lit, gone);
+                let pools: Vec<u32> = ids
+                    .iter()
+                    .copied()
+                    .filter(|i| l.pools.contains(i))
+                    .collect();
+                lot.side_hidden(&pools, gone || !night);
+            }
+        }
+    }
+
+    /// Each frame: the models' groups past `FAR_MODELS` from the camera's target (`x`, `z`) draw their far versions;
+    /// the far LOD's groups past `far_cull` are left out. Chosen again once the target moved `REFRAME` m. True when
+    /// that changed what is drawn.
+    pub fn frame(&mut self, lot: &mut Lot, x: f64, z: f64) -> bool {
+        if self
+            .framed
+            .is_some_and(|[fx, fz]| (fx - x).hypot(fz - z) < REFRAME)
+        {
+            return false;
+        }
+        self.framed = Some([x, z]);
+        let mut changed = false;
+        for (g, on) in &mut self.on {
+            let (cx, cz) = chunk_coords(*g as f64);
+            let far = distance_to_rect(
+                x,
+                z,
+                cx * SUPERCHUNK,
+                cz * SUPERCHUNK,
+                SUPERCHUNK,
+                SUPERCHUNK,
+            ) > FAR_MODELS;
+            if far == on.far_now {
+                continue;
+            }
+            on.far_now = far;
+            if on.models.iter().any(|(_, f)| !f.is_empty()) {
+                let shown = on.shown;
+                Self::show(lot, on, shown);
+                changed = true;
+            }
+        }
+        let reach = self.options.far_cull + SUPERCHUNK * 0.71;
+        for f in self.far.values_mut() {
+            let shown = (f.centre[0] - x).hypot(f.centre[1] - z) <= reach;
+            if shown != f.shown {
+                f.shown = shown;
+                lot.side_hidden(&f.added.instances, !shown);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Who is up in the neighbours' houses (`houses()` of them, in group order): only theirs glow at night.
+    pub fn set_up(&mut self, up: &[bool]) {
+        if up != self.up.as_slice() {
+            self.up = up.to_vec();
+            self.windows_due = true;
+        }
+    }
+
+    /// How many neighbours' houses have panes that glow while someone is up.
+    pub fn houses(&self) -> usize {
+        self.groups.values().map(|g| g.homes.len()).sum()
+    }
+
+    fn gather_up(&mut self) {
+        let n = self.houses();
+        self.up.resize(n, true);
+        self.windows_due = true;
+    }
+
+    /// The hour's light: `lamps` (the lighting's lamp level), `glow` (the windows' glow colour, linear), the
+    /// `minute` of the day on `weekday` (0 Monday); `now`: the frame's clock (ms). Lamp glass, pools and the lit
+    /// glass's glow by the level; the panes lit as the hour has them, a set at a time, at most once a second. True
+    /// when the picture changed.
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_light(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        lamps: f64,
+        glow: [f64; 3],
+        minute: f64,
+        weekday: f64,
+        now: f64,
+    ) -> bool {
+        let mut changed = false;
+        if (lamps - self.lamps).abs() >= 1e-3 {
+            changed = true;
+            self.lamps = lamps;
+            let g = ((lamps - 0.3) / 0.45).clamp(0.0, 1.0);
+            // Pale glass by day, a warm glow at night (`LAMP_GLASS` times as bright, to bloom).
+            let glass = rgba8([0.62 + g * 1.7, 0.62 + g * 0.95, 0.58 + g * 0.2]);
+            let strength = glow_extra(0, (1.0 + (crate::units::LAMP_GLASS - 1.0) * g) as f32);
+            let pool = rgba8([0.62 * g, 0.46 * g, 0.26 * g]);
+            let (mut glows, mut pools): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
+            for on in self.on.values().filter(|o| o.shown) {
+                glows.extend(&on.glows);
+                pools.extend(&on.pools);
+            }
+            if let Some(l) = &self.lot_share {
+                glows.extend(&l.glows);
+                pools.extend(&l.pools);
+            }
+            // (The glows' hidden bit stays: the porch lamps' is the cutaway's.)
+            lot.side_tint(&glows, glass, strength);
+            // (By day the pools add black: not drawn at all.)
+            lot.side_tint(&pools, pool, 0);
+            lot.side_hidden(&pools, g <= 0.0);
+            let (bits, down) = self.cut;
+            self.cut_lot(lot, bits, down);
+            // The lit window glass: a warm sheen once the lamps are on.
+            let w = ((lamps - 0.35) / 0.5).clamp(0.0, 1.0);
+            let k = w * w * 1.6;
+            if let Some(&slot) = self.slot_keys.get(LIT_GLASS) {
+                lot.set_emissive(gpu, slot, glow.map(|c| (c * k) as f32));
+            }
+        }
+        let night = lamps > 0.0;
+        let key = if night {
+            minute.floor() as i64 * 7 + weekday as i64
+        } else {
+            -2
+        };
+        if key != self.lights_key {
+            self.lights_key = key;
+            self.windows_due = true;
+        }
+        if !self.windows_due || now - self.windows_drawn < WINDOWS_EVERY_MS {
+            return changed;
+        }
+        self.windows_drawn = now;
+        self.windows_due = false;
+        let (Some(&lit), Some(&dark)) = (
+            self.slot_keys.get(LIT_GLASS),
+            self.slot_keys.get(DARK_GLASS),
+        ) else {
+            return changed;
+        };
+        let mut ids: Vec<i64> = self.groups.keys().copied().collect();
+        ids.sort_unstable();
+        let mut house = 0;
+        for g in ids {
+            let plan = self.groups.get_mut(&g).expect("listed");
+            let mut want = vec![false; plan.sets.len()];
+            for &h in &plan.homes {
+                // (By day every pane is in the lit glass, which has no glow then.)
+                want[h] = !night || self.up.get(house).copied().unwrap_or(true);
+                house += 1;
+            }
+            for l in &plan.lights {
+                let apart = l.sets.len() > PANE_SETS;
+                let place = apart.then_some(LitPart::Place);
+                let share = if night {
+                    lit_at(&l.building, minute, weekday, place)
+                } else {
+                    1.0
+                };
+                let flats = if night && apart {
+                    lit_at(&l.building, minute, weekday, Some(LitPart::Flats))
+                } else {
+                    share
+                };
+                for (k, &s) in l.sets.iter().enumerate() {
+                    want[s] =
+                        pane_set_lit(k % PANE_SETS, if k < PANE_SETS { share } else { flats });
+                }
+            }
+            let mesh = self.on.get(&g).and_then(|o| o.panes);
+            for (s, on) in plan.sets.iter_mut().zip(want) {
+                if s.lit == on {
+                    continue;
+                }
+                s.lit = on;
+                let slot = if on { lit } else { dark };
+                for v in &mut s.vertices {
+                    v.slot = slot;
+                }
+                if let Some(mesh) = mesh {
+                    lot.side_rewrite(gpu, mesh, s.first, &s.vertices);
+                    self.stats.panes_written += 1;
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
+    /// What is drawn now (the bench's `street`).
+    pub fn stats(&self) -> Stats {
+        let mut s = self.stats;
+        s.chunks = self.drawn.len();
+        s.groups = self.on.len();
+        s.far = self.far.values().filter(|f| f.shown).count();
+        s.streamed = self.wanted.is_some();
+        let groups: usize = self.groups.values().map(|g| g.bytes).sum();
+        let kept: usize = self.planned.values().flatten().map(|p| p.bytes).sum();
+        let models: usize = self
+            .model_parts
+            .values()
+            .map(|(n, f)| {
+                n.iter()
+                    .chain(f.iter().flatten())
+                    .map(part_bytes)
+                    .sum::<usize>()
+            })
+            .sum();
+        s.data_mb = (groups + kept + models) as f64 / 1_048_576.0;
+        s
+    }
+
+    /// The planning counters (`Stats::planned`, `plan_ms`) start again.
+    pub fn new_build(&mut self) {
+        self.stats.planned = 0;
+        self.stats.plan_ms = 0.0;
+    }
+
+    /// Whether every chunk to draw is planned and its group made (`plan` has nothing left).
+    pub fn is_planned(&self) -> bool {
+        self.todo.is_empty() && self.dirty.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests;
