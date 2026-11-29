@@ -1,0 +1,185 @@
+//! The street round the viewed lot in the lot view (R-17's glue; `PlayCanvasRenderer.ts`'s `street.build` in
+//! `buildWorld`): the town laid out and planned for the lot being built, its slots the scene's first, its models'
+//! files fetched and made templates of the lot, all with turns; drawn into the lot once it is made
+//! (`client_render::street::Street::attach`), and between builds streamed in round the roaming camera in a big world
+//! (or with `?stream=1`, as today's `STREAM_FLAG`).
+
+use super::{Assets, bytes, house};
+use client_base::assets_types::MaterialEntry;
+use client_base::content_index::Content;
+use client_base::protocol_world::WorldStructure;
+use client_game::bridge::World;
+use client_render::assets::model;
+use client_render::lot::Scene;
+use client_render::street::{Source, Street};
+use client_scene::house::{HouseLooks, HousePlanner};
+use client_scene::model_entry::ModelEntryX;
+use client_scene::street::ObjectLook;
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// The world as the street reads it: the house's copy (`house::structure`) with what the street needs beside it (the
+/// fences, light poles, junctions, car parks, flats...).
+fn street_world(world: &World) -> WorldStructure {
+    let mut w = house::structure(world);
+    w.fences = world.fences.as_deref().cloned();
+    w.staff = world.staff.as_deref().cloned();
+    w.cars = world.cars.as_deref().cloned();
+    w.pull_over_streets = world.pull_over_streets.as_deref().cloned();
+    w.light_poles = world.light_poles.as_deref().cloned();
+    w.taxi_bays = world.taxi_bays.as_deref().cloned();
+    w.junctions = world.junctions.as_deref().cloned();
+    w.parking = world.parking.as_deref().cloned();
+    w.car_parks = world.car_parks.as_deref().cloned();
+    w.flats = world.flats.as_deref().cloned();
+    w
+}
+
+/// What the street asks of the manifests and the content (`PlayCanvasRenderer.ts`'s `StreetOptions`): the models
+/// there are and their `vary`, the things on other lots as their models (not the rides: they go off with their riders).
+fn source(assets: Rc<Assets>, content: Rc<Content>, looks: HouseLooks) -> Source {
+    let has = {
+        let a = assets.clone();
+        move |key: &str| a.entries.contains_key(key)
+    };
+    let vary = {
+        let a = assets.clone();
+        move |key: &str| {
+            a.entries
+                .get(key)
+                .and_then(|e| e["vary"].as_f64())
+                .unwrap_or(0.0)
+        }
+    };
+    let fence_styles = content.fence_styles.clone();
+    let look = move |def: &str| -> Option<ObjectLook> {
+        let d = content.object(def).filter(|d| d.vehicle.is_none())?;
+        let model = if d.model.is_empty() {
+            format!("model.{def}")
+        } else {
+            d.model.clone()
+        };
+        let (w, h) = d.footprint.unwrap_or((1.0, 1.0));
+        Some(ObjectLook {
+            model,
+            footprint: [w, h],
+            stand_in: client_scene::model_entry::stand_in_of(&content, Some(d)),
+        })
+    };
+    let mut planner = HousePlanner::new();
+    planner.set_looks(looks);
+    Source {
+        has: Box::new(has),
+        vary: Box::new(vary),
+        look: Box::new(look),
+        fence_styles,
+        planner,
+    }
+}
+
+/// The street for the lot being built (`plot` of `world` in view): laid out (again only for another layout), its
+/// chunks planned, its slots taken as `scene`'s first (the scene has none yet), its models' files fetched and their
+/// templates made (near, and far where the street draws a far version), a turn given whenever `pace` says the slice
+/// is spent (`spent`). None: stopped for a newer lot.
+#[allow(clippy::too_many_arguments)]
+pub(super) async fn build(
+    street: &RefCell<Street>,
+    world: &World,
+    plot: [f64; 4],
+    content: &Rc<Content>,
+    assets: &Rc<Assets>,
+    looks: &HouseLooks,
+    scene: &mut Scene,
+    spent: &dyn Fn() -> bool,
+    pace: &impl AsyncFn() -> bool,
+) -> Option<()> {
+    let material = |key: &str| -> Option<MaterialEntry> {
+        serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+    };
+    let focus = world
+        .plots
+        .iter()
+        .find(|p| [p.x, p.z, p.w, p.d] == plot)
+        .map_or(client_scene::street::NO_FOCUS, |p| p.id);
+    {
+        let mut s = street.borrow_mut();
+        s.new_build();
+        let (a, c, l) = (assets.clone(), content.clone(), looks.clone());
+        s.set_world(Rc::new(street_world(world)), focus, move || source(a, c, l));
+    }
+    if pace().await {
+        return None;
+    }
+    let clock = || js_sys::Date::now();
+    while street
+        .borrow_mut()
+        .plan(&material, &clock, &mut || !spent())
+    {
+        if pace().await {
+            return None;
+        }
+    }
+    let (lod, keys) = {
+        let s = street.borrow();
+        s.register(scene);
+        let keys: Vec<String> = s.models().into_iter().filter(|k| !s.has_model(k)).collect();
+        (s.options().lod, keys)
+    };
+    // The models' files the street has not made yet (a far version beside the full one where it draws one), each
+    // fetched once; their parts made in this scene (its first slots the street's), then taken out of it.
+    let templates = scene.templates.len();
+    let mirrors = scene.mirrors.len();
+    for key in keys {
+        let Some(entry) = assets
+            .entries
+            .get(&key)
+            .and_then(|e| serde_json::from_value::<ModelEntryX>(e.clone()).ok())
+        else {
+            continue;
+        };
+        let file_of = async |name: String, url: Option<String>| -> bool {
+            if assets.files.borrow().contains_key(&name) {
+                return true;
+            }
+            let Some(url) = url else {
+                return false;
+            };
+            let copy = assets.copies.get(&url).cloned().unwrap_or(url);
+            match bytes(&copy).await.and_then(|b| model::read(&b)) {
+                Ok(file) => {
+                    assets.files.borrow_mut().insert(name, file);
+                    true
+                }
+                Err(why) => {
+                    web_sys::console::warn_1(&format!("[client] street {name}: {why}").into());
+                    false
+                }
+            }
+        };
+        let near = file_of(key.clone(), entry.entry.url.clone()).await;
+        let far_key = format!("{key}|far");
+        let far =
+            entry.entry.far.is_some() && file_of(far_key.clone(), entry.entry.far.clone()).await;
+        if pace().await {
+            return None;
+        }
+        let files = assets.files.borrow();
+        let mut make = |name: &str| {
+            let t = scene.template(&entry, files.get(name)?, &material);
+            Some(scene.templates[t].clone())
+        };
+        let far_parts = if far { make(&far_key) } else { None };
+        // (Low's far version everywhere: the full one only where there is none.)
+        let (near_parts, far_parts) = match (lod, far_parts) {
+            (1, Some(f)) => (Some(f), None),
+            (_, f) => (if near { make(&key) } else { None }, f),
+        };
+        if let Some(n) = near_parts {
+            street.borrow_mut().set_model(&key, n, far_parts);
+        }
+    }
+    scene.templates.truncate(templates);
+    scene.mirrors.truncate(mirrors);
+    street.borrow_mut().adopt(scene);
+    Some(())
+}

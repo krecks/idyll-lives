@@ -60,6 +60,7 @@ use std::rc::Rc;
 mod build_mode;
 mod house;
 mod residents;
+mod street;
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
@@ -67,8 +68,14 @@ const WIDE_PATH: (f64, f64, f64) = (80.0, 0.95, 90.0);
 /// `bench.ts` `MIRROR_PATH`: the eye's distance from the glass, the orbit's radius and height angle, the turn from
 /// straight in front, the swing either side of it and its period (s).
 const MIRROR_PATH: (f64, f64, f64, f64, f64, f64) = (4.4, 6.0, 0.8, -0.4, 0.2, 20.0);
+/// `bench.ts` `ROAM`: m/s, the eye's distance and height angle, the loop's inset from the town's edge (m), a stop of
+/// `hold` s every `every` s.
+const ROAM: (f64, f64, f64, f64, f64, f64) = (12.0, 30.0, 0.95, 30.0, 8.0, 2.0);
 /// `benchTime.ts` `START_ALPHA`.
 const START_ALPHA: f64 = -PI * 0.62;
+/// A streaming street's planning slice a frame (ms; today's `streamPace`) and its upload budget a frame (bytes).
+const STREAM_SLICE_MS: f64 = 4.0;
+const STREAM_BYTES: usize = 4 << 20;
 /// The ground's stand-in reaches this far round the plot (m).
 const GROUND: f32 = 400.0;
 /// The town view's blend over which the town's ground map comes in (`PlayCanvasRenderer.ts` `TOWN_FADE`).
@@ -383,6 +390,16 @@ pub struct LotView {
     patched_things: u32,
     /// The gallery's scene is being built.
     building: bool,
+    /// The street round the lot (R-17; made with the first view), the cutaway it was last cut by, the snapshot's
+    /// weekday, `?stream=1` (today's `STREAM_FLAG`: the street streamed round the camera in any world).
+    street: Option<Rc<RefCell<client_render::street::Street>>>,
+    street_cut: Option<(u32, bool)>,
+    weekday: f64,
+    stream_flag: bool,
+    /// `?street=0` (a bench build): no street, to measure what it costs.
+    no_street: bool,
+    /// The street's share of a frame (ms): the most, and the frames it took over 8 ms.
+    street_ms: (f64, u32),
     lot: Option<Lot>,
     /// A big world's ground (R-13) once on the GPU with the lot, and the path renderer its maps are drawn by.
     ground: Option<Ground<'static>>,
@@ -636,6 +653,7 @@ async fn build(
     layers: bool,
     looks: client_scene::house::HouseLooks,
     reach: Option<[f64; 2]>,
+    street: Option<Rc<RefCell<client_render::street::Street>>>,
     turns: &Turns,
     pacing: &Pacing,
 ) -> Result<Option<(Built, Vec<build_mode::Thing>, Option<usize>, Option<Land>)>, String> {
@@ -660,6 +678,20 @@ async fn build(
         layers,
         ..Scene::default()
     };
+    // The street first (R-17): its slots are every lot's first, so its groups' vertices go into any lot as made.
+    if let Some(street) = &street {
+        let spent = || {
+            let slice = pacing.slice.get();
+            slice > 0.0 && turns.spent(slice)
+        };
+        let made = street::build(
+            street, &world, plot, &content, &assets, &looks, &mut scene, &spent, &pace,
+        )
+        .await;
+        if made.is_none() {
+            return Ok(None);
+        }
+    }
     // The wall coverings' finishes and the house's own floor finishes, for Build mode's coverings laid for real (R-11:
     // only slots made with the lot draw; the floor coverings' own texture sets are left out, a film stands in).
     let laid = looks
@@ -1235,6 +1267,12 @@ impl LotView {
             build_ms: (0.0, 0, 0.0, 0.0),
             patched_things: 0,
             building: false,
+            street: None,
+            street_cut: None,
+            weekday: 0.0,
+            stream_flag: param(url, "stream") == Some("1"),
+            no_street: cfg!(feature = "bench") && param(url, "street") == Some("0"),
+            street_ms: (0.0, 0),
             lot: None,
             ground: None,
             water: None,
@@ -1401,6 +1439,9 @@ impl LotView {
                 return false;
             };
             let delivery = bridge.sync(now);
+            if let Some(u) = delivery.ui.last() {
+                self.weekday = u.weekday;
+            }
             for why in delivery.errors.iter().chain(&delivery.fatal) {
                 web_sys::console::warn_1(&format!("[client] sim: {why}").into());
             }
@@ -1439,7 +1480,20 @@ impl LotView {
                 self.viewing = Some([x, z, w, d]);
                 // The street streams its chunks round the camera in a big world; chunks within 300 m of where the
                 // camera's target may go.
-                self.stream = big;
+                self.stream = big || self.stream_flag;
+                // The street (R-17): the preset's detail, shadows and far cut.
+                let q = &renderer.quality.settings;
+                self.street = (!self.no_street).then(|| {
+                    let mut street =
+                        client_render::street::Street::new(client_render::street::Options {
+                            lod: q.street_lod,
+                            shadows: q.street_shadows,
+                            far_cull: q.open_world.far_cull,
+                            layers,
+                        });
+                    street.set_clock(renderer.gpu.hooks.now);
+                    Rc::new(RefCell::new(street))
+                });
                 let b = pan_bounds(&pan);
                 self.roam.set_bounds(Some(client_scene::focus::Bounds {
                     x0: b.x0 - 300.0,
@@ -1589,6 +1643,23 @@ impl LotView {
                     self.sims_due = Some(world);
                 } else if let (Work::Build { .. }, Some(plot)) = (&started.work, plot) {
                     self.pacing.stop.set(false);
+                    // Streaming: the street's chunks round the camera as it is (`buildWorld`'s `roam.update`), so the
+                    // build plans those, not the whole town.
+                    if let (true, Some(street)) = (self.stream, &self.street) {
+                        let (w, h, _) = renderer.render_size();
+                        let o = &self.play.orbit;
+                        let aspect = f64::from(w) / f64::from(h.max(1));
+                        let cam = StreamCamera {
+                            x: o.target.x,
+                            z: o.target.z,
+                            radius: o.radius,
+                            alpha: o.alpha,
+                            fov_h: 2.0 * ((LENS.fov / 2.0).tan() * aspect).atan(),
+                        };
+                        self.roam
+                            .update(&cam, now, &mut |_, _, _| None, &mut |_| false);
+                        street.borrow_mut().set_chunks(Some(&self.roam.chunks));
+                    }
                     // The lot's view and world, in the last one's place once the lot is made. The residents: the
                     // first lot's set stays for every lot (a new lot's GPU side is filled from it).
                     let life = self.life.is_none().then(|| {
@@ -1613,6 +1684,7 @@ impl LotView {
                     let items = self.items.clone();
                     let reach =
                         (!self.standin).then_some(renderer.quality.settings.open_world.tiles);
+                    let street = self.street.clone();
                     wasm_bindgen_futures::spawn_local(async move {
                         let started = clock();
                         let built = build(
@@ -1624,6 +1696,7 @@ impl LotView {
                             layers,
                             looks.clone(),
                             reach,
+                            street,
                             &turns,
                             &pacing,
                         )
@@ -1705,6 +1778,8 @@ impl LotView {
                 // The datum: the viewed lot's pad on a land the town follows.
                 // shortcut: no land surface is built in the client yet (R-13), so the pad is unknown and the datum 0;
                 // with one, `datum::of(Some(surface.pad_y(plot)))` here and the lot's placements through `Datum::lift`.
+                // (R-17's street is drawn lower by the pad meanwhile, the lot at 0, as today's lowered world:
+                // `Street::pad`; once the lot is lifted by the datum, the street goes back to its game heights.)
                 let pad = datum::of(None);
                 if self.datum.apply(pad).is_some() {
                     self.play.apply_datum(pad);
@@ -1867,6 +1942,22 @@ impl LotView {
                         lot.outdoor_draws.flowing = !renderer.diag.has("noflow");
                         lot.mix = self.mix;
                         (lot.wind, lot.daylight) = (self.wind, self.daylight);
+                        // The street into the new lot, in this frame (R-17).
+                        if let Some(street) = &self.street {
+                            let t0 = (renderer.gpu.hooks.now)();
+                            let mut s = street.borrow_mut();
+                            s.attach(&mut lot, &renderer.gpu);
+                            web_sys::console::log_1(
+                                &format!(
+                                    "[client] the street: {:?}, attached in {:.1} ms; the lot's GPU bytes now {:?}",
+                                    s.stats(),
+                                    (renderer.gpu.hooks.now)() - t0,
+                                    lot.bytes_now()
+                                )
+                                .into(),
+                            );
+                        }
+                        self.street_cut = None;
                         self.cut = None;
                         self.lot = Some(lot);
                         self.contents = contents;
@@ -1966,6 +2057,57 @@ impl LotView {
             self.cut = Some(cut);
             c.objects.cut_wall_items(cut.0, cut.1, None);
             c.apply(lot);
+        }
+        // The street (R-17): its porch lamps with the cutaway, far versions by the camera's target, its lamps and
+        // windows by the hour; streamed round the camera between builds.
+        if let Some(street) = self.street.clone() {
+            let began = (renderer.gpu.hooks.now)();
+            let mut s = street.borrow_mut();
+            if self.street_cut != Some(cut) {
+                self.street_cut = Some(cut);
+                s.cut_lot(lot, cut.0, cut.1);
+                renderer.gate.scene_changed();
+            }
+            let o = &self.play.orbit.target;
+            let mut changed = s.frame(lot, o.x, o.z);
+            let mut lit = Lighting::default();
+            lighting_at(light.minute, &LOOK, &mut lit);
+            let glow = client_scene::model_parts_b::hex_color(&LOOK.window_glow)
+                .map(|c| c.max(0.0).powf(2.2));
+            changed |= s.set_light(
+                lot,
+                &renderer.gpu,
+                lit.lamps,
+                glow,
+                light.minute,
+                self.weekday,
+                now,
+            );
+            if self.stream && !self.builds.busy() {
+                s.set_chunks(Some(&self.roam.chunks));
+                // (Planned in the roaming slice, uploaded within the frame's byte budget: no frame waits on it.)
+                let clock = renderer.gpu.hooks.now;
+                let until = clock() + STREAM_SLICE_MS;
+                let material = |key: &str| -> Option<MaterialEntry> {
+                    serde_json::from_value(self.assets.as_ref()?.entries.get(key)?.clone()).ok()
+                };
+                if s.plan(&material, &clock, &mut || clock() < until) {
+                    renderer.gate.scene_changed();
+                }
+                changed |= s.stream(lot, &renderer.gpu, STREAM_BYTES);
+            } else if self.builds.busy() {
+                // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
+                // lot it makes only swaps them in.)
+                s.prepare(lot, &renderer.gpu, STREAM_BYTES);
+            }
+            if changed {
+                renderer.gate.scene_changed();
+            }
+            let ms = (renderer.gpu.hooks.now)() - began;
+            self.street_ms = (
+                self.street_ms.0.max(ms),
+                self.street_ms.1 + u32::from(ms > 8.0),
+            );
         }
         // Build mode's overlays move (the thing in hand, effects): frames keep coming.
         let animating = self.build.frame(
@@ -2178,7 +2320,12 @@ impl LotView {
                     "busy": self.builds.busy(), "view": self.viewing, "focusSwitches": self.focus_switches,
                     "buildMs": [self.build_ms.0, self.build_ms.2, self.build_ms.3], "turns": self.build_ms.1,
                     "lights": self.light.updates, "watch": self.watch.rect, "chunks": self.roam.chunks.len(),
-                    "datum": self.datum.value() } })
+                    "datum": self.datum.value() },
+                "street": self.street.as_ref().map(|s| { let s = s.borrow().stats(); serde_json::json!({
+                    "chunks": s.chunks, "groups": s.groups, "far": s.far, "streamed": s.streamed,
+                    "dataMB": s.data_mb, "planned": s.planned, "planMs": s.plan_ms, "uploadLast": s.upload_last,
+                    "uploadMost": s.upload_most, "swaps": s.swaps, "panesWritten": s.panes_written, "uploadMs": s.upload_ms, "farMs": s.far_ms, "shareMs": s.share_ms,
+                    "frameMs": self.street_ms.0, "framesOver8": self.street_ms.1, "side": lot.side_stats(), "sideMs": lot.side_ms }) }) })
             .to_string();
             if said != self.said {
                 link.to_shell(&client_web::worker::ToShell::Title(said.clone()));
@@ -2315,6 +2462,25 @@ impl LotView {
                     g[1] + k * beta.cos(),
                     g[2] + k * alpha.sin() * s,
                 ],
+            });
+        } else if let (Some(v), Some(world)) = (held.filter(|v| v["cam"] == "roam"), &self.world) {
+            // `bench.ts`'s `roamPose`: the camera's target along a loop over the town at 12 m/s, from the home lot's
+            // side, looking the way it goes; it stops 2 s every 8 s, so the lot under it becomes the focus.
+            let (speed, radius, beta, inset, every, hold) = ROAM;
+            let t = v["at"].as_f64().unwrap_or(0.0);
+            let moving = (t / every).floor() * (every - hold) + (t % every).min(every - hold);
+            let (cx, cz) = (world.width / 2.0, world.depth / 2.0);
+            let a = (world.width / 2.0 - inset).max(20.0);
+            let c = (world.depth / 2.0 - inset).max(20.0);
+            let from = self.centre;
+            let start = ((from[2] - cz) / c).atan2((from[0] - cx) / a);
+            let th = start + (speed * moving) / ((a + c) / 2.0);
+            let (hx, hz) = (-a * th.sin(), c * th.cos());
+            play.set_pose(&CameraPose {
+                alpha: (-hz).atan2(-hx),
+                beta,
+                radius,
+                target: [cx + a * th.cos(), 0.0, cz + c * th.sin()],
             });
         } else if let Some(v) = held {
             let (r, b, period) = if v["cam"] == "wide" {
