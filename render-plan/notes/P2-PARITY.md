@@ -76,6 +76,10 @@ place of the chain; `set_template` takes the scene, `frame` the eye), `app/src/m
 - The viewed lot's house whole from the town view; its windows' glow by its rooms' light at night.
 - `Seeded` looks (grey figures), gates swinging, rides ridden: P3's session.
 - Budget levers: the blades in compute, the land's shader, the street's models far by the eye.
+- `tools/bench/rs-hooks.mjs` fails two checks, as it did on `feat/render-rs` before this round: "hour, freeze and
+  settle" takes 5.9 s against its 5 s (6.2 s before), and two `run(60)` give different hashes (the simulation is
+  not stepped by the bench yet, G-01). With the freeze stopping the simulation the run's settle is steady after
+  about 200 frames; before, it ran to its limit of 2,000.
 - `regroup` counts the groups planned; the TS counts the chunks drawn at each `instances` call: the same once the
   street has streamed in, not checked while it streams.
 
