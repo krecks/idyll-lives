@@ -386,14 +386,14 @@ impl Plants {
         }
         // The cards' two levels, shared by every model (a card's picture is its material row's): an empty first one
         // whose sphere holds every model's card, and the card (no vertices of its own: `impostor.wgsl` makes the quad
-        // from the vertex index); and the empty mesh the trees give way to (three times the vertex buffer's first
-        // vertex: no area). One batch each, whatever the models.
+        // from the vertex index); and the empty mesh the trees give way to. The empty ones have no indices: their
+        // draws run no vertex (the trees past the switch cost nothing). One batch each.
         let mid = self.cards.iter().map(|c| c.sphere[1]).sum::<f32>() / self.cards.len().max(1) as f32;
         let reach = self.cards.iter().fold(0f32, |r, c| r.max((c.sphere[1] - mid).abs() + c.sphere[3]));
         let sphere = [0.0, mid, 0.0, reach];
         let meshes = &mut lot.core.meshes;
-        let end = meshes.add_pulled(gpu, &[0, 0, 0], 0, [0.0; 4], true);
-        let lead = meshes.add_pulled(gpu, &[0, 0, 0], 0, sphere, true);
+        let end = meshes.add_pulled(gpu, &[], 0, [0.0; 4], true);
+        let lead = meshes.add_pulled(gpu, &[], 0, sphere, true);
         let card = meshes.add_pulled(gpu, &[0, 1, 2, 3, 4, 5], 0, sphere, true);
         self.links.clear();
         let mut card_of: HashMap<&str, (u16, u32)> = HashMap::new();
