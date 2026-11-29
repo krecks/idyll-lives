@@ -49,7 +49,7 @@ crown for crown, in its tones; what still differs in those pictures is the roads
 - **`plants/cards.rs` rewritten** as the port of what the TS does with the pixels: `loose`, `fit`, `compose`
   (the normals across each tile's view), `bleed` (4 texels, within a tile), and the **mipmaps as the GPU makes
   the TS's** (each level from the one before, a texel the mean of four; a colour's decoded first, sRGB's own
-  curve). The CPU rasteriser, the per-vertex tint, the maps' means and the BC7 encoder are gone (the file 586 → 294 lines).
+  curve). The CPU rasteriser, the per-vertex tint, the maps' means and the BC7 encoder are gone (the file 586 → 290 lines).
 - **The cards' pictures in an array of their own** (`card_maps`, group 2 binding 10; sampler binding 11):
   `rgba8unorm-srgb`, 1024 × 256, four layers a model (day, night, normals, surface: `materials[..].layers.x` the
   first), every level; the sampler linear, **the nearer mipmap**, clamped, no anisotropy: the TS's four textures
