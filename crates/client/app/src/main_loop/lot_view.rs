@@ -150,15 +150,38 @@ impl ShadowView for GroundStorey {
     }
 }
 
-/// Nothing glows yet (the glows' draws are H-04's, their wiring R-07's open point): no drawn change to tell.
-struct NoGlows;
+/// The lot's shades, screens and fires glow with the lamps (`LotContents.applyGlow`); no window glow or pools yet.
+struct LotGlows<'a>(Option<&'a mut Contents>);
 
-impl LampHooks for NoGlows {
+/// The lamps' light as the things' glows read it.
+struct Glowing<'a, 'b>(&'a GlowLight<'b>);
+
+impl client_scene::objects::GlowLight for Glowing<'_, '_> {
+    fn level(&self) -> f64 {
+        self.0.level
+    }
+    fn dark(&self) -> f64 {
+        self.0.dark
+    }
+    fn lamp_on(&self, id: f64) -> f64 {
+        self.0.lamp_on(id as u32)
+    }
+    fn room_on(&self, room: u16) -> f64 {
+        self.0.room_on(u32::from(room))
+    }
+    fn dimmed(&self, room: u16) -> bool {
+        self.0.dimmed(u32::from(room))
+    }
+}
+
+impl LampHooks for LotGlows<'_> {
     fn set_window_glow(&mut self, _: &HashMap<u32, f64>) -> bool {
         false
     }
-    fn apply_glow(&mut self, _: &GlowLight) -> bool {
-        false
+    fn apply_glow(&mut self, light: &GlowLight) -> bool {
+        self.0
+            .as_mut()
+            .is_some_and(|c| c.objects.apply_glow(&Glowing(light)))
     }
     fn pools(&mut self) -> bool {
         false
@@ -1307,12 +1330,21 @@ impl LotView {
                 state.levels.place(lamps::uses(&state.order, many));
                 placed = true;
             }
+            let mut glows = LotGlows(self.contents.as_mut());
+            if state.night != Some(night) {
+                state.levels.apply_lighting(night.0, night.1, &mut glows);
+            }
             let told = state.levels.frame(
                 ((now - state.last) / 1000.0).max(0.0),
                 &HashSet::new(),
                 &HashSet::new(),
-                &mut NoGlows,
+                &mut glows,
             );
+            if let Some(c) = glows.0
+                && c.apply(lot)
+            {
+                renderer.gate.scene_changed();
+            }
             state.last = now;
             if state.dirty || told.lights || state.night != Some(night) {
                 let n = lamps::Night {

@@ -10,14 +10,14 @@
 //! texture binding the scene layout does not have.
 //!
 //! Not here (render-plan/notes/R-21.md): fences, gates and garden light pools (their geometry and rules are S-06's,
-//! not ported yet), glows (the lamps' light, R-07), mirrors (R-12), a player's resizing and paint, the entries'
-//! primitive parts and stand-in blocks for missing files.
+//! not ported yet), mirrors (R-12), a player's resizing and paint, the entries' primitive parts and stand-in blocks
+//! for missing files. Glows (FIX-P1): a template a part's glowing pieces, a copy a thing, lit by `apply`.
 
 use crate::assets::model::LoadedFile;
 use crate::gpu::instances::flags;
 use crate::gpu::meshes::Vertex;
 use crate::lamps::lamp_casts;
-use crate::lot::{Kind, Lot, Part, Pieces, Scene, Surface, pieces, wound};
+use crate::lot::{Kind, Lot, Part, Pieces, Scene, Surface, glow_extra, pieces, wound};
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
 use client_base::content_types_a::Layer;
@@ -31,10 +31,10 @@ use client_scene::math::{invert, multiply};
 use client_scene::model_clips::{ClipTrack, ModelClip};
 use client_scene::model_entry::ModelEntryX;
 use client_scene::model_parts_a::{Floats, sphere_data};
-use client_scene::model_parts_b::data_box;
+use client_scene::model_parts_b::{GlowPiece, data_box, glow_data};
 use client_scene::object_motion::MotionParts;
 use client_scene::objects::{
-    LotObjects, LotView, LotWorld, Outline, RestProps, TemplateInfo, Updated, plan,
+    LotObjects, LotView, LotWorld, Outline, RestProps, TemplateGlow, TemplateInfo, Updated, plan,
 };
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -135,6 +135,8 @@ pub fn models(
 /// reads of it, and each template's triangles in model space (the table tuck's CPU copy).
 struct Model {
     templates: Vec<usize>,
+    /// Per `info.glows`, its glow's template (`buildFromFile`'s glows: a mesh a part, unlit, added).
+    glows: Vec<usize>,
     info: Rc<TemplateInfo>,
     geometry: Vec<(Vec<f32>, Vec<u32>)>,
 }
@@ -215,6 +217,41 @@ fn model(
     }
     // The glass goes with the still body (R-12; the lot's copies are placed by it).
     scene.add_mirrors(templates[0], entry, &p);
+    // What glows (a lamp's shade, a screen, a fire): its faces again in the glow's colour, a mesh a part they're on.
+    let (mut glows, mut glow_templates) = (Vec::new(), Vec::new());
+    for &part in &parts {
+        let on: Vec<_> = p
+            .list
+            .iter()
+            .filter(|x| file.pieces[x.0].part == part)
+            .filter_map(|x| Some((x, x.1.as_ref()?.glow.as_deref()?)))
+            .collect();
+        if on.is_empty() {
+            continue;
+        }
+        let screen = on.iter().any(|(x, _)| {
+            x.1.as_ref().and_then(|o| o.screen).unwrap_or_else(|| {
+                let name = file.pieces[x.0].material_name.to_lowercase();
+                ["screen", "crt", "projection"]
+                    .iter()
+                    .any(|k| name.contains(k))
+            })
+        });
+        let list: Vec<GlowPiece> = on
+            .iter()
+            .map(|(x, color)| GlowPiece { data: &x.2, color })
+            .collect();
+        let data = glow_data(&list);
+        let slot = scene.surface(Surface::plain(1.0, 0.0));
+        scene.templates.push(vec![Part {
+            kind: Kind::Glow,
+            vertices: crate::assets::model::vertices(&data, slot),
+            indices: data.indices,
+            cuts: Vec::new(),
+        }]);
+        glow_templates.push(scene.templates.len() - 1);
+        glows.push(TemplateGlow { part, screen });
+    }
     let shape = contact
         .then(|| {
             let list: Vec<ContactPiece> = p
@@ -245,11 +282,12 @@ fn model(
             })
         }),
         contact: shape.map(Rc::new),
-        glows: Vec::new(),
+        glows,
         mirrors: Vec::new(),
     };
     Model {
         templates,
+        glows: glow_templates,
         info: Rc::new(info),
         geometry,
     }
@@ -294,6 +332,8 @@ pub struct Contents {
     pub objects: LotObjects,
     /// Per `ObjectBuffers` buffer: (copy, placement) for each copy drawn from it.
     copies: HashMap<usize, Vec<(usize, usize)>>,
+    /// Per `LotObjects::glows`, its copies' placements.
+    glows: Vec<Vec<usize>>,
     /// The props at rest, each kind's copies' placements.
     rest: Vec<(RestProps, Vec<usize>)>,
     /// Per item model: its template and height (None: no file).
@@ -359,6 +399,7 @@ impl Contents {
         // (Moving parts cast on every preset this lot draws; Low's rule is R-08's.)
         objects.build(world, content, entry, view, groups, infos, true, &geometry);
         let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
+        let mut glows = vec![Vec::new(); objects.glows.len()];
         let mut put =
             |scene: &mut Scene, buffer: usize, i: usize, template: usize, m: [f32; 16], f: u32| {
                 copies
@@ -378,6 +419,15 @@ impl Contents {
                     // (A moving part is drawn over the sun map's still picture: `SunShadow`.)
                     let mover = if j > 0 { flags::MOVER } else { 0 };
                     put(scene, buffer, i, template, m, drawn[n] | mover);
+                }
+            }
+            // Its glows: unlit, casting nothing, hidden till `apply` lights them (their strength per copy).
+            for (&g, &template) in d.glows.iter().zip(&model.glows) {
+                let buffer = objects.glows[g].matrices;
+                for i in 0..d.count {
+                    glows[g].push(scene.placed.len());
+                    let m = objects.motion.hooks.row(buffer, i);
+                    put(scene, buffer, i, template, m, flags::SHOWN | flags::HIDDEN);
                 }
             }
         }
@@ -467,6 +517,7 @@ impl Contents {
         Contents {
             objects,
             copies,
+            glows,
             rest,
             item_models,
             mould,
@@ -491,7 +542,26 @@ impl Contents {
                 lot.set_placement(placement, &self.objects.motion.hooks.row(buffer, i));
             }
         }
-        !uploads.is_empty()
+        // The glows whose strengths changed: each copy's brightness its colour, its gain past 1 in `extra`.
+        let mut lit = false;
+        for (g, placed) in self.objects.glows.iter_mut().zip(&self.glows) {
+            if !std::mem::take(&mut g.dirty) {
+                continue;
+            }
+            lit = true;
+            for (i, &placement) in placed.iter().enumerate() {
+                let c = &g.colors[i * 4..i * 4 + 4];
+                let level = u32::from((c[0].clamp(0.0, 1.0) * 255.0).round() as u8);
+                let colour = level | level << 8 | level << 16 | 0xff << 24;
+                lot.set_glow(
+                    placement,
+                    colour,
+                    glow_extra(0, c[3]),
+                    !g.enabled || c[0] <= 0.0,
+                );
+            }
+        }
+        lit || !uploads.is_empty()
     }
 
     /// The game's frame (`LotObjects::update`: clips, screens, fires) from the snapshot, sent to `lot`.
@@ -592,6 +662,46 @@ mod tests {
         assert!(
             (built[12] + 2.0).abs() < 1e-5 && built[14].abs() < 1e-5,
             "{built:?}"
+        );
+    }
+
+    /// A lamp's glowing pieces (its shade and bulb: overrides with `glow`) are a glow template of the still body, in
+    /// the glow's colour linearised once more (`glowData`: #FFD9A0 is 255, 179, 91), lit by its lamp, not a screen.
+    #[test]
+    fn a_lamps_shade_glows() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../web/public/assets/models/lighting/floorLampSimple.glb"
+        );
+        let file = crate::assets::model::read(&std::fs::read(path).expect("the lamp's file"))
+            .expect("read");
+        let glow = serde_json::json!({ "finish": "material.finish.gloss", "glow": "#FFD9A0" });
+        let entry: ModelEntryX = serde_json::from_value(serde_json::json!({
+            "type": "model", "url": "floorLampSimple.glb", "materials": { "bulb": glow, "shade": glow }
+        }))
+        .expect("an entry");
+        let mut scene = Scene::default();
+        let m = model(&mut scene, &entry, &file, &|_| None, true);
+        assert_eq!(
+            m.info.glows,
+            vec![TemplateGlow {
+                part: -1,
+                screen: false
+            }]
+        );
+        let part = &scene.templates[m.glows[0]][0];
+        let glowing: usize = file
+            .pieces
+            .iter()
+            .filter(|p| p.material_name == "bulb" || p.material_name == "shade")
+            .map(|p| p.data.positions.len() / 3)
+            .sum();
+        assert!(glowing > 0);
+        assert_eq!((part.kind, part.vertices.len()), (Kind::Glow, glowing));
+        assert!(
+            part.vertices
+                .iter()
+                .all(|v| v.colour == [255, 179, 91, 255])
         );
     }
 
