@@ -311,6 +311,9 @@ pub struct LotView {
     shading: Shading,
     /// `?lightmix=` (bench builds): the lot's `mix`.
     mix: Option<[f64; 3]>,
+    /// The plants' wind (`?still`: 0, as today's `setWind(0)`) and the gallery's daylight (`?daylight=`, 0 night to 1).
+    wind: f32,
+    daylight: Option<f32>,
     /// The look bits and walls down the things on the walls were last cut by (None: not yet, a new lot).
     cut: Option<(u32, bool)>,
     /// The lamps lighting and those crossing rooms (`lamps::Lit`), as last sent up.
@@ -659,7 +662,8 @@ async fn maps(scene: &Scene, assets: &Assets) -> Vec<(String, ktx2::Ktx2)> {
 /// `?gallery=1`: the dev gallery's models in a grid (`debug/gallery.ts`, its flags: `keys`, `cols`, `gap`, `ground=0`,
 /// `alpha`, `beta`, `radius`, `target`), under the dev pages' stage light (`lot::page_lighting`), Classic unless
 /// `look=soft`: what the TS gallery's pictures are compared with (`tools/bench/rs-gallery.mjs`). Not here: labels,
-/// residents for scale (`scale`), the game camera (`camera=game`), far versions (`far`), the wind.
+/// residents for scale (`scale`), the game camera (`camera=game`), far versions (`far`). `still` stops the wind,
+/// `daylight=` sets the leaves' daylight (as on the TS page).
 #[derive(Clone)]
 struct Gallery {
     keys: Vec<String>,
@@ -877,6 +881,13 @@ impl LotView {
             } else {
                 None
             },
+            // shortcut: Reduce motion (S-10's settings) does not reach the wind yet; `?still` does.
+            wind: if url.split(['?', '&', '#']).any(|p| p == "still") {
+                0.0
+            } else {
+                1.0
+            },
+            daylight: param(url, "daylight").and_then(|d| d.parse().ok()),
             gallery,
             pose: None,
             lit: (0, 0),
@@ -1245,6 +1256,7 @@ impl LotView {
                             self.build.made(&renderer.gpu, layouts, set, &mut lot, made);
                         }
                         lot.mix = self.mix;
+                        (lot.wind, lot.daylight) = (self.wind, self.daylight);
                         self.cut = None;
                         self.lot = Some(lot);
                         self.contents = contents;

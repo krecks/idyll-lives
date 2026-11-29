@@ -2,7 +2,7 @@
 /**
  * The gallery's shot sets (render.mjs `PAGES` `gallery-*`) from both clients at the same pose (H-04's check of the
  * surfaces): the TS client's `/gallery.html` and the Rust client's `/rs/?gallery=1` (lot_view.rs `Gallery`: the same
- * grid, camera and stage light, no labels, residents or wind), screenshot side by side and compared by
+ * grid, camera and stage light, no labels or residents; `--extra daylight=0` for the leaves by night), screenshot side by side and compared by
  * `cargo shots compare`.
  *
  *   cargo assets && cargo client-loader --bench && bun tools/bench/rs-gallery.mjs
@@ -23,7 +23,7 @@ const flag = (name, fallback) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
-// render.mjs `PAGES`, without `still` (nothing moves in the Rust client's gallery) and `labels=0` (it has none).
+// render.mjs `PAGES`, without `labels=0` (the Rust client's gallery has none); both pages get `still` (no wind).
 const SETS = {
   furniture: 'keys=model.sofa,model.armchair,model.fridge,model.bedDouble,model.bathtub,model.bookcaseTall&cols=3',
   soft: 'keys=model.sofa,model.sofaThree,model.armchairWingback,model.armchairLeather,model.bedDouble,model.bedKing&cols=3',
@@ -79,7 +79,7 @@ for (const name of sets) {
         await page.goto(`${server.url}/gallery.html?${query}&labels=0&still`);
         await page.waitForFunction(() => !!window.__ready, null, { timeout: 180_000, polling: 250 });
       } else {
-        await page.goto(`${server.url}/rs/?gallery=1&opt=${encodeURIComponent(`http://localhost:${files.port}/`)}&${query}`);
+        await page.goto(`${server.url}/rs/?gallery=1&opt=${encodeURIComponent(`http://localhost:${files.port}/`)}&${query}&still`);
         await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 180_000, polling: 100 });
       }
       // (A moment for late loads, then the picture.)

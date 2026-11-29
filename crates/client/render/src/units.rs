@@ -102,6 +102,11 @@ pub struct FrameBlock {
     pub look: [f32; 4],
     /// The house's part (H-03, `rooms.rs`).
     pub rooms: crate::rooms::RoomsBlock,
+    /// The plants (H-06): x the wind's strength.
+    pub plants: [f32; 4],
+    /// The land's veil: its clear rectangle (middle, half sizes) and its fade (`frame.wgsl`).
+    pub land_veil: [f32; 4],
+    pub veil_fade: [f32; 4],
 }
 
 impl Default for FrameBlock {
@@ -120,6 +125,7 @@ impl Default for FrameBlock {
             pixel: [1.0, 1.0, 0.0, 0.0],
             look: [1.0, SPECULAR_UNITS, 0.0, CONTACT_DIRECT],
             rooms: Default::default(),
+            plants: [1.0, 0.0, 0.0, 0.0],
             ..Zeroable::zeroed()
         }
     }
@@ -329,7 +335,7 @@ mod tests {
         let (members, size) = wgsl_struct("frame.wgsl", "Frame");
         assert_eq!(
             members,
-            offsets!(FrameBlock: view_proj, sun_proj, eye, sun_dir, sun_colour, sun_map, sky, ground, hemi, sh, fog, haze, cloud, pixel, look, rooms)
+            offsets!(FrameBlock: view_proj, sun_proj, eye, sun_dir, sun_colour, sun_map, sky, ground, hemi, sh, fog, haze, cloud, pixel, look, rooms, plants, land_veil, veil_fade)
         );
         assert_eq!(size as usize, size_of::<FrameBlock>());
         let (members, size) = wgsl_struct("frame.wgsl", "Rooms");
