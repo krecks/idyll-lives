@@ -1208,7 +1208,7 @@ fn place(
 
 impl Lot {
     /// The lot of `scene` on `gpu`, drawn with the session's `set` (best made: `Set::ready`), its maps from `maps` (a
-    /// name `Scene::maps` gives and its file). `centre`, `reach`: the sphere the lot is in; `sun`: the sun's map,
+    /// name `Scene::maps` gives and its file, shared: the owner may keep a file read for the next lot). `centre`, `reach`: the sphere the lot is in; `sun`: the sun's map,
     /// its square set.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -1216,7 +1216,7 @@ impl Lot {
         layouts: &Layouts,
         set: &Set,
         scene: &Scene,
-        maps: &[(String, Ktx2)],
+        maps: &[(String, std::rc::Rc<Ktx2>)],
         centre: [f32; 3],
         reach: f32,
         sun: SunShadow,
@@ -2933,6 +2933,10 @@ mod tests {
         renderer.frame(16.0, 0.0, |frame| {
             lot.draw(frame, &camera, &light, (320, 180))
         });
-        assert_eq!(lot.draws, (5, 3), "the ground, three balls and the sky; three cast");
+        assert_eq!(
+            lot.draws,
+            (5, 3),
+            "the ground, three balls and the sky; three cast"
+        );
     }
 }
