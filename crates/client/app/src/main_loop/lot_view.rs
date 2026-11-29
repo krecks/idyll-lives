@@ -15,7 +15,7 @@ use client_base::content_index::Content;
 use client_base::lens::{DEFAULT_ORBIT, LENS, WALL_HEIGHT};
 use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_town::WorldSize;
-use client_base::render_types::{CameraPose, Shading, WallMode};
+use client_base::render_types::{CameraPose, Shading, ViewRect, WallMode};
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
@@ -31,17 +31,22 @@ use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
 use client_render::policy::lamps::{GlowLight, LampHooks, Lamps as Levels};
 use client_render::rooms::mark_rooms;
 use client_render::sun_shadow::{Square, SunShadow};
+use client_render::world::datum::{self, Datum};
+use client_render::world::jobs::{Frames, Running, Turns};
+use client_render::world::ladder::{Builds, Now, Seen, Step, Work};
+use client_render::world::lighting::LightSteps;
+use client_render::world::watch::{PlotFinder, ShadowFollow, Watch};
 use client_scene::camera::play::key_code;
 use client_scene::camera::{NoWorld, PlayCamera};
 use client_scene::environment::{Lighting, lighting_at};
-use client_scene::focus::PanWorld;
+use client_scene::focus::{PanWorld, Roam, StreamCamera, pan_bounds};
 use client_scene::look::LOOK;
 use client_scene::model_entry::ModelEntryX;
 use client_scene::objects::LotWorld;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::fetch::{fetch_bytes, fetch_text, gunzip};
 use serde_json::Value;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 use std::rc::Rc;
@@ -91,6 +96,8 @@ struct Assets {
     entries: HashMap<String, Value>,
     copies: HashMap<String, String>,
     maps: HashMap<String, String>,
+    /// The model files read so far, by model key: a lot built again (another lot in view) reads only what is new.
+    files: RefCell<HashMap<String, model::LoadedFile>>,
 }
 
 /// A lot's scene, its maps' files, its middle and reach, its lights, its contents.
@@ -270,6 +277,51 @@ struct Loading {
     /// What the lot was made of, for Build mode (R-11): the world, its plot, the looks, the manifests, the things.
     made: Option<MadeOf>,
     error: Option<String>,
+    /// The running build ended without a scene: given up for a newer lot (`Some(true)`), or failed.
+    ended: Option<bool>,
+    /// The last build off the frame: its thread time (ms), the turns it gave, its longest stretch between two (ms).
+    paced: (f64, u32, f64),
+}
+
+/// What the frame tells a running build (`world::jobs`): its slice now (ms; 0: none), and to stop for a newer lot.
+#[derive(Default)]
+struct Pacing {
+    slice: Cell<f64>,
+    stop: Cell<bool>,
+}
+
+/// What the build ladder reads of `world` (`world::ladder`): its parts, shared.
+fn seen_of(world: &World) -> Seen {
+    Seen {
+        width: world.width,
+        depth: world.depth,
+        storeys: world.storeys,
+        storey_depth: world.storey_depth,
+        basement: world.basement,
+        lot_version: world.lot_version,
+        objects: world.objects.clone(),
+        sims: world.sims.clone(),
+        garages: world.garages.clone(),
+        porches: world.porches.clone(),
+        porch_pieces: world.porch_pieces.clone(),
+        meta: world.meta.clone(),
+    }
+}
+
+/// The lot's things that opened or closed, or grew, patched in place: their clips follow on from here (no build).
+fn patch(
+    contents: &mut Option<Contents>,
+    content: &Option<Rc<Content>>,
+    view: &Option<PlotView>,
+    things: &[Rc<client_base::protocol_build::ObjectPlacement>],
+) -> bool {
+    let (Some(c), Some(content), Some(view), false) = (contents, content, view, things.is_empty())
+    else {
+        return false;
+    };
+    let things: Vec<_> = things.iter().map(|o| (**o).clone()).collect();
+    c.objects.patch(content, &things, view);
+    true
 }
 
 /// The M0 scene's state between frames.
@@ -277,8 +329,44 @@ pub struct LotView {
     loading: Rc<RefCell<Loading>>,
     wake: Rc<dyn Fn()>,
     viewed: bool,
-    /// The newest world for the view with its meshes, until the lot is built of it.
-    pending: Option<Rc<World>>,
+    /// The plot in view as the simulation was last asked for it (x, z, w, d).
+    viewing: Option<[f64; 4]>,
+    /// The newest world for the view with its meshes.
+    world: Option<Rc<World>>,
+    /// What each world costs: patched, its residents built again, or built; one build at a time (R-19).
+    builds: Builds<Rc<World>>,
+    /// The frames a build gives turns to, what it is told, and the build of the next lot's view and residents.
+    frames: Frames,
+    pacing: Rc<Pacing>,
+    next: Option<(PlotView, Rc<World>, Option<residents::Life>)>,
+    /// A world whose residents alone differ, until they can be built again; they are being built again.
+    sims_due: Option<Rc<World>>,
+    sims_running: bool,
+    /// The manifests and the house's looks, kept for every build.
+    assets: Option<Rc<Assets>>,
+    looks: Option<client_scene::house::HouseLooks>,
+    /// The roaming camera's share (`roamFrame`): the chunks round it, the plot under it, the simulation's
+    /// full-detail area, the sun map's square; `stream`: a big world's (its builds take the roaming slice).
+    roam: Roam,
+    finder: PlotFinder,
+    watch: Watch,
+    shadow: ShadowFollow,
+    stream: bool,
+    /// `?focus=any`: the roaming camera opens any lot it settles on (the session's rule, G-10: only the home, a lot
+    /// one of the household is on, or one looked inside). The lot it asked for and when (ms), then when its lot was
+    /// on screen; the switches so far: ms until the lot was drawn, and until its residents were in too.
+    focus_any: bool,
+    focus_asked: Option<(f64, f64, Option<f64>)>,
+    focus_switches: Vec<[f64; 2]>,
+    /// The viewed lot's pad (`world::datum`), the light's steps and the game's speed (the snapshot's).
+    datum: Datum,
+    light: LightSteps,
+    speed: f64,
+    /// The last build: off the frame (thread ms, turns given, longest stretch), on the GPU (ms).
+    build_ms: (f64, u32, f64, f64),
+    /// Things patched in place so far (opened, closed, grown).
+    patched_things: u32,
+    /// The gallery's scene is being built.
     building: bool,
     lot: Option<Lot>,
     lamps: Option<LampState>,
@@ -488,6 +576,9 @@ fn colour(hex: &str) -> [u8; 4] {
 }
 
 /// The lot of `world`: fetches its model files and maps, builds its scene. (A thing whose file fails is left out.)
+/// It gives the frames a turn when its slice is spent (`turns`, `pacing`: `world::jobs`); Ok(None): stopped for a
+/// newer lot.
+#[allow(clippy::too_many_arguments)]
 async fn build(
     world: Rc<World>,
     items: Option<Rc<Vec<ItemPlacement>>>,
@@ -496,7 +587,16 @@ async fn build(
     assets: Rc<Assets>,
     layers: bool,
     looks: client_scene::house::HouseLooks,
-) -> Result<(Built, Vec<build_mode::Thing>, Option<usize>), String> {
+    turns: &Turns,
+    pacing: &Pacing,
+) -> Result<Option<(Built, Vec<build_mode::Thing>, Option<usize>)>, String> {
+    // A turn for the frames when the slice is spent; true: the roaming camera settled on another lot meanwhile.
+    let pace = async || {
+        turns
+            .pace(Some(pacing.slice.get()).filter(|s| *s > 0.0))
+            .await;
+        pacing.stop.get()
+    };
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
     };
@@ -531,6 +631,9 @@ async fn build(
     }
     // The house (S-01): floors and walls, its wall parts cut by the wall mode in view (H-03); they cast whole.
     house::add(&mut scene, &world, plot, looks, &material, layers);
+    if pace().await {
+        return Ok(None);
+    }
     let [x, z, w, d] = plot;
     // The rooms of the plot's ground storey (`lamps.ts` `markRooms`): rooms by day take their share of the sky.
     let tile = |v: f64| v.max(0.0) as u32;
@@ -573,25 +676,45 @@ async fn build(
     let lot = lot_world(&world);
     let view = plot_view(&world, plot);
     let items = items.as_deref().map_or(&[][..], |i| &i[..]);
-    let mut files = HashMap::new();
     for key in contents::models(&lot, items, &content, &entry, &view) {
+        if assets.files.borrow().contains_key(&key) {
+            continue;
+        }
         let Some(url) = entry(&key).and_then(|e| e.entry.url.clone()) else {
             continue;
         };
         let copy = assets.copies.get(&url).cloned().unwrap_or(url);
-        match bytes(&copy).await.and_then(|b| model::read(&b)) {
+        let got = bytes(&copy).await;
+        // (The frames went on while the file came.)
+        turns.resumed();
+        match got.and_then(|b| model::read(&b)) {
             Ok(file) => {
-                files.insert(key, file);
+                assets.files.borrow_mut().insert(key, file);
             }
             Err(why) => web_sys::console::warn_1(&format!("[client] {key}: {why}").into()),
         }
+        if pace().await {
+            return Ok(None);
+        }
     }
     let contents = Contents::build(
-        &mut scene, &lot, items, &content, &entry, &files, &material, &view,
+        &mut scene,
+        &lot,
+        items,
+        &content,
+        &entry,
+        &assets.files.borrow(),
+        &material,
+        &view,
     );
+    if pace().await {
+        return Ok(None);
+    }
     // The selection marker's star (R-11), made with the lot, placed by Build mode's overlays.
     let star = template(&mut scene, &assets, "model.marker").await;
-    let maps = maps(&scene, &assets).await;
+    turns.resumed();
+    let maps = maps(&scene, &assets, Some(turns)).await;
+    turns.resumed();
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
     let lamps = lot_lamps(&world, plot, &content);
     // What Build mode picks: each thing shown, its first copy's placement (R-11).
@@ -617,11 +740,12 @@ async fn build(
             matrix,
         });
     }
-    Ok((
+    turns.resumed();
+    Ok(Some((
         (scene, maps, centre, reach, lamps, Some(contents)),
         things,
         star,
-    ))
+    )))
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -641,14 +765,19 @@ async fn template(scene: &mut Scene, assets: &Assets, key: &str) -> Option<usize
     }
 }
 
-/// The GPU-ready copies of the maps `scene` names.
-async fn maps(scene: &Scene, assets: &Assets) -> Vec<(String, ktx2::Ktx2)> {
+/// The GPU-ready copies of the maps `scene` names; `turns`: the build they are read in (`world::jobs`).
+async fn maps(scene: &Scene, assets: &Assets, turns: Option<&Turns>) -> Vec<(String, ktx2::Ktx2)> {
     let mut maps = Vec::new();
     for name in scene.maps() {
         let Some(copy) = assets.maps.get(&name) else {
             continue;
         };
-        match bytes(copy).await.and_then(|b| ktx2::read(&b)) {
+        let got = bytes(copy).await;
+        // (The frames went on while the file came: a file's read is a stretch of its own.)
+        if let Some(turns) = turns {
+            turns.resumed();
+        }
+        match got.and_then(|b| ktx2::read(&b)) {
             Ok(file) => maps.push((name, file)),
             Err(why) => web_sys::console::warn_1(&format!("[client] {name}: {why}").into()),
         }
@@ -782,7 +911,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
         (lo[2] + hi[2]) / 2.0,
     ]
     .map(|x| x as f32);
-    let maps = maps(&scene, &assets).await;
+    let maps = maps(&scene, &assets, None).await;
     Ok((
         (scene, maps, centre, square as f32, LotLamps::none(), None),
         (g.alpha, g.beta, radius, target),
@@ -837,11 +966,34 @@ impl LotView {
             }
             woken();
         });
+        let frames = Frames::asking(wake.clone());
         LotView {
             loading,
             wake,
             viewed: false,
-            pending: None,
+            viewing: None,
+            world: None,
+            builds: Builds::default(),
+            frames,
+            pacing: Rc::default(),
+            next: None,
+            sims_due: None,
+            sims_running: false,
+            assets: None,
+            looks: None,
+            roam: Roam::new(),
+            finder: PlotFinder::default(),
+            watch: Watch::default(),
+            shadow: ShadowFollow::default(),
+            stream: false,
+            focus_any: param(url, "focus") == Some("any"),
+            focus_asked: None,
+            focus_switches: Vec::new(),
+            datum: Datum::default(),
+            light: LightSteps::default(),
+            speed: 1.0,
+            build_ms: (0.0, 0, 0.0, 0.0),
+            patched_things: 0,
             building: false,
             lot: None,
             lamps: None,
@@ -947,6 +1099,8 @@ impl LotView {
         held: (Option<&Value>, Option<f64>),
         link: &client_web::worker::Link,
     ) -> bool {
+        // (A frame passed: a build waiting for its turn goes on after this one.)
+        self.frames.drawn();
         let mut l = self.loading.borrow_mut();
         if let Some(why) = l.error.take() {
             web_sys::console::error_1(&format!("[client] the lot: {why}").into());
@@ -1015,6 +1169,18 @@ impl LotView {
                     target: self.centre,
                 });
                 bridge.set_view(Some([x, z, x + w, z + d]));
+                self.viewing = Some([x, z, w, d]);
+                // The street streams its chunks round the camera in a big world; chunks within 300 m of where the
+                // camera's target may go.
+                self.stream = big;
+                let b = pan_bounds(&pan);
+                self.roam.set_bounds(Some(client_scene::focus::Bounds {
+                    x0: b.x0 - 300.0,
+                    z0: b.z0 - 300.0,
+                    x1: b.x1 + 300.0,
+                    z1: b.z1 + 300.0,
+                }));
+                self.roam.stream_scale = renderer.quality.settings.open_world.stream;
             }
             // The things' motion from the snapshot (the camera's last eye: who is near).
             let eye = self
@@ -1027,7 +1193,7 @@ impl LotView {
                 &self.now,
                 self.view.as_ref().map(|v| (v.plot, v.storey)),
             );
-            if let Some(minute) = bridge.frame(now, |f, layout| {
+            if let Some((minute, speed)) = bridge.frame(now, |f, layout| {
                 if let (Some(lot), Some(c)) = (lot.as_mut(), contents.as_mut()) {
                     moved = c.update(lot, f.curr, layout, now, eye).changed;
                 }
@@ -1050,9 +1216,14 @@ impl LotView {
                         c.take_rest_props(lot, taken);
                     }
                 }
-                f.curr.get(layout.header.minute as usize).copied()
+                let h = &layout.header;
+                (
+                    f.curr.get(h.minute as usize).copied(),
+                    f.curr.get(h.speed as usize).copied(),
+                )
             }) {
                 self.minute = minute.map_or(self.minute, f64::from);
+                self.speed = speed.map_or(self.speed, f64::from);
             }
             if let Some(life) = &self.life {
                 renderer.stats.residents_ms = life.update_ms();
@@ -1079,61 +1250,145 @@ impl LotView {
                 self.lamps_off = Some(off);
             }
             let more = bridge.alive() && self.lot.is_none();
-            // (Worlds come only for the newest view: the first after `set_view` has the plot's meshes.)
+            // A world from the simulation (they come only for the newest view; the first after `set_view` has the
+            // plot's meshes): patched into what is on screen (a door opened, a crop grew: no build), or it waits
+            // for its build (`world::ladder`).
             if let (true, Some(world)) =
                 (self.viewed, delivery.world.filter(|w| w.meshes.is_some()))
             {
-                self.pending = Some(world);
+                let view = self.viewing.map(|[x, z, w, d]| ViewRect { x, z, w, d });
+                let is = Now::default();
+                if let Step::Patch(things) =
+                    self.builds.place(world.clone(), seen_of(&world), view, &is)
+                    && patch(&mut self.contents, &self.content, &self.view, &things)
+                {
+                    self.patched_things += things.len() as u32;
+                    renderer.gate.scene_changed();
+                }
+                self.world = Some(world);
             }
-            // The lot of that world, once the content and the manifests are in.
-            if !self.building
+            // The content and the manifests, once in, stay for every build.
+            if self.assets.is_none()
                 && l.content.is_some()
-                && l.assets.is_some()
-                && let Some(world) = self.pending.take()
-                && let Some(plot) = home(&world)
-                && let (Some(content), Some(assets)) = (l.content.take(), l.assets.take())
+                && let Some(assets) = l.assets.take()
             {
-                self.building = true;
-                let (into, wake) = (self.loading.clone(), self.wake.clone());
-                let looks = house::looks(&content, std::mem::take(&mut l.windows));
-                let content = Rc::new(content);
-                self.content = Some(content.clone());
-                self.view = Some(plot_view(&world, plot));
-                self.life = Some(residents::Life::start(
-                    &assets,
-                    content.clone(),
-                    world.clone(),
-                    renderer.quality.settings.character_shadows,
-                    (
-                        self.stress,
-                        [plot[0] + plot[2] / 2.0, plot[1] + plot[3] / 2.0],
-                    ),
-                    self.wake.clone(),
-                ));
-                let items = self.items.clone();
-                wasm_bindgen_futures::spawn_local(async move {
-                    let assets = Rc::new(assets);
-                    let built = build(
-                        world.clone(),
-                        items,
-                        plot,
-                        content,
-                        assets.clone(),
-                        layers,
-                        looks.clone(),
-                    )
-                    .await;
-                    let mut l = into.borrow_mut();
-                    match built {
-                        Ok((scene, things, star)) => {
-                            l.scene = Some(scene);
-                            l.made = Some((world, plot, looks, assets, things, star));
+                let content = l.content.take().expect("there");
+                self.looks = Some(house::looks(&content, std::mem::take(&mut l.windows)));
+                self.content = Some(Rc::new(content));
+                self.assets = Some(Rc::new(assets));
+            }
+            // It ended without a scene: given up for the newer lot, or failed (what is on screen stays).
+            if let Some(stopped) = l.ended.take() {
+                self.next = None;
+                if stopped {
+                    self.builds.give_up();
+                } else {
+                    self.builds.failed();
+                }
+            }
+            // The residents alone built again, once their set is in; done when they are back.
+            if let Some(world) = &self.sims_due
+                && self
+                    .life
+                    .as_mut()
+                    .is_none_or(|life| life.rebuild(world.clone(), self.wake.clone()))
+            {
+                (self.sims_due, self.sims_running) = (None, true);
+            }
+            if self.sims_running && self.life.as_ref().is_none_or(residents::Life::ready) {
+                self.sims_running = false;
+                self.builds.done(0.0);
+                renderer.gate.scene_changed();
+            }
+            // The next build, when none runs.
+            if let (Some(content), Some(assets), Some(looks)) =
+                (&self.content, &self.assets, &self.looks)
+                && let Some(started) = self.builds.start()
+            {
+                let world = started.world;
+                let plot = started
+                    .view
+                    .map(|v| [v.x, v.z, v.w, v.d])
+                    .or_else(|| home(&world));
+                let things = match &started.work {
+                    Work::Patch(things) | Work::Sims(things) => &things[..],
+                    Work::Build { .. } => &[],
+                };
+                if patch(&mut self.contents, &self.content, &self.view, things) {
+                    self.patched_things += things.len() as u32;
+                    renderer.gate.scene_changed();
+                }
+                if let Work::Sims(_) = started.work {
+                    self.sims_due = Some(world);
+                } else if let (Work::Build { .. }, Some(plot)) = (&started.work, plot) {
+                    self.pacing.stop.set(false);
+                    // The lot's view and world, in the last one's place once the lot is made. The residents: the
+                    // first lot's set stays for every lot (a new lot's GPU side is filled from it).
+                    let life = self.life.is_none().then(|| {
+                        residents::Life::start(
+                            assets,
+                            content.clone(),
+                            world.clone(),
+                            renderer.quality.settings.character_shadows,
+                            (
+                                self.stress,
+                                [plot[0] + plot[2] / 2.0, plot[1] + plot[3] / 2.0],
+                            ),
+                            self.wake.clone(),
+                        )
+                    });
+                    self.next = Some((plot_view(&world, plot), world.clone(), life));
+                    let clock = renderer.gpu.hooks.now;
+                    let turns = Turns::new(self.frames.clone(), Rc::new(clock));
+                    let (into, wake, pacing) =
+                        (self.loading.clone(), self.wake.clone(), self.pacing.clone());
+                    let (content, assets, looks) = (content.clone(), assets.clone(), looks.clone());
+                    let items = self.items.clone();
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let started = clock();
+                        let built = build(
+                            world.clone(),
+                            items,
+                            plot,
+                            content,
+                            assets.clone(),
+                            layers,
+                            looks.clone(),
+                            &turns,
+                            &pacing,
+                        )
+                        .await;
+                        let mut l = into.borrow_mut();
+                        match built {
+                            Ok(Some((scene, things, star))) => {
+                                l.scene = Some(scene);
+                                l.made = Some((world, plot, looks, assets, things, star));
+                            }
+                            Ok(None) => l.ended = Some(true),
+                            Err(why) => (l.error, l.ended) = (Some(why), Some(false)),
                         }
-                        Err(why) => l.error = Some(why),
-                    }
-                    drop(l);
-                    wake();
-                });
+                        l.paced = (clock() - started, turns.given.get(), turns.longest.get());
+                        drop(l);
+                        wake();
+                    });
+                } else if let Work::Build { .. } = started.work {
+                    self.builds.failed();
+                }
+            }
+            // The running build: its slice now (the first lot's behind the loading screen; a big world's in the
+            // roaming one), and whether the roaming camera has settled on another lot meanwhile.
+            let running = Running {
+                covered: self.lot.is_none(),
+                world: self.builds.building(),
+                roaming: self.stream
+                    || self.focus_asked.is_some()
+                    || !self.focus_switches.is_empty(),
+                ..Running::default()
+            };
+            let slice = running.slice().unwrap_or(0.0);
+            self.pacing.slice.set(slice);
+            if self.builds.superseded(slice) {
+                self.pacing.stop.set(true);
             }
             more
         };
@@ -1156,17 +1411,51 @@ impl LotView {
                 {
                     thing.flags |= flags::MOVER;
                 }
-                // The sun's map round the plot, as today's (`followShadows`: the plot's half diagonal and a margin).
-                let mut sun = SunShadow::new(
-                    &renderer.gpu,
-                    &mut renderer.budget,
-                    &renderer.quality.settings,
-                    renderer.diag,
-                );
-                sun.set_square(Square {
-                    centre,
-                    radius: reach - (WALL_HEIGHT - SHADOW_MARGIN) as f32,
-                    relief: 0.0,
+                let made = l.made.take();
+                let began = (renderer.gpu.hooks.now)();
+                // A lot built again takes the last one's place in this frame, with what a session makes once: the
+                // sun's map, the lamps' layers, the picture's targets (`Lot::into_parts`).
+                let (mut sun, mut lamp, picture) = match self.lot.take() {
+                    Some(last) => {
+                        let (sun, lamp, picture) = last.into_parts();
+                        (sun, lamp, Some(picture))
+                    }
+                    None => (
+                        SunShadow::new(
+                            &renderer.gpu,
+                            &mut renderer.budget,
+                            &renderer.quality.settings,
+                            renderer.diag,
+                        ),
+                        None,
+                        None,
+                    ),
+                };
+                // The datum: the viewed lot's pad on a land the town follows.
+                // shortcut: no land surface is built in the client yet (R-13), so the pad is unknown and the datum 0;
+                // with one, `datum::of(Some(surface.pad_y(plot)))` here and the lot's placements through `Datum::lift`.
+                let pad = datum::of(None);
+                if self.datum.apply(pad).is_some() {
+                    self.play.apply_datum(pad);
+                }
+                // The sun's map round the plot (`buildWorld`: the plot's half diagonal and a margin), drawn again.
+                sun.set_square(match &made {
+                    Some((world, [x, z, w, d], ..)) => {
+                        let view = ViewRect {
+                            x: *x,
+                            z: *z,
+                            w: *w,
+                            d: *d,
+                        };
+                        let y = self.datum.drawn();
+                        self.shadow
+                            .built(Some(&view), world.width, world.depth, y, None)
+                    }
+                    None => Square {
+                        centre,
+                        radius: reach - (WALL_HEIGHT - SHADOW_MARGIN) as f32,
+                        relief: 0.0,
+                    },
                 });
                 // (The residents' quilts, blobs and ring take a slot without maps, R-06.)
                 let plain = scene.surface(Surface::plain(0.88, 0.0));
@@ -1181,6 +1470,21 @@ impl LotView {
                     sun,
                 ) {
                     Ok(mut lot) => {
+                        if let Some(picture) = picture {
+                            lot.set_picture(&renderer.gpu, picture);
+                        }
+                        if let Some((view, world, life)) = self.next.take() {
+                            self.view = Some(view);
+                            match (life, &mut self.life) {
+                                (Some(mut life), _) => {
+                                    life.set_detail(self.watch.rect.filter(|_| self.stream));
+                                    self.life = Some(life);
+                                }
+                                // The residents go on in the new lot, in its world (built again if they differ).
+                                (None, Some(life)) => life.moved(world, &self.wake),
+                                _ => {}
+                            }
+                        }
                         if self.gallery.is_none() {
                             client_render::residents::attach(&mut lot, &renderer.gpu, set, plain);
                         }
@@ -1214,13 +1518,15 @@ impl LotView {
                         }
                         let mut lot = lot;
                         if renderer.quality.settings.lamp_shadows > 0.0 {
-                            let shadow = LampShadow::new(
-                                &renderer.gpu,
-                                &mut renderer.budget,
-                                &renderer.quality.settings,
-                                lamps::MANY,
-                                &layouts.scene[0],
-                            );
+                            let shadow = lamp.take().unwrap_or_else(|| {
+                                LampShadow::new(
+                                    &renderer.gpu,
+                                    &mut renderer.budget,
+                                    &renderer.quality.settings,
+                                    lamps::MANY,
+                                    &layouts.scene[0],
+                                )
+                            });
                             lot.set_lamp_shadow(&renderer.gpu, shadow);
                         }
                         if let (Some(c), Some(items), Some(content), Some(view)) =
@@ -1228,7 +1534,20 @@ impl LotView {
                         {
                             c.set_items(&mut lot, items, content, view);
                         }
-                        if let Some((world, plot, looks, assets, things, star)) = l.made.take() {
+                        if let Some((world, plot, looks, assets, things, star)) = made {
+                            // The world is on screen: the next ones are patched into it; lit afresh; the roaming
+                            // camera's focus is this lot (`roam.setFocus`).
+                            self.builds.done(0.0);
+                            self.light.again();
+                            let index = world
+                                .plots
+                                .iter()
+                                .position(|p| [p.x, p.z, p.w, p.d] == plot)
+                                .map(|i| i as f64);
+                            self.roam.set_focus(index);
+                            let (ms, turns, longest) = l.paced;
+                            self.build_ms =
+                                (ms, turns, longest, (renderer.gpu.hooks.now)() - began);
                             let material = move |key: &str| -> Option<MaterialEntry> {
                                 serde_json::from_value(assets.entries.get(key)?.clone()).ok()
                             };
@@ -1250,6 +1569,8 @@ impl LotView {
                         self.contents = contents;
                     }
                     Err(why) => {
+                        self.next = None;
+                        self.builds.failed();
                         web_sys::console::error_1(&format!("[client] the lot: {why}").into())
                     }
                 }
@@ -1271,6 +1592,44 @@ impl LotView {
         };
         self.last = now;
         let (camera, fog) = self.camera(held.0, dt, (w, h));
+        let real = (renderer.gpu.hooks.now)();
+        if self.gallery.is_none()
+            && let Some(world) = self.world.clone()
+            && self.roam_frame(&world, now, real, f64::from(w) / f64::from(h.max(1)))
+        {
+            renderer.gate.scene_changed();
+        }
+        // A focus switch: its lot is drawn once the lot on screen is the one asked for and nothing is being built
+        // (built, or still there: the camera came back to it); whole once the lot's residents are in too
+        // (`focusSwitches`: the last 100).
+        if let Some((_, at, drawn @ None)) = &mut self.focus_asked
+            && !self.builds.busy()
+            && self.viewing == self.view.as_ref().map(|v| v.plot)
+        {
+            *drawn = Some(real - *at);
+        }
+        if let Some((_, at, Some(drawn))) = self.focus_asked
+            && self.life.as_ref().is_none_or(residents::Life::ready)
+        {
+            self.focus_asked = None;
+            self.focus_switches.push([drawn, real - at]);
+            if self.focus_switches.len() > 100 {
+                self.focus_switches.remove(0);
+            }
+        }
+        // The hour's light in steps of the clock (`world::lighting`); the bench's hour at once.
+        let minute = match held.1 {
+            Some(hour) => {
+                self.light.light(hour * 60.0, now);
+                hour * 60.0
+            }
+            None => self.light.minute(
+                self.minute,
+                now,
+                self.speed,
+                renderer.quality.settings.lighting_step,
+            ),
+        };
         let lot = self.lot.as_mut().expect("made");
         // The bench's walls (`__bench.pose` `walls`), else the game's default: cut away.
         let mirror_cam = held
@@ -1285,7 +1644,7 @@ impl LotView {
             _ => WallMode::Cutaway,
         };
         let light = Light {
-            minute: held.1.map_or(self.minute, |h| h * 60.0),
+            minute,
             shading: self.shading,
             diag: renderer.diag,
             fog: Some(fog),
@@ -1442,7 +1801,14 @@ impl LotView {
                 "residents": self.life.as_ref().zip(lot.residents.as_ref()).map(|(l, r)| serde_json::json!({
                     "drawn": l.drawn, "parts": r.stats.drawn, "jobs": r.stats.jobs, "skinned": r.stats.skinned,
                     "bytes": r.bytes() })),
-                "build": { "calls": self.build.calls, "picked": self.build.picked, "target": camera.target } })
+                "build": { "calls": self.build.calls, "picked": self.build.picked, "target": camera.target },
+                "world": { "built": self.builds.counts.built, "patched": self.builds.counts.patched,
+                    "patchedThings": self.patched_things,
+                    "sims": self.builds.counts.sims, "superseded": self.builds.counts.superseded,
+                    "busy": self.builds.busy(), "view": self.viewing, "focusSwitches": self.focus_switches,
+                    "buildMs": [self.build_ms.0, self.build_ms.2, self.build_ms.3], "turns": self.build_ms.1,
+                    "lights": self.light.updates, "watch": self.watch.rect, "chunks": self.roam.chunks.len(),
+                    "datum": self.datum.value() } })
             .to_string();
             if said != self.said {
                 link.to_shell(&client_web::worker::ToShell::Title(said.clone()));
@@ -1450,6 +1816,84 @@ impl LotView {
             }
         }
         moving
+    }
+
+    /// The roaming camera's share of the frame (`roamFrame`), the camera posed: the chunks round it and the lot it
+    /// settled on (asked of the simulation: its world comes with the lot's meshes and is built, `world::ladder`),
+    /// the simulation's full-detail area, the sun map's square. `now`: the frame's clock, `real`: the thread's
+    /// (ms). Whether what is drawn changed.
+    fn roam_frame(&mut self, world: &Rc<World>, now: f64, real: f64, aspect: f64) -> bool {
+        let o = &self.play.orbit;
+        let cam = StreamCamera {
+            x: o.target.x,
+            z: o.target.z,
+            radius: o.radius,
+            alpha: o.alpha,
+            fov_h: 2.0 * ((LENS.fov / 2.0).tan() * aspect).atan(),
+        };
+        let (finder, viewing, any, home) =
+            (&mut self.finder, self.viewing, self.focus_any, home(world));
+        let mut asked = None;
+        let changed = self.roam.update(
+            &cam,
+            now,
+            &mut |x, z, reach| finder.find(&world.plots, x, z, reach),
+            &mut |p| {
+                let rect = [p.x, p.z, p.w, p.d];
+                // (Which lots open is the session's rule (G-10): until then the home; `?focus=any`: any.)
+                if !any && Some(rect) != home {
+                    return false;
+                }
+                if Some(rect) != viewing {
+                    asked = Some((p.id, rect));
+                }
+                true
+            },
+        );
+        let l = self.loading.borrow();
+        let bridge = l.bridge.as_ref();
+        if let (Some((id, [x, z, w, d])), Some(bridge)) = (asked, bridge) {
+            self.viewing = Some([x, z, w, d]);
+            bridge.set_view(Some([x, z, x + w, z + d]));
+            self.focus_asked = Some((id, real, None));
+        }
+        // The simulation's full-detail area: the chunks streamed in (a big world's; else the view's as ever).
+        if self.stream
+            && (changed || self.watch.left_chunk(cam.x, cam.z))
+            && let Some(rect) = self.watch.report(
+                &self.roam.chunks,
+                cam.x,
+                cam.z,
+                world.width,
+                world.storey_depth.unwrap_or(world.depth),
+            )
+        {
+            if let Some(bridge) = bridge {
+                bridge.set_watch(Some(rect));
+            }
+            if let Some(life) = &mut self.life {
+                life.set_detail(Some(rect));
+            }
+        }
+        // The sun's map follows the camera off the lot, and comes back with it.
+        let view = self.view.as_ref().map(|v| {
+            let [x, z, w, d] = v.plot;
+            ViewRect { x, z, w, d }
+        });
+        let square = self.shadow.follow(
+            view.as_ref(),
+            (cam.x, cam.z),
+            cam.radius,
+            self.datum.drawn(),
+            None,
+        );
+        match (&mut self.lot, square) {
+            (Some(lot), Some(square)) => {
+                lot.sun.set_square(square);
+                true
+            }
+            _ => false,
+        }
     }
 
     /// The camera after `dt` ms: the bench's held pose (its path at `at` seconds, `debug/bench.ts` `before`), else

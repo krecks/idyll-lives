@@ -4,6 +4,11 @@
 //! patched. Anything else is built. Builds run one after the other and only the newest world waits; a build the
 //! roaming camera has left for another lot is given up.
 //!
+//! Unlike the TS, a world that waited behind a build is looked at again when its turn comes, against what that
+//! build put on screen: often it differs only by a door (the TS built it again, which cost it little: its lot
+//! layer was kept by key; here a build is the whole lot). And a build given up leaves the last lot whole on screen
+//! (it is replaced only when the next is made), so the camera coming back to it finds it built.
+//!
 //! `Builds` keeps what was built and what waits. `W` is the owner's world (its `Rc`), handed back when its build
 //! starts; `Seen` is what of it the ladder compares, its parts shared with it, so a part that did not change is
 //! the same allocation and is passed over.
@@ -130,36 +135,48 @@ pub struct Now<'a> {
     pub flats: &'a str,
 }
 
-/// What to do with a world just placed.
+/// What became of a world just placed.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Step {
     /// Patched in place, now: the things that changed (their clips and picking boxes follow; no build).
     Patch(Vec<Rc<ObjectPlacement>>),
-    /// Its residents are built again once `Builds::start` hands it out (nothing else differs).
-    Sims,
-    /// Built once `Builds::start` hands it out; `why`: what kept it from being patched (None: its roads changed, or
-    /// a build was asked for).
-    Build(Option<Why>),
+    /// It waits for `Builds::start`; `why`: what kept it from being patched (None: its roads changed, or a build was
+    /// asked for).
+    Wait(Option<Why>),
 }
 
-/// A world waiting for its build.
+/// A world waiting for its turn, or running: what it was placed with.
 struct Ask<W> {
     world: W,
     seen: Seen,
     view: Option<ViewRect>,
+    town: bool,
+    storey: f64,
     flats: String,
+    /// Built whatever it is (its roads changed, a build was asked for).
+    forced: bool,
     sims: bool,
 }
 
-/// A build `Builds::start` hands out.
+/// What `Builds::start` hands out.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Work {
+    /// Nothing to build after all: the build before it put on screen all but these things' state. Patched now; the
+    /// world is on screen (no `done`).
+    Patch(Vec<Rc<ObjectPlacement>>),
+    /// Only the residents are built again (one came or went, grew up, looks different): the things that changed
+    /// since the last build, to patch first. `done` when they are back.
+    Sims(Vec<Rc<ObjectPlacement>>),
+    /// Built; `again`: the last build was given up for this one, and what it left half built is built again, the
+    /// lot's layer first. `done` when it is on screen.
+    Build { again: bool },
+}
+
 #[derive(Debug)]
 pub struct Started<W> {
     pub world: W,
     pub view: Option<ViewRect>,
-    /// Only the residents are built again: the things that changed since the last build, to patch first.
-    pub sims: Option<Vec<Rc<ObjectPlacement>>>,
-    /// The last build was given up for this one: what it left half built is built again, the lot's layer first.
-    pub again: bool,
+    pub work: Work,
 }
 
 /// How many worlds went which way.
@@ -179,6 +196,9 @@ pub struct Builds<W> {
     view: Option<ViewRect>,
     /// The closed parts as built (`closedKey`).
     closed: String,
+    /// The view and closed parts of what is on screen: a build that stops or fails leaves them (here the last lot
+    /// stays whole on screen until the next one takes its place).
+    shown: (Option<ViewRect>, String),
     next: Option<Ask<W>>,
     running: Option<Ask<()>>,
     /// The next world is built whatever it is (a setting that changes what is drawn).
@@ -194,6 +214,7 @@ impl<W> Default for Builds<W> {
             built_storey: 0.0,
             view: None,
             closed: String::new(),
+            shown: (None, String::new()),
             next: None,
             running: None,
             rebuild_next: false,
@@ -345,71 +366,83 @@ impl<W> Builds<W> {
     /// A world from the simulation for `view` (`setWorld`). `Step::Patch`: it is on screen once the owner has
     /// patched the things named; else it waits for `start` (only the newest does).
     pub fn place(&mut self, world: W, seen: Seen, view: Option<ViewRect>, now: &Now) -> Step {
-        let mut sims = false;
-        let why = if std::mem::take(&mut self.rebuild_next)
-            || roads_changed(self.built.as_ref(), &seen)
-        {
+        let forced =
+            std::mem::take(&mut self.rebuild_next) || roads_changed(self.built.as_ref(), &seen);
+        let why = if forced {
             None
         } else {
-            match self.unpatchable(&seen, view.as_ref(), now, true) {
-                None => {
-                    let things = changed(self.built.as_ref(), &seen);
-                    self.built = Some(seen);
-                    self.counts.patched += 1;
-                    return Step::Patch(things);
-                }
-                // Only the residents differ (one came or went, grew up, looks different) and nothing is being
-                // built or waits: they are built again, the rest patched. (A big world built its lot, street,
-                // cars and birds again for it: frames of 70 to 110 ms.)
-                Some(_)
-                    if !self.busy()
-                        && self.unpatchable(&seen, view.as_ref(), now, false).is_none() =>
-                {
-                    sims = true;
-                    None
-                }
-                why => why,
-            }
+            let Some(why) = self.unpatchable(&seen, view.as_ref(), now, true) else {
+                let things = changed(self.built.as_ref(), &seen);
+                self.built = Some(seen);
+                self.counts.patched += 1;
+                return Step::Patch(things);
+            };
+            Some(why)
         };
         self.next = Some(Ask {
             world,
             seen,
             view,
+            town: now.town,
+            storey: now.storey,
             flats: now.flats.to_string(),
-            sims,
+            forced,
+            sims: false,
         });
-        if sims { Step::Sims } else { Step::Build(why) }
+        Step::Wait(why)
     }
 
-    /// The next build, when none runs and one waits: the owner builds it and says `done` (or `failed`).
+    /// The next piece of work, when no build runs and a world waits. It is looked at again against what is on
+    /// screen now: patched after all, its residents alone built again, or built. The owner does it and says `done`
+    /// (or `failed`).
     pub fn start(&mut self) -> Option<Started<W>> {
         if self.running.is_some() {
             return None;
         }
-        let Ask {
-            world,
-            seen,
-            view,
-            flats,
-            sims,
-        } = self.next.take()?;
-        let things = sims.then(|| changed(self.built.as_ref(), &seen));
-        if !sims {
-            (self.view, self.closed) = (view.clone(), flats.clone());
-        }
+        let ask = self.next.take()?;
+        let now = Now {
+            town: ask.town,
+            storey: ask.storey,
+            flats: &ask.flats,
+        };
+        let patchable = |sims| {
+            !ask.forced
+                && self
+                    .unpatchable(&ask.seen, ask.view.as_ref(), &now, sims)
+                    .is_none()
+        };
+        let (all, but_sims) = (patchable(true), patchable(false));
+        let (world, view) = (ask.world, ask.view.clone());
+        let work = if all {
+            let things = changed(self.built.as_ref(), &ask.seen);
+            self.built = Some(ask.seen);
+            self.counts.patched += 1;
+            return Some(Started {
+                world,
+                view,
+                work: Work::Patch(things),
+            });
+        } else if but_sims {
+            // Only the residents differ: they are built again, the rest patched. (A big world built its lot, street,
+            // cars and birds again for it: frames of 70 to 110 ms.)
+            Work::Sims(changed(self.built.as_ref(), &ask.seen))
+        } else {
+            (self.view, self.closed) = (ask.view.clone(), ask.flats.clone());
+            Work::Build {
+                again: std::mem::take(&mut self.again),
+            }
+        };
         self.running = Some(Ask {
             world: (),
-            seen,
-            view: view.clone(),
-            flats,
-            sims,
+            seen: ask.seen,
+            view: ask.view,
+            town: ask.town,
+            storey: ask.storey,
+            flats: ask.flats,
+            forced: ask.forced,
+            sims: matches!(work, Work::Sims(_)),
         });
-        Some(Started {
-            world,
-            view,
-            sims: things,
-            again: std::mem::take(&mut self.again) && !sims,
-        })
+        Some(Started { world, view, work })
     }
 
     /// The running build is on screen, built with `storey` in view.
@@ -422,13 +455,16 @@ impl<W> Builds<W> {
         } else {
             self.counts.built += 1;
             self.built_storey = storey;
+            self.shown = (self.view.clone(), self.closed.clone());
         }
         self.built = Some(run.seen);
     }
 
     /// The running build failed: what was on screen stays the world built.
     pub fn failed(&mut self) {
-        self.running = None;
+        if self.running.take().is_some() {
+            (self.view, self.closed) = self.shown.clone();
+        }
     }
 
     /// Asked by a running build after each turn it gives (`pace`), with the slice it ran in: whether the roaming
@@ -445,6 +481,7 @@ impl<W> Builds<W> {
     /// The running build stops for a newer lot (`BuildSuperseded`).
     pub fn give_up(&mut self) {
         if self.running.take().is_some() {
+            (self.view, self.closed) = self.shown.clone();
             self.again = true;
             self.counts.superseded += 1;
         }
@@ -512,10 +549,10 @@ mod tests {
     fn built(b: &mut Builds<u32>, w: &Seen) {
         assert_eq!(
             b.place(1, w.clone(), Some(VIEW), &NOW),
-            Step::Build(Some(Why::NeverBuilt))
+            Step::Wait(Some(Why::NeverBuilt))
         );
         let s = b.start().expect("it waits");
-        assert!(s.sims.is_none() && !s.again && b.building());
+        assert!(s.work == Work::Build { again: false } && b.building());
         b.done(0.0);
         assert!(!b.busy());
     }
@@ -718,46 +755,81 @@ mod tests {
             objects: Rc::new(vec![open.clone()]),
             ..w.clone()
         };
-        assert_eq!(b.place(2, grown.clone(), Some(VIEW), &NOW), Step::Sims);
+        let wait = |why| Step::Wait(Some(why));
+        assert_eq!(
+            b.place(2, grown.clone(), Some(VIEW), &NOW),
+            wait(Why::SimLook(1.0))
+        );
         let s = b.start().expect("it waits");
         // (The things that changed are patched with it; the view and the lot's layer stay.)
-        assert_eq!((s.world, s.sims, s.again), (2, Some(vec![open]), false));
-        // While it runs a world that could be patched waits for a whole build ("building"), as the TS's.
+        assert_eq!((s.world, s.work), (2, Work::Sims(vec![open])));
+        // While it runs nothing is patched ("building"); a world that differs from the running one by nothing is
+        // patched when its turn comes, not built.
         assert_eq!(
             b.place(3, grown.clone(), Some(VIEW), &NOW),
-            Step::Build(Some(Why::Building))
+            wait(Why::Building)
         );
         assert!(b.start().is_none());
         b.done(0.0);
-        assert_eq!(b.start().map(|s| (s.world, s.sims)), Some((3, None)));
-        b.done(0.0);
         assert_eq!(
-            b.counts,
-            Counts {
-                sims: 1,
-                built: 2,
-                ..Counts::default()
-            }
+            b.start().map(|s| (s.world, s.work)),
+            Some((3, Work::Patch(vec![])))
         );
-        // With a build waiting, residents that differ are part of that build, not their own.
+        assert!(!b.busy());
+        let counts = Counts {
+            sims: 1,
+            built: 1,
+            patched: 1,
+            ..Counts::default()
+        };
+        assert_eq!(b.counts, counts);
+        // Only the newest waits; what else differs is part of its build.
         let other = Seen {
             lot_version: 8.0,
             ..grown.clone()
         };
-        assert_eq!(
-            b.place(4, other.clone(), Some(VIEW), &NOW),
-            Step::Build(Some(Why::Lot))
-        );
+        assert_eq!(b.place(4, other.clone(), Some(VIEW), &NOW), wait(Why::Lot));
         let third = Seen {
             sims: Rc::new(vec![sim(0, "Ada", 1)]),
-            ..grown
+            ..other
         };
+        assert_eq!(b.place(5, third, Some(VIEW), &NOW), wait(Why::Lot));
+        let build = Work::Build { again: false };
+        assert_eq!(b.start().map(|s| (s.world, s.work)), Some((5, build)));
+    }
+
+    #[test]
+    fn a_door_opened_behind_a_build_is_patched_when_its_turn_comes() {
+        let w = world(vec![thing(1, json!({}))]);
+        let mut b = Builds::default();
+        built(&mut b, &w);
+        // Another lot comes into view; while it is built a door opens there.
+        let there = ViewRect { x: 40.0, ..VIEW };
+        b.place(2, w.clone(), Some(there.clone()), &NOW);
         assert_eq!(
-            b.place(5, third, Some(VIEW), &NOW),
-            Step::Build(Some(Why::SimCount))
+            b.start().map(|s| s.work),
+            Some(Work::Build { again: false })
         );
-        // Only the newest waits.
-        assert_eq!(b.start().map(|s| s.world), Some(5));
+        let open = thing(1, json!({ "open": true }));
+        let next = Seen {
+            objects: Rc::new(vec![open.clone()]),
+            ..w.clone()
+        };
+        let waits = b.place(3, next, Some(there.clone()), &NOW);
+        assert_eq!(waits, Step::Wait(Some(Why::Building)));
+        b.done(0.0);
+        let s = b.start().expect("it waits");
+        assert_eq!(
+            (s.world, s.work, s.view),
+            (3, Work::Patch(vec![open]), Some(there))
+        );
+        assert!(!b.busy());
+        let counts = Counts {
+            built: 2,
+            patched: 1,
+            ..Counts::default()
+        };
+        assert_eq!(b.counts, counts);
     }
 
     #[test]
@@ -793,7 +865,7 @@ mod tests {
         };
         assert_eq!(
             b.place(3, bridged.clone(), Some(VIEW), &NOW),
-            Step::Build(None)
+            Step::Wait(None)
         );
         b.start();
         b.done(0.0);
@@ -805,7 +877,7 @@ mod tests {
         b.rebuild_next = true;
         assert_eq!(
             b.place(5, bridged.clone(), Some(VIEW), &NOW),
-            Step::Build(None)
+            Step::Wait(None)
         );
         b.start();
         b.done(0.0);
@@ -820,7 +892,7 @@ mod tests {
         let there = ViewRect { x: 40.0, ..VIEW };
         assert_eq!(
             b.place(2, w.clone(), Some(there.clone()), &NOW),
-            Step::Build(Some(Why::View))
+            Step::Wait(Some(Why::View))
         );
         assert_eq!(b.start().map(|s| s.world), Some(2));
         assert_eq!(b.view(), Some(&there));
@@ -833,31 +905,35 @@ mod tests {
         assert!(!b.superseded(8.0) && !b.superseded(40.0));
         assert!(b.superseded(ROAM_SLICE_MS));
         b.give_up();
-        // What is on screen is still the first lot's world; the next build builds the lot's layer again.
+        // What is on screen is still the first lot, whole: the camera back on it, its world is patched, not built.
         let s = b.start().expect("the newer waits");
-        assert_eq!((s.world, s.again), (4, true));
+        assert_eq!((s.world, s.work), (4, Work::Patch(vec![])));
+        assert_eq!(b.view(), Some(&VIEW));
+        // The next build is told one was given up before it.
+        b.place(5, w.clone(), Some(there.clone()), &NOW);
+        let s = b.start().expect("it waits");
+        assert_eq!((s.world, s.work), (5, Work::Build { again: true }));
         b.done(0.0);
+        let counts = Counts {
+            built: 2,
+            superseded: 1,
+            patched: 1,
+            ..Counts::default()
+        };
+        assert_eq!(b.counts, counts);
+        // A build that failed leaves the world and the view on screen as they were.
+        let newer = Seen {
+            lot_version: 9.0,
+            ..w.clone()
+        };
+        b.place(6, newer, Some(VIEW), &NOW);
         assert_eq!(
-            b.counts,
-            Counts {
-                built: 2,
-                superseded: 1,
-                ..Counts::default()
-            }
+            b.start().map(|s| s.work),
+            Some(Work::Build { again: false })
         );
-        // A build that failed leaves the world on screen as it was.
-        b.place(
-            5,
-            Seen {
-                lot_version: 9.0,
-                ..w.clone()
-            },
-            Some(VIEW),
-            &NOW,
-        );
-        b.start();
         b.failed();
         assert_eq!(b.built().map(|s| s.lot_version), Some(7.0));
+        assert_eq!(b.view(), Some(&there));
         assert!(!b.busy());
     }
 }

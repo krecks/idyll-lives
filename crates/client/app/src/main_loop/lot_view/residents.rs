@@ -23,7 +23,7 @@ use client_scene::characters::residents::{
     self as scene, CharacterFiles, Characters, Keep, ResidentFrame,
 };
 use client_scene::characters::rig::MAX_CHARACTERS;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// Metres round the viewed lot its residents are drawn in (`PlayCanvasRenderer.ts` `SIM_VIEW_MARGIN`).
@@ -43,6 +43,8 @@ impl CharacterFiles for Fetch {
 pub struct Life {
     /// The residents once their set is loaded and the world's are built (the task gives them here).
     built: Rc<RefCell<Option<Characters<View>>>>,
+    /// Their set did not load: there are none, and nothing to wait for.
+    failed: Rc<Cell<bool>>,
     chars: Option<Characters<View>>,
     world: Rc<World>,
     shadows: Vec<f32>,
@@ -55,6 +57,9 @@ pub struct Life {
     stressed: bool,
     /// The thread's time posing them and bringing them to the lot a frame, smoothed (ms).
     ms: f64,
+    /// The full-detail area (x0, z0, x1, z1), and whether the residents have it.
+    detail: Option<[f64; 4]>,
+    detail_set: bool,
 }
 
 impl Life {
@@ -78,12 +83,13 @@ impl Life {
             })
             .collect();
         let built = Rc::new(RefCell::new(None));
+        let failed = Rc::new(Cell::new(manifests.is_empty()));
         if let Some((page, _)) = manifests.first() {
             let registry = Rc::new(AssetRegistry::from_manifests(
                 &BuildQuery::new(None, page.clone()),
                 &manifests,
             ));
-            let (into, of) = (built.clone(), world.clone());
+            let (into, of, none) = (built.clone(), world.clone(), failed.clone());
             wasm_bindgen_futures::spawn_local(async move {
                 let mut chars =
                     Characters::new(View::default(), registry, Some(content), false, casts);
@@ -103,6 +109,7 @@ impl Life {
                     chars.build_props().await;
                     *into.borrow_mut() = Some(chars);
                 } else {
+                    none.set(true);
                     web_sys::console::warn_1(&"[client] the residents' set did not load".into());
                 }
                 wake();
@@ -110,6 +117,7 @@ impl Life {
         }
         Life {
             built,
+            failed,
             chars: None,
             world,
             shadows: vec![0.0; MAX_CHARACTERS * 16],
@@ -118,6 +126,8 @@ impl Life {
             stress_at: at,
             stressed: false,
             ms: 0.0,
+            detail: None,
+            detail_set: false,
         }
     }
 
@@ -143,6 +153,12 @@ impl Life {
         let Some(chars) = &mut self.chars else {
             return false;
         };
+        if !std::mem::replace(&mut self.detail_set, true) {
+            let m = client_render::world::watch::DETAIL_MARGIN;
+            chars.set_detail_area(self.detail.map(|[x0, z0, x1, z1]| -> scene::SpotTest {
+                Box::new(move |x, z| x >= x0 - m && z >= z0 - m && x <= x1 + m && z <= z1 + m)
+            }));
+        }
         let started = (gpu.hooks.now)();
         chars.view_mut().camera = Some([
             camera.eye[0],
@@ -234,6 +250,54 @@ impl Life {
         let changed = residents::sync(lot, gpu, chars, &self.shadows, count);
         self.ms += ((gpu.hooks.now)() - started - self.ms) * 0.1;
         changed
+    }
+
+    /// A world whose residents differ from the one built (one came or went, grew up, looks different): built again
+    /// on the same set, those who stay carrying on as they were (`Keep::Residents`). They stand still meanwhile.
+    /// False: the set is not in yet (ask again).
+    pub fn rebuild(&mut self, world: Rc<World>, wake: Rc<dyn Fn()>) -> bool {
+        let Some(mut chars) = self.chars.take().or_else(|| self.built.borrow_mut().take()) else {
+            return self.failed.get();
+        };
+        self.world = world.clone();
+        let into = self.built.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let objects: Vec<ObjectPlacement> =
+                world.objects.iter().map(|o| (**o).clone()).collect();
+            let of = scene::World {
+                sims: &world.sims,
+                objects: &objects,
+                storeys: world.storeys,
+                storey_depth: world.storey_depth,
+                basement: world.basement,
+                ..scene::World::default()
+            };
+            chars.build(&mut Fetch, of, Keep::Residents).await;
+            chars.build_props().await;
+            *into.borrow_mut() = Some(chars);
+            wake();
+        });
+        true
+    }
+
+    /// Another lot is in view, made of `world`: the residents go on there (the new lot's GPU side is filled from
+    /// what they are: `client_render::residents`), built again when the world's are others.
+    pub fn moved(&mut self, world: Rc<World>, wake: &Rc<dyn Fn()>) {
+        if Rc::ptr_eq(&self.world.sims, &world.sims) || !self.rebuild(world.clone(), wake.clone()) {
+            self.world = world;
+        }
+    }
+
+    /// The residents are built (not loading, not being built again).
+    pub fn ready(&self) -> bool {
+        self.chars.is_some() || self.built.borrow().is_some() || self.failed.get()
+    }
+
+    /// The simulation's full-detail area (`world::watch::Watch`): a resident it reaches from outside is caught up
+    /// in a jump, hidden meanwhile.
+    pub fn set_detail(&mut self, area: Option<[f64; 4]>) {
+        self.detail = area;
+        self.detail_set = false;
     }
 
     /// The things whose prop at rest is in someone's hand now.

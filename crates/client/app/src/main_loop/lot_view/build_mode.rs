@@ -97,6 +97,9 @@ impl BuildMode {
 
     /// The lot is made: the overlays' pipelines and the scene asked for.
     pub fn made(&mut self, gpu: &Gpu, layouts: &Layouts, set: &Set, lot: &mut Lot, made: Made) {
+        // (A lot built again: what was added to the last one went with it.)
+        self.built.clear();
+        self.ghost = None;
         self.overlay = Overlay::new(gpu, layouts, set, lot.frame_buffer());
         if self.overlay.is_none() {
             web_sys::console::warn_1(&"[client] the overlays' pipelines are not in the set".into());

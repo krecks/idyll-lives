@@ -1002,6 +1002,12 @@ struct Targets {
     depth: wgpu::TextureView,
 }
 
+/// A lot's targets that are the picture's size, not the lot's: the post chain's and the scene's (`Lot::into_parts`).
+pub struct Picture {
+    post: Post,
+    targets: Option<Targets>,
+}
+
 /// Room for vertices added in play (`Lot::add`); indices three times as many.
 const ADDED_VERTICES: u32 = 65_536;
 
@@ -1555,6 +1561,28 @@ impl Lot {
         );
         self.core.cull.generation += 1;
         self.lamp = Some(lamp);
+        self.drawn = None;
+    }
+
+    /// The lot gives way to one built again (R-19: another lot in view, or a change that cannot be patched), which
+    /// takes over what a session makes once: the sun's map and the lamps' layers (the budgeter's jobs are theirs:
+    /// new ones a build would fill its 64), and the picture's own targets (`set_picture`). The rest is dropped.
+    pub fn into_parts(self) -> (SunShadow, Option<LampShadow>, Picture) {
+        let picture = Picture {
+            post: self.post,
+            targets: self.targets,
+        };
+        (self.sun, self.lamp, picture)
+    }
+
+    /// The last lot's picture targets in this one's place (before `set_lamp_shadow`): nothing the size of the
+    /// picture is made again for a lot built again.
+    pub fn set_picture(&mut self, gpu: &Gpu, picture: Picture) {
+        (self.post, self.targets) = (picture.post, picture.targets);
+        let contact = self.post.contact_map();
+        self.groups.maps = self.map_parts.group(gpu, self.sun.view(), None, contact);
+        self.groups.caster_maps = self.map_parts.group(gpu, &self.no_sun, None, contact);
+        self.core.cull.generation += 1;
         self.drawn = None;
     }
 

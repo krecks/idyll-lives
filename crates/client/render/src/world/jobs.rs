@@ -94,6 +94,8 @@ impl LoadStep {
 struct Waiting {
     drawn: u64,
     wakers: Vec<Waker>,
+    /// Asks the loop for a frame (it may be idle: a still view draws none).
+    ask: Option<Rc<dyn Fn()>>,
 }
 
 /// The frames as builds wait for them: `drawn` once a frame, `next` the turn a build gives.
@@ -101,6 +103,14 @@ struct Waiting {
 pub struct Frames(Rc<RefCell<Waiting>>);
 
 impl Frames {
+    /// Frames of a loop that draws only when asked: `ask` is called when a build starts waiting for one.
+    pub fn asking(ask: Rc<dyn Fn()>) -> Frames {
+        Frames(Rc::new(RefCell::new(Waiting {
+            ask: Some(ask),
+            ..Waiting::default()
+        })))
+    }
+
     /// A frame passed: every build waiting for its turn goes on (after the frame's own work: a woken future runs
     /// when the loop next polls it).
     pub fn drawn(&self) {
@@ -139,6 +149,11 @@ impl Future for NextFrame {
             return Poll::Ready(());
         }
         w.wakers.push(cx.waker().clone());
+        let ask = w.ask.clone();
+        drop(w);
+        if let Some(ask) = ask {
+            ask();
+        }
         Poll::Pending
     }
 }
@@ -260,7 +275,9 @@ mod tests {
 
     #[test]
     fn a_build_gives_a_turn_when_its_slice_is_spent() {
-        let frames = Frames::default();
+        let asked = Rc::new(Cell::new(0));
+        let count = asked.clone();
+        let frames = Frames::asking(Rc::new(move || count.set(count.get() + 1)));
         let now = Rc::new(Cell::new(0.0));
         let clock = now.clone();
         let turns = Turns::new(frames.clone(), Rc::new(move || clock.get()));
@@ -276,7 +293,7 @@ mod tests {
         let mut cx = Context::from_waker(Waker::noop());
         // Three pieces (9 ms), then it waits for a frame.
         assert!(build.as_mut().poll(&mut cx).is_pending());
-        assert_eq!((steps.get(), frames.waiting()), (3, true));
+        assert_eq!((steps.get(), frames.waiting(), asked.get()), (3, true, 1));
         // Polled again before a frame passed: still waiting.
         assert!(build.as_mut().poll(&mut cx).is_pending());
         assert_eq!(steps.get(), 3);
