@@ -12,7 +12,7 @@ pub use wgpu;
 
 /// The optional features the renderer uses where the adapter has them (never a `chromium-experimental-*` one):
 /// pass-level GPU timing, the first instance in indirect draws, block-compressed textures (BC, else ASTC, else
-/// ETC2), Low's `rg11b10ufloat` scene target, and `subgroups` for the cull's compaction.
+/// ETC2), the `rg11b10ufloat` scene target, and `subgroups` for the cull's compaction.
 pub const OPTIONAL: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY
     .union(wgpu::Features::INDIRECT_FIRST_INSTANCE)
     .union(wgpu::Features::TEXTURE_COMPRESSION_BC)
