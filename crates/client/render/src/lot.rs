@@ -156,6 +156,8 @@ const KINDS: [Kind; 17] = [
     Kind::Pool,
     Kind::Impostor,
 ];
+// (The residents' pipeline keys start past the lot's kinds.)
+const _: () = assert!(KINDS.len() as u32 <= crate::residents::KEY);
 /// The rows of `wgsl/surface.wgsl` and `overlay.wgsl` the kinds are drawn with.
 const ROWS: [&str; 17] = [
     "object",

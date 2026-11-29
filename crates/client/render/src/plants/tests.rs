@@ -350,3 +350,85 @@ fn the_leaves_tint_is_the_shaders() {
     assert!((petal[0] - 1.0).abs() < 1e-3);
 }
 
+
+/// One oak 265 m off: in the town view its card is drawn where the tree was (about as many pixels covered), out of it
+/// the tree itself. (The card's pipeline key once fell among the residents' and nothing was drawn.)
+#[test]
+fn a_far_oak_is_drawn_as_its_card() {
+    let Some(mut renderer) = renderer(320, 180) else {
+        eprintln!("no adapter: skipped");
+        return;
+    };
+    let Some(mut scene) = oak() else {
+        eprintln!("no oak: skipped");
+        return;
+    };
+    let layouts = Layouts::new(&renderer.gpu.device);
+    let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+    let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+    pollster::block_on(fill);
+    let mut m = [0.0f32; 16];
+    (m[0], m[5], m[10], m[15]) = (1.0, 1.0, 1.0, 1.0);
+    let mut plants = Plants {
+        batches: vec![super::Batch {
+            key: "model.tree.oak".into(),
+            lod: 1,
+            part: Part::FarWoods,
+            matrices: vec![m],
+            square: vec![0],
+            hidden: vec![false],
+            template: Some(0),
+        }],
+        squares: vec![super::Square { x: 0.0, z: 0.0, part: Part::FarWoods, shown: true, ids: Vec::new(), casts: false, always: false }],
+        far: [10_000.0; 2],
+        casts: false,
+        datum: 0.0,
+        region: None,
+        framed: None,
+        cards: Vec::new(),
+        links: Vec::new(),
+        switch: super::NEVER,
+        instances: 0,
+    };
+    let finishes: Vec<_> = scene.surfaces.iter().map(|s| cards::Finish::of(s, &|_| Some([0.6, 0.6, 0.6, 1.0]))).collect();
+    let maps: Vec<_> = plants.bake_card(&mut scene, &finishes, "model.tree.oak").into_iter().collect();
+    assert_eq!(maps.len(), 1);
+    let sun = test_sun(&mut renderer, [0.0; 3], 30.0);
+    let Ok(mut lot) = Lot::new(&renderer.gpu, &layouts, &set, &scene, &maps, [0.0; 3], 600.0, sun) else {
+        panic!("a lot");
+    };
+    assert!(!lot.missing.iter().any(|m| m.starts_with("card:")), "{:?}", lot.missing);
+    plants.attach(&mut lot, &renderer.gpu);
+    let camera = Camera { eye: [0.0, 130.0, -230.0], target: [0.0, 4.0, 0.0], fov: 0.12, near: 1.0, far: 2000.0 };
+    let light = Light {
+        minute: 600.0,
+        shading: Shading::Soft,
+        diag: Diag::default(),
+        fog: None,
+        walls: WallMode::Cutaway,
+        page: false,
+    };
+    let mut shot = |plants: &mut Plants, lot: &mut Lot, town: bool, t: f64| {
+        plants.framed = None;
+        plants.frame(lot, (0.0, 0.0), town);
+        lot.plan(&mut renderer.budget, &light);
+        renderer.gate.scene_changed();
+        renderer.frame(t, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
+        renderer.gate.scene_changed();
+        renderer.frame(t + 16.0, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
+        crate::gpu::measure::tests::picture(&renderer)
+    };
+    // (Nothing: the square past its reach.)
+    plants.far = [-1.0; 2];
+    let empty = shot(&mut plants, &mut lot, false, 0.0);
+    plants.far = [10_000.0; 2];
+    let covered = |p: &[u8]| {
+        p.as_chunks::<4>().0.iter().zip(empty.as_chunks::<4>().0).filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 8)).count()
+    };
+    let tree = shot(&mut plants, &mut lot, false, 100.0);
+    let card = shot(&mut plants, &mut lot, true, 200.0);
+    let (t, c) = (covered(&tree), covered(&card));
+    eprintln!("tree {t} px, card {c} px");
+    assert!(t > 300, "the tree drawn: {t}");
+    assert!(c > t / 2 && c < t * 2, "the card covers about the tree: {c} against {t}");
+}

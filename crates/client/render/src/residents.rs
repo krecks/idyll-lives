@@ -48,7 +48,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 /// The residents' first pipeline key in the core's batches (the lot's kinds are below it): `KEY + i` is `ROWS[i]`.
-pub const KEY: u32 = 16;
+pub const KEY: u32 = 32;
 /// The rows of `wgsl/resident.wgsl` and `blanket.wgsl` the residents are drawn with.
 pub const ROWS: [&str; 12] = [
     "resident_body",
