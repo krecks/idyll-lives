@@ -53,8 +53,9 @@ struct VsOut {
     @builtin(position) clip: vec4f,
     @location(0) world: vec3f,
     @location(1) normal: vec3f,
-    // The vertex colour as stored (sRGB; a plain finish's code in alpha).
-    @location(2) colour: vec4f,
+    // The vertex colour as stored (sRGB; a plain finish's code in alpha). At the centroid: with MSAA a pixel's centre
+    // off a far sliver's edge took it extrapolated far past 0..1, a white speck on every small thing in the town view.
+    @location(2) @interpolate(perspective, centroid) colour: vec4f,
     @location(3) uv: vec2f,
     @location(4) @interpolate(flat) slot: u32,
     // The instance's colour where it applies (sRGB), else white; a glow's: x its strength past its colour.
