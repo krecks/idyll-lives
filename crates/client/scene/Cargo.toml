@@ -14,6 +14,8 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+# The ported road tests derive the junctions from the roads (`junctions_derive`).
+client-worldgen = { path = "../worldgen", features = ["test-support"] }
 # The ported tests read the shipped content and files (`client_base::testing`).
 client-base = { path = "../base", features = ["test-support"] }
 sim-core = { path = "../../sim-core" }

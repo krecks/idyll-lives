@@ -11,6 +11,10 @@ libm = "0.2"
 serde.workspace = true
 serde_json.workspace = true
 
+[features]
+# Test helpers (`junctions_derive`) for the ported tests of other crates.
+test-support = []
+
 [dev-dependencies]
 # The parking rules are held to the simulation's own (`parking::tests`).
 sim-core = { path = "../../sim-core" }
