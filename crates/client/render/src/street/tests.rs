@@ -468,3 +468,103 @@ fn what_the_street_costs_a_frame() {
         with - without
     );
 }
+
+/// The lamps' pools, hidden through the day a street is first lit in, are drawn once night comes (a page opened by
+/// day and stepped to the night had none).
+#[test]
+fn pools_hidden_by_day_are_drawn_by_night() {
+    let world = Rc::new(town());
+    let night = 22.0 * 60.0;
+    let glow = [1.0, 0.8, 0.5];
+    let mut drawn = Vec::new();
+    for day_first in [false, true] {
+        let mut street = Street::new(Options::default());
+        planned(&mut street, &world, 0.0);
+        let Some(mut s) = shot() else {
+            return;
+        };
+        let mut lot = lot_with(&mut s, &mut street);
+        if day_first {
+            street.set_light(&mut lot, &s.renderer.gpu, 0.0, glow, 780.0, 2.0, 0.0);
+            draw(&mut s, &mut lot, 780.0, 16.0);
+        }
+        street.set_light(
+            &mut lot,
+            &s.renderer.gpu,
+            lamps_at(night),
+            glow,
+            night,
+            2.0,
+            2000.0,
+        );
+        draw(&mut s, &mut lot, night, 2016.0);
+        draw(&mut s, &mut lot, night, 2032.0);
+        let pools: Vec<u32> = street.on.values().flat_map(|o| o.pools.clone()).collect();
+        assert!(!pools.is_empty());
+        let side = lot.side.as_ref().expect("the street's core");
+        let hidden = pools
+            .iter()
+            .filter(|&&i| side.instances.get(i).flags & flags::HIDDEN != 0)
+            .count();
+        assert_eq!(
+            hidden, 0,
+            "every pool is shown at night (day first: {day_first})"
+        );
+        drawn.push(lot.draws.0);
+    }
+    assert_eq!(
+        drawn[0], drawn[1],
+        "as many draws at night whether the day came first or not"
+    );
+}
+
+/// A big mesh is cut into one a 32 m square, every triangle kept with its corners and its wall cuts; a small one
+/// stays whole.
+#[test]
+fn a_groups_big_mesh_is_cut_by_square_and_a_small_one_is_not() {
+    let corner = |x: f32, z: f32| Vertex {
+        position: [x, 0.0, z],
+        normal: [0, 32767, 0],
+        slot: 3,
+        colour: [255; 4],
+        uv: [x, z],
+    };
+    // Triangles along x from 0 to 96 m: three squares of 32 m.
+    let n = SPLIT_FROM as u32;
+    let mut part = Part {
+        kind: Kind::House,
+        vertices: Vec::new(),
+        indices: Vec::new(),
+        cuts: Vec::new(),
+    };
+    for t in 0..n {
+        let x = 96.0 * t as f32 / n as f32;
+        part.vertices
+            .extend([corner(x, 1.0), corner(x + 0.01, 1.0), corner(x, 1.01)]);
+        part.cuts.extend([[t as u8, 0, 0, 0]; 3]);
+        part.indices.extend([t * 3, t * 3 + 1, t * 3 + 2]);
+    }
+    let whole = part.clone();
+    let cut = split(part);
+    assert_eq!(cut.len(), 3);
+    let mut triangles = 0;
+    for (square, p) in cut.iter().enumerate() {
+        assert_eq!(p.cuts.len(), p.vertices.len());
+        for t in p.indices.as_chunks::<3>().0 {
+            let first = p.vertices[t[0] as usize];
+            assert_eq!((first.position[0] / CULL_CELL).floor() as usize, square);
+            // (The corner's cut is the one it had: the triangle's number.)
+            let was = (first.position[0] / 96.0 * n as f32).round() as u32;
+            assert_eq!(p.cuts[t[0] as usize][0], was as u8);
+            triangles += 1;
+        }
+    }
+    assert_eq!(triangles, whole.indices.len() / 3);
+    let small = Part {
+        kind: Kind::Opaque,
+        vertices: whole.vertices[..300].to_vec(),
+        indices: whole.indices[..300].to_vec(),
+        cuts: Vec::new(),
+    };
+    assert_eq!(split(small).len(), 1);
+}

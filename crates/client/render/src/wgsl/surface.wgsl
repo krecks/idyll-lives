@@ -33,7 +33,7 @@
 #endif
 
 #if CUTOUT
-/// Off where MSAA does alpha-to-coverage (a preset value: one compile each, RUST-PLAN.md 2.2).
+/// Off where MSAA takes the cover as a sample mask (a preset value: one compile each, RUST-PLAN.md 2.2).
 override ALPHA_TEST: bool = true;
 #endif
 
@@ -254,8 +254,27 @@ fn layered(pbr: vec3f, l: Light, ly: Layers, s: Surface, room: bool) -> vec3f {
     return ret;
 }
 
+#if CUTOUT
+// A cut-out's cover as its sample mask: the scene's `rg11b10ufloat` has no alpha for alpha to coverage to read
+// (WebGPU refuses the pipeline). As many of the 4 samples as the alpha's share; all of them under the alpha test.
+struct Cut {
+    @location(0) colour: vec4f,
+    @builtin(sample_mask) mask: u32,
+}
+
+@fragment
+fn fs(in: VsOut, @builtin(front_facing) front: bool) -> Cut {
+    let colour = shade(in, front);
+    return Cut(colour, select((1u << u32(colour.a * 4.0 + 0.5)) - 1u, 0xfu, ALPHA_TEST));
+}
+#else
 @fragment
 fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    return shade(in, front);
+}
+#endif
+
+fn shade(in: VsOut, front: bool) -> vec4f {
     let mat = materials[in.slot];
     let flags = mat.layers.w;
     let uv = in.uv * mat.uv.xy + mat.uv.zw;

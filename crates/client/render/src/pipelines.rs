@@ -116,11 +116,12 @@ pub enum Layout {
     /// `Scene`'s three and 3: the water's flow map and ripples, the clouds' picture, a clamping and a repeating
     /// sampler (`wgsl/lib/outdoor.wgsl`; H-07).
     Outdoor,
-    /// `Scene`'s three and 3: the ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's
-    /// maps, their sampler, the ground block). Its depth passes have a fragment stage (the pad mask discards).
+    /// `Scene`'s three and 3: the lawn's maps (`wgsl/lib/lawn.wgsl`, `lawn.rs` `Maps`: 7 bindings), then the
+    /// ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's maps, their sampler, the ground
+    /// block). Its depth passes have a fragment stage (the pad mask discards).
     Ground,
-    /// `Scene`'s three and 3: the lawn's block, maps, samplers and the blades' patches (`wgsl/lib/lawn.wgsl`,
-    /// `lawn.rs`): the stand-in ground and the grass.
+    /// `Scene`'s three and 3: the lawn's maps, the stand-in's pad mask, the blades' bunches and their window (`wgsl/grass.wgsl`,
+    /// `grass.rs`): the grass and the stand-in ground.
     Lawn,
     /// The layout the entry point's own bindings make (a compute step with tables of its own: the cull's five,
     /// `gpu/cull.rs`).
@@ -142,7 +143,7 @@ pub struct RenderRow {
     pub layout: Layout,
     /// Depth bias towards the eye in the colour passes (steps, slope): decals over what they lie on, glows.
     pub bias: (i32, f32),
-    /// Alpha-tested leaf cards: alpha-to-coverage with MSAA (the `ALPHA_TEST` override off), the test without.
+    /// Alpha-tested leaf cards: the cover as a sample mask with MSAA (the `ALPHA_TEST` override off), the test without.
     pub cutout: bool,
     /// A line list.
     pub lines: bool,
@@ -178,7 +179,7 @@ pub fn made_in_play() -> u32 {
 pub struct Key {
     /// 4 (Medium, High) or 1 (Low).
     pub samples: u32,
-    /// The scene's format: `rgba16float`, Low `rg11b10ufloat` where it renders.
+    /// The scene's format: `rg11b10ufloat` where it renders, else `rgba16float`.
     pub scene: wgpu::TextureFormat,
     pub canvas: wgpu::TextureFormat,
     /// The depth pre-pass (contact shading on).
@@ -191,10 +192,10 @@ pub struct Key {
 
 impl Key {
     pub fn new(gpu: &Gpu, q: &QualitySettings) -> Key {
-        let lean = q.lean_targets
-            && gpu
-                .features
-                .contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE);
+        // Every preset (owner, 2026-11-29, render-plan/gpu-budget.md): 0.04-0.07 ms and 45 MB less, mean diff < 0.5/255.
+        let lean = gpu
+            .features
+            .contains(wgpu::Features::RG11B10UFLOAT_RENDERABLE);
         Key {
             samples: if q.msaa_samples >= 4.0 { 4 } else { 1 },
             scene: if lean {
@@ -335,30 +336,37 @@ impl Layouts {
                 (S::FRAGMENT, filtering),
             ],
         );
+        let vertex_float = (vf, texture(float, d2));
+        // The lawn's maps (`lawn.rs` `Maps`): the first seven bindings of both shapes' group 3; the eighth is the
+        // lots the ground leaves out (the ground's pad mask, the stand-in's).
+        let maps = [
+            (vf, uniform),
+            vertex_float,
+            vertex_float,
+            vertex_float,
+            vertex_float,
+            (vf, filtering),
+            (vf, filtering),
+        ];
+        let after = |own: &[(S, B)]| [&maps[..], own].concat();
         let ground = group(
             "ground",
-            &[
+            &after(&[
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, texture(float, d2)),
                 (S::FRAGMENT, filtering),
                 (S::FRAGMENT, uniform),
-            ],
+            ]),
         );
-        let vertex_float = (vf, texture(float, d2));
+        // (The blades' bunches and their window of patches, `grass.rs`.)
         let lawn = group(
             "lawn",
-            &[
-                (vf, uniform),
-                vertex_float,
-                vertex_float,
-                vertex_float,
-                vertex_float,
+            &after(&[
                 (S::FRAGMENT, texture(float, d2)),
-                (vf, B::Sampler(wgpu::SamplerBindingType::Filtering)),
-                (vf, B::Sampler(wgpu::SamplerBindingType::Filtering)),
                 (S::VERTEX, storage(true)),
-            ],
+                (S::VERTEX, storage(true)),
+            ]),
         );
         let layout = |label, groups: &[&wgpu::BindGroupLayout]| {
             let groups: Vec<_> = groups.iter().map(|g| Some(*g)).collect();
@@ -489,7 +497,7 @@ fn describe<R>(
     let samples = if colour { key.samples } else { 1 };
     let format = match row.pass {
         Pass::Main => Some(key.scene),
-        // Reflections are always `rgba16float` (Low's scene may be `rg11b10ufloat`).
+        // Reflections are always `rgba16float` (the scene may be `rg11b10ufloat`).
         Pass::Mirror => Some(wgpu::TextureFormat::Rgba16Float),
         Pass::Post => Some(match row.target {
             // The scene's own format, as today's bloom chain takes it (R-10).
@@ -521,7 +529,8 @@ fn describe<R>(
             wgpu::ColorWrites::ALL
         },
     })];
-    // Alpha-to-coverage needs MSAA; without it the cut-out shader tests alpha itself.
+    // A cut-out's cover with MSAA is the sample mask its shader writes (no alpha-to-coverage: the scene's
+    // `rg11b10ufloat` has no alpha channel and WebGPU refuses the pipeline); without MSAA it tests alpha itself.
     let coverage = row.cutout && colour && samples > 1;
     let constants = [("ALPHA_TEST", if coverage { 0.0 } else { 1.0 })];
     let options = wgpu::PipelineCompilationOptions {
@@ -593,7 +602,7 @@ fn describe<R>(
         multisample: wgpu::MultisampleState {
             count: samples,
             mask: !0,
-            alpha_to_coverage_enabled: coverage,
+            alpha_to_coverage_enabled: false,
         },
         fragment,
         multiview_mask: None,
@@ -899,11 +908,7 @@ mod tests {
         let q = quality(preset);
         Key {
             samples: if q.msaa_samples >= 4.0 { 4 } else { 1 },
-            scene: if q.lean_targets {
-                wgpu::TextureFormat::Rg11b10Ufloat
-            } else {
-                wgpu::TextureFormat::Rgba16Float
-            },
+            scene: wgpu::TextureFormat::Rg11b10Ufloat,
             canvas: wgpu::TextureFormat::Bgra8Unorm,
             prepass: q.contact_shading,
             lamp_shadows: q.lamp_shadows > 0.0,

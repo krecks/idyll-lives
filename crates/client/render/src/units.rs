@@ -127,6 +127,13 @@ pub struct OutdoorBlock {
 /// w).
 pub const SKY_RADIUS: f32 = 700.0;
 
+/// The dome's radius for a camera whose far plane the town view moved out to `far` m, `blend` into the town view
+/// (today's `skyReach`, `SKY_FAR_SHARE` 0.97): eased out to just inside the plane, so the land past `SKY_RADIUS`
+/// is not behind the sky.
+pub fn sky_reach(far: f32, blend: f32) -> f32 {
+    SKY_RADIUS + (far * 0.97 - SKY_RADIUS).max(0.0) * blend
+}
+
 /// The vertices of the sky's dome (`wgsl/sky.wgsl`: 32 quads round, 16 rows, two triangles a quad) and of the clouds'
 /// band (48 sides).
 pub const SKY_VERTICES: u32 = 32 * 16 * 6;
@@ -418,6 +425,16 @@ mod tests {
     use client_scene::environment::lighting_at;
     use client_scene::look::LOOK;
     use std::mem::{offset_of, size_of};
+
+    /// `lotContents.ts` `skyReach`'s values (its formula in Bun): the play camera's dome, half way into the town
+    /// view, the town view at its farthest, a far plane inside the dome.
+    #[test]
+    fn the_sky_moves_out_with_the_town_views_far_plane() {
+        assert_eq!(sky_reach(2600.0, 0.0), 700.0);
+        assert_eq!(sky_reach(2600.0, 0.5), 1611.0);
+        assert_eq!(sky_reach(4000.0, 1.0), 3880.0);
+        assert_eq!(sky_reach(600.0, 1.0), 700.0);
+    }
 
     /// (name, offset) of each member of `file`'s struct `name`, and its size, as WGSL lays it out.
     fn wgsl_struct(file: &str, name: &str) -> (Vec<(String, u32)>, u32) {

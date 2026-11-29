@@ -46,6 +46,8 @@ const HOOKS: [&str; 19] = [
 const SETTLE_FRAMES: u32 = 2000;
 const STEADY_MS: f64 = 3000.0;
 const STEADY_FRAMES: u32 = 10;
+/// The frames `settle` ends with.
+const SETTLE: u32 = 3;
 /// `settle`'s and `load`'s limit when none is given (ms).
 const SETTLE_LIMIT_MS: f64 = 60_000.0;
 /// A frame callback this long after one that asked for the next is a dropped frame (`perf.ts` `DROP_MS`).
@@ -59,10 +61,12 @@ const KEPT: usize = 200;
 /// What a call waits for before it is answered.
 enum Wait {
     /// Until `until` frames are drawn (`settle`, `hour`, `reset`, `load`), or `deadline`: answered with `value`
-    /// (with `settledMs` from `since`, for `load`).
+    /// (with `settledMs` from `since`, for `load`). `calm` (`settle`): the frames count once nothing streams in
+    /// or builds (`Bench::busy`), as the TS bench's `settle` waits for the street and the builds.
     Frames {
         id: u32,
         until: u64,
+        calm: bool,
         deadline: f64,
         value: Option<Value>,
         since: Option<f64>,
@@ -121,6 +125,8 @@ pub struct Bench {
     view: Value,
     /// The pose is the bench's (not the player's).
     held: bool,
+    /// The scene still streams in or builds (the lot view says each frame): `settle` waits.
+    pub busy: bool,
     hour: Option<f64>,
     ticks: Option<f64>,
     frozen: bool,
@@ -219,6 +225,7 @@ impl Bench {
             origin,
             view: flags_view(&flags),
             held: page,
+            busy: false,
             hour: flags.hour,
             ticks: None,
             frozen: flags.diag.contains(&"freeze"),
@@ -411,7 +418,14 @@ impl Bench {
         let frames = renderer.stats.frames;
         let mut answers = Vec::new();
         let mut frozen = None;
+        let busy = self.busy;
         self.waits.retain_mut(|wait| match wait {
+            Wait::Frames {
+                until, calm: true, ..
+            } if busy => {
+                *until = renderer.want_frames(3);
+                true
+            }
             Wait::Frames { until, .. } if frames < *until => true,
             Wait::Frames {
                 id, value, since, ..
@@ -502,6 +516,7 @@ impl Bench {
         self.waits.push(Wait::Frames {
             id,
             until: renderer.want_frames(n),
+            calm: n == SETTLE,
             deadline: worker::now() + limit_ms,
             value,
             since,
@@ -515,23 +530,30 @@ impl Bench {
 
     fn fetched(&mut self, renderer: &mut Renderer, what: Fetched, text: Result<String, String>) {
         match what {
-            Fetched::Load { id, t0, settle } => match text
-                .and_then(|text| Ok((tick_of(&text)?, text)))
-            {
-                Ok((tick, text)) => {
-                    self.state = Some(text);
-                    renderer.gate.scene_changed();
-                    let up = worker::now() - t0;
-                    let loaded = json!({ "tick": tick, "upMs": up, "settledMs": up });
-                    if settle {
-                        // (Nothing streams in or builds yet: the frames a new scene needs drawn.)
-                        self.after_frames(renderer, id, 3, SETTLE_LIMIT_MS, Some(loaded), Some(t0));
-                    } else {
-                        self.answer(id, Ok(Some(loaded)));
+            Fetched::Load { id, t0, settle } => {
+                match text.and_then(|text| Ok((tick_of(&text)?, text))) {
+                    Ok((tick, text)) => {
+                        self.state = Some(text);
+                        renderer.gate.scene_changed();
+                        let up = worker::now() - t0;
+                        let loaded = json!({ "tick": tick, "upMs": up, "settledMs": up });
+                        if settle {
+                            // (Nothing streams in or builds yet: the frames a new scene needs drawn.)
+                            self.after_frames(
+                                renderer,
+                                id,
+                                SETTLE,
+                                SETTLE_LIMIT_MS,
+                                Some(loaded),
+                                Some(t0),
+                            );
+                        } else {
+                            self.answer(id, Ok(Some(loaded)));
+                        }
                     }
+                    Err(why) => self.answer(id, Err(why)),
                 }
-                Err(why) => self.answer(id, Err(why)),
-            },
+            }
             Fetched::Scene => {
                 if let Some(m) = &mut self.measure {
                     m.scene(text.and_then(|text| tick_of(&text)));
@@ -571,8 +593,8 @@ impl Bench {
                     .get("limitMs")
                     .and_then(Value::as_f64)
                     .unwrap_or(SETTLE_LIMIT_MS);
-                // (Nothing streams in or builds yet: the three frames the TS bench ends `settle` with.)
-                self.after_frames(renderer, id, 3, limit, None, None);
+                // (The three frames the TS bench ends `settle` with, once the street is streamed in and nothing builds.)
+                self.after_frames(renderer, id, SETTLE, limit, None, None);
                 return None;
             }
             "__bench.counts" => {
