@@ -97,7 +97,7 @@ should be exact up to edge pixels), then `sky`, `sun`, `env` (one term each), th
 `classic` (the ramp and the image processing on top).
 
 The noise floor: two headless runs of the same TS build differ in at most 0.12 % of their pixels
-(`tools/bench/README.md`). **The agreed difference is the owner's to set at the P1 stage**; proposed, per picture, from
+(`tools/bench/README.md`). **The agreed difference (set by the owner 2026-11-29)**: the lit pictures a mean difference of at most 2 of 255 and at most 5 % of pixels differing by more than 8, plus the owner's eye on the sheets. Originally proposed, per picture, from
 `cargo shots compare`'s numbers: `albedo`, `normals` at most 1 % of pixels differing by more than 2 of 255 (edges:
 MSAA resolve order and the cutaway's collapse differ); the lit pictures a mean difference of at most 2 of 255 and at
 most 5 % of pixels differing by more than 8; and the owner's eye on the sheets, which no number replaces.
@@ -173,7 +173,7 @@ Contact shading takes 3.0 to 4.8 of 255 off the lot's mean in the TS and 2.9 to 
 1 % over 2). Soft is inside it on the production textures in every pose; Classic is at it (2.0 to 2.2, 4.4 to
 5.8 %; 1.9 to 2.15 and 3.8 to 5.1 % with the windows out). `albedo` and `normals` are far from 1 % over 2 and will
 stay so: blended contact shadows, glass and every textured surface are in those pictures. A fair line for them is
-the lit pictures'. **The agreed difference is still the owner's to set.**
+the lit pictures'. **Set by the owner 2026-11-29: the lit pictures' line (mean ≤ 2 of 255, ≤ 5 % of pixels over 8) for every picture.**
 
 **What still differs inside the lot** (largest first):
 
