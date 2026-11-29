@@ -90,8 +90,13 @@ pub enum Kind {
     /// The landscape's ground (`ground`, R-13: `wgsl/ground.wgsl`, the ground layout's group 3): the main view and the
     /// pre-pass only; casts nothing.
     Ground = 13,
+    /// The landscape's water (`water`, R-16: `wgsl/water.wgsl`, the outdoor layout's group 3): the main view only,
+    /// blended in a phase of its own after the sky and before the other blended things; casts nothing.
+    Water = 14,
+    /// A pool of lamplight on the ground (`overlay.wgsl` `light_pool`): unlit, added, its falloff from its UVs; casts nothing.
+    Pool = 15,
     /// A tree's impostor card (`wgsl/impostor.wgsl`, R-15: `plants`): the main view only; casts nothing.
-    Impostor = 14,
+    Impostor = 16,
 }
 
 impl Kind {
@@ -106,12 +111,15 @@ impl Kind {
                 | Kind::Trunk
                 | Kind::Foliage
                 | Kind::Leaves
+                // (The land is opaque: drawn after the glass, which writes its depth, nothing of it showed through a
+                // window, and the contact shadows drawn before it were lost under it. `GROUND_PHASE`.)
+                | Kind::Ground
                 | Kind::Impostor
         )
     }
 
     /// In the sun map.
-    fn casts(self) -> bool {
+    pub fn casts(self) -> bool {
         matches!(
             self,
             Kind::Opaque | Kind::Cutout | Kind::House | Kind::Trunk | Kind::Foliage | Kind::Leaves
@@ -129,7 +137,7 @@ impl Kind {
     }
 }
 
-const KINDS: [Kind; 15] = [
+const KINDS: [Kind; 17] = [
     Kind::Opaque,
     Kind::Cutout,
     Kind::Contact,
@@ -144,10 +152,12 @@ const KINDS: [Kind; 15] = [
     Kind::Foliage,
     Kind::Leaves,
     Kind::Ground,
+    Kind::Water,
+    Kind::Pool,
     Kind::Impostor,
 ];
 /// The rows of `wgsl/surface.wgsl` and `overlay.wgsl` the kinds are drawn with.
-const ROWS: [&str; 15] = [
+const ROWS: [&str; 17] = [
     "object",
     "object_cutout",
     "contact_shadow",
@@ -162,8 +172,18 @@ const ROWS: [&str; 15] = [
     "foliage",
     "leaves",
     "ground",
+    "water",
+    "light_pool",
     "impostor",
 ];
+/// The phases of a pass (`gpu::draws`): the opaque things, the land (opaque too, but after both cores' other opaque
+/// things: its pad mask discards, so only the depth test keeps what the street and the houses cover from being
+/// shaded; then the lawn's blades, the sky, the clouds and the curtain, drawn directly), the water, the other blended
+/// things.
+const PHASES: usize = 4;
+const GROUND_PHASE: usize = 1;
+const WATER_PHASE: usize = 2;
+const BLENDED_PHASE: usize = 3;
 /// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
 const MAIN: usize = 0;
 const SUN: usize = 1;
@@ -186,6 +206,9 @@ pub mod mat {
     pub const PLANAR_UV: u32 = 16;
     /// Plain PBR whatever the look and the diag view (the dev pages' lawn, `pcStage.ts` `lawn`).
     pub const CLASSIC: u32 = 32;
+    /// Its emissive is set in play (`Lot::set_emissive`: the street's lit window glass): a slot of its own, never
+    /// shared with an equal surface without it. The shaders do not read the bit.
+    pub const EMISSIVE: u32 = 64;
 }
 
 /// A material slot: its maps (by name: what `Lot::new` is given the files of) and scalars.
@@ -1001,6 +1024,8 @@ struct MapParts {
     /// The sky's pre-filtered reflections (`set_sky`; black until then, as today's lot without its environment).
     sky: wgpu::Texture,
     sky_view: wgpu::TextureView,
+    /// The clouds' shadows' map (`sky::cloud_map`, R-16).
+    clouds: wgpu::TextureView,
 }
 
 impl MapParts {
@@ -1024,6 +1049,7 @@ impl MapParts {
                 wgpu::BindingResource::TextureView(&self.room_mask),
                 wgpu::BindingResource::TextureView(contact),
                 wgpu::BindingResource::TextureView(&self.sky_view),
+                wgpu::BindingResource::TextureView(&self.clouds),
             ],
         )
     }
@@ -1056,6 +1082,8 @@ struct Targets {
 pub struct Picture {
     post: Post,
     targets: Option<Targets>,
+    /// The side core (`Lot::side`): the street goes on drawing in the next lot.
+    side: Option<Core>,
 }
 
 /// Room for vertices added in play (`Lot::add`); indices three times as many.
@@ -1070,7 +1098,7 @@ pub struct Added {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 15]; 5],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 17]; 5],
     groups: &'a Groups,
     mirrors: &'a Mirrors,
     residents: Option<&'a Residents>,
@@ -1078,6 +1106,8 @@ struct Rec<'a> {
     key: Key,
     /// The ground's group 3 (R-13), bound where the ground draws: the main view and the pre-pass.
     ground: Option<&'a wgpu::BindGroup>,
+    /// The water's and the clouds' group 3 (R-16), bound in the water's phase.
+    outdoor: Option<&'a wgpu::BindGroup>,
 }
 
 impl Recorder for Rec<'_> {
@@ -1108,19 +1138,35 @@ impl Recorder for Rec<'_> {
             LAMP.. => 4,
             _ => view.min(SUN),
         };
-        // (The residents' kinds are their own, R-06.)
+        // (The residents' kinds are their own, R-06: their blended phase is the lot's last.)
         if pipeline >= residents::KEY {
+            let phase = match phase {
+                GROUND_PHASE | WATER_PHASE => return None,
+                BLENDED_PHASE => 1,
+                p => p,
+            };
             return self.residents?.pipeline(pass, phase, pipeline, path);
         }
-        // Phase 0: opaque, cut-out and decals; phase 1: glass, glows and films (the main view only).
-        let blended = KINDS.get(pipeline as usize).is_some_and(|k| k.blended());
-        if path != Path::Indexed || blended != (phase == 1) {
+        // Phase 0: opaque, cut-out and decals; then the land; then the water; then glass, glows and films (the main view only).
+        let of = match KINDS.get(pipeline as usize) {
+            Some(Kind::Ground) => GROUND_PHASE,
+            Some(Kind::Water) => WATER_PHASE,
+            Some(k) if k.blended() => BLENDED_PHASE,
+            _ => 0,
+        };
+        if path != Path::Indexed || of != phase {
             return None;
         }
         self.pipes[pass].get(pipeline as usize)?.as_ref()
     }
 
-    fn bind<'a>(&'a self, view: usize, _path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>) {
+    fn bind<'a>(
+        &'a self,
+        view: usize,
+        phase: usize,
+        _path: Path,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
+    ) {
         let frame = if view >= MIRROR {
             self.mirrors.group(view - MIRROR)
         } else {
@@ -1137,7 +1183,13 @@ impl Recorder for Rec<'_> {
             _ => &self.groups.caster_maps,
         };
         bundle.set_bind_group(2, maps, &[]);
-        if let (MAIN | PRE, Some(g)) = (view, self.ground) {
+        // (Group 3: the water's outdoor group in its phase, else the ground's.)
+        let three = if phase == WATER_PHASE {
+            self.outdoor
+        } else {
+            self.ground
+        };
+        if let (MAIN | PRE, Some(g)) = (view, three) {
             bundle.set_bind_group(3, g, &[]);
         }
     }
@@ -1149,7 +1201,7 @@ pub struct Lot {
     /// The residents' GPU side (R-06; `residents::sync` keeps it): their skin pass runs before the cull, their
     /// arena is the data group's, their kinds' pipelines are theirs.
     pub residents: Option<Residents>,
-    /// The lawn round the lot: its ground and blades (H-05's stand-in until R-13's tiles and R-14's grass), drawn
+    /// The lawn round the lot: its blades (R-14) and, without a ground of tiles, its stand-in ground (H-05), drawn
     /// after the opaque things in the pre-pass and the main pass.
     pub lawn: Option<crate::lawn::Lawn>,
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
@@ -1159,12 +1211,14 @@ pub struct Lot {
     pub wind: f32,
     /// The daylight the plants' tint takes (`?daylight=` on the gallery), not the hour's.
     pub daylight: Option<f32>,
+    /// The sky's dome's radius (m): `SKY_RADIUS`, moved out in the town view (`sky_reach`).
+    pub sky_reach: f32,
     /// The sky's ambient harmonics (`set_sky`).
     sky_sh: [f32; 27],
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 15]; 5],
+    pipes: [[Option<wgpu::RenderPipeline>; 17]; 5],
     /// The mirrors' reflections (R-12).
     pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1190,7 +1244,7 @@ pub struct Lot {
     /// The last frame's time (ms): what the lamps' layers' rate is counted from.
     now: f64,
     targets: Option<Targets>,
-    block: FrameBlock,
+    pub(crate) block: FrameBlock,
     /// What was last drawn: an equal frame needs no drawing.
     drawn: Option<(Camera, Light, (u32, u32))>,
     /// GPU bytes: geometry, maps, the rest.
@@ -1201,12 +1255,23 @@ pub struct Lot {
     pub post_draws: (u32, u32),
     /// Maps that could not be used (no file given, not square, under the small array's size): drawn without.
     pub missing: Vec<String>,
+    /// The side core (`side`: the street's groups, R-17), its data group, the cull's steps it is made with.
+    pub(crate) side: Option<Core>,
+    /// The most ms a frame's side core took: its uploads (its regions' batches made again with them), and one view's
+    /// draws (its bundles recorded again with them): the bench's.
+    pub side_ms: [f64; 2],
+    side_data: Option<(u32, wgpu::BindGroup)>,
+    cull_steps: [wgpu::ComputePipeline; 5],
     /// Per template its meshes and kinds; the lot's region; per placement its instances (empty: removed).
     pub(crate) meshes: Vec<Vec<(u32, Kind)>>,
     region: u32,
     placed: Vec<Vec<u32>>,
     /// The ground's group 3 (`ground::Ground::attach`); the bundles are recorded again when it is replaced.
     pub(crate) ground: Option<wgpu::BindGroup>,
+    /// The water's and the clouds' group 3 (`water::Water::attach`, R-16), and what of the sky is drawn besides its
+    /// dome: the clouds' band, the curtain; the clouds' shadows and the water's clock (`sky::Outdoor`).
+    pub(crate) outdoor: Option<wgpu::BindGroup>,
+    pub outdoor_draws: crate::sky::Outdoor,
 }
 
 /// The instances of a copy of a template (`meshes`) at `rows` in `region`. (Only what `Kind::casts` casts the sun's shadow.)
@@ -1234,6 +1299,56 @@ pub(crate) fn place(
             id
         })
         .collect()
+}
+
+/// `parts` as meshes and instances of `core`'s `region` at `m` with `flags` (only what casts keeps the casting
+/// flags). None when there is no room (all taken back).
+fn add_parts(
+    core: &mut Core,
+    gpu: &Gpu,
+    region: u32,
+    parts: &[Part],
+    m: &[f32; 16],
+    flags: u32,
+) -> Option<Added> {
+    let mut added = Added::default();
+    let rows = InstanceRow::rows_of(m);
+    for part in parts.iter().filter(|p| !p.indices.is_empty()) {
+        let Some(mesh) = core
+            .meshes
+            .add(gpu, None, &part.vertices, &part.indices, false, true)
+        else {
+            remove_parts(core, region, added);
+            return None;
+        };
+        if !part.cuts.is_empty() {
+            core.meshes.set_cuts(gpu, mesh, &part.cuts);
+        }
+        let f = if part.kind.casts() {
+            flags
+        } else {
+            flags & !(flags::CASTS_SUN | flags::CASTS_LAMP)
+        };
+        let id = core.instances.add(InstanceRow::new(rows, mesh, f));
+        core.draws.place(region, part.kind as u32, id);
+        added.meshes.push(mesh);
+        added.instances.push(id);
+    }
+    Some(added)
+}
+
+/// What `add_parts` added, gone; whether a caster went.
+fn remove_parts(core: &mut Core, region: u32, added: Added) -> bool {
+    let mut casts = false;
+    for id in added.instances {
+        casts |= core.instances.get(id).flags & flags::CASTS_SUN != 0;
+        core.draws.unplace(region, id);
+        core.instances.remove(id);
+    }
+    for mesh in added.meshes {
+        core.meshes.remove(mesh, None);
+    }
+    casts
 }
 
 impl Lot {
@@ -1277,7 +1392,7 @@ impl Lot {
             gpu,
             &Config {
                 views: VIEWS as u32,
-                phases: 2,
+                phases: PHASES as u32,
                 cluster_tris: CLUSTER_TRIS,
                 // (Room for what is added in play: Build mode's previews, the thing in hand; `Lot::add`.)
                 vertices: parts().map(|p| p.vertices.len() as u32).sum::<u32>() + ADDED_VERTICES,
@@ -1285,7 +1400,7 @@ impl Lot {
                 instances: (scene.placed.len() as u32 * 2).max(64) + 256,
                 first_instance: None,
             },
-            cull::Cull::with(&gpu.device, VIEWS as u32, steps),
+            cull::Cull::with(&gpu.device, VIEWS as u32, steps.clone()),
         );
         // A template's parts, each its mesh and kind (every one an indexed batch: no surface row pulls clusters).
         let mut meshes: Vec<Vec<(u32, Kind)>> = Vec::with_capacity(scene.templates.len());
@@ -1496,6 +1611,7 @@ impl Lot {
             lamp_maps,
             cmp,
             room_mask,
+            clouds: crate::sky::cloud_map(gpu),
         };
         // (No contact shading: a white texel.)
         let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -1599,6 +1715,7 @@ impl Lot {
             mix: None,
             wind: 1.0,
             daylight: None,
+            sky_reach: crate::units::SKY_RADIUS,
             sky_sh: SKY_SH,
             region,
             placed,
@@ -1628,8 +1745,14 @@ impl Lot {
             draws: (0, 0),
             post_draws: (0, 0),
             missing,
+            side: None,
+            side_ms: [0.0; 2],
+            side_data: None,
+            cull_steps: steps,
             meshes,
             ground: None,
+            outdoor: None,
+            outdoor_draws: crate::sky::Outdoor::new(row("clouds", Pass::Main)),
         })
     }
 
@@ -1676,6 +1799,7 @@ impl Lot {
         let picture = Picture {
             post: self.post,
             targets: self.targets,
+            side: self.side,
         };
         (self.sun, self.lamp, picture)
     }
@@ -1684,6 +1808,11 @@ impl Lot {
     /// picture is made again for a lot built again.
     pub fn set_picture(&mut self, gpu: &Gpu, picture: Picture) {
         (self.post, self.targets) = (picture.post, picture.targets);
+        self.side = picture.side;
+        if let Some(side) = &mut self.side {
+            // (Its bundles hold the last lot's bind groups: recorded again.)
+            side.stale();
+        }
         let contact = self.post.contact_map();
         self.groups.maps = self.map_parts.group(gpu, self.sun.view(), None, contact);
         self.groups.caster_maps = self.map_parts.group(gpu, &self.no_sun, None, contact);
@@ -1785,6 +1914,23 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// The frame block's out of doors (the veil: `haze::LandHaze`), written with the next frame.
+    pub fn outdoor_block(&mut self) -> &mut crate::units::OutdoorBlock {
+        &mut self.block.outdoor
+    }
+
+    /// The main view as last drawn (the cull's planes): what the water in view is looked for in (R-16).
+    pub fn main_view(&self) -> View {
+        let [x, y, z, _] = self.block.eye;
+        View::new(
+            &flat(&self.block.view_proj),
+            [x, y, z],
+            flags::SHOWN,
+            flags::HIDDEN,
+            0,
+        )
+    }
+
     /// The instances of placement `i` (`Scene::placed`'s order).
     pub fn placed(&self, i: usize) -> &[u32] {
         self.placed.get(i).map_or(&[], |v| v)
@@ -1821,43 +1967,184 @@ impl Lot {
     /// hand): their meshes and instances, made with the lot's material slots (`slot` in the vertices). None when
     /// there is no room left.
     pub fn add(&mut self, gpu: &Gpu, parts: &[Part], m: &[f32; 16], flags: u32) -> Option<Added> {
-        let mut added = Added::default();
-        let rows = InstanceRow::rows_of(m);
-        for part in parts.iter().filter(|p| !p.indices.is_empty()) {
-            let Some(mesh) =
-                self.core
-                    .meshes
-                    .add(gpu, None, &part.vertices, &part.indices, false, true)
-            else {
-                self.remove(added);
-                return None;
-            };
-            if !part.cuts.is_empty() {
-                self.core.meshes.set_cuts(gpu, mesh, &part.cuts);
-            }
-            let f = if part.kind.casts() {
-                flags
-            } else {
-                flags & !flags::CASTS_SUN
-            };
-            let id = self.core.instances.add(InstanceRow::new(rows, mesh, f));
-            self.core.draws.place(self.region, part.kind as u32, id);
-            added.meshes.push(mesh);
-            added.instances.push(id);
-        }
+        let added = add_parts(&mut self.core, gpu, self.region, parts, m, flags);
         self.drawn = None;
-        Some(added)
+        added
     }
 
     /// What `add` added, gone.
     pub fn remove(&mut self, added: Added) {
-        for id in added.instances {
-            self.core.draws.unplace(self.region, id);
-            self.core.instances.remove(id);
+        remove_parts(&mut self.core, self.region, added);
+        self.drawn = None;
+    }
+
+    /// The side core: what outlives a lot (the street's draw groups, R-17), in regions of its own, drawn in the
+    /// lot's passes with the lot's material slots and handed to the next lot with the picture (`into_parts`). Made
+    /// on first use.
+    pub fn side(&mut self, gpu: &Gpu) -> &mut Core {
+        self.side_with(gpu, [1 << 20, 3 << 20, 4096])
+    }
+
+    /// `side`, made (if it is not yet) with room for `[vertices, indices, instances]`: what its owner will put in it,
+    /// so its buffers seldom grow (a buffer grown makes every bundle of the side core recorded again).
+    pub fn side_with(&mut self, gpu: &Gpu, [vertices, indices, instances]: [u32; 3]) -> &mut Core {
+        self.drawn = None;
+        let steps = &self.cull_steps;
+        self.side.get_or_insert_with(|| {
+            Core::with(
+                gpu,
+                &Config {
+                    views: VIEWS as u32,
+                    phases: 2,
+                    cluster_tris: CLUSTER_TRIS,
+                    vertices,
+                    indices,
+                    instances,
+                    first_instance: None,
+                },
+                cull::Cull::with(&gpu.device, VIEWS as u32, steps.clone()),
+            )
+        })
+    }
+
+    /// The side core's generation (bumped when a buffer of it grows: every bundle of it is recorded again) and its
+    /// GPU bytes (geometry, the rest), for the bench.
+    pub fn side_stats(&self) -> Option<(u32, (u64, u64))> {
+        self.side.as_ref().map(|s| (s.generation(), s.bytes()))
+    }
+
+    /// Whether the side core is made (handed on by the last lot, or used already).
+    pub fn has_side(&self) -> bool {
+        self.side.is_some()
+    }
+
+    /// `parts` into region `region` of the side core (`side`) at `m` with `flags`: their meshes and instances. A
+    /// still caster tells the sun's map. None when there is no room (the buffers grow: never, in practice).
+    pub fn side_add(
+        &mut self,
+        gpu: &Gpu,
+        region: u32,
+        parts: &[Part],
+        m: &[f32; 16],
+        flags: u32,
+    ) -> Option<Added> {
+        let added = add_parts(self.side(gpu), gpu, region, parts, m, flags);
+        if flags & flags::CASTS_SUN != 0 {
+            self.sun.moved(false);
         }
-        for mesh in added.meshes {
-            self.core.meshes.remove(mesh, None);
+        added
+    }
+
+    /// What `side_add` added to `region`, gone.
+    pub fn side_remove(&mut self, region: u32, added: Added) {
+        let Some(side) = &mut self.side else {
+            return;
+        };
+        if remove_parts(side, region, added) {
+            self.sun.moved(false);
         }
+        self.drawn = None;
+    }
+
+    /// Copies of the side core's meshes `meshes` (a model's, each drawn by its kind) in `region` at `copies`
+    /// (column-major), with `flags`: their instances, copy by copy. A still caster tells the sun's map.
+    pub fn side_place(
+        &mut self,
+        gpu: &Gpu,
+        region: u32,
+        meshes: &[(u32, Kind)],
+        copies: &[[f32; 16]],
+        flags: u32,
+    ) -> Vec<u32> {
+        let side = self.side(gpu);
+        let mut ids = Vec::with_capacity(copies.len() * meshes.len());
+        for m in copies {
+            ids.extend(place(
+                side,
+                region,
+                meshes,
+                InstanceRow::rows_of(m),
+                flags,
+                (u32::MAX, 0),
+            ));
+        }
+        if flags & flags::CASTS_SUN != 0 && !copies.is_empty() {
+            self.sun.moved(false);
+        }
+        ids
+    }
+
+    /// Instances `ids` of `side_place` gone from `region`.
+    pub fn side_unplace(&mut self, region: u32, ids: &[u32]) {
+        let Some(side) = &mut self.side else {
+            return;
+        };
+        let mut casts = false;
+        for &id in ids {
+            casts |= side.instances.get(id).flags & flags::CASTS_SUN != 0;
+            side.draws.unplace(region, id);
+            side.instances.remove(id);
+        }
+        if casts {
+            self.sun.moved(false);
+        }
+        self.drawn = None;
+    }
+
+    /// Side instances `ids` hidden or shown. A still caster tells the sun's map.
+    pub fn side_hidden(&mut self, ids: &[u32], hidden: bool) {
+        let Some(side) = &mut self.side else {
+            return;
+        };
+        let mut casts = false;
+        for &id in ids {
+            let row = side.instances.get(id);
+            if (row.flags & flags::HIDDEN != 0) != hidden {
+                casts |= row.flags & flags::CASTS_SUN != 0;
+                side.instances.set_hidden(id, hidden);
+            }
+        }
+        if casts {
+            self.sun.moved(false);
+        }
+        self.drawn = None;
+    }
+
+    /// Side instances `ids` at their brightness (`colour`, sRGB RGBA8) and strength past it (`extra`,
+    /// `glow_extra`): the street's lamp glass and pools by the hour.
+    pub fn side_tint(&mut self, ids: &[u32], colour: u32, extra: u32) {
+        let Some(side) = &mut self.side else {
+            return;
+        };
+        for &id in ids {
+            side.instances.set_colour(id, colour);
+            side.instances.set_extra(id, extra);
+        }
+        self.drawn = None;
+    }
+
+    /// Material slot `slot`'s glow (linear, added before the look: `mat::EMISSIVE`'s slots, the lit window glass).
+    pub fn set_emissive(&mut self, gpu: &Gpu, slot: u16, rgb: [f32; 3]) {
+        let at = usize::from(slot) * size_of::<MaterialRow>()
+            + std::mem::offset_of!(MaterialRow, emissive);
+        gpu.queue.write_buffer(
+            &self.own[0],
+            at as u64,
+            bytemuck::bytes_of(&[rgb[0], rgb[1], rgb[2], 0.0f32]),
+        );
+        self.drawn = None;
+    }
+
+    /// Vertices `first..` of side mesh `mesh` written again (as many as given; the same count, the same indices): a
+    /// set of window panes taken into the lit glass or out of it, a bit a set (R-17), no batch or bundle made again.
+    pub fn side_rewrite(&mut self, gpu: &Gpu, mesh: u32, first: u32, vertices: &[Vertex]) {
+        let Some(side) = &mut self.side else {
+            return;
+        };
+        let row = side.meshes.row(mesh);
+        debug_assert!(first + vertices.len() as u32 <= row.vertex_count);
+        let at = row.base_vertex + first;
+        side.meshes.write_vertices(&gpu.queue, at, vertices);
         self.drawn = None;
     }
 
@@ -1877,6 +2164,11 @@ impl Lot {
             self.core.cull.generation += 1;
         }
         self.drawn = None;
+    }
+
+    /// GPU bytes as they are now (geometry, the rest): `bytes` is what the lot was made with.
+    pub fn bytes_now(&self) -> (u64, u64) {
+        self.core.bytes()
     }
 
     /// The frame block's buffer (the overlays' group 0: `layout=lines`).
@@ -1988,6 +2280,9 @@ impl Lot {
             b.sky[3] = d;
         }
         b.outdoor.set_light(&lit);
+        b.outdoor.set_reach(self.sky_reach);
+        self.outdoor_draws
+            .frame(b, frame.shown_ms, &lit, light.page, self.outdoor.is_some());
         if let Some([density, from]) = light.fog {
             b.fog[3] = density;
             b.haze[0] = from;
@@ -2000,7 +2295,8 @@ impl Lot {
         b.rooms.set_room_day(lit.lamps);
         // The sun map: what it draws in this frame, and its fit.
         let sun = [b.sun_dir[0], b.sun_dir[1], b.sun_dir[2]];
-        let [still, movers] = self.sun.begin(frame, &self.core, sun);
+        let cores: Vec<&Core> = std::iter::once(&self.core).chain(&self.side).collect();
+        let [still, movers] = self.sun.begin(frame, &cores, sun);
         let (sun_proj, texels, half, strength) = self.sun.block();
         b.set_sun_map(sun_proj, texels, half, strength);
         if light.page {
@@ -2071,10 +2367,26 @@ impl Lot {
         let views = [
             views[0], views[1], views[2], views[3], views[4], views[5], views[6], views[7], m0, m1,
         ];
-        let residents = self.residents.as_ref();
+        let (residents, lawn) = (self.residents.as_ref(), self.lawn.as_ref());
+        // (The side core's uploads first; its cull in the same compute pass.)
+        if let Some(side) = &mut self.side {
+            let t0 = (gpu.hooks.now)();
+            side.upload(&gpu.device, &views, |buffer, offset, data| {
+                frame.write(buffer, offset, data)
+            });
+            self.side_ms[0] = self.side_ms[0].max((gpu.hooks.now)() - t0);
+        }
+        let side = self.side.as_ref();
         self.core.compute(frame, &views, |pass| {
             if let Some(r) = residents {
                 r.dispatch(pass);
+            }
+            // (The blades' cull, R-14: in the frame's one compute pass.)
+            if let Some(l) = lawn {
+                l.dispatch(pass);
+            }
+            if let Some(side) = side {
+                side.dispatch(pass);
             }
         });
         if let Some(r) = &mut self.residents {
@@ -2103,6 +2415,29 @@ impl Lot {
             ];
             self.groups.data = Some((generation, group(gpu, &self.data_layout, &entries)));
         }
+        if let Some(side) = &self.side {
+            let generation = side.generation();
+            if self.side_data.as_ref().map(|d| d.0) != Some(generation) {
+                let visible = side
+                    .cull
+                    .visible
+                    .as_ref()
+                    .expect("made by the cull's upload");
+                let entries = [
+                    side.instances.table.buffer.as_entire_binding(),
+                    visible.as_entire_binding(),
+                    self.own[0].as_entire_binding(),
+                    self.own[1].as_entire_binding(),
+                    self.own[2].as_entire_binding(),
+                    self.residents
+                        .as_ref()
+                        .and_then(Residents::arena)
+                        .unwrap_or(&self.own[3])
+                        .as_entire_binding(),
+                ];
+                self.side_data = Some((generation, group(gpu, &self.data_layout, &entries)));
+            }
+        }
         let Lot {
             core,
             pipes,
@@ -2117,6 +2452,11 @@ impl Lot {
             sky,
             ground,
             lawn,
+            outdoor,
+            outdoor_draws,
+            side,
+            side_data,
+            side_ms,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -2128,10 +2468,39 @@ impl Lot {
             data: &groups.data.as_ref().expect("made").1,
             key: *key,
             ground: ground.as_ref(),
+            outdoor: outdoor.as_ref(),
+        };
+        // The side core's draws beside the core's, with its own data group (`Lot::side`).
+        let side_rec = side_data.as_ref().map(|(_, data)| Rec {
+            pipes,
+            groups,
+            mirrors,
+            residents: residents.as_ref(),
+            data,
+            key: *key,
+            ground: ground.as_ref(),
+            outdoor: outdoor.as_ref(),
+        });
+        let mut side = side.as_mut().zip(side_rec.as_ref());
+        let mut both = |core: &mut Core,
+                        side: &mut Option<(&mut Core, &Rec)>,
+                        pass: &mut wgpu::RenderPass,
+                        view: usize,
+                        phase: usize| {
+            let mut issued = core.draw(&gpu.device, pass, view, phase, &rec);
+            if let Some((s, r)) = side {
+                let t0 = (gpu.hooks.now)();
+                let more = s.draw(&gpu.device, pass, view, phase, *r);
+                side_ms[1] = side_ms[1].max((gpu.hooks.now)() - t0);
+                issued.draws += more.draws;
+                issued.bundles += more.bundles;
+                issued.rerecorded += more.rerecorded;
+            }
+            issued
         };
         let mut rerecorded = 0;
         sun.draw(frame, |pass, view| {
-            let issued = core.draw(&gpu.device, pass, SUN + view, 0, &rec);
+            let issued = both(core, &mut side, pass, SUN + view, 0);
             rerecorded += issued.rerecorded;
             issued
         });
@@ -2162,8 +2531,8 @@ impl Lot {
         for s in mirrors.drawing() {
             let mut pass = mirrors.pass(frame, s, clear);
             let mut draws = 0;
-            for phase in 0..2 {
-                let issued = core.draw(&gpu.device, &mut pass, MIRROR + s, phase, &rec);
+            for phase in 0..PHASES {
+                let issued = both(core, &mut side, &mut pass, MIRROR + s, phase);
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
             }
@@ -2187,9 +2556,11 @@ impl Lot {
                     ..Default::default()
                 },
             );
-            let issued = core.draw(&gpu.device, &mut pass, PRE, 0, &rec);
-            rerecorded += issued.rerecorded;
-            pre_draws = issued.draws;
+            for phase in [0, GROUND_PHASE] {
+                let issued = both(core, &mut side, &mut pass, PRE, phase);
+                rerecorded += issued.rerecorded;
+                pre_draws += issued.draws;
+            }
             if let Some(l) = lawn {
                 pre_draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], true);
             }
@@ -2229,22 +2600,26 @@ impl Lot {
                 },
             );
             let mut draws = 0;
-            for phase in 0..2 {
-                let issued = core.draw(&gpu.device, &mut pass, MAIN, phase, &rec);
+            for phase in 0..PHASES {
+                let issued = both(core, &mut side, &mut pass, MAIN, phase);
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
-                if phase == 0 {
+                if phase == GROUND_PHASE {
                     // (The lawn and the glasses are opaque: after the opaque things, before the blended ones.)
                     if let Some(l) = lawn {
                         draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], false);
                     }
                     draws += mirrors.glass(&mut pass);
-                    // The sky where nothing nearer is (not on the dev pages' stage).
+                    // The sky where nothing nearer is (not on the dev pages' stage), then its clouds' band and the
+                    // landscape's curtain (R-16), before the water and the other blended things.
                     if let Some((pipeline, frame_group)) = sky.as_ref().filter(|_| !light.page) {
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, frame_group, &[]);
                         pass.draw(0..crate::units::SKY_VERTICES, 0..1);
                         draws += 1;
+                        let scene = [&groups.frame, rec.data, &groups.maps];
+                        draws +=
+                            outdoor_draws.draw(&mut pass, frame_group, scene, outdoor.as_ref());
                     }
                 }
             }

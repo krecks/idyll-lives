@@ -941,7 +941,9 @@ mod tests {
         };
         let gpu = &renderer.gpu;
         let layouts = Layouts::new(&gpu.device);
-        let key = key(gpu, &quality(GraphicsPreset::Medium), Diag::default());
+        let mut key = key(gpu, &quality(GraphicsPreset::Medium), Diag::default());
+        // The bloom's maths against the CPU's, in half floats (the bits below and the read-back).
+        key.scene = wgpu::TextureFormat::Rgba16Float;
         let (set, fill) = Set::start(gpu, &layouts, key, How::default());
         pollster::block_on(fill);
         let mut post = Post::new(gpu, &layouts, &set, &LOOK).expect("made");

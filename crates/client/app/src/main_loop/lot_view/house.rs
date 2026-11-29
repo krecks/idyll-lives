@@ -15,7 +15,7 @@ use client_render::gpu::meshes::Vertex;
 use client_render::lot::{Kind, Scene, Surface};
 use client_scene::geometry::Geo;
 use client_scene::house::{
-    HouseLooks, HousePart, HousePlanner, HouseSurface, SilhouetteSpec, StoreyBuild, materials,
+    HouseLooks, HousePart, HousePlanner, HouseSurface, StoreyBuild, materials,
 };
 
 const IDENTITY: [f64; 16] = [
@@ -252,47 +252,5 @@ pub fn add(
             put(scene, part, Some((door.pivot, door.close)));
         }
     }
-    // Its porches and porch pieces (`street.ts`'s viewed lot's share, `dressingOnly`); they go with their wall.
-    // shortcut: no garage (its door's side needs the street's plot layout) and no porch lamps; P2's street brings both.
-    let Some(info) = world.plots.iter().find(|p| p.x == x && p.z == z) else {
-        return;
-    };
-    let porches: Vec<_> = (world.porches.as_deref())
-        .into_iter()
-        .flatten()
-        .filter(|p| p.plot == info.id)
-        .cloned()
-        .collect();
-    let pieces: Vec<_> = (world.porch_pieces.as_deref())
-        .into_iter()
-        .flatten()
-        .filter(|p| p.plot == info.id)
-        .cloned()
-        .collect();
-    let (Some([x0, z0, x1, z1]), false) = (info.house, porches.is_empty() && pieces.is_empty())
-    else {
-        return;
-    };
-    let walled = |axis: Axis, ex: f64, ez: f64| {
-        let on = |e: &WallEdge| e.axis == axis && e.x == ex && e.z == ez;
-        world.walls.iter().any(on) || world.openings.iter().any(|o| on(&o.edge))
-    };
-    let spec = SilhouetteSpec {
-        x0,
-        z0,
-        x1,
-        z1,
-        lot: [info.x, info.z],
-        home: true,
-        dressing_only: true,
-        porches: Some(porches),
-        pieces: Some(pieces),
-        walled: Some(&walled),
-        roof: info.roof,
-        storeys: info.storeys,
-        ..Default::default()
-    };
-    for part in &planner.silhouettes(&[spec], &[], Some(&layout)).parts {
-        put(scene, part, None);
-    }
+    // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`, R-17.)
 }

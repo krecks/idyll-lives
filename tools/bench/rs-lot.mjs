@@ -144,7 +144,7 @@ for (const name of poses) {
   check(`${name}: no WebGPU message, panic or page error`, errors.length === 0, errors.slice(0, 6));
   if (p?.mirrors) console.log(`     mirrors: ${JSON.stringify(p.mirrors)}; eye ${JSON.stringify(p.eye)}; frames ${p.frames}`);
   if (p) console.log(`     ${file}: lamps lit ${p.lamps?.[0]}, crossing rooms ${p.lamps?.[1]}, casting shadows ${p.lampShadows?.[0] ?? '-'} (layers drawn ${p.lampShadows?.[1] ?? '-'}, ${p.lampShadows?.[2] ?? '-'} draws the last time); draws main ${p.draws[0]}, sun ${p.draws[1]} (redrawn ${p.sun?.[0]} times with the still casters, ${p.sun?.[1]} without); GPU MB geometry ${(p.bytes[0] / 1048576).toFixed(1)}, maps ${(p.bytes[1] / 1048576).toFixed(1)}, rest ${(p.bytes[2] / 1048576).toFixed(1)}; minute ${p.minute.toFixed(0)}; maps missing ${p.missing.length}`);
-  for (const l of logs.filter((l) => /\[client\] the lot|maps drawn white/.test(l))) console.log(`     ${l.slice(0, 300)}`);
+  for (const l of logs.filter((l) => /\[client\] the (lot|street)|maps drawn white/.test(l))) console.log(`     ${l.slice(0, 300)}`);
   await page.close();
 }
 await browser.close();

@@ -406,6 +406,12 @@ impl Meshes {
             .write(&gpu.queue, row.base_vertex, bytemuck::cast_slice(cuts));
     }
 
+    /// Vertices written again in place, from vertex `at` of the buffer (a mesh's own range: `row`'s `base_vertex` on).
+    pub fn write_vertices(&self, queue: &wgpu::Queue, at: u32, vertices: &[Vertex]) {
+        self.vertices
+            .write(queue, at, bytemuck::cast_slice(vertices));
+    }
+
     pub fn row(&self, id: u32) -> &MeshRow {
         &self.table.rows[id as usize]
     }

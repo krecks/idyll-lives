@@ -271,7 +271,7 @@ fn the_sky_and_the_water_are_drawn() {
     pollster::block_on(fill);
     let pipeline = |name| set.render(pipelines::find(name, Pass::Main).unwrap());
 
-    // The lake: a sheet 400 m a side at 0 (terrain format: position, normal, colour), one instance as it is.
+    // The lake: a sheet 400 m a side at 0 (the static format, as the core draws it: R-16), one instance as it is.
     let mut vertices = Vec::new();
     for (x, z) in [
         (-200.0f32, -200.0f32),
@@ -279,12 +279,18 @@ fn the_sky_and_the_water_are_drawn() {
         (200.0, 200.0),
         (-200.0, 200.0),
     ] {
-        vertices.extend(bytemuck::bytes_of(&[x, 0.0, z]));
-        vertices.extend([0u8, 127, 0, 0, 255, 255, 255, 255]);
+        vertices.push(client_render::gpu::meshes::Vertex {
+            position: [x, 0.0, z],
+            normal: [0, 32767, 0],
+            slot: 0,
+            colour: [255; 4],
+            uv: [x, z],
+        });
     }
+    let vertices: &[u8] = bytemuck::cast_slice(&vertices);
     // (Fronts wind counter-clockwise seen from above in the game's left-handed space.)
     let indices: [u32; 6] = [0, 1, 2, 0, 2, 3];
-    let vertices = buffer(&gpu, &vertices, wgpu::BufferUsages::VERTEX);
+    let vertices = buffer(&gpu, vertices, wgpu::BufferUsages::VERTEX);
     let indices = buffer(
         &gpu,
         bytemuck::cast_slice(&indices),
@@ -354,6 +360,20 @@ fn the_sky_and_the_water_are_drawn() {
                 wgpu::TextureFormat::R8Unorm,
                 false,
                 &[255],
+            )),
+            // (The sky's reflections, T-04's atlas: black.)
+            wgpu::BindingResource::TextureView(&one(
+                &gpu,
+                wgpu::TextureFormat::R8Unorm,
+                false,
+                &[0],
+            )),
+            // (The clouds' shadows: none, the frame block's strength is 0.)
+            wgpu::BindingResource::TextureView(&one(
+                &gpu,
+                wgpu::TextureFormat::R8Unorm,
+                false,
+                &[0],
             )),
         ],
     );

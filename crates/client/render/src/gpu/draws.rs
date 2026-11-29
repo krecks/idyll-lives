@@ -17,7 +17,7 @@
 
 use super::alloc::Alloc;
 use super::cull::{View, view};
-use super::instances::Instances;
+use super::instances::{Instances, flags};
 use super::meshes::{Meshes, NONE};
 use super::table::Table;
 use bytemuck::{Pod, Zeroable};
@@ -95,8 +95,14 @@ pub trait Recorder {
         pipeline: u32,
         path: Path,
     ) -> Option<&wgpu::RenderPipeline>;
-    /// Sets the view's bind groups (group 0 at least) in a new bundle.
-    fn bind<'a>(&'a self, view: usize, path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>);
+    /// Sets the view's bind groups (group 0 at least) in a new bundle of `phase`.
+    fn bind<'a>(
+        &'a self,
+        view: usize,
+        phase: usize,
+        path: Path,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
+    );
 }
 
 /// A recorded bundle, and what it was recorded for.
@@ -119,6 +125,8 @@ struct Region {
     /// (pipeline, instance), as placed.
     members: Vec<(u32, u32)>,
     dirty: bool,
+    /// A member was hidden or shown since the batches were made (`shown_changed`).
+    flipped: bool,
     /// Batch `batch_rows.first + i` is `batches[i]`.
     batches: Vec<Batch>,
     batch_rows: Rows,
@@ -156,6 +164,8 @@ struct Firsts {
 pub struct Draws {
     views: u32,
     phases: u32,
+    /// The region each instance is placed in (`NONE`: none), for `shown_changed`.
+    home: Vec<u32>,
     /// Region 0 holds the cluster batches of the whole world.
     regions: Vec<Region>,
     pub slots: Table<SlotRow>,
@@ -205,6 +215,7 @@ impl Draws {
             views,
             phases: phases.max(1),
             regions: Vec::new(),
+            home: Vec::new(),
             slots: Table::new(device, "slots", MIN_SLOTS, wgpu::BufferUsages::empty()),
             batches: Table::new(device, "batches", 64, wgpu::BufferUsages::empty()),
             indirect: Table::new(
@@ -239,6 +250,7 @@ impl Draws {
             sphere,
             members: Vec::new(),
             dirty: false,
+            flipped: false,
             batches: Vec::new(),
             batch_rows: Rows::default(),
             slot_rows: Rows::default(),
@@ -259,6 +271,10 @@ impl Draws {
         let r = &mut self.regions[region as usize];
         r.members.push((pipeline, instance));
         r.dirty = true;
+        if self.home.len() <= instance as usize {
+            self.home.resize(instance as usize + 1, NONE);
+        }
+        self.home[instance as usize] = region;
     }
 
     /// `instance` is no longer drawn in `region`.
@@ -266,9 +282,44 @@ impl Draws {
         let r = &mut self.regions[region as usize];
         r.members.retain(|(_, i)| *i != instance);
         r.dirty = true;
+        if let Some(home) = self.home.get_mut(instance as usize) {
+            *home = NONE;
+        }
     }
 
-    /// A member of `region` changed its mesh or a flag a view asks for (not the hidden bit, not its transform).
+    /// `instance` was hidden or shown: `rebuild` looks at its region's batches again. A batch whose members were all
+    /// hidden when it was made is in no bundle (`record`): one of them shown makes the region's batches anew. Any
+    /// other hiding or showing costs nothing but the instance's row (a batch hidden since draws nothing until then).
+    pub fn shown_changed(&mut self, instance: u32) {
+        if let Some(&region) = self.home.get(instance as usize).filter(|r| **r != NONE) {
+            self.regions[region as usize].flipped = true;
+            if self.regions[region as usize].clustered {
+                self.regions[0].flipped = true;
+            }
+        }
+    }
+
+    /// Whether a batch of region `r` that was all hidden when it was made has a member shown now.
+    fn hidden_differs(&self, r: usize, instances: &Instances) -> bool {
+        let region = &self.regions[r];
+        let mut shown = vec![false; region.batches.len()];
+        let slots =
+            &self.slots.rows[region.slot_rows.first as usize..][..region.slot_count as usize];
+        for slot in slots.iter().filter(|s| s.instance != NONE) {
+            if instances.get(slot.instance).flags & flags::HIDDEN == 0 {
+                shown[(slot.batch - region.batch_rows.first) as usize] = true;
+            }
+        }
+        let left_out = |b: &Batch| b.all & flags::HIDDEN != 0;
+        region
+            .batches
+            .iter()
+            .zip(shown)
+            .any(|(b, s)| left_out(b) && s)
+    }
+
+    /// A member of `region` changed its mesh or a flag a view asks for (not its transform; the hidden bit:
+    /// `shown_changed`, which `Core::upload` calls for every instance hidden or shown since).
     pub fn touch(&mut self, region: u32) {
         self.regions[region as usize].dirty = true;
     }
@@ -312,6 +363,13 @@ impl Draws {
 
     /// The slots and batches of the regions that changed, worked out again. Whether anything changed.
     pub fn rebuild(&mut self, meshes: &Meshes, instances: &Instances) -> bool {
+        // (Members hidden or shown since: only a batch left out as all hidden has its region made again.)
+        for r in 0..self.regions.len() {
+            if std::mem::take(&mut self.regions[r].flipped) && self.hidden_differs(r, instances) {
+                self.regions[r].dirty = true;
+                self.clusters_dirty |= r == 0 || self.regions[r].clustered;
+            }
+        }
         let mut changed = Vec::new();
         for r in 1..self.regions.len() {
             if !std::mem::take(&mut self.regions[r].dirty) {
@@ -693,6 +751,8 @@ impl Draws {
             Path::Indexed
         };
         let pulls = view.flags & view::CLUSTERS != 0;
+        // (A batch whose members are all hidden is left out too: `shown_changed` has its region made again when one
+        // is shown.)
         let drawn = |b: &Batch| {
             b.any & view.need == view.need
                 && b.all & view.skip == 0
@@ -726,7 +786,7 @@ impl Draws {
                 sample_count: target.samples,
                 multiview: None,
             });
-        rec.bind(v, path, &mut bundle);
+        rec.bind(v, phase, path, &mut bundle);
         if path == Path::Indexed {
             bundle.set_vertex_buffer(0, meshes.vertices.buffer.slice(..));
             bundle.set_vertex_buffer(1, meshes.cuts.buffer.slice(..));

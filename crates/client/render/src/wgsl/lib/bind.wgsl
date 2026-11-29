@@ -53,3 +53,5 @@ struct Lamp {
 @group(2) @binding(7) var ao_map: texture_2d<f32>;
 // The sky's reflections pre-filtered (`assets/sky.rs`, T-04): PlayCanvas's environment atlas in game space, RGBP.
 @group(2) @binding(8) var sky_atlas: texture_2d<f32>;
+// How much of a cloud is over a point (`sky.rs` `cloud_cover`, R-16): tiling, read with `smp` at its one level.
+@group(2) @binding(9) var cloud_map: texture_2d<f32>;

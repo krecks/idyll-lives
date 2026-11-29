@@ -3,8 +3,9 @@
 // and the lots' slabs, in the static vertex format, out of doors (no room's light, no lamps), without contact shading
 // (as today's ground: the blades would shade it in blotches).
 //
-// - Its colour: the ground map's albedo × the vertex colour (the terrain's, sRGB) × the entry's colour; then (`LAWN`,
-//   R-14's lawn ground: its tone, gusts and the shade under the blades); then the farmland's map over the box its fields
+// - Its colour: the ground map's albedo × the vertex colour (the terrain's, sRGB) × the entry's colour; then where the
+//   land is lawn (the vertex colour's alpha) the blades' look carried on past them (`lib/lawn_ground.wgsl`: today's
+//   `GAME_GRASS_GROUND`, on the tiles and the slabs alike); then the farmland's map over the box its fields
 //   reach (`ground.field_area`); then the town's ground map at altitude by the town view's blend (`ground.town.x`; 0:
 //   not read). Both maps are premultiplied sRGB, their alpha where they have something; drawn by the path renderer
 //   (`ground/paths.rs`), clamped at their edges.
@@ -15,10 +16,10 @@
 // The maps are read with `textureSampleGrad`, their derivatives taken before any branch on a varying.
 //@ pipeline ground passes=main,prepass layout=ground
 //@ pipeline ground_dig passes=main,prepass layout=ground defines=DIG later
-//@ pipeline lawn_ground passes=main,prepass layout=ground defines=LAWN
 #include "lib/vertex.wgsl"
 #if PASS_COLOR
 #include "lit.wgsl"
+#include "lib/lawn_ground.wgsl"
 #endif
 #if DIG
 #include "cutaway.wgsl"
@@ -36,11 +37,13 @@ struct Ground {
     town: vec4f,
 }
 
-@group(3) @binding(0) var pad_mask: texture_2d<f32>;
-@group(3) @binding(1) var field_map: texture_2d<f32>;
-@group(3) @binding(2) var town_map: texture_2d<f32>;
-@group(3) @binding(3) var map_smp: sampler;
-@group(3) @binding(4) var<uniform> ground: Ground;
+// (Bindings 0 to 6 are the lawn's: `lib/lawn.wgsl`. With the scene's 8 the fragment stage samples 15 textures of the
+// 16 a stage may.)
+@group(3) @binding(7) var pad_mask: texture_2d<f32>;
+@group(3) @binding(8) var field_map: texture_2d<f32>;
+@group(3) @binding(9) var town_map: texture_2d<f32>;
+@group(3) @binding(10) var map_smp: sampler;
+@group(3) @binding(11) var<uniform> ground: Ground;
 
 /// The terrain: not drawn inside a lot's pad (`ground/mod.rs` `FLAG_PADS`).
 const FLAG_PADS: u32 = 1u << 12u;
@@ -132,6 +135,8 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let base = map_at(mat.layers.x, uv, duv1, duv2);
     let bump = map_at(mat.layers.y, uv, duv1, duv2).xyz * 2.0 - 1.0;
     let arm = select(vec3f(1.0), map_at(mat.layers.z, uv, duv1, duv2).rgb, mat.layers.z != 0u);
+    let lawn_d = lawn_derivatives(in.world);
+    let cover = lawn_cover(in.world);
     if (on_pad(in.world, in.flags, footprint(in.world))) {
         discard;
     }
@@ -144,9 +149,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     var s = surface_at(in.world, normal);
     s.n = bumped(normal, bump, mat.rough_metal.z, dp1, dp2, duv1, duv2);
     var albedo = decode_colour(base.rgb) * decode_colour(in.colour.rgb) * mat.colour.rgb;
-#if LAWN
-    // (R-14: the lawn's ground.)
-#endif
+    albedo = lawn_ground(albedo, in.world, in.colour, cover, lawn_d.xy, lawn_d.zw);
     // (Each map read only where it can show: the farmland's inside its box, the town's in the town view. Grad reads,
     // their derivatives taken above: allowed under a branch.)
     if (all(field_uv >= vec2f(0.0)) && all(field_uv <= vec2f(1.0))) {

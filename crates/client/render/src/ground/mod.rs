@@ -211,15 +211,16 @@ impl<'w> Ground<'w> {
             sampler,
             layout: layouts.ground.clone(),
         });
-        self.group(lot, gpu);
+        self.regroup(lot, gpu);
         self.block_dirty = true;
         self.tiles.changed = true;
         self.pads.dirty.extend(self.pads.tiles.keys().copied());
         self.sync(lot, gpu);
     }
 
-    /// The ground's group 3 made (its textures are new).
-    fn group(&self, lot: &mut Lot, gpu: &Gpu) {
+    /// The ground's group 3 made (its textures are new, or the lawn's: `Lawn::refresh`): the lawn's maps (R-14: the
+    /// lot's lawn's, else none), then its own.
+    pub fn regroup(&self, lot: &mut Lot, gpu: &Gpu) {
         let g = self.gpu.as_ref().expect("attached");
         let views: Vec<_> = g
             .textures
@@ -234,14 +235,27 @@ impl<'w> Ground<'w> {
             wgpu::BindingResource::Sampler(&g.sampler),
             g.block.as_entire_binding(),
         ];
-        let entries: Vec<_> = resources
-            .into_iter()
-            .enumerate()
-            .map(|(i, resource)| wgpu::BindGroupEntry {
-                binding: i as u32,
+        let none;
+        let lawn = match &lot.lawn {
+            Some(lawn) => &lawn.maps,
+            None => {
+                let quality = client_base::quality::GrassQuality {
+                    radius: 0.0,
+                    density: 1.0,
+                    nearest: 0.0,
+                };
+                none = crate::lawn::Maps::new(gpu, None, &quality, 0, None);
+                &none
+            }
+        };
+        let mut entries = lawn.entries();
+        let first = entries.len() as u32;
+        entries.extend(resources.into_iter().enumerate().map(|(i, resource)| {
+            wgpu::BindGroupEntry {
+                binding: first + i as u32,
                 resource,
-            })
-            .collect();
+            }
+        }));
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("ground"),
             layout: &g.layout,
@@ -272,7 +286,7 @@ impl<'w> Ground<'w> {
                 g.textures[1] = field;
                 g.textures[2] = town;
             }
-            self.group(lot, gpu);
+            self.regroup(lot, gpu);
             lot.touch();
         }
         let blend = town_map as f32;
@@ -569,7 +583,7 @@ impl<'w> Ground<'w> {
             },
             t.size(),
         );
-        self.group(lot, gpu);
+        self.regroup(lot, gpu);
     }
 
     /// The maps laid again where they changed (the farmland's key and box, the farmland a stroke farmed or cut; with
@@ -599,7 +613,7 @@ impl<'w> Ground<'w> {
             g.textures[1] = field;
             g.textures[2] = town_map;
         }
-        self.group(lot, gpu);
+        self.regroup(lot, gpu);
     }
 
     /// GPU bytes held: the tiles' levels' vertices (their indices once a level) and the maps.
@@ -653,4 +667,4 @@ fn alloc(core: &mut Core, gpu: &Gpu, n: u32, old: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

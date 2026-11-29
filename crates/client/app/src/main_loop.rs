@@ -280,6 +280,10 @@ impl Client {
             if let Some(lot) = &mut self.lot {
                 more |= lot.frame(now, renderer, self.pipelines.as_ref(), held, &self.link);
             }
+            #[cfg(feature = "bench")]
+            {
+                self.bench.busy = self.lot.as_ref().is_some_and(lot_view::LotView::busy);
+            }
             let lot = &mut self.lot;
             // (`?probe=gpu` draws its scene in the frame's place; the lot once it is made, else the clear.)
             let draw = |frame: &mut Frame| {

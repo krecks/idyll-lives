@@ -166,6 +166,12 @@ const POSES = {
   'sky-dusk': 'cam=orbit&hour=19&at=0&beta=1.35',
   'sky-dusk-b': 'cam=orbit&hour=19&at=20&beta=1.35',
   'sky-night': 'cam=orbit&hour=21&at=0&beta=1.35',
+  // The water set (`--poses water`, R-16): the village's lake 230 m from the home (its middle near (740, 735)), from
+  // 70 m over its near shore by day and at dusk, and from 30 m low over it (the ripples, the sky in it).
+  'water-day': 'cam=orbit&hour=13&at=0&beta=1.0&radius=70&tx=125&tz=170',
+  'water-dusk': 'cam=orbit&hour=19&at=0&beta=1.0&radius=70&tx=125&tz=170',
+  'water-low': 'cam=orbit&hour=13&at=20&beta=1.25&radius=30&tx=125&tz=180',
+  'water-sky': 'cam=orbit&hour=13&at=0&beta=1.35&radius=24',
 };
 /**
  * The town set (`--poses town`): the town view held over the main town's centre and over
@@ -197,8 +203,10 @@ const CLOSE = ['close-day', 'close-day-b', 'close-dusk', 'close-night', 'close-e
 const REF = ['ref-8', 'ref-8-b', 'ref-8-up'];
 /** `--poses sky`: the sky over the street (H-07). */
 const SKY = ['sky-day', 'sky-dusk', 'sky-dusk-b', 'sky-night'];
+/** `--poses water`: the village's lake (R-16). */
+const WATER = ['water-day', 'water-dusk', 'water-low'];
 /** Poses outside the default list. */
-const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref|sky)-/;
+const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref|sky|water)-/;
 
 /**
  * Dev pages for `--shots --pages`: each held still (no wind, clips at a set time, residents' time
@@ -596,7 +604,7 @@ function passTable(cells, median, f) {
  */
 async function shots(o) {
   const { backends, presets, diags, warmup, out } = o;
-  const poses = o.list('poses', Object.keys(POSES).filter((p) => !NAMED_ONLY.test(p)).join(',')).flatMap((p) => (p === 'play' ? PLAY : p === 'day' ? DAY : p === 'close' ? CLOSE : p === 'ref' ? REF : p === 'sky' ? SKY : p === 'town' ? TOWN : [p]));
+  const poses = o.list('poses', Object.keys(POSES).filter((p) => !NAMED_ONLY.test(p)).join(',')).flatMap((p) => (p === 'play' ? PLAY : p === 'day' ? DAY : p === 'close' ? CLOSE : p === 'ref' ? REF : p === 'sky' ? SKY : p === 'water' ? WATER : p === 'town' ? TOWN : [p]));
   const started = performance.now();
   let taken = 0;
   for (const backend of backends) {

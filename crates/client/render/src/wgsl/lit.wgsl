@@ -294,7 +294,14 @@ fn light_from(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f) {
 /// Adds the sun (or the moon) with its cast shadow, `share` of it (1 out of doors; a room's share of the sky's light
 /// and a basement's are H-03's).
 fn light_sun(l: ptr<function, Light>, s: Surface, share: f32) {
-    light_from(l, s, frame.sun_dir.xyz, frame.sun_colour.rgb * (share * sun_shadow(s.world, s.ng)));
+    light_from(l, s, frame.sun_dir.xyz, frame.sun_colour.rgb * (share * sun_shadow(s.world, s.ng) * cloud_shade(s.world)));
+}
+
+/// The share of the sun a cloud's shadow leaves at `world` (today's shaders/clouds.ts: the map read where the point
+/// stands, PlayCanvas's x and z, the game's z mirrored; `frame.cloud.w` 0 at night, on Low and with `noclouds`).
+fn cloud_shade(world: vec3f) -> f32 {
+    let uv = vec2f(world.x, -world.z) * frame.cloud.z + frame.cloud.xy;
+    return 1.0 - frame.cloud.w * textureSampleLevel(cloud_map, smp, uv, 0.0).r;
 }
 
 /// The surface's colour under `l`: occlusion, the look's units, PBR or the soft ramp, then the emission and the haze;
@@ -319,8 +326,11 @@ fn light_pbr(l: Light, s: Surface) -> vec3f {
     // hand from the wall, which is all reflection, goes black.
     let shine = s.ao * s.contact / max(s.contact, 0.05);
     let diffuse = diffuse_colour(s);
+    // The reflection is occluded twice, as PlayCanvas does it: `occludeSpecular` multiplies `dReflection` whole, its
+    // weight (a) with its colour, and the look gives the contact back to the colour alone. (Measured on the village:
+    // roofs, road and lawn were 1 to 3.5 of 255 lighter than the TS's without it.)
     return diffuse * light_falling(l, s) + diffuse * l.ambient * (s.ao * s.contact)
-        + (l.specular * frame.look.y + l.reflection) * shine;
+        + l.specular * (frame.look.y * shine) + l.reflection * (shine * s.ao * s.contact);
 }
 
 /// `pbr` as shown: PBR or the soft ramp, then the emission and the haze; or what `frame.look.z` asks for instead
