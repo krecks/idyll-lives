@@ -476,6 +476,10 @@ impl Town {
                 wgpu::BindingResource::Sampler(&cmp),
                 wgpu::BindingResource::TextureView(&mask),
                 wgpu::BindingResource::TextureView(&ao),
+                // (The sky atlas: any float map will do here.)
+                wgpu::BindingResource::TextureView(&ao),
+                // (No clouds' shadows: the frame block's strength is 0.)
+                wgpu::BindingResource::TextureView(&ao),
             ],
         );
         Town {

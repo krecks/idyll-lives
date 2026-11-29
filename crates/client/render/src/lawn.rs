@@ -1,5 +1,5 @@
 //! The lawn on the GPU (H-05, R-14): what `wgsl/grass.wgsl` and `wgsl/ground.wgsl` read (`Maps`: the lawn's block,
-//! the grass field's maps, the gusts, the first eight bindings of the `ground` and `lawn` layouts' group 3), the
+//! the grass field's maps, the gusts, the first seven bindings of the `ground` and `lawn` layouts' group 3), the
 //! blades drawn (`grass::Blades`: chosen by the compute pass), and for a world without a ground of tiles (R-13's is a
 //! big world's) a stand-in ground mesh in the terrain format round the viewed lot.
 
@@ -255,8 +255,8 @@ fn town_textures(gpu: &Gpu, field: Option<&GrassField>) -> [wgpu::Texture; 2] {
     [town, map]
 }
 
-/// What the lawn's shaders read (the first eight bindings of group 3 in the `ground` and `lawn` layouts): the block,
-/// the field's colour, the town's mask, the lawn's map, the gusts, the stand-in's pad mask, two samplers.
+/// What the lawn's shaders read (the first seven bindings of group 3 in the `ground` and `lawn` layouts: the block,
+/// the field's colour, the town's mask, the lawn's map, the gusts, two samplers), and the stand-in's pad mask.
 pub struct Maps {
     pub block: LawnBlock,
     pub(crate) buffer: wgpu::Buffer,
@@ -393,11 +393,11 @@ impl Maps {
         write_levels(gpu, &self.textures[0], &field.colour, 4);
     }
 
-    /// Bindings 0 to 7 of group 3 (`wgsl/lib/lawn.wgsl`).
+    /// Bindings 0 to 6 of group 3 (`wgsl/lib/lawn.wgsl`).
     pub fn entries(&self) -> Vec<wgpu::BindGroupEntry<'_>> {
         use wgpu::BindingResource as R;
         let mut resources = vec![self.buffer.as_entire_binding()];
-        resources.extend(self.views.iter().map(R::TextureView));
+        resources.extend(self.views[..4].iter().map(R::TextureView));
         resources.extend(self.samplers.iter().map(R::Sampler));
         resources
             .into_iter()
@@ -614,7 +614,7 @@ impl Lawn {
     }
 }
 
-/// The lawn layout's group 3: the maps, then the blades' bunches and window.
+/// The lawn layout's group 3: the maps, the stand-in's pad mask, the blades' bunches and window.
 fn group(
     gpu: &Gpu,
     layout: &wgpu::BindGroupLayout,
@@ -622,6 +622,10 @@ fn group(
     blades: &Blades,
 ) -> wgpu::BindGroup {
     let mut entries = maps.entries();
+    entries.push(wgpu::BindGroupEntry {
+        binding: 7,
+        resource: wgpu::BindingResource::TextureView(&maps.views[4]),
+    });
     entries.push(wgpu::BindGroupEntry {
         binding: 8,
         resource: blades.bunches.as_entire_binding(),

@@ -95,8 +95,14 @@ pub trait Recorder {
         pipeline: u32,
         path: Path,
     ) -> Option<&wgpu::RenderPipeline>;
-    /// Sets the view's bind groups (group 0 at least) in a new bundle.
-    fn bind<'a>(&'a self, view: usize, path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>);
+    /// Sets the view's bind groups (group 0 at least) in a new bundle of `phase`.
+    fn bind<'a>(
+        &'a self,
+        view: usize,
+        phase: usize,
+        path: Path,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
+    );
 }
 
 /// A recorded bundle, and what it was recorded for.
@@ -726,7 +732,7 @@ impl Draws {
                 sample_count: target.samples,
                 multiview: None,
             });
-        rec.bind(v, path, &mut bundle);
+        rec.bind(v, phase, path, &mut bundle);
         if path == Path::Indexed {
             bundle.set_vertex_buffer(0, meshes.vertices.buffer.slice(..));
             bundle.set_vertex_buffer(1, meshes.cuts.buffer.slice(..));

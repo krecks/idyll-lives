@@ -28,6 +28,9 @@
 #include "cutaway.wgsl"
 #endif
 
+// The lots the ground leaves out on a land the town follows: a byte a metre (`pads.rs` `pad_mask`).
+@group(3) @binding(7) var lawn_pads: texture_2d<f32>;
+
 struct VsOut {
     @builtin(position) clip: vec4f,
     @location(0) world: vec3f,

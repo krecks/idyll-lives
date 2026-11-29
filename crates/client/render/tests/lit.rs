@@ -337,6 +337,9 @@ fn maps(gpu: &Gpu, size: u32, texel: impl Fn(u32, f32, f32) -> [u8; 4]) -> wgpu:
     })
 }
 
+/// The stand-in sky atlas' texel (RGBP): a pale blue, the encoded value times about 1.4, squared.
+const SKY_TEXEL: [u8; 4] = [150, 170, 200, 240];
+
 fn target(
     gpu: &Gpu,
     format: wgpu::TextureFormat,
@@ -618,6 +621,23 @@ fn the_stand_in_lot_is_lit() {
         },
     );
     let ao = ao.create_view(&Default::default());
+    // The sky's reflections (T-04's atlas): one RGBP texel everywhere, `SKY_TEXEL`.
+    let sky = target(&gpu, wgpu::TextureFormat::Rgba8Unorm, 1, 1, 1);
+    gpu.queue.write_texture(
+        sky.as_image_copy(),
+        &SKY_TEXEL,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: None,
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    let sky = sky.create_view(&Default::default());
     let smp = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
         address_mode_u: wgpu::AddressMode::Repeat,
         address_mode_v: wgpu::AddressMode::Repeat,
@@ -652,6 +672,9 @@ fn the_stand_in_lot_is_lit() {
                 wgpu::BindingResource::TextureView(&lamp_maps),
                 wgpu::BindingResource::Sampler(&cmp),
                 wgpu::BindingResource::TextureView(&room_mask),
+                wgpu::BindingResource::TextureView(&ao),
+                wgpu::BindingResource::TextureView(&sky),
+                // (No clouds' shadows: the frame block's strength is 0.)
                 wgpu::BindingResource::TextureView(&ao),
             ],
         )
@@ -879,7 +902,11 @@ fn the_stand_in_lot_is_lit() {
     let schlick = 0.04 + 0.96 * (1.0 - f(dot(v, h))).powi(5);
     let up = f(frame.hemi[1]) * 0.5 + 0.5;
     let slant = (1.0 - f(v[1])).powi(5);
-    // (The reflection is the harmonics along the mirrored view, here (-v.x, v.y, -v.z).)
+    // (The reflection is the sky atlas' one texel, RGBP-decoded, at the environment's strength; `harmonics` the ambient.)
+    let atlas = |ch: usize| {
+        let k = -(SKY_TEXEL[3] as f64 / 255.0) * 7.0 + 8.0;
+        (SKY_TEXEL[ch] as f64 / 255.0 * k).powi(2) * f(frame.ground[3])
+    };
     let harmonics = |d: [f64; 3], ch: usize| {
         let s = |i: usize| f(frame.sh[i][ch]);
         (s(0)
@@ -908,8 +935,7 @@ fn the_stand_in_lot_is_lit() {
         let sunlight = f(frame.sun_colour[ch]) * nl;
         let fill = f(frame.ground[ch]) + (f(frame.sky[ch]) - f(frame.ground[ch])) * up;
         let ambient = harmonics([0.0, 1.0, 0.0], ch) * 0.96;
-        let mirrored =
-            harmonics([-f(v[0]), f(v[1]), -f(v[2])], ch) * (0.04 + (0.05 - 0.04) * slant);
+        let mirrored = atlas(ch) * (0.04 + (0.05 - 0.04) * slant);
         let lit =
             diffuse * (fill + sunlight + ambient) + sunlight * blinn * schlick * 2.8 + mirrored;
         let hazed = f(frame.fog[ch]) + (lit - f(frame.fog[ch])) * left;

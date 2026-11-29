@@ -37,12 +37,13 @@ struct Ground {
     town: vec4f,
 }
 
-// (Bindings 0 to 7 are the lawn's: `lib/lawn.wgsl`.)
-@group(3) @binding(8) var pad_mask: texture_2d<f32>;
-@group(3) @binding(9) var field_map: texture_2d<f32>;
-@group(3) @binding(10) var town_map: texture_2d<f32>;
-@group(3) @binding(11) var map_smp: sampler;
-@group(3) @binding(12) var<uniform> ground: Ground;
+// (Bindings 0 to 6 are the lawn's: `lib/lawn.wgsl`. With the scene's 8 the fragment stage samples 15 textures of the
+// 16 a stage may.)
+@group(3) @binding(7) var pad_mask: texture_2d<f32>;
+@group(3) @binding(8) var field_map: texture_2d<f32>;
+@group(3) @binding(9) var town_map: texture_2d<f32>;
+@group(3) @binding(10) var map_smp: sampler;
+@group(3) @binding(11) var<uniform> ground: Ground;
 
 /// The terrain: not drawn inside a lot's pad (`ground/mod.rs` `FLAG_PADS`).
 const FLAG_PADS: u32 = 1u << 12u;
