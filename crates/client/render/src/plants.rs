@@ -306,8 +306,8 @@ impl Plants {
         scene.surfaces.iter().map(|s| cards::Finish::of(s, &mean)).collect()
     }
 
-    /// Tree model `key`'s card baked from its template in `scene` (the far version where there is one: what the
-    /// woods draw past `SHADOW_RANGE`) with the slots' `finishes`: a material slot of `scene` whose albedo is the map
+    /// Tree model `key`'s card baked from its template in `scene` (the full model where the woods have one, else its
+    /// far version, as `nature.ts`'s `bakeFrom`) with the slots' `finishes`: a material slot of `scene` whose albedo is the map
     /// named `card:<key>`, returned with its file for `Lot::new` (None: nothing to bake).
     pub fn bake_card(
         &mut self,
@@ -321,7 +321,7 @@ impl Plants {
                 .find(|b| b.key == key && b.lod == lod)
                 .and_then(|b| b.template)
         };
-        let template = of(1).or_else(|| of(0))?;
+        let template = of(0).or_else(|| of(1))?;
         let card = cards::bake(&scene.templates[template], finishes)?;
         let name = format!("card:{key}");
         let slot = scene.surface(Surface {
