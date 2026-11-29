@@ -135,11 +135,75 @@ fn fill_sky(n: vec3f) -> vec3f {
     return mix(frame.ground.rgb, frame.sky.rgb, dot(n, frame.hemi.xyz) * 0.5 + 0.5);
 }
 
-/// What the sky shows along `dir` to a surface of `gloss`, at the environment's strength.
+/// The sky atlas' side (`envAtlasPS`'s `atlasSize`).
+const SKY_ATLAS: f32 = 512.0;
+const SKY_PI: f32 = 3.141592653589793;
+
+/// The shiny reflection's level for this pixel (`sky_level`), set by a fragment stage in uniform flow; 0 (the
+/// sharpest) where none is. With it the direction it was taken for and its uv, which `reflected_sky` then reuses.
+var<private> sky_shiny: f32 = 0.0;
+var<private> sky_shiny_dir: vec3f = vec3f(0.0);
+var<private> sky_shiny_uv: vec2f = vec2f(0.0);
+
+/// `toSphericalUv`: the equirect (u, v) of a direction, v = 0 straight up.
+fn sky_uv(dir: vec3f) -> vec2f {
+    let a = select(0.0, atan2(dir.x, dir.z), any(dir.xz != vec2f(0.0)));
+    return vec2f(a / (2.0 * SKY_PI) + 0.5, 0.5 - asin(clamp(dir.y, -1.0, 1.0)) / SKY_PI);
+}
+
+/// PlayCanvas's `shinyMipLevel` of the sky seen along `dir`: derivatives, so in uniform flow only (`sky_shiny`).
+/// (Its second read takes `fract` of the uv in texels, as PlayCanvas's does.)
+fn sky_level(dir: vec3f) -> f32 {
+    sky_shiny_dir = dir;
+    sky_shiny_uv = sky_uv(dir);
+    let uv = sky_shiny_uv * SKY_ATLAS;
+    let dx = dpdx(uv);
+    let dy = dpdy(uv);
+    let uv2 = vec2f(fract(uv.x + 0.5), uv.y);
+    let dx2 = dpdx(uv2);
+    let dy2 = dpdy(uv2);
+    let maxd = min(max(dot(dx, dx), dot(dy, dy)), max(dot(dx2, dx2), dot(dy2, dy2)));
+    return clamp(0.5 * log2(maxd) - 1.0, 0.0, 5.0);
+}
+
+/// `mapUv` into an atlas rectangle (x, y, w, h as shares), a texel in from its edges.
+fn sky_rect(uv: vec2f, rect: vec4f) -> vec2f {
+    let seam = 1.0 / SKY_ATLAS;
+    return vec2f(mix(rect.x + seam, rect.x + rect.z - seam, uv.x), mix(rect.y + seam, rect.y + rect.w - seam, uv.y));
+}
+
+/// A level's picture (`mapShinyUv` along the diagonal, `mapRoughnessUv` down the left), decoded from RGBP after
+/// the filtering, as PlayCanvas reads it.
+fn sky_read(uv: vec2f, level: f32, shiny: bool) -> vec3f {
+    let t = 1.0 / exp2(level);
+    let at = sky_rect(uv, vec4f(select(0.0, 1.0 - t, shiny), 1.0 - t, t, t * 0.5));
+    let raw = textureSampleLevel(sky_atlas, smp, at, 0.0);
+    let c = raw.rgb * (-raw.a * 7.0 + 8.0);
+    return c * c;
+}
+
+/// What the sky shows along `dir` to a surface of `gloss`, at the environment's strength: PlayCanvas's
+/// `calcReflection` on the pre-filtered sky (T-04), the shiny levels by the pixel's footprint (`sky_shiny`), the
+/// rough ones by the gloss.
 fn reflected_sky(dir: vec3f, gloss: f32) -> vec3f {
-    // shortcut: the ambient harmonics along the reflection, what a fully rough surface reflects, whatever the gloss;
-    // the pre-filtered sky (T-04's `cargo envconv`, a map R-04 binds) replaces the body at the P1 stage.
-    return ambient_sky(dir);
+    var uv = sky_shiny_uv;
+    if (any(dir != sky_shiny_dir)) {
+        uv = sky_uv(dir);
+    }
+    let level = saturate(1.0 - gloss) * 5.0;
+    let il = floor(level);
+    let il2 = floor(sky_shiny);
+    let shiny = il == 0.0;
+    var near = sky_read(uv, select(il, il2, shiny), shiny);
+    // (PlayCanvas reads the rough level twice here; once is the same.)
+    if (shiny) {
+        near = mix(near, sky_read(uv, il2 + 1.0, true), sky_shiny - il2);
+    }
+    var c = near;
+    if (level > il) {
+        c = mix(near, sky_read(uv, il + 1.0, false), level - il);
+    }
+    return c * frame.ground.w;
 }
 
 /// PlayCanvas's 3 × 3 filter of a depth map (four linear compare reads): the lit share at `uv`, depth `z`.

@@ -114,6 +114,9 @@ struct Rig {
     mask: RoomMaskMap,
     sun: wgpu::TextureView,
     cmp: wgpu::Sampler,
+    /// The sky atlas (T-04): black here, read by the reflection.
+    sky: wgpu::TextureView,
+    smp: wgpu::Sampler,
 }
 
 impl Rig {
@@ -174,7 +177,27 @@ impl Rig {
             ..Default::default()
         });
         let mask = RoomMaskMap::new(&gpu);
+        let sky = gpu
+            .device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: None,
+                size: wgpu::Extent3d {
+                    width: 1,
+                    height: 1,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let smp = gpu.device.create_sampler(&Default::default());
         Some(Rig {
+            sky,
+            smp,
             gpu,
             module,
             frame,
@@ -235,9 +258,11 @@ impl Rig {
             &[(0, self.frame.as_entire_binding())],
             &[(3, self.rooms.as_entire_binding())],
             &[
+                (2, wgpu::BindingResource::Sampler(&self.smp)),
                 (3, wgpu::BindingResource::TextureView(&self.sun)),
                 (5, wgpu::BindingResource::Sampler(&self.cmp)),
                 (6, wgpu::BindingResource::TextureView(&self.mask.view)),
+                (8, wgpu::BindingResource::TextureView(&self.sky)),
             ],
             &[
                 (0, input.as_entire_binding()),
@@ -251,7 +276,7 @@ impl Rig {
             ("under", [&[0][..], &[], &[6], &[0, 1]]),
             ("room", [&[0][..], &[3], &[6], &[0, 1]]),
             ("lamp", [&[][..], &[], &[], &[0, 1]]),
-            ("light", [&[0][..], &[3], &[3, 5, 6], &[0, 1]]),
+            ("light", [&[0][..], &[3], &[2, 3, 5, 6, 8], &[0, 1]]),
         ]);
         let mut encoder = g.device.create_command_encoder(&Default::default());
         {

@@ -11,7 +11,9 @@
 //! device, and takes the ambient light from the spherical harmonics. The output is committed; the
 //! HDRI is downloaded (pinned by its SHA-256) into `web/.assets/env/`, which git ignores.
 //!
-//! `cargo envconv [in.hdr] [out.pcenv]` (an `in.hdr` of your own isn't downloaded or hash-checked).
+//! `cargo envconv [in.hdr] [out.pcenv]` (an `in.hdr` of your own isn't downloaded or hash-checked). It then
+//! writes the Rust client's sky file beside the `.pcenv` (`atlas`: the reflections pre-filtered offline, in game
+//! space); `cargo envconv --atlas [in.pcenv] [out.sky]` makes that file alone, from the committed `.pcenv`.
 //!
 //! The game was lit by Babylon.js until its PlayCanvas port, and its look was calibrated on that
 //! light, so the conversion makes what Babylon made of the HDRI and then re-expresses it:
@@ -42,6 +44,8 @@
 //! `decodeRGBE`: `rgb · 2^(a·255 − 128)`).
 
 use crate::download;
+
+pub mod atlas;
 use std::f64::consts::PI;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -83,6 +87,21 @@ pub fn main_with(args: &[String]) -> i32 {
 }
 
 fn run(args: &[String]) -> Result<(), String> {
+    if args.first().map(String::as_str) == Some("--atlas") {
+        let input = args.get(1).map(PathBuf::from).unwrap_or_else(pcenv_path);
+        let output = args
+            .get(2)
+            .map(PathBuf::from)
+            .unwrap_or_else(atlas::sky_path);
+        let bytes = atlas::convert_pcenv(&input, &output)?;
+        println!(
+            "envconv: {} -> {} ({:.0} KB)",
+            input.display(),
+            output.display(),
+            bytes as f64 / 1024.0
+        );
+        return Ok(());
+    }
     let input = match args.first() {
         Some(path) => PathBuf::from(path),
         None => fetch_hdri()?,
@@ -93,6 +112,14 @@ fn run(args: &[String]) -> Result<(), String> {
         "envconv: {} -> {} ({:.0} KB)",
         input.display(),
         output.display(),
+        bytes as f64 / 1024.0
+    );
+    let sky = output.with_extension("sky");
+    let bytes = atlas::convert_pcenv(&output, &sky)?;
+    println!(
+        "envconv: {} -> {} ({:.0} KB)",
+        output.display(),
+        sky.display(),
         bytes as f64 / 1024.0
     );
     Ok(())
