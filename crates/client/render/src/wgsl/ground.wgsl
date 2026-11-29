@@ -127,8 +127,8 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let duv2 = dpdy(uv);
     let field_uv = (in.world.xz - ground.field_area.xy) * ground.field_area.zw;
     let town_uv = (in.world.xz - ground.town_area.xy) * ground.town_area.zw;
-    let field = textureSampleGrad(field_map, map_smp, field_uv, dpdx(field_uv), dpdy(field_uv));
-    let town = textureSampleGrad(town_map, map_smp, town_uv, dpdx(town_uv), dpdy(town_uv));
+    let field_d = vec4f(dpdx(field_uv), dpdy(field_uv));
+    let town_d = vec4f(dpdx(town_uv), dpdy(town_uv));
     let base = map_at(mat.layers.x, uv, duv1, duv2);
     let bump = map_at(mat.layers.y, uv, duv1, duv2).xyz * 2.0 - 1.0;
     let arm = select(vec3f(1.0), map_at(mat.layers.z, uv, duv1, duv2).rgb, mat.layers.z != 0u);
@@ -147,8 +147,14 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
 #if LAWN
     // (R-14: the lawn's ground.)
 #endif
-    albedo = laid(albedo, field, field_uv, 1.0);
-    albedo = laid(albedo, town, town_uv, ground.town.x);
+    // (Each map read only where it can show: the farmland's inside its box, the town's in the town view. Grad reads,
+    // their derivatives taken above: allowed under a branch.)
+    if (all(field_uv >= vec2f(0.0)) && all(field_uv <= vec2f(1.0))) {
+        albedo = laid(albedo, textureSampleGrad(field_map, map_smp, field_uv, field_d.xy, field_d.zw), field_uv, 1.0);
+    }
+    if (ground.town.x > 0.0) {
+        albedo = laid(albedo, textureSampleGrad(town_map, map_smp, town_uv, town_d.xy, town_d.zw), town_uv, ground.town.x);
+    }
     s.albedo = albedo;
     s.metal = mat.rough_metal.y * arm.b;
     s.gloss = 1.0 - mat.rough_metal.x * arm.g + 0.0000001;

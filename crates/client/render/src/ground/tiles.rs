@@ -16,9 +16,9 @@
 use crate::gpu::meshes::Vertex;
 use client_base::noise::smoothstep;
 use client_scene::land_bake::rect_box;
+use client_scene::land_bake::{CELL as LAND_CELL, SampleRect as LandRect};
 use client_scene::nature::{GROUND_TILE, LandscapeLayout};
 use client_scene::roads::country_roads::ROAD_VERGE;
-use client_scene::land_bake::{CELL as LAND_CELL, SampleRect as LandRect};
 
 /// The tiles' side (m).
 pub const TILE: f64 = GROUND_TILE;
@@ -664,7 +664,12 @@ impl Tiles {
         let size = layout.painter().patchwork().map_or(0.0, |p| p.grid.size);
         let fields = if size > 0.0 { 2.16 * size + 3.1 } else { 0.0 };
         if fields > 0.0 {
-            bx = [bx[0] - fields, bx[1] - fields, bx[2] + fields, bx[3] + fields];
+            bx = [
+                bx[0] - fields,
+                bx[1] - fields,
+                bx[2] + fields,
+                bx[3] + fields,
+            ];
         }
         self.reshade(layout, bx);
         let moved = std::mem::take(&mut layout.built_moved);
@@ -735,7 +740,12 @@ pub fn road_levels(layout: &LandscapeLayout, positions: &[f32]) -> Vec<f32> {
         let Some(road) = layout.roads.near(f64::from(p[0]), f64::from(p[2])) else {
             continue;
         };
-        q[0] = (1.0 - smoothstep(road.width / 2.0 + 0.4, road.width / 2.0 + ROAD_VERGE, road.dist)) as f32;
+        q[0] = (1.0
+            - smoothstep(
+                road.width / 2.0 + 0.4,
+                road.width / 2.0 + ROAD_VERGE,
+                road.dist,
+            )) as f32;
         q[1] = (road.h - 0.02) as f32;
     }
     out

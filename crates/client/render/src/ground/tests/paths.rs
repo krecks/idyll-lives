@@ -42,7 +42,14 @@ fn fills_by_their_rule_inside_their_clip_less_what_is_taken_out() {
         g.fill_rule(Rule::EvenOdd);
         g.fill_style("#00FF0080");
         g.begin_path();
-        for [x, y] in [[34.0, 4.0], [60.0, 4.0], [60.0, 12.0], [42.0, 12.0], [42.0, 28.0], [34.0, 28.0]] {
+        for [x, y] in [
+            [34.0, 4.0],
+            [60.0, 4.0],
+            [60.0, 12.0],
+            [42.0, 12.0],
+            [42.0, 28.0],
+            [34.0, 28.0],
+        ] {
             g.line_to(x, y);
         }
         g.close_path();
@@ -75,7 +82,10 @@ fn fills_by_their_rule_inside_their_clip_less_what_is_taken_out() {
     assert_eq!(at(7, 37), [0, 0, 0, 0], "taken out");
     // An edge half covered: a level between (four samples).
     let edge = at(28, 16)[3];
-    assert!(edge == 0 || edge == 255 || (60..200).contains(&edge), "{edge}");
+    assert!(
+        edge == 0 || edge == 255 || (60..200).contains(&edge),
+        "{edge}"
+    );
 }
 
 #[test]
@@ -113,7 +123,11 @@ fn strokes_take_their_width_caps_and_the_transform() {
 #[test]
 fn a_radial_gradient_fades_from_its_middle_by_the_global_alpha() {
     let Some((m, _)) = drawn(64, 64, |g| {
-        let mut blot = Gradient { from: [32.0, 32.0, 0.0], to: [32.0, 32.0, 20.0], stops: Vec::new() };
+        let mut blot = Gradient {
+            from: [32.0, 32.0, 0.0],
+            to: [32.0, 32.0, 20.0],
+            stops: Vec::new(),
+        };
         use client_scene::farmland::FieldPainter;
         g.add_color_stop(&mut blot, 0.0, "#FF8000");
         g.add_color_stop(&mut blot, 1.0, "#FF800000");
@@ -126,7 +140,10 @@ fn a_radial_gradient_fades_from_its_middle_by_the_global_alpha() {
     // (Pixel (32, 32)'s middle is 0.7 px from the gradient's: 3.5 % of the way out, alpha 0.5 × 0.965.)
     let mid = px(&m, 64, 32, 32);
     assert!((mid[3] as i32 - 123).abs() <= 2, "{mid:?}");
-    assert!((mid[0] as i32 - 123).abs() <= 2 && (mid[1] as i32 - 62).abs() <= 2, "{mid:?}");
+    assert!(
+        (mid[0] as i32 - 123).abs() <= 2 && (mid[1] as i32 - 62).abs() <= 2,
+        "{mid:?}"
+    );
     // (10.5 px out: alpha 0.5 × 0.474.)
     let half = px(&m, 64, 42, 32)[3];
     assert!((half as i32 - 60).abs() <= 3, "{half}");

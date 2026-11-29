@@ -28,7 +28,17 @@ fn grounded(world: &WorldStructure) -> Option<(crate::frame::Renderer, Lot, Grou
     let mut layout = LandscapeLayout::new(world, Growth::default());
     layout.set_land(Some(bake_land(&layout, SIDE, SIDE)));
     let sun = test_sun(&mut renderer, [256.0, 0.0, 256.0], 30.0);
-    let mut lot = Lot::new(&renderer.gpu, &layouts, &set, &scene, &[], [256.0, 0.0, 256.0], 30.0, sun).ok()?;
+    let mut lot = Lot::new(
+        &renderer.gpu,
+        &layouts,
+        &set,
+        &scene,
+        &[],
+        [256.0, 0.0, 256.0],
+        30.0,
+        sun,
+    )
+    .ok()?;
     let mut ground = Ground::new(
         layout,
         Looks {
@@ -62,7 +72,9 @@ fn draw(renderer: &mut crate::frame::Renderer, lot: &mut Lot, now: f64) {
     };
     lot.plan(&mut renderer.budget, &light);
     renderer.gate.scene_changed();
-    renderer.frame(now, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
+    renderer.frame(now, 0.0, |frame| {
+        lot.draw(frame, &camera, &light, (320, 180))
+    });
 }
 
 #[test]
@@ -77,7 +89,11 @@ fn the_levels_not_drawn_are_let_go_the_one_drawn_is_kept() {
     assert!(lot.draws.0 >= 9, "the tiles in view drawn: {:?}", lot.draws);
     let g = ground.gpu.as_ref().expect("attached");
     assert!(g.instances.iter().all(|&i| i != NONE));
-    assert!(g.meshes.iter().all(|m| m[0] == NONE && m[1] != NONE && m[2] != NONE));
+    assert!(
+        g.meshes
+            .iter()
+            .all(|m| m[0] == NONE && m[1] != NONE && m[2] != NONE)
+    );
     // Near: the finest made where the camera's target is; far off: let go again, the one drawn kept.
     ground.frame(&mut lot, &renderer.gpu, (256.0, 256.0), (0.0, 0.0), 0.0);
     let g = ground.gpu.as_ref().expect("attached");
@@ -106,22 +122,50 @@ fn a_stamp_writes_only_its_tiles_rows_in_place() {
     ground.frame(&mut lot, &renderer.gpu, (180.0, 180.0), (0.0, 0.0), 0.0);
     draw(&mut renderer, &mut lot, 16.0);
     let before = ground.gpu.as_ref().expect("attached").meshes.clone();
-    let rows: Vec<_> = (0..before.len()).map(|k| lot.core.meshes.row(before[k][0].min(before[k][1])).base_vertex).collect();
+    let rows: Vec<_> = (0..before.len())
+        .map(|k| {
+            lot.core
+                .meshes
+                .row(before[k][0].min(before[k][1]))
+                .base_vertex
+        })
+        .collect();
     let cols = ground.layout.height_field().expect("a field").cols as usize;
     ground.layout.height_field_mut().expect("a field").h[90 * cols + 90] += 200;
-    let tiles = ground.stamp(&mut lot, &renderer.gpu, SampleRect { i0: 90.0, j0: 90.0, i1: 91.0, j1: 91.0 });
+    let tiles = ground.stamp(
+        &mut lot,
+        &renderer.gpu,
+        SampleRect {
+            i0: 90.0,
+            j0: 90.0,
+            i1: 91.0,
+            j1: 91.0,
+        },
+    );
     assert_eq!(tiles.len(), 1);
     let g = ground.gpu.as_ref().expect("attached");
     // (Written into the same rows of the core's buffer: no mesh made, none moved.)
     assert_eq!(g.meshes, before);
     for k in 0..before.len() {
-        assert_eq!(lot.core.meshes.row(before[k][0].min(before[k][1])).base_vertex, rows[k]);
+        assert_eq!(
+            lot.core
+                .meshes
+                .row(before[k][0].min(before[k][1]))
+                .base_vertex,
+            rows[k]
+        );
     }
     let k = tiles[0];
     let level = ground.tiles.drawn(k).expect("drawn");
     let h = ground.tiles.drawn_at(180.0, 180.0).expect("a tile there");
-    assert!((h - ground.layout.height_at(180.0, 180.0)).abs() < 1e-4, "{h}");
-    assert_eq!(ground.tiles.tiles[k].levels[level].map(|l| l.dirty), Some(crate::ground::tiles::Dirty::No));
+    assert!(
+        (h - ground.layout.height_at(180.0, 180.0)).abs() < 1e-4,
+        "{h}"
+    );
+    assert_eq!(
+        ground.tiles.tiles[k].levels[level].map(|l| l.dirty),
+        Some(crate::ground::tiles::Dirty::No)
+    );
     draw(&mut renderer, &mut lot, 33.0);
 }
 
@@ -148,7 +192,12 @@ fn ground_stamp_timing() {
             }
         }
         let t = std::time::Instant::now();
-        let rect = SampleRect { i0: (ci - 4) as f64, j0: (cj - 4) as f64, i1: (ci + 5) as f64, j1: (cj + 5) as f64 };
+        let rect = SampleRect {
+            i0: (ci - 4) as f64,
+            j0: (cj - 4) as f64,
+            i1: (ci + 5) as f64,
+            j1: (cj + 5) as f64,
+        };
         tiles += ground.stamp(&mut lot, &renderer.gpu, rect).len();
         times.push(t.elapsed().as_secs_f64() * 1000.0);
     }
@@ -163,7 +212,15 @@ fn ground_stamp_timing() {
         times[times.len() - 1]
     );
     let t = std::time::Instant::now();
-    let rect = SampleRect { i0: 100.0, j0: 120.0, i1: 109.0, j1: 129.0 };
+    let rect = SampleRect {
+        i0: 100.0,
+        j0: 120.0,
+        i1: 109.0,
+        j1: 129.0,
+    };
     ground.stroke_done(&mut lot, &renderer.gpu, rect, false);
-    eprintln!("ground stroke done: {:.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+    eprintln!(
+        "ground stroke done: {:.1} ms",
+        t.elapsed().as_secs_f64() * 1000.0
+    );
 }

@@ -513,11 +513,13 @@ fn describe<R>(
             },
         },
     });
-    let fragment = (format.is_some() || row.cutout || row.layout == Layout::Ground).then(|| wgpu::FragmentState {
-        module,
-        entry_point: Some("fs"),
-        compilation_options: options.clone(),
-        targets: if format.is_some() { &targets } else { &[] },
+    let fragment = (format.is_some() || row.cutout || row.layout == Layout::Ground).then(|| {
+        wgpu::FragmentState {
+            module,
+            entry_point: Some("fs"),
+            compilation_options: options.clone(),
+            targets: if format.is_some() { &targets } else { &[] },
+        }
     });
     make(&wgpu::RenderPipelineDescriptor {
         label: Some(row.name),

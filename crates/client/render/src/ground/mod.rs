@@ -101,15 +101,7 @@ impl<'w> Ground<'w> {
         let frame = tiles.frame.expect("laid");
         let mut pads = Pads::default();
         pads.draw(&layout, &frame, &PadRedraw::All, looks.slot, looks.stone);
-        let (w, d) = tiles::world_size(&layout);
-        let mask = match layout.surface.as_ref() {
-            Some(s) => {
-                let all = client_scene::roads::pads::pads_of(s, layout.laid_out().plots.len());
-                let (cw, cd) = (w.ceil().max(1.0) as u32, d.ceil().max(1.0) as u32);
-                (client_scene::roads::pads::pad_mask(&all, w, d), cw, cd)
-            }
-            None => (vec![0], 1, 1),
-        };
+        let mask = pad_mask(&layout);
         let block = GroundBlock {
             pad_area: [0.0, 0.0, mask.1 as f32, mask.2 as f32],
             ..GroundBlock::default()
@@ -137,7 +129,13 @@ impl<'w> Ground<'w> {
     /// The ground put on `lot`'s GPU: its region, the levels' shared indices, a mesh row a level made, an instance
     /// a tile, the pads, the maps drawn by `painter` (once its pipelines are: `frame` draws them then), and the
     /// ground's group 3 (its textures and block).
-    pub fn attach(&mut self, lot: &mut Lot, gpu: &Gpu, layouts: &Layouts, painter: &paths::Painter) {
+    pub fn attach(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        layouts: &Layouts,
+        painter: &paths::Painter,
+    ) {
         self.painter = painter.clone();
         let core = &mut lot.core;
         let f = self.frame_of();
@@ -154,7 +152,10 @@ impl<'w> Ground<'w> {
             let at = match core.meshes.indices.alloc(n) {
                 Some(at) => at,
                 None => {
-                    assert!(core.meshes.indices.grow(gpu, n), "room for the ground's indices");
+                    assert!(
+                        core.meshes.indices.grow(gpu, n),
+                        "room for the ground's indices"
+                    );
                     core.meshes.indices.alloc(n).expect("grown")
                 }
             };
@@ -314,9 +315,7 @@ impl<'w> Ground<'w> {
                         (None, NONE) => {}
                         (None, id) => {
                             let row = *core.meshes.row(id);
-                            core.meshes
-                                .vertices
-                                .free(row.base_vertex, row.vertex_count);
+                            core.meshes.vertices.free(row.base_vertex, row.vertex_count);
                             core.meshes.table.set(
                                 id,
                                 MeshRow {
@@ -334,10 +333,7 @@ impl<'w> Ground<'w> {
                                 continue;
                             };
                             let segs = TILE_LODS[q];
-                            let heights = self.tiles.tiles[k]
-                                .heights
-                                .as_deref()
-                                .expect("shaded");
+                            let heights = self.tiles.tiles[k].heights.as_deref().expect("shaded");
                             let s = level_sphere(&f.grid(k), segs, heights);
                             let sphere = [s[0], s[1] + datum, s[2], s[3]];
                             if id == NONE || l.dirty == Dirty::Made {
@@ -434,9 +430,9 @@ impl<'w> Ground<'w> {
                 else {
                     continue;
                 };
-                let inst = core
-                    .instances
-                    .add(InstanceRow::new(rows, id, flags::SHOWN | flags::NO_LAMPS));
+                let inst =
+                    core.instances
+                        .add(InstanceRow::new(rows, id, flags::SHOWN | flags::NO_LAMPS));
                 core.draws.place(g.region, kind as u32, inst);
                 made.push((id, inst));
             }
@@ -477,9 +473,133 @@ impl<'w> Ground<'w> {
             let redraw = pads::pads_to_redraw(&f, (!solved).then_some(bx), changed);
             self.pads
                 .draw(&self.layout, &f, &redraw, self.looks.slot, self.looks.stone);
+            self.mask_again(lot, gpu);
         }
+        self.maps_again(lot, gpu, false);
         self.sync(lot, gpu);
         Some(bx)
+    }
+
+    /// Another town on the same land taken on in place (`relay`; step 2's edits): laid out again, the pads drawn again
+    /// in the tiles where a lot came, went or moved or the land changed, the tiles there shaded again, the maps made
+    /// again. Says the box (m) whose woods and flowers are to be grown again (R-15), or None when nothing changed (or
+    /// it cannot be taken on in place: `can_relay`).
+    pub fn relay(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        world: &'w client_base::protocol_world::WorldStructure,
+    ) -> Option<[f64; 4]> {
+        if !self.layout.can_relay(world) {
+            return None;
+        }
+        let changed = self.layout.relayout(world);
+        let f = self.frame_of();
+        if self.layout.has_pads() {
+            let dirty = self.pads.changed(&self.layout, &f, changed.map(|c| c.rect));
+            let redraw = dirty.map_or(PadRedraw::All, PadRedraw::Tiles);
+            self.pads
+                .draw(&self.layout, &f, &redraw, self.looks.slot, self.looks.stone);
+            self.mask_again(lot, gpu);
+        }
+        self.maps_again(lot, gpu, true);
+        let out = changed.map(|c| {
+            let bx = Tiles::land_box(&self.layout, &c.rect, tiles::LAND_DONE_PAD, 0.0);
+            self.tiles.reshade(&self.layout, bx);
+            [
+                bx[0].min(c.bx[0]),
+                bx[1].min(c.bx[1]),
+                bx[2].max(c.bx[2]),
+                bx[3].max(c.bx[3]),
+            ]
+        });
+        self.sync(lot, gpu);
+        out
+    }
+
+    /// A height field taken on or let go of (None: the world's own): every tile shaded again, the pads, their mask and
+    /// the maps made again (`redrawLand`).
+    pub fn set_land(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        land: Option<client_scene::land_bake::HeightField>,
+    ) {
+        self.layout.set_land(land);
+        self.tiles.redraw_land(&self.layout);
+        let f = self.frame_of();
+        self.pads.draw(
+            &self.layout,
+            &f,
+            &PadRedraw::All,
+            self.looks.slot,
+            self.looks.stone,
+        );
+        self.mask_again(lot, gpu);
+        self.maps_again(lot, gpu, true);
+        self.sync(lot, gpu);
+    }
+
+    /// The pad mask made again from the pads as they are now, and written (its size may change: a new texture).
+    fn mask_again(&mut self, lot: &mut Lot, gpu: &Gpu) {
+        self.mask = pad_mask(&self.layout);
+        self.block.pad_area = [0.0, 0.0, self.mask.1 as f32, self.mask.2 as f32];
+        self.block_dirty = true;
+        let Some(g) = &mut self.gpu else {
+            return;
+        };
+        let t = &g.textures[0];
+        if (t.width(), t.height()) != (self.mask.1, self.mask.2) {
+            g.textures[0] = paths::texture(
+                gpu,
+                "pad mask",
+                wgpu::TextureFormat::R8Unorm,
+                (self.mask.1, self.mask.2),
+                1,
+            );
+        }
+        let t = &g.textures[0];
+        gpu.queue.write_texture(
+            t.as_image_copy(),
+            &self.mask.0,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(self.mask.1),
+                rows_per_image: None,
+            },
+            t.size(),
+        );
+        self.group(lot, gpu);
+    }
+
+    /// The maps laid again where they changed (the farmland's key and box, the farmland a stroke farmed or cut; with
+    /// `town`, the town's too: another town) and drawn.
+    fn maps_again(&mut self, lot: &mut Lot, gpu: &Gpu, town: bool) {
+        let key = |l: &LandscapeLayout| l.painter().farmland().map(|f| (f.key.clone(), f.bx));
+        let field_now = key(&self.layout);
+        if !town && field_now == self.maps.field_key {
+            return;
+        }
+        let mut fresh = maps::Maps::lay(&self.layout);
+        if !town {
+            fresh.town = self.maps.town.take();
+            fresh.town_area = self.maps.town_area;
+        }
+        fresh.field_key = field_now;
+        self.maps = fresh;
+        self.block.field_area = self.maps.field_area;
+        self.block.town_area = self.maps.town_area;
+        self.block_dirty = true;
+        if self.gpu.is_none() {
+            return;
+        }
+        self.maps_waiting = self.maps.waiting(&self.painter);
+        let [field, town_map] = self.maps.draw(gpu, &self.painter);
+        if let Some(g) = &mut self.gpu {
+            g.textures[1] = field;
+            g.textures[2] = town_map;
+        }
+        self.group(lot, gpu);
     }
 
     /// GPU bytes held: the tiles' levels' vertices (their indices once a level) and the maps.
@@ -500,13 +620,24 @@ impl<'w> Ground<'w> {
     }
 }
 
+/// The pad mask of `layout`'s surface now (a byte a metre, across, down; one empty texel without a surface).
+fn pad_mask(layout: &LandscapeLayout) -> (Vec<u8>, u32, u32) {
+    let (w, d) = tiles::world_size(layout);
+    match layout.surface.as_ref() {
+        Some(s) => {
+            let all = client_scene::roads::pads::pads_of(s, layout.laid_out().plots.len());
+            let (cw, cd) = (w.ceil().max(1.0) as u32, d.ceil().max(1.0) as u32);
+            (client_scene::roads::pads::pad_mask(&all, w, d), cw, cd)
+        }
+        None => (vec![0], 1, 1),
+    }
+}
+
 /// `n` vertices' room in the core's buffer (the level's old room given back first, `old`; grown when full).
 fn alloc(core: &mut Core, gpu: &Gpu, n: u32, old: u32) -> u32 {
     if old != NONE {
         let row = *core.meshes.row(old);
-        core.meshes
-            .vertices
-            .free(row.base_vertex, row.vertex_count);
+        core.meshes.vertices.free(row.base_vertex, row.vertex_count);
     }
     match core.meshes.vertices.alloc(n) {
         Some(at) => at,

@@ -29,6 +29,8 @@ const CLIP: u32 = 0x80;
 const WINDING: u32 = 0x7f;
 
 type Affine = [f64; 6];
+/// A clip path's polygons (device space), shared by the states and draws it clips.
+type ClipPath = Rc<Vec<Vec<[f64; 2]>>>;
 
 fn apply(m: &Affine, [x, y]: [f64; 2]) -> [f64; 2] {
     [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]
@@ -54,10 +56,14 @@ fn invert(m: &Affine) -> Affine {
 /// A CSS colour (`#rgb`, `#rrggbb`, `#rrggbbaa`) as straight sRGB and alpha, 0..1. Anything else: black.
 pub fn css(colour: &str) -> [f32; 4] {
     let hex = colour.trim().trim_start_matches('#');
-    let byte = |i: usize| u8::from_str_radix(hex.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0) as f32 / 255.0;
+    let byte = |i: usize| {
+        u8::from_str_radix(hex.get(i..i + 2).unwrap_or("00"), 16).unwrap_or(0) as f32 / 255.0
+    };
     match hex.len() {
         3 => {
-            let n = |i: usize| u8::from_str_radix(&hex[i..i + 1].repeat(2), 16).unwrap_or(0) as f32 / 255.0;
+            let n = |i: usize| {
+                u8::from_str_radix(&hex[i..i + 1].repeat(2), 16).unwrap_or(0) as f32 / 255.0
+            };
             [n(0), n(1), n(2), 1.0]
         }
         8 => [byte(0), byte(2), byte(4), byte(6)],
@@ -110,7 +116,7 @@ struct State {
     alpha: f64,
     op: Composite,
     /// The clip paths laid in this state and its parents' (device space, non-zero).
-    clips: Vec<Rc<Vec<Vec<[f64; 2]>>>>,
+    clips: Vec<ClipPath>,
 }
 
 impl Default for State {
@@ -148,9 +154,19 @@ struct Param {
 #[derive(Clone, Debug, PartialEq)]
 enum Draw {
     /// Triangles (device space) drawn as they are.
-    Direct { tris: Vec<[f32; 2]>, param: u32, op: Composite },
+    Direct {
+        tris: Vec<[f32; 2]>,
+        param: u32,
+        op: Composite,
+    },
     /// A triangle fan's triangles into the stencil by `rule`, then a cover over `bx`.
-    Stencil { tris: Vec<[f32; 2]>, rule: Rule, bx: [f32; 4], param: u32, op: Composite },
+    Stencil {
+        tris: Vec<[f32; 2]>,
+        rule: Rule,
+        bx: [f32; 4],
+        param: u32,
+        op: Composite,
+    },
 }
 
 /// The canvas calls the maps are painted with, recorded (see the file's comment). `w` × `h` pixels.
@@ -164,7 +180,7 @@ pub struct Canvas {
     params: Vec<Param>,
     /// Each draw and the clips it is drawn in (an index into `clips`; 0: none).
     draws: Vec<(Draw, usize)>,
-    clips: Vec<Vec<Rc<Vec<Vec<[f64; 2]>>>>>,
+    clips: Vec<Vec<ClipPath>>,
 }
 
 /// The corners of a circle of `r` (device pixels at `scale`) round `c`, user space.
@@ -357,7 +373,7 @@ impl Canvas {
             return 0;
         }
         let last = self.clips.len() - 1;
-        let same = |a: &[Rc<Vec<Vec<[f64; 2]>>>], b: &[Rc<Vec<Vec<[f64; 2]>>>]| {
+        let same = |a: &[ClipPath], b: &[ClipPath]| {
             a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Rc::ptr_eq(x, y))
         };
         if same(&self.clips[last], now) {
@@ -388,11 +404,27 @@ impl Canvas {
             self.push(Draw::Direct { tris, param, op });
             return;
         }
-        let mut bx = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        let mut bx = [
+            f32::INFINITY,
+            f32::INFINITY,
+            f32::NEG_INFINITY,
+            f32::NEG_INFINITY,
+        ];
         for t in &tris {
-            bx = [bx[0].min(t[0]), bx[1].min(t[1]), bx[2].max(t[0]), bx[3].max(t[1])];
+            bx = [
+                bx[0].min(t[0]),
+                bx[1].min(t[1]),
+                bx[2].max(t[0]),
+                bx[3].max(t[1]),
+            ];
         }
-        self.push(Draw::Stencil { tris, rule, bx, param, op });
+        self.push(Draw::Stencil {
+            tris,
+            rule,
+            bx,
+            param,
+            op,
+        });
     }
 
     fn device(&self, p: &[[f64; 2]]) -> Vec<[f64; 2]> {
@@ -590,14 +622,28 @@ impl Painter {
             alpha: out_part,
         };
         // (entry, blend (None: no colour), stencil front, back, read mask, write mask, the stencil's reference)
-        type Row = (&'static str, Option<wgpu::BlendState>, wgpu::StencilFaceState, wgpu::StencilFaceState, u32, u32);
+        type Row = (
+            &'static str,
+            Option<wgpu::BlendState>,
+            wgpu::StencilFaceState,
+            wgpu::StencilFaceState,
+            u32,
+            u32,
+        );
         let clipped = face(C::Equal, O::Keep, O::Keep);
         let covered = face(C::Less, O::Zero, O::Zero);
         let rows: [Row; 9] = [
             // direct (over, out), stencil (even-odd, non-zero), cover (over, out), clip (and, clear, set)
             ("fs_paint", Some(over), clipped, clipped, CLIP, 0),
             ("fs_paint", Some(out), clipped, clipped, CLIP, 0),
-            ("fs_none", None, face(C::Always, O::Keep, O::Invert), face(C::Always, O::Keep, O::Invert), 0xff, WINDING),
+            (
+                "fs_none",
+                None,
+                face(C::Always, O::Keep, O::Invert),
+                face(C::Always, O::Keep, O::Invert),
+                0xff,
+                WINDING,
+            ),
             (
                 "fs_none",
                 None,
@@ -608,9 +654,30 @@ impl Painter {
             ),
             ("fs_paint", Some(over), covered, covered, 0xff, WINDING),
             ("fs_paint", Some(out), covered, covered, 0xff, WINDING),
-            ("fs_none", None, face(C::Equal, O::Keep, O::Zero), face(C::Equal, O::Keep, O::Zero), WINDING, CLIP),
-            ("fs_none", None, face(C::Always, O::Keep, O::Zero), face(C::Always, O::Keep, O::Zero), 0xff, WINDING),
-            ("fs_none", None, face(C::Always, O::Keep, O::Replace), face(C::Always, O::Keep, O::Replace), 0xff, CLIP),
+            (
+                "fs_none",
+                None,
+                face(C::Equal, O::Keep, O::Zero),
+                face(C::Equal, O::Keep, O::Zero),
+                WINDING,
+                CLIP,
+            ),
+            (
+                "fs_none",
+                None,
+                face(C::Always, O::Keep, O::Zero),
+                face(C::Always, O::Keep, O::Zero),
+                0xff,
+                WINDING,
+            ),
+            (
+                "fs_none",
+                None,
+                face(C::Always, O::Keep, O::Replace),
+                face(C::Always, O::Keep, O::Replace),
+                0xff,
+                CLIP,
+            ),
         ];
         let made = rows.map(|(fs, blend, front, back, read, write)| {
             let targets = [Some(wgpu::ColorTargetState {
@@ -771,8 +838,16 @@ impl Painter {
                 clip_now = *clip;
             }
             match draw {
-                Draw::Direct { tris, param, op } => steps.push(Step::Direct(put(tris, *param), *op)),
-                Draw::Stencil { tris, rule, bx, param, op } => {
+                Draw::Direct { tris, param, op } => {
+                    steps.push(Step::Direct(put(tris, *param), *op))
+                }
+                Draw::Stencil {
+                    tris,
+                    rule,
+                    bx,
+                    param,
+                    op,
+                } => {
                     let fill = put(tris, *param);
                     let cover = put(&quad(*bx), *param);
                     steps.push(Step::Stencil(fill, *rule, cover, *op));
@@ -790,9 +865,21 @@ impl Painter {
             gpu.queue.write_buffer(&b, 0, bytes);
             b
         };
-        let vertices = buffer("paths vertices", wgpu::BufferUsages::VERTEX, bytemuck::cast_slice(&vs));
-        let params: &[Param] = if canvas.params.is_empty() { &[Param::zeroed()] } else { &canvas.params };
-        let params = buffer("paths params", wgpu::BufferUsages::STORAGE, bytemuck::cast_slice(params));
+        let vertices = buffer(
+            "paths vertices",
+            wgpu::BufferUsages::VERTEX,
+            bytemuck::cast_slice(&vs),
+        );
+        let params: &[Param] = if canvas.params.is_empty() {
+            &[Param::zeroed()]
+        } else {
+            &canvas.params
+        };
+        let params = buffer(
+            "paths params",
+            wgpu::BufferUsages::STORAGE,
+            bytemuck::cast_slice(params),
+        );
         // A block a square: its corner and size (pixels) and the map's (256 bytes apart: dynamic offsets).
         let side = TILE.min(w.max(h).next_power_of_two());
         let (tx, ty) = (w.div_ceil(side), h.div_ceil(side));
@@ -800,10 +887,19 @@ impl Painter {
         for j in 0..ty {
             for i in 0..tx {
                 let b = &mut blocks[((j * tx + i) * 64) as usize..];
-                b[..4].copy_from_slice(&[(i * side) as f32, (j * side) as f32, side as f32, side as f32]);
+                b[..4].copy_from_slice(&[
+                    (i * side) as f32,
+                    (j * side) as f32,
+                    side as f32,
+                    side as f32,
+                ]);
             }
         }
-        let blocks = buffer("paths squares", wgpu::BufferUsages::UNIFORM, bytemuck::cast_slice(&blocks));
+        let blocks = buffer(
+            "paths squares",
+            wgpu::BufferUsages::UNIFORM,
+            bytemuck::cast_slice(&blocks),
+        );
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("paths"),
             layout: &pipes.layout,
@@ -896,7 +992,9 @@ impl Painter {
                                 pass.draw(r.clone(), 0..1);
                             }
                             Step::Stencil(fill, rule, cover, op) => {
-                                pass.set_pipeline(&pipes.stencil[(*rule == Rule::NonZero) as usize]);
+                                pass.set_pipeline(
+                                    &pipes.stencil[(*rule == Rule::NonZero) as usize],
+                                );
                                 pass.draw(fill.clone(), 0..1);
                                 pass.set_pipeline(&pipes.cover[(*op == Composite::Out) as usize]);
                                 pass.set_stencil_reference(CLIP);

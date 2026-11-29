@@ -17,14 +17,16 @@ use client_base::protocol_town::{RoadKind, RoadPlan};
 use client_base::road_kinds::kind_info;
 use client_scene::farmland::FieldPainter;
 use client_scene::nature::LandscapeLayout;
-use client_scene::roads::motorway::{OVERPASS, all_barriers, without};
 use client_scene::roads::markings::junction_stretches;
+use client_scene::roads::motorway::{OVERPASS, all_barriers, without};
 use client_scene::roads::paving::{path_look, path_look_of};
 use client_scene::roads::town_paving::{
     COURSE, Edge, JOINT, LINE, PAVING_LOOK, PavingSurface, Tile, TownPaving, box_of, clip_rect,
     course_cells, town_paving,
 };
-use client_scene::roads::{bridge_spans, carriageway, has_sidewalks, lengths, plan_junctions, raised_spans, stretch_of};
+use client_scene::roads::{
+    bridge_spans, carriageway, has_sidewalks, lengths, plan_junctions, raised_spans, stretch_of,
+};
 
 /// Texels a metre at most, and a map's side at most (half a metre a texel over a Big world).
 const MAP_PER_M: f64 = 2.0;
@@ -102,7 +104,15 @@ impl FieldPainter for Canvas {
     fn arc(&mut self, x: f64, y: f64, r: f64, start: f64, end: f64) {
         Canvas::arc(self, x, y, r, start, end);
     }
-    fn create_radial_gradient(&mut self, x0: f64, y0: f64, r0: f64, x1: f64, y1: f64, r1: f64) -> Gradient {
+    fn create_radial_gradient(
+        &mut self,
+        x0: f64,
+        y0: f64,
+        r0: f64,
+        x1: f64,
+        y1: f64,
+        r1: f64,
+    ) -> Gradient {
         Gradient {
             from: [x0, y0, r0],
             to: [x1, y1, r1],
@@ -132,7 +142,13 @@ fn poly(g: &mut Canvas, p: &[[f64; 2]]) {
 /// lots in them, and the bays' lines (`paintPaving`).
 pub fn paint_paving(g: &mut Canvas, paving: &TownPaving, w: usize, d: usize) {
     let laid = paving.laid(w, d);
-    let whole = |i: usize| if laid.parts.contains_key(&i) { 0 } else { laid.codes[i] };
+    let whole = |i: usize| {
+        if laid.parts.contains_key(&i) {
+            0
+        } else {
+            laid.codes[i]
+        }
+    };
     let mut runs: Vec<(u8, usize, usize, usize)> = Vec::new();
     for z in 0..d {
         let mut x = 0;
@@ -149,7 +165,11 @@ pub fn paint_paving(g: &mut Canvas, paving: &TownPaving, w: usize, d: usize) {
         }
     }
     for &(c, x, z, n) in &runs {
-        g.fill_style(if c == Tile::YARD { PAVING_LOOK.yard } else { PAVING_LOOK.stone });
+        g.fill_style(if c == Tile::YARD {
+            PAVING_LOOK.yard
+        } else {
+            PAVING_LOOK.stone
+        });
         g.fill_rect(x as f64, z as f64, n as f64, 1.0);
     }
     // The joints: across a run where one runs along x through its row, and along its row where one runs along z.
@@ -183,7 +203,13 @@ pub fn paint_paving(g: &mut Canvas, paving: &TownPaving, w: usize, d: usize) {
     parts.sort_by_key(|(i, _)| **i);
     for (&i, polys) in parts {
         let (x, z, c) = ((i % w) as f64, (i / w) as f64, laid.codes[i]);
-        for cell in course_cells(x, z, x + 1.0, z + 1.0, if c == Tile::STONE { COURSE } else { 0.0 }) {
+        for cell in course_cells(
+            x,
+            z,
+            x + 1.0,
+            z + 1.0,
+            if c == Tile::STONE { COURSE } else { 0.0 },
+        ) {
             g.fill_style(if cell.joint {
                 PAVING_LOOK.joint
             } else if c == Tile::YARD {
@@ -267,7 +293,13 @@ pub fn town_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
     paint_paving(&mut g, &town_paving(&world.into()), w as usize, d as usize);
     g.line_cap(Cap::Round);
     // Farm fields on farm lots: soil in furrows.
-    for f in meta.world.as_ref().and_then(|l| l.fields.as_ref()).into_iter().flatten() {
+    for f in meta
+        .world
+        .as_ref()
+        .and_then(|l| l.fields.as_ref())
+        .into_iter()
+        .flatten()
+    {
         g.fill_style(SOIL);
         g.fill_rect(f.x, f.z, f.w, f.d);
         g.fill_style(FURROW);
@@ -296,7 +328,12 @@ pub fn town_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
     g.line_cap(Cap::Butt);
     for r in roads {
         for [s0, s1] in bridge_spans(r) {
-            stroke(&mut g, &stretch_of(r, s0, s1), r.width + 2.0 * BRIDGE_APRON, PAVEMENT);
+            stroke(
+                &mut g,
+                &stretch_of(r, s0, s1),
+                r.width + 2.0 * BRIDGE_APRON,
+                PAVEMENT,
+            );
         }
     }
     g.line_cap(Cap::Round);
@@ -342,7 +379,10 @@ pub fn town_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
             continue;
         }
         let total = *lengths(&r.points).last().expect("two points");
-        for piece in cut(r, &without(&[[0.0, total]], &junction_stretches(r, &plans, None), 0.05)) {
+        for piece in cut(
+            r,
+            &without(&[[0.0, total]], &junction_stretches(r, &plans, None), 0.05),
+        ) {
             stroke(&mut g, &piece, m, MEDIAN);
         }
     }
@@ -383,7 +423,12 @@ pub fn town_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
         .collect();
     for (i, spans) in &decks {
         for piece in cut(&roads[*i], spans) {
-            stroke(&mut g, &piece, roads[*i].width + 2.0 * OVERPASS.apron, CONCRETE);
+            stroke(
+                &mut g,
+                &piece,
+                roads[*i].width + 2.0 * OVERPASS.apron,
+                CONCRETE,
+            );
         }
     }
     for (i, spans) in &decks {
@@ -421,7 +466,12 @@ pub fn field_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
     g.stroke_style("#000");
     g.line_cap(Cap::Round);
     for p in &world.plots {
-        g.fill_rect(p.x - FIELD_LOT, p.z - FIELD_LOT, p.w + 2.0 * FIELD_LOT, p.d + 2.0 * FIELD_LOT);
+        g.fill_rect(
+            p.x - FIELD_LOT,
+            p.z - FIELD_LOT,
+            p.w + 2.0 * FIELD_LOT,
+            p.d + 2.0 * FIELD_LOT,
+        );
     }
     let meta = world.meta.as_ref();
     for green in meta.and_then(|m| m.greens.as_ref()).into_iter().flatten() {
@@ -442,7 +492,12 @@ pub fn field_map(layout: &LandscapeLayout) -> Option<(Canvas, [f32; 4])> {
         g.stroke();
     }
     g.restore();
-    let area = [x0 as f32, z0 as f32, (1.0 / (x1 - x0)) as f32, (1.0 / (z1 - z0)) as f32];
+    let area = [
+        x0 as f32,
+        z0 as f32,
+        (1.0 / (x1 - x0)) as f32,
+        (1.0 / (z1 - z0)) as f32,
+    ];
     Some((g, area))
 }
 
@@ -454,6 +509,8 @@ pub struct Maps {
     pub town_area: [f32; 4],
     /// The textures' bytes once drawn.
     drawn: u64,
+    /// The farmland's key and box the field map was laid for (`Farmland::key`): laid again only when they change.
+    pub field_key: Option<(String, [f64; 4])>,
 }
 
 impl Maps {
@@ -467,6 +524,7 @@ impl Maps {
             field_area,
             town_area,
             drawn: 0,
+            field_key: layout.painter().farmland().map(|f| (f.key.clone(), f.bx)),
         }
     }
 
@@ -481,7 +539,13 @@ impl Maps {
                     t
                 }
                 None => {
-                    let t = super::paths::texture(gpu, label, wgpu::TextureFormat::Rgba8Unorm, (1, 1), 1);
+                    let t = super::paths::texture(
+                        gpu,
+                        label,
+                        wgpu::TextureFormat::Rgba8Unorm,
+                        (1, 1),
+                        1,
+                    );
                     gpu.queue.write_texture(
                         t.as_image_copy(),
                         &[0; 4],
@@ -496,7 +560,10 @@ impl Maps {
                 }
             }
         };
-        let maps = [one(&self.field, "field map"), one(&self.town, "town ground map")];
+        let maps = [
+            one(&self.field, "field map"),
+            one(&self.town, "town ground map"),
+        ];
         self.drawn = drawn;
         maps
     }

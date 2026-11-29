@@ -6,9 +6,9 @@
 use super::tiles::{TILE, TileFrame};
 use crate::gpu::meshes::Vertex;
 use client_scene::geometry::{Geo, Indices, MeshOptions};
+use client_scene::land_bake::SampleRect as LandRect;
 use client_scene::nature::LandscapeLayout;
 use client_scene::roads::pads::{Pad, pad_geometry, pads_of};
-use client_scene::land_bake::SampleRect as LandRect;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 /// Which of the pads' tiles to draw again.
@@ -72,7 +72,11 @@ fn mesh_of(geo: &Geo, slot: u16, both: bool) -> PadMesh {
     let colours = m.colors.unwrap_or_default();
     let count = m.positions.len() / 3;
     let vertex = |i: usize, flip: f32| Vertex {
-        position: [m.positions[i * 3], m.positions[i * 3 + 1], m.positions[i * 3 + 2]],
+        position: [
+            m.positions[i * 3],
+            m.positions[i * 3 + 1],
+            m.positions[i * 3 + 2],
+        ],
         normal: [0, 1, 2].map(|k| (m.normals[i * 3 + k] * flip * 32767.0).round() as i16),
         slot,
         colour: [0, 1, 2, 3].map(|k| colours.get(i * 4 + k).copied().unwrap_or(255)),
@@ -124,7 +128,12 @@ impl Pads {
             .filter(|q| !was.contains(&key(q)))
             .chain(self.list.iter().filter(|q| !now.contains(&key(q))));
         for p in moved {
-            out.extend(frame.tiles_in([p.x - reach, p.z - reach, p.x + p.w + reach, p.z + p.d + reach]));
+            out.extend(frame.tiles_in([
+                p.x - reach,
+                p.z - reach,
+                p.x + p.w + reach,
+                p.z + p.d + reach,
+            ]));
         }
         if let Some(land) = land {
             out.extend(frame.tiles_in(super::tiles::Tiles::land_box(
@@ -139,15 +148,26 @@ impl Pads {
 
     /// The pads drawn for `layout`'s surface as it is now (nothing without one): the tiles `redraw` says (all: every
     /// tile's again); `slab`, `stone`: the ground's and the foundations' material slots.
-    pub fn draw(&mut self, layout: &LandscapeLayout, frame: &TileFrame, redraw: &PadRedraw, slab: u16, stone: u16) {
+    pub fn draw(
+        &mut self,
+        layout: &LandscapeLayout,
+        frame: &TileFrame,
+        redraw: &PadRedraw,
+        slab: u16,
+        stone: u16,
+    ) {
         let Some(surface) = layout.surface.as_ref() else {
             return;
         };
         let all = pads_of(surface, layout.laid_out().plots.len());
         let count = frame.count;
         let group_of = |x: f64, z: f64| -> f64 {
-            let j = ((z - frame.z0) / TILE).floor().clamp(0.0, (count - 1) as f64);
-            let i = ((x - frame.x0) / TILE).floor().clamp(0.0, (count - 1) as f64);
+            let j = ((z - frame.z0) / TILE)
+                .floor()
+                .clamp(0.0, (count - 1) as f64);
+            let i = ((x - frame.x0) / TILE)
+                .floor()
+                .clamp(0.0, (count - 1) as f64);
             j * count as f64 + i
         };
         // (For some tiles: the pads within reach of them, whose slabs, edges and neighbours' edges may fall in them.)
@@ -164,9 +184,9 @@ impl Pads {
                     .collect();
                 all.iter()
                     .filter(|p| {
-                        boxes
-                            .iter()
-                            .any(|b| p.x < b[2] && p.x + p.w > b[0] && p.z < b[3] && p.z + p.d > b[1])
+                        boxes.iter().any(|b| {
+                            p.x < b[2] && p.x + p.w > b[0] && p.z < b[3] && p.z + p.d > b[1]
+                        })
                     })
                     .copied()
                     .collect()

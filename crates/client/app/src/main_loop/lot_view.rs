@@ -22,9 +22,9 @@ use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
 use client_render::frame::{Frame, Renderer};
+use client_render::gpu::instances::flags;
 use client_render::ground::paths::Painter;
 use client_render::ground::{Ground, Looks};
-use client_render::gpu::instances::flags;
 use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
@@ -501,6 +501,8 @@ fn colour(hex: &str) -> [u8; 4] {
 }
 
 /// The lot of `world`: fetches its model files and maps, builds its scene. (A thing whose file fails is left out.)
+/// `reach`: a big world's ground drawn from its land, its levels' reach (None: the flat stand-in).
+#[allow(clippy::too_many_arguments)]
 async fn build(
     world: Rc<World>,
     items: Option<Rc<Vec<ItemPlacement>>>,
@@ -510,7 +512,15 @@ async fn build(
     layers: bool,
     looks: client_scene::house::HouseLooks,
     reach: Option<[f64; 2]>,
-) -> Result<(Built, Vec<build_mode::Thing>, Option<usize>, Option<Ground<'static>>), String> {
+) -> Result<
+    (
+        Built,
+        Vec<build_mode::Thing>,
+        Option<usize>,
+        Option<Ground<'static>>,
+    ),
+    String,
+> {
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
     };
@@ -656,16 +666,31 @@ async fn build(
 /// tile shaded, the pads drawn; `home`: the viewed plot's middle, whose pad is the datum. shortcut: the land's world is
 /// leaked (the layout borrows it for as long as the lot lives; one a load here), until the session (G-10) keeps the
 /// world the landscape is laid from.
-fn land_ground(world: &World, home: [f64; 2], slot: u16, stone: u16, reach: [f64; 2]) -> Ground<'static> {
+fn land_ground(
+    world: &World,
+    home: [f64; 2],
+    slot: u16,
+    stone: u16,
+    reach: [f64; 2],
+) -> Ground<'static> {
     let mut s = house::structure(world);
     s.junctions = world.junctions.as_deref().cloned();
     s.parking = world.parking.as_deref().cloned();
     s.car_parks = world.car_parks.as_deref().cloned();
     let land: &'static client_base::protocol_world::WorldStructure =
         Box::leak(Box::new(client_scene::nature::render_data::land_world(&s)));
-    let layout = client_scene::nature::LandscapeLayout::new(land, client_scene::nature::Growth::default());
+    let layout =
+        client_scene::nature::LandscapeLayout::new(land, client_scene::nature::Growth::default());
     let datum = layout.pad_at(home[0], home[1]).unwrap_or(0.0);
-    Ground::new(layout, Looks { slot, stone, datum, reach })
+    Ground::new(
+        layout,
+        Looks {
+            slot,
+            stone,
+            datum,
+            reach,
+        },
+    )
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -1301,7 +1326,8 @@ impl LotView {
                             };
                             self.build.made(&renderer.gpu, layouts, set, &mut lot, made);
                         }
-                        if let (Some(mut ground), Some(painter)) = (l.ground.take(), &self.painter) {
+                        if let (Some(mut ground), Some(painter)) = (l.ground.take(), &self.painter)
+                        {
                             ground.attach(&mut lot, &renderer.gpu, layouts, painter);
                             self.ground = Some(ground);
                         }
@@ -1478,7 +1504,11 @@ impl LotView {
                 (blend / TOWN_FADE).min(1.0)
             };
             let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
-            let town = if renderer.diag.has("notownwoods") { 0.0 } else { blend };
+            let town = if renderer.diag.has("notownwoods") {
+                0.0
+            } else {
+                blend
+            };
             if ground.frame(lot, &renderer.gpu, target, (town, radius), map) {
                 renderer.gate.scene_changed();
             }
@@ -1602,7 +1632,10 @@ impl LotView {
         let f = play.apply(f64::from(w), f64::from(h.max(1)), &NoWorld);
         let cam = &play.camera;
         let (eye, target) = cam.drawn();
-        let radius = (0..3).map(|k| (eye[k] - target[k]).powi(2)).sum::<f64>().sqrt();
+        let radius = (0..3)
+            .map(|k| (eye[k] - target[k]).powi(2))
+            .sum::<f64>()
+            .sqrt();
         self.town = (f.blend, radius);
         let camera = Camera {
             eye: eye.map(|x| x as f32),

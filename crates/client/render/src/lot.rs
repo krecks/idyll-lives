@@ -1467,7 +1467,9 @@ impl Lot {
         let pipes = [
             rows(Pass::Main, &|_| true),
             rows(Pass::Sun, &Kind::casts),
-            rows(Pass::Prepass, &|k| key.prepass && (k.casts() || k == Kind::Ground)),
+            rows(Pass::Prepass, &|k| {
+                key.prepass && (k.casts() || k == Kind::Ground)
+            }),
             rows(Pass::Mirror, &|_| true),
             rows(Pass::Lamp, &|k| {
                 key.lamp_shadows && matches!(k, Kind::Opaque | Kind::Cutout)
