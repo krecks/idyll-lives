@@ -130,7 +130,9 @@ pub(super) async fn build(
         if world.junctions.as_ref().is_some_and(|j| !j.is_empty()) {
             keys.push(client_render::signal_draw::SIGNAL_MODEL.to_string());
         }
-        keys.retain(|k| !s.has_model(k));
+        // (And the garden birds' five parts each: `birds::PART_KEY`.)
+        keys.extend(client_scene::birds::bird_models());
+        keys.retain(|k| !s.has_model(k) && !s.has_model(&super::birds::part_key(k, 0)));
         (s.options().lod, keys)
     };
     // The models' files the street has not made yet (a far version beside the full one where it draws one), each
@@ -165,6 +167,19 @@ pub(super) async fn build(
             }
         };
         let near = file_of(key.clone(), entry.entry.url.clone()).await;
+        if key.starts_with("model.bird.") {
+            if let (true, Some(file)) = (near, assets.files.borrow().get(&key)) {
+                super::birds::make_parts(
+                    &mut street.borrow_mut(),
+                    scene,
+                    &key,
+                    &entry,
+                    file,
+                    &material,
+                );
+            }
+            continue;
+        }
         let far_key = format!("{key}|far");
         let far =
             entry.entry.far.is_some() && file_of(far_key.clone(), entry.entry.far.clone()).await;

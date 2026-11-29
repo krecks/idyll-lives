@@ -1103,6 +1103,15 @@ impl Street {
         out
     }
 
+    /// Every model copy the planned groups place, by key (game space, before the pad's lowering): where the garden
+    /// birds may live (`pc/street.ts` `plants`).
+    pub fn model_copies(&self) -> impl Iterator<Item = (&str, &[f32; 16])> {
+        self.groups
+            .values()
+            .flat_map(|g| &g.models)
+            .flat_map(|(k, copies, _)| copies.iter().map(move |c| (k.as_str(), c)))
+    }
+
     /// Whether model `key`'s parts are in (`set_model`).
     pub fn has_model(&self, key: &str) -> bool {
         self.model_parts.contains_key(key)

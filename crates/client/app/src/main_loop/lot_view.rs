@@ -59,6 +59,7 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 use std::rc::Rc;
 
+mod birds;
 mod build_mode;
 mod house;
 mod overview;
@@ -437,6 +438,9 @@ pub struct LotView {
     signal_draw: client_render::signal_draw::SignalDraw,
     signals_written: bool,
     signals_of: Option<Rc<Vec<client_base::protocol_world::JunctionInfo>>>,
+    /// The garden birds (S-09's life, drawn by `birds::BirdDraw`), and the viewed plot their habitat was set for.
+    birds: Option<client_scene::birds::Birds<birds::BirdDraw, birds::Manifest>>,
+    birds_for: Option<[f64; 4]>,
     /// `?standin=1` (a bench build): a big world drawn on the flat stand-in, not its ground (what the ground costs).
     standin: bool,
     /// `?nowater=1` (a bench build): no water and no clouds' band (what they cost, R-16).
@@ -1473,6 +1477,8 @@ impl LotView {
             signal_draw: Default::default(),
             signals_written: false,
             signals_of: None,
+            birds: None,
+            birds_for: None,
             cars_of: None,
             standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
             nowater: cfg!(feature = "bench") && param(url, "nowater") == Some("1"),
@@ -2247,6 +2253,9 @@ impl LotView {
                         if !lot.has_side() {
                             self.cars.forget();
                             self.signal_draw.forget();
+                            if let Some(b) = &mut self.birds {
+                                b.view.forget();
+                            }
                         }
                         // The street into the new lot, in this frame (R-17).
                         if let Some(street) = &self.street {
@@ -2471,6 +2480,68 @@ impl LotView {
                 }
                 // (The menus' town has no movers: `townView.blend` 0 there.)
                 let menus = self.menus.as_ref().is_some_and(|m| m.on);
+                // The garden birds (`pc/birds.ts`): their habitat round the viewed lot once its street is planned, a
+                // frame of their life, what they wrote placed (`?diag=nobirds`: none, to measure what they cost).
+                if let (Some(assets), Some(content), Some(world), Some(view)) = (
+                    &self.assets,
+                    &self.content,
+                    &self.world,
+                    self.viewing.filter(|_| !renderer.diag.has("nobirds")),
+                ) {
+                    use client_scene::birds::{BirdFrame, BirdQuality, Birds};
+                    let q = renderer.quality.settings.birds;
+                    let life = self.birds.get_or_insert_with(|| {
+                        let mut b = Birds::new(
+                            birds::BirdDraw::new(assets.clone()),
+                            birds::Manifest(assets.clone()),
+                            false,
+                            Box::new(js_sys::Math::random),
+                        );
+                        if let Some(job) = b.set_quality(BirdQuality {
+                            count: q.count,
+                            range: q.range,
+                        }) {
+                            b.finish_habitat(job);
+                        }
+                        b
+                    });
+                    if self.birds_for != Some(view) && s.is_planned() {
+                        self.birds_for = Some(view);
+                        let [x, z, w, d] = view;
+                        life.set_habitat(birds::habitat(
+                            Rc::new(street::street_world(world)),
+                            ViewRect { x, z, w, d },
+                            content,
+                            &birds::Manifest(assets.clone()),
+                            &s,
+                            self.ground.as_ref().map(|g| &g.layout),
+                            q.range,
+                            (self.minute / 60.0) % 24.0,
+                        ));
+                    }
+                    life.set_visible(!menus);
+                    let pad = s.pad().unwrap_or(0.0);
+                    let eye = camera.eye.map(f64::from);
+                    life.update(&BirdFrame {
+                        dt: dt / 1000.0,
+                        speed: self.speed,
+                        hour: (self.minute / 60.0) % 24.0,
+                        camera: [eye[0], eye[1] + pad, eye[2]],
+                        residents: Vec::new(),
+                        resident_count: 0,
+                        visible: Vec::new(),
+                        seed: Vec::new(),
+                        seed_count: 0,
+                        calm: false,
+                        roof: false,
+                    });
+                    changed |= life.view.flush(
+                        lot,
+                        &renderer.gpu,
+                        &mut |lot, key| s.model_meshes(lot, &renderer.gpu, key).map(|m| m.0),
+                        pad as f32,
+                    );
+                }
                 let movers: Vec<client_render::town_view::Mover> = if blend > 0.0 && !menus {
                     use client_render::town_view::{Mover, MoverKind};
                     self.cars
