@@ -87,6 +87,7 @@ fn to_u8(x: f64) -> u8 {
 
 /// Builds vertex arrays (positions, normals and UVs in 64-bit floats, so `mesh_data` rounds them to 32 bits; colours
 /// and the cutaway a byte a channel, as uploaded).
+#[derive(Clone)]
 pub struct Geo {
     p: Vec<f64>,
     n: Vec<f64>,
@@ -109,6 +110,45 @@ pub struct Geo {
     /// Vertices below this height (m) sink `sink_by` under the stub where their wall is cut (`sink_under`); None: none.
     sink_top: Option<f64>,
     sink_by: f64,
+    /// While set, `poly` writes nothing and keeps each call here instead (the street's `RoutedGeo`: each polygon goes
+    /// into the chunk its middle is in, replayed there with `Routed::replay`).
+    pub routed: Option<Vec<Routed>>,
+}
+
+/// A `poly` call kept by a routing `Geo` (`Geo::routed`): its arguments and the state it was made in.
+#[derive(Clone)]
+pub struct Routed {
+    pub points: Vec<V3>,
+    pub n: V3,
+    pub uvs: Option<Vec<[f64; 2]>>,
+    pub alphas: Option<Vec<f64>>,
+    pub tints: Option<Vec<V3>>,
+    pub rgba: [f64; 4],
+    pub kind: u32,
+    pub mask_a: u32,
+    pub mask_b: u32,
+}
+
+impl Routed {
+    /// The polygon's middle (x, z): which chunk it goes into.
+    pub fn middle(&self) -> (f64, f64) {
+        let (mut x, mut z) = (0.0, 0.0);
+        for p in &self.points {
+            x += p[0];
+            z += p[2];
+        }
+        let n = self.points.len() as f64;
+        (x / n, z / n)
+    }
+
+    /// Writes it into `g` in the state it was made in (as the TS's `RoutedGeo.poly` sets the target's).
+    pub fn replay(&self, g: &mut Geo) {
+        [g.r, g.g, g.b, g.a] = self.rgba;
+        g.kind = self.kind;
+        g.mask_a = self.mask_a;
+        g.mask_b = self.mask_b;
+        g.poly(&self.points, self.n, self.uvs.as_deref(), self.alphas.as_deref(), self.tints.as_deref());
+    }
 }
 
 impl Default for Geo {
@@ -137,7 +177,15 @@ impl Geo {
             ease: 0.0,
             sink_top: None,
             sink_by: 0.0,
+            routed: None,
         }
+    }
+
+    /// A geometry that keeps its polygons to route them (`Geo::routed`).
+    pub fn routing() -> Geo {
+        let mut g = Geo::new();
+        g.routed = Some(Vec::new());
+        g
     }
 
     /// Positions (3 a vertex), as written.
@@ -255,6 +303,20 @@ impl Geo {
         alphas: Option<&[f64]>,
         tints: Option<&[V3]>,
     ) -> &mut Self {
+        if let Some(list) = &mut self.routed {
+            list.push(Routed {
+                points: points.to_vec(),
+                n,
+                uvs: uvs.map(<[_]>::to_vec),
+                alphas: alphas.map(<[_]>::to_vec),
+                tints: tints.map(<[_]>::to_vec),
+                rgba: [self.r, self.g, self.b, self.a],
+                kind: self.kind,
+                mask_a: self.mask_a,
+                mask_b: self.mask_b,
+            });
+            return self;
+        }
         let mut ids = Vec::with_capacity(points.len());
         for (i, p) in points.iter().enumerate() {
             let [u, v] = uvs

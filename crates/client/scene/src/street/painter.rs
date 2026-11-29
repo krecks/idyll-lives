@@ -1,12 +1,12 @@
-//! The street's plain-finish painter (`render/shared/street.ts` `Painter`) as the cars use it: a frame at (x, z) turned
-//! `yaw`, and the polygons, boxes and tubes drawn in it into a `Geo`.
-//!
-//! shortcut: street.ts's `Painter` is S-06's; this holds the part the cars need (no `ground` under the frame), by the
-//! same maths. When S-06's lands this goes and `cars.rs` uses that one.
+//! The street's plain-finish painter (`render/shared/street.ts` `Painter`): a frame at (x, z) turned `yaw` (its heights
+//! sheared along its +z by `rise`, a deck that climbs), and the polygons, boxes and tubes drawn in it into a `Geo`, in a
+//! plain finish (colour, roughness and metalness in the vertex alpha: `encode_finish`). The TS's `ground` (the land under
+//! a frame, added to its height) is the caller's: it adds it to `y` (`at_on`), so a planned part keeps no borrow of it.
 
 use crate::geometry::{eased_box, encode_finish, Geo, V3};
 use client_base::pmath;
 
+#[derive(Clone)]
 pub struct Painter {
     pub geo: Geo,
     ox: f64,
@@ -49,12 +49,22 @@ impl Painter {
 
     /// The frame at (x, z) turned `yaw`, `y` up.
     pub fn at(&mut self, x: f64, z: f64, yaw: f64, y: f64) -> &mut Self {
+        self.at_rise(x, z, yaw, y, 0.0)
+    }
+
+    /// The frame at (x, z) turned `yaw`, `y` up on the ground there (`ground`, the TS painter's own).
+    pub fn at_on(&mut self, x: f64, z: f64, yaw: f64, y: f64, ground: Option<&dyn Fn(f64, f64) -> f64>) -> &mut Self {
+        self.at_rise(x, z, yaw, y + ground.map_or(0.0, |g| g(x, z)), 0.0)
+    }
+
+    /// `at`, its heights sheared along its +z by `rise` a metre (a deck that climbs).
+    pub fn at_rise(&mut self, x: f64, z: f64, yaw: f64, y: f64, rise: f64) -> &mut Self {
         self.ox = x;
         self.oy = y;
         self.oz = z;
         self.c = pmath::cos(yaw);
         self.s = pmath::sin(yaw);
-        self.rise = 0.0;
+        self.rise = rise;
         self
     }
 

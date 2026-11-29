@@ -85,6 +85,7 @@ impl HouseSurface {
 }
 
 /// One mesh of a house: its geometry and name, what it's drawn with, and how. Empty ones are listed too.
+#[derive(Clone)]
 pub struct HousePart {
     pub geo: Geo,
     pub name: String,
@@ -834,6 +835,7 @@ pub struct GarageSpec {
 /// its wall.
 pub type Lamp = ([f64; 5], Option<u32>);
 
+#[derive(Clone)]
 pub struct SilhouettePlan<'a> {
     /// The street's houses' meshes (one per material for the whole street).
     pub parts: Vec<HousePart>,

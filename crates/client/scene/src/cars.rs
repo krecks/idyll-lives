@@ -6,11 +6,10 @@
 //!
 //! Engine-neutral: the street and the moving cars draw them.
 
-mod painter;
 pub mod way;
 
 pub use client_worldgen::garage::{GARAGE_DEPTH, GARAGE_WIDTH};
-pub use painter::Painter;
+pub use crate::street::painter::Painter;
 
 use crate::characters::rig::wrap_angle;
 use crate::geometry::{facing, EASE, V3};
