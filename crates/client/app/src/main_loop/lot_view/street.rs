@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 /// The world as the street reads it: the house's copy (`house::structure`) with what the street needs beside it (the
 /// fences, light poles, junctions, car parks, flats...).
-fn street_world(world: &World) -> WorldStructure {
+pub(super) fn street_world(world: &World) -> WorldStructure {
     let mut w = house::structure(world);
     w.fences = world.fences.as_deref().cloned();
     w.staff = world.staff.as_deref().cloned();
@@ -125,7 +125,12 @@ pub(super) async fn build(
     let (lod, keys) = {
         let s = street.borrow();
         s.register(scene);
-        let keys: Vec<String> = s.models().into_iter().filter(|k| !s.has_model(k)).collect();
+        let mut keys: Vec<String> = s.models();
+        // (The traffic lights' model with the street's, the first time a world has junctions: `signal_draw`.)
+        if world.junctions.as_ref().is_some_and(|j| !j.is_empty()) {
+            keys.push(client_render::signal_draw::SIGNAL_MODEL.to_string());
+        }
+        keys.retain(|k| !s.has_model(k));
         (s.options().lod, keys)
     };
     // The models' files the street has not made yet (a far version beside the full one where it draws one), each

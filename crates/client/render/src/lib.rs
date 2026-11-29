@@ -25,6 +25,7 @@ pub mod post;
 pub mod preview;
 pub mod residents;
 pub mod rooms;
+pub mod signal_draw;
 pub mod sky;
 pub mod stats;
 pub mod street;

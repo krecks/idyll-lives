@@ -61,6 +61,7 @@ use std::rc::Rc;
 
 mod build_mode;
 mod house;
+mod overview;
 mod residents;
 mod street;
 
@@ -430,6 +431,12 @@ pub struct LotView {
     /// The households' cars and the taxis drawn near (R-18), and the world's cars they were built for.
     cars: client_render::movers::CarDraws,
     cars_of: Option<Rc<Vec<client_base::protocol_world::CarInfo>>>,
+    /// The traffic lights (`pc/signals.ts`): the rule, its copies on the side core, whether the rule wrote them this
+    /// frame, the world's junctions their crosswalks were read from.
+    signals: client_render::movers::Signals,
+    signal_draw: client_render::signal_draw::SignalDraw,
+    signals_written: bool,
+    signals_of: Option<Rc<Vec<client_base::protocol_world::JunctionInfo>>>,
     /// `?standin=1` (a bench build): a big world drawn on the flat stand-in, not its ground (what the ground costs).
     standin: bool,
     /// `?nowater=1` (a bench build): no water and no clouds' band (what they cost, R-16).
@@ -454,6 +461,8 @@ pub struct LotView {
     town_centre: [f64; 3],
     /// The game's camera, and the time of the last frame (ms).
     play: PlayCamera,
+    /// The menus' town's rig (`cam=town`), made the first time it is asked for.
+    menus: Option<overview::Menus>,
     last: f64,
     minute: f64,
     /// What this frame draws: the camera and light (None: nothing to draw yet).
@@ -1460,6 +1469,10 @@ impl LotView {
             town: (0.0, 0.0),
             town_lots: None,
             cars: Default::default(),
+            signals: Default::default(),
+            signal_draw: Default::default(),
+            signals_written: false,
+            signals_of: None,
             cars_of: None,
             standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
             nowater: cfg!(feature = "bench") && param(url, "nowater") == Some("1"),
@@ -1481,6 +1494,7 @@ impl LotView {
             street_eye: None,
             town_centre: [0.0; 3],
             play: PlayCamera::new(),
+            menus: None,
             last: f64::NAN,
             minute: 12.0 * 60.0,
             now: None,
@@ -1730,6 +1744,31 @@ impl LotView {
             self.cars
                 .poses
                 .set_view(self.stream.then_some(self.roam.chunks.as_slice()), o.x, o.z);
+            // The traffic lights' heads (`pc/signals.ts`): the crosswalks once a world, the view as the cars' (none in
+            // the menus' town, which draws no world layer; `?diag=nosignals`: none, to measure what they cost).
+            if let Some(world) = &self.world
+                && let Some(j) = &world.junctions
+                && self.signals_of.as_ref().is_none_or(|o| !Rc::ptr_eq(o, j))
+            {
+                self.signals
+                    .set_crosswalks(client_scene::street::signals::crosswalk_rows(
+                        &street::street_world(world),
+                    ));
+                self.signals_of = Some(j.clone());
+            }
+            let menus = self.menus.as_ref().is_some_and(|m| m.on);
+            let none: &[f64] = &[];
+            self.signals.set_view(
+                if menus || renderer.diag.has("nosignals") {
+                    Some(none)
+                } else {
+                    self.stream.then_some(self.roam.chunks.as_slice())
+                },
+                o.x,
+                o.z,
+            );
+            let (signals, signals_written) = (&mut self.signals, &mut self.signals_written);
+            let street_shadows = renderer.quality.settings.street_shadows;
             let poses = &mut self.cars.poses;
             let (lot, contents) = (&mut self.lot, &mut self.contents);
             let (life, seen, plot) = (
@@ -1775,6 +1814,7 @@ impl LotView {
                     * f.steps
                     / rate;
                 poses.pose(f.prev, f.curr, layout, f.alpha, f.steps, ahead);
+                *signals_written |= signals.update(f.curr, layout, street_shadows);
                 if let (true, Some(life)) = (town_on, life.as_ref()) {
                     let far: Vec<(f64, f64)> = poses
                         .cars
@@ -2206,6 +2246,7 @@ impl LotView {
                         // (No side core handed on: the cars go up on the new one.)
                         if !lot.has_side() {
                             self.cars.forget();
+                            self.signal_draw.forget();
                         }
                         // The street into the new lot, in this frame (R-17).
                         if let Some(street) = &self.street {
@@ -2361,7 +2402,9 @@ impl LotView {
                 now,
             );
             if self.stream && !self.builds.busy() {
-                s.set_chunks(Some(&self.roam.chunks));
+                // (The menus' town draws every lot dressed: the whole town, `overview.ts`.)
+                let menus = self.menus.as_ref().is_some_and(|m| m.on);
+                s.set_chunks((!menus).then_some(self.roam.chunks.as_slice()));
                 // (Planned in the roaming slice, uploaded within the frame's byte budget: no frame waits on it.)
                 let clock = renderer.gpu.hooks.now;
                 let until = clock() + STREAM_SLICE_MS;
@@ -2394,7 +2437,41 @@ impl LotView {
                 changed |= self
                     .cars
                     .draw(lot, &renderer.gpu, s.plain_slot(), &ground, datum);
-                let movers: Vec<client_render::town_view::Mover> = if blend > 0.0 {
+                // The traffic lights, their meshes up once the street has the model (`signal_draw`).
+                {
+                    use client_render::signal_draw::{SIGNAL_MODEL, signal_parts};
+                    if !self.signal_draw.ready()
+                        && self.signals.count() > 0
+                        && let Some(assets) = &self.assets
+                        && let Some(entry) = assets
+                            .entries
+                            .get(SIGNAL_MODEL)
+                            .and_then(|e| serde_json::from_value::<ModelEntryX>(e.clone()).ok())
+                        && let Some(meshes) = s.model_meshes(lot, &renderer.gpu, SIGNAL_MODEL)
+                        && let Some(file) = assets.files.borrow().get(SIGNAL_MODEL)
+                    {
+                        let material = |key: &str| -> Option<MaterialEntry> {
+                            serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+                        };
+                        let parts = signal_parts(&entry, file, &material, s.plain_slot());
+                        self.signals
+                            .set_model(!meshes.1.is_empty(), parts[3].is_some());
+                        self.signal_draw
+                            .set_meshes(lot, &renderer.gpu, meshes, &parts);
+                    }
+                    changed |= self.signal_draw.draw(
+                        lot,
+                        &renderer.gpu,
+                        &self.signals,
+                        std::mem::take(&mut self.signals_written),
+                        &ground,
+                        datum,
+                        renderer.quality.settings.street_shadows,
+                    );
+                }
+                // (The menus' town has no movers: `townView.blend` 0 there.)
+                let menus = self.menus.as_ref().is_some_and(|m| m.on);
+                let movers: Vec<client_render::town_view::Mover> = if blend > 0.0 && !menus {
                     use client_render::town_view::{Mover, MoverKind};
                     self.cars
                         .poses
@@ -2451,7 +2528,7 @@ impl LotView {
                     if blend > 0.0 {
                         town.set_time(light.minute, self.weekday);
                         let houses = s.town_houses();
-                        let chunks = if self.stream {
+                        let chunks = if self.stream && !menus {
                             self.roam.chunks.clone()
                         } else {
                             Vec::new()
@@ -2639,15 +2716,29 @@ impl LotView {
                 ((ey - ty) / r).clamp(-1.0, 1.0).acos(),
             );
             let lens = (f64::from(camera.fov), f64::from(w) / f64::from(h.max(1)));
-            if self.haze.world(
-                reach,
-                &|x, z| l.height_at(x, z),
-                "world",
-                [ex, ey + datum, ez],
-                orbit,
-                lens,
-                lot.outdoor_block(),
-            ) {
+            // (The menus' town: the veil by the camera's distance and the curtain always, `landHaze.show`.)
+            let menus = self.menus.as_mut().filter(|m| m.on);
+            let told = match menus {
+                Some(m) => {
+                    let now = [r, ex, ez];
+                    let was = std::mem::replace(&mut m.haze, now) != now;
+                    if was {
+                        self.haze.set(reach, &|x, z| l.height_at(x, z), "world");
+                        self.haze.show(Some(r), ex, ez, lot.outdoor_block());
+                    }
+                    was
+                }
+                None => self.haze.world(
+                    reach,
+                    &|x, z| l.height_at(x, z),
+                    "world",
+                    [ex, ey + datum, ez],
+                    orbit,
+                    lens,
+                    lot.outdoor_block(),
+                ),
+            };
+            if told {
                 renderer.gate.scene_changed();
             }
             if let Some((_, set)) = pipelines {
@@ -2920,7 +3011,31 @@ impl LotView {
                 target,
             });
         }
-        let f = play.apply(f64::from(w), f64::from(h.max(1)), &NoWorld);
+        let (fw, fh) = (f64::from(w), f64::from(h.max(1)));
+        // `cam=town`: the menus' town, framed by the overview's rig (`bench.ts` `showTown`).
+        let f = match (held.filter(|v| v["cam"] == "town"), &self.world) {
+            (Some(_), Some(world)) => {
+                let menus = self
+                    .menus
+                    .get_or_insert_with(|| overview::rig(world, LENS.fov));
+                menus.on = true;
+                let rig = &mut menus.rig;
+                rig.set_viewport(fw, fh);
+                rig.frame((dt / 1000.0).min(0.1), fw / fh);
+                // (The menus' town is at datum 0; the street and the land here are drawn the focus lot's pad lower: the
+                // camera with them.)
+                let pad = self.street.as_ref().and_then(|s| s.borrow().pad());
+                let mut pose = rig.camera.clone();
+                pose.target.y -= pad.unwrap_or(0.0);
+                play.apply_menus(&pose, overview::reach(world), fw, fh, &NoWorld)
+            }
+            _ => {
+                if let Some(m) = &mut self.menus {
+                    m.on = false;
+                }
+                play.apply(fw, fh, &NoWorld)
+            }
+        };
         let cam = &play.camera;
         let (eye, target) = cam.drawn();
         let radius = (0..3)

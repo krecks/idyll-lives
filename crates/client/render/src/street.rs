@@ -104,7 +104,7 @@ pub struct Source {
 /// What a thing on another lot looks like (`StreetSource::look`).
 pub type LookOf = dyn Fn(&str) -> Option<ObjectLook>;
 /// A model's meshes on the side core, each with its kind: near, and far (empty without).
-type ModelMeshes = (Vec<(u32, Kind)>, Vec<(u32, Kind)>);
+pub type ModelMeshes = (Vec<(u32, Kind)>, Vec<(u32, Kind)>);
 
 /// The town laid out, with what it borrows. `TownStreet` borrows its planner, source, base and world; they are boxed
 /// here (their addresses never move) and `town` is declared first, so it is dropped before them.
@@ -1233,7 +1233,7 @@ impl Street {
     }
 
     /// Model `key`'s meshes on the side core (near, far), put up the first time.
-    fn model_meshes(&mut self, lot: &mut Lot, gpu: &Gpu, key: &str) -> Option<ModelMeshes> {
+    pub fn model_meshes(&mut self, lot: &mut Lot, gpu: &Gpu, key: &str) -> Option<ModelMeshes> {
         if let Some(m) = self.model_meshes.get(key) {
             return Some(m.clone());
         }
