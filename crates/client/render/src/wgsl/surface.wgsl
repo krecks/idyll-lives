@@ -72,7 +72,11 @@ fn glow_strength(extra: u32) -> f32 {
 @vertex
 fn vs(v: VertexIn) -> VsOut {
     let i = instance_at(v.instance);
-    let l = local_vertex(v);
+    var l = local_vertex(v);
+#if WIND && PASS_COLOR
+    // A plant (`wind.wgsl`): moved by the wind and sunk in the veil; still in the shadow passes.
+    l.pos = plant_moved(i, l.pos, WIND_KIND);
+#endif
     var o: VsOut;
     o.world = transform_point(i, l.pos);
     o.normal = transform_normal(i, l.normal);
@@ -86,6 +90,9 @@ fn vs(v: VertexIn) -> VsOut {
         tint = vec4f(1.0);
     }
     o.colour = l.colour;
+#if LEAVES && PASS_COLOR
+    o.colour = leaf_tinted(i, l.colour, o.normal, frame.sky.w);
+#endif
     o.tint = tint;
 #if GLOW
     // The instance's colour times the glow's (its alpha up to 1 too); what is past 1 multiplies the emission.
@@ -302,7 +309,12 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     }
     s.gloss = 1.0 - rough + 0.0000001;
     s.ao = arm.r;
+#if WIND
+    // (No contact shading among leaves and twigs: today's `withoutContact`.)
+    s.contact = 1.0;
+#else
     s.contact = contact_at(in.clip);
+#endif
     s.emissive = mat.emissive.rgb;
 
     let here = room_here(s.world, s.n);

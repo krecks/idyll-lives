@@ -69,4 +69,12 @@ struct Frame {
     // itself). w: the share of contact shading that direct light takes.
     look: vec4f,
     rooms: Rooms,
+    // The plants (H-06, `wind.wgsl`): x the wind's strength (1 as made; 0 still: Reduce motion, `?still`); yzw free.
+    plants: vec4f,
+    // The land's veil (today's `game_landVeil`, `game_veilFade`; the menus' town, `land_veil.rs`): its clear
+    // rectangle's middle (xy) and half sizes (zw, m); `veil_fade` x the metres past it to whole, y its strength (0 and
+    // w 0: no veil, as the game nearly always is), z the metres from the eye to whole, w the landscape's last metres
+    // where it rises to whole (`VEIL_EDGE`, 0: not). Read by the plants' sinking (`wind.wgsl`) and the haze's veil (H-07).
+    land_veil: vec4f,
+    veil_fade: vec4f,
 }

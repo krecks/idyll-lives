@@ -80,6 +80,12 @@ pub enum Kind {
     Film = 8,
     /// The house's panes in walls that follow the cutaway: glass with the wall-cut stream (a pane goes with its wall).
     HouseGlass = 9,
+    /// A plant's bark (`wgsl/wind.wgsl` `trunk`): bends in the wind.
+    Trunk = 10,
+    /// Leaves on an opaque finish (`foliage`): the wind, its flutter and the leaves' tint.
+    Foliage = 11,
+    /// Leaves cut out (`leaves`: leaf cards), as `Foliage`.
+    Leaves = 12,
 }
 
 impl Kind {
@@ -87,17 +93,36 @@ impl Kind {
     fn blended(self) -> bool {
         !matches!(
             self,
-            Kind::Opaque | Kind::Cutout | Kind::House | Kind::Decal
+            Kind::Opaque
+                | Kind::Cutout
+                | Kind::House
+                | Kind::Decal
+                | Kind::Trunk
+                | Kind::Foliage
+                | Kind::Leaves
         )
     }
 
     /// In the sun map.
     fn casts(self) -> bool {
-        matches!(self, Kind::Opaque | Kind::Cutout | Kind::House)
+        matches!(
+            self,
+            Kind::Opaque | Kind::Cutout | Kind::House | Kind::Trunk | Kind::Foliage | Kind::Leaves
+        )
+    }
+
+    /// A finished part's kind on finish `key`: the plants' finishes (those the wind moves) take theirs.
+    fn of_finish(self, key: &str) -> Kind {
+        match (client_scene::nature::wind_kind(key), self) {
+            (Some(w), Kind::Opaque) if w[1] > 0.0 => Kind::Foliage,
+            (Some(_), Kind::Opaque) => Kind::Trunk,
+            (Some(_), Kind::Cutout) => Kind::Leaves,
+            _ => self,
+        }
     }
 }
 
-const KINDS: [Kind; 10] = [
+const KINDS: [Kind; 13] = [
     Kind::Opaque,
     Kind::Cutout,
     Kind::Contact,
@@ -108,9 +133,12 @@ const KINDS: [Kind; 10] = [
     Kind::Glow,
     Kind::Film,
     Kind::HouseGlass,
+    Kind::Trunk,
+    Kind::Foliage,
+    Kind::Leaves,
 ];
 /// The rows of `wgsl/surface.wgsl` and `overlay.wgsl` the kinds are drawn with.
-const ROWS: [&str; 10] = [
+const ROWS: [&str; 13] = [
     "object",
     "object_cutout",
     "contact_shadow",
@@ -121,6 +149,9 @@ const ROWS: [&str; 10] = [
     "glow",
     "film",
     "house_glass",
+    "trunk",
+    "foliage",
+    "leaves",
 ];
 /// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
 const MAIN: usize = 0;
@@ -553,7 +584,8 @@ impl Scene {
                         Kind::Cutout
                     } else {
                         Kind::Opaque
-                    };
+                    }
+                    .of_finish(ov.finish.as_deref().unwrap_or_default());
                     (surface, kind, data)
                 }
                 None => {
@@ -1014,7 +1046,7 @@ pub struct Added {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 10]; 5],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 13]; 5],
     groups: &'a Groups,
     mirrors: &'a Mirrors,
     residents: Option<&'a Residents>,
@@ -1091,10 +1123,14 @@ pub struct Lot {
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
     /// them one by one with reference pictures. The session's: set once.
     pub mix: Option<[f64; 3]>,
+    /// How strongly the wind moves the plants (`wgsl/wind.wgsl`): 1 as made, 0 still (Reduce motion, `?still`).
+    pub wind: f32,
+    /// The daylight the plants' tint takes (`?daylight=` on the gallery), not the hour's.
+    pub daylight: Option<f32>,
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 10]; 5],
+    pipes: [[Option<wgpu::RenderPipeline>; 13]; 5],
     /// The mirrors' reflections (R-12).
     pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1458,7 +1494,11 @@ impl Lot {
             rows(Pass::Prepass, &|k| key.prepass && k.casts()),
             rows(Pass::Mirror, &|_| true),
             rows(Pass::Lamp, &|k| {
-                key.lamp_shadows && matches!(k, Kind::Opaque | Kind::Cutout)
+                key.lamp_shadows
+                    && matches!(
+                        k,
+                        Kind::Opaque | Kind::Cutout | Kind::Trunk | Kind::Foliage | Kind::Leaves
+                    )
             }),
         ];
         // The glasses: each face of a copy's template, in the world.
@@ -1491,6 +1531,8 @@ impl Lot {
             core,
             residents: None,
             mix: None,
+            wind: 1.0,
+            daylight: None,
             region,
             placed,
             house_preview,
@@ -1830,6 +1872,10 @@ impl Lot {
         let [x, y, z] = camera.eye;
         b.eye = [x, y, z, (frame.shown_ms / 1000.0) as f32];
         b.set_light(&lit, &LOOK, None);
+        b.plants[0] = self.wind;
+        if let Some(d) = self.daylight {
+            b.sky[3] = d;
+        }
         if let Some([density, from]) = light.fog {
             b.fog[3] = density;
             b.haze[0] = from;
@@ -2717,5 +2763,130 @@ mod tests {
         }
         assert!(lot.same(&camera, &light, (320, 180)));
         assert_eq!(pipelines::made_in_play(), 0);
+    }
+    /// The wind in `wgsl/lib/plants.wgsl` is `client_scene::nature`'s (`WIND`, `wind_kind`): the CPU's sway (things on
+    /// branches) and the shader's must not drift apart.
+    #[test]
+    fn the_shaders_wind_is_the_scenes() {
+        use client_scene::nature::{WIND, wind_kind};
+        let source = pipelines::FILES
+            .iter()
+            .find(|(f, _)| *f == "wind.wgsl")
+            .unwrap()
+            .1;
+        let v = |x: &[f64]| {
+            x.iter()
+                .map(|x| format!("{x:?}"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let g = WIND.gust;
+        let [a, b] = WIND.sway;
+        for line in [
+            format!("const WIND_DIR: vec2f = vec2f({});", v(&WIND.dir)),
+            format!("const WIND_PHASE: vec2f = vec2f({});", v(&WIND.phase)),
+            format!(
+                "const WIND_GUST: vec4f = vec4f({});",
+                v(&[g.base, g.amp, g.rate, g.phase])
+            ),
+            format!(
+                "const WIND_SWAY_A: vec3f = vec3f({});",
+                v(&[a.weight, a.rate, a.phase])
+            ),
+            format!(
+                "const WIND_SWAY_B: vec3f = vec3f({});",
+                v(&[b.weight, b.rate, b.phase])
+            ),
+            format!(
+                "const WIND_BARK: vec4f = vec4f({});",
+                v(&wind_kind("material.finish.bark").unwrap())
+            ),
+            format!(
+                "const WIND_LEAVES: vec4f = vec4f({});",
+                v(&wind_kind("material.finish.foliage").unwrap())
+            ),
+        ] {
+            assert!(source.contains(&line), "wind.wgsl lacks `{line}`");
+        }
+        assert_eq!(
+            wind_kind("material.finish.foliage"),
+            wind_kind("material.finish.leafcards")
+        );
+    }
+
+    /// The plants' kinds (`wgsl/wind.wgsl`) are drawn in the main view and cast in the sun's map, as an opaque thing.
+    #[test]
+    fn plants_draw_and_cast() {
+        let Some(mut renderer) = renderer(320, 180) else {
+            return;
+        };
+        let layouts = Layouts::new(&renderer.gpu.device);
+        let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+        let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+        pollster::block_on(fill);
+        let mut scene = Scene::default();
+        let plain = scene.surface(Surface::plain(0.8, 0.0));
+        let lawn = scene.ground([0.0; 3], [20.0; 2], plain, [90, 140, 60, 255]);
+        for kind in [Kind::Opaque, Kind::Trunk, Kind::Foliage] {
+            let (v, i) = ball(12, 1.0, [255; 4]);
+            scene.templates.push(vec![Part {
+                kind,
+                vertices: v,
+                indices: i,
+                cuts: Vec::new(),
+            }]);
+        }
+        let at = |x: f64| {
+            let mut m = [0.0; 16];
+            (m[0], m[5], m[10], m[15], m[12], m[13]) = (1.0, 1.0, 1.0, 1.0, x, 0.5);
+            m
+        };
+        scene.place(lawn, &at(0.0), flags::SHOWN);
+        for (t, x) in [(1, -3.0), (2, 0.0), (3, 3.0)] {
+            scene.place(t, &at(x), flags::SHOWN | flags::CASTS_SUN);
+        }
+        let mut sun = SunShadow::new(
+            &renderer.gpu,
+            &mut renderer.budget,
+            &renderer.quality.settings,
+            Diag::default(),
+        );
+        sun.set_square(sun_shadow::Square {
+            centre: [0.0; 3],
+            radius: 10.0,
+            relief: 0.0,
+        });
+        let mut lot = Lot::new(
+            &renderer.gpu,
+            &layouts,
+            &set,
+            &scene,
+            &[],
+            [0.0; 3],
+            10.0,
+            sun,
+        )
+        .expect("made");
+        let camera = Camera {
+            eye: [-8.0, 6.0, -8.0],
+            target: [0.0; 3],
+            fov: 0.7,
+            near: 0.3,
+            far: 400.0,
+        };
+        let light = Light {
+            minute: 10.0 * 60.0,
+            shading: Shading::Soft,
+            diag: Diag::default(),
+            fog: None,
+            walls: WallMode::Cutaway,
+            page: false,
+        };
+        lot.plan(&mut renderer.budget, &light);
+        renderer.gate.scene_changed();
+        renderer.frame(16.0, 0.0, |frame| {
+            lot.draw(frame, &camera, &light, (320, 180))
+        });
+        assert_eq!(lot.draws, (4, 3), "the ground and three balls; three cast");
     }
 }

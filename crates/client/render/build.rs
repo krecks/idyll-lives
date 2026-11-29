@@ -99,20 +99,6 @@ const PLANNED: &[(&str, &str, &str)] = &[
         //@ pipeline grass passes=main vertex=none cull=none",
     ),
     (
-        "wind.wgsl",
-        "lib/standin.wgsl",
-        "
-        //@ pipeline trunk passes=main,prepass,sun,lamp
-        //@ pipeline leaves passes=main,prepass,sun,lamp cutout cull=none
-        //@ pipeline plant passes=main,sun cutout cull=none",
-    ),
-    (
-        "impostor.wgsl",
-        "lib/standin.wgsl",
-        "
-        //@ pipeline impostor passes=main,sun vertex=none cutout cull=none",
-    ),
-    (
         "water.wgsl",
         "lib/standin.wgsl",
         "
