@@ -412,6 +412,14 @@ pub struct LotView {
     painter: Option<Painter>,
     /// The town view's blend and the camera's radius as last framed (the ground's levels and map).
     town: (f64, f64),
+    /// The far lots' houses and the chunks streamed in the town view's buildings were last made for (R-18).
+    town_lots: Option<(
+        Rc<Vec<client_scene::street::town_buildings::TownLotHouse>>,
+        Vec<f64>,
+    )>,
+    /// The households' cars and the taxis drawn near (R-18), and the world's cars they were built for.
+    cars: client_render::movers::CarDraws,
+    cars_of: Option<Rc<Vec<client_base::protocol_world::CarInfo>>>,
     /// `?standin=1` (a bench build): a big world drawn on the flat stand-in, not its ground (what the ground costs).
     standin: bool,
     /// `?nowater=1` (a bench build): no water and no clouds' band (what they cost, R-16).
@@ -1312,6 +1320,9 @@ impl LotView {
             haze: LandHaze::default(),
             painter: None,
             town: (0.0, 0.0),
+            town_lots: None,
+            cars: Default::default(),
+            cars_of: None,
             standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
             nowater: cfg!(feature = "bench") && param(url, "nowater") == Some("1"),
             lamps: None,
@@ -1550,6 +1561,32 @@ impl LotView {
                 .now
                 .as_ref()
                 .map_or(self.centre, |(c, ..)| c.eye.map(f64::from));
+            // The cars where the snapshot has them (R-18): the world's, near the camera's target, in the chunks drawn.
+            // (`?diag=nocars`: none, to measure what they cost.)
+            if let Some(world) = &self.world
+                && !renderer.diag.has("nocars")
+                && let Some(list) = &world.cars
+                && self.cars_of.as_ref().is_none_or(|c| !Rc::ptr_eq(c, list))
+            {
+                let infos: Vec<client_render::movers::CarInfo> = list
+                    .iter()
+                    .map(|c| client_render::movers::CarInfo {
+                        body: c.body,
+                        paint: c.paint,
+                        age: c.age,
+                        x: c.x,
+                        z: c.z,
+                        yaw: c.yaw,
+                    })
+                    .collect();
+                self.cars.poses.build(&infos);
+                self.cars_of = Some(list.clone());
+            }
+            let o = &self.play.orbit.target;
+            self.cars
+                .poses
+                .set_view(self.stream.then_some(self.roam.chunks.as_slice()), o.x, o.z);
+            let poses = &mut self.cars.poses;
             let (lot, contents) = (&mut self.lot, &mut self.contents);
             let (life, seen, plot) = (
                 &mut self.life,
@@ -1580,6 +1617,18 @@ impl LotView {
                     }
                 }
                 let h = &layout.header;
+                // (How far past the newest snapshot a car driving may go, in steps: `pc/cars.ts` `ahead`.)
+                // shortcut: the header's speed for today's `playbackRate`, the same at speeds 1 to 3.
+                let rate = f
+                    .curr
+                    .get(h.speed as usize)
+                    .map_or(1.0, |&v| f64::from(v))
+                    .max(1.0);
+                let ahead = (client_game::bridge::max_alpha(1000.0 / layout.ticks_per_second)
+                    - 1.0)
+                    * f.steps
+                    / rate;
+                poses.pose(f.prev, f.curr, layout, f.alpha, f.steps, ahead);
                 (
                     f.curr.get(h.minute as usize).copied(),
                     f.curr.get(h.speed as usize).copied(),
@@ -1984,6 +2033,10 @@ impl LotView {
                         lot.outdoor_draws.flowing = !renderer.diag.has("noflow");
                         lot.mix = self.mix;
                         (lot.wind, lot.daylight) = (self.wind, self.daylight);
+                        // (No side core handed on: the cars go up on the new one.)
+                        if !lot.has_side() {
+                            self.cars.forget();
+                        }
                         // The street into the new lot, in this frame (R-17).
                         if let Some(street) = &self.street {
                             let t0 = (renderer.gpu.hooks.now)();
@@ -1998,6 +2051,18 @@ impl LotView {
                                 )
                                 .into(),
                             );
+                        }
+                        // The town view's drawing (R-18), handed on from the lot before.
+                        if self.street.is_some() {
+                            lot.town =
+                                self.lot.as_mut().and_then(|o| o.town.take()).or_else(|| {
+                                    Some(client_render::town_view::TownView::new(
+                                        &renderer.gpu,
+                                        layouts,
+                                        set,
+                                    ))
+                                });
+                            self.town_lots = None;
                         }
                         self.street_cut = None;
                         self.cut = None;
@@ -2141,6 +2206,85 @@ impl LotView {
                 // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
                 // lot it makes only swaps them in.)
                 s.prepare(lot, &renderer.gpu, STREAM_BYTES);
+            }
+            // The town view by its blend (`PlayCanvasRenderer.ts` `frameTownView`; nothing at 0: the play camera draws
+            // as it always has): the street's far LOD hidden and its small things from the full view, the contact
+            // shading faded out, the far lots' houses (those of the chunks not streamed in) fading in, lit by the hour.
+            {
+                use client_scene::street::town_buildings::lot_building;
+                let diag = renderer.diag;
+                let blend = if diag.has("notown") { 0.0 } else { self.town.0 };
+                s.set_town_view(blend > 0.0);
+                changed |= s.set_small_hidden(lot, blend >= 1.0);
+                lot.post.contact_share = 1.0 - blend;
+                let datum = s.pad().unwrap_or(0.0);
+                let land = self.ground.as_ref().map(|g| &g.layout);
+                let ground = |x: f64, z: f64| land.map_or(0.0, |l| l.height_at(x, z));
+                // The cars near (R-18), and those past the near drawing the town view's movers.
+                changed |= self
+                    .cars
+                    .draw(lot, &renderer.gpu, s.plain_slot(), &ground, datum);
+                let movers: Vec<client_render::town_view::Mover> = if blend > 0.0 {
+                    use client_render::town_view::{Mover, MoverKind};
+                    self.cars
+                        .poses
+                        .cars
+                        .iter()
+                        .filter(|c| c.shown != 0 && !c.near)
+                        .map(|c| Mover {
+                            kind: if c.taxi {
+                                MoverKind::Taxi
+                            } else {
+                                MoverKind::Car
+                            },
+                            x: c.x,
+                            y: ground(c.x, c.z),
+                            z: c.z,
+                            yaw: c.yaw,
+                            colour: client_scene::model_parts_b::hex_color(c.paint_hex()),
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                let fade = if diag.has("notownbuildings") {
+                    0.0
+                } else {
+                    (blend / TOWN_FADE).min(1.0)
+                };
+                if let Some(town) = &mut lot.town {
+                    town.set_fade(fade, client_render::town_view::night_glow(lit.lamps, glow));
+                    if blend > 0.0 {
+                        town.set_time(light.minute, self.weekday);
+                        let houses = s.town_houses();
+                        let chunks = if self.stream {
+                            self.roam.chunks.clone()
+                        } else {
+                            Vec::new()
+                        };
+                        if self
+                            .town_lots
+                            .as_ref()
+                            .is_none_or(|(h, c)| !Rc::ptr_eq(h, &houses) || *c != chunks)
+                        {
+                            town.set_lots(
+                                houses
+                                    .iter()
+                                    .filter(|h| !s.chunk_drawn(h.chunk))
+                                    .flat_map(|h| lot_building(h, &ground, false))
+                                    .collect(),
+                            );
+                            self.town_lots = Some((houses, chunks));
+                            changed = true;
+                        }
+                    }
+                    town.frame(
+                        &renderer.gpu,
+                        &movers,
+                        1.0 + client_render::town_view::MOVER_GROW * blend,
+                        datum,
+                    );
+                }
             }
             if changed {
                 renderer.gate.scene_changed();

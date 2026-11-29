@@ -1,0 +1,181 @@
+//! `signalHeads.test.ts`: the traffic lights' draws.
+
+use super::*;
+use client_base::testing::sim_layout;
+use std::cell::Cell;
+use std::rc::Rc;
+
+/// Two heads, the first showing `first` (the sim's state), the second red.
+fn snapshot(layout: &SnapshotLayout, first: f64) -> Vec<f32> {
+    let f = layout.light.as_ref().unwrap();
+    let mut snap = vec![0.0f32; layout.capacity as usize];
+    snap[layout.header.light_count.unwrap() as usize] = 2.0;
+    for (k, [x, z, state]) in [[10.0, 20.0, first], [30.0, 40.0, f.states.red]]
+        .into_iter()
+        .enumerate()
+    {
+        let o = (layout.light_base.unwrap() + k as f64 * layout.light_stride.unwrap()) as usize;
+        for (at, v) in [
+            (f.shown, 1.0),
+            (f.x, x),
+            (f.z, z),
+            (f.yaw, 0.0),
+            (f.state, state),
+        ] {
+            snap[o + at as usize] = v as f32;
+        }
+    }
+    snap
+}
+
+#[test]
+fn a_lamp_changing_lights_the_glow_where_its_pole_stands_not_looking_the_ground_up_again() {
+    let layout = sim_layout();
+    let states = layout.light.as_ref().unwrap().states.clone();
+    let mut signals = Signals::new();
+    // (The model as `load` builds it: no far version, no pedestrians' head.)
+    signals.set_model(false, false);
+    let looks = Rc::new(Cell::new(0));
+    let l = looks.clone();
+    signals.set_ground(Some(Box::new(move |x, _| {
+        l.set(l.get() + 1);
+        x / 10.0
+    })));
+    assert!(signals.update(&snapshot(&layout, states.green), &layout, false));
+    assert_eq!(looks.get(), 2);
+    looks.set(0);
+    assert!(signals.update(&snapshot(&layout, states.amber), &layout, false));
+    assert_eq!(looks.get(), 0);
+    // The first head's amber glow where its pole stands, on the ground there (1 m up at x 10).
+    let d = &signals.draws;
+    assert_eq!(
+        d.glows[usize::from(client_scene::street::signals::AMBER)],
+        vec![d.near[0]]
+    );
+    assert!((d.near[0][13] - 1.0).abs() < 1e-6);
+}
+
+// ---- rightHand.test.ts ----
+// Traffic keeps to the right as the game shows it (German rules), pinned end to end with sim-core's
+// `travel_hierarchy::traffic_keeps_to_the_right_as_the_game_draws_it`: the simulation's one right (`cars::right_of`)
+// taken through the game's own camera to the screen. Game space is drawn as it is (no world root's mirror to go
+// through: `camera/game.rs`).
+
+mod right_hand {
+    use client_base::lens::Lens;
+    use client_base::protocol_town::RoadPlan;
+    use client_scene::camera::game::GameCamera;
+    use client_scene::cars::{CARS, car_door};
+    use client_scene::roads::markings::lane_layout;
+    use client_scene::roads::motorway::inside_of;
+
+    /// sim-core's `LANE` (crate-private: read from its source, as the TS test reads it).
+    fn lane() -> f64 {
+        let src = include_str!("../../../../sim-core/src/cars/mod.rs");
+        let at = src.find("const LANE: f32 = ").expect("LANE in cars/mod.rs")
+            + "const LANE: f32 = ".len();
+        src[at..src[at..].find(';').unwrap() + at].parse().unwrap()
+    }
+
+    fn right(d: [f64; 2]) -> [f64; 2] {
+        sim_core::cars::right_of([d[0] as f32, d[1] as f32]).map(f64::from)
+    }
+
+    /// The game's view: a 1920 × 1080 picture through the game's camera.
+    fn camera() -> GameCamera {
+        GameCamera::new(Lens {
+            fov: std::f64::consts::FRAC_PI_4,
+            near: 0.1,
+            far: 1000.0,
+            near_share: 0.0,
+        })
+    }
+
+    fn screen_x(c: &GameCamera, x: f64, z: f64) -> f64 {
+        c.project(x, 0.0, z, 1920.0, 1080.0).expect("in view")[0]
+    }
+
+    // A car at the origin going +x (the sim's yaw a quarter turn: forward (sin, cos)).
+    const YAW: f64 = std::f64::consts::FRAC_PI_2;
+    fn forward() -> [f64; 2] {
+        [YAW.sin(), YAW.cos()]
+    }
+
+    /// The camera 20 m behind the car (`behind` 1) or in front of it (-1), looking at it.
+    fn look(c: &mut GameCamera, behind: f64) {
+        let f = forward();
+        c.set_pose(
+            (-f[1] * behind).atan2(-f[0] * behind),
+            1.1,
+            20.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+        );
+    }
+
+    #[test]
+    fn the_sims_right_of_going_x_is_minus_z() {
+        let r = right(forward());
+        assert!(r[0].abs() < 1e-9 && (r[1] + 1.0).abs() < 1e-9, "{r:?}");
+    }
+
+    #[test]
+    fn seen_from_behind_a_car_keeps_to_the_right_half_of_the_road_from_in_front_to_the_left() {
+        let (r, l) = (right(forward()), lane());
+        let mut c = camera();
+        look(&mut c, 1.0);
+        assert!(screen_x(&c, r[0] * l, r[1] * l) > 960.0 + 10.0);
+        assert!(screen_x(&c, -r[0] * l, -r[1] * l) < 960.0 - 10.0);
+        look(&mut c, -1.0);
+        assert!(screen_x(&c, r[0] * l, r[1] * l) < 960.0 - 10.0);
+    }
+
+    #[test]
+    fn the_driver_sits_on_the_cars_left_door_0_on_the_left_half_of_the_picture_from_behind() {
+        let mut c = camera();
+        look(&mut c, 1.0);
+        let body = &CARS[0];
+        for d in [0, 1] {
+            // (A door's side across the car, +x as the car is made; turned by its yaw, +x is (cos, -sin).)
+            let s = car_door(body, d).side * (body.wid / 2.0);
+            let at = screen_x(&c, YAW.cos() * s, -YAW.sin() * s);
+            if d == 0 {
+                assert!(at < 960.0 - 10.0, "{at}");
+            } else {
+                assert!(at > 960.0 + 10.0, "{at}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_avenues_lanes_and_a_motorways_pair_on_the_sides_the_sim_drives_them() {
+        let road = |z: f64, width: f64, kind: &str, oneway: Option<i8>| -> RoadPlan {
+            let points: Vec<[f64; 2]> = (0..=100).map(|k| [f64::from(k), z]).collect();
+            serde_json::from_value(serde_json::json!({ "points": points, "width": width, "ends": ["out", "out"], "kind": kind, "oneway": oneway })).unwrap()
+        };
+        let avenue = road(0.0, 14.0, "avenue", None);
+        let lay = lane_layout(&[avenue], 0).unwrap();
+        let mut c = camera();
+        look(&mut c, 1.0);
+        for l in &lay.lanes {
+            let at = screen_x(&c, 0.0, -l.off);
+            // (Going along its points, +x, as the car: on the right; the other way, on the left.)
+            if l.way == 1 {
+                assert!(at > 960.0 + 10.0);
+            } else {
+                assert!(at < 960.0 - 10.0);
+            }
+        }
+        // (Two carriageways along +x: going +x at z = 0, its pair going -x at z = 9, on its left.)
+        let roads = [
+            road(0.0, 9.0, "motorway", Some(1)),
+            road(9.0, 9.0, "motorway", Some(-1)),
+        ];
+        // (Its inside, towards the pair: -1, the other side from (t.z, -t.x), +z.)
+        assert_eq!(inside_of(&roads, 0), -1);
+        assert!(screen_x(&c, 0.0, 9.0) < 960.0 - 10.0);
+    }
+}

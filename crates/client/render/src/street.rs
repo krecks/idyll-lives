@@ -37,7 +37,7 @@ use client_scene::street::building_dress::{PANE_SETS, pane_set_lit};
 use client_scene::street::fences::{fence_hedges, has_corner, plan_fences, wall_corners};
 use client_scene::street::plan::Mode;
 use client_scene::street::shown_fences::shown_fences;
-use client_scene::street::town_buildings::{LitPart, lit_at};
+use client_scene::street::town_buildings::{LitPart, RoofKind, TownLotHouse, lit_at};
 use client_scene::street::{
     ChunkPlan, FOLIAGE, HEDGE, Inst, NO_FOCUS, ObjectLook, StreetBase, StreetSource, TownBuilding,
     TownStreet, casts_shadow, instance_matrix,
@@ -52,6 +52,9 @@ pub const FAR_MODELS: f64 = 100.0;
 pub const FAR_CULL: f64 = 650.0;
 /// The far choices are made again once the camera's target has moved this far (m).
 const REFRAME: f64 = 1.0;
+/// A model no bigger than this (m: its height, width and depth) is a small thing (a garden chair, a grill, a bin):
+/// from the full town view it is a pixel or two, and not drawn (`pc/street.ts` `SMALL_PROP`).
+const SMALL_PROP: f64 = 2.5;
 /// Plans kept per chunk: the focus lot's chunks with it and without it, and one more.
 const PLANS_KEPT: usize = 3;
 /// Parts kept for the chunks not drawn (bytes): a chunk back in view costs only its group's meshes while they last.
@@ -227,6 +230,8 @@ struct OnGpu {
     panes: Option<u32>,
     /// Per model its near and far copies' instances (far empty without a far version).
     models: Vec<(Vec<u32>, Vec<u32>)>,
+    /// The small things' copies (`SMALL_PROP`), near and far: hidden from the full town view.
+    small: Vec<u32>,
     far_now: bool,
     shown: bool,
 }
@@ -324,6 +329,12 @@ pub struct Street {
     now: fn() -> f64,
     /// What the far LOD was last made for (the chunks drawn, the focus, the world): made again only when it changes.
     far_for: Option<(Vec<i64>, f64, usize)>,
+    /// The town view draws the far lots' houses (`set_town_view`, R-18): the far LOD is hidden meanwhile.
+    town_view: bool,
+    /// The small things are hidden (`set_small_hidden`: the full town view).
+    small_hidden: bool,
+    /// The far lots' houses as the town view draws them (`town_houses`) and the key they were made for.
+    town_houses: Option<(String, Rc<Vec<TownLotHouse>>)>,
 }
 
 /// The draw names of a chunk's own parts.
@@ -576,6 +587,9 @@ impl Street {
             stats: Stats::default(),
             now: || 0.0,
             far_for: None,
+            town_view: false,
+            small_hidden: false,
+            town_houses: None,
         }
     }
 
@@ -1226,6 +1240,7 @@ impl Street {
             pools,
             panes: None,
             models: Vec::new(),
+            small: Vec::new(),
             far_now: false,
             shown: !hidden,
         };
@@ -1282,16 +1297,19 @@ impl Street {
                 lot.side_place(gpu, region, &far, &copies, f)
             };
             bytes += copies.len() * 64 * (near.len() + far.len());
+            if self.small_model(key) {
+                on.small.extend(n.iter().chain(&fv));
+            }
             on.models.push((n, fv));
         }
         if !hidden {
-            Self::show(lot, &mut on, true);
+            Self::show(lot, &mut on, true, self.small_hidden);
         }
         Some((on, bytes))
     }
 
     /// A group's instances shown (or hidden): its near or far copies by `far_now`; the pools as the night has them.
-    fn show(lot: &mut Lot, on: &mut OnGpu, shown: bool) {
+    fn show(lot: &mut Lot, on: &mut OnGpu, shown: bool, small_hidden: bool) {
         on.shown = shown;
         let skip: HashSet<u32> = on
             .models
@@ -1316,6 +1334,45 @@ impl Street {
         if !shown {
             lot.side_hidden(&on.pools, true);
         }
+        if shown && small_hidden {
+            lot.side_hidden(&on.small, true);
+        }
+    }
+
+    /// Whether `key`'s model is a small thing (`pc/street.ts` `propSize` ≤ `SMALL_PROP`, hedges never): its near
+    /// parts' height and width and depth, as made.
+    fn small_model(&self, key: &str) -> bool {
+        if key == FOLIAGE[HEDGE] {
+            return false;
+        }
+        let Some((near, _)) = self.model_parts.get(key) else {
+            return false;
+        };
+        let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
+        for v in near.iter().flat_map(|p| &p.vertices) {
+            for k in 0..3 {
+                lo[k] = lo[k].min(v.position[k]);
+                hi[k] = hi[k].max(v.position[k]);
+            }
+        }
+        // (`t.height` is the template's top over its base at 0.)
+        let size = hi[1].max(hi[0] - lo[0]).max(hi[2] - lo[2]);
+        lo[0] <= hi[0] && f64::from(size) <= SMALL_PROP
+    }
+
+    /// The small things (`SMALL_PROP`) hidden (`hidden`: from the full town view) or drawn (`pc/street.ts`
+    /// `setSmallHidden`). True when the picture changed.
+    pub fn set_small_hidden(&mut self, lot: &mut Lot, hidden: bool) -> bool {
+        if hidden == self.small_hidden {
+            return false;
+        }
+        self.small_hidden = hidden;
+        for on in self.on.values_mut() {
+            if on.shown && !on.small.is_empty() {
+                Self::show(lot, on, true, hidden);
+            }
+        }
+        true
     }
 
     /// A group's meshes and instances taken away; its region is kept for the next.
@@ -1345,7 +1402,7 @@ impl Street {
             if let Some(old) = self.on.remove(&g) {
                 self.drop_group(lot, old);
             }
-            Self::show(lot, &mut on, true);
+            Self::show(lot, &mut on, true, self.small_hidden);
             self.on.insert(g, on);
             self.stats.swaps += 1;
         }
@@ -1671,6 +1728,7 @@ impl Street {
         }
         self.framed = Some([x, z]);
         let mut changed = false;
+        let small_hidden = self.small_hidden;
         for (g, on) in &mut self.on {
             let (cx, cz) = chunk_coords(*g as f64);
             let far = distance_to_rect(
@@ -1687,13 +1745,13 @@ impl Street {
             on.far_now = far;
             if on.models.iter().any(|(_, f)| !f.is_empty()) {
                 let shown = on.shown;
-                Self::show(lot, on, shown);
+                Self::show(lot, on, shown, small_hidden);
                 changed = true;
             }
         }
         let reach = self.options.far_cull + SUPERCHUNK * 0.71;
         for f in self.far.values_mut() {
-            let shown = (f.centre[0] - x).hypot(f.centre[1] - z) <= reach;
+            let shown = !self.town_view && (f.centre[0] - x).hypot(f.centre[1] - z) <= reach;
             if shown != f.shown {
                 f.shown = shown;
                 lot.side_hidden(&f.added.instances, !shown);
@@ -1701,6 +1759,78 @@ impl Street {
             }
         }
         changed
+    }
+
+    /// The town view is in (R-18, `pc/street.ts` `setTownView`): it draws the far lots' houses, so the far LOD's are
+    /// hidden; chosen again at the next `frame`.
+    pub fn set_town_view(&mut self, on: bool) {
+        if on != self.town_view {
+            self.town_view = on;
+            self.framed = None;
+        }
+    }
+
+    /// The street's plain finish's material slot (roughness and metal in the vertex alpha): the cars' (R-18).
+    pub fn plain_slot(&self) -> u16 {
+        self.slot_keys.get(PLAIN).copied().unwrap_or(0)
+    }
+
+    /// Whether chunk `id` is drawn in full (streamed in, or every chunk is): the town view leaves its houses out.
+    pub fn chunk_drawn(&self, id: f64) -> bool {
+        self.wanted
+            .as_ref()
+            .is_none_or(|w| w.contains(&(id as i64)))
+    }
+
+    /// The lots' houses the far LOD draws, each with its chunk and how it looks far off (`HousePlanner::far_look`,
+    /// the town view's: `pc/street.ts` `townHouses`), on its pad; the focus lot's left out. Made again only when the
+    /// layout, the focus, the land under the town or the named places' looks change.
+    pub fn town_houses(&mut self) -> Rc<Vec<TownLotHouse>> {
+        let Some(l) = &mut self.layout else {
+            return Rc::default();
+        };
+        let key = format!(
+            "{}|{}|{}|{}",
+            l.key,
+            self.focus,
+            l.town.surface_moves(),
+            l.town.dress_key()
+        );
+        if let Some((k, list)) = &self.town_houses
+            && *k == key
+        {
+            return list.clone();
+        }
+        let planner = &l._owned.planner;
+        let list: Vec<TownLotHouse> = l
+            .town
+            .town_houses(self.focus)
+            .into_iter()
+            .map(|(chunk, plot, pad, far, dress)| {
+                let look = planner.far_look(&far);
+                TownLotHouse {
+                    id: plot.id,
+                    chunk,
+                    r#box: look.r#box,
+                    storeys: plot.storeys.unwrap_or(1.0),
+                    wall: look.wall,
+                    roof: look.roof,
+                    shape: match look.shape {
+                        client_base::content_types_b::RoofShape::Gable => RoofKind::Gable,
+                        client_base::content_types_b::RoofShape::Hip => RoofKind::Hip,
+                        client_base::content_types_b::RoofShape::Flat => RoofKind::Flat,
+                    },
+                    parts: look.parts,
+                    pad,
+                    hours: dress.as_ref().and_then(|d| d.hours.clone()),
+                    flats: dress.as_ref().is_some_and(|d| d.flats),
+                    look: dress.map(|d| d.look),
+                }
+            })
+            .collect();
+        let list = Rc::new(list);
+        self.town_houses = Some((key, list.clone()));
+        list
     }
 
     /// Who is up in the neighbours' houses (`houses()` of them, in group order): only theirs glow at night.

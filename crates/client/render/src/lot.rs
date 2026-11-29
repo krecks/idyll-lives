@@ -1196,6 +1196,9 @@ pub struct Lot {
     /// The lawn round the lot: its blades (R-14) and, without a ground of tiles, its stand-in ground (H-05), drawn
     /// after the opaque things in the pre-pass and the main pass.
     pub lawn: Option<crate::lawn::Lawn>,
+    /// The town view's buildings and movers (R-18, `town_view.rs`): drawn after the opaque things in the main pass
+    /// only; handed from lot to lot by its owner.
+    pub town: Option<crate::town_view::TownView>,
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
     /// them one by one with reference pictures. The session's: set once.
     pub mix: Option<[f64; 3]>,
@@ -1701,6 +1704,7 @@ impl Lot {
             core,
             residents: None,
             lawn: None,
+            town: None,
             mix: None,
             wind: 1.0,
             daylight: None,
@@ -2080,6 +2084,25 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// Side instances `ids` moved to `rows` (the cars, R-18): the sun's map told as `set_placement` does. True when
+    /// one moved.
+    pub fn side_move(&mut self, ids: &[u32], rows: [[f32; 4]; 3]) -> bool {
+        let Some(side) = &mut self.side else {
+            return false;
+        };
+        let mut moved = false;
+        for &id in ids {
+            if side.instances.get(id).rows != rows {
+                self.sun.set_transform(side, id, rows, false);
+                moved = true;
+            }
+        }
+        if moved {
+            self.drawn = None;
+        }
+        moved
+    }
+
     /// Side instances `ids` hidden or shown. A still caster tells the sun's map.
     pub fn side_hidden(&mut self, ids: &[u32], hidden: bool) {
         let Some(side) = &mut self.side else {
@@ -2441,6 +2464,7 @@ impl Lot {
             sky,
             ground,
             lawn,
+            town,
             outdoor,
             outdoor_draws,
             side,
@@ -2530,7 +2554,7 @@ impl Lot {
         }
         // Passes 9 and 10: the depth pre-pass (1×, stored: the occlusion reads it), then contact shading.
         let mut pre_draws = 0;
-        if let Some(depth) = post.prepass_depth() {
+        if let Some(depth) = post.prepass_depth().filter(|_| post.prepass_due()) {
             let mut pass = frame.pass(
                 "prepass",
                 wgpu::RenderPassDescriptor {
@@ -2597,6 +2621,9 @@ impl Lot {
                     // (The lawn and the glasses are opaque: after the opaque things, before the blended ones.)
                     if let Some(l) = lawn {
                         draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], false);
+                    }
+                    if let Some(t) = town {
+                        draws += t.draw(&mut pass, &groups.frame, &groups.maps);
                     }
                     draws += mirrors.glass(&mut pass);
                     // The sky where nothing nearer is (not on the dev pages' stage), then its clouds' band and the

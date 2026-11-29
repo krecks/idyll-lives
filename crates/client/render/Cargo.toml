@@ -9,6 +9,8 @@ license.workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 client-base = { path = "../base" }
 client-scene = { path = "../scene" }
+# Step 2's uses (`overview.rs`): their codes and colours.
+client-worldgen = { path = "../worldgen" }
 # The loaders (R-04): meshopt geometry decoded in Rust, KTX2 levels zstd-supercompressed (OD-10), glTF's JSON.
 meshopt-pure = "1.3"
 ruzstd = { version = "0.7", default-features = false, features = ["std"] }
@@ -29,6 +31,8 @@ dev = []
 
 [dev-dependencies]
 client-base = { path = "../base", features = ["test-support"] }
+# `rightHand`'s counterpart: the simulation's one right (`cars::right_of`).
+sim-core = { path = "../../sim-core" }
 # The WGSL is validated by naga in `cargo test` (R-03); in the browser it goes straight to Tint.
 naga = { version = "30", features = ["wgsl-in"] }
 # The lit check's pictures (tests/lit.rs).
