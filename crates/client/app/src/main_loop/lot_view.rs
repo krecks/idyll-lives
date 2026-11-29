@@ -15,6 +15,7 @@ use client_base::content_index::Content;
 use client_base::lens::{DEFAULT_ORBIT, LENS, TOWN_FULL, TOWN_MAX, WALL_HEIGHT};
 use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_town::WorldSize;
+use client_base::quality::QualitySettings;
 use client_base::render_types::{CameraPose, Shading, ViewRect, WallMode};
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
 use client_base::url::Url;
@@ -22,7 +23,6 @@ use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::sky::SkyFile;
 use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
-use client_base::quality::QualitySettings;
 use client_render::frame::{Diag, Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::ground::paths::Painter;
@@ -32,8 +32,8 @@ use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
 use client_render::lawn::{Lawn, LawnParts, ground_grid};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
-use client_render::plants::Plants;
 use client_render::pipelines::{Layouts, Set};
+use client_render::plants::Plants;
 use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
 use client_render::policy::lamps::{GlowLight, LampHooks, Lamps as Levels};
 use client_render::rooms::mark_rooms;
@@ -708,7 +708,15 @@ async fn build(
     (quality, diag): (QualitySettings, Diag),
     turns: &Turns,
     pacing: &Pacing,
-) -> Result<Option<(Built, Vec<build_mode::Thing>, Option<usize>, Option<(Land, Plants)>)>, String> {
+) -> Result<
+    Option<(
+        Built,
+        Vec<build_mode::Thing>,
+        Option<usize>,
+        Option<(Land, Plants)>,
+    )>,
+    String,
+> {
     // A turn for the frames when the slice is spent; true: the roaming camera settled on another lot meanwhile.
     let pace = async || {
         turns
@@ -796,7 +804,14 @@ async fn build(
         == Some(WorldSize::Big);
     let mut land = reach.filter(|_| big).map(|reach| {
         let stone = scene.surface(Surface::of(&or_white("material.wall.stone"), layers));
-        land_ground(&world, [x + w / 2.0, z + d / 2.0], slot, stone, reach, &quality)
+        land_ground(
+            &world,
+            [x + w / 2.0, z + d / 2.0],
+            slot,
+            stone,
+            reach,
+            &quality,
+        )
     });
     if land.is_none() {
         let below = lawn
@@ -825,10 +840,13 @@ async fn build(
             let s = house::structure(&world);
             let mask = client_scene::nature::lawn_mask(&s, None, None);
             let datum = ground.looks.datum;
-            let mut plants = Plants::new(&mut ground.layout, &s, Some(&mask), &quality, diag, datum);
+            let mut plants =
+                Plants::new(&mut ground.layout, &s, Some(&mask), &quality, diag, datum);
             let mut made: HashMap<String, usize> = HashMap::new();
             for (key, lod) in plants.models() {
-                if let Some(t) = plant_template(&mut scene, &assets, &key, lod == 1, &mut made).await {
+                if let Some(t) =
+                    plant_template(&mut scene, &assets, &key, lod == 1, &mut made).await
+                {
                     plants.set_template(&key, lod, t, &scene);
                 }
                 turns.resumed();
@@ -838,7 +856,11 @@ async fn build(
             }
             let (all, drawn) = plants.counts();
             web_sys::console::log_1(
-                &format!("[client] the land's plants: {drawn} of {all} copies, {} models", made.len()).into(),
+                &format!(
+                    "[client] the land's plants: {drawn} of {all} copies, {} models",
+                    made.len()
+                )
+                .into(),
             );
             Some((land, plants))
         }
@@ -1107,12 +1129,20 @@ async fn plant_template(
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
     };
     let entry: ModelEntryX = serde_json::from_value(assets.entries.get(key)?.clone()).ok()?;
-    let urls = far.then(|| entry.entry.far.clone()).flatten().into_iter().chain(entry.entry.url.clone());
+    let urls = far
+        .then(|| entry.entry.far.clone())
+        .flatten()
+        .into_iter()
+        .chain(entry.entry.url.clone());
     for url in urls {
         if let Some(&t) = made.get(&url) {
             return Some(t);
         }
-        let copy = assets.copies.get(&url).cloned().unwrap_or_else(|| url.clone());
+        let copy = assets
+            .copies
+            .get(&url)
+            .cloned()
+            .unwrap_or_else(|| url.clone());
         match bytes(&copy).await.and_then(|b| model::read(&b)) {
             Ok(file) => {
                 let t = scene.template(&entry, &file, &material);
@@ -2383,19 +2413,30 @@ impl LotView {
                             yaw: c.yaw,
                             colour: client_scene::model_parts_b::hex_color(c.paint_hex()),
                         })
-                        .chain(self.town_people.iter().flat_map(|(x, z, yaw, body, rides)| {
-                            // (`updateTownMovers`: a rider sits 0.55 m up on a bike of its own.)
-                            let y = ground(*x, *z);
-                            let at = |kind, y, colour| Mover { kind, x: *x, y, z: *z, yaw: *yaw, colour };
-                            let lift = if *rides { 0.55 } else { 0.0 };
-                            let body = client_scene::model_parts_b::hex_color(body);
-                            [
-                                Some(at(MoverKind::Person, y + lift, body)),
-                                rides.then(|| at(MoverKind::Bike, y, [0.22, 0.22, 0.24])),
-                            ]
-                            .into_iter()
-                            .flatten()
-                        }))
+                        .chain(
+                            self.town_people
+                                .iter()
+                                .flat_map(|(x, z, yaw, body, rides)| {
+                                    // (`updateTownMovers`: a rider sits 0.55 m up on a bike of its own.)
+                                    let y = ground(*x, *z);
+                                    let at = |kind, y, colour| Mover {
+                                        kind,
+                                        x: *x,
+                                        y,
+                                        z: *z,
+                                        yaw: *yaw,
+                                        colour,
+                                    };
+                                    let lift = if *rides { 0.55 } else { 0.0 };
+                                    let body = client_scene::model_parts_b::hex_color(body);
+                                    [
+                                        Some(at(MoverKind::Person, y + lift, body)),
+                                        rides.then(|| at(MoverKind::Bike, y, [0.22, 0.22, 0.24])),
+                                    ]
+                                    .into_iter()
+                                    .flatten()
+                                }),
+                        )
                         .collect()
                 } else {
                     Vec::new()

@@ -1111,7 +1111,8 @@ impl Street {
     /// Model `key`'s parts (near, and far where the street draws a far version), made in a lot's scene whose first
     /// slots are the street's (`register`); `adopt` takes the slots its finishes added.
     pub fn set_model(&mut self, key: &str, near: Vec<Part>, far: Option<Vec<Part>>) {
-        self.model_triangles.insert(key.to_string(), crate::lot::mesh_triangles(&near));
+        self.model_triangles
+            .insert(key.to_string(), crate::lot::mesh_triangles(&near));
         self.model_parts.insert(key.to_string(), (near, far));
     }
 
@@ -1129,7 +1130,9 @@ impl Street {
         let grouped: HashSet<String> = count
             .into_iter()
             .filter(|(k, (copies, groups))| {
-                *groups > 1 && triangles.get(*k).copied().unwrap_or(0) * copies >= crate::plants::SPLIT_TRIANGLES
+                *groups > 1
+                    && triangles.get(*k).copied().unwrap_or(0) * copies
+                        >= crate::plants::SPLIT_TRIANGLES
             })
             .map(|(k, _)| k.to_string())
             .collect();
@@ -1138,10 +1141,18 @@ impl Street {
         }
         self.grouped = grouped;
         for (g, on) in &mut self.on {
-            let Some(plan) = self.groups.get(g).filter(|p| p.models.len() == on.models.len()) else {
+            let Some(plan) = self
+                .groups
+                .get(g)
+                .filter(|p| p.models.len() == on.models.len())
+            else {
                 continue;
             };
-            let now: Vec<bool> = plan.models.iter().map(|m| self.grouped.contains(&m.0)).collect();
+            let now: Vec<bool> = plan
+                .models
+                .iter()
+                .map(|m| self.grouped.contains(&m.0))
+                .collect();
             if now != on.grouped {
                 on.grouped = now;
                 let shown = on.shown;
@@ -1675,8 +1686,15 @@ impl Street {
         let gates = (!gates.is_empty())
             .then(|| {
                 let region = lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]);
-                let (added, ..) =
-                    add_parts(lot, gpu, region, &gates, &named(&gates), false, &self.lifted())?;
+                let (added, ..) = add_parts(
+                    lot,
+                    gpu,
+                    region,
+                    &gates,
+                    &named(&gates),
+                    false,
+                    &self.lifted(),
+                )?;
                 Some((region, added))
             })
             .flatten();
@@ -1766,13 +1784,23 @@ impl Street {
         };
         let list: Vec<_> = shown_fences(world, styles)
             .into_iter()
-            .filter(|f| if ours { on_lot(f) } else { f.kind == FenceKind::Gate && !on_lot(f) })
+            .filter(|f| {
+                if ours {
+                    on_lot(f)
+                } else {
+                    f.kind == FenceKind::Gate && !on_lot(f)
+                }
+            })
             .collect();
         let walls = wall_corners(world.walls.iter().map(|w| (w.axis, w.x, w.z)));
         let wall_at = |x: f64, z: f64| has_corner(&walls, x, z);
         let level = |x: f64, z: f64| l.town.level_at(x, z).unwrap_or(0.0);
         let ground: Option<&dyn Fn(f64, f64) -> f64> =
-            if ours || l.town.level_at(0.0, 0.0).is_none() { None } else { Some(&level) };
+            if ours || l.town.level_at(0.0, 0.0).is_none() {
+                None
+            } else {
+                Some(&level)
+            };
         let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
         let part = plan_fences(&list, styles, false, Some(&wall_at), ground)
             .and_then(|f| part_of(&f.geo, Kind::Opaque, plain, true, 1.0));

@@ -581,7 +581,13 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
     let bench = |triangles: u32| Part {
         kind: Kind::Opaque,
         vertices: vec![
-            Vertex { position: [0.0; 3], normal: [0, 32767, 0], slot: 0, colour: [255; 4], uv: [0.0; 2] };
+            Vertex {
+                position: [0.0; 3],
+                normal: [0, 32767, 0],
+                slot: 0,
+                colour: [255; 4],
+                uv: [0.0; 2]
+            };
             3
         ],
         indices: (0..triangles).flat_map(|_| [0, 1, 2]).collect(),
@@ -590,11 +596,28 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
     for (triangles, grouped) in [(10, false), (12_000, true)] {
         let mut street = Street::new(Options::default());
         planned(&mut street, &world, 0.0);
-        street.set_model("model.gardenBench", vec![bench(triangles)], Some(vec![bench(2)]));
+        street.set_model(
+            "model.gardenBench",
+            vec![bench(triangles)],
+            Some(vec![bench(2)]),
+        );
         let mut lot = lot_with(&mut s, &mut street);
         // (From far off every group is past `FAR_MODELS`.)
         street.frame(&mut lot, 5000.0, 5000.0);
-        let hidden = |ids: &[u32]| ids.iter().filter(|&&i| lot.side.as_ref().expect("the street's core").instances.get(i).flags & flags::HIDDEN != 0).count();
+        let hidden = |ids: &[u32]| {
+            ids.iter()
+                .filter(|&&i| {
+                    lot.side
+                        .as_ref()
+                        .expect("the street's core")
+                        .instances
+                        .get(i)
+                        .flags
+                        & flags::HIDDEN
+                        != 0
+                })
+                .count()
+        };
         let (mut near, mut far) = (Vec::new(), Vec::new());
         for on in street.on.values() {
             for (n, f) in &on.models {
@@ -603,6 +626,10 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
             }
         }
         assert_eq!((near.len(), far.len()), (3, 3));
-        assert_eq!((hidden(&near), hidden(&far)), if grouped { (3, 0) } else { (0, 3) }, "{triangles} triangles");
+        assert_eq!(
+            (hidden(&near), hidden(&far)),
+            if grouped { (3, 0) } else { (0, 3) },
+            "{triangles} triangles"
+        );
     }
 }

@@ -299,8 +299,16 @@ impl Life {
             let room = ix >= 0.0
                 && iz >= 0.0
                 && ix < world.width
-                && world.rooms.get((iz * world.width + ix) as usize).is_some_and(|r| *r != 0);
-            if iz >= depth || room || cars.iter().any(|c| (c.0 - x).abs() < 2.6 && (c.1 - z).abs() < 2.6) {
+                && world
+                    .rooms
+                    .get((iz * world.width + ix) as usize)
+                    .is_some_and(|r| *r != 0);
+            if iz >= depth
+                || room
+                || cars
+                    .iter()
+                    .any(|c| (c.0 - x).abs() < 2.6 && (c.1 - z).abs() < 2.6)
+            {
                 continue;
             }
             let o = layout.header_len + i as f64 * layout.sim_stride;
