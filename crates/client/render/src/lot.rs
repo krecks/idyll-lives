@@ -2084,6 +2084,25 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// Side instances `ids` moved to `rows` (the cars, R-18): the sun's map told as `set_placement` does. True when
+    /// one moved.
+    pub fn side_move(&mut self, ids: &[u32], rows: [[f32; 4]; 3]) -> bool {
+        let Some(side) = &mut self.side else {
+            return false;
+        };
+        let mut moved = false;
+        for &id in ids {
+            if side.instances.get(id).rows != rows {
+                self.sun.set_transform(side, id, rows, false);
+                moved = true;
+            }
+        }
+        if moved {
+            self.drawn = None;
+        }
+        moved
+    }
+
     /// Side instances `ids` hidden or shown. A still caster tells the sun's map.
     pub fn side_hidden(&mut self, ids: &[u32], hidden: bool) {
         let Some(side) = &mut self.side else {

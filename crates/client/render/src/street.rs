@@ -1770,6 +1770,11 @@ impl Street {
         }
     }
 
+    /// The street's plain finish's material slot (roughness and metal in the vertex alpha): the cars' (R-18).
+    pub fn plain_slot(&self) -> u16 {
+        self.slot_keys.get(PLAIN).copied().unwrap_or(0)
+    }
+
     /// Whether chunk `id` is drawn in full (streamed in, or every chunk is): the town view leaves its houses out.
     pub fn chunk_drawn(&self, id: f64) -> bool {
         self.wanted.as_ref().is_none_or(|w| w.contains(&(id as i64)))

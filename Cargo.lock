@@ -409,6 +409,7 @@ dependencies = [
  "bytemuck",
  "client-base",
  "client-scene",
+ "client-worldgen",
  "meshopt-pure",
  "naga",
  "png",
@@ -416,6 +417,7 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "sim-core",
  "wgpu",
 ]
 

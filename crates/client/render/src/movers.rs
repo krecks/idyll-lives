@@ -477,5 +477,116 @@ impl CarPoses {
     }
 }
 
+// ---- the cars drawn ---------------------------------------------------------------------------------------------
+
+/// How far up a car's body sits over the ground under its middle (m; `vehicles.ts` `LIFT`).
+const LIFT: f64 = 0.015;
+
+/// The cars near on the lot's side core (`pc/cars.ts`, in short): each car one copy of its body's mesh, made once per
+/// body and age (painted white and tinted by its copy to its paint: `TINT_PAINT`; the taxis' their own), with its
+/// wheels and doors in one piece, where `CarPoses` has it this frame. They cast the sun's movers.
+///
+/// shortcut: no doors swinging, no wheels turning or steering, no tilt as a car speeds up, no ride for those in it,
+/// no contact shadows (`pc/cars.ts`'s own entities); draw them apart when a close shot needs it.
+#[derive(Default)]
+pub struct CarDraws {
+    pub poses: CarPoses,
+    /// The side core's region the cars are in (None: not on this side core yet).
+    region: Option<u32>,
+    /// Each body, age and taxi's mesh on the side core.
+    meshes: std::collections::HashMap<(usize, u8, bool), Vec<(u32, crate::lot::Kind)>>,
+    /// Each car's copies (by `poses.cars`' order) and whether they are shown.
+    copies: Vec<(Vec<u32>, bool)>,
+}
+
+impl CarDraws {
+    /// The side core is a new one (the lot before did not hand one on): everything goes up again.
+    pub fn forget(&mut self) {
+        self.region = None;
+        self.meshes.clear();
+        self.copies.clear();
+    }
+
+    /// The cars as `poses` has them this frame on `lot`'s side core, in the street's plain finish's material slot
+    /// `plain`, standing on `ground` (game space), the world drawn `datum` lower. True when the picture changed.
+    pub fn draw(
+        &mut self,
+        lot: &mut crate::lot::Lot,
+        gpu: &crate::device::Gpu,
+        plain: u16,
+        ground: &dyn Fn(f64, f64) -> f64,
+        datum: f64,
+    ) -> bool {
+        use crate::gpu::instances::{InstanceRow, flags};
+        let region = *self
+            .region
+            .get_or_insert_with(|| lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]));
+        let mut changed = false;
+        let mut m = [0.0f64; 16];
+        for (i, car) in self.poses.cars.iter().enumerate() {
+            if i >= self.copies.len() {
+                let key = (car.body, car.age, car.taxi);
+                let meshes = match self.meshes.get(&key) {
+                    Some(m) => m.clone(),
+                    None => {
+                        let made = car_mesh(lot, gpu, key, plain);
+                        self.meshes.insert(key, made.clone());
+                        made
+                    }
+                };
+                let f = flags::HIDDEN | flags::SHOWN | flags::CASTS_SUN | flags::MOVER | flags::NO_LAMPS;
+                let f = if car.taxi { f } else { f | flags::TINT_WHITE };
+                let ids = lot.side_place(gpu, region, &meshes, &[[0.0; 16]], f);
+                let paint = if car.taxi {
+                    "#FFFFFF".to_string()
+                } else {
+                    client_scene::cars::car_paint_colour(car.paint_hex(), car.age)
+                };
+                let c = client_scene::model_parts_b::hex_color(&paint);
+                let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
+                lot.side_tint(&ids, q(c[0]) | (q(c[1]) << 8) | (q(c[2]) << 16) | (255 << 24), 0);
+                self.copies.push((ids, false));
+            }
+            let (ids, shown) = &mut self.copies[i];
+            if car.near {
+                let q = quat_yaw_pitch_roll(car.yaw, 0.0, 0.0);
+                compose(1.0, 1.0, 1.0, &q, car.x, ground(car.x, car.z) - datum + LIFT, car.z, &mut m);
+                let rows = InstanceRow::rows_of(&m.map(|v| v as f32));
+                changed |= lot.side_move(ids, rows);
+            }
+            if car.near != *shown {
+                *shown = car.near;
+                lot.side_hidden(ids, !car.near);
+                changed = true;
+            }
+        }
+        changed
+    }
+}
+
+/// A body (`CARS`), age and taxi's mesh on `lot`'s side core: the whole car, its wheels on, its doors shut.
+fn car_mesh(
+    lot: &mut crate::lot::Lot,
+    gpu: &crate::device::Gpu,
+    (body, age, taxi): (usize, u8, bool),
+    plain: u16,
+) -> Vec<(u32, crate::lot::Kind)> {
+    use client_scene::cars::{TINT_PAINT, paint_car, paint_taxi};
+    let mut p = client_scene::street::painter::Painter::new(client_scene::geometry::Geo::new());
+    if taxi {
+        paint_taxi(&mut p, false, true);
+    } else {
+        paint_car(&mut p, &CARS[body], TINT_PAINT, false, true, age);
+    }
+    let v = crate::street::vertices(&p.geo, plain, true, 1.0);
+    let mut i = p.geo.idx().to_vec();
+    crate::lot::wound(&v, &mut i);
+    lot.side(gpu)
+        .meshes
+        .add(gpu, None, &v, &i, false, true)
+        .map(|mesh| vec![(mesh, crate::lot::Kind::Opaque)])
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests;
