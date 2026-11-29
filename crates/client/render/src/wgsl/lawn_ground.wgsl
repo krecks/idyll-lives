@@ -21,9 +21,15 @@
 #if PASS_COLOR
 #include "lit.wgsl"
 #endif
+#if PASS_COLOR && LAWN
+#include "lib/lawn_ground.wgsl"
+#endif
 #if DIG
 #include "cutaway.wgsl"
 #endif
+
+// The lots the ground leaves out on a land the town follows: a byte a metre (`pads.rs` `pad_mask`).
+@group(3) @binding(7) var lawn_pads: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) clip: vec4f,
@@ -59,53 +65,6 @@ fn map_at(layer: u32, uv: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     return textureSampleGrad(big_maps, smp, uv, layer, dx, dy);
 }
 
-#if LAWN
-/// The ground's base colour `albedo` (linear) as the lawn has it at `q`; `vertex` the land's colour as stored, `cover`
-/// the field's grassiness there (read before any branch), `dx`, `dy` the lawn map's change across a pixel.
-fn lawn_ground(albedo_in: vec3f, q: vec3f, vertex: vec4f, cover_in: f32, dx: vec2f, dy: vec2f) -> vec3f {
-    var albedo = albedo_in;
-    var cover = cover_in;
-    // The lawn's tone: wherever the land is lawn (the terrain's alpha), fading out past the field's margin.
-    var share = vertex.a;
-    let out = max(max(-q.xz, q.xz - lawn.town.xy), vec2f(0.0));
-    share = share * (1.0 - smoothstep(lawn.town.z, lawn.town.w, length(out)));
-    // (The lawn as the land has it, whatever stands on it: the map's tone and its earth go on under a bench.)
-    let land = share;
-    var shade = 0.0;
-    // In town, as much as the blades grow there (none by a wall, under furniture or on a patio).
-    if (cover + share > 0.0 && lawn.town.x > 0.0) {
-        let tu = q.xz / lawn.town.xy;
-        if (in_town(tu)) {
-            let town = textureSampleLevel(lawn_town, lawn_clamp, tu, 0.0);
-            cover = min(cover, town.r);
-            share = min(share, town.r);
-            shade = town.g;
-        }
-    }
-    // (Only where the land has lawn: roads, fields and the rest of the landscape skip the gusts.)
-    if (cover + land > 0.0) {
-        let g = gust(q.xz - lawn.wind.zw * GUST_SPEED * lawn.wind.x) * lawn.wind.y;
-        // As dark as the blades and the shade between them average, darker under the blades near the eye.
-        let near = 1.0 - smoothstep(lawn.eye.w * LAWN_BLEND.x, lawn.eye.w * LAWN_BLEND.y, length(q - lawn.eye.xyz));
-        let map = textureSampleGrad(lawn_map, lawn_clamp, lawn_uv(q.xz), dx, dy);
-        let earth = earth_at(map.b, q.xz) * land;
-        // The ground texture's own light and dark (about 1), and less of it under the lawn. (PlayCanvas's vertex colour
-        // is decoded in its vertex stage, `vertexColorGamma`.)
-        let flat = decode_colour(vertex.rgb) * GROUND_ALBEDO;
-        let speck = dot(albedo, LAWN_LUM) / max(dot(flat, LAWN_LUM), 0.0001);
-        albedo = mix(albedo, flat, LAWN_SOFTEN * land);
-        albedo = mapped(albedo, map, land);
-        albedo = graded(albedo, land);
-        albedo = albedo * (1.0 - land * (1.0 - LAWN_FAR) - cover * (1.0 - earth) * near * (LAWN_FAR - LAWN_UNDER))
-            * (1.0 + (g - GUST_CALM) * (0.65 * LAWN_GUST) * share);
-        // Bare earth where the lawn is worn away.
-        albedo = mix(albedo, LAWN_EARTH * speck, earth);
-    }
-    // The shade round what stands on the ground (walls, fences, things, trunks), as the blades have it.
-    return albedo * shaded(shade);
-}
-#endif
-
 @fragment
 fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let mat = materials[lawn.ground.x];
@@ -119,11 +78,8 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     let bump = map_at(mat.layers.y, uv, duv1, duv2).xyz * 2.0 - 1.0;
     let arm = select(vec3f(1.0), map_at(mat.layers.z, uv, duv1, duv2).rgb, mat.layers.z != 0u);
 #if LAWN
-    let town = max(lawn.town.xy, vec2f(1.0));
-    let dx = dpdx(in.world.xz) / town;
-    let dy = dpdy(in.world.xz) / town;
-    // (Mipped: the field's texels don't shimmer far off.)
-    let cover = textureSample(lawn_colour, lawn_clamp, (in.world.xz - lawn.area.xy) * lawn.area.zw).a;
+    let lawn_d = lawn_derivatives(in.world);
+    let cover = lawn_cover(in.world);
 #endif
 #if PADS
     // (Inside a lot the ground is its pad's slab.)
@@ -144,7 +100,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     s.n = bumped(normal, bump, mat.rough_metal.z, dp1, dp2, duv1, duv2);
     var albedo = decode_colour(base.rgb) * decode_colour(in.colour.rgb) * mat.colour.rgb;
 #if LAWN
-    albedo = lawn_ground(albedo, in.world, in.colour, cover, dx, dy);
+    albedo = lawn_ground(albedo, in.world, in.colour, cover, lawn_d.xy, lawn_d.zw);
 #endif
     s.albedo = albedo;
     s.metal = mat.rough_metal.y * arm.b;

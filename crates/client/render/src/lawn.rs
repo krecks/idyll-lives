@@ -1,28 +1,23 @@
-//! The lawn on the GPU (H-05): what `wgsl/grass.wgsl` and `wgsl/ground.wgsl` read (the `ground` layout's group 3: the
-//! lawn's block, the grass field's maps, the gusts, the pad mask, the blades' patches), and, until R-13's ground tiles
-//! and R-14's compute-culled grass take over, a stand-in that draws them round the viewed lot: one ground mesh in the
-//! terrain format and the blades' patches chosen on the CPU as today's `pc/grass.ts` `Grass.frame` does.
+//! The lawn on the GPU (H-05, R-14): what `wgsl/grass.wgsl` and `wgsl/ground.wgsl` read (`Maps`: the lawn's block,
+//! the grass field's maps, the gusts, the first seven bindings of the `ground` and `lawn` layouts' group 3), the
+//! blades drawn (`grass::Blades`: chosen by the compute pass), and for a world without a ground of tiles (R-13's is a
+//! big world's) a stand-in ground mesh in the terrain format round the viewed lot.
 
 use crate::device::Gpu;
 use crate::frame::Frame;
 use crate::gpu::cull::View;
+use crate::grass::{self, Blades, Census, Sent};
 use crate::pipelines::{self, Layouts, Pass, Set};
 use bytemuck::{Pod, Zeroable};
+use client_base::protocol_world::WorldStructure;
 use client_base::quality::GrassQuality;
 use client_scene::nature::decor::WIND;
-use client_scene::nature::grass::{
-    GRASS, GRASS_PUSHERS, GrassField, grass_lod, grass_lods, gust_noise,
-};
+use client_scene::nature::grass::{GRASS, GRASS_PUSHERS, GrassField, GrassPusher, gust_noise};
+use client_scene::nature::{LawnChange, LawnMask};
 use wgpu::util::DeviceExt;
 
-/// How far the eye may move (m), and its view turn (its planes' normals), before the patches are chosen again
-/// (`pc/grass.ts` `SLACK`, `TURN`).
-const SLACK: f32 = 0.4;
-const TURN: f32 = 0.006;
 /// The share of the lawn map's tone a thinner lawn shows (`THIN_LAWN_TONE`).
 const THIN_LAWN_TONE: f32 = 0.65;
-/// The draws of `GRASS.lods`.
-const LODS: usize = 7;
 
 /// The lawn's block (`wgsl/lib/lawn.wgsl` `Lawn`).
 #[repr(C)]
@@ -32,8 +27,10 @@ pub struct LawnBlock {
     pub eye: [f32; 4],
     pub area: [f32; 4],
     pub town: [f32; 4],
+    /// x: the preset's share of the blades, y: the share of the lawn map's tone; zw: the blades' window's corner.
     pub look: [f32; 4],
     pub pads: [f32; 4],
+    /// x: the stand-in ground's material row, y: its flags; z: the blades' window's side (cells).
     pub ground: [u32; 4],
     pub push: [[f32; 4]; GRASS_PUSHERS],
 }
@@ -125,32 +122,6 @@ pub struct LawnParts {
     pub pads: Option<PadMask>,
 }
 
-/// The lawn's GPU side: its block, maps and patches, and the stand-in's ground and blade draws.
-pub struct Lawn {
-    block: LawnBlock,
-    buffer: wgpu::Buffer,
-    group: wgpu::BindGroup,
-    patches: wgpu::Buffer,
-    capacity: usize,
-    field: GrassField,
-    quality: GrassQuality,
-    ground: (wgpu::Buffer, wgpu::Buffer, u32),
-    ground_main: Option<wgpu::RenderPipeline>,
-    ground_pre: Option<wgpu::RenderPipeline>,
-    grass: Option<wgpu::RenderPipeline>,
-    /// Per draw (`GRASS.lods`): its first patch in `patches` and how many.
-    draws: [(u32, u32); LODS],
-    /// Vertices a patch of each draw (blades × (6 · segments − 3)).
-    vertices: [u32; LODS],
-    /// The planes and eye the patches were last chosen for.
-    last: Option<([[f32; 4]; 6], [f32; 3])>,
-    rows: Vec<[f32; 8]>,
-    /// `?diag=nograss`: no blades (the ground keeps the lawn's look).
-    pub hidden: bool,
-    /// `?diag=nonature`: neither the blades nor this ground (the flat stand-in under it shows: what they cost).
-    pub off: bool,
-}
-
 /// An RGBA8 or R(G)8 level `bpp` bytes a texel, `w` × `h`, halved by a 2 × 2 box (as WebGL's `generateMipmap`
 /// averages the stored bytes); odd edges repeat their last texel.
 fn half(level: &[u8], w: u32, h: u32, bpp: usize) -> (Vec<u8>, u32, u32) {
@@ -173,40 +144,13 @@ fn half(level: &[u8], w: u32, h: u32, bpp: usize) -> (Vec<u8>, u32, u32) {
     (out, hw, hh)
 }
 
-/// A 2D texture of `format` from `data` (`bpp` bytes a texel), with its whole mip chain if `mips`.
-fn texture(
-    gpu: &Gpu,
-    label: &str,
-    format: wgpu::TextureFormat,
-    (w, h): (u32, u32),
-    data: &[u8],
-    bpp: usize,
-    mips: bool,
-) -> wgpu::TextureView {
-    let levels = if mips {
-        32 - w.max(h).leading_zeros()
-    } else {
-        1
-    };
-    let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: levels,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-        view_formats: &[],
-    });
-    let (mut level, mut lw, mut lh) = (data.to_vec(), w, h);
-    for l in 0..levels {
+/// `data` (`bpp` bytes a texel) into `t`'s first level, and its halves into the levels it has after it.
+fn write_levels(gpu: &Gpu, t: &wgpu::Texture, data: &[u8], bpp: usize) {
+    let (mut level, mut lw, mut lh) = (data.to_vec(), t.width(), t.height());
+    for l in 0..t.mip_level_count() {
         gpu.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &t,
+                texture: t,
                 mip_level: l,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
@@ -223,71 +167,128 @@ fn texture(
                 depth_or_array_layers: 1,
             },
         );
-        if l + 1 < levels {
+        if l + 1 < t.mip_level_count() {
             (level, lw, lh) = half(&level, lw, lh, bpp);
         }
     }
-    t.create_view(&Default::default())
 }
 
-impl Lawn {
-    /// The lawn of `parts`, drawn at the preset's `quality`.
+/// A 2D texture of `format` from `data` (`bpp` bytes a texel), with its whole mip chain if `mips`.
+fn texture(
+    gpu: &Gpu,
+    label: &str,
+    format: wgpu::TextureFormat,
+    (w, h): (u32, u32),
+    data: &[u8],
+    bpp: usize,
+    mips: bool,
+) -> wgpu::Texture {
+    let t = gpu.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width: w,
+            height: h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: if mips {
+            32 - w.max(h).leading_zeros()
+        } else {
+            1
+        },
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        // (Read back by the tests.)
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::COPY_DST
+            | wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    write_levels(gpu, &t, data, bpp);
+    t
+}
+
+/// The town's mask and the ground's shade as the town texture has them (two bytes a texel), over the texels `rect`
+/// (x, y, across, down).
+pub(crate) fn town_bytes(field: &GrassField, [x, y, w, h]: [u32; 4]) -> Vec<u8> {
+    let shaded = field.shade.len() == field.town.len();
+    let mut out = Vec::with_capacity((w * h) as usize * 2);
+    for j in y..y + h {
+        for i in x..x + w {
+            let k = j as usize * field.town_w + i as usize;
+            out.extend([field.town[k], if shaded { field.shade[k] } else { 0 }]);
+        }
+    }
+    out
+}
+
+/// The town's mask (with the ground's shade) and the lawn's map as textures; without a town, one texel of no lawn
+/// each (`pc/grass.ts` `noGrass`).
+fn town_textures(gpu: &Gpu, field: Option<&GrassField>) -> [wgpu::Texture; 2] {
+    use wgpu::TextureFormat as F;
+    let none = || {
+        texture(
+            gpu,
+            "no lawn map",
+            F::Rgba8Unorm,
+            (1, 1),
+            &[128, 128, 0, 255],
+            4,
+            false,
+        )
+    };
+    let Some(f) = field.filter(|f| !f.town.is_empty()) else {
+        let town = texture(gpu, "no lawn town", F::Rg8Unorm, (1, 1), &[0, 0], 2, false);
+        return [town, none()];
+    };
+    let (tw, td) = (f.town_w as u32, f.town_d as u32);
+    let bytes = town_bytes(f, [0, 0, tw, td]);
+    let town = texture(gpu, "lawn town", F::Rg8Unorm, (tw, td), &bytes, 2, false);
+    let n = GRASS.town_texels as usize;
+    let (lw, ld) = ((f.town_w / n).max(1), (f.town_d / n).max(1));
+    let map = if f.lawn.len() == lw * ld * 4 {
+        let size = (lw as u32, ld as u32);
+        texture(gpu, "lawn map", F::Rgba8Unorm, size, &f.lawn, 4, true)
+    } else {
+        none()
+    };
+    [town, map]
+}
+
+/// What the lawn's shaders read (the first seven bindings of group 3 in the `ground` and `lawn` layouts: the block,
+/// the field's colour, the town's mask, the lawn's map, the gusts, two samplers), and the stand-in's pad mask.
+pub struct Maps {
+    pub block: LawnBlock,
+    pub(crate) buffer: wgpu::Buffer,
+    /// The field's colour, the town's mask, the lawn's map.
+    pub(crate) textures: [wgpu::Texture; 3],
+    /// Theirs, the gusts' and the pad mask's.
+    views: [wgpu::TextureView; 5],
+    samplers: [wgpu::Sampler; 2],
+    /// The lawn's map as last sent to the GPU (`refresh`: sent again only when it changed).
+    pub(crate) lawn_sent: Vec<u8>,
+}
+
+impl Maps {
+    /// The maps of `field` at a preset's `quality` (None: no lawn: nothing grows and the ground is the land's own);
+    /// `slot`: the stand-in ground's material row, `pads`: its pad mask.
     pub fn new(
         gpu: &Gpu,
-        layouts: &Layouts,
-        set: &Set,
-        parts: LawnParts,
-        quality: GrassQuality,
-    ) -> Lawn {
-        let LawnParts {
-            field,
-            ground,
-            slot,
-            pads,
-        } = parts;
+        field: Option<&GrassField>,
+        quality: &GrassQuality,
+        slot: u16,
+        pads: Option<&PadMask>,
+    ) -> Maps {
         use wgpu::TextureFormat as F;
         let device = &gpu.device;
-        let n = GRASS.town_texels as usize;
-        let colour = texture(
-            gpu,
-            "lawn colour",
-            F::Rgba8Unorm,
-            (field.w.max(1) as u32, field.d.max(1) as u32),
-            &field.colour,
-            4,
-            true,
-        );
-        let (tw, td) = (field.town_w.max(1), field.town_d.max(1));
-        let mut town_bytes = vec![0u8; tw * td * 2];
-        if field.town.len() == tw * td {
-            let shaded = field.shade.len() == field.town.len();
-            for (i, m) in field.town.iter().enumerate() {
-                town_bytes[i * 2] = *m;
-                town_bytes[i * 2 + 1] = if shaded { field.shade[i] } else { 0 };
+        let colour = match field {
+            Some(f) => {
+                let size = (f.w.max(1) as u32, f.d.max(1) as u32);
+                texture(gpu, "lawn colour", F::Rgba8Unorm, size, &f.colour, 4, true)
             }
-        }
-        let town = texture(
-            gpu,
-            "lawn town",
-            F::Rg8Unorm,
-            (tw as u32, td as u32),
-            &town_bytes,
-            2,
-            false,
-        );
-        let (lw, ld) = ((field.town_w / n).max(1), (field.town_d / n).max(1));
-        let none = [128, 128, 0, 255];
-        let map_bytes = if field.lawn.len() == lw * ld * 4 {
-            &field.lawn[..]
-        } else {
-            &none[..]
+            None => texture(gpu, "no lawn", F::Rgba8Unorm, (1, 1), &[0; 4], 4, false),
         };
-        let map_size = if map_bytes.len() == 4 {
-            (1, 1)
-        } else {
-            (lw as u32, ld as u32)
-        };
-        let map = texture(gpu, "lawn map", F::Rgba8Unorm, map_size, map_bytes, 4, true);
+        let [town, map] = town_textures(gpu, field);
         let g = GRASS.gust.size as u32;
         let gust = texture(
             gpu,
@@ -298,19 +299,11 @@ impl Lawn {
             1,
             false,
         );
-        let pad_area = pads
-            .as_ref()
-            .map_or([0.0; 4], |p| [0.0, 0.0, p.w as f32, p.d as f32]);
-        let pads_view = match &pads {
-            Some(p) => texture(
-                gpu,
-                "pad mask",
-                F::R8Unorm,
-                (p.w.max(1), p.d.max(1)),
-                &p.bytes,
-                1,
-                false,
-            ),
+        let pad_mask = match pads {
+            Some(p) => {
+                let size = (p.w.max(1), p.d.max(1));
+                texture(gpu, "pad mask", F::R8Unorm, size, &p.bytes, 1, false)
+            }
             None => texture(gpu, "no pads", F::R8Unorm, (1, 1), &[0], 1, false),
         };
         let clamp = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -328,21 +321,19 @@ impl Lawn {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let block = LawnBlock {
+        let mut block = LawnBlock {
             wind: [0.0, 1.0, WIND.dir[0] as f32, WIND.dir[1] as f32],
             eye: [0.0, 0.0, 0.0, quality.radius as f32],
-            area: [
-                field.x0 as f32,
-                field.z0 as f32,
-                1.0 / field.w.max(1) as f32,
-                1.0 / field.d.max(1) as f32,
-            ],
-            town: [
-                (field.town_w / n) as f32,
-                (field.town_d / n) as f32,
-                field.margin as f32,
-                (field.margin + GRASS.tone_fade) as f32,
-            ],
+            area: field.map_or([0.0, 0.0, 1.0, 1.0], |f| {
+                [
+                    f.x0 as f32,
+                    f.z0 as f32,
+                    1.0 / f.w.max(1) as f32,
+                    1.0 / f.d.max(1) as f32,
+                ]
+            }),
+            // (No town: its mask isn't read, nor the lawn's tone drawn.)
+            town: [0.0, 0.0, -2.0, -1.0],
             look: [
                 quality.density as f32,
                 if quality.density < 1.0 {
@@ -353,50 +344,127 @@ impl Lawn {
                 0.0,
                 0.0,
             ],
-            pads: pad_area,
+            pads: pads.map_or([0.0; 4], |p| [0.0, 0.0, p.w as f32, p.d as f32]),
             ground: [u32::from(slot), 0, 0, 0],
             push: [[0.0; 4]; GRASS_PUSHERS],
         };
+        if let Some(f) = field {
+            block.town = town_block(f);
+        }
         let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("lawn block"),
             contents: bytemuck::bytes_of(&block),
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
         });
-        // The patches within the reach: a square of them round the eye, with a ring for the slack.
-        let side = (quality.radius as f32 * 2.0 / GRASS.patch as f32).ceil() as usize + 3;
-        let capacity = side * side;
-        let patches = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("lawn patches"),
-            size: (capacity * 32) as u64,
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
+        let view = |t: &wgpu::Texture| t.create_view(&Default::default());
+        Maps {
+            block,
+            buffer,
+            views: [
+                view(&colour),
+                view(&town),
+                view(&map),
+                view(&gust),
+                view(&pad_mask),
+            ],
+            textures: [colour, town, map],
+            samplers: [clamp, repeat],
+            lawn_sent: field.map_or_else(Vec::new, |f| f.lawn.clone()),
+        }
+    }
+
+    /// The town's mask and the lawn's map made again for `field`'s town (another size), and the block's town.
+    pub(crate) fn set_town(&mut self, gpu: &Gpu, field: &GrassField) {
+        let [town, map] = town_textures(gpu, Some(field));
+        self.views[1] = town.create_view(&Default::default());
+        self.views[2] = map.create_view(&Default::default());
+        [self.textures[1], self.textures[2]] = [town, map];
+        self.lawn_sent.clone_from(&field.lawn);
+        self.block.town = town_block(field);
+    }
+
+    /// The lawn's map sent whole, its mips made from it (a map of the texture's size).
+    pub(crate) fn write_lawn(&self, gpu: &Gpu, field: &GrassField) {
+        write_levels(gpu, &self.textures[2], &field.lawn, 4);
+    }
+
+    /// The land's colour changed under the lawn (the land's brushes: `GrassField.colour`): up to the GPU, whole.
+    pub fn recoloured(&self, gpu: &Gpu, field: &GrassField) {
+        write_levels(gpu, &self.textures[0], &field.colour, 4);
+    }
+
+    /// Bindings 0 to 6 of group 3 (`wgsl/lib/lawn.wgsl`).
+    pub fn entries(&self) -> Vec<wgpu::BindGroupEntry<'_>> {
+        use wgpu::BindingResource as R;
+        let mut resources = vec![self.buffer.as_entire_binding()];
+        resources.extend(self.views[..4].iter().map(R::TextureView));
+        resources.extend(self.samplers.iter().map(R::Sampler));
+        resources
+            .into_iter()
+            .enumerate()
+            .map(|(i, resource)| wgpu::BindGroupEntry {
+                binding: i as u32,
+                resource,
+            })
+            .collect()
+    }
+}
+
+/// The block's `town` of a field: its town's ground (m) and from how far round it to how far the lawn's tone fades.
+fn town_block(f: &GrassField) -> [f32; 4] {
+    let n = GRASS.town_texels as usize;
+    [
+        (f.town_w / n) as f32,
+        (f.town_d / n) as f32,
+        f.margin as f32,
+        (f.margin + GRASS.tone_fade) as f32,
+    ]
+}
+
+/// The lawn's GPU side: its maps, its blades and the stand-in's ground.
+pub struct Lawn {
+    pub maps: Maps,
+    /// The grass field drawn (the land's brushes change it in place, then `land_changed`).
+    pub field: GrassField,
+    quality: GrassQuality,
+    blades: Blades,
+    layout: wgpu::BindGroupLayout,
+    group: wgpu::BindGroup,
+    ground: (wgpu::Buffer, wgpu::Buffer, u32),
+    ground_main: Option<wgpu::RenderPipeline>,
+    ground_pre: Option<wgpu::RenderPipeline>,
+    grass: Option<wgpu::RenderPipeline>,
+    /// The patches with grass or their ground changed: the blades' window is written again.
+    stale: bool,
+    /// The view last framed (the census's).
+    view: Option<View>,
+    /// `?diag=nograss`: no blades (the ground keeps the lawn's look).
+    pub hidden: bool,
+    /// `?diag=nonature`: neither the blades nor the stand-in's ground.
+    pub off: bool,
+}
+
+impl Lawn {
+    /// The lawn of `parts`, drawn at the preset's `quality`.
+    pub fn new(
+        gpu: &Gpu,
+        layouts: &Layouts,
+        set: &Set,
+        parts: LawnParts,
+        quality: GrassQuality,
+    ) -> Lawn {
+        let LawnParts {
+            field,
+            ground,
+            slot,
+            pads,
+        } = parts;
+        let device = &gpu.device;
+        let maps = Maps::new(gpu, Some(&field), &quality, slot, pads.as_ref());
+        let steps = grass::STEPS.map(|(name, ..)| {
+            set.compute(pipelines::find_compute(name).expect("the grass cull's rows"))
         });
-        let views = [&colour, &town, &map, &gust, &pads_view];
-        let mut entries: Vec<wgpu::BindGroupEntry> = vec![wgpu::BindGroupEntry {
-            binding: 0,
-            resource: buffer.as_entire_binding(),
-        }];
-        entries.extend(views.iter().enumerate().map(|(i, v)| wgpu::BindGroupEntry {
-            binding: i as u32 + 1,
-            resource: wgpu::BindingResource::TextureView(v),
-        }));
-        entries.push(wgpu::BindGroupEntry {
-            binding: 6,
-            resource: wgpu::BindingResource::Sampler(&clamp),
-        });
-        entries.push(wgpu::BindGroupEntry {
-            binding: 7,
-            resource: wgpu::BindingResource::Sampler(&repeat),
-        });
-        entries.push(wgpu::BindGroupEntry {
-            binding: 8,
-            resource: patches.as_entire_binding(),
-        });
-        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("lawn"),
-            layout: &layouts.lawn,
-            entries: &entries,
-        });
+        let blades = Blades::new(gpu, steps, quality);
         let vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("lawn ground"),
             contents: bytemuck::cast_slice(&ground.vertices),
@@ -413,15 +481,14 @@ impl Lawn {
         } else {
             "stand_lawn"
         };
-        let lods = grass_lods();
+        let group = group(gpu, &layouts.lawn, &maps, &blades);
         Lawn {
-            block,
-            buffer,
-            group,
-            patches,
-            capacity,
+            maps,
             field,
             quality,
+            blades,
+            layout: layouts.lawn.clone(),
+            group,
             ground: (vb, ib, ground.indices.len() as u32),
             ground_main: row(ground_name, Pass::Main).filter(|_| !ground.indices.is_empty()),
             ground_pre: if set.key.prepass && !ground.indices.is_empty() {
@@ -430,83 +497,44 @@ impl Lawn {
                 None
             },
             grass: row("grass", Pass::Main),
-            draws: [(0, 0); LODS],
-            vertices: std::array::from_fn(|k| lods[k].blades as u32 * (6 * lods[k].segments - 3)),
-            last: None,
-            rows: Vec::new(),
+            stale: true,
+            view: None,
             hidden: false,
             off: false,
         }
     }
 
-    /// Each drawn frame: the block (the eye, the wind's clock at the shown clock) and, when the eye or the view moved
-    /// past the slack, the patches in view within the reach into their draws.
+    /// Each drawn frame, before the frame's compute pass: the block (the eye, the wind's clock at the shown clock,
+    /// the blades' window) and what the cull is asked.
     pub fn frame(&mut self, frame: &mut Frame, eye: [f32; 3], view_proj: &[f32; 16]) {
         self.hidden = frame.diag.has("nograss");
         self.off = frame.diag.has("nonature");
-        self.block.eye = [eye[0], eye[1], eye[2], self.quality.radius as f32];
-        self.block.wind[0] = (frame.shown_ms / 1000.0) as f32;
-        frame.write(&self.buffer, 0, bytemuck::bytes_of(&self.block));
         let view = View::new(view_proj, eye, 0, 0, 0);
-        let moved = self.last.is_none_or(|(planes, e)| {
-            planes.iter().zip(&view.planes).any(|(a, b)| {
-                (0..3).any(|k| (a[k] - b[k]).abs() > TURN) || (a[3] - b[3]).abs() > SLACK
-            }) || (0..3).any(|k| (e[k] - eye[k]).abs() > SLACK)
-        });
-        if !moved {
-            return;
-        }
-        self.last = Some((view.planes, eye));
-        let f = &self.field;
-        let p = GRASS.patch as f32;
-        let r = self.quality.radius as f32;
-        let (x0, z0) = (f.x0 as f32, f.z0 as f32);
-        // The patches' columns and rows within the reach (none: an empty range).
-        let span = |c: f32, o: f32, n: usize| {
-            let a = ((c - r - o) / p).floor().max(0.0) as usize;
-            let b = (((c + r - o) / p).floor() + 1.0).max(0.0) as usize;
-            a..b.min(n)
-        };
-        let radius = p * 0.75 + 0.4 + SLACK;
-        let mut by_lod: [Vec<[f32; 8]>; LODS] = Default::default();
-        for j in span(eye[2], z0, f.pd) {
-            let z = z0 + j as f32 * p;
-            let dz = (z - eye[2]).max(0.0).max(eye[2] - (z + p));
-            for i in span(eye[0], x0, f.pw) {
-                let k = j * f.pw + i;
-                if f.patches[k] == 0 {
-                    continue;
-                }
-                let x = x0 + i as f32 * p;
-                let dx = (x - eye[0]).max(0.0).max(eye[0] - (x + p));
-                let g = &f.ground[k * 3..k * 3 + 3];
-                let y = g[0] + (g[1] + g[2]) * (p / 2.0);
-                let dy = eye[1] - y;
-                let d = (dx * dx + dy * dy + dz * dz).sqrt();
-                if d > r || !view.touches([x + p / 2.0, y + 0.15, z + p / 2.0, radius]) {
-                    continue;
-                }
-                // (As near as the eye may come before they're chosen again.)
-                let lod = (self.quality.nearest as usize)
-                    .max(grass_lod(f64::from(d - SLACK), self.quality.density))
-                    .min(LODS - 1);
-                by_lod[lod].push([x, g[0], z, lod as f32, g[1], g[2], 0.0, 0.0]);
-            }
-        }
-        self.rows.clear();
-        for (k, rows) in by_lod.iter().enumerate() {
-            let room = self.capacity - self.rows.len();
-            let take = rows.len().min(room);
-            self.draws[k] = (self.rows.len() as u32, take as u32);
-            self.rows.extend_from_slice(&rows[..take]);
-        }
-        if !self.rows.is_empty() {
-            frame.write(&self.patches, 0, bytemuck::cast_slice(&self.rows));
+        self.view = Some(view);
+        let stale = std::mem::take(&mut self.stale);
+        let corner = self.blades.frame(
+            |buffer, offset, data| frame.write(buffer, offset, data),
+            &self.field,
+            &view,
+            stale,
+        );
+        let block = &mut self.maps.block;
+        block.eye = [eye[0], eye[1], eye[2], self.quality.radius as f32];
+        block.wind[0] = (frame.shown_ms / 1000.0) as f32;
+        [block.look[2], block.look[3]] = corner;
+        block.ground[2] = self.blades.side();
+        frame.write(&self.maps.buffer, 0, bytemuck::bytes_of(block));
+    }
+
+    /// The blades' cull, in the frame's compute pass (after `frame`).
+    pub fn dispatch(&self, pass: &mut wgpu::ComputePass) {
+        if !self.hidden && !self.off && self.grass.is_some() {
+            self.blades.dispatch(pass);
         }
     }
 
-    /// Draws the ground and, in the colour pass, the blades into `pass` with the scene's groups 0 to 2 (`groups`);
-    /// `prepass`: the depth pre-pass (the ground alone). Returns the draws made.
+    /// Draws the stand-in's ground and, in the colour pass, the blades into `pass` with the scene's groups 0 to 2
+    /// (`groups`); `prepass`: the depth pre-pass (the ground alone). Returns the draws made.
     pub fn draw(
         &self,
         pass: &mut wgpu::RenderPass,
@@ -535,20 +563,82 @@ impl Lawn {
         }
         if let (false, false, Some(grass)) = (prepass, self.hidden, &self.grass) {
             pass.set_pipeline(grass);
-            for (k, &(first, count)) in self.draws.iter().enumerate() {
-                if count > 0 {
-                    pass.draw(0..self.vertices[k], first..first + count);
-                    draws += 1;
-                }
-            }
+            draws += self.blades.draw(pass);
         }
         draws
     }
 
-    /// The patches drawn in the last chosen set, per draw.
-    pub fn counts(&self) -> [u32; LODS] {
-        self.draws.map(|d| d.1)
+    /// The lawn grows as the lot is now (`Maps::refresh`). Says what it sent: when `remade`, whoever binds the maps
+    /// (the ground's group: `Ground::regroup`) binds them again.
+    pub fn refresh(
+        &mut self,
+        gpu: &Gpu,
+        world: &WorldStructure,
+        mask: Option<&LawnMask>,
+        bare: Option<&[u8]>,
+        change: Option<&LawnChange>,
+    ) -> Sent {
+        let sent = self
+            .maps
+            .refresh(gpu, &mut self.field, world, mask, bare, change);
+        if sent.remade {
+            self.group = group(gpu, &self.layout, &self.maps, &self.blades);
+        }
+        self.stale |= sent != Sent::default();
+        sent
     }
+
+    /// The land under it changed (the land's brushes): its heights (`field.ground`, changed in place) are read again
+    /// by the cull; `colour`: its colour texture's texels changed too (`field.colour`), up to the GPU.
+    pub fn land_changed(&mut self, gpu: &Gpu, colour: bool) {
+        if colour {
+            self.maps.recoloured(gpu, &self.field);
+        }
+        self.stale = true;
+    }
+
+    /// The residents pushing the grass aside (the nearest first).
+    pub fn set_pushers(&mut self, pushers: &[GrassPusher]) {
+        self.maps.set_pushers(pushers);
+    }
+
+    /// What the grass of the view last framed costs in vertex work, by the CPU's rule (a bench build's report).
+    pub fn census(&self) -> Option<Census> {
+        let view = self.view.as_ref()?;
+        Some(grass::census(&self.field, view, &self.quality))
+    }
+
+    /// The blades' buffers, in bytes.
+    pub fn bytes(&self) -> u64 {
+        self.blades.bytes()
+    }
+}
+
+/// The lawn layout's group 3: the maps, the stand-in's pad mask, the blades' bunches and window.
+fn group(
+    gpu: &Gpu,
+    layout: &wgpu::BindGroupLayout,
+    maps: &Maps,
+    blades: &Blades,
+) -> wgpu::BindGroup {
+    let mut entries = maps.entries();
+    entries.push(wgpu::BindGroupEntry {
+        binding: 7,
+        resource: wgpu::BindingResource::TextureView(&maps.views[4]),
+    });
+    entries.push(wgpu::BindGroupEntry {
+        binding: 8,
+        resource: blades.bunches.as_entire_binding(),
+    });
+    entries.push(wgpu::BindGroupEntry {
+        binding: 9,
+        resource: blades.window.as_entire_binding(),
+    });
+    gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("lawn"),
+        layout,
+        entries: &entries,
+    })
 }
 
 #[cfg(test)]
