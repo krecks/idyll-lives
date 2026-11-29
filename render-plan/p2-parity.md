@@ -1,4 +1,54 @@
-# P2 parity: the village, both clients (2026-11-29, second round)
+# P2 parity: the village, both clients
+
+## The milestone check (2026-11-29, `feat/render-rs` 2ae76f090)
+
+Every P2 package merged, release bench build, Chromium 1248 headless, M3 Pro, 1920 × 1080, Medium, WebGPU, Soft,
+`nosims`; TS the production build. 36 poses (the 27 below, `up-dusk`, the town view over the centre at 150 m day and
+night, 400 m dusk, 783 m day / dusk / night: `town-centre-783-*`, new in `render.mjs`, and the overview `town-day`,
+`cam=town`). Pictures, TS | RS sheets and the numbers (`metric.tsv`) in `bench-results/rs-p2/shots/` (git-ignored);
+the benchmark in `bench-results/rs-p2/compare.md`. The 27 poses of the second round give the same numbers but two town poses
+(`town-centre-400-day` 1.79 → 1.62, `town-centre-900-day` 2.56 → 2.52; not looked into).
+
+**29 of 36 inside the agreed difference.** Outside: `town-centre-400-day` (1.62, 6.7 %), `town-home-400-day` (1.89,
+8.3 %), `town-centre-783-day` (2.42, 11.7 %), `town-centre-783-dusk` (1.18, 5.2 %), `town-centre-900-day` (2.52,
+12.5 %): the far woods' cards; `town-day` (56.4, 98.7 %): the overview is not built (rs draws the play camera).
+Inside, new: `town-centre-150-day` 0.86, 2.0 %; `-150-night` 0.45, 0.6 %; `-400-dusk` 0.88, 2.7 %; `-783-night`
+0.99, 3.4 %; `up-dusk` 0.59, 0.5 %.
+
+Seen on the sheets, beside the known list below:
+
+- **Every far resident (the town view's movers) is drawn white** (255, 253, 250 by day and by night: a 1 px dot at
+  400 m, 2 to 3 px at 150 m; by night a bloomed square, `town-centre-150-night` in the park by the picnic table). The
+  TS draws them lit (105, 104, 169 by day, 29, 38, 62 by night). Its albedo is right (`?diag=albedo`: 173 grey, the
+  seeded-look grey, `shots/rs-albedo`): it is the shading of `TownView`'s mover draw (`object` pipeline, the town's
+  material row 1), not the colour. Too small for the numbers; new, open (R-18).
+- The viewed house at 150 m is the cutaway (its rooms show from `town-centre-150-day` and `town-home-150-day`; known,
+  `townWhole`), larger than the 0.3 % counted at 400 m.
+- At night the viewed house's living-room window (`sky-night`, `street-night`) and some neighbours' lit windows in
+  the town view (`town-centre-150-night`: the hall by the park) do not glow in rs (known: `set_up` has no caller).
+- Roofs' shingles flatter in rs close up (`day-east-13`; known).
+- No signal heads or birds in any rs picture; the village's lit junctions are off the shot poses' centres, so the TS
+  shows none large enough to compare either.
+
+| Area | P2 met |
+|---|---|
+| Street | **yes** (all street, play, up, ref and day poses inside; open: shingle relief, viewed lot's window glow at night, gate swings, rides at home) |
+| Land | **yes** |
+| Grass | **yes** |
+| Woods | **no**: near and in the play view yes; the cards in the town view by day outside the line (5 poses) |
+| Water | **yes** (3 poses, 0.47–0.84) |
+| Sky | **yes** (day, dusk, night) |
+| Cars | **yes** within the line (drawn whole: no doors, wheels, tilt or contact shadow) |
+| Signals | **no** (not drawn) |
+| Birds | **no** (not drawn) |
+| Streaming | **yes** as measured (roam at 119 fps, GPU as the TS's); not shot while moving |
+| Town view 783 m | **no** by day and dusk (cards; white movers); night yes; GPU 8.58 ms High (≤ 9 met), 2,814 draws (≤ 250 not met) |
+| Overview | **no** (not built) |
+| GPU budget | **no**: 3.03 / 3.21 / 4.37 ms against 2.4 / 2.7 / 2.6 (throughput, Medium) |
+
+**P2 is not met**: woods' cards, signals, birds, the overview and the GPU budget.
+
+# Second round (2026-11-29, `p2/parity`)
 
 Milestone P2 (RUST-PLAN.md 8.1): "street, land, grass, woods, water, sky, cars, signals, birds, streaming, town view,
 overview". Checked on `p2/parity` (3a0bb1db8: `feat/render-rs` 6052561c0, every P2 package merged, with this

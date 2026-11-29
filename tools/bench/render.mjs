@@ -191,6 +191,8 @@ for (const over of ['centre', 'home']) {
     }
   }
 }
+// The town view at 783 m over the centre (RUST-PLAN.md 7's budget height), not in the town set.
+for (const [name, hour] of Object.entries(TOWN_HOURS)) POSES[`town-centre-783-${name}`] = `cam=over&over=centre&radius=783&hour=${hour}`;
 /** The town set's scene for a pose: the town saved at the pose's hour. */
 const townScene = (pose) => `town-${pose.slice(pose.lastIndexOf('-') + 1)}`;
 /** `--poses play`: the pictures a change to the look is judged by. */
