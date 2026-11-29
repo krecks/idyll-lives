@@ -20,6 +20,8 @@ pub mod housegen;
 pub mod housegen_types;
 pub mod household;
 pub mod junctions;
+#[cfg(any(test, feature = "test-support"))]
+pub mod junctions_derive;
 pub mod land;
 pub mod land_bridges;
 pub mod land_brush;
