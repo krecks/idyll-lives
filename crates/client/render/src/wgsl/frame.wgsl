@@ -35,6 +35,30 @@ struct Rooms {
     room_day_fill: vec4f,
 }
 
+// Out of doors (H-07, `units.rs` `OutdoorBlock`): the sky's dome and its clouds (`sky.wgsl`), the land's veil
+// (`fog.wgsl`), the water (`water.wgsl`). Game space.
+struct Outdoor {
+    // The dome's colour (`fog.wgsl` `dome_colour`; today's shared/skyMap.ts `domeColour`): the horizon's (`low`) to
+    // the zenith's (`high`), and the glow round the sun (`glow`, its strength in it) towards `sun` (unit). low.w: the
+    // dome's radius (m). high.w: the clouds' band's turn about y (rad). sun.w, glow.w: free.
+    low: vec4f,
+    high: vec4f,
+    sun: vec4f,
+    glow: vec4f,
+    // rgb: the clouds' colour (linear, as drawn). w: their opacity (0: no band).
+    clouds: vec4f,
+    // The land's veil (today's `setLandVeil`): clear within zw m either side of xy (x, z), whole `veil_fade.x` m past
+    // that, at strength `veil_fade.y` (0: none, the game's); whole from `veil_fade.z` m from the eye; whatever its
+    // strength, whole over the last `veil_fade.w` m before it is whole (0: not; the curtain drawn).
+    veil: vec4f,
+    veil_fade: vec4f,
+    // The water's flow map at a point: uv = xz · xy + zw (1 / its size in m, its first sample's texel middle).
+    water_area: vec4f,
+    // x: the water's clock (s, slowed with Reduce motion). y: the second still layer's drift (0 with Reduce motion).
+    // zw: free.
+    water_clock: vec4f,
+}
+
 struct Frame {
     view_proj: mat4x4f,
     // World to the sun map's clip space: x and y -1..1 across the square, z reversed (1 nearest the sun, 0 the far end).
@@ -58,7 +82,7 @@ struct Frame {
     sh: array<vec4f, 9>,
     // rgb: the haze's colour. w: its density (1 / m).
     fog: vec4f,
-    // x: the haze starts this far from the eye (m). yzw: free (the land's veil, H-07).
+    // x: the haze starts this far from the eye (m). yzw: free.
     haze: vec4f,
     // Cloud shadows: xy the map's offset, z 1 / the metres it spans, w the share of the sun a cloud takes (0: none).
     cloud: vec4f,
@@ -69,4 +93,5 @@ struct Frame {
     // itself). w: the share of contact shading that direct light takes.
     look: vec4f,
     rooms: Rooms,
+    outdoor: Outdoor,
 }
