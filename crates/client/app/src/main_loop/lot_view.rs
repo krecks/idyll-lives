@@ -19,6 +19,7 @@ use client_base::render_types::{CameraPose, Shading, ViewRect, WallMode};
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
+use client_render::assets::sky::SkyFile;
 use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
 use client_render::frame::{Frame, Renderer};
@@ -286,6 +287,8 @@ struct Loading {
     ground: Option<Ground<'static>>,
     /// What the lot was made of, for Build mode (R-11): the world, its plot, the looks, the manifests, the things.
     made: Option<MadeOf>,
+    /// The sky file (T-04), until the lot takes it.
+    sky: Option<SkyFile>,
     error: Option<String>,
     /// The running build ended without a scene: given up for a newer lot (`Some(true)`), or failed.
     ended: Option<bool>,
@@ -554,6 +557,20 @@ async fn assets(page: &str) -> Result<Assets, String> {
         }
     }
     Ok(out)
+}
+
+/// The Rust client's sky file: the manifest's `environment.sky` (the TS client's `.pcenv`) beside it as `.sky`
+/// (`cargo envconv` writes both).
+fn sky_url(assets: &Assets) -> Option<String> {
+    let url = assets.entries.get("environment.sky")?["url"].as_str()?;
+    Some(format!("{}.sky", url.strip_suffix(".pcenv").unwrap_or(url)))
+}
+
+async fn sky(url: &str) -> Result<SkyFile, String> {
+    let raw = gunzip(&bytes(url).await?)
+        .await
+        .map_err(|e| e.to_string())?;
+    SkyFile::parse(&raw)
 }
 
 /// The home plot's tile rectangle (x, z, w, d).
@@ -1166,6 +1183,7 @@ impl LotView {
             }
             woken();
             let got = assets(&page).await;
+            let sky_url = got.as_ref().ok().and_then(sky_url);
             {
                 let mut l = into.borrow_mut();
                 match got {
@@ -1174,6 +1192,17 @@ impl LotView {
                 }
             }
             woken();
+            // (After the manifests: the lot's own fetches go first; it draws without reflections until this.)
+            if let Some(url) = sky_url {
+                let got = sky(&url).await;
+                let mut l = into.borrow_mut();
+                match got {
+                    Ok(file) => l.sky = Some(file),
+                    Err(why) => l.error = Some(format!("{url}: {why}")),
+                }
+                drop(l);
+                woken();
+            }
         });
         let frames = Frames::asking(wake.clone());
         LotView {
@@ -1324,6 +1353,11 @@ impl LotView {
         let mut l = self.loading.borrow_mut();
         if let Some(why) = l.error.take() {
             web_sys::console::error_1(&format!("[client] the lot: {why}").into());
+        }
+        if let Some(lot) = &mut self.lot
+            && let Some(sky) = l.sky.take()
+        {
+            lot.set_sky(&renderer.gpu, &sky);
         }
         let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
         if self.painter.is_none() && self.gallery.is_none() {
@@ -1711,6 +1745,9 @@ impl LotView {
                         });
                         if let Some(picture) = picture {
                             lot.set_picture(&renderer.gpu, picture);
+                        }
+                        if let Some(sky) = l.sky.take() {
+                            lot.set_sky(&renderer.gpu, &sky);
                         }
                         if let Some((view, world, life)) = self.next.take() {
                             self.view = Some(view);

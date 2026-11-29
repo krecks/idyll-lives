@@ -295,6 +295,8 @@ impl Layouts {
                     ),
                     (S::FRAGMENT, texture(wgpu::TextureSampleType::Uint, d2)),
                     (S::FRAGMENT, texture(float, d2)),
+                    // The sky's pre-filtered reflections (T-04's atlas).
+                    (S::FRAGMENT, texture(float, d2)),
                 ],
             ),
         ];

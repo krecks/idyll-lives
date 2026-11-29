@@ -16,6 +16,7 @@
 
 use crate::assets::ktx2::Ktx2;
 use crate::assets::model::{self, LoadedFile};
+use crate::assets::sky::{self, SkyFile};
 use crate::device::{Gpu, wgpu};
 use crate::frame::{Diag, Frame};
 use crate::gpu::cull::{self, View};
@@ -51,8 +52,8 @@ use std::collections::HashMap;
 pub const MAP_SIZES: [u32; 2] = [1024, 512];
 /// A material row's layer in the small array has this bit (`MAP_SMALL` in `wgsl/surface.wgsl`).
 pub const SMALL: u32 = 1 << 16;
-/// The sky file's ambient harmonics (`web/public/assets/env/belfast_open_field.pcenv`, its header's `sh`), until
-/// the sky file is read (T-04): the numbers H-01's check uses.
+/// The sky file's ambient harmonics (`web/public/assets/env/belfast_open_field.sky`, its header's `sh`, the
+/// `.pcenv`'s): the lot's until `Lot::set_sky` gives the file's; the numbers H-01's check uses.
 pub const SKY_SH: [f32; 27] = [
     0.6522983, 0.665332, 0.6840596, -0.0002548, 0.00024, -0.0068002, 0.5658726, 0.6226212,
     0.7432369, -0.1016735, -0.106604, -0.1130406, 0.041776, 0.0410124, 0.0479926, -0.0790208,
@@ -989,6 +990,9 @@ struct MapParts {
     lamp_maps: wgpu::TextureView,
     cmp: wgpu::Sampler,
     room_mask: wgpu::TextureView,
+    /// The sky's pre-filtered reflections (`set_sky`; black until then, as today's lot without its environment).
+    sky: wgpu::Texture,
+    sky_view: wgpu::TextureView,
 }
 
 impl MapParts {
@@ -1011,6 +1015,7 @@ impl MapParts {
                 wgpu::BindingResource::Sampler(&self.cmp),
                 wgpu::BindingResource::TextureView(&self.room_mask),
                 wgpu::BindingResource::TextureView(contact),
+                wgpu::BindingResource::TextureView(&self.sky_view),
             ],
         )
     }
@@ -1146,6 +1151,8 @@ pub struct Lot {
     pub wind: f32,
     /// The daylight the plants' tint takes (`?daylight=` on the gallery), not the hour's.
     pub daylight: Option<f32>,
+    /// The sky's ambient harmonics (`set_sky`).
+    sky_sh: [f32; 27],
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
@@ -1454,7 +1461,23 @@ impl Lot {
             ..Default::default()
         });
         let post = Post::new(gpu, layouts, set, &LOOK)?;
+        let sky = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("sky atlas"),
+            size: wgpu::Extent3d {
+                width: sky::SIDE,
+                height: sky::SIDE,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
         let map_parts = MapParts {
+            sky_view: sky.create_view(&Default::default()),
+            sky,
             layout: layouts.scene[2].clone(),
             big: big_view,
             small: small_view,
@@ -1565,6 +1588,7 @@ impl Lot {
             mix: None,
             wind: 1.0,
             daylight: None,
+            sky_sh: SKY_SH,
             region,
             placed,
             house_preview,
@@ -1723,6 +1747,26 @@ impl Lot {
     pub fn same(&self, camera: &Camera, light: &Light, size: (u32, u32)) -> bool {
         // (A reflection marked and not yet due wants its frame.)
         self.drawn == Some((*camera, *light, size)) && !self.mirrors.waiting()
+    }
+
+    /// The sky's reflections and ambient from its file (T-04); the next frame draws.
+    pub fn set_sky(&mut self, gpu: &Gpu, file: &SkyFile) {
+        gpu.queue.write_texture(
+            self.map_parts.sky.as_image_copy(),
+            &file.atlas,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(sky::SIDE * 4),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width: sky::SIDE,
+                height: sky::SIDE,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.sky_sh = file.sh;
+        self.drawn = None;
     }
 
     /// The next frame draws whatever its camera and light (something drawn moved: R-11's interaction).
@@ -1937,7 +1981,7 @@ impl Lot {
             b.fog[3] = density;
             b.haze[0] = from;
         }
-        b.set_sky(&SKY_SH);
+        b.set_sky(&self.sky_sh);
         b.set_size(size.0, size.1);
         b.set_shading(light.shading);
         b.set_diag(light.diag);
@@ -2511,6 +2555,8 @@ mod tests {
             sun,
         )
         .expect("made");
+        // (The shipped sky's reflections: a metal shows them.)
+        lot.set_sky(&renderer.gpu, &crate::assets::sky::committed());
         let camera = Camera {
             eye: [0.0, 2.2, -12.0],
             target: [0.0, 1.7, 0.0],

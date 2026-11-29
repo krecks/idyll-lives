@@ -290,6 +290,8 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
 #endif
     var s = surface_at(in.world, normal);
     s.n = bumped(normal, bump, mat.rough_metal.z, dp1, dp2, duv1, duv2);
+    // (The shiny reflection's level from this pixel's footprint: derivatives, here in uniform flow.)
+    sky_shiny = sky_level(reflect(-s.v, s.n));
     // Colour maps are not sRGB formats, and vertex and instance colours are sRGB: all decoded by pow 2.2.
     var albedo = decode_colour(base.rgb) * decode_colour(in.colour.rgb) * decode_colour(in.tint.rgb) * mat.colour.rgb;
     if ((flags & MAT_STRIPES) != 0u) {
