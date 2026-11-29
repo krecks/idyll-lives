@@ -89,6 +89,9 @@ pub enum Kind {
     /// The landscape's ground (`ground`, R-13: `wgsl/ground.wgsl`, the ground layout's group 3): the main view and the
     /// pre-pass only; casts nothing.
     Ground = 13,
+    /// The landscape's water (`water`, R-16: `wgsl/water.wgsl`, the outdoor layout's group 3): the main view only,
+    /// blended in a phase of its own after the sky and before the other blended things; casts nothing.
+    Water = 14,
 }
 
 impl Kind {
@@ -125,7 +128,7 @@ impl Kind {
     }
 }
 
-const KINDS: [Kind; 14] = [
+const KINDS: [Kind; 15] = [
     Kind::Opaque,
     Kind::Cutout,
     Kind::Contact,
@@ -140,9 +143,10 @@ const KINDS: [Kind; 14] = [
     Kind::Foliage,
     Kind::Leaves,
     Kind::Ground,
+    Kind::Water,
 ];
 /// The rows of `wgsl/surface.wgsl` and `overlay.wgsl` the kinds are drawn with.
-const ROWS: [&str; 14] = [
+const ROWS: [&str; 15] = [
     "object",
     "object_cutout",
     "contact_shadow",
@@ -157,7 +161,13 @@ const ROWS: [&str; 14] = [
     "foliage",
     "leaves",
     "ground",
+    "water",
 ];
+/// The phases of a pass (`gpu::draws`): the opaque things (then the sky, the clouds and the curtain, drawn directly),
+/// the water, the other blended things.
+const PHASES: usize = 3;
+const WATER_PHASE: usize = 1;
+const BLENDED_PHASE: usize = 2;
 /// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
 const MAIN: usize = 0;
 const SUN: usize = 1;
@@ -989,6 +999,8 @@ struct MapParts {
     lamp_maps: wgpu::TextureView,
     cmp: wgpu::Sampler,
     room_mask: wgpu::TextureView,
+    /// The clouds' shadows' map (`sky::cloud_map`, R-16).
+    clouds: wgpu::TextureView,
 }
 
 impl MapParts {
@@ -1011,6 +1023,7 @@ impl MapParts {
                 wgpu::BindingResource::Sampler(&self.cmp),
                 wgpu::BindingResource::TextureView(&self.room_mask),
                 wgpu::BindingResource::TextureView(contact),
+                wgpu::BindingResource::TextureView(&self.clouds),
             ],
         )
     }
@@ -1057,7 +1070,7 @@ pub struct Added {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 14]; 5],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 15]; 5],
     groups: &'a Groups,
     mirrors: &'a Mirrors,
     residents: Option<&'a Residents>,
@@ -1065,6 +1078,8 @@ struct Rec<'a> {
     key: Key,
     /// The ground's group 3 (R-13), bound where the ground draws: the main view and the pre-pass.
     ground: Option<&'a wgpu::BindGroup>,
+    /// The water's and the clouds' group 3 (R-16), bound in the water's phase.
+    outdoor: Option<&'a wgpu::BindGroup>,
 }
 
 impl Recorder for Rec<'_> {
@@ -1095,19 +1110,34 @@ impl Recorder for Rec<'_> {
             LAMP.. => 4,
             _ => view.min(SUN),
         };
-        // (The residents' kinds are their own, R-06.)
+        // (The residents' kinds are their own, R-06: their blended phase is the lot's last.)
         if pipeline >= residents::KEY {
+            let phase = match phase {
+                WATER_PHASE => return None,
+                BLENDED_PHASE => 1,
+                p => p,
+            };
             return self.residents?.pipeline(pass, phase, pipeline, path);
         }
-        // Phase 0: opaque, cut-out and decals; phase 1: glass, glows and films (the main view only).
-        let blended = KINDS.get(pipeline as usize).is_some_and(|k| k.blended());
-        if path != Path::Indexed || blended != (phase == 1) {
+        // Phase 0: opaque, cut-out and decals; then the water; then glass, glows and films (the main view only).
+        let of = match KINDS.get(pipeline as usize) {
+            Some(Kind::Water) => WATER_PHASE,
+            Some(k) if k.blended() => BLENDED_PHASE,
+            _ => 0,
+        };
+        if path != Path::Indexed || of != phase {
             return None;
         }
         self.pipes[pass].get(pipeline as usize)?.as_ref()
     }
 
-    fn bind<'a>(&'a self, view: usize, _path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>) {
+    fn bind<'a>(
+        &'a self,
+        view: usize,
+        phase: usize,
+        _path: Path,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
+    ) {
         let frame = if view >= MIRROR {
             self.mirrors.group(view - MIRROR)
         } else {
@@ -1124,7 +1154,13 @@ impl Recorder for Rec<'_> {
             _ => &self.groups.caster_maps,
         };
         bundle.set_bind_group(2, maps, &[]);
-        if let (MAIN | PRE, Some(g)) = (view, self.ground) {
+        // (Group 3: the water's outdoor group in its phase, else the ground's.)
+        let three = if phase == WATER_PHASE {
+            self.outdoor
+        } else {
+            self.ground
+        };
+        if let (MAIN | PRE, Some(g)) = (view, three) {
             bundle.set_bind_group(3, g, &[]);
         }
     }
@@ -1146,7 +1182,7 @@ pub struct Lot {
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 14]; 5],
+    pipes: [[Option<wgpu::RenderPipeline>; 15]; 5],
     /// The mirrors' reflections (R-12).
     pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1172,7 +1208,7 @@ pub struct Lot {
     /// The last frame's time (ms): what the lamps' layers' rate is counted from.
     now: f64,
     targets: Option<Targets>,
-    block: FrameBlock,
+    pub(crate) block: FrameBlock,
     /// What was last drawn: an equal frame needs no drawing.
     drawn: Option<(Camera, Light, (u32, u32))>,
     /// GPU bytes: geometry, maps, the rest.
@@ -1189,6 +1225,10 @@ pub struct Lot {
     placed: Vec<Vec<u32>>,
     /// The ground's group 3 (`ground::Ground::attach`); the bundles are recorded again when it is replaced.
     pub(crate) ground: Option<wgpu::BindGroup>,
+    /// The water's and the clouds' group 3 (`water::Water::attach`, R-16), and what of the sky is drawn besides its
+    /// dome: the clouds' band, the curtain; the clouds' shadows and the water's clock (`sky::Outdoor`).
+    pub(crate) outdoor: Option<wgpu::BindGroup>,
+    pub outdoor_draws: crate::sky::Outdoor,
 }
 
 /// The instances of a copy of a template (`meshes`) at `rows` in `region`. (Only what `Kind::casts` casts the sun's shadow.)
@@ -1259,7 +1299,7 @@ impl Lot {
             gpu,
             &Config {
                 views: VIEWS as u32,
-                phases: 2,
+                phases: PHASES as u32,
                 cluster_tris: CLUSTER_TRIS,
                 // (Room for what is added in play: Build mode's previews, the thing in hand; `Lot::add`.)
                 vertices: parts().map(|p| p.vertices.len() as u32).sum::<u32>() + ADDED_VERTICES,
@@ -1459,6 +1499,7 @@ impl Lot {
             lamp_maps,
             cmp,
             room_mask,
+            clouds: crate::sky::cloud_map(gpu),
         };
         // (No contact shading: a white texel.)
         let white = gpu.device.create_texture(&wgpu::TextureDescriptor {
@@ -1591,6 +1632,8 @@ impl Lot {
             missing,
             meshes,
             ground: None,
+            outdoor: None,
+            outdoor_draws: crate::sky::Outdoor::new(row("clouds", Pass::Main)),
         })
     }
 
@@ -1724,6 +1767,23 @@ impl Lot {
     /// The next frame draws whatever its camera and light (something drawn moved: R-11's interaction).
     pub fn touch(&mut self) {
         self.drawn = None;
+    }
+
+    /// The frame block's out of doors (the veil: `haze::LandHaze`), written with the next frame.
+    pub fn outdoor_block(&mut self) -> &mut crate::units::OutdoorBlock {
+        &mut self.block.outdoor
+    }
+
+    /// The main view as last drawn (the cull's planes): what the water in view is looked for in (R-16).
+    pub fn main_view(&self) -> View {
+        let [x, y, z, _] = self.block.eye;
+        View::new(
+            &flat(&self.block.view_proj),
+            [x, y, z],
+            flags::SHOWN,
+            flags::HIDDEN,
+            0,
+        )
     }
 
     /// The instances of placement `i` (`Scene::placed`'s order).
@@ -1929,6 +1989,8 @@ impl Lot {
             b.sky[3] = d;
         }
         b.outdoor.set_light(&lit);
+        self.outdoor_draws
+            .frame(b, frame.shown_ms, &lit, light.page, self.outdoor.is_some());
         if let Some([density, from]) = light.fog {
             b.fog[3] = density;
             b.haze[0] = from;
@@ -2054,6 +2116,8 @@ impl Lot {
             residents,
             sky,
             ground,
+            outdoor,
+            outdoor_draws,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -2065,6 +2129,7 @@ impl Lot {
             data: &groups.data.as_ref().expect("made").1,
             key: *key,
             ground: ground.as_ref(),
+            outdoor: outdoor.as_ref(),
         };
         let mut rerecorded = 0;
         sun.draw(frame, |pass, view| {
@@ -2099,7 +2164,7 @@ impl Lot {
         for s in mirrors.drawing() {
             let mut pass = mirrors.pass(frame, s, clear);
             let mut draws = 0;
-            for phase in 0..2 {
+            for phase in 0..PHASES {
                 let issued = core.draw(&gpu.device, &mut pass, MIRROR + s, phase, &rec);
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
@@ -2163,19 +2228,23 @@ impl Lot {
                 },
             );
             let mut draws = 0;
-            for phase in 0..2 {
+            for phase in 0..PHASES {
                 let issued = core.draw(&gpu.device, &mut pass, MAIN, phase, &rec);
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
                 if phase == 0 {
                     // (The glasses are opaque: after the opaque things, before the blended ones.)
                     draws += mirrors.glass(&mut pass);
-                    // The sky where nothing nearer is (not on the dev pages' stage).
+                    // The sky where nothing nearer is (not on the dev pages' stage), then its clouds' band and the
+                    // landscape's curtain (R-16), before the water and the other blended things.
                     if let Some((pipeline, frame_group)) = sky.as_ref().filter(|_| !light.page) {
                         pass.set_pipeline(pipeline);
                         pass.set_bind_group(0, frame_group, &[]);
                         pass.draw(0..crate::units::SKY_VERTICES, 0..1);
                         draws += 1;
+                        let scene = [&groups.frame, rec.data, &groups.maps];
+                        draws +=
+                            outdoor_draws.draw(&mut pass, frame_group, scene, outdoor.as_ref());
                     }
                 }
             }

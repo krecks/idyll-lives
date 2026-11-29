@@ -16,7 +16,9 @@ use client_scene::land_bake::{SampleRect, bake_land};
 use client_scene::nature::{Growth, LandscapeLayout};
 
 /// The plain fixture's ground in a lot of nothing else, on the GPU; None without an adapter.
-fn grounded(world: &WorldStructure) -> Option<(crate::frame::Renderer, Lot, Ground<'_>)> {
+pub(crate) fn grounded(
+    world: &WorldStructure,
+) -> Option<(crate::frame::Renderer, Lot, Ground<'_>)> {
     let mut renderer = renderer(320, 180)?;
     let layouts = Layouts::new(&renderer.gpu.device);
     let key = Key::new(&renderer.gpu, &renderer.quality.settings);

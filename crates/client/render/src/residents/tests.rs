@@ -856,7 +856,13 @@ impl Recorder for Bench {
             .contains(&pipeline)
             .then(|| &self.pipelines[usize::from(view != V_MAIN)])
     }
-    fn bind<'a>(&'a self, view: usize, _path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>) {
+    fn bind<'a>(
+        &'a self,
+        view: usize,
+        _phase: usize,
+        _path: Path,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
+    ) {
         bundle.set_bind_group(0, &self.skin_group.as_ref().expect("made").0, &[]);
         bundle.set_bind_group(1, &self.view_groups[view], &[]);
     }

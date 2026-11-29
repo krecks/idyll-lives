@@ -16,7 +16,7 @@
 // a glint (`SUN_GLINT`, at most `SUN_MOST`; the sky's reflection as it is). Eleven reads a pixel, every one outside
 // any branch (implicit derivatives want uniform control flow). The look's numbers are today's `WATER` (tune.ts
 // `water`), as constants: `?tune=water` is not read (a live tune needs them in a uniform block).
-//@ pipeline water passes=main vertex=terrain blend=alpha layout=outdoor
+//@ pipeline water passes=main blend=alpha layout=outdoor
 #include "lib/vertex.wgsl"
 #include "lit.wgsl"
 #include "lib/outdoor.wgsl"

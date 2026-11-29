@@ -653,4 +653,4 @@ fn alloc(core: &mut Core, gpu: &Gpu, n: u32, old: u32) -> u32 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

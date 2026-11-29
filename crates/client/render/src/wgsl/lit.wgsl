@@ -230,7 +230,14 @@ fn light_from(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f) {
 /// Adds the sun (or the moon) with its cast shadow, `share` of it (1 out of doors; a room's share of the sky's light
 /// and a basement's are H-03's).
 fn light_sun(l: ptr<function, Light>, s: Surface, share: f32) {
-    light_from(l, s, frame.sun_dir.xyz, frame.sun_colour.rgb * (share * sun_shadow(s.world, s.ng)));
+    light_from(l, s, frame.sun_dir.xyz, frame.sun_colour.rgb * (share * sun_shadow(s.world, s.ng) * cloud_shade(s.world)));
+}
+
+/// The share of the sun a cloud's shadow leaves at `world` (today's shaders/clouds.ts: the map read where the point
+/// stands, PlayCanvas's x and z, the game's z mirrored; `frame.cloud.w` 0 at night, on Low and with `noclouds`).
+fn cloud_shade(world: vec3f) -> f32 {
+    let uv = vec2f(world.x, -world.z) * frame.cloud.z + frame.cloud.xy;
+    return 1.0 - frame.cloud.w * textureSampleLevel(cloud_map, smp, uv, 0.0).r;
 }
 
 /// The surface's colour under `l`: occlusion, the look's units, PBR or the soft ramp, then the emission and the haze;

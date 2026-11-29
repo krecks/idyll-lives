@@ -329,7 +329,7 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
         l.reflection = reflected_sky(normalize(vec3f(dir.x, dir.y * -0.3, dir.z)), s.gloss) * lagarde(s);
     }
     var ly = layers_of(mat);
-    let sun = frame.sun_colour.rgb * (sun_share * sun_shadow(s.world, s.ng));
+    let sun = frame.sun_colour.rgb * (sun_share * sun_shadow(s.world, s.ng) * cloud_shade(s.world));
     light_layered_from(&l, &ly, s, frame.sun_dir.xyz, sun);
     let room = here >= 2u;
     // (What a see-through thing's opacity takes of its reflection: in a room the room's unit picture, as PlayCanvas

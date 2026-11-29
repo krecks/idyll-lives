@@ -653,6 +653,8 @@ fn the_stand_in_lot_is_lit() {
                 wgpu::BindingResource::Sampler(&cmp),
                 wgpu::BindingResource::TextureView(&room_mask),
                 wgpu::BindingResource::TextureView(&ao),
+                // (No clouds' shadows: the frame block's strength is 0.)
+                wgpu::BindingResource::TextureView(&ao),
             ],
         )
     };

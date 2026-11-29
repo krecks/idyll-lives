@@ -321,7 +321,13 @@ impl Recorder for Passes {
         self.pipelines[class(&self.passes[view].target)][pipeline as usize][path as usize].as_ref()
     }
 
-    fn bind<'a>(&'a self, view: usize, path: Path, bundle: &mut wgpu::RenderBundleEncoder<'a>) {
+    fn bind<'a>(
+        &'a self,
+        view: usize,
+        _phase: usize,
+        path: Path,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
+    ) {
         bundle.set_bind_group(0, self.passes[view].groups[path as usize].as_ref(), &[]);
     }
 }

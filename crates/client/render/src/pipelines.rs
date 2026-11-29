@@ -291,6 +291,8 @@ impl Layouts {
                     ),
                     (S::FRAGMENT, texture(wgpu::TextureSampleType::Uint, d2)),
                     (S::FRAGMENT, texture(float, d2)),
+                    // The clouds' shadows' map (R-16).
+                    (S::FRAGMENT, texture(float, d2)),
                 ],
             ),
         ];
