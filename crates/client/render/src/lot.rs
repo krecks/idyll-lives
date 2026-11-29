@@ -1184,6 +1184,9 @@ pub struct Lot {
     pub missing: Vec<String>,
     /// The side core (`side`: the street's groups, R-17), its data group, the cull's steps it is made with.
     pub(crate) side: Option<Core>,
+    /// The most ms a frame's side core took: its uploads (its regions' batches made again with them), and one view's
+    /// draws (its bundles recorded again with them): the bench's.
+    pub side_ms: [f64; 2],
     side_data: Option<(u32, wgpu::BindGroup)>,
     cull_steps: [wgpu::ComputePipeline; 5],
     /// Per template its meshes and kinds; the lot's region; per placement its instances (empty: removed).
@@ -1639,6 +1642,7 @@ impl Lot {
             post_draws: (0, 0),
             missing,
             side: None,
+            side_ms: [0.0; 2],
             side_data: None,
             cull_steps: steps,
             meshes,
@@ -1834,6 +1838,12 @@ impl Lot {
     /// lot's passes with the lot's material slots and handed to the next lot with the picture (`into_parts`). Made
     /// on first use.
     pub fn side(&mut self, gpu: &Gpu) -> &mut Core {
+        self.side_with(gpu, [1 << 20, 3 << 20, 4096])
+    }
+
+    /// `side`, made (if it is not yet) with room for `[vertices, indices, instances]`: what its owner will put in it,
+    /// so its buffers seldom grow (a buffer grown makes every bundle of the side core recorded again).
+    pub fn side_with(&mut self, gpu: &Gpu, [vertices, indices, instances]: [u32; 3]) -> &mut Core {
         self.drawn = None;
         let steps = &self.cull_steps;
         self.side.get_or_insert_with(|| {
@@ -1843,14 +1853,20 @@ impl Lot {
                     views: VIEWS as u32,
                     phases: 2,
                     cluster_tris: CLUSTER_TRIS,
-                    vertices: 1 << 20,
-                    indices: 3 << 20,
-                    instances: 4096,
+                    vertices,
+                    indices,
+                    instances,
                     first_instance: None,
                 },
                 cull::Cull::with(&gpu.device, VIEWS as u32, steps.clone()),
             )
         })
+    }
+
+    /// The side core's generation (bumped when a buffer of it grows: every bundle of it is recorded again) and its
+    /// GPU bytes (geometry, the rest), for the bench.
+    pub fn side_stats(&self) -> Option<(u32, (u64, u64))> {
+        self.side.as_ref().map(|s| (s.generation(), s.bytes()))
     }
 
     /// Whether the side core is made (handed on by the last lot, or used already).
@@ -2204,9 +2220,11 @@ impl Lot {
         let residents = self.residents.as_ref();
         // (The side core's uploads first; its cull in the same compute pass.)
         if let Some(side) = &mut self.side {
+            let t0 = (gpu.hooks.now)();
             side.upload(&gpu.device, &views, |buffer, offset, data| {
                 frame.write(buffer, offset, data)
             });
+            self.side_ms[0] = self.side_ms[0].max((gpu.hooks.now)() - t0);
         }
         let side = self.side.as_ref();
         self.core.compute(frame, &views, |pass| {
@@ -2280,6 +2298,7 @@ impl Lot {
             sky,
             side,
             side_data,
+            side_ms,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -2301,14 +2320,16 @@ impl Lot {
             key: *key,
         });
         let mut side = side.as_mut().zip(side_rec.as_ref());
-        let both = |core: &mut Core,
-                    side: &mut Option<(&mut Core, &Rec)>,
-                    pass: &mut wgpu::RenderPass,
-                    view: usize,
-                    phase: usize| {
+        let mut both = |core: &mut Core,
+                        side: &mut Option<(&mut Core, &Rec)>,
+                        pass: &mut wgpu::RenderPass,
+                        view: usize,
+                        phase: usize| {
             let mut issued = core.draw(&gpu.device, pass, view, phase, &rec);
             if let Some((s, r)) = side {
+                let t0 = (gpu.hooks.now)();
                 let more = s.draw(&gpu.device, pass, view, phase, *r);
+                side_ms[1] = side_ms[1].max((gpu.hooks.now)() - t0);
                 issued.draws += more.draws;
                 issued.bundles += more.bundles;
                 issued.rerecorded += more.rerecorded;

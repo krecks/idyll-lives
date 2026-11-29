@@ -261,6 +261,10 @@ pub struct Stats {
     /// Groups swapped in by streaming so far; pane sets written again so far.
     pub swaps: u32,
     pub panes_written: u32,
+    /// The most ms one call took: a group's upload, the far LOD made again, the lot's share made again.
+    pub upload_ms: f64,
+    pub far_ms: f64,
+    pub share_ms: f64,
 }
 
 /// The street (see the file's comment).
@@ -310,6 +314,10 @@ pub struct Street {
     cut: (u32, bool),
     framed: Option<[f64; 2]>,
     stats: Stats,
+    /// The thread's clock (ms), for the stats (`set_clock`).
+    now: fn() -> f64,
+    /// What the far LOD was last made for (the chunks drawn, the focus, the world): made again only when it changes.
+    far_for: Option<(Vec<i64>, f64, usize)>,
 }
 
 /// The draw names of a chunk's own parts.
@@ -521,7 +529,14 @@ impl Street {
             cut: (0, false),
             framed: None,
             stats: Stats::default(),
+            now: || 0.0,
+            far_for: None,
         }
+    }
+
+    /// The thread's clock (ms) the stats' times are taken with.
+    pub fn set_clock(&mut self, clock: fn() -> f64) {
+        self.now = clock;
     }
 
     pub fn options(&self) -> Options {
@@ -1040,6 +1055,28 @@ impl Street {
     /// everything goes up again), the groups planned since swapped in, the far LOD, the viewed lot's own.
     pub fn attach(&mut self, lot: &mut Lot, gpu: &Gpu) {
         if !lot.has_side() {
+            // (Room for every group planned and as much again: what streams in later and the swaps' old and new
+            // groups side by side seldom grow the buffers.)
+            let (mut v, mut i, mut n) = (0u64, 0u64, 0u64);
+            for g in self.groups.values() {
+                for (id, key) in &g.members {
+                    let parts = self
+                        .planned
+                        .get(id)
+                        .and_then(|l| l.iter().find(|p| &p.key == key)?.parts.as_ref());
+                    for (_, p) in parts.into_iter().flatten() {
+                        v += p.vertices.len() as u64;
+                        i += p.indices.len() as u64;
+                        n += 1;
+                    }
+                }
+                v += g.sets.iter().map(|s| s.vertices.len() as u64).sum::<u64>();
+                i += g.pane_indices.len() as u64;
+                n += g.models.iter().map(|m| m.1.len() as u64 * 4).sum::<u64>();
+            }
+            let room = |x: u64, least: u64| (x * 2).max(least).min(u64::from(u32::MAX / 2)) as u32;
+            lot.side_with(gpu, [room(v, 1 << 20), room(i, 3 << 20), room(n, 4096)]);
+            self.far_for = None;
             self.on.clear();
             self.far.clear();
             self.lot_share = None;
@@ -1248,6 +1285,52 @@ impl Street {
     /// one is up they are shown and the old ones go, in one frame (the group swap). Nothing while planning is left.
     /// True when the picture changed.
     pub fn stream(&mut self, lot: &mut Lot, gpu: &Gpu, budget: usize) -> bool {
+        if !self.prepare(lot, gpu, budget) {
+            return false;
+        }
+        // (Uploads of a plan the group no longer has go: a build given up planned them.)
+        let swap: Vec<(i64, OnGpu)> = std::mem::take(&mut self.swap);
+        for (g, mut on) in swap {
+            if self.groups.get(&g).is_none_or(|p| p.key != on.key) {
+                self.drop_group(lot, on);
+                continue;
+            }
+            if let Some(old) = self.on.remove(&g) {
+                self.drop_group(lot, old);
+            }
+            Self::show(lot, &mut on, true);
+            self.on.insert(g, on);
+            self.stats.swaps += 1;
+        }
+        let gone: Vec<i64> = self
+            .on
+            .keys()
+            .copied()
+            .filter(|g| !self.groups.contains_key(g))
+            .collect();
+        for g in gone {
+            if let Some(old) = self.on.remove(&g) {
+                self.drop_group(lot, old);
+            }
+        }
+        let t0 = (self.now)();
+        self.far_lod(lot, gpu);
+        let t1 = (self.now)();
+        self.lot_share(lot, gpu);
+        let t2 = (self.now)();
+        self.stats.far_ms = self.stats.far_ms.max(t1 - t0);
+        self.stats.share_ms = self.stats.share_ms.max(t2 - t1);
+        self.gather_up();
+        self.framed = None;
+        self.lamps = -1.0;
+        self.lights_key = i64::MIN;
+        true
+    }
+
+    /// The groups planned since up, hidden, within `budget` bytes this frame (at least one group): what a build does
+    /// meanwhile, so the lot it makes swaps them in without putting them up in its frame. True when every group is up
+    /// and something is to be swapped in or taken away.
+    pub fn prepare(&mut self, lot: &mut Lot, gpu: &Gpu, budget: usize) -> bool {
         if !self.is_planned() {
             return false;
         }
@@ -1262,15 +1345,6 @@ impl Street {
             .map(|(g, _)| *g)
             .collect();
         waiting.sort_unstable();
-        let gone: Vec<i64> = self
-            .on
-            .keys()
-            .copied()
-            .filter(|g| !self.groups.contains_key(g))
-            .collect();
-        if waiting.is_empty() && gone.is_empty() && self.swap.is_empty() {
-            return false;
-        }
         let mut bytes = 0;
         for g in waiting {
             if bytes > 0 && bytes + self.groups[&g].bytes > budget {
@@ -1281,7 +1355,10 @@ impl Street {
                 let (_, old) = self.swap.remove(i);
                 self.drop_group(lot, old);
             }
-            if let Some((on, b)) = self.upload(lot, gpu, g, true) {
+            let t0 = (self.now)();
+            let up = self.upload(lot, gpu, g, true);
+            self.stats.upload_ms = self.stats.upload_ms.max((self.now)() - t0);
+            if let Some((on, b)) = up {
                 bytes += b;
                 self.swap.push((g, on));
             }
@@ -1291,29 +1368,8 @@ impl Street {
             .groups
             .iter()
             .all(|(g, p)| up(g, &p.key, &self.on, &self.swap));
-        if !whole {
-            return false;
-        }
-        for (g, mut on) in std::mem::take(&mut self.swap) {
-            if let Some(old) = self.on.remove(&g) {
-                self.drop_group(lot, old);
-            }
-            Self::show(lot, &mut on, true);
-            self.on.insert(g, on);
-            self.stats.swaps += 1;
-        }
-        for g in gone {
-            if let Some(old) = self.on.remove(&g) {
-                self.drop_group(lot, old);
-            }
-        }
-        self.far_lod(lot, gpu);
-        self.lot_share(lot, gpu);
-        self.gather_up();
-        self.framed = None;
-        self.lamps = -1.0;
-        self.lights_key = i64::MIN;
-        true
+        let gone = self.on.keys().any(|g| !self.groups.contains_key(g));
+        whole && (!self.swap.is_empty() || gone)
     }
 
     /// The far LOD: the houses of the chunks not drawn in full, one mesh a group, made again where that changed.
@@ -1321,9 +1377,16 @@ impl Street {
         let Some(layout) = &mut self.layout else {
             return;
         };
-        let mut parts: HashMap<i64, (Vec<String>, Vec<Part>)> = HashMap::new();
+        let mut wanted: Vec<i64> = self.wanted.iter().flatten().copied().collect();
+        wanted.sort_unstable();
+        let made_for = Some((wanted, self.focus, Rc::as_ptr(&layout.now) as usize));
+        if made_for == self.far_for && lot.has_side() {
+            return;
+        }
+        self.far_for = made_for;
+        // The far chunks' keys by group first; a group's mesh made again only where they changed.
+        let mut keys: HashMap<i64, Vec<(i64, String)>> = HashMap::new();
         if let Some(wanted) = &self.wanted {
-            let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
             let mut all: Vec<i64> = layout
                 .town
                 .chunk_ids()
@@ -1332,29 +1395,48 @@ impl Street {
                 .collect();
             all.sort_unstable();
             for id in all.into_iter().filter(|id| !wanted.contains(id)) {
-                let Some((key, geo)) = layout.town.far_chunk(id as f64, self.focus) else {
-                    continue;
-                };
-                let e = parts.entry(group_of(id as f64) as i64).or_default();
-                e.0.push(key);
-                e.1.extend(part_of(geo, Kind::Opaque, plain, true, 1.0));
+                if let Some((key, _)) = layout.town.far_chunk(id as f64, self.focus) {
+                    keys.entry(group_of(id as f64) as i64)
+                        .or_default()
+                        .push((id, key));
+                }
             }
         }
+        let joined = |list: &[(i64, String)]| {
+            list.iter()
+                .map(|(_, k)| k.as_str())
+                .collect::<Vec<_>>()
+                .join("|")
+        };
         let old: Vec<i64> = self.far.keys().copied().collect();
         for g in old {
-            let same = parts
-                .get(&g)
-                .is_some_and(|p| p.0.join("|") == self.far[&g].key);
+            let same = keys.get(&g).is_some_and(|l| joined(l) == self.far[&g].key);
             if !same && let Some(f) = self.far.remove(&g) {
                 lot.side_remove(f.region, f.added);
                 self.spare_regions.push(f.region);
             }
         }
-        for (g, (keys, list)) in parts {
+        let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
+        for (g, list) in keys {
             if self.far.contains_key(&g) {
                 continue;
             }
-            let Some(part) = merge(&list.iter().collect::<Vec<_>>()) else {
+            let Some(layout) = &mut self.layout else {
+                return;
+            };
+            let parts: Vec<Part> = list
+                .iter()
+                .filter_map(|(id, _)| {
+                    part_of(
+                        layout.town.far_chunk(*id as f64, self.focus)?.1,
+                        Kind::Opaque,
+                        plain,
+                        true,
+                        1.0,
+                    )
+                })
+                .collect();
+            let Some(part) = merge(&parts.iter().collect::<Vec<_>>()) else {
                 continue;
             };
             let (cx, cz) = chunk_coords(g as f64);
@@ -1364,7 +1446,7 @@ impl Street {
             if let Some(added) =
                 lot.side_add(gpu, region, &[part], &m, flags::SHOWN | flags::NO_LAMPS)
             {
-                let key = keys.join("|");
+                let key = joined(&list);
                 self.far.insert(
                     g,
                     FarGroup {

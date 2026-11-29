@@ -383,6 +383,10 @@ pub struct LotView {
     street_cut: Option<(u32, bool)>,
     weekday: f64,
     stream_flag: bool,
+    /// `?street=0` (a bench build): no street, to measure what it costs.
+    no_street: bool,
+    /// The street's share of a frame (ms): the most, and the frames it took over 8 ms.
+    street_ms: (f64, u32),
     lot: Option<Lot>,
     lamps: Option<LampState>,
     /// The lamps switched off (sim-core `lights.rs`), as the newest delivery had them.
@@ -1054,6 +1058,8 @@ impl LotView {
             street_cut: None,
             weekday: 0.0,
             stream_flag: param(url, "stream") == Some("1"),
+            no_street: cfg!(feature = "bench") && param(url, "street") == Some("0"),
+            street_ms: (0.0, 0),
             lot: None,
             lamps: None,
             lamps_off: None,
@@ -1244,14 +1250,17 @@ impl LotView {
                 self.stream = big || self.stream_flag;
                 // The street (R-17): the preset's detail, shadows and far cut.
                 let q = &renderer.quality.settings;
-                self.street = Some(Rc::new(RefCell::new(client_render::street::Street::new(
-                    client_render::street::Options {
-                        lod: q.street_lod,
-                        shadows: q.street_shadows,
-                        far_cull: q.open_world.far_cull,
-                        layers,
-                    },
-                ))));
+                self.street = (!self.no_street).then(|| {
+                    let mut street =
+                        client_render::street::Street::new(client_render::street::Options {
+                            lod: q.street_lod,
+                            shadows: q.street_shadows,
+                            far_cull: q.open_world.far_cull,
+                            layers,
+                        });
+                    street.set_clock(renderer.gpu.hooks.now);
+                    Rc::new(RefCell::new(street))
+                });
                 let b = pan_bounds(&pan);
                 self.roam.set_bounds(Some(client_scene::focus::Bounds {
                     x0: b.x0 - 300.0,
@@ -1784,6 +1793,7 @@ impl LotView {
         // The street (R-17): its porch lamps with the cutaway, far versions by the camera's target, its lamps and
         // windows by the hour; streamed round the camera between builds.
         if let Some(street) = self.street.clone() {
+            let began = (renderer.gpu.hooks.now)();
             let mut s = street.borrow_mut();
             if self.street_cut != Some(cut) {
                 self.street_cut = Some(cut);
@@ -1817,10 +1827,19 @@ impl LotView {
                     renderer.gate.scene_changed();
                 }
                 changed |= s.stream(lot, &renderer.gpu, STREAM_BYTES);
+            } else if self.builds.busy() {
+                // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
+                // lot it makes only swaps them in.)
+                s.prepare(lot, &renderer.gpu, STREAM_BYTES);
             }
             if changed {
                 renderer.gate.scene_changed();
             }
+            let ms = (renderer.gpu.hooks.now)() - began;
+            self.street_ms = (
+                self.street_ms.0.max(ms),
+                self.street_ms.1 + u32::from(ms > 8.0),
+            );
         }
         // Build mode's overlays move (the thing in hand, effects): frames keep coming.
         let animating = self.build.frame(
@@ -1970,7 +1989,8 @@ impl LotView {
                 "street": self.street.as_ref().map(|s| { let s = s.borrow().stats(); serde_json::json!({
                     "chunks": s.chunks, "groups": s.groups, "far": s.far, "streamed": s.streamed,
                     "dataMB": s.data_mb, "planned": s.planned, "planMs": s.plan_ms, "uploadLast": s.upload_last,
-                    "uploadMost": s.upload_most, "swaps": s.swaps, "panesWritten": s.panes_written }) }) })
+                    "uploadMost": s.upload_most, "swaps": s.swaps, "panesWritten": s.panes_written, "uploadMs": s.upload_ms, "farMs": s.far_ms, "shareMs": s.share_ms,
+                    "frameMs": self.street_ms.0, "framesOver8": self.street_ms.1, "side": lot.side_stats(), "sideMs": lot.side_ms }) }) })
             .to_string();
             if said != self.said {
                 link.to_shell(&client_web::worker::ToShell::Title(said.clone()));
