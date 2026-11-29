@@ -27,6 +27,7 @@ use client_render::ground::paths::Painter;
 use client_render::ground::{Ground, Looks};
 use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
+use client_render::lawn::{Lawn, LawnParts, ground_grid};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
 use client_render::pipelines::{Layouts, Set};
 use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
@@ -114,6 +115,7 @@ type Built = (
     f32,
     LotLamps,
     Option<Contents>,
+    Option<LawnParts>,
 );
 
 /// The lot's interior lights as placed (`lamps::place_lights`, ground storey) and the rooms they keep to.
@@ -680,7 +682,9 @@ async fn build(
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
-    // A big world's ground (R-13): its tiles shaded and its pads drawn here; else the flat stand-in.
+    // The lawn round the lot (H-05): the grass field (`client_render::lawn`) and its stand-in ground's mesh.
+    let mut lawn = lawn_parts(&world, centre, slot);
+    // A big world's land is its own ground (R-13): the blades only; else the lawn's mesh, over the flat stand-in.
     let big = world
         .meta
         .as_ref()
@@ -692,14 +696,23 @@ async fn build(
         land_ground(&world, [x + w / 2.0, z + d / 2.0], slot, stone, reach)
     });
     if land.is_none() {
-        let lawn = scene.ground(
-            [centre[0], -0.02, centre[2]],
+        let below = lawn
+            .ground
+            .vertices
+            .iter()
+            .fold(0f32, |m, v| m.min(v.position[1]))
+            - 0.5;
+        let stand_in = scene.ground(
+            [centre[0], below, centre[2]],
             [GROUND; 2],
             slot,
             colour(LAWN),
         );
         // (The landscape is kept out of the lamps: the garden's pools light it.)
-        scene.place(lawn, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
+        scene.place(stand_in, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
+    } else {
+        lawn.ground.vertices.clear();
+        lawn.ground.indices.clear();
     }
 
     // The things, their contact shadows and props, the items' models (`client_render::contents`, R-21).
@@ -783,7 +796,15 @@ async fn build(
     }
     turns.resumed();
     Ok(Some((
-        (scene, maps, centre, reach, lamps, Some(contents)),
+        (
+            scene,
+            maps,
+            centre,
+            reach,
+            lamps,
+            Some(contents),
+            Some(lawn),
+        ),
         things,
         star,
         land,
@@ -819,6 +840,91 @@ fn land_ground(
             reach,
         },
     )
+}
+
+/// The ground's mesh this far round the lot's middle (m).
+const LAWN_REACH: f32 = 256.0;
+/// The ground's finest squares (2 m) this far round it.
+const LAWN_NEAR: f32 = 64.0;
+
+/// The lawn round the lot at `centre`: the land laid out as the landscape does (`LandscapeLayout`), the grass field
+/// with the town's mask (`grass_field`, the TS's `nature: grass field`), the ground's grid shaded by the land, all
+/// lowered by the datum (a land the town follows: the lot's pad), the lots left out there.
+fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
+    use client_scene::nature::grass::grass_field;
+    use client_scene::nature::{Growth, LandscapeLayout};
+    let t0 = js_sys::Date::now();
+    // (The house's copy leaves out what the lawn reads: fences' damp feet and shade, the roads' junctions, the poles.)
+    let structure = client_base::protocol_world::WorldStructure {
+        fences: world.fences.as_deref().cloned(),
+        junctions: world.junctions.as_deref().cloned(),
+        parking: world.parking.as_deref().cloned(),
+        car_parks: world.car_parks.as_deref().cloned(),
+        light_poles: world.light_poles.as_deref().cloned(),
+        taxi_bays: world.taxi_bays.as_deref().cloned(),
+        pull_over_streets: world.pull_over_streets.as_deref().cloned(),
+        flats: world.flats.as_deref().cloned(),
+        exits: (*world.exits).clone(),
+        ..house::structure(world)
+    };
+    let layout = LandscapeLayout::new(&structure, Growth::default());
+    let painter = layout.painter();
+    let mut field = grass_field(&structure, &painter, layout.ring);
+    let (cx, cz) = (f64::from(centre[0]), f64::from(centre[2]));
+    let datum = layout.pad_at(cx, cz).unwrap_or(0.0) as f32;
+    for k in (0..field.ground.len()).step_by(3) {
+        field.ground[k] -= datum;
+    }
+    // A big world's nearest tiles' 2 m squares round the lot, its far tiles' 8 m past them, that one lowered 0.3 m
+    // so the near grid is the one seen where both are.
+    let shade = |p: &mut [f32]| {
+        let mut c = vec![0.0; p.len() / 3 * 4];
+        painter.shade_terrain(p, &mut c);
+        c
+    };
+    let grid = |reach: f32, step: f32, lower: f32| {
+        let at = [centre[0] - reach, centre[2] - reach];
+        ground_grid(
+            at,
+            step,
+            (reach * 2.0 / step) as usize,
+            datum + lower,
+            shade,
+        )
+    };
+    let mut ground = grid(LAWN_NEAR, 2.0, 0.0);
+    let far = grid(LAWN_REACH, 8.0, 0.3);
+    let base = ground.vertices.len() as u32;
+    ground.vertices.extend(far.vertices);
+    ground.indices.extend(far.indices.iter().map(|i| i + base));
+    // shortcut: no pad mask: the lots' slabs (R-13) are not drawn yet, so the grid stands in for them too (inside a
+    // lot the built surface is the pad's height); pass the mask (`roads::pads::pad_mask`) once the slabs come.
+    let pads = None;
+    let count = |v: &[u8]| v.iter().filter(|b| **b > 0).count();
+    web_sys::console::log_1(
+        &format!(
+            "[client] the lot's lawn: {:.0} ms; field {}x{}, patches {}/{}, town {}x{} ({} lawn, {} of {} shaded), lawn map {} B, ground {} vertices",
+            js_sys::Date::now() - t0,
+            field.w,
+            field.d,
+            count(&field.patches),
+            field.patches.len(),
+            field.town_w,
+            field.town_d,
+            count(&field.town),
+            count(&field.shade),
+            field.shade.len(),
+            field.lawn.len(),
+            ground.vertices.len()
+        )
+        .into(),
+    );
+    LawnParts {
+        field,
+        ground,
+        slot,
+        pads,
+    }
 }
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
@@ -1008,7 +1114,15 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
     .map(|x| x as f32);
     let maps = maps(&scene, &assets, None).await;
     Ok((
-        (scene, maps, centre, square as f32, LotLamps::none(), None),
+        (
+            scene,
+            maps,
+            centre,
+            square as f32,
+            LotLamps::none(),
+            None,
+            None,
+        ),
         (g.alpha, g.beta, radius, target),
     ))
 }
@@ -1512,7 +1626,7 @@ impl LotView {
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
                 #[allow(unused_mut)]
-                let (mut scene, maps, centre, reach, placed, mut contents) =
+                let (mut scene, maps, centre, reach, placed, mut contents, lawn) =
                     l.scene.take().expect("there");
                 scene.mirror_quality =
                     client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
@@ -1586,6 +1700,15 @@ impl LotView {
                     sun,
                 ) {
                     Ok(mut lot) => {
+                        lot.lawn = lawn.map(|parts| {
+                            Lawn::new(
+                                &renderer.gpu,
+                                layouts,
+                                set,
+                                parts,
+                                renderer.quality.settings.grass,
+                            )
+                        });
                         if let Some(picture) = picture {
                             lot.set_picture(&renderer.gpu, picture);
                         }

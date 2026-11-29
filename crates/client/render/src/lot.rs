@@ -1136,6 +1136,9 @@ pub struct Lot {
     /// The residents' GPU side (R-06; `residents::sync` keeps it): their skin pass runs before the cull, their
     /// arena is the data group's, their kinds' pipelines are theirs.
     pub residents: Option<Residents>,
+    /// The lawn round the lot: its ground and blades (H-05's stand-in until R-13's tiles and R-14's grass), drawn
+    /// after the opaque things in the pre-pass and the main pass.
+    pub lawn: Option<crate::lawn::Lawn>,
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
     /// them one by one with reference pictures. The session's: set once.
     pub mix: Option<[f64; 3]>,
@@ -1558,6 +1561,7 @@ impl Lot {
         Ok(Lot {
             core,
             residents: None,
+            lawn: None,
             mix: None,
             wind: 1.0,
             daylight: None,
@@ -1992,6 +1996,9 @@ impl Lot {
             light.page,
         );
 
+        if let Some(lawn) = &mut self.lawn {
+            lawn.frame(frame, camera.eye, &flat(&self.block.view_proj));
+        }
         let main = View::new(
             &flat(&self.block.view_proj),
             camera.eye,
@@ -2054,6 +2061,7 @@ impl Lot {
             residents,
             sky,
             ground,
+            lawn,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -2127,6 +2135,9 @@ impl Lot {
             let issued = core.draw(&gpu.device, &mut pass, PRE, 0, &rec);
             rerecorded += issued.rerecorded;
             pre_draws = issued.draws;
+            if let Some(l) = lawn {
+                pre_draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], true);
+            }
         }
         post.contact(frame);
         let main_draws = {
@@ -2168,7 +2179,10 @@ impl Lot {
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
                 if phase == 0 {
-                    // (The glasses are opaque: after the opaque things, before the blended ones.)
+                    // (The lawn and the glasses are opaque: after the opaque things, before the blended ones.)
+                    if let Some(l) = lawn {
+                        draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], false);
+                    }
                     draws += mirrors.glass(&mut pass);
                     // The sky where nothing nearer is (not on the dev pages' stage).
                     if let Some((pipeline, frame_group)) = sky.as_ref().filter(|_| !light.page) {

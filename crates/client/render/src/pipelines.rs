@@ -119,6 +119,9 @@ pub enum Layout {
     /// `Scene`'s three and 3: the ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's
     /// maps, their sampler, the ground block). Its depth passes have a fragment stage (the pad mask discards).
     Ground,
+    /// `Scene`'s three and 3: the lawn's block, maps, samplers and the blades' patches (`wgsl/lib/lawn.wgsl`,
+    /// `lawn.rs`): the stand-in ground and the grass.
+    Lawn,
     /// The layout the entry point's own bindings make (a compute step with tables of its own: the cull's five,
     /// `gpu/cull.rs`).
     Auto,
@@ -231,7 +234,8 @@ pub struct Layouts {
     pub compute: wgpu::BindGroupLayout,
     pub outdoor: wgpu::BindGroupLayout,
     pub ground: wgpu::BindGroupLayout,
-    pipeline: [wgpu::PipelineLayout; 6],
+    pub lawn: wgpu::BindGroupLayout,
+    pipeline: [wgpu::PipelineLayout; 7],
 }
 
 impl Layouts {
@@ -337,6 +341,21 @@ impl Layouts {
                 (S::FRAGMENT, uniform),
             ],
         );
+        let vertex_float = (vf, texture(float, d2));
+        let lawn = group(
+            "lawn",
+            &[
+                (vf, uniform),
+                vertex_float,
+                vertex_float,
+                vertex_float,
+                vertex_float,
+                (S::FRAGMENT, texture(float, d2)),
+                (vf, B::Sampler(wgpu::SamplerBindingType::Filtering)),
+                (vf, B::Sampler(wgpu::SamplerBindingType::Filtering)),
+                (S::VERTEX, storage(true)),
+            ],
+        );
         let layout = |label, groups: &[&wgpu::BindGroupLayout]| {
             let groups: Vec<_> = groups.iter().map(|g| Some(*g)).collect();
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -352,6 +371,7 @@ impl Layouts {
             layout("compute", &[&compute]),
             layout("outdoor", &[&scene[0], &scene[1], &scene[2], &outdoor]),
             layout("ground", &[&scene[0], &scene[1], &scene[2], &ground]),
+            layout("lawn", &[&scene[0], &scene[1], &scene[2], &lawn]),
         ];
         Layouts {
             scene,
@@ -360,6 +380,7 @@ impl Layouts {
             compute,
             outdoor,
             ground,
+            lawn,
             pipeline,
         }
     }
