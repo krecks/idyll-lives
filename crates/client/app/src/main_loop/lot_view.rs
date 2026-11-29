@@ -12,7 +12,7 @@
 
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
-use client_base::lens::{DEFAULT_ORBIT, LENS, WALL_HEIGHT};
+use client_base::lens::{DEFAULT_ORBIT, LENS, TOWN_FULL, TOWN_MAX, WALL_HEIGHT};
 use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_town::WorldSize;
 use client_base::render_types::{CameraPose, Shading, ViewRect, WallMode};
@@ -71,6 +71,9 @@ const MIRROR_PATH: (f64, f64, f64, f64, f64, f64) = (4.4, 6.0, 0.8, -0.4, 0.2, 2
 /// `bench.ts` `ROAM`: m/s, the eye's distance and height angle, the loop's inset from the town's edge (m), a stop of
 /// `hold` s every `every` s.
 const ROAM: (f64, f64, f64, f64, f64, f64) = (12.0, 30.0, 0.95, 30.0, 8.0, 2.0);
+/// `bench.ts` `STREET` (radius, beta) and `TOWN_VIEW.period` (s).
+const STREET: (f64, f64) = (22.0, 1.2);
+const ZOOM_PERIOD: f64 = 60.0;
 /// `benchTime.ts` `START_ALPHA`.
 const START_ALPHA: f64 = -PI * 0.62;
 /// A streaming street's planning slice a frame (ms; today's `streamPace`) and its upload budget a frame (bytes).
@@ -427,6 +430,10 @@ pub struct LotView {
     view: Option<PlotView>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
+    /// `bench.ts`'s other places: the eye across the street (`cam=street`: alpha, the home's entry) and the main
+    /// town's centre (`cam=over&over=centre`).
+    street_eye: Option<(f64, [f64; 3])>,
+    town_centre: [f64; 3],
     /// The game's camera, and the time of the last frame (ms).
     play: PlayCamera,
     last: f64,
@@ -556,6 +563,15 @@ async fn manifests(url: String, assets: &mut Assets) -> Result<(), String> {
         for (key, entry) in manifest["entries"].as_object().into_iter().flatten() {
             let mut entry = entry.clone();
             resolve(&mut entry, &base);
+            // A pack's model over the one it overrides keeps that one's `vary` unless it gives its own
+            // (`registry.ts` `extended`): the trees' and garden plants' turn and size.
+            let below = assets.entries.get(key).filter(|b| b["type"] == "model");
+            if let Some(vary) = below.and_then(|b| b.get("vary")).filter(|v| !v.is_null())
+                && entry["type"] == "model"
+                && entry["vary"].is_null()
+            {
+                entry["vary"] = vary.clone();
+            }
             assets.entries.insert(key.clone(), entry);
         }
     }
@@ -605,6 +621,23 @@ fn home(world: &World) -> Option<[f64; 4]> {
     let plot = world.households.iter().find(|h| h.player)?.plot?;
     let p = world.plots.get(plot as usize)?;
     Some([p.x, p.z, p.w, p.d])
+}
+
+/// `townPreview.ts` `townCentre`: the main town's square once the world has one, else the middle of its area.
+fn town_centre(world: &World) -> [f64; 3] {
+    let meta = world.meta.as_ref();
+    let squares = meta.and_then(|m| m.centre.as_ref());
+    let square = squares.and_then(|c| c.iter().find(|c| c.area == 0.0).or(c.first()));
+    let main = meta.and_then(|m| m.areas.as_ref()).and_then(|a| a.first());
+    let [x, z] = match (square.filter(|s| !s.poly.is_empty()), main) {
+        (Some(s), _) => {
+            let n = s.poly.len() as f64;
+            [0, 1].map(|k| s.poly.iter().map(|p| p[k]).sum::<f64>() / n)
+        }
+        (None, Some(a)) => [a.x + a.w / 2.0, a.z + a.d / 2.0],
+        (None, None) => [world.width / 2.0, world.depth / 2.0],
+    };
+    [x, 0.0, z]
 }
 
 /// What the lot's things read of `world`.
@@ -1296,6 +1329,8 @@ impl LotView {
             content: None,
             view: None,
             centre: [0.0; 3],
+            street_eye: None,
+            town_centre: [0.0; 3],
             play: PlayCamera::new(),
             last: f64::NAN,
             minute: 12.0 * 60.0,
@@ -1452,6 +1487,13 @@ impl LotView {
             {
                 self.viewed = true;
                 self.centre = [x + w / 2.0, 0.0, z + d / 2.0];
+                let entry = world.households.iter().find(|h| h.player);
+                let entry = entry.and_then(|h| world.plots.get(h.plot? as usize)?.entry);
+                self.street_eye = entry.map(|[ex, ez]| {
+                    let alpha = (ez - self.centre[2]).atan2(ex - self.centre[0]);
+                    (alpha, [ex, 0.0, ez])
+                });
+                self.town_centre = town_centre(&world);
                 // The camera roams the land (`buildWorld`): a big world's preset's far plane, the landscape's ring
                 // (`landscapeRing`: 260 m round a world with a look, else 150). Framing the lot is the session's
                 // (G-10): here the default orbit over the plot's middle, as M0 had it.
@@ -2212,6 +2254,8 @@ impl LotView {
                 renderer.gate.scene_changed();
             }
         }
+        // The sky's dome moved out with the town view's far plane (`lotContents.ts` `skyReach`).
+        lot.sky_reach = client_render::units::sky_reach(camera.far, self.town.0 as f32);
         // The ground's levels by the camera's target, the town's map by the town view's blend (R-13).
         if let Some(ground) = &mut self.ground {
             let (blend, radius) = self.town;
@@ -2483,25 +2527,52 @@ impl LotView {
                 target: [cx + a * th.cos(), 0.0, cz + c * th.sin()],
             });
         } else if let Some(v) = held {
-            let (r, b, period) = if v["cam"] == "wide" {
-                WIDE_PATH
-            } else {
-                ORBIT_PATH
-            };
             let t = v["at"].as_f64().unwrap_or(0.0);
             let o = &v["orbit"];
             let c = self.centre;
+            // `bench.ts` `before`: across the street from the home's entry; the town view held over the home or the
+            // main town's centre (`zoom`: out and back in once a period, by the same share each second); else the
+            // orbit's path round the home.
+            let (alpha, beta, radius, target) = match (v["cam"].as_str(), self.street_eye) {
+                (Some("street"), Some((alpha, target))) => (alpha, STREET.1, STREET.0, target),
+                (Some(cam @ ("over" | "zoom")), _) => {
+                    let out = 1.0 - (1.0 - 2.0 * (t % ZOOM_PERIOD) / ZOOM_PERIOD).abs();
+                    let (near, home) =
+                        (DEFAULT_ORBIT.radius, cam == "zoom" || v["over"] != "centre");
+                    (
+                        START_ALPHA,
+                        DEFAULT_ORBIT.beta,
+                        if cam == "zoom" {
+                            near * (TOWN_MAX / near).powf(out)
+                        } else {
+                            TOWN_FULL
+                        },
+                        if home { c } else { self.town_centre },
+                    )
+                }
+                (cam, _) => {
+                    let (r, b, period) = if cam == Some("wide") {
+                        WIDE_PATH
+                    } else {
+                        ORBIT_PATH
+                    };
+                    let (tx, tz) = (
+                        o["tx"].as_f64().unwrap_or(0.0),
+                        o["tz"].as_f64().unwrap_or(0.0),
+                    );
+                    (
+                        START_ALPHA + 2.0 * PI * t / period,
+                        b,
+                        r,
+                        [c[0] + tx, c[1], c[2] + tz],
+                    )
+                }
+            };
             play.set_pose(&CameraPose {
-                alpha: v["alpha"]
-                    .as_f64()
-                    .unwrap_or(START_ALPHA + 2.0 * PI * t / period),
-                beta: o["beta"].as_f64().unwrap_or(b),
-                radius: o["radius"].as_f64().unwrap_or(r),
-                target: [
-                    c[0] + o["tx"].as_f64().unwrap_or(0.0),
-                    c[1],
-                    c[2] + o["tz"].as_f64().unwrap_or(0.0),
-                ],
+                alpha: v["alpha"].as_f64().unwrap_or(alpha),
+                beta: o["beta"].as_f64().unwrap_or(beta),
+                radius: o["radius"].as_f64().unwrap_or(radius),
+                target,
             });
         }
         let f = play.apply(f64::from(w), f64::from(h.max(1)), &NoWorld);
@@ -2520,6 +2591,14 @@ impl LotView {
             far: cam.far() as f32,
         };
         (camera, [f.fog as f32, f.fog_from as f32])
+    }
+
+    /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera): the
+    /// bench's `settle` waits for it.
+    #[cfg(feature = "bench")]
+    pub fn busy(&self) -> bool {
+        let street = self.street.as_ref();
+        self.lot.is_none() || self.builds.busy() || street.is_some_and(|s| !s.borrow().settled())
     }
 
     /// Draws the lot into `frame`; false when there is nothing to draw yet.

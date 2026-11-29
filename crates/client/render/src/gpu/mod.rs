@@ -135,6 +135,9 @@ impl Core {
         views: &[View],
         mut write: impl FnMut(&wgpu::Buffer, u64, &[u8]),
     ) {
+        for id in self.instances.flips.drain(..) {
+            self.draws.shown_changed(id);
+        }
         self.draws.rebuild(&self.meshes, &self.instances);
         self.meshes.table.flush(device, &mut write);
         self.meshes.clusters.flush(device, &mut write);

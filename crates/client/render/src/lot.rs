@@ -109,6 +109,9 @@ impl Kind {
                 | Kind::Trunk
                 | Kind::Foliage
                 | Kind::Leaves
+                // (The land is opaque: drawn after the glass, which writes its depth, nothing of it showed through a
+                // window, and the contact shadows drawn before it were lost under it. `GROUND_PHASE`.)
+                | Kind::Ground
         )
     }
 
@@ -168,11 +171,14 @@ const ROWS: [&str; 16] = [
     "water",
     "light_pool",
 ];
-/// The phases of a pass (`gpu::draws`): the opaque things (then the sky, the clouds and the curtain, drawn directly),
-/// the water, the other blended things.
-const PHASES: usize = 3;
-const WATER_PHASE: usize = 1;
-const BLENDED_PHASE: usize = 2;
+/// The phases of a pass (`gpu::draws`): the opaque things, the land (opaque too, but after both cores' other opaque
+/// things: its pad mask discards, so only the depth test keeps what the street and the houses cover from being
+/// shaded; then the lawn's blades, the sky, the clouds and the curtain, drawn directly), the water, the other blended
+/// things.
+const PHASES: usize = 4;
+const GROUND_PHASE: usize = 1;
+const WATER_PHASE: usize = 2;
+const BLENDED_PHASE: usize = 3;
 /// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
 const MAIN: usize = 0;
 const SUN: usize = 1;
@@ -1127,14 +1133,15 @@ impl Recorder for Rec<'_> {
         // (The residents' kinds are their own, R-06: their blended phase is the lot's last.)
         if pipeline >= residents::KEY {
             let phase = match phase {
-                WATER_PHASE => return None,
+                GROUND_PHASE | WATER_PHASE => return None,
                 BLENDED_PHASE => 1,
                 p => p,
             };
             return self.residents?.pipeline(pass, phase, pipeline, path);
         }
-        // Phase 0: opaque, cut-out and decals; then the water; then glass, glows and films (the main view only).
+        // Phase 0: opaque, cut-out and decals; then the land; then the water; then glass, glows and films (the main view only).
         let of = match KINDS.get(pipeline as usize) {
+            Some(Kind::Ground) => GROUND_PHASE,
             Some(Kind::Water) => WATER_PHASE,
             Some(k) if k.blended() => BLENDED_PHASE,
             _ => 0,
@@ -1196,6 +1203,8 @@ pub struct Lot {
     pub wind: f32,
     /// The daylight the plants' tint takes (`?daylight=` on the gallery), not the hour's.
     pub daylight: Option<f32>,
+    /// The sky's dome's radius (m): `SKY_RADIUS`, moved out in the town view (`sky_reach`).
+    pub sky_reach: f32,
     /// The sky's ambient harmonics (`set_sky`).
     sky_sh: [f32; 27],
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
@@ -1695,6 +1704,7 @@ impl Lot {
             mix: None,
             wind: 1.0,
             daylight: None,
+            sky_reach: crate::units::SKY_RADIUS,
             sky_sh: SKY_SH,
             region,
             placed,
@@ -2259,6 +2269,7 @@ impl Lot {
             b.sky[3] = d;
         }
         b.outdoor.set_light(&lit);
+        b.outdoor.set_reach(self.sky_reach);
         self.outdoor_draws
             .frame(b, frame.shown_ms, &lit, light.page, self.outdoor.is_some());
         if let Some([density, from]) = light.fog {
@@ -2534,9 +2545,11 @@ impl Lot {
                     ..Default::default()
                 },
             );
-            let issued = both(core, &mut side, &mut pass, PRE, 0);
-            rerecorded += issued.rerecorded;
-            pre_draws = issued.draws;
+            for phase in [0, GROUND_PHASE] {
+                let issued = both(core, &mut side, &mut pass, PRE, phase);
+                rerecorded += issued.rerecorded;
+                pre_draws += issued.draws;
+            }
             if let Some(l) = lawn {
                 pre_draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], true);
             }
@@ -2580,7 +2593,7 @@ impl Lot {
                 let issued = both(core, &mut side, &mut pass, MAIN, phase);
                 rerecorded += issued.rerecorded;
                 draws += issued.draws;
-                if phase == 0 {
+                if phase == GROUND_PHASE {
                     // (The lawn and the glasses are opaque: after the opaque things, before the blended ones.)
                     if let Some(l) = lawn {
                         draws += l.draw(&mut pass, [&groups.frame, rec.data, &groups.maps], false);

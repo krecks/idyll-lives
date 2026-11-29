@@ -143,7 +143,7 @@ pub struct RenderRow {
     pub layout: Layout,
     /// Depth bias towards the eye in the colour passes (steps, slope): decals over what they lie on, glows.
     pub bias: (i32, f32),
-    /// Alpha-tested leaf cards: alpha-to-coverage with MSAA (the `ALPHA_TEST` override off), the test without.
+    /// Alpha-tested leaf cards: the cover as a sample mask with MSAA (the `ALPHA_TEST` override off), the test without.
     pub cutout: bool,
     /// A line list.
     pub lines: bool,
@@ -529,7 +529,8 @@ fn describe<R>(
             wgpu::ColorWrites::ALL
         },
     })];
-    // Alpha-to-coverage needs MSAA; without it the cut-out shader tests alpha itself.
+    // A cut-out's cover with MSAA is the sample mask its shader writes (no alpha-to-coverage: the scene's
+    // `rg11b10ufloat` has no alpha channel and WebGPU refuses the pipeline); without MSAA it tests alpha itself.
     let coverage = row.cutout && colour && samples > 1;
     let constants = [("ALPHA_TEST", if coverage { 0.0 } else { 1.0 })];
     let options = wgpu::PipelineCompilationOptions {
@@ -601,7 +602,7 @@ fn describe<R>(
         multisample: wgpu::MultisampleState {
             count: samples,
             mask: !0,
-            alpha_to_coverage_enabled: coverage,
+            alpha_to_coverage_enabled: false,
         },
         fragment,
         multiview_mask: None,

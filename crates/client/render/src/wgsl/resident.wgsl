@@ -34,7 +34,7 @@
 #endif
 
 #if CUTOUT && PASS_COLOR
-/// Off where MSAA does alpha-to-coverage (a preset value: one compile each, RUST-PLAN.md 2.2).
+/// Off where MSAA takes the cover as a sample mask (a preset value: one compile each, RUST-PLAN.md 2.2).
 override ALPHA_TEST: bool = true;
 #endif
 
@@ -469,8 +469,26 @@ fn gloss_of(in: VsOut) -> f32 {
 #endif
 }
 
+#if CUT && CUTOUT
+// The cut's cover as its sample mask (`surface.wgsl` `Cut`: the scene's format has no alpha for alpha to coverage).
+struct Cut {
+    @location(0) colour: vec4f,
+    @builtin(sample_mask) mask: u32,
+}
+
+@fragment
+fn fs(in: VsOut, @builtin(front_facing) front: bool) -> Cut {
+    let colour = shade(in, front);
+    return Cut(colour, select((1u << u32(colour.a * 4.0 + 0.5)) - 1u, 0xfu, ALPHA_TEST));
+}
+#else
 @fragment
 fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
+    return shade(in, front);
+}
+#endif
+
+fn shade(in: VsOut, front: bool) -> vec4f {
     // (Every derivative first, in uniform flow.)
     var alpha = 1.0;
 #if CUT
