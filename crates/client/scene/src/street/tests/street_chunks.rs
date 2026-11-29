@@ -672,3 +672,30 @@ fn a_country_road_drawn_out_of_town_has_its_own_chunks_the_chunks_away_from_it_a
         }
     }
 }
+
+/// How long the street takes to plan (`cargo test -p client-scene --release street_plan_time -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn street_plan_time() {
+    for (name, wj) in [("town", town_json(&objects())), ("streets3", streets_json(&[23.0, 69.0, 115.0])), ("land", on_land(&town_json(&objects()), "follow"))] {
+        let w = world(&wj);
+        let planner = HousePlanner::new();
+        let o = opts(true);
+        let t0 = std::time::Instant::now();
+        let base = StreetBase::new(&w);
+        let mut street = TownStreet::new(&planner, &w, &base, &o, Mode::Game, None);
+        let ids = street.chunk_ids();
+        let t1 = t0.elapsed();
+        let mut verts = 0;
+        for &id in &ids {
+            let c = street.chunk(id, NO_FOCUS);
+            verts += c.props.vertex_count() + c.walk.vertex_count() + c.silhouettes.parts.iter().map(|p| p.geo.vertex_count()).sum::<usize>();
+        }
+        let t2 = t0.elapsed();
+        let t3 = std::time::Instant::now();
+        for &id in &ids {
+            street.chunk_key(id, 4.0);
+        }
+        eprintln!("PLAN {name}: {} chunks, {verts} vertices; laid out + ids {:.1} ms, all chunks {:.1} ms, keys for another focus {:.1} ms", ids.len(), t1.as_secs_f64() * 1e3, t2.as_secs_f64() * 1e3, t3.elapsed().as_secs_f64() * 1e3);
+    }
+}
