@@ -143,7 +143,11 @@ fn placed_in_a_lot_and_hidden_by_square() {
         let leaves = scene.templates[t][0].clone();
         scene.templates[t].push(leaves);
         scene.templates[t][1].kind = Kind::Leaves;
-        plants.set_template(&key, lod, t);
+        plants.set_template(&key, lod, t, &scene);
+    }
+    // (The stand-ins are a few triangles: counted as heavy as a tree, so the models in several squares have cards.)
+    for b in &mut plants.batches {
+        b.triangles = 36_000;
     }
     // A card a tree model (the rocks none), its picture a map of the lot's.
     let finishes = Plants::finishes(&scene, &[]);
@@ -161,20 +165,23 @@ fn placed_in_a_lot_and_hidden_by_square() {
     plants.attach(&mut lot, &renderer.gpu);
     let (all, drawn) = plants.counts();
     assert_eq!(all, drawn);
-    // Two meshes a copy, and a card a tree.
+    // Two meshes a copy, and a card a tree of a model that stands in more than one square.
     let trees: usize = plants
         .batches
         .iter()
-        .filter(|b| keys.contains(&b.key))
+        .filter(|b| keys.contains(&b.key) && b.square.iter().any(|s| *s != b.square[0]))
         .map(|b| b.matrices.len())
         .sum();
+    assert!(trees > 0);
     assert_eq!(lot.core.instances.table.rows.len() - before, all * 2 + trees);
     assert_eq!(plants.instances, all * 2 + trees);
-    // The chains: never switched out of the town view, from `SWITCH` m in it.
-    let links = plants.links.clone();
-    assert!(!links.is_empty());
-    let switch_at = |lot: &Lot| -> Vec<f32> { links.iter().map(|&(near, _)| lot.core.meshes.row(near).far_at).collect() };
-    assert!(switch_at(&lot).iter().all(|&d| d == super::NEVER));
+    // A model's copies a square are a cell: its trees shown, its cards hidden, the box round it.
+    assert_eq!(plants.cells.iter().map(|c| c.cards.len()).sum::<usize>(), trees);
+    let is_hidden = |lot: &Lot, ids: &[u32]| ids.iter().filter(|&&id| lot.core.instances.get(id).flags & flags::HIDDEN != 0).count();
+    for c in &plants.cells {
+        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (0, c.cards.len()));
+        assert!(c.reach.is_finite() && c.centre.iter().all(|v| v.is_finite()), "{c:?}");
+    }
     // The near woods cast, the far ones and the flowers do not.
     for sq in &plants.squares {
         for &id in &sq.ids {
@@ -193,15 +200,31 @@ fn placed_in_a_lot_and_hidden_by_square() {
             .count()
     };
     // From far off every woods square is past its reach, but the town view draws them all; flowers past theirs.
-    assert!(plants.frame(&mut lot, (5000.0, 5000.0), false));
+    let up = [5000.0, 4000.0, 5000.0];
+    assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, false));
     assert!(hidden(&plants, &lot, Part::FarWoods) > 0 && hidden(&plants, &lot, Part::Flowers) + hidden(&plants, &lot, Part::Woods) > 0);
-    assert!(!plants.frame(&mut lot, (5000.2, 5000.0), false), "half a metre: not chosen again");
-    assert!(plants.frame(&mut lot, (5000.0, 5000.0), true));
-    assert!(switch_at(&lot).iter().all(|&d| d == super::SWITCH));
+    for c in &plants.cells {
+        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (c.trees.len(), c.cards.len()), "past its reach: neither");
+    }
+    assert!(!plants.frame(&mut lot, (5000.2, 5000.0), up, false), "half a metre: not chosen again");
+    // In the town view every square is drawn: from far off as its cards, the cell the eye is in as its trees
+    // (`frameImpostors`: the cell's middle less its reach `SWITCH` m from the eye).
+    assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, true));
     assert_eq!(hidden(&plants, &lot, Part::Woods) + hidden(&plants, &lot, Part::FarWoods), 0);
+    for c in &plants.cells {
+        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (c.trees.len(), 0));
+    }
+    let inside = plants.cells[0].centre;
+    assert!(plants.frame(&mut lot, (5000.0, 5000.0), inside, true));
+    let c = &plants.cells[0];
+    assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (0, c.cards.len()));
+    for c in &plants.cells {
+        let d = (0..3).map(|k| (c.centre[k] - inside[k]).powi(2)).sum::<f64>().sqrt() - c.reach;
+        assert_eq!(is_hidden(&lot, &c.cards) == 0, d > super::SWITCH, "{d}");
+    }
     // Back over the town: the squares within reach shown again, no cards.
-    plants.frame(&mut lot, (256.0, 256.0), false);
-    assert!(switch_at(&lot).iter().all(|&d| d == super::NEVER));
+    plants.frame(&mut lot, (256.0, 256.0), inside, false);
+    assert!(plants.cells.iter().all(|c| is_hidden(&lot, &c.cards) == c.cards.len()));
     for sq in &plants.squares {
         let d = (sq.x - 256.0).hypot(sq.z - 256.0);
         let reach = if sq.part == Part::Flowers { plants.far[1] } else { plants.far[0] };
@@ -228,7 +251,7 @@ fn placed_in_a_lot_and_hidden_by_square() {
     renderer.frame(0.0, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
     assert!(lot.draws.0 > 0);
     // In the town view from far up: the far trees as their cards (the impostor's pipeline in the main view).
-    plants.frame(&mut lot, (256.0, 256.0), true);
+    plants.frame(&mut lot, (256.0, 256.0), [256.0, 700.0, -300.0], true);
     let far = Camera {
         eye: [256.0, 700.0, -300.0],
         ..camera
@@ -351,8 +374,9 @@ fn the_leaves_tint_is_the_shaders() {
 }
 
 
-/// One oak 265 m off: in the town view its card is drawn where the tree was (about as many pixels covered), out of it
-/// the tree itself. (The card's pipeline key once fell among the residents' and nothing was drawn.)
+/// Two oaks 265 m off, a square each: in the town view their cards are drawn where the trees were (about as many
+/// pixels covered), out of it the trees themselves. (The card's pipeline key once fell among the residents' and
+/// nothing was drawn.)
 #[test]
 fn a_far_oak_is_drawn_as_its_card() {
     let Some(mut renderer) = renderer(320, 180) else {
@@ -369,25 +393,29 @@ fn a_far_oak_is_drawn_as_its_card() {
     pollster::block_on(fill);
     let mut m = [0.0f32; 16];
     (m[0], m[5], m[10], m[15]) = (1.0, 1.0, 1.0, 1.0);
+    let mut beside = m;
+    beside[12] = 9.0;
+    let square = super::Square { x: 0.0, z: 0.0, part: Part::FarWoods, shown: true, ids: Vec::new(), casts: false, always: false };
     let mut plants = Plants {
         batches: vec![super::Batch {
             key: "model.tree.oak".into(),
             lod: 1,
             part: Part::FarWoods,
-            matrices: vec![m],
-            square: vec![0],
-            hidden: vec![false],
+            matrices: vec![m, beside],
+            square: vec![0, 1],
+            hidden: vec![false; 2],
             template: Some(0),
+            bounds: scene.bounds(0),
+            triangles: 36_000,
         }],
-        squares: vec![super::Square { x: 0.0, z: 0.0, part: Part::FarWoods, shown: true, ids: Vec::new(), casts: false, always: false }],
+        squares: vec![square.clone(), square],
         far: [10_000.0; 2],
         casts: false,
         datum: 0.0,
         region: None,
         framed: None,
         cards: Vec::new(),
-        links: Vec::new(),
-        switch: super::NEVER,
+        cells: Vec::new(),
         instances: 0,
     };
     let finishes: Vec<_> = scene.surfaces.iter().map(|s| cards::Finish::of(s, &|_| Some([0.6, 0.6, 0.6, 1.0]))).collect();
@@ -410,7 +438,7 @@ fn a_far_oak_is_drawn_as_its_card() {
     };
     let mut shot = |plants: &mut Plants, lot: &mut Lot, town: bool, t: f64| {
         plants.framed = None;
-        plants.frame(lot, (0.0, 0.0), town);
+        plants.frame(lot, (0.0, 0.0), camera.eye.map(f64::from), town);
         lot.plan(&mut renderer.budget, &light);
         renderer.gate.scene_changed();
         renderer.frame(t, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
@@ -431,4 +459,19 @@ fn a_far_oak_is_drawn_as_its_card() {
     eprintln!("tree {t} px, card {c} px");
     assert!(t > 300, "the tree drawn: {t}");
     assert!(c > t / 2 && c < t * 2, "the card covers about the tree: {c} against {t}");
+}
+
+/// A template's heaviest mesh is counted a material (the TS's meshes), whatever part its kind merged it into.
+#[test]
+fn a_templates_heaviest_mesh_is_a_materials_triangles() {
+    let v = |slot: u16| Vertex { position: [0.0; 3], normal: [0, 32767, 0], slot, colour: [255; 4], uv: [0.0; 2] };
+    let part = |slots: &[u16]| LotPart {
+        kind: Kind::Leaves,
+        vertices: slots.iter().flat_map(|&s| [v(s); 3]).collect(),
+        indices: (0..slots.len() as u32 * 3).collect(),
+        cuts: Vec::new(),
+    };
+    // Slot 4: two triangles in one part and one in another; slot 7: two.
+    assert_eq!(crate::lot::mesh_triangles(&[part(&[4, 7, 4, 7]), part(&[4])]), 3);
+    assert_eq!(crate::lot::mesh_triangles(&[]), 0);
 }

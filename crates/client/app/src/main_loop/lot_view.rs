@@ -829,7 +829,7 @@ async fn build(
             let mut made: HashMap<String, usize> = HashMap::new();
             for (key, lod) in plants.models() {
                 if let Some(t) = plant_template(&mut scene, &assets, &key, lod == 1, &mut made).await {
-                    plants.set_template(&key, lod, t);
+                    plants.set_template(&key, lod, t, &scene);
                 }
                 turns.resumed();
                 if pace().await {
@@ -2616,7 +2616,7 @@ impl LotView {
         // The plants' squares by the camera's target, all the woods in the town view (R-15).
         if let Some(plants) = &mut self.plants {
             let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
-            if plants.frame(lot, target, self.town.0 > 0.0) {
+            if plants.frame(lot, target, camera.eye.map(f64::from), self.town.0 > 0.0) {
                 renderer.gate.scene_changed();
             }
         }

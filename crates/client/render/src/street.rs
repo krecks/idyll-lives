@@ -230,6 +230,8 @@ struct OnGpu {
     panes: Option<u32>,
     /// Per model its near and far copies' instances (far empty without a far version).
     models: Vec<(Vec<u32>, Vec<u32>)>,
+    /// Per model, whether it is drawn group by group (`Street::regroup`): its far copies far off, else never.
+    grouped: Vec<bool>,
     /// The small things' copies (`SMALL_PROP`), near and far: hidden from the full town view.
     small: Vec<u32>,
     far_now: bool,
@@ -311,6 +313,10 @@ pub struct Street {
     /// The street's models (their parts in the street's slots: near, and far where drawn), and their meshes on the
     /// side core (near, far).
     model_parts: HashMap<String, (Vec<Part>, Option<Vec<Part>>)>,
+    /// Each model's heaviest mesh (triangles), and the models drawn group by group now: only those draw their far
+    /// version far off (`regroup`).
+    model_triangles: HashMap<String, usize>,
+    grouped: HashSet<String>,
     model_meshes: HashMap<String, ModelMeshes>,
     /// The plan the lot's share was drawn from.
     share_key: Option<String>,
@@ -575,6 +581,8 @@ impl Street {
             far: HashMap::new(),
             lot_share: None,
             model_parts: HashMap::new(),
+            model_triangles: HashMap::new(),
+            grouped: HashSet::new(),
             model_meshes: HashMap::new(),
             share_key: None,
             swap: Vec::new(),
@@ -1103,7 +1111,43 @@ impl Street {
     /// Model `key`'s parts (near, and far where the street draws a far version), made in a lot's scene whose first
     /// slots are the street's (`register`); `adopt` takes the slots its finishes added.
     pub fn set_model(&mut self, key: &str, near: Vec<Part>, far: Option<Vec<Part>>) {
+        self.model_triangles.insert(key.to_string(), crate::lot::mesh_triangles(&near));
         self.model_parts.insert(key.to_string(), (near, far));
+    }
+
+    /// Which models are drawn group by group now (`pc/street.ts` `instances`, each time the chunks drawn change: a
+    /// model's copies in more than one group, and a mesh of it `SPLIT_TRIANGLES` or more over them all): only those
+    /// draw their far version far off, a model of few copies its full one everywhere. The groups up are shown again
+    /// where that changed.
+    fn regroup(&mut self, lot: &mut Lot) {
+        let mut count: HashMap<&str, (usize, usize)> = HashMap::new();
+        for m in self.groups.values().flat_map(|g| &g.models) {
+            let c = count.entry(&m.0).or_default();
+            *c = (c.0 + m.1.len(), c.1 + 1);
+        }
+        let triangles = &self.model_triangles;
+        let grouped: HashSet<String> = count
+            .into_iter()
+            .filter(|(k, (copies, groups))| {
+                *groups > 1 && triangles.get(*k).copied().unwrap_or(0) * copies >= crate::plants::SPLIT_TRIANGLES
+            })
+            .map(|(k, _)| k.to_string())
+            .collect();
+        if grouped == self.grouped {
+            return;
+        }
+        self.grouped = grouped;
+        for (g, on) in &mut self.on {
+            let Some(plan) = self.groups.get(g).filter(|p| p.models.len() == on.models.len()) else {
+                continue;
+            };
+            let now: Vec<bool> = plan.models.iter().map(|m| self.grouped.contains(&m.0)).collect();
+            if now != on.grouped {
+                on.grouped = now;
+                let shown = on.shown;
+                Self::show(lot, on, shown, self.small_hidden);
+            }
+        }
     }
 
     /// The scene's slots so far are the street's from now on (its models' finishes added after `register`): every
@@ -1242,6 +1286,7 @@ impl Street {
             pools,
             panes: None,
             models: Vec::new(),
+            grouped: Vec::new(),
             small: Vec::new(),
             far_now: false,
             shown: !hidden,
@@ -1274,6 +1319,7 @@ impl Street {
         on.added = added;
         let models: Vec<(String, Vec<[f32; 16]>, bool)> = plan.models.clone();
         for (key, copies, cast) in &models {
+            on.grouped.push(self.grouped.contains(key));
             let Some((near, far)) = self.model_meshes(lot, gpu, key) else {
                 on.models.push((Vec::new(), Vec::new()));
                 continue;
@@ -1328,8 +1374,8 @@ impl Street {
             .filter(|i| !skip.contains(i))
             .collect();
         lot.side_hidden(&base, !shown);
-        for (near, far) in &on.models {
-            let far_now = on.far_now && !far.is_empty();
+        for ((near, far), grouped) in on.models.iter().zip(&on.grouped) {
+            let far_now = on.far_now && *grouped && !far.is_empty();
             lot.side_hidden(near, !shown || far_now);
             lot.side_hidden(far, !shown || !far_now);
         }
@@ -1419,6 +1465,7 @@ impl Street {
                 self.drop_group(lot, old);
             }
         }
+        self.regroup(lot);
         let t0 = (self.now)();
         self.far_lod(lot, gpu);
         let t1 = (self.now)();

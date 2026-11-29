@@ -15,9 +15,9 @@
 //!
 //! The trees' impostors (`pc/impostors.ts`, `frameImpostors`): `bake_cards` bakes each tree model's pictures on the CPU
 //! (`cards`) into a layer of the maps' big array with a material row of its own; `attach` gives every tree copy a
-//! card instance beside its meshes, and the LOD chain chooses: the tree's meshes give way to an empty mesh and the
-//! card's empty first level to the card from `SWITCH` m from the eye, in the town view only (out of it the chain's
-//! distance is never reached, as the TS shows no card there).
+//! card instance beside its meshes, hidden. In the town view `frame` shows a model's cards in a square and hides its
+//! trees there once the square, less its reach, is `SWITCH` m from the eye (a `Cell`: the TS's `woodsCells`, a model's
+//! draws a square); out of it no card is shown, as the TS shows none there.
 
 pub mod cards;
 
@@ -57,6 +57,22 @@ pub struct Batch {
     pub hidden: Vec<bool>,
     /// The scene's template it is drawn by (`set_template`); None: not made (no file), drawn by nothing.
     pub template: Option<usize>,
+    /// The template's box (the model's space) and the triangles of its heaviest mesh (`lot::mesh_triangles`).
+    pub bounds: ([f32; 3], [f32; 3]),
+    pub triangles: usize,
+}
+
+/// A tree model's copies in one square (`pc/nature.ts` `WoodsCell`): the middle of the box round them and its reach
+/// across (as drawn), their trees' instances and their cards'.
+#[derive(Clone, Debug)]
+pub struct Cell {
+    pub square: u32,
+    pub centre: [f64; 3],
+    pub reach: f64,
+    pub trees: Vec<u32>,
+    pub cards: Vec<u32>,
+    /// Whether its trees and its cards are hidden, as the instances were last told.
+    pub hidden: (bool, bool),
 }
 
 /// A square of copies (a woods square or a flowers' one): where its middle is, its part, whether it is shown.
@@ -88,11 +104,9 @@ pub struct Plants {
     region: Option<u32>,
     /// Where the squares were last chosen from (the target's x, z; in the town view).
     framed: Option<(f64, f64, bool)>,
-    /// The tree models' cards (`bake_cards`), and once attached the meshes their LOD chains link.
+    /// The tree models' cards (`bake_cards`), and once attached their copies by square.
     pub cards: Vec<CardModel>,
-    links: Vec<(u32, u32)>,
-    /// The chains' distance as last set: the town view's `SWITCH`, else never.
-    switch: f32,
+    pub cells: Vec<Cell>,
     /// Instances placed (`attach`): a copy's meshes and its card.
     pub instances: usize,
 }
@@ -108,10 +122,12 @@ pub struct CardModel {
 /// The woods' rocks: no impostor (`pc/nature.ts` `ROCK`).
 pub const ROCK: &str = "model.rock";
 
-/// From this far from the eye (m) a tree is drawn as its card in the town view (`IMPOSTOR.switchDistance`).
-pub const SWITCH: f32 = 250.0;
-/// The chains' distance out of the town view: never reached.
-const NEVER: f32 = f32::MAX;
+/// From this far from the eye (m) a square's trees are drawn as their cards in the town view
+/// (`IMPOSTOR.switchDistance`).
+pub const SWITCH: f64 = 250.0;
+/// A model's copies are drawn square by square, and so have cards, from this many triangles of a mesh over them all
+/// (`shared/nature.ts` `SPLIT_TRIANGLES`, `splitsByGroup`).
+pub const SPLIT_TRIANGLES: usize = 36_000;
 
 /// The mean RGBA (0..1) of a BC7 map: its smallest level's texel.
 fn map_mean(file: &Ktx2) -> Option<[f32; 4]> {
@@ -154,8 +170,7 @@ impl Plants {
             region: None,
             framed: None,
             cards: Vec::new(),
-            links: Vec::new(),
-            switch: NEVER,
+            cells: Vec::new(),
             instances: 0,
         };
         let mut squares: HashMap<(String, u8), u32> = HashMap::new();
@@ -246,6 +261,8 @@ impl Plants {
             matrices,
             square: ids,
             template: None,
+            bounds: ([0.0; 3], [0.0; 3]),
+            triangles: 0,
         });
     }
 
@@ -260,14 +277,16 @@ impl Plants {
         out
     }
 
-    /// The template (the lot's `Scene`'s) model `key` at level `lod` is drawn by.
-    pub fn set_template(&mut self, key: &str, lod: u8, template: usize) {
+    /// The template (`scene`'s) model `key` at level `lod` is drawn by.
+    pub fn set_template(&mut self, key: &str, lod: u8, template: usize, scene: &Scene) {
+        let bounds = scene.bounds(template);
+        let triangles = lot::mesh_triangles(&scene.templates[template]);
         for b in self
             .batches
             .iter_mut()
             .filter(|b| b.key == key && b.lod == lod)
         {
-            b.template = Some(template);
+            (b.template, b.bounds, b.triangles) = (Some(template), bounds, triangles);
         }
     }
 
@@ -384,34 +403,25 @@ impl Plants {
             let bx = &mut boxes[s as usize];
             *bx = [bx[0].min(x), bx[1].min(z), bx[2].max(x), bx[3].max(z)];
         }
-        // The cards' two levels, shared by every model (a card's picture is its material row's): an empty first one
-        // whose sphere holds every model's card, and the card (no vertices of its own: `impostor.wgsl` makes the quad
-        // from the vertex index); and the empty mesh the trees give way to. The empty ones have no indices: their
-        // draws run no vertex (the trees past the switch cost nothing). One batch each.
+        // The card, shared by every model (a card's picture is its material row's; no vertices of its own:
+        // `impostor.wgsl` makes the quad from the vertex index), its sphere holding every model's.
         let mid = self.cards.iter().map(|c| c.sphere[1]).sum::<f32>() / self.cards.len().max(1) as f32;
         let reach = self.cards.iter().fold(0f32, |r, c| r.max((c.sphere[1] - mid).abs() + c.sphere[3]));
-        let sphere = [0.0, mid, 0.0, reach];
-        let meshes = &mut lot.core.meshes;
-        let end = meshes.add_pulled(gpu, &[], 0, [0.0; 4], true);
-        let lead = meshes.add_pulled(gpu, &[], 0, sphere, true);
-        let card = meshes.add_pulled(gpu, &[0, 1, 2, 3, 4, 5], 0, sphere, true);
-        self.links.clear();
-        let mut card_of: HashMap<&str, (u16, u32)> = HashMap::new();
-        if let (Some(end), Some(lead), Some(card)) = (end, lead, card) {
-            card_of.extend(self.cards.iter().map(|c| (c.key.as_str(), (c.slot, lead))));
-            for b in self.batches.iter().filter(|b| card_of.contains_key(b.key.as_str())) {
-                for &(mesh, _) in &lot.meshes[b.template.expect("placed")] {
-                    if !self.links.contains(&(mesh, end)) {
-                        self.links.push((mesh, end));
-                    }
-                }
-            }
-            self.links.push((lead, card));
-        }
-        self.switch = NEVER;
-        for &(near, far) in &self.links {
-            lot.core.meshes.link(near, far, NEVER);
-        }
+        let card = lot.core.meshes.add_pulled(gpu, &[0, 1, 2, 3, 4, 5], 0, [0.0, mid, 0.0, reach], true);
+        // A model's copies have cards where the TS draws them square by square (`instanced`: more than one square,
+        // and a mesh heavy enough over all its copies); its cells by square.
+        let mut cell_of: HashMap<(usize, u32), usize> = HashMap::new();
+        let carded: Vec<Option<u16>> = self
+            .batches
+            .iter()
+            .map(|b| {
+                let slot = self.cards.iter().find(|c| c.key == b.key)?.slot;
+                let squares = b.square.iter().collect::<std::collections::HashSet<_>>().len();
+                (card.is_some() && squares > 1 && b.triangles * b.matrices.len() >= SPLIT_TRIANGLES).then_some(slot)
+            })
+            .collect();
+        self.cells.clear();
+        let mut highs: Vec<f64> = Vec::new();
         let centre: [f32; 3] = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
         let half = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f32>().sqrt() / 2.0;
         let region = lot
@@ -429,7 +439,7 @@ impl Plants {
                 | flags::NO_LAMPS
                 | if casts { flags::CASTS_SUN } else { 0 }
                 | if batch.hidden[i] { flags::HIDDEN } else { 0 };
-            let mut ids = lot::place(
+            let ids = lot::place(
                 &mut lot.core,
                 region,
                 &lot.meshes[batch.template.expect("placed")],
@@ -437,21 +447,55 @@ impl Plants {
                 f,
                 (u32::MAX, 0),
             );
-            // Its card, beside it (casting nothing; its material row in `extra`'s high bits).
-            if let Some(&(slot, lead)) = card_of.get(batch.key.as_str()) {
-                let f = f & !flags::CASTS_SUN;
-                let extra = u32::from(slot) << 16;
-                let row = rows(&batch.matrices[i]);
-                ids.extend(lot::place(&mut lot.core, region, &[(lead, Kind::Impostor)], row, f, (u32::MAX, extra)));
-            }
             self.instances += ids.len();
             let sq = &mut self.squares[s as usize];
             sq.casts |= casts;
             casting |= casts;
             // (A copy the lawn hides stays hidden whatever its square does.)
-            if !batch.hidden[i] {
-                sq.ids.extend(ids);
+            if batch.hidden[i] {
+                continue;
             }
+            let (Some(slot), Some(card)) = (carded[b], card) else {
+                sq.ids.extend(ids);
+                continue;
+            };
+            // Its card, beside it, hidden (casting nothing; its material row in `extra`'s high bits), and its cell:
+            // the box round the cell's copies of the model's box, as drawn (`Instances.updateBox`).
+            let row = rows(&batch.matrices[i]);
+            let f = (f & !flags::CASTS_SUN) | flags::HIDDEN;
+            let extra = u32::from(slot) << 16;
+            let cards = lot::place(&mut lot.core, region, &[(card, Kind::Impostor)], row, f, (u32::MAX, extra));
+            self.instances += cards.len();
+            let at = *cell_of.entry((b, s)).or_insert_with(|| {
+                self.cells.push(Cell {
+                    square: s,
+                    centre: [f64::INFINITY; 3],
+                    reach: f64::NEG_INFINITY,
+                    trees: Vec::new(),
+                    cards: Vec::new(),
+                    hidden: (false, true),
+                });
+                highs.extend([f64::NEG_INFINITY; 3]);
+                self.cells.len() - 1
+            });
+            let cell = &mut self.cells[at];
+            cell.trees.extend(ids);
+            cell.cards.extend(cards);
+            // (Until every copy is in: `centre` the box's low corner, `reach` and the next three its high one.)
+            let placed = InstanceRow::new(row, 0, 0);
+            let (lo, hi) = batch.bounds;
+            for k in 0..8 {
+                let p = placed.point(std::array::from_fn(|c| if k >> c & 1 == 1 { hi[c] } else { lo[c] }));
+                for c in 0..3 {
+                    cell.centre[c] = cell.centre[c].min(f64::from(p[c]));
+                    highs[at * 3 + c] = highs[at * 3 + c].max(f64::from(p[c]));
+                }
+            }
+        }
+        for (cell, hi) in self.cells.iter_mut().zip(highs.as_chunks::<3>().0) {
+            let lo = cell.centre;
+            cell.centre = std::array::from_fn(|c| (lo[c] + hi[c]) / 2.0);
+            cell.reach = ((hi[0] - lo[0]) / 2.0).hypot((hi[2] - lo[2]) / 2.0);
         }
         self.region = Some(region);
         self.framed = None;
@@ -463,47 +507,53 @@ impl Plants {
 
     /// Each frame: the squares shown by their distance from the camera's target (`x`, `z`, game space): a woods
     /// square within `far[0]` (every one in the town view, `town`), a flowers' one within `far[1]`; chosen again once
-    /// the target moved half a metre or the town view came or went (`frameLevels`). Whether anything changed.
-    pub fn frame(&mut self, lot: &mut Lot, (x, z): (f64, f64), town: bool) -> bool {
+    /// the target moved half a metre or the town view came or went (`frameLevels`). And in the town view, by the
+    /// `eye` (as drawn), each cell's trees or its cards (`frameImpostors`). Whether anything changed.
+    pub fn frame(&mut self, lot: &mut Lot, (x, z): (f64, f64), eye: [f64; 3], town: bool) -> bool {
         if self.region.is_none() {
             return false;
         }
-        if let Some((fx, fz, ft)) = self.framed
-            && ft == town
-            && (fx - x).hypot(fz - z) < 0.5
-        {
-            return false;
-        }
-        self.framed = Some((x, z, town));
-        // The trees' cards from `SWITCH` m on in the town view; out of it, never.
-        let switch = if town { SWITCH } else { NEVER };
-        let switch_changed = switch != self.switch;
-        if switch_changed {
-            self.switch = switch;
-            for &(near, far) in &self.links {
-                lot.core.meshes.link(near, far, switch);
-            }
-            lot.touch();
-        }
         let (mut changed, mut casters) = (false, false);
-        for sq in self.squares.iter_mut().filter(|s| !s.always) {
-            let d = (sq.x - x).hypot(sq.z - z);
-            let shown = match sq.part {
-                Part::Flowers => d < self.far[1],
-                _ => town || d < self.far[0],
-            };
-            if shown == sq.shown {
+        let framed = matches!(self.framed, Some((fx, fz, ft)) if ft == town && (fx - x).hypot(fz - z) < 0.5);
+        if !framed {
+            self.framed = Some((x, z, town));
+            for sq in self.squares.iter_mut().filter(|s| !s.always) {
+                let d = (sq.x - x).hypot(sq.z - z);
+                let shown = match sq.part {
+                    Part::Flowers => d < self.far[1],
+                    _ => town || d < self.far[0],
+                };
+                if shown == sq.shown {
+                    continue;
+                }
+                sq.shown = shown;
+                lot.set_hidden(&sq.ids, !shown);
+                changed = true;
+                casters |= sq.casts;
+            }
+        }
+        for cell in &mut self.cells {
+            let d = (0..3).map(|k| (cell.centre[k] - eye[k]).powi(2)).sum::<f64>().sqrt();
+            let far = town && d - cell.reach > SWITCH;
+            let sq = &self.squares[cell.square as usize];
+            let hidden = (!sq.shown || far, !sq.shown || !far);
+            if hidden == cell.hidden {
                 continue;
             }
-            sq.shown = shown;
-            lot.set_hidden(&sq.ids, !shown);
+            if hidden.0 != cell.hidden.0 {
+                lot.set_hidden(&cell.trees, hidden.0);
+                casters |= sq.casts;
+            }
+            if hidden.1 != cell.hidden.1 {
+                lot.set_hidden(&cell.cards, hidden.1);
+            }
+            cell.hidden = hidden;
             changed = true;
-            casters |= sq.casts;
         }
         if casters {
             lot.sun.moved(false);
         }
-        changed || switch_changed
+        changed
     }
 }
 

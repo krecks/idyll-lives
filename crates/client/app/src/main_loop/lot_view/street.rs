@@ -36,7 +36,7 @@ fn street_world(world: &World) -> WorldStructure {
 }
 
 /// What the street asks of the manifests and the content (`PlayCanvasRenderer.ts`'s `StreetOptions`): the models
-/// there are and their `vary`, the things on other lots as their models (not the rides: they go off with their riders).
+/// there are and their `vary`, the things on other lots as their models (the rides too, for now: `look`).
 fn source(assets: Rc<Assets>, content: Rc<Content>, looks: HouseLooks) -> Source {
     let has = {
         let a = assets.clone();
@@ -53,7 +53,10 @@ fn source(assets: Rc<Assets>, content: Rc<Content>, looks: HouseLooks) -> Source
     };
     let fence_styles = content.fence_styles.clone();
     let look = move |def: &str| -> Option<ObjectLook> {
-        let d = content.object(def).filter(|d| d.vehicle.is_none())?;
+        // shortcut: a bike or scooter on another lot is the street's like any thing there (`parkedRides.ts` draws them
+        // apart): it stands at home while ridden too, in its model's own colours, and is not drawn where a rider left
+        // it out; draw them apart once residents ride (P3).
+        let d = content.object(def)?;
         let model = if d.model.is_empty() {
             format!("model.{def}")
         } else {

@@ -317,6 +317,17 @@ pub struct Part {
     pub cuts: Vec<[u8; 4]>,
 }
 
+/// The triangles of `parts`' heaviest material (a mesh of the TS's templates: `splitsByGroup` counts those).
+pub fn mesh_triangles(parts: &[Part]) -> usize {
+    let mut by_slot: HashMap<u16, usize> = HashMap::new();
+    for p in parts {
+        for t in p.indices.as_chunks::<3>().0 {
+            *by_slot.entry(p.vertices[t[0] as usize].slot).or_default() += 1;
+        }
+    }
+    by_slot.into_values().max().unwrap_or(0)
+}
+
 /// A copy of a template.
 #[derive(Clone, Copy, Debug)]
 pub struct Placed {
