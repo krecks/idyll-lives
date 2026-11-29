@@ -2,4 +2,5 @@
 //! the TS's engine parts (meshes destroyed, made anew) as the Rust tiles have them (levels let go, written in place).
 
 mod fixtures;
+mod paths;
 mod terrain_tiles;

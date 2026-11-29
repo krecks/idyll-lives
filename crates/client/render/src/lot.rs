@@ -80,6 +80,9 @@ pub enum Kind {
     Film = 8,
     /// The house's panes in walls that follow the cutaway: glass with the wall-cut stream (a pane goes with its wall).
     HouseGlass = 9,
+    /// The landscape's ground (`ground`, R-13: `wgsl/ground.wgsl`, the ground layout's group 3): the main view and the
+    /// pre-pass only; casts nothing.
+    Ground = 10,
 }
 
 impl Kind {
@@ -97,7 +100,7 @@ impl Kind {
     }
 }
 
-const KINDS: [Kind; 10] = [
+const KINDS: [Kind; 11] = [
     Kind::Opaque,
     Kind::Cutout,
     Kind::Contact,
@@ -108,9 +111,10 @@ const KINDS: [Kind; 10] = [
     Kind::Glow,
     Kind::Film,
     Kind::HouseGlass,
+    Kind::Ground,
 ];
 /// The rows of `wgsl/surface.wgsl` and `overlay.wgsl` the kinds are drawn with.
-const ROWS: [&str; 10] = [
+const ROWS: [&str; 11] = [
     "object",
     "object_cutout",
     "contact_shadow",
@@ -121,6 +125,7 @@ const ROWS: [&str; 10] = [
     "glow",
     "film",
     "house_glass",
+    "ground",
 ];
 /// The views: the main view, the sun map's (`sun_shadow::VIEWS`: the still casters, what moves), then the depth pre-pass (the main camera's, for contact shading: R-10), then the lamps' layers (R-09).
 const MAIN: usize = 0;
@@ -1014,12 +1019,14 @@ pub struct Added {
 
 /// What a bundle is recorded with.
 struct Rec<'a> {
-    pipes: &'a [[Option<wgpu::RenderPipeline>; 10]; 5],
+    pipes: &'a [[Option<wgpu::RenderPipeline>; 11]; 5],
     groups: &'a Groups,
     mirrors: &'a Mirrors,
     residents: Option<&'a Residents>,
     data: &'a wgpu::BindGroup,
     key: Key,
+    /// The ground's group 3 (R-13), bound where the ground draws: the main view and the pre-pass.
+    ground: Option<&'a wgpu::BindGroup>,
 }
 
 impl Recorder for Rec<'_> {
@@ -1079,6 +1086,9 @@ impl Recorder for Rec<'_> {
             _ => &self.groups.caster_maps,
         };
         bundle.set_bind_group(2, maps, &[]);
+        if let (MAIN | PRE, Some(g)) = (view, self.ground) {
+            bundle.set_bind_group(3, g, &[]);
+        }
     }
 }
 
@@ -1094,7 +1104,7 @@ pub struct Lot {
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
-    pipes: [[Option<wgpu::RenderPipeline>; 10]; 5],
+    pipes: [[Option<wgpu::RenderPipeline>; 11]; 5],
     /// The mirrors' reflections (R-12).
     pub mirrors: Mirrors,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
@@ -1133,6 +1143,8 @@ pub struct Lot {
     meshes: Vec<Vec<(u32, Kind)>>,
     region: u32,
     placed: Vec<Vec<u32>>,
+    /// The ground's group 3 (`ground::Ground::attach`); the bundles are recorded again when it is replaced.
+    pub(crate) ground: Option<wgpu::BindGroup>,
 }
 
 /// The instances of a copy of a template (`meshes`) at `rows` in `region`. (Only what `Kind::casts` casts the sun's shadow.)
@@ -1455,7 +1467,7 @@ impl Lot {
         let pipes = [
             rows(Pass::Main, &|_| true),
             rows(Pass::Sun, &Kind::casts),
-            rows(Pass::Prepass, &|k| key.prepass && k.casts()),
+            rows(Pass::Prepass, &|k| key.prepass && (k.casts() || k == Kind::Ground)),
             rows(Pass::Mirror, &|_| true),
             rows(Pass::Lamp, &|k| {
                 key.lamp_shadows && matches!(k, Kind::Opaque | Kind::Cutout)
@@ -1519,6 +1531,7 @@ impl Lot {
             post_draws: (0, 0),
             missing,
             meshes,
+            ground: None,
         })
     }
 
@@ -1953,6 +1966,7 @@ impl Lot {
             mirrors,
             lamp,
             residents,
+            ground,
             ..
         } = self;
         let targets = targets.as_ref().expect("made");
@@ -1963,6 +1977,7 @@ impl Lot {
             residents: residents.as_ref(),
             data: &groups.data.as_ref().expect("made").1,
             key: *key,
+            ground: ground.as_ref(),
         };
         let mut rerecorded = 0;
         sun.draw(frame, |pass, view| {

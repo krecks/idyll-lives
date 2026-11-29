@@ -113,6 +113,9 @@ pub enum Layout {
     Lines,
     /// 0: a uniform, a read-only storage buffer, two read-write ones.
     Compute,
+    /// `Scene`'s three and 3: the ground's own (`wgsl/ground.wgsl`: the pad mask, the farmland's and the town's
+    /// maps, their sampler, the ground block). Its depth passes have a fragment stage (the pad mask discards).
+    Ground,
     /// The layout the entry point's own bindings make (a compute step with tables of its own: the cull's five,
     /// `gpu/cull.rs`).
     Auto,
@@ -223,7 +226,8 @@ pub struct Layouts {
     pub post: wgpu::BindGroupLayout,
     pub lines: wgpu::BindGroupLayout,
     pub compute: wgpu::BindGroupLayout,
-    pipeline: [wgpu::PipelineLayout; 4],
+    pub ground: wgpu::BindGroupLayout,
+    pipeline: [wgpu::PipelineLayout; 5],
 }
 
 impl Layouts {
@@ -308,6 +312,16 @@ impl Layouts {
                 (S::COMPUTE, storage(false)),
             ],
         );
+        let ground = group(
+            "ground",
+            &[
+                (S::FRAGMENT, texture(float, d2)),
+                (S::FRAGMENT, texture(float, d2)),
+                (S::FRAGMENT, texture(float, d2)),
+                (S::FRAGMENT, B::Sampler(wgpu::SamplerBindingType::Filtering)),
+                (S::FRAGMENT, uniform),
+            ],
+        );
         let layout = |label, groups: &[&wgpu::BindGroupLayout]| {
             let groups: Vec<_> = groups.iter().map(|g| Some(*g)).collect();
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -321,12 +335,14 @@ impl Layouts {
             layout("post", &[&post]),
             layout("lines", &[&lines]),
             layout("compute", &[&compute]),
+            layout("ground", &[&scene[0], &scene[1], &scene[2], &ground]),
         ];
         Layouts {
             scene,
             post,
             lines,
             compute,
+            ground,
             pipeline,
         }
     }
@@ -497,7 +513,7 @@ fn describe<R>(
             },
         },
     });
-    let fragment = (format.is_some() || row.cutout).then(|| wgpu::FragmentState {
+    let fragment = (format.is_some() || row.cutout || row.layout == Layout::Ground).then(|| wgpu::FragmentState {
         module,
         entry_point: Some("fs"),
         compilation_options: options.clone(),
