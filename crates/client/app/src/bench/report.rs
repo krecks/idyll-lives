@@ -43,14 +43,19 @@ pub fn render_stats(renderer: &Renderer) -> Value {
     })
 }
 
-/// `gpuPasses()`: each timed pass' last time, with the frames timed so far.
+/// `gpuPasses()`: per pass name since the measure began (`Timing::restart`), over the frames timed since: `ms` the
+/// mean stamp of one pass, `count` how many a frame it was in, `frames` the timed frames it was in, `share` of all
+/// timed frames, `own` the mean a timed frame of the part of the frame that ended with it (`timing.rs`: own times add
+/// up to the frame's busy time; on Apple GPUs a stamp holds the passes before it too).
 pub fn gpu_passes(renderer: &Renderer) -> Value {
-    let frames = renderer.timing.latest().map_or(0, |(n, _)| n);
-    renderer
-        .timing
-        .passes()
-        .iter()
-        .map(|(name, ms)| json!({ "name": name, "ms": ms, "frames": frames }))
+    let (sums, timed) = renderer.timing.sums();
+    let per = |n: f64, d: u32| if d > 0 { n / f64::from(d) } else { 0.0 };
+    sums.iter()
+        .map(|s| {
+            json!({ "name": s.name, "ms": per(s.ms, s.passes), "frames": s.frames,
+                "count": per(f64::from(s.passes), s.frames), "share": per(f64::from(s.frames), timed),
+                "own": per(s.own, timed) })
+        })
         .collect()
 }
 

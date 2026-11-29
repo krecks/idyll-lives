@@ -553,6 +553,31 @@ function table(o, results) {
       `| ${clientOf(r)} | ${c.preset} | ${c.scenario} | ${c.diag} | ${c.throttle} | ${f(m((x) => x.fps))} | ${f(m((x) => x.interval?.p50))} / ${f(m((x) => x.interval?.p95))} / ${f(m((x) => x.interval?.p99))} | ${f(m((x) => x.cpu?.frame.avg), 2)} (${f(m((x) => x.cpu?.update.avg), 2)} + ${f(m((x) => x.cpu?.render.avg), 2)}) | ${r.gpu.frame ? `${f(m((x) => x.gpu.frame?.avg), 2)} / ${f(m((x) => x.gpu.frame?.p95), 2)}${r.gpu.overlapped ? ' (overlapped)' : ''}` : 'n/a'} | ${f(m((x) => x.drawCalls.total), 0)} (${f(m((x) => x.drawCalls.shadow), 0)} / ${f(m((x) => x.drawCalls.mirrors), 0)}) | ${f(m((x) => x.triangles.total / 1e6), 2)} (${f(m((x) => x.triangles.shadow / 1e6), 2)} / ${f(m((x) => x.triangles.mirrors / 1e6), 2)}) | ${r.passes.length} · ${f(r.pixelSamples / 1e6, 1)} · ${f(m((x) => x.targetBytes / 1e6), 0)} | ${f(m((x) => x.residentsMs), 2)} | ${f(m((x) => x.lightingPerSecond), 1)} | ${f(m((x) => x.reflectionsPerSecond ?? 0), 1)} | ${f(m((x) => x.sunShadowsPerSecond?.whole ?? 0), 1)} + ${f(m((x) => x.sunShadowsPerSecond?.moving ?? 0), 1)} | ${f(m((x) => x.longTasks.count), 0)} | ${r.fingerprint} |`,
     );
   }
+  return rows.join('\n') + '\n' + passTable(cells, median, f);
+}
+
+/**
+ * The Rust client's GPU time by pass (`gpu.passes` of a schema-2 rs row; `crates/client/render/src/timing.rs`): one
+ * column a pass name. A cell is the pass' own time a frame (the part of the frame that ended with it: own times add
+ * up to `busy`), then the mean stamp of one pass (on Apple GPUs a stamp holds the fragment work of the passes before
+ * it), `×n` where a frame has several and `n %` where not every frame has it.
+ */
+function passTable(cells, median, f) {
+  const lists = [...cells.values()].map((list) => list.filter((r) => r.ok && r.gpu?.passes?.some((p) => 'own' in p))).filter((ok) => ok.length);
+  if (!lists.length) return '';
+  const names = [...new Set(lists.flatMap((ok) => ok.flatMap((r) => r.gpu.passes.map((p) => p.name))))];
+  const rows = ['', 'GPU ms a frame by pass: own (stamp of one pass, × passes a frame, share of frames).', '', `| client | preset | scenario | diag | frame | busy | ${names.join(' | ')} |`, `|---|---|---|---|---|---|${names.map(() => '---|').join('')}`];
+  for (const ok of lists) {
+    const c = ok[0].cell;
+    const m = (get) => median(ok.map(get));
+    const cell = (name) => {
+      const of = (r) => r.gpu.passes.find((p) => p.name === name);
+      if (!ok.some(of)) return '–';
+      const [count, share] = [m((r) => of(r)?.count), m((r) => of(r)?.share)];
+      return `${f(m((r) => of(r)?.own ?? 0), 2)} (${f(m((r) => of(r)?.ms), 2)}${count > 1.005 ? ` ×${f(count, 0)}` : ''}${share < 0.995 ? `, ${f(share * 100, 0)} %` : ''})`;
+    };
+    rows.push(`| ${clientOf(ok[0])} | ${c.preset} | ${c.scenario} | ${c.diag} | ${f(m((r) => r.gpu.frame?.avg), 2)} | ${f(m((r) => r.gpu.passes.reduce((a, p) => a + p.own, 0)), 2)} | ${names.map(cell).join(' | ')} |`);
+  }
   return rows.join('\n') + '\n';
 }
 

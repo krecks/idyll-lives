@@ -563,7 +563,9 @@ impl Post {
                 } else {
                     clear
                 };
-                full(frame, "bloom", target, load, &self.bloom[*pipe], g);
+                // (Timed apart: the two large passes, then the chain down to one pixel and back up.)
+                let name = ["bloom half", "bloom first", "bloom down", "bloom up"][*pipe];
+                full(frame, name, target, load, &self.bloom[*pipe], g);
                 draws += 1;
             }
         }

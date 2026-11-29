@@ -4,16 +4,21 @@
 //! as acceptance numbers). Read back a few frames late through a ring of mapped buffers. Without Chrome's developer
 //! flag timestamps are rounded to 100 µs (`coarse`). Without `timestamp-query`, the time from a submit to the
 //! queue's "work done" is the frame's time. Measured only while someone asks (`measure`).
+//!
+//! Per name, since measuring began (`restart`): the passes' stamps summed, and each pass' **own** time, the part of
+//! the frame that ended with it (passes taken in the order they end; a pass owns from the later of its start and the
+//! last end before it to its own end, where "its start" is the earliest start of the passes not yet ended). Own times add up to the frame's busy time and do not count an overlap twice:
+//! on Apple GPUs, where a later pass' stamp holds the earlier passes' fragment work, they say where a frame goes.
 
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// Passes timed in a frame at most.
-pub const MAX_PASSES: u32 = 32;
+pub const MAX_PASSES: u32 = 64;
 /// Frames in the recent average (`RenderStats.gpu_ms`).
 const RECENT: usize = 60;
 /// Readbacks in flight at most: a frame finding none free is not timed.
-const RING: usize = 3;
+const RING: usize = 8;
 /// A frame longer than this is a stall (a hidden tab), not a time.
 const LONGEST_MS: f64 = 1000.0;
 /// Chrome's rounding without `--enable-webgpu-developer-features` (ns).
@@ -27,6 +32,21 @@ struct Read {
     buffer: wgpu::Buffer,
     state: Arc<AtomicU8>,
     names: Vec<&'static str>,
+}
+
+/// A pass name's times since measuring began (`Timing::sums`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PassSum {
+    pub name: &'static str,
+    /// Passes of this name timed, and the timed frames they were in.
+    pub passes: u32,
+    pub frames: u32,
+    /// Their stamps (end − start) summed (ms).
+    pub ms: f64,
+    /// Their own times summed (ms).
+    pub own: f64,
+    /// The last timed frame it was in (`Timing::timed` then).
+    last: u32,
 }
 
 /// How the GPU is timed.
@@ -53,6 +73,9 @@ pub struct Timing {
     count: usize,
     /// Each timed pass' last time (ms).
     passes: Vec<(&'static str, f64)>,
+    /// Per name since `restart`, in the order first seen; the frames timed since.
+    sums: Vec<PassSum>,
+    timed: u32,
     /// Every timestamp seen was a multiple of 100 µs.
     coarse: bool,
     /// Submitted mode: the frames' times as the callbacks give them.
@@ -107,6 +130,8 @@ impl Timing {
             recent: [0.0; RECENT],
             count: 0,
             passes: Vec::with_capacity(MAX_PASSES as usize),
+            sums: Vec::with_capacity(16),
+            timed: 0,
             coarse: true,
             done: Arc::new(Mutex::new(Vec::new())),
         }
@@ -122,7 +147,19 @@ impl Timing {
         if self.askers == 0 {
             self.count = 0;
             self.passes.clear();
+            self.restart();
         }
+    }
+
+    /// The per-name sums start again (a bench's measured stretch begins).
+    pub fn restart(&mut self) {
+        self.sums.clear();
+        self.timed = 0;
+    }
+
+    /// Per pass name since `restart`, and the frames timed since.
+    pub fn sums(&self) -> (&[PassSum], u32) {
+        (&self.sums, self.timed)
     }
 
     pub fn on(&self) -> bool {
@@ -199,9 +236,51 @@ impl Timing {
             self.passes.push((name, ms(end.saturating_sub(start))));
         }
         let frame = ms(last.saturating_sub(first));
-        if frame < LONGEST_MS {
-            self.recent[self.count % RECENT] = frame;
-            self.count += 1;
+        if frame >= LONGEST_MS {
+            return;
+        }
+        self.recent[self.count % RECENT] = frame;
+        self.count += 1;
+        self.timed += 1;
+        // Own times: the passes in the order they end; each owns back to the last end before it, or to where the
+        // passes still running then began (the GPU was idle before that).
+        let mut order = [0u8; MAX_PASSES as usize];
+        let order = &mut order[..names.len()];
+        for (k, o) in order.iter_mut().enumerate() {
+            *o = k as u8;
+        }
+        order.sort_unstable_by_key(|k| stamps[usize::from(*k) * 2 + 1]);
+        let mut began = [u64::MAX; MAX_PASSES as usize + 1];
+        for (i, k) in order.iter().enumerate().rev() {
+            began[i] = began[i + 1].min(stamps[usize::from(*k) * 2]);
+        }
+        let mut front = first;
+        for (i, k) in order.iter().map(|k| usize::from(*k)).enumerate() {
+            let end = stamps[k * 2 + 1];
+            let own = ms(end.saturating_sub(front.max(began[i])));
+            front = front.max(end);
+            let at = match self.sums.iter().position(|s| s.name == names[k]) {
+                Some(at) => at,
+                None => {
+                    self.sums.push(PassSum {
+                        name: names[k],
+                        passes: 0,
+                        frames: 0,
+                        ms: 0.0,
+                        own: 0.0,
+                        last: 0,
+                    });
+                    self.sums.len() - 1
+                }
+            };
+            let sum = &mut self.sums[at];
+            sum.passes += 1;
+            sum.ms += self.passes[k].1;
+            sum.own += own;
+            if sum.last != self.timed {
+                sum.last = self.timed;
+                sum.frames += 1;
+            }
         }
     }
 
@@ -291,5 +370,56 @@ impl Timing {
             }
             Mode::Submitted => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn own_times_add_up_to_the_busy_frame() {
+        let Ok(gpu) = pollster::block_on(crate::device::Gpu::new(
+            None,
+            64,
+            64,
+            crate::device::Hooks {
+                lost: |why| panic!("{why}"),
+                error: |error| panic!("{error}"),
+                now: || 0.0,
+            },
+        )) else {
+            return;
+        };
+        let mut t = Timing::new(&gpu.device, &gpu.queue, gpu.features);
+        t.period = 1.0;
+        t.measure(true);
+        let ns = |ms: [u64; 2]| ms.map(|v| v * 1_000_000);
+        // (ms) a: 0..2; b: 1..5 (holds a's end); c twice: 5..6 and, after an idle millisecond, 7..9; d inside b.
+        let stamps = [ns([0, 2]), ns([1, 5]), ns([5, 6]), ns([7, 9]), ns([3, 4])].concat();
+        t.take(&["a", "b", "c", "c", "d"], &stamps);
+        let (sums, frames) = t.sums();
+        assert_eq!(frames, 1);
+        let got: Vec<_> = sums
+            .iter()
+            .map(|s| (s.name, s.passes, s.frames, s.ms, s.own))
+            .collect();
+        // (In the order they ended: a, d, b, c.)
+        assert_eq!(
+            got,
+            [
+                ("a", 1, 1, 2.0, 2.0),
+                ("d", 1, 1, 1.0, 2.0),
+                ("b", 1, 1, 4.0, 1.0),
+                ("c", 2, 1, 3.0, 3.0)
+            ]
+        );
+        // The frame is 9 ms, 8 of them busy.
+        assert_eq!(t.latest(), Some((1, 9.0)));
+        assert_eq!(sums.iter().map(|s| s.own).sum::<f64>(), 8.0);
+        t.take(&["a"], &ns([0, 1]));
+        assert_eq!(t.sums().0[0].frames, 2);
+        t.restart();
+        assert_eq!(t.sums(), (&[][..], 0));
     }
 }

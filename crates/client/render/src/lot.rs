@@ -1386,7 +1386,7 @@ impl Lot {
             &mut block.rooms,
         );
         let room_mask = room_mask.view;
-        let smp = crate::assets::textures::sampler(&gpu.device, 8);
+        let smp = crate::assets::textures::sampler(&gpu.device, set.key.anisotropy);
         // The sun map's compare as `lit.wgsl` reads it: reversed-Z, lit where the surface is no farther.
         let cmp = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             mag_filter: wgpu::FilterMode::Linear,
