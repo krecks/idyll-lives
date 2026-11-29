@@ -147,6 +147,8 @@ pub struct Lawn {
     rows: Vec<[f32; 8]>,
     /// `?diag=nograss`: no blades (the ground keeps the lawn's look).
     pub hidden: bool,
+    /// `?diag=nonature`: neither the blades nor this ground (the flat stand-in under it shows: what they cost).
+    pub off: bool,
 }
 
 /// An RGBA8 or R(G)8 level `bpp` bytes a texel, `w` × `h`, halved by a 2 × 2 box (as WebGL's `generateMipmap`
@@ -433,6 +435,7 @@ impl Lawn {
             last: None,
             rows: Vec::new(),
             hidden: false,
+            off: false,
         }
     }
 
@@ -440,6 +443,7 @@ impl Lawn {
     /// past the slack, the patches in view within the reach into their draws.
     pub fn frame(&mut self, frame: &mut Frame, eye: [f32; 3], view_proj: &[f32; 16]) {
         self.hidden = frame.diag.has("nograss");
+        self.off = frame.diag.has("nonature");
         self.block.eye = [eye[0], eye[1], eye[2], self.quality.radius as f32];
         self.block.wind[0] = (frame.shown_ms / 1000.0) as f32;
         frame.write(&self.buffer, 0, bytemuck::bytes_of(&self.block));
@@ -509,6 +513,9 @@ impl Lawn {
         groups: [&wgpu::BindGroup; 3],
         prepass: bool,
     ) -> u32 {
+        if self.off {
+            return 0;
+        }
         let ground = if prepass {
             &self.ground_pre
         } else {
