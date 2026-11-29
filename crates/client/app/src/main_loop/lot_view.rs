@@ -22,7 +22,8 @@ use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::sky::SkyFile;
 use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
-use client_render::frame::{Frame, Renderer};
+use client_base::quality::QualitySettings;
+use client_render::frame::{Diag, Frame, Renderer};
 use client_render::gpu::instances::flags;
 use client_render::ground::paths::Painter;
 use client_render::ground::{Ground, Looks};
@@ -31,6 +32,7 @@ use client_render::lamp_shadow::LampShadow;
 use client_render::lamps::{self, LampRooms, RoomLight};
 use client_render::lawn::{Lawn, LawnParts, ground_grid};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface, mat};
+use client_render::plants::Plants;
 use client_render::pipelines::{Layouts, Set};
 use client_render::policy::lamp_shadows::{ShadowLamp, ShadowView};
 use client_render::policy::lamps::{GlowLight, LampHooks, Lamps as Levels};
@@ -297,6 +299,8 @@ struct Loading {
     pose: Option<Pose>,
     /// A big world's ground (R-13) and its water with the clouds' band's picture (R-16), made with the lot's scene.
     ground: Option<Land>,
+    /// Its plants (R-15), their templates in the lot's scene.
+    plants: Option<Plants>,
     /// What the lot was made of, for Build mode (R-11): the world, its plot, the looks, the manifests, the things.
     made: Option<MadeOf>,
     /// The sky file (T-04), until the lot takes it.
@@ -406,6 +410,8 @@ pub struct LotView {
     lot: Option<Lot>,
     /// A big world's ground (R-13) once on the GPU with the lot, and the path renderer its maps are drawn by.
     ground: Option<Ground<'static>>,
+    /// Its plants (R-15) once placed in the lot.
+    plants: Option<Plants>,
     /// Its water and its haze at the landscape's edge (R-16).
     water: Option<Water>,
     haze: LandHaze,
@@ -695,9 +701,10 @@ async fn build(
     looks: client_scene::house::HouseLooks,
     reach: Option<[f64; 2]>,
     street: Option<Rc<RefCell<client_render::street::Street>>>,
+    (quality, diag): (QualitySettings, Diag),
     turns: &Turns,
     pacing: &Pacing,
-) -> Result<Option<(Built, Vec<build_mode::Thing>, Option<usize>, Option<Land>)>, String> {
+) -> Result<Option<(Built, Vec<build_mode::Thing>, Option<usize>, Option<(Land, Plants)>)>, String> {
     // A turn for the frames when the slice is spent; true: the roaming camera settled on another lot meanwhile.
     let pace = async || {
         turns
@@ -783,9 +790,9 @@ async fn build(
         .and_then(|m| m.world.as_ref())
         .and_then(|l| l.size)
         == Some(WorldSize::Big);
-    let land = reach.filter(|_| big).map(|reach| {
+    let mut land = reach.filter(|_| big).map(|reach| {
         let stone = scene.surface(Surface::of(&or_white("material.wall.stone"), layers));
-        land_ground(&world, [x + w / 2.0, z + d / 2.0], slot, stone, reach)
+        land_ground(&world, [x + w / 2.0, z + d / 2.0], slot, stone, reach, &quality)
     });
     if land.is_none() {
         let below = lawn
@@ -806,6 +813,33 @@ async fn build(
         lawn.ground.vertices.clear();
         lawn.ground.indices.clear();
     }
+
+    // Its plants (R-15): the woods and the lawn's flowers, a template a model and level.
+    let mut land = match land.take() {
+        Some(mut land) => {
+            let ground = &mut land.0;
+            let s = house::structure(&world);
+            let mask = client_scene::nature::lawn_mask(&s, None, None);
+            let datum = ground.looks.datum;
+            let mut plants = Plants::new(&mut ground.layout, &s, Some(&mask), &quality, diag, datum);
+            let mut made: HashMap<String, usize> = HashMap::new();
+            for (key, lod) in plants.models() {
+                if let Some(t) = plant_template(&mut scene, &assets, &key, lod == 1, &mut made).await {
+                    plants.set_template(&key, lod, t);
+                }
+                turns.resumed();
+                if pace().await {
+                    return Ok(None);
+                }
+            }
+            let (all, drawn) = plants.counts();
+            web_sys::console::log_1(
+                &format!("[client] the land's plants: {drawn} of {all} copies, {} models", made.len()).into(),
+            );
+            Some((land, plants))
+        }
+        None => None,
+    };
 
     // The things, their contact shadows and props, the items' models (`client_render::contents`, R-21).
     let entries: RefCell<HashMap<String, Option<Rc<ModelEntryX>>>> = RefCell::default();
@@ -859,8 +893,31 @@ async fn build(
     // The selection marker's star (R-11), made with the lot, placed by Build mode's overlays.
     let star = template(&mut scene, &assets, "model.marker").await;
     turns.resumed();
-    let maps = maps(&scene, &assets, Some(turns)).await;
+    let mut maps = maps(&scene, &assets, Some(turns)).await;
     turns.resumed();
+    // The trees' impostor cards (R-15), baked from their templates a model a slice; their pictures join the maps.
+    if let Some((_, plants)) = land.as_mut().filter(|_| !diag.has("noimpostors")) {
+        let finishes = Plants::finishes(&scene, &maps);
+        let (t0, mut busy) = (js_sys::Date::now(), 0.0);
+        for key in plants.card_keys() {
+            let t = js_sys::Date::now();
+            if let Some(card) = plants.bake_card(&mut scene, &finishes, &key) {
+                maps.push(card);
+            }
+            busy += js_sys::Date::now() - t;
+            if pace().await {
+                return Ok(None);
+            }
+        }
+        web_sys::console::log_1(
+            &format!(
+                "[client] the trees' cards: {} baked in {busy:.0} ms ({:.0} ms with the frames between)",
+                plants.cards.len(),
+                js_sys::Date::now() - t0
+            )
+            .into(),
+        );
+    }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
     let lamps = lot_lamps(&world, plot, &content);
     // What Build mode picks: each thing shown, its first copy's placement (R-11).
@@ -907,15 +964,28 @@ async fn build(
 /// tile shaded, the pads drawn; `home`: the viewed plot's middle, whose pad is the datum. shortcut: the land's world is
 /// leaked (the layout borrows it for as long as the lot lives; one a load here), until the session (G-10) keeps the
 /// world the landscape is laid from.
-fn land_ground(world: &World, home: [f64; 2], slot: u16, stone: u16, reach: [f64; 2]) -> Land {
+fn land_ground(
+    world: &World,
+    home: [f64; 2],
+    slot: u16,
+    stone: u16,
+    reach: [f64; 2],
+    quality: &QualitySettings,
+) -> Land {
     let mut s = house::structure(world);
     s.junctions = world.junctions.as_deref().cloned();
     s.parking = world.parking.as_deref().cloned();
     s.car_parks = world.car_parks.as_deref().cloned();
     let land: &'static client_base::protocol_world::WorldStructure =
         Box::leak(Box::new(client_scene::nature::render_data::land_world(&s)));
-    let layout =
-        client_scene::nature::LandscapeLayout::new(land, client_scene::nature::Growth::default());
+    // (The preset's growth: the lawn's share, the woods' squares; R-15's plants grow from this layout.)
+    let growth = client_scene::nature::Growth {
+        lawn_density: quality.lawn_density,
+        lawn_lod: quality.street_lod,
+        woods_cell: quality.woods_cell,
+        big_woods_cell: quality.open_world.woods_cell,
+    };
+    let layout = client_scene::nature::LandscapeLayout::new(land, growth);
     let datum = layout.pad_at(home[0], home[1]).unwrap_or(0.0);
     let ground = Ground::new(
         layout,
@@ -1020,6 +1090,37 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
 type Land = (Ground<'static>, Water, Vec<u8>);
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
+/// A plant's template (R-15): model `key`'s far version (`far`, where it has one) or its full one, made once a file
+/// (`made`, by URL).
+async fn plant_template(
+    scene: &mut Scene,
+    assets: &Assets,
+    key: &str,
+    far: bool,
+    made: &mut HashMap<String, usize>,
+) -> Option<usize> {
+    let material = |key: &str| -> Option<MaterialEntry> {
+        serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+    };
+    let entry: ModelEntryX = serde_json::from_value(assets.entries.get(key)?.clone()).ok()?;
+    let urls = far.then(|| entry.entry.far.clone()).flatten().into_iter().chain(entry.entry.url.clone());
+    for url in urls {
+        if let Some(&t) = made.get(&url) {
+            return Some(t);
+        }
+        let copy = assets.copies.get(&url).cloned().unwrap_or_else(|| url.clone());
+        match bytes(&copy).await.and_then(|b| model::read(&b)) {
+            Ok(file) => {
+                let t = scene.template(&entry, &file, &material);
+                made.insert(url, t);
+                return Some(t);
+            }
+            Err(why) => web_sys::console::warn_1(&format!("[client] {key} ({url}): {why}").into()),
+        }
+    }
+    None
+}
+
 async fn template(scene: &mut Scene, assets: &Assets, key: &str) -> Option<usize> {
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
@@ -1316,6 +1417,7 @@ impl LotView {
             street_ms: (0.0, 0),
             lot: None,
             ground: None,
+            plants: None,
             water: None,
             haze: LandHaze::default(),
             painter: None,
@@ -1775,6 +1877,7 @@ impl LotView {
                     let items = self.items.clone();
                     let reach =
                         (!self.standin).then_some(renderer.quality.settings.open_world.tiles);
+                    let nature = (renderer.quality.settings, renderer.diag);
                     let street = self.street.clone();
                     wasm_bindgen_futures::spawn_local(async move {
                         let started = clock();
@@ -1788,15 +1891,16 @@ impl LotView {
                             looks.clone(),
                             reach,
                             street,
+                            nature,
                             &turns,
                             &pacing,
                         )
                         .await;
                         let mut l = into.borrow_mut();
                         match built {
-                            Ok(Some((scene, things, star, ground))) => {
+                            Ok(Some((scene, things, star, land))) => {
                                 l.scene = Some(scene);
-                                l.ground = ground;
+                                (l.ground, l.plants) = land.unzip();
                                 l.made = Some((world, plot, looks, assets, things, star));
                             }
                             Ok(None) => l.ended = Some(true),
@@ -2027,6 +2131,18 @@ impl LotView {
                             self.ground = Some(ground);
                             self.haze = LandHaze::default();
                         }
+                        self.plants = l.plants.take().map(|mut plants| {
+                            plants.attach(&mut lot, &renderer.gpu);
+                            web_sys::console::log_1(
+                                &format!(
+                                    "[client] the land's plants placed: {} instances, {} cards",
+                                    plants.instances,
+                                    plants.cards.len()
+                                )
+                                .into(),
+                            );
+                            plants
+                        });
                         // The clouds' shadows (the preset's, not `noclouds`) and the water flowing (not `noflow`).
                         lot.outdoor_draws.shadows = renderer.quality.settings.cloud_shadows
                             && !renderer.diag.has("noclouds");
@@ -2458,6 +2574,13 @@ impl LotView {
             }
             if let Some((_, set)) = pipelines {
                 self.haze.upload(lot, &renderer.gpu, set, datum);
+            }
+        }
+        // The plants' squares by the camera's target, all the woods in the town view (R-15).
+        if let Some(plants) = &mut self.plants {
+            let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
+            if plants.frame(lot, target, self.town.0 > 0.0) {
+                renderer.gate.scene_changed();
             }
         }
         if !lot.same(&camera, &light, (w, h)) {
