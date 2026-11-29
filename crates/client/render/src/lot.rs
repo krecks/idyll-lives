@@ -1186,7 +1186,7 @@ pub struct Lot {
     /// The residents' GPU side (R-06; `residents::sync` keeps it): their skin pass runs before the cull, their
     /// arena is the data group's, their kinds' pipelines are theirs.
     pub residents: Option<Residents>,
-    /// The lawn round the lot: its ground and blades (H-05's stand-in until R-13's tiles and R-14's grass), drawn
+    /// The lawn round the lot: its blades (R-14) and, without a ground of tiles, its stand-in ground (H-05), drawn
     /// after the opaque things in the pre-pass and the main pass.
     pub lawn: Option<crate::lawn::Lawn>,
     /// `?lightmix=sun,sky,env` (`units::light_mix`): the hour's sun, sky fill and environment scaled, to compare
@@ -2345,7 +2345,7 @@ impl Lot {
         let views = [
             views[0], views[1], views[2], views[3], views[4], views[5], views[6], views[7], m0, m1,
         ];
-        let residents = self.residents.as_ref();
+        let (residents, lawn) = (self.residents.as_ref(), self.lawn.as_ref());
         // (The side core's uploads first; its cull in the same compute pass.)
         if let Some(side) = &mut self.side {
             let t0 = (gpu.hooks.now)();
@@ -2358,6 +2358,10 @@ impl Lot {
         self.core.compute(frame, &views, |pass| {
             if let Some(r) = residents {
                 r.dispatch(pass);
+            }
+            // (The blades' cull, R-14: in the frame's one compute pass.)
+            if let Some(l) = lawn {
+                l.dispatch(pass);
             }
             if let Some(side) = side {
                 side.dispatch(pass);
