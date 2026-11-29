@@ -16,3 +16,4 @@ serde_json.workspace = true
 [dev-dependencies]
 # The ported tests read the shipped content and files (`client_base::testing`).
 client-base = { path = "../base", features = ["test-support"] }
+sim-core = { path = "../../sim-core" }
