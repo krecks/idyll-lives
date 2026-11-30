@@ -479,7 +479,7 @@ async fn start_renderer(looped: Rc<Loop>) {
         .into(),
     );
     #[cfg(feature = "bench")]
-    if device_probe::asked(&url) || gpu_probe::timed(&url) {
+    if device_probe::asked(&url) || gpu_probe::timed(&url) || query.split('&').any(|p| p == "measure=1") {
         renderer.measure_gpu(true);
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).

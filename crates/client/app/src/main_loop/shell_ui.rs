@@ -292,8 +292,10 @@ struct Over<'a> {
 
 impl Top for Over<'_> {
     fn before(&mut self, frame: &mut Frame, post: &Post) {
-        self.painter
-            .glass(frame, self.render, self.blur, |frame, target| post.compose_into(frame, target));
+        let wanted = self.ui.list.glass;
+        self.painter.glass(frame, self.render, self.blur, wanted, |frame, target| {
+            post.compose_into(frame, target);
+        });
         self.painter.upload(frame, &self.ui.list, &mut self.ui.atlas);
     }
 
@@ -338,9 +340,26 @@ pub struct ShellUi {
     /// The canvas the backdrop was drawn for, and the size it is waiting to settle at (with when it came).
     backdrop_for: (u32, u32),
     resized: ((u32, u32), f64),
-    /// The last `__shell` told (bench builds).
+    /// The last `__shell` told (bench builds), and when.
     #[cfg(feature = "bench")]
-    reported: String,
+    reported: (String, f64),
+    /// `&measure=1` (bench builds): the GPU's passes, frames and the interface's work since the screens last
+    /// changed, in `__shell.measure`.
+    #[cfg(feature = "bench")]
+    measure: Option<Measure>,
+}
+
+/// A measure since the screens last changed (bench builds).
+#[cfg(feature = "bench")]
+#[derive(Default)]
+struct Measure {
+    key: String,
+    since: f64,
+    frames: u64,
+    held: u64,
+    /// Frames the interface built, and its build, layout and paint (ms) summed.
+    built: u32,
+    work: [f64; 3],
 }
 
 impl ShellUi {
@@ -401,7 +420,9 @@ impl ShellUi {
             backdrop_for: (0, 0),
             resized: ((0, 0), 0.0),
             #[cfg(feature = "bench")]
-            reported: String::new(),
+            reported: (String::new(), 0.0),
+            #[cfg(feature = "bench")]
+            measure: param(url, "measure").is_some().then(Measure::default),
         };
         me.icons(assets);
         me.still();
@@ -988,16 +1009,49 @@ impl ShellUi {
                 text_focused: focused,
             });
         }
-        // (Bench builds: the screens' state as `window.__shell`, for the tools.)
+        // (Bench builds: the screens' state as `window.__shell`, for the tools; a measure's at most twice a second.)
         #[cfg(feature = "bench")]
         {
-            let report = self.report().to_string();
-            if report != self.reported {
+            if out.changed {
+                if let Some(m) = &mut self.measure {
+                    m.built += 1;
+                    for (sum, ms) in m.work.iter_mut().zip(self.ui.work) {
+                        *sum += ms;
+                    }
+                }
+            }
+            let mut report = self.report();
+            if let Some(m) = &mut self.measure {
+                let s = &self.shell;
+                let key = format!("{:?} {:?} {:?} {}", s.screen, s.pause, s.overlay, s.settings.show_fps);
+                if key != m.key {
+                    renderer.timing.restart();
+                    *m = Measure {
+                        key,
+                        since: now,
+                        frames: renderer.stats.frames,
+                        held: renderer.stats.held,
+                        ..Measure::default()
+                    };
+                }
+                let built = f64::from(m.built.max(1));
+                report["measure"] = serde_json::json!({
+                    "key": m.key, "secs": (now - m.since) / 1000.0,
+                    "frames": renderer.stats.frames - m.frames, "held": renderer.stats.held - m.held,
+                    "gpu": crate::bench::report::gpu_passes(renderer), "cpuMs": renderer.stats().cpu_ms,
+                    "built": m.built, "build": m.work[0] / built, "layout": m.work[1] / built, "paint": m.work[2] / built,
+                    "quads": self.ui.list.len(),
+                });
+                more = true;
+            }
+            let report = report.to_string();
+            let due = self.measure.is_none() || now - self.reported.1 >= 500.0;
+            if report != self.reported.0 && due {
                 self.link.to_shell(&ToShell::Mirror {
                     name: "__shell".into(),
                     json: report.clone(),
                 });
-                self.reported = report;
+                self.reported = (report, now);
             }
         }
         // Asks of this build are done in the next frame.

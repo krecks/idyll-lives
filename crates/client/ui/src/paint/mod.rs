@@ -75,6 +75,8 @@ pub struct List {
     image: u32,
     /// Counts every rebuild: the painter uploads a list once.
     serial: u64,
+    /// A quad reads the glass' blurred picture.
+    pub glass: bool,
 }
 
 impl List {
@@ -84,6 +86,7 @@ impl List {
         self.clip = None;
         self.image = 0;
         self.serial += 1;
+        self.glass = false;
     }
 
     /// Quads in the list.
@@ -403,7 +406,10 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
             Paint::None if look.border > 0.0 => list.boxed(rect, look, 0.0, opacity, scale),
             Paint::None => {}
             Paint::Solid => list.boxed(rect, look, 0.0, opacity, scale),
-            Paint::Glass if scene.glass => list.boxed(rect, look, 2.0, opacity, scale),
+            Paint::Glass if scene.glass => {
+                list.glass = true;
+                list.boxed(rect, look, 2.0, opacity, scale);
+            }
             Paint::Glass => list.boxed(rect, look, 0.0, opacity, scale),
             Paint::Linear { to, angle } => {
                 let (sin, cos) = angle.to_radians().sin_cos();
@@ -584,6 +590,8 @@ pub struct Painter {
     pub uploads: u32,
     /// The picture under the interface is drawn by someone else (the game's, through `glass`): no stand-in kept.
     outside: bool,
+    /// The glass' copy is of the picture kept now.
+    copied: bool,
 }
 
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
@@ -718,6 +726,7 @@ impl Painter {
             images: HashMap::new(),
             uploads: 0,
             outside: false,
+            copied: false,
         };
         painter.set_pixels(gpu, 0, 1, 1, &[255; 4]);
         painter
@@ -800,6 +809,7 @@ impl Painter {
             return;
         }
         let device = &gpu.device;
+        self.copied = false;
         let quarter = (render.0.div_ceil(4), render.1.div_ceil(4));
         let target = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         // (Under the game's picture the stand-in is never drawn: one texel keeps its groups whole.)
@@ -921,19 +931,29 @@ impl Painter {
         self.size(gpu, render, blur);
     }
 
-    /// A scene frame's glass: `fill` draws the picture into the quarter-size copy (a target of the canvas'
-    /// format), which is then blurred (two small passes). Nothing on an interface-only frame.
+    /// The glass' copy when `wanted` (a quad reads it): `fill` draws the picture into the quarter-size copy (a
+    /// target of the canvas' format), which is then blurred (two small passes). On a scene frame, and on an
+    /// interface-only one when the copy is not of the picture kept (glass came while the scene stood still);
+    /// nothing while no quad reads it.
     pub fn glass(
         &mut self,
         frame: &mut Frame,
         render: (u32, u32),
         blur: f32,
+        wanted: bool,
         fill: impl FnOnce(&mut Frame, &wgpu::TextureView),
     ) {
         self.fit(frame.gpu, render, blur);
-        if frame.kind != Kind::Scene {
+        let scene = frame.kind == Kind::Scene;
+        if !wanted {
+            // (A new picture: the copy is of the last one.)
+            self.copied &= !scene;
             return;
         }
+        if !scene && self.copied {
+            return;
+        }
+        self.copied = true;
         let Some(sized) = &self.sized else {
             return;
         };
