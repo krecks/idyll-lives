@@ -1,4 +1,5 @@
-//! The ops on one CPU thread: the reference the GPU is checked against, and the CPU path (OD-19).
+//! The ops on one CPU thread: the reference the GPU is checked against, and the CPU path (OD-19). Its maths is
+//! `libm`'s (not the platform's), so its samples are the same on every machine (check:voice pins them).
 
 use super::plan::{Act, Gemm, Op, Wt};
 
@@ -11,7 +12,7 @@ pub fn erf(x: f32) -> f32 {
         - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t
             + 0.254829592)
             * t
-            * (-a * a).exp();
+            * libm::expf(-a * a);
     if x >= 0.0 { y } else { -y }
 }
 
@@ -27,7 +28,7 @@ pub fn act(a: Act, z: f32, w: &[u8]) -> f32 {
         Act::None => z,
         Act::Gelu => z * (erf(z / std::f32::consts::SQRT_2) + 1.0) * 0.5,
         Act::Relu => z.max(0.0),
-        Act::Tanh => z.tanh(),
+        Act::Tanh => libm::tanhf(z),
         Act::Prelu(s) => {
             if z >= 0.0 {
                 z
@@ -240,7 +241,7 @@ pub fn run(ops: &[Op], w: &[u8], a: &mut [f32]) {
                         }
                         let mut sum = 0f32;
                         for e in s.iter_mut() {
-                            *e = (*e - max).exp();
+                            *e = libm::expf(*e - max);
                             sum += *e;
                         }
                         for d in 0..dim as usize {
@@ -278,7 +279,7 @@ pub fn run(ops: &[Op], w: &[u8], a: &mut [f32]) {
                     for h in 0..heads {
                         for d in 0..(dim / 2) as usize {
                             let ang = pos * th[d];
-                            let (sn, cs) = (ang.sin(), ang.cos());
+                            let (sn, cs) = (libm::sinf(ang), libm::cosf(ang));
                             let at = (x + r * xs + h * dim) as usize;
                             let (x1, x2) = (a[at + d], a[at + d + dim as usize / 2]);
                             a[at + d] = x1 * cs - x2 * sn;

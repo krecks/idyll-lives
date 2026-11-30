@@ -175,12 +175,12 @@ impl Model {
             let args: Vec<f32> = freqs.iter().map(|f| at * f).collect();
             let e: Vec<f32> = args
                 .iter()
-                .map(|a| a.sin())
-                .chain(args.iter().map(|a| a.cos()))
+                .map(|&a| libm::sinf(a))
+                .chain(args.iter().map(|&a| libm::cosf(a)))
                 .collect();
             let h: Vec<f32> = linear(&w0, Some(&b0), &e)
                 .into_iter()
-                .map(|x| x * (x.exp() + 1.0).ln().tanh())
+                .map(|x| x * libm::tanhf(libm::logf(libm::expf(x) + 1.0)))
                 .collect();
             let te = linear(&w2, Some(&b2), &h);
             for (w, b) in &lin {
@@ -237,7 +237,7 @@ impl Model {
             .into_iter()
             .map(|v| if v >= 0.0 { v } else { v * a[0] })
             .collect();
-        linear(w1, Some(b1), &h)[0].exp()
+        libm::expf(linear(w1, Some(b1), &h)[0])
     }
 
     /// A row of each character table (a negative id counts from the end, as ONNX's Gather).

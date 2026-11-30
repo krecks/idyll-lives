@@ -11,6 +11,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 client-base = { path = "../base" }
 client-media = { path = "../media" }
+# The CPU path's maths, the same on every machine (check:voice pins its samples); already in the lock.
+libm = "0.2"
 # The weights' incremental SHA-256 (section 5): already in the lock.
 sha2 = "0.10"
 voice = { path = "../../voice" }

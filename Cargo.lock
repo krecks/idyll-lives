@@ -394,6 +394,7 @@ dependencies = [
  "client-web",
  "flate2",
  "js-sys",
+ "libm",
  "pollster",
  "serde_json",
  "sha2",

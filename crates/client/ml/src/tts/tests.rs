@@ -220,3 +220,263 @@ fn gpu_matches_cpu() {
         "the GPU gave different samples for the same line"
     );
 }
+
+// ---- check:voice (tools/voice/check.mjs) as a cargo test ----
+
+const LINES: [&str; 3] = [
+    "Hello there!",
+    "I'm so hungry, I could eat a whole pizza by myself.",
+    "What a lovely garden. I should water the roses before it gets dark.",
+];
+/// Our runtime's samples for `LINES` as Arlo, then line 2 as a child, on the CPU path (SHA-256 of the f32 bytes,
+/// first 12 hex digits; the CPU's maths is `libm`'s, so they hold on every machine). Re-blessed once for ML-02 (today's
+/// were ONNX Runtime's: `f9ec54c85ba9`, `4eff218932c5`, `454ef4ab922f`, `573822a4f37d`); update only on purpose (a new
+/// model, noise, steps, shaping or phonemizer rule).
+const GOLDEN: [&str; 4] = [
+    "2d5579d75253",
+    "566dcd779336",
+    "21bec4192057",
+    "4a4c0f726c70",
+];
+
+fn voice_of(style: &str, pitch: f32, depth: f32, speed: f64) -> Voice {
+    Voice {
+        style: style.into(),
+        pitch,
+        depth,
+        speed,
+    }
+}
+
+fn g2p() -> Option<voice::G2p> {
+    use std::io::Read;
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../web/public/voice/en-us.lexz"
+    );
+    let Ok(f) = std::fs::File::open(path) else {
+        eprintln!("tts: no {path} (cargo fetch-voice): skipped");
+        return None;
+    };
+    let mut tsv = String::new();
+    flate2::read::GzDecoder::new(f)
+        .read_to_string(&mut tsv)
+        .unwrap();
+    Some(voice::G2p::new(voice::Lexicon::parse(&tsv)))
+}
+
+fn hash(x: &[f32]) -> String {
+    use sha2::Digest;
+    let bytes: Vec<u8> = x.iter().flat_map(|v| v.to_le_bytes()).collect();
+    sha2::Sha256::digest(&bytes)
+        .iter()
+        .take(6)
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+fn rms(x: &[f32]) -> f32 {
+    (x.iter().map(|v| v * v).sum::<f32>() / x.len().max(1) as f32).sqrt()
+}
+
+/// Mean spectral centroid (Hz) of the loud frames, by a direct DFT (as check.mjs).
+fn centroid(x: &[f32]) -> f64 {
+    let n = 512;
+    let (mut sum, mut count) = (0.0, 0);
+    let mut at = 0;
+    while at + n <= x.len() {
+        let frame = &x[at..at + n];
+        at += n * 2;
+        if rms(frame) < 0.02 {
+            continue;
+        }
+        let (mut num, mut den) = (0.0, 0.0);
+        for k in 1..n / 2 {
+            let (mut re, mut im) = (0.0f64, 0.0f64);
+            for (i, &f) in frame.iter().enumerate() {
+                let v = f as f64
+                    * (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos());
+                let a = 2.0 * std::f64::consts::PI * (k * i) as f64 / n as f64;
+                re += v * a.cos();
+                im += v * a.sin();
+            }
+            let mag = re.hypot(im);
+            num += mag * k as f64 * voice::SAMPLE_RATE as f64 / n as f64;
+            den += mag;
+        }
+        sum += num / den;
+        count += 1;
+    }
+    sum / count as f64
+}
+
+/// What check.mjs checks, on our runtime: the same samples every time and in a fresh session, the golden samples
+/// (CPU), every style speaking, the voice controls, the dictionary, silence trimmed. The GPU (when there is one)
+/// makes the lines and is held to the CPU's within float rounding.
+#[test]
+fn check_voice() {
+    let (Some(p), Some(g2p)) = (pack(), g2p()) else {
+        return;
+    };
+    let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
+    let clock = std::time::Instant::now();
+    let now = || clock.elapsed().as_secs_f64() * 1000.0;
+    let mut cpu = CpuBackend {
+        weights: weights(&p),
+        arena: vec![],
+    };
+    m.init(&mut cpu);
+    let mut gpus = [gpu(&p), gpu(&p)];
+    for g in gpus.iter_mut().flatten() {
+        m.init(g);
+    }
+    let mut say_cpu = |text: &str, v: &Voice| {
+        pollster::block_on(synthesize(&m, &mut cpu, &g2p, text, v, &now)).unwrap()
+    };
+    let arlo = voice_of("M1", 1.0, 1.0, 1.0);
+    let child = voice_of("F1", 1.3, 1.08, 1.04);
+    let cases: Vec<(&str, Voice)> = LINES
+        .iter()
+        .map(|l| (*l, arlo.clone()))
+        .chain([(LINES[1], child.clone())])
+        .collect();
+    let golden: Vec<Vec<f32>> = cases.iter().map(|(l, v)| say_cpu(l, v).samples).collect();
+    let hashes: Vec<String> = golden.iter().map(|x| hash(x)).collect();
+    if GOLDEN[0] == "PENDING" {
+        eprintln!("voice: golden samples not pinned yet: {hashes:?}");
+    } else {
+        assert_eq!(
+            hashes, GOLDEN,
+            "the CPU's samples changed (update GOLDEN only on purpose)"
+        );
+        eprintln!("voice: matches the golden samples (CPU)");
+    }
+    // Lines from here on: the GPU if there is one (two sessions), else the CPU.
+    let [first, second] = &mut gpus;
+    let mut say = |text: &str, v: &Voice, fresh: bool| -> Line {
+        match (first.as_mut(), second.as_mut()) {
+            (Some(a), Some(b)) => pollster::block_on(synthesize(
+                &m,
+                if fresh { b } else { a },
+                &g2p,
+                text,
+                v,
+                &now,
+            ))
+            .unwrap(),
+            _ => pollster::block_on(synthesize(
+                &m,
+                &mut CpuBackend {
+                    weights: weights(&p),
+                    arena: cpu_arena(&m, &p),
+                },
+                &g2p,
+                text,
+                v,
+                &now,
+            ))
+            .unwrap(),
+        }
+    };
+    for ((l, v), want) in cases.iter().zip(&golden) {
+        let a = say(l, v, false);
+        let t = now();
+        let b = say(l, v, false);
+        let ms = now() - t;
+        let c = say(l, v, true);
+        assert!(a.samples == b.samples, "\"{l}\" differs between two runs");
+        assert!(
+            a.samples == c.samples,
+            "\"{l}\" differs between two sessions"
+        );
+        assert!(rms(&a.samples) > 0.01, "\"{l}\" is silent");
+        assert_eq!(a.samples.len(), want.len(), "\"{l}\": GPU and CPU lengths");
+        let (_, rel) = diff(&a.samples, want);
+        assert!(rel < 1e-3, "\"{l}\": GPU vs CPU rel {rel}");
+        let secs = a.samples.len() as f64 / voice::SAMPLE_RATE as f64;
+        eprintln!(
+            "voice: {}: {secs:.2} s of audio in {ms:.0} ms ({:.1}x real time), identical every time, GPU vs CPU {rel:.1e} [{}]  {l}",
+            v.style,
+            secs / (ms / 1000.0),
+            hash(&a.samples)
+        );
+    }
+    let plain = |style: &str| voice_of(style, 1.0, 1.0, 1.0);
+    let mut pitches = vec![];
+    for id in STYLE_IDS {
+        let x = say(LINES[2], &plain(id), false).samples;
+        assert!(rms(&x) > 0.01, "voice {id} is silent");
+        pitches.push(format!("{id} {:.0} Hz", voice::dsp::median_pitch(&x)));
+    }
+    eprintln!("voice: median pitch: {}", pitches.join(", "));
+    let base = say(LINES[1], &arlo, false).samples;
+    let lows: Vec<Vec<f32>> = LINES
+        .iter()
+        .map(|l| say(l, &voice_of("M1", 0.85, 1.0, 1.0), false).samples)
+        .collect();
+    let mut ratios: Vec<f32> = lows
+        .iter()
+        .zip(&golden)
+        .map(|(x, g)| voice::dsp::median_pitch(x) / voice::dsp::median_pitch(g))
+        .collect();
+    ratios.sort_by(f32::total_cmp);
+    let ratio = ratios[ratios.len() / 2];
+    assert!(
+        lows[1] != base && ratio < 0.93,
+        "pitch 0.85 should lower the pitch (median ratio {ratio:.2}: {ratios:?})"
+    );
+    assert!(
+        (lows[1].len() as f32 - base.len() as f32).abs() <= 0.05 * base.len() as f32,
+        "pitch should not change the timing"
+    );
+    let fast = say(LINES[1], &voice_of("M1", 1.0, 1.0, 1.25), false).samples;
+    assert!(
+        (fast.len() as f32) < base.len() as f32 * 0.85,
+        "a faster voice should be shorter"
+    );
+    let ada = say(LINES[1], &plain("F1"), false).samples;
+    let large = say(LINES[1], &voice_of("F1", 1.0, 0.88, 1.0), false).samples;
+    let (ca, cl) = (centroid(&ada), centroid(&large));
+    assert!(
+        cl < ca * 0.95,
+        "a larger voice should sound darker ({ca:.0} Hz to {cl:.0} Hz)"
+    );
+    assert!(
+        (large.len() as f32 - ada.len() as f32).abs() <= 0.05 * ada.len() as f32,
+        "depth should not change the timing"
+    );
+    let unknown: Vec<String> = LINES.iter().flat_map(|l| g2p.unknown_words(l)).collect();
+    assert!(
+        unknown.is_empty(),
+        "the dictionary does not know {unknown:?} (a broken en-us.lexz?)"
+    );
+    assert!(
+        g2p.line("…", voice::VoiceParams::default()).text.is_empty(),
+        "text without words should give nothing to say"
+    );
+    assert!(
+        say("", &arlo, false).samples.is_empty(),
+        "empty text should give no samples"
+    );
+    let peak = base.iter().fold(0f32, |m, x| m.max(x.abs()));
+    let onset = base.iter().position(|v| v.abs() > 0.05 * peak).unwrap_or(0);
+    assert!(
+        onset as f32 <= 0.1 * voice::SAMPLE_RATE as f32,
+        "speech starts after {:.2} s: silence not trimmed",
+        onset as f32 / voice::SAMPLE_RATE as f32
+    );
+    eprintln!(
+        "voice: line pitch x{ratio:.2} at x0.85 (median of {ratios:?}), speed and depth work; speech starts at {:.2} s",
+        onset as f32 / voice::SAMPLE_RATE as f32
+    );
+}
+
+/// A CPU arena with the persistent tensors made (the CPU-only fallback of `check_voice`).
+fn cpu_arena(m: &Model, p: &Pack) -> Vec<f32> {
+    let mut b = CpuBackend {
+        weights: weights(p),
+        arena: vec![],
+    };
+    m.init(&mut b);
+    b.arena
+}
