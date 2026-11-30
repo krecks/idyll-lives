@@ -241,6 +241,9 @@ pub struct Templates {
     /// Tiles one window lights by day (content `roomRules.windowTiles`): generated rooms get daylight enough.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_tiles: Option<f64>,
+    /// The buildings of flats made from these (`flats.ts`'s module maps): a clone starts with none.
+    #[serde(skip)]
+    pub flats: crate::flats::FlatsCache,
 }
 
 impl std::fmt::Debug for Templates {

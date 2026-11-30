@@ -1,1 +1,923 @@
-//! Planned module: written by G-05 (RUST-PLAN.md 8.3).
+//! Flats: a port of web/src/game/flats.ts (G-05). A building of several homes on one lot, each a plot of its own on
+//! one storey: a walk-up of 2 or 3 storeys round a stair hall (`flats:<seed>:<storeys>:<wide>[:p]`), the flats over a
+//! named place (`over:<place>:<seed>:<storeys>`) and the real storeys above an office or a hall
+//! (`floors:<place>:<seed>:<storeys>:<use>`). Each id is seeded: the same id always gives the same building.
+//!
+//! Everything is in plot coordinates (its street at z = 0) on the ground's rows, as a house layout is. The TS keeps
+//! what it made in module maps (`buildings`, `plans`, `withFloors`, and `flatBases` per config and content); here
+//! they are `FlatsCache`, kept with the `Templates` they were made from.
+
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, Mutex};
+
+use client_base::content_types_a::Layer;
+use client_base::js;
+use client_base::noise::mulberry32;
+use client_base::protocol_town::{BuildingUse, LotLook, RoofShape};
+use serde::{Deserialize, Serialize};
+
+use crate::housegen::{
+    self, Blind, Edge, FlatBases, FlatFrame, FlatPlan, FloorPlan, Rng, StairHallSpec, Tile, beside_tiles, generate_flat, place_floor, shuffle,
+    stair_hall, thing_size, thing_tiles, unit_edges, wall_runs, walked,
+};
+use crate::housegen_types::{Furnishing, HouseGenConfig, ObjectInfoMap, residents_key};
+use crate::surfaces::front_tile;
+use crate::town_types::{Axis, Dims, Door, Placement, PlannedRoom, PublicKind, PublicTemplate, Rect, Templates, Wall};
+
+/// A thing a flat keeps though it stands outside it (`unit`: the flat's index in `FlatsTemplate.units`): its letterbox
+/// by the street door.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KeptPlacement {
+    #[serde(flatten)]
+    pub p: Placement,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<f64>,
+}
+
+/// A flat's layout in its building (plot coordinates on the ground's rows): its front door first.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FlatLayout {
+    pub class: String,
+    pub description: String,
+    pub walls: Vec<Wall>,
+    pub doors: Vec<Door>,
+    pub windows: Vec<Door>,
+    pub objects: Vec<Placement>,
+    pub rooms: Vec<PlannedRoom>,
+}
+
+/// A flat: on `storey`, its rectangle `rect`, `door` the hall's tile before its front door and `inside` the middle of
+/// the tile behind it, its bedrooms and its layout, furnished for who lives there.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FlatUnit {
+    pub storey: f64,
+    pub rect: Rect,
+    pub door: [f64; 2],
+    pub inside: [f64; 2],
+    pub bedrooms: f64,
+    pub layout: FlatLayout,
+}
+
+/// A parking bay in the front strip, a flat's (`unit`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Bay {
+    pub rect: Rect,
+    pub unit: f64,
+}
+
+/// A building of flats on its lot, or the flats over a named place (see the TS's `FlatsTemplate`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FlatsTemplate {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub lot: Dims,
+    pub storeys: f64,
+    #[serde(rename = "box")]
+    pub bx: Rect,
+    pub hall: Rect,
+    pub front: Door,
+    pub entry: [f64; 2],
+    pub shell: Vec<FloorPlan>,
+    pub units: Vec<FlatUnit>,
+    pub bays: Vec<Bay>,
+    pub outside: Vec<KeptPlacement>,
+    pub paths: Vec<Rect>,
+    pub look: LotLook,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground: Option<PublicTemplate>,
+}
+
+/// A named place with real storeys above its ground floor: its layout as `ground` (the stairs added), and each
+/// storey above (`floors[0]` is storey 1).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlaceFloors {
+    pub id: String,
+    pub place: String,
+    pub storeys: f64,
+    pub ground: PublicTemplate,
+    pub floors: Vec<FloorPlan>,
+}
+
+/// A flats building as a slot takes it: its template id, its name, its lot's size and its look.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlatsSlot {
+    pub template: String,
+    pub name: String,
+    pub w: f64,
+    pub d: f64,
+    pub dress: LotLook,
+}
+
+fn rect(x: f64, z: f64, w: f64, d: f64) -> Rect {
+    Rect { x, z, w, d, look: None }
+}
+
+fn hrect(r: &Rect) -> housegen::Rect {
+    housegen::Rect::new(r.x, r.z, r.w, r.d)
+}
+
+/// A plot's coordinates onto the town (`town.ts` `turner`): turned to face `facing` (0 north, 1 west, 2 south, 3
+/// east), its corner at (`x`, `z`), `width` × `depth` before turning.
+#[derive(Clone, Copy, Debug)]
+pub struct Turner {
+    pub x: f64,
+    pub z: f64,
+    pub width: f64,
+    pub depth: f64,
+    pub facing: u8,
+}
+
+/// `town.ts` `turner` (G-06 re-exports it from `town.rs`).
+pub fn turner(x: f64, z: f64, width: f64, depth: f64, facing: u8) -> Turner {
+    Turner { x, z, width, depth, facing }
+}
+
+impl Turner {
+    pub fn point(&self, [px, pz]: [f64; 2]) -> [f64; 2] {
+        let Turner { x, z, width, depth, .. } = *self;
+        match self.facing {
+            0 => [x + px, z + pz],
+            1 => [x + pz, z + width - px],
+            2 => [x + width - px, z + depth - pz],
+            _ => [x + depth - pz, z + px],
+        }
+    }
+    pub fn rect(&self, rc: &Rect) -> Rect {
+        let [ax, az] = self.point([rc.x, rc.z]);
+        let [bx, bz] = self.point([rc.x + rc.w, rc.z + rc.d]);
+        // (Rounded: a driveway's 9.4 m stays 9.4 m turned round.)
+        let r = |v: f64| js::round(v * 1e6) / 1e6;
+        rect(r(ax.min(bx)), r(az.min(bz)), r((bx - ax).abs()), r((bz - az).abs()))
+    }
+    /// `lift`: rows to the storey.
+    pub fn wall(&self, &[x0, z0, x1, z1]: &Wall, lift: f64) -> Wall {
+        let (a, b) = (self.point([x0, z0]), self.point([x1, z1]));
+        [a[0], a[1] + lift, b[0], b[1] + lift]
+    }
+    /// Doors and windows sit on tile edges; turning the plot moves an edge's start corner (and turns its axis a quarter).
+    pub fn edge(&self, d: &Door, lift: f64) -> Door {
+        let [ax, az] = self.point([d.x, d.z]);
+        let [bx, bz] = self.point(if d.axis == Axis::X { [d.x + 1.0, d.z] } else { [d.x, d.z + 1.0] });
+        if az == bz { Door { x: ax.min(bx), z: az + lift, axis: Axis::X } } else { Door { x: ax, z: az.min(bz) + lift, axis: Axis::Z } }
+    }
+    pub fn place(&self, o: &Placement, footprint: &dyn Fn(&str) -> [f64; 2], lift: f64) -> Placement {
+        let [fw, fd] = footprint(&o.def);
+        let (w, d) = if o.rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+        let at = self.rect(&rect(o.x, o.z, w, d));
+        // Turned with the plot, a thing set off its tile's middle stands off the other way.
+        let off = o.offset.map(|[a, b]| match self.facing {
+            0 => [a, b],
+            1 => [b, -a],
+            2 => [-a, -b],
+            _ => [-b, a],
+        });
+        Placement { def: o.def.clone(), x: at.x, z: at.z + lift, rot: (o.rot + self.facing as f64) % 4.0, turn: o.turn.filter(|&t| t != 0.0), offset: off, plot: None }
+    }
+}
+
+/// The id of a building of flats (see the module's note).
+pub fn flats_id(seed: f64, storeys: f64, wide: bool, bays: bool) -> String {
+    format!("flats:{}:{}:{}{}", js::to_uint32(seed), js::number_to_string(storeys), wide as u8, if bays { ":p" } else { "" })
+}
+
+/// The id of the flats over a named place of layout `place`.
+pub fn over_id(place: &str, seed: f64, storeys: f64) -> String {
+    format!("over:{place}:{}:{}", js::to_uint32(seed), js::number_to_string(storeys))
+}
+
+/// The id of a named place of layout `place` with real storeys above it furnished as a `use`'s.
+pub fn floors_id(place: &str, seed: f64, storeys: f64, use_: &str) -> String {
+    format!("floors:{place}:{}:{}:{use_}", js::to_uint32(seed), js::number_to_string(storeys))
+}
+
+/// The place layout an `over:` or `floors:` id is built on (None: neither).
+pub fn place_of_id(id: &str) -> Option<&str> {
+    if id.starts_with("over:") || id.starts_with("floors:") { id.split(':').nth(1) } else { None }
+}
+
+/// `Number(part) || 1`.
+fn number_or_one(part: Option<&str>) -> f64 {
+    let n = part.map_or(f64::NAN, js::to_number);
+    if n == 0.0 || n.is_nan() { 1.0 } else { n }
+}
+
+/// The storeys of a building of flats, the flats over a place or a place with floors above it, by its id (1: none).
+pub fn storeys_of_id(id: &str) -> f64 {
+    let parts: Vec<&str> = id.split(':').collect();
+    match parts[0] {
+        "flats" => number_or_one(parts.get(2).copied()),
+        "over" | "floors" => number_or_one(parts.get(3).copied()),
+        _ => 1.0,
+    }
+}
+
+/// How many flats a building of flats or the flats over a place have, by its id (0: neither).
+pub fn flats_in_id(id: &str) -> f64 {
+    let parts: Vec<&str> = id.split(':').collect();
+    match parts[0] {
+        "flats" => storeys_of_id(id) * if parts.get(3) == Some(&"1") { 2.0 } else { 1.0 },
+        "over" => storeys_of_id(id) - 1.0,
+        _ => 0.0,
+    }
+}
+
+/// What the flats of a building are called: `Flat 3, Mill Court`.
+pub fn flat_name(building: &str, unit: usize) -> String {
+    format!("Flat {}, {building}", unit + 1)
+}
+
+/// Where a building of flats goes: the town's centre or the rest of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FlatsZone {
+    Centre,
+    Town,
+}
+
+/// A building of flats for a lot in `zone`, drawn from `rand`: in the centre mostly three storeys with a flat each
+/// side of the hall and no bays, elsewhere mostly two, some narrow, half with bays. None if the content has no flats.
+pub fn flats_for(t: &Templates, zone: FlatsZone, rand: &mut Rng) -> Option<FlatsSlot> {
+    let centre = zone == FlatsZone::Centre;
+    let storeys = if rand() < if centre { 0.75 } else { 0.3 } { 3.0 } else { 2.0 };
+    let wide = rand() < if centre { 0.85 } else { 0.65 };
+    let bays = rand() < if centre { 0.2 } else { 0.5 };
+    let id = flats_id(js::to_uint32(rand() * 2147483648.0) as f64, storeys, wide, bays);
+    let b = flats_template(t, &id, &[])?;
+    Some(FlatsSlot { template: id, name: b.name, w: b.lot.width, d: b.lot.depth, dress: b.look })
+}
+
+/// The flats over a named place of layout `place`, `storeys` high in all, drawn from `rand`: its id, or None where
+/// none fit.
+pub fn flats_over_for(t: &Templates, place: &str, storeys: f64, rand: &mut Rng) -> Option<String> {
+    let id = over_id(place, js::to_uint32(rand() * 2147483648.0) as f64, storeys);
+    flats_template(t, &id, &[]).map(|_| id)
+}
+
+/// A named place of layout `place` with real storeys above it, `storeys` high in all, furnished as a `use`'s, drawn
+/// from `rand`: its id, or None where none fit.
+pub fn floors_for(t: &Templates, place: &str, use_: &str, storeys: f64, rand: &mut Rng) -> Option<String> {
+    let id = floors_id(place, js::to_uint32(rand() * 2147483648.0) as f64, storeys, use_);
+    place_floors(t, &id).map(|_| id)
+}
+
+/// The buildings, the flats' plans and the places with floors made so far, each kept till this many more have been
+/// asked for (the least lately asked for dropped first: one asked for again is made again, the same).
+const KEEP_BUILDINGS: usize = 1024;
+const KEEP_PLANS: usize = 4096;
+
+/// A map that keeps the `most` latest asked for (`kept` in the TS).
+struct Lru<V> {
+    map: HashMap<String, (V, u64)>,
+    clock: u64,
+    most: usize,
+}
+
+impl<V: Clone> Lru<V> {
+    fn new(most: usize) -> Self {
+        Lru { map: HashMap::new(), clock: 0, most }
+    }
+    /// The value for `key` (`make` makes it if there is none), kept as the latest asked for.
+    fn kept(&mut self, key: String, make: impl FnOnce() -> V) -> V {
+        self.clock += 1;
+        if let Some(e) = self.map.get_mut(&key) {
+            e.1 = self.clock;
+            return e.0.clone();
+        }
+        let v = make();
+        self.map.insert(key, (v.clone(), self.clock));
+        if self.map.len() > self.most {
+            let oldest = self.map.iter().min_by_key(|(_, (_, at))| *at).map(|(k, _)| k.clone()).unwrap();
+            self.map.remove(&oldest);
+        }
+        v
+    }
+}
+
+/// What the flats made so far keep (see the module's note).
+struct Caches {
+    bases: FlatBases,
+    buildings: Lru<Option<FlatsTemplate>>,
+    plans: Lru<Option<FlatPlan>>,
+    floors: Lru<Option<PlaceFloors>>,
+}
+
+/// The flats a `Templates` has made (its `flats` field): a clone starts with none, as it may be changed.
+pub struct FlatsCache(Arc<Mutex<Caches>>);
+
+impl Default for FlatsCache {
+    fn default() -> Self {
+        FlatsCache(Arc::new(Mutex::new(Caches { bases: FlatBases::default(), buildings: Lru::new(KEEP_BUILDINGS), plans: Lru::new(KEEP_PLANS), floors: Lru::new(KEEP_BUILDINGS) })))
+    }
+}
+
+impl Clone for FlatsCache {
+    fn clone(&self) -> Self {
+        FlatsCache::default()
+    }
+}
+
+impl std::fmt::Debug for FlatsCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FlatsCache")
+    }
+}
+
+/// A building of flats (`flats:`) or the flats over a place (`over:`) by its id, each flat furnished for
+/// `residents[i]` (None: nobody lives there yet, furnished as for sale; `Shell`: a shell); the layout is the same for
+/// anyone. None if the id makes none.
+pub fn flats_template(t: &Templates, id: &str, residents: &[Option<Furnishing>]) -> Option<FlatsTemplate> {
+    let at = format!("{id}#{}", residents.iter().map(|r| residents_key(r.as_ref())).collect::<Vec<_>>().join("/"));
+    let mut c = t.flats.0.lock().unwrap();
+    let c = &mut *c;
+    let (buildings, made) = (&mut c.buildings, (&mut c.bases, &mut c.plans));
+    buildings.kept(at, || {
+        let parts: Vec<&str> = id.split(':').collect();
+        let num = |i: usize| parts.get(i).map_or(f64::NAN, |p| js::to_number(p));
+        let mut b = match parts[0] {
+            "flats" => flats_building(t, made, num(1), num(2), parts.get(3) == Some(&"1"), parts.get(4) == Some(&"p"), residents),
+            "over" => flats_over(t, made, parts.get(1).copied().unwrap_or(""), num(2), num(3), residents),
+            _ => None,
+        };
+        if let Some(b) = b.as_mut() {
+            b.id = id.to_string();
+        }
+        b
+    })
+}
+
+/// A named place with real storeys above it (`floors:`) by its id; None if the id makes none.
+pub fn place_floors(t: &Templates, id: &str) -> Option<PlaceFloors> {
+    let mut c = t.flats.0.lock().unwrap();
+    c.floors.kept(id.to_string(), || {
+        let parts: Vec<&str> = id.split(':').collect();
+        if parts[0] != "floors" {
+            return None;
+        }
+        let num = |i: usize| parts.get(i).map_or(f64::NAN, |p| js::to_number(p));
+        floors_above(t, id, parts.get(1).copied().unwrap_or(""), num(2), num(3), parts.get(4).copied().unwrap_or("office"))
+    })
+}
+
+type Made<'a> = (&'a mut FlatBases, &'a mut Lru<Option<FlatPlan>>);
+
+/// A flat's plan in `frame` (kept: the same seed, frame and furnishing give the same flat).
+fn flat_plan(t: &Templates, made: &mut Made, frame: &FlatFrame, seed: f64, residents: Option<&Furnishing>) -> Option<FlatPlan> {
+    let at = format!("{}:{:?}#{}", js::number_to_string(seed), frame, residents_key(residents));
+    let (bases, plans) = made;
+    plans.kept(at, || generate_flat(t.r#gen.as_ref()?, t.info.as_ref()?, frame, seed, t.lamp_tiles.unwrap_or(10.0), t.window_tiles.unwrap_or(6.0), residents, bases))
+}
+
+/// The stairs' length (tiles): a flat's door is on the first row past a stair hall's flights, or behind it.
+fn stair_len(cfg: &HouseGenConfig, info: &ObjectInfoMap) -> f64 {
+    info.get(&cfg.stairs).map_or(4.0, |o| o.footprint[1])
+}
+
+/// What a thing costs, as its object's info has it (0: none given).
+fn price_in(info: &ObjectInfoMap, def: &str) -> f64 {
+    info.get(def).and_then(|o| o.price).unwrap_or(0.0)
+}
+
+/// A flat beside a stair hall, in its building: its rectangle `r` (the hall on its +x side if `left`, else on its -x
+/// side), from `plan` laid out in its own frame, turned into the building; its front door's tile in the hall and the
+/// middle of the one behind it.
+fn place_flat(plan: &FlatPlan, r: &Rect, left: bool, footprint: &dyn Fn(&str) -> [f64; 2]) -> (FlatLayout, [f64; 2], [f64; 2]) {
+    // Turned as a lot onto a town: its street (the hall) to the east (3) or to the west (1).
+    let turn = turner(r.x, r.z, r.d, r.w, if left { 3 } else { 1 });
+    let layout = FlatLayout {
+        class: plan.class.clone(),
+        description: plan.description.clone(),
+        walls: plan.walls.iter().map(|w| turn.wall(w, 0.0)).collect(),
+        doors: plan.doors.iter().map(|d| turn.edge(d, 0.0)).collect(),
+        windows: plan.windows.iter().map(|d| turn.edge(d, 0.0)).collect(),
+        objects: plan.objects.iter().map(|o| turn.place(o, footprint, 0.0)).collect(),
+        rooms: plan
+            .rooms
+            .iter()
+            .map(|p| {
+                let t = turn.rect(&rect(p.x, p.z, p.w, p.d));
+                PlannedRoom { kind: p.kind.clone(), x: t.x, z: t.z, w: t.w, d: t.d }
+            })
+            .collect(),
+    };
+    let front = &layout.doors[0];
+    let (hall_x, home_x) = if left { (front.x, front.x - 1.0) } else { (front.x - 1.0, front.x) };
+    let (door, inside) = ([hall_x, front.z], [home_x + 0.5, front.z + 0.5]);
+    (layout, door, inside)
+}
+
+/// One side of a stair hall with a flat on it (per storey).
+struct Side {
+    x: f64,
+    w: f64,
+    left: bool,
+    seed: f64,
+}
+
+/// The flats beside `hall` on `storeys` storeys (from `first` up), one each `sides` gives a storey: the same plan on
+/// every storey, furnished per flat. None if a side has no plan.
+#[allow(clippy::too_many_arguments)]
+fn flats_beside(t: &Templates, made: &mut Made, hall: &Rect, sides: &[Side], storeys: f64, first: f64, residents: &[Option<Furnishing>]) -> Option<Vec<FlatUnit>> {
+    let (cfg, info) = (t.r#gen.as_ref()?, t.info.as_ref()?);
+    let footprint = |def: &str| info.get(def).map_or([1.0, 1.0], |o| o.footprint);
+    let len = stair_len(cfg, info);
+    // Its door on the hall's floor past the flights, in the flat's own frame.
+    let frame_of = |s: &Side| FlatFrame { w: hall.d, d: s.w, door: if s.left { [len + 1.0, hall.d - 1.0] } else { [0.0, hall.d - len - 2.0] }, blind: Vec::<Blind>::new() };
+    // A side's plan: from its seed, else (a frame some seeds lay out no flat in) the next of a few.
+    let mut seeds = Vec::new();
+    for s in sides {
+        let seed = (0..4).map(|k| js::to_uint32(s.seed + k as f64 * 2654435761.0) as f64).find(|&seed| flat_plan(t, made, &frame_of(s), seed, None).is_some())?;
+        seeds.push(seed);
+    }
+    let mut units: Vec<FlatUnit> = Vec::new();
+    let mut k = first;
+    while k < storeys {
+        for (i, s) in sides.iter().enumerate() {
+            let r = rect(s.x, hall.z, s.w, hall.d);
+            let who = residents.get(units.len()).and_then(|r| r.as_ref());
+            let plan = flat_plan(t, made, &frame_of(s), seeds[i], who)?;
+            let (layout, door, inside) = place_flat(&plan, &r, s.left, &footprint);
+            units.push(FlatUnit { storey: k, rect: r, door, inside, bedrooms: plan.bedrooms, layout });
+        }
+        k += 1.0;
+    }
+    Some(units)
+}
+
+/// Each flat's letterbox outside, by the street door at (`door_x`, `front`): in a row along the front wall (from
+/// `from` to `to`), facing the street with a free tile before it, the nearest to the door first, never on the path.
+fn letterboxes(cfg: &HouseGenConfig, units: usize, door_x: f64, front: f64, from: f64, to: f64, free: &dyn Fn(f64, f64) -> bool) -> Vec<KeptPlacement> {
+    let z = front - 1.0;
+    let mut spots: Vec<f64> = Vec::new();
+    let mut x = from;
+    while x < to {
+        if x != door_x && z >= 1.0 && free(x, z) && free(x, z - 1.0) {
+            spots.push(x);
+        }
+        x += 1.0;
+    }
+    spots.sort_by(|a, b| ((a - door_x).abs() - (b - door_x).abs()).partial_cmp(&0.0).unwrap().then(a.partial_cmp(b).unwrap()));
+    let letterbox = &cfg.flats.as_ref().unwrap().letterbox;
+    spots
+        .into_iter()
+        .take(units)
+        .enumerate()
+        .map(|(unit, x)| KeptPlacement { p: Placement { def: letterbox.clone(), x, z, rot: 2.0, turn: None, offset: None, plot: None }, unit: Some(unit as f64) })
+        .collect()
+}
+
+/// Doors with the street door (on the street wall, row `front`) first.
+fn front_first(doors: &[Door], front: f64) -> Vec<Door> {
+    let mut d = doors.to_vec();
+    d.sort_by_key(|d| !(d.axis == Axis::X && d.z == front));
+    d
+}
+
+/// `between` on a `dyn` draw.
+fn between(rng: &mut Rng, [lo, hi]: [f64; 2]) -> f64 {
+    lo + (rng() * (hi - lo + 1.0)).floor()
+}
+
+fn pick<'a, T>(rng: &mut Rng, list: &'a [T]) -> &'a T {
+    &list[(rng() * list.len() as f64).floor() as usize]
+}
+
+const WORDS: [&str; 7] = ["no", "one", "two", "three", "four", "five", "six"];
+
+/// `words[n] ?? n` for the first `most` words.
+fn word(n: usize, most: usize) -> String {
+    if n < most { WORDS[n].to_string() } else { n.to_string() }
+}
+
+/// A building of flats (see the module's note), furnished per flat for `residents`.
+fn flats_building(t: &Templates, mut made: Made, seed: f64, storeys: f64, wide: bool, bays: bool, residents: &[Option<Furnishing>]) -> Option<FlatsTemplate> {
+    let (cfg, info) = (t.r#gen.as_ref()?, t.info.as_ref()?);
+    let spec = cfg.flats.as_ref()?;
+    let cls = cfg.classes.get("flat")?;
+    if !(1.0..=3.0).contains(&storeys) {
+        return None;
+    }
+    let mut m = mulberry32((js::to_int32(seed) ^ 0x2c1b3c6d) as f64);
+    let rng: &mut Rng = &mut || m.next();
+    let depth = between(rng, cls.depth);
+    let widths: Vec<f64> = if wide { vec![between(rng, cls.width), between(rng, cls.width)] } else { vec![between(rng, cls.width)] };
+    let hw = if wide { spec.hall } else { spec.narrow_hall };
+    let front = if bays { spec.front_bays } else { spec.front };
+    let yard = between(rng, spec.yard);
+    // A narrow building's hall on the left of its flat, or on the right.
+    let hall_first = !wide && rng() < 0.5;
+    let bw = widths.iter().sum::<f64>() + hw;
+    let bx = rect(spec.side, front, bw, depth);
+    let hx = if hall_first { bx.x } else { bx.x + widths[0] };
+    let hall = rect(hx, front, hw, depth);
+    let lot = Dims { width: bw + 2.0 * spec.side, depth: front + depth + yard };
+    let side_seed = |i: f64| js::to_uint32(seed * 2.0 + i + 1.0) as f64;
+    let sides = if wide {
+        vec![Side { x: bx.x, w: widths[0], left: true, seed: side_seed(0.0) }, Side { x: hx + hw, w: widths[1], left: false, seed: side_seed(1.0) }]
+    } else if hall_first {
+        vec![Side { x: hx + hw, w: widths[0], left: false, seed: side_seed(0.0) }]
+    } else {
+        vec![Side { x: bx.x, w: widths[0], left: true, seed: side_seed(0.0) }]
+    };
+    // The flights: from the ground against the gable (or the left wall of a wide hall), from storey 1 beside it.
+    let outer = if wide || hall_first { hx } else { hx + hw - 1.0 };
+    let inner = if wide {
+        hx + hw - 1.0
+    } else if hall_first {
+        hx + 1.0
+    } else {
+        hx
+    };
+    let door_x = if wide { hx + (hw / 2.0).floor() } else { inner };
+    let units = flats_beside(t, &mut made, &hall, &sides, storeys, 0.0, residents)?;
+    let shell = stair_hall(cfg, info, &StairHallSpec { rect: hrect(&hall), storeys, up: [outer, inner], door: door_x, back: true }, t.lamp_tiles.unwrap_or(10.0));
+    // Bays for some of the flats (at most half, as many as the front has room for beside the path).
+    let mut bay_rects: Vec<Bay> = Vec::new();
+    if bays {
+        let most = ((units.len() / 2) as f64).min(((lot.width - hw) / 3.0).floor());
+        let mut starts: Vec<f64> = Vec::new();
+        let mut x = hx - 3.0;
+        while x >= 0.0 {
+            starts.push(x);
+            x -= 3.0;
+        }
+        let mut x = hx + hw;
+        while x + 3.0 <= lot.width {
+            starts.push(x);
+            x += 3.0;
+        }
+        let mid = hx + hw / 2.0;
+        starts.sort_by(|a, b| ((a + 1.5 - mid).abs() - (b + 1.5 - mid).abs()).partial_cmp(&0.0).unwrap().then(a.partial_cmp(b).unwrap()));
+        for x in starts.into_iter().take(most.max(0.0) as usize) {
+            let unit = bay_rects.len() as f64;
+            bay_rects.push(Bay { rect: rect(x, 0.0, 3.0, front), unit });
+        }
+    }
+    let in_bay = |x: f64, z: f64| bay_rects.iter().any(|b| x >= b.rect.x && x < b.rect.x + b.rect.w && z >= b.rect.z && z < b.rect.z + b.rect.d);
+    // (Off the bays, and off the posts of the porch over the street door, a tile either side of it.)
+    let mut outside = letterboxes(cfg, units.len(), door_x, front, bx.x, bx.x + bx.w, &|x, z| !in_bay(x, z) && (x - door_x).abs() > 1.0);
+    if outside.len() < units.len() {
+        return None;
+    }
+    outside.extend(yard_things(cfg, info, rng, &rect(bx.x, front + depth, bx.w, yard), door_x).into_iter().map(|p| KeptPlacement { p, unit: None }));
+    let first = pick(rng, &cfg.names.first).clone();
+    let name = format!("{first} {}", pick(rng, &spec.names));
+    let roof = *pick(rng, &[RoofShape::Flat, RoofShape::Hip, RoofShape::Mansard, RoofShape::Gable]);
+    let look = LotLook { use_: BuildingUse::Flats, storeys, roof, look: (rng() * 1024.0).floor() };
+    let parking = if bay_rects.is_empty() { String::new() } else { format!(", with parking for {}", WORDS.get(bay_rects.len()).copied().unwrap_or("undefined")) };
+    let description = format!("A {}-storey building of {} flats round a stair hall{parking}.", WORDS.get(storeys as usize).copied().unwrap_or("undefined"), word(units.len(), WORDS.len()));
+    let front_door = shell[0].doors.iter().find(|d| d.axis == Axis::X && d.z == front).cloned().expect("a street door");
+    let shell: Vec<FloorPlan> = shell.into_iter().enumerate().map(|(k, s)| if k == 0 { FloorPlan { doors: front_first(&s.doors, front), ..s } } else { s }).collect();
+    Some(FlatsTemplate {
+        id: String::new(),
+        name,
+        description,
+        lot,
+        storeys,
+        bx,
+        hall,
+        front: front_door,
+        entry: [door_x + 0.5, front - 1.5],
+        shell,
+        units,
+        bays: bay_rects,
+        outside,
+        paths: vec![rect(door_x, 0.0, 1.0, front)],
+        look,
+        place: None,
+        ground: None,
+    })
+}
+
+/// The yard's things behind a building (`yard`: from its back wall to the lot's back): each of `yardThings` facing
+/// the building, a row clear along the back wall to reach them from, none in line with the back door (`door_x`).
+fn yard_things(cfg: &HouseGenConfig, info: &ObjectInfoMap, rng: &mut Rng, yard: &Rect, door_x: f64) -> Vec<Placement> {
+    let mut out = Vec::new();
+    let mut taken: HashSet<(i64, i64)> = HashSet::new();
+    for def in cfg.flats.iter().flat_map(|f| f.yard_things.iter()) {
+        let Some([w, d]) = info.get(def).map(|o| o.footprint) else {
+            continue;
+        };
+        let xs: Vec<f64> = (0..((yard.w - w + 1.0).max(0.0)) as i64).map(|i| yard.x + i as f64).collect();
+        let xs = shuffle(rng, xs);
+        let z = yard.z + 1.0;
+        if z + d > yard.z + yard.d {
+            continue;
+        }
+        let row = w as i64 + 2;
+        let x = xs.into_iter().find(|&x| !(door_x >= x - 1.0 && door_x <= x + w) && (0..row * d as i64).all(|i| !taken.contains(&((x - 1.0) as i64 + i % row, z as i64 + i / row))));
+        let Some(x) = x else {
+            continue;
+        };
+        for dz in 0..d as i64 {
+            for dx in 0..w as i64 {
+                taken.insert((x as i64 + dx, z as i64 + dz));
+            }
+        }
+        out.push(Placement { def: def.clone(), x, z, rot: 2.0, turn: None, offset: None, plot: None });
+    }
+    out
+}
+
+// ---- over a place --------------------------------------------------------------------
+
+fn in_rect(r: &Rect, x: f64, z: f64) -> bool {
+    x >= r.x && z >= r.z && x < r.x + r.w && z < r.z + r.d
+}
+
+/// The box a layout's walls enclose.
+fn box_of(walls: &[Wall]) -> Option<Rect> {
+    if walls.is_empty() {
+        return None;
+    }
+    let xs = walls.iter().flat_map(|w| [w[0], w[2]]);
+    let zs = walls.iter().flat_map(|w| [w[1], w[3]]);
+    let (x, z) = (xs.clone().fold(f64::INFINITY, f64::min), zs.clone().fold(f64::INFINITY, f64::min));
+    Some(rect(x, z, xs.fold(f64::NEG_INFINITY, f64::max) - x, zs.fold(f64::NEG_INFINITY, f64::max) - z))
+}
+
+/// Place layout `p` (its walls' box `bx`) with `cut` taken out of its ground floor for a stair hall (`cut` against
+/// one side wall, the whole depth): what stood there gone, every wall inside it gone, a wall along its inner side, no
+/// door or window on its own walls; `add` (stairs) put in, what stood where they go taken away; and what could be used
+/// from the place's floor before and no longer can taken away too (with what stood on it). With the price of what the
+/// place lost, or None if its front door is in the cut or floor that was reached from it no longer is.
+fn cut_out(p: &PublicTemplate, bx: &Rect, cut: Option<&Rect>, add: &[Placement], info: &ObjectInfoMap, clear: &[[f64; 2]]) -> Option<(PublicTemplate, f64)> {
+    let mut walls = unit_edges(p.walls.iter().flatten());
+    let mut doors: HashSet<Edge> = p.doors.iter().flatten().map(Edge::of).collect();
+    let mut windows: HashSet<Edge> = p.windows.iter().flatten().map(Edge::of).collect();
+    let front = p.doors.as_ref()?.first()?;
+    let starts: [[f64; 2]; 2] = if front.axis == Axis::X { [[front.x, front.z], [front.x, front.z - 1.0]] } else { [[front.x, front.z], [front.x - 1.0, front.z]] };
+    let layer = |o: &Placement| info.get(&o.def).and_then(|i| i.shape.layer);
+    let blocks = |o: &Placement| !matches!(layer(o), Some(Layer::Wall | Layer::Ceiling | Layer::Rug | Layer::Surface));
+    let indoors = |o: &Placement| thing_tiles(o, info).iter().all(|&(x, z)| in_rect(bx, x as f64, z as f64));
+    let blocked_by = |objects: &mut dyn Iterator<Item = &Placement>| -> HashSet<Tile> { objects.filter(|o| blocks(o) && indoors(o)).flat_map(|o| thing_tiles(o, info)).collect() };
+    // What could be used from the floor before: from a tile beside it, walked to from the front door.
+    let usable = |o: &Placement, seen: &HashSet<Tile>, open: &dyn Fn(Edge) -> bool| {
+        let tiles = thing_tiles(o, info);
+        let mine: HashSet<Tile> = tiles.iter().copied().collect();
+        tiles.iter().any(|&(x, z)| {
+            beside_tiles(x as f64, z as f64).iter().any(|&(nx, nz, e)| {
+                let k = (nx as i32, nz as i32);
+                !mine.contains(&k) && seen.contains(&k) && open(e)
+            })
+        })
+    };
+    let was = blocked_by(&mut p.objects.iter());
+    let (before, used_before) = {
+        let open_before = |e: Edge| !walls.contains(&e) || doors.contains(&e);
+        let floor = |x: f64, z: f64| in_rect(bx, x, z) && !was.contains(&(x as i32, z as i32));
+        let before = walked(&starts, &floor, &open_before);
+        let used: Vec<usize> = (0..p.objects.len())
+            .filter(|&i| {
+                let o = &p.objects[i];
+                info.get(&o.def).is_some_and(|i| i.used) && blocks(o) && indoors(o) && usable(o, &before, &open_before)
+            })
+            .collect();
+        (before, used)
+    };
+    if let Some(cut) = cut {
+        let within = |e: Edge| {
+            let (x, z) = (e.xf(), e.zf());
+            if e.h { x >= cut.x && x < cut.x + cut.w && z > cut.z && z < cut.z + cut.d } else { z >= cut.z && z < cut.z + cut.d && x > cut.x && x < cut.x + cut.w }
+        };
+        let rim = |e: Edge| {
+            let (x, z) = (e.xf(), e.zf());
+            if e.h { x >= cut.x && x < cut.x + cut.w && (z == cut.z || z == cut.z + cut.d) } else { z >= cut.z && z < cut.z + cut.d && (x == cut.x || x == cut.x + cut.w) }
+        };
+        let fe = Edge::of(front);
+        if within(fe) || rim(fe) {
+            return None;
+        }
+        walls.retain(|&e| !within(e));
+        doors.retain(|&e| !(within(e) || rim(e)));
+        windows.retain(|&e| !(within(e) || rim(e)));
+        let side = if cut.x == bx.x { cut.x + cut.w } else { cut.x };
+        let mut z = cut.z;
+        while z < cut.z + cut.d {
+            walls.insert(Edge::v(side, z));
+            z += 1.0;
+        }
+    }
+    // What stood in the cut, where the stairs go or on `clear` goes, and what was used from there.
+    let added: HashSet<Tile> = add.iter().flat_map(|o| thing_tiles(o, info)).chain(clear.iter().map(|&[x, z]| (x as i32, z as i32))).collect();
+    let mut gone: Vec<bool> = vec![false; p.objects.len()];
+    let lost_tile = |x: f64, z: f64| cut.is_some_and(|c| in_rect(c, x, z)) || added.contains(&(x as i32, z as i32));
+    for (i, o) in p.objects.iter().enumerate() {
+        let [w, d] = thing_size(&o.def, o.rot, info);
+        let [fx, fz] = front_tile(o.x, o.z, w, d, o.rot);
+        if thing_tiles(o, info).iter().any(|&(x, z)| lost_tile(x as f64, z as f64)) || (blocks(o) && lost_tile(fx, fz)) {
+            gone[i] = true;
+        }
+    }
+    let floor_of = |x: f64, z: f64| in_rect(bx, x, z) && !cut.is_some_and(|c| in_rect(c, x, z));
+    let blocked: HashSet<Tile> = added.iter().copied().chain(blocked_by(&mut p.objects.iter().enumerate().filter(|(i, _)| !gone[*i]).map(|(_, o)| o))).collect();
+    let open = |e: Edge| !walls.contains(&e) || doors.contains(&e);
+    let after = walked(&starts, &|x, z| floor_of(x, z) && !blocked.contains(&(x as i32, z as i32)), &open);
+    // The floor reached before still is (but what the cut and the stairs took).
+    for &k in &before {
+        if !after.contains(&k) && floor_of(k.0 as f64, k.1 as f64) && !blocked.contains(&k) {
+            return None;
+        }
+    }
+    for i in used_before {
+        if !gone[i] && !usable(&p.objects[i], &after, &open) {
+            gone[i] = true;
+        }
+    }
+    // And the small things that stood on what went.
+    let under: HashSet<Tile> = p.objects.iter().enumerate().filter(|&(i, o)| gone[i] && blocks(o)).flat_map(|(_, o)| thing_tiles(o, info)).collect();
+    for (i, o) in p.objects.iter().enumerate() {
+        if !gone[i] && layer(o) == Some(Layer::Surface) && under.contains(&(o.x as i32, o.z as i32)) {
+            gone[i] = true;
+        }
+    }
+    let lost = p.objects.iter().enumerate().filter(|&(i, _)| gone[i]).fold(0.0, |n, (_, o)| n + price_in(info, &o.def) + if info.get(&o.def).is_some_and(|i| i.used) { 1000.0 } else { 0.0 });
+    let mut objects: Vec<Placement> = p.objects.iter().enumerate().filter(|&(i, _)| !gone[i]).map(|(_, o)| o.clone()).collect();
+    objects.extend(add.iter().cloned());
+    let ground = PublicTemplate {
+        walls: Some(wall_runs(&walls)),
+        doors: Some(p.doors.iter().flatten().filter(|d| doors.contains(&Edge::of(d))).cloned().collect()),
+        windows: Some(p.windows.iter().flatten().filter(|d| windows.contains(&Edge::of(d))).cloned().collect()),
+        objects,
+        ..p.clone()
+    };
+    Some((ground, lost))
+}
+
+/// A named place's layout by id (`houses.json` `parks` of kind `place`) and its walls' box.
+fn place_layout<'a>(t: &'a Templates, place: &str) -> Option<(&'a PublicTemplate, Rect)> {
+    let p = t.parks.iter().find(|q| q.id == place && q.kind == Some(PublicKind::Place))?;
+    let bx = box_of(p.walls.as_deref().unwrap_or(&[]))?;
+    if p.upper.is_some() { None } else { Some((p, bx)) }
+}
+
+/// The flats over place `place` (see the module's note): a stair hall `narrowHall` wide cut from the side of its
+/// ground floor that costs it least, with a street door and a back door of its own, and a flat beside the hall on
+/// every storey above, each with its letterbox in the front strip.
+fn flats_over(t: &Templates, mut made: Made, place: &str, seed: f64, storeys: f64, residents: &[Option<Furnishing>]) -> Option<FlatsTemplate> {
+    let (cfg, info) = (t.r#gen.as_ref()?, t.info.as_ref()?);
+    let spec = cfg.flats.as_ref()?;
+    let (p, bx) = place_layout(t, place)?;
+    if !(2.0..=3.0).contains(&storeys) {
+        return None;
+    }
+    let hw = spec.narrow_hall;
+    let len = stair_len(cfg, info);
+    // Too narrow for a flat and a shop, or too shallow for the stairs and a door past them.
+    if bx.w - hw < 6.0 || bx.d < len + 3.0 {
+        return None;
+    }
+    // A flat no wider than the class has them (narrower beside a deep hall): over a wide place, roof beside it.
+    let across = (bx.w - hw).min(if bx.d >= 12.0 { 8.0 } else { 9.0 });
+    let cuts: Vec<(bool, Rect, PublicTemplate, f64)> = [true, false]
+        .into_iter()
+        .filter_map(|left| {
+            let hall = rect(if left { bx.x } else { bx.x + bx.w - hw }, bx.z, hw, bx.d);
+            // (Nothing before its doors, nor on the path from its street door.)
+            let door = if left { hall.x + hw - 1.0 } else { hall.x };
+            let mut clear: Vec<[f64; 2]> = (0..bx.z as i64).map(|z| [door, z as f64]).collect();
+            clear.push([door, bx.z + bx.d]);
+            let (ground, lost) = cut_out(p, &bx, Some(&hall), &[], info, &clear)?;
+            Some((left, hall, ground, lost))
+        })
+        .collect();
+    if cuts.is_empty() {
+        return None;
+    }
+    let mut m = mulberry32((js::to_int32(seed) ^ 0x5be0cd19) as f64);
+    let rng: &mut Rng = &mut || m.next();
+    // The cheapest; a tie by a draw (JavaScriptCore's sort asks the comparator `(right, left)` of two).
+    let best = if cuts.len() == 2 {
+        let d = cuts[1].3 - cuts[0].3;
+        let c = if d != 0.0 {
+            d
+        } else if rng() < 0.5 {
+            0.5
+        } else {
+            -0.5
+        };
+        if c > 0.0 { &cuts[0] } else { &cuts[1] }
+    } else {
+        &cuts[0]
+    };
+    let (left, hall, ground) = (best.0, best.1.clone(), best.2.clone());
+    let outer = if left { hall.x } else { hall.x + hw - 1.0 };
+    let inner = if left { hall.x + hw - 1.0 } else { hall.x };
+    // The flat beside the hall (the hall on its left: it is right of it, `left` false).
+    let side = Side { x: if left { hall.x + hw } else { hall.x - across }, w: across, left: !left, seed: js::to_uint32(seed * 2.0 + 1.0) as f64 };
+    let units = flats_beside(t, &mut made, &hall, &[side], storeys, 1.0, residents)?;
+    let shell = stair_hall(cfg, info, &StairHallSpec { rect: hrect(&hall), storeys, up: [outer, inner], door: inner, back: true }, t.lamp_tiles.unwrap_or(10.0));
+    // Letterboxes on the front strip's free tiles (not on the place's things, nor before its door or under its porch).
+    let taken: HashSet<Tile> = ground.objects.iter().flat_map(|o| thing_tiles(o, info)).collect();
+    let place_door = &p.doors.as_ref()?[0];
+    let outside = letterboxes(cfg, units.len(), inner, bx.z, bx.x, bx.x + bx.w, &|x, z| !taken.contains(&(x as i32, z as i32)) && (x - place_door.x).abs() > 1.0);
+    if outside.len() < units.len() {
+        return None;
+    }
+    let lot = p.lot.unwrap_or(t.plot);
+    let n = units.len();
+    let description = format!("{} with {} flat{} over it, up a stair hall of their own.", p.name, word(n, 4), if n == 1 { "" } else { "s" });
+    let front = shell[0].doors.iter().find(|d| d.axis == Axis::X && d.z == bx.z).cloned().expect("a street door");
+    let shell: Vec<FloorPlan> = shell.into_iter().enumerate().map(|(k, s)| if k == 0 { FloorPlan { doors: front_first(&s.doors, bx.z), ..s } } else { s }).collect();
+    Some(FlatsTemplate {
+        id: String::new(),
+        name: p.name.clone(),
+        description,
+        lot: Dims { width: lot.width, depth: lot.depth },
+        storeys,
+        bx: bx.clone(),
+        hall,
+        front,
+        entry: [inner + 0.5, bx.z - 1.5],
+        shell,
+        units,
+        bays: vec![],
+        outside,
+        paths: vec![rect(inner, 0.0, 1.0, bx.z)],
+        look: LotLook { use_: BuildingUse::Flats, storeys, roof: RoofShape::Flat, look: (rng() * 1024.0).floor() },
+        place: Some(place.to_string()),
+        ground: Some(ground),
+    })
+}
+
+// ---- floors above a place ------------------------------------------------------------
+
+/// Place `place` with real storeys above it: stairs along the side wall where they cost the ground floor least
+/// (climbing away from the street from a foot at the front wall; a second flight beside them from storey 1 in a
+/// building of three), a hall two tiles wide over them the whole depth on every storey above, and rooms off it
+/// furnished as a `use`'s.
+fn floors_above(t: &Templates, id: &str, place: &str, seed: f64, storeys: f64, use_: &str) -> Option<PlaceFloors> {
+    let (cfg, info) = (t.r#gen.as_ref()?, t.info.as_ref()?);
+    let (p, bx) = place_layout(t, place)?;
+    if !(2.0..=3.0).contains(&storeys) {
+        return None;
+    }
+    let len = stair_len(cfg, info);
+    if bx.w < 7.0 || bx.d < len + 3.0 {
+        return None;
+    }
+    let walls = unit_edges(p.walls.iter().flatten());
+    struct Choice {
+        left: bool,
+        inner: f64,
+        flight: Placement,
+        ground: PublicTemplate,
+        lost: f64,
+    }
+    let mut options: Vec<Choice> = Vec::new();
+    for left in [true, false] {
+        let outer = if left { bx.x } else { bx.x + bx.w - 1.0 };
+        let inner = if left { bx.x + 1.0 } else { bx.x + bx.w - 2.0 };
+        // The flight from row `a` (its foot before it), climbing away from the street, in one room.
+        let mut a = bx.z + 1.0;
+        while a + len < bx.z + bx.d {
+            let row = a;
+            a += 1.0;
+            if (0..len as i64).any(|i| walls.contains(&Edge::h(outer, row + i as f64))) {
+                continue;
+            }
+            let flight = Placement { def: cfg.stairs.clone(), x: outer, z: row, rot: 2.0, turn: None, offset: None, plot: None };
+            let Some((ground, lost)) = cut_out(p, &bx, None, std::slice::from_ref(&flight), info, &[]) else {
+                continue;
+            };
+            // (Nor anything on its foot.)
+            let last = ground.objects.len() - 1;
+            let on_foot = ground.objects.iter().enumerate().any(|(i, o)| {
+                i != last && info.get(&o.def).and_then(|i| i.shape.layer).is_none_or(|l| l == Layer::Floor) && thing_tiles(o, info).iter().any(|&(x, z)| x as f64 == outer && z as f64 == row - 1.0)
+            });
+            if !on_foot {
+                options.push(Choice { left, inner, flight, ground, lost });
+            }
+        }
+    }
+    if options.is_empty() {
+        return None;
+    }
+    // The cheapest for the ground floor, nearest the front if no dearer.
+    options.sort_by(|a, b| {
+        let c = a.lost - b.lost;
+        let c = if c != 0.0 { c } else { a.flight.z - b.flight.z };
+        let c = if c != 0.0 { c } else { b.left as i32 as f64 - a.left as i32 as f64 };
+        c.partial_cmp(&0.0).unwrap()
+    });
+    for best in options.iter().take(4) {
+        let hall = housegen::Rect::new(if best.left { bx.x } else { bx.x + bx.w - 2.0 }, bx.z, 2.0, bx.d);
+        let second = Placement { def: cfg.stairs.clone(), x: best.inner, z: best.flight.z, rot: 0.0, turn: None, offset: None, plot: None };
+        let mut floors = Vec::new();
+        let mut k = 1.0;
+        while k < storeys {
+            let here = if k + 1.0 < storeys { Some(&second) } else { None };
+            let below = if k == 1.0 { &best.flight } else { &second };
+            let Some(f) = place_floor(cfg, info, &hrect(&bx), &hall, here, below, use_, js::to_uint32(seed * 7.0 + k) as f64, t.lamp_tiles.unwrap_or(10.0), t.window_tiles.unwrap_or(6.0)) else {
+                break;
+            };
+            floors.push(f);
+            k += 1.0;
+        }
+        if floors.len() as f64 == storeys - 1.0 {
+            return Some(PlaceFloors { id: id.to_string(), place: place.to_string(), storeys, ground: best.ground.clone(), floors });
+        }
+    }
+    None
+}
