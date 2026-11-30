@@ -550,6 +550,8 @@ if (!args.includes('--no-back')) {
   await part('back', async () => {
     await page.getByRole('button', { name: 'Pause menu' }).click();
     await page.getByRole('dialog', { name: 'Pause menu' }).waitFor({ timeout: 10_000 });
+    // (The menu comes in over 320 ms: a press while it moves is a hover, not a click.)
+    await wait(700);
     await page.getByRole('button', { name: 'Quit to main menu' }).click();
     await page.getByRole('button', { name: 'Save and quit' }).click();
     await until(async () => (await shell())?.screen === 'Menu', 30_000);
