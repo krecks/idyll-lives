@@ -494,6 +494,8 @@ pub struct ShellUi {
     hud_from: u64,
     hud_icons: bool,
     pause_seen: bool,
+    /// The newest of the session's toasts handed to the screens' (its id; a new game counts from 0 again).
+    toast_seen: u32,
     /// The game's lot view was told the canvas' size (it is made after the page's resize came: its picks and the
     /// HUD's projections need it).
     lot_sized: bool,
@@ -607,6 +609,7 @@ impl ShellUi {
             hud_from: 0,
             hud_icons: false,
             pause_seen: false,
+            toast_seen: 0,
             lot_sized: false,
             backdrop_for: (0, 0),
             resized: ((0, 0), 0.0),
@@ -1053,6 +1056,7 @@ impl ShellUi {
                     self.shell.game.household = opened.record.meta.household.clone();
                     self.playing = Some(Playing { opened: *opened, slot: None });
                     self.lot_sized = false;
+                    self.toast_seen = 0;
                 }
                 Done::Opened(Err(e)) => {
                     self.shell.failed = Some(("Couldn't open this save".into(), e));
@@ -1335,6 +1339,7 @@ impl ShellUi {
         let mut hud_more = false;
         let mut hud_from = self.hud_from;
         let mut pause_seen = self.pause_seen;
+        let mut toast_seen = self.toast_seen;
         let mut want_icons = None;
         let shown = lot.as_ref().is_some_and(LotView::shown);
         let size = [canvas.width / ui.scale(), canvas.height / ui.scale()];
@@ -1353,6 +1358,14 @@ impl ShellUi {
                     session.game.live.pause_menu = shell.pause.is_some();
                     pause_seen = shell.pause.is_some();
                 }
+                // The session's toasts (what the simulation refused, a blueprint kept, the voices stepping down) are
+                // the screens': each shown once, the same words afresh rather than twice.
+                for t in session.game.toasts.list.iter().filter(|t| t.id > toast_seen && t.actions.is_empty()) {
+                    shell.toasts.retain(|shown| shown.text != t.text);
+                    shell.toast(&t.text, now, (t.until - now).max(0.0));
+                    ui.invalidate();
+                }
+                toast_seen = session.game.toasts.list.iter().map(|t| t.id).fold(toast_seen, u32::max);
                 if !self.hud_icons {
                     want_icons = Some(live::icons(session.content()));
                 }
@@ -1441,6 +1454,7 @@ impl ShellUi {
         });
         self.hud_from = hud_from;
         self.pause_seen = pause_seen;
+        self.toast_seen = toast_seen;
         self.planner_seen = planner_seen;
         planner_icons.retain(|k| self.icons_asked.insert(k.clone()));
         if !planner_icons.is_empty() {

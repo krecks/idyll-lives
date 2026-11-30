@@ -266,6 +266,13 @@ await part('Build mode', async () => {
   const moved = await until(async () => (await hook('__osw.objects')).find((o) => o.id === chair?.id && o.x === to[0] && o.z === to[1]));
   check('a click puts it down elsewhere', !!moved, (await hook('__osw.objects')).find((o) => o.id === chair?.id));
   chair = moved ?? chair;
+  // What the simulation refuses is told: a chair sent onto the stairs.
+  const household = (await hook('__world')).households?.find((h) => h.player)?.id ?? 0;
+  const stairs = (await hook('__osw.objects')).find((o) => o.def === 'stairs' && o.x >= home.x && o.x < home.x + home.w && o.z >= home.z && o.z < home.z + home.d);
+  await hook('__osw.send', { type: 'buy', household, object: 'diningChair', at: [stairs.x, stairs.z, 0] });
+  const refused = await until(async () => (await session()).toasts?.[0] ?? null, 5000);
+  const told = refused ? await page.getByText(refused, { exact: true }).first().waitFor({ timeout: 3000 }).then(() => true, () => false) : false;
+  check(`what the simulation refuses is told in a toast ("${refused}")`, told, [refused, (await session()).toasts]);
   await page.keyboard.press('Escape');
   await wait(800);
   await shot('3-bought-moved');
