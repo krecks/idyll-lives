@@ -17,6 +17,10 @@ pub struct Counts {
     pub submits: u32,
     /// Draw commands issued into the sun's map (also in `draws`).
     pub shadow_draws: u32,
+    /// Draw commands issued into the lamps' layers, the depth pre-pass and the mirrors' reflections (also in `draws`).
+    pub lamp_draws: u32,
+    pub pre_draws: u32,
+    pub mirror_draws: u32,
     /// The sun map's redraw in this frame: 0 none, 1 only what moves over the kept picture, 2 + the reason
     /// (`policy::sun::Still`) the still casters' picture too.
     pub sun: u8,
@@ -53,9 +57,10 @@ pub struct Stats {
     pub last: Counts,
     /// The frame being drawn's counts.
     pub now: Counts,
-    /// Frames drawn, and every command buffer submitted, since the start.
+    /// Frames drawn, every command buffer submitted and every render bundle recorded, since the start.
     pub frames: u64,
     pub submits: u64,
+    pub bundles: u64,
     /// Refreshes that drew nothing (held).
     pub held: u64,
     /// Time posing the residents a frame, smoothed (ms; set by the residents).
@@ -74,6 +79,7 @@ impl Stats {
         }
         self.frames += 1;
         self.submits += u64::from(self.now.submits);
+        self.bundles += u64::from(self.now.bundles);
         self.last = std::mem::take(&mut self.now);
     }
 

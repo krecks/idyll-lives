@@ -331,11 +331,11 @@ impl SunShadow {
             return;
         }
         if !self.policy.whole() {
-            budget.want(self.jobs.1);
+            budget.want(&self.jobs.1);
         } else if self.urgent {
-            budget.urgent(self.jobs.0);
+            budget.urgent(&self.jobs.0);
         } else {
-            budget.want(self.jobs.0);
+            budget.want(&self.jobs.0);
         }
     }
 
@@ -348,7 +348,7 @@ impl SunShadow {
         let whole = self.policy.whole();
         let due = frame
             .jobs
-            .has(if whole { self.jobs.0 } else { self.jobs.1 });
+            .has(if whole { &self.jobs.0 } else { &self.jobs.1 });
         let redraw = !self.off && due && self.policy.take_redraw();
         if redraw && whole {
             self.refit(cores, sun.map(|s| -f64::from(s)));

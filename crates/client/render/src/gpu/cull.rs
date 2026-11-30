@@ -88,6 +88,31 @@ impl View {
         (true, margin)
     }
 
+    /// How far inside the view a box reaches (m): for each plane the box's corner furthest in, the least of them
+    /// (below 0: that far outside a plane; a box that is nothing is endlessly far out). A sphere inside the box that
+    /// the cull takes as seen never gives less than 0: what the CPU leaves out by this the GPU would have left out.
+    pub fn reach(&self, b: &[[f32; 3]; 2]) -> f32 {
+        if b[0][0] > b[1][0] {
+            return f32::NEG_INFINITY;
+        }
+        let mut least = f32::INFINITY;
+        for p in &self.planes {
+            let corner = |k: usize| if p[k] >= 0.0 { b[1][k] } else { b[0][k] };
+            least = least.min(p[0] * corner(0) + p[1] * corner(1) + p[2] * corner(2) + p[3]);
+        }
+        least
+    }
+
+    /// How far inside the view a sphere reaches (m; below 0: that far outside a plane; a radius below 0: nothing,
+    /// endlessly far out): 0 and up exactly where the cull takes it as seen.
+    pub fn reach_sphere(&self, sphere: [f32; 4]) -> f32 {
+        if sphere[3] < 0.0 {
+            return f32::NEG_INFINITY;
+        }
+        let at = |p: &[f32; 4]| p[0] * sphere[0] + p[1] * sphere[1] + p[2] * sphere[2] + p[3];
+        self.planes.iter().map(at).fold(f32::INFINITY, f32::min) + sphere[3]
+    }
+
     /// Whether a region's sphere touches the view (the CPU's test for which bundles to execute).
     pub fn touches(&self, sphere: [f32; 4]) -> bool {
         self.inside([sphere[0], sphere[1], sphere[2]], sphere[3]).0
@@ -591,5 +616,51 @@ mod tests {
         assert!(!v.touches([1.2, 0.0, 0.5, 0.1]));
         assert!(!v.touches([0.0, 0.0, -0.2, 0.1]) && !v.touches([0.0, 0.0, 1.2, 0.1]));
         assert!(!v.touches([0.0, -1.3, 0.5, 0.1]));
+    }
+
+    #[test]
+    fn a_box_reaches_in_wherever_a_sphere_in_it_is_seen() {
+        // A real camera's planes, turned off the axes.
+        let view = crate::lot::look_at([30.0, 18.0, -12.0], [4.0, 1.0, 6.0]);
+        let proj = crate::lot::perspective(0.8, 16.0 / 9.0, 0.1, 400.0);
+        let m = crate::lot::mul(&proj, &view);
+        let v = View::new(
+            &std::array::from_fn(|i| m[i / 4][i % 4]),
+            [30.0, 18.0, -12.0],
+            0,
+            0,
+            0,
+        );
+        let mut dice = client_base::noise::mulberry32(7.0);
+        let mut seen = 0;
+        for _ in 0..4000 {
+            let mut at = || (dice.next() as f32 - 0.5) * 160.0;
+            let (c, r) = ([at(), at() * 0.2, at()], at().abs() * 0.05 + 0.1);
+            let own = [
+                [c[0] - r, c[1] - r, c[2] - r],
+                [c[0] + r, c[1] + r, c[2] + r],
+            ];
+            // (And a box that holds more than the sphere.)
+            let wide = [
+                [c[0] - r - 3.0, c[1] - r, c[2] - r - 1.0],
+                [c[0] + r, c[1] + r + 2.0, c[2] + r],
+            ];
+            if v.touches([c[0], c[1], c[2], r]) {
+                seen += 1;
+                assert!(v.reach(&own) >= 0.0 && v.reach(&wide) >= 0.0, "{c:?} {r}");
+            }
+            assert_eq!(
+                v.reach_sphere([c[0], c[1], c[2], r]) >= 0.0,
+                v.touches([c[0], c[1], c[2], r])
+            );
+        }
+        assert!((400..3600).contains(&seen), "{seen} of 4000 seen");
+        // Far outside one plane: that far out. Nothing: never in.
+        assert!(v.reach(&[[500.0, 0.0, 500.0], [501.0, 1.0, 501.0]]) < -100.0);
+        assert_eq!(
+            v.reach(&[[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]]),
+            f32::NEG_INFINITY
+        );
+        assert_eq!(v.reach_sphere([0.0, 0.0, 0.0, -1.0]), f32::NEG_INFINITY);
     }
 }

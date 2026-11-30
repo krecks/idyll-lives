@@ -1807,6 +1807,27 @@ impl LotView {
         }
     }
 
+    /// What the frames so far started and is not done: a build (1), the street's planning, uploads and swaps (2), the
+    /// tree cards' bake (4), the residents' set (8). A fixed-step run holds its clock until it is: each is done in
+    /// slices of the thread's time or by a job, so the frame it lands in is the machine's.
+    #[cfg(feature = "bench")]
+    pub fn working(&self) -> u8 {
+        let street = self.street.as_ref().is_some_and(|s| !s.borrow().up());
+        let residents = self.sims_due.is_some()
+            || self.sims_running
+            || self.life.as_ref().is_some_and(|l| !l.ready());
+        u8::from(self.lot.is_none() || self.builds.busy())
+            | u8::from(street) << 1
+            | u8::from(self.plants.as_ref().is_some_and(|p| p.baking() > 0)) << 2
+            | u8::from(residents) << 3
+    }
+
+    /// The lot's draw commands and what the cull left of them, for the bench (`Lot::census`).
+    #[cfg(feature = "bench")]
+    pub fn census(&self, gpu: &client_render::device::Gpu) -> Option<(Vec<client_render::gpu::Readback>, Vec<[u32; 7]>)> {
+        self.lot.as_ref().map(|lot| lot.census(gpu))
+    }
+
     /// The simulation (once started), for the bench's fixed steps.
     #[cfg(feature = "bench")]
     pub fn with_bridge<R>(&self, f: impl FnOnce(&SimBridge) -> R) -> Option<R> {

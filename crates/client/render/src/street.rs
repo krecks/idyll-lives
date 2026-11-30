@@ -2213,8 +2213,13 @@ impl Street {
     /// drawn is the one asked for (the bench's `settle`; a shot within a second of another hour had the last one's
     /// windows).
     pub fn settled(&self) -> bool {
+        self.up() && !self.windows_due
+    }
+
+    /// Whether nothing is left to plan, put up or swap in (the windows' lights apart: they wait for their second).
+    pub fn up(&self) -> bool {
         let up = |(g, p): (&i64, &GroupPlan)| self.on.get(g).is_some_and(|o| o.key == p.key);
-        self.is_planned() && self.swap.is_empty() && !self.windows_due && self.groups.iter().all(up)
+        self.is_planned() && self.swap.is_empty() && self.groups.iter().all(up)
     }
 }
 

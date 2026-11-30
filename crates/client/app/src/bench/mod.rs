@@ -18,8 +18,12 @@ use client_web::events::{Input, PointerKind};
 use client_web::worker::{self, Link, ToShell};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
+use std::future::Future;
+use std::pin::Pin;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll, Waker};
 
 thread_local! {
     /// The playback's dice in a fixed-step run (None: the browser's).
@@ -41,7 +45,7 @@ fn restart_dice(on: bool) {
 }
 
 /// The hooks put up on the page (`ToShell::Hooks`).
-const HOOKS: [&str; 20] = [
+const HOOKS: [&str; 21] = [
     "__bench.pose",
     "__bench.hour",
     "__bench.freeze",
@@ -57,6 +61,7 @@ const HOOKS: [&str; 20] = [
     "__bench.run",
     "__bench.state",
     "__bench.input",
+    "__bench.draws",
     "__gameStats",
     "__osw.stats",
     "__memCensus",
@@ -72,6 +77,8 @@ const STEADY_FRAMES: u32 = 10;
 const SETTLE: u32 = 3;
 /// `settle`'s and `load`'s limit when none is given (ms).
 const SETTLE_LIMIT_MS: f64 = 60_000.0;
+/// How long (ms) a run holds its clock for work not done before it goes on without it.
+const HOLD_LIMIT_MS: f64 = 5000.0;
 /// A frame callback this long after one that asked for the next is a dropped frame (`perf.ts` `DROP_MS`).
 const DROP_MS: f64 = 20.0;
 /// A client frame longer than this is a long task of the client's thread (the browser's long-task entries exist
@@ -110,6 +117,17 @@ struct Run {
     was_frozen: bool,
     t0: f64,
     draws: Vec<f64>,
+    /// Of each frame's draws: those into the sun's map, the lamps' layers, the depth pre-pass and the mirrors.
+    views: [Vec<f64>; 4],
+    /// The client thread's time on the counted frames (ms).
+    cpu: f64,
+    /// The sun's map drawn again in each frame (`Counts::sun`: 0 not, 1 what moves, 2 + why the picture too).
+    sun: Vec<u8>,
+    /// The frames before which the run held its clock for work not done (`Bench::working`): [frame, what, ms]; since
+    /// when and for what it holds now; and that it held to the limit once, and holds no more.
+    held: Vec<[f64; 3]>,
+    holding: Option<(f64, u8)>,
+    gave_up: bool,
     /// The game's speed for the run (`speed`, 1 by default).
     speed: f64,
     /// Fixed-step playback: where the run's frame clock starts (ms; NaN until its first frame), the ticks asked
@@ -127,6 +145,33 @@ pub enum Step {
     Wait,
     /// Its ticks run: drawn at this clock (ms).
     At(f64),
+    /// Work the frames before started is not done: the game's frame at the last frame's clock, nothing drawn, no
+    /// ticks asked for.
+    Hold(f64),
+}
+
+/// The queue's "work done" as something to await: its callback must be `Send`, which nothing of the client's loop is.
+#[derive(Default)]
+struct Done {
+    done: AtomicBool,
+    waker: Mutex<Option<Waker>>,
+}
+
+struct WhenDone(Arc<Done>);
+
+impl Future for WhenDone {
+    type Output = ();
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if let Ok(mut waker) = self.0.waker.lock() {
+            *waker = Some(cx.waker().clone());
+        }
+        if self.0.done.load(Ordering::Acquire) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
 }
 
 /// What a fetch was for.
@@ -166,6 +211,8 @@ pub struct Bench {
     held: bool,
     /// The scene still streams in or builds (the lot view says each frame): `settle` waits.
     pub busy: bool,
+    /// What the lot view is still working on (`LotView::working`): a run's next frame waits for it.
+    pub working: u8,
     /// The session's counts, taken as `__gameStats` is called (G-10).
     pub session: Option<Value>,
     hour: Option<f64>,
@@ -184,6 +231,17 @@ pub struct Bench {
     /// lets it run in real time).
     hold: bool,
     step: Option<Rc<Cell<Option<f64>>>>,
+    /// A counted frame drawn off the refresh, at once (the client's frame, called as soon as what the frame waits for
+    /// is there); None: at the next refresh.
+    pub direct: Option<Rc<dyn Fn()>>,
+    /// The last counted frame's work is still with the GPU: the next one waits for it, so a run draws as fast as the
+    /// machine draws its frames and no faster.
+    gpu_busy: Rc<Cell<bool>>,
+    /// A run's waits so far (ms): for the simulation's ticks, for the GPU.
+    waited: [Rc<Cell<f64>>; 2],
+    /// `__bench.draws` calls to answer, and the census on its way back (`Lot::census`).
+    pub census_asked: Vec<u32>,
+    census: Option<Census>,
     /// A run's counted frames or fixed steps start: the game's speed for them, for the client to give the game (with
     /// its clocks started again).
     pub speed: Option<f64>,
@@ -283,6 +341,7 @@ impl Bench {
             view: flags_view(&flags),
             held: page,
             busy: false,
+            working: 0,
             session: None,
             hour: flags.hour,
             ticks: None,
@@ -294,6 +353,11 @@ impl Bench {
             paced: false,
             hold: false,
             step: None,
+            direct: None,
+            gpu_busy: Rc::default(),
+            waited: Default::default(),
+            census_asked: Vec::new(),
+            census: None,
             speed: None,
             camera: json!({ "alpha": DEFAULT_ORBIT.alpha, "beta": DEFAULT_ORBIT.beta, "radius": DEFAULT_ORBIT.radius,
                 "target": [0, 0, 0] }),
@@ -339,7 +403,11 @@ impl Bench {
 
     /// Something to do at the next refresh.
     fn busy(&self) -> bool {
-        !self.calls.is_empty() || self.fetching > 0 || self.measure.is_some()
+        !self.calls.is_empty()
+            || self.fetching > 0
+            || self.measure.is_some()
+            || !self.census_asked.is_empty()
+            || self.census.is_some()
     }
 
     fn answer(&self, id: u32, result: Result<Option<Value>, String>) {
@@ -464,9 +532,14 @@ impl Bench {
             );
         }
         if drew {
-            self.drawn(renderer, end);
+            self.drawn(renderer, end, end - start);
         }
         self.expire(end);
+        if let Some(value) = self.census.as_ref().and_then(Census::take) {
+            for id in self.census.take().map(|c| c.ids).unwrap_or_default() {
+                self.answer(id, Ok(Some(value.clone())));
+            }
+        }
         if let Some(m) = &mut self.measure {
             m.after(renderer, start, updated, end, drew);
         }
@@ -476,7 +549,7 @@ impl Bench {
     }
 
     /// A drawn frame: the waits it ends, the input probe's times.
-    fn drawn(&mut self, renderer: &mut Renderer, end: f64) {
+    fn drawn(&mut self, renderer: &mut Renderer, end: f64, cpu: f64) {
         if let Some(time) = self.input.pending.take() {
             self.input.acted.push(end - time);
             let done = self.input.done.clone();
@@ -486,8 +559,11 @@ impl Bench {
                 }
             });
         }
-        let draws = f64::from(renderer.stats.last.draws);
+        let last = renderer.stats.last;
+        let draws = f64::from(last.draws);
+        let views = [last.shadow_draws, last.lamp_draws, last.pre_draws, last.mirror_draws];
         let frames = renderer.stats.frames;
+        let mut counted = false;
         let mut answers = Vec::new();
         let mut frozen = None;
         let mut speed = None;
@@ -542,6 +618,9 @@ impl Bench {
                     speed = Some(run.speed);
                     run.t0 = end;
                     restart_dice(true);
+                    for w in &self.waited {
+                        w.set(0.0);
+                    }
                 }
                 true
             }
@@ -551,13 +630,39 @@ impl Bench {
                     run.ran += ran;
                 }
                 run.draws.push(draws);
+                for (list, n) in run.views.iter_mut().zip(views) {
+                    list.push(f64::from(n));
+                }
+                run.cpu += cpu;
+                run.sun.push(last.sun);
+                counted = true;
                 if (run.draws.len() as u32) < run.frames {
                     return true;
                 }
-                answers.push((run.id, Ok(Some(run_of(run, end)))));
+                let waited = [self.waited[0].get(), self.waited[1].get()];
+                answers.push((run.id, Ok(Some(run_of(run, end, waited)))));
                 false
             }
         });
+        // (A counted frame's work with the GPU: the next one waits until it is done, and is then drawn at once.)
+        if let (true, Some(direct)) = (counted, self.direct.clone()) {
+            let (busy, waited) = (self.gpu_busy.clone(), self.waited[1].clone());
+            busy.set(true);
+            let done = Arc::new(Done::default());
+            let told = done.clone();
+            renderer.gpu.queue.on_submitted_work_done(move || {
+                told.done.store(true, Ordering::Release);
+                if let Some(waker) = told.waker.lock().ok().and_then(|mut w| w.take()) {
+                    waker.wake();
+                }
+            });
+            wasm_bindgen_futures::spawn_local(async move {
+                WhenDone(done).await;
+                busy.set(false);
+                waited.set(waited.get() + worker::now() - end);
+                direct();
+            });
+        }
         if let Some(on) = frozen {
             self.frozen = on;
             renderer.set_frozen(on);
@@ -627,6 +732,11 @@ impl Bench {
                         self.ups.push((id, t0, settle, tick));
                         // (A new game is not in fixed steps: `stepMode(null)` first.)
                         (self.ticks, self.paced, self.step, self.hold) = (None, false, None, true);
+                        // (And it opens with its own camera, as in a new page: a pose held from the game before
+                        // streams that game's part of town in first, which the simulation keeps in full detail
+                        // meanwhile, and the run after it starts from another town.)
+                        self.view = flags_view(&self.flags);
+                        self.held = self.page;
                         renderer.gate.scene_changed();
                     }
                     Err(why) => self.answer(id, Err(why)),
@@ -765,6 +875,9 @@ impl Bench {
                 } else {
                     self.speed = Some(speed);
                     restart_dice(true);
+                    for w in &self.waited {
+                        w.set(0.0);
+                    }
                 }
                 self.waits.push(Wait::Run(Run {
                     id,
@@ -777,6 +890,12 @@ impl Bench {
                     was_frozen,
                     t0: now,
                     draws: Vec::with_capacity(frames as usize),
+                    views: Default::default(),
+                    cpu: 0.0,
+                    sun: Vec::with_capacity(frames as usize),
+                    held: Vec::new(),
+                    holding: None,
+                    gave_up: false,
                     speed,
                     from: f64::NAN,
                     tick: 0.0,
@@ -801,11 +920,20 @@ impl Bench {
                 }
                 Some(report)
             }
+            "__bench.draws" => {
+                // (Answered once the lot's census is back from the GPU: `census_start`, `after`.)
+                self.census_asked.push(id);
+                renderer.gate.scene_changed();
+                return None;
+            }
             "__gameStats" | "__osw.stats" => {
                 let mut stats = report::render_stats(renderer);
                 // (Allocations a drawn frame made, the client thread's: the counting allocator, D-02.)
                 stats["frameAllocs"] = json!({ "mean": self.allocs.0, "most": self.allocs.1, "frames": self.allocs.2 });
                 stats["gpuPasses"] = report::gpu_passes(renderer);
+                // (Frames drawn and render bundles recorded so far: how often a view's bundles are made again.)
+                stats["framesDrawn"] = json!(renderer.stats.frames);
+                stats["bundlesRecorded"] = json!(renderer.stats.bundles);
                 // (The sim worker's memory comes with its reports, A-03.)
                 stats["simMemoryBytes"] = Value::Null;
                 // The session's cost rules, each with its count (G-10).
@@ -918,27 +1046,57 @@ impl Bench {
             // run's frames meet them alike whenever it starts.)
             run.from = (now / 1000.0).ceil() * 1000.0 + 1000.0;
         }
+        let tps = bridge.ready(|r| r.layout.ticks_per_second).unwrap_or(60.0);
         match &self.step {
+            // What the frames before started and has not landed (a build, the street planned in slices of the
+            // thread's time, a resident's look from a job) is waited for with the clock held, as the TS's run waits
+            // for its template builds: the next frame then draws it whenever the machine got it done.
+            None if self.working != 0
+                && !run.gave_up
+                && run
+                    .holding
+                    .is_none_or(|(since, _)| worker::now() - since < HOLD_LIMIT_MS) =>
+            {
+                run.holding.get_or_insert_with(|| (worker::now(), 0)).1 |= self.working;
+                Step::Hold(run.from + (run.tick * 1000.0 / tps).floor())
+            }
             None => {
+                if let Some((since, what)) = run.holding.take() {
+                    let frame = run.draws.len() as f64;
+                    run.held.push([frame, f64::from(what), worker::now() - since]);
+                    // (Work that never ends is not waited for again: the run goes on as the machine has it.)
+                    run.gave_up = self.working != 0;
+                }
+                // (Its frame is drawn as soon as the ticks have run: off the refresh, which would hold a run to the
+                // screen's rate.)
                 let (got, answer, woken) = (
                     Rc::new(Cell::new(None)),
                     bridge.advance(ticks),
-                    wake.clone(),
+                    self.direct.clone().unwrap_or_else(|| wake.clone()),
                 );
-                let into = got.clone();
+                let (into, waited, asked) = (got.clone(), self.waited[0].clone(), worker::now());
                 wasm_bindgen_futures::spawn_local(async move {
                     into.set(Some(answer.await.unwrap_or(0.0)));
+                    waited.set(waited.get() + worker::now() - asked);
                     woken();
                 });
                 self.step = Some(got);
                 Step::Wait
             }
             Some(got) if got.get().is_none() => Step::Wait,
-            Some(_) => {
-                let tps = bridge.ready(|r| r.layout.ticks_per_second).unwrap_or(60.0);
-                Step::At(run.from + ((run.tick + ticks) * 1000.0 / tps).floor())
-            }
+            Some(_) if self.gpu_busy.get() => Step::Wait,
+            Some(_) => Step::At(run.from + ((run.tick + ticks) * 1000.0 / tps).floor()),
         }
+    }
+
+    /// The lot's census, asked for by `__bench.draws`, is on its way back.
+    pub fn census_start(&mut self, reads: Vec<client_render::gpu::Readback>, commands: Vec<[u32; 7]>) {
+        let ids = std::mem::take(&mut self.census_asked);
+        self.census = Some(Census {
+            ids,
+            reads,
+            commands,
+        });
     }
 
     /// The pose the bench holds (None: the player's camera), for the camera's package.
@@ -954,6 +1112,49 @@ impl Bench {
     /// Fixed-step playback's ticks a frame (None: real time), for the game layer.
     pub fn ticks(&self) -> Option<f64> {
         self.ticks
+    }
+}
+
+/// `__bench.draws`: the lot's draw commands (`Lot::census`) and the indirect arguments on their way back.
+struct Census {
+    ids: Vec<u32>,
+    reads: Vec<client_render::gpu::Readback>,
+    commands: Vec<[u32; 7]>,
+}
+
+impl Census {
+    /// Once the arguments are back: a row a (core, view, phase, kind) with the commands issued, those the cull left
+    /// something to draw (`live`), the instances they draw and the regions they come from; and of both counts those
+    /// of regions drawn whole (`whole`), and those whose bounds are only near the view (`near`) or have left it
+    /// since the bundle was recorded (`gone`): [issued, live] each.
+    fn take(&self) -> Option<Value> {
+        let words: Vec<Vec<u32>> = self.reads.iter().map(|r| Some(r.take()?.0)).collect::<Option<_>>()?;
+        type Row = (u32, u32, u64, std::collections::BTreeSet<u32>, [[u32; 2]; 4]);
+        let mut rows: std::collections::BTreeMap<[u32; 4], Row> = std::collections::BTreeMap::new();
+        for &[core, view, phase, pipeline, region, row, why] in &self.commands {
+            let instances = words
+                .get(core as usize)
+                .and_then(|w| w.get(row as usize * 5 + 1))
+                .copied()
+                .unwrap_or(0);
+            let e = rows.entry([core, view, phase, pipeline]).or_default();
+            e.0 += 1;
+            e.1 += u32::from(instances > 0);
+            e.2 += u64::from(instances);
+            e.3.insert(region);
+            e.4[why as usize % 4][0] += 1;
+            e.4[why as usize % 4][1] += u32::from(instances > 0);
+        }
+        let rows: Vec<Value> = rows
+            .into_iter()
+            .map(|([core, view, phase, pipeline], (issued, live, instances, regions, why))| {
+                let (view, kind) = client_render::lot::Lot::census_names(view, pipeline);
+                json!({ "core": if core == 0 { "lot" } else { "side" }, "view": view, "phase": phase, "kind": kind,
+                    "issued": issued, "live": live, "instances": instances, "regions": regions.len(),
+                    "whole": why[0], "near": why[2], "gone": why[3] })
+            })
+            .collect();
+        Some(json!({ "rows": rows }))
     }
 }
 
@@ -1022,21 +1223,39 @@ fn counts_of(draws: &[f64]) -> Value {
 }
 
 /// `StepRun & { settleFrames }` of a finished run.
-fn run_of(run: &Run, end: f64) -> Value {
+fn run_of(run: &Run, end: f64, waited: [f64; 2]) -> Value {
     let draws = &run.draws;
     let zeros = vec![0.0; draws.len()];
+    let [shadow, lamp, pre, mirror] = &run.views;
+    // The frames in which the sun's picture of the still casters was drawn again, and why.
+    let name = |s: u8| client_render::policy::sun::Still::ALL[usize::from(s - 2).min(7)].name();
+    let whole: Vec<(usize, u8)> = run.sun.iter().copied().enumerate().filter(|(_, s)| *s >= 2).collect();
+    let still: Vec<Value> = whole.iter().map(|(f, s)| json!({ "frame": f, "why": [name(*s)] })).collect();
+    let moving = run.sun.iter().filter(|s| **s == 1).count();
+    let mut why = serde_json::Map::new();
+    for (_, s) in &whole {
+        let n = why.entry(name(*s)).or_insert(json!(0));
+        *n = json!(n.as_u64().unwrap_or(0) + 1);
+    }
     json!({
         "frames": draws.len(),
         "ticks": run.ran,
         "ms": end - run.t0,
-        "draws": draws, "shadowDraws": zeros, "mirrorDraws": zeros, "triangles": zeros,
-        "sunStill": [], "sunShadows": { "whole": 0, "moving": 0, "why": {}, "by": {} },
+        // (Where the run's time went: the client thread's frames, and its waits for the simulation's ticks and for
+        // the GPU, which overlap.)
+        "split": { "cpuMs": run.cpu, "simWaitMs": waited[0], "gpuWaitMs": waited[1] },
+        "draws": draws, "shadowDraws": shadow, "mirrorDraws": mirror, "lampDraws": lamp, "preDraws": pre,
+        "triangles": zeros,
+        "sunStill": still, "sunShadows": { "whole": whole.len(), "moving": moving, "why": why, "by": {} },
+        // (Frames the run held its clock before: [frame, what was not done (`LotView::working`), ms].)
+        "held": run.held,
         "drawsMean": draws.iter().sum::<f64>() / draws.len().max(1) as f64,
         "drawsMin": draws.iter().copied().fold(f64::INFINITY, f64::min),
         "drawsMax": draws.iter().copied().fold(f64::NEG_INFINITY, f64::max),
-        "hash": report::fingerprint(&[draws, &zeros, &zeros]),
+        "hash": report::fingerprint(&[draws, shadow, &zeros]),
         "building": ["", ""],
-        "lateBuilds": [],
+        // (The frames that held for a build past the limit, and were drawn without it.)
+        "lateBuilds": run.held.iter().filter(|h| h[2] >= HOLD_LIMIT_MS).map(|h| h[0]).collect::<Vec<_>>(),
         "settleFrames": run.settle_frames,
     })
 }

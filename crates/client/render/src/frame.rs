@@ -260,6 +260,13 @@ impl Frame<'_> {
         self.counts.sun = why.map_or(1, |w| 2 + w as u8);
     }
 
+    /// Of the draw commands `drew` counted: those into the lamps' layers, the depth pre-pass and the mirrors.
+    pub fn views_drew(&mut self, lamp: u32, pre: u32, mirror: u32) {
+        self.counts.lamp_draws += lamp;
+        self.counts.pre_draws += pre;
+        self.counts.mirror_draws += mirror;
+    }
+
     /// A buffer upload, counted.
     pub fn write(&mut self, buffer: &wgpu::Buffer, offset: u64, data: &[u8]) {
         self.counts.writes += 1;

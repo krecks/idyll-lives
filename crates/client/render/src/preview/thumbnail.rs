@@ -75,7 +75,7 @@ impl Thumbnails {
             size: (width.max(1), height.max(1)),
             at: now,
         });
-        budget.urgent(self.job);
+        budget.urgent(&self.job);
         ticket
     }
 
@@ -90,7 +90,7 @@ impl Thumbnails {
             !late
         });
         if !self.asked.is_empty() {
-            budget.urgent(self.job);
+            budget.urgent(&self.job);
         }
     }
 
@@ -108,7 +108,7 @@ impl Thumbnails {
         camera: &Camera,
         light: &Light,
     ) -> bool {
-        if !frame.jobs.has(self.job) || self.asked.is_empty() {
+        if !frame.jobs.has(&self.job) || self.asked.is_empty() {
             return false;
         }
         let t0 = (frame.gpu.hooks.now)();
