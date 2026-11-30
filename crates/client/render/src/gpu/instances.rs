@@ -107,6 +107,9 @@ pub struct Instances {
     free: Vec<u32>,
     /// The instances hidden or shown since `Core::upload` last took them (`Draws::shown_changed`).
     pub flips: Vec<u32>,
+    /// The instances out of sight whatever their owners say (`set_veiled`: a storey above the one in view), each
+    /// with what its owner last said (`set_hidden`), kept for when the veil lifts.
+    veiled: std::collections::HashMap<u32, bool>,
 }
 
 impl Instances {
@@ -115,6 +118,7 @@ impl Instances {
             table: Table::new(device, "instances", capacity, wgpu::BufferUsages::empty()),
             free: Vec::new(),
             flips: Vec::new(),
+            veiled: Default::default(),
         }
     }
 
@@ -131,6 +135,7 @@ impl Instances {
 
     /// The instance is gone (taken out of its region first: `Draws::unplace`).
     pub fn remove(&mut self, id: u32) {
+        self.veiled.remove(&id);
         self.table.set(
             id,
             InstanceRow {
@@ -152,6 +157,27 @@ impl Instances {
     }
 
     pub fn set_hidden(&mut self, id: u32, hidden: bool) {
+        if let Some(own) = self.veiled.get_mut(&id) {
+            *own = hidden;
+            return;
+        }
+        self.hide(id, hidden);
+    }
+
+    /// Instance `id` out of sight whatever `set_hidden` says of it (`veiled`), or as it says again.
+    pub fn set_veiled(&mut self, id: u32, veiled: bool) {
+        if !veiled {
+            if let Some(own) = self.veiled.remove(&id) {
+                self.hide(id, own);
+            }
+        } else if !self.veiled.contains_key(&id) {
+            self.veiled
+                .insert(id, self.get(id).flags & flags::HIDDEN != 0);
+            self.hide(id, true);
+        }
+    }
+
+    fn hide(&mut self, id: u32, hidden: bool) {
         let was = self.get(id).flags;
         let flags = if hidden {
             was | flags::HIDDEN

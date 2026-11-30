@@ -56,8 +56,10 @@ pub struct Interact {
     pub star: Vec<Part>,
     pub fx: fx::Effects,
     pub reduced_motion: bool,
-    /// The storey in view's first lot row (the lists are in lot rows; the world draws its rows over the ground's).
+    /// The storey in view's first lot row (the lists are in lot rows; the world draws its rows over the ground's),
+    /// and its floor's height (`storeyLayer`: the previews, the grid, the hover tile and the thing in hand ride on it).
     pub shift: f64,
+    pub lift: f64,
     /// Something changed since the last `meshes`.
     pub changed: bool,
 }
@@ -96,6 +98,7 @@ impl Interact {
     /// `ghost_parts` and adds it to the lot).
     pub fn set_ghost(&mut self, g: Option<&PlacementGhost>) -> bool {
         self.ghost.reduced_motion = self.reduced_motion;
+        self.ghost.storey = [self.lift, self.shift];
         self.changed = true;
         self.ghost.set(g)
     }
@@ -123,6 +126,15 @@ impl Interact {
         let e = eye.map(f64::from);
         let shift = self.shift;
         self.fx.write(&mut veil, &ax);
+        // (The storey layer's own from here to the land cursor, but the garage's and the porch's films, which stand
+        // on the ground: lifted to the storey in view.)
+        let lift = |veil: &mut Mesh, from: usize| {
+            for v in &mut veil.vertices[from..] {
+                v.position[1] += self.lift as f32;
+            }
+            veil.vertices.len()
+        };
+        let layer = veil.vertices.len();
         previews::edge_films(
             &mut veil,
             &self.edges,
@@ -133,12 +145,14 @@ impl Interact {
         if let Some((faces, c)) = &self.paint {
             previews::paint_films(&mut veil, faces, c, shift);
         }
+        lift(&mut veil, layer);
         if let Some(g) = &self.garage {
             previews::garage_films(&mut veil, g);
         }
         if let Some(p) = &self.porch {
             previews::porch_films(&mut veil, p);
         }
+        let layer = veil.vertices.len();
         // (The room overlay under the Floor tool's film, the grid over both.)
         previews::room_overlay(&mut veil, &self.rooms, shift);
         if let Some((tiles, c)) = &self.floor {
@@ -150,6 +164,7 @@ impl Interact {
         if let Some(t) = self.hover {
             previews::hover_tile(&mut veil, t, shift);
         }
+        lift(&mut veil, layer);
         if let Some(c) = &self.cursor {
             handles::land_cursor(&mut veil, c, height);
         }
@@ -171,7 +186,7 @@ impl Interact {
         let at: Vec<[f64; 3]> = self
             .handles
             .iter()
-            .map(|h| [h.x, h.y, h.z - shift])
+            .map(|h| [h.x, h.y + self.lift, h.z - shift])
             .collect();
         handles::arrows(&mut over, &self.handles, &at, self.hot.as_deref(), e);
         [solid, veil, over]

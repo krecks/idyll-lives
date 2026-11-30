@@ -34,7 +34,8 @@ use client_scene::model_parts_a::{Floats, sphere_data};
 use client_scene::model_parts_b::{GlowPiece, data_box, glow_data};
 use client_scene::object_motion::MotionParts;
 use client_scene::objects::{
-    LotObjects, LotView, LotWorld, Outline, RestProps, TemplateGlow, TemplateInfo, Updated, plan,
+    LotObjects, LotView, LotWorld, Outline, PlacedObject, RestProps, TemplateGlow, TemplateInfo,
+    Updated, plan,
 };
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -82,6 +83,18 @@ impl LotView for PlotView {
     // shortcut: no flat is closed; the flats' rule comes with the session's lot view (R-19/G-10).
     fn closed(&self, _: f64, _: f64, _: f64) -> bool {
         false
+    }
+}
+
+impl crate::interact::pick::Storeys for PlotView {
+    fn storey(&self) -> f64 {
+        self.storey
+    }
+    fn storey_of(&self, z: f64) -> f64 {
+        storey_of_row(&self.layout, z)
+    }
+    fn row_of(&self, k: f64) -> f64 {
+        storey_row(&self.layout, k)
     }
 }
 
@@ -341,6 +354,10 @@ pub struct Contents {
     mould: usize,
     /// The items' placements now.
     items: Vec<usize>,
+    /// The storey each thing is on (by id), and each copy's placement with its thing's storey: the copies of the
+    /// things above the storey in view are out of sight (`set_storey`).
+    on: HashMap<i64, f64>,
+    levels: Vec<(usize, f64)>,
 }
 
 impl Contents {
@@ -398,6 +415,20 @@ impl Contents {
         let mut objects = LotObjects::new();
         // (Moving parts cast on every preset this lot draws; Low's rule is R-08's.)
         objects.build(world, content, entry, view, groups, infos, true, &geometry);
+        // The storey of each thing placed, and by its group and copy (a group's buffers have a thing at one copy).
+        let on: HashMap<i64, f64> = objects
+            .placed
+            .iter()
+            .filter_map(|p| {
+                let o = world.objects.iter().find(|o| o.id == p.id)?;
+                Some((p.id as i64, LotView::storey_of(view, o.z)))
+            })
+            .collect();
+        let storey = |p: &PlacedObject| on.get(&(p.id as i64)).copied().unwrap_or(0.0);
+        let by_copy: HashMap<(usize, usize), f64> = (objects.placed.iter())
+            .map(|p| ((p.group, p.pop.index), storey(p)))
+            .collect();
+        let mut levels: Vec<(usize, f64)> = Vec::new();
         let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
         let mut glows = vec![Vec::new(); objects.glows.len()];
         let mut put =
@@ -418,6 +449,7 @@ impl Contents {
                     let m = objects.motion.hooks.row(buffer, i);
                     // (A moving part is drawn over the sun map's still picture: `SunShadow`.)
                     let mover = if j > 0 { flags::MOVER } else { 0 };
+                    levels.extend(by_copy.get(&(n, i)).map(|k| (scene.placed.len(), *k)));
                     put(scene, buffer, i, template, m, drawn[n] | mover);
                 }
             }
@@ -426,6 +458,7 @@ impl Contents {
                 let buffer = objects.glows[g].matrices;
                 for i in 0..d.count {
                     glows[g].push(scene.placed.len());
+                    levels.extend(by_copy.get(&(n, i)).map(|k| (scene.placed.len(), *k)));
                     let m = objects.motion.hooks.row(buffer, i);
                     put(scene, buffer, i, template, m, flags::SHOWN | flags::HIDDEN);
                 }
@@ -448,29 +481,35 @@ impl Contents {
                     }
                 };
                 let m = objects.motion.hooks.row(buffer, i);
+                levels.push((scene.placed.len(), storey(&objects.placed[i])));
                 put(scene, buffer, i, template, m, flags::SHOWN);
             }
         }
         // The props at rest on the things shown.
         let mut rest = Vec::new();
         for &(kind, key, at, turn) in REST_PROPS {
-            let on: Vec<(f64, [f32; 16])> = objects
+            let hosts: Vec<&PlacedObject> = objects
                 .placed
                 .iter()
                 .filter(|p| world.objects.iter().any(|o| o.id == p.id && o.def == kind))
+                .collect();
+            let held: Vec<(f64, [f32; 16])> = hosts
+                .iter()
                 .map(|p| (p.id, objects.motion.hooks.row(p.pop.matrices, p.pop.index)))
                 .collect();
-            let (Some(e), Some(f), false) = (entry(key), files.get(key), on.is_empty()) else {
+            let (Some(e), Some(f), false) = (entry(key), files.get(key), held.is_empty()) else {
                 continue;
             };
             let template = scene.template_of(f, &pieces(&e, f, finish), None, finish);
-            let props = RestProps::new(&on, at, turn);
+            let props = RestProps::new(&held, at, turn);
             let placed = props
                 .matrices
                 .as_chunks::<16>()
                 .0
                 .iter()
-                .map(|m| {
+                .zip(&hosts)
+                .map(|(m, host)| {
+                    levels.push((scene.placed.len(), storey(host)));
                     scene.place(template, &m.map(f64::from), DRAWN);
                     scene.placed.len() - 1
                 })
@@ -522,6 +561,21 @@ impl Contents {
             item_models,
             mould,
             items: Vec::new(),
+            on,
+            levels,
+        }
+    }
+
+    /// The storey thing `id` is on (None: not placed).
+    pub fn storey_of(&self, id: f64) -> Option<f64> {
+        self.on.get(&(id as i64)).copied()
+    }
+
+    /// `storey` in view (`setStorey`): the things above it out of sight on `lot` (they are built on every storey from
+    /// the ground up, `view` the top one's: no build when the view goes up or down), the others as they were.
+    pub fn set_storey(&self, lot: &mut Lot, storey: f64) {
+        for &(placement, k) in &self.levels {
+            lot.set_veiled(placement, k > storey);
         }
     }
 
@@ -805,5 +859,55 @@ mod tests {
         frame(&mut lot, 416.0);
         assert_eq!(lot.draws, (2, 1));
         assert_eq!(crate::pipelines::made_in_play(), 0);
+    }
+
+    /// A copy veiled (a storey above the one in view) is out of sight whatever hides or shows it meanwhile (a glow
+    /// lit, the hand letting go), and is as it was last told once the veil lifts.
+    #[test]
+    fn a_veiled_copy_stays_out_of_sight_until_the_veil_lifts() {
+        let Some(mut renderer) = renderer(320, 180) else {
+            return;
+        };
+        let layouts = Layouts::new(&renderer.gpu.device);
+        let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+        let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+        pollster::block_on(fill);
+        let mut scene = Scene::default();
+        let (v, i) = ball(12, 1.0, [255; 4]);
+        scene.templates.push(vec![Part {
+            kind: Kind::Opaque,
+            vertices: v,
+            indices: i,
+            cuts: Vec::new(),
+        }]);
+        let at = |x: f64| {
+            let mut m = [0.0; 16];
+            (m[0], m[5], m[10], m[15], m[12], m[13]) = (1.0, 1.0, 1.0, 1.0, x, 0.5);
+            m
+        };
+        scene.place(0, &at(0.0), DRAWN);
+        scene.place(0, &at(3.0), DRAWN);
+        let sun = crate::lot::test_sun(&mut renderer, [0.0; 3], 10.0);
+        let gpu = &renderer.gpu;
+        let mut lot =
+            Lot::new(gpu, &layouts, &set, &scene, &[], [0.0; 3], 10.0, sun).expect("made");
+        let ids = lot.placed(1).to_vec();
+        let hidden = |lot: &Lot| lot.core.instances.get(ids[0]).flags & flags::HIDDEN != 0;
+        assert!(!hidden(&lot));
+        lot.set_veiled(1, true);
+        assert!(hidden(&lot));
+        lot.set_hidden(&ids, false);
+        assert!(hidden(&lot), "shown under the veil: still out of sight");
+        lot.set_veiled(1, false);
+        assert!(!hidden(&lot));
+        lot.set_veiled(1, true);
+        lot.set_hidden(&ids, true);
+        lot.set_veiled(1, false);
+        assert!(hidden(&lot), "hidden under the veil: hidden once it lifts");
+        // (The other copy was never touched.)
+        assert_eq!(
+            lot.core.instances.get(lot.placed(0)[0]).flags & flags::HIDDEN,
+            0
+        );
     }
 }

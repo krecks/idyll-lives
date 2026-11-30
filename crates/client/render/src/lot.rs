@@ -1249,8 +1249,9 @@ pub struct Lot {
     house_preview: Option<wgpu::RenderPipeline>,
     key: Key,
     pipes: [[Option<wgpu::RenderPipeline>; 17]; 5],
-    /// The mirrors' reflections (R-12).
+    /// The mirrors' reflections (R-12), and the placement each glass is of.
     pub mirrors: Mirrors,
+    mirror_of: Vec<usize>,
     /// The post chain: the pre-pass's target, contact shading, bloom, the picture onto the canvas (R-10).
     pub post: Post,
     data_layout: wgpu::BindGroupLayout,
@@ -1277,6 +1278,8 @@ pub struct Lot {
     now: f64,
     targets: Option<Targets>,
     pub(crate) block: FrameBlock,
+    /// The room mask as shown and the scene's windowless tiles (`set_rooms` shows another storey's rooms).
+    room_map: (RoomMaskMap, Option<DarkTiles>),
     /// What was last drawn: an equal frame needs no drawing.
     drawn: Option<(Camera, Light, (u32, u32))>,
     /// GPU bytes: geometry, maps, the rest.
@@ -1614,7 +1617,8 @@ impl Lot {
             scene.dark.as_ref(),
             &mut block.rooms,
         );
-        let room_mask = room_mask.view;
+        let room_map = (room_mask, scene.dark.clone());
+        let room_mask = room_map.0.view.clone();
         let smp = crate::assets::textures::sampler(&gpu.device, set.key.anisotropy);
         // The sun map's compare as `lit.wgsl` reads it: reversed-Z, lit where the surface is no farther.
         let cmp = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
@@ -1717,7 +1721,12 @@ impl Lot {
                     )
             }),
         ];
-        // The glasses: each face of a copy's template, in the world.
+        // The glasses: each face of a copy's template, in the world; and the placement each is of.
+        let mirror_of: Vec<usize> = (scene.placed.iter().enumerate())
+            .flat_map(|(i, p)| {
+                (scene.mirrors.iter()).filter_map(move |(t, _)| (*t == p.template).then_some(i))
+            })
+            .collect();
         let faces: Vec<(bool, [f64; 16])> = scene
             .placed
             .iter()
@@ -1768,6 +1777,7 @@ impl Lot {
             key,
             pipes,
             mirrors,
+            mirror_of,
             post,
             data_layout: layouts.scene[1].clone(),
             map_parts,
@@ -1786,6 +1796,7 @@ impl Lot {
             now: 0.0,
             targets: None,
             block,
+            room_map,
             drawn: None,
             bytes: (geometry, maps_bytes, rest),
             draws: (0, 0),
@@ -1988,6 +1999,39 @@ impl Lot {
             self.core.instances.set_hidden(id, hidden);
         }
         self.drawn = None;
+    }
+
+    /// Placement `placement` (of `Scene::placed`) out of sight whatever else hides or shows it (`veiled`: a storey
+    /// above the one in view), or as it was told again: neither drawn nor casting meanwhile.
+    pub fn set_veiled(&mut self, placement: usize, veiled: bool) {
+        for (glass, _) in (self.mirror_of.iter().enumerate()).filter(|(_, p)| **p == placement) {
+            self.mirrors.set_hidden(glass, veiled);
+        }
+        for &id in self.placed.get(placement).into_iter().flatten() {
+            let flags = self.core.instances.get(id).flags;
+            self.core.instances.set_veiled(id, veiled);
+            if flags == self.core.instances.get(id).flags {
+                continue;
+            }
+            if flags & flags::CASTS_SUN != 0 {
+                self.sun.moved(false);
+            }
+            if let Some(lamp) = &mut self.lamp
+                && flags & flags::CASTS_LAMP != 0
+            {
+                lamp.moved(true, self.now);
+            }
+            self.drawn = None;
+        }
+    }
+
+    /// The rooms of the storeys shown from now on (`Scene::rooms`: another storey in view); the windowless tiles
+    /// stay the scene's.
+    pub fn set_rooms(&mut self, gpu: &Gpu, rooms: Option<&RoomMask>) {
+        let (map, dark) = (&mut self.room_map.0, self.room_map.1.as_ref());
+        if map.show(gpu, rooms, dark, &mut self.block.rooms) {
+            self.drawn = None;
+        }
     }
 
     /// Instances `ids` moved to `m` (column-major): the thing in hand, a pop.

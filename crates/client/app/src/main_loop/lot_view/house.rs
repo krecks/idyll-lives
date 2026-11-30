@@ -1,14 +1,16 @@
-//! The viewed lot's house in the lot (S-01): `client_scene::house` builds the ground storey as the TS's
+//! The viewed lot's house in the lot (S-01): `client_scene::house` builds each storey shown as the TS's
 //! `pc/house.ts` does, and its parts become the lot's templates. What follows the cutaway is cut here on the CPU for
 //! the camera's wall mode by H-03's shader cut: a part that follows the cutaway is a house mesh with its cut stream.
 
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
+use client_base::content_types_a::StairShape;
 use client_base::content_types_b::WindowStyleDef;
+use client_base::lens::WALL_HEIGHT;
 use client_base::protocol_build::{Axis, MeshArrays, WallEdge};
 use client_base::protocol_world::{GameKind, WorldMeshes, WorldStructure};
 use client_base::render_types::ViewRect;
-use client_base::storeys::{StoreyLayout, storey_row};
+use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
 use client_game::bridge::World;
 use client_render::gpu::instances::flags;
 use client_render::gpu::meshes::Vertex;
@@ -126,18 +128,74 @@ pub(super) fn vertices(
         .collect()
 }
 
-/// Adds the ground storey's house of the plot `[x, z, w, d]` to `scene`: what does not follow the cutaway, and the full
-/// walls for the sun's map, placed; what does, returned to be cut for each look (`cut_scene`).
+/// The stairwells of `world` as the house's storeys read them (`buildLot`): the tiles over each flight of stairs,
+/// open to the storey below, and the tile past each top step, on the storey above (`z * width + x`, lot rows).
+/// shortcut: stairs down to a basement leave the ground's floor whole (the TS opens it onto a shaft: `buildPit`, the
+/// ground dug away over it), until the pit and the dig are drawn (`LotView::storey`).
+fn stairwells(world: &World, content: &Content, layout: &StoreyLayout) -> (Vec<i64>, Vec<i64>) {
+    let (mut holes, mut landings) = (Vec::new(), Vec::new());
+    for o in world.objects.iter() {
+        let Some(def) = content.object(&o.def).filter(|d| d.stairs == Some(true)) else {
+            continue;
+        };
+        let k = storey_of_row(layout, o.z);
+        if k < 0.0 {
+            continue;
+        }
+        // (Rows from its storey up to the one above.)
+        let lift = storey_row(layout, k + 1.0) - storey_row(layout, k);
+        for z in 0..o.d as i64 {
+            for x in 0..o.w as i64 {
+                holes.push(((o.z + lift) as i64 + z) * world.width as i64 + o.x as i64 + x);
+            }
+        }
+        // A spiral winds round its square footprint and steps off its back left corner, to the left.
+        let (far, mid_w, mid_d) = (
+            o.w - 1.0,
+            ((o.w - 1.0) / 2.0).floor(),
+            ((o.d - 1.0) / 2.0).floor(),
+        );
+        let off = if def.stair == Some(StairShape::Spiral) {
+            [[-1.0, 0.0], [0.0, far + 1.0], [far + 1.0, far], [far, -1.0]]
+        } else {
+            [[mid_w, -1.0], [-1.0, mid_d], [mid_w, o.d], [o.w, mid_d]]
+        }[o.rot.rem_euclid(4.0) as usize];
+        landings.push(((o.z + off[1] + lift) * world.width + o.x + off[0]) as i64);
+    }
+    (holes, landings)
+}
+
+/// Adds the house of the plot `[x, z, w, d]` to `scene` on every storey from the ground up, each lifted to its
+/// height over the ground's rows (`buildLot`): what does not follow the cutaway and the full walls for the sun's map
+/// as they are, what follows it as house meshes cut in the shader, every storey's alike. Returns each placement made
+/// with its storey: those above the storey in view are kept out of sight (`applyStoreys`).
 pub fn add(
     scene: &mut Scene,
     world: &World,
     plot: [f64; 4],
+    content: &Content,
     looks: HouseLooks,
     material: &dyn Fn(&str) -> Option<MaterialEntry>,
     layers: bool,
-) {
+) -> Vec<(usize, f64)> {
     let mut structure = structure(world);
     let [x, z, w, d] = plot;
+    let layout = StoreyLayout {
+        depth: world.depth,
+        storey_depth: world.storey_depth,
+        storeys: world.storeys,
+        basement: world.basement,
+    };
+    let count = world.storeys.unwrap_or(1.0);
+    // The storeys built: the ground, then upstairs as far as there are walls.
+    let has_walls =
+        |z: f64| (world.walls.iter()).any(|e| e.z >= z && e.z <= z + d && e.x >= x && e.x <= x + w);
+    let shifts: Vec<f64> = (0..count.max(1.0) as u32)
+        .map(|k| storey_row(&layout, f64::from(k)))
+        .enumerate()
+        .take_while(|(k, shift)| *k == 0 || has_walls(z + shift))
+        .map(|(_, shift)| shift)
+        .collect();
     // The neighbour's walls standing on the plot's edge are its house's, not this one's: an edge on the plot's
     // outline with a room only on its outer side is left out (the TS draws it too, hidden in the neighbour's house).
     let room = |tx: f64, tz: f64| {
@@ -153,104 +211,120 @@ pub fn add(
         let (inner, outer) = match e.axis {
             Axis::V if e.x == x => ((e.x, e.z), (e.x - 1.0, e.z)),
             Axis::V if e.x == x + w => ((e.x - 1.0, e.z), (e.x, e.z)),
-            Axis::H if e.z == z => ((e.x, e.z), (e.x, e.z - 1.0)),
-            Axis::H if e.z == z + d => ((e.x, e.z - 1.0), (e.x, e.z)),
+            Axis::H if shifts.iter().any(|s| e.z == z + s) => ((e.x, e.z), (e.x, e.z - 1.0)),
+            Axis::H if shifts.iter().any(|s| e.z == z + s + d) => ((e.x, e.z - 1.0), (e.x, e.z)),
             _ => return false,
         };
         !room(inner.0, inner.1) && room(outer.0, outer.1)
     };
     structure.walls.retain(|e| !neighbours(e));
     structure.openings.retain(|o| !neighbours(&o.edge));
-    let layout = StoreyLayout {
-        depth: world.depth,
-        storey_depth: world.storey_depth,
-        storeys: world.storeys,
-        basement: world.basement,
-    };
-    // (Tiles with a room upstairs: no roof over them here; the roofs are drawn only with walls up anyway.)
-    let up = storey_row(&layout, 1.0);
-    let covered = |cx: f64, cz: f64| {
-        world.storeys.unwrap_or(1.0) > 1.0
-            && world
-                .rooms
-                .get(((cz + up) * world.width + cx) as usize)
-                .is_some_and(|r| *r != 0)
-    };
+    let (holes, landings) = stairwells(world, content, &layout);
     let mut planner = HousePlanner::new();
     planner.set_looks(looks);
-    let Some(plan) = planner.build(
-        &structure,
-        Some(&ViewRect { x, z, w, d }),
-        &StoreyBuild {
-            covered: Some(&covered),
-            ..Default::default()
-        },
-    ) else {
-        return;
-    };
-    let put = |scene: &mut Scene, part: &HousePart, turn: Option<([f64; 2], f64)>| {
-        if part.geo.empty() || part.roof {
-            return;
-        }
-        let (key, kind) = match &part.surface {
-            HouseSurface::Surface { key, .. } => (Some(key.as_str()), Kind::Opaque),
-            HouseSurface::Glass { .. } | HouseSurface::NeighbourGlass { .. } => {
-                (Some(materials::CLEAR_GLASS), Kind::Glass)
+    let put =
+        |scene: &mut Scene, part: &HousePart, turn: Option<([f64; 2], f64)>, at: &[f64; 16]| {
+            if part.geo.empty() || part.roof {
+                return;
             }
-            // (Black by its vertices' alpha: `overlay.wgsl`.)
-            HouseSurface::ContactShadow => (None, Kind::Contact),
+            let (key, kind) = match &part.surface {
+                HouseSurface::Surface { key, .. } => (Some(key.as_str()), Kind::Opaque),
+                HouseSurface::Glass { .. } | HouseSurface::NeighbourGlass { .. } => {
+                    (Some(materials::CLEAR_GLASS), Kind::Glass)
+                }
+                // (Black by its vertices' alpha: `overlay.wgsl`.)
+                HouseSurface::ContactShadow => (None, Kind::Contact),
+            };
+            let entry = key.and_then(material);
+            let surface = entry
+                .as_ref()
+                .map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, layers));
+            // (The entry's colour is the slot's; the vertices carry its alpha.)
+            let tint = [
+                1.0,
+                1.0,
+                1.0,
+                entry.as_ref().map_or(1.0, |e| e.alpha.unwrap_or(1.0)),
+            ];
+            let slot = scene.surface(surface);
+            let vs = vertices(&part.geo, slot, tint, turn);
+            let indices = part.geo.idx().to_vec();
+            let casts = if part.cast { flags::CASTS_SUN } else { 0 };
+            if part.shadow_only {
+                if let Some(t) = scene.mesh(kind, vs, indices) {
+                    scene.place(t, at, casts);
+                }
+                return;
+            }
+            if !part.cut {
+                if let Some(t) = scene.mesh(kind, vs, indices) {
+                    scene.place(t, at, flags::SHOWN | casts);
+                }
+                return;
+            }
+            // The walls cast whole and are cut in the shader by the wall mode in view.
+            let cuts = part
+                .geo
+                .cut()
+                .chunks(4)
+                .map(|k| [k[0], k[1], k[2], k[3]])
+                .collect();
+            let cut = match kind {
+                Kind::Glass => Kind::HouseGlass,
+                Kind::Contact => Kind::HouseContact,
+                _ => Kind::House,
+            };
+            let t = scene.house_part(cut, vs, indices, cuts);
+            if let Some(t) = t {
+                scene.place(t, at, flags::SHOWN | casts);
+            }
         };
-        let entry = key.and_then(material);
-        let surface = entry
-            .as_ref()
-            .map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, layers));
-        // (The entry's colour is the slot's; the vertices carry its alpha.)
-        let tint = [
-            1.0,
-            1.0,
-            1.0,
-            entry.as_ref().map_or(1.0, |e| e.alpha.unwrap_or(1.0)),
-        ];
-        let slot = scene.surface(surface);
-        let vs = vertices(&part.geo, slot, tint, turn);
-        let indices = part.geo.idx().to_vec();
-        let casts = if part.cast { flags::CASTS_SUN } else { 0 };
-        if part.shadow_only {
-            if let Some(t) = scene.mesh(kind, vs, indices) {
-                scene.place(t, &IDENTITY, casts);
-            }
-            return;
-        }
-        if !part.cut {
-            if let Some(t) = scene.mesh(kind, vs, indices) {
-                scene.place(t, &IDENTITY, flags::SHOWN | casts);
-            }
-            return;
-        }
-        // The walls cast whole and are cut in the shader by the wall mode in view.
-        let cuts = part
-            .geo
-            .cut()
-            .chunks(4)
-            .map(|k| [k[0], k[1], k[2], k[3]])
-            .collect();
-        let cut = match kind {
-            Kind::Glass => Kind::HouseGlass,
-            Kind::Contact => Kind::HouseContact,
-            _ => Kind::House,
+    let mut levels = Vec::new();
+    for (k, shift) in shifts.iter().enumerate() {
+        let (k, first) = (k as f64, scene.placed.len());
+        // No roof where a room upstairs stands on this one.
+        let up = storey_row(&layout, k + 1.0) - shift;
+        let covered = |cx: f64, cz: f64| {
+            k + 1.0 < count
+                && world
+                    .rooms
+                    .get(((cz + up) * world.width + cx) as usize)
+                    .is_some_and(|r| *r != 0)
         };
-        let t = scene.house_part(cut, vs, indices, cuts);
-        if let Some(t) = t {
-            scene.place(t, &IDENTITY, flags::SHOWN | casts);
+        let Some(plan) = planner.build(
+            &structure,
+            Some(&ViewRect {
+                x,
+                z: z + shift,
+                w,
+                d,
+            }),
+            &StoreyBuild {
+                upper: k > 0.0,
+                covered: Some(&covered),
+                holes: Some(&holes),
+                landings: Some(&landings),
+                ..Default::default()
+            },
+        ) else {
+            if k == 0.0 {
+                break;
+            }
+            continue;
+        };
+        // Lifted to its height, back over the ground's rows.
+        let mut at = IDENTITY;
+        (at[13], at[14]) = (k * WALL_HEIGHT, -shift);
+        for part in &plan.parts {
+            put(scene, part, None, &at);
         }
-    };
-    for part in &plan.parts {
-        put(scene, part, None);
-    }
-    for door in &plan.doors {
-        for part in &door.parts {
-            put(scene, part, Some((door.pivot, door.close)));
+        for door in &plan.doors {
+            for part in &door.parts {
+                put(scene, part, Some((door.pivot, door.close)), &at);
+            }
         }
+        levels.extend((first..scene.placed.len()).map(|p| (p, k)));
     }
     // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`, R-17.)
+    levels
 }

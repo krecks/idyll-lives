@@ -97,6 +97,8 @@ struct Item {
     normal: [f64; 3],
     corners: [[f64; 3]; 4],
     pick: Candidate,
+    /// Its thing is out of sight (`Mirrors::set_hidden`): no reflection, no glass.
+    hidden: bool,
 }
 
 /// The glass's uniform block (`Glass` in `wgsl/mirror.wgsl`).
@@ -251,6 +253,7 @@ impl Mirrors {
                     on_screen: false,
                     slot: None,
                 },
+                hidden: false,
             })
             .collect();
         let buffer = |label, size: usize| {
@@ -397,6 +400,15 @@ impl Mirrors {
         }
     }
 
+    /// Glass `i` (of `new`'s `faces`) out of sight with its thing (a storey above the one in view), or back: it takes
+    /// no reflection and is not drawn meanwhile. The reflections are given out again with the next frame.
+    pub fn set_hidden(&mut self, i: usize, hidden: bool) {
+        if let Some(item) = self.items.get_mut(i).filter(|item| item.hidden != hidden) {
+            item.hidden = hidden;
+            self.light = None;
+        }
+    }
+
     /// Before the frame's cull, the game camera posed (`view`, `proj`, from `eye`): gives the reflections to the
     /// nearest glasses on screen facing the camera and decides which to draw now. `light`: the game minute and
     /// whether the rest of the light (look, walls, diag) changed: either a step past the last told marks the
@@ -453,7 +465,7 @@ impl Mirrors {
             let lo = std::array::from_fn(|j| k.iter().map(|p| p[j]).fold(f64::INFINITY, f64::min));
             let hi =
                 std::array::from_fn(|j| k.iter().map(|p| p[j]).fold(f64::NEG_INFINITY, f64::max));
-            p.on_screen = policy::reaches(&frustum, lo, hi, 0.0);
+            p.on_screen = !item.hidden && policy::reaches(&frustum, lo, hi, 0.0);
             p.slot = item.pick.slot;
         }
         policy::pick(&mut picks[..n], count, &mut self.order);
@@ -675,6 +687,9 @@ impl Mirrors {
             let (Some(i), Some(t)) = (slot.owner, &slot.target) else {
                 continue;
             };
+            if self.items[i].hidden {
+                continue;
+            }
             if draws == 0 {
                 pass.set_pipeline(pipeline);
             }

@@ -18,11 +18,13 @@ use client_base::render_types::{
     GhostFront, LandCursor, LandCursorTone, PaintPreviewFace, PlacementGhost, PorchPreview,
     ResizeHandle, RoomOverlayTile, ViewRect, WallMode,
 };
+use client_base::storeys::{storey_of_row, storey_row};
 use client_game::bridge::World;
+use client_render::contents::PlotView;
 use client_render::device::Gpu;
 use client_render::gpu::instances::flags;
 use client_render::interact::fx::PopTarget;
-use client_render::interact::pick::{Ground, PickBox};
+use client_render::interact::pick::{Ground, PickBox, Storeys};
 use client_render::interact::{Interact, Overlay, previews};
 use client_render::lot::{Added, Camera, Kind, Lot, Part, Scene, Surface};
 use client_render::pipelines::{Layouts, Set};
@@ -44,6 +46,10 @@ pub struct Thing {
     pub placement: usize,
     pub template: usize,
     pub rect: [f64; 4],
+    /// Its storey, that storey's floor, its bottom above it (a wall's or the ceiling's things) and its top.
+    pub storey: f64,
+    pub y0: f64,
+    pub bottom: f64,
     pub height: f64,
     pub matrix: [f64; 16],
 }
@@ -55,6 +61,8 @@ pub type Materials = Box<dyn Fn(&str) -> Option<MaterialEntry>>;
 pub struct Made {
     pub world: Rc<World>,
     pub plot: [f64; 4],
+    /// The plot's view as built: its storeys' rows and the storey in view.
+    pub view: PlotView,
     pub looks: HouseLooks,
     pub material: Materials,
     pub layers: bool,
@@ -62,6 +70,15 @@ pub struct Made {
     pub things: Vec<Thing>,
     /// The selection marker's star (`model.marker`'s template), if its file came.
     pub star: Option<usize>,
+}
+
+impl Made {
+    /// The plot on the storey in view's rows.
+    fn storey_rect(&self) -> ViewRect {
+        let [x, z, w, d] = self.plot;
+        let z = z + storey_row(&self.view.layout, self.view.storey);
+        ViewRect { x, z, w, d }
+    }
 }
 
 #[derive(Default)]
@@ -99,6 +116,29 @@ impl BuildMode {
         self.css
     }
 
+    /// The world the lot was made of.
+    pub fn world(&self) -> Option<Rc<World>> {
+        self.made.as_ref().map(|m| m.world.clone())
+    }
+
+    /// The storey in view (`setStorey`): the things above it are not picked, and the storey layer (the previews, the
+    /// grid, the hover tile, the thing in hand) is on it.
+    pub fn set_view(&mut self, view: PlotView) {
+        let Some(m) = &mut self.made else { return };
+        m.view = view;
+        for (b, t) in self.boxes.iter_mut().zip(&m.things) {
+            b.hidden = t.storey > view.storey;
+        }
+        let row = storey_row(&view.layout, view.storey);
+        (self.interact.shift, self.interact.lift) = (row, view.storey * WALL_HEIGHT);
+        self.interact.changed = true;
+    }
+
+    /// A staged picture is asked for (`?build=`): its lot is the ground storey's (`setStorey 0`).
+    pub fn staged(&self) -> bool {
+        self.scene_name.is_some()
+    }
+
     pub fn new(url: &str) -> BuildMode {
         BuildMode {
             scene_name: super::param(url, "build").map(String::from),
@@ -127,15 +167,19 @@ impl BuildMode {
                 min_z: t.rect[1],
                 max_x: t.rect[0] + t.rect[2],
                 max_z: t.rect[1] + t.rect[3],
+                y0: t.y0,
+                bottom: t.bottom,
                 height: t.height,
-                ..Default::default()
+                hidden: false,
             })
             .collect();
+        let view = made.view;
         self.interact.star = made
             .star
             .and_then(|t| made.scene.templates.get(t).cloned())
             .unwrap_or_default();
         self.made = Some(made);
+        self.set_view(view);
         if let Some(name) = self.scene_name.clone() {
             self.stage(&name, gpu, lot);
         }
@@ -153,11 +197,17 @@ impl BuildMode {
             } if self.css.0 > 0.0 && self.scene_name.is_none() => {
                 // The pointer picks: the hover tile over the floor under it (`session.ts`), the thing under it.
                 let (o, d) = camera.ray(*x, *y, self.css.0, self.css.1);
-                let r = self.interact.picker.pick(o, d, &Ground, &self.boxes, &[]);
+                let storeys: &dyn Storeys = match &self.made {
+                    Some(m) => &m.view,
+                    None => &Ground,
+                };
+                let r = self.interact.picker.pick(o, d, storeys, &self.boxes, &[]);
+                // (The floor's point is in the storey's lot rows.)
+                let shift = self.interact.shift;
                 let inside = |g: &client_base::render_types::GroundPoint| {
                     self.made.as_ref().is_some_and(|m| {
                         let [px, pz, w, dd] = m.plot;
-                        g.x >= px && g.x < px + w && g.z >= pz && g.z < pz + dd
+                        g.x >= px && g.x < px + w && g.z - shift >= pz && g.z - shift < pz + dd
                     })
                 };
                 let hover = r
@@ -255,12 +305,13 @@ impl BuildMode {
         })
     }
 
-    /// `parts` added to the lot for real (a preview: casts nothing).
+    /// `parts` (the storey in view's, in its own rows) added to the lot for real (a preview: casts nothing).
     fn add(&mut self, gpu: &Gpu, lot: &mut Lot, parts: Vec<Part>) {
-        const I: [f32; 16] = [
-            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        let (y, z) = (self.interact.lift as f32, -self.interact.shift as f32);
+        let at = [
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, y, z, 1.0,
         ];
-        if let Some(a) = lot.add(gpu, &parts, &I, flags::SHOWN) {
+        if let Some(a) = lot.add(gpu, &parts, &at, flags::SHOWN) {
             self.built.push(a);
         }
     }
@@ -279,8 +330,9 @@ impl BuildMode {
             let diagonals = world.diagonals.clone().unwrap_or_default();
             let plan = planner.build(
                 &next,
-                Some(&rect(m.plot)),
+                Some(&m.storey_rect()),
                 &StoreyBuild {
+                    upper: m.view.storey > 0.0,
                     preview: true,
                     standing: Some(Standing {
                         walls: &world.walls,
@@ -303,8 +355,9 @@ impl BuildMode {
                             .filter_map(|p| self.part(p, Some((d.pivot, d.close)))),
                     );
                 }
+                let (storey, shift) = (m.view.storey, self.interact.shift);
                 self.add(gpu, lot, parts);
-                lot.set_hole(previews::wall_hole_for(&standing, 0.0, 0.0));
+                lot.set_hole(previews::wall_hole_for(&standing, storey, shift));
                 built = true;
             }
         }
@@ -335,8 +388,11 @@ impl BuildMode {
         planner.set_looks(m.looks.clone());
         let Some(plan) = planner.build(
             &house::structure(&m.world),
-            Some(&rect(m.plot)),
-            &StoreyBuild::default(),
+            Some(&m.storey_rect()),
+            &StoreyBuild {
+                upper: m.view.storey > 0.0,
+                ..Default::default()
+            },
         ) else {
             return false;
         };
@@ -829,10 +885,16 @@ impl BuildMode {
     /// What the simulation just accepted, played: rings, sparkles, dust.
     /// shortcut: a new thing's pop is not played (its instances are the next lot's); the rings and dust are.
     pub fn play(&mut self, effects: Vec<BuildEffect>) {
-        for e in &effects {
-            self.interact.fx.core.play(e);
-        }
         self.interact.changed |= !effects.is_empty();
+        let rows = self.made.as_ref().map(|m| m.view.layout);
+        for mut e in effects {
+            // (In lot rows: on its storey's floor, over the ground's rows.)
+            if let Some(rows) = &rows {
+                let k = storey_of_row(rows, e.z);
+                (e.z, e.y) = (e.z - storey_row(rows, k), Some(k * WALL_HEIGHT));
+            }
+            self.interact.fx.core.play(&e);
+        }
     }
 }
 

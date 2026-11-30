@@ -61,7 +61,8 @@ impl Session {
             })
             .collect();
         json!({
-            "width": w.width, "depth": w.depth, "storeys": w.storeys, "objects": objects,
+            "width": w.width, "depth": w.depth, "storeys": w.storeys, "storeyDepth": w.storey_depth,
+            "basement": w.basement, "objects": objects,
             "plots": &*w.plots, "households": &*w.households, "flats": w.flats.as_deref(),
             "sims": w.sims.iter().map(|s| json!({ "id": s.id, "name": s.name, "household": s.household,
                 "gender": s.gender, "stage": s.stage })).collect::<Vec<_>>(),
