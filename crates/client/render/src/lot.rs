@@ -2098,7 +2098,9 @@ impl Lot {
                 gpu,
                 &Config {
                     views: VIEWS as u32,
-                    phases: 2,
+                    // (Drawn in every phase of the lot's passes, as the core: with fewer, a later phase indexed the next view's bundles,
+                    // past the end at the last mirror.)
+                    phases: PHASES as u32,
                     cluster_tris: CLUSTER_TRIS,
                     vertices,
                     indices,

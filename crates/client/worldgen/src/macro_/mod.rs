@@ -14,7 +14,7 @@ mod ported;
 #[cfg(test)]
 mod preview;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};

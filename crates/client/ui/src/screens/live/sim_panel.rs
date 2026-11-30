@@ -7,7 +7,7 @@ use crate::a11y::Kind;
 use crate::kit::theme::*;
 use crate::kit::{Build, Button, El};
 use crate::layout::sense;
-use crate::layout::taffy::{AlignItems, Dimension, JustifyContent};
+use crate::layout::taffy::{AlignItems, Dimension, JustifyContent, LengthPercentage, Size};
 use crate::paint::{faded, rgb};
 use crate::text::Style;
 use client_base::protocol_ui::SimView;
@@ -316,8 +316,8 @@ fn needs(b: &mut Build, v: &View, sim: &SimView) {
     b.with(
         El::new()
             .key("needs")
-            .grid(2)
-            .gap(6.0)
+            .grid(4)
+            .style(|s| s.gap = Size { width: LengthPercentage::length(10.0), height: LengthPercentage::length(7.0) })
             .access(Kind::Box, "")
             .named("Needs")
             .class("needs"),
@@ -331,14 +331,15 @@ fn needs(b: &mut Build, v: &View, sim: &SimView) {
                     El::column()
                         .key(i)
                         .gap(3.0)
+                        .min_w(0.0)
                         .tip(&tip)
                         .sense(sense::HOVER)
                         .access(Kind::Box, "")
                         .class("need"),
                     |b| {
-                        b.with(El::row().gap(4.0), |b| {
+                        b.with(El::row().gap(4.0).min_w(0.0), |b| {
                             b.icon(&need.icon, 13.0, TEXT_MUTED);
-                            b.add(El::text(&need.label, Style::new(11.5, 600), TEXT));
+                            b.add(El::text(&need.label, Style::new(10.5, 550), TEXT_MUTED).cut());
                         });
                         match value {
                             Some(x) => super::bar(b, x, need_ink(x), 5.0),

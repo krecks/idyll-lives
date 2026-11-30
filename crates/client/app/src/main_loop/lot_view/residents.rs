@@ -93,9 +93,30 @@ impl Life {
                 &manifests,
             ));
             let (into, of, none) = (built.clone(), world.clone(), failed.clone());
+            // The beds' files by model key (the build's copy where there is one), for their bedding's colour.
+            let files: std::collections::HashMap<String, String> = assets
+                .entries
+                .iter()
+                .filter_map(|(key, e)| {
+                    let url = e.get("url")?.as_str()?;
+                    Some((
+                        key.clone(),
+                        assets
+                            .copies
+                            .get(url)
+                            .cloned()
+                            .unwrap_or_else(|| url.to_string()),
+                    ))
+                })
+                .collect();
+            let view = View::with_colours(Box::new(move |key: &str, name: &str| {
+                let (url, name) = (files.get(key).cloned(), name.to_string());
+                Box::pin(async move {
+                    client_render::residents::file_colour(&bytes(&url?).await.ok()?, &name)
+                })
+            }));
             wasm_bindgen_futures::spawn_local(async move {
-                let mut chars =
-                    Characters::new(View::default(), registry, Some(content), false, casts);
+                let mut chars = Characters::new(view, registry, Some(content), false, casts);
                 if chars.init(&mut Fetch).await {
                     let objects: Vec<ObjectPlacement> =
                         of.objects.iter().map(|o| (**o).clone()).collect();
