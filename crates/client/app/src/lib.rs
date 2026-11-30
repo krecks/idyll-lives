@@ -12,6 +12,10 @@ pub mod dev;
 #[cfg(feature = "bench")]
 pub mod hooks;
 pub mod job_main;
+/// Bench builds count every allocation (`__memCensus().alloc`, `__gameStats().frameAllocs`).
+#[cfg(feature = "bench")]
+#[global_allocator]
+static ALLOC: hooks::spans::Counting = hooks::spans::Counting;
 pub mod main_loop;
 
 use wasm_bindgen::prelude::*;

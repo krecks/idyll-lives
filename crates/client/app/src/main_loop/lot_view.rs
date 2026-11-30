@@ -2437,6 +2437,13 @@ impl LotView {
                             let (ms, turns, longest) = l.paced;
                             self.build_ms =
                                 (ms, turns, longest, (renderer.gpu.hooks.now)() - began);
+                            #[cfg(feature = "bench")]
+                            crate::hooks::spans::record(
+                                "world build",
+                                began,
+                                self.build_ms.3,
+                                Some(format!("{ms:.1} ms of the thread, {turns} turns")),
+                            );
                             let material = move |key: &str| -> Option<MaterialEntry> {
                                 serde_json::from_value(assets.entries.get(key)?.clone()).ok()
                             };

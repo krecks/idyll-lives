@@ -73,8 +73,21 @@ startPlacing, startMoving, rotatePlacing, toggleEyedropper, undo, redo, buildGar
 edges, films, arrows with their places, the grid, the left drag), `__osw.held()` (the thing hidden where it stood),
 `__osw.lot()` (the walls, garages, porches and porch pieces); `__camera(pose?)` poses the game's own camera (the
 lot view answers before D-01's held pose); `__gameStats().session.busy` (the lot, street or plants still building)
-and `.buildShows` (Build mode's previews put on the lot: count, mean and most ms). Still D-02's: `__osw.focusSim, stats`, `__sims`, `__content`, `__renderer`,
-`__places`, `__lookInside`, `__cars`, `__lights`, `__customise`, `__crash` and the rest of the table.
+and `.buildShows` (Build mode's previews put on the lot: count, mean and most ms). **D-02's (`client/app/src/hooks/`, `bench` builds; `rs-debug.mjs` checks them)**: `__sims`, `__cars`, `__lights` (the TS's
+shapes; rows past the snapshot are left out, not NaN), `__content()` (`{needs, skills, socials, phoneActions, objectIds}`)
+and **`__content('object', id)`** (the definition, `null` when there is none: this replaces the TS's `__content.object(id)`;
+`check.mjs` edited), `__places()` (`template` is always null: `houses.json` is not loaded by the client), `__lookInside(name,
+storey = 0)`, `__customise(id | null)`, `__crash('panic' | 'throw' | 'hang' | 'render')` (the first three to the sim
+worker, `render` panics the client's next frame: its calls then reject), `__osw.focusSim(id)`, `__osw.stats()` (the same
+as `__gameStats()`), `__renderer.objectClips(id)` (`[name, {kind, time, duration}][]`), `.objectMotions(id)`,
+`.objectBox(id)` (`{height, bottom}`), `.cameraInfo()`, `__birds()` (`{stats, inside, birds}`), `__birdFly(id, where)`,
+`__birdTime(scale)`. Answers `null` where the TS's did (`__lookInside`, `__content`, `__renderer.*`); the rest say
+`undefined` for nothing. **Refused with an error, not faked**: `__renderer.objectPoints` (no CPU copy of a model's
+vertices is kept) and `__renderer.keepRoof` (no such switch). **Not up** (their screens are P4's or the tool is
+gone): `__land`, `__landDebug`, `__streetBridges`, `__streetGap`, `__groundDrawn`, `__townEditor`, `__llmBench`,
+`__wasmPanic` (a Rust panic's message reaches the page through the workers' own error path, A-03). `__perfReport`'s
+`entries` now have the client's own spans (`world build`, `save`) with the job workers', `slowest` those over 20 ms;
+`__memCensus().alloc` and `__gameStats().frameAllocs` are the counting allocator's.
 
 | Hook | Arguments | Returns | Readers | Rust |
 |---|---|---|---|---|
