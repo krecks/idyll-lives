@@ -160,3 +160,63 @@ fn cpu_graphs_match_todays_runtime() {
         assert!(rel < 1e-3, "wav rel {rel}");
     }
 }
+
+/// A native device (Metal here), or none (a machine without a GPU: the GPU checks say so and pass).
+pub(super) fn gpu(p: &Pack) -> Option<gpu::GpuBackend> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+        power_preference: wgpu::PowerPreference::HighPerformance,
+        ..Default::default()
+    }))
+    .ok();
+    let Some(adapter) = adapter else {
+        eprintln!("tts: no GPU: skipped");
+        return None;
+    };
+    let (d, q) =
+        pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).ok()?;
+    let gpu_bytes = meta_num(&p.header.meta, "gpu_bytes").unwrap() as u64;
+    let b = pollster::block_on(gpu::GpuBackend::new(d, q, gpu_bytes));
+    b.upload(0, &weights(p)[..gpu_bytes as usize]);
+    Some(b)
+}
+
+/// The GPU's line against the CPU's: each program's outputs within float rounding of each other.
+#[test]
+fn gpu_matches_cpu() {
+    let Some(p) = pack() else { return };
+    let Some(mut g) = gpu(&p) else { return };
+    let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
+    let mut c = CpuBackend {
+        weights: weights(&p),
+        arena: vec![],
+    };
+    m.init(&mut c);
+    m.init(&mut g);
+    let fx = &cases()[0];
+    let text = fx["text"].as_str().unwrap();
+    let style = fx["style"].as_str().unwrap();
+    let now = || 0.0;
+    let (wc, tc) = pollster::block_on(speak(&m, &mut c, text, style, 1.0, &now)).unwrap();
+    let (wg, tg) = pollster::block_on(speak(&m, &mut g, text, style, 1.0, &now)).unwrap();
+    eprintln!(
+        "duration cpu {} gpu {}; frames {} {}",
+        tc.duration, tg.duration, tc.frames, tg.frames
+    );
+    assert_eq!(tc.frames, tg.frames);
+    let (max, rel) = diff(&wg, &wc);
+    eprintln!(
+        "gpu vs cpu wav: max {max:.2e} rel {rel:.2e}; {} dispatches",
+        g.dispatches
+    );
+    assert!(rel < 1e-3, "gpu vs cpu rel {rel}");
+    let (max, rel) = diff(&wg, &bin(fx["wav"].as_str().unwrap()));
+    eprintln!("gpu vs today's wav: max {max:.2e} rel {rel:.2e}");
+    assert!(rel < 1e-3, "gpu vs today's rel {rel}");
+    // The same line again on the same device: the same samples.
+    let (again, _) = pollster::block_on(speak(&m, &mut g, text, style, 1.0, &now)).unwrap();
+    assert!(
+        again == wg,
+        "the GPU gave different samples for the same line"
+    );
+}

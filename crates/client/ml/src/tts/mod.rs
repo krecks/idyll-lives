@@ -299,9 +299,9 @@ pub async fn speak<B: Backend>(
     b.write(fr.te_x, &te);
     b.write(fr.style, ttl);
     b.run(&p.ops);
-    let enc = b.read(fr.dp_x, 64).await;
-    let conv = b.read(fr.dp_c, 64).await;
-    let duration = m.duration(&enc, &conv, sdp);
+    // One readback: the sentence token's row of both (they lie in that order).
+    let both = b.read(fr.dp_x, fr.dp_c - fr.dp_x + 64).await;
+    let duration = m.duration(&both[..64], &both[(fr.dp_c - fr.dp_x) as usize..], sdp);
     let t1 = now();
     let speed = BASE_SPEED * speed;
     let seconds = duration as f64 / speed;
