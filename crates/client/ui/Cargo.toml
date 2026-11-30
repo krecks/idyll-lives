@@ -13,6 +13,8 @@ cosmic-text = { version = "0.19", default-features = false, features = ["std", "
 serde.workspace = true
 serde_json.workspace = true
 taffy = "0.15"
+# (The glyphs' rasteriser, linked already through cosmic-text: it draws the icons and the paths too.)
+zeno = "0.3"
 
 # (The paint test draws a frame through the renderer on the machine's GPU.)
 [dev-dependencies]

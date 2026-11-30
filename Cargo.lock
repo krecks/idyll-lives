@@ -457,6 +457,7 @@ dependencies = [
  "serde",
  "serde_json",
  "taffy",
+ "zeno",
 ]
 
 [[package]]

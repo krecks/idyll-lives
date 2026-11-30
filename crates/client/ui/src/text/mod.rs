@@ -5,12 +5,13 @@
 //! atlas (`paint::Atlas`) at the device's pixels, at a quarter-pixel place along the line, unhinted as Chrome draws
 //! them on a Mac, and a line's baseline is where Chrome puts it there.
 //!
-//! Not here yet (U-02): the optical-size axis above 14 px (cosmic-text sets the weight axis only; at 14 px and
-//! under the face's default is the right cut), ellipsis, a slanted cut for the 8 italic hints.
+//! Not here: the optical-size axis above 14 px (cosmic-text sets the weight axis only; at 14 px and under the
+//! face's default is the right cut), a slanted cut for the 8 italic hints.
 
 use cosmic_text::{
-    Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FeatureTag, FontFeatures, FontSystem,
-    LayoutGlyph, Metrics, Shaping, SwashCache, SwashContent, Weight, Wrap, fontdb,
+    Attrs, Buffer, CacheKey, CacheKeyFlags, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag,
+    FontFeatures, FontSystem, LayoutGlyph, Metrics, Shaping, SwashCache, SwashContent, Weight,
+    Wrap, fontdb,
 };
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -44,6 +45,18 @@ impl Style {
     }
 }
 
+/// How words are set in a width.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Flow {
+    /// One line, as long as the words.
+    #[default]
+    Line,
+    /// Wrapped at the width.
+    Wrap,
+    /// One line, cut with an ellipsis at the width.
+    Cut,
+}
+
 /// A shaped text: its size in CSS pixels and its glyphs, each with its line's baseline.
 #[derive(Debug, Default)]
 pub struct Shaped {
@@ -61,7 +74,7 @@ pub struct Mask {
     pub data: Vec<u8>,
 }
 
-type Key = (String, u32, u16, bool, u32, Option<u32>);
+type Key = (String, u32, u16, bool, u32, Option<u32>, Flow);
 
 /// More kept shapings than this and all are let go (a screen holds a few hundred).
 const KEPT: usize = 4096;
@@ -106,8 +119,24 @@ impl Text {
         &self.family
     }
 
-    /// `text` shaped in `style`, wrapped at `width` CSS pixels (None: one line a paragraph).
-    pub fn shape(&mut self, text: &str, style: Style, width: Option<f32>) -> Rc<Shaped> {
+    /// The face's ascent and descent at `size` pixels, whole pixels as Chrome lays lines out on a Mac.
+    pub fn ascent_descent(&self, size: f32) -> (f32, f32) {
+        ((self.ascent * size).round(), (self.descent * size).round())
+    }
+
+    /// `text` shaped in `style`: wrapped or cut at `width` pixels as `flow` says (no width, or `Flow::Line`: one
+    /// line a paragraph).
+    pub fn shape(
+        &mut self,
+        text: &str,
+        style: Style,
+        width: Option<f32>,
+        flow: Flow,
+    ) -> Rc<Shaped> {
+        let (width, flow) = match (width, flow) {
+            (Some(width), Flow::Wrap | Flow::Cut) => (Some(width), flow),
+            _ => (None, Flow::Line),
+        };
         let key = (
             text.to_string(),
             style.size.to_bits(),
@@ -115,6 +144,7 @@ impl Text {
             style.tabular,
             style.line.to_bits(),
             width.map(f32::to_bits),
+            flow,
         );
         if let Some(kept) = self.shaped.get(&key) {
             return kept.clone();
@@ -130,20 +160,20 @@ impl Text {
             .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
             .font_features(features);
         let mut buffer = Buffer::new_empty(Metrics::new(style.size, style.size * style.line));
-        buffer.set_wrap(if width.is_some() {
+        buffer.set_wrap(if flow == Flow::Wrap {
             Wrap::WordOrGlyph
         } else {
             Wrap::None
         });
+        if flow == Flow::Cut {
+            buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
+        }
         buffer.set_size(width, None);
         buffer.set_text(text, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
         // The baseline in its line as Chrome places it (on a Mac, where it lays out in CSS pixels): the ascent and
         // the descent rounded to whole pixels, the lower half of what is left of the line's height above them.
-        let (ascent, descent) = (
-            (self.ascent * style.size).round(),
-            (self.descent * style.size).round(),
-        );
+        let (ascent, descent) = self.ascent_descent(style.size);
         let baseline = ascent + ((style.size * style.line - ascent - descent) / 2.0).floor();
         let mut shaped = Shaped::default();
         for run in buffer.layout_runs() {
@@ -200,23 +230,30 @@ pub(crate) mod tests {
         let mut t = text();
         assert_eq!(t.family(), "Inter Variable");
         // Latin, Latin Extended, Vietnamese, Cyrillic, Greek: every letter has a glyph (glyph 0 is the missing one).
-        let s = t.shape("Aa éß Łő Ễ Жд Ωλ €", Style::new(12.0, 400), None);
+        let s = t.shape(
+            "Aa éß Łő Ễ Жд Ωλ €",
+            Style::new(12.0, 400),
+            None,
+            Flow::Line,
+        );
         assert!(s.glyphs.iter().all(|(g, _)| g.glyph_id != 0), "{s:?}");
         // Outside the coverage (CJK) there is no glyph: the text field shows it, the drawn text cannot.
-        let cjk = t.shape("日本", Style::new(12.0, 400), None);
+        let cjk = t.shape("日本", Style::new(12.0, 400), None, Flow::Line);
         assert!(cjk.glyphs.iter().all(|(g, _)| g.glyph_id == 0));
     }
 
     #[test]
     fn weights_between_the_named_ones_are_their_own_cut() {
         let mut t = text();
-        let width =
-            |t: &mut Text, weight| t.shape("Household", Style::new(13.0, weight), None).width;
+        let width = |t: &mut Text, weight| {
+            t.shape("Household", Style::new(13.0, weight), None, Flow::Line)
+                .width
+        };
         let (w500, w550, w600) = (width(&mut t, 500), width(&mut t, 550), width(&mut t, 600));
         assert!(w500 < w550 && w550 < w600, "{w500} {w550} {w600}");
         // And the ink follows: the 750 cut covers more than the 550 one.
         let ink = |t: &mut Text, weight| {
-            let s = t.shape("m", Style::new(13.0, weight), None);
+            let s = t.shape("m", Style::new(13.0, weight), None, Flow::Line);
             let key = s.glyphs[0].0.physical((0.0, 0.0), 2.0).cache_key;
             let mask = t.raster(key).expect("ink");
             mask.data.iter().map(|&a| u32::from(a)).sum::<u32>()
@@ -228,29 +265,43 @@ pub(crate) mod tests {
     fn half_pixel_sizes_tabular_numerals_and_wrapping() {
         let mut t = text();
         let (a, b, c) = (
-            t.shape("Sample", Style::new(11.0, 500), None).width,
-            t.shape("Sample", Style::new(11.5, 500), None).width,
-            t.shape("Sample", Style::new(12.0, 500), None).width,
+            t.shape("Sample", Style::new(11.0, 500), None, Flow::Line)
+                .width,
+            t.shape("Sample", Style::new(11.5, 500), None, Flow::Line)
+                .width,
+            t.shape("Sample", Style::new(12.0, 500), None, Flow::Line)
+                .width,
         );
         assert!(a < b && b < c);
         // Tabular: 1 is as wide as 0; proportional: narrower.
         let tab = Style::new(12.0, 500).tabular();
         assert_eq!(
-            t.shape("1111", tab, None).width,
-            t.shape("0000", tab, None).width
+            t.shape("1111", tab, None, Flow::Line).width,
+            t.shape("0000", tab, None, Flow::Line).width
         );
         assert!(
-            t.shape("1111", Style::new(12.0, 500), None).width
-                < t.shape("0000", Style::new(12.0, 500), None).width
+            t.shape("1111", Style::new(12.0, 500), None, Flow::Line)
+                .width
+                < t.shape("0000", Style::new(12.0, 500), None, Flow::Line)
+                    .width
         );
         // Wrapped at a width: more lines, no line wider.
         let long = "The household moved in on a quiet street";
-        let one = t.shape(long, Style::new(12.0, 400), None);
-        let wrapped = t.shape(long, Style::new(12.0, 400), Some(100.0));
+        let one = t.shape(long, Style::new(12.0, 400), None, Flow::Line);
+        let wrapped = t.shape(long, Style::new(12.0, 400), Some(100.0), Flow::Wrap);
         assert!(wrapped.width <= 100.0 && wrapped.height > one.height * 2.0);
         // Kept: the same question is not shaped again.
         let before = t.shapings;
-        t.shape(long, Style::new(12.0, 400), Some(100.0));
+        t.shape(long, Style::new(12.0, 400), Some(100.0), Flow::Wrap);
         assert_eq!(t.shapings, before);
+        // Cut at a width: one line, no wider, ending in the ellipsis.
+        let cut = t.shape(long, Style::new(12.0, 400), Some(100.0), Flow::Cut);
+        assert!(cut.width <= 100.0 && cut.height == one.height, "{cut:?}");
+        assert!(cut.glyphs.len() < one.glyphs.len());
+        let dots = t.shape("…", Style::new(12.0, 400), None, Flow::Line);
+        assert_eq!(
+            cut.glyphs.last().map(|g| g.0.glyph_id),
+            dots.glyphs.last().map(|g| g.0.glyph_id)
+        );
     }
 }
