@@ -335,7 +335,7 @@ impl Form {
             for w in &wishes {
                 b.with(El::row().key(("wish", &w.key)).w_full().gap(8.0), |b| {
                     b.icon(&w.icon, 15.0, TEXT_MUTED);
-                    b.add(El::text(&w.text, BODY, TEXT).cut().grow());
+                    b.add(El::text(&w.text, BODY, TEXT).wrapped().grow());
                     match &w.action {
                         Some(a) => {
                             let words = match a {

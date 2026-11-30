@@ -21,9 +21,9 @@ use crate::layout::taffy::AlignItems;
 use crate::paint::Color;
 use client_base::content_index::Content;
 use client_base::protocol_ui::{GoalIn, Routine, RoutineIn, SimView};
-use serde::Serialize;
 use client_logic::format::WEEKDAYS;
 use client_logic::planner::{DAY, SNAP, activity_color, activity_label, conflicts, duration, hhmm};
+use serde::Serialize;
 
 /// A colour from "#rrggbb".
 pub(crate) fn hex(s: &str) -> Color {
@@ -257,16 +257,6 @@ impl Planner {
         self.timers(b.now());
         if b.modal("Planner", 1180.0, |b| self.body(b, d)) {
             self.close(b.now());
-        }
-        // (Replacing a week asks first.)
-        if let Some(p) = self.preset {
-            let words = format!("Replace this week with \"{}\"?", PRESETS[p].0);
-            if let Some(yes) = b.confirm("Replace this week?", &words, "Replace", false) {
-                self.preset = None;
-                if yes {
-                    self.apply_preset(p, d, b.now());
-                }
-            }
         }
     }
 
@@ -535,6 +525,30 @@ impl Planner {
                 }
             },
         );
+        // Replacing a week asks first (in the planner: a glass dialog over this glass dialog would hide it).
+        if let Some(p) = self.preset {
+            let words = format!("Replace this week with \"{}\"?", PRESETS[p].0);
+            let ask = El::row()
+                .key("ask")
+                .gap(8.0)
+                .pad_xy(12.0, 8.0)
+                .w_full()
+                .bg(SURFACE_MUTED, RADIUS_SM)
+                .role("alertdialog")
+                .named("Replace this week?");
+            b.with(ask, |b| {
+                b.add(El::text(&words, BODY, TEXT).cut().grow());
+                if b.button(Button::new("Cancel")).clicked {
+                    self.preset = None;
+                }
+                if b.button(Button::new("Replace").tone(Tone::DangerSolid))
+                    .clicked
+                {
+                    self.preset = None;
+                    self.apply_preset(p, d, b.now());
+                }
+            });
+        }
         if let Some((words, at)) = ghost {
             let over = self
                 .grid

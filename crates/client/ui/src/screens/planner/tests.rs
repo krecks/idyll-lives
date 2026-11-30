@@ -469,7 +469,10 @@ fn keys_that_come_within_one_frame_all_count() {
     page.step(300.0);
     let list = page.sent().expect("sent").clone();
     let train = list.iter().find(|r| r.activity == "train").unwrap();
-    assert_eq!((train.start, train.minutes, train.days), (1095.0, 75.0, 84.0));
+    assert_eq!(
+        (train.start, train.minutes, train.days),
+        (1095.0, 75.0, 84.0)
+    );
 }
 
 #[test]
@@ -485,6 +488,9 @@ fn an_activity_dragged_from_the_palette_is_added_where_it_is_dropped() {
     page.drag(from, [to[0] - from[0], to[1] - from[1]]);
     page.step(400.0);
     let list = page.sent().expect("sent").clone();
-    let created = list.iter().find(|r| r.activity == "create").expect("a block of the dragged activity");
+    let created = list
+        .iter()
+        .find(|r| r.activity == "create")
+        .expect("a block of the dragged activity");
     assert_eq!((created.days, created.start), (32.0, 600.0));
 }

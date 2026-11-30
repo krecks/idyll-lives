@@ -749,7 +749,9 @@ fn screen(b: &mut Build, s: &mut State) {
         .align(AlignItems::START)
         .style(|style| style.align_content = AlignContent::START);
     b.with(root, |b| {
-        spike(b, s);
+        if s.planner.is_none() {
+            spike(b, s);
+        }
         if s.overlay {
             let look = panel(s, false);
             let el = El::column()
@@ -774,6 +776,13 @@ fn screen(b: &mut Build, s: &mut State) {
             gallery(b, s);
         }
         if let Some(p) = &mut s.planner {
+            // (What changes each frame of the `I` run, as the spike's label does.)
+            let ticks = format!("tick {}", s.ticks);
+            b.add(
+                El::text(&ticks, SMALL, TEXT_INVERSE)
+                    .absolute(Some(8.0), Some(8.0), None, None)
+                    .through(),
+            );
             let data = planner::Data {
                 content: &p.content,
                 sims: &p.sims,

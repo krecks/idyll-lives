@@ -75,6 +75,20 @@ pub struct Edit {
     pub slot: Option<(usize, f64)>,
 }
 
+/// A block this short cuts its words at its edge; a taller one has room for them (and one clip less is one draw
+/// less in pass 14: every clip is a run of its own).
+const SHORT: f32 = 20.0;
+
+trait Clipped {
+    fn clipped(self, clip: bool) -> Self;
+}
+
+impl Clipped for El {
+    fn clipped(self, clip: bool) -> El {
+        if clip { self.clip() } else { self }
+    }
+}
+
 /// `el` over day column `day` of the body, `top` pixels down and `height` high, a little in from the column's sides.
 fn at_day(el: El, day: usize, top: f32, height: f32) -> El {
     el.style(move |s| {
@@ -348,7 +362,7 @@ impl Memo {
                 b.with(
                     at_day(El::column().key(("work", k)), s.day as usize, top, height)
                         .pad_xy(6.0, 3.0)
-                        .clip()
+                        .clipped(s.head && height < SHORT)
                         .bg([0.47, 0.5, 0.58, 0.16], 7.0)
                         .border(1.0, [0.47, 0.5, 0.58, 0.3])
                         .through(),
@@ -389,7 +403,7 @@ impl Memo {
                     height,
                 )
                 .pad_xy(6.0, 3.0)
-                .clip()
+                .clipped(s.head && height < SHORT)
                 .bg([tint[0], tint[1], tint[2], 0.22 * alpha], 7.0)
                 .border(1.0, [tint[0], tint[1], tint[2], 0.7 * alpha])
                 .through()
@@ -431,7 +445,7 @@ impl Memo {
                 let is_bad = bad.contains(&i);
                 let mut el = at_day(El::column().key(own), s.day as usize, top, height)
                     .pad_xy(6.0, 3.0)
-                    .clip()
+                    .clipped(s.head && height < SHORT)
                     .bg(mix_white(tint, 0.18), 7.0)
                     .access(Kind::Button, &name)
                     .attr("aria-pressed", is_selected.to_string())

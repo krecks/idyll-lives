@@ -12,7 +12,12 @@
  * - the goals: reordered by the grip's keys and by dragging it, dropped, added, an idea taken, the purchase.
  * Pictures into `--out`.
  *
+ * `--measure` (instead of the checks): the planner's cost at 3840 x 2160: pass 14's GPU time by pass timestamps with the
+ * planner open and with no interface (the floor), and the client thread's time a frame while the whole screen is built
+ * again every frame (the worst case; the page's `I` key), six runs of 120 frames each, the least and the median.
+ *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-planner.mjs [--port 5471] [--threads worker,main] [--out render-plan/notes/U-05]
+ *   [--measure [--throughput] [--query '&diag=noglass']]
  *
  * Needs Playwright like render.mjs (`PLAYWRIGHT`). A line a check; exits non-zero when one fails.
  */
@@ -30,7 +35,10 @@ const threads = flag('threads', 'worker,main').split(',');
 const out = resolve(ROOT, flag('out', 'render-plan/notes/U-05'));
 mkdirSync(out, { recursive: true });
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5471')) });
-const { browser } = await launch({ headless: !args.includes('--headed') });
+// (`--throughput` with `--measure --threads main`: no vsync, so the GPU runs at its full clock, as rs-ui.mjs.)
+const throughput = args.includes('--throughput');
+const measure = args.includes('--measure');
+const { browser } = await launch({ headless: !args.includes('--headed'), throughput });
 
 let failed = 0;
 const check = (thread, name, ok, got) => {
@@ -54,14 +62,15 @@ async function until(page, test, timeout = 5000) {
   return probe(page);
 }
 
-async function open({ query = '', width = 1500, height = 1000 }) {
-  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
+async function open({ query = '', width = 1500, height = 1000, ratio = 1 }) {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: ratio });
+  if (throughput) await context.addInitScript(() => localStorage.setItem('open-sims-wasm.settings', JSON.stringify({ fpsCap: 0 })));
   const page = await context.newPage();
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   await page.goto(`${server.url}/rs/?probe=planner${query}`);
-  const p = await until(page, 'p.planner && p.planner.open && p.frames >= 3 && p.canvas[0] > 300', 90_000);
+  const p = await until(page, 'p.planner && p.planner.open && p.frames >= 3 && p.canvas[0] > 300', 240_000);
   await wait(1200);
   return { context, page, logs, p };
 }
@@ -72,7 +81,7 @@ const focused = (page) =>
     return e?.closest('#mirror') ? (e.getAttribute('aria-label') ?? e.firstChild?.textContent ?? '') : null;
   });
 
-for (const thread of threads) {
+for (const thread of measure ? [] : threads) {
   const ok = (name, pass, got) => check(thread, name, pass, got);
   const { context, page, logs, p: first } = await open({ query: thread === 'main' ? '&thread=main' : '' });
   if (!first?.planner?.open) {
@@ -181,9 +190,9 @@ for (const thread of threads) {
   await role('combobox', 'Activity').selectOption({ label: 'Have fun' });
   list = await settle((l) => l.some((r) => r.activity === 'fun'));
   ok('the editor changes the activity', list?.some((r) => r.activity === 'fun' && r.days === 32), list);
-  await role('button', 'Sun', true).click();
-  list = await settle((l) => l.some((r) => r.activity === 'fun' && r.days === 96));
-  ok('a day is toggled', list?.find((r) => r.activity === 'fun')?.days === 96, list?.find((r) => r.activity === 'fun'));
+  await role('button', 'Tue', true).click();
+  list = await settle((l) => l.some((r) => r.activity === 'fun' && r.days === 34));
+  ok('a day is toggled', list?.find((r) => r.activity === 'fun')?.days === 34, list?.find((r) => r.activity === 'fun'));
   const starts = role('textbox', 'Starts');
   await starts.fill('08:00');
   await starts.press('Enter');
@@ -288,6 +297,38 @@ for (const thread of threads) {
   const errors = logs.filter((l) => /pageerror|WebGPU:|panicked|\[shell\] mirror/.test(l));
   ok('no error on the console', errors.length === 0, errors);
   await context.close();
+}
+
+// ---- What it costs (--measure): pass 14 at 3840 x 2160 with the planner open, against the same without any interface ----
+if (measure) {
+  const pass = (p, name) => p.passes.find(([n]) => n === name)?.[1] ?? null;
+  const median = (v) => [...v].sort((a, b) => a - b)[v.length >> 1];
+  const ms = (v) => (v === null || v === undefined ? '—' : v.toFixed(3));
+  for (const thread of threads) {
+    for (const bare of [true, false]) {
+      const { context, page, p: cold } = await open({ width: 1920, height: 1080, ratio: 2, query: `${bare ? '&bare=1' : ''}${thread === 'main' ? '&thread=main' : ''}${flag('query', '')}` });
+      if (!cold?.planner?.open) {
+        check(thread, 'the planner page starts', false, null);
+        await context.close();
+        continue;
+      }
+      await wait(1500);
+      const runs = [];
+      let p = cold;
+      for (let run = 0; run < 6; run++) {
+        await page.keyboard.press('KeyI');
+        await until(page, 'p.run[0] > 0', 2000);
+        await until(page, 'p.run[0] === 0', 15_000);
+        await wait(150);
+        p = await probe(page);
+        runs.push({ gpu: pass(p, 'present'), cpu: p.cpuMs, build: p.workMs.build, layout: p.workMs.layout, paint: p.workMs.paint, mirror: p.workMs.mirror });
+      }
+      const of = (k) => runs.map((r) => r[k]);
+      const gpu = of('gpu');
+      console.log(`     ${thread} ${bare ? 'no interface' : 'the planner'}: ${p.canvas.join('×')}, ${p.quads} quads in ${p.runs} runs; pass 14 GPU ${ms(Math.min(...gpu))} ms at least, ${ms(median(gpu))} median, ${ms(Math.max(...gpu))} at most${p.coarse ? ' (coarse)' : ''}; client thread ${ms(median(of('cpu')))} ms a frame (build ${ms(median(of('build')))}, layout ${ms(median(of('layout')))}, paint ${ms(median(of('paint')))}, mirror ${ms(median(of('mirror')))}); first show: layout ${ms(cold.workMs.last[0])} + paint ${ms(cold.workMs.last[1])} ms, ${cold.glyphs} glyphs`);
+      await context.close();
+    }
+  }
 }
 
 await browser.close();
