@@ -748,7 +748,16 @@ async function rsPageShots(o) {
         page.on('console', (m) => logs.push(m.text()));
         page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
         await page.goto(`${base}/rs/?${query}`);
-        await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 240_000, polling: 100 });
+        // (The previews page: until every picture it asked for is in, `previews` in the title.)
+        await page.waitForFunction(() => {
+          try {
+            const t = JSON.parse(document.title);
+            const p = t.previews;
+            return t.lot.frames > 0 && (!p || (p.asked > 0 && p.answered >= p.asked && p.items[1] >= p.items[0]));
+          } catch {
+            return false;
+          }
+        }, null, { timeout: 240_000, polling: 100 });
         // A moment for late loads (hair, props), then two more frames, then the picture.
         await page.waitForTimeout(1500);
         await twoFrames(page);

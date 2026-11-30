@@ -85,10 +85,20 @@ as `__gameStats()`), `__renderer.objectClips(id)` (`[name, {kind, time, duration
 `__birdTime(scale)`. Answers `null` where the TS's did (`__lookInside`, `__content`, `__renderer.*`); the rest say
 `undefined` for nothing. **Refused with an error, not faked**: `__renderer.objectPoints` (no CPU copy of a model's
 vertices is kept) and `__renderer.keepRoof` (no such switch). **Not up** (their screens are P4's or the tool is
-gone): `__land`, `__landDebug`, `__streetBridges`, `__streetGap`, `__groundDrawn`, `__townEditor`, `__llmBench`,
-`__wasmPanic` (a Rust panic's message reaches the page through the workers' own error path, A-03). `__perfReport`'s
-`entries` now have the client's own spans (`world build`, `save`) with the job workers', `slowest` those over 20 ms;
-`__memCensus().alloc` and `__gameStats().frameAllocs` are the counting allocator's.
+gone): `__land`, `__landDebug`, `__streetBridges`, `__streetGap`, `__groundDrawn`, `__townEditor` (U-07B's).
+`__perfReport`'s `entries` have the client's own spans (`world build`, `save`, `session: start → shown`, `menu: saves`,
+`menu: backdrop`, `new game: data`, `new game: make` with the step's title, `street: plan`, `street: models`,
+`street: stream`) with the job workers', `slowest` those over 20 ms; `__memCensus().alloc` and
+`__gameStats().frameAllocs` are the counting allocator's. **D-02B's**: `__threads()` (`ThreadStats` of
+`debug/threads.ts`: `overall {cores, busyCores, memoryBytes, isolated}`, `main` the client's thread `{busy, frameWork,
+longTasks, longestTaskMs, heapBytes}`, `sim` the sim worker's last report, `voice` and `llm` the ML services' (null
+before they are made)); `__llmBench()` (the model's device test in the game's client over the game's services: the
+`DeviceReport`, null when stopped; the report kept in `localStorage` as Settings keeps it). `__wasmPanic` stays a
+worker's own: the sim worker's panic hook (A-03) and now the ML worker's (`ml_main`), which tells the service as an
+error that restarts the worker (`tts.worker.ts`' behaviour), so a panic in a model is never a reply that never comes. A
+call made after the client stopped is refused at once (the shell's `hooks::call`), not left waiting. F8 (and the
+session's `debugReport`) keeps a debug report through the dev server's `/__debug/report`; a `dev` build keeps the dev
+play log (`/__debug/devlog`), both `client/app/src/debug/`.
 
 | Hook | Arguments | Returns | Readers | Rust |
 |---|---|---|---|---|

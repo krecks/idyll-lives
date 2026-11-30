@@ -180,7 +180,10 @@ impl Text {
             buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
         }
         buffer.set_size(width, None);
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        // shortcut: "≈" (step 2's figures) is outside the shipped face's cut, so it is drawn as "~" (the mirror keeps
+        // "≈"); a glyph added to Inter.ttf's cut would draw the real one.
+        let drawn = text.replace('≈', "~");
+        buffer.set_text(&drawn, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
         // The baseline in its line as Chrome places it (on a Mac, where it lays out in CSS pixels): the ascent and
         // the descent rounded to whole pixels, the lower half of what is left of the line's height above them.
@@ -248,6 +251,9 @@ pub(crate) mod tests {
             Flow::Line,
         );
         assert!(s.glyphs.iter().all(|(g, _)| g.glyph_id != 0), "{s:?}");
+        // "≈" is drawn as "~", which the face has.
+        let about = t.shape("≈ 271", Style::new(12.0, 400), None, Flow::Line);
+        assert!(about.glyphs.iter().all(|(g, _)| g.glyph_id != 0), "{about:?}");
         // Outside the coverage (CJK) there is no glyph: the text field shows it, the drawn text cannot.
         let cjk = t.shape("日本", Style::new(12.0, 400), None, Flow::Line);
         assert!(cjk.glyphs.iter().all(|(g, _)| g.glyph_id == 0));

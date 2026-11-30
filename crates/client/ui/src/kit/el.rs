@@ -352,6 +352,11 @@ impl El {
         self.label(|l| l.style = l.style.tabular())
     }
 
+    /// The line's height as a multiple of the text's size (CSS `line-height`; without it CSS's `normal`).
+    pub fn leading(self, line: f32) -> El {
+        self.label(|l| l.style.line = line)
+    }
+
     /// The text wraps at the element's width.
     pub fn wrapped(mut self) -> El {
         self.style.flex_shrink = 1.0;

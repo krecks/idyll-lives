@@ -586,9 +586,9 @@ pub(crate) fn tags(b: &mut Build, h: &mut Hud, v: &View) {
                             .fixed()
                             .bg(if dot[3] > 0.0 { dot } else { TEXT_MUTED }, 3.5),
                     );
-                    b.add(El::text(&tag.title, Style::new(12.0, 700), TEXT_STRONG));
+                    b.add(El::text(&tag.title, Style::new(12.0, 700), TEXT_STRONG).leading(1.2));
                     if !tag.detail.is_empty() {
-                        b.add(El::text(&tag.detail, Style::new(11.0, 500), TEXT_MUTED));
+                        b.add(El::text(&tag.detail, Style::new(11.0, 500), TEXT_MUTED).leading(1.2));
                     }
                 });
                 let _ = ink;
@@ -761,7 +761,7 @@ pub(crate) fn chosen_pin(b: &mut Build, h: &mut Hud, v: &View) {
             if let Some(d) = drawing {
                 b.add(El::icon(d, 13.0, ACCENT));
             }
-            b.add(El::text(&c.title, Style::new(12.0, 700), TEXT_STRONG));
+            b.add(El::text(&c.title, Style::new(12.0, 700), TEXT_STRONG).leading(1.2));
         },
     );
     h.tags.near |= false;

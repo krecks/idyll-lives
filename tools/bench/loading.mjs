@@ -37,7 +37,7 @@
  *     --runs 3                 runs (medians reported)
  *     --again                  a second visit per run, in the same context
  *     --back                   the way back to the menu and in again (above)
- *     --seed 7                 the page's Math.random seed
+ *     --seed 7                 the page's Math.random seed (the Rust client's New game dice by `?random=`)
  *     --world country          step 1's place (a kind from before places, such as dense, is its place at its size)
  *     --options town=city,villages=many   step 1's options (the place's own where not given)
  *     --code river-mhs-k2x9q   the world's code instead (a bare number: the land's seed)
@@ -47,6 +47,8 @@
  *     --headed                 in a window (default headless: the real GPU either way)
  *     --port 5222 | --url <u>  a dev server on the port (started if none answers), or one already running
  *     --out <dir>              default bench-results/loading-<time>/
+ *     --camera                 the TS page with `?debug`, for its `__camera` (the Rust client's has it): where the
+ *                              camera opens the game is kept per run (`camera`)
  *     --shots                  also a picture of step 5 once its way on is enabled, and of the game 3 s
  *                              after the entry (in `--out`, per run and renderer)
  *     --client rs              the Rust client (`/rs/`, a bench build): until its New game (P4, U-07) the game is
@@ -55,6 +57,9 @@
  *                              (Continue to the game up: its loading screen gone), and with `--back` the way back
  *                              and in again as above. `--opt <url>`: where the compressed models are (the dev server
  *                              serves only sources; default: this tree's web/.assets/out, served by the tool).
+ *     --newgame                with `--client rs`: through New game's five steps as the TS (U-07), `--world`,
+ *                              `--options`, `--code` taken; its steps 1–3 make the world in the town worker only
+ *                              (no 3D stage yet), so `world`, `layout`, `town` are not the TS's like for like.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -83,6 +88,8 @@ const again = has('again');
 const back = has('back');
 const create = has('create');
 const shots = has('shots');
+/** `--client rs --newgame`: the Rust client through its New game's five steps (U-07) as the TS, not Continue. */
+const newgame = has('newgame');
 /** The current visit's pictures' name: renderer, run and visit. */
 let shotName = '';
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
@@ -93,7 +100,7 @@ const { url: base, stop } = await devServer({ url: flag('url', null), port });
 
 const { browser } = await launch({ headless: !has('headed') });
 
-const query = ['profile', renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
+const query = ['profile', renderer === 'webgl' ? 'renderer=webgl' : '', has('camera') && CLIENT !== 'rs' ? 'debug' : '', ...worldQuery].filter(Boolean).join('&');
 
 /** The page's long tasks (start and duration, ms), from its first script on. */
 function longTasks() {
@@ -169,8 +176,13 @@ async function visit(page, cdp) {
     for (const e of (await page.evaluate(async () => (await window.__perfReport?.()).entries).catch(() => null)) ?? []) entries.set(`${e.name}@${e.start}`, e);
   };
   const polling = setInterval(() => void keep(), 1000);
-  await page.goto(`${base}/?${query}`);
-  await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading') && !!document.querySelector('.backdrop .still.loaded'), null, { timeout: 180_000, polling: 100 });
+  if (rs) {
+    await page.goto(`${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`].join('&')}`);
+    await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
+  } else {
+    await page.goto(`${base}/?${query}`);
+    await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading') && !!document.querySelector('.backdrop .still.loaded'), null, { timeout: 180_000, polling: 100 });
+  }
   const boot = await now();
   await keep();
   // (The menu's entrance, and what the menu itself sets going, before "New game".)
@@ -252,13 +264,21 @@ async function visit(page, cdp) {
   if (await page.evaluate(asked)) await page.getByRole('button', { name: 'Move in anyway' }).click();
   await page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
   const entered = await now();
+  // (Where the camera opens the game, before it starts watching on its own 2.5 s on.)
+  const camera = await page.evaluate(async () => (await window.__camera?.()) ?? null).catch(() => null);
   if (shots) {
     await page.waitForTimeout(3000);
     await page.screenshot({ path: join(out, `game-${shotName}.png`) });
   }
   // Who lives in the town as the game starts (the player's household among them), and in how many homes.
   // (And the homes the game shows for sale: its own list, as the town panel and the tags have it.)
-  const people = await page.evaluate(async () => {
+  // (The Rust client has no TS modules to ask: its residents from the session, homes and sale not said.)
+  const people = rs
+    ? await page.evaluate(async () => {
+        const sims = (await window.__osw?.sims?.()) ?? [];
+        return { residents: sims.length, homes: new Set(sims.map((s) => s.plot)).size, forSale: NaN };
+      })
+    : await page.evaluate(async () => {
     const sims = (await window.__osw?.sims?.()) ?? [];
     const { game } = await import('/src/ui/state.svelte.ts');
     const { homesForSale } = await import('/src/ui/town/places.ts');
@@ -273,7 +293,7 @@ async function visit(page, cdp) {
   const report = { entries: [...entries.values()].sort((a, b) => a.start - b.start), marks };
   // (The marks as page times too: the whole way from the page's first byte to the game up,
   // `marks.entered`, is reported as the total.)
-  return { boot, world: made - newGame, layout: proposed - proposePressed, town: laid - layPressed, inView: inView - opened, portraits: shown - opened, faces, home, entry: entered - pressed, ...people, ...more, report, marks };
+  return { boot, world: made - newGame, layout: proposed - proposePressed, town: laid - layPressed, inView: inView - opened, portraits: shown - opened, faces, home, entry: entered - pressed, camera, ...people, ...more, report, marks };
 }
 
 /** `--back`: from the game to the menu and in again (see the header), ms each. */
@@ -333,7 +353,7 @@ for (let r = 0; r < runs; r++) {
   let visits;
   try {
     shotName = `${renderer}-${r + 1}`;
-    const go = rs ? visitRs : visit;
+    const go = rs && !newgame ? visitRs : visit;
     visits = [await go(page, cdp)];
     shotName = `${renderer}-${r + 1}-again`;
     if (again) visits.push(await go(page, cdp));
@@ -348,7 +368,7 @@ for (let r = 0; r < runs; r++) {
   }
   for (const [i, v] of visits.entries()) {
     const label = i === 0 ? 'first' : 'again';
-    if (rs) console.log(`run ${r + 1} (${label}): total ${v.marks.entered.toFixed(0)} ms · boot ${v.boot.toFixed(0)} ms · Continue to the game ${v.entry.toFixed(0)} ms`);
+    if (rs && !newgame) console.log(`run ${r + 1} (${label}): total ${v.marks.entered.toFixed(0)} ms · boot ${v.boot.toFixed(0)} ms · Continue to the game ${v.entry.toFixed(0)} ms`);
     else console.log(`run ${r + 1} (${label}): total ${v.marks.entered.toFixed(0)} ms · boot ${v.boot.toFixed(0)} ms · land ${v.world.toFixed(0)} ms · layout ${v.layout.toFixed(0)} ms · town ${v.town.toFixed(0)} ms · step-4 portraits in view ${v.inView.toFixed(0)} ms, all ${v.portraits.toFixed(0)} ms (${v.faces}) · step 5 ${v.home.toFixed(0)} ms · entry ${v.entry.toFixed(0)} ms · ${v.residents} residents in ${v.homes} homes, ${v.forSale} for sale`);
     if (back) {
       const tasks = (xs) => (xs.length ? `${xs.length} long (max ${Math.max(...xs)} ms)` : 'no long tasks');

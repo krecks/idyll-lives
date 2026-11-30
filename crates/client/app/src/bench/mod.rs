@@ -44,8 +44,8 @@ fn restart_dice(on: bool) {
     DICE.set(on.then(|| mulberry32(1.0)));
 }
 
-/// The hooks put up on the page (`ToShell::Hooks`).
-const HOOKS: [&str; 21] = [
+/// The hooks put up on the page (`ToShell::Hooks`); the last two are answered by `main_loop` (D-02).
+const HOOKS: [&str; 23] = [
     "__bench.pose",
     "__bench.hour",
     "__bench.freeze",
@@ -67,6 +67,8 @@ const HOOKS: [&str; 21] = [
     "__memCensus",
     "__perfReport",
     "__camera",
+    "__threads",
+    "__llmBench",
 ];
 
 /// `benchTime.ts`: frames `run` settles for at most, and how long (ms and frames) they must draw the same.
@@ -103,7 +105,7 @@ enum Wait {
     /// `counts(frames)`: each drawn frame's draws.
     Counts { id: u32, left: u32, draws: Vec<f64> },
     /// `run(frames)`: frames drawn with the clock held until they draw the same, then each frame's counts.
-    Run(Run),
+    Run(Box<Run>),
 }
 
 struct Run {
@@ -879,7 +881,7 @@ impl Bench {
                         w.set(0.0);
                     }
                 }
-                self.waits.push(Wait::Run(Run {
+                self.waits.push(Wait::Run(Box::new(Run {
                     id,
                     frames,
                     settling: settle,
@@ -900,7 +902,7 @@ impl Bench {
                     from: f64::NAN,
                     tick: 0.0,
                     ran: 0.0,
-                }));
+                })));
                 return None;
             }
             "__bench.state" => match &self.state {
@@ -972,6 +974,12 @@ impl Bench {
         Some(Ok(value))
     }
 
+    /// Frames over 50 ms in the ten seconds before `now` (the frame callbacks' clock), and the longest (`__threads`).
+    pub fn long_tasks_recent(&self, now: f64) -> (usize, f64) {
+        let recent = self.long_tasks.iter().filter(|t| t["start"].as_f64().is_some_and(|s| s >= now - 10_000.0));
+        recent.fold((0, 0.0), |(n, most), t| (n + 1, f64::max(most, t["ms"].as_f64().unwrap_or(0.0))))
+    }
+
     /// The input probe's times so far.
     fn input_report(&self) -> Value {
         let done = self
@@ -1036,7 +1044,7 @@ impl Bench {
         }
         let ticks = self.ticks.unwrap_or(1.0);
         let Some(run) = self.waits.iter_mut().find_map(|w| match w {
-            Wait::Run(run) if !run.settling => Some(run),
+            Wait::Run(run) if !run.settling => Some(&mut **run),
             _ => None,
         }) else {
             return Step::Free;

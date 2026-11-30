@@ -5,11 +5,10 @@
 
 #[cfg(feature = "bench")]
 pub mod bench;
-#[cfg(feature = "dev")]
 pub mod debug;
 #[cfg(feature = "dev")]
 pub mod dev;
-#[cfg(feature = "bench")]
+#[cfg(any(feature = "bench", feature = "dev"))]
 pub mod hooks;
 pub mod job_main;
 /// Bench builds count every allocation (`__memCensus().alloc`, `__gameStats().frameAllocs`).

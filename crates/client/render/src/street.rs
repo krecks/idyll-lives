@@ -1977,10 +1977,14 @@ impl Street {
     }
 
     /// The cutaway (the look bits it drops walls for, or all walls `down`): the viewed lot's porch lamps go with their
-    /// wall, as the porch's canopy does in the shader; its pools only at night.
+    /// wall, as the porch's canopy does in the shader; its pools only at night, and none while the lot's share is
+    /// hidden (`show_lot`: `set_light` shows every pool at nightfall, the lot's over the basement's pit too).
     pub fn cut_lot(&mut self, lot: &mut Lot, bits: u32, down: bool) {
         self.cut = (bits, down);
         let night = self.lamps > 0.3;
+        if let Some(l) = self.lot_share.as_ref().filter(|_| self.lot_hidden) {
+            lot.side_hidden(&l.pools, true);
+        }
         if let Some(l) = self.lot_share.as_ref().filter(|_| !self.lot_hidden) {
             lot.side_hidden(&l.pools, !night);
             for (look, ids) in &l.porches {

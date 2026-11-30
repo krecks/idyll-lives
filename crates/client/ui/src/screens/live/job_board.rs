@@ -321,7 +321,7 @@ pub(super) fn board(b: &mut Build, h: &mut Hud, v: &View) {
                     }
                     let r = b.with(el, |b| {
                         b.icon(def.map_or("icon.ui.career", |d| d.icon.as_str()), 16.0, if active { ACCENT } else { TEXT_MUTED });
-                        b.add(El::text(def.map_or(id.as_str(), |d| d.label.as_str()), Style::new(13.0, 600), TEXT).grow().cut());
+                        b.add(El::text(def.map_or(id.as_str(), |d| d.label.as_str()), Style::new(13.0, 600), TEXT).grow().cut().leading(1.25));
                         b.add(El::text(&n.to_string(), Style::new(11.0, 650), if n == 0 { TEXT_MUTED } else { ACCENT }).tip(&format!("{n} positions {} can take", sim.name)).sense(sense::HOVER));
                     });
                     if r.clicked {

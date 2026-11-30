@@ -1,4 +1,4 @@
-// The sample worlds the generated-world checks run on (`tools/worlds/sample.ts`, `ci-local.sh
+// The sample worlds the generated-world checks run on (`cargo world-sample`, `ci-local.sh
 // generated`) come out the same every time for the same seeds, byte for byte (the households drawn
 // from the world's seed too): a world that fails a check there can be made again and run alone.
 // Seed base 0 (the default) keeps the worlds CI has always checked; another draws other worlds.
@@ -7,7 +7,6 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const SAMPLE = new URL('../../tools/worlds/sample.ts', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'sample-worlds-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -17,7 +16,7 @@ function sample(tag: string, more: string[] = []): string {
   // (Not timed: beside the other tests on CI's runner a big world's layout took over twice its budget,
   // which `ci-local.sh generated` checks running alone.)
   // (The place at its own options alone: the extremes are `ci-local.sh generated`'s.)
-  const run = Bun.spawnSync([process.execPath, SAMPLE, out, '1', '--kinds', 'country', '--no-extremes', '--no-timing', ...more], { stdout: 'pipe', stderr: 'pipe' });
+  const run = Bun.spawnSync(['cargo', 'world-sample', out, '1', '--kinds', 'country', '--no-extremes', '--no-timing', ...more], { stdout: 'pipe', stderr: 'pipe' });
   // (A sample that found a layout problem still writes its file, so the exit status is the check.)
   expect(run.exitCode).toBe(0);
   expect(run.stderr.toString()).not.toContain('error');

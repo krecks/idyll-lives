@@ -392,6 +392,13 @@ pub(crate) fn mark(name: &str) {
 /// The ML worker's entry: answers one request (`{ kind, options, base }`) with `{ report }` or `{ error }`.
 #[cfg_attr(feature = "entries", wasm_bindgen)]
 pub fn ml_main() {
+    // A panic traps and leaves this module broken (`__wasmPanic` of the TS's `tts.worker.ts`): its message goes to the
+    // service first, as an error that asks for a new worker (`restart`), not a reply that never comes.
+    std::panic::set_hook(Box::new(|info| {
+        let message = format!("[ml] {info}");
+        web_sys::console::error_1(&message.clone().into());
+        post(&obj(&[("type", "error".into()), ("message", message.into()), ("restart", true.into())]));
+    }));
     let on = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
         let d = e.data();
         // The services' messages (`type`: load, generate, speak, abort; ML-04) before the bench's (`kind`).

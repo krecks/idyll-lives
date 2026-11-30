@@ -10,7 +10,10 @@ pub fn repo_root() -> std::path::PathBuf {
 pub mod art;
 pub mod assets;
 pub mod characters;
+pub mod blendanalysis;
+pub mod built;
 pub mod checkglb;
+pub mod clipcheck;
 pub mod chunks;
 pub mod colours;
 pub mod content;
@@ -36,6 +39,7 @@ pub mod shots;
 pub mod site;
 pub mod species;
 pub mod tex;
+pub mod transitions;
 pub mod texels;
 pub(crate) mod vec3;
 pub mod version;

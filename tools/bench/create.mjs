@@ -52,7 +52,8 @@
  *   bun tools/bench/create.mjs [options]
  *     --sizes 2380x1546,1920x1080,740x1000   window sizes (CSS px)
  *     --renderers webgpu,webgl               the page's renderer (`?renderer=webgl`)
- *     --seed 7                               the page's Math.random seed (the same world in every run)
+ *     --seed 7                               the page's Math.random seed (the same world in every run; the Rust
+ *                                            client's New game dice by `?random=`, drawn the same way)
  *     --world country --options town=city    step 1's place and options (the URL's `?world=`, `?options=`)
  *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed)
  *     --shots 1,2,3,4                        the steps shot (the others only gone through); `layout`: step 2's layout
@@ -64,6 +65,7 @@
  *     --edit lots,buildup,villages           the edit session's parts: the lot edits above, build-up, villages (`streets`:
  *                                            the Street tool there too)
  *     --keep-place                           no arrow key in step 1's place grid: the place asked for (`--code`) kept
+ *     --thread main                          `--client rs`: the client on the page's main thread (default its worker)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
@@ -108,8 +110,9 @@ mkdirSync(out, { recursive: true });
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
 /**
  * `--client rs`: the Rust client's page (`/rs/`, a bench build: `cargo client-loader --dev --bench`), its models from
- * `cargo assets`' output (web/.assets/out) as `rs-newgame.mjs` serves them. It has no 3D stage in New game yet (U-07's
- * open point), so what reads the TS's stage (`menuScene`, `__townEditor`, the stream's state) is skipped and said.
+ * `cargo assets`' output (web/.assets/out) as `rs-newgame.mjs` serves them. Its stage (steps 3 to 5) is moved by the
+ * player's own drags, wheel and Home key (`closeToRs`); what reads the TS's internals (`__townEditor`, the stream's state)
+ * is skipped and said.
  */
 const rs = CLIENT === 'rs';
 const files = rs
@@ -290,26 +293,26 @@ function benchHelpers() {
             if (!g || !a || !b) return null;
             const perPx = ed().scale?.(p.x, p.y) ?? Math.hypot(b.x - a.x, b.z - a.z) / 8;
             const pull = streetTool.pullAt(d, [g.x, g.z], streetTool.pullReach(perPx), 'street', k ? pts[0] : undefined);
-            if (k && pull.pull && !live.liveStreet(d, t, [...pts, pull.at], 'street', true).why) return null;
+            if (k && pull.pull && !live.liveStreet(d, t, [...pts, pull.at], { kind: 'street' }).why) return null;
             pts.push(k ? [g.x, g.z] : pull.at);
           }
           return pts;
         };
         /** The live street through `pts` if it is what is wanted (`drawStreet`'s own time on it, `ms`, for a street drawn), else null. */
         const judge = (pts) => {
-          const v = live.liveStreet(d, t, pts, 'street', true);
+          const v = live.liveStreet(d, t, pts, { kind: 'street' });
           if (area !== undefined && v.area !== area) return null;
           if (what === 'tight') return v.why === 'it bends tighter than 9 m' ? v : null;
           if (what === 'steep') {
             // (One that may be drawn, a street to another road or a short dead end, for the settle to refuse.)
             if (!v.steep || v.why || v.bridges.length || (v.open && !v.reached)) return null;
-            const e = live.verdictOf(d, t, ed().content, pts, 'street', true, 1);
+            const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
             return 'draft' in e ? v : null;
           }
           if (v.why || !v.reached || v.end?.kind !== 'join' || (what === 'bridge') !== v.bridges.length > 0) return null;
           // (`join-any`: a street to another road that may clear what is in its way, where none runs over open land.)
           const t0 = performance.now();
-          const e = live.verdictOf(d, t, ed().content, pts, 'street', true, 1);
+          const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
           const ms = performance.now() - t0;
           return 'draft' in e && (what !== 'join' || e.cleared.lots.length === 0) ? { ...v, ms } : null;
         };
@@ -579,7 +582,7 @@ function benchHelpers() {
  * `menuScene.reframe` takes it back.
  */
 async function closeTo(page, at, metres, tilt = 0) {
-  if (rs) return console.log(`create: rs: no stage to bring the camera to (${at})`), false;
+  if (rs) return closeToRs(page, at, metres, tilt);
   const ok = await page.evaluate(
     async ([at, metres, tilt]) => {
       const { menuScene } = await import('/src/game/menuScene.ts');
@@ -617,8 +620,40 @@ async function closeTo(page, at, metres, tilt = 0) {
   return ok;
 }
 
-/** In the page: the camera back to the step's own shot. */
-const reframe = (page) => (rs ? Promise.resolve() : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
+/** A drag on the page from `a` to `b` (CSS px) with `button`, as a player's. */
+async function dragBy(page, a, b, button) {
+  await page.mouse.move(a[0], a[1]);
+  await page.mouse.down({ button });
+  await page.mouse.move(b[0], b[1], { steps: 12 });
+  await page.mouse.up({ button });
+}
+
+/**
+ * `closeTo` on the Rust client (`--client rs`), by the player's own moves on its stage (U-07B): the stage says where the
+ * main town's centre is on screen, how far the camera is, and the box its shots frame (`__shell.setup.stage`); the
+ * right button drags the centre to the middle of that box, the middle button tilts it (`TILT_PX` 0.005 a px) and the
+ * wheel zooms in at it (`exp(-deltaY · 0.0015)`). Only `'centre'`.
+ */
+async function closeToRs(page, at, metres, tilt) {
+  const stage = () => page.evaluate(() => window.__shell?.setup?.stage ?? null);
+  const s = await stage();
+  if (at !== 'centre' || !s?.up || !s.centre || !s.distance) return false;
+  const [l, t, r, b] = s.box;
+  const mid = [(l + r) / 2, (t + b) / 2];
+  await dragBy(page, s.centre, mid, 'right');
+  if (tilt) await dragBy(page, mid, [mid[0], mid[1] - tilt / 0.005], 'middle');
+  await page.waitForTimeout(400);
+  const now = await stage();
+  const m = now?.centre ?? mid;
+  await page.mouse.move(m[0], m[1]);
+  await page.mouse.wheel(0, -Math.log(now.distance / metres) / 0.0015);
+  // (The camera glides there.)
+  await page.waitForTimeout(3000);
+  return true;
+}
+
+/** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
+const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
 
 async function editSession(page, renderer, shootAs, setStep, step, parts) {
   if (rs) return fault(`${renderer} ${step}: the town editor's session is not in the Rust client (U-07's open point)`);
@@ -1390,11 +1425,14 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
     const query = [renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    await page.goto(rs ? `${base}/rs/?${[query, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
+    const thread = rs && flag('thread', 'worker') === 'main' ? 'thread=main' : '';
+    await page.goto(rs ? `${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();
     await ready(page);
+    // (The world made: the same code from the same seed in every run, and on either client from the same `--code`.)
+    console.log(`create: ${renderer} world ${await page.evaluate(() => document.querySelector('input.code')?.value ?? '?')}`);
     /**
      * The stream pill as on a first visit, while the models still come (`on`), for the UI over the town to be checked
      * against; else the page's own again (none if its stream is done: it went a few seconds after). How far the page's
@@ -1512,6 +1550,12 @@ try {
       if (await closeTo(page, 'centre', 80, 0.2)) {
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre`);
         if (!rs) await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1));
+        else {
+          // (The middle button turns it: `TURN_PX` 0.006 radians a px.)
+          const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
+          const [l, t, r, b] = s?.box ?? [0, 0, 0, 0];
+          await dragBy(page, [(l + r) / 2 + 160, (t + b) / 2], [(l + r) / 2 + 160 - (Math.PI * 0.6) / 0.006, (t + b) / 2], 'middle');
+        }
         await page.waitForTimeout(2500);
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre-turned`);
       } else fault(`${renderer} step 3: the main town's centre not on screen`);
@@ -1522,17 +1566,31 @@ try {
     if (shots.has('edit')) {
       await editSession(page, renderer, (name) => shoot(name), (name) => (stepName = name), 'edit', editParts);
       // Back to step 2 and on again, the layout unchanged: the town as tweaked is kept.
-      await page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 });
-      const tweaked = await page.evaluate(() => window.__bench.state());
-      await page.locator('.side .head .back').click();
-      await layoutReady(page);
-      await page.waitForTimeout(800);
-      await page.getByRole('button', { name: /Build the town/ }).click();
-      await townReady(page);
-      await page.waitForTimeout(800);
-      const kept = await page.evaluate(() => window.__bench.state());
-      if (kept.worldKey !== tweaked.worldKey || !kept.edited || kept.edits !== tweaked.edits) fault(`${renderer}: back to step 2 and on again, the town not kept as tweaked (${tweaked.edits} edits, key ${tweaked.worldKey} → ${kept.edits} edits, edited ${kept.edited}, key ${kept.worldKey})`);
-      else console.log(`create: ${renderer}: back to step 2 and on again: the town kept with its ${kept.edits} edits`);
+      const settled = () => page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 });
+      await settled();
+      let tweaked = await page.evaluate(() => window.__bench.state());
+      // (The session's edits together can leave a blocking problem, which shuts the way on until mended, as the game
+      // means: step 2's one-way avenue leaves homes no way in or out once a street is removed here. Undone, the last
+      // edit first, until none is left.)
+      for (let k = 0, most = tweaked.edits; k < most && tweaked.blocking.length; k++) {
+        console.log(`create: ${renderer} edit: "${tweaked.blocking.join('; ')}" (${tweaked.edits} edits, ${tweaked.roads} roads): the last edit undone`);
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+        await page.waitForTimeout(250);
+        await settled();
+        tweaked = await page.evaluate(() => window.__bench.state());
+      }
+      if (tweaked.blocking.length) fault(`${renderer}: back to step 2 and on again not tried: ${tweaked.blocking.join('; ')}`);
+      else {
+        await page.locator('.side .head .back').click();
+        await layoutReady(page);
+        await page.waitForTimeout(800);
+        await page.getByRole('button', { name: /Build the town/ }).click();
+        await townReady(page);
+        await page.waitForTimeout(800);
+        const kept = await page.evaluate(() => window.__bench.state());
+        if (kept.worldKey !== tweaked.worldKey || !kept.edited || kept.edits !== tweaked.edits) fault(`${renderer}: back to step 2 and on again, the town not kept as tweaked (${tweaked.edits} edits, key ${tweaked.worldKey} → ${kept.edits} edits, edited ${kept.edited}, key ${kept.worldKey})`);
+        else console.log(`create: ${renderer}: back to step 2 and on again: the town kept with its ${kept.edits} edits`);
+      }
     }
 
     if (shots.has('4')) {
@@ -1574,7 +1632,9 @@ try {
         cards: [...document.querySelectorAll('.offer .card[data-home]')].map((c) => c.getAttribute('data-home')),
         faces: document.querySelectorAll('.offer .face').length,
         households: Number(/(\d+) households/.exec(document.querySelector('.view .stats')?.textContent ?? '')?.[1] ?? NaN),
+        names: [...document.querySelectorAll('.offer .card[data-home] .go')].slice(0, 6).map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').replace(/^Play the /, '')),
       }));
+      console.log(`create: ${renderer} step 4: ${offer.names.join(', ')}, …`);
       console.log(`create: ${renderer} step 4: ${offer.cards.length} cards of ${offer.households} households, ${offer.faces} portraits; cards ${cardsAt} ms, portraits in view ${viewAt} ms, all ${allAt} ms`);
       if (!/Step 4 of 5 · Household/.test(offer.step)) fault(`${renderer}: step 4 says "${offer.step}"`);
       if (offer.cards.length > 30 || offer.cards.length < Math.min(10, offer.households)) fault(`${renderer}: step 4 offers ${offer.cards.length} of ${offer.households} households`);

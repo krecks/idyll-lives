@@ -25,8 +25,13 @@ thread_local! {
     static SPANS: RefCell<Vec<Span>> = const { RefCell::new(Vec::new()) };
 }
 
-/// A span that took `ms` from `start` (the frame callbacks' clock).
+/// A span that took `ms` from `start` (`worker::now`'s clock); a dev build's play log has it as a `perf` line.
 pub fn record(name: &str, start: f64, ms: f64, detail: Option<String>) {
+    #[cfg(feature = "dev")]
+    if crate::debug::devlog::on() {
+        let start = (start - client_web::worker::time_origin()).round();
+        crate::debug::devlog::line("perf", json!({ "name": name, "start": start, "ms": (ms * 10.0).round() / 10.0, "detail": detail }));
+    }
     SPANS.with(|s| {
         let mut s = s.borrow_mut();
         if s.len() < MAX {
@@ -46,7 +51,7 @@ pub fn report(origin: f64, others: impl Iterator<Item = Span>) -> (Value, Value)
     (all.iter().map(row).collect(), slow.into_iter().map(row).collect())
 }
 
-/// The system allocator, counted. Two relaxed adds a call: the cost is inside the noise of an allocation.
+/// The system allocator, counted (the client's in bench builds only, `lib.rs`). Two relaxed adds a call: the cost is inside the noise of an allocation.
 pub struct Counting;
 
 static ALLOCS: AtomicU64 = AtomicU64::new(0);

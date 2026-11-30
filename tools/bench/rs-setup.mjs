@@ -3,7 +3,8 @@
  * assets`' output in web/.assets/out), by the selectors `create.mjs` and `land.mjs` use: the menu's New game, step 1
  * (the place grid's arrow keys, the land made), "Lay out the streets →" (step 2), "Build the town →" (step 3) and
  * "Build again", "Choose a household →" (step 4: the cards, every face drawn, "Show others", a card looked at), a card's
- * "Play →" (step 5) and Move in, into the game: the household played is the one chosen. Times each stretch.
+ * "Play →" (step 5: the homes to choose from, a house for sale chosen) and Move in, into the game: the household played
+ * is the one chosen, in the home chosen. Steps 3 to 5 draw the town on the stage (U-07B). Times each stretch.
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-setup.mjs [--port 5917] [--thread main] [--out <dir>] [--headed]
  *
@@ -54,6 +55,8 @@ const enabled = (re, ms = 120_000) =>
 const eyebrow = () => page.evaluate(() => document.querySelector('.side .head .eyebrow')?.textContent ?? '');
 const setup = () => page.evaluate(() => window.__shell?.setup ?? null);
 const times = {};
+/** The page's log lines from Move in on (said when a check fails). */
+let movedIn = 0;
 let t = Date.now();
 const lap = (name) => {
   times[name] = Date.now() - t;
@@ -135,7 +138,31 @@ try {
   const move = await page.locator('.btn.move-in').textContent();
   check('Move in names the household', move === `${name} →`, [move, name]);
   await shot('5-home');
+  // Step 5's homes to choose from (U-07B): their own first and chosen; a house for sale within their savings chosen.
+  const rows = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.homes [role="option"]')].map((o) => {
+        const r = o.getBoundingClientRect();
+        // (In view: the panel scrolls on the canvas, not in the page.)
+        return { key: o.getAttribute('data-home'), on: o.getAttribute('aria-selected'), cls: o.className, seen: r.height > 0 && r.bottom <= innerHeight && r.top >= 0 };
+      }),
+    );
+  const listed = await rows();
+  check(`step 5 lists the homes to choose from (${listed.length}), their own first and chosen`, listed.length > 1 && listed[0].on === 'true' && /\bown\b/.test(listed[0].cls), listed.slice(0, 3));
+  // (A house if one is in view, else a flat.)
+  const free = listed.filter((r) => r.seen && !/\b(own|dear)\b/.test(r.cls));
+  const moveTo = args.includes('--stay') ? undefined : (free.find((r) => !r.key.includes(':')) ?? free[0]);
+  if (moveTo) {
+    await page.locator(`.homes [data-home="${moveTo.key}"]`).click();
+    await page.waitForTimeout(600);
+    const after = await rows();
+    check('a home for sale chosen from the list', after.find((r) => r.key === moveTo.key)?.on === 'true', after.slice(0, 3));
+    const said = await page.evaluate(() => document.querySelector('.side .hint')?.textContent ?? '');
+    await shot('5-home-chosen');
+    console.log(`step 5: moving to home ${moveTo.key} (${said.slice(0, 80)})`);
+  }
   t = Date.now();
+  movedIn = logs.length;
   await page.locator('.btn.move-in').click();
   const up = await page
     .waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 })
@@ -144,11 +171,18 @@ try {
   check('Move in: in the game', up);
   const session = await page.evaluate(() => window.__osw?.session?.()).catch(() => null);
   check('the household played is the one chosen', !!session && `Play the ${session.household}s` === name, [session?.household, name]);
+  if (moveTo) {
+    const home = await page.evaluate(() => window.__osw?.home?.()).catch(() => null);
+    // (A house's plot is its lot; a flat's is its own, on the building's lot: its storey said.)
+    const flat = moveTo.key.includes(':');
+    check('they live in the home chosen in step 5', home && (flat ? home.storey !== undefined && home.id !== undefined : String(home.id) === moveTo.key), [home?.id, home?.storey, moveTo.key]);
+  }
   await page.waitForTimeout(1500);
   await shot('6-game');
 } finally {
   const bad = logs.filter((l) => /validation|uncaptured|panicked|pageerror/i.test(l));
   check('no WebGPU message, panic or page error', bad.length === 0, bad.slice(0, 5));
+  if (failed || process.env.LOGS) console.log(logs.slice(movedIn).slice(-40).join('\n'));
   console.log(JSON.stringify({ thread, times }));
   await browser.close();
   server.stop?.();

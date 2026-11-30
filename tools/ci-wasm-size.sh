@@ -14,11 +14,12 @@ cd "$(dirname "$0")/.."
 
 dir=${WASM_PKG:-web/.rs/pkg}
 baseline=tools/wasm-size-baseline.txt
-# package file gzip-budget raw-budget (bytes). client: owner 2026-11-30; shell: small enough to inline in the service
-# worker; audio and ml: plan 1.6; simworker: the TypeScript client's sim wasm today (4.43 MB raw, 1.17 MB brotli; here gzip, 1.7 MB, just over the 1.63 measured at T-05).
+# package file gzip-budget raw-budget (bytes). client: owner 2026-11-30; shell: its 82 KB before A-08 plus room;
+# sw: the service worker, inlined in its script (a few KB of logic over wasm-bindgen's); audio and ml: plan 1.6; simworker: the TypeScript client's sim wasm today (4.43 MB raw, 1.17 MB brotli; here gzip, 1.7 MB, just over the 1.63 measured at T-05).
 budgets='
 client      client_bg.wasm        10000000 30000000
 shell       client_shell_bg.wasm  90000      400000
+sw          client_sw_bg.wasm     25000      100000
 audio       audio_engine.wasm     150000     600000
 ml          client_ml_bg.wasm     700000     3000000
 simworker   sim_worker_bg.wasm    1700000    4430000
