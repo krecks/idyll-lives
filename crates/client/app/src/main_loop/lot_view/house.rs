@@ -129,9 +129,8 @@ pub(super) fn vertices(
 }
 
 /// The stairwells of `world` as the house's storeys read them (`buildLot`): the tiles over each flight of stairs,
-/// open to the storey below, and the tile past each top step, on the storey above (`z * width + x`, lot rows).
-/// shortcut: stairs down to a basement leave the ground's floor whole (the TS opens it onto a shaft: `buildPit`, the
-/// ground dug away over it), until the pit and the dig are drawn (`LotView::storey`).
+/// open to the storey below (the ground's too, over stairs down to the basement: a shaft under them, `pit`), and the
+/// tile past each top step, on the storey above (`z * width + x`, lot rows).
 fn stairwells(world: &World, content: &Content, layout: &StoreyLayout) -> (Vec<i64>, Vec<i64>) {
     let (mut holes, mut landings) = (Vec::new(), Vec::new());
     for o in world.objects.iter() {
@@ -139,9 +138,6 @@ fn stairwells(world: &World, content: &Content, layout: &StoreyLayout) -> (Vec<i
             continue;
         };
         let k = storey_of_row(layout, o.z);
-        if k < 0.0 {
-            continue;
-        }
         // (Rows from its storey up to the one above.)
         let lift = storey_row(layout, k + 1.0) - storey_row(layout, k);
         for z in 0..o.d as i64 {
@@ -165,10 +161,78 @@ fn stairwells(world: &World, content: &Content, layout: &StoreyLayout) -> (Vec<i
     (holes, landings)
 }
 
-/// Adds the house of the plot `[x, z, w, d]` to `scene` on every storey from the ground up, each lifted to its
-/// height over the ground's rows (`buildLot`): what does not follow the cutaway and the full walls for the sun's map
-/// as they are, what follows it as house meshes cut in the shader, every storey's alike. Returns each placement made
-/// with its storey: those above the storey in view are kept out of sight (`applyStoreys`).
+/// The flights of stairs down to the basement of the plot `[x, z, w, d]` (`stairwells` in `buildLot`): each one's
+/// tiles on the ground's rows (x, z, w, d).
+pub fn stairs_down(world: &World, content: &Content, [x, z, w, d]: [f64; 4]) -> Vec<[f64; 4]> {
+    let layout = StoreyLayout {
+        depth: world.depth,
+        storey_depth: world.storey_depth,
+        storeys: world.storeys,
+        basement: world.basement,
+    };
+    let below = storey_row(&layout, -1.0);
+    (world.objects.iter())
+        .filter(|o| {
+            content.object(&o.def).and_then(|d| d.stairs) == Some(true)
+                && storey_of_row(&layout, o.z) == -1.0
+        })
+        .map(|o| [o.x, o.z - below, o.w, o.d])
+        .filter(|[sx, sz, sw, sd]| {
+            let (cx, cz) = (sx + sw / 2.0, sz + sd / 2.0);
+            cx >= x && cz >= z && cx <= x + w && cz <= z + d
+        })
+        .collect()
+}
+
+/// The basement's pit (and the ground dug away over it) reaches this far past the plot (m), clear of walls on its edge.
+pub const PIT_MARGIN: f64 = 0.3;
+
+/// The dug-out ground under `[x, z, w, d]` grown by `margin` (`buildPit`): earth walls round it, faced both ways
+/// (today's are double-sided), and a floor under the basement's; the soil's own colour on the floor, the walls a
+/// shade darker.
+fn pit([x, z, w, d]: [f64; 4], margin: f64) -> Geo {
+    let [x0, z0, x1, z1] = [x - margin, z - margin, x + w + margin, z + d + margin];
+    let (y0, y1) = (-WALL_HEIGHT - 0.03, 0.0);
+    let mut geo = Geo::new();
+    geo.color("#FFFFFF", 1.0);
+    geo.poly(
+        &[[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+        [0.0, 1.0, 0.0],
+        None,
+        None,
+        None,
+    );
+    geo.color("#B4A898", 1.0);
+    for (quad, n) in [
+        (
+            [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]],
+            [0.0, 0.0, 1.0],
+        ),
+        (
+            [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]],
+            [0.0, 0.0, -1.0],
+        ),
+        (
+            [[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]],
+            [1.0, 0.0, 0.0],
+        ),
+        (
+            [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]],
+            [-1.0, 0.0, 0.0],
+        ),
+    ] {
+        geo.poly(&quad, n, None, None, None);
+        geo.poly(&quad, n.map(|v: f64| -v), None, None, None);
+    }
+    geo
+}
+
+/// Adds the house of the plot `[x, z, w, d]` to `scene` on every storey, the basement's too, each lifted (or
+/// lowered) to its height over the ground's rows (`buildLot`): what does not follow the cutaway and the full walls
+/// for the sun's map as they are, what follows it as house meshes cut in the shader, every storey's alike; and in a
+/// world with basements the pit dug under the plot (`buildPit`, the basement's) and a shaft round each flight of
+/// stairs down (the ground's). Returns each placement made with its storey: those of the storeys not shown are kept
+/// out of sight (`applyStoreys`).
 pub fn add(
     scene: &mut Scene,
     world: &World,
@@ -187,15 +251,17 @@ pub fn add(
         basement: world.basement,
     };
     let count = world.storeys.unwrap_or(1.0);
-    // The storeys built: the ground, then upstairs as far as there are walls.
+    // The storeys built: the ground, then upstairs as far as there are walls, then the basement if it has walls.
     let has_walls =
         |z: f64| (world.walls.iter()).any(|e| e.z >= z && e.z <= z + d && e.x >= x && e.x <= x + w);
-    let shifts: Vec<f64> = (0..count.max(1.0) as u32)
-        .map(|k| storey_row(&layout, f64::from(k)))
-        .enumerate()
-        .take_while(|(k, shift)| *k == 0 || has_walls(z + shift))
-        .map(|(_, shift)| shift)
+    let mut storeys: Vec<(f64, f64)> = (0..count.max(1.0) as u32)
+        .map(|k| (f64::from(k), storey_row(&layout, f64::from(k))))
+        .take_while(|&(k, shift)| k == 0.0 || has_walls(z + shift))
         .collect();
+    let below = storey_row(&layout, -1.0);
+    if world.basement.is_some() && has_walls(z + below) {
+        storeys.push((-1.0, below));
+    }
     // The neighbour's walls standing on the plot's edge are its house's, not this one's: an edge on the plot's
     // outline with a room only on its outer side is left out (the TS draws it too, hidden in the neighbour's house).
     let room = |tx: f64, tz: f64| {
@@ -211,8 +277,10 @@ pub fn add(
         let (inner, outer) = match e.axis {
             Axis::V if e.x == x => ((e.x, e.z), (e.x - 1.0, e.z)),
             Axis::V if e.x == x + w => ((e.x - 1.0, e.z), (e.x, e.z)),
-            Axis::H if shifts.iter().any(|s| e.z == z + s) => ((e.x, e.z), (e.x, e.z - 1.0)),
-            Axis::H if shifts.iter().any(|s| e.z == z + s + d) => ((e.x, e.z - 1.0), (e.x, e.z)),
+            Axis::H if storeys.iter().any(|(_, s)| e.z == z + s) => ((e.x, e.z), (e.x, e.z - 1.0)),
+            Axis::H if storeys.iter().any(|(_, s)| e.z == z + s + d) => {
+                ((e.x, e.z - 1.0), (e.x, e.z))
+            }
             _ => return false,
         };
         !room(inner.0, inner.1) && room(outer.0, outer.1)
@@ -280,16 +348,17 @@ pub fn add(
             }
         };
     let mut levels = Vec::new();
-    for (k, shift) in shifts.iter().enumerate() {
-        let (k, first) = (k as f64, scene.placed.len());
-        // No roof where a room upstairs stands on this one.
+    for &(k, shift) in &storeys {
+        let first = scene.placed.len();
+        // No roof where a room upstairs stands on this one (the ground covers the whole basement).
         let up = storey_row(&layout, k + 1.0) - shift;
         let covered = |cx: f64, cz: f64| {
-            k + 1.0 < count
-                && world
-                    .rooms
-                    .get(((cz + up) * world.width + cx) as usize)
-                    .is_some_and(|r| *r != 0)
+            k < 0.0
+                || k + 1.0 < count
+                    && world
+                        .rooms
+                        .get(((cz + up) * world.width + cx) as usize)
+                        .is_some_and(|r| *r != 0)
         };
         let Some(plan) = planner.build(
             &structure,
@@ -300,7 +369,8 @@ pub fn add(
                 d,
             }),
             &StoreyBuild {
-                upper: k > 0.0,
+                upper: k != 0.0,
+                basement: k < 0.0,
                 covered: Some(&covered),
                 holes: Some(&holes),
                 landings: Some(&landings),
@@ -324,6 +394,28 @@ pub fn add(
             }
         }
         levels.extend((first..scene.placed.len()).map(|p| (p, k)));
+    }
+    // The pit under the plot, seen with the basement in view (the ground over it dug away), and a shaft round each
+    // flight of stairs down, seen from the ground up through its stairwell.
+    if world.basement.is_some() {
+        let soil = material("material.soil");
+        let slot = scene.surface(
+            soil.as_ref()
+                .map_or(Surface::plain(1.0, 0.0), |e| Surface::of(e, layers)),
+        );
+        let shafts = stairs_down(world, content, plot).into_iter();
+        let shafts = shafts.map(|rect| (rect, 0.0, 0.0));
+        for (rect, margin, k) in std::iter::once((plot, PIT_MARGIN, -1.0)).chain(shafts) {
+            let geo = pit(rect, margin);
+            if let Some(t) = scene.mesh(
+                Kind::Opaque,
+                vertices(&geo, slot, [1.0; 4], None),
+                geo.idx().to_vec(),
+            ) {
+                scene.place(t, &IDENTITY, flags::SHOWN | flags::CASTS_SUN);
+                levels.push((scene.placed.len() - 1, k));
+            }
+        }
     }
     // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`, R-17.)
     levels

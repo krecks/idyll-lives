@@ -345,7 +345,8 @@ impl Maps {
                 0.0,
             ],
             pads: pads.map_or([0.0; 4], |p| [0.0, 0.0, p.w as f32, p.d as f32]),
-            ground: [u32::from(slot), 0, 0, 0],
+            // (Its ground dug away over a basement in view.)
+            ground: [u32::from(slot), crate::rooms::flags::DIG, 0, 0],
             push: [[0.0; 4]; GRASS_PUSHERS],
         };
         if let Some(f) = field {

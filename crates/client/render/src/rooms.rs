@@ -10,7 +10,9 @@ use bytemuck::{Pod, Zeroable};
 use client_base::lens::WALL_HEIGHT;
 use client_base::protocol_build::{DiagonalAxis, DiagonalWall};
 use client_base::render_types::WallMode;
-use client_scene::math::linear_hex;
+use client_scene::environment::{Lighting, RGB, lighting_at};
+use client_scene::look::LOOK;
+use client_scene::math::{linear_hex, to_linear};
 use client_scene::room_light::{ROOM, room_day};
 use std::collections::HashMap;
 
@@ -153,6 +155,47 @@ impl RoomsBlock {
     pub fn set_room_bounce(&mut self, rgb: [f32; 3]) {
         self.room_bounce = [rgb[0], rgb[1], rgb[2], 0.0];
     }
+}
+
+/// The ground over a basement in view is dug away above this height (m; `DigState.below`).
+pub const DIG_BELOW: f32 = -0.5;
+/// Daylight doesn't reach under the ground or into a room without windows: no sun, only this much of the sky fill and
+/// the environment as seen (intensity times exposure: the same by day and by night). The basement in view gets more, a
+/// soft fill to see it by; by night as bright as by day, the night sky's colour lifted to noon's brightness
+/// (`sky_luma`) up to `BASEMENT_NIGHT_GAIN` times (`PlayCanvasRenderer.ts`' constants).
+const WINDOWLESS_SKY: f64 = 0.12;
+const WINDOWLESS_ENV: f64 = 0.12;
+const BASEMENT_SKY: f64 = 0.35;
+const BASEMENT_ENV: f64 = 0.35;
+const BASEMENT_NIGHT_GAIN: f64 = 12.0;
+
+/// How bright the sky fill's colours are (`skyLuma`).
+fn sky_luma(l: &Lighting) -> f64 {
+    let luma =
+        |c: &RGB| 0.2126 * to_linear(c.r) + 0.7152 * to_linear(c.g) + 0.0722 * to_linear(c.b);
+    ((luma(&l.sky_color) + luma(&l.ground_color)) / 2.0).max(1e-3)
+}
+
+/// The shares of the sun, the sky's fill and the environment that reach under the ground (`under`: the basement in
+/// view) or into a windowless room, in `l` (`applyUnderLight`): `RoomsBlock::set_under_light`'s.
+pub fn under_light(l: &Lighting, under: bool) -> [f32; 3] {
+    let (sky, env, most) = if under {
+        let noon = sky_luma(lighting_at(13.0 * 60.0, &LOOK, &mut Lighting::default()));
+        (
+            BASEMENT_SKY * (noon / sky_luma(l)),
+            BASEMENT_ENV,
+            BASEMENT_NIGHT_GAIN,
+        )
+    } else {
+        (WINDOWLESS_SKY, WINDOWLESS_ENV, 1.0)
+    };
+    let seen = l.exposure.max(1e-3);
+    let share = |v: f64, intensity: f64| most.min(v / (intensity * seen).max(1e-3)) as f32;
+    [
+        0.0,
+        share(sky, l.sky_intensity),
+        share(env, l.env_intensity),
+    ]
 }
 
 /// A room's light row (`Room` in `lib/bind.wgsl`): `bounce.x` its lamps' bounce (0..1), `bounce.w` the sky's share;
@@ -377,6 +420,32 @@ impl RoomMaskMap {
 mod tests {
     use super::*;
     use client_base::protocol_build::OpeningKind;
+
+    #[test]
+    fn the_basement_keeps_a_soft_fill_by_day_and_by_night() {
+        let at = |hour: f64| {
+            let mut l = Lighting::default();
+            lighting_at(hour * 60.0, &LOOK, &mut l);
+            l
+        };
+        let (noon, night) = (at(13.0), at(23.0));
+        let [sun, fill, env] = under_light(&noon, true);
+        let [_, lone, _] = under_light(&noon, false);
+        assert_eq!(sun, 0.0, "no sun underground");
+        assert!(
+            fill > lone && env > 0.0,
+            "the basement gets more than a windowless room: {fill} {lone}"
+        );
+        // (As seen: the share times the sky's intensity and the exposure is the same at noon and at night, up to the gain.)
+        let seen = |l: &Lighting, s: f32| f64::from(s) * l.sky_intensity * l.exposure;
+        let [_, dark, _] = under_light(&night, true);
+        assert!(dark <= 12.0);
+        assert!(seen(&night, dark) <= seen(&noon, fill) * 12.0 + 1e-6);
+        assert!(
+            under_light(&night, false)[1] <= 1.0,
+            "a windowless room's share stops at the night's own"
+        );
+    }
 
     #[test]
     fn the_look_bits_follow_the_camera_past_a_third() {

@@ -240,6 +240,24 @@ fn placed_in_a_lot_and_hidden_by_square() {
         let reach = if sq.part == Part::Flowers { plants.far[1] } else { plants.far[0] };
         assert_eq!(sq.shown, sq.always || d < reach);
     }
+    // Dug away over a basement in view: the copies inside the rectangle out of sight whatever the squares say, and
+    // as the squares had them once it is filled in again.
+    let all_ids: Vec<u32> = plants.squares.iter().flat_map(|s| s.ids.clone()).collect();
+    let was: Vec<u32> = all_ids.iter().map(|&id| lot.core.instances.get(id).flags & flags::HIDDEN).collect();
+    let rect = [200.0, 200.0, 320.0, 320.0];
+    plants.dig(&mut lot, Some(rect));
+    let inside = |id: u32| {
+        let [x, _, z] = lot.core.instances.get(id).point([0.0; 3]);
+        x > rect[0] && x < rect[2] && z > rect[1] && z < rect[3]
+    };
+    let dug: Vec<u32> = all_ids.iter().copied().filter(|&id| inside(id)).collect();
+    assert!(!dug.is_empty() && dug.len() < all_ids.len());
+    assert_eq!(is_hidden(&lot, &dug), dug.len());
+    plants.frame(&mut lot, (256.2, 256.0), [256.0, 160.0, 60.0], false);
+    assert_eq!(is_hidden(&lot, &dug), dug.len(), "shown by its square: still dug");
+    plants.dig(&mut lot, None);
+    let now: Vec<u32> = all_ids.iter().map(|&id| lot.core.instances.get(id).flags & flags::HIDDEN).collect();
+    assert_eq!(now, was);
     // And drawn.
     let camera = Camera {
         eye: [256.0, 160.0, 60.0],
@@ -424,6 +442,7 @@ fn two_oaks(scene: &Scene) -> Plants {
         cells: Vec::new(),
         baker: None,
         instances: 0,
+        dug: Vec::new(),
     }
 }
 

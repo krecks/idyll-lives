@@ -342,6 +342,8 @@ pub struct Street {
     /// Who is up in the neighbours' houses (`set_up`), by house in group order.
     up: Vec<bool>,
     cut: (u32, bool),
+    /// The viewed lot's share hidden: its basement is in view (`show_lot`).
+    lot_hidden: bool,
     framed: Option<[f64; 2]>,
     /// The eye the copies' far versions were last chosen from (`FAR_EYE`).
     eye: Option<[f64; 3]>,
@@ -606,6 +608,7 @@ impl Street {
             windows_drawn: f64::NEG_INFINITY,
             up: Vec::new(),
             cut: (0, false),
+            lot_hidden: false,
             framed: None,
             eye: None,
             stats: Stats::default(),
@@ -1782,6 +1785,23 @@ impl Street {
         });
         let (bits, down) = self.cut;
         self.cut_lot(lot, bits, down);
+        if self.lot_hidden {
+            self.show_lot(lot, false);
+        }
+    }
+
+    /// Shows or hides the viewed lot's own share (`showLot`): it stands on the lot's ground, hidden while its basement
+    /// is in view; shown again as the cutaway has it.
+    pub fn show_lot(&mut self, lot: &mut Lot, on: bool) {
+        self.lot_hidden = !on;
+        let Some(l) = &self.lot_share else { return };
+        if on {
+            lot.side_hidden(&l.added.instances, false);
+            let (bits, down) = self.cut;
+            self.cut_lot(lot, bits, down);
+        } else {
+            lot.side_hidden(&l.added.instances, true);
+        }
     }
 
     /// The viewed lot's own fences as today's lot layer builds them (`buildWorld`'s `lotFences`: `shownFences` inside
@@ -1858,7 +1878,7 @@ impl Street {
     pub fn cut_lot(&mut self, lot: &mut Lot, bits: u32, down: bool) {
         self.cut = (bits, down);
         let night = self.lamps > 0.3;
-        if let Some(l) = &self.lot_share {
+        if let Some(l) = self.lot_share.as_ref().filter(|_| !self.lot_hidden) {
             lot.side_hidden(&l.pools, !night);
             for (look, ids) in &l.porches {
                 let gone = down || bits & look != 0;

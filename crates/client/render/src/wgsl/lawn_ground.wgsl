@@ -9,13 +9,13 @@
 // map (tone, dryness, rough land, bare earth with a ragged edge), less of the ground texture's own speckle, the grade;
 // then the shade round what stands on the ground. Colour only: the ground doesn't move.
 // `PADS`: no ground inside a lot on a land the town follows (its pad is a slab of its own): `lawn_pads`, a byte a metre.
-// `DIG`: the ground dug away over a basement (`cutaway.wgsl` `dug`, flags `lawn.ground.y`), only while one is in view.
+// `DIG`: the ground dug away over a basement (`cutaway.wgsl` `dug`, flags `lawn.ground.y`), only while one is in view:
+// the stand-in's lawn and pads (a small world's lot, the only one whose lawn has a mesh), not the stand-in alone.
 // (The depth passes draw the ground whole: the pads' and the dig's holes are the colour pass's alone.)
 // The farmland and town-view colour maps over it are H-08's.
 //@ pipeline stand_ground passes=main,prepass,sun vertex=terrain layout=lawn
-//@ pipeline stand_ground_dig passes=main,prepass,sun vertex=terrain layout=lawn defines=LAWN,PADS,DIG later
-//@ pipeline stand_lawn passes=main,prepass vertex=terrain layout=lawn defines=LAWN
-//@ pipeline stand_pads passes=main,prepass vertex=terrain layout=lawn defines=LAWN,PADS
+//@ pipeline stand_lawn passes=main,prepass vertex=terrain layout=lawn defines=LAWN,DIG
+//@ pipeline stand_pads passes=main,prepass vertex=terrain layout=lawn defines=LAWN,PADS,DIG
 #include "lib/vertex.wgsl"
 #include "lib/lawn.wgsl"
 #if PASS_COLOR

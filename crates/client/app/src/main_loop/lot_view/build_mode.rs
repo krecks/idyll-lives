@@ -46,8 +46,10 @@ pub struct Thing {
     pub placement: usize,
     pub template: usize,
     pub rect: [f64; 4],
-    /// Its storey, that storey's floor, its bottom above it (a wall's or the ceiling's things) and its top.
+    /// Its storey (and whether it is a flight of stairs down, shown from the ground up too: `contents::shown`), that
+    /// storey's floor, its bottom above it (a wall's or the ceiling's things) and its top.
     pub storey: f64,
+    pub down: bool,
     pub y0: f64,
     pub bottom: f64,
     pub height: f64,
@@ -121,13 +123,13 @@ impl BuildMode {
         self.made.as_ref().map(|m| m.world.clone())
     }
 
-    /// The storey in view (`setStorey`): the things above it are not picked, and the storey layer (the previews, the
+    /// The storey in view (`setStorey`): the things of the storeys not shown are not picked, and the storey layer (the previews, the
     /// grid, the hover tile, the thing in hand) is on it.
     pub fn set_view(&mut self, view: PlotView) {
         let Some(m) = &mut self.made else { return };
         m.view = view;
         for (b, t) in self.boxes.iter_mut().zip(&m.things) {
-            b.hidden = t.storey > view.storey;
+            b.hidden = !client_render::contents::shown(t.storey, t.down, view.storey);
         }
         let row = storey_row(&view.layout, view.storey);
         (self.interact.shift, self.interact.lift) = (row, view.storey * WALL_HEIGHT);
@@ -332,7 +334,8 @@ impl BuildMode {
                 &next,
                 Some(&m.storey_rect()),
                 &StoreyBuild {
-                    upper: m.view.storey > 0.0,
+                    upper: m.view.storey != 0.0,
+                    basement: m.view.storey < 0.0,
                     preview: true,
                     standing: Some(Standing {
                         walls: &world.walls,
@@ -390,7 +393,8 @@ impl BuildMode {
             &house::structure(&m.world),
             Some(&m.storey_rect()),
             &StoreyBuild {
-                upper: m.view.storey > 0.0,
+                upper: m.view.storey != 0.0,
+                basement: m.view.storey < 0.0,
                 ..Default::default()
             },
         ) else {
