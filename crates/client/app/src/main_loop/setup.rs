@@ -120,6 +120,17 @@ fn roll() -> f64 {
     (js_sys::Math::random() * 2147483648.0).floor()
 }
 
+/// A tag over a lot of the stage's town (`LotLabel`): its plot, words and kind (`mine`, `home`, `sale`, `park`).
+struct Label {
+    plot: usize,
+    title: String,
+    sub: String,
+    kind: &'static str,
+}
+
+/// Which kinds' tags win room first (`TAG_ORDER`).
+const TAG_ORDER: [&str; 4] = ["mine", "home", "sale", "park"];
+
 /// The steps' state and the work under way.
 pub struct NewGame {
     pub ui: Setup,
@@ -163,6 +174,8 @@ pub struct NewGame {
     pub stage: Stage,
     pub stage_ask: Option<(String, NewGameRequest)>,
     stage_due: bool,
+    /// The tags the step puts over the stage's town.
+    labels: Vec<Label>,
     /// What the stage shows for the tools (`__shell.setup.stage`, bench builds).
     #[cfg(feature = "bench")]
     stage_said: serde_json::Value,
@@ -248,6 +261,7 @@ impl NewGame {
             stage: Stage::default(),
             stage_ask: None,
             stage_due: false,
+            labels: Vec::new(),
             #[cfg(feature = "bench")]
             stage_said: serde_json::Value::Null,
         };
@@ -502,6 +516,46 @@ impl NewGame {
         if let Some(view) = self.stage.game() {
             more |= view.frame(now, renderer, pipelines, (None, None), link);
         }
+        // The tags laid out over the town as now framed (in interface px for the screens).
+        let tags = if self.stage_up() {
+            let order = |kind: &str| TAG_ORDER.iter().position(|k| *k == kind).unwrap_or(3) as f64;
+            let labels: Vec<(usize, f64, bool)> = self
+                .labels
+                .iter()
+                .map(|l| (l.plot, order(l.kind), l.kind == "home"))
+                .collect();
+            let blocks: Vec<[f64; 4]> = self
+                .ui
+                .blocks
+                .iter()
+                .map(|b| b.map(|v| f64::from(v) * s))
+                .collect();
+            let selected = focus.or(self
+                .play
+                .filter(|_| self.ui.step == Step::Home)
+                .map(|h| h.slot));
+            self.stage
+                .tags(&labels, selected, &blocks, k)
+                .into_iter()
+                .filter_map(|(plot, at)| {
+                    let l = self.labels.iter().find(|l| l.plot == plot)?;
+                    Some(client_ui::screens::setup::StageTag {
+                        plot,
+                        title: l.title.clone(),
+                        sub: l.sub.clone(),
+                        kind: l.kind,
+                        at: [(at[0] / s) as f32, (at[1] / s) as f32],
+                        selected: Some(plot) == selected,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        if tags != self.ui.tags {
+            self.ui.tags = tags;
+            more = true;
+        }
         if let Some(clicked) = self.stage.clicked.take() {
             match self.ui.step {
                 Step::Household => {
@@ -612,6 +666,7 @@ impl NewGame {
                     }
                 }
                 Ask::Home(key) => self.choose_home(&key),
+                Ask::Tag(plot) => self.stage.clicked = Some(Some(plot)),
                 Ask::Mode(i) => {
                     self.mode = if i == 1 {
                         GameKind::Creative
@@ -1155,7 +1210,41 @@ impl NewGame {
             }
             Step::Town => {
                 u.ready = self.world.is_some() && u.making.is_none();
+                self.labels.clear();
                 if let Some((d, _)) = &self.world {
+                    // Public places and farms have their names on them (plain houses none); a name a village repeats
+                    // says which village.
+                    let shown: Vec<_> = d
+                        .slots
+                        .iter()
+                        .filter(|s| {
+                            s.kind != SlotKind::House
+                                || s.lot == Some(client_worldgen::town_types::LotSize::Farm)
+                        })
+                        .collect();
+                    for s in &shown {
+                        let area = s.area.unwrap_or(0.0) as usize;
+                        let twice = shown.iter().filter(|o| o.name == s.name).count() > 1;
+                        let sub = (area > 0 && twice)
+                            .then(|| {
+                                d.open
+                                    .as_ref()
+                                    .and_then(|o| o.areas.get(area))
+                                    .map(|a| a.name.clone())
+                            })
+                            .flatten()
+                            .unwrap_or_default();
+                        self.labels.push(Label {
+                            plot: s.index as usize,
+                            title: s.name.clone(),
+                            sub,
+                            kind: if s.kind == SlotKind::House {
+                                "sale"
+                            } else {
+                                "park"
+                            },
+                        });
+                    }
                     let homes: f64 = d.slots.iter().map(|s| homes_on(s, false)).sum();
                     let count = |f: &dyn Fn(&client_worldgen::town_types::PlotSlot) -> bool| {
                         d.slots.iter().filter(|s| f(s)).count() as f64
@@ -1333,6 +1422,46 @@ impl NewGame {
                 })
             })
             .collect();
+        // The tags (step 4): a lot of each household offered (the one looked at, else the first, and how many more),
+        // and the main town's public places.
+        let labels = &mut self.labels;
+        labels.clear();
+        if u.step == Step::Household {
+            let focus = u.focus.clone();
+            for s in &town.slots {
+                let slot = s.index as usize;
+                let here: Vec<&HomeRef> = self.offer.iter().filter(|h| h.slot == slot).collect();
+                if let Some(first) = here.first() {
+                    let h = here
+                        .iter()
+                        .find(|h| Some(home_key(***h)) == focus)
+                        .unwrap_or(first);
+                    let Some(d) = town.households.iter().find(|x| {
+                        x.slot as usize == h.slot && x.flat.map(|f| f as usize) == h.flat
+                    }) else {
+                        continue;
+                    };
+                    let more = if here.len() > 1 {
+                        format!(" · and {} more", here.len() - 1)
+                    } else {
+                        String::new()
+                    };
+                    labels.push(Label {
+                        plot: slot,
+                        title: format!("The {}s", d.household.name),
+                        sub: format!("{}{more}", where_of(**h).0),
+                        kind: "home",
+                    });
+                } else if s.kind != SlotKind::House && s.area.unwrap_or(0.0) == 0.0 {
+                    labels.push(Label {
+                        plot: slot,
+                        title: s.name.clone(),
+                        sub: String::new(),
+                        kind: "park",
+                    });
+                }
+            }
+        }
         u.all_shown = town.households.len() <= self.offer.len();
         u.mode = usize::from(self.mode == GameKind::Creative);
         u.lifespan = match self.lifespan {
@@ -1528,6 +1657,36 @@ impl NewGame {
                     "Their home at {street} goes up for sale, and another household may move in."
                 )
             };
+            // The tags (step 5): their own home, the one chosen, and the houses for sale they can afford.
+            labels.push(Label {
+                plot: home.slot,
+                title: "Their home".into(),
+                sub: street.clone(),
+                kind: "home",
+            });
+            if !staying {
+                labels.push(Label {
+                    plot: chosen.slot,
+                    title: where_of(chosen).0,
+                    sub: "Their new home".into(),
+                    kind: "mine",
+                });
+            }
+            for o in &choosable {
+                if o.home.flat.is_none() && o.home != home && o.home != chosen && !dear(o) {
+                    let title = if creative {
+                        "For sale".to_string()
+                    } else {
+                        format!("For sale · {}", money(o.price))
+                    };
+                    labels.push(Label {
+                        plot: o.home.slot,
+                        title,
+                        sub: bedrooms(o),
+                        kind: "sale",
+                    });
+                }
+            }
             let (name, place, _) = where_of(chosen);
             u.home = Home {
                 family,

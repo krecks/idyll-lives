@@ -309,3 +309,34 @@ fn step_five_lists_the_homes_to_choose_from_and_chooses_one() {
     page.click(&options[1].clone());
     assert_eq!(page.asks(), vec![Ask::Home("9".into())]);
 }
+
+#[test]
+fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
+    let tag = |plot: usize, x: f32, kind: &'static str| StageTag {
+        plot,
+        title: format!("Lot {plot}"),
+        sub: "Mill Lane".into(),
+        kind,
+        at: [x, 600.0],
+        selected: plot == 7,
+    };
+    let setup = Setup {
+        step: Step::Town,
+        ready: true,
+        tags: vec![tag(3, 700.0, "park"), tag(7, 1100.0, "home")],
+        ..Setup::default()
+    };
+    let mut page = Page::new(setup);
+    let tags = page.classed("tag");
+    assert_eq!(tags.len(), 2);
+    // (Centred across the stem's foot, standing 10 px over it.)
+    let [x, y, w, h] = tags[0].rect;
+    assert!(
+        (x + w / 2.0 - 700.0).abs() < 1.0 && (y + h - 590.0).abs() < 1.0,
+        "{:?}",
+        tags[0].rect
+    );
+    assert_eq!(page.classed("selected").len(), 1);
+    page.click(&tags[1].clone());
+    assert_eq!(page.asks(), vec![Ask::Tag(7)]);
+}

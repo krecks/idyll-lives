@@ -76,6 +76,8 @@ pub struct Stage {
     /// The lot under the pointer, and a lot clicked since last asked (None inside: empty ground).
     pub hover: Option<usize>,
     pub clicked: Option<Option<usize>>,
+    /// The lots tagged, by plot.
+    pinned: std::collections::BTreeSet<usize>,
 }
 
 impl Stage {
@@ -90,6 +92,7 @@ impl Stage {
         self.key = Some(key.to_string());
         self.shown = false;
         self.first = None;
+        self.pinned.clear();
         self.framed = false;
         self.shot = None;
     }
@@ -306,6 +309,66 @@ impl Stage {
     pub fn pick(&self, x: f64, y: f64) -> Option<[f64; 3]> {
         let (w, h) = self.size;
         self.view.as_ref()?.stage_pick(x, y, w, h)
+    }
+
+    /// The tags of `labels` (plot, rank: its kind's place when tags compete, capped: a household's) laid out over the
+    /// town as last framed (`menuScene.positionLabels`): clear of `blocks` (CSS px: left, top, right, bottom), the
+    /// `selected` lot's and the hovered one's first. Each shown tag's plot and where its stem stands (CSS px). `k`: the
+    /// picture's pixels a CSS px (the scene lays out in the rig's: the picture's).
+    pub fn tags(
+        &mut self,
+        labels: &[(usize, f64, bool)],
+        selected: Option<usize>,
+        blocks: &[[f64; 4]],
+        k: f64,
+    ) -> Vec<(usize, [f64; 2])> {
+        use client_logic::tag_layout::Box;
+        let Some(view) = self.view.as_ref().filter(|_| self.shown) else {
+            return Vec::new();
+        };
+        let Some(world) = view.stage_world().cloned() else {
+            return Vec::new();
+        };
+        let look = TownLook::of_world(&world);
+        let wanted: std::collections::BTreeSet<usize> = labels.iter().map(|l| l.0).collect();
+        for plot in self.pinned.difference(&wanted).copied().collect::<Vec<_>>() {
+            self.scene.unpin(plot);
+        }
+        for &(plot, rank, capped) in labels {
+            if self.pinned.insert(plot) {
+                self.scene.pin(&look, plot, rank, capped);
+                // shortcut: every tag laid out at the TS's unmeasured size (150 × 40 CSS px); measure them if they crowd.
+                self.scene.sized(plot, 150.0 * k, 40.0 * k);
+            }
+        }
+        self.pinned = wanted;
+        let as_f = |p: Option<usize>| p.map(|p| p as f64);
+        self.scene
+            .highlight(client_base::render_types::LotHighlight {
+                hover: as_f(self.hover),
+                selected: as_f(selected),
+                ..client_game::menu::no_highlight()
+            });
+        let blocks: Vec<Box> = blocks
+            .iter()
+            .map(|b| Box {
+                l: b[0] * k,
+                t: b[1] * k,
+                r: b[2] * k,
+                b: b[3] * k,
+            })
+            .collect();
+        let (w, h) = self.size;
+        let placed = self
+            .scene
+            .place_tags(&look, (w * k, h * k), &blocks, &mut |p| {
+                view.stage_project(p, w, h).map(|q| (q[0] * k, q[1] * k))
+            });
+        placed
+            .into_iter()
+            .filter(|p| p.shown)
+            .map(|p| (p.plot, [p.x / k, p.y / k]))
+            .collect()
     }
 
     /// Where the town point `p` shows on the canvas (CSS px).

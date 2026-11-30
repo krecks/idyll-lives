@@ -136,7 +136,6 @@ impl super::LotView {
     }
 
     /// Where the town point `p` shows on a canvas `w` × `h` CSS px as last framed: None behind the camera.
-    #[cfg(feature = "bench")]
     pub fn stage_project(&self, p: [f64; 3], w: f64, h: f64) -> Option<[f64; 2]> {
         self.now.as_ref()?;
         self.play

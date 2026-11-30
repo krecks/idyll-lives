@@ -116,6 +116,18 @@ pub struct HomeRow {
     pub own: bool,
 }
 
+/// A tag over a lot of the stage's town (`TownStage`'s `LotLabel`, placed): its plot, words, kind (`home`, `sale`,
+/// `park`, `mine`: its dot's colour), where its stem stands (interface px), and whether its lot is the one chosen.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StageTag {
+    pub plot: usize,
+    pub title: String,
+    pub sub: String,
+    pub kind: &'static str,
+    pub at: [f32; 2],
+    pub selected: bool,
+}
+
 /// What the player asked for that the app does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -146,6 +158,8 @@ pub enum Ask {
     Play(String),
     Mode(usize),
     Lifespan(usize),
+    /// Steps 3 to 5: a lot's tag on the stage pressed (its plot).
+    Tag(usize),
     /// Step 5: a home chosen (its key), Move in.
     Home(String),
     MoveIn,
@@ -192,6 +206,10 @@ pub struct Setup {
     pub residents: usize,
     /// Step 5.
     pub home: Home,
+    /// The stage's tags laid out, and the boxes over the town they keep clear of (interface px: left, top, right,
+    /// bottom; as last laid out).
+    pub tags: Vec<StageTag>,
+    pub blocks: Vec<[f32; 4]>,
     pub asks: Vec<Ask>,
 }
 
@@ -226,6 +244,7 @@ pub fn stage_box(canvas: [f32; 2]) -> [f32; 4] {
 
 /// The New game screens for this frame (over the menu's backdrop or the stage's town, which the caller draws).
 pub fn screen(b: &mut Build, s: &mut Setup) {
+    s.blocks.clear();
     let side_w = side_width(b.canvas()[0]);
     let [l, t, r, bottom] = FRAME_PAD;
     let frame = El::row()
@@ -234,10 +253,84 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
         .pad_ltrb(l, t, r, bottom)
         .gap(FRAME_GAP)
         .class("screen scaled setup");
+    tags(b, s);
     b.with(frame, |b| {
         side(b, s, side_w);
         view(b, s);
     });
+}
+
+/// The stage's tags (`TownStage`'s `.tags`): each a pill standing on its stem's foot, centred across it, under the
+/// panels; a press asks for its lot.
+fn tags(b: &mut Build, s: &mut Setup) {
+    if s.tags.is_empty() {
+        return;
+    }
+    let mut asked = None;
+    b.with(El::new().key("tags").cover().class("tags"), |b| {
+        for t in &s.tags {
+            let anchor = El::column()
+                .key(t.plot)
+                .absolute(Some(t.at[0]), Some(t.at[1] - 10.0), None, None)
+                .size(0.0, 0.0)
+                .align(AlignItems::CENTER)
+                .justify(JustifyContent::FLEX_END);
+            b.with(anchor, |b| {
+                let dot = match t.kind {
+                    "home" => rgb(0x5b7cfa, 1.0),
+                    "mine" => rgb(0xe0a526, 1.0),
+                    "sale" => rgb(0x2f8a5b, 1.0),
+                    _ => rgb(0x8a6fd1, 1.0),
+                };
+                let name = if t.sub.is_empty() {
+                    t.title.clone()
+                } else {
+                    format!("{} · {}", t.title, t.sub)
+                };
+                let tag = El::row()
+                    .key("tag")
+                    .fixed()
+                    .gap(8.0)
+                    .align(AlignItems::CENTER)
+                    .pad_ltrb(9.0, 6.0, 12.0, 6.0)
+                    .look(
+                        Look::fill(
+                            rgb(0xffffff, if t.selected { 0.98 } else { 0.88 }),
+                            RADIUS_PILL,
+                        )
+                        .border(
+                            1.0,
+                            if t.selected {
+                                ACCENT
+                            } else {
+                                GLASS_MENU_BORDER
+                            },
+                        ),
+                    )
+                    .access(Kind::Button, "")
+                    .named(&name)
+                    .class(&format!(
+                        "tag {}{}",
+                        t.kind,
+                        if t.selected { " selected" } else { "" }
+                    ))
+                    .sense(FOCUSABLE);
+                let r = b.with(tag, |b| {
+                    b.add(El::new().key("dot").size(8.0, 8.0).fixed().bg(dot, 4.0));
+                    b.with(El::column().key("text").gap(1.0), |b| {
+                        b.add(El::text(&t.title, Style::new(12.0, 650), TEXT_STRONG).key("title"));
+                        if !t.sub.is_empty() {
+                            b.add(El::text(&t.sub, Style::new(11.0, 500), TEXT_MUTED).key("sub"));
+                        }
+                    });
+                });
+                if r.clicked {
+                    asked = Some(Ask::Tag(t.plot));
+                }
+            });
+        }
+    });
+    s.asks.extend(asked);
 }
 
 /// The panel down the left: the head (the way back, the step, the step's own head), then the choices.
@@ -1109,7 +1202,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32) {
         .clip()
         .class("offer menu-glass")
         .named("Households to play");
-    b.with(el, |b| {
+    let offer = b.with(el, |b| {
         let head = El::row()
             .key("offer-head")
             .pad_ltrb(16.0, 10.0, 10.0, 10.0)
@@ -1172,6 +1265,10 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32) {
             }
         });
     });
+    // (The tags keep clear of it: where the last layout put it.)
+    if let Some([x, y, w, h]) = b.rect(offer.id) {
+        s.blocks.push([x, y, x + w, y + h]);
+    }
 }
 
 /// Household `i`'s card: its faces, price band, where and who; a look at their home, and Play.
