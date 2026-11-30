@@ -114,7 +114,7 @@ const started = await page.evaluate(
 );
 console.log('started', JSON.stringify(started));
 
-const S = { playing: 2, commands: 3, errors: 4, spentMax: 6, spentMean: 7, timed: 8, over: 9, budget: 10, peak: 11, bufsReady: 12, partsReady: 13, started: 15, hist: 16 };
+const S = { playing: 2, commands: 3, errors: 4, spentMax: 6, spentMean: 7, timed: 8, over: 9, budget: 10, peak: 11, bufsReady: 12, partsReady: 13, started: 15, speaking: 16, duck: 17, limit: 18, hist: 24 };
 const HIST_US = 25;
 const read = () => page.evaluate(() => ({ ...window.__spike.audio_spike_stats(), ticks: window.__ticks }));
 const summary = (s) => {
@@ -145,6 +145,9 @@ const summary = (s) => {
     budgetUs: st[S.budget] / 10,
     overBudget: st[S.over],
     peak: st[S.peak] / 1e6,
+    speaking: st[S.speaking],
+    duck: st[S.duck] / 1e6,
+    limiterDb: st[S.limit] / 100,
     baseLatency: s.baseLatency,
     outputLatency: s.outputLatency,
     playback: s.playback,

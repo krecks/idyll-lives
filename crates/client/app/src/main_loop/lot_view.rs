@@ -518,6 +518,22 @@ async fn bytes(url: &str) -> Result<Vec<u8>, String> {
 
 /// The content, merged as the sim's own merge does, and the save's text.
 async fn game(page: &str) -> Result<(String, String), String> {
+    let content = content(page).await?;
+    // shortcut: `bigworld` plays and draws the village (as the bench's `Fetched::Scene`); the TS draws a generated
+    // Big world there (`benchBigWorld`): draw that once `generateWorld` and `populate` are ported (G-06, G-07).
+    let scene = param(page, "bench")
+        .filter(|s| !s.is_empty() && *s != "bigworld")
+        .unwrap_or("village");
+    let mut save = bytes(&at(page, &format!("../bench/{scene}.json.gz"))?).await?;
+    // (A server may have unpacked it already.)
+    if save.starts_with(&[0x1f, 0x8b]) {
+        save = gunzip(&save).await.map_err(|e| e.to_string())?;
+    }
+    Ok((content, String::from_utf8(save).map_err(|e| e.to_string())?))
+}
+
+/// The game's content, merged from `base.json` and the files it includes.
+pub(super) async fn content(page: &str) -> Result<String, String> {
     let base = text(&at(page, "../content/base.json")?).await?;
     let includes: Vec<String> = serde_json::from_str::<Value>(&base)
         .ok()
@@ -532,18 +548,7 @@ async fn game(page: &str) -> Result<(String, String), String> {
         .iter()
         .map(|(n, t)| (n.as_str(), t.as_str()))
         .collect();
-    let content = merge_content(&named)?;
-    // shortcut: `bigworld` plays and draws the village (as the bench's `Fetched::Scene`); the TS draws a generated
-    // Big world there (`benchBigWorld`): draw that once `generateWorld` and `populate` are ported (G-06, G-07).
-    let scene = param(page, "bench")
-        .filter(|s| !s.is_empty() && *s != "bigworld")
-        .unwrap_or("village");
-    let mut save = bytes(&at(page, &format!("../bench/{scene}.json.gz"))?).await?;
-    // (A server may have unpacked it already.)
-    if save.starts_with(&[0x1f, 0x8b]) {
-        save = gunzip(&save).await.map_err(|e| e.to_string())?;
-    }
-    Ok((content, String::from_utf8(save).map_err(|e| e.to_string())?))
+    merge_content(&named)
 }
 
 /// Makes every file an entry names absolute against `base` (`url`, `far`, `texture`; `normal` and `arm` beside the

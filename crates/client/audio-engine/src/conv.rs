@@ -17,6 +17,8 @@ pub struct Conv {
     pub ready: u32,
     /// The newest input spectrum's slot.
     head: u32,
+    /// Quanta of silence in a row: past `total`, every spectrum kept is zero and so is the output.
+    quiet: u32,
     /// The last two quanta of input.
     input: [f32; N],
     /// The response's spectra, left and right, partition by partition.
@@ -37,6 +39,7 @@ impl Conv {
         self.total = (frames as usize).div_ceil(Q).min(PARTS) as u32;
         self.ready = 0;
         self.head = 0;
+        self.quiet = 0;
         self.input = [0.0; N];
         let used = self.total as usize * BINS;
         self.x_re[..used].fill(0.0);
@@ -68,10 +71,19 @@ impl Conv {
         self.ready = end;
     }
 
-    /// One quantum of `input` convolved, added into `left` and `right`.
+    /// One quantum of `input` convolved, added into `left` and `right`. A room quiet for longer than its response
+    /// costs nothing (exactly: what it would add is zeros).
     pub fn run(&mut self, fft: &Fft, input: &[f32; Q], left: &mut [f32; Q], right: &mut [f32; Q]) {
         if self.total == 0 {
             return;
+        }
+        if input.iter().all(|&x| x == 0.0) {
+            if self.quiet > self.total {
+                return;
+            }
+            self.quiet += 1;
+        } else {
+            self.quiet = 0;
         }
         self.input.copy_within(Q.., 0);
         self.input[Q..].copy_from_slice(input);

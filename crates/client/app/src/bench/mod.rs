@@ -707,8 +707,11 @@ impl Bench {
             }
             "__memCensus" => Some(report::census(renderer, wasm_bytes())),
             "__perfReport" => Some(json!({
-                // (Spans are D-02's: `perf` spans in the client and the workers.)
-                "entries": [], "longTasks": self.long_tasks, "droppedFrames": self.dropped, "slowest": [],
+                // (The job workers' spans, A-04; the rest of the `perf` spans are D-02's.)
+                "entries": client_web::jobs::spans().iter().map(|s| json!({
+                    "name": s.name, "start": s.start - worker::time_origin(), "ms": s.ms, "detail": s.detail,
+                })).collect::<Vec<_>>(),
+                "longTasks": self.long_tasks, "droppedFrames": self.dropped, "slowest": [],
             })),
             "__camera" => {
                 if let Some(pose) = arg.as_object() {

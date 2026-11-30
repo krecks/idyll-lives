@@ -15,6 +15,8 @@ wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [
   "AddEventListenerOptions",
+  "Blob",
+  "BlobPropertyBag",
   "Clipboard",
   "CssStyleDeclaration",
   "DataTransfer",
@@ -29,6 +31,7 @@ web-sys = { version = "0.3", features = [
   "FileList",
   "History",
   "HtmlCanvasElement",
+  "HtmlAnchorElement",
   "HtmlElement",
   "HtmlInputElement",
   "KeyboardEvent",
@@ -54,6 +57,7 @@ web-sys = { version = "0.3", features = [
   "ServiceWorkerRegistration",
   "Storage",
   "StorageEvent",
+  "StorageManager",
   "Url",
   "UrlSearchParams",
   "WheelEvent",
