@@ -19,16 +19,49 @@
 // Lit matte (no highlight, no reflection: PlayCanvas's specular 0), both faces alike, the sun's shadow received, no
 // contact shading, no lamps (the landscape is kept out of them). Casts nothing. A blade with nothing to show is a
 // point under the ground.
+//
+// The light is worked out at the blade's vertices (`blade_shown`) and the fragment stage only passes it on
+// (FIX-P2-D): a blade is a pixel or two wide and at most a hand high, with 4 samples a lawn pixel shades two or three
+// blades, and the vertices are a third as many as those fragments. The TS lights per fragment.
 //@ pipeline grass passes=main vertex=none cull=none layout=lawn
 #include "lib/lawn.wgsl"
 #include "lit.wgsl"
 
 struct VsOut {
     @builtin(position) clip: vec4f,
-    @location(0) world: vec3f,
-    @location(1) normal: vec3f,
-    // rgb: the blade's colour (linear); a: t along it.
-    @location(2) colour: vec4f,
+    // The blade's colour as shown (lit, in the look, in the haze).
+    @location(0) colour: vec3f,
+}
+
+/// A blade's colour as shown at `world`, its normal `normal` and its colour `albedo` (linear): matte (specularity 0,
+/// so the whole colour is diffuse, no 0.96 taken off, and the ambient whole), the sky's fill and ambient and the sun
+/// with its shadow, the look, the haze; or what `frame.look.z` asks for instead.
+fn blade_shown(world: vec3f, normal: vec3f, albedo: vec3f) -> vec3f {
+    var s = surface_at(world, normal);
+    s.albedo = albedo;
+    s.gloss = 0.0;
+    let mode = u32(frame.look.z) & 3u;
+    if (mode == 1u) {
+        return shown(base_colour(s));
+    }
+    if (mode == 2u) {
+        return shown(pow(s.n * 0.5 + 0.5, vec3f(2.2)));
+    }
+    // (`light_start` without the sky's reflection: its read takes screen derivatives, and a matte blade has none.)
+    var l: Light;
+    l.fill = fill_sky(s.n);
+    l.direct = vec3f(0.0);
+    l.ambient = ambient_sky(s.n);
+    l.specular = vec3f(0.0);
+    l.reflection = vec3f(0.0);
+    light_sun(&l, s, 1.0);
+    let falling = s.albedo * light_falling(l, s);
+    let pbr = falling + s.albedo * l.ambient;
+    var colour = pbr;
+    if (frame.look.x > 0.5) {
+        colour = soft_look(pbr, falling, base_colour(s), dot(s.n, s.v), s.saturation);
+    }
+    return shown(fogged(colour, s.world));
 }
 
 /// PCG-like, as `gameGrassHash` (the blades stand where they stood).
@@ -86,8 +119,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     var out: VsOut;
     if (keep <= 0.0) {
         // (Past the share or the reach: a point under the ground, before any of the reads below.)
-        out.world = o + vec3f(root.x, y - 0.05, root.y);
-        out.clip = frame.view_proj * vec4f(out.world, 1.0);
+        out.clip = frame.view_proj * vec4f(o + vec3f(root.x, y - 0.05, root.y), 1.0);
         return out;
     }
     // Where it grows: the land's grassiness, and in town the lawn's mask.
@@ -105,8 +137,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     }
     if (cover <= 0.15) {
         // (No lawn at its root, a street, a floor, a wall's foot: the same point, before the reads below.)
-        out.world = o + vec3f(root.x, y - 0.05, root.y);
-        out.clip = frame.view_proj * vec4f(out.world, 1.0);
+        out.clip = frame.view_proj * vec4f(o + vec3f(root.x, y - 0.05, root.y), 1.0);
         return out;
     }
     if (in_town(tu)) {
@@ -174,38 +205,15 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     let far = smoothstep(reach * LAWN_BLEND.x, reach * LAWN_BLEND.y, d);
     // (A blade with nothing to show is a point.)
     if (ht < 0.004) {
-        at = vec3f(root.x, y - 0.05, root.y);
+        out.clip = frame.view_proj * vec4f(o + vec3f(root.x, y - 0.05, root.y), 1.0);
+        return out;
     }
-    out.world = o + at;
-    out.normal = n;
-    out.colour = vec4f(mix(near_colour, lin * LAWN_FAR, far), t);
-    out.clip = frame.view_proj * vec4f(out.world, 1.0);
+    out.colour = blade_shown(o + at, n, mix(near_colour, lin * LAWN_FAR, far));
+    out.clip = frame.view_proj * vec4f(o + at, 1.0);
     return out;
 }
 
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
-    var s = surface_at(in.world, normalize(in.normal));
-    // Matte: specularity 0, so the whole colour is diffuse (no 0.96 taken off), and the ambient whole.
-    s.albedo = in.colour.rgb;
-    s.gloss = 0.0;
-    var l = light_start(s);
-    l.ambient = ambient_sky(s.n);
-    l.reflection = vec3f(0.0);
-    light_sun(&l, s, 1.0);
-    l.specular = vec3f(0.0);
-    let falling = s.albedo * light_falling(l, s);
-    let pbr = falling + s.albedo * l.ambient;
-    let mode = u32(frame.look.z) & 3u;
-    if (mode == 1u) {
-        return vec4f(shown(base_colour(s)), 1.0);
-    }
-    if (mode == 2u) {
-        return vec4f(shown(pow(s.n * 0.5 + 0.5, vec3f(2.2))), 1.0);
-    }
-    var colour = pbr;
-    if (frame.look.x > 0.5) {
-        colour = soft_look(pbr, falling, base_colour(s), dot(s.n, s.v), s.saturation);
-    }
-    return vec4f(shown(fogged(colour, s.world)), 1.0);
+    return vec4f(in.colour, 1.0);
 }
