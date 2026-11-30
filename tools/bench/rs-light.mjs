@@ -35,10 +35,11 @@ const hours = flag('hours', '8,12,18,22').split(',').map(Number);
 const only = flag('only', null);
 const prod = args.includes('--prod');
 const more = (name) => Object.fromEntries(new URLSearchParams(flag(name, '')));
-/** The pictures: the storey in view (the village home: 1 upstairs, 0 the ground) and the player's camera (`__camera`; what a pose leaves out is as the game opened). */
+/** The pictures: the storey in view (the village home: 1 upstairs, 0 the ground, -1 the basement: no rooms, the pit dug) and the player's camera (`__camera`; what a pose leaves out is as the game opened). */
 const POSES = {
   outside: { storey: 1, camera: {} },
   inside: { storey: 0, camera: { radius: 9, beta: 0.55 } },
+  basement: { storey: -1, camera: {} },
 };
 
 const assets = join(ROOT, 'web/.assets/out');
