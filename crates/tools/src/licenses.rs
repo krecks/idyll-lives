@@ -5,7 +5,7 @@
 //! - The npm packages bundled into its JavaScript, as the bundler saw them (the page and its
 //!   workers), with the licence files from each package.
 //! - The Rust crates compiled into the simulation's, the sounds' and the voice's WebAssembly: `cargo
-//!   metadata` for the dependencies of sim-wasm, sound-wasm and voice-wasm, the licence files from Cargo's
+//!   metadata` for the dependencies of the wasm modules' crates (sim, sound, voice and the Rust client's five), the licence files from Cargo's
 //!   sources.
 //! - Files shipped as they are (the Inter font, the Basis Universal transcoder), work adapted into
 //!   the game's own code (the parts of Babylon.js ported into the renderer, with Babylon's notice;
@@ -266,7 +266,21 @@ fn github_url(raw: &str) -> String {
     url.strip_suffix(".git").unwrap_or(&url).to_string()
 }
 
-/// The crates (not ours) that sim-wasm, sound-wasm and voice-wasm depend on, as built for wasm32.
+/// The wasm modules' crates: the TypeScript client's three and the Rust client's five (client, shell, ML, audio
+/// engine, sim worker).
+const ROOTS: [&str; 8] = [
+    "sim-wasm",
+    "sound-wasm",
+    "voice-wasm",
+    "client",
+    "client-shell",
+    "client-ml",
+    "audio-engine",
+    "sim-worker",
+];
+
+/// The crates (not ours) that the wasm modules depend on, as built for wasm32; the carried `patches/` copies
+/// (wgpu) count as not ours.
 fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
     let metadata = |offline: bool| {
         let mut args = vec!["metadata", "--format-version", "1", "--locked"];
@@ -318,15 +332,14 @@ fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
     let mut stack: Vec<String> = packages
         .iter()
         .filter(|p| {
-            matches!(
-                p["name"].as_str(),
-                Some("sim-wasm" | "sound-wasm" | "voice-wasm")
-            )
+            p["name"]
+                .as_str()
+                .is_some_and(|n| ROOTS.contains(&n) && p["source"].is_null())
         })
         .filter_map(|p| p["id"].as_str().map(str::to_string))
         .collect();
-    if stack.len() != 3 {
-        return Err("sim-wasm, sound-wasm or voice-wasm missing from cargo metadata".into());
+    if stack.len() != ROOTS.len() {
+        return Err(format!("{ROOTS:?} not all in cargo metadata"));
     }
     let mut seen: Vec<String> = Vec::new();
     while let Some(id) = stack.pop() {
@@ -353,11 +366,11 @@ fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
         let Some(p) = by_id.get(id.as_str()) else {
             continue;
         };
-        if p["source"].is_null() {
+        let manifest = p["manifest_path"].as_str().unwrap_or("");
+        if p["source"].is_null() && !manifest.contains("/patches/") {
             continue;
         }
         let name = p["name"].as_str().unwrap_or("").to_string();
-        let manifest = p["manifest_path"].as_str().unwrap_or("");
         let dir = manifest
             .strip_suffix("/Cargo.toml")
             .or_else(|| manifest.strip_suffix("\\Cargo.toml"))
@@ -369,7 +382,17 @@ fn rust_crates(root: &Path) -> Result<Vec<Package>, String> {
                 .as_str()
                 .map(str::to_string)
                 .unwrap_or_else(|| format!("https://crates.io/crates/{name}")),
-            files: license_files(Path::new(dir)),
+            files: {
+                let files = license_files(Path::new(dir));
+                // A crate that ships no licence file: the repository's, kept in texts/ as <crate>-LICENSE.
+                let kept = root
+                    .join("crates/tools/texts")
+                    .join(format!("{name}-LICENSE"));
+                match text_of(&kept) {
+                    Ok(t) if files.is_empty() => vec![(format!("{name}-LICENSE"), t)],
+                    _ => files,
+                }
+            },
             name,
         });
     }
@@ -507,7 +530,7 @@ pub fn third_party_licenses(
     )?;
     section(
         &mut out,
-        "Rust crates compiled into assets/sim_wasm_bg-*.wasm, sound_wasm_bg-*.wasm and voice_wasm_bg-*.wasm",
+        "Rust crates compiled into the wasm modules (assets/*.wasm and the Rust client's, rs/)",
         &rust,
     )?;
     section(&mut out, "Files shipped as they are", &shipped)?;

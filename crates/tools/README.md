@@ -57,7 +57,7 @@ What each release tool does, in more words than the table above:
   (`vite.config.ts`, the `release-wasm` plugin), about a minute the first time and then cached in
   `web/.assets/wasm-opt/`; the dev server keeps the WASM with its names.
 - **`cargo licenses`** — `dist/THIRD-PARTY-LICENSES.txt` in production builds: the npm packages found
-  in the bundles (the page's and every worker's), the Rust crates in both WASM files (`cargo metadata
+  in the bundles (the page's and every worker's), the Rust crates in the wasm modules (the TypeScript client's three and the Rust client's five, the carried `patches/wgpu` included; `cargo metadata
   --locked --offline`), files shipped as they are (Inter), the texts kept in [`texts/`](texts/) (the
   Basis Universal transcoder's, shipped as a file; Babylon.js's licence and notice, for the parts of
   the renderer ported from it, each of which says so in a header; TalkingHead's, whose expressions
@@ -108,3 +108,4 @@ numbers match a crash stack from the site.
 | `tools/characters/blend_analysis.ts` | It runs the game's own clips, which are TypeScript. |
 | `tools/ci-changes.sh` | CI's `changes` job checks out only this script and installs no Rust, and every job waits on it. |
 | `tools/ci-local.sh`, `tools/bench/tiers.sh` | A few lines of shell each, running cargo and Bun. |
+| `tools/ci-wasm-size.sh`, `tools/ci-binaryen.sh` | A few lines of shell each: gzip and `wc` over the Rust client's wasm modules against their budgets (`tools/wasm-size-baseline.txt`), and the download of a pinned native `wasm-opt` on a CI runner. |
