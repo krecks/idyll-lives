@@ -561,6 +561,11 @@ async fn game(
         };
         return Ok((content, opened.record.data, Some(from)));
     }
+    // `?state=<name>` (the dev server): a state the simulation's tests wrote to `debug-states/` (`fetchState`).
+    if let Some(name) = param(page, "state") {
+        let save = text(&at(page, &format!("/__debug/states/{name}"))?).await?;
+        return Ok((content, save, None));
+    }
     // shortcut: `bigworld` plays and draws the village (as the bench's `Fetched::Scene`); the TS draws a generated
     // Big world there (`benchBigWorld`): draw that once `generateWorld` and `populate` are ported (G-06, G-07).
     let scene = param(page, "bench")

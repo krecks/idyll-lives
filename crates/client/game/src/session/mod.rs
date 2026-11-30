@@ -170,6 +170,10 @@ pub trait Seen {
     fn town_blend(&self) -> f64;
     /// The plot of the house or building under a canvas point, past the lot in view (`renderer.buildingAt`).
     fn building_at(&self, x: f64, y: f64) -> Option<f64>;
+    /// The camera's ray through a canvas point (origin, direction; game space), for Build mode's drags.
+    fn ray(&self, _x: f64, _y: f64) -> Option<([f64; 3], [f64; 3])> {
+        None
+    }
 }
 
 /// The cost rules of RUST-PLAN.md 5 that are the session's, each with its count (`__gameStats().session`).
@@ -309,7 +313,7 @@ impl Session {
             app: AppView::default(),
             settings: settings.clone(),
             counts: Counts::default(),
-            build: Box::new(parts::Absent),
+            build: Box::new(crate::build::BuildBuy::new(content.clone())),
             director: Box::new(parts::Absent),
             walk: Box::new(parts::Absent),
             land: Box::new(parts::Absent),

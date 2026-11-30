@@ -67,6 +67,8 @@ pub struct Made {
 #[derive(Default)]
 pub struct BuildMode {
     pub interact: Interact,
+    /// The thing hidden where it stood (in hand, or moved until the world that moves it), and its instances.
+    held: Option<(f64, Vec<u32>)>,
     overlay: Option<Overlay>,
     scene_name: Option<String>,
     made: Option<Made>,
@@ -106,9 +108,12 @@ impl BuildMode {
 
     /// The lot is made: the overlays' pipelines and the scene asked for.
     pub fn made(&mut self, gpu: &Gpu, layouts: &Layouts, set: &Set, lot: &mut Lot, made: Made) {
-        // (A lot built again: what was added to the last one went with it.)
+        // (A lot built again: what was added to the last one went with it, and nothing of it is hidden.)
         self.built.clear();
         self.ghost = None;
+        self.held = None;
+        self.interact.ghost_parts.clear();
+        self.interact.set_ghost(None);
         self.overlay = Overlay::new(gpu, layouts, set, lot.frame_buffer());
         if self.overlay.is_none() {
             web_sys::console::warn_1(&"[client] the overlays' pipelines are not in the set".into());
@@ -303,14 +308,16 @@ impl BuildMode {
                 built = true;
             }
         }
-        self.interact.edges = edges.clone();
+        if self.scene_name.is_some() {
+            self.calls.push(json!([
+                "setEdgePreview",
+                edges.iter().map(edge_json).collect::<Vec<_>>(),
+                valid
+            ]));
+        }
+        self.interact.edges = edges;
         self.interact.edges_valid = valid;
         self.interact.edges_built = built;
-        self.calls.push(json!([
-            "setEdgePreview",
-            edges.iter().map(edge_json).collect::<Vec<_>>(),
-            valid
-        ]));
     }
 
     /// A covering laid for real on the house's surfaces (`keys` of its faces or floors) where its material has a
@@ -681,6 +688,160 @@ impl BuildMode {
             self.ghost = lot.add(gpu, &parts, &m, flags::SHOWN);
             self.interact.ghost_parts = parts;
         }
+    }
+}
+
+impl BuildMode {
+    /// What the session's Build mode shows (G-11's `BuildPreview`): the edges built for real where they can go (the
+    /// wall hole with them), the films, the arrows, the grid, the thing in hand. Called when its `rev` moved.
+    pub fn show(&mut self, gpu: &Gpu, lot: &mut Lot, p: &client_game::build::BuildPreview) {
+        if self.made.is_none() {
+            return;
+        }
+        for a in self.built.drain(..) {
+            lot.remove(a);
+        }
+        lot.set_hole(None);
+        (self.interact.edges, self.interact.edges_built) = (Vec::new(), false);
+        if !p.edges.is_empty() {
+            self.edges(gpu, lot, p.edges.clone(), p.edges_valid);
+        }
+        let colour = |c: Option<String>| c.unwrap_or_else(|| "#FFFFFF".into());
+        // A covering is laid for real where its material has a slot in the lot; else (and the automatic look) a film.
+        self.interact.paint = None;
+        if let Some((faces, cover)) = &p.paint {
+            let keys: Vec<String> = faces
+                .iter()
+                .map(|f| format!("{}:{}:{}:{}", axis_key(f.axis), f.x, f.z, f.side))
+                .collect();
+            if *cover == 0.0 || !self.laid(gpu, lot, false, &keys, *cover) {
+                let c = self.made.as_ref().and_then(|m| {
+                    let i = (*cover as usize).checked_sub(1)?;
+                    m.looks.coverings.get(i).map(|c| c.color.clone())
+                });
+                self.interact.paint = Some((faces.clone(), colour(c)));
+            }
+        }
+        self.interact.floor = None;
+        if let Some((tiles, cover)) = &p.floor {
+            let keys: Vec<String> = tiles.iter().map(|[x, z]| format!("{x}:{z}")).collect();
+            if *cover == 0.0 || !self.laid(gpu, lot, true, &keys, *cover) {
+                let c = self.made.as_ref().and_then(|m| {
+                    let i = (*cover as usize).checked_sub(1)?;
+                    m.looks.floors.get(i).map(|c| c.color.clone())
+                });
+                self.interact.floor = Some((tiles.clone(), colour(c)));
+            }
+        }
+        self.interact.garage = p.garage.clone();
+        self.interact.porch = p.porch.clone();
+        (self.interact.handles, self.interact.hot) = p.handles.clone().unwrap_or_default();
+        self.interact.grid = p.grid.clone();
+        match &p.ghost {
+            Some(g) => {
+                let template = self
+                    .made
+                    .as_ref()
+                    .and_then(|m| m.things.iter().find(|t| t.model == g.model))
+                    .map(|t| t.template);
+                self.set_ghost_of(gpu, lot, g, template);
+            }
+            None => {
+                self.interact.set_ghost(None);
+                if let Some(old) = self.ghost.take() {
+                    lot.remove(old);
+                }
+            }
+        }
+        self.interact.changed = true;
+    }
+
+    /// The thing in hand: its model's template where the lot has one, else a stand-in box of its size.
+    /// shortcut: a model not on the lot is drawn as a box (its file and material slots come with the lot that has
+    /// it: the next build after it is bought); fetching its file and slots in play would draw it at once.
+    fn set_ghost_of(
+        &mut self,
+        gpu: &Gpu,
+        lot: &mut Lot,
+        g: &PlacementGhost,
+        template: Option<usize>,
+    ) {
+        if let Some(t) = template {
+            return self.set_ghost(gpu, lot, g, t);
+        }
+        let Some(m) = &self.made else { return };
+        if !self.interact.set_ghost(Some(g)) && self.ghost.is_some() {
+            return;
+        }
+        if let Some(old) = self.ghost.take() {
+            lot.remove(old);
+        }
+        let (w, d) = if g.rot % 2.0 == 0.0 {
+            (g.w, g.d)
+        } else {
+            (g.d, g.w)
+        };
+        let mut geo = Geo::new();
+        geo.r#box(
+            -0.45 * w,
+            0.0,
+            -0.45 * d,
+            0.45 * w,
+            0.8,
+            0.45 * d,
+            "",
+            false,
+        );
+        let slot = m
+            .scene
+            .surfaces
+            .iter()
+            .position(|s| *s == Surface::plain(1.0, 0.0))
+            .unwrap_or(0) as u16;
+        let parts = vec![Part {
+            kind: Kind::Opaque,
+            vertices: house::vertices(&geo, slot, [0.85, 0.85, 0.85, 1.0], None),
+            indices: geo.idx().to_vec(),
+            cuts: Vec::new(),
+        }];
+        let matrix = self.interact.ghost.matrix.map(|x| x as f32);
+        self.ghost = lot.add(gpu, &parts, &matrix, flags::SHOWN);
+        self.interact.ghost_parts = parts;
+    }
+
+    /// The thing hidden where it stands (`setHeldObject`): the one in hand, or one moved until its new place shows.
+    pub fn hold(&mut self, lot: &mut Lot, id: Option<f64>) {
+        if self.held.as_ref().map(|h| h.0) == id {
+            return;
+        }
+        if let Some((_, ids)) = self.held.take() {
+            lot.set_hidden(&ids, false);
+        }
+        let thing = id.and_then(|id| self.made.as_ref()?.things.iter().find(|t| t.id == id));
+        if let (Some(id), Some(t)) = (id, thing) {
+            let ids = lot.placed(t.placement).to_vec();
+            lot.set_hidden(&ids, true);
+            self.held = Some((id, ids));
+        }
+        lot.touch();
+    }
+
+    /// What the simulation just accepted, played: rings, sparkles, dust.
+    /// shortcut: a new thing's pop is not played (its instances are the next lot's); the rings and dust are.
+    pub fn play(&mut self, effects: Vec<BuildEffect>) {
+        for e in &effects {
+            self.interact.fx.core.play(e);
+        }
+        self.interact.changed |= !effects.is_empty();
+    }
+}
+
+fn axis_key(a: EdgeAxis) -> &'static str {
+    match a {
+        EdgeAxis::H => "h",
+        EdgeAxis::V => "v",
+        EdgeAxis::Dp => "dp",
+        EdgeAxis::Dn => "dn",
     }
 }
 

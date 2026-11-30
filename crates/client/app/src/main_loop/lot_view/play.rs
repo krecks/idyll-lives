@@ -123,6 +123,12 @@ pub struct Play {
     shots: u32,
     walk_views: u32,
     steers: u32,
+    /// Build mode's previews as last shown (`BuildPreview::rev`), and a thing moved, kept hidden where it stood until
+    /// the next world (its id, and the worlds taken in by then).
+    build_rev: u64,
+    kept: Option<(f64, u32)>,
+    /// Build mode's previews put on the lot: how many times, the mean and the most (ms).
+    shows: (u32, f64, f64),
 }
 
 /// What the lot view shows the session of the picture.
@@ -174,6 +180,10 @@ impl Seen for SeenLot<'_> {
 
     fn town_blend(&self) -> f64 {
         self.town
+    }
+
+    fn ray(&self, x: f64, y: f64) -> Option<([f64; 3], [f64; 3])> {
+        (self.css.0 > 0.0).then(|| self.camera.camera.ray(x, y, self.css.0, self.css.1))
     }
 
     fn building_at(&self, _: f64, _: f64) -> Option<f64> {
@@ -379,6 +389,9 @@ pub(super) fn deliver(
             shots: 0,
             walk_views: 0,
             steers: 0,
+            build_rev: 0,
+            kept: None,
+            shows: (0, 0.0, 0.0),
         });
         return;
     };
@@ -516,6 +529,10 @@ impl LotView {
             let seen = self.seen(&rows, &g.snap.layout);
             let s = &mut g.session;
             let (w, h) = self.build.css();
+            // (Alt and Shift as the event has them: Build mode's eyedropper and free snap.)
+            if let Input::Pointer { mods, .. } | Input::Key { mods, .. } = event {
+                s.modifiers(mods & ALT != 0, mods & SHIFT != 0);
+            }
             match event {
                 Input::Pointer { kind, x, y, .. } => {
                     match kind {
@@ -626,6 +643,7 @@ impl LotView {
         self.perform(&mut g, Some(renderer));
         self.hear(&mut g, now);
         self.lay_overlays(&mut g, now);
+        self.build_preview(&mut g, renderer);
         // The marker over the resident looked at (`setSelectedSim`), in their mood's colour.
         let head = g.selected.and_then(|id| {
             let head = self.life.as_ref()?.head(id as usize)?;
@@ -667,6 +685,38 @@ impl LotView {
             self.build.interact.changed = true;
         }
         g.rooms.update(&project);
+    }
+
+    /// Build mode's previews (G-11) on the lot when they changed, its effects played, the left drag given to or
+    /// taken from the camera, the thing in hand (or just moved) hidden where it stands.
+    fn build_preview(&mut self, g: &mut Play, renderer: &mut Renderer) {
+        let worlds = g.session.counts.worlds;
+        if g.kept.is_some_and(|(_, at)| worlds > at) && !self.builds.busy() {
+            g.kept = None;
+        }
+        let Some(lot) = self.lot.as_mut() else { return };
+        if let Some(p) = g.session.build.preview() {
+            let effects = std::mem::take(&mut p.effects);
+            // (A thing put down elsewhere is hidden where it stood until the lot has the world that moves it.)
+            if let Some(id) = p.keep_hidden.take() {
+                g.kept = Some((id, worlds));
+            }
+            if p.rev != g.build_rev {
+                g.build_rev = p.rev;
+                self.play.set_left_drag(p.left_drag);
+                let p = p.clone();
+                let began = worker::now();
+                self.build.show(&renderer.gpu, lot, &p);
+                let took = worker::now() - began;
+                let (n, mean, most) = g.shows;
+                g.shows = (n + 1, mean + (took - mean) / f64::from(n + 1), most.max(took));
+                renderer.gate.scene_changed();
+            }
+            if !effects.is_empty() {
+                self.build.play(effects);
+            }
+        }
+        self.build.hold(lot, g.held.or(g.kept.map(|k| k.0)));
     }
 
     /// What the session asked for, performed in order.
@@ -859,6 +909,10 @@ impl LotView {
         stats["watching"] = g.session.game.live.watching.into();
         // (The lot's builds give the frame a turn between their pieces, R-19: the last build's.)
         stats["buildTurns"] = self.build_ms.1.into();
+        // (Whether the lot, the street or the plants are still being built: what `room.mjs` waits on.)
+        stats["busy"] = self.busy().into();
+        let (n, mean, most) = g.shows;
+        stats["buildShows"] = serde_json::json!({ "count": n, "mean": mean, "most": most });
         Some(stats)
     }
 
@@ -992,6 +1046,70 @@ impl LotView {
                     let opt = |i: usize| args.get(i).and_then(Value::as_str);
                     client_audio::hooks::sound_of_use(c, text(0), opt(1), opt(2), opt(3))
                 })),
+                // Build mode's looks (what its panels set) and what it shows (for `rs-buildmode.mjs`).
+                "__osw.setBuildLook" => {
+                    let look = &mut s.game.build.build_look;
+                    if let Some(o) = args.first().and_then(Value::as_object) {
+                        for (k, v) in o {
+                            let v = v.as_f64().unwrap_or(0.0);
+                            match k.as_str() {
+                                "cover" => look.cover = v,
+                                "floor" => look.floor = v,
+                                "form" => look.form = v,
+                                "door" => look.door = v,
+                                "window" => look.window = v,
+                                "fence" => look.fence = v,
+                                "stair" => look.stair = v,
+                                _ => {}
+                            }
+                        }
+                    }
+                    Ok(Value::Null)
+                }
+                // The game's camera posed (`__camera`, as `room.mjs` and `check.mjs` pose it): what it is then.
+                "__camera" => {
+                    if let Some(pose) = args.first().filter(|p| p.is_object()) {
+                        let o = &self.play.orbit;
+                        let t = pose["target"].as_array();
+                        let at = |i: usize, was: f64| t.and_then(|t| t.get(i)?.as_f64()).unwrap_or(was);
+                        let target = [
+                            at(0, o.target.x),
+                            pose["y"].as_f64().unwrap_or(at(1, o.target.y)),
+                            at(2, o.target.z),
+                        ];
+                        let pose = client_base::render_types::CameraPose {
+                            alpha: pose["alpha"].as_f64().unwrap_or(o.alpha),
+                            beta: pose["beta"].as_f64().unwrap_or(o.beta),
+                            radius: pose["radius"].as_f64().unwrap_or(o.radius),
+                            target,
+                        };
+                        self.play.set_pose(&pose);
+                    }
+                    let o = &self.play.orbit;
+                    Ok(json!({ "alpha": o.alpha, "beta": o.beta, "radius": o.radius,
+                        "target": [o.target.x, o.target.y, o.target.z] }))
+                }
+                "__osw.held" => Ok(json!(g.held.or(g.kept.map(|k| k.0)))),
+                "__osw.lot" => Ok(s.world().map_or(Value::Null, |w| {
+                    let axis = |a: &client_base::protocol_build::Axis| format!("{a:?}").to_lowercase();
+                    json!({
+                        "walls": w.walls.iter().map(|e| format!("{}:{}:{}", axis(&e.axis), e.x, e.z)).collect::<Vec<_>>(),
+                        "garages": w.garages.as_deref(), "porches": w.porches.as_deref(),
+                        "porchPieces": w.porch_pieces.as_deref(),
+                    })
+                })),
+                "__osw.buildPreview" => Ok(s.build.preview().map_or(Value::Null, |p| {
+                    json!({
+                        "rev": p.rev,
+                        "ghost": p.ghost.as_ref().map(|g| json!({ "model": g.model, "x": g.x, "z": g.z, "rot": g.rot, "valid": g.valid })),
+                        "edges": p.edges.len(), "edgesValid": p.edges_valid,
+                        "paint": p.paint.as_ref().map(|f| f.0.len()), "floor": p.floor.as_ref().map(|f| f.0.len()),
+                        "garage": p.garage.as_ref().map(|g| g.valid), "porch": p.porch.as_ref().map(|q| q.valid),
+                        "handles": p.handles.as_ref().map(|h| h.0.iter().map(|h| json!({ "id": h.id, "x": h.x, "y": h.y, "z": h.z })).collect::<Vec<_>>()),
+                        "hot": p.handles.as_ref().and_then(|h| h.1.clone()),
+                        "grid": p.grid.is_some(), "leftDrag": p.left_drag, "keepHidden": p.keep_hidden,
+                    })
+                })),
                 "__osw.visible" => {
                     s.visible(args.first().and_then(Value::as_bool).unwrap_or(true));
                     Ok(Value::Null)
@@ -1029,6 +1147,33 @@ impl LotView {
                             "land" => BuildTab::Land,
                             _ => BuildTab::Furnish,
                         }),
+                        "setBuildTool" => {
+                            use client_game::state::BuildTool as T;
+                            const TOOLS: [T; 15] = [
+                                T::Wall, T::Room, T::Fence, T::Gate, T::Paint, T::Floor, T::Door, T::Window,
+                                T::Stairs, T::Garage, T::Porch, T::Roof, T::Remove, T::Move, T::Blueprint,
+                            ];
+                            if let Some(t) = TOOLS.into_iter().find(|t| t.name() == text(0)) {
+                                s.set_build_tool(t);
+                            }
+                        }
+                        "startPlacing" => s.start_placing(text(0)),
+                        "startMoving" => s.start_moving(num(0).unwrap_or(-1.0)),
+                        "rotatePlacing" => s.rotate_placing(args.first() == Some(&json!(true))),
+                        "toggleEyedropper" => s.toggle_eyedropper(),
+                        "undo" => s.undo(),
+                        "redo" => s.redo(),
+                        "buildGarageAtDrive" => s.build_garage_at_drive(),
+                        "setPorchMode" => {
+                            use client_game::state::PorchMode as M;
+                            let mode = match text(0) {
+                                "post" => M::Post,
+                                "canopy" => M::Canopy,
+                                "step" => M::Step,
+                                _ => M::Door,
+                            };
+                            s.set_porch_mode(mode, None);
+                        }
                         _ => {}
                     }
                     Ok(Value::Null)
@@ -1075,7 +1220,7 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are D-02's.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 47] = [
+pub const HOOKS: [&str; 61] = [
     "__osw.view",
     "__osw.home",
     "__osw.structure",
@@ -1123,4 +1268,18 @@ pub const HOOKS: [&str; 47] = [
     "__controls.setBuildTab",
     "__controls.enterWalk",
     "__controls.exitWalk",
+    "__controls.setBuildTool",
+    "__controls.startPlacing",
+    "__controls.startMoving",
+    "__controls.rotatePlacing",
+    "__controls.toggleEyedropper",
+    "__controls.undo",
+    "__controls.redo",
+    "__controls.buildGarageAtDrive",
+    "__controls.setPorchMode",
+    "__osw.setBuildLook",
+    "__osw.buildPreview",
+    "__osw.held",
+    "__osw.lot",
+    "__camera",
 ];

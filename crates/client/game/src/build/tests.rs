@@ -1,0 +1,551 @@
+//! Build mode held to the TS: `buildmode.ts` has no unit tests, so its port is held to a golden trace of the TS
+//! `BuildBuyInput` on the village save's home (`golden_build.json`, written by `golden_build.ts` from the TS, never
+//! from here): the same steps (hovers, presses, drags, clicks, tools, looks, keys), after each the commands sent,
+//! the store's Build fields and what the renderer was given. `editFeedback`'s goldens are pairs of worlds before and
+//! after a command the simulation carried out.
+
+use super::*;
+use crate::session::tests::Rig;
+use serde_json::{Value, json};
+
+/// The world as the TS `WorldStructure` has it (what the golden script reads).
+fn ts_world(w: &World) -> Value {
+    json!({
+        "version": w.version, "lotVersion": w.lot_version, "mode": w.mode, "width": w.width, "depth": w.depth,
+        "storeys": w.storeys, "storeyDepth": w.storey_depth, "basement": w.basement,
+        "objects": w.objects.iter().map(|o| &**o).collect::<Vec<_>>(),
+        "households": &*w.households, "plots": &*w.plots, "rooms": &*w.rooms, "walls": &*w.walls,
+        "openings": &*w.openings, "diagonals": w.diagonals.as_deref(), "fences": w.fences.as_deref(),
+        "floors": w.floors.as_deref(), "meta": w.meta.as_deref(), "garages": w.garages.as_deref(),
+        "porches": w.porches.as_deref(), "porchPieces": w.porch_pieces.as_deref(), "flats": w.flats.as_deref(),
+        "sims": [], "exits": [],
+    })
+}
+
+fn tmp(name: &str) -> std::path::PathBuf {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../target/tmp");
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name)
+}
+
+/// The village opened and paused (G-10's rig), its world and the store as the session keeps them.
+fn village() -> Rig {
+    Rig::village(Rig::quiet())
+}
+
+/// The commands `editFeedback` is held to: each carried out by the simulation, the worlds before and after.
+const FEEDBACK: [(&str, &str); 12] = [
+    (
+        "buy",
+        r#"{"type":"buy","household":0,"object":"diningChair","at":[608,542,0]}"#,
+    ),
+    (
+        "buy2",
+        r#"{"type":"buy","household":0,"object":"bench","at":[610,541,0]}"#,
+    ),
+    (
+        "move",
+        r#"{"type":"moveObject","household":0,"object":3419,"x":610,"z":552,"rot":2}"#,
+    ),
+    (
+        "turn",
+        r#"{"type":"moveObject","household":0,"object":3419,"x":610,"z":552,"rot":0}"#,
+    ),
+    ("sell", r#"{"type":"sell","household":0,"object":3446}"#),
+    (
+        "walls",
+        r#"{"type":"build","household":0,"edits":[{"axis":"h","x":608,"z":542,"kind":"wall"},{"axis":"h","x":609,"z":542,"kind":"wall"}]}"#,
+    ),
+    (
+        "door",
+        r#"{"type":"build","household":0,"edits":[{"axis":"h","x":608,"z":546,"kind":"door","style":1}]}"#,
+    ),
+    (
+        "remove",
+        r#"{"type":"build","household":0,"edits":[{"axis":"h","x":608,"z":542,"kind":"open"}]}"#,
+    ),
+    (
+        "paint",
+        r#"{"type":"paint","household":0,"faces":[{"axis":"h","x":610,"z":546,"side":1,"covering":2}]}"#,
+    ),
+    (
+        "floor",
+        r#"{"type":"paintFloor","household":0,"tiles":[{"x":607,"z":547,"covering":3},{"x":608,"z":547,"covering":3}]}"#,
+    ),
+    (
+        "porch",
+        r#"{"type":"removePorch","household":0,"axis":"h","x":607,"z":556}"#,
+    ),
+    (
+        "step",
+        r#"{"type":"buildPorchPiece","household":0,"kind":"step","x":610,"z":557,"w":2,"d":2,"rot":0}"#,
+    ),
+];
+
+/// The parts of a world `editFeedback` reads.
+fn feedback_world(w: &World) -> Value {
+    json!({
+        "objects": w.objects.iter().map(|o| &**o).collect::<Vec<_>>(),
+        "walls": &*w.walls, "openings": &*w.openings, "diagonals": w.diagonals.as_deref(),
+        "fences": w.fences.as_deref(), "floors": w.floors.as_deref(), "garages": w.garages.as_deref(),
+        "porches": w.porches.as_deref(), "porchPieces": w.porch_pieces.as_deref(),
+    })
+}
+
+/// Each of `FEEDBACK` carried out in turn: the worlds before and after.
+fn carried_out(rig: &mut Rig) -> Vec<(Rc<World>, Rc<World>)> {
+    FEEDBACK
+        .iter()
+        .map(|(name, command)| {
+            let prev = rig.session.world.clone().unwrap();
+            rig.session.command(serde_json::from_str(command).unwrap());
+            rig.pump();
+            let next = rig.session.world.clone().unwrap();
+            assert!(
+                !Rc::ptr_eq(&prev, &next),
+                "{name}: the simulation sent no new world"
+            );
+            (prev, next)
+        })
+        .collect()
+}
+
+/// What the golden script is given: the world, the store's fields it reads, and worlds before and after commands.
+#[test]
+#[ignore = "writes target/tmp/g11-input.json for golden_build.ts"]
+fn dump_the_golden_scripts_input() {
+    let mut rig = village();
+    let s = &rig.session;
+    let w = s.world.clone().unwrap();
+    let mut input = json!({
+        "world": ts_world(&w),
+        "game": {
+            "home": s.game.people.home, "funds": s.game.people.funds, "creative": s.game.place.creative,
+            "catalog": s.game.place.catalog.as_deref(),
+        },
+    });
+    let pairs = carried_out(&mut rig);
+    input["feedback"] = FEEDBACK
+        .iter()
+        .zip(&pairs)
+        .map(|((name, _), (prev, next))| json!({ "name": name, "prev": feedback_world(prev), "next": feedback_world(next) }))
+        .collect();
+    std::fs::write(tmp("g11-input.json"), input.to_string()).unwrap();
+}
+
+fn golden() -> Value {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/src/build/golden_build.json");
+    serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
+}
+
+/// Numbers as floats and absent fields as null-free, as both sides write them.
+fn plain(v: Value) -> Value {
+    match v {
+        Value::Number(n) => json!(n.as_f64().unwrap()),
+        Value::Array(a) => Value::Array(a.into_iter().map(plain).collect()),
+        Value::Object(o) => Value::Object(
+            o.into_iter()
+                .filter(|(_, v)| !v.is_null())
+                .map(|(k, v)| (k, plain(v)))
+                .collect(),
+        ),
+        v => v,
+    }
+}
+
+fn axis_name(a: PreviewAxis) -> &'static str {
+    match a {
+        PreviewAxis::H => "h",
+        PreviewAxis::V => "v",
+        PreviewAxis::Dp => "dp",
+        PreviewAxis::Dn => "dn",
+    }
+}
+
+fn tool_of(name: &str) -> BuildTool {
+    match name {
+        "wall" => BuildTool::Wall,
+        "room" => BuildTool::Room,
+        "fence" => BuildTool::Fence,
+        "gate" => BuildTool::Gate,
+        "paint" => BuildTool::Paint,
+        "floor" => BuildTool::Floor,
+        "door" => BuildTool::Door,
+        "window" => BuildTool::Window,
+        "stairs" => BuildTool::Stairs,
+        "garage" => BuildTool::Garage,
+        "porch" => BuildTool::Porch,
+        "roof" => BuildTool::Roof,
+        "remove" => BuildTool::Remove,
+        "move" => BuildTool::Move,
+        _ => BuildTool::Blueprint,
+    }
+}
+
+fn tool_name(t: BuildTool) -> &'static str {
+    match t {
+        BuildTool::Wall => "wall",
+        BuildTool::Room => "room",
+        BuildTool::Fence => "fence",
+        BuildTool::Gate => "gate",
+        BuildTool::Paint => "paint",
+        BuildTool::Floor => "floor",
+        BuildTool::Door => "door",
+        BuildTool::Window => "window",
+        BuildTool::Stairs => "stairs",
+        BuildTool::Garage => "garage",
+        BuildTool::Porch => "porch",
+        BuildTool::Roof => "roof",
+        BuildTool::Remove => "remove",
+        BuildTool::Move => "move",
+        BuildTool::Blueprint => "blueprint",
+    }
+}
+
+fn placing_json(p: &crate::state::Placing) -> Value {
+    json!({ "def": p.def, "rot": p.rot, "turn": p.turn, "objectId": p.object_id, "colors": p.colors,
+        "size": p.size, "tall": p.tall })
+}
+
+/// A step's `set`: the store's fields as the TS script writes them.
+fn set(game: &mut Game, set: &Value) {
+    use crate::state::{BuildTab, Placing, PorchMode};
+    for (k, v) in set.as_object().unwrap() {
+        let b = &mut *game.build;
+        match k.as_str() {
+            "mode" => {
+                game.live.mode = match v.as_str().unwrap() {
+                    "build" => GameMode::Build,
+                    "create" => GameMode::Create,
+                    _ => GameMode::Live,
+                }
+            }
+            "buildTab" => {
+                b.build_tab = match v.as_str().unwrap() {
+                    "build" => BuildTab::Build,
+                    "home" => BuildTab::Home,
+                    "land" => BuildTab::Land,
+                    _ => BuildTab::Furnish,
+                }
+            }
+            "buildTool" => b.build_tool = tool_of(v.as_str().unwrap()),
+            "buildLook" => {
+                let l = &mut b.build_look;
+                for (f, n) in v.as_object().unwrap() {
+                    let n = n.as_f64().unwrap();
+                    match f.as_str() {
+                        "cover" => l.cover = n,
+                        "floor" => l.floor = n,
+                        "form" => l.form = n,
+                        "door" => l.door = n,
+                        "window" => l.window = n,
+                        "fence" => l.fence = n,
+                        "stair" => l.stair = n,
+                        other => panic!("buildLook.{other}"),
+                    }
+                }
+            }
+            "placing" => {
+                b.placing = (!v.is_null()).then(|| Placing {
+                    def: v["def"].as_str().unwrap().into(),
+                    rot: v["rot"].as_f64().unwrap(),
+                    turn: v["turn"].as_f64().unwrap(),
+                    colors: None,
+                    object_id: v["objectId"].as_f64(),
+                    size: None,
+                    tall: None,
+                })
+            }
+            "porchMode" => {
+                b.porch_mode = match v.as_str().unwrap() {
+                    "post" => PorchMode::Post,
+                    "canopy" => PorchMode::Canopy,
+                    "step" => PorchMode::Step,
+                    _ => PorchMode::Door,
+                }
+            }
+            "porchSize" => b.porch_size = [v[0].as_f64().unwrap(), v[1].as_f64().unwrap()],
+            "eyedropper" => b.eyedropper = v.as_bool().unwrap(),
+            other => panic!("set {other}"),
+        }
+    }
+}
+
+/// The store's Build fields as the TS script reads them.
+fn build_json(game: &Game) -> Value {
+    use crate::state::GarageHover;
+    let b = &game.build;
+    let l = b.build_look;
+    json!({
+        "buildCost": b.build_cost, "buildValid": b.build_valid, "buildWhy": b.build_why, "buildEdges": b.build_edges,
+        "paintFaces": b.paint_faces, "floorTiles": b.floor_tiles, "buildRoom": b.build_room,
+        "buildWallUp": b.build_wall_up, "buildStart": b.build_start, "placeValid": b.place_valid,
+        "placeHint": b.place_hint, "placeRefused": b.place_refused,
+        "placing": b.placing.as_ref().map(placing_json), "buySelection": b.buy_selection,
+        "garageHover": b.garage_hover.as_ref().map(|h| match h {
+            GarageHover::Sell => json!({ "kind": "sell" }),
+            GarageHover::Build { drive, valid, reason } =>
+                json!({ "kind": "build", "drive": drive, "valid": valid, "reason": reason }),
+        }),
+        "porchHover": b.porch_hover.as_ref().map(|h| json!({ "kind": if h.build { "build" } else { "remove" },
+            "what": h.what, "price": h.price, "valid": h.valid, "reason": h.reason })),
+        "pickHint": b.pick_hint, "homeGarage": b.home_garage, "drivewayGarage": b.driveway_garage,
+        "storey": game.place.storey,
+        "buildLook": { "cover": l.cover, "floor": l.floor, "form": l.form, "door": l.door, "window": l.window,
+            "fence": l.fence, "stair": l.stair },
+        "garageRot": b.garage_rot, "porchRot": b.porch_rot,
+    })
+}
+
+/// What the renderer was last given, as the TS script's stub keeps it.
+fn shown_json(p: &BuildPreview) -> Value {
+    let kind = |k: EdgePreviewKind| match k {
+        EdgePreviewKind::Wall => "wall",
+        EdgePreviewKind::Door => "door",
+        EdgePreviewKind::Window => "window",
+        EdgePreviewKind::Open => "open",
+        EdgePreviewKind::Fence => "fence",
+        EdgePreviewKind::Gate => "gate",
+    };
+    json!({
+        "ghost": p.ghost.as_ref().map(|g| json!({
+            "model": g.model, "def": g.def, "colors": g.colors, "x": g.x, "z": g.z, "rot": g.rot, "turn": g.turn,
+            "offset": g.offset, "lift": g.lift, "w": g.w, "d": g.d,
+            "resize": g.resize.as_ref().map(|r| json!({ "from": r.from, "size": r.size, "tall": r.tall, "ceiling": r.ceiling })),
+            "front": g.front.as_ref().map(|f| json!({ "x": f.x, "z": f.z, "out": f.out })),
+            "valid": g.valid, "wall": g.wall })),
+        "edges": p.edges.iter().map(|e| json!({ "axis": axis_name(e.axis), "x": e.x, "z": e.z, "kind": kind(e.kind),
+            "form": e.form, "style": e.style, "cover": e.cover, "sill": e.sill, "head": e.head })).collect::<Vec<_>>(),
+        "edgesValid": p.edges_valid,
+        "paint": p.paint.as_ref().map(|(faces, cover)| json!({
+            "faces": faces.iter().map(|f| json!({ "axis": axis_name(f.axis), "x": f.x, "z": f.z, "side": f.side,
+                "half": f.half })).collect::<Vec<_>>(),
+            "cover": cover })),
+        "floor": p.floor.as_ref().map(|(tiles, cover)| json!({ "tiles": tiles, "cover": cover })),
+        "garage": p.garage.as_ref().map(|g| json!({ "x0": g.x0, "z0": g.z0, "x1": g.x1, "z1": g.z1, "rot": g.rot,
+            "valid": g.valid, "sell": g.sell })),
+        "porch": p.porch.as_ref().map(|q| json!({ "boxes": q.boxes, "valid": q.valid })),
+        "handles": p.handles.as_ref().map(|(list, hot)| json!({
+            "list": list.iter().map(|h| json!({ "id": h.id, "x": h.x, "y": h.y, "z": h.z, "dir": h.dir, "wall": h.wall }))
+                .collect::<Vec<_>>(),
+            "hot": hot })),
+        "grid": p.grid.as_ref().map(|g| json!({ "x": g.x, "z": g.z, "w": g.w, "d": g.d })),
+        "keepHidden": p.keep_hidden.is_some(),
+        "leftDrag": p.left_drag,
+    })
+}
+
+fn picked_json(p: Option<Picked>) -> Value {
+    match p {
+        None => Value::Null,
+        Some(Picked::Tool(t)) => json!({ "kind": "tool", "tool": tool_name(t) }),
+        Some(Picked::Thing(t)) => {
+            json!({ "kind": "object", "def": t.def, "colors": t.colors, "rot": t.rot,
+            "turn": t.turn, "size": t.size, "tall": t.tall })
+        }
+    }
+}
+
+fn differ(what: &str, got: Value, want: Value, wrong: &mut Vec<String>, i: usize, step: &Value) {
+    let (got, want) = (plain(got), plain(want));
+    if got == want {
+        return;
+    }
+    let detail = match (got.as_object(), want.as_object()) {
+        (Some(g), Some(w)) => w
+            .keys()
+            .chain(g.keys())
+            .filter(|k| g.get(k.as_str()) != w.get(k.as_str()))
+            .map(|k| {
+                format!(
+                    "{k}: {} (the TS {})",
+                    g.get(k.as_str()).unwrap_or(&Value::Null),
+                    w.get(k.as_str()).unwrap_or(&Value::Null)
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; "),
+        _ => format!("{got} (the TS {want})"),
+    };
+    wrong.push(format!("step {i} {step}: {what}: {detail}"));
+}
+
+// The golden trace: 190-odd hovers, presses, drags, releases, clicks, tools and looks on the village's home, through
+// every tool. After each, the same commands sent, the same store fields, the same previews as the TS gave.
+#[test]
+fn build_mode_plays_the_ts_trace() {
+    let golden = golden();
+    let mut rig = village();
+    let world = rig.session.world.clone().unwrap();
+    let mut b = BuildBuy::new(rig.session.content.clone());
+    b.set_structure(&world);
+    let game = &mut rig.session.game;
+    // (The TS script's store holds the ground storey in view; the village opens on the first of the household's.)
+    game.place.storey = 0.0;
+    let mut wrong = Vec::new();
+    let pair = |v: &Value| {
+        v.as_array()
+            .map(|a| [a[0].as_f64().unwrap(), a[1].as_f64().unwrap()])
+    };
+    let v3 = |v: &Value| {
+        [
+            v[0].as_f64().unwrap(),
+            v[1].as_f64().unwrap(),
+            v[2].as_f64().unwrap(),
+        ]
+    };
+    let traced = golden["trace"].as_array().unwrap();
+    for (i, t) in traced.iter().enumerate() {
+        let step = &t["step"];
+        b.ray = (!step["ray"].is_null()).then(|| (v3(&step["ray"]["o"]), v3(&step["ray"]["d"])));
+        b.handle_under = step["handle"].as_str().map(String::from);
+        let object = step["object"].as_f64();
+        let mut out = Vec::new();
+        let mut picked = Value::Null;
+        if !step["set"].is_null() {
+            set(game, &step["set"]);
+        }
+        if step["modeChanged"] == true {
+            b.mode_changed(game, &mut out);
+        }
+        if let Some(m) = step["modifiers"].as_object() {
+            b.modifiers(m["alt"] == true, m["shift"] == true, game, &mut out);
+        }
+        if step.get("hover").is_some() {
+            b.hover(pair(&step["hover"]), object, [0.0, 0.0], game, &mut out);
+        }
+        if !step["press"].is_null() {
+            b.press(pair(&step["press"]), [0.0, 0.0], game, &mut out);
+        }
+        if !step["release"].is_null() {
+            b.release(
+                pair(&step["release"]),
+                step["moved"] == true,
+                game,
+                &mut out,
+            );
+        }
+        if !step["click"].is_null() {
+            b.click(pair(&step["click"]), object, game, &mut out);
+        }
+        if step["cancel"] == true {
+            BuildMode::cancel(&mut b, game, &mut out);
+        }
+        if step["cancelDrawing"] == true {
+            b.cancel_drawing(game, &mut out);
+        }
+        if step["abort"] == true {
+            b.abort_press(game, &mut out);
+        }
+        if step["rotateGarage"] == true {
+            b.rotate_garage(game, &mut out);
+        }
+        if step["rotatePorch"] == true {
+            b.rotate_porch(game, &mut out);
+        }
+        if !step["pick"].is_null() {
+            picked = picked_json(BuildMode::pick(&mut b, pair(&step["pick"]), object, game));
+        }
+        b.sync(game);
+        let sent: Vec<Value> = out
+            .into_iter()
+            .map(|e| match e {
+                Effect::Send(c) => serde_json::to_value(c).unwrap(),
+                other => panic!("step {i}: {other:?}"),
+            })
+            .collect();
+        differ("sent", json!(sent), t["sent"].clone(), &mut wrong, i, step);
+        differ(
+            "build",
+            build_json(game),
+            t["build"].clone(),
+            &mut wrong,
+            i,
+            step,
+        );
+        differ(
+            "shown",
+            shown_json(&b.preview),
+            t["shown"].clone(),
+            &mut wrong,
+            i,
+            step,
+        );
+        if !step["pick"].is_null() {
+            differ("picked", picked, t["picked"].clone(), &mut wrong, i, step);
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} of {} steps differ:\n{}",
+        wrong.len(),
+        traced.len(),
+        wrong.join("\n")
+    );
+    assert!(traced.len() > 150);
+}
+
+// `editFeedback` on the worlds around each of `FEEDBACK`, carried out by the simulation: the same effects and sound.
+#[test]
+fn edit_feedback_is_the_ts() {
+    let golden = golden();
+    let mut rig = village();
+    let pairs = carried_out(&mut rig);
+    let want = golden["feedback"].as_array().unwrap();
+    assert_eq!(want.len(), FEEDBACK.len());
+    for (((name, _), (prev, next)), want) in FEEDBACK.iter().zip(&pairs).zip(want) {
+        let (effects, sound) = edit_feedback(prev, next);
+        let kind = |k: client_base::render_types::BuildEffectKind| format!("{k:?}").to_lowercase();
+        let got = json!({
+            "effects": effects.iter().map(|e| json!({ "kind": kind(e.kind), "x": e.x, "z": e.z, "w": e.w, "d": e.d,
+                "objectId": e.object_id })).collect::<Vec<_>>(),
+            "sound": sound,
+        });
+        let mut want = want.clone();
+        want.as_object_mut().unwrap().remove("name");
+        assert_eq!(plain(got), plain(want), "{name}");
+    }
+}
+
+// `bodyBox`, `bodyEdges`, `bodyCrosses` (sim-core's rules as buildmode.ts mirrors them), on the TS's own values.
+#[test]
+fn bodies_stand_across_tiles_as_the_ts() {
+    use super::buy::{body_box, body_crosses, body_edges};
+    let golden = golden();
+    let cases = golden["bodies"].as_array().unwrap();
+    assert!(cases.len() >= 4);
+    let f = |v: &Value| v.as_f64().unwrap();
+    for c in cases {
+        let a: Vec<Value> = c["args"].as_array().unwrap().clone();
+        let pair = |v: &Value| [f(&v[0]), f(&v[1])];
+        let (x, z, w, d, rot, offset, extent) = (
+            f(&a[0]),
+            f(&a[1]),
+            f(&a[2]),
+            f(&a[3]),
+            f(&a[4]),
+            pair(&a[5]),
+            pair(&a[6]),
+        );
+        let b = body_box(x, z, w, d, rot, offset, extent);
+        assert_eq!(plain(json!(b)), plain(c["box"].clone()), "{a:?}");
+        assert_eq!(
+            plain(json!(body_edges(x, z, w, d, rot, offset, extent))),
+            plain(c["edges"].clone()),
+            "{a:?}"
+        );
+        for t in c["crosses"].as_array().unwrap() {
+            let (tx, tz) = (f(&t[0]), f(&t[1]));
+            assert_eq!(
+                body_crosses(b, tx, tz, EdgeAxis::Dp),
+                t[2] == true,
+                "{a:?} dp {tx} {tz}"
+            );
+            assert_eq!(
+                body_crosses(b, tx, tz, EdgeAxis::Dn),
+                t[3] == true,
+                "{a:?} dn {tx} {tz}"
+            );
+        }
+    }
+}

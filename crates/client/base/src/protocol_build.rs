@@ -323,6 +323,8 @@ pub struct SimInfo {
 pub enum SimLook {
     Look(Box<Appearance>),
     Seeded(SeededLook),
+    /// None yet (`null`: the states the simulation's tests write, `?state=`), drawn as a seeded one is.
+    Unset(()),
 }
 
 /// A look to be drawn from `seed` (and the parents' looks); a voice stored with it is kept.

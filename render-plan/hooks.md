@@ -66,7 +66,14 @@ setBuildTab, enterWalk, exitWalk` (the last two G-12's); and `__gameStats().sess
 state's generations, the session's share of a frame; G-12's `overlays`, `shots`, `walkViews`, `steers`, `walking`,
 `watching`). Its own, for `rs-session.mjs`: `__osw.session` (the state the golden trace compares, with the clock, the
 funds, toasts, the feed), `__osw.pick(x, y)`, `__osw.key(key)`, `__osw.click(x, y)`, `__osw.openMenu(id)`,
-`__osw.visible(on)`. The sound's (AU-03, `client_audio::hooks`, in `play.rs`): `__osw.sound()` (the world's loops, places, piece, sounds once, steps, street), `__osw.mix()` (null before sound can play), `__osw.soundOf(object, use, anim?, recipe?)`, and `__gameStats().session.sound` (what the producer did: records, uploads, the engine's voices playing, peak, errors, quanta over budget). Still D-02's: `__osw.focusSim, stats`, `__sims`, `__content`, `__renderer`,
+`__osw.visible(on)`. The sound's (AU-03, `client_audio::hooks`, in `play.rs`): `__osw.sound()` (the world's loops, places, piece, sounds once, steps, street), `__osw.mix()` (null before sound can play), `__osw.soundOf(object, use, anim?, recipe?)`, and `__gameStats().session.sound` (what the producer did: records, uploads, the engine's voices playing, peak, errors, quanta over budget).
+G-11's (Build mode, for `rs-buildmode.mjs` and `room.mjs --client rs`): `__controls.setBuildTool,
+startPlacing, startMoving, rotatePlacing, toggleEyedropper, undo, redo, buildGarageAtDrive, setPorchMode`;
+`__osw.setBuildLook(look)` (what the tool panels set), `__osw.buildPreview()` (what Build mode shows: the ghost,
+edges, films, arrows with their places, the grid, the left drag), `__osw.held()` (the thing hidden where it stood),
+`__osw.lot()` (the walls, garages, porches and porch pieces); `__camera(pose?)` poses the game's own camera (the
+lot view answers before D-01's held pose); `__gameStats().session.busy` (the lot, street or plants still building)
+and `.buildShows` (Build mode's previews put on the lot: count, mean and most ms). Still D-02's: `__osw.focusSim, stats`, `__sims`, `__content`, `__renderer`,
 `__places`, `__lookInside`, `__cars`, `__lights`, `__customise`, `__crash` and the rest of the table.
 
 | Hook | Arguments | Returns | Readers | Rust |

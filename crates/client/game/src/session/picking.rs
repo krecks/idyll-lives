@@ -420,6 +420,7 @@ impl Session {
         if self.game.live.mode == GameMode::Build {
             let hit = seen.pick(x, y);
             let ground = hit.ground.filter(|g| self.in_lot(*g));
+            self.build.pointer(seen, [x, y]);
             if self.build.picking(&self.game) {
                 let picked = self.build.pick(ground, hit.object_id, &mut self.game);
                 return self.use_picked(picked);
@@ -433,6 +434,11 @@ impl Session {
             }
             if self.game.build.place_refused != refused {
                 self.play("error");
+            }
+            // (Stairs picked on another storey take the view there: `showStorey`.)
+            if let Some(k) = self.build.take_storey() {
+                self.storey_chosen_at = self.now;
+                self.set_storey_now(k);
             }
             return;
         }
@@ -510,6 +516,7 @@ impl Session {
             .map(|g| [g[0].floor(), g[1].floor()]);
         self.hover_tile(tile);
         if self.game.live.mode == GameMode::Build {
+            self.build.pointer(seen, [x, y]);
             self.build.hover(
                 ground,
                 hit.object_id,
@@ -547,6 +554,7 @@ impl Session {
             return false;
         }
         let ground = seen.pick(x, y).ground.filter(|g| self.in_lot(*g));
+        self.build.pointer(seen, [x, y]);
         self.build
             .press(ground, [x, y], &mut self.game, &mut self.effects)
     }
@@ -557,8 +565,15 @@ impl Session {
             return self.land.release(&mut self.game, &mut self.effects);
         }
         let ground = seen.pick(x, y).ground.filter(|g| self.in_lot(*g));
+        self.build.pointer(seen, [x, y]);
         self.build
             .release(ground, moved, &mut self.game, &mut self.effects);
+    }
+
+    /// Alt and Shift as the newest key or pointer event had them (Build mode's eyedropper and free snap).
+    pub fn modifiers(&mut self, alt: bool, shift: bool) {
+        self.build
+            .modifiers(alt, shift, &mut self.game, &mut self.effects);
     }
 
     /// A right-click: whether it cancelled something.

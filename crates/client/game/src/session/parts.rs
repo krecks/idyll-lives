@@ -177,6 +177,18 @@ pub trait BuildMode {
     }
     /// Each frame: the resize handles follow what is picked.
     fn sync_handles(&mut self, _game: &mut Game, _out: &mut Vec<Effect>) {}
+    /// The pointer is at `at` (CSS px) before a hover, press, click or release: its ray and the arrow under it.
+    fn pointer(&mut self, _seen: &dyn Seen, _at: [f64; 2]) {}
+    /// Alt and Shift as a key or a pointer event had them (the eyedropper, the free snap).
+    fn modifiers(&mut self, _alt: bool, _shift: bool, _game: &mut Game, _out: &mut Vec<Effect>) {}
+    /// A storey Build mode wants in view (stairs picked on another storey), asked once.
+    fn take_storey(&mut self) -> Option<f64> {
+        None
+    }
+    /// What Build mode shows (`crate::build::BuildPreview`), for the renderer.
+    fn preview(&mut self) -> Option<&mut crate::build::BuildPreview> {
+        None
+    }
 }
 
 /// The camera watching on its own (`Director`).
