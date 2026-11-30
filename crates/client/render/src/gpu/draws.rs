@@ -696,6 +696,7 @@ impl Draws {
             firsts.group = Some((firsts.table.generation, group));
         }
         let pulls = view.flags & view::CLUSTERS != 0;
+        assert!(phase < self.phases as usize, "phase {phase} of a core with {}", self.phases);
         let at = v * self.phases as usize + phase;
         // (The list is kept from frame to frame: no allocation.)
         let mut touched = std::mem::take(&mut self.touched);
