@@ -43,7 +43,8 @@ impl From<&ObjectDef> for Shape {
 
 /// Object types by id, and the disc a thing on a top takes (the game's `Content`, or a house generator's view of it).
 pub trait Shapes {
-    fn object(&self, id: &str) -> Option<Shape>;
+    /// Borrowed where the shapes are kept (the house generator asks thousands of times a house), else made.
+    fn object(&self, id: &str) -> Option<std::borrow::Cow<'_, Shape>>;
     fn radius(&self, def: Option<&Shape>) -> f64;
 }
 
@@ -110,7 +111,7 @@ pub fn size_of(def: Option<&Shape>, rot: f64, size: Option<[f64; 2]>) -> [f64; 2
 pub fn placed_size(content: &dyn Shapes, o: &Placed) -> [f64; 2] {
     match (o.w, o.d) {
         (Some(w), Some(d)) if w != 0.0 && d != 0.0 => [w, d],
-        _ => size_of(content.object(&o.def).as_ref(), o.rot, None),
+        _ => size_of(content.object(&o.def).as_deref(), o.rot, None),
     }
 }
 
@@ -255,7 +256,7 @@ pub fn fit_on_top<'a>(
         }
         let [ox, oz] = middle_of(content, o);
         if pmath::hypot(ox - x, oz - z)
-            < content.radius(content.object(&o.def).as_ref()) + radius - SLACK
+            < content.radius(content.object(&o.def).as_deref()) + radius - SLACK
         {
             return Err(Misfit::Crowded);
         }
@@ -520,9 +521,11 @@ pub fn faced_table<'a>(
     if kinds.is_empty() {
         return None;
     }
+    // (Only its footprint and approach are read.)
     let fronted = Shape {
         approach: Some(Kind::Front),
-        ..def.clone()
+        footprint: def.footprint,
+        ..Shape::default()
     };
     let Approach { tile, inner } = approach_candidates(
         Some(&fronted),
@@ -552,7 +555,7 @@ pub fn faced_table<'a>(
         let [ow, od] = placed_size(content, o);
         // (A table or desk with seats of its own, a dining set or a desk with its chair built in: none.)
         if tile[0] >= o.x && tile[1] >= o.z && tile[0] < o.x + ow && tile[1] < o.z + od {
-            return if seats_itself(host.as_ref()) {
+            return if seats_itself(host.as_deref()) {
                 None
             } else {
                 Some(o)

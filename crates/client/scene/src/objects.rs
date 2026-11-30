@@ -1405,8 +1405,10 @@ const KEEP_AHEAD: f64 = 2.5;
 struct ContentShapes<'a>(&'a Content);
 
 impl Shapes for ContentShapes<'_> {
-    fn object(&self, id: &str) -> Option<Shape> {
-        self.0.object(id).map(Shape::from)
+    fn object(&self, id: &str) -> Option<std::borrow::Cow<'_, Shape>> {
+        self.0
+            .object(id)
+            .map(|o| std::borrow::Cow::Owned(Shape::from(o)))
     }
     fn radius(&self, def: Option<&Shape>) -> f64 {
         0.02f64.max(0.45f64.min(def.and_then(|d| d.radius).unwrap_or(0.12)))

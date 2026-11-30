@@ -181,8 +181,10 @@ fn put<T: PartialEq>(rev: &mut u64, slot: &mut T, value: T) {
 struct Shapes<'a>(&'a Content);
 
 impl surf::Shapes for Shapes<'_> {
-    fn object(&self, id: &str) -> Option<surf::Shape> {
-        self.0.object(id).map(surf::Shape::from)
+    fn object(&self, id: &str) -> Option<std::borrow::Cow<'_, surf::Shape>> {
+        self.0
+            .object(id)
+            .map(|o| std::borrow::Cow::Owned(surf::Shape::from(o)))
     }
     fn radius(&self, def: Option<&surf::Shape>) -> f64 {
         0.02f64.max(0.45f64.min(def.and_then(|d| d.radius).unwrap_or(0.12)))

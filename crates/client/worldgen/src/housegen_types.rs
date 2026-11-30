@@ -1,8 +1,10 @@
 //! House generator config shapes and the weighted draw: a port of web/src/game/housegen.ts:44-190,485-500 (W0-034).
 
-use client_base::content_types_a::SurfaceKind;
+use client_base::content_index::Content;
+use client_base::content_types_a::{InteractionDef, Makes, ObjectDef, Pose, SurfaceKind, WorkOn};
 use client_base::js::{self, Record};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 use crate::surfaces::Shape;
 
@@ -489,10 +491,131 @@ pub struct ObjectInfo {
     pub used_by: Option<Vec<String>>,
     /// How far a tree's crown reaches out from its middle (m, content `crown`): no wall closer (`crownClear`).
     pub crown: Option<f64>,
+    /// What it costs (content `price`; the TS's info is the object spread, `flats.ts` `priceIn` reads it).
+    pub price: Option<f64>,
+    /// A use of it leaves a washed load (`makes: "washed"`) / works on one (`workOn: "washed"`): `washesWithoutDrying`.
+    pub makes_washed: bool,
+    pub works_on_washed: bool,
+    /// `shape` with only what the surface rules read of its uses (one `sit` use if it has one): cheap to hand out by
+    /// value through `Shapes::object`, which the house generator asks thousands of times a house.
+    pub lean: Shape,
 }
 
-/// An object type's details, or undefined if it doesn't exist.
-pub type ObjectInfos = std::sync::Arc<dyn Fn(&str) -> Option<ObjectInfo> + Send + Sync>;
+/// The generator's view of the game's content (`objectInfos`): every object type's `ObjectInfo`, made once.
+#[derive(Debug, Default, PartialEq)]
+pub struct ObjectInfoMap {
+    map: HashMap<String, ObjectInfo>,
+}
+
+impl ObjectInfoMap {
+    /// An object type's details, or None if it doesn't exist.
+    pub fn get(&self, def: &str) -> Option<&ObjectInfo> {
+        self.map.get(def)
+    }
+}
+
+/// An object type's details by id (`ObjectInfos` in the TS, a function there).
+pub type ObjectInfos = std::sync::Arc<ObjectInfoMap>;
+
+/// The generator's view of the game's content (`objectInfos`).
+pub fn object_infos(content: &Content) -> ObjectInfos {
+    let map = content
+        .object_list
+        .iter()
+        .map(|o| (o.id.clone(), object_info(content, o)))
+        .collect();
+    std::sync::Arc::new(ObjectInfoMap { map })
+}
+
+fn object_info(content: &Content, o: &ObjectDef) -> ObjectInfo {
+    let footprint = o.footprint.map_or([1.0, 1.0], |(w, d)| [w, d]);
+    let radius = content.radius(Some(o));
+    let shape = Shape {
+        footprint: Some((footprint[0], footprint[1])),
+        ..Shape::from(o)
+    };
+    let sit = o
+        .interactions
+        .iter()
+        .find(|i| i.pose == Some(Pose::Sit))
+        .map(|_| InteractionDef {
+            pose: Some(Pose::Sit),
+            ..Default::default()
+        });
+    let lean = Shape {
+        radius: Some(radius),
+        interactions: Some(sit.into_iter().collect()),
+        ..shape.clone()
+    };
+    let stations = o.stations.as_deref().unwrap_or(&[]);
+    let sink = stations.iter().any(|s| s == "dishes")
+        && o.interactions.iter().any(|i| {
+            i.tags
+                .as_ref()
+                .is_some_and(|t| t.iter().any(|t| t == "handwash"))
+        });
+    ObjectInfo {
+        footprint,
+        radius,
+        used: !o.interactions.is_empty() || !stations.is_empty(),
+        lamp: o.light.is_some(),
+        light_tiles: o.light.as_ref().and_then(|l| l.tiles),
+        fills_wall: o.fills_wall,
+        over_window: o.over_window,
+        against_wall: o.against_wall,
+        head_height: o.head_height,
+        hangs_low: o.hangs_low,
+        overhang: o
+            .overhang
+            .as_ref()
+            .map(|v| v.iter().map(|&(a, b)| [a, b]).collect()),
+        stairs: o.stairs,
+        seated: Some(
+            o.interactions
+                .iter()
+                .any(|i| matches!(i.pose, Some(Pose::Sit) | Some(Pose::Lie))),
+        ),
+        keep_clear: sink || stations.iter().any(|s| s == "stove" || s == "grill"),
+        category: o.category.clone(),
+        group: o.group.clone(),
+        used_by: used_by(o),
+        crown: o.crown,
+        price: o.price,
+        makes_washed: o
+            .interactions
+            .iter()
+            .any(|i| i.makes == Some(Makes::Washed)),
+        works_on_washed: o
+            .interactions
+            .iter()
+            .any(|i| i.work_on == Some(WorkOn::Washed)),
+        lean,
+        shape,
+    }
+}
+
+/// The life stages that may use `o` (`ObjectInfo.usedBy`): its uses' `stages`, else the object's; None if one is anyone's.
+fn used_by(o: &ObjectDef) -> Option<Vec<String>> {
+    let each: Vec<Option<&Vec<String>>> = o
+        .interactions
+        .iter()
+        .filter(|i| !i.baby.unwrap_or(false))
+        .map(|i| i.stages.as_ref().or(o.stages.as_ref()))
+        .collect();
+    if each.is_empty() {
+        return o.stages.clone();
+    }
+    if each.iter().any(|s| s.is_none()) {
+        return None;
+    }
+    let mut out: Vec<String> = Vec::new();
+    for s in each.into_iter().flatten().flatten() {
+        if !out.contains(s) {
+            out.push(s.clone());
+        }
+    }
+    Some(out)
+}
 
 /// One of the keys of `weights`, as likely as its weight (None: none weighs anything).
 pub fn weighted(rng: &mut impl FnMut() -> f64, weights: &Record<f64>) -> Option<String> {
@@ -528,7 +651,10 @@ mod tests {
         assert_eq!(c.classes.len(), 7);
         assert_eq!(c.lots.get("small").unwrap().get("cottage"), Some(&3.0));
         assert!(c.floorings.is_some() && c.paving.is_some() && c.basement.is_some());
-        assert_eq!(c.basement.as_ref().unwrap().chance, Chance::PerLot(weights(r#"{"small":0,"medium":0.45,"large":0.7}"#)));
+        assert_eq!(
+            c.basement.as_ref().unwrap().chance,
+            Chance::PerLot(weights(r#"{"small":0,"medium":0.45,"large":0.7}"#))
+        );
         assert_eq!(c.windows.daylight, Some(0.5));
     }
 
@@ -551,14 +677,67 @@ mod tests {
         let small = c.lots.get("small").unwrap();
         let odd = weights(r#"{"b":3,"a":2,"z":0,"c":1}"#);
         for (seed, want) in [
-            (1.0, ["bungalow", "b", "bungalow", "c", "townhouse", "b", "bungalow", "a", "cottage", "c", "bungalow", "b"]),
-            (7.0, ["cottage", "b", "townhouse", "a", "bungalow", "b", "bungalow", "b", "bungalow", "a", "cottage", "b"]),
-            (4242.0, ["bungalow", "b", "townhouse", "a", "bungalow", "b", "cottage", "b", "cottage", "a", "townhouse", "a"]),
+            (
+                1.0,
+                [
+                    "bungalow",
+                    "b",
+                    "bungalow",
+                    "c",
+                    "townhouse",
+                    "b",
+                    "bungalow",
+                    "a",
+                    "cottage",
+                    "c",
+                    "bungalow",
+                    "b",
+                ],
+            ),
+            (
+                7.0,
+                [
+                    "cottage",
+                    "b",
+                    "townhouse",
+                    "a",
+                    "bungalow",
+                    "b",
+                    "bungalow",
+                    "b",
+                    "bungalow",
+                    "a",
+                    "cottage",
+                    "b",
+                ],
+            ),
+            (
+                4242.0,
+                [
+                    "bungalow",
+                    "b",
+                    "townhouse",
+                    "a",
+                    "bungalow",
+                    "b",
+                    "cottage",
+                    "b",
+                    "cottage",
+                    "a",
+                    "townhouse",
+                    "a",
+                ],
+            ),
         ] {
             let mut r = client_base::noise::mulberry32(seed);
             let mut rng = || r.next();
             let got: Vec<String> = (0..6)
-                .flat_map(|_| [weighted(&mut rng, small).unwrap(), weighted(&mut rng, &odd).unwrap()])
+                .flat_map(|_| {
+                    [
+                        weighted(&mut rng, small).unwrap(),
+                        weighted(&mut rng, &odd).unwrap(),
+                    ]
+                })
                 .collect();
             assert_eq!(got, want, "seed {seed}");
         }
@@ -568,9 +747,21 @@ mod tests {
     fn residents_key_forms() {
         assert_eq!(residents_key(None), "");
         assert_eq!(residents_key(Some(&Furnishing::Shell)), "shell");
-        let mut r = Residents { couples: 1.0, adults: 0.0, children: 2.0, babies: 0.0, stages: None };
-        assert_eq!(residents_key(Some(&Furnishing::Residents(r.clone()))), "1.0.2.0");
+        let mut r = Residents {
+            couples: 1.0,
+            adults: 0.0,
+            children: 2.0,
+            babies: 0.0,
+            stages: None,
+        };
+        assert_eq!(
+            residents_key(Some(&Furnishing::Residents(r.clone()))),
+            "1.0.2.0"
+        );
         r.stages = Some(vec!["teen".into(), "child".into()]);
-        assert_eq!(residents_key(Some(&Furnishing::Residents(r))), "1.0.2.0.child+teen");
+        assert_eq!(
+            residents_key(Some(&Furnishing::Residents(r))),
+            "1.0.2.0.child+teen"
+        );
     }
 }
