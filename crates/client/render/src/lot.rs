@@ -1237,6 +1237,12 @@ pub struct Lot {
     pub daylight: Option<f32>,
     /// The sky's dome's radius (m): `SKY_RADIUS`, moved out in the town view (`sky_reach`).
     pub sky_reach: f32,
+    /// A preview's own light in place of the dev pages' stage (`Light::page`; R-20's studios).
+    pub stage: Option<Lighting>,
+    /// A preview's clear colour in place of the sky's (R-20: black, its coverage taken from the depth it keeps).
+    pub clear: Option<[f64; 3]>,
+    /// The main pass's depth is kept for `depth` (R-20's previews read their coverage from it).
+    pub keep_depth: bool,
     /// The sky's ambient harmonics (`set_sky`).
     sky_sh: [f32; 27],
     /// The house drawn with Build mode's wall hole (`set_hole`), swapped in while a hole is shown.
@@ -1531,7 +1537,8 @@ impl Lot {
             let row = &mut rows[usize::from(slot)];
             (row.uv, row.layers[0]) = (uv, (k * crate::plants::cards::BANDS) as u32);
         }
-        let (cards, card_view, card_smp, card_bytes) = crate::plants::bake::array(gpu, scene.cards.len());
+        let (cards, card_view, card_smp, card_bytes) =
+            crate::plants::bake::array(gpu, scene.cards.len());
         let maps_bytes: u64 = (0..2)
             .map(|class| {
                 let per_layer: u64 = (0..levels(MAP_SIZES[class]))
@@ -1751,6 +1758,9 @@ impl Lot {
             wind: 1.0,
             daylight: None,
             sky_reach: crate::units::SKY_RADIUS,
+            stage: None,
+            clear: None,
+            keep_depth: false,
             sky_sh: SKY_SH,
             region,
             placed,
@@ -2238,6 +2248,12 @@ impl Lot {
         &self.groups.maps
     }
 
+    /// The main pass's depth as last drawn (`keep_depth`), and its samples.
+    pub fn depth(&self) -> Option<(&wgpu::TextureView, u32)> {
+        let t = self.targets.as_ref()?;
+        Some((&t.depth, self.key.samples))
+    }
+
     /// The frame block's buffer (the overlays' group 0: `layout=lines`).
     pub fn frame_buffer(&self) -> &wgpu::Buffer {
         &self.frame_buffer
@@ -2338,11 +2354,38 @@ impl Lot {
             self.post_draws.1 = draws;
             return;
         }
+        self.draw_full(frame, canvas, camera, light, size, over, top);
+    }
+
+    /// `draw_with`, the picture shown on `canvas` in place of the frame's (R-20: a preview's texture, `size` its own).
+    pub fn draw_into(
+        &mut self,
+        frame: &mut Frame,
+        canvas: &wgpu::TextureView,
+        camera: &Camera,
+        light: &Light,
+        size: (u32, u32),
+        over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+    ) {
+        self.draw_full(frame, canvas, camera, light, size, over, None);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_full(
+        &mut self,
+        frame: &mut Frame,
+        canvas: &wgpu::TextureView,
+        camera: &Camera,
+        light: &Light,
+        size: (u32, u32),
+        over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+        top: Option<&mut dyn crate::post::Top>,
+    ) {
         let gpu = frame.gpu;
         self.now = frame.now;
         let mut lit = Lighting::default();
         if light.page {
-            lit = page_lighting();
+            lit = self.stage.clone().unwrap_or_else(page_lighting);
         } else {
             lighting_at(light.minute, &LOOK, &mut lit);
         }
@@ -2605,7 +2648,9 @@ impl Lot {
             });
             lamp_draws = lamp.draws;
         }
-        let clear = if light.page {
+        let clear = if let Some(c) = self.clear {
+            c
+        } else if light.page {
             page_clear(lit.exposure)
         } else {
             crate::units::clear_colour(&lit)
@@ -2677,7 +2722,11 @@ impl Lot {
                         view: &targets.depth,
                         depth_ops: Some(wgpu::Operations {
                             load: wgpu::LoadOp::Clear(0.0),
-                            store: wgpu::StoreOp::Discard,
+                            store: if self.keep_depth {
+                                wgpu::StoreOp::Store
+                            } else {
+                                wgpu::StoreOp::Discard
+                            },
                         }),
                         stencil_ops: None,
                     }),

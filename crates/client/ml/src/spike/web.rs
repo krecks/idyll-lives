@@ -5,9 +5,14 @@
 //! frames-while-writing proxy of gate-3.md (no renderer exists yet).
 
 use super::cpu::CpuLlm;
-use super::gpu::{GpuLlm, Params, Reply};
 use super::pack::{self, Pack};
 use super::voice;
+use super::{game_asks, long_prompt};
+use crate::llm::generate::{Engine, GenResult};
+use crate::llm::gpu::GpuLlm;
+use crate::llm::tokenizer::Tokenizer;
+use client_media::llm_chat::{ChatMessage, ChatRole, GenParams, MODEL, format_chat};
+use client_media::talk_prompt::TalkText;
 use js_sys::{Array, Object, Promise, Reflect, Uint8Array};
 use sha2::{Digest, Sha256};
 use std::cell::RefCell;
@@ -21,7 +26,7 @@ const CTX: usize = 1024;
 /// The LLM pack's SHA-256 (`cargo ml-pack llm` prints it; the pack is deterministic), checked as it streams.
 const PACK_SHA256: &str = "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3ac6d5f99e99";
 /// Bytes staged before a `writeBuffer`.
-const STAGE: usize = 8 << 20;
+pub(crate) const STAGE: usize = 8 << 20;
 
 pub(crate) fn now() -> f64 {
     Reflect::get(&js_sys::global(), &"performance".into())
@@ -70,22 +75,26 @@ pub fn ml_page_main(worker_url: String) -> Result<(), JsValue> {
         Reflect::set(&window, &hook.into(), f.as_ref())?;
         f.forget();
     }
+    crate::service::web::install(&window, worker_url.clone())?;
     // Opened by hand (`llm-bench.html?auto`): run with the defaults and show the report.
     let search = window.location().search().unwrap_or_default();
     if search.contains("auto") {
-        let kind = if window
-            .location()
-            .pathname()
-            .unwrap_or_default()
-            .contains("voice")
-        {
+        let path = window.location().pathname().unwrap_or_default();
+        let service = path.contains("ml-service");
+        let kind = if path.contains("voice") {
             "voice"
         } else {
             "llm"
         };
         let url = worker_url.clone();
         spawn_local(async move {
-            let r = run_in_worker(&url, kind, Object::new().into()).await;
+            let r = if service {
+                crate::service::web::page_run(&url, &Object::new().into())
+                    .await
+                    .map_err(JsValue::from)
+            } else {
+                run_in_worker(&url, kind, Object::new().into()).await
+            };
             let text = match r {
                 Ok(v) => {
                     js_sys::JSON::stringify_with_replacer_and_space(&v, &JsValue::NULL, &2.into())
@@ -385,6 +394,10 @@ pub(crate) fn mark(name: &str) {
 pub fn ml_main() {
     let on = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
         let d = e.data();
+        // The services' messages (`type`: load, generate, speak, abort; ML-04) before the bench's (`kind`).
+        if crate::service::web::handle(&d) {
+            return;
+        }
         spawn_local(async move {
             let kind = get(&d, "kind").as_string().unwrap_or_default();
             let options = get(&d, "options");
@@ -518,23 +531,26 @@ pub(crate) async fn stream(
 }
 
 /// The model's pack streamed to the GPU: the header first, then each tensor's bytes into its buffer, 8 MB at a time,
-/// so the 229 MB never sit in wasm memory. The vocabulary is kept (the spike's text).
-struct Loader {
-    head: Vec<u8>,
-    header: Option<pack::Header>,
-    model: Rc<RefCell<Option<GpuLlm>>>,
-    at: usize,
-    tensor: usize,
-    stage: Vec<u8>,
-    staged_from: usize,
-    vocab: Vec<(String, Vec<u8>)>,
-    sha: Sha256,
-    total: usize,
+/// so the 229 MB never sit in wasm memory (the vocabulary's bytes are not used: the tokenizer has its own table).
+pub(crate) struct Loader {
+    pub(crate) head: Vec<u8>,
+    pub(crate) header: Option<pack::Header>,
+    pub(crate) model: Rc<RefCell<Option<GpuLlm>>>,
+    pub(crate) at: usize,
+    pub(crate) tensor: usize,
+    pub(crate) stage: Vec<u8>,
+    pub(crate) staged_from: usize,
+    pub(crate) sha: Sha256,
+    /// Whether `feed` hashes the bytes (the bench does; the service's file loader already does).
+    pub(crate) hash: bool,
+    pub(crate) total: usize,
 }
 
 impl Loader {
-    fn feed(&mut self, mut bytes: &[u8]) -> Result<(), String> {
-        self.sha.update(bytes);
+    pub(crate) fn feed(&mut self, mut bytes: &[u8]) -> Result<(), String> {
+        if self.hash {
+            self.sha.update(bytes);
+        }
         while !bytes.is_empty() {
             let h = self.header.as_ref().unwrap();
             let Some(t) = h.tensors.get(self.tensor) else {
@@ -557,9 +573,7 @@ impl Loader {
             bytes = &bytes[take..];
             let ended = self.at == t.offset + t.bytes;
             if ended || self.stage.len() == STAGE {
-                if t.name.starts_with("vocab") {
-                    self.vocab.push((t.name.clone(), self.stage.clone()));
-                } else if let Some(m) = self.model.borrow().as_ref() {
+                if let Some(m) = self.model.borrow().as_ref() {
                     m.upload(&t.name, self.staged_from as u64, &self.stage);
                 }
                 self.stage.clear();
@@ -572,22 +586,6 @@ impl Loader {
     }
 }
 
-fn text_of(vocab: &[(String, Vec<u8>)], ids: &[u32]) -> String {
-    let (Some(v), Some(at)) = (
-        vocab.iter().find(|x| x.0 == "vocab"),
-        vocab.iter().find(|x| x.0 == "vocab_at"),
-    ) else {
-        return String::new();
-    };
-    let at = |i: usize| u32::from_le_bytes(at.1[i * 4..i * 4 + 4].try_into().unwrap()) as usize;
-    String::from_utf8_lossy(
-        &ids.iter()
-            .flat_map(|&i| v.1[at(i as usize)..at(i as usize + 1)].to_vec())
-            .collect::<Vec<u8>>(),
-    )
-    .into_owned()
-}
-
 fn fixture_ids(key: &str) -> Vec<u32> {
     super::fixture_ids(key)
         .into_iter()
@@ -595,14 +593,14 @@ fn fixture_ids(key: &str) -> Vec<u32> {
         .collect()
 }
 
-/// The shape of `web/src/llm/bench.ts`'s `PerfSample`.
-fn sample(name: &str, r: &Reply, total_ms: f64, text: String) -> Object {
-    let tokens = r.ids.len();
+/// The shape of `web/src/llm/bench.ts`'s `PerfSample` (tokens a second as gate-3.md counts them: the tokens the GPU
+/// wrote after the first chain over the time after it).
+fn sample(name: &str, r: &GenResult, total_ms: f64) -> Object {
     let per = |v: f64| {
-        if r.decode_tokens > 0 {
-            v / r.decode_tokens as f64
-        } else {
+        if r.ids.is_empty() {
             0.0
+        } else {
+            v / r.ids.len() as f64
         }
     };
     obj(&[
@@ -611,7 +609,7 @@ fn sample(name: &str, r: &Reply, total_ms: f64, text: String) -> Object {
         ("cachedTokens", (r.cached_tokens as u32).into()),
         ("prefillMs", r.prefill_ms.into()),
         ("decodeMs", r.decode_ms.into()),
-        ("tokens", (tokens as u32).into()),
+        ("tokens", (r.ids.len() as u32).into()),
         (
             "tokPerS",
             (if r.decode_ms > 0.0 {
@@ -622,21 +620,32 @@ fn sample(name: &str, r: &Reply, total_ms: f64, text: String) -> Object {
             .into(),
         ),
         ("totalMs", total_ms.into()),
-        ("stop", r.stop.into()),
-        ("text", text.into()),
-        // Chained: the GPU runs while the worker waits; `read` is the wait a token, `run` the rest, `pick` on the GPU.
+        ("stop", r.stop.as_str().into()),
+        ("text", r.text.clone().into()),
+        // Chained: `run` the GPU's time apart from the waits, `read` the waits, `pick` the stop rules here.
         (
             "perToken",
             obj(&[
-                ("run", per(r.decode_ms - r.wait_ms).into()),
-                ("read", per(r.wait_ms).into()),
-                ("pick", 0.0.into()),
+                ("run", per(r.run_ms).into()),
+                ("read", per(r.read_ms).into()),
+                ("pick", per(r.pick_ms).into()),
             ])
             .into(),
         ),
         ("wasted", (r.wasted as u32).into()),
         ("submits", (r.submits as u32).into()),
+        ("nonFinite", r.non_finite.into()),
     ])
+}
+
+async fn fetch_bytes(url: &str) -> Result<Vec<u8>, String> {
+    let mut out = vec![];
+    stream(url, false, |b| {
+        out.extend_from_slice(b);
+        None
+    })
+    .await?;
+    Ok(out)
 }
 
 fn median(mut v: Vec<f64>) -> f64 {
@@ -664,8 +673,8 @@ async fn llm_bench(options: &JsValue, base: &str) -> Result<Object, String> {
         tensor: 0,
         stage: Vec::with_capacity(STAGE),
         staged_from: 0,
-        vocab: vec![],
         sha: Sha256::new(),
+        hash: true,
         total: 0,
     }));
     let dq = Rc::new(RefCell::new(Some((device, queue))));
@@ -712,12 +721,11 @@ async fn llm_bench(options: &JsValue, base: &str) -> Result<Object, String> {
         r.err().map(fail)
     })
     .await?;
-    let (sha, vocab, total) = {
+    let (sha, total) = {
         let mut l = loader.borrow_mut();
         let sha = std::mem::take(&mut l.sha).finalize();
         (
             sha.iter().map(|b| format!("{b:02x}")).collect::<String>(),
-            std::mem::take(&mut l.vocab),
             l.total,
         )
     };
@@ -734,118 +742,118 @@ async fn llm_bench(options: &JsValue, base: &str) -> Result<Object, String> {
     model.flush().await;
     let load_ms = now() - started;
 
-    let stops = fixture_ids("stops");
-    let vocab2 = vocab.clone();
-    // A reply ends at a stop token or where its text first has the closing quote (today's `stopAt`).
-    let stop_line = move |ids: &[u32]| -> Option<usize> {
-        let at_stop = ids.iter().position(|i| stops.contains(i));
-        let at_quote = (1..=ids.len())
-            .find(|&n| text_of(&vocab2, &ids[..n]).contains('"'))
-            .map(|n| n - 1);
-        at_stop.into_iter().chain(at_quote).min()
+    let root = site_root(base);
+    let tok_at = now();
+    let table = fetch_bytes(&format!("{root}llm/lfm2.5-350m/tokenizer.lltk")).await?;
+    let tokenizer = Tokenizer::from_table(&table)?;
+    let tokenizer_ms = now() - tok_at;
+    let talk: TalkText =
+        serde_json::from_slice(&fetch_bytes(&format!("{root}content/talk/en.json")).await?)
+            .map_err(|e| format!("content/talk/en.json: {e}"))?;
+    let rules_at = now();
+    let mut engine = Engine::new(model, tokenizer, MODEL.stop);
+    let rules_ms = now() - rules_at;
+    let never = || false;
+    let params = |f: &dyn Fn(&mut GenParams)| {
+        let mut p = MODEL.defaults.clone();
+        f(&mut p);
+        p
     };
-    let stops3 = fixture_ids("stops");
-    let stop_end = move |ids: &[u32]| ids.iter().position(|i| stops3.contains(i));
+    let stops: Vec<String> = ["\"", "\u{201c}", "\u{201d}"].map(String::from).to_vec();
     let t = now();
-    model
-        .generate(&[vec![1, 2, 3]], Params::greedy(2), &|_| None, &now)
+    let hi = format_chat(
+        &MODEL.chat,
+        &[ChatMessage {
+            role: ChatRole::User,
+            content: "Hi".into(),
+        }],
+        "",
+        "",
+    )
+    .parts;
+    engine
+        .generate(
+            &hi,
+            &params(&|p| {
+                p.max_tokens = 2.0;
+                p.temperature = 0.0;
+            }),
+            &never,
+            true,
+            &now,
+        )
         .await?;
     let warmup_ms = now() - t;
 
-    let asks = super::fixture_lines();
+    let asks = game_asks(&talk);
     let mut greedy = vec![];
     let mut sampled = vec![];
     if lines {
         mark("lines:start");
-        for (i, parts) in asks.iter().enumerate() {
+        for (i, (parts, n)) in asks.iter().enumerate() {
             let t = now();
-            let r = model
-                .generate(
-                    parts,
-                    Params {
-                        max_tokens: 160,
-                        temperature: 0.0,
-                        top_k: 40,
-                        top_p: 0.9,
-                        penalty: 1.15,
-                        seed: 1,
-                    },
-                    &stop_line,
-                    &now,
-                )
-                .await?;
+            let p = params(&|p| {
+                p.temperature = 0.0;
+                p.max_tokens = 160.0;
+                p.stop_at = Some(stops.clone());
+                p.sentences = Some(*n as f64);
+            });
+            let r = engine.generate(parts, &p, &never, true, &now).await?;
             greedy.push(sample(
                 &format!(
-                    "line {} ({} sentence{})",
+                    "line {} ({n} sentence{})",
                     i + 1,
-                    i + 1,
-                    if i > 0 { "s" } else { "" }
+                    if *n > 1 { "s" } else { "" }
                 ),
                 &r,
                 now() - t,
-                text_of(&vocab, &r.ids),
             ));
         }
-        for (i, parts) in asks.iter().enumerate() {
+        for (i, (parts, n)) in asks.iter().enumerate() {
             let t = now();
-            let r = model
-                .generate(
-                    parts,
-                    Params {
-                        max_tokens: 160,
-                        temperature: 0.7,
-                        top_k: 40,
-                        top_p: 0.9,
-                        penalty: 1.15,
-                        seed: 1000 + i as u32,
-                    },
-                    &stop_line,
-                    &now,
-                )
-                .await?;
+            let p = params(&|p| {
+                p.seed = 1000.0 + i as f64;
+                p.max_tokens = 160.0;
+                p.stop_at = Some(stops.clone());
+                p.sentences = Some(*n as f64);
+            });
+            let r = engine.generate(parts, &p, &never, true, &now).await?;
             sampled.push(sample(
                 &format!(
-                    "sampled {} ({} sentence{})",
+                    "sampled {} ({n} sentence{})",
                     i + 1,
-                    i + 1,
-                    if i > 0 { "s" } else { "" }
+                    if *n > 1 { "s" } else { "" }
                 ),
                 &r,
                 now() - t,
-                text_of(&vocab, &r.ids),
             ));
         }
         mark("lines:end");
     }
-    let long = fixture_ids("long");
+    let long = long_prompt();
     let mut runs = vec![];
     let mut speeds = vec![];
     let mut prefills = vec![];
     mark("decode:start");
     for i in 0..decode_runs {
         let t = now();
-        let r = model
-            .generate(
-                std::slice::from_ref(&long),
-                Params::greedy(decode_tokens),
-                &stop_end,
-                &now,
-            )
-            .await?;
+        let p = params(&|p| {
+            p.temperature = 0.0;
+            p.max_tokens = decode_tokens as f64;
+            p.stop_at_newline = Some(false);
+            p.stop_at = Some(vec![]);
+        });
+        let r = engine.generate(&long, &p, &never, true, &now).await?;
         speeds.push(if r.decode_ms > 0.0 {
             r.decode_tokens as f64 / r.decode_ms * 1000.0
         } else {
             0.0
         });
         prefills.push(r.prefill_ms);
-        runs.push(sample(
-            &format!("decode {}", i + 1),
-            &r,
-            now() - t,
-            text_of(&vocab, &r.ids),
-        ));
+        runs.push(sample(&format!("decode {}", i + 1), &r, now() - t));
     }
     mark("decode:end");
+    let model = &engine.gpu;
     let fallback = || {
         obj(&[
             ("promptTokens", 0.into()),
@@ -913,6 +921,12 @@ async fn llm_bench(options: &JsValue, base: &str) -> Result<Object, String> {
             .into(),
         ),
         ("ctx", (CTX as u32).into()),
+        ("tokenizerMs", tokenizer_ms.into()),
+        ("tokenizerBytes", (table.len() as u32).into()),
+        ("rulesMs", rules_ms.into()),
+        ("cacheBytes", (model.cache_bytes() as f64).into()),
+        ("cacheHits", (engine.hits as u32).into()),
+        ("cacheMisses", (engine.misses as u32).into()),
         ("sha256Ok", (sha == PACK_SHA256).into()),
         ("sha256", sha.into()),
         ("wasmMemory", (wasm_memory() as f64).into()),

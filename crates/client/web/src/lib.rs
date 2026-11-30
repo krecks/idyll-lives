@@ -7,6 +7,7 @@ pub mod cache;
 pub mod events;
 pub mod fetch;
 pub mod idb;
+pub mod image;
 pub mod jobs;
 pub mod sab;
 pub mod storage;

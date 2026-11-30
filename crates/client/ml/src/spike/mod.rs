@@ -5,12 +5,13 @@
 //! `kernels`; the rest goes with this folder.
 
 pub mod cpu;
-pub mod gpu;
+/// The GPU helpers the voice block shares with the language model (ML-03 took the model into `llm`).
+pub use crate::llm::gpu;
 pub mod pack;
 pub mod voice;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 
@@ -33,28 +34,124 @@ pub(crate) fn fixture_ids_in(json: &str, key: &str) -> Vec<usize> {
         .collect()
 }
 
-/// The bench's five game asks (`fixtures.json` `lines`): each ask's parts as ids.
-#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-pub(crate) fn fixture_lines() -> Vec<Vec<Vec<u32>>> {
-    let at = FIXTURES.find("\"lines\":[").unwrap();
-    let mut out = vec![];
-    for chunk in FIXTURES[at..].split("\"parts\":").skip(1) {
-        let end = chunk.find("]]").unwrap();
-        let parts = chunk[1..end]
-            .split("],[")
-            .map(|p| {
-                p.trim_matches(['[', ']'])
-                    .split(',')
-                    .map(|x| x.parse().unwrap())
-                    .collect()
-            })
-            .collect();
-        out.push(parts);
-    }
-    out
+use client_media::llm_chat::{ChatMessage, ChatRole, MODEL, format_chat};
+use client_media::talk_prompt::{
+    self, LineEvent, Partner, Persona, Situation, SocialPhase, TalkText,
+};
+
+/// The bench's five game asks (`web/src/llm/bench.ts` `gameAsks`): one persona, five moments, 1 to 5 sentences.
+pub fn game_asks(text: &TalkText) -> Vec<(Vec<String>, usize)> {
+    let persona = Persona {
+        first: "Mia".into(),
+        person: text
+            .people
+            .get("youngAdult")
+            .and_then(|p| p.get("female"))
+            .cloned()
+            .unwrap_or_else(|| "a young woman".into()),
+        job: Some("Line cook (Culinary)".into()),
+        personality: ["cheerful", "foodie"]
+            .iter()
+            .filter_map(|t| text.traits.get(*t).cloned())
+            .collect(),
+        ..Persona::default()
+    };
+    let base = Situation {
+        when: "Tuesday evening".into(),
+        place: "at home, in the kitchen".into(),
+        feeling: vec!["happy".into()],
+        nearby: vec!["fridge".into(), "dining table".into()],
+        ..Situation::default()
+    };
+    let partner = |relation: &str| {
+        Some(Partner {
+            name: "Tom".into(),
+            relation: relation.into(),
+        })
+    };
+    let moments = [
+        (
+            base.clone(),
+            LineEvent::Use {
+                action: "cook a meal (stove)".into(),
+            },
+        ),
+        (
+            Situation {
+                place: "in the garden".into(),
+                partner: partner("good friend"),
+                ..base.clone()
+            },
+            LineEvent::Social {
+                social: "chat".into(),
+                phase: SocialPhase::Start,
+                other: "Tom".into(),
+            },
+        ),
+        (
+            Situation {
+                partner: partner("friend"),
+                ..base.clone()
+            },
+            LineEvent::Social {
+                social: "joke".into(),
+                phase: SocialPhase::Good,
+                other: "Tom".into(),
+            },
+        ),
+        (
+            Situation {
+                feeling: vec!["tired".into()],
+                ..base.clone()
+            },
+            LineEvent::Thought {
+                thought: "skipped".into(),
+                subject: "work out".into(),
+            },
+        ),
+        (
+            Situation {
+                place: "at home, in the living room".into(),
+                ..base.clone()
+            },
+            LineEvent::Emotion {
+                emotion: "inspired".into(),
+            },
+        ),
+    ];
+    moments
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (sit, e))| {
+            let b = talk_prompt::build_messages(text, &persona, sit, e, &[], Some(i as f64 + 1.0))?;
+            Some((
+                format_chat(&MODEL.chat, &b.messages, &b.reply, &b.lead).parts,
+                i + 1,
+            ))
+        })
+        .collect()
 }
 
-/// Token ids as text, through the pack's vocabulary (enough to read the spike's lines; ML-03 brings the tokenizer).
+/// The bench's decode prompt (`LONG`): it keeps writing for a while.
+pub fn long_prompt() -> Vec<String> {
+    let m = |role, content: &str| ChatMessage {
+        role,
+        content: content.into(),
+    };
+    let messages = [
+        m(
+            ChatRole::System,
+            "You write detailed, vivid diary entries in plain English, without headings or lists.",
+        ),
+        m(
+            ChatRole::User,
+            "Write a long diary entry about a busy day working as a line cook. Write at least ten sentences, one after another, and do not stop early.",
+        ),
+    ];
+    format_chat(&MODEL.chat, &messages, "", "").parts
+}
+
+/// Token ids as text, through the pack's vocabulary (the CPU bench's text).
 pub fn text(p: &pack::Pack, ids: &[u32]) -> String {
     let (Ok(v), Ok(at)) = (p.u8("vocab"), p.u8("vocab_at")) else {
         return String::new();
