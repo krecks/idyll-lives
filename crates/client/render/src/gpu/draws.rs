@@ -222,6 +222,33 @@ impl Bounds {
         seen.min(most.sqrt() * scale - self.chosen[0])
             .min(self.chosen[1] - least.sqrt() * scale)
     }
+
+    /// Whether the bounds reach `limit` metres or further inside `view` (`reach(view) >= limit`), given up at the
+    /// first test that says no: a view's bundles ask it of every batch of theirs in every frame the view moves.
+    fn within(&self, view: &View, limit: f32) -> bool {
+        if self.sphere[3] < 0.0 {
+            return false;
+        }
+        // (The levels first: of a model's levels all but one are out by this alone.)
+        let (mut least, mut most) = (0f32, 0f32);
+        for k in 0..3 {
+            let (lo, hi, p) = (self.centres[0][k], self.centres[1][k], view.lod[k]);
+            least += (lo - p).max(p - hi).max(0.0).powi(2);
+            most += (p - lo).abs().max((hi - p).abs()).powi(2);
+        }
+        let scale = view.lod[3];
+        if most.sqrt() * scale - self.chosen[0] < limit
+            || self.chosen[1] - least.sqrt() * scale < limit
+        {
+            return false;
+        }
+        let (b, s) = (&self.corners, self.sphere);
+        view.planes.iter().all(|p| {
+            let corner = |k: usize| if p[k] >= 0.0 { b[1][k] } else { b[0][k] };
+            p[0] * corner(0) + p[1] * corner(1) + p[2] * corner(2) + p[3] >= limit
+                && p[0] * s[0] + p[1] * s[1] + p[2] * s[2] + p[3] + s[3] >= limit
+        })
+    }
 }
 /// How far (m) outside the view a batch's bounds may lie and still be in the view's bundle: a view that turns or
 /// moves less than this takes in no new batch.
@@ -235,11 +262,11 @@ impl Bundle {
     fn outgrown(&self, view: &View, bounds: &[Bounds]) -> bool {
         let (mut at, mut gone) = (0, 0);
         for &i in &self.could {
-            let reach = bounds[i as usize].reach(view);
+            let b = &bounds[i as usize];
             if self.rows.get(at) == Some(&i) {
                 at += 1;
-                gone += usize::from(reach < -MARGIN);
-            } else if reach >= -EDGE {
+                gone += usize::from(!b.within(view, -MARGIN));
+            } else if b.within(view, -EDGE) {
                 return true;
             }
         }
@@ -1007,7 +1034,7 @@ impl Draws {
         let mut could = Vec::new();
         if r != 0 && region.bounded() {
             could = batches.iter().map(|b| b.0).collect();
-            batches.retain(|b| region.bounds[b.0 as usize].reach(view) >= -MARGIN);
+            batches.retain(|b| region.bounds[b.0 as usize].within(view, -MARGIN));
         }
         if batches.is_empty() {
             return (None, Vec::new(), could);
@@ -1266,6 +1293,13 @@ mod tests {
                     .iter()
                     .any(|s| seen(s, &view, &instances, &meshes, &[]).seen);
                 let reach = bounds.reach(&view);
+                for limit in [-MARGIN, -EDGE, 0.0, 3.0] {
+                    assert_eq!(
+                        bounds.within(&view, limit),
+                        reach >= limit,
+                        "{reach} {limit}"
+                    );
+                }
                 assert!(
                     !any || reach >= 0.0,
                     "round {round} level {level}: seen, reach {reach}"
