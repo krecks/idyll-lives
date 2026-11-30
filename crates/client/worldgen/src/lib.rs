@@ -50,6 +50,7 @@ pub mod staff;
 pub mod surfaces;
 pub mod town;
 pub mod town_check;
+pub mod town_preview;
 pub mod town_rides;
 pub mod town_types;
 pub mod uses;
