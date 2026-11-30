@@ -39,7 +39,7 @@ pub struct CentreAt {
 /// streets and the lots by it), and the plane, `a + bx (x - cx) + bz (z - cz)` m. Kept with a laid
 /// town (`open.gentle`; not in its town file nor its code), so step 2's edits ease the land to the
 /// planes it was laid with: a lot removed refits nothing, and the land moves only round it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GentlePlane {
     pub area: GentleArea,
     pub bbox: GentleBox,
@@ -51,7 +51,7 @@ pub struct GentlePlane {
 }
 
 /// `GentlePlane.area`: the area's box (x, z, width, depth).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GentleArea {
     pub x: f64,
     pub z: f64,
@@ -60,7 +60,7 @@ pub struct GentleArea {
 }
 
 /// `GentlePlane.box` (named `bbox` here: `box` is a keyword).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GentleBox {
     pub x0: f64,
     pub z0: f64,
@@ -149,7 +149,7 @@ pub struct CentreOutline {
 }
 
 /// `OpenWorldDraft.heights`: the land's height (m) per 8 m cell, row-major from the world's corner.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DraftHeights {
     pub cell: f64,
     pub cols: f64,
@@ -158,7 +158,7 @@ pub struct DraftHeights {
 }
 
 /// A big world's areas, land and parking, as the town file carries them (`assembleTown`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct OpenWorldDraft {
     /// Area 0 is the main town.
     pub areas: Vec<TownArea>,

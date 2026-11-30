@@ -441,7 +441,7 @@ pub fn clear_buildings(draft: &NeighbourhoodDraft, t: &Templates, road: usize) -
 }
 
 /// `draft` with civic place `op.civic` put down by hand fronting road `op.road` at `op.s` along it (to the metre) on
-/// `op.side` (see the TS's `addCivic`; its per-draft memo is G-09's).
+/// `op.side` (see the TS's `addCivic`; its per-draft memo is left out).
 pub fn add_civic(
     draft: &NeighbourhoodDraft,
     t: &Templates,

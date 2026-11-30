@@ -2180,6 +2180,6 @@ mod tests {
         );
     }
 
-    // not ported: seededPeople "the worker's town file is the page's" and "the furnish job furnishes ..." run
-    // `townJobs.ts` `runTownJob` (the town job worker, A-04/G-09); the town files they compare are held to the TS here.
+    // seededPeople's "the worker's town file is the page's" and "the furnish job furnishes ..." run the town job
+    // (`runTownJob`): they are `client_game::jobs`'s tests, on a town held to the TS there.
 }

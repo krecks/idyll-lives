@@ -25,7 +25,7 @@ use crate::world_options::PartialWorldOptions;
 type Rand<'a> = &'a mut dyn FnMut() -> f64;
 
 /// A part of making a world done, in order (step 1's progress).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WorldStep {
     Land,

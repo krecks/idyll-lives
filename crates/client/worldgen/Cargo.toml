@@ -8,7 +8,8 @@ license.workspace = true
 [dependencies]
 client-base = { path = "../base" }
 libm = "0.2"
-serde.workspace = true
+# (`rc`: the town jobs' houses, `Arc`s, cross to and from the worker.)
+serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
 
 [features]

@@ -34,7 +34,7 @@ pub const COVER: Cover = Cover {
 };
 
 /// The land of a world (see the file's comment). Every array is row-major from the world's corner.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Land {
     /// Samples across (x) and down (z).
     pub cols: f64,

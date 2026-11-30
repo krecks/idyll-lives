@@ -2,8 +2,10 @@
 //! the result later (`land_follow::settle_edit`). `Edited` is `edited.ts`'s: the draft with the edit made and what it
 //! cleared out of its way (lots, by their index in the draft it was made on), or why it was refused.
 //!
-//! The TS keeps identity caches (`WeakMap`s keyed by a draft's roads or slots) for the pointer's checks; here every
-//! call works it out again (G-09 turns them into generation ids).
+//! The TS keeps identity caches (`WeakMap`s keyed by a draft's roads or slots) for the pointer's checks. A Rust draft is
+//! a value with no identity, so the three a pointer move needs (the base ground, the roads' meets, a land's 8 m cells)
+//! are kept per thread and told apart by value (G-09: a pointer move on a city, compare and all, measured under 0.1 ms; a stale key is never possible); every
+//! other call works its answer out again (measured: `render-plan/notes/G-09.md`).
 
 pub mod buildup;
 pub mod checked;

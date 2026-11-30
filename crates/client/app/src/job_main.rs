@@ -33,6 +33,8 @@ fn say(reply: &Reply) {
 fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
     match kind {
         "sound" => sound(input),
+        "town" => client_game::jobs::work(pass, input),
+        "town-templates" => client_game::jobs::keep_templates(pass, input),
         #[cfg(feature = "bench")]
         "probe" => probe(pass, input),
         _ => {

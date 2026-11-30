@@ -16,7 +16,8 @@ client-ui = { path = "../ui" }
 client-web = { path = "../web" }
 client-worldgen = { path = "../worldgen" }
 serde.workspace = true
-serde_json.workspace = true
+# (`float_roundtrip`: a town job's numbers cross to the worker and back to the bit.)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 sim-core = { path = "../../sim-core" }
 js-sys = "0.3"
 wasm-bindgen = "=0.2.130"
@@ -24,6 +25,7 @@ web-sys = { version = "0.3", features = ["MessageEvent", "MessagePort", "console
 
 [dev-dependencies]
 client-base = { path = "../base", features = ["test-support"] }
+# (`macro_::value`: drafts hashed as the goldens hash them.)
 client-worldgen = { path = "../worldgen", features = ["test-support"] }
 # The session's tests play the village save in the simulation itself (G-10; both in the lock file already).
 flate2 = "1"

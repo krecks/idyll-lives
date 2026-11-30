@@ -110,7 +110,7 @@ pub struct CheckedTown<'a> {
 }
 
 /// What `town_problems` found.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Problems {
     pub hard: Vec<String>,
     pub soft: Vec<String>,

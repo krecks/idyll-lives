@@ -119,7 +119,7 @@ fn road_name(place: &str, taken: &mut Names) -> String {
 // ---- roads joined as the sim joins them ------------------------------------------------------------
 
 /// A land's 8 m cells (`cells8`), as the generator and its router read it.
-/// shortcut: the last land's kept per thread, compared by value; G-09 keys it by the land's generation.
+/// Kept per thread, told apart by value (see the module `edit`'s note).
 fn cells_for(land: &crate::land::Land) -> crate::country_cells::Cells {
     thread_local! {
         static KEPT: std::cell::RefCell<Option<(crate::land::Land, crate::country_cells::Cells)>> = const { std::cell::RefCell::new(None) };
