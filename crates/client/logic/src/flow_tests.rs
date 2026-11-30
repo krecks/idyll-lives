@@ -759,3 +759,142 @@ mod land_plan {
         }
     }
 }
+
+// ---- newGameReport.test.ts --------------------------------------------------------------------------
+
+/// New game's state in a debug report: packed and read back it is the same state (the land's height field, the keys), so
+/// `?debugReport=` opens New game again with nothing made again; later steps open at the streets, step 1 with its land as on
+/// screen. (The graph packer's typed arrays, shared objects, `Map`s and `Set`s are JS's: the lands are the blocks, each once.)
+mod report {
+    use super::*;
+    use crate::new_game_report::*;
+    use client_worldgen::land::{LAND_CELL, NONE, blank_land, land_hash};
+    use client_worldgen::world_code::{WorldKind, write_code};
+    use serde_json::json;
+
+    fn shaped(w: f64, d: f64) -> client_worldgen::land::Land {
+        let mut land = blank_land(w, d, "drawn");
+        land.h[5] = 1234;
+        land.wl[7] = 300;
+        land.cover[2] = 3;
+        land.edited = true;
+        land
+    }
+
+    #[test]
+    fn a_height_field_comes_back_as_it_was_the_same_land_met_twice_is_written_once() {
+        let land = shaped(64.0, 48.0);
+        let mut blobs = Blobs::default();
+        let (a, again) = (pack_land(&land, &mut blobs), pack_land(&land, &mut blobs));
+        assert_eq!(a, again);
+        assert_eq!(blobs.0.len(), 1);
+        // (Through JSON, as a report is.)
+        let blobs: Blobs = serde_json::from_str(&serde_json::to_string(&blobs).unwrap()).unwrap();
+        let back = unpack_land(&a, &blobs).unwrap();
+        assert_eq!(land_hash(Some(&back)), land_hash(Some(&land)));
+        assert!(back.edited);
+        assert_eq!(back.seeded, land.seeded);
+        assert_eq!(back.h, land.h);
+        assert_eq!(back.wl, land.wl);
+        assert_eq!(back.cover, land.cover);
+    }
+
+    #[test]
+    fn a_block_met_in_two_objects_is_written_once() {
+        let a = blank_land(200.0, 200.0, "drawn");
+        let b = client_worldgen::land::Land { h: a.h.clone(), wl: a.wl.clone(), cover: a.cover.clone(), ..a.clone() };
+        let mut blobs = Blobs::default();
+        let (pa, pb) = (pack_land(&a, &mut blobs), pack_land(&b, &mut blobs));
+        assert_eq!(blobs.0.len(), 1);
+        // (Two objects then, two now.)
+        let (ba, bb) = (unpack_land(&pa, &blobs).unwrap(), unpack_land(&pb, &blobs).unwrap());
+        assert_eq!(land_hash(Some(&bb)), land_hash(Some(&a)));
+        assert_eq!(land_hash(Some(&ba)), land_hash(Some(&a)));
+    }
+
+    fn state(blobs: &mut Blobs) -> (NewGameState, Chosen) {
+        let code = Chosen {
+            town_seed: Some(77.0),
+            ..start_code(WorldKind::River, 4242.0, &PartialWorldOptions { size: Some(client_base::protocol_town::LandSize::Large), villages: Some(Villages::Few), ..Default::default() })
+        };
+        let mut land = shaped(960.0, 960.0);
+        for j in 200..260 {
+            for i in 100..380 {
+                let k = j * land.cols as usize + i;
+                land.wl[k] = land.h[k] + 50;
+            }
+        }
+        let key = land_key(&code.code(), Some(&land));
+        let site = [400.0, 520.0];
+        let layout_key = town_key(&key, &code, Some(site));
+        let s = NewGameState {
+            screen: Screen::Streets,
+            code: Some(code),
+            land: Some(Part { key, value: pack_land(&land, blobs) }),
+            site: Some(site),
+            town_name: Some("Testbury".into()),
+            build_seed: 5.0,
+            layout: Some(Part { key: layout_key, value: json!({ "edited": false }) }),
+        };
+        (s, code)
+    }
+
+    #[test]
+    fn read_back_it_is_the_state_it_was_with_the_same_keys() {
+        let mut blobs = Blobs::default();
+        let (s, code) = state(&mut blobs);
+        let text = new_game_report(&s, blobs.clone(), None).unwrap();
+        let (back, blobs) = read_new_game_report(&text).unwrap();
+        assert_eq!(back.step, Screen::Streets);
+        assert_eq!(back.code, Some(code));
+        assert_eq!(back.site, s.site);
+        assert_eq!(back.town_name.as_deref(), Some("Testbury"));
+        assert_eq!(back.build_seed, 5.0);
+        assert_eq!(back.land, s.land);
+        assert_eq!(back.layout, s.layout);
+        // The steps' own keys, worked out again from what came back, still match: nothing is made again.
+        let land = unpack_land(&back.land.as_ref().unwrap().value, &blobs).unwrap();
+        assert_eq!(land_key(&back.code.unwrap().code(), Some(&land)), s.land.as_ref().unwrap().key);
+        assert_eq!(town_key(&back.land.as_ref().unwrap().key, &back.code.unwrap(), back.site), s.layout.as_ref().unwrap().key);
+        // The code as the player would copy it rides along.
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&text).unwrap()["code"], write_code(&code.code()));
+        assert!(write_code(&code.code()).starts_with("river-"));
+        // (A sane size for a large land and its layout.)
+        assert!(text.len() < 8_000_000, "{}", text.len());
+    }
+
+    #[test]
+    fn a_later_step_opens_at_the_streets_off_new_game_there_is_no_part() {
+        let mut blobs = Blobs::default();
+        let (s, _) = state(&mut blobs);
+        for screen in [Screen::Town, Screen::Household, Screen::Create, Screen::Home] {
+            let text = new_game_report(&NewGameState { screen, ..s.clone() }, blobs.clone(), None).unwrap();
+            assert_eq!(read_new_game_report(&text).unwrap().0.step, Screen::Streets);
+        }
+        assert_eq!(new_game_report(&NewGameState { screen: Screen::Menu, ..s.clone() }, blobs.clone(), None), None);
+        assert_eq!(new_game_report(&NewGameState { screen: Screen::Game, ..s }, blobs, None), None);
+    }
+
+    #[test]
+    fn step_1s_land_as_on_screen_is_what_opens_its_towns_site_going_with_the_land_taken_on_before() {
+        let mut blobs = Blobs::default();
+        let (s, code) = state(&mut blobs);
+        let mut more = unpack_land(&s.land.as_ref().unwrap().value, &blobs).unwrap();
+        more.h[0] += 300;
+        more.wl[1] = NONE;
+        let on_screen = Part { key: land_key(&code.code(), Some(&more)), value: pack_land(&more, &mut blobs) };
+        let at_land = NewGameState { screen: Screen::Land, ..s.clone() };
+        let text = new_game_report(&at_land, blobs.clone(), Some(on_screen.clone())).unwrap();
+        let (back, blobs) = read_new_game_report(&text).unwrap();
+        assert_eq!(back.step, Screen::Land);
+        assert_eq!(back.land.as_ref().unwrap().key, on_screen.key);
+        assert_eq!(land_hash(Some(&unpack_land(&back.land.unwrap().value, &blobs).unwrap())), land_hash(Some(&more)));
+        assert_eq!(back.site, None);
+        // The same land as taken on: nothing extra, the site kept.
+        let text = new_game_report(&at_land, blobs.clone(), s.land.clone()).unwrap();
+        let (kept, _) = read_new_game_report(&text).unwrap();
+        assert_eq!(kept.land.as_ref().unwrap().key, s.land.as_ref().unwrap().key);
+        assert_eq!(kept.site, s.site);
+        let _ = LAND_CELL;
+    }
+}

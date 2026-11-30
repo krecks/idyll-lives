@@ -13,6 +13,7 @@ pub mod keys;
 pub mod land_tools;
 pub mod map_view;
 pub mod new_game;
+pub mod new_game_report;
 pub mod open_lots;
 pub mod place;
 pub mod room_overlay;

@@ -4,6 +4,7 @@
 mod chosen;
 mod generated;
 mod session;
+mod state;
 mod street_tool;
 mod zone_tool;
 
