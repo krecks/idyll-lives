@@ -17,7 +17,7 @@ pub fn nfkd(text: &str, table: &[u32]) -> String {
             let push = |out: &mut String, x: u32| out.push(char::from_u32(x).unwrap_or('\u{fffd}'));
             push(&mut out, 0x1100 + s / 588);
             push(&mut out, 0x1161 + (s % 588) / 28);
-            if s % 28 != 0 {
+            if !s.is_multiple_of(28) {
                 push(&mut out, 0x11a7 + s % 28);
             }
             continue;

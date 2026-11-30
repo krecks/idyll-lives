@@ -14,14 +14,20 @@ const NONE: u32 = u32::MAX;
 const ENTRIES: [&str; 11] = [
     "gemm", "dwln", "ln", "bn", "attend", "rope", "flow", "vocin", "copy", "load", "gemm_sum",
 ];
-/// Workgroups a GEMM aims at before it splits its blocks (the M3 Pro's 18 cores, several each).
-const FILL: u32 = 160;
+/// Workgroups a GEMM aims at before it splits its blocks (the M3 Pro's 18 cores, several each; in Chrome 80 gave
+/// 36.9x real time, 160 35.6x, none 26.8x).
+pub static FILL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(80);
+
+/// The outputs a GEMM workgroup covers along n, and its rows.
+const TILE_N: u32 = 128;
+const TILE_R: u32 = 32;
 
 /// How many ways a GEMM's k blocks are split: enough workgroups to fill the GPU, at least 4 blocks a split.
 pub fn splits(rows: u32, k: u32, n: u32) -> u32 {
-    let groups = n.div_ceil(64) * rows.div_ceil(32);
+    let groups = n.div_ceil(TILE_N) * rows.div_ceil(TILE_R);
     let blocks = k.div_ceil(32);
-    let s = FILL.div_ceil(groups).min(blocks / 4).max(1);
+    let fill = FILL.load(std::sync::atomic::Ordering::Relaxed);
+    let s = fill.div_ceil(groups).min(blocks / 4).max(1);
     // The split count the kernel's blocks-a-split rounding gives (no empty split).
     blocks.div_ceil(blocks.div_ceil(s))
 }
@@ -40,6 +46,9 @@ pub struct GpuBackend {
     pub dispatches: usize,
     /// The most f32s of the arena a plan has asked for.
     used: u32,
+    /// A clock (ms) for `run_ms`, the CPU time spent recording and submitting programs.
+    pub clock: Option<fn() -> f64>,
+    pub run_ms: f64,
 }
 
 const STORE: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE
@@ -127,7 +136,12 @@ fn encode(op: &Op, part: u32) -> (usize, [u32; WORDS], [u32; 3], Option<[u32; 3]
             p[..v.len()].copy_from_slice(&v);
             let s = v[21];
             let sum = (s > 1).then(|| flat(g.rows * g.n));
-            return (0, p, [g.n.div_ceil(64), g.rows.div_ceil(32), s], sum);
+            return (
+                0,
+                p,
+                [g.n.div_ceil(TILE_N), g.rows.div_ceil(TILE_R), s],
+                sum,
+            );
         }
         Op::DwLn {
             x,
@@ -301,6 +315,8 @@ impl GpuBackend {
             group,
             dispatches: 0,
             used: 0,
+            clock: None,
+            run_ms: 0.0,
         }
     }
 
@@ -431,6 +447,7 @@ impl Backend for GpuBackend {
     }
 
     fn run(&mut self, ops: &[Op]) {
+        let t = self.clock.map(|c| c());
         // The split GEMMs' partial sums go past what the plan uses.
         let part = self.used.next_multiple_of(64);
         let most = ops.iter().map(partials).max().unwrap_or(0);
@@ -470,6 +487,9 @@ impl Backend for GpuBackend {
         }
         self.queue.submit([enc.finish()]);
         self.dispatches += calls.len();
+        if let (Some(c), Some(t)) = (self.clock, t) {
+            self.run_ms += c() - t;
+        }
     }
 
     fn read(&mut self, at: u32, len: u32) -> impl Future<Output = Vec<f32>> {

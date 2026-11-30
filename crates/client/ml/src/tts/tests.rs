@@ -645,3 +645,49 @@ fn arena_sizes() {
         );
     }
 }
+
+/// The GEMM kernels on the vector field's and the vocoder's shapes (`-- --ignored --nocapture gemm_kernels`).
+#[test]
+#[ignore]
+fn gemm_kernels() {
+    use plan::{Act, Gemm};
+    let Some(p) = pack() else { return };
+    let Some(mut g) = gpu(&p) else { return };
+    let nm = Names { header: &p.header };
+    let clock = std::time::Instant::now();
+    let now = || clock.elapsed().as_secs_f64() * 1000.0;
+    let w1 = nm.wt("ve:vector_field.main_blocks.0.convnext.0.pwconv1");
+    let w2 = nm.wt("ve:vector_field.main_blocks.0.convnext.0.pwconv2");
+    let w3 = nm.wt("ve:vector_field.main_blocks.3.attn.out_fc.linear");
+    g.ensure(4 << 20);
+    for rows in [86u32, 200, 258] {
+        for (k, n, w) in [(512u32, 2048u32, w1), (2048, 512, w2), (512, 512, w3)] {
+            let op = Op::Gemm(Gemm {
+                x: 0,
+                xs: k,
+                conv: None,
+                rows,
+                k,
+                n,
+                w,
+                bias: None,
+                act: Act::None,
+                out: 2 << 20,
+                os: n,
+                residual: false,
+                gamma: None,
+                add: None,
+            });
+            let mut line = format!("rows {rows} {k}x{n}:");
+            let ms = g.profile(&[op], 50, &now)[0];
+            let macs = (rows * k * n) as f64;
+            line += &format!(
+                "  {:.0} us ({:.0} GMAC/s, {} splits)",
+                ms * 1000.0,
+                macs / ms / 1e6,
+                gpu::splits(rows, k, n)
+            );
+            eprintln!("{line}");
+        }
+    }
+}

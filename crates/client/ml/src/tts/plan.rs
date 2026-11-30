@@ -620,7 +620,7 @@ pub fn front(p: &mut Plan, nm: &Names, fx: &Fixed, n: u32) -> Front {
     let x1 = p.alloc(n * 256);
     let v = p.alloc(50 * 256);
     let scratch = p.alloc(n * 2 * 50);
-    for i in 0..2 {
+    for (i, &key) in fx.te_keys.iter().enumerate() {
         let m = format!("te:speech_prompted_text_encoder.attention{}", i + 1);
         p.gemm(mm(
             style,
@@ -646,7 +646,7 @@ pub fn front(p: &mut Plan, nm: &Names, fx: &Fixed, n: u32) -> Front {
             qs: 256,
             rows: n,
             qpb: n,
-            k: fx.te_keys[i],
+            k: key,
             ks: 256,
             v,
             vs: 256,

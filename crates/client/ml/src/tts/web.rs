@@ -15,7 +15,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use wasm_bindgen::JsValue;
 
-const STAGE: usize = 8 << 20;
+/// Bytes staged before a `writeBuffer` (wasm memory never shrinks: kept small).
+const STAGE: usize = 2 << 20;
 
 /// `BENCH_LINES` (`web/src/voice/bench.ts`): name, text, style, pitch, depth, speed.
 const LINES: [(&str, &str, &str, f32, f32, f64); 8] = [
@@ -278,6 +279,11 @@ pub async fn bench(options: &JsValue, base: &str) -> Result<Object, String> {
     let root = site_root(base);
     let runs = num(options, "runs", 3.0).max(1.0) as usize;
     let cpu = get(options, "device").as_string().as_deref() == Some("cpu");
+    // (`fill`: the workgroups a GEMM aims at before splitting its k blocks.)
+    super::gpu::FILL.store(
+        num(options, "fill", 80.0) as u32,
+        std::sync::atomic::Ordering::Relaxed,
+    );
     let started = now();
     let lex = String::from_utf8(fetch_all(&format!("{root}voice/en-us.lexz")).await?)
         .map_err(|e| e.to_string())?;
@@ -343,28 +349,25 @@ pub async fn bench(options: &JsValue, base: &str) -> Result<Object, String> {
         Err(e) => Some(Box::pin(async move { Err(e) }) as Step),
     })
     .await?;
-    let mut l = loader.borrow_mut();
+    let held = "tts: the loader still held";
+    let mut l = Rc::try_unwrap(loader).map_err(|_| held)?.into_inner();
     l.flush();
     let header = l.header.take().ok_or("tts pack: no header")?;
-    let tail = std::mem::take(&mut l.tail);
-    let m = Model::new(header, &tail, l.gpu_end)?;
-    drop(tail);
+    let m = Model::new(header, &l.tail, l.gpu_end)?;
     drop(l);
-    let mut b = backend.borrow_mut();
-    m.init(&mut *b);
+    let mut b = Rc::try_unwrap(backend).map_err(|_| held)?.into_inner();
+    b.clock = Some(now);
+    m.init(&mut b);
     let _ = b.read(0, 1).await;
     let load_ms = now() - started;
     let loaded = b.bytes() as f64;
     let worker = wasm_memory() as f64;
-    let before = b.dispatches;
-    let r = lines(&m, &mut *b, &g2p, runs, &|b: &GpuBackend| b.bytes() as f64).await?;
-    let per_line = (b.dispatches - before) as f64 / (LINES.len() * runs + 1) as f64;
-    Ok(report(
-        load_ms,
-        loaded,
-        b.bytes() as f64,
-        worker,
-        r,
-        per_line,
-    ))
+    let (before, run0) = (b.dispatches, b.run_ms);
+    let r = lines(&m, &mut b, &g2p, runs, &|b: &GpuBackend| b.bytes() as f64).await?;
+    let count = (LINES.len() * runs + 1) as f64;
+    let per_line = (b.dispatches - before) as f64 / count;
+    let out = report(load_ms, loaded, b.bytes() as f64, worker, r, per_line);
+    // The CPU time a line spends recording and submitting its two programs.
+    crate::spike::web::set(&out, "recordMsPerLine", (b.run_ms - run0) / count);
+    Ok(out)
 }
