@@ -17,7 +17,10 @@ use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
 use client_game::bridge::{Delivery, SimBridge, Status, World};
 use client_game::persist::Saves;
 use client_game::session::keys::Key;
+use client_game::director::{Director, Snap};
+use client_game::input::{Handlers, PointerInput};
 use client_game::session::{Effect, Pick, Seen, Session, Start};
+use client_game::walk::WalkMode;
 use client_logic::keys::KeyPress;
 use client_render::frame::Renderer;
 use client_render::interact::marker::emotion_mood;
@@ -27,9 +30,6 @@ use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
 use client_web::worker::{self, Link};
 use std::cell::RefCell;
 use std::rc::Rc;
-
-/// Movement (CSS px) after which a press counts as a camera drag, not a click (`input.ts`).
-const DRAG_THRESHOLD: f64 = 6.0;
 
 /// The save a game was opened from (None: a bench save, a game of its own).
 #[derive(Clone)]
@@ -55,25 +55,41 @@ enum Done {
     Text(Result<String, String>),
 }
 
-/// The pointer on the picture: clicks apart from camera drags (`PointerInput`).
-/// shortcut: the input pump is G-12's (`client-game/src/input.rs`); this is its split of clicks and drags only
-/// (no touch, no pointer capture), until that lands.
-#[derive(Default)]
-struct Pointer {
-    down: [f64; 2],
-    dragging: bool,
-    taken: bool,
-    dropped: bool,
-    /// Where the pointer moved to since the last frame (hover is once a frame).
-    hover: Option<[f64; 2]>,
+/// The pointer's gestures given to the session (`input.ts`' handlers in `session.ts`).
+struct Hands<'a> {
+    s: &'a mut Session,
+    seen: &'a dyn Seen,
+}
+
+impl Handlers for Hands<'_> {
+    fn click(&mut self, x: f64, y: f64) {
+        self.s.click(x, y, self.seen);
+    }
+    fn hover(&mut self, x: f64, y: f64) {
+        self.s.hover(x, y, self.seen);
+    }
+    fn leave(&mut self) {
+        self.s.leave();
+    }
+    fn press(&mut self, x: f64, y: f64) -> bool {
+        self.s.press(x, y, self.seen)
+    }
+    fn release(&mut self, x: f64, y: f64, moved: bool) {
+        self.s.release(x, y, moved, self.seen);
+    }
+    fn cancel(&mut self) -> bool {
+        self.s.cancel()
+    }
+    fn abort(&mut self) {
+        self.s.abort();
+    }
 }
 
 pub struct Play {
     pub session: Session,
-    layout: SnapshotLayout,
-    /// The newest snapshot's header and residents' rows, copied each frame.
-    pub snap: Vec<f32>,
-    pointer: Pointer,
+    /// The newest snapshot's header and residents' rows, copied each frame (the director and walk mode read them).
+    pub snap: Rc<Snap>,
+    pointer: PointerInput,
     inbox: Rc<RefCell<Vec<Done>>>,
     wake: Rc<dyn Fn()>,
     saves: Saves,
@@ -248,6 +264,12 @@ pub(super) fn deliver(
             now,
         );
         session.autosave_thumbnail(opened.and_then(|o| o.meta.thumbnail.clone()));
+        // The director and walk mode (G-12), on the snapshot's rows the frame keeps.
+        let snap = Snap::new(layout);
+        let mut director = Director::new(snap.clone(), &content.socials, Box::new(js_sys::Math::random));
+        director.set_pace(settings.director_pace, settings.reduced_motion);
+        session.director = Box::new(director);
+        session.walk = Box::new(WalkMode::new(snap.clone()));
         for d in early.drain(..) {
             session.deliver(&d);
         }
@@ -257,9 +279,8 @@ pub(super) fn deliver(
             walls: session.game.place.wall_mode,
             storey: session.game.place.storey,
             session,
-            layout,
-            snap: Vec::new(),
-            pointer: Pointer::default(),
+            snap,
+            pointer: PointerInput::default(),
             inbox: Rc::default(),
             wake: wake.clone(),
             saves: saves.clone(),
@@ -283,14 +304,7 @@ pub(super) fn deliver(
 impl Play {
     /// The newest snapshot's rows the session reads (the header and the residents'), kept for the frame.
     pub fn keep(&mut self, curr: &[f32]) {
-        let l = &self.layout;
-        let count = curr
-            .get(l.header.sim_count as usize)
-            .copied()
-            .unwrap_or(0.0);
-        let used = (l.header_len + f64::from(count) * l.sim_stride) as usize;
-        self.snap.clear();
-        self.snap.extend_from_slice(&curr[..used.min(curr.len())]);
+        self.snap.keep(curr);
     }
 
     /// The game saved (`store`): the simulation's state asked for, the record written; an autosave into the older
@@ -348,86 +362,59 @@ impl LotView {
         // (On the frames' clock, as every time the session keeps: the newest frame's.)
         g.session.at(g.clock);
         {
-            let seen = self.seen(&g.snap, &g.layout);
+            let rows = g.snap.rows.borrow();
+            let seen = self.seen(&rows, &g.snap.layout);
             let s = &mut g.session;
-            let p = &mut g.pointer;
+            let (w, h) = self.build.css();
             match event {
-                Input::Pointer {
-                    kind,
-                    x,
-                    y,
-                    button,
-                    buttons,
-                    ..
-                } => match kind {
-                    PointerKind::Down => {
-                        s.input();
-                        if *button == 2 {
-                            if p.taken && s.cancel() {
-                                (p.dropped, p.taken) = (true, false);
-                            }
-                        } else if *button == 0 {
-                            p.down = [*x, *y];
-                            (p.dragging, p.dropped) = (false, false);
-                            p.taken = s.press(*x, *y, &seen);
-                        }
+                Input::Pointer { kind, x, y, .. } => {
+                    match kind {
+                        PointerKind::Down => s.input(),
+                        PointerKind::Move => s.moved(),
+                        _ => {}
                     }
-                    PointerKind::Move => {
-                        s.moved();
-                        if *button == 2 && p.taken && s.cancel() {
-                            (p.dropped, p.taken) = (true, false);
-                        }
-                        if *buttons != 0 && (x - p.down[0]).hypot(y - p.down[1]) > DRAG_THRESHOLD {
-                            p.dragging = true;
-                        }
-                        p.hover = Some([*x, *y]);
+                    // Walk mode: a drag looks round (the camera's own orbit is off meanwhile).
+                    match kind {
+                        PointerKind::Down => s.walk_pointer(Some(true), *x, *y),
+                        PointerKind::Up | PointerKind::Cancel => s.walk_pointer(Some(false), *x, *y),
+                        PointerKind::Move => s.walk_pointer(None, *x, *y),
+                        _ => {}
                     }
-                    PointerKind::Up if *button == 0 => {
-                        if p.taken || p.dropped {
-                            let (moved, taken) = (p.dragging, p.taken);
-                            (p.taken, p.dropped, p.dragging) = (false, false, false);
-                            if taken {
-                                s.release(*x, *y, moved, &seen);
-                            }
-                        } else if !p.dragging {
-                            s.click(*x, *y, &seen);
-                        }
-                    }
-                    PointerKind::Leave if !p.taken => s.leave(),
-                    PointerKind::Cancel if p.taken => {
-                        (p.taken, p.dragging, p.dropped) = (false, false, true);
-                        s.abort();
-                    }
-                    _ => {}
-                },
+                    g.pointer.event(event, &mut Hands { s, seen: &seen });
+                }
                 Input::Wheel { .. } => s.input(),
                 Input::Key {
-                    down: true,
+                    down,
                     key,
                     repeat,
                     mods,
                     editable,
                     ..
                 } => {
-                    s.input();
-                    s.key(&Key {
-                        press: KeyPress {
-                            key: key.clone(),
-                            ctrl_key: mods & CTRL != 0,
-                            meta_key: mods & META != 0,
-                            alt_key: mods & ALT != 0,
-                            shift_key: mods & SHIFT != 0,
-                        },
-                        repeat: *repeat,
-                        editable: *editable,
-                        // (The focus is the page's until the screens' mirror has it: U-03.)
-                        on_scene: true,
-                        on_button: false,
-                    });
+                    if *down {
+                        s.input();
+                        s.key(&Key {
+                            press: KeyPress {
+                                key: key.clone(),
+                                ctrl_key: mods & CTRL != 0,
+                                meta_key: mods & META != 0,
+                                alt_key: mods & ALT != 0,
+                                shift_key: mods & SHIFT != 0,
+                            },
+                            repeat: *repeat,
+                            editable: *editable,
+                            // (The focus is the page's until the screens' mirror has it: U-03.)
+                            on_scene: true,
+                            on_button: false,
+                        });
+                    }
+                    // (Walk mode hears every key, down and up: its own move it, F uses.)
+                    let typed = *repeat || mods & (CTRL | META | ALT) != 0 || *editable;
+                    s.walk_key(key, *down, typed, [w / 2.0, h / 2.0], &seen);
                 }
-                Input::Focus(false) if p.taken => {
-                    (p.taken, p.dragging, p.dropped) = (false, false, true);
-                    s.abort();
+                Input::Focus(false) => {
+                    g.pointer.event(event, &mut Hands { s, seen: &seen });
+                    g.session.walk_blur();
                 }
                 Input::Visible(on) => s.visible(*on),
                 _ => {}
@@ -479,11 +466,12 @@ impl LotView {
             g.session.stream_settled();
         }
         let more = {
-            let seen = self.seen(&g.snap, &g.layout);
-            if let Some([x, y]) = g.pointer.hover.take() {
-                g.session.hover(x, y, &seen);
-            }
-            g.session.frame(now, &seen)
+            let rows = g.snap.rows.borrow();
+            let seen = self.seen(&rows, &g.snap.layout);
+            let s = &mut g.session;
+            g.pointer.take_hover(&mut Hands { s, seen: &seen });
+            let walking = g.session.walk_frame(now);
+            g.session.frame(now, &seen) | walking
         };
         self.perform(&mut g, Some(renderer));
         // The marker over the resident looked at (`setSelectedSim`), in their mood's colour.
@@ -569,6 +557,15 @@ impl LotView {
                     g.glide = select;
                     self.play
                         .glide_to(x, z, radius, select.map(|id| id as usize));
+                    changed = true;
+                }
+                Effect::WalkView(row) => {
+                    let heading = self.play.set_walk_view(row);
+                    g.session.walk.looked_from(heading);
+                    changed = true;
+                }
+                Effect::WalkLook { heading, pitch } => {
+                    self.play.set_walk_look(heading, pitch);
                     changed = true;
                 }
                 Effect::Shot(shot) => {
@@ -676,7 +673,8 @@ impl LotView {
         g.session.at(g.clock);
         let mut waits = false;
         let answer: Result<Value, String> = {
-            let seen = self.seen(&g.snap, &g.layout);
+            let rows = g.snap.rows.borrow();
+            let seen = self.seen(&rows, &g.snap.layout);
             let s = &mut g.session;
             match name {
                 "__osw.view" => Ok(s.osw_view()),

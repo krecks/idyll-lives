@@ -5,19 +5,14 @@ use client_base::snapshot_layout::SnapshotLayout;
 use std::f64::consts::PI;
 
 /// How far ahead of the walker each steer aims (tiles): far enough to keep walking between steers.
-#[allow(dead_code)]
-const AHEAD: f64 = 1.2;
+pub const AHEAD: f64 = 1.2;
 /// How often a held key steers again (ms).
-#[allow(dead_code)]
-const STEER_MS: f64 = 150.0;
+pub const STEER_MS: f64 = 150.0;
 /// A/D's turn (rad/s).
-#[allow(dead_code)]
-const TURN: f64 = (120.0 * PI) / 180.0;
+pub const TURN: f64 = (120.0 * PI) / 180.0;
 /// A drag's look (rad per CSS px).
-#[allow(dead_code)]
-const LOOK: f64 = 0.005;
-#[allow(dead_code)]
-const PITCH_MOST: f64 = PI / 3.0;
+pub const LOOK: f64 = 0.005;
+pub const PITCH_MOST: f64 = PI / 3.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WalkKey {

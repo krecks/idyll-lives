@@ -85,6 +85,13 @@ pub enum Effect {
         radius: Option<f64>,
         select: Option<f64>,
     },
+    /// Walk mode: the camera in resident row `row`'s head (`renderer.setWalkView`; None: the orbit camera again),
+    /// answered with `Walk::looked_from` (the heading it starts at); and the walker's look turned.
+    WalkView(Option<usize>),
+    WalkLook {
+        heading: f64,
+        pitch: f64,
+    },
     /// The camera's shot (`renderer.setGameShot`); None: the player's camera again.
     Shot(Option<GameShot>),
     /// At super speed the sim's full-detail area is only the chunks round the camera's (`renderer.setDetailTight`).
@@ -421,6 +428,7 @@ impl Session {
             enabled: s.skip_quiet_hours && !self.stepping,
         });
         self.autosave.set_minutes(s.autosave_minutes, self.now);
+        self.director.settings(&s);
         self.settings = s;
     }
 

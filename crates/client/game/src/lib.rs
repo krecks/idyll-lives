@@ -2,6 +2,7 @@
 
 pub mod bridge;
 pub mod build;
+pub mod director;
 pub mod editor;
 pub mod host;
 pub mod input;
