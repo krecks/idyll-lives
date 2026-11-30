@@ -224,7 +224,13 @@ pub struct Post {
     pub contact_share: f64,
     /// The share the contact shading was last drawn with: once at 0 (its map all unshaded), then not drawn.
     contact_drawn: f64,
+    /// The basement in view (`applyUnderLight`): the moonlight grade softened (no moon down there) and the bloom full
+    /// at any hour (no daylight either).
+    pub underground: bool,
 }
+
+/// How much of the moonlight grade is left while the basement is in view (`BASEMENT_NIGHT_GRADE`).
+const BASEMENT_NIGHT_GRADE: f64 = 0.3;
 
 const ATTACH: wgpu::TextureUsages =
     wgpu::TextureUsages::RENDER_ATTACHMENT.union(wgpu::TextureUsages::TEXTURE_BINDING);
@@ -283,6 +289,7 @@ impl Post {
         Ok(Post {
             contact_share: 1.0,
             contact_drawn: 1.0,
+            underground: false,
             key,
             layout: layouts.post.clone(),
             block: PostBlock::new(look, 1, 1),
@@ -497,7 +504,12 @@ impl Post {
         let b = &mut self.block;
         b.set_size(look, size.0, size.1);
         // (The grade is drawn once: by the FXAA where it runs, else by `present`; `compose` leaves it out.)
-        b.set_light(lit, look, if self.on.night { 1.0 } else { 0.0 });
+        let grade = if self.underground {
+            BASEMENT_NIGHT_GRADE
+        } else {
+            1.0
+        };
+        b.set_light(lit, look, if self.on.night { grade } else { 0.0 });
         b.set_diag(diag);
         if page {
             // The dev pages' stage: exposure and ACES only (no vignette, contrast or curves).
@@ -507,7 +519,13 @@ impl Post {
         }
         b.bloom = bloom(
             f64::from(b.tone[0]),
-            if self.on.bloom { lit.night } else { 0.0 },
+            if !self.on.bloom {
+                0.0
+            } else if self.underground {
+                1.0
+            } else {
+                lit.night
+            },
         );
         frame.write(&self.buffer, 0, bytemuck::bytes_of(&self.block));
         if let Some(c) = self.targets.as_ref().and_then(|t| t.contact.as_ref()) {

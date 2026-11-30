@@ -365,6 +365,7 @@ impl Client {
             #[cfg(feature = "bench")]
             if let (Some(speed), Some(lot)) = (self.bench.speed.take(), &mut self.lot) {
                 lot.restart_clocks();
+                renderer.restart_shown();
                 lot.set_speed(speed);
             }
             // Fixed-step playback (`__bench.run`): a counted frame waits for its ticks, then the game and the picture
@@ -493,6 +494,7 @@ impl Client {
                 // has its speed first.)
                 if let (Some(speed), Some(lot)) = (self.bench.speed.take(), &mut self.lot) {
                     lot.restart_clocks();
+                    renderer.restart_shown();
                     lot.set_speed(speed);
                 }
                 if let (Some(lot), Some(wake)) = (&self.lot, &self.wake) {

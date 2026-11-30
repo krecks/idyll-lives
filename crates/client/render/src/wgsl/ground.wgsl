@@ -11,19 +11,17 @@
 //   (`ground/paths.rs`), clamped at their edges.
 // - On a land the town follows, nothing of an instance with `FLAG_PADS` (the terrain) is drawn inside a lot
 //   (`pad_mask`, a byte a metre over `ground.pad_area`): its pad is a slab of its own. The pre-pass discards there too.
-// - `DIG`: what is over a basement in view is dug away (`cutaway.wgsl` `dug`).
+// - What is over a basement in view is dug away (`cutaway.wgsl` `dug`; the tiles and the slabs carry `FLAG_DIG`): a
+//   discard more where the pads' is already.
 //
 // The maps are read with `textureSampleGrad`, their derivatives taken before any branch on a varying.
 //@ pipeline ground passes=main,prepass layout=ground
-//@ pipeline ground_dig passes=main,prepass layout=ground defines=DIG later
 #include "lib/vertex.wgsl"
 #if PASS_COLOR
 #include "lit.wgsl"
 #include "lib/lawn_ground.wgsl"
 #endif
-#if DIG
 #include "cutaway.wgsl"
-#endif
 
 /// The ground's block (`ground/mod.rs` `GroundBlock`).
 struct Ground {
@@ -140,11 +138,9 @@ fn fs(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
     if (on_pad(in.world, in.flags, footprint(in.world))) {
         discard;
     }
-#if DIG
     if (dug(in.world, in.flags)) {
         discard;
     }
-#endif
     let normal = normalize(in.normal) * select(-1.0, 1.0, front);
     var s = surface_at(in.world, normal);
     s.n = bumped(normal, bump, mat.rough_metal.z, dp1, dp2, duv1, duv2);
@@ -171,10 +167,8 @@ fn fs(in: VsOut) {
     if (on_pad(in.world, in.flags, footprint(in.world))) {
         discard;
     }
-#if DIG
     if (dug(in.world, in.flags)) {
         discard;
     }
-#endif
 }
 #endif

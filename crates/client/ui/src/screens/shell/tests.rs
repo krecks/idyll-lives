@@ -292,3 +292,36 @@ fn the_settings_icon_has_all_its_teeth() {
     assert!(at(1, 24) && at(46, 24) && at(24, 1) && at(24, 46));
     assert!(mask.iter().filter(|c| **c > 100).count() > 600);
 }
+
+/// Settings > Voices (`SettingsPanel.svelte`): the voice model's state, and "Hear a sample" and "Speed test" asked of
+/// the app, kept whole beside a speed test's long line.
+#[test]
+fn the_voices_page_shows_the_model_and_asks_for_a_sample_and_a_speed_test() {
+    let mut page = menu_with_saves();
+    page.shell.settings.voices = true;
+    page.click("button", "Settings");
+    page.click("tab", "Voices");
+    assert!(page.find("status", "Not loaded").is_some());
+    page.click("button", "Hear a sample");
+    page.click("button", "Speed test");
+    let asks = page.asks();
+    assert!(asks.contains(&Ask::VoiceSample) && asks.contains(&Ask::VoiceSpeedTest), "{asks:?}");
+    page.shell.voice = VoiceTry {
+        state: VoiceState::Ready,
+        bench: Some(VoiceBench { on_cpu: false, line_ms: 101.0, rtf: 0.037, worst_frame_ms: 16.7 }),
+        ..VoiceTry::default()
+    };
+    page.frame();
+    // (Busy a while, then not: each keeps its words.)
+    for busy in [true, false] {
+        (page.shell.voice.sampling, page.shell.voice.testing) = (busy, busy);
+        page.frame();
+        page.frame();
+    }
+    for name in ["Hear a sample", "Speed test"] {
+        let b = page.find("button", name).unwrap_or_else(|| panic!("{name}"));
+        assert!(b.rect[2] > 80.0, "{name} whole: {:?}", b.rect);
+    }
+    assert!(page.find("status", "Ready").is_some());
+    assert_eq!(settings::bench_text(&page.shell.voice), "On the graphics card: 0.1 s per line, 27.0× real time, smooth");
+}

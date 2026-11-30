@@ -20,6 +20,7 @@ use crate::gpu::instances::{InstanceRow, flags};
 use crate::gpu::meshes::{MeshRow, NONE, Vertex};
 use crate::lot::{Kind, Lot};
 use crate::pipelines::Layouts;
+use crate::rooms::flags::DIG;
 use bytemuck::{Pod, Zeroable};
 use client_scene::nature::LandscapeLayout;
 use pads::{PadRedraw, Pads};
@@ -409,7 +410,8 @@ impl<'w> Ground<'w> {
                 }
                 let inst = g.instances[k];
                 if inst == NONE {
-                    let f = flags::SHOWN | flags::NO_LAMPS | if pads { FLAG_PADS } else { 0 };
+                    // (Dug away over a basement in view: `cutaway.wgsl` `dug`.)
+                    let f = flags::SHOWN | flags::NO_LAMPS | DIG | if pads { FLAG_PADS } else { 0 };
                     let id = core.instances.add(InstanceRow::new(rows, mesh, f));
                     core.draws.place(g.region, Kind::Ground as u32, id);
                     g.instances[k] = id;
@@ -444,9 +446,13 @@ impl<'w> Ground<'w> {
                 else {
                     continue;
                 };
-                let inst =
-                    core.instances
-                        .add(InstanceRow::new(rows, id, flags::SHOWN | flags::NO_LAMPS));
+                // (The slabs dug away with the land; their stone edges are the lot's, drawn as they are.)
+                let dig = if kind == Kind::Ground { DIG } else { 0 };
+                let inst = core.instances.add(InstanceRow::new(
+                    rows,
+                    id,
+                    flags::SHOWN | flags::NO_LAMPS | dig,
+                ));
                 core.draws.place(g.region, kind as u32, inst);
                 made.push((id, inst));
             }

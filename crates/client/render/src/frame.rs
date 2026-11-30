@@ -396,6 +396,12 @@ impl Renderer {
         self.shown_ms
     }
 
+    /// The shown clock from 0 again (fixed-step playback's start, the TS's `restartClocks`): what moves by it only
+    /// for the eye (the wind, the clouds' shadows, the water) starts as on a page just opened.
+    pub fn restart_shown(&mut self) {
+        self.shown_ms = 0.0;
+    }
+
     /// The clocks stand (`setFrozen`; `?diag=freeze` from the start).
     pub fn set_frozen(&mut self, on: bool) {
         self.frozen = on;
