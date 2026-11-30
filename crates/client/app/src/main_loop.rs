@@ -328,7 +328,14 @@ impl Client {
             #[cfg(not(feature = "bench"))]
             let held = (None, None);
             if let Some(shell) = &mut self.shell {
-                more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs);
+                more |= shell.frame(
+                    now,
+                    &self.size,
+                    renderer,
+                    &mut self.lot,
+                    &self.sim,
+                    &mut self.prefs,
+                );
             }
             if let Some(lot) = &mut self.lot {
                 more |= lot.frame(now, renderer, self.pipelines.as_ref(), held, &self.link);
@@ -351,7 +358,8 @@ impl Client {
                 let drawn = match shell.as_mut() {
                     Some(shell) => {
                         let mut top = shell.over((render_width, render_height), ratio);
-                        lot.as_mut().is_some_and(|l| l.draw_top(frame, Some(&mut top)))
+                        lot.as_mut()
+                            .is_some_and(|l| l.draw_top(frame, Some(&mut top)))
                     }
                     None => lot.as_mut().is_some_and(|l| l.draw(frame)),
                 };
@@ -504,7 +512,10 @@ async fn start_renderer(looped: Rc<Loop>) {
         .into(),
     );
     #[cfg(feature = "bench")]
-    if device_probe::asked(&url) || gpu_probe::timed(&url) || query.split('&').any(|p| p == "measure=1") {
+    if device_probe::asked(&url)
+        || gpu_probe::timed(&url)
+        || query.split('&').any(|p| p == "measure=1")
+    {
         renderer.measure_gpu(true);
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
@@ -563,7 +574,12 @@ async fn start_renderer(looped: Rc<Loop>) {
     let shell = if shell_ui::asked(&url) {
         let (link, files, settings, saves) = {
             let client = looped.client.borrow();
-            (client.link.clone(), client.files.clone(), client.prefs.settings.clone(), client.saves.clone())
+            (
+                client.link.clone(),
+                client.files.clone(),
+                client.prefs.settings.clone(),
+                client.saves.clone(),
+            )
         };
         let weak = Rc::downgrade(&looped);
         let woken: Rc<dyn Fn()> = Rc::new(move || {
@@ -572,7 +588,18 @@ async fn start_renderer(looped: Rc<Loop>) {
             }
         });
         let keys = GAME_KEYS.map(String::from).to_vec();
-        match shell_ui::ShellUi::new(&renderer.gpu, &link, &url, &files, settings, saves, woken, keys).await {
+        match shell_ui::ShellUi::new(
+            &renderer.gpu,
+            &link,
+            &url,
+            &files,
+            settings,
+            saves,
+            woken,
+            keys,
+        )
+        .await
+        {
             Ok(shell) => Some(shell),
             Err(why) => return fatal(&why),
         }

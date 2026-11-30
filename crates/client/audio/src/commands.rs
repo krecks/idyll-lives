@@ -462,10 +462,8 @@ impl<P: Port, M: Maker> Mixer<P, M> {
             if floats > ARENA_FLOATS {
                 // (Never fits: the sound is given up.)
                 let w = self.waiting.pop_front().expect("waiting");
-                if let Some(b) = self.bufs[w.id as usize].take() {
-                    if let Some(want) = b.want {
-                        self.by_want.remove(&want);
-                    }
+                if let Some(want) = self.bufs[w.id as usize].take().and_then(|b| b.want) {
+                    self.by_want.remove(&want);
                 }
                 continue;
             }

@@ -195,7 +195,9 @@ impl client_audio::feed::View for HearLot<'_> {
     }
 
     fn birds(&mut self) -> Vec<client_base::render_types::SeenBird> {
-        self.birds.as_mut().map_or_else(Vec::new, |b| b.heard().to_vec())
+        self.birds
+            .as_mut()
+            .map_or_else(Vec::new, |b| b.heard().to_vec())
     }
 
     fn bird_sings(&mut self, id: u32, seconds: f64) {
@@ -416,7 +418,9 @@ impl LotView {
         if let (Some(world), Some(content)) = (&self.world, &self.content)
             && g.sound_world.as_ref().is_none_or(|w| !Rc::ptr_eq(w, world))
         {
-            let view = self.viewing.map(|[x, z, w, d]| client_base::render_types::ViewRect { x, z, w, d });
+            let view = self
+                .viewing
+                .map(|[x, z, w, d]| client_base::render_types::ViewRect { x, z, w, d });
             let layout = StoreyLayout {
                 depth: world.depth,
                 storey_depth: world.storey_depth,
@@ -455,7 +459,16 @@ impl LotView {
             town_open: g.session.game.live.town_open,
             storey: g.session.game.place.storey,
         };
-        sound::with(|h| h.frame(&g.session.settings, &g.snap, &g.layout, now, game, &mut view));
+        sound::with(|h| {
+            h.frame(
+                &g.session.settings,
+                &g.snap,
+                &g.layout,
+                now,
+                game,
+                &mut view,
+            )
+        });
     }
 
     fn seen<'a>(&'a self, snap: &'a [f32], layout: &'a SnapshotLayout) -> SeenLot<'a> {

@@ -1479,7 +1479,11 @@ impl LotView {
             _ if self.reported => (1.0, "Ready"),
             _ if self.lot.is_some() || l.scene.is_some() => (0.9, "Drawing the home"),
             _ if self.world.is_some() => (0.7, "Building the home"),
-            _ if l.bridge.as_ref().is_some_and(|b| b.status() == Status::Running) => {
+            _ if l
+                .bridge
+                .as_ref()
+                .is_some_and(|b| b.status() == Status::Running) =>
+            {
                 (0.5, "Building the world")
             }
             _ if l.bridge.is_some() => (0.3, "Starting the game"),
@@ -2506,7 +2510,14 @@ impl LotView {
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
         #[cfg(feature = "bench")]
         if let Some(p) = &mut self.previews {
-            p.tick(now, renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), &self.wake);
+            p.tick(
+                now,
+                renderer,
+                pipelines,
+                self.assets.as_ref(),
+                self.content.as_ref(),
+                &self.wake,
+            );
         }
         let (w, h, _) = renderer.render_size();
         let dt = if self.last.is_finite() {
@@ -3369,7 +3380,11 @@ impl LotView {
     }
 
     /// `draw`, with `top` (the interface) in pass 14.
-    pub fn draw_top(&mut self, frame: &mut Frame, top: Option<&mut dyn client_render::post::Top>) -> bool {
+    pub fn draw_top(
+        &mut self,
+        frame: &mut Frame,
+        top: Option<&mut dyn client_render::post::Top>,
+    ) -> bool {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
                 #[cfg(feature = "bench")]

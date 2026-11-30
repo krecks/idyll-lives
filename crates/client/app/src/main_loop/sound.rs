@@ -19,7 +19,9 @@ use client_base::content_index::Content;
 use client_base::render_types::ViewRect;
 use client_base::settings::Settings;
 use client_base::snapshot_layout::SnapshotLayout;
-use client_web::audio::{CTX, CTX_CLOSED, CTX_INTERRUPTED, CTX_RUNNING, CTX_SUSPENDED, Ring, Stage};
+use client_web::audio::{
+    CTX, CTX_CLOSED, CTX_INTERRUPTED, CTX_RUNNING, CTX_SUSPENDED, Ring, Stage,
+};
 use client_web::events::Input;
 use client_web::jobs::Jobs;
 use client_web::worker;
@@ -111,7 +113,13 @@ pub fn with<T>(f: impl FnOnce(&mut Hub) -> T) -> Option<T> {
 }
 
 /// The shell's context is up: the hub made over its ring and stage. `files`: the site's (the job worker's script).
-pub fn connect(ring: &JsValue, stage: &JsValue, rate: f64, files: &js_sys::Object, wake: Rc<dyn Fn()>) {
+pub fn connect(
+    ring: &JsValue,
+    stage: &JsValue,
+    rate: f64,
+    files: &js_sys::Object,
+    wake: Rc<dyn Fn()>,
+) {
     let (Ok(ring), Ok(stage)) = (
         ring.clone().dyn_into::<SharedArrayBuffer>(),
         stage.clone().dyn_into::<SharedArrayBuffer>(),
@@ -237,7 +245,11 @@ impl Hub {
         let began = worker::now();
         self.frame_at = began;
         let Some(world) = &mut self.world else { return };
-        let frame = Frame { curr: snap, layout, now };
+        let frame = Frame {
+            curr: snap,
+            layout,
+            now,
+        };
         world.update(&mut self.mixer, running, settings, frame, game, view);
         self.took(1, worker::now() - began);
     }

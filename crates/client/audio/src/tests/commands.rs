@@ -165,8 +165,23 @@ fn big_sounds_that_do_not_fit_together_take_turns_and_no_upload_is_refused() {
     // The three pieces (15 MB each) and thirty of the things': 120 MB asked of a 40 MB arena, in turns, with one
     // loop playing the whole time (it is not freed under its voice).
     let held = until_ready(&mut m, &Want::sound("tap"));
-    let v = m.play(&crate::commands::WORLD, held, wire::WORLD, wire::PANNED, true, 0.0, 0.0, 1.0).expect("voice");
-    let kinds: Vec<&str> = MUSIC.iter().chain(THINGS.iter().take(30)).copied().collect();
+    let v = m
+        .play(
+            &crate::commands::WORLD,
+            held,
+            wire::WORLD,
+            wire::PANNED,
+            true,
+            0.0,
+            0.0,
+            1.0,
+        )
+        .expect("voice");
+    let kinds: Vec<&str> = MUSIC
+        .iter()
+        .chain(THINGS.iter().take(30))
+        .copied()
+        .collect();
     for round in 0..3 {
         for k in &kinds {
             let want = Want::sound(k);

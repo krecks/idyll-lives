@@ -5,7 +5,9 @@
 //! and its output latency are kept in the ring's header for the client's other thread to read.
 
 use client_audio::lifecycle::{Action, Ctx, Lifecycle};
-use client_web::audio::{self, CTX, CTX_CLOSED, CTX_INTERRUPTED, CTX_NONE, CTX_RUNNING, CTX_SUSPENDED, Ring};
+use client_web::audio::{
+    self, CTX, CTX_CLOSED, CTX_INTERRUPTED, CTX_NONE, CTX_RUNNING, CTX_SUSPENDED, Ring,
+};
 use client_web::worker::{self, Link, ToClient};
 use js_sys::Object;
 use std::cell::RefCell;
@@ -87,7 +89,9 @@ fn run() {
 
 /// The context's state, told to the lifecycle and written where the client reads it.
 fn changed() {
-    let Some(Some(context)) = with(|s| s.context.clone()) else { return };
+    let Some(Some(context)) = with(|s| s.context.clone()) else {
+        return;
+    };
     let ctx = Ctx::of(&format!("{:?}", context.state()).to_lowercase());
     with(|s| {
         s.life.state(ctx);
@@ -130,11 +134,21 @@ fn start() {
         let name = |key: &str| worker::get(&files, key).as_string().unwrap_or_default();
         let module = match audio::engine(&name("audio-engine.wasm")).await {
             Ok(m) => m,
-            Err(e) => return web_sys::console::warn_2(&"[shell] the audio engine did not load".into(), &e),
+            Err(e) => {
+                return web_sys::console::warn_2(
+                    &"[shell] the audio engine did not load".into(),
+                    &e,
+                );
+            }
         };
         let out = match audio::connect(&context, &name("audio-worklet.js"), &module, None).await {
             Ok(o) => o,
-            Err(e) => return web_sys::console::warn_2(&"[shell] the audio worklet did not start".into(), &e),
+            Err(e) => {
+                return web_sys::console::warn_2(
+                    &"[shell] the audio worklet did not start".into(),
+                    &e,
+                );
+            }
         };
         link.to_client(&ToClient::Sound {
             ring: out.ring_buffer.clone().into(),
