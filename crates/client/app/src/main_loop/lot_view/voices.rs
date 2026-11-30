@@ -1,0 +1,761 @@
+//! The residents' voices in the game (ML-05): the director (`client_audio::voices::director`) over the ML worker's
+//! services (`client_ml::service`, ML-04) and the client's sound, mouths and toasts.
+//!
+//! - **The services** live on this thread (`Hub`, its schedule and both services); their workers run the ML module
+//!   (`client-ml.wasm`, compiled here once, its own GPU device each). They start with the first game that has voices
+//!   on, and models start once the game is revealed (`start_models`); while the lot view builds a scene inference is
+//!   held off (`hold`).
+//! - **The director** takes a frame each time the game does: what the services gave, the lines moved on, new lines
+//!   every 100 ms. Clips play through the sound's hub (`sound::Hub::clip_play`), the mouths are the residents'
+//!   (`Life::set_speech`), toasts the session's. Subtitles are kept (`said`) for the speech bubbles, which are G-12's
+//!   overlays: nothing draws them yet.
+//! - **The model's lines** need its device test to have found it usable here (`littlelives.deviceTests.5`, as the TS
+//!   client keeps it; read once as the client starts). The test itself is not run from the game yet: the bench's
+//!   `ml-service.html` page runs it (and stores the report on the same origin).
+
+use super::residents::Life;
+use crate::main_loop::sound;
+use client_audio::commands::Place;
+use client_audio::feed::Frame;
+use client_audio::voices::context::{Moment, TalkWorld, gather_moment};
+use client_audio::voices::director::{Director, Game, Moments};
+use client_audio::voices::{Ask, Clip, Out, Reply, Speech};
+use client_base::content_index::Content;
+use client_base::protocol_build::{ObjectPlacement, SimInfo};
+use client_base::protocol_town::HouseholdInfo;
+use client_base::protocol_ui::{GoalView, RelationshipView, RoomView, SimView};
+use client_base::protocol_worker::SimThreadStats;
+use client_base::settings::{Device as Setting, Settings, VoiceWriter};
+use client_base::url::Url;
+use client_base::voices::VoiceParams;
+use client_game::bridge::World;
+use client_game::session::Session;
+use client_game::state::GameMode;
+use client_media::talk_prompt::TalkText;
+use client_media::visemes::{VisemeTrack, parse_visemes};
+use client_media::voice_lines::{LineRequest, Lines};
+use client_ml::devices::{self, DeviceTest, Store};
+use client_ml::schedule::{Device, Hold};
+use client_ml::service::web::{Hub, HubRef};
+use client_ml::service::{self as ml, DeviceMode, Outcome, State, VoiceSettings};
+use client_scene::camera::PlayCamera;
+use client_web::worker;
+use std::cell::RefCell;
+use std::collections::{HashMap, VecDeque};
+use std::rc::Rc;
+use wasm_bindgen::JsCast;
+
+/// The ML worker's script and module, and the device reports as stored, by plain name from the shell's files.
+#[derive(Clone, Default)]
+pub struct Site {
+    pub worker: String,
+    pub module: String,
+    pub reports: Option<String>,
+}
+
+thread_local! {
+    static SITE: RefCell<Site> = RefCell::default();
+    /// The services, once made (one for the thread: a second game in the page keeps them).
+    static HUB: RefCell<Option<HubRef>> = const { RefCell::new(None) };
+    static MAKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Set as the client starts.
+pub fn set_site(site: Site) {
+    SITE.with(|s| *s.borrow_mut() = site);
+}
+
+/// The reports kept, read-only: the game does not run the test (yet) or move old keys.
+struct Reports(Option<String>);
+
+impl Store for Reports {
+    fn get(&self, key: &str) -> Option<String> {
+        (key == devices::KEY).then(|| self.0.clone()).flatten()
+    }
+    fn set(&mut self, _: &str, _: String) {}
+    fn remove(&mut self, _: &str) {}
+}
+
+fn device_of(s: Setting) -> Option<Device> {
+    match s {
+        Setting::Auto => None,
+        Setting::Gpu => Some(Device::Gpu),
+        Setting::Cpu => Some(Device::Cpu),
+    }
+}
+
+fn voice_settings(s: &Settings) -> VoiceSettings {
+    VoiceSettings {
+        voices: s.voices,
+        device: match s.voice_device {
+            Setting::Auto => DeviceMode::Auto,
+            Setting::Gpu => DeviceMode::Gpu,
+            Setting::Cpu => DeviceMode::Cpu,
+        },
+        language: "en".into(),
+    }
+}
+
+/// Compiles the ML module and makes the services over it (once a thread).
+fn make_hub(settings: VoiceSettings, wake: Rc<dyn Fn()>) {
+    if MAKING.with(|m| m.replace(true)) {
+        return;
+    }
+    let site = SITE.with(|s| s.borrow().clone());
+    wasm_bindgen_futures::spawn_local(async move {
+        let compiled = async {
+            let response = wasm_bindgen_futures::JsFuture::from(
+                js_sys::global()
+                    .unchecked_into::<web_sys::WorkerGlobalScope>()
+                    .fetch_with_str(&site.module),
+            )
+            .await
+            .ok()?;
+            let module = wasm_bindgen_futures::JsFuture::from(
+                js_sys::WebAssembly::compile_streaming(&js_sys::Promise::resolve(&response)),
+            )
+            .await
+            .ok()?;
+            Some(module)
+        };
+        let Some(module) = compiled.await else {
+            web_sys::console::warn_1(
+                &format!("[voices] {}: the ML module did not compile", site.module).into(),
+            );
+            return;
+        };
+        let hub = Hub::with_module(&site.worker, module, settings);
+        hub.borrow_mut().on_pump = Some(wake.clone());
+        HUB.with(|h| *h.borrow_mut() = Some(hub));
+        wake();
+    });
+}
+
+/// A language's hand-written lines and the model's words (None: did not load).
+type Language = (Option<Lines>, Option<TalkText>);
+
+pub struct Voices {
+    pub director: Director,
+    /// The voice language's files as they came (None: still loading).
+    language: Option<&'static str>,
+    files: Rc<RefCell<Option<Language>>>,
+    /// Clips being made, to keep in the clip cache as they come.
+    keep: HashMap<u32, (String, ml::VoiceParams)>,
+    tests: DeviceTest,
+    gpu: Rc<RefCell<Option<String>>>,
+    applied: Option<(VoiceSettings, Option<Device>)>,
+    started: bool,
+    hold: Option<Hold>,
+    answers: Vec<(f64, f64, String, String)>,
+    pub hidden: bool,
+    /// The last frame's time (the frames' clock, ms).
+    now: f64,
+    /// The subtitles: who, what, until when (ms) (`__voices.stats`; G-12's bubbles show them).
+    pub said: VecDeque<(f64, String, f64)>,
+    page: String,
+    wake: Rc<dyn Fn()>,
+    /// The director's share of a frame (ms): a running mean, and the most.
+    pub ms: [f64; 2],
+    /// A bench's stall each frame (ms of busy work: `__voices.stall`), and lines asked by hand.
+    #[cfg(feature = "bench")]
+    pub stall: f64,
+    #[cfg(feature = "bench")]
+    pub asked: Vec<(f64, String)>,
+}
+
+impl Voices {
+    pub fn new(content: Rc<Content>, page: &str, wake: Rc<dyn Fn()>) -> Voices {
+        let reports = SITE.with(|s| s.borrow().reports.clone());
+        let tests = DeviceTest {
+            reports: devices::read_reports(&mut Reports(reports)),
+            ..DeviceTest::default()
+        };
+        Voices {
+            director: Director::new(content),
+            language: None,
+            files: Rc::default(),
+            keep: HashMap::new(),
+            tests,
+            gpu: Rc::default(),
+            applied: None,
+            started: false,
+            hold: None,
+            answers: Vec::new(),
+            hidden: false,
+            now: 0.0,
+            said: VecDeque::new(),
+            page: page.to_string(),
+            wake,
+            ms: [0.0; 2],
+            #[cfg(feature = "bench")]
+            stall: 0.0,
+            #[cfg(feature = "bench")]
+            asked: Vec::new(),
+        }
+    }
+
+    /// The player started a conversation (`Effect::Conversation`).
+    pub fn conversation(&mut self, a: f64, b: f64, now: f64) {
+        self.director.player_conversation(a, b, now);
+    }
+
+    /// Walk mode's chat (`Effect::Answer`): answered at the next frame into `Session::answered`.
+    pub fn answer(&mut self, with: f64, from: f64, words: String, before: String) {
+        self.answers.push((with, from, words, before));
+    }
+
+    /// The model's lines are chosen, and the device test found it usable where it runs.
+    fn llm_writes(&self, s: &Settings) -> bool {
+        s.voices
+            && s.voice_writer == VoiceWriter::Llm
+            && self.gpu.borrow().is_some()
+            && self.tests.usable_here(device_of(s.llm_device))
+    }
+
+    /// The language's lines and the model's words, fetched once (with the content packs' laid over them).
+    fn ensure_language(&mut self, content: &Content) {
+        let lang = "en";
+        if self.language == Some(lang) {
+            if let Some((lines, talk)) = self.files.borrow_mut().take() {
+                self.director.set_language(lines, talk);
+            }
+            return;
+        }
+        self.language = Some(lang);
+        let (into, wake, page) = (self.files.clone(), self.wake.clone(), self.page.clone());
+        let (voice_pack, talk_pack) = (
+            content.voice.get(lang).cloned(),
+            content.talk.get(lang).cloned(),
+        );
+        wasm_bindgen_futures::spawn_local(async move {
+            let base = Url::parse(&page, None);
+            let get = |path: &'static str| {
+                let url = base
+                    .as_ref()
+                    .and_then(|b| Url::parse(path, Some(b)))
+                    .map(|u| u.href());
+                async move {
+                    match url {
+                        Some(u) => client_web::fetch::fetch_text(&u).await.ok(),
+                        None => None,
+                    }
+                }
+            };
+            let lines = get("../content/voice/en.json")
+                .await
+                .and_then(|t| Lines::from_json(&t, voice_pack.as_ref()));
+            let talk = get("../content/talk/en.json").await.and_then(|t| {
+                let v: serde_json::Value = serde_json::from_str(&t).ok()?;
+                let v = match &talk_pack {
+                    Some(p) => client_base::content_index::merge_deep(&v, p),
+                    None => v,
+                };
+                serde_json::from_value(v).ok()
+            });
+            *into.borrow_mut() = Some((lines, talk));
+            wake();
+        });
+    }
+
+    /// The services follow the settings (`talk.svelte.ts`, the voice service's effect): voices loaded or unloaded,
+    /// the device, the model loaded while its lines are used.
+    /// `now`: the frames' clock, the page's `performance.now()` as the services' is (not `worker::now`'s epoch).
+    fn follow(&mut self, hub: &mut Hub, s: &Settings, revealed: bool, building: bool, now: f64) {
+        if revealed && !self.started {
+            self.started = true;
+            hub.sched.start_models();
+        }
+        // (A scene being built holds speech off: its frames are the lot's.)
+        match (building, self.hold.take()) {
+            (true, None) => self.hold = Some(hub.sched.hold(now, "scene")),
+            (true, Some(h)) => self.hold = Some(h),
+            (false, Some(h)) => hub.sched.release(now, h),
+            (false, None) => {}
+        }
+        let llm = self
+            .llm_writes(s)
+            .then(|| self.tests.llm_device(device_of(s.llm_device)));
+        let want = (voice_settings(s), llm);
+        if self.applied.as_ref() == Some(&want) {
+            return;
+        }
+        let Hub {
+            sched,
+            voice,
+            llm: model,
+            ..
+        } = hub;
+        if self.applied.as_ref().map(|a| &a.0) != Some(&want.0) {
+            voice.settings = want.0.clone();
+            voice.apply_settings(sched);
+        }
+        match want.1 {
+            Some(d) => model.ensure(sched, js_sys::Date::now(), Some(d)),
+            None if model.status.state != State::Off => model.unload(sched),
+            None => {}
+        }
+        self.applied = Some(want);
+    }
+
+    /// A frame of the game's: the director takes what came, moves its lines on and decides new ones. Whether it
+    /// wants frames to keep coming (a line being made, written or played).
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        now: f64,
+        f: &Frame,
+        session: &mut Session,
+        life: Option<&mut Life>,
+        camera: &PlayCamera,
+        css: (f64, f64),
+        world: Option<&World>,
+        content: &Content,
+        sim: Option<SimThreadStats>,
+        building: bool,
+    ) -> bool {
+        let began = worker::now();
+        // (Borrowed, not copied: the roster and the settings are read each frame.)
+        let settings = &session.settings;
+        if settings.voices {
+            make_hub(voice_settings(settings), self.wake.clone());
+            if self.gpu.borrow().is_none() && !std::mem::replace(&mut self.tests.running, true) {
+                // (The reports are kept per graphics card: its name first.)
+                let gpu = self.gpu.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    *gpu.borrow_mut() = Some(client_ml::service::web::gpu_name().await);
+                });
+            }
+        }
+        if let Some(name) = self.gpu.borrow().as_ref()
+            && self.tests.gpu.is_empty()
+        {
+            self.tests.gpu = name.clone();
+            self.tests.running = false;
+        }
+        self.ensure_language(content);
+        let Some(hub) = HUB.with(|h| h.borrow().clone()) else {
+            return false;
+        };
+        let mut hub = hub.borrow_mut();
+        self.follow(&mut hub, settings, session.revealed(), building, now);
+        self.now = now;
+        hub.pump();
+        let g = &session.game;
+        let game = Game {
+            inspected: g.people.inspected,
+            live: g.live.mode == GameMode::Live,
+            hidden: self.hidden,
+            speed: g.clock.speed,
+            roster: &g.people.roster,
+            voices: settings.voices,
+            subtitles: settings.subtitles,
+            auto_device: settings.voice_device == Setting::Auto,
+            llm_writes: self.llm_writes(settings),
+        };
+        let device = self.llm_device(settings);
+        let told = Told {
+            game: g,
+            world,
+            content,
+        };
+        let mut link = Link {
+            hub: &mut hub,
+            keep: &mut self.keep,
+            testing: false,
+            now,
+        };
+        let mut show = Show {
+            life,
+            camera,
+            css,
+            now,
+            said: &mut self.said,
+            toasts: Vec::new(),
+        };
+        self.director
+            .update(f, &game, sim.as_ref(), &mut link, &mut show, &told);
+        for (with, from, words, before) in std::mem::take(&mut self.answers) {
+            if let Some(d) = device {
+                link.hub
+                    .llm
+                    .ensure(&mut link.hub.sched, js_sys::Date::now(), Some(d));
+            }
+            self.director
+                .answer(with, from, &words, &before, f, &game, &mut link, &told);
+        }
+        #[cfg(feature = "bench")]
+        for (id, text) in std::mem::take(&mut self.asked) {
+            self.director.say_now(id, &text, f, &game, &mut link);
+        }
+        let toasts = std::mem::take(&mut show.toasts);
+        let stats = self.director.stats(&game);
+        drop(hub);
+        for reply in self.director.take_answers() {
+            session.answered(reply);
+        }
+        for t in toasts {
+            session.toast(&t);
+        }
+        self.said.retain(|s| s.2 > now);
+        #[cfg(feature = "bench")]
+        if self.stall > 0.0 && stats.in_flight + stats.writing > 0 {
+            // (A bench's slow frames while speech is made: the step-down's check.)
+            let until = worker::now() + self.stall;
+            while worker::now() < until {}
+        }
+        let took = worker::now() - began;
+        self.ms = [
+            self.ms[0] + (took - self.ms[0]) * 0.05,
+            self.ms[1].max(took),
+        ];
+        stats.speaking + stats.in_flight + stats.writing > 0
+    }
+
+    /// Where walk mode's chat asks the model (None: its lines are not chosen here).
+    fn llm_device(&self, s: &Settings) -> Option<Device> {
+        self.llm_writes(s)
+            .then(|| self.tests.llm_device(device_of(s.llm_device)))
+    }
+
+    /// `__voices.stats()`: the director's counts, the services' states, the lines heard, the subtitles, the rows
+    /// whose mouths move.
+    #[cfg(feature = "bench")]
+    pub fn json(&self, session: &Session, life: Option<&Life>) -> serde_json::Value {
+        let s = &session.settings;
+        let g = &session.game;
+        let game = Game {
+            inspected: g.people.inspected,
+            live: g.live.mode == GameMode::Live,
+            hidden: self.hidden,
+            speed: g.clock.speed,
+            roster: &g.people.roster,
+            voices: s.voices,
+            subtitles: s.subtitles,
+            auto_device: s.voice_device == Setting::Auto,
+            llm_writes: self.llm_writes(s),
+        };
+        let st = self.director.stats(&game);
+        let services = HUB.with(|h| {
+            h.borrow().as_ref().map(|hub| {
+                let hub = hub.borrow();
+                let v = hub.voice.stats(self.now);
+                serde_json::json!({
+                    "voice": format!("{:?}", hub.voice.status.state),
+                    "voiceDevice": hub.voice.status.device.map(|d| d.as_str()),
+                    "voiceError": hub.voice.status.error,
+                    "llm": format!("{:?}", hub.llm.status.state),
+                    "lines": v.lines, "rtf": v.rtf, "lastMs": v.last_ms, "busy": v.busy, "cachedClips": v.cached_clips,
+                    "held": hub.sched.held(),
+                })
+            })
+        });
+        serde_json::json!({
+            "speaking": st.speaking, "inFlight": st.in_flight, "writing": st.writing, "ahead": st.ahead,
+            "spoken": st.spoken, "dropped": st.dropped, "language": st.language, "writer": st.writer,
+            "paused": self.director.paused(), "pausedWhy": self.director.paused_why.map(|w| format!("{w:?}")),
+            "steppedDown": self.director.stepped_down,
+            "heard": self.director.heard.iter().collect::<Vec<_>>(),
+            "said": self.said.iter().map(|(id, text, until)| serde_json::json!({ "id": id, "text": text, "until": until })).collect::<Vec<_>>(),
+            "mouths": life.map(|l| l.speaking().iter().map(|m| m.0).collect::<Vec<_>>()).unwrap_or_default(),
+            "segments": life.map(|l| l.speaking().iter().map(|m| m.1).collect::<Vec<_>>()).unwrap_or_default(),
+            "services": services,
+            "gpu": self.tests.gpu, "reports": self.tests.reports.len(),
+            "frameMs": { "mean": self.ms[0], "most": self.ms[1] },
+        })
+    }
+}
+
+/// The services as the director sees them.
+struct Link<'a> {
+    hub: &'a mut Hub,
+    keep: &'a mut HashMap<u32, (String, ml::VoiceParams)>,
+    testing: bool,
+    /// The frames' clock (the services' and the schedule's clock: `performance.now()`).
+    now: f64,
+}
+
+fn ml_voice(v: &VoiceParams) -> ml::VoiceParams {
+    ml::VoiceParams {
+        style: v.style.clone(),
+        pitch: v.pitch as f32,
+        depth: v.depth as f32,
+        speed: v.speed,
+    }
+}
+
+fn clip_of(c: ml::Clip) -> Clip {
+    Clip {
+        visemes: parse_visemes(&c.visemes),
+        samples: c.samples,
+    }
+}
+
+impl Speech for Link<'_> {
+    fn voice_ready(&self) -> bool {
+        self.hub.voice.ready()
+    }
+    fn voice_on_gpu(&self) -> bool {
+        self.hub.voice.status.device == Some(Device::Gpu)
+    }
+    fn has_clip(&self, text: &str, v: &VoiceParams) -> bool {
+        self.hub.voice.has_clip(text, &ml_voice(v))
+    }
+    fn cached_clip(&mut self, text: &str, v: &VoiceParams) -> Option<Clip> {
+        self.hub.voice.cached_clip(text, &ml_voice(v)).map(clip_of)
+    }
+    fn speak(&mut self, text: &str, v: &VoiceParams) -> u32 {
+        let v = ml_voice(v);
+        let Hub { sched, voice, .. } = &mut *self.hub;
+        let job = voice.synthesize(sched, text, &v);
+        self.keep.insert(job, (text.to_string(), v));
+        job
+    }
+    fn take_clips(&mut self) -> Vec<(u32, Option<Clip>)> {
+        let out = std::mem::take(&mut self.hub.voice_out);
+        out.into_iter()
+            .map(|(job, o)| {
+                let kept = self.keep.remove(&job);
+                match o {
+                    Outcome::Done(c) => {
+                        if let Some((text, v)) = kept {
+                            self.hub.voice.keep(&text, &v, &c);
+                        }
+                        (job, Some(clip_of(c)))
+                    }
+                    _ => (job, None),
+                }
+            })
+            .collect()
+    }
+    fn llm_ready(&self) -> bool {
+        self.hub.llm.ready()
+    }
+    fn llm_on(&self) -> bool {
+        self.hub.llm.status.state != State::Off
+    }
+    fn generate(&mut self, ask: Ask) -> u32 {
+        let Hub { sched, llm, .. } = &mut *self.hub;
+        let wall = js_sys::Date::now();
+        llm.generate(
+            sched,
+            wall,
+            ml::Ask {
+                messages: ask.messages,
+                params: ask.params,
+                reply: ask.reply,
+                lead: ask.lead,
+                deadline: wall + ask.budget_ms,
+            },
+        )
+    }
+    fn abort(&mut self, job: u32) {
+        self.hub.llm.abort(job);
+    }
+    fn take_replies(&mut self) -> Vec<(u32, Option<Reply>)> {
+        std::mem::take(&mut self.hub.llm_out)
+            .into_iter()
+            .map(|(job, o)| match o {
+                Outcome::Done(r) => (
+                    job,
+                    Some(Reply {
+                        cut: devices::cut_short(&r),
+                        non_finite: r.non_finite,
+                        text: r.text,
+                    }),
+                ),
+                _ => (job, None),
+            })
+            .collect()
+    }
+    fn unload_llm(&mut self) {
+        let Hub { sched, llm, .. } = &mut *self.hub;
+        llm.unload(sched);
+    }
+    fn step_down(&mut self) -> bool {
+        let Hub { sched, voice, .. } = &mut *self.hub;
+        voice.step_down(sched)
+    }
+    fn pause(&mut self) {
+        let Hub { sched, voice, .. } = &mut *self.hub;
+        voice.pause(sched);
+    }
+    fn resume(&mut self) {
+        let Hub { sched, voice, .. } = &mut *self.hub;
+        voice.resume();
+        voice.apply_settings(sched);
+    }
+    fn busy(&self) -> f64 {
+        self.hub.voice.stats(self.now).busy + self.hub.llm.stats(self.now).busy
+    }
+    fn held(&self) -> bool {
+        self.hub.sched.held()
+    }
+    fn held_since(&self, since: f64) -> bool {
+        self.hub.sched.held_since(since)
+    }
+    fn testing(&self) -> bool {
+        self.testing
+    }
+}
+
+/// The sound, the mouths, the subtitles and the toasts.
+struct Show<'a> {
+    life: Option<&'a mut Life>,
+    camera: &'a PlayCamera,
+    css: (f64, f64),
+    now: f64,
+    said: &'a mut VecDeque<(f64, String, f64)>,
+    toasts: Vec<String>,
+}
+
+impl Out for Show<'_> {
+    fn play(&mut self, samples: Vec<f32>, place: Place) -> Option<u32> {
+        sound::with(|h| h.clip_play(samples, place)).flatten()
+    }
+    fn set_place(&mut self, clip: u32, place: Place) {
+        sound::with(|h| h.clip_place(clip, place));
+    }
+    fn started(&self, clip: u32) -> Option<f64> {
+        let ahead = sound::with(|h| h.clip_heard_in(clip)).flatten()?;
+        Some(self.now / 1000.0 + ahead)
+    }
+    fn stop(&mut self, clip: u32) {
+        sound::with(|h| h.clip_stop(clip));
+    }
+    fn take_ended(&mut self) -> Vec<u32> {
+        sound::with(|h| h.clips_ended()).unwrap_or_default()
+    }
+    fn place_for(&self, row: usize, x: f64, z: f64) -> Place {
+        // Left to right by where they are on screen (a voice is not quieter for the camera's distance).
+        let pan = self
+            .life
+            .as_ref()
+            .and_then(|l| l.head(row))
+            .and_then(|h| {
+                self.camera
+                    .camera
+                    .project(h[0], h[1], h[2], self.css.0, self.css.1)
+            })
+            .map_or(0.0, |p| {
+                ((p[0] / self.css.0.max(1.0)) * 2.0 - 1.0).clamp(-1.0, 1.0) * 0.7
+            });
+        let pan = if pan.is_finite() { pan } else { 0.0 };
+        if !x.is_finite() || !z.is_finite() {
+            return Place {
+                pan,
+                ..Place::default()
+            };
+        }
+        sound::with(|h| h.voice_place(pan, x, z)).unwrap_or(Place {
+            pan,
+            ..Place::default()
+        })
+    }
+    fn set_speech(&mut self, row: usize, track: Option<&VisemeTrack>, start: f64) {
+        if let Some(l) = self.life.as_mut() {
+            l.set_speech(row, track.cloned(), start);
+        }
+    }
+    fn subtitle(&mut self, id: f64, text: &str, ms: f64) {
+        self.said.retain(|s| s.0 != id);
+        self.said.push_back((id, text.to_string(), self.now + ms));
+    }
+    fn toast(&mut self, text: &str, _ms: f64) {
+        self.toasts.push(text.to_string());
+    }
+}
+
+/// The game's state as the moment's words read it.
+struct Told<'a> {
+    game: &'a client_game::state::Game,
+    world: Option<&'a World>,
+    content: &'a Content,
+}
+
+impl TalkWorld for Told<'_> {
+    fn roster(&self) -> &[SimInfo] {
+        &self.game.people.roster
+    }
+    fn everyone(&self) -> &[SimInfo] {
+        &self.game.people.everyone
+    }
+    fn sim(&self, id: f64) -> Option<&SimView> {
+        self.game
+            .people
+            .sims
+            .iter()
+            .find(|s| s.id == id)
+            .map(|s| &**s)
+    }
+    fn households(&self) -> &[HouseholdInfo] {
+        &self.game.people.households
+    }
+    fn relationship(&self, a: f64, b: f64) -> Option<&RelationshipView> {
+        self.game
+            .people
+            .relationships
+            .iter()
+            .find(|r| r.a == a && r.b == b)
+            .map(|r| &**r)
+    }
+    fn room(&self, id: f64) -> Option<&RoomView> {
+        self.game
+            .place
+            .rooms
+            .iter()
+            .find(|r| r.id == id)
+            .map(|r| &**r)
+    }
+    fn objects(&self) -> &[Rc<ObjectPlacement>] {
+        &self.game.place.objects
+    }
+    fn weekday(&self) -> f64 {
+        self.game.clock.weekday
+    }
+    fn minute(&self) -> f64 {
+        self.game.clock.minute
+    }
+    fn room_at(&self, x: f64, z: f64) -> Option<f64> {
+        let w = self.world?;
+        if x < 0.0 || z < 0.0 {
+            return None;
+        }
+        let i = z.floor() * w.width + x.floor();
+        w.rooms.get(i as usize).map(|r| f64::from(*r))
+    }
+    fn public_place(&self, plot: f64) -> Option<String> {
+        let lots = client_logic::place::Lots {
+            plots: &self.game.place.plots,
+            flats: Some(&self.game.place.flats),
+        };
+        client_logic::place::plot_info(&lots, Some(plot))
+            .filter(|p| p.public)
+            .map(|p| p.name)
+    }
+    fn goal_text(&self, g: &GoalView) -> String {
+        client_ui::screens::planner::goal_text(
+            self.content,
+            &g.def,
+            g.target,
+            g.skill.as_deref(),
+            g.category.as_deref(),
+            g.object.as_deref(),
+        )
+    }
+    fn goal_text_of(&self, goal: f64) -> String {
+        let def = (goal >= 0.0)
+            .then(|| self.content.goals.get(goal as usize))
+            .flatten()
+            .map_or("", |g| g.id.as_str());
+        client_ui::screens::planner::goal_text(self.content, def, f64::NAN, None, None, None)
+    }
+    fn friend_label(&self, friendship: f64, back: f64) -> &'static str {
+        client_logic::format::friend_label(friendship, back)
+    }
+}
+
+impl Moments for Told<'_> {
+    fn moment(&self, text: &TalkText, req: &LineRequest, f: &Frame) -> Option<Moment> {
+        gather_moment(text, self.content, self, req, f)
+    }
+}

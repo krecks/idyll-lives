@@ -20,6 +20,8 @@ client-base = { path = "../base" }
 client-game = { path = "../game" }
 client-logic = { path = "../logic" }
 client-media = { path = "../media" }
+# The ML worker's services (ML-04), linked without the ML module's entries (ML-05).
+client-ml = { path = "../ml", default-features = false }
 client-render = { path = "../render" }
 client-scene = { path = "../scene" }
 client-ui = { path = "../ui" }
@@ -32,7 +34,7 @@ serde_json.workspace = true
 sound = { path = "../../sound" }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "MessageEvent", "MessagePort", "console"] }
+web-sys = { version = "0.3", features = ["DedicatedWorkerGlobalScope", "MessageEvent", "MessagePort", "Response", "console"] }
 
 # The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
 [lints.cargo]

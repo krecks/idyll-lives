@@ -338,6 +338,7 @@ dependencies = [
  "client-game",
  "client-logic",
  "client-media",
+ "client-ml",
  "client-render",
  "client-scene",
  "client-ui",

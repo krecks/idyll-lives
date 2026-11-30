@@ -431,6 +431,30 @@ impl Director {
         }
     }
 
+    /// A line said now by resident `id`, as an answer is (a bench's check: `__voices.say`).
+    pub fn say_now(&mut self, id: f64, text: &str, f: &Frame, g: &Game, speech: &mut dyn Speech) {
+        let Some(row) = (0..count(f)).find(|&i| at(f, i, f.layout.sim.id) == id) else {
+            return;
+        };
+        let line = Line {
+            text: text.into(),
+            tone: None,
+            key: "bench".into(),
+        };
+        self.say(
+            id,
+            row,
+            &line,
+            -1.0,
+            false,
+            f.now,
+            f.now,
+            MAX_WAIT_MS,
+            g,
+            speech,
+        );
+    }
+
     /// The answers walk mode's chat asked for, as they came.
     pub fn take_answers(&mut self) -> Vec<Option<String>> {
         std::mem::take(&mut self.answers)

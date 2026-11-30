@@ -113,6 +113,17 @@ fn prefs(start: &Start) -> client_game::persist::Prefs {
 
 impl Client {
     fn new(start: Start) -> Client {
+        let prefs = prefs(&start);
+        // The ML worker's files and the device reports, for the voices (ML-05).
+        lot_view::set_voice_site(lot_view::VoiceSite {
+            worker: worker::get(&start.files, "ml-worker.js")
+                .as_string()
+                .unwrap_or_default(),
+            module: worker::get(&start.files, "client-ml.wasm")
+                .as_string()
+                .unwrap_or_default(),
+            reports: prefs.local.get(client_ml::devices::KEY).map(String::from),
+        });
         Client {
             #[cfg(feature = "bench")]
             probe: probe::Probe::asked(&start.url),
@@ -122,7 +133,7 @@ impl Client {
             bench: crate::bench::Bench::new(&start.link, &start.url),
             #[cfg(feature = "bench")]
             ui: None,
-            prefs: prefs(&start),
+            prefs,
             saves: client_game::persist::Saves::new(Some(start.link.clone())),
             link: start.link,
             canvas: start.canvas,
