@@ -520,8 +520,10 @@ async fn game(page: &str) -> Result<(String, String), String> {
         .map(|(n, t)| (n.as_str(), t.as_str()))
         .collect();
     let content = merge_content(&named)?;
+    // shortcut: `bigworld` plays and draws the village (as the bench's `Fetched::Scene`); the TS draws a generated
+    // Big world there (`benchBigWorld`): draw that once `generateWorld` and `populate` are ported (G-06, G-07).
     let scene = param(page, "bench")
-        .filter(|s| !s.is_empty())
+        .filter(|s| !s.is_empty() && *s != "bigworld")
         .unwrap_or("village");
     let mut save = bytes(&at(page, &format!("../bench/{scene}.json.gz"))?).await?;
     // (A server may have unpacked it already.)
