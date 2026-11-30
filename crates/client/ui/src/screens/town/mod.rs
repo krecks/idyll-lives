@@ -8,8 +8,8 @@
 //! again only when a point, a size, the screen or the panels changed since the last frame, and a tag's words are
 //! measured only when they change (`Counts`).
 
-mod places;
-mod tags;
+pub mod places;
+pub mod tags;
 
 #[cfg(test)]
 mod tests;
