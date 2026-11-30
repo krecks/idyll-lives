@@ -1,0 +1,6621 @@
+{
+ "lots.hamlet": "545129edc5652bdb",
+ "lots.entries": [
+  {
+   "road": 2,
+   "s": 26.638553779231295,
+   "side": -1
+  },
+  {
+   "road": 1,
+   "s": 86.6139808901662,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 62.59631573886469,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 118.5586915086927,
+   "side": 1
+  },
+  {
+   "road": 1,
+   "s": 62.57884209588151,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 107.19960502066056,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 162.87946664607625,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 221.44820048778953,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 211.0604432773639,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 200.7446975641313,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 220.44820048778953,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 230.14807207141524,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 239.98848239126315,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 160.6326046293544,
+   "side": -1
+  },
+  {
+   "road": 2,
+   "s": 7.625672857839232,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 177.62235486636246,
+   "side": 1
+  },
+  {
+   "road": 1,
+   "s": 39.61016024080946,
+   "side": -1
+  },
+  {
+   "road": 2,
+   "s": 30.866529234837586,
+   "side": 1
+  },
+  {
+   "road": 3,
+   "s": 21.592012754530735,
+   "side": -1
+  },
+  {
+   "road": 1,
+   "s": 139.79657021385827,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 89.45937122537006,
+   "side": -1
+  },
+  {
+   "road": 2,
+   "s": 90.92016253689216,
+   "side": -1
+  },
+  {
+   "road": 1,
+   "s": 22.631845215496657,
+   "side": 1
+  },
+  {
+   "road": 1,
+   "s": 122.73891688422262,
+   "side": 1
+  },
+  {
+   "road": 2,
+   "s": 48.89424767372408,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 241.21724589132515,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 41.884022405071654,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 33.30471632866652,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 23.681521062074612,
+   "side": 1
+  },
+  {
+   "road": 0,
+   "s": 254.66824126507575,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 256.86077340603856,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 43.57282916885212,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 43.194171173131565,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 79.43879483648699,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 107.02490725903647,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 120.07986337350026,
+   "side": 1
+  },
+  {
+   "road": 5,
+   "s": 27.128878568282826,
+   "side": -1
+  },
+  {
+   "road": 5,
+   "s": 38.26981093516899,
+   "side": 1
+  },
+  {
+   "road": 4,
+   "s": 29.102096634412913,
+   "side": 1
+  },
+  {
+   "road": 4,
+   "s": 39.7410554665942,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 161.5133411850422,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 165.6185239655142,
+   "side": 1
+  },
+  {
+   "road": 5,
+   "s": 61.3697295902108,
+   "side": 1
+  },
+  {
+   "road": 5,
+   "s": 51.06038692687085,
+   "side": -1
+  },
+  {
+   "road": 4,
+   "s": 61.62943105982679,
+   "side": -1
+  },
+  {
+   "road": 4,
+   "s": 56.58853577960863,
+   "side": 1
+  },
+  {
+   "road": 5,
+   "s": 188.0041686373043,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 246.00230917742408,
+   "side": -1
+  },
+  {
+   "road": 2,
+   "s": 64.2615398182866,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 17.38509825472563,
+   "side": -1
+  },
+  {
+   "road": 0,
+   "s": 271.12345626764215,
+   "side": -1
+  },
+  {
+   "road": 5,
+   "s": 191.5041686373043,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 248.22104577665903,
+   "side": 1
+  },
+  {
+   "road": 11,
+   "s": 93.28475563518188,
+   "side": 1
+  },
+  {
+   "road": 4,
+   "s": 89.47541878140386,
+   "side": 1
+  },
+  {
+   "road": 4,
+   "s": 112.00997612808109,
+   "side": 1
+  },
+  {
+   "road": 4,
+   "s": 131.29303180037218,
+   "side": 1
+  },
+  {
+   "road": 4,
+   "s": 147.20257125173464,
+   "side": 1
+  },
+  {
+   "road": 4,
+   "s": 192.23192116905233,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 63.02226289866815,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 197.86050498053845,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 212.903748103392,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 226.88887007464396,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 264.27346170278514,
+   "side": 1
+  },
+  {
+   "road": 6,
+   "s": 56.33719660821655,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 125.41353734837865,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 140.1673833905326,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 190.78943716867306,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 204.2803070249594,
+   "side": -1
+  },
+  {
+   "road": 6,
+   "s": 272.77346170278514,
+   "side": -1
+  }
+ ],
+ "lots.bare": "ce0ee9473e782c4f",
+ "lots.fill11": {
+  "draft": "8552ebdabf21efc0",
+  "cleared": []
+ },
+ "lots.fill12": {
+  "draft": "5e743a1ce665f9d1",
+  "cleared": []
+ },
+ "lots.fillTrail": {
+  "refused": "A footpath has no lots along it."
+ },
+ "lots.fits": [
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "x": 309,
+   "z": 8,
+   "w": 18,
+   "d": 15,
+   "facing": 3
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "x": 374,
+   "z": 228,
+   "w": 18,
+   "d": 15,
+   "facing": 1
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "x": 374,
+   "z": 230,
+   "w": 18,
+   "d": 15,
+   "facing": 1
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "x": 373,
+   "z": 231,
+   "w": 18,
+   "d": 15,
+   "facing": 1
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "The town centre's frontage is kept for its shops and buildings, not homes."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "A footpath has no lots along it."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "x": 570,
+   "z": 221,
+   "w": 18,
+   "d": 15,
+   "facing": 1
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "x": 574,
+   "z": 217,
+   "w": 18,
+   "d": 15,
+   "facing": 1
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "x": 576,
+   "z": 214,
+   "w": 18,
+   "d": 15,
+   "facing": 1
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "x": 578,
+   "z": 212,
+   "w": 18,
+   "d": 15,
+   "facing": 1
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "x": 589,
+   "z": 181,
+   "w": 15,
+   "d": 18,
+   "facing": 2
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "x": 590,
+   "z": 181,
+   "w": 15,
+   "d": 18,
+   "facing": 2
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "refused": "Too near a corner or a bend."
+  },
+  {
+   "x": 601,
+   "z": 209,
+   "w": 15,
+   "d": 18,
+   "facing": 0
+  },
+  {
+   "x": 603,
+   "z": 181,
+   "w": 15,
+   "d": 18,
+   "facing": 2
+  },
+  {
+   "x": 604,
+   "z": 209,
+   "w": 15,
+   "d": 18,
+   "facing": 0
+  },
+  {
+   "x": 606,
+   "z": 181,
+   "w": 15,
+   "d": 18,
+   "facing": 2
+  },
+  {
+   "x": 607,
+   "z": 209,
+   "w": 15,
+   "d": 18,
+   "facing": 0
+  },
+  {
+   "x": 609,
+   "z": 181,
+   "w": 15,
+   "d": 18,
+   "facing": 2
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "x": 612,
+   "z": 181,
+   "w": 15,
+   "d": 18,
+   "facing": 2
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "x": 615,
+   "z": 181,
+   "w": 15,
+   "d": 18,
+   "facing": 2
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  },
+  {
+   "refused": "There is no room for it here."
+  }
+ ],
+ "lots.at7": {
+  "road": 4,
+  "s": 114,
+  "side": -1
+ },
+ "lots.add7": {
+  "draft": "7b44ec0254ada9f1",
+  "cleared": []
+ },
+ "lots.addBusy": {
+  "refused": "There is no room for it here."
+ },
+ "lots.farm": {
+  "draft": "5a53b11a986f7db8",
+  "cleared": []
+ },
+ "lots.cafe": {
+  "draft": "1cd15f8d68fd13d9",
+  "cleared": []
+ },
+ "lots.spot": {
+  "draft": "3fa425bb0363433b",
+  "cleared": []
+ },
+ "lots.parkCafe": {
+  "refused": "Corner Café is not a park."
+ },
+ "lots.moveAt": {
+  "road": 4,
+  "at": {
+   "road": 4,
+   "s": 112,
+   "side": -1
+  },
+  "fit": {
+   "x": 567,
+   "z": 224,
+   "w": 14,
+   "d": 11,
+   "facing": 1
+  }
+ },
+ "lots.move": {
+  "draft": "9e584b6d7a7b28a3",
+  "cleared": []
+ },
+ "lots.onto": [
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "Too near a corner or a bend.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "Too near a corner or a bend.",
+  "There is no room for it here.",
+  "Too near a corner or a bend.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "Too near a corner or a bend.",
+  "Too near a corner or a bend.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "Too near a corner or a bend.",
+  "Too near a corner or a bend.",
+  "There is no room for it here.",
+  "Too near a corner or a bend.",
+  "There is no room for it here.",
+  "There is no room for it here.",
+  "There is no room for it here."
+ ],
+ "lots.removeHomes": {
+  "refused": "The town keeps its last home."
+ },
+ "lots.removeAllButOne": {
+  "draft": "e73b7bcda7da2a50",
+  "cleared": [
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   22,
+   23,
+   24,
+   25,
+   26,
+   27,
+   28,
+   29,
+   30,
+   31,
+   32,
+   33,
+   34,
+   35,
+   36,
+   37,
+   38,
+   39,
+   40,
+   41,
+   42,
+   43,
+   44,
+   45,
+   46,
+   47,
+   54,
+   55,
+   56,
+   57,
+   58,
+   59,
+   60,
+   61,
+   62,
+   63,
+   64,
+   67,
+   68,
+   69
+  ]
+ },
+ "lots.removePark": {
+  "refused": "The town keeps its last park."
+ },
+ "lots.swapPark": {
+  "refused": "The town keeps its last park."
+ },
+ "lots.removeMarket": {
+  "draft": "9b3ce3811deb39be",
+  "cleared": [
+   1
+  ]
+ },
+ "lots.removeLotsHomes": "d6e7b8c1af62ebbe",
+ "lots.large5": {
+  "draft": "03d0f6459e797fee",
+  "cleared": []
+ },
+ "lots.large6": {
+  "draft": "d8ed57c214340620",
+  "cleared": []
+ },
+ "lots.snug": {
+  "draft": "2c528def7188fe88",
+  "cleared": []
+ },
+ "lots.sameGarden": {
+  "refused": "It has that garden already."
+ },
+ "lots.another": {
+  "draft": "e94c2f32673843ea",
+  "cleared": []
+ },
+ "lots.anotherFarm": {
+  "refused": "A farm keeps its farmhouse."
+ },
+ "lots.publicChoices": [
+  "park",
+  "playground",
+  "market",
+  "cafe",
+  "grocer",
+  "bakery"
+ ],
+ "lots.bakery": {
+  "draft": "005c5de02c565a33",
+  "cleared": []
+ },
+ "lots.lookout": {
+  "refused": "That place does not go on a lot of this size."
+ },
+ "lots.hallBakery": {
+  "refused": "A named place's lot is built for it."
+ },
+ "lots.hallSwaps": [],
+ "lots.hallSchool": {
+  "refused": "Robinbrook is too small for a school."
+ },
+ "lots.grownSwaps": [
+  {
+   "civic": 2,
+   "label": "School"
+  },
+  {
+   "civic": 12,
+   "label": "Garage"
+  },
+  {
+   "civic": 14,
+   "label": "Studios"
+  },
+  {
+   "civic": 13,
+   "label": "Builders"
+  },
+  {
+   "civic": 18,
+   "label": "Garden centre"
+  }
+ ],
+ "lots.grownSchool": {
+  "refused": "There is no room for the school here."
+ },
+ "lots.innSwaps": [
+  {
+   "civic": 2,
+   "label": "School"
+  },
+  {
+   "civic": 12,
+   "label": "Garage"
+  },
+  {
+   "civic": 13,
+   "label": "Builders"
+  },
+  {
+   "civic": 14,
+   "label": "Studios"
+  },
+  {
+   "civic": 18,
+   "label": "Garden centre"
+  }
+ ],
+ "lots.garage": {
+  "refused": "There is no room for the garage here."
+ },
+ "lots.studios": {
+  "draft": "b8b62d4d4b118448",
+  "cleared": [
+   5
+  ]
+ },
+ "lots.church": {
+  "refused": "Robinbrook has a church already."
+ },
+ "lots.marketSchool": {
+  "refused": "That is not a civic place."
+ },
+ "lots.mix1": {
+  "draft": "3a8d33f34b970930",
+  "cleared": [
+   25,
+   28
+  ]
+ },
+ "lots.mix2": {
+  "draft": "c4db52a2020ebb2e",
+  "cleared": []
+ },
+ "lots.mix3": {
+  "draft": "0db843a45620dd62",
+  "cleared": []
+ },
+ "lots.mix4": {
+  "draft": "2834635441d6c1db",
+  "cleared": []
+ },
+ "lots.mix5": {
+  "draft": "10e78134a80285bf",
+  "cleared": []
+ },
+ "lots.mix6": {
+  "draft": "3070d8d5d7ece0ac",
+  "cleared": []
+ },
+ "lots.mix7": {
+  "draft": "9e9535eaac5d1579",
+  "cleared": []
+ },
+ "lots.mix8": {
+  "draft": "08c1cec834bed6dc",
+  "cleared": []
+ },
+ "lots.mixProblems": {
+  "hard": [],
+  "soft": []
+ },
+ "lots.hamletProblems": {
+  "hard": [],
+  "soft": []
+ },
+ "buildup.town": "63ecf4f80b28f69c",
+ "buildup.plainRoad": 6,
+ "buildup.highRoad": 0,
+ "buildup.plain.both.7": {
+  "draft": "129d290743b187be",
+  "cleared": []
+ },
+ "buildup.plain.both.8": {
+  "draft": "981c16c683db7420",
+  "cleared": []
+ },
+ "buildup.plain.homes.9": {
+  "draft": "b212c3cf650c4635",
+  "cleared": []
+ },
+ "buildup.plain.both.9": {
+  "draft": "6693473927b25728",
+  "cleared": []
+ },
+ "buildup.plain.buildings.9": {
+  "draft": "b031bb8794c7b253",
+  "cleared": []
+ },
+ "buildup.plain.both.2": {
+  "draft": "2df72d6f6442635d",
+  "cleared": []
+ },
+ "buildup.high": {
+  "draft": "5e8bd3294b2e9519",
+  "cleared": []
+ },
+ "buildup.village": {
+  "area": 1,
+  "road": 12,
+  "areaOfRoad": 1
+ },
+ "buildup.villageUp": {
+  "draft": "f58228d38d48fbd3",
+  "cleared": []
+ },
+ "buildup.country": {
+  "refused": "Ashbury Road is a country road out of the town and its villages: nothing is built along it"
+ },
+ "buildup.avenue": {
+  "refused": "Ashbury Road is an avenue out of the town and its villages: nothing is built along it"
+ },
+ "buildup.full.0": {
+  "draft": "87fb3afbd29c890a",
+  "cleared": []
+ },
+ "buildup.full.1": {
+  "draft": "87a5a7ae499a0b1a",
+  "cleared": []
+ },
+ "buildup.full.2": {
+  "refused": "nothing more fits along Juniper Street"
+ },
+ "buildup.on": [
+  320,
+  321,
+  322,
+  323,
+  324,
+  326
+ ],
+ "buildup.clear": {
+  "draft": "2b812b6b6a3003cd",
+  "cleared": [
+   320,
+   321,
+   322,
+   323,
+   324,
+   326
+  ]
+ },
+ "buildup.clearAgain": {
+  "refused": "nothing is built along Juniper Street"
+ },
+ "buildup.offered": [
+  {
+   "civic": 1,
+   "label": "Church"
+  }
+ ],
+ "buildup.church": {
+  "draft": "c0f4d9c2f19641d1",
+  "cleared": []
+ },
+ "buildup.churchTries": [
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "there is no room for the church here",
+  "put"
+ ],
+ "buildup.churchAgain": {
+  "refused": "Elmdale has a church already"
+ },
+ "buildup.hadBank": {
+  "refused": "Elmdale has a bank already."
+ },
+ "buildup.bank": {
+  "draft": "9c00074c2a3ce3f3",
+  "cleared": []
+ },
+ "buildup.problems": {
+  "hard": [],
+  "soft": []
+ },
+ "buildup.highUp": {
+  "draft": "eccbd7760bfda01a",
+  "cleared": [],
+  "leftOut": 1
+ },
+ "buildup.problemsUp": {
+  "hard": [],
+  "soft": [
+   "no place in the main town where it workers work",
+   "no place in the main town where mechanics workers work",
+   "no place in the main town where finance workers work",
+   "no place in the main town where music workers work",
+   "no place in the main town where science workers work",
+   "no place in the main town where transport workers work",
+   "no place in the main town where nature workers work",
+   "no place in the main town where business workers work"
+  ]
+ },
+ "buildup.redrawRoad": 8,
+ "buildup.removed": {
+  "draft": "d532bc35a0f3b961",
+  "cleared": []
+ },
+ "buildup.drawn": {
+  "draft": "464093aa893d81c5",
+  "cleared": [],
+  "made": [
+   45
+  ]
+ },
+ "buildup.builtAlong": {
+  "draft": "cd93d8898b7229e0",
+  "cleared": [],
+  "made": [
+   45
+  ]
+ },
+ "buildup.drawnFilled": {
+  "draft": "936e22ba0e0d2a71",
+  "cleared": [],
+  "made": [
+   45
+  ]
+ }
+}
