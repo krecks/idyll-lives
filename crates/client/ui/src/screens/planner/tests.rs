@@ -194,6 +194,7 @@ impl Page {
             clock24h: true,
             creative: false,
             broken: &[],
+            portrait: &|_| None,
         };
         ui.frame(self.now, CANVAS, || 0.0, &mut |b| planner.view(b, &data));
         self.cmds.extend(self.planner.take());

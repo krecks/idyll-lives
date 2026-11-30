@@ -30,6 +30,9 @@ pub use feed::{story_icon, story_text};
 pub use job_board::JobBoard;
 pub use town_map::{MAP_IMAGE, MapState};
 
+/// The painter's image of the residents' portraits (R-20's atlas).
+pub const PORTRAITS_IMAGE: u32 = 0x4000_0003;
+
 use crate::a11y::Kind;
 use crate::kit::theme::*;
 use crate::kit::{Build, El, Response};
@@ -81,6 +84,9 @@ pub struct Picture<'a> {
     pub spot: &'a dyn Fn(f64) -> Option<[f64; 3]>,
     /// The ground's height at (x, z).
     pub ground: &'a dyn Fn(f64, f64) -> f64,
+    /// Where resident `id`'s portrait is in `PORTRAITS_IMAGE` (left, top, right, bottom), once drawn; asking for
+    /// one that is not asks for it to be drawn.
+    pub portrait: &'a dyn Fn(f64) -> Option<[f32; 4]>,
     /// CSS pixels an interface pixel (the Interface setting), and the canvas in interface pixels.
     pub scale: f32,
     pub canvas: [f32; 2],
@@ -548,27 +554,39 @@ pub(crate) fn tool(
     })
 }
 
-/// A resident's face: their initials, ringed in `ring` (the portraits are R-20's atlas).
-pub(crate) fn face(b: &mut Build, name: &str, ring: Option<Color>, size: f32) {
-    let initials: String = name
-        .split_whitespace()
-        .filter_map(|w| w.chars().next())
-        .take(2)
-        .collect();
+/// A resident's face (`SimPreview`): their portrait from R-20's atlas (`PORTRAITS_IMAGE`), ringed in `ring`; their
+/// initials until it is drawn, or when their look is not known.
+pub(crate) fn face(b: &mut Build, v: &View, id: f64, name: &str, ring: Option<Color>, size: f32) {
+    portrait(b, (v.picture.portrait)(id), name, ring, size);
+}
+
+/// A face: the portrait at `uv` in `PORTRAITS_IMAGE`, else the initials of `name`.
+pub(crate) fn portrait(b: &mut Build, portrait: Option<[f32; 4]>, name: &str, ring: Option<Color>, size: f32) {
     let mut el = El::new()
         .size(size, size)
         .fixed()
         .center()
-        .bg(rgb(0x8b95ad, 1.0), size / 2.0);
+        .bg(if portrait.is_some() { SURFACE_MUTED } else { rgb(0x8b95ad, 1.0) }, size / 2.0);
     if let Some(ring) = ring {
         el = el.border(2.0, ring);
     }
-    b.with(el, |b| {
-        b.add(El::text(
-            &initials,
-            Style::new((size * 0.36).round(), 700),
-            TEXT_INVERSE,
-        ));
+    b.with(el, |b| match portrait {
+        Some(uv) => {
+            // (Inside the ring, as the TS's sits inside its shadow ring.)
+            let side = if ring.is_some() { size - 4.0 } else { size };
+            let mut img = El::new().size(side, side).fixed();
+            img.look = crate::layout::Look {
+                paint: crate::layout::Paint::Image { id: PORTRAITS_IMAGE, uv },
+                color: [1.0; 4],
+                radius: side / 2.0,
+                ..crate::layout::Look::NONE
+            };
+            b.add(img.enter(crate::kit::Move::FADE.over(260.0)));
+        }
+        None => {
+            let initials: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect();
+            b.add(El::text(&initials, Style::new((size * 0.36).round(), 700), TEXT_INVERSE));
+        }
     });
 }
 

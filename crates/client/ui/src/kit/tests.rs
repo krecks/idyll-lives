@@ -928,7 +928,7 @@ fn a_switch_flipped_moves_its_knob_across() {
 #[test]
 fn a_button_enabled_again_is_drawn_whole() {
     let mut ui = Ui::new(text());
-    let mut frame = |ui: &mut Ui, now: f64, off: bool| {
+    let frame = |ui: &mut Ui, now: f64, off: bool| {
         ui.invalidate();
         ui.frame(now, CANVAS, clock, &mut |b| {
             b.button(Button::new("Undo").disabled(off));

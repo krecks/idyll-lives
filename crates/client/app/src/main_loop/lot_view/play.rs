@@ -970,6 +970,7 @@ impl LotView {
                 folk.0.and_then(|l| l.head(row)).or_else(|| folk.stands(row).map(|[x, z]| [x, ground(x, z), z]))
             };
             let o = &self.play.orbit;
+            let portrait = |id: f64| self.faces.borrow_mut().uv(id);
             let picture = client_ui::screens::live::Picture {
                 target: [o.target.x, o.target.z],
                 radius: o.radius,
@@ -977,6 +978,7 @@ impl LotView {
                 project: &project,
                 spot: &spot,
                 ground: &ground,
+                portrait: &portrait,
                 scale,
                 canvas,
             };

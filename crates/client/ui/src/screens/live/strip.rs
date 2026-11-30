@@ -167,7 +167,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                         .tip(&title)
                         .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
                     |b| {
-                        face(b, &s.name, Some(need_ink(s.mood)), 38.0);
+                        face(b, v, s.id, &s.name, Some(need_ink(s.mood)), 38.0);
                         b.with(El::column().min_w(0.0).max_w(150.0), |b| {
                             b.add(
                                 El::text(&s.name, Style::new(13.0, 650), TEXT_STRONG)
@@ -270,7 +270,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                                 .class(if on { "guest active" } else { "guest" })
                                 .tip(&format!("{} is visiting", guest.name))
                                 .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
-                            |b| face(b, &guest.name, on.then_some(ACCENT), 28.0),
+                            |b| face(b, v, id, &guest.name, on.then_some(ACCENT), 28.0),
                         );
                         if r.clicked {
                             h.act(move |p| p.inspect(Some(id)));

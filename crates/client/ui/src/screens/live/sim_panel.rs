@@ -152,7 +152,7 @@ fn who(
     b.with(
         El::row().key("who").gap(10.0).align(AlignItems::START),
         |b| {
-            face(b, &sim.name, sim.detail.then(|| need_ink(sim.mood)), 46.0);
+            face(b, v, sim.id, &sim.name, sim.detail.then(|| need_ink(sim.mood)), 46.0);
             b.with(El::column().gap(2.0).grow().min_w(0.0), |b| {
                 let family = (!mine)
                     .then(|| {
@@ -571,7 +571,7 @@ fn people(b: &mut Build, v: &View, sim: &SimView) {
                         .access(Kind::Box, "")
                         .role("listitem"),
                     |b| {
-                        face(b, name, None, 30.0);
+                        face(b, v, rel.b, name, None, 30.0);
                         b.with(El::column().gap(3.0).grow().min_w(0.0), |b| {
                             b.with(El::row().gap(6.0).wrap(), |b| {
                                 b.add(El::text(name, Style::new(12.5, 700), TEXT_STRONG));

@@ -178,6 +178,7 @@ fn tags_lay_out_only_when_something_moved() {
             project: &project,
             spot: &nobody,
             ground: &flat,
+            portrait: &|_| None,
             scale: 1.0,
             canvas: [1280.0, 720.0],
         };

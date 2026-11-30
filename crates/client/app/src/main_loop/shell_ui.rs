@@ -142,6 +142,7 @@ fn planner_view(
     session: &client_game::session::Session,
     clock24h: bool,
     missing: &mut Vec<String>,
+    portrait: &dyn Fn(f64) -> Option<[f32; 4]>,
 ) {
     let g = &session.game;
     let content = session.content();
@@ -199,6 +200,7 @@ fn planner_view(
             clock24h,
             creative: g.place.creative,
             broken: &broken,
+            portrait,
         },
     );
 }
@@ -520,6 +522,8 @@ pub struct ShellUi {
     build_seen: (bool, bool, u64),
     build_icons: bool,
     build_images: (bool, u32),
+    /// The portraits' atlas given to the painter, and the faces answered when the screens were last built.
+    faces_seen: (bool, u32),
     #[cfg(feature = "bench")]
     reported: (String, f64),
     /// `&measure=1` (bench builds): the GPU's passes, frames and the interface's work since the screens last
@@ -626,6 +630,7 @@ impl ShellUi {
             build_seen: (false, false, 0),
             build_icons: false,
             build_images: (false, 0),
+            faces_seen: (false, 0),
             #[cfg(feature = "bench")]
             reported: (String::new(), 0.0),
             #[cfg(feature = "bench")]
@@ -1339,6 +1344,12 @@ impl ShellUi {
             if self.build.pending(now) {
                 self.ui.invalidate();
             }
+            // (A face come in: the HUD shows it.)
+            let answered = l.faces.borrow().answered;
+            if answered != self.faces_seen.1 {
+                self.faces_seen.1 = answered;
+                self.ui.invalidate();
+            }
         } else {
             (self.build_seen.0, self.build_seen.1) = (false, false);
         }
@@ -1461,7 +1472,7 @@ impl ShellUi {
                     };
                     live::hud(b, hud, &view);
                     if planner.open {
-                        planner_view(b, planner, session, clock24h, &mut planner_icons);
+                        planner_view(b, planner, session, clock24h, &mut planner_icons, &|id| host.faces.borrow_mut().uv(id));
                     }
                     if build_on {
                         host.build_view(&session.game, &tips, clock24h, reduced, &blueprints, |v| build_screens::build_mode(b, build, v, now));
@@ -1519,6 +1530,10 @@ impl ShellUi {
                 self.painter.set_image(&renderer.gpu, PICTURES_IMAGE, view);
                 self.build_images.0 = true;
             }
+            if let (false, Some(view)) = (self.faces_seen.0, l.faces.borrow().atlas()) {
+                self.painter.set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
+                self.faces_seen.0 = true;
+            }
             if p.stage_made != self.build_images.1
                 && let Some(view) = p.stage_view()
             {
@@ -1527,6 +1542,7 @@ impl ShellUi {
             }
         } else {
             self.build_images = (false, 0);
+            self.faces_seen.0 = false;
         }
         for tip in self.build.tips() {
             self.shell.settings.tips_seen.push(tip);
