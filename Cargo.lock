@@ -1159,6 +1159,7 @@ dependencies = [
  "client-worldgen",
  "flate2",
  "image",
+ "libc",
  "meshopt",
  "nalgebra",
  "regex",
