@@ -22,11 +22,11 @@ mod assets_probe;
 mod gpu_probe;
 #[cfg(feature = "bench")]
 mod jobs_probe;
+#[cfg(feature = "bench")]
+mod kit_page;
 mod lot_view;
 #[cfg(feature = "bench")]
 mod persist_probe;
-#[cfg(feature = "bench")]
-mod ui_spike;
 
 /// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
 /// residents' Tab, the debug keys, the storeys, undo and redo.
@@ -86,9 +86,9 @@ pub struct Client {
     /// The bench's hooks (`window.__bench`...): D-01.
     #[cfg(feature = "bench")]
     bench: crate::bench::Bench,
-    /// The interface spike (`?probe=ui`), once its font and pipelines are in.
+    /// The kit page (`?probe=kit`, `?probe=ui`), once its font and pipelines are in.
     #[cfg(feature = "bench")]
-    ui: Option<ui_spike::Ui>,
+    ui: Option<kit_page::Page>,
 }
 
 /// The game's `localStorage` keys from the shell's snapshot; a bench page's settings changes are its own.
@@ -152,11 +152,11 @@ impl Client {
                 match state {
                     ToClient::ReducedMotion(on) => self.reduced_motion = on,
                     ToClient::Activated => self.activated = true,
-                    // (The interface's ARIA mirror: until the screens come, the spike's.)
+                    // (The interface's ARIA mirror: until the screens come, the kit page's.)
                     #[cfg(feature = "bench")]
                     ToClient::Aria(event) => {
                         if let Some(ui) = &mut self.ui {
-                            ui.hear(&event, &self.link);
+                            ui.hear(&event);
                         }
                     }
                     #[cfg(not(feature = "bench"))]
@@ -262,7 +262,7 @@ impl Client {
         if let Some(renderer) = &mut self.renderer {
             #[cfg(feature = "bench")]
             let drawn = renderer.stats.frames;
-            // The interface spike takes the frame: pass 14 over its stand-in picture.
+            // The kit page takes the frame: pass 14 over its stand-in picture.
             #[cfg(feature = "bench")]
             if let Some(ui) = &mut self.ui {
                 more |= ui.frame(now, &self.size, renderer, &self.link);
@@ -480,20 +480,20 @@ async fn start_renderer(looped: Rc<Loop>) {
         }
     };
     wasm_bindgen_futures::spawn_local(fill);
-    // The interface spike: its font (beside the hashed files, `assets/fonts/Inter.ttf`) and its pipelines.
+    // The kit page: its font (beside the hashed files, `assets/fonts/Inter.ttf`) and its pipelines.
     #[cfg(feature = "bench")]
-    let ui = if ui_spike::asked(&url) {
+    let ui = if kit_page::asked(&url) {
         renderer.measure_gpu(true);
-        let (link, font) = {
+        let (link, assets) = {
             let client = looped.client.borrow();
             let module = worker::get(&client.files, "client.wasm").as_string();
             let assets = module
                 .as_deref()
                 .and_then(|m| m.rsplit_once('/'))
                 .map_or("", |m| m.0);
-            (client.link.clone(), format!("{assets}/fonts/Inter.ttf"))
+            (client.link.clone(), assets.to_string())
         };
-        match ui_spike::Ui::new(&renderer.gpu, &link, &url, &font).await {
+        match kit_page::Page::new(&renderer.gpu, &link, &url, &assets).await {
             Ok(ui) => Some(ui),
             Err(why) => return fatal(&why),
         }

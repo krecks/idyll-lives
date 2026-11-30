@@ -1,19 +1,22 @@
-//! Painting (RUST-PLAN.md 2.1 pass 14, 4.2, U-01): the interface as one list of quads drawn by one instanced draw
-//! in the present pass, over the kept picture composed onto the canvas.
+//! Painting (RUST-PLAN.md 2.1 pass 14, 4.2, U-01, U-02): the interface as one list of quads drawn in the present
+//! pass, over the kept picture composed onto the canvas.
 //!
-//! - `List`: the quads (80 bytes each): rounded rectangles with an inside border, glyphs, glass with its shadow,
-//!   soft shadows.
-//! - `Atlas`: the glyphs rasterised so far in one 2048² `r8unorm` texture, by (glyph, size in device pixels,
-//!   weight, quarter-pixel place); new ones are uploaded before the pass.
-//! - `draw`: a laid-out `layout::Tree` into a list, at the device's pixels (boxes and baselines snapped to them).
+//! - `List`: the quads (80 bytes each) in paint order, in runs that share a clip window and an image: rounded
+//!   rectangles with an inside border and their shadow in the same quad, glass, gradients, glyphs and drawings'
+//!   masks from the atlas, parts of images, arcs.
+//! - `Atlas`: the glyphs and masks rasterised so far in one 2048² `r8unorm` texture; new ones are uploaded before
+//!   the pass, at most `budget` new ones a frame (the rest the frame after: no hitch on a panel's first show).
+//! - `draw`: a placed `layout::Tree` into a list, at the device's pixels (boxes and baselines snapped to them).
 //! - `Painter`: the GPU side. `backdrop` (scene frames) draws the stand-in picture and blurs its quarter-size
 //!   copy; `present` (every drawn frame) is pass 14: the kept picture composed and scaled to the canvas, then the
-//!   quads. An interface-only frame is `present` alone.
+//!   quads. An interface-only frame is `present` alone. `upload` and `quads` are `present`'s two halves, for a
+//!   pass somebody else opened.
 //!
-//! The kept picture is a stand-in drawn here until the renderer keeps a real one (R-05, R-10): the glass copy and
-//! pass 14 read it the way they will read the real one.
+//! The kept picture is a stand-in drawn here until the renderer's own present pass takes the quads (R-10's
+//! `Post::finish`): the glass copy and pass 14 read it the way they will read the real one.
 
-use crate::layout::{Look, Tree};
+use crate::kit::path::Drawings;
+use crate::layout::{Flow, Look, Paint, Placed, Tree, clipped, sense};
 use crate::text::Text;
 use client_render::device::{Gpu, wgpu};
 use client_render::frame::{Frame, Kind};
@@ -33,24 +36,43 @@ pub const fn rgb(hex: u32, alpha: f32) -> Color {
     ]
 }
 
-/// The theme's glass: `rgba(255,255,255,.72)` over the picture blurred by 20 px, a 1 px border, a soft shadow.
-pub const GLASS_TINT: Color = [1.0, 1.0, 1.0, 0.72];
-pub const GLASS_BORDER: Color = [1.0, 1.0, 1.0, 0.55];
+/// `color` at `opacity` of its alpha.
+pub fn faded(color: Color, opacity: f32) -> Color {
+    [color[0], color[1], color[2], color[3] * opacity]
+}
+
+/// The glass' blur in CSS pixels (the theme's `--glass-blur`) and its border's width.
 pub const GLASS_BLUR: f32 = 20.0;
-/// A glass panel's shadow (its colour, #141e32, is the shader's).
-const SHADOW_ALPHA: f32 = 0.22;
-const SHADOW_BLUR: f32 = 24.0;
-const SHADOW_DROP: f32 = 8.0;
 
 /// A quad's bytes: rectangle, atlas box, colour, border colour, (radius, border width, kind, blur).
 const QUAD: usize = 80;
 /// The atlas' side in texels.
 pub const ATLAS: u32 = 2048;
+/// What a drawing's mask takes of a frame's glyph budget.
+const MASK_COST: u32 = 8;
+/// A scroll bar's width and its distance from the box's edge, in interface pixels.
+pub const BAR: f32 = 6.0;
+const BAR_EDGE: f32 = 3.0;
+const BAR_COLOR: Color = rgb(0x1d2230, 0.28);
+
+/// Quads that share a clip window (left, top, width, height in canvas pixels; None: the canvas) and an image
+/// (0: none).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Run {
+    pub clip: Option<[u32; 4]>,
+    pub image: u32,
+    pub start: u32,
+    pub end: u32,
+}
 
 /// The interface's quads in paint order, as the instance buffer holds them.
 #[derive(Default)]
 pub struct List {
     data: Vec<u8>,
+    runs: Vec<Run>,
+    /// What the next quad is clipped to, and the image it reads.
+    clip: Option<[u32; 4]>,
+    image: u32,
     /// Counts every rebuild: the painter uploads a list once.
     serial: u64,
 }
@@ -58,6 +80,9 @@ pub struct List {
 impl List {
     pub fn clear(&mut self) {
         self.data.clear();
+        self.runs.clear();
+        self.clip = None;
+        self.image = 0;
         self.serial += 1;
     }
 
@@ -70,6 +95,10 @@ impl List {
         self.data.is_empty()
     }
 
+    pub fn runs(&self) -> &[Run] {
+        &self.runs
+    }
+
     fn push(
         &mut self,
         rect: [f32; 4],
@@ -78,6 +107,16 @@ impl List {
         border: Color,
         params: [f32; 4],
     ) {
+        let at = self.len();
+        match self.runs.last_mut() {
+            Some(run) if (run.clip, run.image) == (self.clip, self.image) => run.end = at + 1,
+            _ => self.runs.push(Run {
+                clip: self.clip,
+                image: self.image,
+                start: at,
+                end: at + 1,
+            }),
+        }
         // (One append a quad: a busy screen has thousands of them.)
         let mut quad = [0; QUAD];
         let floats = [rect, uv, color, border, params];
@@ -92,59 +131,35 @@ impl List {
         self.data.extend_from_slice(&quad);
     }
 
-    /// A rounded rectangle (canvas pixels) with an inside border (`border` 0: none).
-    pub fn fill(
-        &mut self,
-        rect: [f32; 4],
-        radius: f32,
-        color: Color,
-        border: f32,
-        border_color: Color,
-    ) {
+    /// A box (canvas pixels) as `look` says, at `opacity`, `scale` canvas pixels an interface pixel: a rounded
+    /// rectangle with an inside border and, round it in the same quad (so nothing is blended under the box), its
+    /// shadow. `kind` 0 fills it with the look's colour, 2 with the blurred picture under that colour.
+    fn boxed(&mut self, rect: [f32; 4], look: &Look, kind: f32, opacity: f32, scale: f32) {
+        let [x, y, w, h] = rect;
+        let shadow = look.shadow;
+        let (blur, drop) = (shadow.blur * scale, shadow.drop * scale);
+        let radius = rounding(look.radius * scale, rect);
+        let reach = if shadow.blur > 0.0 { blur + drop } else { 0.0 };
         self.push(
-            rect,
-            [0.0; 4],
-            color,
-            border_color,
-            [radius, border, 0.0, 0.0],
+            [x - reach, y - reach, w + 2.0 * reach, h + 2.0 * reach],
+            [reach, drop, shadow.alpha * opacity, opacity],
+            look.color,
+            look.border_color,
+            // (A border is at least a device pixel wide.)
+            [
+                radius,
+                if look.border > 0.0 {
+                    (look.border * scale).round().max(1.0)
+                } else {
+                    0.0
+                },
+                kind,
+                blur,
+            ],
         );
     }
 
-    /// A glass panel: the blurred picture under `tint` with a border of `border` pixels, and round it (in the
-    /// same quad, so nothing is blended under the panel) its shadow: blurred by `blur` pixels, `drop` pixels down,
-    /// at `shade` alpha.
-    #[allow(clippy::too_many_arguments)]
-    pub fn glass(
-        &mut self,
-        rect: [f32; 4],
-        radius: f32,
-        tint: Color,
-        border: f32,
-        border_color: Color,
-        blur: f32,
-        drop: f32,
-        shade: f32,
-    ) {
-        let [x, y, w, h] = rect;
-        let reach = blur + drop;
-        let grown = [x - reach, y - reach, w + 2.0 * reach, h + 2.0 * reach];
-        self.push(
-            grown,
-            [reach, drop, shade, 0.0],
-            tint,
-            border_color,
-            [radius, border, 2.0, blur],
-        );
-    }
-
-    /// A soft shadow of the box `rect`, blurred by `blur` pixels.
-    pub fn shadow(&mut self, rect: [f32; 4], radius: f32, blur: f32, color: Color) {
-        let [x, y, w, h] = rect;
-        let grown = [x - blur, y - blur, w + 2.0 * blur, h + 2.0 * blur];
-        self.push(grown, [0.0; 4], color, [0.0; 4], [radius, 0.0, 3.0, blur]);
-    }
-
-    /// A glyph whose pen is at (`x`, `y`) canvas pixels.
+    /// A glyph or a mask whose pen is at (`x`, `y`) canvas pixels.
     pub fn glyph(&mut self, x: i32, y: i32, slot: Slot, color: Color) {
         let (w, h) = (f32::from(slot.w), f32::from(slot.h));
         let (u, v) = (f32::from(slot.x), f32::from(slot.y));
@@ -164,7 +179,7 @@ impl List {
     }
 }
 
-/// A glyph's place in the atlas and its box from the pen (`top` upwards).
+/// A glyph's or a mask's place in the atlas and its box from the pen (`top` upwards).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slot {
     x: u16,
@@ -175,118 +190,323 @@ pub struct Slot {
     top: i16,
 }
 
-/// The glyph atlas: shelves filled from the left, a texel between glyphs. Full: emptied, and `epoch` says so (a
-/// list built across it is built again).
-#[derive(Default)]
+/// The atlas: shelves filled from the left, a texel between entries. Full: emptied, and `epoch` says so (a list
+/// built across it is built again).
 pub struct Atlas {
     slots: HashMap<CacheKey, Option<Slot>>,
+    /// Drawings' masks by (drawing, width, height in device pixels).
+    masks: HashMap<(u32, u16, u16), Option<Slot>>,
     /// The open shelf's top and height, and the pen along it.
     shelf: (u32, u32),
     pen: u32,
     /// Rasterised, not uploaded yet.
     pending: Vec<(Slot, Vec<u8>)>,
     pub epoch: u32,
-    /// Glyphs rasterised so far, for the frame's numbers.
+    /// Glyphs and masks rasterised so far, for the frame's numbers.
     pub rasterised: u64,
+    /// New glyphs a build may still rasterise (`start` gives a frame's worth).
+    budget: u32,
+    /// The last build left glyphs out for want of budget: it is built again next frame.
+    pub starved: bool,
+}
+
+impl Default for Atlas {
+    fn default() -> Atlas {
+        Atlas {
+            slots: HashMap::new(),
+            masks: HashMap::new(),
+            shelf: (0, 0),
+            pen: 0,
+            pending: Vec::new(),
+            epoch: 0,
+            rasterised: 0,
+            budget: u32::MAX,
+            starved: false,
+        }
+    }
 }
 
 impl Atlas {
-    /// The glyph's slot, rasterised on first use (None: no ink).
+    /// A build begins: it may rasterise `budget` new glyphs (the rest are left out and `starved` says so).
+    pub fn start(&mut self, budget: u32) {
+        self.budget = budget;
+        self.starved = false;
+    }
+
+    /// Room for a mask of `w` × `h` texels (None: larger than the atlas). A full atlas is emptied first.
+    fn place(
+        &mut self,
+        (w, h): (u32, u32),
+        (left, top): (i32, i32),
+        data: Vec<u8>,
+    ) -> Option<Slot> {
+        self.rasterised += 1;
+        if w + 1 > ATLAS || h + 1 > ATLAS {
+            return None;
+        }
+        if self.pen + w + 1 > ATLAS {
+            self.shelf = (self.shelf.0 + self.shelf.1 + 1, 0);
+            self.pen = 0;
+        }
+        if self.shelf.0 + h + 1 > ATLAS {
+            *self = Atlas {
+                epoch: self.epoch + 1,
+                rasterised: self.rasterised,
+                budget: self.budget,
+                starved: self.starved,
+                ..Atlas::default()
+            };
+        }
+        let slot = Slot {
+            x: self.pen as u16,
+            y: self.shelf.0 as u16,
+            w: w as u16,
+            h: h as u16,
+            left: left as i16,
+            top: top as i16,
+        };
+        self.pen += w + 1;
+        self.shelf.1 = self.shelf.1.max(h);
+        self.pending.push((slot, data));
+        Some(slot)
+    }
+
+    /// The glyph's slot, rasterised on first use (None: no ink, or no budget left this frame).
     pub fn slot(&mut self, text: &mut Text, key: CacheKey) -> Option<Slot> {
         if let Some(kept) = self.slots.get(&key) {
             return *kept;
         }
-        let slot = text.raster(key).and_then(|mask| {
-            self.rasterised += 1;
-            let (w, h) = (mask.width, mask.height);
-            if w + 1 > ATLAS || h + 1 > ATLAS {
-                return None;
-            }
-            if self.pen + w + 1 > ATLAS {
-                self.shelf = (self.shelf.0 + self.shelf.1 + 1, 0);
-                self.pen = 0;
-            }
-            if self.shelf.0 + h + 1 > ATLAS {
-                *self = Atlas {
-                    epoch: self.epoch + 1,
-                    rasterised: self.rasterised,
-                    ..Atlas::default()
-                };
-            }
-            let slot = Slot {
-                x: self.pen as u16,
-                y: self.shelf.0 as u16,
-                w: w as u16,
-                h: h as u16,
-                left: mask.left as i16,
-                top: mask.top as i16,
-            };
-            self.pen += w + 1;
-            self.shelf.1 = self.shelf.1.max(h);
-            self.pending.push((slot, mask.data));
-            Some(slot)
-        });
+        if self.budget == 0 {
+            self.starved = true;
+            return None;
+        }
+        self.budget -= 1;
+        let slot = text
+            .raster(key)
+            .and_then(|m| self.place((m.width, m.height), (m.left, m.top), m.data));
         self.slots.insert(key, slot);
+        slot
+    }
+
+    /// The slot of drawing `id`'s mask at `w` × `h` device pixels, rasterised on first use.
+    pub fn mask(&mut self, drawings: &Drawings, id: u32, w: u32, h: u32) -> Option<Slot> {
+        let key = (id, w as u16, h as u16);
+        if let Some(kept) = self.masks.get(&key) {
+            return *kept;
+        }
+        // (A drawing takes several glyphs' time.)
+        if self.budget < MASK_COST {
+            self.starved = true;
+            return None;
+        }
+        self.budget -= MASK_COST;
+        let slot = drawings
+            .get(id)
+            .filter(|_| w > 0 && h > 0)
+            .and_then(|d| self.place((w, h), (0, h as i32), d.mask(w, h)));
+        self.masks.insert(key, slot);
         slot
     }
 }
 
-/// The laid-out `tree` as quads in `list`, at `scale` device pixels a CSS pixel.
-pub fn draw(list: &mut List, tree: &Tree, text: &mut Text, atlas: &mut Atlas, scale: f32) {
-    let epoch = atlas.epoch;
-    build(list, tree, text, atlas, scale);
-    if atlas.epoch != epoch {
+/// What `draw` reads beside the tree.
+pub struct Scene<'a> {
+    pub text: &'a mut Text,
+    pub atlas: &'a mut Atlas,
+    pub drawings: &'a Drawings,
+    /// Device pixels an interface pixel (the pixel ratio times the interface's scale).
+    pub scale: f32,
+    /// The element with the keyboard's focus, shown by a ring in this colour.
+    pub ring: Option<(taffy::NodeId, Color)>,
+    /// Glass reads the blurred picture (off, the `noglass` switch: its tint alone lies over the picture).
+    pub glass: bool,
+}
+
+/// The placed `tree` as quads in `list`.
+pub fn draw(list: &mut List, tree: &Tree, scene: &mut Scene) {
+    let epoch = scene.atlas.epoch;
+    build(list, tree, scene);
+    if scene.atlas.epoch != epoch {
         // The atlas was emptied on the way: the quads before that point at glyphs that went.
-        build(list, tree, text, atlas, scale);
+        build(list, tree, scene);
     }
 }
 
-fn build(list: &mut List, tree: &Tree, text: &mut Text, atlas: &mut Atlas, scale: f32) {
+/// A corner's radius in a box: at most half the box's shorter side (a pill's 999).
+fn rounding(radius: f32, [_, _, w, h]: [f32; 4]) -> f32 {
+    radius.min(w.min(h) / 2.0)
+}
+
+/// A rectangle in interface pixels on the device's pixels (its edges snapped).
+fn snapped([x, y, w, h]: [f32; 4], scale: f32) -> [f32; 4] {
+    let (left, top) = ((x * scale).round(), (y * scale).round());
+    [
+        left,
+        top,
+        ((x + w) * scale).round() - left,
+        ((y + h) * scale).round() - top,
+    ]
+}
+
+/// Where a scroll area's bar is (interface pixels): the box, how far its content overflows, how far it is
+/// scrolled. None when nothing overflows.
+pub fn bar(rect: [f32; 4], overflow: f32, scroll: f32) -> Option<[f32; 4]> {
+    let [x, y, w, h] = rect;
+    if overflow <= 0.0 || h <= 2.0 * BAR_EDGE {
+        return None;
+    }
+    let track = h - 2.0 * BAR_EDGE;
+    let length = (track * h / (h + overflow)).max(24.0).min(track);
+    let at = (track - length) * (scroll / overflow).clamp(0.0, 1.0);
+    Some([x + w - BAR - BAR_EDGE, y + BAR_EDGE + at, BAR, length])
+}
+
+fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
     list.clear();
-    for (node, [x, y, w, h], element) in tree.placed() {
-        // Boxes end on device pixels.
-        let (left, top) = ((x * scale).round(), (y * scale).round());
-        let rect = [
-            left,
-            top,
-            ((x + w) * scale).round() - left,
-            ((y + h) * scale).round() - top,
+    let scale = scene.scale;
+    let canvas = tree.size();
+    // (Scroll bars lie over what their box holds: each is drawn when the walk leaves the box.)
+    let mut bars: Vec<(u32, Option<[u32; 4]>, [f32; 4])> = Vec::new();
+    let mut ring = None;
+    let window = |clip: [f32; 4]| -> Option<[u32; 4]> {
+        (clip != [0.0, 0.0, canvas[0], canvas[1]])
+            .then(|| snapped(clip, scale).map(|v| v.max(0.0) as u32))
+    };
+    for (i, (placed, element)) in tree.placed().enumerate() {
+        while let Some((_, clip, rect)) = bars.pop_if(|(end, ..)| *end <= i as u32) {
+            list.clip = clip;
+            list.image = 0;
+            list.boxed(rect, &Look::fill(BAR_COLOR, BAR), 0.0, 1.0, scale);
+        }
+        let Placed {
+            rect: at, opacity, ..
+        } = *placed;
+        let [x, y, ..] = at;
+        // (The shadow reaches past the box: what is wholly outside its window with it is left out.)
+        let reach = element.look.shadow.blur + element.look.shadow.drop;
+        let grown = [
+            at[0] - reach,
+            at[1] - reach,
+            at[2] + 2.0 * reach,
+            at[3] + 2.0 * reach,
         ];
-        match element.look {
-            Look::None => {}
-            Look::Fill {
-                color,
-                radius,
-                border,
-                border_color,
-            } => {
-                list.fill(rect, radius * scale, color, border * scale, border_color);
+        let seen = clipped(grown, placed.clip);
+        if opacity <= 0.0 || seen[2] <= 0.0 || seen[3] <= 0.0 {
+            continue;
+        }
+        list.clip = window(placed.clip);
+        list.image = 0;
+        let rect = snapped(at, scale);
+        let look = &element.look;
+        let color = faded(look.color, opacity);
+        match look.paint {
+            Paint::None if look.border > 0.0 => list.boxed(rect, look, 0.0, opacity, scale),
+            Paint::None => {}
+            Paint::Solid => list.boxed(rect, look, 0.0, opacity, scale),
+            Paint::Glass if scene.glass => list.boxed(rect, look, 2.0, opacity, scale),
+            Paint::Glass => list.boxed(rect, look, 0.0, opacity, scale),
+            Paint::Linear { to, angle } => {
+                let (sin, cos) = angle.to_radians().sin_cos();
+                list.push(
+                    rect,
+                    [sin, -cos, 0.0, 0.0],
+                    color,
+                    faded(to, opacity),
+                    [rounding(look.radius * scale, rect), 0.0, 4.0, 0.0],
+                );
             }
-            Look::Glass { radius } => list.glass(
+            Paint::Radial { to } => list.push(
                 rect,
-                radius * scale,
-                GLASS_TINT,
-                scale.round().max(1.0),
-                GLASS_BORDER,
-                SHADOW_BLUR * scale,
-                SHADOW_DROP * scale,
-                SHADOW_ALPHA,
+                [0.0; 4],
+                color,
+                faded(to, opacity),
+                [rounding(look.radius * scale, rect), 0.0, 5.0, 0.0],
             ),
+            Paint::Mask(id) => {
+                let slot = scene
+                    .atlas
+                    .mask(scene.drawings, id, rect[2] as u32, rect[3] as u32);
+                if let Some(slot) = slot {
+                    list.glyph(rect[0] as i32, (rect[1] + rect[3]) as i32, slot, color);
+                }
+            }
+            Paint::Image { id, uv } => {
+                list.image = id;
+                list.push(
+                    rect,
+                    uv,
+                    color,
+                    [0.0; 4],
+                    [rounding(look.radius * scale, rect), 0.0, 6.0, 0.0],
+                );
+                list.image = 0;
+            }
+            Paint::Arc {
+                start,
+                sweep,
+                width,
+            } => list.push(
+                rect,
+                [start + placed.turn, sweep, width * scale, 0.0],
+                color,
+                [0.0; 4],
+                [0.0, 0.0, 7.0, 0.0],
+            ),
+        }
+        if element.clip && element.sense & sense::WHEEL != 0 {
+            let overflow = tree.overflow(placed.node)[1];
+            if let Some(bar) = bar(at, overflow, element.scroll[1]) {
+                bars.push((
+                    placed.end,
+                    window(clipped(at, placed.clip)),
+                    snapped(bar, scale),
+                ));
+            }
+        }
+        if scene.ring.is_some_and(|(node, _)| node == placed.node) {
+            ring = Some((list.clip, rect, look.radius));
         }
         let Some(label) = element.label.as_ref().filter(|l| !l.hidden) else {
             continue;
         };
-        let (inner, width) = tree.content(node);
-        let shaped = text.shape(&label.text, label.style, label.wrap.then_some(width));
-        let pen_x = (x + inner[0]) * scale;
+        let (inner, width) = tree.content(placed.node);
+        let shaped = scene.text.shape(
+            &label.text,
+            label.style,
+            (label.flow != Flow::Line).then_some(width),
+            label.flow,
+        );
+        let pen_x = (x + inner[0] + (width - shaped.width).max(0.0) * label.align) * scale;
+        let ink = faded(label.color, opacity);
         for (glyph, baseline) in &shaped.glyphs {
             // The baseline sits on a device pixel, the pen at a quarter of one along the line.
             let pen_y = ((y + inner[1] + baseline) * scale).round();
             let placed = glyph.physical((pen_x, pen_y), scale);
-            if let Some(slot) = atlas.slot(text, placed.cache_key) {
-                list.glyph(placed.x, placed.y, slot, label.color);
+            if let Some(slot) = scene.atlas.slot(scene.text, placed.cache_key) {
+                list.glyph(placed.x, placed.y, slot, ink);
             }
         }
+    }
+    for (_, clip, rect) in bars.into_iter().rev() {
+        list.clip = clip;
+        list.boxed(rect, &Look::fill(BAR_COLOR, BAR), 0.0, 1.0, scale);
+    }
+    // The focus ring: 2 px of the accent, 2 px off the box, over everything in the box's window.
+    if let (Some((clip, [x, y, w, h], radius)), Some((_, color))) = (ring, scene.ring) {
+        let off = (4.0 * scale).round();
+        list.clip = clip;
+        list.image = 0;
+        let look = Look {
+            radius: radius + 4.0,
+            ..Look::NONE.border(2.0, color)
+        };
+        list.boxed(
+            [x - off, y - off, w + 2.0 * off, h + 2.0 * off],
+            &look,
+            0.0,
+            1.0,
+            scale,
+        );
     }
 }
 
@@ -358,6 +578,8 @@ pub struct Painter {
     capacity: u64,
     uploaded: u64,
     sized: Option<Sized>,
+    /// The images quads read (`Paint::Image`), by id; 0 is plain white, bound where a run reads none.
+    images: HashMap<u32, wgpu::BindGroup>,
     /// Glyph uploads in the last frame, for its numbers.
     pub uploads: u32,
 }
@@ -471,7 +693,7 @@ impl Painter {
             })
         };
         let capacity = 1024 * QUAD as u64;
-        Painter {
+        let mut painter = Painter {
             scene,
             down,
             blur,
@@ -492,7 +714,57 @@ impl Painter {
             capacity,
             uploaded: 0,
             sized: None,
+            images: HashMap::new(),
             uploads: 0,
+        };
+        painter.set_pixels(gpu, 0, 1, 1, &[255; 4]);
+        painter
+    }
+
+    /// Image `id` (never 0) is `view` from now on: a portrait, a thumbnail, a turntable's frame. Its texels hold
+    /// colour times alpha.
+    pub fn set_image(&mut self, gpu: &Gpu, id: u32, view: &wgpu::TextureView) {
+        let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("ui image"),
+            layout: &self.ui.get_bind_group_layout(1),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(view),
+            }],
+        });
+        self.images.insert(id, group);
+    }
+
+    /// Image `id` is these RGBA pixels (colour times alpha, a row after another): a drawing's (`Drawing::pixels`).
+    pub fn set_pixels(&mut self, gpu: &Gpu, id: u32, width: u32, height: u32, rgba: &[u8]) {
+        let (image, view) = texture(
+            &gpu.device,
+            "ui pixels",
+            (width, height),
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        gpu.queue.write_texture(
+            image.as_image_copy(),
+            rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.set_image(gpu, id, &view);
+    }
+
+    /// Image `id` is let go.
+    pub fn drop_image(&mut self, id: u32) {
+        if id != 0 {
+            self.images.remove(&id);
         }
     }
 
@@ -638,15 +910,8 @@ impl Painter {
         }
     }
 
-    /// Pass 14: the kept picture composed and scaled onto the canvas, then `list`'s quads in one draw. New glyphs
-    /// of `atlas` and a changed list are uploaded first.
-    pub fn present(&mut self, frame: &mut Frame, list: &List, atlas: &mut Atlas) {
-        if self.sized.is_none() {
-            self.size(frame.gpu, frame.gpu.size(), GLASS_BLUR);
-        }
-        let Some(sized) = &self.sized else {
-            return;
-        };
+    /// New glyphs of `atlas` and a changed `list` uploaded: before the pass that draws them.
+    pub fn upload(&mut self, frame: &mut Frame, list: &List, atlas: &mut Atlas) {
         self.uploads = atlas.pending.len() as u32;
         for (slot, data) in atlas.pending.drain(..) {
             frame.gpu.queue.write_texture(
@@ -681,20 +946,55 @@ impl Painter {
             frame.write(&self.instances, 0, &list.data);
             self.uploaded = list.serial;
         }
-        let quads = list.len();
+    }
+
+    /// `list`'s quads into an open pass on a canvas of `canvas` pixels: a draw a run. Returns the draws.
+    pub fn quads(&self, pass: &mut wgpu::RenderPass, list: &List, canvas: (u32, u32)) -> u32 {
+        let (Some(sized), false) = (&self.sized, list.is_empty()) else {
+            return 0;
+        };
+        pass.set_pipeline(&self.ui);
+        pass.set_bind_group(0, &sized.ui, &[]);
+        pass.set_vertex_buffer(0, self.instances.slice(..list.data.len() as u64));
+        let mut draws = 0;
+        for run in &list.runs {
+            let [x, y, w, h] = run.clip.unwrap_or([0, 0, canvas.0, canvas.1]);
+            // (A window may reach past the canvas while a panel slides in.)
+            let (x, y) = (x.min(canvas.0), y.min(canvas.1));
+            let (w, h) = (w.min(canvas.0 - x), h.min(canvas.1 - y));
+            let Some(image) = self.images.get(&run.image).or(self.images.get(&0)) else {
+                continue;
+            };
+            if w == 0 || h == 0 {
+                continue;
+            }
+            pass.set_scissor_rect(x, y, w, h);
+            pass.set_bind_group(1, image, &[]);
+            pass.draw(0..4, run.start..run.end);
+            draws += 1;
+        }
+        draws
+    }
+
+    /// Pass 14: the kept picture composed and scaled onto the canvas, then `list`'s quads. New glyphs of `atlas`
+    /// and a changed list are uploaded first.
+    pub fn present(&mut self, frame: &mut Frame, list: &List, atlas: &mut Atlas) {
+        if self.sized.is_none() {
+            self.size(frame.gpu, frame.gpu.size(), GLASS_BLUR);
+        }
+        self.upload(frame, list, atlas);
+        let Some(sized) = &self.sized else {
+            return;
+        };
+        let canvas = frame.gpu.size();
         let onto = onto(frame.view);
         let mut pass = frame.pass("present", color_pass(&onto));
         pass.set_pipeline(&self.compose);
         pass.set_bind_group(0, &sized.compose, &[]);
         pass.draw(0..3, 0..1);
-        if quads > 0 {
-            pass.set_pipeline(&self.ui);
-            pass.set_bind_group(0, &sized.ui, &[]);
-            pass.set_vertex_buffer(0, self.instances.slice(..list.data.len() as u64));
-            pass.draw(0..4, 0..quads);
-        }
+        let draws = self.quads(&mut pass, list, canvas);
         drop(pass);
-        frame.drew(1 + u32::from(quads > 0));
+        frame.drew(1 + draws);
     }
 }
 

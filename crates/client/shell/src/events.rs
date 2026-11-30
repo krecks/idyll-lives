@@ -94,6 +94,13 @@ fn field(target: Option<EventTarget>) -> Field {
     }
 }
 
+/// Whether an event's target is an element of the interface's mirror (`mirror.rs`).
+fn on_widget(target: Option<EventTarget>) -> bool {
+    target
+        .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
+        .is_some_and(|e| e.has_attribute("data-node"))
+}
+
 /// A pointer event as the client gets it. (The canvas is the window: client coordinates are the canvas' own. Read
 /// as numbers: web-sys types them as integers, a pen's and a touch's are not.)
 pub(crate) fn pointer(kind: PointerKind, e: &MouseEvent, origin: f64) -> Input {
@@ -206,6 +213,14 @@ pub fn listen(
         gesture(&activated, link);
     }
 
+    // (A press anywhere is a gesture: on the canvas, or on a widget's mirror element over it.)
+    {
+        let (link, activated) = (link.clone(), activated.clone());
+        on(window, "pointerdown", true, move |_: web_sys::Event| {
+            gesture(&activated, &link);
+        })?;
+    }
+
     // ---- The pointer, on the canvas ----
     {
         let (link, canvas, activated) = (link.clone(), canvas.clone(), activated.clone());
@@ -253,7 +268,10 @@ pub fn listen(
     {
         let (link, canvas) = (link.clone(), EventTarget::from(canvas.clone()));
         on(window, "wheel", true, move |e: web_sys::WheelEvent| {
-            let over = e.target().is_some_and(|t| t == canvas);
+            // (Over the canvas, or over an element of the interface's mirror, which lies on it.)
+            let over = e
+                .target()
+                .is_some_and(|t| t == canvas || on_widget(Some(t)));
             if rules::prevent_wheel(e.ctrl_key(), over) {
                 e.prevent_default();
             }
@@ -283,7 +301,9 @@ pub fn listen(
             let typing = field(e.target()) != Field::None;
             let mods = mods(e.shift_key(), e.ctrl_key(), e.alt_key(), e.meta_key());
             let key = e.key();
-            if rules.borrow().prevent_key(&key, mods, typing) {
+            // (Tab is the game's on the scene only: from a widget of the interface it moves the focus on.)
+            let walks = key == "Tab" && on_widget(e.target());
+            if !walks && rules.borrow().prevent_key(&key, mods, typing) {
                 e.prevent_default();
             }
             if down {

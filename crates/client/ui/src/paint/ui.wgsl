@@ -1,8 +1,15 @@
-// The interface's quads (RUST-PLAN.md 4.2, U-01), drawn in pass 14 over the composed picture: one instanced strip
-// for everything. Kinds: 0 a rounded rectangle with an inside border, 1 a glyph from the atlas, 2 glass (the
-// blurred picture under the tint) with its own soft shadow round it, 3 a soft shadow alone. Colours are CSS values
-// with straight alpha; the output is premultiplied and blended as the browser blends, in the canvas' own (gamma)
-// space.
+// The interface's quads (RUST-PLAN.md 4.2, U-01, U-02), drawn in pass 14 over the composed picture: instanced
+// strips, one draw a clip window and image. Kinds (params.z):
+//   0 a rounded rectangle with an inside border, and round it (in the same quad) its soft shadow
+//   1 a glyph or a drawing's mask from the atlas
+//   2 glass (the blurred picture under the tint), with border and shadow as 0
+//   3 a soft shadow alone
+//   4 a rounded rectangle filled from `color` to `border` along a direction
+//   5 the same from the middle to the corners
+//   6 a rounded part of an image
+//   7 a ring's arc
+// Colours are CSS values with straight alpha; the output is premultiplied and blended as the browser blends, in the
+// canvas' own (gamma) space.
 
 struct U {
   // The canvas' size in pixels.
@@ -16,12 +23,14 @@ struct U {
 @group(0) @binding(1) var atlas: texture_2d<f32>;
 @group(0) @binding(2) var smp: sampler;
 @group(0) @binding(3) var glass: texture_2d<f32>;
+@group(1) @binding(0) var image: texture_2d<f32>;
 
 struct I {
   // Left, top, width, height in canvas pixels.
   @location(0) rect: vec4f,
-  // A glyph's box in the atlas, in texels. Glass: how far the quad reaches past the panel for its shadow, the
-  // shadow's drop, its alpha.
+  // 1: a glyph's box in the atlas, in texels. 0 and 2: how far the quad reaches past the box for its shadow, the
+  // shadow's drop, its alpha, the box's opacity. 4: the direction (a unit vector). 6: the image's part (0..1).
+  // 7: where the arc starts and how far it goes (turns, clockwise from the top), its thickness.
   @location(1) uv: vec4f,
   @location(2) color: vec4f,
   @location(3) border: vec4f,
@@ -59,11 +68,16 @@ fn vs(@builtin(vertex_index) i: u32, in: I) -> V {
 
 // The theme's shadow colour (#141e32).
 const SHADOW = vec3f(0.078, 0.118, 0.196);
+const TURN = 6.2831853;
 
 // The distance to a rounded rectangle's edge (negative inside).
 fn sd(p: vec2f, half: vec2f, r: f32) -> f32 {
   let q = abs(p) - half + r;
   return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
+}
+
+fn premultiplied(c: vec4f) -> vec4f {
+  return vec4f(c.rgb * c.a, c.a);
 }
 
 @fragment
@@ -79,27 +93,62 @@ fn fs(v: V) -> @location(0) vec4f {
     let a = (1.0 - smoothstep(-blur, blur, sd(v.local, v.half - blur, v.params.x))) * v.color.a;
     return vec4f(v.color.rgb * a, a);
   }
-  var half = v.half;
-  var under = vec4f(0.0);
-  if kind == 2.0 {
-    // One quad for the panel and the shadow round it: nothing is blended under the panel, which hides it.
-    half = v.half - v.extra.x;
+  if kind >= 4.0 {
+    let cover = clamp(0.5 - sd(v.local, v.half, v.params.x), 0.0, 1.0);
+    if kind == 4.0 {
+      // (As CSS: the line through the middle along the direction, as long as the box's reach along it.)
+      let reach = abs(v.extra.x) * v.half.x + abs(v.extra.y) * v.half.y;
+      let t = clamp(dot(v.local, v.extra.xy) / max(reach, 0.001) * 0.5 + 0.5, 0.0, 1.0);
+      return mix(premultiplied(v.color), premultiplied(v.border), t) * cover;
+    }
+    if kind == 5.0 {
+      let t = clamp(length(v.local / max(v.half, vec2f(0.001))) / 1.41421, 0.0, 1.0);
+      return mix(premultiplied(v.color), premultiplied(v.border), t) * cover;
+    }
+    if kind == 6.0 {
+      // (Images hold colour times alpha.)
+      return textureSampleLevel(image, smp, v.uv, 0.0) * vec4f(v.color.rgb, 1.0) * v.color.a * cover;
+    }
+    // 7: the ring's arc, its ends round.
+    let width = v.extra.z;
+    let radius = min(v.half.x, v.half.y) - width * 0.5;
+    let start = v.extra.x * TURN;
+    let sweep = v.extra.y * TURN;
+    // The angle from the arc's start, clockwise from the top, in 0..TURN.
+    let angle = atan2(v.local.x, -v.local.y) - start;
+    let along = angle - floor(angle / TURN) * TURN;
+    var d = abs(length(v.local) - radius) - width * 0.5;
+    if along > sweep {
+      // Past the end: the distance to the nearer end's round cap.
+      let end = select(start, start + sweep, along - sweep < TURN - along);
+      d = length(v.local - radius * vec2f(sin(end), -cos(end))) - width * 0.5;
+    }
+    return premultiplied(v.color) * clamp(0.5 - d, 0.0, 1.0);
+  }
+  // 0 and 2: one quad for the box and the shadow round it, so nothing is blended under the box, which hides it.
+  let half = v.half - v.extra.x;
+  let d = sd(v.local, half, v.params.x);
+  var panel = vec4f(0.0);
+  // How much of what lies under the box shows at this pixel.
+  var through = 1.0;
+  if d < 0.5 {
+    var fill = v.color;
+    if kind == 2.0 {
+      let back = textureSampleLevel(glass, smp, v.pos.xy / u.size, 0.0).rgb;
+      fill = vec4f(mix(back, v.color.rgb, v.color.a), 1.0);
+    }
+    // The border lies inside the edge, over the fill.
+    let edge = v.border.a * (1.0 - clamp(0.5 - (d + v.params.y), 0.0, 1.0)) * step(0.001, v.params.y);
+    let a = (edge + fill.a * (1.0 - edge)) * v.extra.w;
+    let cover = clamp(0.5 - d, 0.0, 1.0);
+    panel = vec4f((v.border.rgb * edge + fill.rgb * fill.a * (1.0 - edge)) * v.extra.w, a) * cover;
+    through = 1.0 - a * cover;
+  }
+  // The shadow, only where it shows: not under an opaque box (most of a glass panel's pixels).
+  if v.extra.x > 0.0 && through > 0.004 {
     let blur = v.params.w;
     let shade = (1.0 - smoothstep(-blur, blur, sd(v.local - vec2f(0.0, v.extra.y), half, v.params.x))) * v.extra.z;
-    under = vec4f(SHADOW * shade, shade);
-    if sd(v.local, half, v.params.x) >= 0.5 {
-      return under;
-    }
+    panel += vec4f(SHADOW * shade, shade) * through;
   }
-  let d = sd(v.local, half, v.params.x);
-  var fill = v.color;
-  if kind == 2.0 {
-    let back = textureSampleLevel(glass, smp, v.pos.xy / u.size, 0.0).rgb;
-    fill = vec4f(mix(back, v.color.rgb, v.color.a), 1.0);
-  }
-  // The border lies inside the edge, over the fill.
-  let edge = v.border.a * (1.0 - clamp(0.5 - (d + v.params.y), 0.0, 1.0)) * step(0.001, v.params.y);
-  let a = edge + fill.a * (1.0 - edge);
-  let cover = clamp(0.5 - d, 0.0, 1.0);
-  return vec4f(v.border.rgb * edge + fill.rgb * fill.a * (1.0 - edge), a) * cover + under * (1.0 - a * cover);
+  return panel;
 }

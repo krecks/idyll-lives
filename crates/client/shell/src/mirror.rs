@@ -1,23 +1,33 @@
-//! The ARIA mirror (RUST-PLAN.md 4.2, U-01): what screen readers and Playwright get of an interface that is drawn
-//! on the canvas. One transparent element a widget, placed over it: a `<button>`, a real `<input>` for a text field
-//! (`textfield.rs`) or a range, a live region for a status, a named group. The client says what changed
-//! (`ToShell::Aria`, from `client_ui::a11y`); what happens on the elements goes back (`ToClient::Aria`).
+//! The ARIA mirror (RUST-PLAN.md 4.2, U-01, U-02): what screen readers and Playwright get of an interface that is
+//! drawn on the canvas. One transparent element a widget, placed over it and nested as the widgets are: a
+//! `<button>`, a real `<input>` for a text field (`textfield.rs`) or a range, a real `<select>`, a `<div>` for a
+//! group, a dialog or a live region. The client says what changed (`ToShell::Aria`, from `client_ui::a11y`); what
+//! happens on the elements goes back (`ToClient::Aria`).
 //!
 //! Ops, client to shell, an array each:
-//! - `[SET, id, role, name, value, x, y, width, height, a, b, c, d, e]`: the node made or changed (CSS pixels).
-//!   `value` null: a form element keeps the value it holds (what was typed since may be newer).
-//!   Roles: `BUTTON`; `TEXT` (a size, b weight, c colour 0xRRGGBB, d left padding, e live); `RANGE` (a min, b max,
-//!   c step); `STATUS` (the name is its text); `GROUP`.
+//! - `[SET, id, parent, kind, name, value, x, y, width, height, a, b, c, d, e, attrs]`: the node made or changed
+//!   (CSS pixels from the window's corner; `parent` 0: the mirror's root). `name`: a button's or a box's text, a
+//!   form element's `aria-label`. `value` null: a form element keeps the value it holds (what was typed since
+//!   may be newer). `attrs`: names and values in turn, set as attributes (`role`, `aria-*`, `class`, `data-*`,
+//!   `disabled`, `inert`, `tabindex`, `type`, `placeholder`, `maxlength`); one left out since the last time is
+//!   removed. `options` is not an attribute: a select's options, a line each.
+//!   Kinds: `BUTTON`; `TEXT` (a size, b weight, c colour 0xRRGGBB, d left padding, e live); `RANGE` (a min, b max,
+//!   c step); `BOX`; `SELECT` (its value is the chosen option's index).
 //! - `[REMOVE, id]`.
 //! - `[FONT, url, family]`: the interface's face, for the text field (`@font-face` on the same file).
+//! - `[ORDER, parent, ids]`: the parent's children in their order (the order Tab walks them in).
+//! - `[FOCUS, id]`: the focus goes to the node (0: to none).
 //!
 //! Events, shell to client, `[kind, id, value]`: `ACTIVATE` (a keyboard or assistive click on a button), `VALUE`
-//! (a form element's value after an `input` event, a string), `FOCUS` and `COMPOSING` (a text field's, a flag).
+//! (a form element's value after an `input` event, a string), `FOCUS` (the node took the focus or lost it, a
+//! flag) and `COMPOSING` (a text field's, a flag).
 //!
-//! A pointer on a button or a range is not the browser's: it goes to the client by its coordinates like one on the
-//! canvas (the press keeps the pointer, so a drag goes on), and the client's own hit test acts on it. On a text
-//! field it is the browser's (caret, selection). Keys on a range are the browser's: the arrows move it and the
-//! value comes back.
+//! A pointer on a button, a range or a select is not the browser's: it goes to the client by its coordinates like
+//! one on the canvas (the press keeps the pointer, so a drag goes on), and the client's own hit test acts on it.
+//! On a text field it is the browser's (caret, selection). Keys on a range are the browser's: the arrows move it
+//! and the value comes back. A select's list is the interface's own: Enter and Space on it are an `ACTIVATE`,
+//! the arrows are left to the client, and only a tool's `selectOption` sets the element (its value comes back).
+//! The focus is the browser's: Tab walks the elements in their order.
 
 use crate::events::{on, pointer};
 use crate::textfield;
@@ -28,17 +38,19 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
-use web_sys::{Document, HtmlElement, HtmlInputElement, MouseEvent, PointerEvent};
+use web_sys::{Document, Element, HtmlElement, HtmlInputElement, MouseEvent, PointerEvent};
 
 pub const SET: u32 = 0;
 pub const REMOVE: u32 = 1;
 pub const FONT: u32 = 2;
+pub const ORDER: u32 = 3;
+pub const FOCUS_ON: u32 = 4;
 
 pub const BUTTON: u32 = 0;
 pub const TEXT: u32 = 1;
 pub const RANGE: u32 = 2;
-pub const STATUS: u32 = 3;
-pub const GROUP: u32 = 4;
+pub const BOX: u32 = 3;
+pub const SELECT: u32 = 4;
 
 pub const ACTIVATE: u32 = 0;
 pub const VALUE: u32 = 1;
@@ -47,9 +59,14 @@ pub const COMPOSING: u32 = 3;
 
 /// The attribute an element keeps its node's id in.
 const NODE: &str = "data-node";
-/// Every element's CSS before its place.
-const BASE: &str = "position:absolute;margin:0;padding:0;border:0;box-sizing:border-box;background:transparent;\
-                    color:transparent;";
+/// Every element's CSS before its place. (Fixed: a node's place is the window's, wherever it is nested.)
+const BASE: &str = "position:fixed;margin:0;padding:0;border:0;box-sizing:border-box;background:transparent;\
+                    color:transparent;overflow:hidden;white-space:nowrap;outline:none;";
+/// The mirror's own rules: a field's placeholder in the field's ink (transparent until the field is live), and
+/// none of the browser's own parts on a search or a number field.
+const RULES: &str = "#mirror input::placeholder{color:inherit;opacity:.62}\
+                     #mirror input,#mirror select{appearance:none;-webkit-appearance:none}\
+                     #mirror input::-webkit-search-cancel-button,#mirror input::-webkit-inner-spin-button{display:none}";
 
 /// A number as the browser writes it (Rust's own float printing is 10 KB of the shell).
 pub fn number(value: f64) -> String {
@@ -68,12 +85,21 @@ pub fn tell(link: &Link, kind: u32, id: u32, value: &JsValue) {
     link.to_client(&ToClient::Aria(Array::of3(&kind.into(), &id.into(), value)));
 }
 
-/// The mirror's elements by node id, with their roles.
+/// A node's element, its kind, and what was last set on it.
+#[derive(Clone)]
+struct Entry {
+    kind: u32,
+    element: HtmlElement,
+    attrs: Vec<String>,
+    options: String,
+}
+
+/// The mirror's elements by node id.
 pub struct Mirror {
     document: Document,
     root: HtmlElement,
     link: Link,
-    nodes: RefCell<BTreeMap<u32, (u32, HtmlElement)>>,
+    nodes: RefCell<BTreeMap<u32, Entry>>,
     family: RefCell<String>,
     /// The first ops came: the interface is there, the loading bar goes.
     shown: Cell<bool>,
@@ -87,6 +113,9 @@ impl Mirror {
         root.style()
             .set_css_text("position:fixed;inset:0;overflow:hidden;pointer-events:none");
         document.body().ok_or("no body")?.append_child(&root)?;
+        let rules = document.create_element("style")?;
+        rules.set_text_content(Some(RULES));
+        document.head().ok_or("no head")?.append_child(&rules)?;
         let mirror = Rc::new(Mirror {
             document: document.clone(),
             root: root.clone(),
@@ -108,22 +137,33 @@ impl Mirror {
             (moved, PointerKind::Move),
             ("pointerup", PointerKind::Up),
             ("pointercancel", PointerKind::Cancel),
+            ("click", PointerKind::Click),
+            ("auxclick", PointerKind::Click),
         ] {
             let mirror = mirror.clone();
             on(&root, name, false, move |e: MouseEvent| {
-                let Some((_, role, element)) = mirror.target(&e) else {
+                let Some((id, role, element)) = mirror.target(&e) else {
                     return;
                 };
                 if role == TEXT {
+                    return;
+                }
+                if kind == PointerKind::Click && e.detail() == 0 {
+                    // (A click with no pointer behind it: Enter or Space on the button, or assistive technology.
+                    // A pointer's click was acted on by the client already.)
+                    if role == BUTTON {
+                        tell(&mirror.link, ACTIVATE, id, &JsValue::NULL);
+                    }
                     return;
                 }
                 if kind == PointerKind::Down {
                     if let Some(pointer) = e.dyn_ref::<PointerEvent>() {
                         let _ = element.set_pointer_capture(pointer.pointer_id());
                     }
-                    if role == RANGE {
-                        // (The client moves the range under the pointer; the browser would move it too, by its
-                        // own thumb. Without the default the press does not focus it either.)
+                    if role == RANGE || role == SELECT {
+                        // (The client moves the range under the pointer and opens the select's list; the browser
+                        // would move its own thumb and open its own list. Without the default the press does not
+                        // focus the element either.)
                         e.prevent_default();
                         let _ = element.focus();
                     }
@@ -132,26 +172,63 @@ impl Mirror {
             })?;
         }
         {
+            // A select's list is the interface's own: the keys that would open the browser's (on a Mac the arrows
+            // too) are kept from it. Enter and Space open the list as a click does; the arrows reach the client
+            // as keys and step the choice there.
             let mirror = mirror.clone();
-            on(&root, "click", false, move |e: MouseEvent| {
-                // (A click with no pointer behind it: Enter or Space on the button, or assistive technology. A
-                // pointer's click was acted on by the client already.)
-                if let Some((id, BUTTON, _)) = mirror.target(&e)
-                    && e.detail() == 0
+            on(&root, "keydown", false, move |e: web_sys::KeyboardEvent| {
+                let target: Option<HtmlElement> = e.target().and_then(|t| t.dyn_into().ok());
+                let Some(id) = target.and_then(|t| t.get_attribute(NODE)?.parse::<u32>().ok())
+                else {
+                    return;
+                };
+                if mirror
+                    .nodes
+                    .borrow()
+                    .get(&id)
+                    .is_none_or(|n| n.kind != SELECT)
                 {
+                    return;
+                }
+                let key = e.key();
+                let opens = key == "Enter" || key == " ";
+                if opens || key.starts_with("Arrow") || key == "Home" || key == "End" {
+                    e.prevent_default();
+                }
+                if opens {
                     tell(&mirror.link, ACTIVATE, id, &JsValue::NULL);
+                }
+            })?;
+        }
+        for (name, focused) in [("focusin", true), ("focusout", false)] {
+            let mirror = mirror.clone();
+            on(&root, name, false, move |e: web_sys::Event| {
+                let id = e
+                    .target()
+                    .and_then(|t| t.dyn_into::<Element>().ok())
+                    .and_then(|t| t.get_attribute(NODE)?.parse::<u32>().ok());
+                if let Some(id) = id {
+                    tell(&mirror.link, FOCUS, id, &focused.into());
                 }
             })?;
         }
         Ok(mirror)
     }
 
-    /// The node an event happened on: its id, role and element.
+    /// The node an event happened on: its id, kind and element.
     fn target(&self, e: &MouseEvent) -> Option<(u32, u32, HtmlElement)> {
         let element: HtmlElement = e.target()?.dyn_into().ok()?;
         let id = element.get_attribute(NODE)?.parse().ok()?;
-        let role = self.nodes.borrow().get(&id)?.0;
-        Some((id, role, element))
+        let kind = self.nodes.borrow().get(&id)?.kind;
+        Some((id, kind, element))
+    }
+
+    /// The element of node `id` (0: the root).
+    fn element(&self, id: u32) -> Option<HtmlElement> {
+        if id == 0 {
+            return Some(self.root.clone());
+        }
+        self.nodes.borrow().get(&id).map(|e| e.element.clone())
     }
 
     /// The client's ops applied.
@@ -171,13 +248,14 @@ impl Mirror {
             let done = match number(0) as u32 {
                 SET => self.set(&op),
                 REMOVE => {
-                    if let Some((_, element)) = self.nodes.borrow_mut().remove(&(number(1) as u32))
-                    {
-                        element.remove();
+                    if let Some(entry) = self.nodes.borrow_mut().remove(&(number(1) as u32)) {
+                        entry.element.remove();
                     }
                     Ok(())
                 }
                 FONT => self.font(&string(1), &string(2)),
+                ORDER => self.order(number(1) as u32, &op.get(2).unchecked_into()),
+                FOCUS_ON => self.focus(number(1) as u32),
                 _ => Ok(()),
             };
             if let Err(err) = done {
@@ -201,10 +279,49 @@ impl Mirror {
         Ok(())
     }
 
-    /// An element for node `id` in `role`, under the root.
-    fn make(&self, id: u32, role: u32) -> Result<HtmlElement, JsValue> {
+    /// The focus on node `id`'s element, or off the mirror.
+    fn focus(&self, id: u32) -> Result<(), JsValue> {
+        if let Some(element) = self.element(id).filter(|_| id != 0) {
+            return element.focus();
+        }
+        match self.document.active_element() {
+            Some(active) if self.root.contains(Some(&active)) => {
+                active.unchecked_into::<HtmlElement>().blur()
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The elements of `ids` in this order under their parent. An element that is in its place is not touched
+    /// (moving one takes the focus off it).
+    fn order(&self, parent: u32, ids: &Array) -> Result<(), JsValue> {
+        let parent = self.element(parent).ok_or("no parent")?;
+        let focused = self.document.active_element();
+        let mut cursor = parent.first_element_child();
+        for id in ids.iter() {
+            let Some(element) = self.element(id.as_f64().unwrap_or(0.0) as u32) else {
+                continue;
+            };
+            let element: Element = element.into();
+            if cursor.as_ref() == Some(&element) {
+                cursor = element.next_element_sibling();
+            } else {
+                parent.insert_before(&element, cursor.as_ref().map(AsRef::as_ref))?;
+            }
+        }
+        // (A moved element lost the focus: it takes it again.)
+        if let Some(focused) = focused.filter(|f| self.root.contains(Some(f)))
+            && self.document.active_element().as_ref() != Some(&focused)
+        {
+            focused.unchecked_into::<HtmlElement>().focus()?;
+        }
+        Ok(())
+    }
+
+    /// An element for node `id` of `kind`.
+    fn make(&self, id: u32, kind: u32) -> Result<HtmlElement, JsValue> {
         let create = |tag: &str| self.document.create_element(tag);
-        let element: HtmlElement = match role {
+        let element: HtmlElement = match kind {
             BUTTON => {
                 let button = create("button")?;
                 button.set_attribute("type", "button")?;
@@ -220,75 +337,145 @@ impl Mirror {
                 })?;
                 input.into()
             }
-            _ => {
-                let region = create("div")?;
-                region.set_attribute("role", if role == STATUS { "status" } else { "group" })?;
-                region.unchecked_into()
+            SELECT => {
+                // (Its `value` is read and set as a property: the shell carries no binding for the element.)
+                let select: HtmlElement = create("select")?.unchecked_into();
+                let (link, chosen) = (self.link.clone(), select.clone());
+                on(&select, "input", false, move |_: web_sys::Event| {
+                    tell(&link, VALUE, id, &worker::get(&chosen, "value"));
+                })?;
+                select
             }
+            _ => create("div")?.unchecked_into(),
         };
         element.set_attribute(NODE, &id.to_string())?;
-        self.root.append_child(&element)?;
         Ok(element)
+    }
+
+    /// The element's own text: its first child, before the nodes inside it. (Set only when it changed: a live
+    /// region is read again when its text is set.)
+    fn text(&self, element: &HtmlElement, text: &str) -> Result<(), JsValue> {
+        match element.first_child() {
+            Some(first) if first.node_type() == web_sys::Node::TEXT_NODE => {
+                if first.text_content().as_deref() != Some(text) {
+                    first.set_text_content(Some(text));
+                }
+            }
+            _ if !text.is_empty() => element.insert_adjacent_text("afterbegin", text)?,
+            _ => {}
+        }
+        Ok(())
     }
 
     fn set(&self, op: &Array) -> Result<(), JsValue> {
         let number = |at: u32| op.get(at).as_f64().unwrap_or(0.0);
-        let (id, role) = (number(1) as u32, number(2) as u32);
+        let (id, parent, kind) = (number(1) as u32, number(2) as u32, number(3) as u32);
         let (name, value) = (
-            op.get(3).as_string().unwrap_or_default(),
-            op.get(4).as_string(),
+            op.get(4).as_string().unwrap_or_default(),
+            op.get(5).as_string(),
         );
         let kept = self.nodes.borrow().get(&id).cloned();
-        let element = match kept {
-            Some((was, element)) if was == role => element,
+        let mut entry = match kept {
+            Some(entry) if entry.kind == kind => entry,
             other => {
-                if let Some((_, old)) = other {
-                    old.remove();
+                if let Some(old) = other {
+                    old.element.remove();
                 }
-                let element = self.make(id, role)?;
-                self.nodes.borrow_mut().insert(id, (role, element.clone()));
-                element
+                Entry {
+                    kind,
+                    element: self.make(id, kind)?,
+                    attrs: Vec::new(),
+                    options: String::new(),
+                }
             }
         };
-        let look = match role {
-            BUTTON => "pointer-events:auto;outline-offset:2px".to_string(),
+        let element = entry.element.clone();
+        let parent = self.element(parent).ok_or("no parent")?;
+        if element.parent_element().as_ref() != Some(parent.as_ref()) {
+            parent.append_child(&element)?;
+        }
+        let look = match kind {
+            BUTTON => "pointer-events:auto;cursor:pointer".to_string(),
             TEXT => textfield::style(
                 &self.family.borrow(),
-                number(9),
                 number(10),
-                number(11) as u32,
-                number(12),
-                op.get(13).as_bool() == Some(true),
+                number(11),
+                number(12) as u32,
+                number(13),
+                op.get(14).as_bool() == Some(true),
             ),
-            RANGE => "pointer-events:auto;opacity:0".to_string(),
-            _ => "pointer-events:none;overflow:hidden;white-space:nowrap".to_string(),
+            RANGE | SELECT => "pointer-events:auto;opacity:0".to_string(),
+            _ => "pointer-events:none".to_string(),
         };
         element.style().set_css_text(&format!(
             "{BASE}left:{};top:{};width:{};height:{};{look}",
-            px(number(5)),
             px(number(6)),
             px(number(7)),
             px(number(8)),
+            px(number(9)),
         ));
-        if role == STATUS {
-            // (Only when it changed: a live region is read again when its text is set.)
-            if element.text_content().as_deref() != Some(&name) {
-                element.set_text_content(Some(&name));
+        // Attributes: what is said is set, what is no longer said goes.
+        let attrs: Array = op.get(15).unchecked_into();
+        let mut said = Vec::new();
+        let mut options = String::new();
+        for at in (0..attrs.length()).step_by(2) {
+            let (attr, to) = (
+                attrs.get(at).as_string().unwrap_or_default(),
+                attrs.get(at + 1).as_string().unwrap_or_default(),
+            );
+            if attr == "options" {
+                options = to;
+                continue;
             }
-            return Ok(());
+            if element.get_attribute(&attr).as_deref() != Some(&to) {
+                element.set_attribute(&attr, &to)?;
+            }
+            said.push(attr);
         }
-        element.set_attribute("aria-label", &name)?;
+        for gone in entry.attrs.iter().filter(|a| !said.contains(a)) {
+            element.remove_attribute(gone)?;
+        }
+        entry.attrs = said;
+        match kind {
+            BUTTON | BOX => self.text(&element, &name)?,
+            _ => element.set_attribute("aria-label", &name)?,
+        }
+        if kind == SELECT {
+            let chosen = || {
+                worker::get(&element, "value")
+                    .as_string()
+                    .unwrap_or_default()
+            };
+            let choose = |value: &str| worker::set(&element, "value", &value.into());
+            if entry.options != options {
+                let before = chosen();
+                element.set_inner_html("");
+                for (at, words) in options.lines().enumerate() {
+                    let option = self.document.create_element("option")?;
+                    option.set_attribute("value", &at.to_string())?;
+                    option.set_text_content(Some(words));
+                    element.append_child(&option)?;
+                }
+                entry.options = options;
+                // (The options are new: the chosen one is set again.)
+                choose(value.as_ref().unwrap_or(&before));
+            }
+            if let Some(value) = value.as_ref().filter(|v| chosen() != **v) {
+                choose(value);
+            }
+        }
         if let Some(input) = element.dyn_ref::<HtmlInputElement>() {
-            if role == RANGE {
-                input.set_min(&self::number(number(9)));
-                input.set_max(&self::number(number(10)));
-                input.set_step(&self::number(number(11)));
+            if kind == RANGE {
+                input.set_min(&self::number(number(10)));
+                input.set_max(&self::number(number(11)));
+                input.set_step(&self::number(number(12)));
             }
             // (Only when it differs: setting a focused field's value moves its caret.)
             if let Some(value) = value.filter(|v| input.value() != *v) {
                 input.set_value(&value);
             }
         }
+        self.nodes.borrow_mut().insert(id, entry);
         Ok(())
     }
 }

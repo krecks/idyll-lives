@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
 /**
  * The Rust client's interface spike (RUST-PLAN.md U-01, GATE-2) in Chromium: the client says what it knows through
- * its probe (`?probe=ui`, a bench build: `crates/client/app/src/main_loop/ui_spike.rs`), as JSON in the page's title.
+ * its probe (`?probe=ui`, a bench build: the first panel of `crates/client/app/src/main_loop/kit_page.rs`, made of
+ * the kit's widgets since U-02; `rs-kit.mjs` checks the widgets themselves), as JSON in the page's title.
  *
  * - Checks, with the client in its worker and on the main thread: Playwright's `getByRole` click on a button drawn on
  *   the canvas, a keyboard click, `fill` on the text field and its `.value`, typing, a composition (an IME's, made
  *   through DevTools), the range moved by arrow keys and by the pointer, the F3 overlay, and the hold gate (a still
- *   interface submits nothing; a hover draws pass 14 alone).
+ *   interface submits nothing; a hover draws pass 14 alone for as long as the button's transition runs).
  * - Text: the samples at 11 to 13 px beside Chrome's own in the same face, at pixel ratio 1 and 2: screenshots
  *   (`<out>/text-1x.png`, `text-2x.png`) and what differs (ink, width, baseline, per-pixel difference).
  * - Pass 14: a 3840 × 2160 canvas (1920 × 1080 at pixel ratio 2), interface-only frames and scene frames with 0, 8
@@ -14,7 +15,10 @@
  *   pass timestamps, the client thread's time; and a cleared canvas alone, the floor under any pass 14.
  *
  *   cargo client-loader --bench && bun tools/bench/rs-ui.mjs [--port 5395] [--url http://…] [--threads worker,main]
- *     [--out render-plan/gate-2] [--json <file>] [--only checks,text,pass14] [--headed]
+ *     [--out render-plan/gate-2] [--json <file>] [--only checks,text,pass14] [--headed] [--throughput]
+ *
+ * `--throughput` (with `--only pass14 --threads main`): no vsync, so the GPU runs at its full clock and pass 14's own
+ * time can be read (at vsync it moves by a factor of 3 with the clock).
  *
  * Uses the dev server answering on `--port`, or starts one. Needs Playwright like render.mjs (`PLAYWRIGHT`). Gate
  * numbers are taken on the release profile (no `--dev`). Prints a line a check; exits non-zero when one fails.
@@ -34,7 +38,10 @@ const only = flag('only', 'checks,text,pass14').split(',');
 const out = resolve(ROOT, flag('out', 'render-plan/gate-2'));
 mkdirSync(out, { recursive: true });
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5395')) });
-const { browser } = await launch({ headless: !args.includes('--headed') });
+// (`--throughput`: no vsync and no frame-rate limit. At vsync an interface-only frame leaves the GPU nearly idle and
+// Apple's lowers its clock: pass 14's time then moves by a factor of 3 and cannot carry a budget, gpu-budget.md.)
+const throughput = args.includes('--throughput');
+const { browser } = await launch({ headless: !args.includes('--headed'), throughput });
 
 let failed = 0;
 const check = (thread, name, ok, got) => {
@@ -62,6 +69,8 @@ async function until(page, test, timeout = 5000) {
 /** The spike's page in a window of `width` × `height` CSS pixels at `ratio`. */
 async function open({ width, height, ratio, query }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: ratio });
+  // (Without vsync the client's own cap, a new player's 60, would still hold the frames back.)
+  if (throughput) await context.addInitScript(() => localStorage.setItem('open-sims-wasm.settings', JSON.stringify({ fpsCap: 0 })));
   const page = await context.newPage();
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
@@ -199,8 +208,10 @@ if (only.includes('checks')) {
       await context.close();
       continue;
     }
-    let p = first;
+    // (New glyphs come in at most 96 a frame: the panel is whole a few frames after the first.)
+    let p = await until(page, 'p.quads > 300');
     ok('the interface starts and draws', p.frames >= 1 && p.quads > 300, p);
+    p = first;
     ok('the first frame is the picture, the glass copy and pass 14', p.last.passes === 5 || p.frames > 1, p.last);
 
     // ---- The mirror: a button ----
@@ -306,9 +317,12 @@ if (only.includes('checks')) {
     let c = await countOver(where, 1000);
     ok('a still interface submits nothing, takes no canvas texture and asks for no frame', c.submit === 0 && c.texture === 0 && c.raf === 0, c);
     const [bx, by, bw, bh] = p.rects.button;
-    c = await countOver(where, 400, () => page.mouse.move(bx + bw / 2, by + bh / 2));
+    c = await countOver(where, 500, () => page.mouse.move(bx + bw / 2, by + bh / 2));
     p = await probe(page);
-    ok('a hover draws one frame, pass 14 alone', c.submit === 1 && p.last.passes === 1 && p.last.draws === 2, [c, p.last]);
+    // (The button's lift and shadow follow the pointer over 140 ms: 9 frames at 60 Hz, 17 at 120.)
+    ok('a hover draws pass 14 alone while the button’s transition runs', c.submit >= 1 && c.submit <= 20 && p.last.passes === 1 && p.last.draws === 2, [c, p.last]);
+    c = await countOver(where, 600);
+    ok('and then nothing again, the pointer resting on the button', c.submit === 0 && c.raf === 0, c);
     await page.keyboard.press('F3');
     p = await until(page, '!p.overlay');
     ok('F3 hides the overlay again', p.overlay === false, p.overlay);
@@ -396,7 +410,7 @@ if (only.includes('pass14')) {
   ];
   for (const thread of threads) {
     // (The main thread: the gate's own rows only.)
-    for (const v of thread === 'main' ? variants.filter((v) => v.ratio === 2 && !v.bare && v.plain === 0) : variants) {
+    for (const v of thread === 'main' && !throughput ? variants.filter((v) => v.ratio === 2 && !v.bare && v.plain === 0) : variants) {
       const ok = (name, good, got) => check(thread, name, good, got);
       const kind = `${v.ratio}x ${v.bare ? 'no interface' : `load ${v.load}${v.plain === 2 ? ' no glass' : ''}`}${v.copy ? ' (picture copied, not composed)' : ''}`;
       const query = `&load=${v.load}&plain=${v.plain}${v.bare ? '&bare=1' : ''}${v.copy ? '&compose=copy' : ''}${thread === 'main' ? '&thread=main' : ''}`;
@@ -417,7 +431,7 @@ if (only.includes('pass14')) {
         await until(page, 'p.run[0] === 0', 15_000);
         await wait(150);
         p = await probe(page);
-        runs.push({ gpu: pass(p, 'present'), cpu: p.cpuMs, layout: p.workMs.layout, paint: p.workMs.paint, mirror: p.workMs.mirror, frameMs: p.frameMs });
+        runs.push({ gpu: pass(p, 'present'), cpu: p.cpuMs, build: p.workMs.build, layout: p.workMs.layout, paint: p.workMs.paint, mirror: p.workMs.mirror, frameMs: p.frameMs });
       }
       const of = (key) => runs.map((r) => r[key]);
       const row = {
@@ -431,6 +445,7 @@ if (only.includes('pass14')) {
           presentGpuMs: median(of('gpu')),
           presentGpuRange: [Math.min(...of('gpu')), Math.max(...of('gpu'))],
           cpuMs: median(of('cpu')),
+          buildMs: median(of('build')),
           layoutMs: median(of('layout')),
           paintMs: median(of('paint')),
           mirrorMs: median(of('mirror')),
@@ -449,7 +464,7 @@ if (only.includes('pass14')) {
       row.scene = { passes: Object.fromEntries(p.passes), frameGpuMs: p.gpuMs, cpuMs: p.cpuMs, frameMs: p.frameMs };
       result.pass14.push(row);
       const i = row.interface;
-      console.log(`     ${thread} ${kind}: ${row.canvas.join('×')} (picture ${row.render.join('×')}), ${row.quads} quads; pass 14 GPU ${ms(i.presentGpuRange[0])} ms at least, ${ms(i.presentGpuMs)} median, ${ms(i.presentGpuRange[1])} at most${i.coarse ? ' (coarse)' : ''}, client thread ${ms(i.cpuMs)} ms a frame (layout ${ms(i.layoutMs)}, paint ${ms(i.paintMs)}, mirror ${ms(i.mirrorMs)}); scene frame GPU ${ms(row.scene.frameGpuMs)} ms; first show: layout ${ms(row.cold.layoutMs)} + paint ${ms(row.cold.paintMs)} ms for ${row.cold.glyphs} glyphs`);
+      console.log(`     ${thread} ${kind}: ${row.canvas.join('×')} (picture ${row.render.join('×')}), ${row.quads} quads; pass 14 GPU ${ms(i.presentGpuRange[0])} ms at least, ${ms(i.presentGpuMs)} median, ${ms(i.presentGpuRange[1])} at most${i.coarse ? ' (coarse)' : ''}, client thread ${ms(i.cpuMs)} ms a frame (build ${ms(i.buildMs)}, layout ${ms(i.layoutMs)}, paint ${ms(i.paintMs)}, mirror ${ms(i.mirrorMs)}); scene frame GPU ${ms(row.scene.frameGpuMs)} ms; first show: layout ${ms(row.cold.layoutMs)} + paint ${ms(row.cold.paintMs)} ms for ${row.cold.glyphs} glyphs`);
       await context.close();
     }
   }

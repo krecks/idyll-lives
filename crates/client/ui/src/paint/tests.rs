@@ -1,6 +1,7 @@
 use super::*;
-use crate::a11y::Role;
-use crate::layout::{Access, Element, Label};
+use crate::a11y::Kind;
+use crate::kit::theme;
+use crate::layout::{Access, Element, Flow, Label};
 use crate::text::{self, tests::text};
 use client_base::quality::{GraphicsPreset, RenderQuality, quality};
 use client_render::device::Hooks;
@@ -30,7 +31,10 @@ fn panel(text: &mut Text) -> (Tree, [taffy::NodeId; 3]) {
             ..Default::default()
         },
         Element {
-            look: Look::Glass { radius: 14.0 },
+            look: Look {
+                radius: 14.0,
+                ..theme::glass()
+            },
             ..Default::default()
         },
     );
@@ -52,22 +56,18 @@ fn panel(text: &mut Text) -> (Tree, [taffy::NodeId; 3]) {
             ..Default::default()
         },
         Element {
-            look: Look::Fill {
-                color: RED,
-                radius: 10.0,
-                border: 0.0,
-                border_color: [0.0; 4],
-            },
+            id: 1,
+            look: Look::fill(RED, 10.0),
             access: Some(Access {
-                id: 1,
-                role: Role::Button,
+                kind: Kind::Button,
                 name: "Count".into(),
                 value: String::new(),
+                attrs: Vec::new(),
             }),
             ..Default::default()
         },
     );
-    tree.layout(text, 640.0, 360.0);
+    tree.layout(text, 640.0, 360.0, 0.0);
     (tree, [glass, title, button])
 }
 
@@ -75,18 +75,39 @@ fn panel(text: &mut Text) -> (Tree, [taffy::NodeId; 3]) {
 fn a_tree_becomes_quads_at_device_pixels() {
     let mut text = text();
     let (tree, _) = panel(&mut text);
-    let (mut list, mut atlas) = (List::default(), Atlas::default());
-    draw(&mut list, &tree, &mut text, &mut atlas, 2.0);
+    let (mut list, mut atlas, drawings) = (List::default(), Atlas::default(), Drawings::default());
+    fn scene<'a>(text: &'a mut Text, atlas: &'a mut Atlas, drawings: &'a Drawings) -> Scene<'a> {
+        Scene {
+            text,
+            atlas,
+            drawings,
+            scale: 2.0,
+            ring: None,
+            glass: true,
+        }
+    }
+    draw(
+        &mut list,
+        &tree,
+        &mut scene(&mut text, &mut atlas, &drawings),
+    );
     // The glass (with its shadow), nine letters, the button.
     assert_eq!(list.len(), 1 + 9 + 1);
     // "Household" has eight different letters: eight rasterised (the two o's sit at different quarter pixels or
     // share one), none twice on a second build.
     let made = atlas.rasterised;
     assert!((8..=9).contains(&made), "{made}");
-    draw(&mut list, &tree, &mut text, &mut atlas, 2.0);
+    draw(
+        &mut list,
+        &tree,
+        &mut scene(&mut text, &mut atlas, &drawings),
+    );
     assert_eq!(atlas.rasterised, made);
     assert_eq!(list.len(), 11);
-    // The glass' quad in device pixels: the box (40 px in, 200 wide) and 32 px of shadow round it.
+    // One run: nothing is clipped and no image is read.
+    assert_eq!(list.runs().len(), 1);
+    // The glass' quad in device pixels: the box (40 px in, 200 wide) and 25 px of shadow round it (15 of blur
+    // and 10 of drop).
     let floats: Vec<f32> = list
         .data
         .as_chunks::<4>()
@@ -94,7 +115,7 @@ fn a_tree_becomes_quads_at_device_pixels() {
         .iter()
         .map(|b| f32::from_le_bytes(*b))
         .collect();
-    assert_eq!(floats[0..3], [80.0 - 64.0, 80.0 - 64.0, 400.0 + 128.0]);
+    assert_eq!(floats[0..3], [80.0 - 50.0, 80.0 - 50.0, 400.0 + 100.0]);
 }
 
 #[test]
@@ -109,6 +130,7 @@ fn a_full_atlas_is_emptied_and_the_list_built_again() {
                 &c.to_string(),
                 text::Style::new(size, 400 + (i as u16 % 5) * 100),
                 None,
+                Flow::Line,
             );
             keys.push(shaped.glyphs[0].0.physical((0.0, 0.0), 1.0).cache_key);
         }
@@ -156,8 +178,16 @@ fn pass_14_draws_the_picture_then_the_quads() {
     );
     let mut text = text();
     let (tree, [glass, title, button]) = panel(&mut text);
-    let (mut list, mut atlas) = (List::default(), Atlas::default());
-    draw(&mut list, &tree, &mut text, &mut atlas, 1.0);
+    let (mut list, mut atlas, drawings) = (List::default(), Atlas::default(), Drawings::default());
+    let mut scene = Scene {
+        text: &mut text,
+        atlas: &mut atlas,
+        drawings: &drawings,
+        scale: 1.0,
+        ring: None,
+        glass: true,
+    };
+    draw(&mut list, &tree, &mut scene);
 
     let (w, h, _) = renderer.render_size();
     renderer.frame(0.0, 0.0, |frame| {
