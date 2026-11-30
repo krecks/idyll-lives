@@ -6,7 +6,8 @@
 //!
 //! Rates: buttons and boxes are told at most every `INTERVAL_MS` (10 Hz). Form elements are told at once: the
 //! tools read `.value` right after they act, and the text field is the real `<input>` while it has the focus, so
-//! its rectangle must follow the drawn field without a tick's delay.
+//! its rectangle must follow the drawn field without a tick's delay. So is a node whose attributes changed (a
+//! state: `aria-checked`, `aria-pressed`, `disabled`): places and words wait for the tick, states do not.
 //!
 //! A value the shell reported (typed, or moved by the arrow keys) is `heard`, not told back, and a change of
 //! anything else leaves the element's value alone: an echo arriving after the next keystroke would undo it.
@@ -134,7 +135,9 @@ impl Mirror {
             }
             // (A node inside one the shell does not have yet waits with it.)
             let parent = node.parent == 0 || self.told.contains_key(&node.parent);
-            if parent && (due || node.kind.form()) {
+            // (A state that flipped, `aria-checked`, `disabled`: the tools read it right after they act.)
+            let state = told.is_some_and(|t| t.attrs != node.attrs);
+            if parent && (due || node.kind.form() || state) {
                 let value = told.is_none_or(|t| t.value != node.value);
                 self.told.insert(node.id, node.clone());
                 ops.push(Op::Set {
@@ -242,10 +245,18 @@ mod tests {
         let (ops, waiting) = m.diff(100.0, &nodes);
         assert_eq!(ops, [set(&nodes[2], false)]);
         assert!(!waiting);
+        // 10 ms after that tick the button is pressed down and moves: its state is told at once (with its place).
+        nodes[0].attrs = vec![("aria-pressed", "true".into())];
+        nodes[0].rect[1] += 1.0;
+        assert_eq!(m.diff(110.0, &nodes), (vec![set(&nodes[0], false)], false));
+        // A move alone waits.
+        nodes[0].rect[1] += 1.0;
+        assert_eq!(m.diff(120.0, &nodes), (vec![], true));
+        assert_eq!(m.diff(210.0, &nodes).0, [set(&nodes[0], false)]);
         // A widget that went is removed, and the order of the rest is told.
         nodes.remove(0);
         assert_eq!(
-            m.diff(250.0, &nodes).0,
+            m.diff(350.0, &nodes).0,
             [Op::Remove(1), Op::Order(0, vec![2, 3])]
         );
     }

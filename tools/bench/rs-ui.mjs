@@ -15,7 +15,10 @@
  *   pass timestamps, the client thread's time; and a cleared canvas alone, the floor under any pass 14.
  *
  *   cargo client-loader --bench && bun tools/bench/rs-ui.mjs [--port 5395] [--url http://…] [--threads worker,main]
- *     [--out render-plan/gate-2] [--json <file>] [--only checks,text,pass14] [--headed]
+ *     [--out render-plan/gate-2] [--json <file>] [--only checks,text,pass14] [--headed] [--throughput]
+ *
+ * `--throughput` (with `--only pass14 --threads main`): no vsync, so the GPU runs at its full clock and pass 14's own
+ * time can be read (at vsync it moves by a factor of 3 with the clock).
  *
  * Uses the dev server answering on `--port`, or starts one. Needs Playwright like render.mjs (`PLAYWRIGHT`). Gate
  * numbers are taken on the release profile (no `--dev`). Prints a line a check; exits non-zero when one fails.
@@ -35,7 +38,10 @@ const only = flag('only', 'checks,text,pass14').split(',');
 const out = resolve(ROOT, flag('out', 'render-plan/gate-2'));
 mkdirSync(out, { recursive: true });
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5395')) });
-const { browser } = await launch({ headless: !args.includes('--headed') });
+// (`--throughput`: no vsync and no frame-rate limit. At vsync an interface-only frame leaves the GPU nearly idle and
+// Apple's lowers its clock: pass 14's time then moves by a factor of 3 and cannot carry a budget, gpu-budget.md.)
+const throughput = args.includes('--throughput');
+const { browser } = await launch({ headless: !args.includes('--headed'), throughput });
 
 let failed = 0;
 const check = (thread, name, ok, got) => {
@@ -63,6 +69,8 @@ async function until(page, test, timeout = 5000) {
 /** The spike's page in a window of `width` × `height` CSS pixels at `ratio`. */
 async function open({ width, height, ratio, query }) {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: ratio });
+  // (Without vsync the client's own cap, a new player's 60, would still hold the frames back.)
+  if (throughput) await context.addInitScript(() => localStorage.setItem('open-sims-wasm.settings', JSON.stringify({ fpsCap: 0 })));
   const page = await context.newPage();
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
@@ -402,7 +410,7 @@ if (only.includes('pass14')) {
   ];
   for (const thread of threads) {
     // (The main thread: the gate's own rows only.)
-    for (const v of thread === 'main' ? variants.filter((v) => v.ratio === 2 && !v.bare && v.plain === 0) : variants) {
+    for (const v of thread === 'main' && !throughput ? variants.filter((v) => v.ratio === 2 && !v.bare && v.plain === 0) : variants) {
       const ok = (name, good, got) => check(thread, name, good, got);
       const kind = `${v.ratio}x ${v.bare ? 'no interface' : `load ${v.load}${v.plain === 2 ? ' no glass' : ''}`}${v.copy ? ' (picture copied, not composed)' : ''}`;
       const query = `&load=${v.load}&plain=${v.plain}${v.bare ? '&bare=1' : ''}${v.copy ? '&compose=copy' : ''}${thread === 'main' ? '&thread=main' : ''}`;
