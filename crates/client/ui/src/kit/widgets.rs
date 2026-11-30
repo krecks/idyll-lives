@@ -673,26 +673,38 @@ impl Build<'_> {
             access.value = number(*value);
         }
         let share = (((*value - min) / (max - min).max(f64::MIN_POSITIVE)) as f32).clamp(0.0, 1.0);
+        // (Placed by shares of the track, so nothing waits for a layout to say the slider's width: the thumb's
+        // middle travels inside a box half a thumb in from each end.)
         let response = self.with(el, |b| {
-            let width = b.rect(b.id()).map_or(0.0, |r| r[2]);
-            let at = share * (width - THUMB).max(0.0);
-            let line = |color| {
-                El::new()
-                    .absolute(Some(0.0), Some(9.0), None, None)
-                    .h(6.0)
-                    .bg(color, 3.0)
-            };
-            b.add(line(TRACK).w_full());
-            b.add(line(ACCENT).w(at + THUMB / 2.0));
-            let thumb = El::new()
-                .absolute(Some(at), Some(4.0), None, None)
-                .size(THUMB, THUMB)
-                .look(
-                    Look::fill(SURFACE, THUMB / 2.0)
-                        .border(1.0, HAIRLINE)
-                        .shadow(SHADOW_SM),
+            let line = |color| El::new().h(6.0).bg(color, 3.0);
+            b.add(line(TRACK).absolute(Some(0.0), Some(9.0), Some(0.0), None));
+            let travel =
+                El::new().absolute(Some(THUMB / 2.0), Some(0.0), Some(THUMB / 2.0), Some(0.0));
+            b.with(travel, |b| {
+                b.add(
+                    line(ACCENT)
+                        .absolute(Some(-THUMB / 2.0), Some(9.0), None, None)
+                        .w(THUMB / 2.0 + 3.0),
                 );
-            b.add(thumb);
+                let along = |el: El| el.style(|s| s.size.width = Dimension::percent(share));
+                b.add(along(line(ACCENT).absolute(
+                    Some(0.0),
+                    Some(9.0),
+                    None,
+                    None,
+                )));
+                let thumb = El::new()
+                    .absolute(None, Some(4.0), None, None)
+                    .style(|s| s.inset.left = LengthPercentageAuto::percent(share))
+                    .margin(-THUMB / 2.0, 0.0, 0.0, 0.0)
+                    .size(THUMB, THUMB)
+                    .look(
+                        Look::fill(SURFACE, THUMB / 2.0)
+                            .border(1.0, HAIRLINE)
+                            .shadow(SHADOW_SM),
+                    );
+                b.add(thumb);
+            });
         });
         let mut next = None;
         if let Some(told) = response

@@ -48,6 +48,8 @@ pub const GLASS_BLUR: f32 = 20.0;
 const QUAD: usize = 80;
 /// The atlas' side in texels.
 pub const ATLAS: u32 = 2048;
+/// What a drawing's mask takes of a frame's glyph budget.
+const MASK_COST: u32 = 8;
 /// A scroll bar's width and its distance from the box's edge, in interface pixels.
 pub const BAR: f32 = 6.0;
 const BAR_EDGE: f32 = 3.0;
@@ -292,6 +294,12 @@ impl Atlas {
         if let Some(kept) = self.masks.get(&key) {
             return *kept;
         }
+        // (A drawing takes several glyphs' time.)
+        if self.budget < MASK_COST {
+            self.starved = true;
+            return None;
+        }
+        self.budget -= MASK_COST;
         let slot = drawings
             .get(id)
             .filter(|_| w > 0 && h > 0)
@@ -310,6 +318,8 @@ pub struct Scene<'a> {
     pub scale: f32,
     /// The element with the keyboard's focus, shown by a ring in this colour.
     pub ring: Option<(taffy::NodeId, Color)>,
+    /// Glass reads the blurred picture (off, the `noglass` switch: its tint alone lies over the picture).
+    pub glass: bool,
 }
 
 /// The placed `tree` as quads in `list`.
@@ -393,7 +403,8 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
             Paint::None if look.border > 0.0 => list.boxed(rect, look, 0.0, opacity, scale),
             Paint::None => {}
             Paint::Solid => list.boxed(rect, look, 0.0, opacity, scale),
-            Paint::Glass => list.boxed(rect, look, 2.0, opacity, scale),
+            Paint::Glass if scene.glass => list.boxed(rect, look, 2.0, opacity, scale),
+            Paint::Glass => list.boxed(rect, look, 0.0, opacity, scale),
             Paint::Linear { to, angle } => {
                 let (sin, cos) = angle.to_radians().sin_cos();
                 list.push(

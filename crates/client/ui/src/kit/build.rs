@@ -31,7 +31,7 @@ pub struct Response {
     pub clicked: bool,
     /// How often since the last build (two activations may come within a frame).
     pub clicks: u8,
-    /// The click was the second of a double click.
+    /// It was double-clicked (told once, after the second click).
     pub double: bool,
     /// Clicked with the right button.
     pub secondary: bool,
@@ -194,6 +194,7 @@ impl Build<'_> {
         }
         response.rect = ui.tree.rect(node);
         ui.acted |= response.clicked
+            || response.double
             || response.secondary
             || response.dropped.is_some()
             || response.key.is_some()

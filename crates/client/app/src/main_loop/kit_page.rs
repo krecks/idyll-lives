@@ -8,7 +8,7 @@
 //! `&load=N` adds N more glass panels of text (a busy HUD's worth of quads) for the pass-14 measure; `&plain=1`
 //! makes the first panel plain white (the text samples beside the browser's), `&plain=2` every panel; `&bare=1`
 //! draws nothing of the interface and `&compose=copy` copies the picture instead of composing it (pass 14's
-//! floors); `&scale=1.5` sets the interface's scale. Keys: F3 the overlay; I runs 120 interface-only frames (a
+//! floors); `&scale=1.5` sets the interface's scale; `&diag=noglass` draws glass without its blur. Keys: F3 the overlay; I runs 120 interface-only frames (a
 //! label changes each frame), S 120 scene frames.
 //!
 //! Also here, for the screens to come: how the kit meets the shell (`input`, `heard`, `encode`).
@@ -963,6 +963,8 @@ impl Page {
             self.ui.invalidate();
         }
         more |= toast;
+        // (`?diag=noglass`: glass without its blur.)
+        self.ui.set_glass(!renderer.diag.has("noglass"));
         let canvas = Canvas {
             width: size.width as f32,
             height: size.height as f32,

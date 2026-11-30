@@ -879,3 +879,24 @@ fn text_rasterised_ahead_is_not_rasterised_again_and_a_frame_takes_only_its_shar
     assert_eq!(ui.atlas.rasterised, warmed);
     assert!(!ui.atlas.starved && out.changed);
 }
+
+#[test]
+fn a_slider_is_right_after_one_build() {
+    // The thumb is placed by shares of the track, not by a width an earlier layout said.
+    let mut ui = Ui::new(text());
+    let mut value = 40.0;
+    ui.frame(0.0, CANVAS, clock, &mut |b| {
+        b.with(El::row().w(316.0), |b| {
+            b.slider("Volume", &mut value, 0.0, 100.0, 1.0);
+        });
+    });
+    assert_eq!(ui.counts[0], 1);
+    let thumb = ui
+        .tree
+        .placed()
+        .find(|(p, e)| p.rect[2] == 16.0 && p.rect[3] == 16.0 && e.look.radius == 8.0)
+        .map(|(p, _)| p.rect)
+        .expect("the thumb");
+    // 40 of 100 along the 300 the thumb's middle travels.
+    assert_eq!(thumb[0], 120.0);
+}

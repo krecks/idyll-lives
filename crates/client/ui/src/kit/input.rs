@@ -139,11 +139,11 @@ impl Ui {
                 return false;
             }
             Pointer::Click(count) => {
+                // (The clicks themselves were counted when the pointer was let go.)
                 if count >= 2
                     && let Some(kept) = hit_id.and_then(|id| self.kept.get_mut(&id))
                 {
                     kept.double = true;
-                    kept.clicks = kept.clicks.max(1);
                     self.touch(hit_id);
                 }
                 return over;

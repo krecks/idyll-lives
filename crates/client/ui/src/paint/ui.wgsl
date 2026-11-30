@@ -127,25 +127,28 @@ fn fs(v: V) -> @location(0) vec4f {
   }
   // 0 and 2: one quad for the box and the shadow round it, so nothing is blended under the box, which hides it.
   let half = v.half - v.extra.x;
-  let blur = v.params.w;
-  var under = vec4f(0.0);
-  if v.extra.x > 0.0 {
-    let shade = (1.0 - smoothstep(-blur, blur, sd(v.local - vec2f(0.0, v.extra.y), half, v.params.x))) * v.extra.z;
-    under = vec4f(SHADOW * shade, shade);
-  }
   let d = sd(v.local, half, v.params.x);
-  if d >= 0.5 {
-    return under;
+  var panel = vec4f(0.0);
+  // How much of what lies under the box shows at this pixel.
+  var through = 1.0;
+  if d < 0.5 {
+    var fill = v.color;
+    if kind == 2.0 {
+      let back = textureSampleLevel(glass, smp, v.pos.xy / u.size, 0.0).rgb;
+      fill = vec4f(mix(back, v.color.rgb, v.color.a), 1.0);
+    }
+    // The border lies inside the edge, over the fill.
+    let edge = v.border.a * (1.0 - clamp(0.5 - (d + v.params.y), 0.0, 1.0)) * step(0.001, v.params.y);
+    let a = (edge + fill.a * (1.0 - edge)) * v.extra.w;
+    let cover = clamp(0.5 - d, 0.0, 1.0);
+    panel = vec4f((v.border.rgb * edge + fill.rgb * fill.a * (1.0 - edge)) * v.extra.w, a) * cover;
+    through = 1.0 - a * cover;
   }
-  var fill = v.color;
-  if kind == 2.0 {
-    let back = textureSampleLevel(glass, smp, v.pos.xy / u.size, 0.0).rgb;
-    fill = vec4f(mix(back, v.color.rgb, v.color.a), 1.0);
+  // The shadow, only where it shows: not under an opaque box (most of a glass panel's pixels).
+  if v.extra.x > 0.0 && through > 0.004 {
+    let blur = v.params.w;
+    let shade = (1.0 - smoothstep(-blur, blur, sd(v.local - vec2f(0.0, v.extra.y), half, v.params.x))) * v.extra.z;
+    panel += vec4f(SHADOW * shade, shade) * through;
   }
-  // The border lies inside the edge, over the fill.
-  let edge = v.border.a * (1.0 - clamp(0.5 - (d + v.params.y), 0.0, 1.0)) * step(0.001, v.params.y);
-  let a = (edge + fill.a * (1.0 - edge)) * v.extra.w;
-  let cover = clamp(0.5 - d, 0.0, 1.0);
-  let panel = vec4f((v.border.rgb * edge + fill.rgb * fill.a * (1.0 - edge)) * v.extra.w, a) * cover;
-  return panel + under * (1.0 - a * cover);
+  return panel;
 }

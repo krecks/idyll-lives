@@ -196,6 +196,10 @@ pub struct Ui {
     /// Places changed without a layout (a scroll, a transition).
     pub(crate) replace: bool,
     pub(crate) repaint: bool,
+    /// The mirror's nodes may have changed, or some wait for their tick.
+    mirror_due: bool,
+    /// Glass is drawn with its blur (off: the `noglass` switch).
+    glass: bool,
     /// A response was taken in this build: its handler may have changed what the screen shows.
     pub(crate) acted: bool,
     /// A value of this build is on its way to its target.
@@ -279,6 +283,8 @@ impl Ui {
             relayout: false,
             replace: false,
             repaint: false,
+            mirror_due: true,
+            glass: true,
             acted: false,
             animating: false,
             loop_at: 0.0,
@@ -302,6 +308,12 @@ impl Ui {
 
     pub fn scale(&self) -> f32 {
         self.scale
+    }
+
+    /// Glass with its blur, or (the `noglass` switch) as its tint alone over the picture.
+    pub fn set_glass(&mut self, on: bool) {
+        self.repaint |= self.glass != on;
+        self.glass = on;
     }
 
     /// Reduced motion (the setting, or the system's): transitions end at once.
@@ -355,6 +367,7 @@ impl Ui {
         self.touch(id);
         self.focus = id;
         self.mirror.focus(id.map_or(0, mirror_id));
+        self.mirror_due = true;
         if let Some(id) = id {
             self.show(id);
         }
@@ -457,6 +470,7 @@ impl Ui {
         self.set_kids(base, root.kids);
         self.set_kids(overlay, over);
         self.dirty |= self.acted;
+        self.mirror_due = true;
         self.counts[0] += 1;
     }
 
@@ -484,6 +498,7 @@ impl Ui {
         self.relayout = false;
         self.replace = false;
         self.repaint = true;
+        self.mirror_due = true;
         self.counts[1] += 1;
     }
 
@@ -524,18 +539,26 @@ impl Ui {
             if self.dirty {
                 continue;
             }
-            let start = clock();
-            self.lay_out();
-            work[1] += clock() - start;
+            // (A build that changed looks alone needs no layout.)
+            if self.relayout {
+                let start = clock();
+                self.lay_out();
+                work[1] += clock() - start;
+            }
         }
         self.dirty_next |= self.animating;
         if self.relayout {
             let start = clock();
             self.lay_out();
             work[1] += clock() - start;
-        } else if self.replace || (self.tree.looping && now - self.loop_at >= LOOP_MS) {
+        } else if self.replace {
             self.tree.place(now);
             self.replace = false;
+            self.repaint = true;
+            self.mirror_due = true;
+        } else if self.tree.looping && now - self.loop_at >= LOOP_MS {
+            // (A loop moves nothing the mirror shows.)
+            self.tree.place(now);
             self.repaint = true;
         }
         let changed = self.repaint || self.atlas.starved;
@@ -556,24 +579,28 @@ impl Ui {
                 drawings: &self.drawings,
                 scale: self.device,
                 ring,
+                glass: self.glass,
             };
             paint::draw(&mut self.list, &self.tree, &mut scene);
             work[2] = clock() - start;
             self.counts[2] += 1;
             self.work = work;
         }
-        let mut nodes = self.tree.nodes(self.scale);
-        // A dialog is open: what is outside it is out of the keyboard's and the readers' reach.
-        if let Some(dialog) = self.dialog() {
-            for node in nodes.iter_mut().filter(|n| n.parent == 0 && n.id != dialog) {
-                node.attrs.push(("inert", String::new()));
+        let mut ops = Vec::new();
+        if self.mirror_due {
+            let mut nodes = self.tree.nodes(self.scale);
+            // A dialog is open: what is outside it is out of the keyboard's and the readers' reach.
+            if let Some(dialog) = self.dialog() {
+                for node in nodes.iter_mut().filter(|n| n.parent == 0 && n.id != dialog) {
+                    node.attrs.push(("inert", String::new()));
+                }
             }
+            (ops, self.mirror_due) = self.mirror.diff(now, &nodes);
         }
-        let (ops, waiting) = self.mirror.diff(now, &nodes);
         Out {
             ops,
             changed,
-            more: waiting
+            more: self.mirror_due
                 || self.dirty
                 || self.dirty_next
                 || !self.runs.is_empty()
