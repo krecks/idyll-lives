@@ -71,6 +71,12 @@ pub use play::Opened;
 mod previews;
 mod residents;
 mod street;
+#[cfg(target_arch = "wasm32")]
+mod voices;
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "lot_view/voices_native.rs"]
+mod voices;
+pub use voices::{Site as VoiceSite, set_site as set_voice_site};
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
@@ -1673,6 +1679,7 @@ impl LotView {
             game: None,
             early: Vec::new(),
             setup: play::Setup {
+                page: url.to_string(),
                 settings: setup.0,
                 saves: setup.1,
                 link: link.clone(),

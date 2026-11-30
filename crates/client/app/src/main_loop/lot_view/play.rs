@@ -42,6 +42,8 @@ pub struct Opened {
 
 /// What a session is made with, kept from the lot view's start.
 pub struct Setup {
+    /// The page's address (the voices' files are fetched against it).
+    pub page: String,
     pub settings: Settings,
     pub saves: Saves,
     pub link: Link,
@@ -129,6 +131,8 @@ pub struct Play {
     kept: Option<(f64, u32)>,
     /// Build mode's previews put on the lot: how many times, the mean and the most (ms).
     shows: (u32, f64, f64),
+    /// The residents' voices (ML-05).
+    pub voices: super::voices::Voices,
 }
 
 /// What the lot view shows the session of the picture.
@@ -333,6 +337,7 @@ pub(super) fn deliver(
             return;
         };
         let Setup {
+            page,
             settings,
             saves,
             link,
@@ -392,6 +397,7 @@ pub(super) fn deliver(
             build_rev: 0,
             kept: None,
             shows: (0, 0.0, 0.0),
+            voices: super::voices::Voices::new(content.clone(), page, wake.clone()),
         });
         return;
     };
@@ -583,7 +589,10 @@ impl LotView {
                     g.pointer.event(event, &mut Hands { s, seen: &seen });
                     g.session.walk_blur();
                 }
-                Input::Visible(on) => s.visible(*on),
+                Input::Visible(on) => {
+                    s.visible(*on);
+                    g.voices.hidden = !*on;
+                }
                 _ => {}
             }
         }
@@ -644,6 +653,9 @@ impl LotView {
         self.hear(&mut g, now);
         self.lay_overlays(&mut g, now);
         self.build_preview(&mut g, renderer);
+        let speaking = self.speak(&mut g, now);
+        // (The director's answers and toasts.)
+        self.perform(&mut g, None);
         // The marker over the resident looked at (`setSelectedSim`), in their mood's colour.
         let head = g.selected.and_then(|id| {
             let head = self.life.as_ref()?.head(id as usize)?;
@@ -657,7 +669,46 @@ impl LotView {
         let took = worker::now() - began;
         g.ms = [g.ms[0] + (took - g.ms[0]) * 0.05, g.ms[1].max(took)];
         self.game = Some(g);
-        more
+        more || speaking
+    }
+
+    /// The residents' voices for the frame (ML-05): whether a line is being made, written or played.
+    fn speak(&mut self, g: &mut Play, now: f64) -> bool {
+        let Some(content) = self.content.clone() else {
+            return false;
+        };
+        let sim = self
+            .loading
+            .borrow()
+            .bridge
+            .as_ref()
+            .and_then(|b| b.thread_stats());
+        let css = self.build.css();
+        let building = self.builds.busy();
+        let Play {
+            voices,
+            session,
+            snap,
+            ..
+        } = g;
+        let rows = snap.rows.borrow();
+        let f = client_audio::feed::Frame {
+            curr: &rows,
+            layout: &snap.layout,
+            now,
+        };
+        voices.frame(
+            now,
+            &f,
+            session,
+            self.life.as_mut(),
+            &self.play,
+            css,
+            self.world.as_deref(),
+            &content,
+            sim,
+            building,
+        )
     }
 
     /// The bubbles and the room tags where this frame draws their residents and rooms; the rooms' tinted floors
@@ -837,17 +888,21 @@ impl LotView {
                     let why = format!("The game stopped because of an error: {}", crash.detail);
                     super::super::fatal(&why);
                 }
-                // (Nobody answers yet: the voices are ML-05's, reports D-02's.)
-                Effect::Answer { .. } => g.session.answered(None),
+                Effect::Answer {
+                    with,
+                    from,
+                    words,
+                    before,
+                } => g.voices.answer(with, from, words, before),
+                Effect::Conversation { a, b } => g.voices.conversation(a, b, g.clock),
                 Effect::Report { .. } => g
                     .session
                     .reported(Err("Debug reports are not in the Rust client yet.".into())),
-                // The town's stream and the catalog's pictures are the lot view's own builds and R-20's; a
-                // conversation's voices ML-05's; blueprints are asked of whoever holds the stored ones (U-04).
+                // The town's stream and the catalog's pictures are the lot view's own builds and R-20's;
+                // blueprints are asked of whoever holds the stored ones (U-04).
                 Effect::StreamTown
                 | Effect::CatalogHold(_)
                 | Effect::CatalogAhead
-                | Effect::Conversation { .. }
                 | Effect::SaveBlueprint { .. }
                 | Effect::BuildBlueprint { .. } => {}
             }
@@ -931,6 +986,7 @@ impl LotView {
         stats["frameMs"] = serde_json::json!({ "mean": g.ms[0], "most": g.ms[1] });
         stats["sounds"] = g.sounds.into();
         stats["sound"] = sound::with(|h| h.stats()).unwrap_or_default();
+        stats["voices"] = g.voices.json(&g.session, self.life.as_ref());
         stats["storey"] = g.storey.into();
         let (w, h) = self.build.css();
         let on_screen = |[x, y]: [f64; 2]| x >= 0.0 && y >= 0.0 && x < w && y < h;
@@ -1153,6 +1209,17 @@ impl LotView {
                         "grid": p.grid.is_some(), "leftDrag": p.left_drag, "keepHidden": p.keep_hidden,
                     })
                 })),
+                "__voices.stats" => Ok(g.voices.json(s, self.life.as_ref())),
+                "__voices.say" => {
+                    g.voices
+                        .asked
+                        .push((num(0).unwrap_or(-1.0), text(1).to_string()));
+                    Ok(Value::Null)
+                }
+                "__voices.stall" => {
+                    g.voices.stall = num(0).unwrap_or(0.0);
+                    Ok(Value::Null)
+                }
                 "__osw.visible" => {
                     s.visible(args.first().and_then(Value::as_bool).unwrap_or(true));
                     Ok(Value::Null)
@@ -1263,7 +1330,7 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are D-02's.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 61] = [
+pub const HOOKS: [&str; 64] = [
     "__osw.view",
     "__osw.home",
     "__osw.structure",
@@ -1292,6 +1359,9 @@ pub const HOOKS: [&str; 61] = [
     "__osw.sound",
     "__osw.mix",
     "__osw.soundOf",
+    "__voices.stats",
+    "__voices.say",
+    "__voices.stall",
     "__send",
     "__world",
     "__items",

@@ -63,7 +63,7 @@ fn err(e: impl std::fmt::Debug) -> JsValue {
 
 /// The bench page's entry: `window.__llmPerf(options)` and `window.__voicePerf(options)`, each a run in a fresh ML
 /// worker started from `worker_url` (the generated entry) with this module.
-#[wasm_bindgen]
+#[cfg_attr(feature = "entries", wasm_bindgen)]
 pub fn ml_page_main(worker_url: String) -> Result<(), JsValue> {
     let window = web_sys::window().ok_or("ml_page_main: not a page")?;
     for (hook, kind) in [("__llmPerf", "llm"), ("__voicePerf", "voice")] {
@@ -390,7 +390,7 @@ pub(crate) fn mark(name: &str) {
 }
 
 /// The ML worker's entry: answers one request (`{ kind, options, base }`) with `{ report }` or `{ error }`.
-#[wasm_bindgen]
+#[cfg_attr(feature = "entries", wasm_bindgen)]
 pub fn ml_main() {
     let on = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
         let d = e.data();

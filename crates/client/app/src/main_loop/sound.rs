@@ -7,7 +7,7 @@
 //! it, `tick` runs each frame, `blip` plays an interface sound, `world` and `frame` give the world's sound what the
 //! lot shows and the snapshot says.
 
-use client_audio::commands::{Mixer, Port};
+use client_audio::commands::{Mixer, Place, Port};
 use client_audio::feed::{Frame, Game, View, WorldView};
 use client_audio::lifecycle::{Ctx, Lifecycle};
 use client_audio::made::{Maker, Want, from_bytes};
@@ -261,6 +261,42 @@ impl Hub {
             w.hush(&mut self.mixer, idle, running);
         }
         self.mixer.pump();
+    }
+
+    /// A voice clip (24 kHz) at `place` (ML-05's director): its handle, None while sound cannot play.
+    pub fn clip_play(&mut self, samples: Vec<f32>, place: Place) -> Option<u32> {
+        let running = self.life.running();
+        let rate = client_audio::voices::player::SAMPLE_RATE;
+        self.clips
+            .play(&mut self.mixer, running, samples, rate, place)
+    }
+
+    pub fn clip_place(&mut self, id: u32, place: Place) {
+        self.clips.set_place(&mut self.mixer, id, place);
+    }
+
+    pub fn clip_stop(&mut self, id: u32) {
+        self.clips.stop(&mut self.mixer, id);
+    }
+
+    pub fn clips_ended(&mut self) -> Vec<u32> {
+        self.clips.take_ended()
+    }
+
+    /// How long until the clip's first sample is heard (s; below 0: since), once it started.
+    pub fn clip_heard_in(&self, id: u32) -> Option<f64> {
+        Some(self.clips.heard_at(id)? - self.mixer.now())
+    }
+
+    /// Where a voice at tile point (`x`, `z`) is heard from at `pan`: the room's reverb, a wall's muffling.
+    pub fn voice_place(&self, pan: f64, x: f64, z: f64) -> Place {
+        self.world.as_ref().map_or(
+            Place {
+                pan,
+                ..Place::default()
+            },
+            |w| client_audio::world::place_at(&w.acoustics, pan, x, z),
+        )
     }
 
     /// The gust over the ground at (x, z) at `now` ms (as the grass shader reads it).

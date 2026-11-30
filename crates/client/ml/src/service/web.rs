@@ -726,9 +726,11 @@ pub struct WebWorker<M> {
 }
 
 impl<M> WebWorker<M> {
-    /// Starts the worker at `url` (the generated entry) with this module; `route` takes what it sends.
+    /// Starts the worker at `url` (the generated entry) with `module` (the ML module, compiled); `route` takes what it
+    /// sends.
     pub fn spawn(
         url: &str,
+        module: &JsValue,
         route: impl Fn(JsValue) + 'static,
         failed: impl Fn(String) + 'static,
     ) -> WebWorker<M> {
@@ -757,7 +759,7 @@ impl<M> WebWorker<M> {
             failed(e.message())
         });
         w.set_onerror(Some(err.as_ref().unchecked_ref()));
-        let _ = w.post_message(&obj(&[("module", wasm_bindgen::module())]));
+        let _ = w.post_message(&obj(&[("module", module.clone())]));
         WebWorker {
             w,
             ready,
@@ -791,16 +793,25 @@ pub struct Hub {
     pub llm: LlmService<WebWorker<ToLlm>>,
     pub voice: VoiceService<WebWorker<ToVoice>>,
     wakers: Vec<Waker>,
-    /// What the services finished, until `PageEnv` takes it by id.
-    llm_out: Vec<(u32, Outcome<GenResult>)>,
-    voice_out: Vec<(u32, Outcome<Clip>)>,
+    /// What the services finished, until `PageEnv` (or the client) takes it by id.
+    pub llm_out: Vec<(u32, Outcome<GenResult>)>,
+    pub voice_out: Vec<(u32, Outcome<Clip>)>,
+    /// Called after each pump (the client asks for a frame: the voices' director takes what came).
+    pub on_pump: Option<Rc<dyn Fn()>>,
 }
 
 pub type HubRef = Rc<RefCell<Hub>>;
 
 impl Hub {
+    /// The hub on the page that runs this module (the bench pages).
     pub fn new(worker_url: &str, settings: VoiceSettings) -> HubRef {
+        Hub::with_module(worker_url, wasm_bindgen::module(), settings)
+    }
+
+    /// The hub of another module's thread (the client's): the workers start `module`, the ML module compiled.
+    pub fn with_module(worker_url: &str, module: JsValue, settings: VoiceSettings) -> HubRef {
         let url = worker_url.to_string();
+        let module2 = module.clone();
         Rc::new_cyclic(|me: &Weak<RefCell<Hub>>| {
             let (m1, m2, m3, m4) = (me.clone(), me.clone(), me.clone(), me.clone());
             let u2 = url.clone();
@@ -808,6 +819,7 @@ impl Hub {
                 let (a, b) = (m1.clone(), m2.clone());
                 WebWorker::spawn(
                     &url,
+                    &module,
                     move |d| {
                         if let (Some(m), Some(h)) = (decode_llm(&d), a.upgrade()) {
                             let mut hub = h.borrow_mut();
@@ -838,6 +850,7 @@ impl Hub {
                 let (a, b) = (m3.clone(), m4.clone());
                 WebWorker::spawn(
                     &u2,
+                    &module2,
                     move |d| {
                         if let (Some(m), Some(h)) = (decode_voice(&d), a.upgrade()) {
                             let mut hub = h.borrow_mut();
@@ -871,6 +884,7 @@ impl Hub {
                 wakers: vec![],
                 llm_out: vec![],
                 voice_out: vec![],
+                on_pump: None,
             })
         })
     }
@@ -889,6 +903,9 @@ impl Hub {
         self.voice_out.extend(self.voice.take_outcomes());
         for w in self.wakers.drain(..) {
             w.wake();
+        }
+        if let Some(f) = &self.on_pump {
+            f();
         }
     }
 }
@@ -1013,32 +1030,37 @@ fn frame_loop(frames: Rc<RefCell<(bool, Vec<f64>)>>) {
     }
 }
 
+/// The graphics card as the device reports are kept by (`vendor architecture device`; "none" without WebGPU).
+pub async fn gpu_name() -> String {
+    let gpu = get(&get(&js_sys::global(), "navigator"), "gpu");
+    let Ok(f) = get(&gpu, "requestAdapter").dyn_into::<js_sys::Function>() else {
+        return "none".into();
+    };
+    let Ok(p) = f.call0(&gpu) else {
+        return "none".into();
+    };
+    let Ok(a) = JsFuture::from(Promise::resolve(&p)).await else {
+        return "none".into();
+    };
+    let info = get(&a, "info");
+    if info.is_undefined() {
+        return "none".into();
+    }
+    let parts: Vec<String> = ["vendor", "architecture", "device"]
+        .iter()
+        .filter_map(|k| get(&info, k).as_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        "gpu".into()
+    } else {
+        parts.join(" ")
+    }
+}
+
 impl Env for PageEnv {
     async fn gpu_name(&mut self) -> String {
-        let gpu = get(&get(&js_sys::global(), "navigator"), "gpu");
-        let Ok(f) = get(&gpu, "requestAdapter").dyn_into::<js_sys::Function>() else {
-            return "none".into();
-        };
-        let Ok(p) = f.call0(&gpu) else {
-            return "none".into();
-        };
-        let Ok(a) = JsFuture::from(Promise::resolve(&p)).await else {
-            return "none".into();
-        };
-        let info = get(&a, "info");
-        if info.is_undefined() {
-            return "none".into();
-        }
-        let parts: Vec<String> = ["vendor", "architecture", "device"]
-            .iter()
-            .filter_map(|k| get(&info, k).as_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        if parts.is_empty() {
-            "gpu".into()
-        } else {
-            parts.join(" ")
-        }
+        gpu_name().await
     }
     async fn has_webgpu(&mut self) -> bool {
         let gpu = get(&get(&js_sys::global(), "navigator"), "gpu");

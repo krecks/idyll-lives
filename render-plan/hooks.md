@@ -102,7 +102,7 @@ and `.buildShows` (Build mode's previews put on the lot: count, mean and most ms
 | `__lookInside` | `name, storey = 0` | `number \| null` (the lot) | `check.mjs` | D-02 |
 | `__birds`, `__birdFly`, `__birdTime` | -, `(id, where)`, `(scale)` | the birds' debug state; `undefined` | dev | D-02 |
 | `__townEditor` | (TS: the editor object) | becomes an object of functions: `draft()`, `settling()`, `stageTool(…)` as `create.mjs` uses them | `create.mjs` | D-02 |
-| `__voices` | (TS: the voice object, `?debug`) | the voices' state as JSON | dev | D-02 |
+| `__voices` | (TS: the voice object, `?debug`) | the voices' state as JSON | dev | D-02; ML-05 put up `__voices.stats()` (the director's counts, the services, `heard`, the subtitles `said`, the rows whose `mouths` move and their `segments`), `__voices.say(id, text)` and `__voices.stall(ms)` (a bench build's checks, `rs-voices.mjs`) and `__gameStats().session.voices` |
 | `__llmBench` | - | `DeviceReport \| null` (the model's device test) | dev | D-02 |
 | `__memtrace` | `top?` | - | `gameplay.mjs` (`?memtrace`) | dropped (T-01 edits the reader) |
 | `__samplers` | - | - | `land.mjs` | dropped: WebGL2 texture units (T-01) |

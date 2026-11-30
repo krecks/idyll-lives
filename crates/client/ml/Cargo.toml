@@ -8,6 +8,12 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = ["entries"]
+# The module's own entries (`ml_main`, `ml_page_main`): off where another module links the services (the client,
+# ML-05), so they and the runtime behind them stay out of it.
+entries = []
+
 [dependencies]
 client-base = { path = "../base" }
 client-media = { path = "../media" }

@@ -11,7 +11,7 @@ use crate::made::Maker;
 use crate::wire;
 
 /// The clips' sample rate (`voice/protocol.ts` `SAMPLE_RATE`).
-pub const SAMPLE_RATE: f32 = 44_100.0;
+pub const SAMPLE_RATE: f32 = 24_000.0;
 
 struct Clip {
     id: u32,

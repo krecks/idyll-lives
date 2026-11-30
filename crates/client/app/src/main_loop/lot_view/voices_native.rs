@@ -1,0 +1,63 @@
+//! The voices without a page (a native build checks and tests the client): nothing speaks.
+#![allow(dead_code)]
+
+use super::residents::Life;
+use client_audio::feed::Frame;
+use client_base::content_index::Content;
+use client_base::protocol_worker::SimThreadStats;
+use client_game::bridge::World;
+use client_game::session::Session;
+use client_scene::camera::PlayCamera;
+use std::rc::Rc;
+
+#[derive(Clone, Default)]
+pub struct Site {
+    pub worker: String,
+    pub module: String,
+    pub reports: Option<String>,
+}
+
+pub fn set_site(_: Site) {}
+
+pub struct Voices {
+    pub hidden: bool,
+    pub stall: f64,
+    #[cfg(feature = "bench")]
+    pub asked: Vec<(f64, String)>,
+}
+
+impl Voices {
+    pub fn new(_: Rc<Content>, _: &str, _: Rc<dyn Fn()>) -> Voices {
+        Voices {
+            hidden: false,
+            stall: 0.0,
+            #[cfg(feature = "bench")]
+            asked: Vec::new(),
+        }
+    }
+
+    pub fn conversation(&mut self, _: f64, _: f64, _: f64) {}
+
+    pub fn answer(&mut self, _: f64, _: f64, _: String, _: String) {}
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        _: f64,
+        _: &Frame,
+        _: &mut Session,
+        _: Option<&mut Life>,
+        _: &PlayCamera,
+        _: (f64, f64),
+        _: Option<&World>,
+        _: &Content,
+        _: Option<SimThreadStats>,
+        _: bool,
+    ) -> bool {
+        false
+    }
+
+    pub fn json(&self, _: &Session, _: Option<&Life>) -> serde_json::Value {
+        serde_json::Value::Null
+    }
+}

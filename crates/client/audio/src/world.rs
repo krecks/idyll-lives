@@ -217,7 +217,7 @@ pub struct WorldSound {
 }
 
 /// Where a sound made at tile point (`x`, `z`) is, on screen at `pan`.
-fn place_at(ac: &Acoustics, pan: f64, x: f64, z: f64) -> Place {
+pub fn place_at(ac: &Acoustics, pan: f64, x: f64, z: f64) -> Place {
     let mut rooms = [0.0; 3];
     if let Some(i) = ac
         .size_at(x, z)

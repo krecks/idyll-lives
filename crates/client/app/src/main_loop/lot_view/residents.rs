@@ -373,6 +373,32 @@ impl Life {
         self.chars.as_ref()?.stride(i)
     }
 
+    /// Lip sync on resident row `row` from `start` (s, the frames' clock; ML-05's director); None stops it.
+    pub fn set_speech(
+        &mut self,
+        row: usize,
+        track: Option<client_media::visemes::VisemeTrack>,
+        start: f64,
+    ) {
+        if let Some(c) = &mut self.chars {
+            c.set_speech(row, track, start);
+        }
+    }
+
+    /// The rows whose mouths follow a line now, and the mouth shape each is at (its segment of the line; it moves
+    /// only while the face is drawn big enough for its morphs): `__voices.stats`.
+    #[cfg(feature = "bench")]
+    pub fn speaking(&self) -> Vec<(usize, i32)> {
+        let Some(c) = &self.chars else { return vec![] };
+        (0..256)
+            .filter_map(|i| {
+                c.rig(i)
+                    .filter(|r| r.speech.is_some())
+                    .map(|r| (i, r.speech_seg))
+            })
+            .collect()
+    }
+
     /// The residents are built (not loading, not being built again).
     pub fn ready(&self) -> bool {
         self.chars.is_some() || self.built.borrow().is_some() || self.failed.get()
