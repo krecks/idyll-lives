@@ -58,6 +58,8 @@ enum Done {
     /// A save written (or not): an autosave; the hook call waiting for it and the slot.
     Saved(bool, Option<u32>, Result<String, String>),
     Text(Result<String, String>),
+    /// A debug report kept (where), or why not.
+    Report(Result<String, String>),
 }
 
 /// The pointer's gestures given to the session (`input.ts`' handlers in `session.ts`).
@@ -136,6 +138,8 @@ pub struct Play {
     pub voices: super::voices::Voices,
     /// The blueprints the session asked for, for Build mode's screens to keep or build (U-04, `pictures.rs`).
     pub blueprint_asks: Rc<RefCell<Vec<BlueprintAsk>>>,
+    /// A debug report asked for off the frame (its note), taken at the next frame.
+    report_asked: Option<String>,
 }
 
 /// A blueprint asked for: the simulation's answer for one to keep under its name, or one kept to build (its id).
@@ -405,6 +409,7 @@ pub(super) fn deliver(
             ms: [0.0; 2],
             sounds: 0,
             blueprint_asks: Rc::default(),
+            report_asked: None,
             sound_world: None,
             shots: 0,
             walk_views: 0,
@@ -438,7 +443,6 @@ impl Play {
         hook: Option<u32>,
     ) {
         let data = bridge.request_save();
-        #[cfg(feature = "bench")]
         let began = worker::now();
         let meta = self
             .session
@@ -454,8 +458,7 @@ impl Play {
                 let id = meta.id.clone();
                 let data = data.await?;
                 saves.write(&SaveRecord { meta, data }).await?;
-                #[cfg(feature = "bench")]
-                crate::hooks::spans::record("save", began, worker::now() - began, Some(id.clone()));
+                crate::debug::span("save", began, || Some(id.clone()));
                 Ok(id)
             }
             .await;
@@ -655,6 +658,17 @@ impl LotView {
                 Done::Events(events) => g.session.journal(events),
                 Done::Social(target, options) => g.session.social_options(target, options),
                 Done::Text(text) => g.session.reported(text),
+                Done::Report(done) => {
+                    // (`saveDebugReport`'s toasts.)
+                    match &done {
+                        Ok(path) => g.session.toast(&format!("Debug report saved: {path}")),
+                        Err(why) => {
+                            web_sys::console::error_1(&format!("[debug] report failed: {why}").into());
+                            g.session.toast(&format!("Couldn't save the debug report: {why}"));
+                        }
+                    }
+                    g.session.reported(done);
+                }
                 Done::Saved(auto, hook, written) => {
                     if let Some(id) = hook {
                         let (ok, json) = match &written {
@@ -681,6 +695,15 @@ impl LotView {
             g.session.frame(now, &seen) | walking
         };
         self.perform(&mut g, Some(renderer));
+        // (A report asked for by an event or a hook: taken now, with the renderer.)
+        if let Some(note) = g.report_asked.take() {
+            let l = self.loading.borrow();
+            if let Some(bridge) = &l.bridge {
+                let at = Report { picture: &mut self.save_picture, shown: self.reported, css: self.build.css(),
+                    pose: self.play.pose(), page: &self.setup.page };
+                at.take(&mut g, bridge, renderer, note);
+            }
+        }
         self.hear(&mut g, now);
         self.lay_overlays(&mut g, now);
         self.build_preview(&mut g, renderer);
@@ -808,7 +831,7 @@ impl LotView {
     }
 
     /// What the session asked for, performed in order.
-    fn perform(&mut self, g: &mut Play, renderer: Option<&mut Renderer>) {
+    fn perform(&mut self, g: &mut Play, mut renderer: Option<&mut Renderer>) {
         if !g.session.asked() {
             return;
         }
@@ -935,9 +958,19 @@ impl LotView {
                     before,
                 } => g.voices.answer(with, from, words, before),
                 Effect::Conversation { a, b } => g.voices.conversation(a, b, g.clock),
-                Effect::Report { .. } => g
-                    .session
-                    .reported(Err("Debug reports are not in the Rust client yet.".into())),
+                // A debug report (F8): the view's picture, the state, the rest the report needs (`debug::report`); taken
+                // with the frame's renderer (an event's or a hook's effects come without one).
+                Effect::Report { note } => match renderer.as_deref_mut() {
+                    Some(r) => {
+                        let at = Report { picture: &mut self.save_picture, shown: self.reported, css: self.build.css(),
+                            pose: self.play.pose(), page: &self.setup.page };
+                        at.take(g, bridge, r, note);
+                    }
+                    None => {
+                        g.report_asked = Some(note);
+                        (g.wake)();
+                    }
+                },
                 // The town's stream and the catalog's pictures are the lot view's own builds and R-20's.
                 Effect::StreamTown | Effect::CatalogHold(_) | Effect::CatalogAhead => {}
                 // Blueprints: the stored ones are Build mode's screens' (U-04, `pictures.rs`).
@@ -1036,6 +1069,16 @@ impl LotView {
             let who = g.glide.take();
             g.session.glided(who);
         }
+    }
+
+    /// The game's part of a dev play log sample: its day, time and speed, the residents, the simulation's thread.
+    #[cfg(feature = "dev")]
+    pub fn devlog_sample(&self) -> Option<serde_json::Value> {
+        let g = self.game.as_ref()?;
+        let c = &g.session.game.clock;
+        let sim = self.loading.borrow().bridge.as_ref().and_then(SimBridge::thread_stats);
+        Some(serde_json::json!({ "day": c.day, "minute": c.minute.floor(), "speed": c.speed,
+            "residents": g.session.game.people.sims.len(), "sim": sim }))
     }
 
     /// The session's counts and its share of a frame, for `__gameStats().session`.
@@ -1597,3 +1640,71 @@ pub const HOOKS: [&str; 82] = [
     "__osw.lot",
     "__camera",
 ];
+
+/// What a debug report reads of the lot view (`Effect::Report`).
+struct Report<'a> {
+    picture: &'a mut super::save_picture::SavePicture,
+    shown: bool,
+    css: (f64, f64),
+    pose: client_base::render_types::CameraPose,
+    page: &'a str,
+}
+
+impl Report<'_> {
+    /// The report's parts gathered and its picture asked for; kept off the frame (`debug::report::deliver`), its
+    /// answer a toast (`Done::Report`).
+    fn take(self, g: &mut Play, bridge: &SimBridge, renderer: &mut Renderer, note: String) {
+        let (css_w, css_h) = self.css;
+        let device = renderer.gpu.size();
+        let ratio = if css_w > 0.0 { f64::from(device.0) / css_w } else { 1.0 };
+        // (`captureThumbnail` at the canvas' CSS size times the pixel ratio, at most 2.)
+        let scale = ratio.min(2.0);
+        let size = ((css_w * scale).round().max(1.0) as u32, (css_h * scale).round().max(1.0) as u32);
+        let picture = self.shown.then(|| self.picture.request_sized(renderer, size, g.clock));
+        let s = renderer.stats();
+        let i = &renderer.gpu.info;
+        let gpu = serde_json::json!({ "vendor": i.vendor.to_string(), "device": i.device.to_string(),
+            "description": i.name, "driver": i.driver });
+        let stats = serde_json::json!({ "backend": s.backend, "preset": s.preset, "fps": s.fps,
+            "frameMs": s.frame_ms, "cpuMs": s.cpu_ms, "gpuMs": s.gpu_ms, "drawCalls": s.draw_calls,
+            "renderWidth": s.render_width, "renderHeight": s.render_height, "renderScale": s.render_scale });
+        let (voice, llm) = super::voices::thread_stats(worker::now() - worker::time_origin());
+        let threads = crate::debug::threads::json(
+            &crate::debug::threads::Client {
+                cores: crate::debug::navigator().1,
+                isolated: worker::isolated(),
+                cpu_ms: s.cpu_ms,
+                fps: s.fps,
+                long_tasks: None,
+                memory: crate::debug::threads::memory(),
+            },
+            bridge.thread_stats().and_then(|t| serde_json::to_value(t).ok()),
+            voice,
+            llm,
+        );
+        let mut ui = g.session.trace();
+        ui["viewPlot"] = serde_json::json!(g.session.game.place.view_plot);
+        let meta = g.session.save_meta("Debug report", "debug", false, None, js_sys::Date::now());
+        let p = &self.pose;
+        let parts = crate::debug::report::Parts {
+            note,
+            url: self.page.to_string(),
+            screen: (css_w, css_h, ratio),
+            gpu,
+            renderer: stats,
+            threads,
+            settings: serde_json::to_value(&g.session.settings).unwrap_or_default(),
+            camera: serde_json::json!({ "alpha": p.alpha, "beta": p.beta, "radius": p.radius, "target": p.target }),
+            ui,
+            save_meta: serde_json::to_value(meta).unwrap_or_default(),
+        };
+        // (A game that stopped has no state to save: the report still has the log and the picture.)
+        let save = bridge.alive().then(|| bridge.request_save());
+        let (inbox, wake) = (g.inbox.clone(), g.wake.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let done = crate::debug::report::deliver(parts, save, picture).await;
+            inbox.borrow_mut().push(Done::Report(done));
+            wake();
+        });
+    }
+}

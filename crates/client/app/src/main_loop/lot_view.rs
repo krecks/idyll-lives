@@ -81,6 +81,10 @@ mod voices;
 #[path = "lot_view/voices_native.rs"]
 mod voices;
 pub use voices::{Site as VoiceSite, hear_sample, set_site as set_voice_site, speed_test, tryout as voice_tryout};
+#[cfg(feature = "bench")]
+pub use voices::thread_stats as voice_threads;
+#[cfg(all(target_arch = "wasm32", feature = "bench"))]
+pub(crate) use voices::{hub_for, set_testing as voice_testing};
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
@@ -605,6 +609,9 @@ pub struct LotView {
     /// What this frame draws: the camera and light (None: nothing to draw yet).
     now: Option<(Camera, Light, (u32, u32))>,
     reported: bool,
+    /// When the lot view started (`worker::now`), and when the street's streaming burst under way began.
+    begun: f64,
+    streaming: Option<f64>,
     /// `?gallery=1`: the gallery's models instead of the game, and its camera once laid out.
     gallery: Option<Gallery>,
     /// What runs on the dev page being shown.
@@ -2077,6 +2084,8 @@ impl LotView {
             minute: 12.0 * 60.0,
             now: None,
             reported: false,
+            begun: client_web::worker::now(),
+            streaming: None,
             shading,
             hidden: false,
             build: build_mode::BuildMode::new(url),
@@ -2863,7 +2872,7 @@ impl LotView {
                             let (ms, turns, longest) = l.paced;
                             self.build_ms =
                                 (ms, turns, longest, (renderer.gpu.hooks.now)() - began);
-                            #[cfg(feature = "bench")]
+                            #[cfg(any(feature = "bench", feature = "dev"))]
                             crate::hooks::spans::record(
                                 "world build",
                                 began,
@@ -3138,10 +3147,21 @@ impl LotView {
                 let material = |key: &str| -> Option<MaterialEntry> {
                     serde_json::from_value(self.assets.as_ref()?.entries.get(key)?.clone()).ok()
                 };
-                if s.plan(&material, &clock, &mut || clock() < until) {
+                let planned = s.plan(&material, &clock, &mut || clock() < until);
+                if planned {
                     renderer.gate.scene_changed();
                 }
-                changed |= s.stream(lot, &renderer.gpu, STREAM_BYTES);
+                let streamed = s.stream(lot, &renderer.gpu, STREAM_BYTES);
+                changed |= streamed;
+                // (A burst of streaming, from the first frame that planned or uploaded to the first that did neither.)
+                match (planned || streamed, self.streaming) {
+                    (true, None) => self.streaming = Some(client_web::worker::now()),
+                    (false, Some(began)) => {
+                        self.streaming = None;
+                        crate::debug::span("street: stream", began, || None);
+                    }
+                    _ => {}
+                }
             } else if self.builds.busy() {
                 // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
                 // lot it makes only swaps them in.)
@@ -3578,6 +3598,7 @@ impl LotView {
         self.now = Some((camera, light, (w, h)));
         if !self.reported {
             self.reported = true;
+            crate::debug::span("session: start → shown", self.begun, || None);
             link.to_shell(&client_web::worker::ToShell::Shown);
         }
         // (A bench build says what the lot drew in the page's title, for `tools/bench/rs-lot.mjs`.)
