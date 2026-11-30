@@ -216,6 +216,8 @@ mod buildup;
 mod lots;
 mod build;
 mod streets;
+mod brush;
+mod slow;
 mod villages;
 
 /// An edit job's refusals as the TS writes them.
