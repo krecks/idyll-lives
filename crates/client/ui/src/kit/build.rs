@@ -146,7 +146,7 @@ impl Build<'_> {
                 response.dismissed = std::mem::take(&mut kept.dismissed);
                 if revived {
                     // (It was on its way out: it comes back from where it is.)
-                    ui.come(node, id, el.enter.unwrap_or(Move::FADE));
+                    ui.come(node, id, el.enter.unwrap_or(Move::FADE), el.opacity.unwrap_or(1.0));
                 }
                 let old = ui.tree.element(node);
                 element.scroll = old.scroll;
@@ -179,7 +179,7 @@ impl Build<'_> {
                 ui.relayout = true;
                 response.new = true;
                 if let Some(from) = el.enter {
-                    ui.come(node, id, from);
+                    ui.come(node, id, from, el.opacity.unwrap_or(1.0));
                 }
                 if el.autofocus {
                     ui.focus_on(Some(id));

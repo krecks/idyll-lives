@@ -2333,8 +2333,28 @@ impl Lot {
         size: (u32, u32),
         over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
     ) {
+        self.draw_top(frame, camera, light, size, over, None);
+    }
+
+    /// `draw_with`, with `top` (the interface, U-06) in pass 14. An interface-only frame over an unchanged lot
+    /// composes the kept picture again with the interface over it, and draws nothing else.
+    pub fn draw_top(
+        &mut self,
+        frame: &mut Frame,
+        camera: &Camera,
+        light: &Light,
+        size: (u32, u32),
+        over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+        top: Option<&mut dyn crate::post::Top>,
+    ) {
         let canvas = frame.view;
-        self.draw_into(frame, canvas, camera, light, size, over);
+        if frame.kind == crate::frame::Kind::Interface && self.same(camera, light, size) {
+            let draws = self.post.finish_with(frame, canvas, top);
+            frame.drew(draws);
+            self.post_draws.1 = draws;
+            return;
+        }
+        self.draw_full(frame, canvas, camera, light, size, over, top);
     }
 
     /// `draw_with`, the picture shown on `canvas` in place of the frame's (R-20: a preview's texture, `size` its own).
@@ -2346,6 +2366,20 @@ impl Lot {
         light: &Light,
         size: (u32, u32),
         over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+    ) {
+        self.draw_full(frame, canvas, camera, light, size, over, None);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_full(
+        &mut self,
+        frame: &mut Frame,
+        canvas: &wgpu::TextureView,
+        camera: &Camera,
+        light: &Light,
+        size: (u32, u32),
+        over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+        top: Option<&mut dyn crate::post::Top>,
     ) {
         let gpu = frame.gpu;
         self.now = frame.now;
@@ -2731,7 +2765,7 @@ impl Lot {
         if let Some(d) = last {
             mirrors.draws = d;
         }
-        let post_draws = post.finish(frame, canvas);
+        let post_draws = post.finish_with(frame, canvas, top);
         frame.drew(main_draws + sun_draws + lamp_draws + pre_draws + post_draws + mirror_draws);
         for _ in 0..rerecorded {
             frame.rerecorded();

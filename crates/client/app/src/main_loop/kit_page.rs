@@ -11,27 +11,27 @@
 //! floors); `&scale=1.5` sets the interface's scale; `&diag=noglass` draws glass without its blur. Keys: F3 the overlay; I runs 120 interface-only frames (a
 //! label changes each frame), S 120 scene frames.
 //!
-//! Also here, for the screens to come: how the kit meets the shell (`input`, `heard`, `encode`).
+//! How the kit meets the shell (`input`, `heard`, `encode`) is the shell's screens' (`shell_ui.rs`).
 
 use super::Size;
+use super::shell_ui::{encode, heard, input};
 use client_render::device::Gpu;
 use client_render::frame::{Frame, Renderer};
-use client_ui::a11y::{Heard, Kind, Op};
+use client_ui::a11y::Kind;
 use client_ui::kit::path::{self, Drawing};
 use client_ui::kit::theme::{self, *};
 use client_ui::kit::{
-    Build, Button, Canvas, El, Field, Id, MenuItem, Pointer, Side, Tone, Ui, id_under,
+    Build, Button, Canvas, El, Field, Id, MenuItem, Side, Tone, Ui, id_under,
 };
 use client_ui::layout::taffy::{AlignContent, AlignItems, JustifyContent};
 use client_ui::layout::{Look, Paint};
 use client_ui::paint::{Color, GLASS_BLUR, Painter, rgb};
 use client_ui::screens::planner::{self, Planner};
 use client_ui::text::{self, Text};
-use client_web::events::{Input, PointerKind};
+use client_web::events::Input;
 use client_web::worker::{self, Link, ToShell};
 use js_sys::Array;
 use serde_json::json;
-use wasm_bindgen::prelude::*;
 
 /// The keys this page keeps from the browser (the game pushes its own set: there Space and Tab are the game's).
 const KEYS: [&str; 2] = ["F3", "F8"];
@@ -75,142 +75,6 @@ fn asked_number(url: &str, name: &str) -> u32 {
     asked_value(url, name)
         .and_then(|n| n.parse().ok())
         .unwrap_or(0)
-}
-
-/// An input event from the shell given to the interface. Whether the interface took it (else it is the game's).
-pub fn input(ui: &mut Ui, event: &Input) -> bool {
-    match event {
-        Input::Pointer {
-            kind,
-            x,
-            y,
-            button,
-            clicks,
-            ..
-        } => {
-            let kind = match kind {
-                PointerKind::Down => Pointer::Down,
-                // (The canvas is left for a widget's mirror element too, which lies on it: the place says which.)
-                PointerKind::Move | PointerKind::Leave => Pointer::Move,
-                PointerKind::Up => Pointer::Up,
-                PointerKind::Cancel => Pointer::Cancel,
-                PointerKind::Click => Pointer::Click(*clicks),
-            };
-            ui.pointer(kind, *x as f32, *y as f32, *button)
-        }
-        Input::Wheel {
-            x,
-            y,
-            dy,
-            delta_mode,
-            ..
-        } => ui.wheel(*x as f32, *y as f32, *dy as f32, *delta_mode),
-        Input::Key {
-            down: true,
-            key,
-            editable,
-            mods,
-            ..
-        } => {
-            // (Shift with an arrow key goes on as "Shift+ArrowUp": a planner block resizes by it.)
-            if mods & client_web::events::SHIFT != 0 && key.starts_with("Arrow") {
-                ui.key(&format!("Shift+{key}"), *editable)
-            } else {
-                ui.key(key, *editable)
-            }
-        }
-        Input::Focus(false) => {
-            ui.blur();
-            false
-        }
-        _ => false,
-    }
-}
-
-/// What happened on a mirror element: `[kind, id, value]` as the shell's `mirror.rs` numbers them.
-pub fn heard(event: &Array) -> Option<Heard> {
-    let id = event.get(1).as_f64()? as u32;
-    let value = event.get(2);
-    Some(match event.get(0).as_f64()? as u32 {
-        0 => Heard::Activate(id),
-        1 => Heard::Value(id, value.as_string()?),
-        2 => Heard::Focus(id, value.as_bool()?),
-        3 => Heard::Composing(id, value.as_bool()?),
-        _ => return None,
-    })
-}
-
-/// The mirror's ops as the shell's `mirror.rs` reads them.
-pub fn encode(ops: &[Op]) -> Array {
-    ops.iter()
-        .map(|op| match op {
-            Op::Remove(id) => Array::of2(&1.into(), &(*id).into()),
-            Op::Order(parent, ids) => {
-                let ids: Array = ids.iter().map(|id| JsValue::from(*id)).collect();
-                Array::of3(&3.into(), &(*parent).into(), &ids)
-            }
-            Op::Focus(id) => Array::of2(&4.into(), &(*id).into()),
-            Op::Set { node, value } => {
-                let (kind, extra): (u32, [JsValue; 5]) = match node.kind {
-                    Kind::Button => (0, Default::default()),
-                    Kind::Text {
-                        size,
-                        weight,
-                        color,
-                        pad,
-                        live,
-                    } => (
-                        1,
-                        [
-                            size.into(),
-                            weight.into(),
-                            color.into(),
-                            pad.into(),
-                            live.into(),
-                        ],
-                    ),
-                    Kind::Range { min, max, step } => (
-                        2,
-                        [
-                            min.into(),
-                            max.into(),
-                            step.into(),
-                            JsValue::NULL,
-                            JsValue::NULL,
-                        ],
-                    ),
-                    Kind::Box => (3, Default::default()),
-                    Kind::Select => (4, Default::default()),
-                };
-                let set = Array::of5(
-                    &0.into(),
-                    &node.id.into(),
-                    &node.parent.into(),
-                    &kind.into(),
-                    &node.name.as_str().into(),
-                );
-                // (Null: the element keeps the value it holds.)
-                set.push(
-                    &value
-                        .then(|| JsValue::from(node.value.as_str()))
-                        .unwrap_or(JsValue::NULL),
-                );
-                for v in node.rect {
-                    set.push(&v.into());
-                }
-                for v in &extra {
-                    set.push(v);
-                }
-                let attrs = Array::new();
-                for (name, value) in &node.attrs {
-                    attrs.push(&(*name).into());
-                    attrs.push(&value.as_str().into());
-                }
-                set.push(&attrs);
-                set
-            }
-        })
-        .collect()
 }
 
 /// What the page shows.

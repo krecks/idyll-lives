@@ -233,6 +233,9 @@ pub enum ToShell {
         name: String,
         text: String,
     },
+    /// The game in play, as the save the shell writes when the client stops (the crash screen's "Save and
+    /// reload"): the slot's details as JSON (`SaveMeta`), the clock and the members as of now; empty: no game.
+    Playing(String),
 }
 
 fn text(value: Option<&str>) -> JsValue {
@@ -333,6 +336,7 @@ impl ToShell {
             ToShell::Shown => Array::of1(&15.into()),
             ToShell::Persist => Array::of1(&16.into()),
             ToShell::Download { name, text } => Array::of3(&17.into(), &name.into(), &text.into()),
+            ToShell::Playing(meta) => Array::of2(&18.into(), &meta.into()),
         }
     }
 
@@ -388,6 +392,7 @@ impl ToShell {
                 name: string(1)?,
                 text: string(2)?,
             },
+            18 => ToShell::Playing(string(1)?),
             _ => return None,
         })
     }

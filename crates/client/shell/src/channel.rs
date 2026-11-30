@@ -4,6 +4,7 @@
 //! goes and after the client stopped.
 
 use crate::boot;
+use crate::crash;
 use crate::events;
 use crate::hooks;
 use crate::mirror::Mirror;
@@ -50,23 +51,22 @@ fn heard(handler: impl Fn(MessageEvent) + 'static) -> js_sys::Function {
         .unchecked_into()
 }
 
-/// The sim worker told to save the game at once (`why`: `pagehide`, `crash`).
-pub fn save_now(sim: &Worker, why: &str) {
+/// The sim worker told to save the game at once (`why`: `pagehide`, `crash`); with `meta` (a slot's details as
+/// JSON) it writes the save into that slot itself and answers `{ type: "saved", error? }`.
+pub fn save_now(sim: &Worker, why: &str, meta: Option<&str>) {
     let message = Object::new();
     worker::set(&message, "type", &"saveNow".into());
     worker::set(&message, "why", &why.into());
+    if let Some(meta) = meta {
+        worker::set(&message, "meta", &meta.into());
+    }
     let _ = sim.post_message(&message);
 }
 
-/// The client stopped: said on the page and the game saved, once (a panic's own message comes first; the trap
-/// that follows it in a worker is then nothing new).
+/// The client stopped: the crash screen, once (a panic's own message comes first; the trap that follows it in a
+/// worker is then nothing new). The game is saved from there ("Save and reload").
 fn fatal(document: &Document, sim: &Worker, why: &str) {
-    let said = document.get_element_by_id("boot");
-    if said.is_some_and(|boot| boot.class_name() == "refused") {
-        return;
-    }
-    boot::refuse(document, &format!("The game stopped: {why}"));
-    save_now(sim, "crash");
+    crash::show(document, sim, why);
     hooks::fail_all(why);
 }
 
@@ -96,7 +96,11 @@ pub async fn open(
         &Array::of1(&to_sim.port1()),
     )?;
     sim.set_onmessage(Some(&heard(|event| {
-        let isolated = worker::get(&event.data(), "isolated").as_bool() == Some(true);
+        let data = event.data();
+        if worker::get(&data, "type").as_string().as_deref() == Some("saved") {
+            return crash::saved(&data);
+        }
+        let isolated = worker::get(&data, "isolated").as_bool() == Some(true);
         web_sys::console::log_1(&format!("[shell] sim worker alive, isolated: {isolated}").into());
     })));
 
@@ -187,15 +191,14 @@ fn hear(
             let _ = canvas.style().set_property("cursor", &css);
         }
         ToShell::Title(title) => document.set_title(&title),
-        // (The bar's track hides; the screen stays for a crash's words.)
+        // (The interface draws from now on, its own loading screen too: the page's goes, and with it a second
+        // `role="status"`. A crash has its own screen.)
         ToShell::Shown => {
-            if let Some(track) = document
-                .get_element_by_id("bar")
-                .and_then(|b| b.parent_element())
-            {
-                let _ = track.set_attribute("hidden", "");
+            if let Some(boot) = document.get_element_by_id("boot") {
+                boot.remove();
             }
         }
+        ToShell::Playing(meta) => crash::playing(meta),
         ToShell::StorageSet { key, value } => {
             // (Full, or blocked: the browser's reason is the one worth reading.)
             if let Some(Err(err)) = storage().map(|s| s.set_item(&key, &value)) {

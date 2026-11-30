@@ -192,6 +192,13 @@ struct Targets {
     ldr: Option<(wgpu::TextureView, wgpu::BindGroup)>,
 }
 
+/// What pass 14 draws over the picture (the interface, U-06): `before` the pass opens (uploads, the glass' copy
+/// through `Post::compose_into` on a scene frame), then its draws in it on a canvas of `canvas` pixels.
+pub trait Top {
+    fn before(&mut self, frame: &mut Frame, post: &Post);
+    fn draw(&mut self, pass: &mut wgpu::RenderPass<'_>, canvas: (u32, u32)) -> u32;
+}
+
 /// The post chain on the GPU.
 pub struct Post {
     key: Key,
@@ -546,13 +553,54 @@ impl Post {
     /// Passes 12 to 14: the bloom when it shows, then the picture onto `canvas` (through FXAA on Low). Returns the
     /// draws.
     pub fn finish(&self, frame: &mut Frame, canvas: &wgpu::TextureView) -> u32 {
+        self.finish_with(frame, canvas, None)
+    }
+
+    /// The graded picture drawn into `target` (of the canvas' format, any size): the glass' copy of what is under
+    /// the interface (U-06), made on scene frames.
+    pub fn compose_into(&self, frame: &mut Frame, target: &wgpu::TextureView) {
+        let t = self.targets.as_ref().expect("resize before compose_into");
+        let mut pass = frame.pass(
+            "glass picture",
+            wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            },
+        );
+        pass.set_pipeline(&self.present);
+        pass.set_bind_group(0, &t.compose, &[]);
+        pass.draw(0..3, 0..1);
+        drop(pass);
+        frame.drew(1);
+    }
+
+    /// `finish`, with `top` (the interface) told before the last pass and drawing into it after the picture.
+    pub fn finish_with(
+        &self,
+        frame: &mut Frame,
+        canvas: &wgpu::TextureView,
+        mut top: Option<&mut dyn Top>,
+    ) -> u32 {
+        if let Some(top) = top.as_deref_mut() {
+            top.before(frame, self);
+        }
         let t = self.targets.as_ref().expect("resize before finish");
-        let full = |frame: &mut Frame,
-                    name: &'static str,
-                    target: &wgpu::TextureView,
-                    load: wgpu::LoadOp<wgpu::Color>,
-                    pipe: &wgpu::RenderPipeline,
-                    g: &wgpu::BindGroup| {
+        fn full<'p>(
+            frame: &'p mut Frame,
+            name: &'static str,
+            target: &wgpu::TextureView,
+            load: wgpu::LoadOp<wgpu::Color>,
+            pipe: &wgpu::RenderPipeline,
+            g: &wgpu::BindGroup,
+        ) -> wgpu::RenderPass<'p> {
             let mut pass = frame.pass(
                 name,
                 wgpu::RenderPassDescriptor {
@@ -571,8 +619,10 @@ impl Post {
             pass.set_pipeline(pipe);
             pass.set_bind_group(0, g, &[]);
             pass.draw(0..3, 0..1);
-        };
+            pass
+        }
         let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        let size = frame.gpu.size();
         let mut draws = 0;
         if self.blooming() {
             for (target, g, pipe) in &t.bloom {
@@ -583,21 +633,25 @@ impl Post {
                 };
                 // (Timed apart: the two large passes, then the chain down to one pixel and back up.)
                 let name = ["bloom half", "bloom first", "bloom down", "bloom up"][*pipe];
-                full(frame, name, target, load, &self.bloom[*pipe], g);
+                drop(full(frame, name, target, load, &self.bloom[*pipe], g));
                 draws += 1;
             }
         }
-        match &t.ldr {
+        let mut pass = match &t.ldr {
             Some((ldr, g)) if self.on.fxaa => {
-                full(frame, "compose", ldr, clear, &self.compose, &t.compose);
-                full(frame, "present", canvas, clear, &self.fxaa, g);
-                draws + 2
+                drop(full(frame, "compose", ldr, clear, &self.compose, &t.compose));
+                draws += 2;
+                full(frame, "present", canvas, clear, &self.fxaa, g)
             }
             _ => {
-                full(frame, "present", canvas, clear, &self.present, &t.compose);
-                draws + 1
+                draws += 1;
+                full(frame, "present", canvas, clear, &self.present, &t.compose)
             }
+        };
+        if let Some(top) = top {
+            draws += top.draw(&mut pass, size);
         }
+        draws
     }
 }
 
