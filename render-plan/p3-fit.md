@@ -8,7 +8,7 @@ How it was done, what was fixed on the way and the measures: `render-plan/notes/
 ## What holds
 
 `tools/bench/rs-fit.mjs` goes through it in one page as a player does, through the ARIA mirror with the real mouse and
-keyboard. All of it passes with the client in its worker and on the main thread (the counts are in the notes).
+keyboard: **46 of 46 checks with the client in its worker and 46 of 46 on the main thread**.
 
 | Part | Checked |
 |---|---|
@@ -29,7 +29,7 @@ The tools named for P3, against `/rs/` with their selectors unchanged:
 | `gameplay.mjs --client rs` (steady-play steps) | **Passes**: the game up by `.hud-root` with `.loading` gone, the steady window sampled every second, the collected reads (the speed from `.speeds button[aria-pressed]`, paused with `0`, `__osw`, `__gameStats`, `__memCensus`, the speed set back). Its entry is the village save imported and continued, not New game (below). The tool did not end on the Rust client (its file server kept the process alive): fixed |
 | `loading.mjs --client rs --back` | **Passes**: boot to the menu, a save imported, Continue to the game, Save and quit, Continue, Quit without saving; no long task in any stretch. The rows New game feeds (world, layout, town, portraits, home) are not taken (below) |
 | `create.mjs` (Build steps) | **Not run: cannot be met in P3.** `create.mjs` has no step in Build mode: its "Build" steps are New game's step 3 ("Build the town", "Build again", build-up, the town editor), reached through the menu's New game and steps 1 and 2. The Rust client has no New game (the menu's entry is shown disabled): U-07's screens on G-13/G-14, milestone P4. Build mode itself is covered by `rs-fit.mjs`, `rs-buildui.mjs`, `rs-buildmode.mjs` and `room.mjs --client rs` |
-| `render.mjs --client rs --hud 1` | Returns rows with the HUD now (the Rust bench page had no interface at all): the numbers are in the notes |
+| `render.mjs --client rs --hud 1` | Returns rows with the HUD now (the Rust bench page had no interface at all). Medium, 1920 × 1080, orbit by day: no refresh missed (p99 9.2 ms with the HUD, 9.3 without); at the full clock the HUD is +0.01 ms of pass 14, +0.08 ms of glass copy and +0.12 ms of CPU a frame, Build mode's catalog +0.10 ms of pass 14 |
 
 ## Remaining gaps
 
@@ -99,7 +99,7 @@ carried over from the packages' notes (`render-plan/notes/<id>.md`) and were not
 
 | # | Gap | Owner |
 |---|---|---|
-| 29 † | **`client.wasm` is over section 1.6's budget** (3.0 MB gzip, 9 MB raw): the number is in the notes. The interface's stack and the screens are the growth (GATE-2 covered 786 KB of it) | T-05 / the owner |
+| 29 † | **`client.wasm` is over section 1.6's budget**: 4.96 MB gzip against 3.0, 14.5 MB raw against 9 (this package: +52 KB gzip, the planner's screen now in the release). The interface's stack and the screens are the growth (GATE-2 covered 786 KB of it). **`client-shell.wasm` is over its own too**: 82.4 KB gzip against 80 (73.8 at U-03's base) | T-05 / the owner |
 | 30 | Pass 14 with a full dialog (the pause menu's glass scrim, the planner) is over GATE-2's 0.2 ms at 2160p: 0.5 to 1.0 ms over the empty pass in interface-only frames (U-05, U-06). The HUD and Build mode's dock over a running game are within it | U-02 (the modal's scrim and shadow) |
 
 ### Not run
