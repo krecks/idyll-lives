@@ -408,6 +408,9 @@ struct Loading {
     scene: Option<Built>,
     /// The gallery's camera, made with its scene.
     pose: Option<Pose>,
+    /// What runs on a dev page's scene (its residents), made with it.
+    #[cfg(feature = "dev")]
+    running: Option<crate::dev::Running>,
     /// A big world's ground (R-13) and its water with the clouds' band's picture (R-16), made with the lot's scene.
     ground: Option<Land>,
     /// Its plants (R-15), their templates in the lot's scene.
@@ -602,6 +605,9 @@ pub struct LotView {
     reported: bool,
     /// `?gallery=1`: the gallery's models instead of the game, and its camera once laid out.
     gallery: Option<Gallery>,
+    /// What runs on the dev page being shown.
+    #[cfg(feature = "dev")]
+    running: Option<crate::dev::Running>,
     pose: Option<Pose>,
     /// Build and Buy mode's picking and overlays (R-11).
     build: build_mode::BuildMode,
@@ -1457,14 +1463,32 @@ struct Gallery {
     beta: f64,
     radius: Option<f64>,
     target: Vec<f64>,
+    /// `?dev=<page>` (D-03): the dev page asked for in place of the models' grid (`dev::Page`).
+    #[cfg(feature = "dev")]
+    page: Option<crate::dev::Page>,
 }
 
-/// An orbit: alpha, beta, radius, target.
-type Pose = (f64, f64, f64, [f64; 3]);
+/// An orbit: alpha, beta, radius, target; the lens's field of view and near plane.
+type Pose = (f64, f64, f64, [f64; 3], f32, f32);
 
 impl Gallery {
     fn of(url: &str) -> Option<Gallery> {
-        param(url, "gallery")?;
+        #[cfg(feature = "dev")]
+        let page = match crate::dev::Page::of(url) {
+            Some(Ok(page)) => Some(page),
+            Some(Err(why)) => {
+                web_sys::console::error_1(&format!("[client] dev page: {why}").into());
+                None
+            }
+            None => None,
+        };
+        #[cfg(feature = "dev")]
+        let dev = page.is_some();
+        #[cfg(not(feature = "dev"))]
+        let dev = false;
+        if !dev {
+            param(url, "gallery")?;
+        }
         let decoded = |k: &str| {
             param(url, k)
                 .map(|v| js_sys::decode_uri_component(v).map_or(v.to_string(), String::from))
@@ -1483,6 +1507,8 @@ impl Gallery {
             target: decoded("target")
                 .map(|t| t.split(',').filter_map(|x| x.parse().ok()).collect())
                 .unwrap_or_default(),
+            #[cfg(feature = "dev")]
+            page,
         })
     }
 }
@@ -1581,7 +1607,58 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             None,
             Vec::new(),
         ),
-        (g.alpha, g.beta, radius, target),
+        (g.alpha, g.beta, radius, target, 0.8, 0.1),
+    ))
+}
+
+/// A dev page's scene (`?dev=`): its lawn, its camera, and what runs on it (D-03).
+#[cfg(feature = "dev")]
+async fn dev_page(
+    page: crate::dev::Page,
+    assets: Rc<Assets>,
+) -> Result<(Built, Pose, crate::dev::Running), String> {
+    let mut scene = Scene::default();
+    let (lawn, orbit, fov, near, reach, running) = match page {
+        crate::dev::Page::Characters(spec) => {
+            let (registry, view) = residents::registry_and_view(&assets)
+                .ok_or("no manifest for the characters")?;
+            let chars = client_scene::characters::residents::Characters::new(
+                view, registry, None, false, true,
+            );
+            let sheet = crate::dev::characters::Sheet::make(&spec, chars, &mut residents::Fetch).await?;
+            (
+                spec.ground.then_some(spec.lawn),
+                spec.orbit,
+                spec.fov,
+                spec.near,
+                spec.reach,
+                crate::dev::Running::Characters(Box::new(sheet)),
+            )
+        }
+    };
+    if let Some((w, d)) = lawn {
+        // The pages' lawn: fully rough, plain PBR in every look.
+        let mut ground = Surface::plain(1.0, 0.0);
+        ground.flags = mat::CLASSIC;
+        let slot = scene.surface(ground);
+        let half = [w as f32 / 2.0, d as f32 / 2.0];
+        let lawn = scene.ground([0.0; 3], half, slot, colour(crate::dev::LAWN));
+        scene.place(lawn, &IDENTITY, flags::SHOWN);
+    }
+    let maps = maps(&scene, &assets, None).await;
+    Ok((
+        (
+            scene,
+            maps,
+            [0.0, 1.0, 0.0],
+            reach as f32,
+            LotLamps::none(),
+            None,
+            None,
+            Vec::new(),
+        ),
+        (orbit.0, orbit.1, orbit.2, orbit.3, fov, near),
+        running,
     ))
 }
 
@@ -1987,6 +2064,8 @@ impl LotView {
             },
             daylight: param(url, "daylight").and_then(|d| d.parse().ok()),
             gallery,
+            #[cfg(feature = "dev")]
+            running: None,
             pose: None,
             lit: (0, 0),
             #[cfg(feature = "bench")]
@@ -2092,6 +2171,21 @@ impl LotView {
                 self.building = true;
                 let (into, wake, g) = (self.loading.clone(), self.wake.clone(), g.clone());
                 wasm_bindgen_futures::spawn_local(async move {
+                    #[cfg(feature = "dev")]
+                    if let Some(page) = g.page.clone() {
+                        let built = dev_page(page, Rc::new(assets)).await;
+                        let mut l = into.borrow_mut();
+                        match built {
+                            Ok((scene, pose, running)) => {
+                                (l.scene, l.pose, l.running) =
+                                    (Some(scene), Some(pose), Some(running));
+                            }
+                            Err(why) => l.error = Some(why),
+                        }
+                        drop(l);
+                        wake();
+                        return;
+                    }
                     let built = gallery(g, Rc::new(assets), layers).await;
                     let mut l = into.borrow_mut();
                     match built {
@@ -2104,6 +2198,10 @@ impl LotView {
             }
             if let Some(pose) = l.pose.take() {
                 self.pose = Some(pose);
+            }
+            #[cfg(feature = "dev")]
+            if let Some(running) = l.running.take() {
+                self.running = Some(running);
             }
             false
         } else {
@@ -2641,8 +2739,16 @@ impl LotView {
                                 _ => {}
                             }
                         }
-                        if self.gallery.is_none() {
+                        #[cfg(feature = "dev")]
+                        let dev_residents = self.running.is_some();
+                        #[cfg(not(feature = "dev"))]
+                        let dev_residents = false;
+                        if self.gallery.is_none() || dev_residents {
                             client_render::residents::attach(&mut lot, &renderer.gpu, set, plain);
+                        }
+                        #[cfg(feature = "dev")]
+                        if let Some(running) = &self.running {
+                            running.stage(&mut lot);
                         }
                         let mut levels = Levels::new(lamps::night_exposure());
                         if let Some(off) = &self.lamps_off {
@@ -2898,6 +3004,12 @@ impl LotView {
             ),
         };
         let lot = self.lot.as_mut().expect("made");
+        #[cfg(feature = "dev")]
+        if let Some(running) = &mut self.running
+            && running.tick(lot, &renderer.gpu, &camera, h, dt)
+        {
+            renderer.gate.scene_changed();
+        }
         // The bench's walls (`__bench.pose` `walls`), else the game's default: cut away.
         let mirror_cam = held
             .0
@@ -3549,8 +3661,8 @@ impl LotView {
     /// The camera after `dt` ms: the bench's held pose (its path at `at` seconds, `debug/bench.ts` `before`), else
     /// the player's; with the haze it gives the frame (density, where it begins).
     fn camera(&mut self, held: Option<&Value>, dt: f64, (w, h): (u32, u32)) -> (Camera, [f32; 2]) {
-        if let Some((alpha, beta, radius, target)) = self.pose {
-            // The pages' camera: a 0.8 rad lens from 0.1 m.
+        if let Some((alpha, beta, radius, target, fov, near)) = self.pose {
+            // The pages' camera: a 0.8 rad lens from 0.1 m (a dev page's own lens).
             let eye = [
                 target[0] + radius * alpha.cos() * beta.sin(),
                 target[1] + radius * beta.cos(),
@@ -3559,8 +3671,8 @@ impl LotView {
             let camera = Camera {
                 eye: eye.map(|x| x as f32),
                 target: target.map(|x| x as f32),
-                fov: 0.8,
-                near: 0.1,
+                fov,
+                near,
                 far: 2000.0,
             };
             return (camera, [0.0, 0.0]);

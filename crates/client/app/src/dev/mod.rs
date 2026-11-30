@@ -1,3 +1,59 @@
-//! Planned module: written by D-03 (RUST-PLAN.md 8.3).
+//! The dev pages (D-03; RUST-PLAN.md 8.3): the pages the TypeScript client has as `/gallery.html`, `/characters.html`
+//! and the rest, here the client's own page with `?dev=<page>` (a build with the `dev` feature). Each page is a `Spec`
+//! (its flags' layout, pure and tested natively) and what runs it; `lot_view` draws them as it draws its gallery (the
+//! dev pages' stage light, the orbit camera) and ticks the page's residents.
 
 pub mod audio_spike;
+pub mod characters;
+pub mod query;
+
+use query::Query;
+
+/// A dev page asked for by the address.
+#[derive(Clone)]
+pub enum Page {
+    /// `?dev=characters`: the residents' sheets.
+    Characters(Box<characters::Spec>),
+}
+
+impl Page {
+    /// The page `?dev=` names (None: not a dev page; Err: its flags do not fit).
+    pub fn of(url: &str) -> Option<Result<Page, String>> {
+        let q = Query::of(url);
+        match q.get("dev")? {
+            "characters" => Some(characters::Spec::of(&q).map(|s| Page::Characters(Box::new(s)))),
+            other => Some(Err(format!("no dev page {other} (characters)"))),
+        }
+    }
+}
+
+/// The lawn of the residents' pages (`#8E9A7A`).
+pub const LAWN: &str = "#8E9A7A";
+
+/// What runs on a dev page's scene, each frame.
+pub enum Running {
+    Characters(Box<characters::Sheet>),
+}
+
+impl Running {
+    /// The page's own light on its lot.
+    pub fn stage(&self, lot: &mut client_render::lot::Lot) {
+        match self {
+            Running::Characters(_) => lot.stage = Some(characters::Spec::lighting()),
+        }
+    }
+
+    /// A frame (`dt` ms): what moved is brought to `lot`. Whether anything drawn changed.
+    pub fn tick(
+        &mut self,
+        lot: &mut client_render::lot::Lot,
+        gpu: &client_render::device::Gpu,
+        camera: &client_render::lot::Camera,
+        height: u32,
+        dt: f64,
+    ) -> bool {
+        match self {
+            Running::Characters(sheet) => sheet.tick(lot, gpu, camera, height, dt),
+        }
+    }
+}
