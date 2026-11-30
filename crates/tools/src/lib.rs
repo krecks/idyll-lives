@@ -41,4 +41,11 @@ pub(crate) mod vec3;
 pub mod version;
 pub mod voicefetch;
 pub mod wasmopt;
+pub mod housesample;
+pub mod ordered;
+pub mod simtick;
+pub mod sounds;
+#[cfg(feature = "game")]
+pub mod state;
 pub mod worldmap;
+pub mod worldsample;

@@ -62,8 +62,25 @@ pub struct Menus {
     pub haze: [f64; 3],
 }
 
-/// The rig as `showTown` and `setTownShot` leave it: bounded to the land and its landscape, the shot cut to.
+/// The rig as `showTown` and `setTownShot` leave it: bounded to the land and its landscape, the bench's shot cut to.
 pub fn rig(world: &World, fov: f64) -> Menus {
+    let (alpha, beta, zoom) = TOWN;
+    let shot = TownShot {
+        focus: focus(world),
+        frame: None,
+        alpha: Some(alpha),
+        beta: Some(beta),
+        zoom: Some(zoom),
+        drift: Some(0.0),
+        sway: Some(0.0),
+        duration: Some(0.0),
+        minute: None,
+    };
+    rig_on(world, fov, shot)
+}
+
+/// The rig bounded to the land and its landscape, `shot` cut to (the main menu's picture's: `client_game::menu`).
+pub fn rig_on(world: &World, fov: f64, shot: TownShot) -> Menus {
     let mut rig = OverviewCamera::new(OverviewCameraTarget {
         alpha: 0.0,
         beta: 0.9,
@@ -83,21 +100,7 @@ pub fn rig(world: &World, fov: f64) -> Menus {
         }),
         Some(OverviewBounds { x0, z0, x1, z1 }),
     );
-    let (alpha, beta, zoom) = TOWN;
-    rig.set_shot(
-        TownShot {
-            focus: focus(world),
-            frame: None,
-            alpha: Some(alpha),
-            beta: Some(beta),
-            zoom: Some(zoom),
-            drift: Some(0.0),
-            sway: Some(0.0),
-            duration: Some(0.0),
-            minute: None,
-        },
-        true,
-    );
+    rig.set_shot(shot, true);
     Menus {
         rig,
         on: false,
