@@ -16,8 +16,6 @@ use std::ops::Range;
 /// The stage's floats (`client_web::audio::STAGE`) and the engine's arena (`audio_engine::ARENA`).
 pub const STAGE_FLOATS: usize = 8 << 20;
 pub const ARENA_FLOATS: usize = 10 << 20;
-/// What the buffers may hold of the arena before the least recently used are freed (room for the responses).
-const ARENA_KEEP: usize = ARENA_FLOATS - (ARENA_FLOATS >> 4);
 /// Voices and buffers the engine has.
 pub const VOICES: usize = 128;
 pub const BUFFERS: usize = 1024;
@@ -124,6 +122,10 @@ pub struct Mixer<P: Port, M: Maker> {
     stage_pending: VecDeque<(u32, usize, usize)>,
     issued: u32,
     held: usize,
+    /// Where the engine has each buffer in its arena, by place: (buffer, at, floats). The engine places an upload in the
+    /// lowest gap that fits, in the order the records come, so this is its own table, and no upload is refused for
+    /// want of a gap.
+    arena: Vec<(u16, u32, u32)>,
     mix: [f32; 8],
     rooms_sent: [bool; 3],
     /// Times the ring had no room, uploads started, buffers freed for room, records written.
@@ -155,6 +157,7 @@ impl<P: Port, M: Maker> Mixer<P, M> {
             stage_pending: VecDeque::new(),
             issued: 0,
             held: 0,
+            arena: Vec::new(),
             mix: [f32::NAN; 8],
             rooms_sent: [false; 3],
             stalled: 0,
@@ -284,6 +287,7 @@ impl<P: Port, M: Maker> Mixer<P, M> {
             self.waiting.retain(|w| w.id != id);
             if b.seq != 0 {
                 self.held -= b.floats();
+                self.arena.retain(|a| a.0 != id);
                 self.send(wire::free(id));
             }
             for v in self.voices.iter_mut().filter(|v| v.buf == id) {
@@ -455,9 +459,26 @@ impl<P: Port, M: Maker> Mixer<P, M> {
         }
         while let Some(w) = self.waiting.front() {
             let floats = w.channels.iter().map(Vec::len).sum::<usize>();
-            if self.held + floats > ARENA_KEEP && !self.evict(floats) {
-                break;
+            if floats > ARENA_FLOATS {
+                // (Never fits: the sound is given up.)
+                let w = self.waiting.pop_front().expect("waiting");
+                if let Some(b) = self.bufs[w.id as usize].take() {
+                    if let Some(want) = b.want {
+                        self.by_want.remove(&want);
+                    }
+                }
+                continue;
             }
+            // The engine's place for it, freeing the least recently used sounds until there is a gap.
+            let place = loop {
+                if let Some(at) = self.fit(floats as u32) {
+                    break Some(at);
+                }
+                if !self.evict_one() {
+                    break None;
+                }
+            };
+            let Some(place) = place else { break };
             let Some(at) = self.stage_room(floats) else {
                 break;
             };
@@ -475,12 +496,30 @@ impl<P: Port, M: Maker> Mixer<P, M> {
                 w.rate
             };
             self.send(wire::upload(w.id, at as u32, frames, channels, rate));
+            let k = self
+                .arena
+                .iter()
+                .position(|a| a.1 > place)
+                .unwrap_or(self.arena.len());
+            self.arena.insert(k, (w.id, place, floats as u32));
             self.held += floats;
             self.uploads += 1;
             if let Some(b) = self.bufs[w.id as usize].as_mut() {
                 b.seq = self.issued;
             }
         }
+    }
+
+    /// The engine's `fit`: the lowest gap in the arena that holds `floats`.
+    fn fit(&self, floats: u32) -> Option<u32> {
+        let mut end = 0u32;
+        for &(_, at, len) in &self.arena {
+            if at - end >= floats {
+                return Some(end);
+            }
+            end = at + len;
+        }
+        (ARENA_FLOATS as u32 - end >= floats).then_some(end)
     }
 
     fn stage_room(&mut self, floats: usize) -> Option<usize> {
@@ -504,35 +543,33 @@ impl<P: Port, M: Maker> Mixer<P, M> {
         Some(start)
     }
 
-    /// Frees the least recently used buffers that nothing plays until `floats` more fit; false if they do not.
-    fn evict(&mut self, floats: usize) -> bool {
+    /// Frees the least recently used sound that is made, uploaded and not playing; false if there is none.
+    fn evict_one(&mut self) -> bool {
         let now = self.now();
-        while self.held + floats > ARENA_KEEP {
-            let playing: Vec<u16> = self
-                .voices
-                .iter()
-                .filter(|v| v.until > now)
-                .map(|v| v.buf)
-                .collect();
-            let done = self.port.stats()[S_UPLOADS_DONE];
-            let victim = self
-                .bufs
-                .iter()
-                .enumerate()
-                .filter_map(|(i, b)| b.as_ref().map(|b| (i as u16, b)))
-                .filter(|(i, b)| {
-                    !b.pinned
-                        && b.seq != 0
-                        && done.wrapping_sub(b.seq as i32) >= 0
-                        && !playing.contains(i)
-                        && b.want.is_some()
-                })
-                .min_by(|a, b| a.1.last.total_cmp(&b.1.last))
-                .map(|(i, _)| i);
-            let Some(id) = victim else { return false };
-            self.evicted += 1;
-            self.free(id);
-        }
+        let playing: Vec<u16> = self
+            .voices
+            .iter()
+            .filter(|v| v.until > now)
+            .map(|v| v.buf)
+            .collect();
+        let done = self.port.stats()[S_UPLOADS_DONE];
+        let victim = self
+            .bufs
+            .iter()
+            .enumerate()
+            .filter_map(|(i, b)| b.as_ref().map(|b| (i as u16, b)))
+            .filter(|(i, b)| {
+                !b.pinned
+                    && b.seq != 0
+                    && done.wrapping_sub(b.seq as i32) >= 0
+                    && !playing.contains(i)
+                    && b.want.is_some()
+            })
+            .min_by(|a, b| a.1.last.total_cmp(&b.1.last))
+            .map(|(i, _)| i);
+        let Some(id) = victim else { return false };
+        self.evicted += 1;
+        self.free(id);
         true
     }
 

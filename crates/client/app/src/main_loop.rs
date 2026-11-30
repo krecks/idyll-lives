@@ -28,6 +28,7 @@ mod lot_view;
 #[cfg(feature = "bench")]
 mod persist_probe;
 mod shell_ui;
+pub(crate) mod sound;
 
 /// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
 /// residents' Tab, the debug keys, the storeys, undo and redo.
@@ -67,6 +68,8 @@ pub struct Client {
     pub reduced_motion: bool,
     /// The page has had a gesture: sound may start. (Told by the shell: at once on a page that had one already.)
     pub activated: bool,
+    /// A frame asked for (the sound's jobs finishing wake the loop).
+    pub wake: Option<Rc<dyn Fn()>>,
     pub visible: bool,
     pub focused: bool,
     pub size: Size,
@@ -129,6 +132,7 @@ impl Client {
             worker: !worker::on_main(),
             reduced_motion: start.reduced_motion,
             activated: false,
+            wake: None,
             visible: true,
             focused: true,
             size: Size::default(),
@@ -157,6 +161,12 @@ impl Client {
                 match state {
                     ToClient::ReducedMotion(on) => self.reduced_motion = on,
                     ToClient::Activated => self.activated = true,
+                    // (The shell's audio context is up: the mixer's ring and stage, and the sounds' job worker.)
+                    ToClient::Sound { ring, stage, rate } => {
+                        if let Some(wake) = self.wake.clone() {
+                            sound::connect(&ring, &stage, rate, &self.files, wake);
+                        }
+                    }
                     // (The interface's ARIA mirror: the shell's screens', or the kit page's.)
                     ToClient::Aria(event) => {
                         if let Some(shell) = &mut self.shell {
@@ -226,9 +236,13 @@ impl Client {
                         renderer.resize(device_width, device_height);
                     }
                 }
-                Input::Focus(on) => self.focused = on,
+                Input::Focus(on) => {
+                    self.focused = on;
+                    sound::input(&event);
+                }
                 Input::Visible(on) => {
                     self.visible = on;
+                    sound::input(&event);
                     if let (true, Some(renderer)) = (on, &mut self.renderer) {
                         renderer.gate.scene_changed();
                     }
@@ -282,6 +296,7 @@ impl Client {
         }
         // (The game and the interface take their frame here, before the renderer's.)
         let _ = step;
+        sound::with(|h| h.tick(&self.prefs.settings));
         if let Some(renderer) = &mut self.renderer {
             #[cfg(feature = "bench")]
             let drawn = renderer.stats.frames;
@@ -634,6 +649,7 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
             }
         });
         let mut client = looped.client.borrow_mut();
+        client.wake = Some(woken.clone());
         if lot_view::asked(&client.url) && !shell_ui::asked(&client.url) {
             let setup = (client.prefs.settings.clone(), client.saves.clone());
             client.lot = Some(lot_view::LotView::start(

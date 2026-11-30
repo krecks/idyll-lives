@@ -417,12 +417,12 @@ fn a_picture_that_stopped_fades_everything_out_and_comes_back_with_the_next_upda
     let mut snap = Snap::new(12.0);
     snap.resident(0, 1.0, 10.0, 10.0, "shower");
     let mut view = Flat::new();
-    let now = play(&mut m, &mut w, &snap, &mut view, 1000.0, 3.0);
+    play(&mut m, &mut w, &snap, &mut view, 1000.0, 3.0);
     let sets = ops(&m, wire::SET).len();
-    w.hush(&mut m, now + 500.0, true);
+    w.hush(&mut m, 500.0, true);
     run(&mut m, 1);
     assert_eq!(ops(&m, wire::SET).len(), sets, "not yet stale");
-    w.hush(&mut m, now + 2500.0, true);
+    w.hush(&mut m, 2500.0, true);
     run(&mut m, 1);
     assert!(ops(&m, wire::SET).len() > sets, "faded out");
     let zero = ops(&m, wire::SET)
@@ -489,4 +489,99 @@ fn the_hooks_answer_as_the_ts_does() {
     assert_eq!(mix["limiting"], 0.0);
     assert_eq!(mix["effects"], 0.5);
     assert_eq!(mix["music"], 1.0);
+}
+
+/// What the world's sound costs a frame, natively (`cargo test -p client-audio --release -- --ignored --nocapture`):
+/// twelve residents (eight walking), four cars, birds in view, 2,000 updates of the 100 ms tick, the mixer's tick
+/// (`pump`) between them.
+#[test]
+#[ignore]
+fn what_an_update_costs() {
+    let (mut m, mut w, _) = stage();
+    let mut snap = Snap::new(7.0);
+    let actions = [
+        "walk", "shower", "watch", "dance", "walk", "walk", "knock", "stand",
+    ];
+    for i in 0..12 {
+        snap.resident(
+            i,
+            i as f32,
+            10.0 + i as f32 * 0.5,
+            10.0,
+            actions[i % actions.len()],
+        );
+    }
+    for i in 0..4 {
+        snap.car(i, 2.0, 5.0 + i as f32 * 4.0, 10.0, 0.0);
+    }
+    let mut view = Flat::new();
+    view.strides = (0..12)
+        .map(|i| {
+            (i % 3 != 1).then_some(SimStride {
+                phase: 0.1,
+                rate: 2.0,
+                gear: 0.0,
+                bare: false,
+            })
+        })
+        .collect();
+    view.birds = (0..6)
+        .map(|i| SeenBird {
+            id: f64::from(i),
+            song: "tit".into(),
+            x: 10.0,
+            y: 2.0,
+            z: 10.0,
+            perched: true,
+            distance: 6.0,
+        })
+        .collect();
+    let mut now = 1000.0;
+    // Warm: the sounds made and uploaded.
+    for _ in 0..400 {
+        w.update(
+            &mut m,
+            true,
+            &DEFAULT_SETTINGS,
+            snap.frame(now),
+            game(),
+            &mut view,
+        );
+        run(&mut m, 8);
+        now += 100.0;
+    }
+    let n = 2000;
+    let (mut update, mut pump) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
+    let mut worst = std::time::Duration::ZERO;
+    for i in 0..n {
+        snap.car(0, 2.0, 5.0 + (i % 40) as f32, 10.0, 0.0);
+        let t = std::time::Instant::now();
+        w.update(
+            &mut m,
+            true,
+            &DEFAULT_SETTINGS,
+            snap.frame(now),
+            game(),
+            &mut view,
+        );
+        let u = t.elapsed();
+        update += u;
+        worst = worst.max(u);
+        let t = std::time::Instant::now();
+        m.pump();
+        pump += t.elapsed();
+        for _ in 0..8 {
+            m.port.quantum();
+        }
+        now += 100.0;
+    }
+    println!(
+        "update: mean {:.1} us, worst {:.0} us; pump: mean {:.1} us; records {} in {n} ticks ({:.1} a tick)",
+        update.as_secs_f64() * 1e6 / f64::from(n),
+        worst.as_secs_f64() * 1e6,
+        pump.as_secs_f64() * 1e6 / f64::from(n),
+        m.written,
+        m.written as f64 / f64::from(n)
+    );
+    assert_eq!(m.port.errors(), 0);
 }

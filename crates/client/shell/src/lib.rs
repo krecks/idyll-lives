@@ -11,6 +11,7 @@ pub mod events;
 pub mod hooks;
 pub mod mirror;
 pub mod rules;
+pub mod sound;
 pub mod sw;
 pub mod textfield;
 

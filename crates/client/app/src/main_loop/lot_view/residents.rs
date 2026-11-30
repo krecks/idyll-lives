@@ -368,6 +368,11 @@ impl Life {
         self.chars.as_ref()?.spot(i)
     }
 
+    /// Resident row `i`'s stride while drawn walking, jogging or running (`Characters::stride`): the footsteps' sound.
+    pub fn stride(&self, i: usize) -> Option<(f64, f64, usize, bool)> {
+        self.chars.as_ref()?.stride(i)
+    }
+
     /// The residents are built (not loading, not being built again).
     pub fn ready(&self) -> bool {
         self.chars.is_some() || self.built.borrow().is_some() || self.failed.get()

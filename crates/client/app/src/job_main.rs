@@ -32,6 +32,7 @@ fn say(reply: &Reply) {
 /// The job of `kind`, run on `input`.
 fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
     match kind {
+        "sound" => sound(input),
         #[cfg(feature = "bench")]
         "probe" => probe(pass, input),
         _ => {
@@ -39,6 +40,19 @@ fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
             Err(Stop::Failed(format!("{kind}: no such job")))
         }
     }
+}
+
+/// A sound made (AU-03): `input` is the context's sample rate (an f32, little-endian) and the sound's key
+/// (`client_audio::made::Want`); the answer its channels as `Want::made_bytes` writes them.
+fn sound(input: &[u8]) -> Result<Vec<u8>, Stop> {
+    let (rate, key) = input
+        .split_first_chunk::<4>()
+        .ok_or_else(|| Stop::Failed("sound: no rate".into()))?;
+    let key = std::str::from_utf8(key).map_err(|e| Stop::Failed(e.to_string()))?;
+    let rate = f64::from(f32::from_le_bytes(*rate));
+    client_audio::made::Want::from_key(key)
+        .made_bytes(rate)
+        .ok_or_else(|| Stop::Failed(format!("sound: no sound {key}")))
 }
 
 /// `?probe=jobs`'s job (`main_loop/jobs_probe.rs`): `passes` passes of `ms` busy milliseconds each, a note after

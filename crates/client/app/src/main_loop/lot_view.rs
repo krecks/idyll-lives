@@ -60,6 +60,8 @@ use std::f64::consts::PI;
 use std::rc::Rc;
 
 mod birds;
+/// The garden birds as the lot view keeps them.
+type BirdLife = client_scene::birds::Birds<birds::BirdDraw, birds::Manifest>;
 mod build_mode;
 mod house;
 mod overview;

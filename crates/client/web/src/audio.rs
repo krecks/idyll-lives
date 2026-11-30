@@ -19,6 +19,13 @@ use web_sys::{
 pub const WRITTEN: u32 = 0;
 pub const READ: u32 = 1;
 pub const LATENCY: u32 = 2;
+/// The context's state as the shell last saw it (`CTX_*`), for the client worker (the context is the main thread's).
+pub const CTX: u32 = 3;
+pub const CTX_NONE: i32 = 0;
+pub const CTX_SUSPENDED: i32 = 1;
+pub const CTX_RUNNING: i32 = 2;
+pub const CTX_INTERRUPTED: i32 = 3;
+pub const CTX_CLOSED: i32 = 4;
 pub const STATS: u32 = 64;
 pub const STATS_LEN: usize = 64;
 /// The records start here (bytes), `CAP` of them (a power of two: the processor takes a count modulo it).
@@ -93,6 +100,20 @@ impl Ring {
     pub fn set_latency(&self, seconds: f64) {
         let _ = Atomics::store(&self.header, LATENCY, (seconds * 1e6) as i32);
     }
+
+    /// The latency the context's owner last wrote (s).
+    pub fn latency(&self) -> f64 {
+        f64::from(Atomics::load(&self.header, LATENCY).unwrap_or(0)) / 1e6
+    }
+
+    /// Header word `word` written (the context's state: `CTX`).
+    pub fn set_word(&self, word: u32, value: i32) {
+        let _ = Atomics::store(&self.header, word, value);
+    }
+
+    pub fn word(&self, word: u32) -> i32 {
+        Atomics::load(&self.header, word).unwrap_or(0)
+    }
 }
 
 /// The producer's end of the stage.
@@ -112,6 +133,16 @@ impl Stage {
         Stage {
             data: Float32Array::new(buffer),
             used: 0,
+        }
+    }
+
+    /// `channels` written one after the other at float `at` (the producer keeps track of what is free: a sound is
+    /// free once the engine has taken it, `S_UPLOADS_DONE`).
+    pub fn put_at(&self, at: usize, channels: &[&[f32]]) {
+        let mut at = at as u32;
+        for c in channels {
+            self.data.subarray(at, at + c.len() as u32).copy_from(c);
+            at += c.len() as u32;
         }
     }
 

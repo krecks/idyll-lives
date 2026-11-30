@@ -1008,9 +1008,9 @@ impl WorldSound {
     }
 
     /// No updates for a while (drawing stopped): loops would hold their last level, so they fade out (back on the
-    /// next update). `now`: the clock the frames have (ms).
-    pub fn hush<P: Port, M: Maker>(&mut self, mixer: &mut Mixer<P, M>, now: f64, running: bool) {
-        if self.hushed || now - self.last_tick < STALE_MS || !running {
+    /// next update). `idle`: how long since the last frame (ms, by a clock that goes on while frames do not).
+    pub fn hush<P: Port, M: Maker>(&mut self, mixer: &mut Mixer<P, M>, idle: f64, running: bool) {
+        if self.hushed || idle < STALE_MS || !running {
             return;
         }
         self.hushed = true;

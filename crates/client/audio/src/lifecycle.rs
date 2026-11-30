@@ -195,6 +195,11 @@ impl Lifecycle {
         }
     }
 
+    /// The master volume as last written (-1: none yet).
+    pub fn master(&self) -> f64 {
+        self.master
+    }
+
     /// The bus levels as last written (`__bench.mix()`).
     pub fn written(&self) -> [f64; 3] {
         self.levels

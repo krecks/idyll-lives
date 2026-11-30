@@ -7,6 +7,7 @@
 //! `render-plan/hooks.md`), answered with the session's own JSON.
 
 use super::{LotView, residents};
+use crate::main_loop::sound;
 use client_base::content_index::Content;
 use client_base::protocol_ui::{SocialEvent, SocialOption};
 use client_base::render_types::WallMode;
@@ -93,8 +94,10 @@ pub struct Play {
     clock: f64,
     /// The session's share of a frame (ms): a running mean, and the most.
     pub ms: [f64; 2],
-    /// Interface sounds asked for so far (the blips are AU-03's).
+    /// Interface sounds asked for so far.
     sounds: u32,
+    /// The world the sound last took in (`sound::Hub::set_world`).
+    sound_world: Option<Rc<World>>,
 }
 
 /// What the lot view shows the session of the picture.
@@ -155,6 +158,66 @@ impl Seen for SeenLot<'_> {
     }
 }
 
+/// What the lot shows the world's sound (`client_audio::feed::View`): the camera's projection, the residents' heads and
+/// strides, the garden birds, the gust at the camera's target (worked out beforehand), the doors (the renderer keeps
+/// none yet).
+struct HearLot<'a> {
+    camera: &'a PlayCamera,
+    folk: Folk<'a>,
+    css: (f64, f64),
+    birds: Option<&'a mut super::BirdLife>,
+    gust: f64,
+}
+
+impl client_audio::feed::View for HearLot<'_> {
+    fn project(&self, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
+        self.camera.camera.project(x, y, z, self.css.0, self.css.1)
+    }
+
+    fn sim_head(&self, row: usize) -> Option<[f64; 3]> {
+        self.folk.0?.head(row)
+    }
+
+    fn sim_stride(&self, row: usize) -> Option<client_base::render_types::SimStride> {
+        let (phase, rate, gear, bare) = self.folk.0?.stride(row)?;
+        Some(client_base::render_types::SimStride {
+            phase,
+            rate,
+            gear: gear as f64,
+            bare,
+        })
+    }
+
+    fn door_sounds(&mut self) -> Vec<client_base::render_types::DoorSound> {
+        // shortcut: the renderer keeps no list of doors that opened or shut (the leaves' moves are the scene's:
+        // R-xx), so no door or gate sounds yet; the director plays them as soon as this gives them.
+        Vec::new()
+    }
+
+    fn birds(&mut self) -> Vec<client_base::render_types::SeenBird> {
+        self.birds.as_mut().map_or_else(Vec::new, |b| b.heard().to_vec())
+    }
+
+    fn bird_sings(&mut self, id: u32, seconds: f64) {
+        if let Some(b) = self.birds.as_mut() {
+            b.sings(id, seconds);
+        }
+    }
+
+    fn gust(&self, _x: f64, _z: f64) -> f64 {
+        self.gust
+    }
+
+    fn screen(&self) -> (f64, f64) {
+        self.css
+    }
+
+    fn camera(&self) -> ([f64; 3], f64) {
+        let o = &self.camera.orbit;
+        ([o.target.x, o.target.y, o.target.z], o.radius)
+    }
+}
+
 /// The residents as the camera follows them (`CameraWorld`): a head while drawn, else where they stand, on the
 /// ground whatever storey's rows the simulation has them on.
 pub(super) struct Folk<'a>(pub Option<&'a residents::Life>, pub Option<StoreyLayout>);
@@ -208,6 +271,11 @@ pub(super) fn deliver(
     opened: Option<&Opened>,
     now: f64,
 ) {
+    if let Some(shut) = &d.curtains {
+        // (Those drawn or opened since the last are heard on the world's next update.)
+        let shut = shut.iter().map(|id| *id as i32).collect();
+        sound::with(|h| h.curtains(&shut));
+    }
     let Some(g) = game else {
         // (Kept until the session is there to hear it.)
         early.push(Delivery {
@@ -272,6 +340,7 @@ pub(super) fn deliver(
             clock: now,
             ms: [0.0; 2],
             sounds: 0,
+            sound_world: None,
         });
         return;
     };
@@ -288,7 +357,16 @@ impl Play {
             .get(l.header.sim_count as usize)
             .copied()
             .unwrap_or(0.0);
-        let used = (l.header_len + f64::from(count) * l.sim_stride) as usize;
+        let mut used = (l.header_len + f64::from(count) * l.sim_stride) as usize;
+        // (The cars' rows too, for the street's sound: they start after room for every resident's.)
+        if let (Some(base), Some(stride), Some(cars)) =
+            (l.car_base, l.car_stride, l.header.car_count)
+        {
+            let cars = curr.get(cars as usize).copied().unwrap_or(0.0);
+            if cars > 0.0 {
+                used = used.max((base + f64::from(cars) * stride) as usize);
+            }
+        }
         self.snap.clear();
         self.snap.extend_from_slice(&curr[..used.min(curr.len())]);
     }
@@ -328,6 +406,58 @@ impl Play {
 }
 
 impl LotView {
+    /// The world's sound (AU-03): the structure when it changed, then the frame's look at the lot, the residents and
+    /// the street.
+    fn hear(&mut self, g: &mut Play, now: f64) {
+        use client_audio::feed::{Game, WorldView};
+        if !sound::ready() {
+            return;
+        }
+        if let (Some(world), Some(content)) = (&self.world, &self.content)
+            && g.sound_world.as_ref().is_none_or(|w| !Rc::ptr_eq(w, world))
+        {
+            let view = self.viewing.map(|[x, z, w, d]| client_base::render_types::ViewRect { x, z, w, d });
+            let layout = StoreyLayout {
+                depth: world.depth,
+                storey_depth: world.storey_depth,
+                storeys: world.storeys,
+                basement: world.basement,
+            };
+            let rooms: &[u16] = &world.rooms;
+            let view_of = WorldView {
+                version: world.version,
+                width: world.width,
+                depth: world.depth,
+                layout,
+                rooms,
+                objects: &world.objects,
+                floors: world.floors.as_ref().map(|f| f.as_slice()),
+                meta: world.meta.as_deref(),
+            };
+            if sound::with(|h| h.set_world(content, &view_of, view)).is_some() {
+                g.sound_world = Some(world.clone());
+            }
+        }
+        let (target, _) = {
+            let o = &self.play.orbit;
+            ([o.target.x, o.target.z], o.radius)
+        };
+        let gust = sound::with(|h| h.gust(now, target[0], target[1])).unwrap_or(0.0);
+        let mut view = HearLot {
+            camera: &self.play,
+            folk: Folk::of(self.life.as_ref(), self.world.as_deref()),
+            css: self.build.css(),
+            birds: self.birds.as_mut(),
+            gust,
+        };
+        let game = Game {
+            speed: g.session.game.clock.speed,
+            town_open: g.session.game.live.town_open,
+            storey: g.session.game.place.storey,
+        };
+        sound::with(|h| h.frame(&g.session.settings, &g.snap, &g.layout, now, game, &mut view));
+    }
+
     fn seen<'a>(&'a self, snap: &'a [f32], layout: &'a SnapshotLayout) -> SeenLot<'a> {
         SeenLot {
             snap,
@@ -486,6 +616,7 @@ impl LotView {
             g.session.frame(now, &seen)
         };
         self.perform(&mut g, Some(renderer));
+        self.hear(&mut g, now);
         // The marker over the resident looked at (`setSelectedSim`), in their mood's colour.
         let head = g.selected.and_then(|id| {
             let head = self.life.as_ref()?.head(id as usize)?;
@@ -542,7 +673,11 @@ impl LotView {
                     });
                 }
                 Effect::ResyncUi => bridge.resync_ui(),
-                Effect::Sound(_) => g.sounds += 1,
+                Effect::Sound(name) => {
+                    g.sounds += 1;
+                    let (now, settings) = (g.clock, &g.session.settings);
+                    sound::with(|h| h.blip(name, now, settings));
+                }
                 // (The lot view draws the ground storey: S-01's and R-21's open point. The session's is kept.)
                 Effect::Storey(storey) => g.storey = storey,
                 Effect::Walls(mode) => {
@@ -652,6 +787,7 @@ impl LotView {
         let mut stats = g.session.stats();
         stats["frameMs"] = serde_json::json!({ "mean": g.ms[0], "most": g.ms[1] });
         stats["sounds"] = g.sounds.into();
+        stats["sound"] = sound::with(|h| h.stats()).unwrap_or_default();
         stats["storey"] = g.storey.into();
         // (The lot's builds give the frame a turn between their pieces, R-19: the last build's.)
         stats["buildTurns"] = self.build_ms.1.into();
@@ -779,6 +915,14 @@ impl LotView {
                     s.open_menu(num(0).unwrap_or(-1.0), 0.0, 0.0);
                     Ok(Value::Null)
                 }
+                "__osw.sound" => Ok(sound::with(|h| h.world().map(|w| w.playing().json()))
+                    .flatten()
+                    .unwrap_or(Value::Null)),
+                "__osw.mix" => Ok(sound::with(|h| h.mix_json(&s.settings)).unwrap_or(Value::Null)),
+                "__osw.soundOf" => Ok(self.content.as_ref().map_or(Value::Null, |c| {
+                    let opt = |i: usize| args.get(i).and_then(Value::as_str);
+                    client_audio::hooks::sound_of_use(c, text(0), opt(1), opt(2), opt(3))
+                })),
                 "__osw.visible" => {
                     s.visible(args.first().and_then(Value::as_bool).unwrap_or(true));
                     Ok(Value::Null)
@@ -860,7 +1004,7 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are D-02's.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 42] = [
+pub const HOOKS: [&str; 45] = [
     "__osw.view",
     "__osw.home",
     "__osw.structure",
@@ -886,6 +1030,9 @@ pub const HOOKS: [&str; 42] = [
     "__osw.click",
     "__osw.openMenu",
     "__osw.visible",
+    "__osw.sound",
+    "__osw.mix",
+    "__osw.soundOf",
     "__send",
     "__world",
     "__items",

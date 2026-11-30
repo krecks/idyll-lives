@@ -152,6 +152,14 @@ pub enum ToClient {
     ReducedMotion(bool),
     /// The page had its first gesture: sound may start.
     Activated,
+    /// The shell's audio context is made and the mixer's node connected (RUST-PLAN.md 1.2, AU-03): the ring and
+    /// the stage (`audio`'s, both `SharedArrayBuffer`s) the client writes records and samples into, and the context's sample rate. The
+    /// context's state and latency are in the ring's header (`audio::CTX`, `LATENCY`).
+    Sound {
+        ring: JsValue,
+        stage: JsValue,
+        rate: f64,
+    },
     /// The clipboard's text for `ToShell::ClipboardRead(id)`; `None` when the browser refused.
     Clipboard { id: u32, text: Option<String> },
     /// The page is going away (`pagehide`); the shell has told the sim worker to save.
@@ -268,6 +276,9 @@ impl ToClient {
             ToClient::StorageRefused { key, value } => {
                 Array::of3(&9.into(), &key.into(), &text(value.as_deref()))
             }
+            ToClient::Sound { ring, stage, rate } => {
+                Array::of4(&10.into(), ring, stage, &(*rate).into())
+            }
         }
     }
 
@@ -298,6 +309,11 @@ impl ToClient {
             9 => ToClient::StorageRefused {
                 key: m.get(1).as_string()?,
                 value: m.get(2).as_string(),
+            },
+            10 => ToClient::Sound {
+                ring: m.get(1),
+                stage: m.get(2),
+                rate: m.get(3).as_f64()?,
             },
             _ => return None,
         })

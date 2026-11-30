@@ -183,3 +183,36 @@ mod tests {
         assert!(from_bytes(&[2, 1, 0, 0, 0, 1]).is_none());
     }
 }
+
+#[cfg(test)]
+mod sizes {
+    use super::*;
+
+    /// How much arena each kind of sound takes at 48 kHz (`cargo test -p client-audio --release sizes -- --ignored --nocapture`).
+    #[test]
+    #[ignore]
+    fn what_the_sounds_take() {
+        let mut all: Vec<(String, usize)> = Vec::new();
+        for name in client_media::audio_kinds::made()
+            .into_iter()
+            .chain(client_media::audio_kinds::OUTDOORS)
+            .chain(client_media::audio_kinds::MUSIC)
+            .chain(client_media::audio_kinds::MONO)
+        {
+            if let Some(c) = Want::sound(name).make(48000.0) {
+                all.push((name.to_string(), c.iter().map(Vec::len).sum()));
+            }
+        }
+        all.sort_by_key(|a| std::cmp::Reverse(a.1));
+        let total: usize = all.iter().map(|a| a.1).sum();
+        println!(
+            "{} sounds, {} floats ({:.0} MB)",
+            all.len(),
+            total,
+            total as f64 * 4e-6
+        );
+        for (n, f) in all.iter().take(12) {
+            println!("  {n}: {f} floats ({:.1} s stereo)", *f as f64 / 96000.0);
+        }
+    }
+}
