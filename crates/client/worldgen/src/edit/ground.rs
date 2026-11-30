@@ -108,7 +108,7 @@ thread_local! {
 }
 
 /// The ground of `draft`'s roads, greens, water, parking, squares, trails and orchards (what the lots don't change).
-/// shortcut: one set kept per thread, compared by value; G-09 keys it by the draft's generation.
+/// Kept per thread, told apart by value (see the module `edit`'s note).
 fn base_ground(draft: &NeighbourhoodDraft) -> Ground {
     let open = draft.open.as_ref();
     let same = |k: &BaseKey| {

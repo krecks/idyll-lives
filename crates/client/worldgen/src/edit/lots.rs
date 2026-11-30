@@ -107,7 +107,7 @@ type KeptMeets = (Vec<RoadPlan>, HashMap<usize, Vec<f64>>);
 
 fn meets_of(roads: &[RoadPlan]) -> HashMap<usize, Vec<f64>> {
     thread_local! {
-        // shortcut: the last set of roads' kept per thread, compared by value; G-09 keys it by the draft's generation.
+        // (The last set of roads', kept per thread, told apart by value: see the module `edit`'s note.)
         static KEPT: std::cell::RefCell<Option<KeptMeets>> = const { std::cell::RefCell::new(None) };
     }
     if let Some(m) = KEPT.with(|k| {

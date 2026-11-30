@@ -124,7 +124,7 @@ pub(crate) fn made_of(e: &Edited) -> NeighbourhoodDraft {
     }
 }
 
-// ---- `runTownJob`'s jobs, as the tests ask them (G-09's jobs.rs takes these) ----
+// ---- `runTownJob`'s jobs, as the tests ask them (`client_game::jobs` runs them in the town worker) ----
 
 /// The `land` job's draft.
 pub(crate) fn land_job(

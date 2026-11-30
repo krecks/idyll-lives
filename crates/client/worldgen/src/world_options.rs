@@ -4,7 +4,7 @@ use client_base::js::number_to_string;
 use client_base::protocol_town::{Hills, LandSize, TownSize, Villages, Woods, WorldOptions};
 
 /// `Partial<WorldOptions>`: every option may be missing.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PartialWorldOptions {
     pub town: Option<TownSize>,
     pub villages: Option<Villages>,

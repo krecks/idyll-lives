@@ -753,7 +753,7 @@ pub fn settle_land<W: FollowWorld>(
 // ---- step 2's settle ---------------------------------------------------------------------------
 
 /// An edit `settle_edit` refused: its index in the batch, why, and where.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct EditRefusal {
     pub op: usize,
     pub why: String,

@@ -79,7 +79,7 @@ fn village_edits_are_the_tss() {
         "can_place_village: {each:.3} ms a site ({} sites)",
         all.len()
     );
-    // (The ghost's test is cheap enough for every pointer move; G-09 keeps the land's cells per land.)
+    // (The ghost's test is cheap enough for every pointer move; the land's cells are kept per thread.)
     assert!(each < 5.0, "{each} ms");
     check.value("villages.sites", whys(&all));
     let at = ok[0];

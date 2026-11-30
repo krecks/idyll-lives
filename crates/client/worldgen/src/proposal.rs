@@ -44,7 +44,7 @@ const SHORTEST: f64 = 8.0;
 const CLOSE: usize = 2;
 
 /// Step 2's proposed layout (the `layout` job's; see `townJobs.ts` `Proposal`).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Proposal {
     pub plan: NeighbourhoodDraft,
     pub built: NeighbourhoodDraft,

@@ -2789,7 +2789,7 @@ pub fn world_look(town: &NeighbourhoodDraft, fields: &[Rect]) -> Option<WorldLoo
 }
 
 /// How `assemble_town` assembles the town file.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct AssembleOptions {
     /// `player` is the neighbour household already living at the player's slot.
     pub existing: bool,

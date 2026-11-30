@@ -472,8 +472,8 @@ pub struct Diagnostics {
     pub motorway: Option<String>,
 }
 
-/// A town draft. Not JSON as it stands (`open` holds a `Land`): no serde; the fields are in the declared order the world pins hash them in.
-#[derive(Clone, Debug, PartialEq)]
+/// A town draft. Its serde form is the town jobs' wire only (`client_game::jobs`), not the TS's JSON; the fields are in the declared order the world pins hash them in.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct NeighbourhoodDraft {
     pub name: String,
     /// Drafts from older code; worlds say what kind they are in `world`.

@@ -15,6 +15,8 @@ mod ported;
 mod preview;
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod value;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};

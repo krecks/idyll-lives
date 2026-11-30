@@ -91,7 +91,7 @@ const INFILL_NUDGE: [Pt; 9] = [
 
 /// A town laid out (`townJobs.ts` `LaidTown`): its draft, the menus' preview of it, the houses made for its lots, and
 /// (a land whose town follows its slopes) its plan (the land as laid) and what in it is over a slope limit.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct LaidTown {
     pub draft: NeighbourhoodDraft,
     pub preview: WorldStructure,
