@@ -1071,7 +1071,9 @@ impl ShellUi {
         let shown = lot.as_ref().is_some_and(LotView::shown);
         let size = [canvas.width / ui.scale(), canvas.height / ui.scale()];
         let scale = ui.scale();
-        let played = lot.as_mut().filter(|_| in_game && shown).and_then(|l| {
+        // (`?hud=0`: the game without its HUD, as the TS's `hud=0`: the measures' baseline.)
+        let hud_on = param(&self.url, "hud") != Some("0");
+        let played = lot.as_mut().filter(|_| in_game && shown && hud_on).and_then(|l| {
             l.hud(size, scale, |session, picture, seen| {
                 // The session's pause menu is the shell's: opened by the Escape ladder or the bar's button, closed by
                 // the shell's screens.

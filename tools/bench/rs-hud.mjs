@@ -106,6 +106,16 @@ if (measure) {
     const glass = (gpu['glass picture'] ?? 0) + (gpu['glass-across'] ?? 0) + (gpu['glass-along'] ?? 0);
     console.log(`${label}: ${JSON.stringify({ fps: m.frames / m.secs, present: gpu.present ?? 0, glass, build: m.build, layout: m.layout, paint: m.paint, quads: m.quads, cpu: m.cpuMs }, (k, v) => (typeof v === 'number' ? Number(v.toFixed(3)) : v))}`);
   };
+  // (The baseline first: the same game without its HUD, `hud=0`, continued in this page; then with it again.)
+  const into = async (url) => {
+    await page.goto(url);
+    await page.locator('button.continue').click({ timeout: 120_000 });
+    await until(() => window.__shell?.screen === 'Game', 180_000);
+    await page.waitForTimeout(3000);
+  };
+  await into(`${PAGE}&hud=0`);
+  await take('game without its HUD (hud=0)');
+  await into(PAGE);
   await take('game with the HUD');
   await page.keyboard.press('m');
   await take('game with the HUD and the town map');
