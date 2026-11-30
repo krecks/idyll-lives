@@ -26,7 +26,7 @@ pub enum BenchCamera {
 }
 
 /// The diag names (`?diag=…`), in the TS order.
-pub const BENCH_DIAGS: [&str; 29] = [
+pub const BENCH_DIAGS: [&str; 32] = [
     "noshadows",
     "noaa",
     "nonature",
@@ -56,6 +56,9 @@ pub const BENCH_DIAGS: [&str; 29] = [
     "wholeshadows",
     "nowarm",
     "nobloom",
+    "nocars",
+    "nosignals",
+    "nobirds",
 ];
 
 /// One of `BENCH_DIAGS`.

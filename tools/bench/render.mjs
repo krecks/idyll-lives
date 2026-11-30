@@ -139,6 +139,12 @@ const POSES = {
   'day-home-13': 'cam=orbit&hour=13&at=0&beta=0.86',
   'day-home-16': 'cam=orbit&hour=16.5&at=0&beta=0.86',
   'day-back-13': 'cam=orbit&hour=13&at=20&beta=0.86',
+  // A blackbird on the hedge of the lot south-west of the home (FIX-P2-B: the garden birds).
+  'birds-day': 'cam=orbit&hour=13&at=10&beta=0.86&radius=12&tx=-16&tz=24',
+  // The village's lit junctions south of the home (FIX-P2-B): the traffic lights and the pedestrians' heads near.
+  'signals-day': 'cam=orbit&hour=13&at=0&beta=0.86&radius=30&tx=-40&tz=195',
+  'signals-night': 'cam=orbit&hour=21&at=0&beta=0.86&radius=30&tx=-40&tz=195',
+  'signals-night-b': 'cam=orbit&hour=21&at=20&beta=0.86&radius=30&tx=-40&tz=195',
   'day-east-9': 'cam=orbit&hour=9.5&at=0&beta=0.86&tx=34',
   'day-east-13': 'cam=orbit&hour=13&at=0&beta=0.86&tx=34',
   'day-east-16': 'cam=orbit&hour=16.5&at=0&beta=0.86&tx=34',

@@ -20,7 +20,7 @@ use std::rc::Rc;
 
 /// The world as the street reads it: the house's copy (`house::structure`) with what the street needs beside it (the
 /// fences, light poles, junctions, car parks, flats...).
-fn street_world(world: &World) -> WorldStructure {
+pub(super) fn street_world(world: &World) -> WorldStructure {
     let mut w = house::structure(world);
     w.fences = world.fences.as_deref().cloned();
     w.staff = world.staff.as_deref().cloned();
@@ -125,7 +125,14 @@ pub(super) async fn build(
     let (lod, keys) = {
         let s = street.borrow();
         s.register(scene);
-        let keys: Vec<String> = s.models().into_iter().filter(|k| !s.has_model(k)).collect();
+        let mut keys: Vec<String> = s.models();
+        // (The traffic lights' model with the street's, the first time a world has junctions: `signal_draw`.)
+        if world.junctions.as_ref().is_some_and(|j| !j.is_empty()) {
+            keys.push(client_render::signal_draw::SIGNAL_MODEL.to_string());
+        }
+        // (And the garden birds' five parts each: `birds::PART_KEY`.)
+        keys.extend(client_scene::birds::bird_models());
+        keys.retain(|k| !s.has_model(k) && !s.has_model(&super::birds::part_key(k, 0)));
         (s.options().lod, keys)
     };
     // The models' files the street has not made yet (a far version beside the full one where it draws one), each
@@ -160,6 +167,19 @@ pub(super) async fn build(
             }
         };
         let near = file_of(key.clone(), entry.entry.url.clone()).await;
+        if key.starts_with("model.bird.") {
+            if let (true, Some(file)) = (near, assets.files.borrow().get(&key)) {
+                super::birds::make_parts(
+                    &mut street.borrow_mut(),
+                    scene,
+                    &key,
+                    &entry,
+                    file,
+                    &material,
+                );
+            }
+            continue;
+        }
         let far_key = format!("{key}|far");
         let far =
             entry.entry.far.is_some() && file_of(far_key.clone(), entry.entry.far.clone()).await;
