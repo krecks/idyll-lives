@@ -137,8 +137,7 @@ fn ask(url: &str) -> Option<Ask> {
 /// The previews dev page's asks (`?dev=previews`): its portraits and pictures, laid out as the TS page (`show`).
 #[cfg(feature = "dev")]
 fn page_ask(url: &str) -> Option<Ask> {
-    use crate::dev::{Page, query::Query};
-    let Some(Ok(Page::Previews(spec))) = Page::of(url) else {
+    let Some(Ok(crate::dev::Page::Previews(spec))) = crate::dev::Page::of(url) else {
         return None;
     };
     Some(Ask {
@@ -147,7 +146,6 @@ fn page_ask(url: &str) -> Option<Ask> {
         page: Some(*spec),
         ..Ask::default()
     })
-    .filter(|_| Query::of(url).get("dev") == Some("previews"))
 }
 
 /// Look `i` of a varied town (the same as `client_render`'s test's).
