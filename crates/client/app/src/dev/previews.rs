@@ -3,29 +3,41 @@
 //! engine (R-20, `lot_view/previews.rs`) and laid out as the TS page's HTML lays them (`previews.html`'s rules).
 //! `Spec` is the flags, `cells` the layout (pure, tested natively).
 //!
-//! Not here: the headings and captions (no text on a dev page, as the residents' sheets), `renderer=webgl`; the
-//! household creator's stage (`stage=`) is not ported (the creator, P4, has none yet): asked for, the page says so.
+//! `stage=male|female` shows the household creator's stage alone over the whole page (R-20's `CreatorStage`, row 0 of
+//! the studio), the first look on it (`zoom=1`: its face view; `bald`; `hd=0`: without the close-up body), as the
+//! TS page draws it four seconds in.
+//!
+//! Not here: the headings and captions (no text on a dev page, as the residents' sheets), `renderer=webgl`.
 
 use super::query::Query;
 
-/// The page's background (`#e8eef3`), a picture's (white).
+/// The page's background (`#e8eef3`); the stage's host's (`#9cc3e6`).
 pub const PAGE: [u8; 3] = [0xe8, 0xee, 0xf3];
+pub const STAGE: [u8; 3] = [0x9c, 0xc3, 0xe6];
+/// The TS page waits this long (ms) for the stage's framing to ease in.
+pub const STAGE_WAIT: f64 = 4000.0;
 
 /// The page's flags.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec {
     pub count: usize,
     pub ids: Option<Vec<String>>,
+    /// `stage=`: the creator's stage with a man or a woman (`zoom`, `bald`, `hd`).
+    pub stage: Option<&'static str>,
+    pub zoom: f64,
+    pub bald: bool,
+    pub close_up: bool,
 }
 
 impl Spec {
     pub fn of(q: &Query) -> Result<Spec, String> {
-        if q.has("stage") {
-            return Err("previews: the household creator's stage (stage=) is not ported".into());
-        }
         Ok(Spec {
             count: q.num("count").map_or(12, |n| n.max(0.0) as usize),
             ids: q.list("ids"),
+            stage: q.get("stage").map(|g| if g == "female" { "female" } else { "male" }),
+            zoom: q.num("zoom").unwrap_or(0.0),
+            bald: q.has("bald"),
+            close_up: q.get("hd") != Some("0"),
         })
     }
 
@@ -72,7 +84,8 @@ mod tests {
     fn the_catalogue_set_lies_as_the_ts_page_does() {
         let spec = Spec::of(&Query::of("http://x/rs/?dev=previews&ids=sofa,armchairWingback")).expect("flags");
         assert_eq!(spec.ids.as_ref().map(Vec::len), Some(2));
-        assert!(Spec::of(&Query::of("http://x/rs/?dev=previews&stage=male")).is_err());
+        let staged = Spec::of(&Query::of("http://x/rs/?dev=previews&stage=female&zoom=1&bald")).expect("flags");
+        assert_eq!((staged.stage, staged.zoom, staged.bald, staged.close_up), (Some("female"), 1.0, true, true));
         assert_eq!(Spec::looks()[0], ("male", 7919.0));
         assert_eq!(Spec::looks()[1].0, "female");
         // The TS page at 1920 px (its picture, `render.mjs --pages previews-catalogue`): portraits at y 37, 148 px

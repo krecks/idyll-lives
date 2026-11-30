@@ -96,6 +96,11 @@ pub struct Previews {
     show: Option<Show>,
     /// The canvas' size (pixels), as last drawn.
     size: (u32, u32),
+    /// The studio's residents' assets (the previews page's looks read its palettes).
+    registry: Option<Rc<client_base::assets_registry::AssetRegistry>>,
+    /// The previews page's creator stage (`stage=`), when its row is set: the stage, whether it draws this frame,
+    /// when it first drew.
+    stage: Option<(client_render::preview::stage::CreatorStage, bool, Option<f64>)>,
 }
 
 /// Whether the URL asks for previews (a bench build).
@@ -222,6 +227,8 @@ impl Previews {
             jpeg_ms: None,
             show: None,
             size: (0, 0),
+            stage: None,
+            registry: None,
         })
     }
 
@@ -271,6 +278,7 @@ impl Previews {
                         &client_base::assets_build::BuildQuery::new(None, page.clone()),
                         &manifests,
                     ));
+                self.registry = Some(registry.clone());
                 let (into, content, wake) = (self.chars.clone(), content.clone(), wake.clone());
                 wasm_bindgen_futures::spawn_local(async move {
                     let mut chars =
@@ -319,15 +327,9 @@ impl Previews {
         {
             self.asked_at = Some(now);
             #[cfg(feature = "dev")]
-            if let Some(spec) = &self.ask.page {
+            if let (Some(spec), Some(registry)) = (self.ask.page.as_ref().filter(|p| p.stage.is_none()), &self.registry) {
                 // The TS page's: looks from fixed seeds, the shop's things in id order with a model.
-                let registry = client_base::assets_registry::AssetRegistry::from_manifests(
-                    &client_base::assets_build::BuildQuery::new(None, client_base::url::Url::parse(&assets.manifests[0].0, None).expect("a page")),
-                    &(assets.manifests.iter())
-                        .filter_map(|(u, m)| Some((client_base::url::Url::parse(u, None)?, serde_json::from_value(m.clone()).ok()?)))
-                        .collect::<Vec<_>>(),
-                );
-                let palettes = client_worldgen::household::Palettes::of(&registry);
+                let palettes = client_worldgen::household::Palettes::of(registry);
                 self.ask.looks = (crate::dev::previews::Spec::looks().into_iter())
                     .map(|(gender, seed)| Look {
                         gender: gender.into(),
@@ -348,10 +350,16 @@ impl Previews {
                 self.ask.portraits = self.ask.looks.len();
                 self.ask.items = self.ask.things.iter().map(|t| t.0.clone()).collect();
             }
-            let looks: Vec<Look> = if self.ask.looks.is_empty() {
-                (0..self.ask.portraits).map(look).collect()
-            } else {
+            #[cfg(feature = "dev")]
+            if self.ask.page.as_ref().is_some_and(|p| p.stage.is_some()) {
+                // (The stage page asks no picture: `answered` says the stage has had its time.)
+                self.ask.portraits = 1;
+            }
+            // (The page's own looks, or the bench's varied ones.)
+            let looks: Vec<Look> = if self.ask.show.as_deref() == Some("page") {
                 self.ask.looks.clone()
+            } else {
+                (0..self.ask.portraits).map(look).collect()
             };
             for l in looks {
                 work.queue
@@ -394,6 +402,39 @@ impl Previews {
                 *into.borrow_mut() = Some(b);
                 wake();
             });
+        }
+        #[cfg(feature = "dev")]
+        if let (Some(spec), Some(registry)) = (self.ask.page.as_ref().filter(|p| p.stage.is_some()), self.registry.as_ref()) {
+            use client_render::preview::portraits::{Row, Stand};
+            use client_render::preview::stage::CreatorStage;
+            let (stage, draws, first) = self.stage.get_or_insert_with(|| {
+                let gender = spec.stage.unwrap_or("male");
+                let palettes = client_worldgen::household::Palettes::of(registry);
+                let mut appearance = client_worldgen::household::look_from_seed(&palettes, gender, 7919.0, &[]);
+                if spec.bald {
+                    appearance.hair_style = client_base::household_types::HairStyle::None;
+                }
+                let look = Look { gender: gender.into(), appearance, id: None };
+                studio.set_rows(vec![(CreatorStage::ROW, Some(Row { close_up: spec.close_up, ..Row::standing(look, 0.0) }))]);
+                let mut stage = CreatorStage::default();
+                stage.resize(f64::from(self.size.0), f64::from(self.size.1), 1.0);
+                stage.zoom_to(spec.zoom);
+                (stage, false, None)
+            });
+            let (yaw, d) = stage.direct(now, studio.head_top(CreatorStage::ROW));
+            if let Some(Some(r)) = studio.rows.get_mut(CreatorStage::ROW) {
+                r.yaw = yaw;
+            }
+            *draws = d;
+            let since = first.map_or(0.0, |f| now - f);
+            if d && first.is_none() && studio.head_top(CreatorStage::ROW).is_some() {
+                *first = Some(now);
+            }
+            // (The page is ready once the framing has had the TS page's four seconds.)
+            if first.is_some() && since >= crate::dev::previews::STAGE_WAIT && self.answered == 0 {
+                self.answered = 1;
+            }
+            more |= self.answered == 0;
         }
         if let Some(work) = &mut self.portraits {
             work.plan(&mut renderer.budget);
@@ -470,6 +511,10 @@ impl Previews {
 
     /// In the frame, before the game's view: the portraits and pictures the budgeter gave a slot.
     pub fn draw(&mut self, frame: &mut Frame) {
+        if let (Some((stage, true, _)), Some(studio)) = (&mut self.stage, &mut self.studio) {
+            studio.pose(frame.gpu, frame.now);
+            stage.draw(frame, studio);
+        }
         if let (Some(work), Some(studio)) = (&mut self.portraits, &mut self.studio) {
             work.frame(frame, studio);
         }
@@ -487,6 +532,7 @@ impl Previews {
 
     /// After the game's view: the atlas asked for (`show=`), over it; the dev page's pictures over its background.
     pub fn show(&mut self, frame: &mut Frame) {
+        #[cfg(feature = "dev")]
         if self.ask.show.as_deref() == Some("page") {
             self.show_page(frame);
             return;
@@ -506,8 +552,20 @@ impl Previews {
     /// The previews dev page (`?dev=previews`): over its background, each picture's white box and in it the picture,
     /// where the TS page's HTML puts them. shortcut: a CSS pixel is a canvas pixel (the dev pages' screenshots are at
     /// a pixel ratio of 1); `size` is the canvas'.
+    #[cfg(feature = "dev")]
     fn show_page(&mut self, frame: &mut Frame) {
         let (w, h) = self.size;
+        if let Some(picture) = self.stage.as_ref().and_then(|s| s.0.picture.as_ref()) {
+            // The creator's stage over the whole page, on its host's blue.
+            let rgb = crate::dev::previews::STAGE.map(|c| f32::from(c) / 255.0);
+            let mut quads = Vec::new();
+            for (x, y) in [(-1.0f32, 1.0f32), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+                quads.extend_from_slice(&[x, y, (x + 1.0) / 2.0, (1.0 - y) / 2.0, rgb[0], rgb[1], rgb[2], 1.0, 1.0]);
+            }
+            let show = self.show.get_or_insert_with(|| Show::new(frame.gpu));
+            show.draw_quads(frame, &[(&quads, &picture.view)]);
+            return;
+        }
         let (Some(portraits), Some((items, _))) = (&mut self.portraits, &mut self.items) else {
             return;
         };
@@ -575,6 +633,7 @@ struct Show {
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
     /// The dev page's quads: a position (clip space), a uv, a colour and whether the picture is read (9 floats).
+    #[cfg_attr(not(feature = "dev"), allow(dead_code))]
     quads: wgpu::RenderPipeline,
 }
 
@@ -586,9 +645,9 @@ struct Out { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) c
     return Out(vec4f(p, 0.0, 1.0), uv, colour, t);
 }
 @fragment fn fs(in: Out) -> @location(0) vec4f {
-    // (A picture is premultiplied: over its white box.)
+    // (A picture is premultiplied: over its box's colour.)
     let c = textureSampleLevel(picture, smp, in.uv, 0.0);
-    return select(in.colour, vec4f(c.rgb + vec3f(1.0 - c.a), 1.0), in.t > 0.5);
+    return select(in.colour, vec4f(c.rgb + in.colour.rgb * (1.0 - c.a), 1.0), in.t > 0.5);
 }
 ";
 
@@ -708,6 +767,7 @@ impl Show {
     }
 
     /// Each list of quads (`show_page`'s floats) with its picture, in order, over the canvas.
+    #[cfg_attr(not(feature = "dev"), allow(dead_code))]
     fn draw_quads(&self, frame: &mut Frame, lists: &[(&Vec<f32>, &wgpu::TextureView)]) {
         use wgpu::util::DeviceExt;
         let device = &frame.gpu.device;
