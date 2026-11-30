@@ -689,7 +689,6 @@ impl ShellUi {
         &mut self,
         now: f64,
         lot: &mut Option<LotView>,
-        sim: &web_sys::MessagePort,
         renderer: &mut Renderer,
         prefs: &mut client_game::persist::Prefs,
     ) {
@@ -738,7 +737,6 @@ impl ShellUi {
                 Ask::Settings => self.apply(renderer, prefs),
             }
         }
-        let _ = sim;
     }
 
     /// The settings as the screens left them: written, and what applies live applied.
@@ -879,7 +877,7 @@ impl ShellUi {
             self.list();
         }
         self.take(now, &renderer.gpu, lot, sim);
-        self.act(now, lot, sim, renderer, prefs);
+        self.act(now, lot, renderer, prefs);
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
         if let Some(l) = lot.as_ref() {
             match l.status() {

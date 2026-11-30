@@ -49,10 +49,18 @@
  *     --out <dir>              default bench-results/loading-<time>/
  *     --shots                  also a picture of step 5 once its way on is enabled, and of the game 3 s
  *                              after the entry (in `--out`, per run and renderer)
+ *     --client rs              the Rust client (`/rs/`, a bench build): until its New game (P4, U-07) the game is
+ *                              entered by Continue on the village bench save, imported through Load game first:
+ *                              `boot` (the page to its main menu drawn, the page's own loading screen gone), `entry`
+ *                              (Continue to the game up: its loading screen gone), and with `--back` the way back
+ *                              and in again as above. `--opt <url>`: where the compressed models are (the dev server
+ *                              serves only sources; default: this tree's web/.assets/out, served by the tool).
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { benchContext, CLIENT, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
 const args = process.argv.slice(2);
@@ -91,6 +99,59 @@ const query = ['profile', renderer === 'webgl' ? 'renderer=webgl' : '', ...world
 function longTasks() {
   window.__longTasks = [];
   new PerformanceObserver((list) => list.getEntries().forEach((e) => window.__longTasks.push({ start: e.startTime, ms: e.duration }))).observe({ type: 'longtask', buffered: true });
+}
+
+/** The Rust client: its compressed models served from this tree (or `--opt`), the village save as a file to import. */
+let rs = null;
+if (CLIENT === 'rs') {
+  const out = join(ROOT, 'web/.assets/out');
+  const files = flag('opt', null)
+    ? null
+    : Bun.serve({
+        port: 0,
+        fetch(request) {
+          const path = decodeURIComponent(new URL(request.url).pathname);
+          const file = Bun.file(join(out, path));
+          const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+          return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+        },
+      });
+  const save = join(out, '..', 'loading-village-save.json');
+  const village = gunzipSync(readFileSync(join(ROOT, 'web/public/bench/village.json.gz'))).toString('utf8');
+  writeFileSync(save, JSON.stringify({ kind: 'idyll-lives-save', format: 1, name: 'Village', household: 'Novak', members: [], day: 1, minute: 600, data: village }));
+  rs = { opt: flag('opt', null) ?? `http://localhost:${files.port}/`, save, files };
+}
+
+/** The Rust client's game up: its screens say so (no HUD until U-03). */
+const rsInGame = (page) => page.waitForFunction(() => window.__shell?.screen === 'Game', null, { timeout: 180_000, polling: 100 });
+
+/** One visit of the Rust client: boot to its menu, a save imported, Continue to the game (ms each). */
+async function visitRs(page, cdp) {
+  const now = () => page.evaluate(() => performance.now());
+  await page.goto(`${base}/rs/?${new URLSearchParams({ opt: rs.opt })}`);
+  await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
+  const boot = await now();
+  await page.waitForTimeout(1500);
+  if ((await page.locator('button.continue').count()) === 0) {
+    await page.getByRole('button', { name: 'Load game' }).click();
+    const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });
+    await page.getByRole('button', { name: 'Import a save…' }).click();
+    await (await chooser).setFiles(rs.save);
+    await page.locator('button.continue').waitFor({ timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(500);
+  }
+  const pressed = await now();
+  await page.locator('button.continue').click();
+  await rsInGame(page);
+  const entered = await now();
+  if (shots) {
+    await page.waitForTimeout(3000);
+    await page.screenshot({ path: join(out, `game-${shotName}.png`) });
+  }
+  const marks = { boot, pressed, entered };
+  const more = back ? await backAndIn(page, cdp, now, marks) : {};
+  return { boot, entry: entered - pressed, ...more, report: { entries: [], marks }, marks };
 }
 
 /** A step's way on (`label`, a pattern) enabled: its world made and built. */
@@ -216,7 +277,7 @@ async function visit(page, cdp) {
 async function backAndIn(page, cdp, now, marks) {
   /** The long tasks (ms) that began between `from` and `to`. */
   const long = (from, to) => page.evaluate(([a, b]) => window.__longTasks.filter((t) => t.start >= a && t.start < b).map((t) => Math.round(t.ms)), [from, to]);
-  const inGame = () => page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
+  const inGame = () => (rs ? rsInGame(page) : page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 }));
   /** Leaves the game by the pause menu's `choice`: from the main menu shown to its picture (ms), and the long tasks meanwhile. */
   const leave = async (choice) => {
     await page.keyboard.press('Escape');
@@ -224,7 +285,9 @@ async function backAndIn(page, cdp, now, marks) {
     await page.getByText(choice, { exact: true }).click();
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.pause'), null, { timeout: 60_000, polling: 20 });
     const menu = await now();
-    await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.game-layer.hidden') && !!document.querySelector('.backdrop .still.loaded'), null, { timeout: 60_000, polling: 20 });
+    // (The Rust client's menu shows its backdrop at once: its picture of the town is G-14's.)
+    if (rs) await page.waitForFunction(() => !!document.querySelector('.menu .backdrop, .backdrop'), null, { timeout: 60_000, polling: 20 });
+    else await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.game-layer.hidden') && !!document.querySelector('.backdrop .still.loaded'), null, { timeout: 60_000, polling: 20 });
     const live = await now();
     return { ms: live - menu, long: await long(menu, live + 500) };
   };
@@ -267,9 +330,10 @@ for (let r = 0; r < runs; r++) {
   let visits;
   try {
     shotName = `${renderer}-${r + 1}`;
-    visits = [await visit(page, cdp)];
+    const go = rs ? visitRs : visit;
+    visits = [await go(page, cdp)];
     shotName = `${renderer}-${r + 1}-again`;
-    if (again) visits.push(await visit(page, cdp));
+    if (again) visits.push(await go(page, cdp));
   } catch (err) {
     // (Headless Chromium's page sometimes crashes on a load with others running: that run again, once.)
     await context.close();
@@ -281,7 +345,8 @@ for (let r = 0; r < runs; r++) {
   }
   for (const [i, v] of visits.entries()) {
     const label = i === 0 ? 'first' : 'again';
-    console.log(`run ${r + 1} (${label}): total ${v.marks.entered.toFixed(0)} ms · boot ${v.boot.toFixed(0)} ms · land ${v.world.toFixed(0)} ms · layout ${v.layout.toFixed(0)} ms · town ${v.town.toFixed(0)} ms · step-4 portraits in view ${v.inView.toFixed(0)} ms, all ${v.portraits.toFixed(0)} ms (${v.faces}) · step 5 ${v.home.toFixed(0)} ms · entry ${v.entry.toFixed(0)} ms · ${v.residents} residents in ${v.homes} homes, ${v.forSale} for sale`);
+    if (rs) console.log(`run ${r + 1} (${label}): total ${v.marks.entered.toFixed(0)} ms · boot ${v.boot.toFixed(0)} ms · Continue to the game ${v.entry.toFixed(0)} ms`);
+    else console.log(`run ${r + 1} (${label}): total ${v.marks.entered.toFixed(0)} ms · boot ${v.boot.toFixed(0)} ms · land ${v.world.toFixed(0)} ms · layout ${v.layout.toFixed(0)} ms · town ${v.town.toFixed(0)} ms · step-4 portraits in view ${v.inView.toFixed(0)} ms, all ${v.portraits.toFixed(0)} ms (${v.faces}) · step 5 ${v.home.toFixed(0)} ms · entry ${v.entry.toFixed(0)} ms · ${v.residents} residents in ${v.homes} homes, ${v.forSale} for sale`);
     if (back) {
       const tasks = (xs) => (xs.length ? `${xs.length} long (max ${Math.max(...xs)} ms)` : 'no long tasks');
       console.log(`  after entry ${tasks(v.entryLong)} · back ${v.back.toFixed(0)} ms, ${tasks(v.backLong)} · continue ${v.continue.toFixed(0)} ms, then ${tasks(v.continueLong)} · heap ${v.heapMB.toFixed(0)} MB, buffers ${v.buffersMB.toFixed(0)} MB · again ${v.again.toFixed(0)} ms, ${tasks(v.againLong)}`);
@@ -310,7 +375,7 @@ for (const label of ['first', 'again']) {
   md.push(`## ${label === 'first' ? 'First visit' : 'Second visit'}`, '');
   md.push('| moment | median ms | runs |', '|---|---|---|');
   md.push(`| total (page load → game up) | ${median(list.map((v) => v.marks.entered)).toFixed(0)} | ${list.map((v) => v.marks.entered.toFixed(0)).join(', ')} |`);
-  for (const k of ['boot', 'world', 'layout', 'town', 'inView', 'portraits', 'home', 'entry', 'residents', 'homes', 'forSale', ...(back ? ['back', 'continue', 'heapMB', 'buffersMB', 'again'] : [])]) md.push(`| ${k} | ${median(list.map((v) => v[k])).toFixed(0)} | ${list.map((v) => v[k].toFixed(0)).join(', ')} |`);
+  for (const k of ['boot', 'world', 'layout', 'town', 'inView', 'portraits', 'home', 'entry', 'residents', 'homes', 'forSale', ...(back ? ['back', 'continue', 'heapMB', 'buffersMB', 'again'] : [])].filter((k) => list.every((v) => typeof v[k] === 'number'))) md.push(`| ${k} | ${median(list.map((v) => v[k])).toFixed(0)} | ${list.map((v) => v[k].toFixed(0)).join(', ')} |`);
   // (`--back`: the longest task in each stretch.)
   if (back) for (const k of ['entryLong', 'backLong', 'continueLong', 'againLong']) md.push(`| ${k} (longest) | ${median(list.map((v) => Math.max(0, ...v[k]))).toFixed(0)} | ${list.map((v) => Math.max(0, ...v[k])).join(', ')} |`);
   md.push('', '| span | median ms (summed) | count |', '|---|---|---|');
@@ -325,4 +390,5 @@ writeFileSync(join(out, 'report.md'), md.join('\n'));
 console.log(`\n${md.join('\n')}\nwritten to ${out}`);
 await browser.close();
 stop();
+rs?.files?.stop();
 process.exit(0);

@@ -22,7 +22,9 @@
  * (pixel ratio 2) of the game with nothing over it, with the performance overlay (F3), paused with the overlay
  * (interface-only frames), paused without it (nothing to draw), and on the menu: frames drawn and held, the GPU's
  * passes (pass 14 is `present`; the glass' copy `glass picture`, `glass-across`, `glass-along`) and the interface's
- * build, layout and paint, each over `--secs 6` (`&measure=1`: `__shell.measure`).
+ * build, layout and paint, each over `--secs 6` (`&measure=1`: `__shell.measure`). GPU times are each pass' own time
+ * averaged over the timed frames (`--raw`: every pass as the client sums it). `--throughput`: no vsync and no frame cap
+ * (at vsync a light frame leaves Apple's GPU at a low clock: interface-only frames read 2 to 3 times slower).
  *
  * Pictures of each step into `--out` (default bench-results/rs-shell/). A line a check; exits non-zero when one fails.
  */
@@ -52,7 +54,8 @@ const files = Bun.serve({
   },
 });
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5473')) });
-const { browser } = await launch({ headless: !args.includes('--headed') });
+const throughput = args.includes('--throughput');
+const { browser } = await launch({ headless: !args.includes('--headed'), throughput });
 const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...(thread === 'main' ? { thread: 'main' } : {}) });
 const measure = args.includes('--measure');
 if (measure) query.set('measure', '1');
@@ -91,16 +94,20 @@ const state = () => page.evaluate(() => window.__shell ?? null);
 const until = (test, ms = 120_000) => page.waitForFunction(test, null, { timeout: ms, polling: 100 });
 
 if (measure) {
+  // (`--throughput`: no vsync and the game's frame cap off, so the GPU keeps its full clock.)
+  if (throughput) await page.evaluate(() => localStorage.setItem('open-sims-wasm.settings', JSON.stringify({ fpsCap: 0 })));
   const secs = Number(flag('secs', '6'));
   const rows = [];
   /** The measure of what shows now, over `secs`. */
   const take = async (label) => {
     await page.waitForTimeout(secs * 1000 + 600);
     const m = (await state()).measure;
-    const gpu = Object.fromEntries((m.gpu ?? []).map((p) => [p.name, p.ms * p.count]));
+    // (A pass' own time a timed frame: its stamps overlap the pass before it on a tiling GPU.)
+    const gpu = Object.fromEntries((m.gpu ?? []).map((p) => [p.name, p.own]));
     const glass = (gpu['glass picture'] ?? 0) + (gpu['glass-across'] ?? 0) + (gpu['glass-along'] ?? 0);
     const scene = Object.entries(gpu).filter(([n]) => !['present', 'glass picture', 'glass-across', 'glass-along'].includes(n)).reduce((a, [, ms]) => a + ms, 0);
     rows.push({ label, fps: m.frames / m.secs, held: m.held / m.secs, present: gpu.present ?? 0, glass, scene, build: m.build, layout: m.layout, paint: m.paint, quads: m.quads, cpu: m.cpuMs });
+    if (args.includes("--raw")) console.log(JSON.stringify(m.gpu));
     console.log(`${label}: ${JSON.stringify(rows.at(-1), (k, v) => (typeof v === 'number' ? Number(v.toFixed(3)) : v))}`);
   };
   await page.goto(PAGE);
