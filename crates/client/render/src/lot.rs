@@ -2317,8 +2317,28 @@ impl Lot {
         size: (u32, u32),
         over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
     ) {
-        let gpu = frame.gpu;
+        self.draw_top(frame, camera, light, size, over, None);
+    }
+
+    /// `draw_with`, with `top` (the interface, U-06) in pass 14. An interface-only frame over an unchanged lot
+    /// composes the kept picture again with the interface over it, and draws nothing else.
+    pub fn draw_top(
+        &mut self,
+        frame: &mut Frame,
+        camera: &Camera,
+        light: &Light,
+        size: (u32, u32),
+        over: impl FnOnce(&mut wgpu::RenderPass) -> u32,
+        top: Option<&mut dyn crate::post::Top>,
+    ) {
         let canvas = frame.view;
+        if frame.kind == crate::frame::Kind::Interface && self.same(camera, light, size) {
+            let draws = self.post.finish_with(frame, canvas, top);
+            frame.drew(draws);
+            self.post_draws.1 = draws;
+            return;
+        }
+        let gpu = frame.gpu;
         self.now = frame.now;
         let mut lit = Lighting::default();
         if light.page {
@@ -2696,7 +2716,7 @@ impl Lot {
         if let Some(d) = last {
             mirrors.draws = d;
         }
-        let post_draws = post.finish(frame, canvas);
+        let post_draws = post.finish_with(frame, canvas, top);
         frame.drew(main_draws + sun_draws + lamp_draws + pre_draws + post_draws + mirror_draws);
         for _ in 0..rerecorded {
             frame.rerecorded();

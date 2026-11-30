@@ -6,6 +6,8 @@ version.workspace = true
 license.workspace = true
 
 [dependencies]
+# (The settings and the saves' details the shell's screens show: U-06.)
+client-base = { path = "../base" }
 client-logic = { path = "../logic" }
 client-render = { path = "../render" }
 # No system fonts: the shipped Inter file only (no fontconfig).
@@ -18,7 +20,6 @@ zeno = "0.3"
 
 # (The paint test draws a frame through the renderer on the machine's GPU.)
 [dev-dependencies]
-client-base = { path = "../base" }
 pollster = "0.4"
 
 # The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.

@@ -582,10 +582,11 @@ pub struct Painter {
     images: HashMap<u32, wgpu::BindGroup>,
     /// Glyph uploads in the last frame, for its numbers.
     pub uploads: u32,
+    /// The picture under the interface is drawn by someone else (the game's, through `glass`): no stand-in kept.
+    outside: bool,
 }
 
 const HDR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
-const COPY: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 impl Painter {
     /// The pipelines, made off the thread where the browser can (the carried patch), all at once. `copy`: pass 14
@@ -661,8 +662,8 @@ impl Painter {
         // (Every creation is under way before the first is awaited.)
         let (scene, down, blur, compose) = (
             full("ui scene stand-in", "scene", HDR),
-            full("glass down", "down", COPY),
-            full("glass blur", "blur", COPY),
+            full("glass down", "down", gpu.format),
+            full("glass blur", "blur", gpu.format),
             full(
                 "present compose",
                 if copy { "copy" } else { "compose" },
@@ -716,6 +717,7 @@ impl Painter {
             sized: None,
             images: HashMap::new(),
             uploads: 0,
+            outside: false,
         };
         painter.set_pixels(gpu, 0, 1, 1, &[255; 4]);
         painter
@@ -800,10 +802,12 @@ impl Painter {
         let device = &gpu.device;
         let quarter = (render.0.div_ceil(4), render.1.div_ceil(4));
         let target = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let kept = texture(device, "kept picture (stand-in)", render, HDR, target).1;
+        // (Under the game's picture the stand-in is never drawn: one texel keeps its groups whole.)
+        let own = if self.outside { (1, 1) } else { render };
+        let kept = texture(device, "kept picture (stand-in)", own, HDR, target).1;
         let pair = [
-            texture(device, "glass copy", quarter, COPY, target).1,
-            texture(device, "glass blur", quarter, COPY, target).1,
+            texture(device, "glass copy", quarter, gpu.format, target).1,
+            texture(device, "glass blur", quarter, gpu.format, target).1,
         ];
         let (rw, rh) = (render.0 as f32, render.1 as f32);
         let (qw, qh) = (quarter.0 as f32, quarter.1 as f32);
@@ -871,7 +875,7 @@ impl Painter {
                     (3, view(&pair[0])),
                 ],
             ),
-            bytes: f64::from(render.0 * render.1) * 8.0 + f64::from(quarter.0 * quarter.1) * 8.0,
+            bytes: f64::from(own.0 * own.1) * 8.0 + f64::from(quarter.0 * quarter.1) * 8.0,
             kept,
             quarter: pair,
         });
@@ -903,6 +907,45 @@ impl Painter {
             let onto = onto(target);
             let mut pass = frame.pass(name, color_pass(&onto));
             pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+            drop(pass);
+            frame.drew(1);
+        }
+    }
+
+    /// The interface over a picture somebody else draws (the game's, or a cleared canvas): the stand-in is never
+    /// kept from now on. Sized for a picture of `render` pixels and a glass blur of `blur` canvas pixels.
+    pub fn fit(&mut self, gpu: &Gpu, render: (u32, u32), blur: f32) {
+        self.outside = true;
+        self.size(gpu, render, blur);
+    }
+
+    /// A scene frame's glass: `fill` draws the picture into the quarter-size copy (a target of the canvas'
+    /// format), which is then blurred (two small passes). Nothing on an interface-only frame.
+    pub fn glass(
+        &mut self,
+        frame: &mut Frame,
+        render: (u32, u32),
+        blur: f32,
+        fill: impl FnOnce(&mut Frame, &wgpu::TextureView),
+    ) {
+        self.fit(frame.gpu, render, blur);
+        if frame.kind != Kind::Scene {
+            return;
+        }
+        let Some(sized) = &self.sized else {
+            return;
+        };
+        fill(frame, &sized.quarter[0]);
+        let steps = [
+            ("glass-across", &sized.quarter[1], &sized.blur[0]),
+            ("glass-along", &sized.quarter[0], &sized.blur[1]),
+        ];
+        for (name, target, group) in steps {
+            let onto = onto(target);
+            let mut pass = frame.pass(name, color_pass(&onto));
+            pass.set_pipeline(&self.blur);
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
             drop(pass);

@@ -309,8 +309,13 @@ pub async fn read(id: &str) -> Result<Option<SaveRecord>, String> {
 /// Writes the slot whole (both stores, one transaction).
 pub async fn write(record: &SaveRecord) -> Result<(), String> {
     let meta = to_js(&record.meta).map_err(|e| message(&e))?;
+    write_js(meta, &record.data).await
+}
+
+/// `write` of details already a JavaScript object (the shell's crash save: no serde on the main thread).
+pub async fn write_js(meta: JsValue, data: &str) -> Result<(), String> {
     let whole = Object::assign(&Object::new(), meta.unchecked_ref());
-    Reflect::set(&whole, &"data".into(), &record.data.as_str().into()).map_err(|e| message(&e))?;
+    Reflect::set(&whole, &"data".into(), &data.into()).map_err(|e| message(&e))?;
     run(IdbTransactionMode::Readwrite, &[STORE, META], |tx| {
         tx.object_store(STORE)?.put(&whole)?;
         tx.object_store(META)?.put(&meta)?;

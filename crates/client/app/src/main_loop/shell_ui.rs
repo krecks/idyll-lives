@@ -1,0 +1,1093 @@
+//! The shell's screens in the game (U-06): `client_ui::screens::shell` driven by the client's loop. On the game's own
+//! page (`/rs/` without a probe's or the bench's keys) the main menu shows first; Continue or Load opens a stored
+//! save into the lot view (the session's stand-in until G-10), behind the loading screen; Escape pauses; the pause
+//! menu saves, loads and quits; the game's autosave runs on the setting's timer. Pass 14 draws the interface over
+//! the game's picture (`Lot::draw_top`), its glass from the composed picture; on the menu over the backdrop alone.
+//!
+//! Also here: how the kit meets the shell (`input`, `heard`, `encode`), and what the shell needs for the crash
+//! screen's "Save and reload" (`ToShell::Playing`).
+
+use super::Size;
+use super::lot_view::{self, LotView};
+use client_base::protocol_ui::SaveProblem;
+use client_base::protocol_worker::FromWorker;
+use client_base::saves_rules::{SaveMeta, SaveRecord, import_problem_text};
+use client_game::bridge::Status;
+use client_game::persist::{self, Opened, Saves};
+use client_render::device::{Gpu, wgpu};
+use client_render::frame::{Frame, Renderer};
+use client_render::post::{Post, Top};
+use client_ui::a11y::{Heard, Kind, Op};
+use client_ui::kit::path::Drawing;
+use client_ui::kit::{Canvas, Pointer, Ui};
+use client_ui::paint::{GLASS_BLUR, Painter};
+use client_ui::screens::shell::{self as screens, Ask, Screen, Shell, TOAST_MS};
+use client_ui::text::Text;
+use client_web::events::{Input, PointerKind};
+use client_web::worker::{self, Link, ToShell};
+use js_sys::{Array, Function, Object, Promise, Reflect};
+use std::cell::RefCell;
+use std::rc::Rc;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
+
+/// The icons the shell's screens show (their files in the manifest).
+const ICONS: [&str; 8] = [
+    "icon.ui.plus",
+    "icon.ui.load",
+    "icon.ui.settings",
+    "icon.ui.info",
+    "icon.ui.save",
+    "icon.ui.speed1",
+    "icon.ui.close",
+    "icon.ui.trash",
+];
+/// A new canvas size is held this long before the backdrop is drawn for it (ms).
+const BACKDROP_SETTLE_MS: f64 = 200.0;
+/// The thumbnails and the menu's still: painter images from this id on.
+const FIRST_IMAGE: u32 = 16;
+/// How often the crash save's details are brought up to date while playing (ms).
+const PLAYING_MS: f64 = 5000.0;
+
+fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
+    let (_, query) = url.split_once('?')?;
+    query
+        .split(['&', '#'])
+        .filter_map(|p| p.split_once('=').or(Some((p, ""))))
+        .find_map(|(k, v)| (k == key).then_some(v))
+}
+
+/// The game's own page: the main menu first. A probe's page, the bench's scenes and the dev pages (`gallery`,
+/// `build`), and `?lot=1` (the village save's lot at once, M0's page) go straight to what they show.
+pub fn asked(url: &str) -> bool {
+    ["probe", "bench", "gallery", "build", "lot"]
+        .iter()
+        .all(|k| param(url, k).is_none())
+}
+
+/// An input event from the shell given to the interface. Whether the interface took it (else it is the game's).
+pub fn input(ui: &mut Ui, event: &Input) -> bool {
+    match event {
+        Input::Pointer {
+            kind,
+            x,
+            y,
+            button,
+            clicks,
+            ..
+        } => {
+            let kind = match kind {
+                PointerKind::Down => Pointer::Down,
+                // (The canvas is left for a widget's mirror element too, which lies on it: the place says which.)
+                PointerKind::Move | PointerKind::Leave => Pointer::Move,
+                PointerKind::Up => Pointer::Up,
+                PointerKind::Cancel => Pointer::Cancel,
+                PointerKind::Click => Pointer::Click(*clicks),
+            };
+            ui.pointer(kind, *x as f32, *y as f32, *button)
+        }
+        Input::Wheel {
+            x,
+            y,
+            dy,
+            delta_mode,
+            ..
+        } => ui.wheel(*x as f32, *y as f32, *dy as f32, *delta_mode),
+        Input::Key {
+            down: true,
+            key,
+            editable,
+            ..
+        } => ui.key(key, *editable),
+        Input::Focus(false) => {
+            ui.blur();
+            false
+        }
+        _ => false,
+    }
+}
+
+/// What happened on a mirror element: `[kind, id, value]` as the shell's `mirror.rs` numbers them.
+pub fn heard(event: &Array) -> Option<Heard> {
+    let id = event.get(1).as_f64()? as u32;
+    let value = event.get(2);
+    Some(match event.get(0).as_f64()? as u32 {
+        0 => Heard::Activate(id),
+        1 => Heard::Value(id, value.as_string()?),
+        2 => Heard::Focus(id, value.as_bool()?),
+        3 => Heard::Composing(id, value.as_bool()?),
+        _ => return None,
+    })
+}
+
+/// The mirror's ops as the shell's `mirror.rs` reads them.
+pub fn encode(ops: &[Op]) -> Array {
+    ops.iter()
+        .map(|op| match op {
+            Op::Remove(id) => Array::of2(&1.into(), &(*id).into()),
+            Op::Order(parent, ids) => {
+                let ids: Array = ids.iter().map(|id| JsValue::from(*id)).collect();
+                Array::of3(&3.into(), &(*parent).into(), &ids)
+            }
+            Op::Focus(id) => Array::of2(&4.into(), &(*id).into()),
+            Op::Set { node, value } => {
+                let (kind, extra): (u32, [JsValue; 5]) = match node.kind {
+                    Kind::Button => (0, Default::default()),
+                    Kind::Text {
+                        size,
+                        weight,
+                        color,
+                        pad,
+                        live,
+                    } => (
+                        1,
+                        [
+                            size.into(),
+                            weight.into(),
+                            color.into(),
+                            pad.into(),
+                            live.into(),
+                        ],
+                    ),
+                    Kind::Range { min, max, step } => (
+                        2,
+                        [
+                            min.into(),
+                            max.into(),
+                            step.into(),
+                            JsValue::NULL,
+                            JsValue::NULL,
+                        ],
+                    ),
+                    Kind::Box => (3, Default::default()),
+                    Kind::Select => (4, Default::default()),
+                };
+                let set = Array::of5(
+                    &0.into(),
+                    &node.id.into(),
+                    &node.parent.into(),
+                    &kind.into(),
+                    &node.name.as_str().into(),
+                );
+                // (Null: the element keeps the value it holds.)
+                set.push(
+                    &value
+                        .then(|| JsValue::from(node.value.as_str()))
+                        .unwrap_or(JsValue::NULL),
+                );
+                for v in node.rect {
+                    set.push(&v.into());
+                }
+                for v in &extra {
+                    set.push(v);
+                }
+                let attrs = Array::new();
+                for (name, value) in &node.attrs {
+                    attrs.push(&(*name).into());
+                    attrs.push(&value.as_str().into());
+                }
+                set.push(&attrs);
+                set
+            }
+        })
+        .collect()
+}
+
+/// What an errand off the frame brought back.
+enum Done {
+    Saves(Result<Vec<SaveMeta>, String>),
+    Opened(Result<Opened, String>),
+    /// The autosave slot of the game opened: its id and name.
+    Slot(String, String),
+    Refused(String),
+    Saved { ok: Result<(), String>, quit: bool, auto: bool },
+    Failed(String),
+    Imported(Result<String, String>),
+    Image(String, web_sys::ImageBitmap),
+    Still(web_sys::ImageBitmap, String),
+    Icon(String, Drawing),
+}
+
+/// The global's `name` as a function.
+fn global_fn(name: &str) -> Result<Function, JsValue> {
+    Reflect::get(&js_sys::global(), &name.into())?.dyn_into()
+}
+
+/// `bytes` decoded by the browser (`createImageBitmap`).
+async fn decode(blob: JsValue) -> Result<web_sys::ImageBitmap, JsValue> {
+    let made: Promise = global_fn("createImageBitmap")?
+        .call1(&JsValue::NULL, &blob)?
+        .dyn_into()?;
+    Ok(JsFuture::from(made).await?.unchecked_into())
+}
+
+fn blob(bytes: &[u8]) -> Result<JsValue, JsValue> {
+    let parts = Array::of1(&js_sys::Uint8Array::from(bytes));
+    Reflect::construct(&global_fn("Blob")?, &Array::of1(&parts))
+}
+
+/// A data URL's picture (a save's thumbnail).
+async fn decode_url(url: &str) -> Result<web_sys::ImageBitmap, JsValue> {
+    let got: Promise = global_fn("fetch")?
+        .call1(&JsValue::NULL, &url.into())?
+        .dyn_into()?;
+    let response = JsFuture::from(got).await?;
+    let read: Function = Reflect::get(&response, &"blob".into())?.dyn_into()?;
+    let blob = JsFuture::from(read.call0(&response)?.dyn_into::<Promise>()?).await?;
+    decode(blob).await
+}
+
+/// A day as the page's locale writes it.
+fn locale_date(at: f64) -> String {
+    js_sys::Date::new(&at.into())
+        .to_locale_date_string("default", &JsValue::UNDEFINED)
+        .into()
+}
+
+/// Whether `content` opens `save`, asked of a sim worker of its own as the TS's `checkSave` does (the page's one
+/// may be playing): the problem it finds, or None.
+async fn check_save(files: &Object, content: &str, save: &str) -> Result<Option<SaveProblem>, String> {
+    let file = |name: &str| worker::get(files, name).as_string().ok_or(format!("no file {name}"));
+    let module = JsFuture::from(worker::compile(&file("sim.wasm")?))
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    let channel = web_sys::MessageChannel::new().map_err(|e| format!("{e:?}"))?;
+    let start = Object::new();
+    worker::set(&start, "module", &module);
+    worker::set(&start, "client", &channel.port1());
+    let sim = worker::spawn(&file("sim-worker.js")?, &start, &Array::of1(&channel.port1()))
+        .map_err(|e| format!("{e:?}"))?;
+    let port = channel.port2();
+    let answer = Promise::new(&mut |resolve, _| {
+        let on = Closure::once_into_js(move |event: web_sys::MessageEvent| {
+            let _ = resolve.call1(&JsValue::NULL, &event.data());
+        });
+        port.set_onmessage(Some(on.unchecked_ref()));
+    });
+    let message = client_base::protocol_worker::ToWorker::<serde_json::Value>::Check;
+    let parts = [
+        client_web::sab::bytes(content.as_bytes()).into(),
+        client_web::sab::bytes(save.as_bytes()).into(),
+    ];
+    client_web::sab::post(&port, client_base::js::stringify(&message).as_bytes(), &parts)
+        .map_err(|e| format!("{e:?}"))?;
+    let data = JsFuture::from(answer).await.map_err(|e| format!("{e:?}"));
+    sim.terminate();
+    let (json, _) = client_web::sab::open(&data?).ok_or("an answer of another kind")?;
+    match serde_json::from_slice::<FromWorker>(&json).map_err(|e| e.to_string())? {
+        FromWorker::Checked { problem, .. } => Ok(problem),
+        FromWorker::Error { message, .. } => Err(message),
+        _ => Err("an answer of another kind".into()),
+    }
+}
+
+/// Pass 14's part of the interface over the game's picture: its glass from the composed picture on a scene frame,
+/// its uploads, its quads.
+struct Over<'a> {
+    painter: &'a mut Painter,
+    ui: &'a mut Ui,
+    render: (u32, u32),
+    blur: f32,
+}
+
+impl Top for Over<'_> {
+    fn before(&mut self, frame: &mut Frame, post: &Post) {
+        self.painter
+            .glass(frame, self.render, self.blur, |frame, target| post.compose_into(frame, target));
+        self.painter.upload(frame, &self.ui.list, &mut self.ui.atlas);
+    }
+
+    fn draw(&mut self, pass: &mut wgpu::RenderPass<'_>, canvas: (u32, u32)) -> u32 {
+        self.painter.quads(pass, &self.ui.list, canvas)
+    }
+}
+
+/// The game opened: what its saves carry on.
+struct Playing {
+    opened: Opened,
+    /// Its autosave slot (id, name), once known.
+    slot: Option<(String, String)>,
+}
+
+/// The shell's screens: the interface, its painter, what they show, and the errands under way.
+pub struct ShellUi {
+    ui: Ui,
+    painter: Painter,
+    pub shell: Shell,
+    done: Rc<RefCell<Vec<Done>>>,
+    wake: Rc<dyn Fn()>,
+    saves: Saves,
+    link: Link,
+    url: String,
+    files: Object,
+    playing: Option<Playing>,
+    /// The game is held by a menu (told to the sim).
+    held: bool,
+    text_focused: bool,
+    saves_seen: Option<u32>,
+    next_image: u32,
+    /// A file pick waiting: its id.
+    picking: Option<u32>,
+    shown: bool,
+    /// When the game's autosave is next due, and when the crash save's details were last told (ms).
+    autosave_at: f64,
+    told_at: f64,
+    /// The lot's first picture: frames since (the loading screen goes after a couple).
+    since_shown: u32,
+    keys: Vec<String>,
+    /// The canvas the backdrop was drawn for, and the size it is waiting to settle at (with when it came).
+    backdrop_for: (u32, u32),
+    resized: ((u32, u32), f64),
+    /// The last `__shell` told (bench builds).
+    #[cfg(feature = "bench")]
+    reported: String,
+}
+
+impl ShellUi {
+    /// The face fetched from the site's `assets`, the painter's pipelines made, the backdrop drawn; the icons,
+    /// the saves and the menu's still start coming.
+    pub async fn new(
+        gpu: &Gpu,
+        link: &Link,
+        url: &str,
+        files: &Object,
+        settings: client_base::settings::Settings,
+        saves: Saves,
+        wake: Rc<dyn Fn()>,
+        keys: Vec<String>,
+    ) -> Result<ShellUi, String> {
+        let module = worker::get(files, "client.wasm").as_string();
+        let assets = module
+            .as_deref()
+            .and_then(|m| m.rsplit_once('/'))
+            .map_or("", |m| m.0)
+            .to_string();
+        let font_url = format!("{assets}/fonts/Inter.ttf");
+        let font = client_web::fetch::fetch_bytes(&font_url)
+            .await
+            .map_err(|e| format!("the interface's font {font_url}: {e:?}"))?;
+        let text = Text::new(font).ok_or("the interface's font is not a font")?;
+        let painter = Painter::new(gpu, false).await;
+        link.to_shell(&ToShell::Aria(Array::of1(&Array::of3(
+            &2.into(),
+            &font_url.as_str().into(),
+            &text.family().into(),
+        ))));
+        let mut ui = Ui::new(text);
+        ui.set_scale(settings.ui_scale as f32);
+        let mut shell = Shell::new(settings);
+        shell.date = Some(locale_date);
+        let me = ShellUi {
+            ui,
+            painter,
+            shell,
+            done: Rc::default(),
+            wake,
+            saves,
+            link: link.clone(),
+            url: url.to_string(),
+            files: files.clone(),
+            playing: None,
+            held: false,
+            text_focused: false,
+            saves_seen: None,
+            next_image: FIRST_IMAGE,
+            picking: None,
+            shown: false,
+            autosave_at: f64::INFINITY,
+            told_at: f64::NEG_INFINITY,
+            since_shown: 0,
+            keys,
+            backdrop_for: (0, 0),
+            resized: ((0, 0), 0.0),
+            #[cfg(feature = "bench")]
+            reported: String::new(),
+        };
+        me.icons(assets);
+        me.still();
+        Ok(me)
+    }
+
+    /// An errand off the frame: its answer comes back as `Done` and wakes the loop.
+    fn errand(&self, work: impl std::future::Future<Output = Done> + 'static) {
+        let (done, wake) = (self.done.clone(), self.wake.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let d = work.await;
+            done.borrow_mut().push(d);
+            wake();
+        });
+    }
+
+    fn icons(&self, assets: String) {
+        let (done, wake) = (self.done.clone(), self.wake.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let Ok(manifest) = client_web::fetch::fetch_text(&format!("{assets}/manifest.json")).await else {
+                return;
+            };
+            let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&manifest) else {
+                return;
+            };
+            let entries = manifest["entries"].as_object().or(manifest.as_object()).cloned().unwrap_or_default();
+            for name in ICONS {
+                let Some(file) = entries.get(name).and_then(|e| e["url"].as_str()) else {
+                    continue;
+                };
+                let (assets, file, done, wake) = (assets.clone(), file.to_string(), done.clone(), wake.clone());
+                // (All at once: the menu's icons come in together.)
+                wasm_bindgen_futures::spawn_local(async move {
+                    if let Ok(svg) = client_web::fetch::fetch_text(&format!("{assets}/{file}")).await
+                        && let Some(drawing) = Drawing::svg(&svg)
+                    {
+                        done.borrow_mut().push(Done::Icon(name.to_string(), drawing));
+                        wake();
+                    }
+                });
+            }
+        });
+    }
+
+    fn still(&self) {
+        let url = self.url.clone();
+        let (done, wake) = (self.done.clone(), self.wake.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let Some((bytes, name)) = persist::load_still(&url).await else {
+                return;
+            };
+            match blob(&bytes) {
+                Ok(b) => match decode(b).await {
+                    Ok(bitmap) => {
+                        done.borrow_mut().push(Done::Still(bitmap, name));
+                        wake();
+                    }
+                    Err(e) => web_sys::console::warn_2(&"[menu] its picture".into(), &e),
+                },
+                Err(e) => web_sys::console::warn_2(&"[menu] its picture".into(), &e),
+            }
+        });
+    }
+
+    /// The saves listed again.
+    fn list(&self) {
+        let saves = self.saves.clone();
+        self.errand(async move { Done::Saves(saves.list().await) });
+    }
+
+    /// A browser-decoded picture as painter image `id`: its size.
+    fn upload(&mut self, gpu: &Gpu, id: u32, bitmap: &web_sys::ImageBitmap) -> (f32, f32) {
+        let (w, h) = (bitmap.width().max(1), bitmap.height().max(1));
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("ui picture"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+        });
+        #[cfg(target_arch = "wasm32")]
+        gpu.queue.copy_external_image_to_texture(
+            &wgpu::CopyExternalImageSourceInfo {
+                source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+                origin: wgpu::Origin2d::ZERO,
+                flip_y: false,
+            },
+            wgpu::CopyExternalImageDestInfo {
+                texture: &texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+                color_space: wgpu::PredefinedColorSpace::Srgb,
+                premultiplied_alpha: true,
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        bitmap.close();
+        let view = texture.create_view(&Default::default());
+        self.painter.set_image(gpu, id, &view);
+        (w as f32, h as f32)
+    }
+
+    /// An input event. Whether the shell's screens took it (else it is the game's, if one is shown and nothing
+    /// holds it).
+    pub fn event(&mut self, event: &Input) -> bool {
+        if input(&mut self.ui, event) {
+            return true;
+        }
+        let Input::Key {
+            down: true,
+            repeat: false,
+            code,
+            editable: false,
+            ..
+        } = event
+        else {
+            return self.shell.screen != Screen::Game || self.shell.holds_game();
+        };
+        match code.as_str() {
+            "Escape" if self.shell.escape() => {
+                self.ui.invalidate();
+                true
+            }
+            "F3" => {
+                self.shell.settings.show_fps = !self.shell.settings.show_fps;
+                self.shell.asks.push(Ask::Settings);
+                self.ui.invalidate();
+                true
+            }
+            _ => self.shell.screen != Screen::Game || self.shell.holds_game(),
+        }
+    }
+
+    /// What happened on a mirror element.
+    pub fn hear(&mut self, event: &Array) {
+        if let Some(heard) = heard(event) {
+            self.ui.heard(heard);
+        }
+    }
+
+    /// A file the shell read for a pick (`ToClient::File`): an import's.
+    pub fn file(&mut self, id: u32, name: &str, bytes: &js_sys::ArrayBuffer) {
+        if self.picking != Some(id) {
+            return;
+        }
+        self.picking = None;
+        if name.is_empty() {
+            self.shell.importing = false;
+            self.ui.invalidate();
+            return;
+        }
+        let text = String::from_utf8_lossy(&js_sys::Uint8Array::new(bytes).to_vec()).into_owned();
+        let (saves, url, files) = (self.saves.clone(), self.url.clone(), self.files.clone());
+        self.errand(async move {
+            let Some(record) = saves.parse_file(&text) else {
+                return Done::Imported(Err("That file isn't an Idyll Lives save.".into()));
+            };
+            let content = match lot_view::content(&url).await {
+                Ok(c) => c,
+                Err(e) => return Done::Imported(Err(format!("Importing failed: {e}"))),
+            };
+            match check_save(&files, &content, &record.data).await {
+                Ok(Some(problem)) => Done::Imported(Err(import_problem_text(problem, Some(&record.meta.name)))),
+                Ok(None) => Done::Imported(saves.write(&record).await.map(|()| record.meta.name.clone())),
+                Err(e) => Done::Imported(Err(format!("Importing failed: {e}"))),
+            }
+        });
+    }
+
+    /// The save of the game in play, as `name` (an autosave into the game's slot when `auto`).
+    fn save(&self, lot: &LotView, name: String, quit: bool, auto: bool) {
+        let (Some(playing), Some(asked)) = (&self.playing, lot.request_save()) else {
+            return;
+        };
+        let story = &lot.story;
+        let opened = &playing.opened;
+        let (id, name) = match (&playing.slot, auto) {
+            (Some((id, slot)), true) => (id.clone(), slot.clone()),
+            _ => (persist::uuid(), name),
+        };
+        let household = if story.household.is_empty() { opened.record.meta.household.clone() } else { story.household.clone() };
+        let meta = SaveMeta {
+            id,
+            name,
+            household,
+            members: story.members(),
+            day: story.day,
+            minute: story.minute,
+            saved_at: 0.0,
+            thumbnail: opened.record.meta.thumbnail.clone(),
+            autosave: auto,
+            game: Some(opened.game.clone()),
+            too_new_for: None,
+            failed_in: None,
+        };
+        let saves = self.saves.clone();
+        self.errand(async move {
+            let ok = match asked.await {
+                Ok(data) => {
+                    let mut record = SaveRecord { meta, data };
+                    record.meta.saved_at = js_sys::Date::now();
+                    saves.write(&record).await
+                }
+                Err(e) => Err(e),
+            };
+            Done::Saved { ok, quit, auto }
+        });
+    }
+
+    /// The crash save's details told to the shell: the game's autosave slot, as of now.
+    fn tell_playing(&self, lot: Option<&LotView>) {
+        let meta = match (&self.playing, lot) {
+            (Some(Playing { opened, slot: Some((id, name)) }), Some(lot)) => {
+                let story = &lot.story;
+                let meta = SaveMeta {
+                    id: id.clone(),
+                    name: name.clone(),
+                    household: if story.household.is_empty() { opened.record.meta.household.clone() } else { story.household.clone() },
+                    members: story.members(),
+                    day: story.day,
+                    minute: story.minute,
+                    saved_at: 0.0,
+                    thumbnail: opened.record.meta.thumbnail.clone(),
+                    autosave: true,
+                    game: Some(opened.game.clone()),
+                    too_new_for: None,
+                    failed_in: None,
+                };
+                serde_json::to_string(&meta).unwrap_or_default()
+            }
+            _ => String::new(),
+        };
+        self.link.to_shell(&ToShell::Playing(meta));
+    }
+
+    /// Leaves the game for the menu.
+    fn quit(&mut self, lot: &mut Option<LotView>) {
+        *lot = None;
+        self.playing = None;
+        self.held = false;
+        self.since_shown = 0;
+        self.autosave_at = f64::INFINITY;
+        self.shell.to_menu();
+        self.tell_playing(None);
+        self.list();
+    }
+
+    /// The asks of the last build, done.
+    fn act(
+        &mut self,
+        now: f64,
+        lot: &mut Option<LotView>,
+        sim: &web_sys::MessagePort,
+        renderer: &mut Renderer,
+        prefs: &mut client_game::persist::Prefs,
+    ) {
+        for ask in std::mem::take(&mut self.shell.asks) {
+            match ask {
+                Ask::Open(id) => {
+                    *lot = None;
+                    self.playing = None;
+                    self.tell_playing(None);
+                    self.shell.start_loading(now);
+                    let saves = self.saves.clone();
+                    self.errand(async move { Done::Opened(saves.open(&id).await) });
+                }
+                Ask::Delete(id) => {
+                    let saves = self.saves.clone();
+                    self.errand(async move {
+                        match saves.delete(&id).await {
+                            Ok(()) => Done::Saves(saves.list().await),
+                            Err(e) => Done::Failed(format!("Deleting failed: {e}")),
+                        }
+                    });
+                }
+                Ask::Export(id) => {
+                    let saves = self.saves.clone();
+                    self.errand(async move {
+                        match saves.export(&id).await {
+                            Ok(()) => Done::Saves(saves.list().await),
+                            Err(e) => Done::Failed(format!("Exporting failed: {e}")),
+                        }
+                    });
+                }
+                Ask::Import => {
+                    let id = (now as u32) | 1;
+                    self.picking = Some(id);
+                    self.shell.importing = true;
+                    self.link.to_shell(&ToShell::PickFile {
+                        id,
+                        accept: ".json,application/json".into(),
+                    });
+                }
+                Ask::Save { name, quit } => match lot {
+                    Some(l) => self.save(l, name, quit, false),
+                    None => self.shell.busy = false,
+                },
+                Ask::Quit | Ask::Back => self.quit(lot),
+                Ask::Settings => self.apply(renderer, prefs),
+            }
+        }
+        let _ = sim;
+    }
+
+    /// The settings as the screens left them: written, and what applies live applied.
+    fn apply(&mut self, renderer: &mut Renderer, prefs: &mut client_game::persist::Prefs) {
+        let s = self.shell.settings.clone();
+        self.ui.set_scale(s.ui_scale as f32);
+        renderer.set_resolution(s.resolution);
+        renderer.set_fps_cap(s.fps_cap);
+        prefs.set_settings(s);
+        self.ui.invalidate();
+    }
+
+    /// What came back from the errands, into the screens.
+    fn take(&mut self, now: f64, gpu: &Gpu, lot: &mut Option<LotView>, sim: &web_sys::MessagePort) {
+        let done = std::mem::take(&mut *self.done.borrow_mut());
+        for d in done {
+            self.ui.invalidate();
+            match d {
+                Done::Saves(Ok(list)) => {
+                    let saves = self.saves.clone();
+                    // Their pictures, each once.
+                    for save in &list {
+                        if let Some(url) = save.thumbnail.clone()
+                            && !self.shell.thumbs.contains_key(&save.id)
+                        {
+                            self.shell.thumbs.insert(save.id.clone(), (0, 0.0, 0.0));
+                            let id = save.id.clone();
+                            self.errand(async move {
+                                match decode_url(&url).await {
+                                    Ok(bitmap) => Done::Image(id, bitmap),
+                                    Err(_) => Done::Failed(String::new()),
+                                }
+                            });
+                        }
+                    }
+                    self.shell.saves_error.clear();
+                    self.shell.set_saves(list, |m| saves.playable(m));
+                }
+                Done::Saves(Err(e)) => {
+                    self.shell.saves_error = e.clone();
+                    self.shell.load_error = e;
+                    self.shell.set_saves(Vec::new(), |_| false);
+                }
+                Done::Opened(Ok(opened)) => {
+                    let wake = self.wake.clone();
+                    *lot = Some(LotView::start_with(&self.url, sim, wake, Some(opened.record.data.clone())));
+                    let (saves, game, household) =
+                        (self.saves.clone(), opened.game.clone(), opened.record.meta.household.clone());
+                    self.errand(async move {
+                        match saves.autosave_slot(&game, &household).await {
+                            Ok((id, name)) => Done::Slot(id, name),
+                            Err(e) => Done::Failed(e),
+                        }
+                    });
+                    self.shell.game.household = opened.record.meta.household.clone();
+                    self.playing = Some(Playing { opened, slot: None });
+                }
+                Done::Opened(Err(e)) => {
+                    self.shell.failed = Some(("Couldn't open this save".into(), e));
+                }
+                Done::Slot(id, name) => {
+                    if let Some(p) = &mut self.playing {
+                        p.slot = Some((id, name));
+                    }
+                    self.told_at = f64::NEG_INFINITY;
+                }
+                Done::Refused(notice) => {
+                    self.shell.failed = Some(("Couldn't open this save".into(), notice));
+                }
+                Done::Saved { ok, quit, auto } => {
+                    self.shell.busy = false;
+                    match ok {
+                        Ok(()) if auto => {}
+                        Ok(()) => {
+                            self.shell.toast("Game saved", now, TOAST_MS);
+                            if quit {
+                                self.quit(lot);
+                            } else {
+                                self.shell.pause = Some(screens::Pause::Main);
+                            }
+                        }
+                        Err(e) => self.shell.toast(&format!("Saving failed: {e}"), now, TOAST_MS),
+                    }
+                    self.list();
+                }
+                Done::Failed(e) => {
+                    if !e.is_empty() {
+                        self.shell.load_error = e;
+                    }
+                }
+                Done::Imported(got) => {
+                    self.shell.importing = false;
+                    match got {
+                        Ok(name) => {
+                            self.shell.toast(&format!("Imported \u{201c}{name}\u{201d}"), now, TOAST_MS);
+                            self.list();
+                        }
+                        Err(e) => self.shell.load_error = e,
+                    }
+                }
+                Done::Image(id, bitmap) => {
+                    let image = self.next_image;
+                    self.next_image += 1;
+                    let (w, h) = self.upload(gpu, image, &bitmap);
+                    self.shell.thumbs.insert(id, (image, w, h));
+                }
+                Done::Still(bitmap, name) => {
+                    let image = self.next_image;
+                    self.next_image += 1;
+                    let (w, h) = self.upload(gpu, image, &bitmap);
+                    self.shell.still = Some((image, w, h));
+                    self.shell.still_name = name;
+                }
+                Done::Icon(name, drawing) => {
+                    self.ui.drawings.name(&name, drawing);
+                }
+            }
+        }
+    }
+
+    /// The interface's frame at `now`, before the renderer's; the game's start, hold and saves. Whether another
+    /// frame is wanted without waiting for a message.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        now: f64,
+        size: &Size,
+        renderer: &mut Renderer,
+        lot: &mut Option<LotView>,
+        sim: &web_sys::MessagePort,
+        prefs: &mut client_game::persist::Prefs,
+    ) -> bool {
+        let mut more = false;
+        // The saves: read again whenever they changed (and at first).
+        let changed = self.saves.changed.get();
+        if self.saves_seen != Some(changed) {
+            self.saves_seen = Some(changed);
+            self.list();
+        }
+        self.take(now, &renderer.gpu, lot, sim);
+        self.act(now, lot, sim, renderer, prefs);
+        // The game: its loading, the screen's step and the bar, then its state as the screens say it.
+        if let Some(l) = lot.as_ref() {
+            match l.status() {
+                Some(Status::Refused { problem, message }) if self.shell.failed.is_none() => {
+                    self.shell.failed = Some(("Couldn't open this save".into(), message.clone()));
+                    if let (Some(problem), Some(p)) = (problem, &self.playing) {
+                        let (saves, meta) = (self.saves.clone(), p.opened.record.meta.clone());
+                        self.errand(async move { Done::Refused(saves.refuse(&meta, problem).await) });
+                    }
+                }
+                Some(Status::Gone(why)) if self.shell.screen == Screen::Loading && self.shell.failed.is_none() => {
+                    self.shell.failed = Some(("Couldn't start the game".into(), why));
+                }
+                _ => {}
+            }
+            if self.shell.screen == Screen::Loading && self.shell.failed.is_none() {
+                let (value, label) = l.progress();
+                let value = value.max(self.shell.progress);
+                if value != self.shell.progress || label != self.shell.progress_label {
+                    self.shell.progress = value;
+                    self.shell.progress_label = label.into();
+                    self.ui.invalidate();
+                }
+                if l.shown() {
+                    self.since_shown += 1;
+                    // (A couple of frames of the lot under the screen before it goes: nothing seen half-built.)
+                    if self.since_shown > 2 {
+                        self.shell.screen = Screen::Game;
+                        self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
+                        if let Some(p) = &self.playing {
+                            let (saves, meta) = (self.saves.clone(), p.opened.record.meta.clone());
+                            wasm_bindgen_futures::spawn_local(async move { saves.opened(&meta).await });
+                        }
+                        self.ui.invalidate();
+                    }
+                }
+                more = true;
+            }
+            let g = &mut self.shell.game;
+            let story = &l.story;
+            if (g.day, g.minute) != (story.day, story.minute) && self.shell.pause.is_some() {
+                (g.day, g.minute) = (story.day, story.minute);
+                if !story.household.is_empty() {
+                    g.household.clone_from(&story.household);
+                }
+                self.ui.invalidate();
+            } else if self.shell.pause.is_none() {
+                (g.day, g.minute) = (story.day, story.minute);
+                if !story.household.is_empty() {
+                    g.household.clone_from(&story.household);
+                }
+            }
+            // A menu holds the game.
+            let hold = self.shell.holds_game();
+            if hold != self.held && self.shell.screen == Screen::Game {
+                self.held = hold;
+                l.set_paused(hold);
+            }
+            if self.shell.screen == Screen::Game {
+                // The game's autosave (`autosaveMinutes`; never while a menu holds it).
+                if self.shell.settings.autosave_minutes > 0.0 && now >= self.autosave_at && !hold {
+                    self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
+                    if self.playing.as_ref().is_some_and(|p| p.slot.is_some()) {
+                        self.save(l, String::new(), false, true);
+                    }
+                }
+                if now - self.told_at >= PLAYING_MS {
+                    self.told_at = now;
+                    self.tell_playing(Some(l));
+                }
+            }
+        }
+        // The backdrop, drawn for the canvas once its size has settled for a moment (a window being dragged
+        // stretches the last one meanwhile); only while it shows.
+        let device = (size.device_width, size.device_height);
+        if device.0 > 0 && device != self.backdrop_for && self.shell.screen != Screen::Game {
+            if device != self.resized.0 {
+                self.resized = (device, now);
+            }
+            if now - self.resized.1 >= BACKDROP_SETTLE_MS || self.backdrop_for == (0, 0) {
+                self.backdrop_for = device;
+                for (id, w, h, pixels) in screens::backdrop_images(device.0, device.1) {
+                    self.painter.set_pixels(&renderer.gpu, id, w, h, &pixels);
+                }
+                self.shell.backdrop = true;
+                self.ui.invalidate();
+            } else {
+                more = true;
+            }
+        }
+        // The stream pill and the overlay's rows.
+        if self.shell.settings.show_fps {
+            let rows = perf_rows(renderer, &self.ui);
+            if rows != self.shell.perf {
+                self.shell.perf = rows;
+                self.ui.invalidate();
+            }
+            more = true;
+        }
+        // (A toast goes when its time is up: one more build then.)
+        if !self.shell.toasts.is_empty() {
+            self.ui.invalidate();
+            more = true;
+        }
+        self.shell.wall = js_sys::Date::now();
+        self.ui.set_reduced_motion(self.shell.settings.reduced_motion);
+        // Glass over the game's picture; on the menu its tint alone (no picture is composed under it).
+        self.ui.set_glass(lot.as_ref().is_some_and(LotView::shown) && !renderer.diag.has("noglass"));
+        let canvas = Canvas {
+            width: size.width as f32,
+            height: size.height as f32,
+            ratio: size.pixel_ratio as f32,
+        };
+        let shell = &mut self.shell;
+        let out = self.ui.frame(now, canvas, worker::now, &mut |b| screens::screen(b, shell));
+        if out.changed {
+            renderer.gate.interface_changed();
+        }
+        if !out.ops.is_empty() {
+            self.link.to_shell(&ToShell::Aria(encode(&out.ops)));
+        }
+        let focused = self.ui.text_focused();
+        if focused != self.text_focused {
+            self.text_focused = focused;
+            self.link.to_shell(&ToShell::Rules {
+                keys: self.keys.clone(),
+                text_focused: focused,
+            });
+        }
+        // (Bench builds: the screens' state as `window.__shell`, for the tools.)
+        #[cfg(feature = "bench")]
+        {
+            let report = self.report().to_string();
+            if report != self.reported {
+                self.link.to_shell(&ToShell::Mirror {
+                    name: "__shell".into(),
+                    json: report.clone(),
+                });
+                self.reported = report;
+            }
+        }
+        // Asks of this build are done in the next frame.
+        more | out.more | !self.shell.asks.is_empty() || !self.done.borrow().is_empty()
+    }
+
+    /// Pass 14 over the game's picture.
+    pub fn over<'a>(&'a mut self, render: (u32, u32), ratio: f64) -> impl Top + 'a {
+        Over {
+            painter: &mut self.painter,
+            ui: &mut self.ui,
+            render,
+            blur: GLASS_BLUR * ratio as f32,
+        }
+    }
+
+    /// The frame without the game's picture (the menu): the canvas cleared, the interface over it.
+    pub fn draw_alone(&mut self, frame: &mut Frame) {
+        let canvas = frame.gpu.size();
+        self.painter.fit(frame.gpu, canvas, GLASS_BLUR);
+        self.painter.upload(frame, &self.ui.list, &mut self.ui.atlas);
+        let view = frame.view;
+        let mut pass = frame.pass(
+            "present",
+            wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.12,
+                            g: 0.16,
+                            b: 0.14,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            },
+        );
+        let draws = self.painter.quads(&mut pass, &self.ui.list, canvas);
+        drop(pass);
+        frame.drew(draws);
+    }
+
+    /// After a drawn frame: the page's loading screen goes once the interface is on the canvas.
+    pub fn drawn(&mut self) {
+        if !self.shown && !self.ui.list.is_empty() {
+            self.shown = true;
+            self.link.to_shell(&ToShell::Shown);
+        }
+    }
+
+    /// The bench's report (the screen, the saves, the game), for the tools.
+    #[cfg(feature = "bench")]
+    fn report(&self) -> serde_json::Value {
+        let s = &self.shell;
+        serde_json::json!({
+            "screen": format!("{:?}", s.screen), "overlay": s.overlay.map(|o| format!("{o:?}")),
+            "pause": s.pause.map(|p| format!("{p:?}")), "saves": s.saves.as_ref().map(Vec::len),
+            "latest": s.latest.as_ref().map(|l| l.id.clone()), "progress": s.progress, "failed": s.failed,
+            "day": s.game.day, "minute": s.game.minute, "household": s.game.household,
+            "slot": self.playing.as_ref().and_then(|p| p.slot.as_ref().map(|s| s.0.clone())),
+            "quads": self.ui.list.len(),
+        })
+    }
+}
+
+/// The performance overlay's rows from the renderer's numbers (`PerfOverlay.svelte`'s main-thread part; the sim's,
+/// the voice's and the threads' rows come with the session, G-10).
+fn perf_rows(renderer: &Renderer, ui: &Ui) -> Vec<(String, String)> {
+    let s = renderer.stats();
+    let row = |a: &str, b: String| (a.to_string(), b);
+    vec![
+        row("Client thread", String::new()),
+        row("Backend", s.backend.to_string()),
+        row("Preset", s.preset.to_string()),
+        row("Resolution", format!("{}×{} · {:.0}%", s.render_width, s.render_height, s.render_scale * 100.0)),
+        row("Display", format!("{:.0} Hz", s.refresh_hz)),
+        row("FPS", format!("{:.0}", s.fps)),
+        row("Frame", format!("{:.1} ms", s.frame_ms)),
+        row("Frame work", format!("{:.1} ms", s.cpu_ms)),
+        row("GPU", s.gpu_ms.map_or("n/a".into(), |ms| format!("{ms:.1} ms"))),
+        row("Draw calls", renderer.stats.last.draws.to_string()),
+        row("Held frames", renderer.stats.held.to_string()),
+        row(
+            "Interface",
+            format!("{} quads · {:.2} ms", ui.list.len(), ui.work[0] + ui.work[1] + ui.work[2]),
+        ),
+    ]
+}

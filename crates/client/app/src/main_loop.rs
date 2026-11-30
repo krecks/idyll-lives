@@ -27,6 +27,7 @@ mod kit_page;
 mod lot_view;
 #[cfg(feature = "bench")]
 mod persist_probe;
+mod shell_ui;
 
 /// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
 /// residents' Tab, the debug keys, the storeys, undo and redo.
@@ -75,8 +76,11 @@ pub struct Client {
     pub renderer: Option<Renderer>,
     /// The session's pipelines (R-03), made in the background from the device's start.
     pub pipelines: Option<(pipelines::Layouts, pipelines::Set)>,
-    /// The M0 scene: the village save's home lot (R-05), on every page but the probes'.
+    /// The M0 scene: the village save's home lot (R-05), on the bench's and the dev pages; on the game's page the
+    /// save the menu opened.
     lot: Option<lot_view::LotView>,
+    /// The shell's screens (U-06): the menu, loading, pause, Load game, Settings, on the game's page.
+    shell: Option<shell_ui::ShellUi>,
     /// When the last frame was (the frame callback's clock), for the step between frames.
     last: f64,
     #[cfg(feature = "bench")]
@@ -133,6 +137,7 @@ impl Client {
             renderer: None,
             pipelines: None,
             lot: None,
+            shell: None,
             last: 0.0,
         }
     }
@@ -152,17 +157,23 @@ impl Client {
                 match state {
                     ToClient::ReducedMotion(on) => self.reduced_motion = on,
                     ToClient::Activated => self.activated = true,
-                    // (The interface's ARIA mirror: until the screens come, the kit page's.)
-                    #[cfg(feature = "bench")]
+                    // (The interface's ARIA mirror: the shell's screens', or the kit page's.)
                     ToClient::Aria(event) => {
+                        if let Some(shell) = &mut self.shell {
+                            shell.hear(&event);
+                        }
+                        #[cfg(feature = "bench")]
                         if let Some(ui) = &mut self.ui {
                             ui.hear(&event);
                         }
                     }
-                    #[cfg(not(feature = "bench"))]
-                    ToClient::Aria(_) => {}
-                    // (Their readers come with the interface and the saves: U-01, A-06.)
-                    ToClient::Clipboard { .. } | ToClient::PageHide | ToClient::File { .. } => {}
+                    ToClient::File { id, name, bytes } => {
+                        if let Some(shell) = &mut self.shell {
+                            shell.file(id, &name, &bytes);
+                        }
+                    }
+                    // (Their readers come with the session: G-10.)
+                    ToClient::Clipboard { .. } | ToClient::PageHide => {}
                     // (Taken by `prefs`.)
                     ToClient::Storage { .. } | ToClient::StorageRefused { .. } => {}
                     #[cfg(feature = "bench")]
@@ -218,7 +229,9 @@ impl Client {
             if let Some(probe) = &mut self.probe {
                 probe.event(&self.link, &event, pressed);
             }
-            if let Some(lot) = &mut self.lot {
+            // (The shell's screens first: what they take, and all while a menu holds the game, is not the game's.)
+            let taken = self.shell.as_mut().is_some_and(|shell| shell.event(&event));
+            if let (Some(lot), false) = (&mut self.lot, taken) {
                 lot.event(&event);
             }
             #[cfg(feature = "bench")]
@@ -289,6 +302,9 @@ impl Client {
             let held = (self.bench.view(), self.bench.hour());
             #[cfg(not(feature = "bench"))]
             let held = (None, None);
+            if let Some(shell) = &mut self.shell {
+                more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs);
+            }
             if let Some(lot) = &mut self.lot {
                 more |= lot.frame(now, renderer, self.pipelines.as_ref(), held, &self.link);
             }
@@ -297,18 +313,36 @@ impl Client {
                 self.bench.busy = self.lot.as_ref().is_some_and(lot_view::LotView::busy);
             }
             let lot = &mut self.lot;
-            // (`?probe=gpu` draws its scene in the frame's place; the lot once it is made, else the clear.)
+            let shell = &mut self.shell;
+            let (render_width, render_height, _) = renderer.render_size();
+            let ratio = self.size.pixel_ratio;
+            // (`?probe=gpu` draws its scene in the frame's place; the lot once it is made, with the shell's screens
+            // over it, else the screens over the cleared canvas, else the clear.)
             let draw = |frame: &mut Frame| {
                 #[cfg(feature = "bench")]
                 if gpu_probe::draw(frame) {
                     return;
                 }
-                if !lot.as_mut().is_some_and(|l| l.draw(frame)) {
-                    draw(frame);
+                let drawn = match shell.as_mut() {
+                    Some(shell) => {
+                        let mut top = shell.over((render_width, render_height), ratio);
+                        lot.as_mut().is_some_and(|l| l.draw_top(frame, Some(&mut top)))
+                    }
+                    None => lot.as_mut().is_some_and(|l| l.draw(frame)),
+                };
+                if !drawn {
+                    match shell.as_mut() {
+                        Some(shell) => shell.draw_alone(frame),
+                        None => draw(frame),
+                    }
                 }
             };
             if draws {
+                let before = renderer.stats.frames;
                 more |= renderer.frame(now, start, draw);
+                if let (Some(shell), true) = (&mut self.shell, renderer.stats.frames != before) {
+                    shell.drawn();
+                }
             }
             #[cfg(feature = "bench")]
             if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
@@ -500,11 +534,32 @@ async fn start_renderer(looped: Rc<Loop>) {
     } else {
         None
     };
+    // The shell's screens on the game's page: the font, the painter, the backdrop.
+    let shell = if shell_ui::asked(&url) {
+        let (link, files, settings, saves) = {
+            let client = looped.client.borrow();
+            (client.link.clone(), client.files.clone(), client.prefs.settings.clone(), client.saves.clone())
+        };
+        let weak = Rc::downgrade(&looped);
+        let woken: Rc<dyn Fn()> = Rc::new(move || {
+            if let Some(looped) = weak.upgrade() {
+                wake(&looped);
+            }
+        });
+        let keys = GAME_KEYS.map(String::from).to_vec();
+        match shell_ui::ShellUi::new(&renderer.gpu, &link, &url, &files, settings, saves, woken, keys).await {
+            Ok(shell) => Some(shell),
+            Err(why) => return fatal(&why),
+        }
+    } else {
+        None
+    };
     if stopped() {
         return;
     }
     let mut client = looped.client.borrow_mut();
     client.pipelines = Some((layouts, set));
+    client.shell = shell;
     #[cfg(feature = "bench")]
     {
         client.ui = ui;
@@ -569,7 +624,7 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
             }
         });
         let mut client = looped.client.borrow_mut();
-        if lot_view::asked(&client.url) {
+        if lot_view::asked(&client.url) && !shell_ui::asked(&client.url) {
             client.lot = Some(lot_view::LotView::start(&client.url, &client.sim, woken));
         }
     }

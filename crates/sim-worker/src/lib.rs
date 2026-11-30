@@ -236,13 +236,27 @@ pub fn sim_main(start: JsValue) -> Result<(), JsValue> {
         if field("type").as_deref() == Some("saveNow") {
             let why = field("why").unwrap_or_default();
             web_sys::console::log_1(&format!("[sim] save now ({why})").into());
-            // (Written to IndexedDB by A-06; until then it is taken and its size said. Never after a panic: the
-            // state may be half changed, and the last good save must not be overwritten with it.)
-            if !STOPPED.get()
-                && let Some(size) = SIM.with(|s| s.borrow().game.as_ref().map(|g| g.save().len()))
-            {
-                web_sys::console::log_1(&format!("[sim] the save taken: {size} bytes").into());
+            // (Never after a panic: the state may be half changed, and the last good save must not be overwritten
+            // with it.) The save goes back to the shell, which writes it (the crash screen's "Save and reload").
+            let save = if STOPPED.get() {
+                Err("The game itself stopped: your last save is safe.".to_string())
+            } else {
+                SIM.with(|s| s.borrow().game.as_ref().map(Game::save))
+                    .ok_or_else(|| "No game is running.".to_string())
+            };
+            if let Ok(data) = &save {
+                web_sys::console::log_1(&format!("[sim] the save taken: {} bytes", data.len()).into());
             }
+            let said = js_sys::Object::new();
+            let _ = Reflect::set(&said, &"type".into(), &"saved".into());
+            let _ = Reflect::set(&said, &"why".into(), &why.into());
+            match save {
+                Ok(data) => Reflect::set(&said, &"data".into(), &data.into()),
+                Err(e) => Reflect::set(&said, &"error".into(), &e.into()),
+            }
+            .ok();
+            let scope: DedicatedWorkerGlobalScope = js_sys::global().unchecked_into();
+            let _ = scope.post_message(&said);
         }
     });
     scope.set_onmessage(Some(shell.as_ref().unchecked_ref()));
