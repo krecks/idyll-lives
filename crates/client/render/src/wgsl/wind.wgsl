@@ -10,9 +10,10 @@
 // None of it in the shadow passes (the sun's map holds still casters: trees cast still shadows), and no contact
 // shading on or from them (no pre-pass row; today's `withoutContact`).
 // Constants as `client_scene::nature::decor` (`WIND`, `wind_kind`) and `nature.ts` `LEAVES` (a test holds them).
-//@ pipeline trunk passes=main,mirror,sun,lamp defines=WIND
-//@ pipeline foliage passes=main,mirror,sun,lamp defines=WIND,LEAVES
-//@ pipeline leaves passes=main,mirror,sun,lamp cutout cull=none defines=WIND,LEAVES
+// (`bake`: the trees' cards' pictures, `plants/bake.rs`, drawn by these rows as `frame.look.z` says: `surface.wgsl`.)
+//@ pipeline trunk passes=main,mirror,sun,lamp,bake defines=WIND
+//@ pipeline foliage passes=main,mirror,sun,lamp,bake defines=WIND,LEAVES
+//@ pipeline leaves passes=main,mirror,sun,lamp,bake cutout cull=none defines=WIND,LEAVES
 #include "lib/plants.wgsl"
 
 #if LEAVES
