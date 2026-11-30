@@ -11,12 +11,22 @@ serde.workspace = true
 serde_json.workspace = true
 # The models' kernel: `cargo check-glb --preview` reads each file and draws it with its rasteriser.
 artkit = { path = "../artkit" }
+# The world generator's port (and the shipped content it reads from `web/public`): `cargo world-sample` and its kin run the client's own code.
+client-base = { path = "../client/base" }
+client-worldgen = { path = "../client/worldgen", features = ["test-support"] }
+# `cargo state` runs the new game's town jobs (`client_game::jobs`): the game layer is built only with the `game` feature.
+client-game = { path = "../client/game", optional = true }
+client-logic = { path = "../client/logic" }
+# `cargo sounds`: the sounds as the game makes them (`sound`), its catalogue, loudness and room rules (`client-media`).
+client-media = { path = "../client/media" }
+sound = { path = "../sound" }
 # `cargo assets`' two encoders, C++ underneath: the Basis Universal encoder (KTX2 textures) and transcoder, which
 # `cc` builds and `bindgen` makes bindings for (it needs libclang), and meshoptimizer (EXT_meshopt_compression).
 basisu_c_sys = { version = "0.9.1", features = ["encoder", "extra"] }
 bytemuck = "1"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "hdr"] }
+libc = "0.2"
 meshopt = "0.7"
 nalgebra = "0.35"
 regex = "1"
@@ -26,3 +36,12 @@ sim-core = { path = "../sim-core" }
 ureq = "3"
 # The GPU-ready texture copies (BC7 in KTX2) are zstd-supercompressed; the client reads them with `ruzstd` (OD-10).
 zstd = { version = "0.13", default-features = false }
+
+[features]
+# `cargo state` (the bench state maker): the new game as the screens run it, then the simulation to an exact tick.
+game = ["dep:client-game"]
+
+[[bin]]
+name = "state"
+path = "src/bin/state.rs"
+required-features = ["game"]
