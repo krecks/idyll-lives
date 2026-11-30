@@ -651,43 +651,6 @@ pub fn llm(model: &[u8], data: &[u8], tokenizer_json: &str) -> Result<Vec<u8>, S
     Ok(write(&out, &meta))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pack_aligns_every_tensor_and_its_header_reads() {
-        let t = |name: &str, n: usize| Packed {
-            name: name.into(),
-            dtype: "u8",
-            dims: vec![n as u64],
-            bytes: vec![7; n],
-        };
-        let file = write(&[t("a", 3), t("b", 300), t("c", 1)], r#"{"x":1}"#);
-        assert_eq!(&file[..4], MAGIC);
-        let len = u32::from_le_bytes(file[8..12].try_into().unwrap()) as usize;
-        let header: serde_json::Value = serde_json::from_slice(&file[12..12 + len]).unwrap();
-        for e in header["tensors"].as_array().unwrap() {
-            let (o, b) = (
-                e["offset"].as_u64().unwrap() as usize,
-                e["bytes"].as_u64().unwrap() as usize,
-            );
-            assert_eq!(o % ALIGN, 0);
-            assert!(o >= 12 + len);
-            assert!(file[o..o + b].iter().all(|&x| x == 7));
-        }
-        assert_eq!(header["meta"]["x"], 1);
-    }
-
-    #[test]
-    fn byte_level_covers_every_byte() {
-        let b = byte_level();
-        assert_eq!(b.len(), 256);
-        assert_eq!(b[&'Ġ'], b' ');
-        assert_eq!(b[&'a'], b'a');
-    }
-}
-
 pub(crate) fn half_to_f32(h: u16) -> f32 {
     let (s, e, m) = ((h >> 15) as u32, ((h >> 10) & 31) as i32, (h & 1023) as u32);
     let v = match e {
@@ -856,4 +819,41 @@ pub fn voice(graphs: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
             costs.join(",")
         ),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pack_aligns_every_tensor_and_its_header_reads() {
+        let t = |name: &str, n: usize| Packed {
+            name: name.into(),
+            dtype: "u8",
+            dims: vec![n as u64],
+            bytes: vec![7; n],
+        };
+        let file = write(&[t("a", 3), t("b", 300), t("c", 1)], r#"{"x":1}"#);
+        assert_eq!(&file[..4], MAGIC);
+        let len = u32::from_le_bytes(file[8..12].try_into().unwrap()) as usize;
+        let header: serde_json::Value = serde_json::from_slice(&file[12..12 + len]).unwrap();
+        for e in header["tensors"].as_array().unwrap() {
+            let (o, b) = (
+                e["offset"].as_u64().unwrap() as usize,
+                e["bytes"].as_u64().unwrap() as usize,
+            );
+            assert_eq!(o % ALIGN, 0);
+            assert!(o >= 12 + len);
+            assert!(file[o..o + b].iter().all(|&x| x == 7));
+        }
+        assert_eq!(header["meta"]["x"], 1);
+    }
+
+    #[test]
+    fn byte_level_covers_every_byte() {
+        let b = byte_level();
+        assert_eq!(b.len(), 256);
+        assert_eq!(b[&'Ġ'], b' ');
+        assert_eq!(b[&'a'], b'a');
+    }
 }
