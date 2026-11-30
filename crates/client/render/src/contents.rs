@@ -356,6 +356,18 @@ fn model(
     }
 }
 
+/// A model as the lot's things build it (`model`, no contact shadow), for a dev page (D-03's clips): a template a
+/// moving part (the still body first, then `info.motion`'s parts in order) and what is known of it.
+pub fn model_parts(
+    scene: &mut Scene,
+    entry: &ModelEntryX,
+    file: &LoadedFile,
+    finish: &dyn Fn(&str) -> Option<MaterialEntry>,
+) -> (Vec<usize>, Rc<TemplateInfo>) {
+    let m = model(scene, entry, file, finish, false);
+    (m.templates, m.info)
+}
+
 /// A contact shadow's mesh: a vertex at each texel centre of its tile over the unit square (x along the tile's
 /// columns, z along its rows: `contactBlob`'s u and v), its opacity the texel's.
 fn contact_grid(scene: &mut Scene, shape: &ContactShape) -> usize {

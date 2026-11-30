@@ -16,6 +16,8 @@ use client_render::gpu::instances::flags;
 use client_render::gpu::meshes::Vertex;
 use client_render::lot::{Kind, Scene, Surface};
 use client_scene::geometry::Geo;
+use client_scene::math::{compose, quat_yaw_pitch_roll};
+use client_scene::nature::{Decor, PETALS, View as DecorView, nature_decor};
 use client_scene::house::{
     HouseLooks, HousePart, HousePlanner, HouseSurface, StoreyBuild, materials,
 };
@@ -184,6 +186,9 @@ pub fn stairs_down(world: &World, content: &Content, [x, z, w, d]: [f64; 4]) -> 
         .collect()
 }
 
+/// The garden dressing by species (`natureDecor`'s).
+pub type Garden = Vec<(String, Decor)>;
+
 /// The basement's pit (and the ground dug away over it) reaches this far past the plot (m), clear of walls on its edge.
 pub const PIT_MARGIN: f64 = 0.3;
 
@@ -232,7 +237,8 @@ fn pit([x, z, w, d]: [f64; 4], margin: f64) -> Geo {
 /// for the sun's map as they are, what follows it as house meshes cut in the shader, every storey's alike; and in a
 /// world with basements the pit dug under the plot (`buildPit`, the basement's) and a shaft round each flight of
 /// stairs down (the ground's). Returns each placement made with its storey: those of the storeys not shown are kept
-/// out of sight (`applyStoreys`).
+/// out of sight (`applyStoreys`), and the ground storey's garden dressing split into species (`natureDecor`: its
+/// shrubs and lot trees, placed by `garden`).
 pub fn add(
     scene: &mut Scene,
     world: &World,
@@ -241,7 +247,7 @@ pub fn add(
     looks: HouseLooks,
     material: &dyn Fn(&str) -> Option<MaterialEntry>,
     layers: bool,
-) -> Vec<(usize, f64)> {
+) -> (Vec<(usize, f64)>, Garden) {
     let mut structure = structure(world);
     let [x, z, w, d] = plot;
     let layout = StoreyLayout {
@@ -348,6 +354,7 @@ pub fn add(
             }
         };
     let mut levels = Vec::new();
+    let mut decor = Vec::new();
     for &(k, shift) in &storeys {
         let first = scene.placed.len();
         // No roof where a room upstairs stands on this one (the ground covers the whole basement).
@@ -394,6 +401,11 @@ pub fn add(
             }
         }
         levels.extend((first..scene.placed.len()).map(|p| (p, k)));
+        if k == 0.0 {
+            let view = Some(DecorView { x, z, w, d });
+            decor = nature_decor("model.bush", &plan.shrubs, None, None);
+            decor.extend(nature_decor("model.tree", &plan.trees, Some(&structure), view));
+        }
     }
     // The pit under the plot, seen with the basement in view (the ground over it dug away), and a shaft round each
     // flight of stairs down, seen from the ground up through its stairwell.
@@ -418,5 +430,23 @@ pub fn add(
         }
     }
     // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`, R-17.)
+    (levels, decor)
+}
+
+/// Places the garden dressing `decor` (`add`'s) with the models `templates` names, each copy turned and scaled as
+/// `placeDecor` does, casting but the fallen petals; returns the placements, all of the ground storey (the garden
+/// goes with the ground dug away over the basement).
+pub fn garden(scene: &mut Scene, decor: &[(String, Decor)], templates: &dyn Fn(&str) -> Option<usize>) -> Vec<(usize, f64)> {
+    let mut levels = Vec::new();
+    for (key, items) in decor {
+        let Some(t) = templates(key) else { continue };
+        let casts = if key == PETALS { 0 } else { flags::CASTS_SUN };
+        for &[x, z, s, yaw] in items {
+            let mut at = IDENTITY;
+            compose(s, s, s, &quat_yaw_pitch_roll(yaw, 0.0, 0.0), x, 0.0, z, &mut at);
+            scene.place(t, &at, flags::SHOWN | casts);
+            levels.push((scene.placed.len() - 1, 0.0));
+        }
+    }
     levels
 }
