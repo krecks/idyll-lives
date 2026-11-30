@@ -8,7 +8,7 @@ The residents are made in code. Nothing here downloads anything.
   which only the household creator's stage fetches) and then checks it.
 - `web/src/render/shared/characters/clips/`: the animation clips, in TypeScript, baked when the game
   loads the character set (no clip file is shipped).
-- `check_clips.ts`: checks those clips against the built rig.
+- `cargo check-clips` (`crates/tools/src/clipcheck.rs`): checks those clips against the built rig; `check_clips.ts` is its TypeScript original.
 
 The format, the conventions and the clip list are in [docs/characters-format.md](../../docs/characters-format.md).
 
@@ -22,8 +22,8 @@ cargo characters check [set dir] # the set against the contract only
 cargo characters diff <a> <b>    # two sets against each other, within the quantisation
 cargo characters ratios          # every body's proportions and its ear as the generator builds them, beside a real adult's
 cargo characters faces           # every identity channel: how far it moves the skin, the face's parts and the eyes (mm)
-bun tools/characters/check_clips.ts [rig.json] [--body male|female|all] [--stage <stage>[,…]|all] [--update-baseline] [--reach]
-cd web && bun run check:clips    # check_clips on both bodies at every life stage, as CI runs it
+cargo check-clips [rig.json] [--body male|female|all] [--stage <stage>[,…]|all] [--update-baseline] [--reach]
+cargo check-clips --body all --stage all    # (or `cd web && bun run check:clips`) both bodies at every life stage, as CI runs it
 ```
 
 - The build is deterministic (seeded noise only). After a code change that shouldn't touch the
@@ -34,9 +34,9 @@ cd web && bun run check:clips    # check_clips on both bodies at every life stag
   at every stage, morph channels, garment ids and
   cuts, stage heights, the seat drop, eyes in their sockets and uncovered, hair clear of the head
   (and of every face of its own: each identity channel at its two ends), bounded morphs.
-- `check_clips.ts` fails on NaNs, seams in loops, sliding feet, a foot on the floor that travels more
-  than 70 mm while a resident sets off or 60 mm while they stop (`transitions.ts`: the residents' own
-  runtime posing a scripted walk; `bun tools/characters/blend_analysis.ts` prints the table), lengths more than 15% off the
+- `cargo check-clips` fails on NaNs, seams in loops, sliding feet, a foot on the floor that travels more
+  than 70 mm while a resident sets off or 60 mm while they stop (`transitions.rs`: the residents' own
+  runtime posing a scripted walk; `cargo blend-analysis` prints the table), lengths more than 15% off the
   runtime's, seated clips that leave the seat or feet off the floor, and a crooked `lie`, on the
   bodies (`--body`, default `male`) and life stages (`--stage`, default `youngAdult,baby`) asked
   for; what a stage reproduces is in its header and in docs/characters-format.md (Checking clips).

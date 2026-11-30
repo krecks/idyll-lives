@@ -28,7 +28,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use client_scene::characters::actions::gait_sway;
-use client_scene::characters::clips::dsl::{ClipDef, Reach, bake_with_report};
+use client_scene::characters::clips::dsl::{ClipDef, bake_with_report};
 use client_scene::characters::clips::games::{BOULDER, FOOS, FOOS_LANES, POOL, SMASH, foos_clip};
 use client_scene::characters::clips::ik::turned;
 use client_scene::characters::clips::locomotion::{turn_angles, turn_clip, turn_def, turn_seconds, turn_share};
@@ -105,8 +105,8 @@ fn turns() -> Vec<Turn> {
 fn sized() -> Vec<(Sized, bool, f64)> {
     let mut list: Vec<(Sized, bool, f64)> = vec![
         (one(&FOUNTAIN), true, 3.0),
-        (laned(&CLIMB, CLIMB_LANES.len(), |c, l| climb_clip(c, l)), true, 13.0),
-        (laned(&FOOS, FOOS_LANES.len(), |c, l| foos_clip(c, l)), true, 3.2),
+        (laned(&CLIMB, CLIMB_LANES.len(), climb_clip), true, 13.0),
+        (laned(&FOOS, FOOS_LANES.len(), foos_clip), true, 3.2),
         (one(&POOL), true, 8.0),
         (one(&SMASH), true, 3.4),
         (one(&BOULDER), true, 16.0),
@@ -586,7 +586,7 @@ fn root() -> PathBuf {
 }
 
 /// The shipped character set, baked on the built rig (`rig.json` and the meshes next to it).
-fn load_set(rig_path: &Path) -> Result<(CharacterSet, String), String> {
+pub fn load_set(rig_path: &Path) -> Result<(CharacterSet, String), String> {
     let text = std::fs::read_to_string(rig_path).map_err(|e| format!("{}: {e}", rig_path.display()))?;
     let (meshes, _) = CharacterSet::files(&text).map_err(|e| format!("{e:?}"))?;
     let dir = rig_path.parent().unwrap_or(Path::new("."));
@@ -664,15 +664,6 @@ fn run(args: Vec<String>) -> Result<i32, String> {
 
     // `--reach`: every limb whose target was out of its reach or inside its fold, the worst first.
     if list_reach {
-        let mut seen: Ordered<Reach> = Ordered::default();
-        for r in &reaches {
-            let key = format!("{} {}", r.clip, r.limb);
-            let merged = match seen.get(&key) {
-                Some(o) => Reach { clip: r.clip.clone(), limb: r.limb.clone(), reach: 0.0, fold: o.fold },
-                None => Reach { clip: r.clip.clone(), limb: r.limb.clone(), reach: 0.0, fold: r.fold },
-            };
-            seen.set(key, merged);
-        }
         // (`far` and `near` per clip and limb.)
         let mut far_near: Ordered<(f64, f64, f64)> = Ordered::default();
         for r in &reaches {
@@ -785,6 +776,7 @@ fn run(args: Vec<String>) -> Result<i32, String> {
         if c.looped && c.frames > 2 {
             // The step from the last frame to the first is in line with the steps either side of it.
             let n = c.frames;
+            #[allow(clippy::needless_range_loop)]
             for b in 0..cb {
                 let near = angle(quat(c, cb, n - 2, b), quat(c, cb, n - 1, b)).max(angle(quat(c, cb, 0, b), quat(c, cb, 1, b)));
                 let wrap = angle(quat(c, cb, n - 1, b), quat(c, cb, 0, b));

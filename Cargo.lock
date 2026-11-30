@@ -1156,6 +1156,7 @@ dependencies = [
  "client-game",
  "client-logic",
  "client-media",
+ "client-scene",
  "client-worldgen",
  "flate2",
  "image",
