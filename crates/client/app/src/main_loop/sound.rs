@@ -264,6 +264,7 @@ impl Hub {
     }
 
     /// A voice clip (24 kHz) at `place` (ML-05's director): its handle, None while sound cannot play.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn clip_play(&mut self, samples: Vec<f32>, place: Place) -> Option<u32> {
         let running = self.life.running();
         let rate = client_audio::voices::player::SAMPLE_RATE;
@@ -271,24 +272,29 @@ impl Hub {
             .play(&mut self.mixer, running, samples, rate, place)
     }
 
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn clip_place(&mut self, id: u32, place: Place) {
         self.clips.set_place(&mut self.mixer, id, place);
     }
 
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn clip_stop(&mut self, id: u32) {
         self.clips.stop(&mut self.mixer, id);
     }
 
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn clips_ended(&mut self) -> Vec<u32> {
         self.clips.take_ended()
     }
 
     /// How long until the clip's first sample is heard (s; below 0: since), once it started.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn clip_heard_in(&self, id: u32) -> Option<f64> {
         Some(self.clips.heard_at(id)? - self.mixer.now())
     }
 
     /// Where a voice at tile point (`x`, `z`) is heard from at `pan`: the room's reverb, a wall's muffling.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn voice_place(&self, pan: f64, x: f64, z: f64) -> Place {
         self.world.as_ref().map_or(
             Place {

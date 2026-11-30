@@ -661,4 +661,37 @@ mod tests {
         b.update(220.0, (&snap, &l), &c, &roster, &head, &project);
         assert_eq!(b.shown().count(), 1);
     }
+
+    /// A spoken line (a subtitle) wraps inside its bubble, which is never wider than `.bubble-body.has-text`'s
+    /// 240 px (`theme.css`); a short one keeps the bubble at its words' width.
+    #[test]
+    fn a_line_said_wraps_in_its_bubble() {
+        use client_ui::kit::{Canvas, Ui};
+        let font = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/assets/fonts/Inter.ttf");
+        let text = client_ui::text::Text::new(std::fs::read(font).expect("the font file")).expect("a font");
+        let mut ui = Ui::new(text);
+        let canvas = Canvas { width: 1280.0, height: 720.0, ratio: 1.0 };
+        let line = "Oh look, Finn, the apples by the fence are ripe at last.";
+        let tags = RoomTags::default();
+        let mut boxes = |said: &str| {
+            let bubbles = Bubbles {
+                list: vec![Bubble { text: said.into(), tone: "topic".into(), visible: true, at: [640.0, 300.0], ..Bubble::default() }],
+                generation: said.len() as u64,
+                ..Bubbles::default()
+            };
+            ui.invalidate();
+            ui.frame(0.0, canvas, || 0.0, &mut |b| build(b, &bubbles, &tags, 0, &|_| None));
+            let words = ui.tree.placed().find(|(_, e)| e.label.is_some()).map(|(p, _)| p.rect).expect("the line");
+            let body = ui.tree.placed().filter(|(p, _)| p.rect[2] > 0.0 && p.rect[0] <= words[0] && p.rect[2] <= 240.5).map(|(p, _)| p.rect).fold([0.0f32; 4], |a, r| if r[2] > a[2] { r } else { a });
+            (words, body)
+        };
+        let (words, body) = boxes(line);
+        assert!(words[2] <= 216.5, "the words keep to the bubble: {words:?}");
+        assert!(words[3] > 30.0, "two lines or more: {words:?}");
+        assert!(body[2] <= 240.5 && body[3] >= words[3] + 14.0 - 0.5, "the bubble holds them: {body:?} {words:?}");
+        // (Centred over the head.)
+        assert!((body[0] + body[2] / 2.0 - 640.0).abs() < 1.0, "{body:?}");
+        let (short, _) = boxes("Hello");
+        assert!(short[2] < 60.0 && short[3] < 22.0, "one short line: {short:?}");
+    }
 }
