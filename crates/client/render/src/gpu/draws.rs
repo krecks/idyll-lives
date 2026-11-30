@@ -184,6 +184,8 @@ pub struct Draws {
     pub rerecorded: u64,
     /// The regions a draw executes, kept between draws.
     touched: Vec<usize>,
+    /// The view whose visible lists and indirect arguments each view's draws read (`share`): its own unless shared.
+    shared: Vec<u32>,
 }
 
 /// The least rows of the slot table: one chunk of the cull's sums.
@@ -231,10 +233,17 @@ impl Draws {
             firsts,
             rerecorded: 0,
             touched: Vec::new(),
+            shared: (0..views).collect(),
         };
         // The clusters' region: everywhere.
         draws.add_region([0.0, 0.0, 0.0, f32::INFINITY]);
         draws
+    }
+
+    /// View `v` draws what the cull finds for view `with` (the same planes, flags and LOD: the pre-pass and the main
+    /// view), so `v` can be left off in the cull. Before the first draw: a bundle keeps the rows it was recorded with.
+    pub fn share(&mut self, v: usize, with: usize) {
+        self.shared[v] = with as u32;
     }
 
     /// The layout of the pipelines' group 1 where the device has no `indirect-first-instance` (else None).
@@ -798,7 +807,7 @@ impl Draws {
                 bundle.set_pipeline(pipeline);
                 last = Some(batch.pipeline);
             }
-            let row = v as u32 * self.laid.1 + region.batch_rows.first + i;
+            let row = self.shared[v] * self.laid.1 + region.batch_rows.first + i;
             if let Some(firsts) = &self.firsts {
                 let group = &firsts.group.as_ref().expect("made in draw").1;
                 bundle.set_bind_group(1, group, &[row * 256]);

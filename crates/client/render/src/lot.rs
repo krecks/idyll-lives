@@ -1418,6 +1418,7 @@ impl Lot {
             },
             cull::Cull::with(&gpu.device, VIEWS as u32, steps.clone()),
         );
+        core.draws.share(PRE, MAIN);
         // A template's parts, each its mesh and kind (every one an indexed batch: no surface row pulls clusters).
         let mut meshes: Vec<Vec<(u32, Kind)>> = Vec::with_capacity(scene.templates.len());
         for parts in &scene.templates {
@@ -2010,7 +2011,7 @@ impl Lot {
         self.drawn = None;
         let steps = &self.cull_steps;
         self.side.get_or_insert_with(|| {
-            Core::with(
+            let mut side = Core::with(
                 gpu,
                 &Config {
                     views: VIEWS as u32,
@@ -2022,7 +2023,9 @@ impl Lot {
                     first_instance: None,
                 },
                 cull::Cull::with(&gpu.device, VIEWS as u32, steps.clone()),
-            )
+            );
+            side.draws.share(PRE, MAIN);
+            side
         })
     }
 
@@ -2396,11 +2399,13 @@ impl Lot {
             0,
         );
         let [l0, l1, l2, l3] = layers;
-        let views = [
-            main, still, movers,
-            // (The pre-pass sees what the main view sees; culled as a view of its own, its bundles are its own.)
-            main, l0, l1, l2, l3,
-        ];
+        // (The pre-pass sees what the main view sees: its bundles are its own, its lists the main view's
+        // (`Draws::share`), so the cull leaves it out.)
+        let pre = View {
+            flags: main.flags | cull::view::OFF,
+            ..main
+        };
+        let views = [main, still, movers, pre, l0, l1, l2, l3];
         let [m0, m1] = self.mirrors.views();
         let views = [
             views[0], views[1], views[2], views[3], views[4], views[5], views[6], views[7], m0, m1,
