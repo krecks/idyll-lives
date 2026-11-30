@@ -1771,12 +1771,11 @@ impl LotView {
         let gallery = Gallery::of(url);
         let only_assets = gallery.is_some();
         let look = look(url);
-        // (A game the screens opened draws the Shading setting, as the TS does; the bench's and dev pages keep theirs.)
+        // Every game page, the bench's too, draws the Shading setting as the TS does (owner, 2026-11-30); `?look=` still wins.
         let shading = match look {
             Some(look) => look,
             None if gallery.is_some() => Shading::Classic,
-            None if save.is_some() => setup.0.shading,
-            None => Shading::Soft,
+            None => setup.0.shading,
         };
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {

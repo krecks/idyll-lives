@@ -97,3 +97,5 @@ each with a `sheet*` of the pairs side by side). `bench-results/rs-p3b/shots`: `
 `sheet` (1-menu to 7-subtitle); `storeys/{ts,rs,sheet}` (open, ground; rs also build-upstairs, bought-upstairs);
 `rs-graphics` and `g/sheet` (6-after-load at High on 85346ef22); `rs/failed-restart keys.png` (the panic on
 b7f769288). The first check's: `bench-results/rs-p3/shots`.
+
+**Owner, 2026-11-30:** the Rust bench and game pages now draw the Shading setting when no `?look=` is named, as the TS's do (Classic by default); before, a bench page without `?look=` drew Soft and its pairs with the TS came out 0.58 to 0.87 of the TS's brightness.
