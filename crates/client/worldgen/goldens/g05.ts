@@ -118,6 +118,55 @@ const text = readFileSync(sampled, 'utf8');
 const sample = { houses: 20, flats: 20, length: text.length, hash: fnv(text) };
 if (process.env.FULL) writeFileSync(`${process.env.FULL}.sample`, text);
 
+// ---- townRides: rides for households at spots, placed on generated houses' lots with a path, a drive, a garage and posts ----
+const R = await import('../../../../web/src/game/townRides.ts');
+const { hash } = await import('../../../../web/src/render/shared/cars.ts');
+const ridesCases: unknown[] = [];
+const ages = [[35, 33], [40, 38, 15, 9, 1], [70], [22, 24, 19], [45, 6, 3], [30, 31, 12, 8, 5, 17]];
+for (let i = 0; i < 24; i++) {
+  const at = { x: i * 37.5 + 3, z: (i % 5) * 41 - 20 };
+  const household = { name: 'H', members: ages[i % ages.length].map((age, k) => ({ uid: `m${k}`, name: `m${k}`, gender: 'female', attractedTo: [], appearance: {}, traits: [], perks: [], age })), bonds: [] };
+  ridesCases.push({ at, ages: ages[i % ages.length], car: i % 2 === 0, rides: R.ridesFor(content, household as never, i % 2 === 0, at) });
+}
+const placeCases: unknown[] = [];
+for (let seed = 1; seed <= 24; seed++) {
+  const h = H.generateHouse(t.gen, t.info, houses.lotSizes.medium, houses.plot, 'medium', seed * 613, content.lampTiles, content.windowTiles, households[3][1], H.GARDEN_SIZES[seed % 3]);
+  if (!h) continue;
+  const { width, depth } = h.lot;
+  const front = h.doors[0];
+  const zs = h.walls.flatMap(([, z0, , z1]) => [z0, z1]);
+  const houseZ = Math.min(...zs);
+  const path = { x: front.x, z: 0, w: 1, d: houseZ };
+  const drive = seed % 3 === 0 ? null : { x: width - 4, z: 0, w: 3, d: 9.4 };
+  const garages = seed % 2 === 0 && drive ? [{ x: width - 4, z: 9.4, w: 3, d: 6 }] : [];
+  const posts: [number, number][] = seed % 4 === 1 ? [[front.x - 1, houseZ - 2], [front.x + 1, houseZ - 2]] : [];
+  const lot = { width, depth, walls: h.walls, doors: h.doors, objects: h.objects, paths: [path], drive, garages, keep: seed % 5 === 0 ? [{ x: 0, z: depth - 3, w: 4, d: 3 }] : [], posts };
+  const defs = [['bicycle', 'bicycle', 'eScooter'], ['cargoBike', 'bicycleChild'], ['eBike', 'roadBike', 'mountainBike', 'bicycleChild', 'eScooter']][seed % 3];
+  const at = { x: seed * 29, z: seed * 13 };
+  placeCases.push({ seed: seed * 613, garden: H.GARDEN_SIZES[seed % 3], lot: { width, depth, paths: [path], drive, garages, keep: lot.keep, posts }, defs, at, placed: R.placeRides(content, lot, defs, (k) => hash(at.x, at.z, 90 + k)) });
+}
+
+// ---- fenceRuns over seeded fences: runs of styles along both axes, gates among them ----
+const G = await import('../../../../web/src/game/gardenFences.ts');
+const runsCases: unknown[] = [];
+for (let seed = 1; seed <= 6; seed++) {
+  const rand = mulberry32(seed);
+  const fences = new Map<string, unknown>();
+  for (let i = 0; i < 80; i++) {
+    const axis = rand() < 0.5 ? 'h' : 'v';
+    const [x, z] = [Math.floor(rand() * 12), Math.floor(rand() * 12)];
+    const style = rand() < 0.7 ? 'picket' : 'hedge';
+    const kind = rand() < 0.1 ? 'gate' : 'fence';
+    for (let n = 0, len = 1 + Math.floor(rand() * 5); n < len; n++) {
+      const f = { axis, x: axis === 'h' ? x + n : x, z: axis === 'v' ? z + n : z, kind: n === 2 ? kind : 'fence', style };
+      fences.set(`${f.axis}:${f.x}:${f.z}`, f);
+    }
+  }
+  const list = [...fences.values()];
+  runsCases.push({ fences: list, runs: G.fenceRuns(list as never) });
+}
+
 writeFileSync(`${OUT}houses.json`, JSON.stringify({ houses: houseCases, flats: flatCases, floors: floorCases, slots, floorsFor, turned, sample }));
+writeFileSync(`${OUT}rides.json`, JSON.stringify({ rides: ridesCases, place: placeCases, runs: runsCases }));
 if (process.env.FULL) writeFileSync(process.env.FULL, full.join('\n') + '\n');
 console.log(`${houseCases.length} houses, ${flatCases.length} buildings of flats, ${floorCases.length} places with floors`);

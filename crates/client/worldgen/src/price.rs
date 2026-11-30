@@ -39,22 +39,38 @@ fn floor_tiles(f: &Floor) -> f64 {
     let xs = f.walls.iter().flat_map(|w| [w[0], w[2]]);
     let zs = f.walls.iter().flat_map(|w| [w[1], w[3]]);
     let span = |v: &mut dyn Iterator<Item = f64>| {
-        let (lo, hi) = v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| (lo.min(x), hi.max(x)));
+        let (lo, hi) = v.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(x), hi.max(x))
+        });
         hi - lo
     };
     span(&mut xs.into_iter()) * span(&mut zs.into_iter())
 }
 
 /// The price of `house` (none: an empty lot) on a `width` × `depth` lot, from `rates` (missing: homes are free).
-pub fn price_of(object_price: &dyn Fn(&str) -> f64, rates: Option<&HomePrice>, house: Option<&HouseTemplate>, width: f64, depth: f64) -> PriceParts {
+pub fn price_of(
+    object_price: &dyn Fn(&str) -> f64,
+    rates: Option<&HomePrice>,
+    house: Option<&HouseTemplate>,
+    width: f64,
+    depth: f64,
+) -> PriceParts {
     let Some(rates) = rates else {
         return PriceParts::default();
     };
     let mut floors = Vec::new();
     if let Some(h) = house {
-        floors.push(Floor { walls: &h.walls, objects: &h.objects, rooms: h.rooms.as_deref() });
+        floors.push(Floor {
+            walls: &h.walls,
+            objects: &h.objects,
+            rooms: h.rooms.as_deref(),
+        });
         for s in [&h.upper, &h.basement].into_iter().flatten() {
-            floors.push(Floor { walls: &s.walls, objects: &s.objects, rooms: s.rooms.as_deref() });
+            floors.push(Floor {
+                walls: &s.walls,
+                objects: &s.objects,
+                rooms: s.rooms.as_deref(),
+            });
         }
     }
     parts_of(object_price, rates, width * depth, &floors, 1.0)
@@ -65,13 +81,32 @@ pub const FLAT_FLOOR: f64 = 0.25;
 
 /// The price of flat `unit` of building `b` from `rates`: its share of the building's land, its floor
 /// (`FLAT_FLOOR`) and what's in it.
-pub fn flat_price_of(object_price: &dyn Fn(&str) -> f64, rates: Option<&HomePrice>, b: &FlatsTemplate, unit: usize) -> PriceParts {
+pub fn flat_price_of(
+    object_price: &dyn Fn(&str) -> f64,
+    rates: Option<&HomePrice>,
+    b: &FlatsTemplate,
+    unit: usize,
+) -> PriceParts {
     let (Some(rates), Some(flat)) = (rates, b.units.get(unit)) else {
         return PriceParts::default();
     };
     let l = &flat.layout;
-    let floor = Floor { walls: &l.walls, objects: &l.objects, rooms: Some(&l.rooms) };
-    parts_of(object_price, rates, flat_land_share(b.lot.width * b.lot.depth, b.units.len() as f64, b.place.is_some()), &[floor], FLAT_FLOOR)
+    let floor = Floor {
+        walls: &l.walls,
+        objects: &l.objects,
+        rooms: Some(&l.rooms),
+    };
+    parts_of(
+        object_price,
+        rates,
+        flat_land_share(
+            b.lot.width * b.lot.depth,
+            b.units.len() as f64,
+            b.place.is_some(),
+        ),
+        &[floor],
+        FLAT_FLOOR,
+    )
 }
 
 /// A flat's share of its building's lot (`lot_tiles`): the lot shared evenly by its `flats`, and the place under them.
@@ -81,7 +116,16 @@ pub fn flat_land_share(lot_tiles: f64, flats: f64, over_place: bool) -> f64 {
 
 /// The land (`tiles` of it) and the house (`floor` tiles of floor, `share` of a house's rate a tile), not rounded.
 pub fn land_and_built(rates: &HomePrice, tiles: f64, floor: f64, share: f64) -> (f64, f64) {
-    (rates.per_tile * tiles, share * rates.per_floor_tile * floor * pmath::pow(floor / rates.size_ref.unwrap_or(100.0), rates.size_premium.unwrap_or(0.0)))
+    (
+        rates.per_tile * tiles,
+        share
+            * rates.per_floor_tile
+            * floor
+            * pmath::pow(
+                floor / rates.size_ref.unwrap_or(100.0),
+                rates.size_premium.unwrap_or(0.0),
+            ),
+    )
 }
 
 /// A price rounded to the rates' step (`round`).
@@ -90,18 +134,49 @@ pub fn round_price(rates: &HomePrice, price: f64) -> f64 {
     client_base::js::round(price / step) * step
 }
 
-fn parts_of(object_price: &dyn Fn(&str) -> f64, rates: &HomePrice, tiles: f64, floors: &[Floor], share: f64) -> PriceParts {
-    let (land, built) = land_and_built(rates, tiles, floors.iter().fold(0.0, |n, f| n + floor_tiles(f)), share);
+fn parts_of(
+    object_price: &dyn Fn(&str) -> f64,
+    rates: &HomePrice,
+    tiles: f64,
+    floors: &[Floor],
+    share: f64,
+) -> PriceParts {
+    let (land, built) = land_and_built(
+        rates,
+        tiles,
+        floors.iter().fold(0.0, |n, f| n + floor_tiles(f)),
+        share,
+    );
     let round = client_base::js::round;
     let (land, built) = (round(land), round(built));
-    let furniture = round(rates.furniture * floors.iter().fold(0.0, |n, f| n + f.objects.iter().fold(0.0, |m, o| m + object_price(&o.def))));
-    PriceParts { land, house: built, furniture, total: round_price(rates, land + built + furniture) }
+    let furniture = round(
+        rates.furniture
+            * floors.iter().fold(0.0, |n, f| {
+                n + f.objects.iter().fold(0.0, |m, o| m + object_price(&o.def))
+            }),
+    );
+    PriceParts {
+        land,
+        house: built,
+        furniture,
+        total: round_price(rates, land + built + furniture),
+    }
 }
 
 /// The price of flat `unit` of the building of flats or the flats over a place `template`; None if it has no such
 /// flat.
-pub fn flat_price_parts(content: &Content, t: &Templates, template: &str, unit: usize) -> Option<PriceParts> {
+pub fn flat_price_parts(
+    content: &Content,
+    t: &Templates,
+    template: &str,
+    unit: usize,
+) -> Option<PriceParts> {
     let b = flats_template(t, template, &[])?;
     b.units.get(unit)?;
-    Some(flat_price_of(&|def| content.object(def).and_then(|o| o.price).unwrap_or(0.0), content.economy.home_price.as_ref(), &b, unit))
+    Some(flat_price_of(
+        &|def| content.object(def).and_then(|o| o.price).unwrap_or(0.0),
+        content.economy.home_price.as_ref(),
+        &b,
+        unit,
+    ))
 }

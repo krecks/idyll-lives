@@ -21,12 +21,13 @@ use client_base::noise::mulberry32;
 use client_base::pmath;
 
 use crate::housegen_types::{
-    Chance, CounterRun, ExtraFloor, Furnishing, GardenSize, GardenSpec, HouseClass, HouseGenConfig, ObjectInfo,
-    ObjectInfoMap, ObjectInfos, ROW_GAP, Residents, RoomSpec, Slot, TableSet, TopSlot, weighted,
+    Chance, CounterRun, ExtraFloor, Furnishing, GardenSize, GardenSpec, HouseClass, HouseGenConfig,
+    ObjectInfo, ObjectInfoMap, ObjectInfos, ROW_GAP, Residents, RoomSpec, Slot, TableSet, TopSlot,
+    weighted,
 };
 use crate::surfaces::{
-    Placed, Shape, Shapes, Top, approach_candidates, covers, faced_table, free_spots, front_tile, middle_of,
-    overhang_tiles, size_of, top_of,
+    Placed, Shape, Shapes, Top, approach_candidates, covers, faced_table, free_spots, front_tile,
+    middle_of, overhang_tiles, size_of, top_of,
 };
 use crate::town_types::{Axis, Dims, Door, HouseTemplate, Placement, PlannedRoom, Storey, Wall};
 
@@ -103,7 +104,11 @@ impl Edge {
     }
     /// A door's or window's edge (`axis` `x`: along x).
     pub fn of(d: &Door) -> Edge {
-        if d.axis == Axis::X { Edge::h(d.x, d.z) } else { Edge::v(d.x, d.z) }
+        if d.axis == Axis::X {
+            Edge::h(d.x, d.z)
+        } else {
+            Edge::v(d.x, d.z)
+        }
     }
 }
 
@@ -241,7 +246,13 @@ impl Floor {
 }
 
 fn placed(def: &str, x: f64, z: f64, rot: f64) -> Placed {
-    Placed { def: def.to_string(), x, z, rot, ..Default::default() }
+    Placed {
+        def: def.to_string(),
+        x,
+        z,
+        rot,
+        ..Default::default()
+    }
 }
 
 /// The generator's view of the object types, maybe without what doesn't belong in the house (`kept`).
@@ -271,8 +282,8 @@ impl<'a> Info<'a> {
 }
 
 impl Shapes for Info<'_> {
-    fn object(&self, id: &str) -> Option<Shape> {
-        self.get(id).map(|o| o.lean.clone())
+    fn object(&self, id: &str) -> Option<std::borrow::Cow<'_, Shape>> {
+        self.get(id).map(|o| std::borrow::Cow::Borrowed(&o.lean))
     }
     fn radius(&self, def: Option<&Shape>) -> f64 {
         def.and_then(|d| d.radius).unwrap_or(0.12)
@@ -284,7 +295,11 @@ impl Shapes for Info<'_> {
 pub fn crown_clear(edges: impl IntoIterator<Item = Edge>, x: f64, z: f64, crown: f64) -> bool {
     for e in edges {
         let (ex, ez) = (e.xf(), e.zf());
-        let (dx, dz) = if e.h { (x - x.max(ex).min(ex + 1.0), z - ez) } else { (x - ex, z - z.max(ez).min(ez + 1.0)) };
+        let (dx, dz) = if e.h {
+            (x - x.max(ex).min(ex + 1.0), z - ez)
+        } else {
+            (x - ex, z - z.max(ez).min(ez + 1.0))
+        };
         if pmath::hypot(dx, dz) < crown {
             return false;
         }
@@ -363,9 +378,31 @@ pub fn generate_house(
         // The lot's cut draws numbers of its own, the same whoever lives there.
         let fit = spec.map(|spec| (spec, (js::to_int32(n) ^ 0x6a09e667) as f64));
         let mut below = random((js::to_int32(n) ^ 0x5bd1e995) as f64);
-        let mut house = attempt_house(&cfg, info, lot, lot_size, &mut random(n), Some(&mut below as &mut Rng), lamp_tiles, window_tiles, residents, fit);
+        let mut house = attempt_house(
+            &cfg,
+            info,
+            lot,
+            lot_size,
+            &mut random(n),
+            Some(&mut below as &mut Rng),
+            lamp_tiles,
+            window_tiles,
+            residents,
+            fit,
+        );
         if matches!(house, Attempt::Basement) {
-            house = attempt_house(&cfg, info, lot, lot_size, &mut random(n), None, lamp_tiles, window_tiles, residents, fit);
+            house = attempt_house(
+                &cfg,
+                info,
+                lot,
+                lot_size,
+                &mut random(n),
+                None,
+                lamp_tiles,
+                window_tiles,
+                residents,
+                fit,
+            );
         }
         let Attempt::House(made) = house else {
             continue;
@@ -377,9 +414,19 @@ pub fn generate_house(
             None => -((lot.width - medium_width) / 2.0).floor(),
         };
         if let Some(c) = cut {
-            house.lot = Some(Dims { width: c.width, depth: c.depth });
+            house.lot = Some(Dims {
+                width: c.width,
+                depth: c.depth,
+            });
         }
-        fn shift(walls: &mut [Wall], doors: &mut [Door], windows: &mut Option<Vec<Door>>, objects: &mut [Placement], rooms: &mut Option<Vec<PlannedRoom>>, dx: f64) {
+        fn shift(
+            walls: &mut [Wall],
+            doors: &mut [Door],
+            windows: &mut Option<Vec<Door>>,
+            objects: &mut [Placement],
+            rooms: &mut Option<Vec<PlannedRoom>>,
+            dx: f64,
+        ) {
             for w in walls.iter_mut() {
                 w[0] += dx;
                 w[2] += dx;
@@ -401,9 +448,26 @@ pub fn generate_house(
             }
             *rooms = Some(rs);
         }
-        shift(&mut house.walls, &mut house.doors, &mut house.windows, &mut house.objects, &mut house.rooms, dx);
-        for s in [&mut house.upper, &mut house.basement].into_iter().flatten() {
-            shift(&mut s.walls, &mut s.doors, &mut s.windows, &mut s.objects, &mut s.rooms, dx);
+        shift(
+            &mut house.walls,
+            &mut house.doors,
+            &mut house.windows,
+            &mut house.objects,
+            &mut house.rooms,
+            dx,
+        );
+        for s in [&mut house.upper, &mut house.basement]
+            .into_iter()
+            .flatten()
+        {
+            shift(
+                &mut s.walls,
+                &mut s.doors,
+                &mut s.windows,
+                &mut s.objects,
+                &mut s.rooms,
+                dx,
+            );
         }
         for s in house.spawns.iter_mut() {
             s[0] += dx;
@@ -434,27 +498,42 @@ fn attempt_house(
     lot: Dims,
     lot_size: &str,
     rng: &mut Rng,
-    mut below_rng: Option<&mut Rng>,
+    below_rng: Option<&mut Rng>,
     lamp_tiles: f64,
     window_tiles: f64,
     residents: Option<&Furnishing>,
     fit: Option<(&GardenSpec, f64)>,
 ) -> Attempt {
     let empty = Record::new();
-    let class_name = weigh(rng, cfg.lots.get(lot_size).or(cfg.lots.get("medium")).unwrap_or(&empty));
+    let class_name = weigh(
+        rng,
+        cfg.lots
+            .get(lot_size)
+            .or(cfg.lots.get("medium"))
+            .unwrap_or(&empty),
+    );
     let Some(cls) = class_name.and_then(|c| cfg.classes.get(&c)) else {
         return Attempt::None;
     };
     let bedrooms = between(rng, cls.bedrooms);
     let living = rng() < cls.living;
     let extra_bath = rng() < cls.extra_bathroom;
-    let storeys: Record<f64> = [("one".to_string(), cls.storeys.one), ("two".to_string(), cls.storeys.two)].into_iter().collect();
+    let storeys: Record<f64> = [
+        ("one".to_string(), cls.storeys.one),
+        ("two".to_string(), cls.storeys.two),
+    ]
+    .into_iter()
+    .collect();
     let two = weigh(rng, &storeys).as_deref().unwrap_or("one") == "two";
     let row = cls.row == Some(true);
 
     // Footprint, within the lot's garden margins.
     let margins = &cfg.margins;
-    let front = if row { margins.front[0] } else { between(rng, margins.front) };
+    let front = if row {
+        margins.front[0]
+    } else {
+        between(rng, margins.front)
+    };
     let max_w = lot.width - 2.0 * margins.side;
     let max_d = lot.depth - front - margins.back;
     let mut w_ = max_w.min(between(rng, cls.width));
@@ -487,11 +566,20 @@ fn attempt_house(
     let used: Vec<usize> = if two { vec![0, 1] } else { vec![0] };
     let floor_of = |l: usize, w: f64, d: f64| if l == 1 { (w - 2.0) * (d - 1.0) } else { w * d };
     let most = |kinds: &[String]| kinds.iter().fold(0.0, |n, k| n + cap_area(cfg, k));
-    let least = |kinds: &[String]| kinds.iter().fold(0.0, |n, k| n + min_side(cfg, k) * min_side(cfg, k));
-    let stretched = |lists: &[Vec<String>; 2], l: usize, w: f64, d: f64| most(&lists[l]) < floor_of(l, w, d) * ROOM_SLACK;
+    let least = |kinds: &[String]| {
+        kinds
+            .iter()
+            .fold(0.0, |n, k| n + min_side(cfg, k) * min_side(cfg, k))
+    };
+    let stretched = |lists: &[Vec<String>; 2], l: usize, w: f64, d: f64| {
+        most(&lists[l]) < floor_of(l, w, d) * ROOM_SLACK
+    };
     let add = |lists: &mut [Vec<String>; 2], kind: &str, l: usize, w: f64, d: f64| {
         let ms = min_side(cfg, kind);
-        if stretched(lists, l, w, d) && (kind == "bathroom" || !lists[l].iter().any(|k| k == kind)) && (least(&lists[l]) + ms * ms) * LEAST_SLACK <= floor_of(l, w, d) {
+        if stretched(lists, l, w, d)
+            && (kind == "bathroom" || !lists[l].iter().any(|k| k == kind))
+            && (least(&lists[l]) + ms * ms) * LEAST_SLACK <= floor_of(l, w, d)
+        {
             lists[l].push(kind.to_string());
         }
     };
@@ -499,21 +587,45 @@ fn attempt_house(
         .extras
         .iter()
         .flatten()
-        .filter(|e| cfg.rooms.get(&e.kind).is_some() && bedrooms >= e.min_bedrooms.unwrap_or(0.0) && chance_of(&e.chance, lot_size) > 0.0)
+        .filter(|e| {
+            cfg.rooms.get(&e.kind).is_some()
+                && bedrooms >= e.min_bedrooms.unwrap_or(0.0)
+                && chance_of(&e.chance, lot_size) > 0.0
+        })
         .collect();
-    let drawn: Vec<_> = extras.iter().filter(|e| rng() < chance_of(&e.chance, lot_size)).collect();
+    let drawn: Vec<_> = extras
+        .iter()
+        .filter(|e| rng() < chance_of(&e.chance, lot_size))
+        .collect();
     for e in drawn {
-        let l = if two && e.floor == Some(ExtraFloor::Upper) { 1 } else { 0 };
+        let l = if two && e.floor == Some(ExtraFloor::Upper) {
+            1
+        } else {
+            0
+        };
         add(&mut lists, &e.kind, l, w_, d_);
     }
     // Rooms need some floor besides their own. (A house in a row keeps its floor while the bedrooms upstairs want it.)
     loop {
-        let go = if row { used.iter().all(|&l| stretched(&lists, l, w_, d_)) } else { used.iter().any(|&l| stretched(&lists, l, w_, d_)) };
+        let go = if row {
+            used.iter().all(|&l| stretched(&lists, l, w_, d_))
+        } else {
+            used.iter().any(|&l| stretched(&lists, l, w_, d_))
+        };
         if !go {
             break;
         }
-        let (w, d) = if w_ >= d_ { (w_ - 1.0, d_) } else { (w_, d_ - 1.0) };
-        if w < 6.0 || d < 6.0 || used.iter().any(|&l| least(&lists[l]) * LEAST_SLACK > floor_of(l, w, d)) {
+        let (w, d) = if w_ >= d_ {
+            (w_ - 1.0, d_)
+        } else {
+            (w_, d_ - 1.0)
+        };
+        if w < 6.0
+            || d < 6.0
+            || used
+                .iter()
+                .any(|&l| least(&lists[l]) * LEAST_SLACK > floor_of(l, w, d))
+        {
             break;
         }
         (w_, d_) = (w, d);
@@ -526,7 +638,10 @@ fn attempt_house(
     }
     // Extras a smaller house no longer needs.
     for &l in &used {
-        while lists[l].len() > base[l] && most(&lists[l]) - cap_area(cfg, lists[l].last().unwrap()) >= floor_of(l, w_, d_) * ROOM_SLACK {
+        while lists[l].len() > base[l]
+            && most(&lists[l]) - cap_area(cfg, lists[l].last().unwrap())
+                >= floor_of(l, w_, d_) * ROOM_SLACK
+        {
             lists[l].pop();
         }
     }
@@ -536,9 +651,16 @@ fn attempt_house(
     let open_plan = rng() < cfg.open_plan;
     for step in 0..8 {
         let slack = lot.width - 2.0 * margins.side - w_;
-        house = Rect::new(margins.side + (rng() * (slack + 1.0)).floor(), front, w_, d_);
+        house = Rect::new(
+            margins.side + (rng() * (slack + 1.0)).floor(),
+            front,
+            w_,
+            d_,
+        );
         let at = house;
-        g = floor_plan(cfg, rng, at, &lists[0], &mut |f, rng| front_door(f, &at, rng) && connect(f, rng, open_plan));
+        g = floor_plan(cfg, rng, at, &lists[0], &mut |f, rng| {
+            front_door(f, &at, rng) && connect(f, rng, open_plan)
+        });
         if g.is_some() {
             break;
         }
@@ -571,44 +693,72 @@ fn attempt_house(
     // What the rooms become for the people living here (a draw of its own).
     let fs = seed_of(rng);
     let furnishing = {
-        let rooms: Vec<(u32, usize, &Room)> = g.rooms.iter().enumerate().map(|(i, r)| (g.id, i, r)).chain(up.iter().flat_map(|u| u.rooms.iter().enumerate().map(|(i, r)| (u.id, i, r)))).collect();
+        let rooms: Vec<(u32, usize, &Room)> = g
+            .rooms
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (g.id, i, r))
+            .chain(
+                up.iter()
+                    .flat_map(|u| u.rooms.iter().enumerate().map(|(i, r)| (u.id, i, r))),
+            )
+            .collect();
         fit_for(cfg, info, &mut random(fs), &rooms, residents)
     };
     // A basement, if the house gets one and it fits (fewer rooms down there if they don't).
     let mut basement: Option<Floor> = None;
     let mut below: Vec<String> = Vec::new();
     let bspec = cfg.basement.as_ref();
-    if let (Some(spec), Some(brng)) = (bspec, below_rng.as_deref_mut()) {
-        if brng() < chance_of(&spec.chance, lot_size) {
-            // The kinds in an order drawn by weight: the first `count`, fewer if they don't fit, else one of the others alone.
-            let n = between(brng, spec.count) as usize;
-            let mut order: Vec<String> = Vec::new();
-            let mut options: Vec<_> = spec.rooms.iter().filter(|r| cfg.rooms.get(&r.kind).is_some() && !has.contains(&r.kind)).collect();
-            while !options.is_empty() {
-                let mut weights: Record<f64> = Record::new();
-                for o in &options {
-                    weights.set(&o.kind, o.weight.unwrap_or(1.0));
-                }
-                let kind = weigh(brng, &weights).expect("a basement room with a weight");
-                let at = options.iter().position(|o| o.kind == kind).expect("drawn from the options");
-                options.remove(at);
-                order.push(kind);
+    if let (Some(spec), Some(brng)) = (bspec, below_rng)
+        && brng() < chance_of(&spec.chance, lot_size)
+    {
+        // The kinds in an order drawn by weight: the first `count`, fewer if they don't fit, else one of the others alone.
+        let n = between(brng, spec.count) as usize;
+        let mut order: Vec<String> = Vec::new();
+        let mut options: Vec<_> = spec
+            .rooms
+            .iter()
+            .filter(|r| cfg.rooms.get(&r.kind).is_some() && !has.contains(&r.kind))
+            .collect();
+        while !options.is_empty() {
+            let mut weights: Record<f64> = Record::new();
+            for o in &options {
+                weights.set(&o.kind, o.weight.unwrap_or(1.0));
             }
-            let mut plans: Vec<Vec<String>> = (0..n).map(|i| order[..(n - i).min(order.len())].to_vec()).collect();
-            plans.extend(order.iter().skip(n).map(|k| vec![k.clone()]));
-            plans.retain(|p| !p.is_empty());
-            for kinds in plans {
-                let mut with = has.clone();
-                with.extend(kinds.iter().cloned());
-                basement = basement_floor(cfg, info, brng, &house, &mut g, &kinds, &with, lamp_tiles, &furnishing);
-                if basement.is_none() {
-                    continue;
-                }
-                below.extend(kinds);
-                break;
-            }
-            has.extend(below.iter().cloned());
+            let kind = weigh(brng, &weights).expect("a basement room with a weight");
+            let at = options
+                .iter()
+                .position(|o| o.kind == kind)
+                .expect("drawn from the options");
+            options.remove(at);
+            order.push(kind);
         }
+        let mut plans: Vec<Vec<String>> = (0..n)
+            .map(|i| order[..(n - i).min(order.len())].to_vec())
+            .collect();
+        plans.extend(order.iter().skip(n).map(|k| vec![k.clone()]));
+        plans.retain(|p| !p.is_empty());
+        for kinds in plans {
+            let mut with = has.clone();
+            with.extend(kinds.iter().cloned());
+            basement = basement_floor(
+                cfg,
+                info,
+                brng,
+                &house,
+                &mut g,
+                &kinds,
+                &with,
+                lamp_tiles,
+                &furnishing,
+            );
+            if basement.is_none() {
+                continue;
+            }
+            below.extend(kinds);
+            break;
+        }
+        has.extend(below.iter().cloned());
     }
     garden_door(&mut g, &house, rng);
     windows(cfg, rng, &mut g, &house, window_tiles, None);
@@ -617,23 +767,37 @@ fn attempt_house(
     }
     // A stairwell that leaves the ground floor without room for what must be there: try the house without a basement.
     if !furnish(cfg, info, rng, &mut g, &has, lamp_tiles, &furnishing) {
-        return if basement.is_some() { Attempt::Basement } else { Attempt::None };
+        return if basement.is_some() {
+            Attempt::Basement
+        } else {
+            Attempt::None
+        };
     }
-    if let Some(u) = up.as_mut() {
-        if !furnish(cfg, info, rng, u, &has, lamp_tiles, &furnishing) {
-            return Attempt::None;
-        }
+    if let Some(u) = up.as_mut()
+        && !furnish(cfg, info, rng, u, &has, lamp_tiles, &furnishing)
+    {
+        return Attempt::None;
     }
-    let door = g.edges.iter().find(|&(e, k)| k == EdgeKind::Door && e.h && e.zf() == house.z);
+    let door = g
+        .edges
+        .iter()
+        .find(|&(e, k)| k == EdgeKind::Door && e.h && e.zf() == house.z);
     let door_x = door.map_or(house.x + (w_ / 2.0).floor(), |(e, _)| e.xf());
     // Named before the garden is laid out (a bigger garden draws more numbers: the same house keeps its name).
     let house_word = vec!["House".to_string()];
     let first = pick(rng, &cfg.names.first).clone();
-    let name = format!("{first} {}", pick(rng, cfg.names.second.get(&cls.label).unwrap_or(&house_word)));
+    let name = format!(
+        "{first} {}",
+        pick(rng, cfg.names.second.get(&cls.label).unwrap_or(&house_word))
+    );
     // The lot: the whole one, or one cut to fit the house.
     let plot = match fit {
         Some((spec, seed)) => fit_lot(spec, &mut random(seed), &house, door_x, row),
-        None => LotCut { x: 0.0, width: lot.width, depth: lot.depth },
+        None => LotCut {
+            x: 0.0,
+            width: lot.width,
+            depth: lot.depth,
+        },
     };
     // (A shell has nothing in its garden: the last numbers drawn, so the rest is as anyone's.)
     if !matches!(residents, Some(Furnishing::Shell)) {
@@ -642,39 +806,78 @@ fn attempt_house(
     }
 
     // Spawns in front of the front door.
-    let spawns = vec![[door_x + 0.5, house.z - 1.5], [door_x + 1.5, house.z - 1.5], [door_x - 0.5, house.z - 1.5], [door_x + 2.5, house.z - 1.5]];
+    let spawns = vec![
+        [door_x + 0.5, house.z - 1.5],
+        [door_x + 1.5, house.z - 1.5],
+        [door_x - 0.5, house.z - 1.5],
+        [door_x + 2.5, house.z - 1.5],
+    ];
 
     let words = ["no", "one", "two", "three", "four", "five", "six"];
     let mut parts: Vec<String> = vec![format!(
         "{} bedroom{}",
-        words.get(bedrooms as usize).map_or_else(|| js::number_to_string(bedrooms), |w| w.to_string()),
+        words
+            .get(bedrooms as usize)
+            .map_or_else(|| js::number_to_string(bedrooms), |w| w.to_string()),
         if bedrooms == 1.0 { "" } else { "s" }
     )];
     if lists[0].iter().any(|k| k == "living") {
-        parts.push(if has_open_plan(&g) { "an open kitchen and living room" } else { "a living room" }.into());
+        parts.push(
+            if has_open_plan(&g) {
+                "an open kitchen and living room"
+            } else {
+                "a living room"
+            }
+            .into(),
+        );
     }
     if extra_bath {
         parts.push("two bathrooms".into());
     }
     let mut labels: Vec<Option<String>> = Vec::new();
     for k in lists[0][base[0]..].iter().chain(lists[1][base[1]..].iter()) {
-        let l = cfg.extras.iter().flatten().find(|e| &e.kind == k).and_then(|e| e.label.clone());
+        let l = cfg
+            .extras
+            .iter()
+            .flatten()
+            .find(|e| &e.kind == k)
+            .and_then(|e| e.label.clone());
         if !labels.contains(&l) {
             labels.push(l);
         }
     }
     parts.extend(labels.into_iter().flatten().filter(|l| !l.is_empty()));
     if !below.is_empty() {
-        let names: Vec<String> = below.iter().map(|k| bspec.and_then(|s| s.rooms.iter().find(|r| &r.kind == k)).and_then(|r| r.label.clone()).unwrap_or_else(|| format!("a {k}"))).collect();
+        let names: Vec<String> = below
+            .iter()
+            .map(|k| {
+                bspec
+                    .and_then(|s| s.rooms.iter().find(|r| &r.kind == k))
+                    .and_then(|r| r.label.clone())
+                    .unwrap_or_else(|| format!("a {k}"))
+            })
+            .collect();
         parts.push(format!("a basement with {}", list_of(&names)));
     }
-    let description = format!("A {}{} with {}.", if two { "two-storey " } else { "" }, cls.label, list_of(&parts));
+    let description = format!(
+        "A {}{} with {}.",
+        if two { "two-storey " } else { "" },
+        cls.label,
+        list_of(&parts)
+    );
 
     let out = |f: &Floor| {
         let mut e = edges_out(f);
         // The front door first (the garden path and driveway start from it).
-        e.doors.sort_by_key(|d| !(d.axis == Axis::X && d.z == house.z));
-        Storey { walls: e.walls, doors: e.doors, windows: Some(e.windows), objects: f.objects.iter().map(placement).collect(), rooms: Some(planned(&f.rooms)) }
+        e.doors
+            .sort_by_key(|d| !(d.axis == Axis::X && d.z == house.z));
+        Storey {
+            walls: e.walls,
+            doors: e.doors,
+            windows: Some(e.windows),
+            objects: f.objects.iter().map(placement).collect(),
+            rooms: Some(planned(&f.rooms)),
+        }
     };
     let ground = out(&g);
     let template = HouseTemplate {
@@ -698,11 +901,28 @@ fn attempt_house(
 
 /// A placed thing as a layout lists it.
 fn placement(o: &Placed) -> Placement {
-    Placement { def: o.def.clone(), x: o.x, z: o.z, rot: o.rot, turn: o.turn, offset: o.offset, plot: None }
+    Placement {
+        def: o.def.clone(),
+        x: o.x,
+        z: o.z,
+        rot: o.rot,
+        turn: o.turn,
+        offset: o.offset,
+        plot: None,
+    }
 }
 
 fn planned(rooms: &[Room]) -> Vec<PlannedRoom> {
-    rooms.iter().map(|r| PlannedRoom { kind: r.kind.clone(), x: r.r.x, z: r.r.z, w: r.r.w, d: r.r.d }).collect()
+    rooms
+        .iter()
+        .map(|r| PlannedRoom {
+            kind: r.kind.clone(),
+            x: r.r.x,
+            z: r.r.z,
+            w: r.r.w,
+            d: r.r.d,
+        })
+        .collect()
 }
 
 /// A lot cut to fit `house` (lot coordinates, its front yard before it): garden behind it in proportion to its
@@ -711,8 +931,14 @@ fn planned(rooms: &[Room]) -> Vec<PlannedRoom> {
 pub fn fit_lot(spec: &GardenSpec, rng: &mut Rng, house: &Rect, door_x: f64, row: bool) -> LotCut {
     if row {
         let share = spec.back[0] + rng() * (spec.back[1] - spec.back[0]);
-        let back = spec.back_min.max(spec.back_max.min(js::round(house.d * share)));
-        return LotCut { x: house.x, width: house.w + ROW_GAP, depth: house.z + house.d + back };
+        let back = spec
+            .back_min
+            .max(spec.back_max.min(js::round(house.d * share)));
+        return LotCut {
+            x: house.x,
+            width: house.w + ROW_GAP,
+            depth: house.z + house.d + back,
+        };
     }
     let (left, right) = if door_x < house.x + house.w / 2.0 {
         let l = between(rng, spec.side);
@@ -722,8 +948,14 @@ pub fn fit_lot(spec: &GardenSpec, rng: &mut Rng, house: &Rect, door_x: f64, row:
         (l, between(rng, spec.side))
     };
     let share = spec.back[0] + rng() * (spec.back[1] - spec.back[0]);
-    let back = spec.back_min.max(spec.back_max.min(js::round(house.d * share)));
-    LotCut { x: house.x - left, width: left + house.w + right, depth: house.z + house.d + back }
+    let back = spec
+        .back_min
+        .max(spec.back_max.min(js::round(house.d * share)));
+    LotCut {
+        x: house.x - left,
+        width: left + house.w + right,
+        depth: house.z + house.d + back,
+    }
 }
 
 /// `a, b and c`.
@@ -744,7 +976,10 @@ const LEAST_SLACK: f64 = 1.4;
 
 /// The most a room of this kind may measure, `[short side, long side]`.
 fn cap(cfg: &HouseGenConfig, k: &str) -> [f64; 2] {
-    cfg.rooms.get(k).and_then(|s| s.max_side).unwrap_or([f64::INFINITY, f64::INFINITY])
+    cfg.rooms
+        .get(k)
+        .and_then(|s| s.max_side)
+        .unwrap_or([f64::INFINITY, f64::INFINITY])
 }
 
 fn cap_area(cfg: &HouseGenConfig, k: &str) -> f64 {
@@ -753,7 +988,10 @@ fn cap_area(cfg: &HouseGenConfig, k: &str) -> f64 {
 }
 
 fn min_side(cfg: &HouseGenConfig, k: &str) -> f64 {
-    cfg.rooms.get(k).expect("a room kind with a recipe").min_side
+    cfg.rooms
+        .get(k)
+        .expect("a room kind with a recipe")
+        .min_side
 }
 
 fn weight(cfg: &HouseGenConfig, k: &str) -> f64 {
@@ -767,7 +1005,13 @@ fn fits(cfg: &HouseGenConfig, k: &str, w: f64, d: f64) -> bool {
 }
 
 /// Splits `rect` among `kinds` (a guillotine plan) so that `doors` can join the rooms; None if they don't fit.
-fn floor_plan(cfg: &HouseGenConfig, rng: &mut Rng, rect: Rect, kinds: &[String], doors: &mut dyn FnMut(&mut Floor, &mut Rng) -> bool) -> Option<Floor> {
+fn floor_plan(
+    cfg: &HouseGenConfig,
+    rng: &mut Rng,
+    rect: Rect,
+    kinds: &[String],
+    doors: &mut dyn FnMut(&mut Floor, &mut Rng) -> bool,
+) -> Option<Floor> {
     for _ in 0..60 {
         let order = shuffle(rng, kinds.to_vec());
         if let Some(rooms) = split(cfg, rng, rect, &order) {
@@ -783,7 +1027,12 @@ fn floor_plan(cfg: &HouseGenConfig, rng: &mut Rng, rect: Rect, kinds: &[String],
 
 fn split(cfg: &HouseGenConfig, rng: &mut Rng, r: Rect, kinds: &[String]) -> Option<Vec<Room>> {
     if kinds.len() == 1 {
-        return fits(cfg, &kinds[0], r.w, r.d).then(|| vec![Room { r, kind: kinds[0].clone() }]);
+        return fits(cfg, &kinds[0], r.w, r.d).then(|| {
+            vec![Room {
+                r,
+                kind: kinds[0].clone(),
+            }]
+        });
     }
     // Two groups, as even by wanted floor as a random cut allows.
     let at = 1 + (rng() * (kinds.len() - 1) as f64).floor() as usize;
@@ -793,12 +1042,19 @@ fn split(cfg: &HouseGenConfig, rng: &mut Rng, r: Rect, kinds: &[String]) -> Opti
     let most = |ks: &[String]| ks.iter().fold(0.0, |n, k| n + cap_area(cfg, k));
     // How long a group's side of the cut may be, `across` the other way: a room alone, as long as it may measure.
     let span = |ks: &[String], across: f64, len: f64| -> [f64; 2] {
-        let lo = ks.iter().map(|k| min_side(cfg, k)).fold(f64::NEG_INFINITY, f64::max);
+        let lo = ks
+            .iter()
+            .map(|k| min_side(cfg, k))
+            .fold(f64::NEG_INFINITY, f64::max);
         if ks.len() > 1 {
             return [lo, len.min((most(ks) / across).floor())];
         }
         let [c0, c1] = cap(cfg, &ks[0]);
-        if across < lo || across > c1 { [1.0, 0.0] } else { [lo, if across > c0 { c0 } else { c1 }] }
+        if across < lo || across > c1 {
+            [1.0, 0.0]
+        } else {
+            [lo, if across > c0 { c0 } else { c1 }]
+        }
     };
     // Cut across the longer side mostly; the other way if that can't work.
     let first = if r.w > r.d { rng() < 0.8 } else { rng() < 0.2 };
@@ -813,9 +1069,31 @@ fn split(cfg: &HouseGenConfig, rng: &mut Rng, r: Rect, kinds: &[String]) -> Opti
             continue;
         }
         let cut = lo.max(hi.min(js::round(len * share + (rng() - 0.5) * 1.5)));
-        let (ra, rb) = if along_x { (Rect { w: cut, ..r }, Rect { x: r.x + cut, w: r.w - cut, ..r }) } else { (Rect { d: cut, ..r }, Rect { z: r.z + cut, d: r.d - cut, ..r }) };
+        let (ra, rb) = if along_x {
+            (
+                Rect { w: cut, ..r },
+                Rect {
+                    x: r.x + cut,
+                    w: r.w - cut,
+                    ..r
+                },
+            )
+        } else {
+            (
+                Rect { d: cut, ..r },
+                Rect {
+                    z: r.z + cut,
+                    d: r.d - cut,
+                    ..r
+                },
+            )
+        };
         let left = split(cfg, rng, ra, a);
-        let right = if left.is_some() { split(cfg, rng, rb, b) } else { None };
+        let right = if left.is_some() {
+            split(cfg, rng, rb, b)
+        } else {
+            None
+        };
         if let (Some(mut l), Some(rr)) = (left, right) {
             l.extend(rr);
             return Some(l);
@@ -868,7 +1146,11 @@ fn shared(a: &Rect, b: &Rect) -> Vec<Edge> {
 /// The tiles on both sides of an edge.
 fn sides(e: Edge) -> [[f64; 2]; 2] {
     let (x, z) = (e.xf(), e.zf());
-    if e.h { [[x, z - 1.0], [x, z]] } else { [[x - 1.0, z], [x, z]] }
+    if e.h {
+        [[x, z - 1.0], [x, z]]
+    } else {
+        [[x - 1.0, z], [x, z]]
+    }
 }
 
 /// Puts a door on one of `edges` (not at a corner where possible) and keeps its tiles clear.
@@ -876,7 +1158,11 @@ fn door(f: &mut Floor, rng: &mut Rng, edges: &[Edge]) -> bool {
     if edges.is_empty() {
         return false;
     }
-    let inner = if edges.len() > 2 { &edges[1..edges.len() - 1] } else { edges };
+    let inner = if edges.len() > 2 {
+        &edges[1..edges.len() - 1]
+    } else {
+        edges
+    };
     let e = *pick(rng, inner);
     f.edges.set(e, EdgeKind::Door);
     for [x, z] in sides(e) {
@@ -894,10 +1180,16 @@ fn front_door(f: &mut Floor, house: &Rect, rng: &mut Rng) -> bool {
     if f.rooms.iter().any(|r| r.kind == "entry" && !facing(r)) {
         return false;
     }
-    let Some(entry) = PUBLIC.iter().find_map(|k| f.rooms.iter().find(|r| r.kind == *k && facing(r))).map(|r| r.r) else {
+    let Some(entry) = PUBLIC
+        .iter()
+        .find_map(|k| f.rooms.iter().find(|r| r.kind == *k && facing(r)))
+        .map(|r| r.r)
+    else {
         return false;
     };
-    let edges: Vec<Edge> = (0..entry.w as i32).map(|i| Edge::h(entry.x + i as f64, house.z)).collect();
+    let edges: Vec<Edge> = (0..entry.w as i32)
+        .map(|i| Edge::h(entry.x + i as f64, house.z))
+        .collect();
     door(f, rng, &edges)
 }
 
@@ -905,8 +1197,17 @@ fn front_door(f: &mut Floor, house: &Rect, rng: &mut Rng) -> bool {
 /// walking through a bathroom, a laundry or a bedroom (but into its own bathroom), a bathroom never off the room the
 /// front door opens into and off the kitchen only if nothing else will do. False if some room can't be reached.
 fn connect(f: &mut Floor, rng: &mut Rng, open_plan: bool) -> bool {
-    let first = f.edges.iter().find(|&(_, k)| k == EdgeKind::Door).map(|(e, _)| e).expect("connect: a front door");
-    let entry = f.rooms.iter().position(|r| sides(first).iter().any(|&[x, z]| inside(&r.r, x, z))).expect("connect: a room inside the front door");
+    let first = f
+        .edges
+        .iter()
+        .find(|&(_, k)| k == EdgeKind::Door)
+        .map(|(e, _)| e)
+        .expect("connect: a front door");
+    let entry = f
+        .rooms
+        .iter()
+        .position(|r| sides(first).iter().any(|&[x, z]| inside(&r.r, x, z)))
+        .expect("connect: a room inside the front door");
     let mut reached: Vec<usize> = vec![entry];
     let mut is_reached = vec![false; f.rooms.len()];
     is_reached[entry] = true;
@@ -944,14 +1245,32 @@ fn connect(f: &mut Floor, rng: &mut Rng, open_plan: bool) -> bool {
                 }
                 let open = edges.iter().all(|&e| !f.edges.has(e));
                 // Nobody walks through a bathroom or a laundry, nor a bedroom but into its own bathroom.
-                if (tr.kind == "bathroom" && from == entry) || fr.kind == "bathroom" || fr.kind == "laundry" || (fr.kind == "bedroom" && tr.kind != "bathroom") {
+                if (tr.kind == "bathroom" && from == entry)
+                    || fr.kind == "bathroom"
+                    || fr.kind == "laundry"
+                    || (fr.kind == "bedroom" && tr.kind != "bathroom")
+                {
                     continue;
                 }
-                let hub = if fr.kind == "living" { 5.0 } else if PUBLIC.contains(&fr.kind.as_str()) { 2.0 } else { 0.0 };
-                let kitchen = if tr.kind == "bathroom" && fr.kind == "kitchen" { -4.0 } else { 0.0 };
+                let hub = if fr.kind == "living" {
+                    5.0
+                } else if PUBLIC.contains(&fr.kind.as_str()) {
+                    2.0
+                } else {
+                    0.0
+                };
+                let kitchen = if tr.kind == "bathroom" && fr.kind == "kitchen" {
+                    -4.0
+                } else {
+                    0.0
+                };
                 let score = (if open { 10.0 } else { 0.0 }) + hub + kitchen + rng();
                 if best.as_ref().is_none_or(|b| score > b.2) {
-                    best = Some((to, edges.into_iter().filter(|&e| f.edges.has(e)).collect(), score));
+                    best = Some((
+                        to,
+                        edges.into_iter().filter(|&e| f.edges.has(e)).collect(),
+                        score,
+                    ));
                 }
             }
         }
@@ -973,34 +1292,75 @@ fn connect(f: &mut Floor, rng: &mut Rng, open_plan: bool) -> bool {
 /// be). None if no shared room will do.
 fn garden_door(f: &mut Floor, house: &Rect, rng: &mut Rng) {
     let back = house.z + house.d;
-    let kept = |f: &Floor, e: Edge| f.edges.is(e, EdgeKind::Wall) && !sides(e).iter().any(|&[x, z]| f.taken.contains(&key(x, z)));
-    let along = |n: f64, e: &dyn Fn(f64) -> Edge| (0..n as i32).map(|i| e(i as f64)).collect::<Vec<_>>();
+    let kept = |f: &Floor, e: Edge| {
+        f.edges.is(e, EdgeKind::Wall)
+            && !sides(e).iter().any(|&[x, z]| f.taken.contains(&key(x, z)))
+    };
+    let along =
+        |n: f64, e: &dyn Fn(f64) -> Edge| (0..n as i32).map(|i| e(i as f64)).collect::<Vec<_>>();
     // A room's outside walls (towards the street, the back, the left, the right), unit edges in order.
     let walls_of = |r: &Rect| -> [Vec<Edge>; 4] {
         [
-            if r.z == house.z { along(r.w, &|i| Edge::h(r.x + i, house.z)) } else { vec![] },
-            if r.z + r.d == back { along(r.w, &|i| Edge::h(r.x + i, back)) } else { vec![] },
-            if r.x == house.x { along(r.d, &|i| Edge::v(house.x, r.z + i)) } else { vec![] },
-            if r.x + r.w == house.x + house.w { along(r.d, &|i| Edge::v(house.x + house.w, r.z + i)) } else { vec![] },
+            if r.z == house.z {
+                along(r.w, &|i| Edge::h(r.x + i, house.z))
+            } else {
+                vec![]
+            },
+            if r.z + r.d == back {
+                along(r.w, &|i| Edge::h(r.x + i, back))
+            } else {
+                vec![]
+            },
+            if r.x == house.x {
+                along(r.d, &|i| Edge::v(house.x, r.z + i))
+            } else {
+                vec![]
+            },
+            if r.x + r.w == house.x + house.w {
+                along(r.d, &|i| Edge::v(house.x + house.w, r.z + i))
+            } else {
+                vec![]
+            },
         ]
     };
     // Where a door may go along `wall` (not at its ends unless `corners`; along a side, its back half only if `half`).
     let spots = |f: &Floor, wall: &[Edge], corners: bool, half: bool| -> Vec<Edge> {
         wall.iter()
             .enumerate()
-            .filter(|&(i, &e)| kept(f, e) && (corners || wall.len() <= 2 || (i > 0 && i < wall.len() - 1)) && (!half || e.zf() >= house.z + house.d / 2.0))
+            .filter(|&(i, &e)| {
+                kept(f, e)
+                    && (corners || wall.len() <= 2 || (i > 0 && i < wall.len() - 1))
+                    && (!half || e.zf() >= house.z + house.d / 2.0)
+            })
             .map(|(_, &e)| e)
             .collect()
     };
-    let passes = [(false, 2.0, false, false), (true, 1.0, false, false), (false, 1.0, true, true), (false, 1.0, true, false)];
+    let passes = [
+        (false, 2.0, false, false),
+        (true, 1.0, false, false),
+        (false, 1.0, true, true),
+        (false, 1.0, true, false),
+    ];
     for (corners, windows, side, half) in passes {
         for kind in ["living", "dining", "kitchen"] {
-            let rooms: Vec<Rect> = f.rooms.iter().filter(|r| r.kind == kind).map(|r| r.r).collect();
+            let rooms: Vec<Rect> = f
+                .rooms
+                .iter()
+                .filter(|r| r.kind == kind)
+                .map(|r| r.r)
+                .collect();
             for r in rooms {
                 let all = walls_of(&r);
                 let free = all.iter().flatten().filter(|&&e| kept(f, e)).count();
-                let ws: Vec<&Vec<Edge>> = if side { vec![&all[2], &all[3]] } else { vec![&all[1]] };
-                let edges: Vec<Edge> = ws.into_iter().flat_map(|w| spots(f, w, corners, half)).collect();
+                let ws: Vec<&Vec<Edge>> = if side {
+                    vec![&all[2], &all[3]]
+                } else {
+                    vec![&all[1]]
+                };
+                let edges: Vec<Edge> = ws
+                    .into_iter()
+                    .flat_map(|w| spots(f, w, corners, half))
+                    .collect();
                 if (free as f64) - 1.0 < windows || edges.is_empty() {
                     continue;
                 }
@@ -1037,10 +1397,22 @@ fn stair_len(cfg: &HouseGenConfig, info: Info) -> f64 {
 /// Stairs along an outside wall of the living room, the entrance hall or the dining room (climbing away from the
 /// street), and the storey above: a hall over the stairs, the other rooms in a row off it, each with a door; on a
 /// floor too wide for that, a corridor from the hall across the floor with rooms either side.
-fn upper_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect, g: &mut Floor, kinds: &[String]) -> Option<Floor> {
+fn upper_floor(
+    cfg: &HouseGenConfig,
+    info: Info,
+    rng: &mut Rng,
+    house: &Rect,
+    g: &mut Floor,
+    kinds: &[String],
+) -> Option<Floor> {
     let len = stair_len(cfg, info);
     let mut spots: Vec<(f64, Rect)> = Vec::new();
-    let stair_rooms: Vec<Rect> = g.rooms.iter().filter(|r| STAIR_ROOMS.contains(&r.kind.as_str())).map(|r| r.r).collect();
+    let stair_rooms: Vec<Rect> = g
+        .rooms
+        .iter()
+        .filter(|r| STAIR_ROOMS.contains(&r.kind.as_str()))
+        .map(|r| r.r)
+        .collect();
     for room in shuffle(rng, stair_rooms) {
         for c in shuffle(rng, vec![house.x, house.x + house.w - 1.0]) {
             if c >= room.x && c < room.x + room.w {
@@ -1064,7 +1436,11 @@ fn upper_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect, g:
             if landing >= house.z + house.d {
                 continue;
             }
-            let rest = if left { Rect::new(c + 2.0, house.z, house.w - 2.0, house.d) } else { Rect::new(house.x, house.z, house.w - 2.0, house.d) };
+            let rest = if left {
+                Rect::new(c + 2.0, house.z, house.w - 2.0, house.d)
+            } else {
+                Rect::new(house.x, house.z, house.w - 2.0, house.d)
+            };
             let Some(mut up) = off_hall(cfg, rng, hall, rest, kinds, false, None) else {
                 continue;
             };
@@ -1078,7 +1454,8 @@ fn upper_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect, g:
             up.keep.insert(key(c, landing));
             let mut zz = house.z;
             while zz < house.z + house.d {
-                up.keep.insert(key(if left { c + 1.0 } else { c - 1.0 }, zz));
+                up.keep
+                    .insert(key(if left { c + 1.0 } else { c - 1.0 }, zz));
                 zz += 1.0;
             }
             return Some(up);
@@ -1090,14 +1467,40 @@ fn upper_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect, g:
 /// A floor of `hall` with rooms of `kinds` in `rest` beside it, each with a door off the hall (or off a corridor
 /// from it across `rest`: see `upper_rooms`); the hall and the corridor are one space. `across`: the hall runs along
 /// x. None if the rooms don't fit.
-fn off_hall(cfg: &HouseGenConfig, rng: &mut Rng, hall: Rect, rest: Rect, kinds: &[String], across: bool, door_ok: Option<&dyn Fn(Edge) -> bool>) -> Option<Floor> {
-    let turn = |r: Rect| if across { Rect::new(r.z, r.x, r.d, r.w) } else { r };
+fn off_hall(
+    cfg: &HouseGenConfig,
+    rng: &mut Rng,
+    hall: Rect,
+    rest: Rect,
+    kinds: &[String],
+    across: bool,
+    door_ok: Option<&dyn Fn(Edge) -> bool>,
+) -> Option<Floor> {
+    let turn = |r: Rect| {
+        if across {
+            Rect::new(r.z, r.x, r.d, r.w)
+        } else {
+            r
+        }
+    };
     let (rooms, corridor) = upper_rooms(cfg, rng, turn(rest), kinds)?;
-    let rooms: Vec<Room> = rooms.into_iter().map(|r| Room { r: turn(r.r), kind: r.kind }).collect();
+    let rooms: Vec<Room> = rooms
+        .into_iter()
+        .map(|r| Room {
+            r: turn(r.r),
+            kind: r.kind,
+        })
+        .collect();
     let corridor = corridor.map(turn);
-    let mut all = vec![Room { r: hall, kind: "hall".into() }];
+    let mut all = vec![Room {
+        r: hall,
+        kind: "hall".into(),
+    }];
     if let Some(c) = corridor {
-        all.push(Room { r: c, kind: "hall".into() });
+        all.push(Room {
+            r: c,
+            kind: "hall".into(),
+        });
     }
     all.extend(rooms.iter().cloned());
     let mut f = Floor::new(all);
@@ -1129,7 +1532,17 @@ const BASEMENT_TRIES: [usize; 2] = [40, 400];
 /// Below, a hall two tiles wide holding the stairs and the rooms of `kinds` off it; furnished here. None if it
 /// doesn't fit.
 #[allow(clippy::too_many_arguments)]
-fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect, g: &mut Floor, kinds: &[String], has: &HashSet<String>, lamp_tiles: f64, fit: &Fit) -> Option<Floor> {
+fn basement_floor(
+    cfg: &HouseGenConfig,
+    info: Info,
+    rng: &mut Rng,
+    house: &Rect,
+    g: &mut Floor,
+    kinds: &[String],
+    has: &HashSet<String>,
+    lamp_tiles: f64,
+    fit: &Fit,
+) -> Option<Floor> {
     let len = stair_len(cfg, info);
     // Sizes the rooms fill side by side along the hall, each across the whole width.
     let longest = |k: &str, w: f64| {
@@ -1143,7 +1556,9 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
         }
     };
     let could = |w: f64, d: f64| {
-        kinds.iter().all(|k| longest(k, w) >= min_side(cfg, k)) && d >= kinds.iter().fold(0.0, |n, k| n + min_side(cfg, k)) && d <= kinds.iter().fold(0.0, |n, k| n + longest(k, w))
+        kinds.iter().all(|k| longest(k, w) >= min_side(cfg, k))
+            && d >= kinds.iter().fold(0.0, |n, k| n + min_side(cfg, k))
+            && d <= kinds.iter().fold(0.0, |n, k| n + longest(k, w))
     };
     struct Spot {
         across: bool,
@@ -1153,22 +1568,50 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
         dark: bool,
     }
     let mut spots: Vec<Spot> = Vec::new();
-    let down: Vec<Room> = g.rooms.iter().filter(|r| DOWN_ROOMS.contains(&r.kind.as_str())).cloned().collect();
+    let down: Vec<Room> = g
+        .rooms
+        .iter()
+        .filter(|r| DOWN_ROOMS.contains(&r.kind.as_str()))
+        .cloned()
+        .collect();
     for room in shuffle(rng, down) {
         let r = room.r;
         // Its outside walls (towards the street, then clockwise).
-        let out = [r.z == house.z, r.x + r.w == house.x + house.w, r.z + r.d == house.z + house.d, r.x == house.x];
+        let out = [
+            r.z == house.z,
+            r.x + r.w == house.x + house.w,
+            r.z + r.d == house.z + house.d,
+            r.x == house.x,
+        ];
         let only = out.iter().filter(|&&o| o).count() == 1;
         // Never there in a kitchen or living room open to the other (its windows light both).
-        let opened = g.open.as_ref().is_some_and(|o| o.iter().any(|&(x, z)| inside(&r, x as f64, z as f64)));
+        let opened = g
+            .open
+            .as_ref()
+            .is_some_and(|o| o.iter().any(|&(x, z)| inside(&r, x as f64, z as f64)));
         for across in [false, true] {
             let (u0, n) = if across { (r.z, r.d) } else { (r.x, r.w) };
-            let (low, high) = (only && out[if across { 0 } else { 3 }], only && out[if across { 2 } else { 1 }]);
+            let (low, high) = (
+                only && out[if across { 0 } else { 3 }],
+                only && out[if across { 2 } else { 1 }],
+            );
             if !(low && opened) {
-                spots.push(Spot { across, u: u0, first: true, room: room.clone(), dark: low });
+                spots.push(Spot {
+                    across,
+                    u: u0,
+                    first: true,
+                    room: room.clone(),
+                    dark: low,
+                });
             }
             if !(high && opened) {
-                spots.push(Spot { across, u: u0 + n - 1.0, first: false, room: room.clone(), dark: high });
+                spots.push(Spot {
+                    across,
+                    u: u0 + n - 1.0,
+                    first: false,
+                    room: room.clone(),
+                    dark: high,
+                });
             }
         }
     }
@@ -1176,11 +1619,26 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
     let mut spots = shuffle(rng, spots);
     spots.sort_by_key(|s| 2 * s.dark as i32 + (s.room.kind == "kitchen") as i32);
     let mut total = 0;
-    for Spot { across, u, first, room, .. } in spots {
+    for Spot {
+        across,
+        u,
+        first,
+        room,
+        ..
+    } in spots
+    {
         let at = |a: f64, b: f64| if across { [b, a] } else { [a, b] };
-        let turn = |r: Rect| if across { Rect::new(r.z, r.x, r.d, r.w) } else { r };
+        let turn = |r: Rect| {
+            if across {
+                Rect::new(r.z, r.x, r.d, r.w)
+            } else {
+                r
+            }
+        };
         let (rr, hh) = (turn(room.r), turn(*house));
-        let starts: Vec<f64> = (0..((rr.d - len + 1.0).max(0.0)) as i32).map(|i| rr.z + i as f64).collect();
+        let starts: Vec<f64> = (0..((rr.d - len + 1.0).max(0.0)) as i32)
+            .map(|i| rr.z + i as f64)
+            .collect();
         for v in shuffle(rng, starts) {
             for up in shuffle(rng, vec![true, false]) {
                 // Climbing towards higher `v` (the foot before the steps, the landing past them), or lower.
@@ -1197,7 +1655,11 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
                     .collect();
                 let [lx, lz] = at(u, lv);
                 let landing = key(lx, lz);
-                if well.iter().chain([&landing]).any(|t| g.keep.contains(t) || g.taken.contains(t)) {
+                if well
+                    .iter()
+                    .chain([&landing])
+                    .any(|t| g.keep.contains(t) || g.taken.contains(t))
+                {
                     continue;
                 }
                 // The room above stays walkable round the stairwell, to its landing.
@@ -1212,7 +1674,11 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
                     continue;
                 }
                 // The rooms beside the hall, under the house (the biggest that work).
-                let wide = if first { hh.x + hh.w - u - 2.0 } else { u - 1.0 - hh.x };
+                let wide = if first {
+                    hh.x + hh.w - u - 2.0
+                } else {
+                    u - 1.0 - hh.x
+                };
                 let (top, bottom) = (v.min(foot), (v + len - 1.0).max(foot));
                 struct Size {
                     z: f64,
@@ -1231,7 +1697,14 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
                         let mut w = 2.0;
                         while w <= wide {
                             if could(w, z1 - z0) {
-                                sizes.push(Size { z: z0, d: z1 - z0, w, hz, hd, score: w * (z1 - z0) - (hd - (z1 - z0)) + rng() });
+                                sizes.push(Size {
+                                    z: z0,
+                                    d: z1 - z0,
+                                    w,
+                                    hz,
+                                    hd,
+                                    score: w * (z1 - z0) - (hd - (z1 - z0)) + rng(),
+                                });
                             }
                             w += 1.0;
                         }
@@ -1240,16 +1713,23 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
                     z0 += 1.0;
                 }
                 sizes.sort_by(|a, b| cmp_desc(a.score, b.score));
-                let mut tries = 0;
-                for size in &sizes {
-                    let t = tries;
-                    tries += 1;
+                for (t, size) in sizes.iter().enumerate() {
                     if t >= BASEMENT_TRIES[0] || total >= BASEMENT_TRIES[1] {
                         break;
                     }
                     total += 1;
-                    let hall = turn(Rect::new(if first { u } else { u - 1.0 }, size.hz, 2.0, size.hd));
-                    let rest = turn(Rect::new(if first { u + 2.0 } else { u - 1.0 - size.w }, size.z, size.w, size.d));
+                    let hall = turn(Rect::new(
+                        if first { u } else { u - 1.0 },
+                        size.hz,
+                        2.0,
+                        size.hd,
+                    ));
+                    let rest = turn(Rect::new(
+                        if first { u + 2.0 } else { u - 1.0 - size.w },
+                        size.z,
+                        size.w,
+                        size.d,
+                    ));
                     let Some(mut b) = off_hall(cfg, rng, hall, rest, kinds, across, None) else {
                         continue;
                     };
@@ -1292,17 +1772,26 @@ fn basement_floor(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, house: &Rect,
 
 /// Descending by number, as `(a, b) => b - a` sorts (stable).
 fn cmp_desc(a: f64, b: f64) -> std::cmp::Ordering {
-    (b - a).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
+    (b - a)
+        .partial_cmp(&0.0)
+        .unwrap_or(std::cmp::Ordering::Equal)
 }
 
 /// Ascending by number, as `(a, b) => a - b` sorts (stable).
 fn cmp_asc(a: f64, b: f64) -> std::cmp::Ordering {
-    (a - b).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
+    (a - b)
+        .partial_cmp(&0.0)
+        .unwrap_or(std::cmp::Ordering::Equal)
 }
 
 /// The rooms upstairs besides the hall: a row of rooms the width of the floor, each off the hall; else a corridor
 /// across the floor from the hall, a row of rooms on either side of it.
-fn upper_rooms(cfg: &HouseGenConfig, rng: &mut Rng, rest: Rect, kinds: &[String]) -> Option<(Vec<Room>, Option<Rect>)> {
+fn upper_rooms(
+    cfg: &HouseGenConfig,
+    rng: &mut Rng,
+    rest: Rect,
+    kinds: &[String],
+) -> Option<(Vec<Room>, Option<Rect>)> {
     if let Some(plain) = row(cfg, rng, rest, kinds, false) {
         return Some((plain, None));
     }
@@ -1310,7 +1799,11 @@ fn upper_rooms(cfg: &HouseGenConfig, rng: &mut Rng, rest: Rect, kinds: &[String]
         for tries in 0..8 {
             let da = ((rest.d - cw) / 2.0).floor() + (tries % 2) as f64;
             let a = Rect { d: da, ..rest };
-            let b = Rect { z: rest.z + da + cw, d: rest.d - da - cw, ..rest };
+            let b = Rect {
+                z: rest.z + da + cw,
+                d: rest.d - da - cw,
+                ..rest
+            };
             if a.d < 2.0 || b.d < 2.0 {
                 continue;
             }
@@ -1331,7 +1824,14 @@ fn upper_rooms(cfg: &HouseGenConfig, rng: &mut Rng, rest: Rect, kinds: &[String]
             if let Some(rb) = row(cfg, rng, b, &sides[1], true) {
                 let mut rooms = ra;
                 rooms.extend(rb);
-                return Some((rooms, Some(Rect { z: rest.z + da, d: cw, ..rest })));
+                return Some((
+                    rooms,
+                    Some(Rect {
+                        z: rest.z + da,
+                        d: cw,
+                        ..rest
+                    }),
+                ));
             }
         }
     }
@@ -1339,7 +1839,13 @@ fn upper_rooms(cfg: &HouseGenConfig, rng: &mut Rng, rest: Rect, kinds: &[String]
 }
 
 /// Rooms side by side in `r` (along x, else along z), each across the whole of it; None if they don't fit.
-fn row(cfg: &HouseGenConfig, rng: &mut Rng, r: Rect, kinds: &[String], along_x: bool) -> Option<Vec<Room>> {
+fn row(
+    cfg: &HouseGenConfig,
+    rng: &mut Rng,
+    r: Rect,
+    kinds: &[String],
+    along_x: bool,
+) -> Option<Vec<Room>> {
     let len = if along_x { r.w } else { r.d };
     let across = if along_x { r.d } else { r.w };
     // The most of the row a room may take, being `across` the other way.
@@ -1353,7 +1859,10 @@ fn row(cfg: &HouseGenConfig, rng: &mut Rng, r: Rect, kinds: &[String], along_x: 
             b
         }
     };
-    if kinds.iter().any(|k| across < min_side(cfg, k) || longest(k) < min_side(cfg, k)) {
+    if kinds
+        .iter()
+        .any(|k| across < min_side(cfg, k) || longest(k) < min_side(cfg, k))
+    {
         return None;
     }
     for _ in 0..6 {
@@ -1367,12 +1876,25 @@ fn row(cfg: &HouseGenConfig, rng: &mut Rng, r: Rect, kinds: &[String], along_x: 
             let left = len - at;
             let rest_least = after.iter().fold(0.0, |n, k| n + min_side(cfg, k));
             let rest_most = after.iter().fold(0.0, |n, k| n + longest(k));
-            let mut n = if i == order.len() - 1 { left } else { js::round((len * wt) / total) };
-            n = ms.max(left - rest_most).max(n.min(longest(&order[i])).min(left - rest_least));
+            let mut n = if i == order.len() - 1 {
+                left
+            } else {
+                js::round((len * wt) / total)
+            };
+            n = ms
+                .max(left - rest_most)
+                .max(n.min(longest(&order[i])).min(left - rest_least));
             if n < ms || n > longest(&order[i]) || n > left - rest_least {
                 break;
             }
-            rooms.push(Room { r: if along_x { Rect::new(r.x + at, r.z, n, r.d) } else { Rect::new(r.x, r.z + at, r.w, n) }, kind: order[i].clone() });
+            rooms.push(Room {
+                r: if along_x {
+                    Rect::new(r.x + at, r.z, n, r.d)
+                } else {
+                    Rect::new(r.x, r.z + at, r.w, n)
+                },
+                kind: order[i].clone(),
+            });
             at += n;
         }
         if rooms.len() == order.len() && at == len {
@@ -1388,7 +1910,14 @@ fn row(cfg: &HouseGenConfig, rng: &mut Rng, r: Rect, kinds: &[String], along_x: 
 /// they leave short of daylight gets more on its outside walls, away from the others first, at a corner of the house
 /// or beside a door if need be. Never in a door's place, nor where the stairs run along the wall, nor on a wall
 /// `blind` says is no outside wall (a flat's wall to the stair hall).
-fn windows(cfg: &HouseGenConfig, rng: &mut Rng, f: &mut Floor, house: &Rect, window_tiles: f64, blind: Option<&dyn Fn(Edge) -> bool>) {
+fn windows(
+    cfg: &HouseGenConfig,
+    rng: &mut Rng,
+    f: &mut Floor,
+    house: &Rect,
+    window_tiles: f64,
+    blind: Option<&dyn Fn(Edge) -> bool>,
+) {
     let outside = |e: Edge| {
         let (x, z) = (e.xf(), e.zf());
         if blind.is_some_and(|b| b(e)) {
@@ -1400,18 +1929,35 @@ fn windows(cfg: &HouseGenConfig, rng: &mut Rng, f: &mut Floor, house: &Rect, win
             (x == house.x || x == house.x + house.w) && z >= house.z && z < house.z + house.d
         }
     };
-    let along = |e: Edge| if e.h { [Edge { x: e.x - 1, ..e }, Edge { x: e.x + 1, ..e }] } else { [Edge { z: e.z - 1, ..e }, Edge { z: e.z + 1, ..e }] };
+    let along = |e: Edge| {
+        if e.h {
+            [Edge { x: e.x - 1, ..e }, Edge { x: e.x + 1, ..e }]
+        } else {
+            [Edge { z: e.z - 1, ..e }, Edge { z: e.z + 1, ..e }]
+        }
+    };
     // A plain wall not along the stairs, nor (`loose` 0) next to a door or at a corner of the house; `loose` 1
     // allows a corner, 2 a door beside it too.
     let free = |f: &Floor, e: Edge, loose: u8| {
         f.edges.is(e, EdgeKind::Wall)
             && !sides(e).iter().any(|&[x, z]| f.taken.contains(&key(x, z)))
-            && !along(e).iter().any(|&n| (loose < 2 && f.edges.is(n, EdgeKind::Door)) || (loose < 1 && !f.edges.has(n)))
+            && !along(e).iter().any(|&n| {
+                (loose < 2 && f.edges.is(n, EdgeKind::Door)) || (loose < 1 && !f.edges.has(n))
+            })
     };
     for ri in 0..f.rooms.len() {
         let r = f.rooms[ri].clone();
         let spacing = between(rng, cfg.windows.spacing);
-        let edges: Vec<Edge> = f.edges.iter().filter(|&(e, k)| k == EdgeKind::Wall && outside(e) && sides(e).iter().any(|&[x, z]| inside(&r.r, x, z))).map(|(e, _)| e).collect();
+        let edges: Vec<Edge> = f
+            .edges
+            .iter()
+            .filter(|&(e, k)| {
+                k == EdgeKind::Wall
+                    && outside(e)
+                    && sides(e).iter().any(|&[x, z]| inside(&r.r, x, z))
+            })
+            .map(|(e, _)| e)
+            .collect();
         let mut count = 0.0;
         for (i, &e) in edges.iter().enumerate() {
             if r.kind == "bathroom" && count >= 1.0 {
@@ -1427,11 +1973,21 @@ fn windows(cfg: &HouseGenConfig, rng: &mut Rng, f: &mut Floor, house: &Rect, win
             count += 1.0;
         }
         // Daylight enough.
-        let want = ((cfg.windows.daylight.unwrap_or(0.0) * r.r.w * r.r.d) / window_tiles.max(0.1)).ceil();
+        let want =
+            ((cfg.windows.daylight.unwrap_or(0.0) * r.r.w * r.r.d) / window_tiles.max(0.1)).ceil();
         for loose in [0, 1, 2] {
             while count < want {
-                let spare: Vec<Edge> = edges.iter().copied().filter(|&e| free(f, e, loose)).collect();
-                let Some(e) = spare.iter().copied().find(|&e| !along(e).iter().any(|&n| f.edges.is(n, EdgeKind::Window))).or(spare.first().copied()) else {
+                let spare: Vec<Edge> = edges
+                    .iter()
+                    .copied()
+                    .filter(|&e| free(f, e, loose))
+                    .collect();
+                let Some(e) = spare
+                    .iter()
+                    .copied()
+                    .find(|&e| !along(e).iter().any(|&n| f.edges.is(n, EdgeKind::Window)))
+                    .or(spare.first().copied())
+                else {
                     break;
                 };
                 f.edges.set(e, EdgeKind::Window);
@@ -1461,38 +2017,76 @@ struct Fit {
 /// any bed, a child's with a child's bed and toys; short of bedrooms, children share one, then adults; a bedroom
 /// nobody sleeps in is a guest room or a room of another kind, as is a playroom in a home without children. An empty
 /// house keeps its bedrooms as they are.
-fn fit_for(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, rooms: &[(u32, usize, &Room)], furnishing: Option<&Furnishing>) -> Fit {
+fn fit_for(
+    cfg: &HouseGenConfig,
+    info: Info,
+    rng: &mut Rng,
+    rooms: &[(u32, usize, &Room)],
+    furnishing: Option<&Furnishing>,
+) -> Fit {
     let spec = cfg.residents.as_ref();
     let only = spec.map(|s| s.kids_only.clone());
     let for_kids = move |o: &ObjectInfo| {
         only.as_ref().is_some_and(|only| {
-            only.categories.as_ref().is_some_and(|c| c.iter().any(|c| c == o.category.as_deref().unwrap_or("")))
-                || only.groups.as_ref().is_some_and(|g| g.iter().any(|g| g == o.group.as_deref().unwrap_or("")))
+            only.categories
+                .as_ref()
+                .is_some_and(|c| c.iter().any(|c| c == o.category.as_deref().unwrap_or("")))
+                || only
+                    .groups
+                    .as_ref()
+                    .is_some_and(|g| g.iter().any(|g| g == o.group.as_deref().unwrap_or("")))
         })
     };
     let residents: Option<Residents> = match furnishing {
         Some(Furnishing::Shell) => {
-            return Fit { plans: HashMap::new(), keep: Box::new(move |o| !for_kids(o)), shell: true };
+            return Fit {
+                plans: HashMap::new(),
+                keep: Box::new(move |o| !for_kids(o)),
+                shell: true,
+            };
         }
         Some(Furnishing::Residents(r)) => Some(r.clone()),
         None => None,
     };
-    let kids = residents.as_ref().is_some_and(|r| r.children + r.babies > 0.0);
+    let kids = residents
+        .as_ref()
+        .is_some_and(|r| r.children + r.babies > 0.0);
     // (No stages given: any child's.)
-    let stages: Vec<Option<String>> = match residents.as_ref().and_then(|r| r.stages.as_ref()).filter(|s| !s.is_empty()) {
+    let stages: Vec<Option<String>> = match residents
+        .as_ref()
+        .and_then(|r| r.stages.as_ref())
+        .filter(|s| !s.is_empty())
+    {
         Some(s) => s.iter().map(|s| Some(s.clone())).collect(),
         None => vec![None],
     };
     let keep = {
         let (residents, stages) = (residents.clone(), stages.clone());
-        move |o: &ObjectInfo| !for_kids(o) || residents.as_ref().is_some_and(|r| r.babies > 0.0 || (r.children > 0.0 && stages.iter().any(|s| usable_at(Some(o), s.as_deref()))))
+        move |o: &ObjectInfo| {
+            !for_kids(o)
+                || residents.as_ref().is_some_and(|r| {
+                    r.babies > 0.0
+                        || (r.children > 0.0
+                            && stages.iter().any(|s| usable_at(Some(o), s.as_deref())))
+                })
+        }
     };
-    let mut fit = Fit { plans: HashMap::new(), keep: Box::new(keep), shell: false };
+    let mut fit = Fit {
+        plans: HashMap::new(),
+        keep: Box::new(keep),
+        shell: false,
+    };
     let Some(spec) = spec else {
         return fit;
     };
     let bedroom = cfg.rooms.get("bedroom");
-    let bed_slot = bedroom.and_then(|b| b.furniture.iter().position(|s| s.one.iter().any(|d| info.get(d).and_then(|o| o.group.as_deref()) == Some("beds"))));
+    let bed_slot = bedroom.and_then(|b| {
+        b.furniture.iter().position(|s| {
+            s.one
+                .iter()
+                .any(|d| info.get(d).and_then(|o| o.group.as_deref()) == Some("beds"))
+        })
+    });
     // A bedroom with `n` of these beds (and `more` things besides).
     let with_beds = |beds: Option<&Vec<String>>, n: f64, more: &[Slot]| -> Option<Plan> {
         let (beds, bedroom, slot) = (beds.filter(|b| !b.is_empty())?, bedroom?, bed_slot?);
@@ -1500,16 +2094,49 @@ fn fit_for(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, rooms: &[(u32, usize
             .furniture
             .iter()
             .enumerate()
-            .map(|(i, s)| if i == slot { Slot { one: beds.clone(), chance: None, count: Some([n, n]), opposite: None, beside: None, over: None } } else { s.clone() })
+            .map(|(i, s)| {
+                if i == slot {
+                    Slot {
+                        one: beds.clone(),
+                        chance: None,
+                        count: Some([n, n]),
+                        opposite: None,
+                        beside: None,
+                        over: None,
+                    }
+                } else {
+                    s.clone()
+                }
+            })
             .collect();
         furniture.extend(more.iter().cloned());
-        Some(Plan { kind: "bedroom".into(), spec: RoomSpec { furniture, ..bedroom.clone() } })
+        Some(Plan {
+            kind: "bedroom".into(),
+            spec: RoomSpec {
+                furniture,
+                ..bedroom.clone()
+            },
+        })
     };
     let spare = |rng: &mut Rng, guest: bool| -> Option<Plan> {
-        let weights: Record<f64> = spec.spare_room.entries().filter(|(k, _)| if *k == "guest" { guest } else { cfg.rooms.get(k).is_some() }).map(|(k, w)| (k.to_string(), *w)).collect();
+        let weights: Record<f64> = spec
+            .spare_room
+            .entries()
+            .filter(|(k, _)| {
+                if *k == "guest" {
+                    guest
+                } else {
+                    cfg.rooms.get(k).is_some()
+                }
+            })
+            .map(|(k, w)| (k.to_string(), *w))
+            .collect();
         match weigh(rng, &weights)? {
             k if k == "guest" => with_beds(Some(&spec.beds.single), 1.0, &[]),
-            k => Some(Plan { spec: cfg.rooms.get(&k).unwrap().clone(), kind: k }),
+            k => Some(Plan {
+                spec: cfg.rooms.get(&k).unwrap().clone(),
+                kind: k,
+            }),
         }
     };
     let set = |fit: &mut Fit, r: (u32, usize), plans: Vec<Option<Plan>>| {
@@ -1534,43 +2161,98 @@ fn fit_for(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, rooms: &[(u32, usize
         Adult,
         Child,
     }
-    let mut sleepers: Vec<Sleeper> = std::iter::repeat_n(Sleeper::Couple, residents.couples as usize)
-        .chain(std::iter::repeat_n(Sleeper::Adult, residents.adults as usize))
-        .chain(std::iter::repeat_n(Sleeper::Child, residents.children as usize))
+    let mut sleepers: Vec<Sleeper> =
+        std::iter::repeat_n(Sleeper::Couple, residents.couples as usize)
+            .chain(std::iter::repeat_n(
+                Sleeper::Adult,
+                residents.adults as usize,
+            ))
+            .chain(std::iter::repeat_n(
+                Sleeper::Child,
+                residents.children as usize,
+            ))
+            .collect();
+    let mut bedrooms: Vec<(u32, usize, &Room)> = rooms
+        .iter()
+        .filter(|(_, _, r)| r.kind == "bedroom")
+        .copied()
         .collect();
-    let mut bedrooms: Vec<(u32, usize, &Room)> = rooms.iter().filter(|(_, _, r)| r.kind == "bedroom").copied().collect();
     bedrooms.sort_by(|a, b| cmp_asc(b.2.r.w * b.2.r.d, a.2.r.w * a.2.r.d));
     // Two of `one` into a room for two.
     let pair = |sleepers: &mut Vec<Sleeper>, one: Sleeper, two: Sleeper| {
         let Some(i) = sleepers.iter().position(|&s| s == one) else {
             return false;
         };
-        let Some(j) = sleepers.iter().skip(i + 1).position(|&s| s == one).map(|j| j + i + 1) else {
+        let Some(j) = sleepers
+            .iter()
+            .skip(i + 1)
+            .position(|&s| s == one)
+            .map(|j| j + i + 1)
+        else {
             return false;
         };
         sleepers.remove(j);
         sleepers[i] = two;
         true
     };
-    while sleepers.len() > bedrooms.len() && (pair(&mut sleepers, Sleeper::Child, Sleeper::Children) || pair(&mut sleepers, Sleeper::Adult, Sleeper::Adults)) {}
-    let order = [Sleeper::Couple, Sleeper::Adults, Sleeper::Children, Sleeper::Adult, Sleeper::Child];
+    while sleepers.len() > bedrooms.len()
+        && (pair(&mut sleepers, Sleeper::Child, Sleeper::Children)
+            || pair(&mut sleepers, Sleeper::Adult, Sleeper::Adults))
+    {}
+    let order = [
+        Sleeper::Couple,
+        Sleeper::Adults,
+        Sleeper::Children,
+        Sleeper::Adult,
+        Sleeper::Child,
+    ];
     sleepers.sort_by_key(|s| order.iter().position(|o| o == s));
     let toys: Vec<Slot> = spec.child_room.clone().unwrap_or_default();
     // Beds every child here may sleep in; none such, a single bed.
-    let for_children = |beds: Option<&Vec<String>>| beds.map(|b| b.iter().filter(|d| stages.iter().all(|s| usable_at(info.get(d), s.as_deref()))).cloned().collect::<Vec<_>>());
+    let for_children = |beds: Option<&Vec<String>>| {
+        beds.map(|b| {
+            b.iter()
+                .filter(|d| stages.iter().all(|s| usable_at(info.get(d), s.as_deref())))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+    };
     let child = for_children(Some(&spec.beds.child));
-    let child_beds = if child.as_ref().is_some_and(|c| !c.is_empty()) { child } else { for_children(Some(&spec.beds.single)) };
+    let child_beds = if child.as_ref().is_some_and(|c| !c.is_empty()) {
+        child
+    } else {
+        for_children(Some(&spec.beds.single))
+    };
     for (i, &(fid, ri, _)) in bedrooms.iter().enumerate() {
         let r = (fid, ri);
         match sleepers.get(i) {
-            Some(Sleeper::Couple) => set(&mut fit, r, vec![with_beds(Some(&spec.beds.couple), 1.0, &[])]),
-            Some(Sleeper::Adults) => set(&mut fit, r, vec![with_beds(Some(&spec.beds.single), 2.0, &[]), with_beds(spec.beds.bunk.as_ref(), 1.0, &[])]),
+            Some(Sleeper::Couple) => set(
+                &mut fit,
+                r,
+                vec![with_beds(Some(&spec.beds.couple), 1.0, &[])],
+            ),
+            Some(Sleeper::Adults) => set(
+                &mut fit,
+                r,
+                vec![
+                    with_beds(Some(&spec.beds.single), 2.0, &[]),
+                    with_beds(spec.beds.bunk.as_ref(), 1.0, &[]),
+                ],
+            ),
             Some(Sleeper::Children) => set(
                 &mut fit,
                 r,
-                vec![with_beds(child_beds.as_ref(), 2.0, &toys), with_beds(for_children(spec.beds.bunk.as_ref()).as_ref(), 1.0, &toys), with_beds(for_children(Some(&spec.beds.single)).as_ref(), 2.0, &[])],
+                vec![
+                    with_beds(child_beds.as_ref(), 2.0, &toys),
+                    with_beds(for_children(spec.beds.bunk.as_ref()).as_ref(), 1.0, &toys),
+                    with_beds(for_children(Some(&spec.beds.single)).as_ref(), 2.0, &[]),
+                ],
             ),
-            Some(Sleeper::Child) => set(&mut fit, r, vec![with_beds(child_beds.as_ref(), 1.0, &toys)]),
+            Some(Sleeper::Child) => set(
+                &mut fit,
+                r,
+                vec![with_beds(child_beds.as_ref(), 1.0, &toys)],
+            ),
             Some(Sleeper::Adult) => {}
             None => {
                 let p = spare(rng, true);
@@ -1594,7 +2276,14 @@ struct Snapshot {
 
 impl Snapshot {
     fn of(f: &Floor) -> Snapshot {
-        Snapshot { objects: f.objects.clone(), fronts: f.fronts.clone(), lows: f.lows.clone(), taken: f.taken.clone(), keep: f.keep.clone(), layers: f.layers.clone() }
+        Snapshot {
+            objects: f.objects.clone(),
+            fronts: f.fronts.clone(),
+            lows: f.lows.clone(),
+            taken: f.taken.clone(),
+            keep: f.keep.clone(),
+            layers: f.layers.clone(),
+        }
     }
     fn back(&self, f: &mut Floor) {
         f.objects.clone_from(&self.objects);
@@ -1609,7 +2298,15 @@ impl Snapshot {
 /// Furnishes each room (`furnish_room`), each with random numbers of its own, from its own recipe (so the house
 /// works out the same for anyone), then again for who lives there (`fit`; `refit`). False if a piece that must come
 /// doesn't fit.
-fn furnish(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, has: &HashSet<String>, lamp_tiles: f64, fit: &Fit) -> bool {
+fn furnish(
+    cfg: &HouseGenConfig,
+    info: Info,
+    rng: &mut Rng,
+    f: &mut Floor,
+    has: &HashSet<String>,
+    lamp_tiles: f64,
+    fit: &Fit,
+) -> bool {
     let empty = Snapshot::of(f);
     let Some(seed) = furnish_own(cfg, info, rng, f, has, lamp_tiles) else {
         return false;
@@ -1621,13 +2318,29 @@ fn furnish(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, has: 
 
 /// `furnish`'s first part: every room from its own recipe, with numbers from `rng`'s next (returned, for `refit`);
 /// None if a piece that must come doesn't fit.
-fn furnish_own(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, has: &HashSet<String>, lamp_tiles: f64) -> Option<f64> {
+fn furnish_own(
+    cfg: &HouseGenConfig,
+    info: Info,
+    rng: &mut Rng,
+    f: &mut Floor,
+    has: &HashSet<String>,
+    lamp_tiles: f64,
+) -> Option<f64> {
     let seed = seed_of(rng);
     for i in 0..f.rooms.len() {
         let r = f.rooms[i].clone();
         if r.kind == "hall" {
             lights(cfg, info, f, &r, lamp_tiles);
-        } else if !furnish_room(cfg, info, &mut random(seed + i as f64), f, &r, cfg.rooms.get(&r.kind).expect("a room kind with a recipe"), has, lamp_tiles) {
+        } else if !furnish_room(
+            cfg,
+            info,
+            &mut random(seed + i as f64),
+            f,
+            &r,
+            cfg.rooms.get(&r.kind).expect("a room kind with a recipe"),
+            has,
+            lamp_tiles,
+        ) {
             return None;
         }
     }
@@ -1637,25 +2350,47 @@ fn furnish_own(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, h
 /// `furnish`'s second part: floor `f`, furnished from its rooms' own recipes (`own` puts it back so; `empty`, as it
 /// was before), furnished again for who lives there (`fit`), with the numbers the first part drew (`seed`).
 #[allow(clippy::too_many_arguments)]
-fn refit(cfg: &HouseGenConfig, info: Info, f: &mut Floor, has: &HashSet<String>, lamp_tiles: f64, fit: &Fit, seed: f64, empty: &Snapshot, own: &Snapshot) {
+fn refit(
+    cfg: &HouseGenConfig,
+    info: Info,
+    f: &mut Floor,
+    has: &HashSet<String>,
+    lamp_tiles: f64,
+    fit: &Fit,
+    seed: f64,
+    empty: &Snapshot,
+    own: &Snapshot,
+) {
     let plans: Vec<Vec<Plan>> = f
         .rooms
         .iter()
         .enumerate()
         .map(|(i, r)| {
             if fit.shell {
-                if r.kind == "hall" { vec![] } else { vec![shell_plan(cfg, &r.kind)] }
+                if r.kind == "hall" {
+                    vec![]
+                } else {
+                    vec![shell_plan(cfg, &r.kind)]
+                }
             } else {
                 fit.plans.get(&(f.id, i)).cloned().unwrap_or_default()
             }
         })
         .collect();
-    if !fit.shell && plans.iter().all(|p| p.is_empty()) && f.objects.iter().all(|o| info.all.get(&o.def).is_none_or(|i| (fit.keep)(i))) {
+    if !fit.shell
+        && plans.iter().all(|p| p.is_empty())
+        && f.objects
+            .iter()
+            .all(|o| info.all.get(&o.def).is_none_or(|i| (fit.keep)(i)))
+    {
         return;
     }
     empty.back(f);
     let keep: &dyn Fn(&ObjectInfo) -> bool = &*fit.keep;
-    let kept = Info { all: info.all, keep: Some(keep) };
+    let kept = Info {
+        all: info.all,
+        keep: Some(keep),
+    };
     for i in 0..f.rooms.len() {
         let r = f.rooms[i].clone();
         if r.kind == "hall" {
@@ -1664,11 +2399,30 @@ fn refit(cfg: &HouseGenConfig, info: Info, f: &mut Floor, has: &HashSet<String>,
         }
         let back = Snapshot::of(f);
         let mut done = false;
-        let own_plan = Plan { kind: r.kind.clone(), spec: cfg.rooms.get(&r.kind).expect("a room kind with a recipe").clone() };
+        let own_plan = Plan {
+            kind: r.kind.clone(),
+            spec: cfg
+                .rooms
+                .get(&r.kind)
+                .expect("a room kind with a recipe")
+                .clone(),
+        };
         for plan in plans[i].iter().chain([&own_plan]) {
             back.back(f);
-            let room = Room { r: r.r, kind: plan.kind.clone() };
-            if furnish_room(cfg, kept, &mut random(seed + i as f64), f, &room, &plan.spec, has, lamp_tiles) {
+            let room = Room {
+                r: r.r,
+                kind: plan.kind.clone(),
+            };
+            if furnish_room(
+                cfg,
+                kept,
+                &mut random(seed + i as f64),
+                f,
+                &room,
+                &plan.spec,
+                has,
+                lamp_tiles,
+            ) {
                 done = true;
                 break;
             }
@@ -1685,7 +2439,10 @@ fn refit(cfg: &HouseGenConfig, info: Info, f: &mut Floor, has: &HashSet<String>,
 /// it, nothing else.
 fn shell_plan(cfg: &HouseGenConfig, kind: &str) -> Plan {
     let spec = cfg.rooms.get(kind).expect("a room kind with a recipe");
-    let fitted = cfg.shell.as_ref().is_some_and(|s| s.fitted.iter().any(|k| k == kind));
+    let fitted = cfg
+        .shell
+        .as_ref()
+        .is_some_and(|s| s.fitted.iter().any(|k| k == kind));
     Plan {
         kind: kind.to_string(),
         spec: RoomSpec {
@@ -1694,7 +2451,15 @@ fn shell_plan(cfg: &HouseGenConfig, kind: &str) -> Plan {
             min_side_on: None,
             max_side: spec.max_side,
             run: spec.run.clone(),
-            furniture: if fitted { spec.furniture.iter().filter(|s| s.chance.is_none_or(|c| c >= 1.0)).cloned().collect() } else { vec![] },
+            furniture: if fitted {
+                spec.furniture
+                    .iter()
+                    .filter(|s| s.chance.is_none_or(|c| c >= 1.0))
+                    .cloned()
+                    .collect()
+            } else {
+                vec![]
+            },
             dining: None,
             surfaces: None,
             wall: None,
@@ -1706,18 +2471,27 @@ fn shell_plan(cfg: &HouseGenConfig, kind: &str) -> Plan {
 
 /// Takes what doesn't belong in the house (`fit.keep`) off floor `f`, and the small things on its top.
 fn strip(f: &mut Floor, info: Info, fit: &Fit) {
-    let gone: Vec<bool> = f.objects.iter().map(|o| !(fit.keep)(info.get(&o.def).expect("a known thing"))).collect();
+    let gone: Vec<bool> = f
+        .objects
+        .iter()
+        .map(|o| !(fit.keep)(info.get(&o.def).expect("a known thing")))
+        .collect();
     let mut under: HashSet<Tile> = HashSet::new();
     for (i, o) in f.objects.iter().enumerate() {
         if gone[i] {
             let [fw, fd] = info.get(&o.def).unwrap().footprint;
-            let (w, d) = if o.rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+            let (w, d) = if o.rot % 2.0 == 0.0 {
+                (fw, fd)
+            } else {
+                (fd, fw)
+            };
             under.extend(tiles_of(o.x, o.z, w, d));
         }
     }
     for i in (0..f.objects.len()).rev() {
         let o = &f.objects[i];
-        if gone[i] || (info.layer(&o.def) == Some(Layer::Surface) && under.contains(&key(o.x, o.z))) {
+        if gone[i] || (info.layer(&o.def) == Some(Layer::Surface) && under.contains(&key(o.x, o.z)))
+        {
             f.remove(i);
         }
     }
@@ -1727,7 +2501,16 @@ fn strip(f: &mut Floor, info: Info, fit: &Fit) {
 /// of its furniture, small things on the tops, then things on the walls, ceiling and floor, and lights enough. False
 /// if a piece that must come doesn't fit.
 #[allow(clippy::too_many_arguments)]
-fn furnish_room(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, r: &Room, spec: &RoomSpec, has: &HashSet<String>, lamp_tiles: f64) -> bool {
+fn furnish_room(
+    cfg: &HouseGenConfig,
+    info: Info,
+    rng: &mut Rng,
+    f: &mut Floor,
+    r: &Room,
+    spec: &RoomSpec,
+    has: &HashSet<String>,
+    lamp_tiles: f64,
+) -> bool {
     let mut side_of: HashMap<String, f64> = HashMap::new();
     if let Some(run) = &spec.run {
         match counter_run(f, &r.r, info, rng, run) {
@@ -1747,7 +2530,14 @@ fn furnish_room(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, 
             if !required(slot) && rng() >= slot.chance.unwrap_or(1.0) {
                 continue;
             }
-            let options = shuffle(rng, slot.one.iter().filter(|d| info.get(d).is_some()).cloned().collect());
+            let options = shuffle(
+                rng,
+                slot.one
+                    .iter()
+                    .filter(|d| info.get(d).is_some())
+                    .cloned()
+                    .collect(),
+            );
             let mut done = false;
             for def in options {
                 let across = slot.opposite.as_ref().and_then(|o| side_of.get(o).copied());
@@ -1784,7 +2574,9 @@ fn furnish_room(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, 
         }
     }
     for set in spec.dining.iter().flatten() {
-        if set.if_room.as_ref().is_some_and(|k| !has.contains(k)) || set.unless_room.as_ref().is_some_and(|k| has.contains(k)) {
+        if set.if_room.as_ref().is_some_and(|k| !has.contains(k))
+            || set.unless_room.as_ref().is_some_and(|k| has.contains(k))
+        {
             continue;
         }
         if rng() < set.chance.unwrap_or(1.0) {
@@ -1799,7 +2591,11 @@ fn furnish_room(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, 
     for slot in spec.surfaces.iter().flatten() {
         on_tops(f, &r.r, info, rng, slot);
     }
-    for (layer, slots) in [(MountLayer::Wall, &spec.wall), (MountLayer::Ceiling, &spec.ceiling), (MountLayer::Rug, &spec.rug)] {
+    for (layer, slots) in [
+        (MountLayer::Wall, &spec.wall),
+        (MountLayer::Ceiling, &spec.ceiling),
+        (MountLayer::Rug, &spec.rug),
+    ] {
         for slot in slots.iter().flatten() {
             let count = slot.count.map_or(1.0, |c| between(rng, c));
             let mut n = 0.0;
@@ -1812,13 +2608,31 @@ fn furnish_room(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, f: &mut Floor, 
                 // (Curtains that don't fit the room's windows: the slot's others, as wide as one is.)
                 let mut list = vec![def.clone()];
                 if info.get(&def).and_then(|o| o.over_window) == Some(true) {
-                    list.extend(slot.one.iter().filter(|d| **d != def && info.get(d).and_then(|o| o.over_window) == Some(true)).cloned());
+                    list.extend(
+                        slot.one
+                            .iter()
+                            .filter(|d| {
+                                **d != def && info.get(d).and_then(|o| o.over_window) == Some(true)
+                            })
+                            .cloned(),
+                    );
                 }
                 for d in list {
-                    if let Some(fp) = info.footprint(&d) {
-                        if mount(cfg, info, f, r, &d, fp, layer, rng, slot.over.as_deref(), None) {
-                            break;
-                        }
+                    if let Some(fp) = info.footprint(&d)
+                        && mount(
+                            cfg,
+                            info,
+                            f,
+                            r,
+                            &d,
+                            fp,
+                            layer,
+                            rng,
+                            slot.over.as_deref(),
+                            None,
+                        )
+                    {
+                        break;
                     }
                 }
             }
@@ -1839,15 +2653,43 @@ fn lights(cfg: &HouseGenConfig, info: Info, f: &mut Floor, r: &Room, lamp_tiles:
         Some(o) if o.lamp => o.light_tiles.unwrap_or(lamp_tiles).max(0.1),
         _ => 0.0,
     };
-    let lit = |f: &Floor| f.objects.iter().fold(0.0, |n, o| n + if inside(&rr, o.x, o.z) { cover(&o.def) } else { 0.0 });
+    let lit = |f: &Floor| {
+        f.objects.iter().fold(0.0, |n, o| {
+            n + if inside(&rr, o.x, o.z) {
+                cover(&o.def)
+            } else {
+                0.0
+            }
+        })
+    };
     if lit(f) >= tiles {
         return;
     }
     let hanging = |d: &str| cover(d) > 0.0 && info.layer(d) == Some(Layer::Ceiling);
-    let own: Vec<String> = cfg.rooms.get(&r.kind).and_then(|s| s.ceiling.as_ref()).into_iter().flatten().flat_map(|s| s.one.iter()).filter(|d| hanging(d)).cloned().collect();
-    let options: Vec<String> = if !own.is_empty() { own } else { cfg.lights.iter().flatten().filter(|d| hanging(d)).cloned().collect() };
+    let own: Vec<String> = cfg
+        .rooms
+        .get(&r.kind)
+        .and_then(|s| s.ceiling.as_ref())
+        .into_iter()
+        .flatten()
+        .flat_map(|s| s.one.iter())
+        .filter(|d| hanging(d))
+        .cloned()
+        .collect();
+    let options: Vec<String> = if !own.is_empty() {
+        own
+    } else {
+        cfg.lights
+            .iter()
+            .flatten()
+            .filter(|d| hanging(d))
+            .cloned()
+            .collect()
+    };
     // What hangs there already comes down: it hangs again with the rest, all spread evenly.
-    let hung: Vec<usize> = (0..f.objects.len()).filter(|&i| inside(&rr, f.objects[i].x, f.objects[i].z) && hanging(&f.objects[i].def)).collect();
+    let hung: Vec<usize> = (0..f.objects.len())
+        .filter(|&i| inside(&rr, f.objects[i].x, f.objects[i].z) && hanging(&f.objects[i].def))
+        .collect();
     let hung_defs: Vec<String> = hung.iter().map(|&i| f.objects[i].def.clone()).collect();
     for &i in hung.iter().rev() {
         unhang(f, info, i);
@@ -1865,7 +2707,12 @@ fn lights(cfg: &HouseGenConfig, info: Info, f: &mut Floor, r: &Room, lamp_tiles:
     let need = |d: &str| (short / cover(d) - 1e-6).ceil();
     let want = kinds.iter().map(|d| need(d)).fold(f64::INFINITY, f64::min);
     let best: Vec<&String> = kinds.iter().filter(|d| need(d) == want).collect();
-    let def = best.iter().copied().find(|d| hung_defs.contains(*d)).unwrap_or_else(|| best[((rr.x + rr.z) % best.len() as f64) as usize]).clone();
+    let def = best
+        .iter()
+        .copied()
+        .find(|d| hung_defs.contains(*d))
+        .unwrap_or_else(|| best[((rr.x + rr.z) % best.len() as f64) as usize])
+        .clone();
     // Hanging from the ceiling draws no random numbers.
     let mut half = || 0.5;
     // The room in `want` shares, as near square as can be.
@@ -1892,19 +2739,48 @@ fn lights(cfg: &HouseGenConfig, info: Info, f: &mut Floor, r: &Room, lamp_tiles:
             if lit(f) >= tiles {
                 return;
             }
-            mount(cfg, info, f, r, &def, fp, MountLayer::Ceiling, &mut half, None, Some([rr.x + ((i + 0.5) * rr.w) / across - 0.5, rr.z + ((j + 0.5) * rr.d) / rows - 0.5]));
+            mount(
+                cfg,
+                info,
+                f,
+                r,
+                &def,
+                fp,
+                MountLayer::Ceiling,
+                &mut half,
+                None,
+                Some([
+                    rr.x + ((i + 0.5) * rr.w) / across - 0.5,
+                    rr.z + ((j + 0.5) * rr.d) / rows - 0.5,
+                ]),
+            );
             i += 1.0;
         }
         j += 1.0;
     }
     // Shares with no free ceiling: wherever there's room (and where a lamp at head height would be in the way
     // everywhere, another kind).
-    let mut others: Vec<String> = kinds.iter().filter(|d| **d != def && info.get(d).unwrap().head_height != Some(true)).cloned().collect();
+    let mut others: Vec<String> = kinds
+        .iter()
+        .filter(|d| **d != def && info.get(d).unwrap().head_height != Some(true))
+        .cloned()
+        .collect();
     others.sort_by(|a, b| cmp_asc(need(a), need(b)));
     while lit(f) < tiles {
         let mut any = false;
         for d in std::iter::once(&def).chain(others.iter()) {
-            if mount(cfg, info, f, r, d, info.footprint(d).unwrap(), MountLayer::Ceiling, &mut half, None, None) {
+            if mount(
+                cfg,
+                info,
+                f,
+                r,
+                d,
+                info.footprint(d).unwrap(),
+                MountLayer::Ceiling,
+                &mut half,
+                None,
+                None,
+            ) {
                 any = true;
                 break;
             }
@@ -1924,7 +2800,11 @@ fn unhang(f: &mut Floor, info: Info, at: usize) {
         f.taken.remove(&t);
     }
     let [fw, fd] = info.footprint(&o.def).unwrap_or([1.0, 1.0]);
-    let (w, d) = if o.rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+    let (w, d) = if o.rot % 2.0 == 0.0 {
+        (fw, fd)
+    } else {
+        (fd, fw)
+    };
     for t in tiles_of(o.x, o.z, w, d) {
         f.layers.remove(&(MountLayer::Ceiling as u8, t));
     }
@@ -1961,7 +2841,13 @@ fn tile_free(f: &Floor, t: [f64; 2]) -> bool {
 /// wall, each used from the row in front. Along a wall with `run.clear` rows of room in front of it if there's one,
 /// shorter if the walls are short; if no wall has room, the pieces go against the walls one by one. The side it went
 /// on (None one by one), Err if a piece that must come doesn't fit.
-fn counter_run(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, run: &CounterRun) -> Result<Option<f64>, ()> {
+fn counter_run(
+    f: &mut Floor,
+    r: &Rect,
+    info: Info,
+    rng: &mut Rng,
+    run: &CounterRun,
+) -> Result<Option<f64>, ()> {
     struct Piece {
         def: String,
         w: f64,
@@ -1972,18 +2858,39 @@ fn counter_run(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, run: &Counter
         if slot.chance.is_some_and(|c| rng() >= c) {
             continue;
         }
-        let options: Vec<String> = slot.one.iter().filter(|d| info.footprint(d).is_some_and(|f| f[1] == 1.0)).cloned().collect();
+        let options: Vec<String> = slot
+            .one
+            .iter()
+            .filter(|d| info.footprint(d).is_some_and(|f| f[1] == 1.0))
+            .cloned()
+            .collect();
         if let Some(def) = shuffle(rng, options).into_iter().next() {
             let w = info.footprint(&def).unwrap()[0];
-            pieces.push(Piece { def, w, required: slot.chance.is_none_or(|c| c >= 1.0) });
+            pieces.push(Piece {
+                def,
+                w,
+                required: slot.chance.is_none_or(|c| c >= 1.0),
+            });
         }
     }
-    let segments: Vec<&String> = run.segments.iter().filter(|d| info.footprint(d).is_some_and(|f| f.iter().all(|&n| n == 1.0))).collect();
-    let segment = if segments.is_empty() { None } else { Some((*pick(rng, &segments)).clone()) };
+    let segments: Vec<&String> = run
+        .segments
+        .iter()
+        .filter(|d| {
+            info.footprint(d)
+                .is_some_and(|f| f.iter().all(|&n| n == 1.0))
+        })
+        .collect();
+    let segment = if segments.is_empty() {
+        None
+    } else {
+        Some((*pick(rng, &segments)).clone())
+    };
     let least = pieces.iter().fold(0.0, |n, p| n + p.w);
     let longest = least.max(between(rng, run.length));
     // The walls with room enough in front first, then any.
-    let roomy = |side: usize| (if side % 2 == 0 { r.d } else { r.w }) >= run.clear.unwrap_or(0.0);
+    let roomy =
+        |side: usize| (if side.is_multiple_of(2) { r.d } else { r.w }) >= run.clear.unwrap_or(0.0);
     for first in [true, false] {
         let mut len = longest;
         while len >= least.max(1.0) {
@@ -1993,7 +2900,10 @@ fn counter_run(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, run: &Counter
                 continue;
             }
             let mut list: Vec<String> = pieces.iter().map(|p| p.def.clone()).collect();
-            list.extend(std::iter::repeat_n(segment.clone().unwrap_or_default(), (this - least) as usize));
+            list.extend(std::iter::repeat_n(
+                segment.clone().unwrap_or_default(),
+                (this - least) as usize,
+            ));
             let order = shuffle(rng, list);
             for side in shuffle(rng, vec![0usize, 1, 2, 3]) {
                 if roomy(side) != first {
@@ -2031,7 +2941,12 @@ fn counter_run(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, run: &Counter
                         at += fw;
                         let mine = tiles_of(x, z, w, d);
                         let front = front_tile(x, z, w, d, rot);
-                        if mine.iter().any(|t| f.taken.contains(t) || f.keep.contains(t)) || !inside(r, front[0], front[1]) || !tile_free(f, front) {
+                        if mine
+                            .iter()
+                            .any(|t| f.taken.contains(t) || f.keep.contains(t))
+                            || !inside(r, front[0], front[1])
+                            || !tile_free(f, front)
+                        {
                             ok = false;
                             break;
                         }
@@ -2040,7 +2955,12 @@ fn counter_run(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, run: &Counter
                         f.push(placed(def, x, z, rot), Some(vec![front]));
                     }
                     if ok && reachable(f, r) {
-                        let fronts: Vec<Tile> = f.fronts[n..].iter().flatten().flatten().map(|&[x, z]| key(x, z)).collect();
+                        let fronts: Vec<Tile> = f.fronts[n..]
+                            .iter()
+                            .flatten()
+                            .flatten()
+                            .map(|&[x, z]| key(x, z))
+                            .collect();
                         f.keep.extend(fronts);
                         return Ok(Some(side as f64));
                     }
@@ -2051,7 +2971,19 @@ fn counter_run(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, run: &Counter
     }
     // No wall long enough: one by one.
     for p in &pieces {
-        if place(f, r, &p.def, info.get(&p.def).unwrap(), rng, None, false, None).is_none() && p.required {
+        if place(
+            f,
+            r,
+            &p.def,
+            info.get(&p.def).unwrap(),
+            rng,
+            None,
+            false,
+            None,
+        )
+        .is_none()
+            && p.required
+        {
             return Err(());
         }
     }
@@ -2075,9 +3007,21 @@ struct Seat {
 fn seat_tiles(table: &ObjectInfo, x: f64, z: f64, rot: f64, sides: &[usize]) -> Vec<Seat> {
     let fp = table.footprint;
     let [w, d] = if rot % 2.0 == 0.0 { fp } else { [fp[1], fp[0]] };
-    let top = table.shape.surface.as_ref().and_then(|s| s.size).map_or(fp, |(a, b)| [a, b]);
-    let [tw, td] = if rot % 2.0 == 0.0 { top } else { [top[1], top[0]] };
-    let (mut nw, nd) = (w.min((tw / SEAT_WIDTH).floor()), d.min((td / SEAT_WIDTH).floor()));
+    let top = table
+        .shape
+        .surface
+        .as_ref()
+        .and_then(|s| s.size)
+        .map_or(fp, |(a, b)| [a, b]);
+    let [tw, td] = if rot % 2.0 == 0.0 {
+        top
+    } else {
+        [top[1], top[0]]
+    };
+    let (mut nw, nd) = (
+        w.min((tw / SEAT_WIDTH).floor()),
+        d.min((td / SEAT_WIDTH).floor()),
+    );
     if nw == 0.0 && nd == 0.0 {
         nw = 1.0;
     }
@@ -2092,12 +3036,44 @@ fn seat_tiles(table: &ObjectInfo, x: f64, z: f64, rot: f64, sides: &[usize]) -> 
         v
     };
     let along: [Vec<Seat>; 4] = [
-        middle_out(w, nw).iter().map(|&i| Seat { x: x + i, z: z - 1.0, rot: 0.0 }).collect(),
-        middle_out(d, nd).iter().map(|&i| Seat { x: x + w, z: z + i, rot: 3.0 }).collect(),
-        middle_out(w, nw).iter().map(|&i| Seat { x: x + i, z: z + d, rot: 2.0 }).collect(),
-        middle_out(d, nd).iter().map(|&i| Seat { x: x - 1.0, z: z + i, rot: 1.0 }).collect(),
+        middle_out(w, nw)
+            .iter()
+            .map(|&i| Seat {
+                x: x + i,
+                z: z - 1.0,
+                rot: 0.0,
+            })
+            .collect(),
+        middle_out(d, nd)
+            .iter()
+            .map(|&i| Seat {
+                x: x + w,
+                z: z + i,
+                rot: 3.0,
+            })
+            .collect(),
+        middle_out(w, nw)
+            .iter()
+            .map(|&i| Seat {
+                x: x + i,
+                z: z + d,
+                rot: 2.0,
+            })
+            .collect(),
+        middle_out(d, nd)
+            .iter()
+            .map(|&i| Seat {
+                x: x - 1.0,
+                z: z + i,
+                rot: 1.0,
+            })
+            .collect(),
     ];
-    let along: Vec<Vec<Seat>> = along.into_iter().enumerate().map(|(i, l)| if sides.contains(&i) { l } else { vec![] }).collect();
+    let along: Vec<Vec<Seat>> = along
+        .into_iter()
+        .enumerate()
+        .map(|(i, l)| if sides.contains(&i) { l } else { vec![] })
+        .collect();
     let groups: Vec<Vec<usize>> = if w == d {
         vec![vec![0, 2, 1, 3]]
     } else if w > d {
@@ -2123,14 +3099,27 @@ fn seat_tiles(table: &ObjectInfo, x: f64, z: f64, rot: f64, sides: &[usize]) -> 
 /// a desk with `wall` against one), chairs of one kind on its free sides, each facing it and with a way to it. False
 /// if it doesn't fit with the fewest seats.
 fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet) -> bool {
-    let chairs: Vec<&String> = set.chairs.iter().filter(|d| info.get(d).is_some()).collect();
-    let chair = if chairs.is_empty() { None } else { Some((*pick(rng, &chairs)).clone()) };
+    let chairs: Vec<&String> = set
+        .chairs
+        .iter()
+        .filter(|d| info.get(d).is_some())
+        .collect();
+    let chair = if chairs.is_empty() {
+        None
+    } else {
+        Some((*pick(rng, &chairs)).clone())
+    };
     let want = between(rng, set.seats);
     let least = set.seats[0];
     if chair.is_none() && least > 0.0 {
         return false;
     }
-    let tables: Vec<String> = set.tables.iter().filter(|d| info.get(d).is_some()).cloned().collect();
+    let tables: Vec<String> = set
+        .tables
+        .iter()
+        .filter(|d| info.get(d).is_some())
+        .cloned()
+        .collect();
     for def in shuffle(rng, tables) {
         let table = info.get(&def).unwrap();
         let [fw, fd] = table.footprint;
@@ -2163,7 +3152,12 @@ fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet)
                     } else {
                         r.z + r.d - d
                     };
-                    spots.push(Spot { x, z, rot, score: rng() });
+                    spots.push(Spot {
+                        x,
+                        z,
+                        rot,
+                        score: rng(),
+                    });
                     i += 1.0;
                 }
             }
@@ -2184,9 +3178,19 @@ fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet)
                             })
                             .collect();
                         // Room for chairs and a way round them on every side; else as near the middle as can be.
-                        let gap = (x - r.x).min(z - r.z).min(r.x + r.w - x - w).min(r.z + r.d - z - d);
+                        let gap = (x - r.x)
+                            .min(z - r.z)
+                            .min(r.x + r.w - x - w)
+                            .min(r.z + r.d - z - d);
                         for rot in rots {
-                            spots.push(Spot { x, z, rot, score: gap.min(2.0) * 4.0 - pmath::hypot(x + w / 2.0 - cx, z + d / 2.0 - cz) + rng() });
+                            spots.push(Spot {
+                                x,
+                                z,
+                                rot,
+                                score: gap.min(2.0) * 4.0
+                                    - pmath::hypot(x + w / 2.0 - cx, z + d / 2.0 - cz)
+                                    + rng(),
+                            });
                         }
                         x += 1.0;
                     }
@@ -2199,7 +3203,11 @@ fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet)
             let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
             let mine = tiles_of(x, z, w, d);
             let front = front_tile(x, z, w, d, rot);
-            if mine.iter().any(|t| f.taken.contains(t) || f.keep.contains(t)) || !inside(r, front[0], front[1]) {
+            if mine
+                .iter()
+                .any(|t| f.taken.contains(t) || f.keep.contains(t))
+                || !inside(r, front[0], front[1])
+            {
                 continue;
             }
             if table.used && !tile_free(f, front) {
@@ -2228,15 +3236,31 @@ fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet)
             // Stools may stand on the kitchen's side of the way into an open living room.
             let free = |f: &Floor, s: &Seat| {
                 let t = key(s.x, s.z);
-                inside(r, s.x, s.z) && !f.taken.contains(&t) && (!f.keep.contains(&t) || (set.one_side == Some(true) && f.open.as_ref().is_some_and(|o| o.contains(&t))))
+                inside(r, s.x, s.z)
+                    && !f.taken.contains(&t)
+                    && (!f.keep.contains(&t)
+                        || (set.one_side == Some(true)
+                            && f.open.as_ref().is_some_and(|o| o.contains(&t))))
             };
-            let options: Vec<Vec<Seat>> = choices.iter().map(|sides| seat_tiles(table, x, z, rot, sides).into_iter().filter(|s| free(f, s)).collect::<Vec<_>>()).filter(|seats| seats.len() as f64 >= least).collect();
+            let options: Vec<Vec<Seat>> = choices
+                .iter()
+                .map(|sides| {
+                    seat_tiles(table, x, z, rot, sides)
+                        .into_iter()
+                        .filter(|s| free(f, s))
+                        .collect::<Vec<_>>()
+                })
+                .filter(|seats| seats.len() as f64 >= least)
+                .collect();
             if options.is_empty() {
                 continue;
             }
             let n = f.objects.len();
             f.taken.extend(mine.iter().copied());
-            f.push(placed(&def, x, z, rot), if table.used { Some(vec![front]) } else { None });
+            f.push(
+                placed(&def, x, z, rot),
+                if table.used { Some(vec![front]) } else { None },
+            );
             if !reachable(f, r) {
                 undo(f, n, &mine);
                 continue;
@@ -2249,7 +3273,16 @@ fn table_set(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, set: &TableSet)
                     };
                     let t = key(s.x, s.z);
                     f.taken.insert(t);
-                    let ways = approach_candidates(info.get(chair).map(|o| &o.lean), s.x, s.z, s.rot, None).into_iter().map(|c| c.tile).collect();
+                    let ways = approach_candidates(
+                        info.get(chair).map(|o| &o.lean),
+                        s.x,
+                        s.z,
+                        s.rot,
+                        None,
+                    )
+                    .into_iter()
+                    .map(|c| c.tile)
+                    .collect();
                     f.push(placed(chair, s.x, s.z, s.rot), Some(ways));
                     if reachable(f, r) {
                         tiles.push(t);
@@ -2284,10 +3317,26 @@ fn on_tops(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, slot: &TopSlot) {
             continue;
         }
         // Something not on a top in the room yet, if there's anything left (one toaster is plenty).
-        let here: HashSet<&str> = f.objects.iter().filter(|o| info.layer(&o.def) == Some(Layer::Surface) && inside(r, o.x, o.z)).map(|o| o.def.as_str()).collect();
-        let fresh: Vec<&String> = slot.one.iter().filter(|d| !here.contains(d.as_str())).collect();
-        let def = if fresh.is_empty() { pick(rng, &slot.one).clone() } else { (*pick(rng, &fresh)).clone() };
-        let Some(thing) = info.get(&def).filter(|t| t.shape.layer == Some(Layer::Surface)) else {
+        let here: HashSet<&str> = f
+            .objects
+            .iter()
+            .filter(|o| info.layer(&o.def) == Some(Layer::Surface) && inside(r, o.x, o.z))
+            .map(|o| o.def.as_str())
+            .collect();
+        let fresh: Vec<&String> = slot
+            .one
+            .iter()
+            .filter(|d| !here.contains(d.as_str()))
+            .collect();
+        let def = if fresh.is_empty() {
+            pick(rng, &slot.one).clone()
+        } else {
+            (*pick(rng, &fresh)).clone()
+        };
+        let Some(thing) = info
+            .get(&def)
+            .filter(|t| t.shape.layer == Some(Layer::Surface))
+        else {
             continue;
         };
         let objects = &f.objects;
@@ -2300,7 +3349,10 @@ fn on_tops(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, slot: &TopSlot) {
                 inside(r, t.host.x, t.host.z)
                     && t.kind.is_some_and(|k| slot.on.contains(&k))
                     && !host.is_some_and(|h| h.keep_clear)
-                    && !host.and_then(|h| h.shape.surface.as_ref()).and_then(|s| s.dressed).unwrap_or(false)
+                    && !host
+                        .and_then(|h| h.shape.surface.as_ref())
+                        .and_then(|s| s.dressed)
+                        .unwrap_or(false)
                     && slot.of.as_ref().is_none_or(|of| of.contains(&t.host.def))
                     && 2.0 * t.hw.min(t.hd) >= slot.min_side.unwrap_or(0.0)
                     && within_reach(f, r, &info, *i)
@@ -2317,7 +3369,10 @@ fn on_tops(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, slot: &TopSlot) {
                 })
                 .count() as f64
         };
-        let mut order: Vec<(usize, &Top, f64)> = tops.iter().map(|(i, t)| (*i, t, riders(t) + rng())).collect();
+        let mut order: Vec<(usize, &Top, f64)> = tops
+            .iter()
+            .map(|(i, t)| (*i, t, riders(t) + rng()))
+            .collect();
         order.sort_by(|a, b| cmp_asc(a.2, b.2));
         let mut chosen: Option<(usize, Placed)> = None;
         for (i, t, _) in order {
@@ -2325,9 +3380,14 @@ fn on_tops(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, slot: &TopSlot) {
             if spots.is_empty() {
                 continue;
             }
-            let spot = if t.kind == Some(SurfaceKind::Table) { spots[0] } else { spots[(rng() * spots.len() as f64).floor() as usize] };
+            let spot = if t.kind == Some(SurfaceKind::Table) {
+                spots[0]
+            } else {
+                spots[(rng() * spots.len() as f64).floor() as usize]
+            };
             // About the way its host faces, a little turned.
-            let angle = (((t.host.rot * 90.0 + js::round(rng() * 60.0) - 30.0) % 360.0) + 360.0) % 360.0;
+            let angle =
+                (((t.host.rot * 90.0 + js::round(rng() * 60.0) - 30.0) % 360.0) + 360.0) % 360.0;
             let mut o = placed(&def, spot.x, spot.z, (angle / 90.0).floor());
             if angle % 90.0 != 0.0 {
                 o.turn = Some(angle % 90.0);
@@ -2352,7 +3412,7 @@ fn on_tops(f: &mut Floor, r: &Rect, info: Info, rng: &mut Rng, slot: &TopSlot) {
 fn within_reach(f: &Floor, r: &Rect, info: &Info, host: usize) -> bool {
     let free = |[x, z]: [f64; 2]| inside(r, x, z) && !f.taken.contains(&key(x, z));
     let h = &f.objects[host];
-    let [w, d] = size_of(info.object(&h.def).as_ref(), h.rot, None);
+    let [w, d] = size_of(info.object(&h.def).as_deref(), h.rot, None);
     let on = |x: f64, z: f64| x >= h.x && z >= h.z && x < h.x + w && z < h.z + d;
     let mut z = h.z;
     while z < h.z + d {
@@ -2366,23 +3426,43 @@ fn within_reach(f: &Floor, r: &Rect, info: &Info, host: usize) -> bool {
         }
         z += 1.0;
     }
-    let used_from = |i: usize| f.fronts[i].as_ref().is_some_and(|v| v.iter().any(|&t| free(t)));
+    let used_from = |i: usize| {
+        f.fronts[i]
+            .as_ref()
+            .is_some_and(|v| v.iter().any(|&t| free(t)))
+    };
     // (Seats in the room: no wall between one and the top in front of it.)
     let no_wall = |_: f64, _: f64, _: f64, _: f64| false;
     let seats: Vec<usize> = (0..f.objects.len())
         .filter(|&i| {
             let o = &f.objects[i];
-            inside(r, o.x, o.z) && faced_table(info, &f.objects, o, &no_wall, 0.0).is_some_and(|t| std::ptr::eq(t, h))
+            inside(r, o.x, o.z)
+                && faced_table(info, &f.objects, o, &no_wall, 0.0)
+                    .is_some_and(|t| std::ptr::eq(t, h))
         })
         .collect();
-    if seats.is_empty() { used_from(host) } else { seats.into_iter().any(used_from) }
+    if seats.is_empty() {
+        used_from(host)
+    } else {
+        seats.into_iter().any(used_from)
+    }
 }
 
 /// Takes the small things on tops in room `r` that nobody can get at any more (`within_reach`).
 fn drop_out_of_reach(f: &mut Floor, r: &Rect, info: Info) {
     let gone: Vec<usize> = {
-        let tops: Vec<(usize, Top)> = f.objects.iter().enumerate().filter_map(|(i, o)| top_of(&info, o).map(|t| (i, t))).filter(|(_, t)| inside(r, t.host.x, t.host.z)).collect();
-        let gone: Vec<&Top> = tops.iter().filter(|(i, _)| !within_reach(f, r, &info, *i)).map(|(_, t)| t).collect();
+        let tops: Vec<(usize, Top)> = f
+            .objects
+            .iter()
+            .enumerate()
+            .filter_map(|(i, o)| top_of(&info, o).map(|t| (i, t)))
+            .filter(|(_, t)| inside(r, t.host.x, t.host.z))
+            .collect();
+        let gone: Vec<&Top> = tops
+            .iter()
+            .filter(|(i, _)| !within_reach(f, r, &info, *i))
+            .map(|(_, t)| t)
+            .collect();
         if gone.is_empty() {
             return;
         }
@@ -2414,7 +3494,18 @@ enum MountLayer {
 /// the room. Never on the stairs, and its front inside the room. `near`: from the ceiling, as near this tile as
 /// there's room.
 #[allow(clippy::too_many_arguments)]
-fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str, [fw, fd]: [f64; 2], layer: MountLayer, rng: &mut Rng, over: Option<&[String]>, near: Option<[f64; 2]>) -> bool {
+fn mount(
+    cfg: &HouseGenConfig,
+    info: Info,
+    f: &mut Floor,
+    room: &Room,
+    def: &str,
+    [fw, fd]: [f64; 2],
+    layer: MountLayer,
+    rng: &mut Rng,
+    over: Option<&[String]>,
+    near: Option<[f64; 2]>,
+) -> bool {
     let r = room.r;
     let lid = layer as u8;
     let thing = info.get(def);
@@ -2425,7 +3516,11 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
             continue;
         }
         let [sw, sd] = info.footprint(&o.def).unwrap_or([1.0, 4.0]);
-        let (w, d) = if o.rot % 2.0 == 0.0 { (sw, sd) } else { (sd, sw) };
+        let (w, d) = if o.rot % 2.0 == 0.0 {
+            (sw, sd)
+        } else {
+            (sd, sw)
+        };
         stairs.extend(tiles_of(o.x, o.z, w, d));
     }
     // Nor over the stairwell upstairs (all a hall has taken), nor over the one down to the basement.
@@ -2448,10 +3543,15 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
     }
     // A lamp at head height takes the floor under it from walking: never a doorway's or a front's.
     let low = layer == MountLayer::Ceiling && thing.is_some_and(|t| t.head_height == Some(true));
-    let hangs_low = layer == MountLayer::Ceiling && thing.is_some_and(|t| t.hangs_low == Some(true));
+    let hangs_low =
+        layer == MountLayer::Ceiling && thing.is_some_and(|t| t.hangs_low == Some(true));
     let fits = |f: &Floor, x: f64, z: f64, w: f64, d: f64, rot: f64| {
         for t in tiles_of(x, z, w, d) {
-            if !inside(&r, t.0 as f64, t.1 as f64) || stairs.contains(&t) || f.layers.contains(&(lid, t)) || (low && f.keep.contains(&t)) {
+            if !inside(&r, t.0 as f64, t.1 as f64)
+                || stairs.contains(&t)
+                || f.layers.contains(&(lid, t))
+                || (low && f.keep.contains(&t))
+            {
                 return false;
             }
             // (Nor into an arc lamp's shade reaching over from beside.)
@@ -2468,8 +3568,22 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
         for &t in &mine {
             f.layers.insert((lid, t));
         }
-        f.push(placed(def, x, z, rot), if used { Some(vec![front_tile(x, z, w, d, rot)]) } else { None });
-        let under: Vec<Tile> = if low { mine.iter().copied().filter(|t| !f.taken.contains(t)).collect() } else { vec![] };
+        f.push(
+            placed(def, x, z, rot),
+            if used {
+                Some(vec![front_tile(x, z, w, d, rot)])
+            } else {
+                None
+            },
+        );
+        let under: Vec<Tile> = if low {
+            mine.iter()
+                .copied()
+                .filter(|t| !f.taken.contains(t))
+                .collect()
+        } else {
+            vec![]
+        };
         f.taken.extend(under.iter().copied());
         *f.lows.last_mut().unwrap() = under.clone();
         // ...and a way to it (and round what hangs at head height).
@@ -2490,30 +3604,76 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
         MountLayer::Wall => {
             // Only what belongs over a window (curtains) hangs on one, and that only over one, just as wide.
             let window = thing.is_some_and(|t| t.over_window == Some(true));
-            let backed = |f: &Floor, e: Edge| f.edges.is(e, EdgeKind::Wall) || (window && f.edges.is(e, EdgeKind::Window));
+            let backed = |f: &Floor, e: Edge| {
+                f.edges.is(e, EdgeKind::Wall) || (window && f.edges.is(e, EdgeKind::Window))
+            };
             let glass = |f: &Floor, e: Edge| f.edges.is(e, EdgeKind::Window);
             let beyond = |backs: &[Edge]| {
                 let (first, last) = (backs[0], backs[backs.len() - 1]);
-                if first.h { [Edge { x: first.x - 1, ..first }, Edge { x: last.x + 1, ..last }] } else { [Edge { z: first.z - 1, ..first }, Edge { z: last.z + 1, ..last }] }
+                if first.h {
+                    [
+                        Edge {
+                            x: first.x - 1,
+                            ..first
+                        },
+                        Edge {
+                            x: last.x + 1,
+                            ..last
+                        },
+                    ]
+                } else {
+                    [
+                        Edge {
+                            z: first.z - 1,
+                            ..first
+                        },
+                        Edge {
+                            z: last.z + 1,
+                            ..last
+                        },
+                    ]
+                }
             };
-            let hangs = |f: &Floor, backs: &[Edge]| backs.iter().all(|&e| backed(f, e)) && (!window || (backs.iter().all(|&e| glass(f, e)) && !beyond(backs).iter().any(|&e| glass(f, e))));
+            let hangs = |f: &Floor, backs: &[Edge]| {
+                backs.iter().all(|&e| backed(f, e))
+                    && (!window
+                        || (backs.iter().all(|&e| glass(f, e))
+                            && !beyond(backs).iter().any(|&e| glass(f, e))))
+            };
             // Over a piece in the room: turned as it is, centred on it, its back on the same wall.
             let pieces: Vec<Placed> = match over {
-                Some(over) => f.objects.iter().filter(|o| over.contains(&o.def) && inside(&r, o.x, o.z)).cloned().collect(),
+                Some(over) => f
+                    .objects
+                    .iter()
+                    .filter(|o| over.contains(&o.def) && inside(&r, o.x, o.z))
+                    .cloned()
+                    .collect(),
                 None => vec![],
             };
             for o in pieces {
                 let [ow, od] = info.footprint(&o.def).unwrap_or([1.0, 1.0]);
-                let (pw, pd) = if o.rot % 2.0 == 0.0 { (ow, od) } else { (od, ow) };
-                let (w, d) = if o.rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+                let (pw, pd) = if o.rot % 2.0 == 0.0 {
+                    (ow, od)
+                } else {
+                    (od, ow)
+                };
+                let (w, d) = if o.rot % 2.0 == 0.0 {
+                    (fw, fd)
+                } else {
+                    (fd, fw)
+                };
                 let x = o.x + ((pw - w) / 2.0).floor();
                 let z = o.z + ((pd - d) / 2.0).floor();
                 let backs: Vec<Edge> = if o.rot == 0.0 {
                     (0..w as i32).map(|i| Edge::h(x + i as f64, o.z)).collect()
                 } else if o.rot == 2.0 {
-                    (0..w as i32).map(|i| Edge::h(x + i as f64, o.z + pd)).collect()
+                    (0..w as i32)
+                        .map(|i| Edge::h(x + i as f64, o.z + pd))
+                        .collect()
                 } else if o.rot == 3.0 {
-                    (0..d as i32).map(|i| Edge::v(o.x + pw, z + i as f64)).collect()
+                    (0..d as i32)
+                        .map(|i| Edge::v(o.x + pw, z + i as f64))
+                        .collect()
                 } else {
                     (0..d as i32).map(|i| Edge::v(o.x, z + i as f64)).collect()
                 };
@@ -2526,7 +3686,8 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
                 } else {
                     (o.x, z)
                 };
-                if hangs(f, &backs) && fits(f, wx, wz, w, d, o.rot) && take(f, wx, wz, w, d, o.rot) {
+                if hangs(f, &backs) && fits(f, wx, wz, w, d, o.rot) && take(f, wx, wz, w, d, o.rot)
+                {
                     return true;
                 }
             }
@@ -2538,9 +3699,19 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
                     let mut x = r.x;
                     while x + w <= r.x + r.w {
                         if side == 0 {
-                            spots.push((x, r.z, (0..w as i32).map(|i| Edge::h(x + i as f64, r.z)).collect()));
+                            spots.push((
+                                x,
+                                r.z,
+                                (0..w as i32).map(|i| Edge::h(x + i as f64, r.z)).collect(),
+                            ));
                         } else {
-                            spots.push((x, r.z + r.d - d, (0..w as i32).map(|i| Edge::h(x + i as f64, r.z + r.d)).collect()));
+                            spots.push((
+                                x,
+                                r.z + r.d - d,
+                                (0..w as i32)
+                                    .map(|i| Edge::h(x + i as f64, r.z + r.d))
+                                    .collect(),
+                            ));
                         }
                         x += 1.0;
                     }
@@ -2548,9 +3719,19 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
                     let mut z = r.z;
                     while z + d <= r.z + r.d {
                         if side == 3 {
-                            spots.push((r.x, z, (0..d as i32).map(|i| Edge::v(r.x, z + i as f64)).collect()));
+                            spots.push((
+                                r.x,
+                                z,
+                                (0..d as i32).map(|i| Edge::v(r.x, z + i as f64)).collect(),
+                            ));
                         } else {
-                            spots.push((r.x + r.w - w, z, (0..d as i32).map(|i| Edge::v(r.x + r.w, z + i as f64)).collect()));
+                            spots.push((
+                                r.x + r.w - w,
+                                z,
+                                (0..d as i32)
+                                    .map(|i| Edge::v(r.x + r.w, z + i as f64))
+                                    .collect(),
+                            ));
                         }
                         z += 1.0;
                     }
@@ -2580,7 +3761,10 @@ fn mount(cfg: &HouseGenConfig, info: Info, f: &mut Floor, room: &Room, def: &str
             }
             // Near the middle of the room (or of the share a light is for).
             let [cx, cz] = near.unwrap_or([r.x + (r.w - fw) / 2.0, r.z + (r.d - fd) / 2.0]);
-            let mut keyed: Vec<(f64, (f64, f64, f64))> = spots.into_iter().map(|s| (pmath::hypot(s.0 - cx, s.1 - cz), s)).collect();
+            let mut keyed: Vec<(f64, (f64, f64, f64))> = spots
+                .into_iter()
+                .map(|s| (pmath::hypot(s.0 - cx, s.1 - cz), s))
+                .collect();
             keyed.sort_by(|a, b| cmp_asc(a.0, b.0));
             for (_, (x, z, rot)) in keyed {
                 let (w, d) = if rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
@@ -2635,9 +3819,21 @@ enum Beneath {
 /// if it can be, and never next to the tile inside a door. One that reaches over the tiles beside it (content
 /// `overhang`: an arc lamp) hangs its shade over a seat there if it can (`info`), else over free floor.
 #[allow(clippy::too_many_arguments)]
-fn place(f: &mut Floor, r: &Rect, def: &str, thing: &ObjectInfo, rng: &mut Rng, prefer: Option<f64>, aside: bool, info: Option<Info>) -> Option<f64> {
+fn place(
+    f: &mut Floor,
+    r: &Rect,
+    def: &str,
+    thing: &ObjectInfo,
+    rng: &mut Rng,
+    prefer: Option<f64>,
+    aside: bool,
+    info: Option<Info>,
+) -> Option<f64> {
     let [fw, fd] = thing.footprint;
-    let overhang: Option<Vec<(f64, f64)>> = thing.overhang.as_ref().map(|v| v.iter().map(|&[a, b]| (a, b)).collect());
+    let overhang: Option<Vec<(f64, f64)>> = thing
+        .overhang
+        .as_ref()
+        .map(|v| v.iter().map(|&[a, b]| (a, b)).collect());
     // Tiles round the tiles inside the room's doors.
     let mut doorway: HashSet<Tile> = HashSet::new();
     if aside {
@@ -2669,13 +3865,27 @@ fn place(f: &mut Floor, r: &Rect, def: &str, thing: &ObjectInfo, rng: &mut Rng, 
         if side == 0 || side == 2 {
             let mut x = r.x;
             while x + w <= r.x + r.w {
-                out.push(WallSpot { side, rot, w, d, x, z: if side == 0 { r.z } else { r.z + r.d - d } });
+                out.push(WallSpot {
+                    side,
+                    rot,
+                    w,
+                    d,
+                    x,
+                    z: if side == 0 { r.z } else { r.z + r.d - d },
+                });
                 x += 1.0;
             }
         } else {
             let mut z = r.z;
             while z + d <= r.z + r.d {
-                out.push(WallSpot { side, rot, w, d, x: if side == 3 { r.x } else { r.x + r.w - w }, z });
+                out.push(WallSpot {
+                    side,
+                    rot,
+                    w,
+                    d,
+                    x: if side == 3 { r.x } else { r.x + r.w - w },
+                    z,
+                });
                 z += 1.0;
             }
         }
@@ -2683,7 +3893,12 @@ fn place(f: &mut Floor, r: &Rect, def: &str, thing: &ObjectInfo, rng: &mut Rng, 
     };
     let beneath = |f: &Floor, t: [f64; 2]| -> Beneath {
         let k = key(t[0], t[1]);
-        if !inside(r, t[0], t[1]) || f.keep.contains(&k) || f.well.as_ref().is_some_and(|w| w.contains(&k)) || f.shaded.as_ref().is_some_and(|s| s.contains(&k)) || (aside && doorway.contains(&k)) {
+        if !inside(r, t[0], t[1])
+            || f.keep.contains(&k)
+            || f.well.as_ref().is_some_and(|w| w.contains(&k))
+            || f.shaded.as_ref().is_some_and(|s| s.contains(&k))
+            || (aside && doorway.contains(&k))
+        {
             return Beneath::No;
         }
         if !f.taken.contains(&k) {
@@ -2697,20 +3912,34 @@ fn place(f: &mut Floor, r: &Rect, def: &str, thing: &ObjectInfo, rng: &mut Rng, 
                 return false;
             }
             let [pw, pd] = info.footprint(&p.def).unwrap_or([1.0, 1.0]);
-            let (w, d) = if p.rot % 2.0 == 0.0 { (pw, pd) } else { (pd, pw) };
+            let (w, d) = if p.rot % 2.0 == 0.0 {
+                (pw, pd)
+            } else {
+                (pd, pw)
+            };
             inside(&Rect::new(p.x, p.z, w, d), t[0], t[1])
         });
         match o.and_then(|o| info.get(&o.def)) {
-            Some(th) if th.seated == Some(true) && th.fills_wall != Some(true) && th.stairs != Some(true) => Beneath::Under,
+            Some(th)
+                if th.seated == Some(true)
+                    && th.fills_wall != Some(true)
+                    && th.stairs != Some(true) =>
+            {
+                Beneath::Under
+            }
             _ => Beneath::No,
         }
     };
     let reach = |s: &WallSpot| overhang_tiles(overhang.as_deref(), s.x, s.z, s.rot);
     let walled = |f: &Floor, s: &WallSpot| {
         let edges: Vec<Edge> = if s.side == 0 || s.side == 2 {
-            (0..s.w as i32).map(|i| Edge::h(s.x + i as f64, if s.side == 0 { s.z } else { s.z + s.d })).collect()
+            (0..s.w as i32)
+                .map(|i| Edge::h(s.x + i as f64, if s.side == 0 { s.z } else { s.z + s.d }))
+                .collect()
         } else {
-            (0..s.d as i32).map(|i| Edge::v(if s.side == 3 { s.x } else { s.x + s.w }, s.z + i as f64)).collect()
+            (0..s.d as i32)
+                .map(|i| Edge::v(if s.side == 3 { s.x } else { s.x + s.w }, s.z + i as f64))
+                .collect()
         };
         edges.iter().all(|&e| f.edges.is(e, EdgeKind::Wall))
     };
@@ -2728,22 +3957,44 @@ fn place(f: &mut Floor, r: &Rect, def: &str, thing: &ObjectInfo, rng: &mut Rng, 
             return None;
         }
         // A shade over the tiles beside: nobody needs its front, which may be the furniture under it.
-        let shade = if overhang.is_some() { reach(&s) } else { vec![] };
+        let shade = if overhang.is_some() {
+            reach(&s)
+        } else {
+            vec![]
+        };
         let kinds: Vec<Beneath> = shade.iter().map(|&t| beneath(f, t)).collect();
         if kinds.contains(&Beneath::No) {
             return None;
         }
-        if tiles.iter().any(|t| f.taken.contains(t) || f.keep.contains(t)) || (overhang.is_none() && !tile_free(f, front)) {
+        if tiles
+            .iter()
+            .any(|t| f.taken.contains(t) || f.keep.contains(t))
+            || (overhang.is_none() && !tile_free(f, front))
+        {
             return None;
         }
         let n = f.objects.len();
         // (The free floor under its shade is taken from walking, as under a lamp at head height.)
-        let under: Vec<Tile> = shade.iter().zip(&kinds).filter(|(_, k)| **k == Beneath::Free).map(|(t, _)| key(t[0], t[1])).collect();
+        let under: Vec<Tile> = shade
+            .iter()
+            .zip(&kinds)
+            .filter(|(_, k)| **k == Beneath::Free)
+            .map(|(t, _)| key(t[0], t[1]))
+            .collect();
         f.taken.extend(tiles.iter().chain(under.iter()).copied());
-        f.push(placed(def, s.x, s.z, s.rot), if overhang.is_some() { None } else { Some(vec![front]) });
+        f.push(
+            placed(def, s.x, s.z, s.rot),
+            if overhang.is_some() {
+                None
+            } else {
+                Some(vec![front])
+            },
+        );
         if reachable(f, r) {
             if overhang.is_some() {
-                f.shaded.get_or_insert_with(HashSet::new).extend(shade.iter().map(|t| key(t[0], t[1])));
+                f.shaded
+                    .get_or_insert_with(HashSet::new)
+                    .extend(shade.iter().map(|t| key(t[0], t[1])));
             } else {
                 f.keep.insert(key(front[0], front[1]));
             }
@@ -2759,9 +4010,17 @@ fn place(f: &mut Floor, r: &Rect, def: &str, thing: &ObjectInfo, rng: &mut Rng, 
         for &side in &side_list {
             spots.extend(shuffle(rng, along(side)));
         }
-        let corner = |s: &WallSpot| ((s.x == r.x || s.x + s.w == r.x + r.w) && (s.z == r.z || s.z + s.d == r.z + r.d)) as i32;
-        let over = |s: &WallSpot| (overhang.is_some() && reach(s).iter().all(|&t| beneath(f, t) == Beneath::Under)) as i32;
-        let mut keyed: Vec<(i32, i32, WallSpot)> = spots.into_iter().map(|s| (over(&s), corner(&s), s)).collect();
+        let corner = |s: &WallSpot| {
+            ((s.x == r.x || s.x + s.w == r.x + r.w) && (s.z == r.z || s.z + s.d == r.z + r.d))
+                as i32
+        };
+        let over = |s: &WallSpot| {
+            (overhang.is_some() && reach(s).iter().all(|&t| beneath(f, t) == Beneath::Under)) as i32
+        };
+        let mut keyed: Vec<(i32, i32, WallSpot)> = spots
+            .into_iter()
+            .map(|s| (over(&s), corner(&s), s))
+            .collect();
         keyed.sort_by(|a, b| (b.0 - a.0).cmp(&0).then((b.1 - a.1).cmp(&0)));
         for (_, _, s) in keyed {
             if let Some(side) = attempt(f, s) {
@@ -2806,7 +4065,11 @@ fn reachable(f: &Floor, r: &Rect) -> bool {
     // Per object in the room, the free tiles it can be used from (one must be reached).
     let mut ways: Vec<Vec<(i32, i32)>> = Vec::new();
     for tiles in f.fronts.iter().flatten() {
-        let mine: Vec<(i32, i32)> = tiles.iter().map(|&[x, z]| key(x, z)).filter(|&(x, z)| within(x, z)).collect();
+        let mine: Vec<(i32, i32)> = tiles
+            .iter()
+            .map(|&[x, z]| key(x, z))
+            .filter(|&(x, z)| within(x, z))
+            .collect();
         if mine.is_empty() {
             continue;
         }
@@ -2830,7 +4093,9 @@ fn reachable(f: &Floor, r: &Rect) -> bool {
             }
         }
     }
-    if !needed.iter().all(|&(x, z)| seen[at(x, z)]) || !ways.iter().all(|w| w.iter().any(|&(x, z)| seen[at(x, z)])) {
+    if !needed.iter().all(|&(x, z)| seen[at(x, z)])
+        || !ways.iter().all(|w| w.iter().any(|&(x, z)| seen[at(x, z)]))
+    {
         return false;
     }
     // No free floor shut off behind furniture.
@@ -2840,16 +4105,37 @@ fn reachable(f: &Floor, r: &Rect) -> bool {
 /// Whether a home washes with nowhere to dry the washing: something on its floors leaves a washed load and nothing
 /// works on one (a dryer).
 fn washes_without_drying(info: Info, floors: &[Option<&Floor>]) -> bool {
-    let infos: Vec<&ObjectInfo> = floors.iter().flatten().flat_map(|f| f.objects.iter()).filter_map(|o| info.get(&o.def)).collect();
+    let infos: Vec<&ObjectInfo> = floors
+        .iter()
+        .flatten()
+        .flat_map(|f| f.objects.iter())
+        .filter_map(|o| info.get(&o.def))
+        .collect();
     infos.iter().any(|o| o.makes_washed) && !infos.iter().any(|o| o.works_on_washed)
 }
 
 /// Things outside the house: the washing line first, for a home that washes with nowhere to dry (behind the house or
 /// to its sides, a clear tile all round, by the garden door if it fits), then tables with chairs round them, then a
 /// few things.
-fn lay_garden(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, g: &mut Floor, house: &Rect, lot: LotCut, line: bool) {
+fn lay_garden(
+    cfg: &HouseGenConfig,
+    info: Info,
+    rng: &mut Rng,
+    g: &mut Floor,
+    house: &Rect,
+    lot: LotCut,
+    line: bool,
+) {
     let clear = |g: &Floor, x: f64, z: f64| {
-        x >= lot.x && z >= 0.0 && x < lot.x + lot.width && z < lot.depth && (x < house.x - 1.0 || x > house.x + house.w || z < house.z - 1.0 || z > house.z + house.d) && !g.taken.contains(&key(x, z))
+        x >= lot.x
+            && z >= 0.0
+            && x < lot.x + lot.width
+            && z < lot.depth
+            && (x < house.x - 1.0
+                || x > house.x + house.w
+                || z < house.z - 1.0
+                || z > house.z + house.d)
+            && !g.taken.contains(&key(x, z))
     };
     // Behind the house or to its sides (the front garden is left for the path and drive).
     let spot = |rng: &mut Rng, w: f64, d: f64| {
@@ -2858,7 +4144,11 @@ fn lay_garden(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, g: &mut Floor, ho
     };
     // Just outside the garden door, if there is one (else anywhere).
     let back = house.z + house.d;
-    let door_x = g.edges.iter().find(|&(e, k)| k == EdgeKind::Door && e.h && e.zf() == back).map(|(e, _)| e.xf());
+    let door_x = g
+        .edges
+        .iter()
+        .find(|&(e, k)| k == EdgeKind::Door && e.h && e.zf() == back)
+        .map(|(e, _)| e.xf());
     let near = |rng: &mut Rng, w: f64, d: f64| match door_x {
         None => spot(rng, w, d),
         Some(dx) => {
@@ -2866,12 +4156,21 @@ fn lay_garden(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, g: &mut Floor, ho
             (x, back + 1.0 + (rng() * 2.0).floor())
         }
     };
-    let all_clear = |g: &Floor, tiles: &[Tile]| tiles.iter().all(|&(x, z)| clear(g, x as f64, z as f64));
-    let washing_line = if line { cfg.garden.washing_line.as_ref() } else { None };
+    let all_clear =
+        |g: &Floor, tiles: &[Tile]| tiles.iter().all(|&(x, z)| clear(g, x as f64, z as f64));
+    let washing_line = if line {
+        cfg.garden.washing_line.as_ref()
+    } else {
+        None
+    };
     if let Some((wl, [w, d])) = washing_line.and_then(|wl| info.footprint(wl).map(|f| (wl, f))) {
         // Along the lot (its front to the back or to the house), a clear tile all round it.
         for tries in 0..60 {
-            let (x, z) = if tries < 20 { near(rng, w + 2.0, d + 2.0) } else { spot(rng, w + 2.0, d + 2.0) };
+            let (x, z) = if tries < 20 {
+                near(rng, w + 2.0, d + 2.0)
+            } else {
+                spot(rng, w + 2.0, d + 2.0)
+            };
             let tiles = tiles_of(x, z, w + 2.0, d + 2.0);
             if !all_clear(g, &tiles) {
                 continue;
@@ -2887,8 +4186,16 @@ fn lay_garden(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, g: &mut Floor, ho
         if rng() >= set.chance.unwrap_or(1.0) {
             continue;
         }
-        let chairs: Vec<&String> = set.chairs.iter().filter(|d| info.get(d).is_some()).collect();
-        let tables: Vec<&String> = set.tables.iter().filter(|d| info.get(d).is_some()).collect();
+        let chairs: Vec<&String> = set
+            .chairs
+            .iter()
+            .filter(|d| info.get(d).is_some())
+            .collect();
+        let tables: Vec<&String> = set
+            .tables
+            .iter()
+            .filter(|d| info.get(d).is_some())
+            .collect();
         if chairs.is_empty() || tables.is_empty() {
             continue;
         }
@@ -2901,7 +4208,11 @@ fn lay_garden(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, g: &mut Floor, ho
         let mut seats = seat_tiles(table, 0.0, 0.0, rot, &[0, 1, 2, 3]);
         seats.truncate(between(rng, set.seats).max(0.0) as usize);
         for tries in 0..30 {
-            let (x, z) = if tries < 15 { near(rng, w + 4.0, d + 4.0) } else { spot(rng, w + 4.0, d + 4.0) };
+            let (x, z) = if tries < 15 {
+                near(rng, w + 4.0, d + 4.0)
+            } else {
+                spot(rng, w + 4.0, d + 4.0)
+            };
             let tiles = tiles_of(x, z, w + 4.0, d + 4.0);
             if !all_clear(g, &tiles) {
                 continue;
@@ -2944,7 +4255,14 @@ fn lay_garden(cfg: &HouseGenConfig, info: Info, rng: &mut Rng, g: &mut Floor, ho
         }
         // A tree's crown keeps clear of the house.
         let crown = info.get(&def).and_then(|o| o.crown).unwrap_or(0.0);
-        if crown > 0.0 && !crown_clear(g.edges.iter().map(|(e, _)| e), x + w / 2.0, z + d / 2.0, crown) {
+        if crown > 0.0
+            && !crown_clear(
+                g.edges.iter().map(|(e, _)| e),
+                x + w / 2.0,
+                z + d / 2.0,
+                crown,
+            )
+        {
             continue;
         }
         g.taken.extend(tiles);
@@ -2969,7 +4287,11 @@ fn edges_out_of(edges: impl Iterator<Item = (Edge, Option<EdgeKind>)>) -> EdgesO
     let mut hi: HashMap<i32, usize> = HashMap::new();
     let mut vi: HashMap<i32, usize> = HashMap::new();
     for (e, kind) in edges {
-        let (list, at, line, along) = if e.h { (&mut h, &mut hi, e.z, e.x) } else { (&mut v, &mut vi, e.x, e.z) };
+        let (list, at, line, along) = if e.h {
+            (&mut h, &mut hi, e.z, e.x)
+        } else {
+            (&mut v, &mut vi, e.x, e.z)
+        };
         let i = *at.entry(line).or_insert_with(|| {
             list.push((line, Vec::new()));
             list.len() - 1
@@ -2977,8 +4299,16 @@ fn edges_out_of(edges: impl Iterator<Item = (Edge, Option<EdgeKind>)>) -> EdgesO
         list[i].1.push(along);
         let axis = if e.h { Axis::X } else { Axis::Z };
         match kind {
-            Some(EdgeKind::Door) => doors.push(Door { x: e.xf(), z: e.zf(), axis }),
-            Some(EdgeKind::Window) => windows.push(Door { x: e.xf(), z: e.zf(), axis }),
+            Some(EdgeKind::Door) => doors.push(Door {
+                x: e.xf(),
+                z: e.zf(),
+                axis,
+            }),
+            Some(EdgeKind::Window) => windows.push(Door {
+                x: e.xf(),
+                z: e.zf(),
+                axis,
+            }),
             _ => {}
         }
     }
@@ -3004,7 +4334,11 @@ fn edges_out_of(edges: impl Iterator<Item = (Edge, Option<EdgeKind>)>) -> EdgesO
         let x = *x as f64;
         runs(zs, &mut |a, b| walls.push([x, a, x, b]));
     }
-    EdgesOut { walls, doors, windows }
+    EdgesOut {
+        walls,
+        doors,
+        windows,
+    }
 }
 
 fn edges_out(f: &Floor) -> EdgesOut {
@@ -3084,20 +4418,64 @@ pub struct FlatBases {
 /// a house is (the layout the same for anyone). Seeded. `bases`: the flats laid out so far with this config and
 /// content.
 #[allow(clippy::too_many_arguments)]
-pub fn generate_flat(cfg: &HouseGenConfig, info: &ObjectInfos, frame: &FlatFrame, seed: f64, lamp_tiles: f64, window_tiles: f64, residents: Option<&Furnishing>, bases: &mut FlatBases) -> Option<FlatPlan> {
+pub fn generate_flat(
+    cfg: &HouseGenConfig,
+    info: &ObjectInfos,
+    frame: &FlatFrame,
+    seed: f64,
+    lamp_tiles: f64,
+    window_tiles: f64,
+    residents: Option<&Furnishing>,
+    bases: &mut FlatBases,
+) -> Option<FlatPlan> {
     let info = Info::new(info);
-    let at = format!("{}:{}:{}:{:?}:{:?}:{}:{}", js::number_to_string(seed), frame.w, frame.d, frame.door, frame.blind, lamp_tiles, window_tiles);
+    let at = format!(
+        "{}:{}:{}:{:?}:{:?}:{}:{}",
+        js::number_to_string(seed),
+        frame.w,
+        frame.d,
+        frame.door,
+        frame.blind,
+        lamp_tiles,
+        window_tiles
+    );
     let base = bases.map.entry(at).or_insert_with(|| {
         let cls = cfg.classes.get("flat")?;
-        (0..16).find_map(|attempt| attempt_flat(cfg, info, cls, frame, &mut random(seed * 31.0 + attempt as f64), lamp_tiles, window_tiles))
+        (0..16).find_map(|attempt| {
+            attempt_flat(
+                cfg,
+                info,
+                cls,
+                frame,
+                &mut random(seed * 31.0 + attempt as f64),
+                lamp_tiles,
+                window_tiles,
+            )
+        })
     });
     let base = base.as_mut()?;
     base.own.back(&mut base.g);
     let fit = {
-        let rooms: Vec<(u32, usize, &Room)> = base.g.rooms.iter().enumerate().map(|(i, r)| (base.g.id, i, r)).collect();
+        let rooms: Vec<(u32, usize, &Room)> = base
+            .g
+            .rooms
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (base.g.id, i, r))
+            .collect();
         fit_for(cfg, info, &mut random(base.fit_seed), &rooms, residents)
     };
-    refit(cfg, info, &mut base.g, &base.has, lamp_tiles, &fit, base.seed, &base.empty, &base.own);
+    refit(
+        cfg,
+        info,
+        &mut base.g,
+        &base.has,
+        lamp_tiles,
+        &fit,
+        base.seed,
+        &base.empty,
+        &base.own,
+    );
     // A flat has no garden for a washing line: a washer with nowhere to dry the washing goes.
     let g = &base.g;
     let drying = !washes_without_drying(info, &[Some(g)]);
@@ -3116,13 +4494,33 @@ pub fn generate_flat(cfg: &HouseGenConfig, info: &ObjectInfos, frame: &FlatFrame
             .collect()
     };
     // (With what stood on it.)
-    let keep = |o: &Placed| drying || (!washes(&o.def) && !(info.layer(&o.def) == Some(Layer::Surface) && gone.contains(&key(o.x, o.z))));
-    let plan = FlatPlan { objects: g.objects.iter().filter(|o| keep(o)).map(placement).collect(), ..base.out.clone() };
+    let keep = |o: &Placed| {
+        drying
+            || (!washes(&o.def)
+                && !(info.layer(&o.def) == Some(Layer::Surface) && gone.contains(&key(o.x, o.z))))
+    };
+    let plan = FlatPlan {
+        objects: g
+            .objects
+            .iter()
+            .filter(|o| keep(o))
+            .map(placement)
+            .collect(),
+        ..base.out.clone()
+    };
     base.own.back(&mut base.g);
     Some(plan)
 }
 
-fn attempt_flat(cfg: &HouseGenConfig, info: Info, cls: &HouseClass, frame: &FlatFrame, rng: &mut Rng, lamp_tiles: f64, window_tiles: f64) -> Option<FlatBase> {
+fn attempt_flat(
+    cfg: &HouseGenConfig,
+    info: Info,
+    cls: &HouseClass,
+    frame: &FlatFrame,
+    rng: &mut Rng,
+    lamp_tiles: f64,
+    window_tiles: f64,
+) -> Option<FlatBase> {
     let rect = Rect::new(0.0, 0.0, frame.w, frame.d);
     let floor = rect.w * rect.d;
     let mut bedrooms = between(rng, cls.bedrooms);
@@ -3131,11 +4529,20 @@ fn attempt_flat(cfg: &HouseGenConfig, info: Info, cls: &HouseClass, frame: &Flat
     if living {
         kinds.push("living".into());
     }
-    kinds.extend(std::iter::repeat_n("bedroom".to_string(), bedrooms as usize));
+    kinds.extend(std::iter::repeat_n(
+        "bedroom".to_string(),
+        bedrooms as usize,
+    ));
     kinds.push("bathroom".into());
     let ms2 = |k: &str| min_side(cfg, k) * min_side(cfg, k);
     let most = |kinds: &[String]| kinds.iter().fold(0.0, |n, k| n + cap_area(cfg, k));
-    let least = |kinds: &[String], more: &[&str]| kinds.iter().map(String::as_str).chain(more.iter().copied()).fold(0.0, |n, k| n + ms2(k));
+    let least = |kinds: &[String], more: &[&str]| {
+        kinds
+            .iter()
+            .map(String::as_str)
+            .chain(more.iter().copied())
+            .fold(0.0, |n, k| n + ms2(k))
+    };
     let stretched = |kinds: &[String]| most(kinds) < floor * ROOM_SLACK;
     // A floor too small for its bedrooms: fewer of them.
     while least(&kinds, &[]) * LEAST_SLACK > floor && bedrooms > 1.0 {
@@ -3147,17 +4554,33 @@ fn attempt_flat(cfg: &HouseGenConfig, info: Info, cls: &HouseClass, frame: &Flat
         return None;
     }
     let add = |kinds: &mut Vec<String>, kind: &str| {
-        if stretched(kinds) && (kind == "bathroom" || !kinds.iter().any(|k| k == kind)) && least(kinds, &[kind]) * LEAST_SLACK <= floor {
+        if stretched(kinds)
+            && (kind == "bathroom" || !kinds.iter().any(|k| k == kind))
+            && least(kinds, &[kind]) * LEAST_SLACK <= floor
+        {
             kinds.push(kind.to_string());
         }
     };
-    let extras: Vec<_> = cfg.extras.iter().flatten().filter(|e| cfg.rooms.get(&e.kind).is_some() && bedrooms >= e.min_bedrooms.unwrap_or(0.0) && chance_of(&e.chance, "flat") > 0.0).collect();
-    let drawn: Vec<_> = extras.iter().filter(|e| rng() < chance_of(&e.chance, "flat")).collect();
+    let extras: Vec<_> = cfg
+        .extras
+        .iter()
+        .flatten()
+        .filter(|e| {
+            cfg.rooms.get(&e.kind).is_some()
+                && bedrooms >= e.min_bedrooms.unwrap_or(0.0)
+                && chance_of(&e.chance, "flat") > 0.0
+        })
+        .collect();
+    let drawn: Vec<_> = extras
+        .iter()
+        .filter(|e| rng() < chance_of(&e.chance, "flat"))
+        .collect();
     for e in drawn {
         add(&mut kinds, &e.kind);
     }
     // Floor to spare still: another bedroom (three at most), then the other extras.
-    while stretched(&kinds) && bedrooms < 3.0 && least(&kinds, &["bedroom"]) * LEAST_SLACK <= floor {
+    while stretched(&kinds) && bedrooms < 3.0 && least(&kinds, &["bedroom"]) * LEAST_SLACK <= floor
+    {
         kinds.push("bedroom".into());
         bedrooms += 1.0;
     }
@@ -3167,15 +4590,31 @@ fn attempt_flat(cfg: &HouseGenConfig, info: Info, cls: &HouseClass, frame: &Flat
     let open_plan = rng() < cfg.open_plan;
     let blind = |b: Blind| frame.blind.contains(&b);
     // Every room against an outside wall (the hall's is none), for its window.
-    let outside = |r: &Rect| (r.z + r.d == rect.z + rect.d && !blind(Blind::Far)) || (r.x == rect.x && !blind(Blind::Start)) || (r.x + r.w == rect.x + rect.w && !blind(Blind::End));
-    let mut g = floor_plan(cfg, rng, rect, &kinds, &mut |f, rng| f.rooms.iter().all(|r| outside(&r.r)) && flat_door(f, &rect, frame.door, rng) && connect(f, rng, open_plan))?;
+    let outside = |r: &Rect| {
+        (r.z + r.d == rect.z + rect.d && !blind(Blind::Far))
+            || (r.x == rect.x && !blind(Blind::Start))
+            || (r.x + r.w == rect.x + rect.w && !blind(Blind::End))
+    };
+    let mut g = floor_plan(cfg, rng, rect, &kinds, &mut |f, rng| {
+        f.rooms.iter().all(|r| outside(&r.r))
+            && flat_door(f, &rect, frame.door, rng)
+            && connect(f, rng, open_plan)
+    })?;
     let blind_edge = |e: Edge| {
         let (x, z) = (e.xf(), e.zf());
-        if e.h { z == rect.z || (z == rect.z + rect.d && blind(Blind::Far)) } else { (x == rect.x && blind(Blind::Start)) || (x == rect.x + rect.w && blind(Blind::End)) }
+        if e.h {
+            z == rect.z || (z == rect.z + rect.d && blind(Blind::Far))
+        } else {
+            (x == rect.x && blind(Blind::Start)) || (x == rect.x + rect.w && blind(Blind::End))
+        }
     };
     windows(cfg, rng, &mut g, &rect, window_tiles, Some(&blind_edge));
     // Daylight in every room: a window in one of its own walls.
-    let lit = |r: &Rect| g.edges.iter().any(|(e, k)| k == EdgeKind::Window && sides(e).iter().any(|&[x, z]| inside(r, x, z)));
+    let lit = |r: &Rect| {
+        g.edges
+            .iter()
+            .any(|(e, k)| k == EdgeKind::Window && sides(e).iter().any(|&[x, z]| inside(r, x, z)))
+    };
     if !g.rooms.iter().all(|r| lit(&r.r)) {
         return None;
     }
@@ -3186,19 +4625,34 @@ fn attempt_flat(cfg: &HouseGenConfig, info: Info, cls: &HouseClass, frame: &Flat
     let seed = furnish_own(cfg, info, rng, &mut g, &has, lamp_tiles)?;
     let mut e = edges_out(&g);
     // The front door first (the hall's side).
-    e.doors.sort_by_key(|d| !(d.axis == Axis::X && d.z == rect.z));
+    e.doors
+        .sort_by_key(|d| !(d.axis == Axis::X && d.z == rect.z));
     let words = ["no", "one", "two", "three", "four"];
     let mut parts: Vec<String> = vec![format!(
         "{} bedroom{}",
-        words.get(bedrooms as usize).map_or_else(|| js::number_to_string(bedrooms), |w| w.to_string()),
+        words
+            .get(bedrooms as usize)
+            .map_or_else(|| js::number_to_string(bedrooms), |w| w.to_string()),
         if bedrooms == 1.0 { "" } else { "s" }
     )];
     if kinds.iter().any(|k| k == "living") {
-        parts.push(if has_open_plan(&g) { "an open kitchen and living room" } else { "a living room" }.into());
+        parts.push(
+            if has_open_plan(&g) {
+                "an open kitchen and living room"
+            } else {
+                "a living room"
+            }
+            .into(),
+        );
     }
     let mut labels: Vec<Option<String>> = Vec::new();
     for k in &kinds {
-        let l = cfg.extras.iter().flatten().find(|x| &x.kind == k).and_then(|x| x.label.clone());
+        let l = cfg
+            .extras
+            .iter()
+            .flatten()
+            .find(|x| &x.kind == k)
+            .and_then(|x| x.label.clone());
         if !labels.contains(&l) {
             labels.push(l);
         }
@@ -3215,20 +4669,42 @@ fn attempt_flat(cfg: &HouseGenConfig, info: Info, cls: &HouseClass, frame: &Flat
         rooms: planned(&g.rooms),
     };
     let own = Snapshot::of(&g);
-    Some(FlatBase { g, has, fit_seed, seed, empty, own, out })
+    Some(FlatBase {
+        g,
+        has,
+        fit_seed,
+        seed,
+        empty,
+        own,
+        out,
+    })
 }
 
 /// A flat's front door: from the hall (z = `rect.z`) into its entrance hall (false if it has one that isn't on the
 /// hall's side), else its living room, kitchen or dining room, on one of the tiles from `from` to `to`.
 fn flat_door(f: &mut Floor, rect: &Rect, [from, to]: [f64; 2], rng: &mut Rng) -> bool {
     let facing = |r: &Rect| r.z == rect.z;
-    let edges = |r: &Rect| -> Vec<Edge> { (0..r.w as i32).map(|i| r.x + i as f64).filter(|&x| x >= from && x <= to).map(|x| Edge::h(x, rect.z)).collect() };
+    let edges = |r: &Rect| -> Vec<Edge> {
+        (0..r.w as i32)
+            .map(|i| r.x + i as f64)
+            .filter(|&x| x >= from && x <= to)
+            .map(|x| Edge::h(x, rect.z))
+            .collect()
+    };
     // (An entrance hall is the way in, or the plan won't do.)
-    if f.rooms.iter().any(|r| r.kind == "entry" && !(facing(&r.r) && !edges(&r.r).is_empty())) {
+    if f.rooms
+        .iter()
+        .any(|r| r.kind == "entry" && !(facing(&r.r) && !edges(&r.r).is_empty()))
+    {
         return false;
     }
     for kind in PUBLIC {
-        let rooms: Vec<Rect> = f.rooms.iter().filter(|r| r.kind == kind && facing(&r.r)).map(|r| r.r).collect();
+        let rooms: Vec<Rect> = f
+            .rooms
+            .iter()
+            .filter(|r| r.kind == kind && facing(&r.r))
+            .map(|r| r.r)
+            .collect();
         for r in rooms {
             let e = edges(&r);
             if !e.is_empty() {
@@ -3244,9 +4720,16 @@ fn flat_door(f: &mut Floor, rect: &Rect, [from, to]: [f64; 2], rng: &mut Rng) ->
 fn reaches_all(f: &Floor, [x0, z0]: [f64; 2]) -> bool {
     let open = |e: Edge| f.edges.get(e).is_none_or(|k| k == EdgeKind::Door);
     // (The tile walked from counts wherever it is.)
-    let floor = |x: f64, z: f64| (x == x0 && z == z0) || (f.rooms.iter().any(|r| inside(&r.r, x, z)) && !f.taken.contains(&key(x, z)));
+    let floor = |x: f64, z: f64| {
+        (x == x0 && z == z0)
+            || (f.rooms.iter().any(|r| inside(&r.r, x, z)) && !f.taken.contains(&key(x, z)))
+    };
     let seen = walked(&[[x0, z0]], &floor, &open);
-    f.rooms.iter().all(|r| tiles_of(r.r.x, r.r.z, r.r.w, r.r.d).iter().any(|t| seen.contains(t)))
+    f.rooms.iter().all(|r| {
+        tiles_of(r.r.x, r.r.z, r.r.w, r.r.d)
+            .iter()
+            .any(|t| seen.contains(t))
+    })
 }
 
 // ---- the unit-edge model ----------------------------------------------------------------
@@ -3274,11 +4757,20 @@ pub fn unit_edges<'a>(walls: impl IntoIterator<Item = &'a Wall>) -> HashSet<Edge
 
 /// The tiles beside (`x`, `z`) and the unit edge between it and each.
 pub fn beside_tiles(x: f64, z: f64) -> [(f64, f64, Edge); 4] {
-    [(x + 1.0, z, Edge::v(x + 1.0, z)), (x - 1.0, z, Edge::v(x, z)), (x, z + 1.0, Edge::h(x, z + 1.0)), (x, z - 1.0, Edge::h(x, z))]
+    [
+        (x + 1.0, z, Edge::v(x + 1.0, z)),
+        (x - 1.0, z, Edge::v(x, z)),
+        (x, z + 1.0, Edge::h(x, z + 1.0)),
+        (x, z - 1.0, Edge::h(x, z)),
+    ]
 }
 
 /// The floor tiles walked to from `starts` (`floor`: a tile of the floor; `open`: an edge one walks through).
-pub fn walked(starts: &[[f64; 2]], floor: &dyn Fn(f64, f64) -> bool, open: &dyn Fn(Edge) -> bool) -> HashSet<Tile> {
+pub fn walked(
+    starts: &[[f64; 2]],
+    floor: &dyn Fn(f64, f64) -> bool,
+    open: &dyn Fn(Edge) -> bool,
+) -> HashSet<Tile> {
     let mut seen: HashSet<Tile> = HashSet::new();
     let mut queue: Vec<[f64; 2]> = Vec::new();
     for &[x, z] in starts {
@@ -3324,18 +4816,38 @@ pub struct StairHallSpec {
 /// ground its street door and (`back`) a door to the yard behind, both in column `door`; windows in its front and back
 /// walls elsewhere. Its flights stand in columns `up[0]` (from the ground, climbing away from the street) and `up[1]`
 /// (from storey 1, climbing back); every storey lit from its ceiling, nothing over the stairs.
-pub fn stair_hall(cfg: &HouseGenConfig, info: &ObjectInfos, spec: &StairHallSpec, lamp_tiles: f64) -> Vec<FloorPlan> {
+pub fn stair_hall(
+    cfg: &HouseGenConfig,
+    info: &ObjectInfos,
+    spec: &StairHallSpec,
+    lamp_tiles: f64,
+) -> Vec<FloorPlan> {
     let info = Info::new(info);
     let rect = spec.rect;
     let len = stair_len(cfg, info);
     let (first, back) = (rect.z, rect.z + rect.d);
-    let room = Room { r: rect, kind: "hall".into() };
+    let room = Room {
+        r: rect,
+        kind: "hall".into(),
+    };
     // The flights: climbing away from the street (foot at the front), and back towards it.
     let flights: [(Placed, [f64; 2], [f64; 2]); 2] = [
-        (placed(&cfg.stairs, spec.up[0], first + 1.0, 2.0), [spec.up[0], first], [spec.up[0], first + 1.0 + len]),
-        (placed(&cfg.stairs, spec.up[1], first + 1.0, 0.0), [spec.up[1], first + 1.0 + len], [spec.up[1], first]),
+        (
+            placed(&cfg.stairs, spec.up[0], first + 1.0, 2.0),
+            [spec.up[0], first],
+            [spec.up[0], first + 1.0 + len],
+        ),
+        (
+            placed(&cfg.stairs, spec.up[1], first + 1.0, 0.0),
+            [spec.up[1], first + 1.0 + len],
+            [spec.up[1], first],
+        ),
     ];
-    let steps = |o: &Placed| (0..len as i32).map(|i| key(o.x, o.z + i as f64)).collect::<Vec<_>>();
+    let steps = |o: &Placed| {
+        (0..len as i32)
+            .map(|i| key(o.x, o.z + i as f64))
+            .collect::<Vec<_>>()
+    };
     let mut out = Vec::new();
     let mut k = 0.0;
     while k < spec.storeys {
@@ -3343,8 +4855,22 @@ pub fn stair_hall(cfg: &HouseGenConfig, info: &ObjectInfos, spec: &StairHallSpec
         walls(&mut f);
         let mut x = rect.x;
         while x < rect.x + rect.w {
-            f.edges.set(Edge::h(x, first), if k == 0.0 && x == spec.door { EdgeKind::Door } else { EdgeKind::Window });
-            f.edges.set(Edge::h(x, back), if k == 0.0 && x == spec.door && spec.back { EdgeKind::Door } else { EdgeKind::Window });
+            f.edges.set(
+                Edge::h(x, first),
+                if k == 0.0 && x == spec.door {
+                    EdgeKind::Door
+                } else {
+                    EdgeKind::Window
+                },
+            );
+            f.edges.set(
+                Edge::h(x, back),
+                if k == 0.0 && x == spec.door && spec.back {
+                    EdgeKind::Door
+                } else {
+                    EdgeKind::Window
+                },
+            );
             x += 1.0;
         }
         // The flight up from this storey, and the stairwell of the one from below with its landing.
@@ -3361,7 +4887,13 @@ pub fn stair_hall(cfg: &HouseGenConfig, info: &ObjectInfos, spec: &StairHallSpec
         }
         lights(cfg, info, &mut f, &room, lamp_tiles);
         let e = edges_out(&f);
-        out.push(FloorPlan { walls: e.walls, doors: e.doors, windows: e.windows, objects: f.objects.iter().map(placement).collect(), rooms: planned(std::slice::from_ref(&room)) });
+        out.push(FloorPlan {
+            walls: e.walls,
+            doors: e.doors,
+            windows: e.windows,
+            objects: f.objects.iter().map(placement).collect(),
+            rooms: planned(std::slice::from_ref(&room)),
+        });
         k += 1.0;
     }
     out
@@ -3373,32 +4905,98 @@ pub fn stair_hall(cfg: &HouseGenConfig, info: &ObjectInfos, spec: &StairHallSpec
 /// the kinds `floors[use].rooms` lists in turn, each with a door off the hall, windows in the outside walls,
 /// furnished and lit. Seeded; None if no plan fits.
 #[allow(clippy::too_many_arguments)]
-pub fn place_floor(cfg: &HouseGenConfig, info: &ObjectInfos, bx: &Rect, hall: &Rect, here: Option<&Placement>, below: &Placement, use_: &str, seed: f64, lamp_tiles: f64, window_tiles: f64) -> Option<FloorPlan> {
+pub fn place_floor(
+    cfg: &HouseGenConfig,
+    info: &ObjectInfos,
+    bx: &Rect,
+    hall: &Rect,
+    here: Option<&Placement>,
+    below: &Placement,
+    use_: &str,
+    seed: f64,
+    lamp_tiles: f64,
+    window_tiles: f64,
+) -> Option<FloorPlan> {
     let info = Info::new(info);
-    let list: Vec<String> = cfg.floors.as_ref().and_then(|f| f.get(use_).or(f.get("office"))).map(|f| f.rooms.iter().filter(|k| cfg.rooms.get(k).is_some()).cloned().collect()).unwrap_or_default();
+    let list: Vec<String> = cfg
+        .floors
+        .as_ref()
+        .and_then(|f| f.get(use_).or(f.get("office")))
+        .map(|f| {
+            f.rooms
+                .iter()
+                .filter(|k| cfg.rooms.get(k).is_some())
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
     if list.is_empty() {
         return None;
     }
     let len = stair_len(cfg, info);
-    let steps = |o: &Placement| (0..len as i32).map(|i| key(o.x, o.z + i as f64)).collect::<Vec<_>>();
+    let steps = |o: &Placement| {
+        (0..len as i32)
+            .map(|i| key(o.x, o.z + i as f64))
+            .collect::<Vec<_>>()
+    };
     // Where each flight is used from: its foot (rot 2 climbs towards +z, rot 0 towards -z) and the landing at its top.
-    let foot = |o: &Placement| if o.rot == 2.0 { [o.x, o.z - 1.0] } else { [o.x, o.z + len] };
-    let landing = |o: &Placement| if o.rot == 2.0 { [o.x, o.z + len] } else { [o.x, o.z - 1.0] };
-    let blocked: HashSet<Tile> = steps(below).into_iter().chain(here.map(steps).unwrap_or_default()).collect();
+    let foot = |o: &Placement| {
+        if o.rot == 2.0 {
+            [o.x, o.z - 1.0]
+        } else {
+            [o.x, o.z + len]
+        }
+    };
+    let landing = |o: &Placement| {
+        if o.rot == 2.0 {
+            [o.x, o.z + len]
+        } else {
+            [o.x, o.z - 1.0]
+        }
+    };
+    let blocked: HashSet<Tile> = steps(below)
+        .into_iter()
+        .chain(here.map(steps).unwrap_or_default())
+        .collect();
     let door_ok = |e: Edge| !sides(e).iter().any(|&[x, z]| blocked.contains(&key(x, z)));
-    let rest = if hall.x == bx.x { Rect::new(bx.x + hall.w, bx.z, bx.w - hall.w, bx.d) } else { Rect::new(bx.x, bx.z, bx.w - hall.w, bx.d) };
+    let rest = if hall.x == bx.x {
+        Rect::new(bx.x + hall.w, bx.z, bx.w - hall.w, bx.d)
+    } else {
+        Rect::new(bx.x, bx.z, bx.w - hall.w, bx.d)
+    };
     let area = rest.w * rest.d;
-    let fewest = 1f64.max((area / list.iter().map(|k| cap_area(cfg, k)).fold(f64::NEG_INFINITY, f64::max)).ceil());
+    let fewest = 1f64.max(
+        (area
+            / list
+                .iter()
+                .map(|k| cap_area(cfg, k))
+                .fold(f64::NEG_INFINITY, f64::max))
+        .ceil(),
+    );
     for attempt in 0..24 {
         let mut rng = random(seed * 31.0 + attempt as f64);
         let n = fewest + (attempt % 4) as f64;
-        let kinds: Vec<String> = (0..n as usize).map(|i| list[i % list.len()].clone()).collect();
-        let Some(mut f) = off_hall(cfg, &mut rng, *hall, rest, &kinds, false, Some(&door_ok)) else {
+        let kinds: Vec<String> = (0..n as usize)
+            .map(|i| list[i % list.len()].clone())
+            .collect();
+        let Some(mut f) = off_hall(cfg, &mut rng, *hall, rest, &kinds, false, Some(&door_ok))
+        else {
             continue;
         };
         if let Some(here) = here {
             let [fx, fz] = foot(here);
-            f.push(Placed { def: here.def.clone(), x: here.x, z: here.z, rot: here.rot, turn: here.turn, offset: here.offset, ..Default::default() }, Some(vec![[fx, fz]]));
+            f.push(
+                Placed {
+                    def: here.def.clone(),
+                    x: here.x,
+                    z: here.z,
+                    rot: here.rot,
+                    turn: here.turn,
+                    offset: here.offset,
+                    ..Default::default()
+                },
+                Some(vec![[fx, fz]]),
+            );
             f.keep.insert(key(fx, fz));
         }
         f.taken.extend(blocked.iter().copied());
@@ -3409,13 +5007,23 @@ pub fn place_floor(cfg: &HouseGenConfig, info: &ObjectInfos, bx: &Rect, hall: &R
             continue;
         }
         windows(cfg, &mut rng, &mut f, bx, window_tiles, None);
-        let fit = Fit { plans: HashMap::new(), keep: Box::new(|_| true), shell: false };
+        let fit = Fit {
+            plans: HashMap::new(),
+            keep: Box::new(|_| true),
+            shell: false,
+        };
         let has: HashSet<String> = kinds.iter().cloned().collect();
         if !furnish(cfg, info, &mut rng, &mut f, &has, lamp_tiles, &fit) {
             continue;
         }
         let e = edges_out(&f);
-        return Some(FloorPlan { walls: e.walls, doors: e.doors, windows: e.windows, objects: f.objects.iter().map(placement).collect(), rooms: planned(&f.rooms) });
+        return Some(FloorPlan {
+            walls: e.walls,
+            doors: e.doors,
+            windows: e.windows,
+            objects: f.objects.iter().map(placement).collect(),
+            rooms: planned(&f.rooms),
+        });
     }
     None
 }
@@ -3424,14 +5032,22 @@ pub fn place_floor(cfg: &HouseGenConfig, info: &ObjectInfos, bx: &Rect, hall: &R
 pub fn wall_runs(edges: &HashSet<Edge>) -> Vec<Wall> {
     let mut list: Vec<Edge> = edges.iter().copied().collect();
     // (Sorted by line and then along it: the same runs as the TS, which sorts its lines by number.)
-    list.sort_by_key(|e| (!e.h, if e.h { e.z } else { e.x }, if e.h { e.x } else { e.z }));
+    list.sort_by_key(|e| {
+        (
+            !e.h,
+            if e.h { e.z } else { e.x },
+            if e.h { e.x } else { e.z },
+        )
+    });
     edges_out_of(list.into_iter().map(|e| (e, None))).walls
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::flats::{flats_template, floors_for, flats_for, flats_over_for, place_floors, turner, FlatsZone};
+    use crate::flats::{
+        FlatsZone, flats_for, flats_over_for, flats_template, floors_for, place_floors, turner,
+    };
     use crate::housegen_types::object_infos;
     use crate::town_types::Templates;
     use client_base::content_index::Content;
@@ -3448,8 +5064,10 @@ pub(crate) mod tests {
     /// The shipped house templates (houses.json, housegen.json) with the content's object infos and tiles (`templatesOf`).
     pub(crate) fn templates() -> Templates {
         let c = content();
-        let mut t: Templates = serde_json::from_str(&testing::public_file("content/houses.json")).unwrap();
-        t.r#gen = Some(serde_json::from_str(&testing::public_file("content/housegen.json")).unwrap());
+        let mut t: Templates =
+            serde_json::from_str(&testing::public_file("content/houses.json")).unwrap();
+        t.r#gen =
+            Some(serde_json::from_str(&testing::public_file("content/housegen.json")).unwrap());
         t.info = Some(object_infos(c));
         t.lamp_tiles = Some(c.lamp_tiles);
         t.window_tiles = Some(c.window_tiles);
@@ -3484,7 +5102,10 @@ pub(crate) mod tests {
 
     impl Check {
         pub(crate) fn new() -> Check {
-            Check { bad: vec![], full: vec![] }
+            Check {
+                bad: vec![],
+                full: vec![],
+            }
         }
         pub(crate) fn hash<T: serde::Serialize>(&mut self, label: String, v: &T, want: &Value) {
             let s = canon(v);
@@ -3497,13 +5118,25 @@ pub(crate) mod tests {
             if let Ok(dir) = std::env::var("G05_FULL") {
                 std::fs::write(format!("{dir}.{file}"), self.full.join("\n") + "\n").unwrap();
             }
-            assert!(self.bad.is_empty(), "{} differ from the TS, first: {:?}", self.bad.len(), &self.bad[..self.bad.len().min(8)]);
+            assert!(
+                self.bad.is_empty(),
+                "{} differ from the TS, first: {:?}",
+                self.bad.len(),
+                &self.bad[..self.bad.len().min(8)]
+            );
         }
     }
 
     pub(crate) fn residents(who: &str) -> Option<Furnishing> {
         let r = |couples, adults, children, babies, stages: &[&str]| {
-            Some(Furnishing::Residents(Residents { couples, adults, children, babies, stages: (!stages.is_empty()).then(|| stages.iter().map(|s| s.to_string()).collect()) }))
+            Some(Furnishing::Residents(Residents {
+                couples,
+                adults,
+                children,
+                babies,
+                stages: (!stages.is_empty())
+                    .then(|| stages.iter().map(|s| s.to_string()).collect()),
+            }))
         };
         match who {
             "empty" => None,
@@ -3534,9 +5167,24 @@ pub(crate) mod tests {
             let lot = *t.lot_sizes.as_ref().unwrap().get(size).unwrap();
             let g = garden(&case["garden"]);
             let who = case["who"].as_str().unwrap();
-            let h = generate_house(cfg, info, lot, t.plot.width, size, seed, t.lamp_tiles.unwrap(), t.window_tiles.unwrap(), residents(who).as_ref(), g);
+            let h = generate_house(
+                cfg,
+                info,
+                lot,
+                t.plot.width,
+                size,
+                seed,
+                t.lamp_tiles.unwrap(),
+                t.window_tiles.unwrap(),
+                residents(who).as_ref(),
+                g,
+            );
             let gname = g.map_or("undefined", garden_name);
-            check.hash(format!("house {size} {seed} {gname} {who}"), &h, &case["hash"]);
+            check.hash(
+                format!("house {size} {seed} {gname} {who}"),
+                &h,
+                &case["hash"],
+            );
         }
         check.done("houses");
     }
@@ -3554,10 +5202,16 @@ pub(crate) mod tests {
                 .iter()
                 .map(|w| match w {
                     Value::String(s) if s == "shell" => Some(Furnishing::Shell),
-                    w => Some(Furnishing::Residents(serde_json::from_value(w.clone()).unwrap())),
+                    w => Some(Furnishing::Residents(
+                        serde_json::from_value(w.clone()).unwrap(),
+                    )),
                 })
                 .collect();
-            let label = if who.is_empty() { format!("flats {id}") } else { format!("flats {id} lived") };
+            let label = if who.is_empty() {
+                format!("flats {id}")
+            } else {
+                format!("flats {id} lived")
+            };
             check.hash(label, &flats_template(&t, id, &who), &case["hash"]);
         }
         for case in goldens()["floors"].as_array().unwrap() {
@@ -3569,17 +5223,51 @@ pub(crate) mod tests {
         for (zone, slots) in [(FlatsZone::Centre, 5.0), (FlatsZone::Town, 6.0)] {
             let mut m = mulberry32(slots);
             let rand: &mut Rng = &mut || m.next();
-            let want: Vec<&Value> = goldens()["slots"].as_array().unwrap().iter().filter(|s| s["zone"] == if zone == FlatsZone::Centre { "centre" } else { "town" }).collect();
+            let want: Vec<&Value> = goldens()["slots"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|s| {
+                    s["zone"]
+                        == if zone == FlatsZone::Centre {
+                            "centre"
+                        } else {
+                            "town"
+                        }
+                })
+                .collect();
             for w in want {
                 let s = flats_for(&t, zone, rand).unwrap();
                 let w = &w["slot"];
-                assert_eq!((s.template.as_str(), s.name.as_str(), s.w, s.d), (w["template"].as_str().unwrap(), w["name"].as_str().unwrap(), w["w"].as_f64().unwrap(), w["d"].as_f64().unwrap()));
+                assert_eq!(
+                    (s.template.as_str(), s.name.as_str(), s.w, s.d),
+                    (
+                        w["template"].as_str().unwrap(),
+                        w["name"].as_str().unwrap(),
+                        w["w"].as_f64().unwrap(),
+                        w["d"].as_f64().unwrap()
+                    )
+                );
                 assert_eq!(canon(&s.dress), canon(&w["dress"]));
             }
         }
         let f = &goldens()["floorsFor"];
-        assert_eq!(floors_for(&t, "officeSuite", "office", 3.0, &mut { let mut m = mulberry32(3.0); move || m.next() }).as_deref(), f["id"].as_str());
-        assert_eq!(flats_over_for(&t, "cafeSmall", 3.0, &mut { let mut m = mulberry32(9.0); move || m.next() }).as_deref(), f["over"].as_str());
+        assert_eq!(
+            floors_for(&t, "officeSuite", "office", 3.0, &mut {
+                let mut m = mulberry32(3.0);
+                move || m.next()
+            })
+            .as_deref(),
+            f["id"].as_str()
+        );
+        assert_eq!(
+            flats_over_for(&t, "cafeSmall", 3.0, &mut {
+                let mut m = mulberry32(9.0);
+                move || m.next()
+            })
+            .as_deref(),
+            f["over"].as_str()
+        );
     }
 
     // `town.ts` `turner`, as flats and the sample turn plots.
@@ -3587,8 +5275,22 @@ pub(crate) mod tests {
     fn turner_is_the_tss() {
         for (facing, want) in goldens()["turned"].as_array().unwrap().iter().enumerate() {
             let turn = turner(3.0, 5.0, 12.0, 9.0, facing as u8);
-            let r = crate::town_types::Rect { x: 1.0, z: 2.0, w: 9.4, d: 3.0, look: None };
-            let o = Placement { def: "sofa".into(), x: 2.0, z: 3.0, rot: 1.0, turn: Some(15.0), offset: Some([12.0, -7.0]), plot: None };
+            let r = crate::town_types::Rect {
+                x: 1.0,
+                z: 2.0,
+                w: 9.4,
+                d: 3.0,
+                look: None,
+            };
+            let o = Placement {
+                def: "sofa".into(),
+                x: 2.0,
+                z: 3.0,
+                rot: 1.0,
+                turn: Some(15.0),
+                offset: Some([12.0, -7.0]),
+                plot: None,
+            };
             let got = serde_json::json!({
                 "facing": facing,
                 "point": turn.point([2.5, 1.5]),

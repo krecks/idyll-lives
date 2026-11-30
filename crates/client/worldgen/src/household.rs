@@ -12,17 +12,29 @@ pub fn residents_of(content: &Content, h: &HouseholdDraft) -> Residents {
     let mut paired: Vec<&str> = Vec::new();
     let mut couples = 0.0;
     for b in &h.bonds {
-        if b.preset != "partners" || paired.contains(&b.a.as_str()) || paired.contains(&b.b.as_str()) {
+        if b.preset != "partners"
+            || paired.contains(&b.a.as_str())
+            || paired.contains(&b.b.as_str())
+        {
             continue;
         }
         let both = [&b.a, &b.b].map(|u| h.members.iter().find(|m| &m.uid == u));
-        if !both.iter().all(|m| m.is_some_and(|m| content.is_adult(m.age))) {
+        if !both
+            .iter()
+            .all(|m| m.is_some_and(|m| content.is_adult(m.age)))
+        {
             continue;
         }
         paired.extend([b.a.as_str(), b.b.as_str()]);
         couples += 1.0;
     }
-    let mut r = Residents { couples, adults: 0.0, children: 0.0, babies: 0.0, stages: Some(vec![]) };
+    let mut r = Residents {
+        couples,
+        adults: 0.0,
+        children: 0.0,
+        babies: 0.0,
+        stages: Some(vec![]),
+    };
     for m in &h.members {
         if paired.contains(&m.uid.as_str()) {
             continue;
@@ -52,13 +64,20 @@ pub fn household_problems(content: &Content, h: &HouseholdDraft) -> Vec<String> 
         problems.push("Add at least one member".into());
     }
     if h.members.len() as f64 > content.rules.max_household {
-        problems.push(format!("At most {} members", client_base::js::number_to_string(content.rules.max_household)));
+        problems.push(format!(
+            "At most {} members",
+            client_base::js::number_to_string(content.rules.max_household)
+        ));
     }
     if !h.members.is_empty() && !h.members.iter().any(|m| content.is_adult(m.age)) {
         problems.push("A household needs a grown-up".into());
     }
     for m in &h.members {
-        let who = if m.name.trim().is_empty() { "Unnamed" } else { m.name.trim() };
+        let who = if m.name.trim().is_empty() {
+            "Unnamed"
+        } else {
+            m.name.trim()
+        };
         if m.name.trim().is_empty() {
             problems.push("Every member needs a name".into());
         }
@@ -72,11 +91,21 @@ pub fn household_problems(content: &Content, h: &HouseholdDraft) -> Vec<String> 
             continue;
         }
         let both = [&b.a, &b.b].map(|u| h.members.iter().find(|m| &m.uid == u));
-        if let [Some(x), Some(y)] = both {
-            if !(content.is_adult(x.age) && content.is_adult(y.age)) {
-                let name = |m: &client_base::household_types::SimDraft| if m.name.trim().is_empty() { "Unnamed".to_string() } else { m.name.trim().to_string() };
-                problems.push(format!("{} and {}: only grown-ups can be partners", name(x), name(y)));
-            }
+        if let [Some(x), Some(y)] = both
+            && !(content.is_adult(x.age) && content.is_adult(y.age))
+        {
+            let name = |m: &client_base::household_types::SimDraft| {
+                if m.name.trim().is_empty() {
+                    "Unnamed".to_string()
+                } else {
+                    m.name.trim().to_string()
+                }
+            };
+            problems.push(format!(
+                "{} and {}: only grown-ups can be partners",
+                name(x),
+                name(y)
+            ));
         }
     }
     problems
@@ -95,7 +124,9 @@ mod tests {
     /// A couple and their child of `age`.
     fn family(age: f64) -> HouseholdDraft {
         let member = |uid: &str, years: f64| {
-            format!(r##"{{"uid":"{uid}","name":"{uid}","gender":"female","attractedTo":["male"],"appearance":{{"body":"#fff","skin":"#eee","hair":"#000","hairStyle":"sideSwept","height":1}},"traits":[],"perks":[],"age":{years}}}"##)
+            format!(
+                r##"{{"uid":"{uid}","name":"{uid}","gender":"female","attractedTo":["male"],"appearance":{{"body":"#fff","skin":"#eee","hair":"#000","hairStyle":"sideSwept","height":1}},"traits":[],"perks":[],"age":{years}}}"##
+            )
         };
         let json = format!(
             r#"{{"name":"Nakamura","members":[{},{},{}],"bonds":[{{"a":"jonah","b":"elif","preset":"partners"}},{{"a":"ravi","b":"jonah","preset":"parent"}},{{"a":"ravi","b":"elif","preset":"parent"}}]}}"#,
@@ -114,27 +145,69 @@ mod tests {
         let lot = *t.lot_sizes.as_ref().unwrap().get("medium").unwrap();
         let who = Furnishing::Residents(who.clone());
         (1..=n)
-            .filter_map(|k| generate_house(cfg, info, lot, t.plot.width, "medium", k as f64 * 7919.0, content().lamp_tiles, content().window_tiles, Some(&who), Some(GardenSize::Roomy)))
+            .filter_map(|k| {
+                generate_house(
+                    cfg,
+                    info,
+                    lot,
+                    t.plot.width,
+                    "medium",
+                    k as f64 * 7919.0,
+                    content().lamp_tiles,
+                    content().window_tiles,
+                    Some(&who),
+                    Some(GardenSize::Roomy),
+                )
+            })
             .filter(|h| h.bedrooms >= 2.0)
-            .map(|h| h.objects.iter().chain(h.upper.iter().flat_map(|u| &u.objects)).chain(h.basement.iter().flat_map(|b| &b.objects)).map(|o| o.def.clone()).collect())
+            .map(|h| {
+                h.objects
+                    .iter()
+                    .chain(h.upper.iter().flat_map(|u| &u.objects))
+                    .chain(h.basement.iter().flat_map(|b| &b.objects))
+                    .map(|o| o.def.clone())
+                    .collect()
+            })
             .collect()
     }
 
     fn may_use(def: &str, stage: &str) -> bool {
         let c = content();
         // (Nothing to do with it, a table: anyone's.)
-        c.object(def).is_some_and(|d| d.interactions.is_empty() || d.interactions.iter().any(|it| c.may_use(d, it, Some(stage))))
+        c.object(def).is_some_and(|d| {
+            d.interactions.is_empty()
+                || d.interactions
+                    .iter()
+                    .any(|it| c.may_use(d, it, Some(stage)))
+        })
     }
 
     fn child_beds() -> Vec<String> {
-        templates().r#gen.unwrap().residents.map(|r| r.beds.child).unwrap_or_default()
+        templates()
+            .r#gen
+            .unwrap()
+            .residents
+            .map(|r| r.beds.child)
+            .unwrap_or_default()
     }
 
     #[test]
     fn a_child_is_counted_at_their_life_stage() {
         let c = content();
-        assert_eq!(residents_of(c, &family(17.0)), Residents { couples: 1.0, adults: 0.0, children: 1.0, babies: 0.0, stages: Some(vec!["teen".into()]) });
-        assert_eq!(residents_of(c, &family(6.0)).stages, Some(vec!["child".into()]));
+        assert_eq!(
+            residents_of(c, &family(17.0)),
+            Residents {
+                couples: 1.0,
+                adults: 0.0,
+                children: 1.0,
+                babies: 0.0,
+                stages: Some(vec!["teen".into()])
+            }
+        );
+        assert_eq!(
+            residents_of(c, &family(6.0)).stages,
+            Some(vec!["child".into()])
+        );
         // Eighteen: a grown-up with a bed of their own.
         let r = residents_of(c, &family(18.0));
         assert_eq!((r.couples, r.adults, r.children), (1.0, 1.0, 0.0));
@@ -148,16 +221,29 @@ mod tests {
         assert!(homes.len() > 10);
         for defs in &homes {
             // A bed for two and one more (a child's bed, else the bedroom's own), each one a teenager may sleep in.
-            let beds: Vec<&String> = defs.iter().filter(|d| c.object(d).and_then(|o| o.group.as_deref()) == Some("beds") || child.contains(d)).collect();
+            let beds: Vec<&String> = defs
+                .iter()
+                .filter(|d| {
+                    c.object(d).and_then(|o| o.group.as_deref()) == Some("beds")
+                        || child.contains(d)
+                })
+                .collect();
             assert!(beds.len() >= 2);
             for d in &beds {
                 assert!(may_use(d, "teen"), "{d}");
             }
             assert!(!defs.iter().any(|d| d == "kidsBedCar"));
-            for d in defs.iter().filter(|d| c.object(d).and_then(|o| o.category.as_deref()) == Some("kids")) {
+            for d in defs
+                .iter()
+                .filter(|d| c.object(d).and_then(|o| o.category.as_deref()) == Some("kids"))
+            {
                 assert!(may_use(d, "teen"), "{d}");
             }
-            assert!(defs.iter().any(|d| c.object(d).is_some_and(|o| o.slots.unwrap_or(1.0) >= 2.0 && o.group.as_deref() == Some("beds"))));
+            assert!(
+                defs.iter().any(|d| c.object(d).is_some_and(
+                    |o| o.slots.unwrap_or(1.0) >= 2.0 && o.group.as_deref() == Some("beds")
+                ))
+            );
         }
     }
 
@@ -165,15 +251,30 @@ mod tests {
     fn partners_made_a_child_are_a_problem() {
         let c = content();
         let mut grown = family(12.0);
-        assert!(household_problems(c, &grown).iter().all(|p| !p.contains("partners")));
+        assert!(
+            household_problems(c, &grown)
+                .iter()
+                .all(|p| !p.contains("partners"))
+        );
         grown.members[1].age = 12.0;
-        assert!(household_problems(c, &grown).contains(&"jonah and elif: only grown-ups can be partners".to_string()));
+        assert!(
+            household_problems(c, &grown)
+                .contains(&"jonah and elif: only grown-ups can be partners".to_string())
+        );
     }
 
     #[test]
     fn a_little_ones_room_may_have_the_race_car_bed_and_toys() {
         let homes = furnished(&residents_of(content(), &family(6.0)), 60);
-        assert!(homes.iter().any(|defs| defs.iter().any(|d| d == "kidsBedCar")));
-        assert!(homes.iter().any(|defs| defs.iter().any(|d| d == "toyBox" || d == "rockingHorse")));
+        assert!(
+            homes
+                .iter()
+                .any(|defs| defs.iter().any(|d| d == "kidsBedCar"))
+        );
+        assert!(
+            homes
+                .iter()
+                .any(|defs| defs.iter().any(|d| d == "toyBox" || d == "rockingHorse"))
+        );
     }
 }
