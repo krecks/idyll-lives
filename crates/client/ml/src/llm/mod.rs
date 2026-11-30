@@ -4,6 +4,7 @@
 
 pub mod generate;
 pub mod gpu;
+mod prefill;
 pub mod tokenizer;
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

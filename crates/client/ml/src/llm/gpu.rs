@@ -3,6 +3,7 @@
 //! next step's embed reads it and moves the position on, so `CHAIN` steps go in one submit and their ids come back
 //! in one readback.
 
+use super::prefill::{Bufs, Prefill, TP};
 use crate::spike::cpu::Shape;
 use crate::spike::pack::Header;
 use std::collections::HashMap;
@@ -14,7 +15,7 @@ use wgpu::util::DeviceExt;
 
 /// Decode steps a submit (RUST-PLAN.md 5: 8 ids come back at once; at most 7 written past a stop).
 pub const CHAIN: usize = 8;
-/// Prompt steps a submit.
+/// Prompt tokens a submit (at most; a kept prefix's end ends one too).
 pub const PREFILL_CHAIN: usize = 64;
 
 /// How the sampler picks (`GenParams` as the GPU reads it) and `generate.ts`'s rules it keeps on the GPU.
@@ -35,21 +36,28 @@ pub struct Sample {
 pub const MAX_BARS: usize = 48;
 
 /// The run's state (`llm.wgsl`): 64 words, then a bit a token for those written (`SEEN`), a bit a token for the
-/// barred starts (`BARS`), and each output-layer workgroup's likeliest logit and its id (`PART`).
+/// barred starts (`BARS`), each output-layer workgroup's likeliest logit and its id (`PART`), and the prompt's plan
+/// (`PLAN`: each prefill dispatch's token count).
 const STATE: usize = 64;
 
-fn state_words(vocab: usize, rpw: usize) -> usize {
-    STATE + 2 * vocab.div_ceil(32) + 2 * vocab / rpw
+fn state_words(vocab: usize, rpw: usize, ctx: usize) -> usize {
+    STATE + 2 * vocab.div_ceil(32) + 2 * vocab / rpw + ctx + 1
 }
 
 fn state_consts(vocab: usize, rpw: usize) -> String {
     let bits = vocab.div_ceil(32);
     format!(
-        "const SEEN: u32 = {STATE}u; const BARS: u32 = {}u; const PART: u32 = {}u; const NG: u32 = {}u;",
+        "const SEEN: u32 = {STATE}u; const BARS: u32 = {}u; const PART: u32 = {}u; const NG: u32 = {}u; const PLAN: u32 = {}u;",
         STATE + bits,
         STATE + 2 * bits,
-        vocab / rpw
+        vocab / rpw,
+        plan_at(vocab, rpw)
     )
+}
+
+/// Where the prompt's plan starts in the state: each prefill dispatch's token count.
+fn plan_at(vocab: usize, rpw: usize) -> usize {
+    STATE + 2 * vocab.div_ceil(32) + 2 * vocab / rpw
 }
 
 /// A chain's tokens, and the step (from the reply's start) whose logits were not all numbers, if any.
@@ -78,7 +86,7 @@ struct Entry {
     kv: Option<wgpu::Buffer>,
 }
 
-fn storage(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
+pub(super) fn storage(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
         size: size.max(4).next_multiple_of(4),
@@ -90,7 +98,11 @@ fn storage(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
 }
 
 /// A bind group layout of storage buffers (`true`: read-only), and a uniform at `uniform` if given.
-fn layout(device: &wgpu::Device, ro: &[bool], uniform: Option<u32>) -> wgpu::BindGroupLayout {
+pub(super) fn layout(
+    device: &wgpu::Device,
+    ro: &[bool],
+    uniform: Option<u32>,
+) -> wgpu::BindGroupLayout {
     let mut entries: Vec<wgpu::BindGroupLayoutEntry> = ro
         .iter()
         .enumerate()
@@ -264,7 +276,7 @@ pub struct GpuLlm {
     readback: wgpu::Buffer,
     /// A prompt step's dispatches, and the extra ones of a decode step.
     body: Vec<Op>,
-    advance: Op,
+    prefill: Prefill,
     head: Vec<Op>,
     /// Decode steps a submit (`CHAIN`; at most 16).
     pub chain: usize,
@@ -280,7 +292,7 @@ pub struct GpuLlm {
     written: usize,
 }
 
-const CONV_LAYER: u64 = 8192;
+pub(super) const CONV_LAYER: u64 = 8192;
 
 /// The limits the spike asks for: the defaults, with the adapter's storage buffers a stage (the voice GEMM binds 9).
 pub fn limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
@@ -292,7 +304,7 @@ pub fn limits(adapter: &wgpu::Adapter) -> wgpu::Limits {
 }
 
 /// Lanes a row in the GEMV (`ML_LANES` natively, to try others).
-fn lanes() -> usize {
+pub(super) fn lanes() -> usize {
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(n) = std::env::var("ML_LANES").ok().and_then(|v| v.parse().ok()) {
         return n;
@@ -335,7 +347,7 @@ impl GpuLlm {
         let logits = buf("logits", sh.vocab as u64 * 4);
         let sc = buf("scores", sh.heads as u64 * ctx as u64 * 4);
         let rpw = 256 / lanes();
-        let words = state_words(sh.vocab, rpw);
+        let words = state_words(sh.vocab, rpw, ctx);
         let state = buf("state", words as u64 * 4);
         let prompt = buf("prompt", ctx as u64 * 4);
         let ids = buf("ids", ctx as u64 * 4);
@@ -411,7 +423,6 @@ impl GpuLlm {
         const ROPE: usize = 8;
         const ATTEND: usize = 9;
         const SAMPLE: usize = 10;
-        const ADVANCE: usize = 11;
         let kernels = vec![
             kernel(
                 &device,
@@ -518,15 +529,6 @@ impl GpuLlm {
                 include_str!("wgsl/sample.wgsl"),
                 "sample",
                 layout(&device, &[false, false, false, true, true], Some(5)),
-            )
-            .await,
-            kernel(
-                &device,
-                "advance",
-                &consts,
-                include_str!("wgsl/sample.wgsl"),
-                "advance",
-                layout(&device, &[false], None),
             )
             .await,
         ];
@@ -674,7 +676,21 @@ impl GpuLlm {
                 count: 1,
             },
         ];
-        let advance = op(ADVANCE, &[&state], 1);
+        let prefill = Prefill::new(
+            &device,
+            &sh,
+            &consts,
+            &weights,
+            Bufs {
+                state: &state,
+                prompt: &prompt,
+                conv: &conv,
+                kv: &kv,
+                ctx,
+            },
+        )
+        .await?;
+        gpu_bytes += prefill.gpu_bytes;
         Ok(GpuLlm {
             device,
             queue,
@@ -692,7 +708,7 @@ impl GpuLlm {
             subs,
             readback,
             body,
-            advance,
+            prefill,
             head,
             gpu_bytes,
             chain: CHAIN,
@@ -712,9 +728,9 @@ impl GpuLlm {
         read_back(&self.device, &self.readback, 4).await;
     }
 
-    /// Dispatches a prompt step and a decode step take.
+    /// Dispatches a prompt chunk (`TP` tokens) and a decode step take.
     pub fn dispatches(&self) -> (usize, usize) {
-        (self.body.len() + 1, self.body.len() + self.head.len())
+        (self.prefill.dispatches(), self.body.len() + self.head.len())
     }
 
     /// Each dispatch of a decode step run `reps` times alone: (kernel label, workgroups, ms a dispatch). Natively
@@ -732,7 +748,6 @@ impl GpuLlm {
             "rope",
             "attend",
             "sample",
-            "advance",
         ];
         let mut out = vec![];
         for o in self.body.iter().chain(&self.head) {
@@ -774,6 +789,11 @@ impl GpuLlm {
         out
     }
 
+    /// The prompt chunk's dispatches alone (`Prefill::profile`): (kernel index, ms).
+    pub fn profile_prefill(&self, reps: usize, now: &dyn Fn() -> f64) -> Vec<(usize, f64)> {
+        self.prefill.profile(&self.device, &self.queue, reps, now)
+    }
+
     /// Writes `bytes` at `offset` into the tensor's buffer (a multiple of 4 long, or the tensor's end).
     pub fn upload(&self, name: &str, offset: u64, bytes: &[u8]) {
         if let Some(b) = self.weights.get(name) {
@@ -787,17 +807,12 @@ impl GpuLlm {
         }
     }
 
-    fn record(&self, steps: usize, decode: bool) -> wgpu::CommandEncoder {
+    fn record(&self, steps: usize) -> wgpu::CommandEncoder {
         let mut enc = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = enc.begin_compute_pass(&Default::default());
             for _ in 0..steps {
-                let tail: &[Op] = if decode {
-                    &self.head
-                } else {
-                    std::slice::from_ref(&self.advance)
-                };
-                for o in self.body.iter().chain(tail) {
+                for o in self.body.iter().chain(&self.head) {
                     pass.set_pipeline(&self.kernels[o.kernel].pipeline);
                     pass.set_bind_group(0, &o.group, &[]);
                     pass.dispatch_workgroups(o.count, 1, 1);
@@ -962,27 +977,64 @@ impl GpuLlm {
         Ok(())
     }
 
-    /// Reads the prompt from where `begin` left it to its last token (that one is the first written step's), in
-    /// chains of `PREFILL_CHAIN`; keeps the state at each `keep` end (in order).
+    /// Reads the prompt from where `begin` left it to its last token (that one is the first written step's), `TP`
+    /// tokens a dispatch, up to `PREFILL_CHAIN` a submit; keeps the state at each `keep` end (in order).
     pub fn read_prompt(&mut self, keep: &[Keep]) {
         let all = self.prompt_ids.clone();
         let last = all.len() - 1;
+        // The plan: chunks of at most TP tokens, none across a kept end.
+        let mut chunks = vec![];
         let mut at = self.live.len();
         while at < last {
-            let next_end = keep
+            let end = keep
                 .iter()
                 .map(|k| k.end)
                 .find(|&e| e > at)
                 .unwrap_or(last)
                 .min(last);
-            let n = (next_end - at).min(PREFILL_CHAIN);
-            let mut enc = self.record(n, false);
+            let n = (end - at).min(TP);
+            chunks.push((at, n));
             at += n;
-            if let Some(k) = keep.iter().find(|k| k.end == at) {
+        }
+        if chunks.is_empty() {
+            return;
+        }
+        let rpw = 256 / super::gpu::lanes();
+        let mut plan: Vec<u32> = chunks.iter().map(|c| c.1 as u32).collect();
+        plan.push(0);
+        self.queue
+            .write_buffer(&self.state, 44, as_bytes(&[0, plan[0]]));
+        self.queue.write_buffer(
+            &self.state,
+            plan_at(self.shape.vocab, rpw) as u64 * 4,
+            as_bytes(&plan),
+        );
+        let mut i = 0;
+        while i < chunks.len() {
+            // A submit: chunks up to PREFILL_CHAIN tokens, or to a kept end.
+            let mut j = i;
+            let mut tokens = 0;
+            while j < chunks.len() && (j == i || tokens + chunks[j].1 <= PREFILL_CHAIN) {
+                tokens += chunks[j].1;
+                j += 1;
+                if keep
+                    .iter()
+                    .any(|k| k.end == chunks[j - 1].0 + chunks[j - 1].1)
+                {
+                    break;
+                }
+            }
+            let mut enc = self.device.create_command_encoder(&Default::default());
+            {
+                let mut pass = enc.begin_compute_pass(&Default::default());
+                self.prefill.record(&mut pass, j - i);
+            }
+            let end = chunks[j - 1].0 + chunks[j - 1].1;
+            if let Some(k) = keep.iter().find(|k| k.end == end) {
                 let from = k.parent.as_ref().map_or(0, |p| p.1);
                 let conv = storage(&self.device, "prefix conv", self.conv.size());
                 enc.copy_buffer_to_buffer(&self.conv, 0, &conv, 0, None);
-                let rows = at - from;
+                let rows = end - from;
                 let kv = (rows > 0).then(|| {
                     let b = storage(
                         &self.device,
@@ -1001,7 +1053,7 @@ impl GpuLlm {
                 self.prefixes.push(Entry {
                     key: k.key.clone(),
                     parent: k.parent.as_ref().map(|p| p.0.clone()),
-                    ids: all[..at].to_vec(),
+                    ids: all[..end].to_vec(),
                     base: from,
                     conv,
                     kv,
@@ -1011,6 +1063,7 @@ impl GpuLlm {
                 }
             }
             self.queue.submit([enc.finish()]);
+            i = j;
         }
         self.live = all[..last].to_vec();
     }
@@ -1021,7 +1074,7 @@ impl GpuLlm {
         if self.written + n > self.ctx {
             return Err("past the cache's positions".into());
         }
-        let mut enc = self.record(n, true);
+        let mut enc = self.record(n);
         enc.copy_buffer_to_buffer(
             &self.ids,
             self.written as u64 * 4,
@@ -1029,16 +1082,26 @@ impl GpuLlm {
             0,
             Some(n as u64 * 4),
         );
-        enc.copy_buffer_to_buffer(&self.state, 20, &self.readback, 64, Some(4));
+        // st[3] (tokens written) and st[5] (the first odd logit) after the ids.
+        enc.copy_buffer_to_buffer(&self.state, 12, &self.readback, 64, Some(12));
         self.queue.submit([enc.finish()]);
-        let bytes = read_back(&self.device, &self.readback, 68).await;
-        if bytes.len() < 68 {
+        let bytes = read_back(&self.device, &self.readback, 76).await;
+        if bytes.len() < 76 {
             return Err("readback failed".into());
         }
         let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+        // A command buffer the GPU dropped (seen once natively while other processes loaded the GPU) leaves the
+        // last chain's ids in the readback: refused, not written as text.
+        if word(16) as usize != self.written + n {
+            return Err(format!(
+                "the GPU wrote {} tokens where {} were asked for: its work was lost",
+                word(16),
+                self.written + n
+            ));
+        }
         self.written += n;
         self.live = self.prompt_ids.clone();
-        let odd = word(16);
+        let odd = word(18);
         Ok(Chain {
             ids: (0..n).map(word).collect(),
             non_finite_at: (odd > 0).then(|| odd as usize - 1),

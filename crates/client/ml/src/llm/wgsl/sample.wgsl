@@ -5,8 +5,7 @@
 // speech a sentence's end with a closing quote becomes its plain stand-in (`subs`), and the sentences finished so
 // far move on by the token's transitions (`rules`: st[7] = finished << 2 | the in-a-run state; st[6] the sentences
 // asked for). The token goes where the next embed reads it, its bit is set (st[SEEN..]) and the position moves on.
-// st[5]: the first step whose chosen logit was not finite, or whose draw met a NaN or +inf, plus one. `advance`: the
-// position moves on (prompt steps).
+// st[5]: the first step whose chosen logit was not finite, or whose draw met a NaN or +inf, plus one.
 struct Params {
   temperature: f32,
   top_p: f32,
@@ -248,7 +247,3 @@ fn finish(pick: u32, written: u32, plain: bool) {
   st[0] = st[0] + 1u;
 }
 
-@compute @workgroup_size(1)
-fn advance() {
-  st[0] = st[0] + 1u;
-}

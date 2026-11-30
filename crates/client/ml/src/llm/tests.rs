@@ -560,4 +560,37 @@ fn bench_llm_native() {
     for (k, (n, ms)) in &sum {
         println!("  {k}: {n} a step, {:.1} us each", ms * 1000.0 / *n as f64);
     }
+    let names = [
+        "embed",
+        "advance",
+        "prep norm",
+        "prep",
+        "prep ffn",
+        "gemm in",
+        "gemm qkv",
+        "gemm add",
+        "gemm gate-up",
+        "gemm down",
+        "conv",
+        "rope",
+        "attend",
+    ];
+    let mut sum: std::collections::BTreeMap<&str, (usize, f64)> = Default::default();
+    for (k, ms) in e.gpu.profile_prefill(20, &now) {
+        let s = sum.entry(names[k]).or_default();
+        s.0 += 1;
+        s.1 += ms;
+    }
+    let total: f64 = sum.values().map(|v| v.1).sum();
+    for (k, (n, ms)) in &sum {
+        println!(
+            "  prefill {k}: {n} a chunk, {:.1} us each, {:.2} ms a chunk",
+            ms * 1000.0 / *n as f64,
+            ms
+        );
+    }
+    println!(
+        "  prefill: {total:.2} ms a chunk of {} tokens",
+        super::prefill::TP
+    );
 }
