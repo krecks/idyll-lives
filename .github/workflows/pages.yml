@@ -130,7 +130,7 @@ jobs:
       - name: Native wasm-opt
         run: tools/ci-binaryen.sh
 
-      # `bun run rs`: the Rust client's five wasm modules (tools/wasm-cache.sh, optimised by the native wasm-opt above)
+      # `bun run rs`: the Rust client's six wasm modules (tools/wasm-cache.sh, optimised by the native wasm-opt above)
       # and its page, served beside the game at /rs/; the build copies them into dist/. Held to their size budgets next.
       - name: WebAssembly, voice model and language model
         working-directory: web
