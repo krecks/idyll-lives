@@ -194,6 +194,10 @@ impl Client {
                             if name == "__gameStats" {
                                 self.bench.session =
                                     self.lot.as_ref().and_then(lot_view::LotView::session_stats);
+                                // (The HUD's cost rules beside the session's, U-03.)
+                                if let (Some(shell), Some(stats)) = (&self.shell, &mut self.bench.session) {
+                                    stats["hud"] = shell.hud_stats();
+                                }
                             }
                             self.bench.call(id, name, &args);
                         }

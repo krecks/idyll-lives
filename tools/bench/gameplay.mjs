@@ -76,9 +76,15 @@
  *
  * Needs the dev server (the `?gpustats` hook is a debug hook), so `--url` must point at one; or `--prod` (a build that keeps
  * the debug hooks).
+ *
+ * `--client rs`: the Rust client (`/rs/`, a bench build: `cargo client-loader --dev --bench`; its models served from
+ * `web/.assets/out`). Until its New game (P4, U-07) the entry is the village bench save imported through Load game and
+ * continued (`--world`, `--code`, `--home` and `--household` do not apply); the steady stage is the same steps with the
+ * same selectors (`.hud-root`, `.speeds button`, the speed keys, `__gameStats`, `__osw`, `__memCensus`).
  */
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -706,16 +712,17 @@ async function runOnce(n) {
           // (The dev server's module, the same instance the game uses.)
           town = (await import('/src/ui/app.svelte.ts')).app.town;
         } catch {}
-        const home = osw?.home?.() ?? null;
-        const sims = osw?.sims?.() ?? null;
+        // (Awaited: the Rust client's hooks answer with a Promise.)
+        const home = (await osw?.home?.()) ?? null;
+        const sims = (await osw?.sims?.()) ?? null;
         return {
           plots: town?.slots?.length ?? null,
           households: town ? town.households.length + 1 : null,
           residents: sims?.length ?? null,
           // (The household's residents on its own lot just then: the rest are out.)
           atHome: sims && home ? sims.filter((s) => s.plot === home.id).length : null,
-          objects: osw?.objects?.().length ?? null,
-          minute: osw?.snapshotMinute?.() ?? null,
+          objects: (await osw?.objects?.())?.length ?? null,
+          minute: (await osw?.snapshotMinute?.()) ?? null,
         };
       }),
       15000,
@@ -855,7 +862,7 @@ async function runOnce(n) {
   });
 
   const query = ['profile', 'gpustats', `quality=${preset}`, `hud=${hud}`, renderer === 'webgl' ? 'renderer=webgl' : '', memtrace ? 'memtrace' : '', ...worldQuery].filter(Boolean).join('&');
-  const url = `${base}/?${query}`;
+  const url = rs ? `${base.replace(/\/rs\/?$/, '')}/rs/?${new URLSearchParams({ opt: rs.opt })}&gpustats` : `${base}/?${query}`;
   const menuUp = () => page.waitForFunction(() => !!document.querySelector('.main-menu, .menu') && !document.querySelector('.loading'), null, { timeout: startupTimeout * 1000, polling: 100 });
 
   try {
@@ -920,9 +927,23 @@ async function runOnce(n) {
       }
     })();
     const wait = { timeout: entryTimeout * 1000, polling: 100 };
+    if (rs) {
+      // The Rust client: the village save imported through Load game, then Continue (its New game is P4's).
+      await page.getByRole('button', { name: 'Load game' }).click({ timeout: entryTimeout * 1000 });
+      const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });
+      await page.getByRole('button', { name: 'Import a save…' }).click();
+      await (await chooser).setFiles(rs.save);
+      await page.locator('button.continue').waitFor({ timeout: entryTimeout * 1000 });
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(500);
+      played.home = 'village';
+      played.household = 'Novak';
+    }
     const enabled = (label) => page.waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), label.source, wait);
-    await page.getByText('New game', { exact: true }).click({ timeout: entryTimeout * 1000 });
-    for (const label of [/Lay out the streets/, /Build the town/, /Choose a household/]) {
+    const pressedAt0 = Date.now();
+    if (rs) await page.locator('button.continue').click();
+    else await page.getByText('New game', { exact: true }).click({ timeout: entryTimeout * 1000 });
+    for (const label of rs ? [] : [/Lay out the streets/, /Build the town/, /Choose a household/]) {
       const button = page.getByRole('button', { name: label });
       await button.waitFor({ timeout: entryTimeout * 1000 });
       await enabled(label);
@@ -931,33 +952,38 @@ async function runOnce(n) {
       if (!played.code) played.code = await page.evaluate(() => document.querySelector('input.code')?.value ?? null);
       await button.click();
     }
-    await page.waitForFunction(
-      () => {
-        const faces = [...document.querySelectorAll('.offer .face')];
-        return faces.length > 0 && faces.every((f) => f.querySelector('img'));
-      },
-      null,
-      { timeout: entryTimeout * 1000, polling: 50 },
-    );
-    await page.waitForTimeout(500);
-    // The households whose home is of the kind asked for: a card's `data-home` is "12" for a house's lot and
-    // "12:3" for a flat (builds before flats name the lot alone, `data-slot`).
-    const cards = await page.evaluate(() =>
-      [...document.querySelectorAll('.offer .card[data-home], .offer .card[data-slot]')].map((c) => ({ home: c.getAttribute('data-home') ?? c.getAttribute('data-slot'), name: c.querySelector('.info b')?.textContent?.trim() ?? '' })),
-    );
-    const fitting = cards.map((c, i) => ({ ...c, i })).filter((c) => homeKind === 'any' || (homeKind === 'flat') === c.home.includes(':'));
-    const count = fitting.length;
-    if (!count) fail(`no household living in a ${homeKind} to Play (of ${cards.length} offered)`);
-    const chosen = fitting[Math.min(pick, count - 1)];
-    played.home = chosen.home;
-    played.household = chosen.name;
-    await page.locator('.offer .card[data-home] .go, .offer .card[data-slot] .go').nth(chosen.i).click({ timeout: entryTimeout * 1000 });
-    const moveIn = page.locator('.btn.move-in');
-    await moveIn.waitFor({ timeout: entryTimeout * 1000 });
-    await page.waitForFunction(() => !!document.querySelector('.btn.move-in:not(:disabled)'), null, wait);
-    await page.waitForTimeout(500);
-    const pressedAt = Date.now();
-    await moveIn.click();
+    let cards = [];
+    let count = 1;
+    let pressedAt = pressedAt0;
+    if (!rs) {
+      await page.waitForFunction(
+        () => {
+          const faces = [...document.querySelectorAll('.offer .face')];
+          return faces.length > 0 && faces.every((f) => f.querySelector('img'));
+        },
+        null,
+        { timeout: entryTimeout * 1000, polling: 50 },
+      );
+      await page.waitForTimeout(500);
+      // The households whose home is of the kind asked for: a card's `data-home` is "12" for a house's lot and
+      // "12:3" for a flat (builds before flats name the lot alone, `data-slot`).
+      cards = await page.evaluate(() =>
+        [...document.querySelectorAll('.offer .card[data-home], .offer .card[data-slot]')].map((c) => ({ home: c.getAttribute('data-home') ?? c.getAttribute('data-slot'), name: c.querySelector('.info b')?.textContent?.trim() ?? '' })),
+      );
+      const fitting = cards.map((c, i) => ({ ...c, i })).filter((c) => homeKind === 'any' || (homeKind === 'flat') === c.home.includes(':'));
+      count = fitting.length;
+      if (!count) fail(`no household living in a ${homeKind} to Play (of ${cards.length} offered)`);
+      const chosen = fitting[Math.min(pick, count - 1)];
+      played.home = chosen.home;
+      played.household = chosen.name;
+      await page.locator('.offer .card[data-home] .go, .offer .card[data-slot] .go').nth(chosen.i).click({ timeout: entryTimeout * 1000 });
+      const moveIn = page.locator('.btn.move-in');
+      await moveIn.waitFor({ timeout: entryTimeout * 1000 });
+      await page.waitForFunction(() => !!document.querySelector('.btn.move-in:not(:disabled)'), null, wait);
+      await page.waitForTimeout(500);
+      pressedAt = Date.now();
+      await moveIn.click();
+    }
     // (Fewer beds than sleepers: step 5 asks first, and is answered.)
     const asked = () => [...document.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Move in anyway');
     await page.waitForFunction(`(${asked})() || (!!document.querySelector('.hud-root') && !document.querySelector('.loading'))`, null, wait);
@@ -1591,6 +1617,27 @@ const countBy = (list, key) => {
   return out;
 };
 
+/** The Rust client: its models served from this tree, the village save as a file to import (as `loading.mjs`). */
+let rs = null;
+if (CLIENT === 'rs') {
+  if (prod) bad('--prod is the TS client\'s build: the Rust client is a `cargo client-loader --bench` build on the dev server');
+  const assets = join(ROOT, 'web/.assets/out');
+  const files = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      const file = Bun.file(join(assets, path));
+      const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+      return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+    },
+  });
+  mkdirSync(out, { recursive: true });
+  const save = join(out, 'village-save.json');
+  const village = gunzipSync(readFileSync(join(ROOT, 'web/public/bench/village.json.gz'))).toString('utf8');
+  writeFileSync(save, JSON.stringify({ kind: 'idyll-lives-save', format: 1, name: 'Village', household: 'Novak', members: [], day: 1, minute: 600, data: village }));
+  rs = { opt: `http://localhost:${files.port}/`, save, files };
+}
+
 // ---------------------------------------------------------------- environment
 
 const environment = {
@@ -1725,7 +1772,7 @@ const md = [
   '## Command',
   '',
   '```',
-  `bun tools/bench/gameplay.mjs --runs ${runs} --secs ${secs} --seed ${seed}${code ? ` --code ${code}` : ''}${made.world ? ` --world ${made.world}${made.query ? ` --options ${made.query.replaceAll(':', '=')}` : ''}` : ''} --home ${homeKind} --household ${pick} --reads ${readsFlag} --preset ${preset} --renderer ${renderer} --hud ${hud}${warm ? ' --warm' : ''}${has('headed') ? ' --headed' : ''}${profileHeap ? ' --heapprofile' : ''}${memtrace ? ' --memtrace' : ''}${dumps ? '' : ' --no-dumps'}${voices ? ' --voices' : ''}${prod ? ' --prod' : ''}`,
+  `bun tools/bench/gameplay.mjs --runs ${runs} --secs ${secs} --seed ${seed}${code ? ` --code ${code}` : ''}${made.world ? ` --world ${made.world}${made.query ? ` --options ${made.query.replaceAll(':', '=')}` : ''}` : ''} --home ${homeKind} --household ${pick} --reads ${readsFlag} --preset ${preset} --renderer ${renderer} --hud ${hud}${warm ? ' --warm' : ''}${has('headed') ? ' --headed' : ''}${profileHeap ? ' --heapprofile' : ''}${memtrace ? ' --memtrace' : ''}${dumps ? '' : ' --no-dumps'}${voices ? ' --voices' : ''}${prod ? ' --prod' : ''}${CLIENT === 'rs' ? ' --client rs' : ''}`,
   '```',
   '',
   `Expected runtime: ~${Math.round((secs + 40) * runs / 60)} min (${secs} s steady + ~40 s startup/entry/shutdown per run).`,

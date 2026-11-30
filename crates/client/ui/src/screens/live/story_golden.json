@@ -1,0 +1,305 @@
+{
+ "story": [
+  {
+   "event": {
+    "id": 0,
+    "tick": 0,
+    "importance": 1,
+    "kind": "met",
+    "a": 0,
+    "b": 2
+   },
+   "text": "Finn Novak met Mateo Ruiz",
+   "icon": "icon.social.introduce",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 1,
+    "tick": 997,
+    "importance": 1,
+    "kind": "becameFriends",
+    "a": 0,
+    "b": 1
+   },
+   "text": "Finn Novak and Zoe Novak are now friends",
+   "icon": "icon.social.chat",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 2,
+    "tick": 1994,
+    "importance": 1,
+    "kind": "promoted",
+    "a": 0,
+    "b": 0,
+    "career": 0,
+    "n": 1,
+    "pay": 250
+   },
+   "text": "Finn Novak got promoted to Investment Analyst \u2014 $250 bonus!",
+   "icon": "icon.ui.career",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 3,
+    "tick": 2991,
+    "importance": 1,
+    "kind": "promoted",
+    "a": 0,
+    "b": 0,
+    "career": 0,
+    "n": 1
+   },
+   "text": "Finn Novak got promoted!",
+   "icon": "icon.ui.career",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 4,
+    "tick": 3988,
+    "importance": 1,
+    "kind": "jobFound",
+    "a": 1,
+    "b": 1,
+    "career": 0,
+    "n": 0
+   },
+   "text": "Zoe Novak got a job: Summer Analyst",
+   "icon": "icon.ui.career",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 5,
+    "tick": 4985,
+    "importance": 1,
+    "kind": "skillUp",
+    "a": 0,
+    "b": 0,
+    "skill": 2,
+    "n": 3
+   },
+   "text": "Finn Novak reached Endurance level 3",
+   "icon": "icon.skill.endurance",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 6,
+    "tick": 5982,
+    "importance": 1,
+    "kind": "goalReached",
+    "a": 0,
+    "b": 0,
+    "goal": 0,
+    "n": 3
+   },
+   "text": "Finn Novak reached a goal: Get a job",
+   "icon": "icon.ui.career",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 7,
+    "tick": 6979,
+    "importance": 1,
+    "kind": "died",
+    "a": 2147483648,
+    "b": 2147483648
+   },
+   "text": "Old Tom passed away",
+   "icon": "icon.emotion.sad",
+   "tone": "bad",
+   "aboutUs": false
+  },
+  {
+   "event": {
+    "id": 8,
+    "tick": 7976,
+    "importance": 1,
+    "kind": "paidRent",
+    "a": 0,
+    "b": 0,
+    "n": 1234.4
+   },
+   "text": "Finn Novak's household paid $1,234 for rates and bills",
+   "icon": "icon.ui.funds",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 9,
+    "tick": 8973,
+    "importance": 1,
+    "kind": "graduated",
+    "a": 1,
+    "b": 1,
+    "n": 91
+   },
+   "text": "Zoe Novak finished school with an A",
+   "icon": "icon.skill.intelligence",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 10,
+    "tick": 9970,
+    "importance": 1,
+    "kind": "graduated",
+    "a": 1,
+    "b": 1,
+    "n": 55
+   },
+   "text": "Zoe Novak finished school with a C",
+   "icon": "icon.skill.intelligence",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 11,
+    "tick": 10967,
+    "importance": 1,
+    "kind": "accident",
+    "a": 0,
+    "b": 0,
+    "n": 0
+   },
+   "text": "Finn Novak had an accident",
+   "icon": "icon.bubble.bad",
+   "tone": "bad",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 12,
+    "tick": 11964,
+    "importance": 1,
+    "kind": "grewOlder",
+    "a": 1,
+    "b": 1,
+    "n": 2
+   },
+   "text": "Zoe Novak is a teenager now",
+   "icon": "icon.ui.calendar",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 13,
+    "tick": 12961,
+    "importance": 1,
+    "kind": "served",
+    "a": 0,
+    "b": 1,
+    "n": 0
+   },
+   "text": "Finn Novak brought Zoe Novak some ingredients",
+   "icon": "icon.social.offer",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 14,
+    "tick": 13958,
+    "importance": 1,
+    "kind": "served",
+    "a": 0,
+    "b": 1,
+    "n": 3
+   },
+   "text": "Finn Novak brought Zoe Novak a tasting menu",
+   "icon": "icon.social.offer",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 15,
+    "tick": 14955,
+    "importance": 1,
+    "kind": "boughtCar",
+    "a": 0,
+    "b": 0,
+    "n": 1
+   },
+   "text": "Finn Novak bought a new hatchback",
+   "icon": "icon.ui.funds",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 16,
+    "tick": 15952,
+    "importance": 1,
+    "kind": "bought",
+    "a": 0,
+    "b": 0,
+    "object": 3
+   },
+   "text": "Finn Novak bought a toilet",
+   "icon": "icon.ui.funds",
+   "tone": "good",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 17,
+    "tick": 16949,
+    "importance": 1,
+    "kind": "movedInWith",
+    "a": 0,
+    "b": 2,
+    "c": 1
+   },
+   "text": "Finn Novak moved in with Mateo Ruiz",
+   "icon": "icon.bubble.love",
+   "tone": "love",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 18,
+    "tick": 17946,
+    "importance": 1,
+    "kind": "fight",
+    "a": 0,
+    "b": 9
+   },
+   "text": "Finn Novak won a fight against Someone",
+   "icon": "icon.social.fight",
+   "tone": "bad",
+   "aboutUs": true
+  },
+  {
+   "event": {
+    "id": 19,
+    "tick": 18943,
+    "importance": 1,
+    "kind": "nonsense",
+    "a": 0,
+    "b": 2
+   },
+   "text": "Finn Novak and Mateo Ruiz",
+   "icon": "icon.need.social",
+   "tone": "good",
+   "aboutUs": true
+  }
+ ]
+}

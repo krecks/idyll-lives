@@ -860,6 +860,49 @@ impl LotView {
         }
     }
 
+    /// The HUD's turn (U-03): the session as the HUD's game, with what the picture says (`Picture`: the camera's
+    /// target and distance, the town view's blend, projections, the residents' spots, the ground's height) and the
+    /// session's own read of it (`Seen`, for the town map's dots). None without a session. What the HUD asked of
+    /// the session is performed with the session's frame (`play_frame`, after the interface's).
+    pub fn hud<R>(
+        &mut self,
+        canvas: [f32; 2],
+        scale: f32,
+        f: impl FnOnce(&mut Session, &client_ui::screens::live::Picture, &dyn Seen, (&client_game::overlays::Bubbles, &client_game::overlays::RoomTags)) -> R,
+    ) -> Option<R> {
+        let mut g = self.game.take()?;
+        g.session.at(g.clock);
+        let out = {
+            let rows = g.snap.rows.borrow();
+            let seen = self.seen(&rows, &g.snap.layout);
+            let land = self.ground.as_ref().map(|l| &l.layout);
+            let ground = |x: f64, z: f64| land.map_or(0.0, |l| l.height_at(x, z));
+            let project = |x: f64, y: f64, z: f64| seen.project(x, y, z);
+            let folk = &seen.folk;
+            let spot = |id: f64| {
+                let row = id as usize;
+                folk.0.and_then(|l| l.head(row)).or_else(|| folk.stands(row).map(|[x, z]| [x, ground(x, z), z]))
+            };
+            let o = &self.play.orbit;
+            let picture = client_ui::screens::live::Picture {
+                target: [o.target.x, o.target.z],
+                radius: o.radius,
+                blend: self.town.0,
+                project: &project,
+                spot: &spot,
+                ground: &ground,
+                scale,
+                canvas,
+            };
+            f(&mut g.session, &picture, &seen, (&g.bubbles, &g.rooms))
+        };
+        if g.session.asked() {
+            (g.wake)();
+        }
+        self.game = Some(g);
+        Some(out)
+    }
+
     /// A menu holds the game, or lets go of it (the shell's screens, U-06); false without a session yet.
     pub(super) fn play_paused(&mut self, paused: bool) -> bool {
         let Some(mut g) = self.game.take() else {
