@@ -120,6 +120,14 @@ fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
 }
 
 /// Whether the page shows the lot: every page but the probes'.
+/// What the game's life draws by chance: the bench's dice in a bench build (fixed-step runs repeat), else the browser's.
+fn dice() -> f64 {
+    #[cfg(feature = "bench")]
+    return crate::bench::dice();
+    #[cfg(not(feature = "bench"))]
+    js_sys::Math::random()
+}
+
 pub fn asked(url: &str) -> bool {
     param(url, "probe").is_none()
 }
@@ -412,6 +420,9 @@ fn patch(
 pub struct LotView {
     /// What the game says of itself for the screens (U-06): the clock, who lives where.
     pub story: Story,
+    /// Prepared behind the menus (the latest save, as the TS's `host.prepare`): its game loads and its lot is built,
+    /// but it takes no input, plays nothing and draws nothing until Continue shows it.
+    pub hidden: bool,
     loading: Rc<RefCell<Loading>>,
     wake: Rc<dyn Fn()>,
     viewed: bool,
@@ -1636,6 +1647,12 @@ impl LotView {
         }
     }
 
+    /// The simulation (once started), for the bench's fixed steps.
+    #[cfg(feature = "bench")]
+    pub fn with_bridge<R>(&self, f: impl FnOnce(&SimBridge) -> R) -> Option<R> {
+        self.loading.borrow().bridge.as_ref().map(f)
+    }
+
     /// The first picture of the lot is drawn.
     /// The bubbles and room tags to lay over the picture (G-12), once a game plays.
     pub fn overlays(&self) -> Option<(&client_game::overlays::Bubbles, &client_game::overlays::RoomTags)> {
@@ -1684,7 +1701,7 @@ impl LotView {
         wake: Rc<dyn Fn()>,
         setup: (client_base::settings::Settings, client_game::persist::Saves),
         link: &client_web::worker::Link,
-        save: Option<(String, Opened)>,
+        save: Option<(String, Option<Opened>)>,
     ) -> LotView {
         let loading = Rc::new(RefCell::new(Loading::default()));
         let stored = setup.1.clone();
@@ -1703,7 +1720,7 @@ impl LotView {
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {
                 _ if only_assets => Err(String::new()),
-                Some((save, from)) => content(&page).await.map(|c| (c, save, Some(from))),
+                Some((save, from)) => content(&page).await.map(|c| (c, save, from)),
                 None => game(&page, &stored).await,
             };
             {
@@ -1841,6 +1858,7 @@ impl LotView {
             now: None,
             reported: false,
             shading,
+            hidden: false,
             build: build_mode::BuildMode::new(url),
             game: None,
             early: Vec::new(),
@@ -1894,6 +1912,9 @@ impl LotView {
     /// The player's input to the orbit (`OrbitControls.attach`'s listeners): drags turn and pan, the wheel and keys
     /// zoom, turn and pan, a blur lets go.
     pub fn event(&mut self, event: &Input) {
+        if self.hidden && matches!(event, Input::Pointer { .. } | Input::Wheel { .. } | Input::Key { .. }) {
+            return;
+        }
         if let Input::Visible(false) = event {
             self.save_picture.give_up();
         }
@@ -2704,7 +2725,7 @@ impl LotView {
             }
         }
         drop(l);
-        if self.lot.is_none() {
+        if self.lot.is_none() || self.hidden {
             return more;
         }
         // The session's share of the frame (before the camera's: what it asks of the camera is in this picture).
@@ -2930,7 +2951,7 @@ impl LotView {
                             birds::BirdDraw::new(assets.clone()),
                             birds::Manifest(assets.clone()),
                             false,
-                            Box::new(js_sys::Math::random),
+                            Box::new(dice),
                         );
                         if let Some(job) = b.set_quality(BirdQuality {
                             count: q.count,
@@ -3535,6 +3556,8 @@ impl LotView {
                         o["tx"].as_f64().unwrap_or(0.0),
                         o["tz"].as_f64().unwrap_or(0.0),
                     );
+                    // (`townCentre=1`: round the main town's centre, the town view's.)
+                    let c = if o["town"] == true { self.town_centre } else { c };
                     (
                         START_ALPHA + 2.0 * PI * t / period,
                         b,

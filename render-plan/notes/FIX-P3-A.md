@@ -2,7 +2,7 @@
 
 Branch `p3fix/storeys-camera` (worktree `idyll-lives-worktrees/p3fix-storeys-camera`), from `feat/render-rs` c675de4af;
 `feat/render-rs` b7d2f7967 (D-02, G-05, G-06, FIX-P3-B, FIX-P3-C) merged in at the end, one conflict in `lot_view.rs`
-(two lines side by side, both kept).
+(two lines side by side, both kept), then ee1dbc936 (FIX-P3-D) without conflict.
 Not a plan row: `render-plan/p3-fit.md` gap 1 (S-01's, R-21's, G-10's open point) and `p3-check.md` gap 2. M3 Pro,
 Chromium 1248 headless on the real GPU (Playwright 1.64.1), this worktree's own Vite server (port 5571, started and
 stopped by each tool); other agents' builds and benches ran on the machine the whole time. The pictures and logs are in
@@ -164,9 +164,10 @@ the pairs here show is the same storey from the same side. The tone at dusk on t
   --features bench` 3. clippy `-D warnings --no-deps` clean on `client-render` and `client-game` (all targets) and
   `client` (wasm32 with and without `bench`; native all targets with `bench`); `cargo client-loader` builds the wasm
   on the dev and the release profile.
-- After the merge of `feat/render-rs` b7d2f7967 (dev profile): `rs-storeys.mjs` all 15, `rs-fit.mjs` 46 of 46 in the
-  worker and 46 of 46 on the main thread; the tests (228, 49 and 5 now) and clippy as above. The measures above are
-  of the branch before the merge.
+- After each merge of `feat/render-rs` (b7d2f7967, then ee1dbc936; dev profile): `rs-storeys.mjs` all 15,
+  `rs-fit.mjs` 46 of 46 in the worker and 46 of 46 on the main thread. After the first: the tests (228, 49 and 5
+  now) and clippy as above; after the second: `client`'s tests and clippy on wasm32 with `bench`. The measures above
+  are of the branch before the merges.
 
 ## Changed outside the lot view (the smallest that worked)
 

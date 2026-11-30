@@ -295,6 +295,9 @@ pub struct Renderer {
     resolution: f64,
     /// `?diag=freeze` or `set_frozen`: the clocks stand (each frame's step is 0).
     frozen: bool,
+    /// Fixed-step playback (the bench's `run`): the frame's clock, set for each frame (None: the refresh's time). The
+    /// pacer keeps the refresh's.
+    pub fixed: Option<f64>,
     /// The last drawn frame's time (ms).
     last: Option<f64>,
     shown_ms: f64,
@@ -319,6 +322,7 @@ impl Renderer {
             budget: Budget::default(),
             stats: Stats::default(),
             frozen: diag.has("freeze"),
+            fixed: None,
             diag,
             quality,
             resolution,
@@ -430,10 +434,12 @@ impl Renderer {
             return false;
         }
         self.pacer.request_animation_frame();
-        if !self.pacer.on_refresh(now) {
+        // (Fixed-step playback draws as fast as the frames come: no cap.)
+        if self.fixed.is_none() && !self.pacer.on_refresh(now) {
             // Not this refresh (the cap).
             return true;
         }
+        let now = self.fixed.unwrap_or(now);
         let Some(kind) = self.gate.decide(now, self.budget.any_due(now)) else {
             // Waiting for a job's slot or the water's next frame: nothing to draw yet.
             self.stats.held += 1;
