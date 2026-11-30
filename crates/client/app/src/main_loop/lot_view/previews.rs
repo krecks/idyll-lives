@@ -166,9 +166,6 @@ fn look(i: usize) -> Look {
 impl Previews {
     /// The previews the URL asks for (a bench build), or None.
     pub fn asked(url: &str) -> Option<Previews> {
-        if !cfg!(feature = "bench") {
-            return None;
-        }
         let ask = ask(url)?;
         Some(Previews {
             ask,
@@ -430,7 +427,6 @@ impl Previews {
     }
 
     /// The bench's report.
-    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
     pub fn report(&self) -> Value {
         let since = |t: Option<f64>| t.zip(self.asked_at).map(|(t, a)| t - a);
         json!({

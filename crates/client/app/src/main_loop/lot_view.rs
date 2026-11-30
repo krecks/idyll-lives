@@ -63,6 +63,7 @@ mod birds;
 mod build_mode;
 mod house;
 mod overview;
+#[cfg(feature = "bench")]
 mod previews;
 mod residents;
 mod street;
@@ -458,6 +459,7 @@ pub struct LotView {
     items: Option<Rc<Vec<ItemPlacement>>>,
     content: Option<Rc<Content>>,
     /// The previews a bench build's URL asks for (R-20; `lot_view/previews.rs`).
+    #[cfg(feature = "bench")]
     previews: Option<previews::Previews>,
     view: Option<PlotView>,
     /// The plot's middle on the ground.
@@ -1480,6 +1482,7 @@ impl LotView {
                 0
             },
             items: None,
+            #[cfg(feature = "bench")]
             previews: previews::Previews::asked(url),
             content: None,
             view: None,
@@ -2294,6 +2297,7 @@ impl LotView {
             return more;
         }
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
+        #[cfg(feature = "bench")]
         if let Some(p) = &mut self.previews {
             p.tick(now, renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), &self.wake);
         }
@@ -3144,12 +3148,14 @@ impl LotView {
     pub fn draw(&mut self, frame: &mut Frame) -> bool {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
+                #[cfg(feature = "bench")]
                 if let Some(p) = &mut self.previews {
                     p.draw(frame);
                     p.picture(frame, lot, camera, light);
                 }
                 let build = &self.build;
                 lot.draw_with(frame, camera, light, *size, |pass| build.draw(pass));
+                #[cfg(feature = "bench")]
                 if let Some(p) = &mut self.previews {
                     p.show(frame);
                 }
