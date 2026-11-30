@@ -128,12 +128,15 @@ fn section(b: &mut Build, title: &str, inside: impl FnOnce(&mut Build)) {
 
 /// A slider of 0 to 1 with its percentage beside it.
 fn volume(b: &mut Build, label: &str, value: &mut f64, disabled: bool) {
-    if !disabled {
-        b.slider(label, value, 0.0, 1.0, 0.05);
-    } else {
-        let mut same = *value;
-        b.slider(label, &mut same, 0.0, 1.0, 0.05);
-    }
+    // (A width of its own: the slider grows across its row, and the control's row has no room to give.)
+    b.with(El::row().w(160.0), |b| {
+        if !disabled {
+            b.slider(label, value, 0.0, 1.0, 0.05);
+        } else {
+            let mut same = *value;
+            b.slider(label, &mut same, 0.0, 1.0, 0.05);
+        }
+    });
     b.add(El::text(&format!("{}%", (*value * 100.0).round()), SMALL, TEXT_MUTED).w(40.0).tabular());
 }
 

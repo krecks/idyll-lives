@@ -155,6 +155,8 @@ impl Build<'_> {
                 if *old != element {
                     let measure = old.label.as_ref().map(|l| (&l.text, l.style, l.flow))
                         != element.label.as_ref().map(|l| (&l.text, l.style, l.flow));
+                    // (A shift is applied as the tree is placed: a new one alone needs a placing, not a layout.)
+                    ui.replace |= old.shift != element.shift;
                     *ui.tree.element_mut(node) = element;
                     if measure {
                         ui.tree.measure_again(node);

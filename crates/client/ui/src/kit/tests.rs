@@ -900,3 +900,27 @@ fn a_slider_is_right_after_one_build() {
     // 40 of 100 along the 300 the thumb's middle travels.
     assert_eq!(thumb[0], 120.0);
 }
+
+#[test]
+fn a_switch_flipped_moves_its_knob_across() {
+    // (The knob's x inside the switch: the placed box of the switch's size, then its child.)
+    fn knob(page: &Page) -> f32 {
+        let placed: Vec<_> = page.ui.tree.placed().map(|(p, _)| p.rect).collect();
+        let at = placed
+            .iter()
+            .position(|r| (r[2] / r[3] - 42.0 / 24.0).abs() < 0.01)
+            .expect("the switch placed");
+        (placed[at + 1][0] - placed[at][0]) / (placed[at][2] / 42.0)
+    }
+    let mut page = Page::new();
+    // (Nothing that loops: a loop places the tree on its own clock.)
+    page.state.quiet = true;
+    page.frame();
+    assert_eq!(knob(&page), 3.0);
+    page.click("switch", "One-way");
+    for _ in 0..3 {
+        page.frame();
+    }
+    // It failed before the shift made a placing: the track turned, the knob stayed at the left.
+    assert_eq!(knob(&page), 21.0);
+}
