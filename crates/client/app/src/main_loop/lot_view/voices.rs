@@ -104,18 +104,15 @@ fn make_hub(settings: VoiceSettings, wake: Rc<dyn Fn()>) {
     let site = SITE.with(|s| s.borrow().clone());
     wasm_bindgen_futures::spawn_local(async move {
         let compiled = async {
-            let response = wasm_bindgen_futures::JsFuture::from(
-                js_sys::global()
-                    .unchecked_into::<web_sys::WorkerGlobalScope>()
-                    .fetch_with_str(&site.module),
-            )
-            .await
-            .ok()?;
-            let module = wasm_bindgen_futures::JsFuture::from(
-                js_sys::WebAssembly::compile_streaming(&js_sys::Promise::resolve(&response)),
-            )
-            .await
-            .ok()?;
+            let response = client_web::fetch::fetch_response(&site.module, "low", None)
+                .await
+                .ok()?;
+            let module =
+                wasm_bindgen_futures::JsFuture::from(js_sys::WebAssembly::compile_streaming(
+                    &js_sys::Promise::resolve(&response).unchecked_into(),
+                ))
+                .await
+                .ok()?;
             Some(module)
         };
         let Some(module) = compiled.await else {
@@ -462,6 +459,31 @@ impl Voices {
             "gpu": self.tests.gpu, "reports": self.tests.reports.len(),
             "frameMs": { "mean": self.ms[0], "most": self.ms[1] },
         })
+    }
+}
+
+/// The game's session ended (`dispose`): voices paused for it may start again, its hold goes, its lines stop.
+impl Drop for Voices {
+    fn drop(&mut self) {
+        let Some(hub) = HUB.with(|h| h.borrow().clone()) else {
+            return;
+        };
+        let Ok(mut hub) = hub.try_borrow_mut() else {
+            return;
+        };
+        let Hub {
+            sched, voice, llm, ..
+        } = &mut *hub;
+        if let Some(h) = self.hold.take() {
+            sched.release(self.now, h);
+        }
+        if self.director.paused() {
+            voice.resume();
+            voice.apply_settings(sched);
+        }
+        for job in self.director.writing_jobs() {
+            llm.abort(job);
+        }
     }
 }
 

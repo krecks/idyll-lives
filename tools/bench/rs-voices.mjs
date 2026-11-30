@@ -6,7 +6,8 @@
  * speech bubble; lines come by themselves as the game plays; and slow frames while speech is made step the voices
  * down from the graphics card to the processor, with the toast.
  *
- *   cargo client-loader --dev --bench && bun tools/bench/rs-voices.mjs [--port 5491] [--url http://…] [--seconds 60] [--headed]
+ *   cargo client-loader --dev --bench && bun tools/bench/rs-voices.mjs [--port 5491] [--url http://…] [--seconds 60] [--llm]
+ *     [--thread worker|main] [--shot <png>] [--quick] [--headed]
  *
  * Needs Playwright like render.mjs (`PLAYWRIGHT`), and the voice model under web/public/voice (the main checkout's).
  * Prints a line a check and the director's counts; exits non-zero when a check fails. Reads `__voices.stats()`
@@ -50,10 +51,19 @@ await page.goto(`${server.url}/menu/still.jpg`);
 const cdp = await context.newCDPSession(page);
 await cdp.send('Storage.clearDataForOrigin', { origin: new URL(server.url).origin, storageTypes: SITE_STORAGE });
 await cdp.detach();
-await page.evaluate(() => {
-  localStorage.setItem('open-sims-wasm.settings', JSON.stringify({ voices: true, voiceDevice: 'auto', subtitles: true, voiceWriter: 'lines', settingsVersion: 3 }));
-});
-await page.goto(`${server.url}/rs/?lot=1`);
+// `--llm`: the model writes the lines. The game does not run the device test: ML-04's page runs it here first and
+// keeps the report on this origin, where the game reads it.
+const llm = args.includes('--llm');
+if (llm) {
+  await page.goto(`${server.url}/rs/ml-service.html`);
+  await page.waitForFunction(() => typeof window.__mlService === 'function', null, { timeout: 60_000 });
+  const report = await page.evaluate(() => window.__mlService({}));
+  ok('the device test (ML-04\'s page) finds the model usable here', report?.usable === true || report?.report?.usable === true, report);
+}
+await page.evaluate((writer) => {
+  localStorage.setItem('open-sims-wasm.settings', JSON.stringify({ voices: true, voiceDevice: 'auto', subtitles: true, voiceWriter: writer, settingsVersion: 3 }));
+}, llm ? 'llm' : 'lines');
+await page.goto(`${server.url}/rs/?lot=1${flag('thread', 'worker') === 'main' ? '&thread=main' : ''}`);
 let revealed = false;
 for (const end = Date.now() + 120_000; Date.now() < end && !revealed; ) {
   revealed = await page.evaluate(async () => typeof window.__voices?.stats === 'function' && (await window.__gameStats()).session?.revealed === true).catch(() => false);
@@ -69,7 +79,11 @@ await page.mouse.click(20, 20);
 // ---- The voices load ----
 let v = await until((v) => v.services?.voice === 'Ready', 90_000);
 ok('voices on: the speech loads in the ML worker, on the graphics card', v?.services?.voice === 'Ready' && v.services.voiceDevice === 'gpu', [v, logs.slice(-10)]);
-ok('the hand-written lines are in, the director speaks English', v?.language === 'english' && v.writer === 'lines', v);
+ok(`the lines are in, the director speaks English, its lines ${llm ? "the model's" : 'hand-written'}`, v?.language === 'english' && v.writer === (llm ? 'llm' : 'lines'), v);
+if (llm) {
+  v = await until((v) => v.services?.llm === 'Ready', 90_000);
+  ok('the model loads for its lines', v?.services?.llm === 'Ready', v);
+}
 
 // ---- A line said by the inspected resident ----
 const sims = await page.evaluate(() => window.__osw.sims());
@@ -130,7 +144,15 @@ while (Date.now() - began < seconds * 1000) {
   if (natural?.heard?.some((h) => !h.includes(' bench:'))) break;
   await wait(500);
 }
+if (llm) {
+  // (A moment the model writes for: wait for one of its lines rather than any.)
+  while (Date.now() - began < seconds * 1000 && !natural?.heard?.some((h) => h.includes(' llm:'))) {
+    await wait(500);
+    natural = await voices();
+  }
+}
 const own = natural?.heard?.filter((h) => !h.includes(' bench:')) ?? [];
+if (llm) ok('the model wrote one of them', own.some((h) => h.includes(' llm:')), natural);
 ok(`lines come by themselves in ${seconds} s of play (the inspected resident's events)`, own.length > 0, natural);
 natural = await until((v) => v.spoken >= 2, 15_000);
 ok('and are spoken', natural?.spoken >= 2, natural);

@@ -455,6 +455,11 @@ impl Director {
         );
     }
 
+    /// The model's replies being written for lines (a session that ends aborts them).
+    pub fn writing_jobs(&self) -> Vec<u32> {
+        self.writing.values().map(|w| w.job).collect()
+    }
+
     /// The answers walk mode's chat asked for, as they came.
     pub fn take_answers(&mut self) -> Vec<Option<String>> {
         std::mem::take(&mut self.answers)
