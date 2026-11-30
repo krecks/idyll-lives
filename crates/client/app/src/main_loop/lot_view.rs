@@ -1463,6 +1463,8 @@ struct Gallery {
     beta: f64,
     radius: Option<f64>,
     target: Vec<f64>,
+    /// `?filter=`: the default list's keys containing it.
+    filter: Option<String>,
     /// `?dev=<page>` (D-03): the dev page asked for in place of the models' grid (`dev::Page`).
     #[cfg(feature = "dev")]
     page: Option<crate::dev::Page>,
@@ -1507,6 +1509,7 @@ impl Gallery {
             target: decoded("target")
                 .map(|t| t.split(',').filter_map(|x| x.parse().ok()).collect())
                 .unwrap_or_default(),
+            filter: decoded("filter"),
             #[cfg(feature = "dev")]
             page,
         })
@@ -1519,6 +1522,22 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
         layers,
         ..Scene::default()
     };
+    // (No `keys`: the plants, `gallery.ts` `NATURE`; `filter=` keeps those with it in their key.)
+    let mut g = g;
+    if g.keys.is_empty() {
+        const NATURE: [&str; 8] = ["tree", "pine", "bush", "hedge", "garden", "flowers", "flowerbed", "plant"];
+        g.keys = assets
+            .entries
+            .keys()
+            .filter(|k| {
+                k.strip_prefix("model.").is_some_and(|r| NATURE.iter().any(|n| r.starts_with(n)))
+                    && !k.ends_with(".far")
+                    && g.filter.as_ref().is_none_or(|f| k.contains(f.as_str()))
+            })
+            .cloned()
+            .collect();
+        g.keys.sort();
+    }
     let mut made = Vec::new();
     for key in &g.keys {
         made.push(template(&mut scene, &assets, key).await);

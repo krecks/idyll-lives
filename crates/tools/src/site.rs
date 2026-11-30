@@ -194,7 +194,7 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
                 "LL_RS_PROFILE",
                 if opts.dev { "client-dev" } else { "release" },
             );
-            cmd.env("LL_RS_FEATURES", if opts.bench { "bench" } else { "" });
+            cmd.env("LL_RS_FEATURES", if opts.bench { "bench,dev" } else { "" });
             let status = cmd
                 .status()
                 .map_err(|e| format!("tools/wasm-cache.sh: {e}"))?;
