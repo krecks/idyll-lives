@@ -17,7 +17,7 @@ use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_town::WorldSize;
 use client_base::quality::QualitySettings;
 use client_base::render_types::{CameraPose, Shading, ViewRect, WallMode};
-use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
+use client_base::storeys::{StoreyLayout, storey_of_row, storey_row, storey_shown};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
 use client_render::assets::sky::SkyFile;
@@ -147,7 +147,8 @@ struct Assets {
     read: RefCell<HashMap<String, Rc<ktx2::Ktx2>>>,
 }
 
-/// A lot's scene, its maps' files, its middle and reach, its lights, its contents.
+/// A lot's scene, its maps' files, its middle and reach, its lights, its contents, its house's placements each with
+/// its storey (`house::add`).
 type Built = (
     Scene,
     Vec<(String, Rc<ktx2::Ktx2>)>,
@@ -156,6 +157,7 @@ type Built = (
     LotLamps,
     Option<Contents>,
     Option<LawnParts>,
+    Vec<(usize, f64)>,
 );
 
 /// The lot's interior lights as placed (`lamps::place_lights`, ground storey) and the rooms they keep to.
@@ -187,22 +189,27 @@ struct LampState {
     last: f64,
 }
 
-/// The lot's ground storey, the only one drawn (R-05), seen from the play camera (never the town view).
-struct GroundStorey;
+/// The lot's storeys as the lamps' shadows read them (`LampView`), seen from the play camera (never the town view).
+struct Storeys(PlotView);
 
-impl ShadowView for GroundStorey {
+impl ShadowView for Storeys {
     fn storey(&self) -> i32 {
-        0
+        self.0.storey as i32
     }
-    fn storey_of(&self, _: f64) -> i32 {
-        0
+    fn storey_of(&self, z: f64) -> i32 {
+        storey_of_row(&self.0.layout, z) as i32
     }
-    fn row_of(&self, _: i32) -> f64 {
-        0.0
+    fn row_of(&self, k: i32) -> f64 {
+        storey_row(&self.0.layout, f64::from(k))
     }
     fn whole(&self) -> bool {
         false
     }
+}
+
+/// The storey a placed light is on (`lot_lamps` lifts each to its storey's height).
+fn light_storey(l: &RoomLight) -> f64 {
+    (l.y / WALL_HEIGHT).floor().max(0.0)
 }
 
 /// The lot's shades, screens and fires glow with the lamps (`LotContents.applyGlow`); no window glow or pools yet.
@@ -243,9 +250,29 @@ impl LampHooks for LotGlows<'_> {
     }
 }
 
-/// The lights of the home `plot` on the ground storey and the rooms they keep to (`PlayCanvasRenderer.placeRoomLights`,
-/// `lamps.ts` `markRooms`).
-fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], content: &Content) -> LotLamps {
+/// The rooms of `plot` on the storeys shown with `storey` in view (`lamps.ts` `markRooms`): rooms by day take their
+/// share of the sky, and each lamp keeps to its room.
+fn lot_rooms(world: &World, plot: [f64; 4], storey: f64) -> client_render::rooms::RoomMask {
+    let tile = |v: f64| v.max(0.0) as u32;
+    let layout = plot_view(world, plot, storey).layout;
+    let rows: Vec<u32> = (0..=storey.max(0.0) as u32)
+        .map(|k| tile(storey_row(&layout, f64::from(k))))
+        .collect();
+    let diagonals = world.diagonals.as_deref().map_or(&[][..], |d| &d[..]);
+    mark_rooms(
+        (tile(world.width), tile(world.depth)),
+        &world.rooms,
+        diagonals,
+        plot.map(tile),
+        0,
+        &rows,
+    )
+    .0
+}
+
+/// The lights of the home `plot` on the storeys shown with `storey` in view, each at its storey's height over the
+/// ground's rows, and the rooms they keep to (`PlayCanvasRenderer.placeRoomLights`, `lamps.ts` `markRooms`).
+fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Content) -> LotLamps {
     let layout = StoreyLayout {
         depth: world.depth,
         storey_depth: world.storey_depth,
@@ -253,19 +280,26 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], content: &Content) -> LotLam
         basement: world.basement,
     };
     let (width, depth) = (world.width as u32, world.depth as u32);
-    let row = storey_row(&layout, 0.0);
+    let rows: Vec<f64> = (0..=storey.max(0.0) as u32)
+        .map(|k| storey_row(&layout, f64::from(k)))
+        .collect();
     let diagonals = world.diagonals.as_deref().map_or(&[][..], Vec::as_slice);
     let in_view = |tx: f64, tz: f64| {
-        storey_of_row(&layout, tz) == 0.0
-            && tx >= x
-            && tx < x + w
-            && tz - row >= z
-            && tz - row < z + d
+        let k = storey_of_row(&layout, tz);
+        let row = tz - storey_row(&layout, k);
+        storey_shown(k, storey) && tx >= x && tx < x + w && row >= z && row < z + d
     };
-    let rect = [x, z + row, x + w, z + row + d].map(|v| v.max(0.0) as u32);
-    let tiles = lamps::room_tiles(width, &world.rooms, diagonals, rect, |tx, tz| {
-        in_view(f64::from(tx), f64::from(tz))
-    });
+    let mut tiles = lamps::RoomTiles::new();
+    for row in &rows {
+        let rect = [x, z + row, x + w, z + row + d].map(|v| v.max(0.0) as u32);
+        tiles.extend(lamps::room_tiles(
+            width,
+            &world.rooms,
+            diagonals,
+            rect,
+            |tx, tz| in_view(f64::from(tx), f64::from(tz)),
+        ));
+    }
     let room_at = |tx: f64, tz: f64| {
         let (tx, tz) = (tx as u32, tz as u32);
         if tx < width && tz < depth {
@@ -285,9 +319,11 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], content: &Content) -> LotLam
         &tiles,
         |def| content.object(def).and_then(|d| d.light.as_ref()),
     );
-    // (Lot rows to the storey's own: the ground's are its first rows.)
+    // (Lot rows to the picture's: a storey's rows lie over the ground's, a storey's height up.)
     for l in &mut lights {
-        l.z -= row;
+        let k = storey_of_row(&layout, l.z);
+        l.z -= storey_row(&layout, k);
+        l.y += k * WALL_HEIGHT;
     }
     let rooms = LampRooms::mark(
         (width, depth),
@@ -295,7 +331,7 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], content: &Content) -> LotLam
         diagonals,
         [x, z, w, d].map(|v| v.max(0.0) as u32),
         0,
-        &[row as u32],
+        &rows.iter().map(|r| *r as u32).collect::<Vec<_>>(),
     );
     LotLamps { lights, rooms }
 }
@@ -394,6 +430,9 @@ pub struct LotView {
     viewing: Option<[f64; 4]>,
     /// The newest world for the view with its meshes.
     world: Option<Rc<World>>,
+    /// The house's placements on the lot, each with its storey, and the storey the lot shows (None: a lot just made).
+    storeys: Vec<(usize, f64)>,
+    storey_shown: Option<f64>,
     /// What each world costs: patched, its residents built again, or built; one build at a time (R-19).
     builds: Builds<Rc<World>>,
     /// The frames a build gives turns to, what it is told, and the build of the next lot's view and residents.
@@ -747,6 +786,63 @@ fn home(world: &World) -> Option<[f64; 4]> {
     Some([p.x, p.z, p.w, p.d])
 }
 
+/// The angle the camera opens a game at, as the TS client's does (None: the default orbit's). A lot shown for the
+/// first time turns the camera to its entry's side (`framingAlpha`, 0.12 pi off it; not one whose entry is at its
+/// middle). In a big world the TS's warm-up then shows up to six more lots behind the loading screen (`warmGame`,
+/// `warmLots`), each turning the camera the same way about the home it stays over, and the home last without a turn
+/// (the roaming camera has settled on it by then: `roamedTo`): so the game opens at the last warmed lot's angle.
+fn opening_alpha(world: &World, home: [f64; 4], big: bool) -> Option<f64> {
+    use client_scene::focus::{
+        WARM_LOTS, WarmObject, WarmOpening, WarmPlot, WarmWall, WarmWorld, warm_lots,
+    };
+    let framing = |[x, z, w, d]: [f64; 4]| {
+        let [ex, ez] = world.plots.iter().find(|p| p.x == x && p.z == z)?.entry?;
+        let (dx, dz) = (ex - (x + w / 2.0), ez - (z + d / 2.0));
+        (dx.hypot(dz) > 1.0).then(|| dz.atan2(dx) - PI * 0.12)
+    };
+    let mut alpha = framing(home);
+    if big {
+        let plots = world.plots.iter().map(|p| WarmPlot {
+            x: p.x,
+            z: p.z,
+            w: p.w,
+            d: p.d,
+            house: p.house.is_some(),
+        });
+        let walls = world.walls.iter().map(|e| WarmWall {
+            x: e.x,
+            z: e.z,
+            faces: e.faces.map(Vec::from),
+            form: e.form.is_some_and(|f| f != 0.0),
+        });
+        let openings = world.openings.iter().map(|o| WarmOpening {
+            x: o.edge.x,
+            z: o.edge.z,
+            kind: format!("{:?}", o.kind),
+            style: o.style,
+        });
+        let floors = world.floors.iter().flat_map(|f| f.iter());
+        let objects = world.objects.iter().map(|o| WarmObject {
+            x: o.x,
+            z: o.z,
+            def: o.def.clone(),
+        });
+        let warm = WarmWorld {
+            plots: plots.collect(),
+            storey_depth: world.storey_depth,
+            depth: world.depth,
+            walls: walls.collect(),
+            openings: openings.collect(),
+            floors: floors.map(|f| f.to_vec()).collect(),
+            objects: objects.collect(),
+        };
+        for lot in warm_lots(&warm, Some((home[0], home[1])), WARM_LOTS, None) {
+            alpha = framing([lot.x, lot.z, lot.w, lot.d]).or(alpha);
+        }
+    }
+    alpha
+}
+
 /// `townPreview.ts` `townCentre`: the main town's square once the world has one, else the middle of its area.
 fn town_centre(world: &World) -> [f64; 3] {
     let meta = world.meta.as_ref();
@@ -776,8 +872,8 @@ fn lot_world(world: &World) -> LotWorld<'_> {
     }
 }
 
-/// The plot in view, its ground storey (the M0 view's).
-fn plot_view(world: &World, plot: [f64; 4]) -> PlotView {
+/// The plot in view with `storey` in view.
+fn plot_view(world: &World, plot: [f64; 4], storey: f64) -> PlotView {
     PlotView {
         layout: StoreyLayout {
             depth: world.depth,
@@ -786,7 +882,7 @@ fn plot_view(world: &World, plot: [f64; 4]) -> PlotView {
             basement: world.basement,
         },
         plot,
-        storey: 0.0,
+        storey,
     }
 }
 
@@ -876,26 +972,17 @@ async fn build(
             scene.surface(Surface::of(&e, layers));
         }
     }
-    // The house (S-01): floors and walls, its wall parts cut by the wall mode in view (H-03); they cast whole.
-    house::add(&mut scene, &world, plot, looks, &material, layers);
+    // The house (S-01) on every storey: floors and walls, its wall parts cut by the wall mode in view (H-03); they
+    // cast whole. (The storeys above the one in view are kept out of sight on the made lot: `show_storey`.)
+    let storeys = house::add(&mut scene, &world, plot, &content, looks, &material, layers);
     if pace().await {
         return Ok(None);
     }
     let [x, z, w, d] = plot;
-    // The rooms of the plot's ground storey (`lamps.ts` `markRooms`): rooms by day take their share of the sky.
-    let tile = |v: f64| v.max(0.0) as u32;
-    let diagonals = world.diagonals.as_deref().map_or(&[][..], |d| &d[..]);
-    scene.rooms = Some(
-        mark_rooms(
-            (tile(world.width), tile(world.depth)),
-            &world.rooms,
-            diagonals,
-            [tile(x), tile(z), tile(w), tile(d)],
-            0,
-            &[0],
-        )
-        .0,
-    );
+    // The things on every storey from the ground up, the rooms and the lights of the ground storey's view (another
+    // storey's when it comes into view: `show_storey`).
+    let view = plot_view(&world, plot, (world.storeys.unwrap_or(1.0) - 1.0).max(0.0));
+    scene.rooms = Some(lot_rooms(&world, plot, 0.0));
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
@@ -986,7 +1073,6 @@ async fn build(
             .clone()
     };
     let lot = lot_world(&world);
-    let view = plot_view(&world, plot);
     let items = items.as_deref().map_or(&[][..], |i| &i[..]);
     for key in contents::models(&lot, items, &content, &entry, &view) {
         if assets.files.borrow().contains_key(&key) {
@@ -1032,7 +1118,7 @@ async fn build(
         plants.reserve_cards(&mut scene);
     }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
-    let lamps = lot_lamps(&world, plot, &content);
+    let lamps = lot_lamps(&world, plot, 0.0, &content);
     // What Build mode picks: each thing shown, its first copy's placement (R-11).
     let mut things = Vec::new();
     for p in &contents.objects.placed {
@@ -1052,6 +1138,9 @@ async fn build(
             placement,
             template,
             rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
+            storey: contents.storey_of(p.id).unwrap_or(0.0),
+            y0: p.y0,
+            bottom: p.bottom,
             height: p.height,
             matrix,
         });
@@ -1066,6 +1155,7 @@ async fn build(
             lamps,
             Some(contents),
             Some(lawn),
+            storeys,
         ),
         things,
         star,
@@ -1436,6 +1526,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             LotLamps::none(),
             None,
             None,
+            Vec::new(),
         ),
         (g.alpha, g.beta, radius, target),
     ))
@@ -1484,6 +1575,46 @@ impl Story {
 }
 
 impl LotView {
+    /// The storey the lot is drawn with: the session's, of those `world` has from the ground up.
+    /// shortcut: with the basement in view the ground storey is drawn (the pit, the ground dug away over it and
+    /// the light underground are not wired: `rooms::set_dig`, `ground_dig`); draw storey -1 once they are.
+    fn storey(&self, world: &World) -> f64 {
+        let top = world.storeys.unwrap_or(1.0) - 1.0;
+        let asked = self.game.as_ref().filter(|_| !self.build.staged());
+        asked.map_or(0.0, |g| g.storey).clamp(0.0, top.max(0.0))
+    }
+
+    /// Storey `storey` in view (`setStorey`, `applyStoreys`): the house's storeys above it and their things out of
+    /// sight, the rooms and the lights those of the storeys shown, the items, the picks and Build mode's previews on
+    /// it. Nothing is built: the lot has every storey from the ground up.
+    fn show_storey(&mut self, storey: f64, renderer: &mut Renderer) {
+        let (Some(lot), Some(view)) = (self.lot.as_mut(), self.view.as_mut()) else {
+            return;
+        };
+        view.storey = storey;
+        self.storey_shown = Some(storey);
+        for &(placement, k) in &self.storeys {
+            lot.set_veiled(placement, k > storey);
+        }
+        if let Some(c) = &mut self.contents {
+            c.set_storey(lot, storey);
+            if let (Some(items), Some(content)) = (&self.items, &self.content) {
+                c.set_items(lot, items, content, view);
+            }
+        }
+        // (Of the world the lot was made of.)
+        if let Some(world) = self.build.world() {
+            lot.set_rooms(&renderer.gpu, Some(&lot_rooms(&world, view.plot, storey)));
+            if let (Some(state), Some(content)) = (&mut self.lamps, &self.content) {
+                state.placed = lot_lamps(&world, view.plot, storey, content);
+                state.order.clear();
+                state.dirty = true;
+            }
+        }
+        self.build.set_view(*view);
+        renderer.gate.scene_changed();
+    }
+
     /// The game's state: None until the save is fetched and the game asked for.
     pub fn status(&self) -> Option<Status> {
         self.loading.borrow().bridge.as_ref().map(SimBridge::status)
@@ -1648,6 +1779,8 @@ impl LotView {
             viewed: false,
             viewing: None,
             world: None,
+            storeys: Vec::new(),
+            storey_shown: None,
             builds: Builds::default(),
             frames,
             pacing: Rc::default(),
@@ -1939,8 +2072,9 @@ impl LotView {
                 });
                 self.town_centre = town_centre(&world);
                 // The camera roams the land (`buildWorld`): a big world's preset's far plane, the landscape's ring
-                // (`landscapeRing`: 260 m round a world with a look, else 150). Framing the lot is the session's
-                // (G-10): here the default orbit over the plot's middle, as M0 had it.
+                // (`landscapeRing`: 260 m round a world with a look, else 150). Over the plot's middle: a game
+                // continued from a save at the angle the TS opens it at (`opening_alpha`), a bench save's or a
+                // state's at the default orbit's, as M0 had it (the tools' pages pose from there).
                 let look = world.meta.as_ref().and_then(|m| m.world.as_ref());
                 let big = look.and_then(|l| l.size) == Some(WorldSize::Big);
                 let pan = PanWorld {
@@ -1956,8 +2090,10 @@ impl LotView {
                 };
                 self.play
                     .set_world(&pan, if look.is_some() { 260.0 } else { 150.0 }, far);
+                let opening =
+                    (l.opened.as_ref()).and_then(|_| opening_alpha(&world, [x, z, w, d], big));
                 self.play.set_pose(&CameraPose {
-                    alpha: DEFAULT_ORBIT.alpha,
+                    alpha: opening.unwrap_or(DEFAULT_ORBIT.alpha),
                     beta: DEFAULT_ORBIT.beta,
                     radius: DEFAULT_ORBIT.radius,
                     target: self.centre,
@@ -2242,7 +2378,7 @@ impl LotView {
                             self.wake.clone(),
                         )
                     });
-                    self.next = Some((plot_view(&world, plot), world.clone(), life));
+                    self.next = Some((plot_view(&world, plot, 0.0), world.clone(), life));
                     let clock = renderer.gpu.hooks.now;
                     let turns = Turns::new(self.frames.clone(), Rc::new(clock));
                     let (into, wake, pacing) =
@@ -2309,7 +2445,7 @@ impl LotView {
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
                 #[allow(unused_mut)]
-                let (mut scene, maps, centre, reach, placed, mut contents, lawn) =
+                let (mut scene, maps, centre, reach, placed, mut contents, lawn, storeys) =
                     l.scene.take().expect("there");
                 scene.mirror_quality =
                     client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
@@ -2488,6 +2624,9 @@ impl LotView {
                             let made = build_mode::Made {
                                 world,
                                 plot,
+                                view: self
+                                    .view
+                                    .unwrap_or_else(|| plot_view(&World::default(), plot, 0.0)),
                                 looks,
                                 material: Box::new(material),
                                 layers,
@@ -2570,6 +2709,8 @@ impl LotView {
                         self.cut = None;
                         self.lot = Some(lot);
                         self.contents = contents;
+                        // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
+                        (self.storeys, self.storey_shown) = (storeys, None);
                     }
                     Err(why) => {
                         self.next = None;
@@ -2589,6 +2730,12 @@ impl LotView {
         }
         // The session's share of the frame (before the camera's: what it asks of the camera is in this picture).
         let playing = self.play_frame(now, renderer);
+        // The storey the session has in view, on a lot just made and when it changes.
+        if let Some(storey) = self.world.as_ref().map(|w| self.storey(w))
+            && self.storey_shown != Some(storey)
+        {
+            self.show_storey(storey, renderer);
+        }
         let mut pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
         if let Some(g) = &self.game {
             let people = &g.session.game.people;
@@ -2967,7 +3114,12 @@ impl LotView {
             if state.order.is_empty() || (state.dirty && state.placed.lights.len() > slots) {
                 // The order the lights take: switched-off lamps last (`assign`, again when they are short).
                 let off = self.lamps_off.clone().unwrap_or_default();
-                state.order = lamps::assign(&state.placed.lights, |id| off.contains(&id), |_| 0);
+                let view = self.view.map_or(0.0, |v| v.storey);
+                state.order = lamps::assign(
+                    &state.placed.lights,
+                    |id| off.contains(&id),
+                    |l| (light_storey(l) - view).abs() as i32,
+                );
                 state.levels.place(lamps::uses(&state.order, many));
                 placed = true;
             }
@@ -3010,10 +3162,14 @@ impl LotView {
                         .iter()
                         .enumerate()
                         .map(|(i, l)| {
+                            // (In its storey's lot rows, as the shadows' view reads the storey: `Storeys`.)
+                            let row = self
+                                .view
+                                .map_or(0.0, |v| storey_row(&v.layout, light_storey(l)));
                             Some(ShadowLamp {
                                 x: l.x,
                                 y: l.y,
-                                z: l.z,
+                                z: l.z + row,
                                 room: u32::from(l.room),
                                 lamp: l.lamp,
                                 casts: l.casts,
@@ -3038,11 +3194,16 @@ impl LotView {
         // The lamps' shadows: which cast, their fades, the layers to draw (nearest what the camera looks at).
         if let Some(shadow) = &mut lot.lamp {
             let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
+            let view = self.view.unwrap_or(PlotView {
+                layout: StoreyLayout::default(),
+                plot: [0.0; 4],
+                storey: 0.0,
+            });
             if shadow.plan(
                 &mut renderer.budget,
                 dt / 1000.0,
                 target,
-                &GroundStorey,
+                &Storeys(view),
                 now,
             ) {
                 lot.lamps_changed();
@@ -3496,5 +3657,70 @@ impl LotView {
             }
             _ => false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use client_base::protocol_build::{Axis, WallEdge};
+    use client_base::protocol_town::PlotInfo;
+
+    /// A game opens from its home's entry's side; a big world's from the side of the last lot the TS's warm-up shows
+    /// (each turns the camera to its own entry's side, one whose entry is at its middle does not, and the home comes
+    /// back without a turn).
+    #[test]
+    fn a_game_opens_at_the_angle_the_ts_opens_it_at() {
+        let plot = |x: f64, entry: [f64; 2]| PlotInfo {
+            id: x,
+            name: String::new(),
+            x,
+            z: 0.0,
+            w: 10.0,
+            d: 10.0,
+            public: false,
+            entry: Some(entry),
+            house: Some([x, 0.0, x + 10.0, 10.0]),
+            roof: None,
+            storeys: None,
+            hours: None,
+            kind: None,
+        };
+        let wall = |x: f64, faces: [f64; 2]| WallEdge {
+            axis: Axis::H,
+            x,
+            z: 2.0,
+            faces: Some(faces),
+            form: None,
+        };
+        // The home (its entry south of it), a lot with six kinds of wall face entered from the west, and one with
+        // four entered at its middle.
+        let world = World {
+            depth: 100.0,
+            plots: Rc::new(vec![
+                plot(0.0, [5.0, 12.0]),
+                plot(20.0, [18.0, 5.0]),
+                plot(40.0, [45.0, 5.0]),
+            ]),
+            walls: Rc::new(vec![
+                wall(21.0, [1.0, 2.0]),
+                wall(22.0, [3.0, 4.0]),
+                wall(23.0, [5.0, 6.0]),
+                wall(41.0, [7.0, 8.0]),
+                wall(42.0, [9.0, 10.0]),
+            ]),
+            ..World::default()
+        };
+        let home = [0.0, 0.0, 10.0, 10.0];
+        let near = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() < 1e-12);
+        assert!(near(opening_alpha(&world, home, false), PI * (0.5 - 0.12)));
+        assert!(near(opening_alpha(&world, home, true), PI * (1.0 - 0.12)));
+        // (No lot worth warming: the home's own side. A home entered at its middle: the default orbit's.)
+        let alone = World {
+            walls: Rc::default(),
+            ..world.clone()
+        };
+        assert!(near(opening_alpha(&alone, home, true), PI * (0.5 - 0.12)));
+        assert_eq!(opening_alpha(&alone, [40.0, 0.0, 10.0, 10.0], true), None);
     }
 }

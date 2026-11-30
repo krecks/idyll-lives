@@ -34,6 +34,8 @@ pub struct Ghost {
     /// The arrow (its place and turn in the ghost's turned frame), or none.
     arrow: Option<[f64; 4]>,
     pub reduced_motion: bool,
+    /// The storey it is on: its floor's height and its first lot row (the picture draws its rows over the ground's).
+    pub storey: [f64; 2],
     /// Scale, turn about y, place (column-major): the model's and the red copy's matrix this frame.
     pub matrix: [f64; 16],
 }
@@ -117,8 +119,22 @@ impl Ghost {
         };
         let (c, sn) = (self.yaw.cos() * s, self.yaw.sin() * s);
         self.matrix = [
-            c, 0.0, -sn, 0.0, 0.0, s, 0.0, 0.0, sn, 0.0, c, 0.0, self.at[0], self.at[1],
-            self.at[2], 1.0,
+            c,
+            0.0,
+            -sn,
+            0.0,
+            0.0,
+            s,
+            0.0,
+            0.0,
+            sn,
+            0.0,
+            c,
+            0.0,
+            self.at[0],
+            self.at[1] + self.storey[0],
+            self.at[2] - self.storey[1],
+            1.0,
         ];
     }
 

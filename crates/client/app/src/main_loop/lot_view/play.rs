@@ -24,9 +24,10 @@ use client_game::overlays::{Bubbles, RoomTags};
 use client_game::session::{Effect, Pick, Seen, Session, Start};
 use client_game::walk::WalkMode;
 use client_logic::keys::KeyPress;
+use client_render::contents::PlotView;
 use client_render::frame::Renderer;
 use client_render::interact::marker::emotion_mood;
-use client_render::interact::pick::{Ground, PickBox, Picker};
+use client_render::interact::pick::{Ground, PickBox, Picker, Storeys};
 use client_scene::camera::{CameraWorld, PlayCamera};
 use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
 use client_web::worker::{self, Link};
@@ -150,6 +151,8 @@ struct SeenLot<'a> {
     camera: &'a PlayCamera,
     folk: Folk<'a>,
     boxes: &'a [PickBox],
+    /// The plot's view as drawn (None: no lot yet): the storey a pick meets.
+    view: Option<PlotView>,
     css: (f64, f64),
     town: f64,
 }
@@ -161,9 +164,12 @@ impl Seen for SeenLot<'_> {
 
     fn pick(&self, x: f64, y: f64) -> Pick {
         let (o, d) = self.camera.camera.ray(x, y, self.css.0, self.css.1);
-        // shortcut: the ground storey's floor and no food or dishes, as R-11's picking has them; the storey in
-        // view and the items' boxes come with the lot view's storeys (S-01, R-21).
-        let hit = Picker::default().pick(o, d, &Ground, self.boxes, &[]);
+        // shortcut: no food or dishes, as R-11's picking has them (the items' boxes are R-21's).
+        let storeys: &dyn Storeys = match &self.view {
+            Some(v) => v,
+            None => &Ground,
+        };
+        let hit = Picker::default().pick(o, d, storeys, self.boxes, &[]);
         Pick {
             ground: hit.ground.map(|g| [g.x, g.z]),
             object_id: hit.object_id,
@@ -531,6 +537,7 @@ impl LotView {
             camera: &self.play,
             folk: Folk::of(self.life.as_ref(), self.world.as_deref()),
             boxes: self.build.boxes(),
+            view: self.view,
             css: self.build.css(),
             town: self.town.0,
         }
@@ -759,9 +766,9 @@ impl LotView {
         let on = g.session.room_overlay_on();
         let world = self.world.as_deref().filter(|_| on);
         let rooms = on.then(|| g.session.game.place.rooms.as_slice());
-        // shortcut: the ground storey's rooms, as the lot view draws only that storey (S-01's, R-21's open point);
-        // the session's storey once the lot view draws it.
-        if g.rooms.set(world, rooms, 0.0, &g.content) {
+        // (The rooms of the storey drawn.)
+        let storey = self.view.map_or(0.0, |v| v.storey);
+        if g.rooms.set(world, rooms, storey, &g.content) {
             self.build.interact.rooms = g.rooms.tiles.clone();
             self.build.interact.changed = true;
         }
@@ -848,8 +855,11 @@ impl LotView {
                     let (now, settings) = (g.clock, &g.session.settings);
                     sound::with(|h| h.blip(name, now, settings));
                 }
-                // (The lot view draws the ground storey: S-01's and R-21's open point. The session's is kept.)
-                Effect::Storey(storey) => g.storey = storey,
+                // (Shown on the lot in this frame, nothing built: `LotView::show_storey`.)
+                Effect::Storey(storey) => {
+                    changed |= g.storey != storey;
+                    g.storey = storey;
+                }
                 Effect::Walls(mode) => {
                     changed |= g.walls != mode;
                     g.walls = mode;
@@ -1113,6 +1123,7 @@ impl LotView {
         // (On the frames' clock, as every time the session keeps: the newest frame's.)
         g.session.at(g.clock);
         let mut waits = false;
+        let drawn = self.view.map_or(0.0, |v| v.storey);
         let answer: Result<Value, String> = {
             let rows = g.snap.rows.borrow();
             let seen = self.seen(&rows, &g.snap.layout);
@@ -1136,10 +1147,12 @@ impl LotView {
                         snap.get(l.header.minute as usize).copied()
                     })))
                 }
+                // (Where a click picks them, on any storey: `Session::sim_at`. The TS's hook answers a point 0.9 m
+                // over the ground under them.)
                 "__osw.simScreen" => Ok(json!(
                     num(0)
                         .and_then(|id| seen.sim_head(id as usize))
-                        .and_then(|h| seen.project(h[0], 0.9, h[2]))
+                        .and_then(|h| seen.project(h[0], h[1] - 0.8, h[2]))
                         .map(|p| json!({ "x": p[0], "y": p[1] }))
                 )),
                 "__osw.project" => Ok(json!(
@@ -1158,7 +1171,7 @@ impl LotView {
                 }
                 "__osw.session" => {
                     let mut state = s.trace();
-                    state["storeyDrawn"] = json!(0);
+                    state["storeyDrawn"] = json!(drawn);
                     state["day"] = json!(s.game.clock.day);
                     state["minute"] = json!(s.game.clock.minute);
                     state["funds"] = json!(s.game.people.funds);
