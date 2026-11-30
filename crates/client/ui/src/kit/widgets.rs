@@ -746,7 +746,7 @@ impl Build<'_> {
         let (ascent, descent) = self.ui.text.ascent_descent(BODY.size);
         // (Where the browser puts the line of a field this high, so the text does not move at the hand-over.)
         let top = ((HEIGHT - ascent - descent) / 2.0).round()
-            - ((BODY.size * BODY.line - ascent - descent) / 2.0).floor();
+            - ((self.ui.text.line_height(BODY) - ascent - descent) / 2.0).floor();
         let (words, ink) = if value.is_empty() {
             (field.placeholder, TEXT_MUTED)
         } else {

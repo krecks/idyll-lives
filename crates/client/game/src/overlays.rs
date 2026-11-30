@@ -465,9 +465,9 @@ pub fn build(
                     .border(4.0, [r, g, bl, 1.0])
                     .shadow(SHADOW_SM);
                 b.with(tag, |b| {
-                    b.add(El::text(&t.head, Style::new(12.0, 650), TEXT));
+                    b.add(El::text(&t.head, Style { line: 1.25, ..Style::new(12.0, 650) }, TEXT));
                     if let Some(line) = &t.line {
-                        b.add(El::text(line, Style::new(11.0, 500), TEXT_MUTED));
+                        b.add(El::text(line, Style { line: 1.25, ..Style::new(11.0, 500) }, TEXT_MUTED));
                     }
                 });
             });
@@ -511,7 +511,7 @@ pub fn build(
                         if words {
                             // (Its own most width, the bubble's 240 less the padding and the icon: a line wraps there.)
                             let room = if icon.is_some() { 192.0 } else { 216.0 };
-                            b.add(El::text(&bubble.text, Style::new(13.0, 500), TEXT).wrapped().max_w(room));
+                            b.add(El::text(&bubble.text, Style { line: 1.3, ..Style::new(13.0, 500) }, TEXT).wrapped().max_w(room));
                         }
                     });
                     // The body stands 10 px over the head: a speech bubble's tail points down to 4 px over it, a
