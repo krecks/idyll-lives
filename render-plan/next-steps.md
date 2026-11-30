@@ -13,7 +13,7 @@
 - Nothing required. Notes list small follow-ups (blend-analysis tag list hard-coded from the TS).
 
 ## A-05B (bundle.json in the client): ended its turn while a build ran, nothing committed
-- Its work is uncommitted in the worktree `p5-bundle` (main_loop.rs, lot_view.rs, shell_ui.rs, shell screen, web bundle.rs, site.rs, rs-sw.mjs, README). Needs a new agent to finish and commit from that worktree, then merge.
+- Done: finished by a second agent, merged 2026-12-01 (see below).
 
 ## After FIX-P4-A (partial, merged 2026-11-30, 1bc44a539)
 - Same `--seed` gives a different world on RS than on TS (the TS land seed is the page's 2,854th Math.random draw); use `--code <world code>` for TS/RS pairs, or make the RS page draw like the TS before the roll. TS's own `--seed` is not fully repeatable either (1 of 4 runs differed).
@@ -23,11 +23,11 @@
 - client-shell is 398 B under its 90 KB budget again before SW-CRATE's cut (SW-CRATE merged after: re-measure).
 
 ## After D-02B (partial, merged 2026-11-30, 154a6d5c2)
-- newGameReport (F8 on a New game step writing newgame.json; `?debugReport=<name>` reopening a step or a game's report) and F8 outside a game (the TS basicReport from the menu or crash screen) are not done.
+- newGameReport (F8 on a New game step writing newgame.json; `?debugReport=<name>` reopening a step or a game's report) and F8 outside a game (the TS basicReport from the menu or crash screen) are not done. (Running as D-02C since 2026-12-01 00:40.)
 - Land and editor hooks wait for the rest of U-07 (see above). Not every tools/bench script was run on /rs/ (check, room, gameplay, rs-debug, rs-fit were).
 
 ## After FIX-SMALL (partial, merged 2026-12-01, 514241b64)
-- Dev pages: poses and poses-close (2 of 37 sets) not ported; creator stage colours (R-20) darker/more saturated than the TS (7-8 mean).
+- Dev pages: poses and poses-close (2 of 37 sets) not ported; creator stage colours (R-20) darker/more saturated than the TS (7-8 mean). (Running as FIX-DEV since 2026-12-01 00:40.)
 - town-day stays at 7.9 mean: the TS's menus' town lays its paving flat under the land (a TS fault); decide whether to fix the TS or accept the difference.
 
 ## P2-GPU and P2-FAR: stopped by the owner 2026-12-01 00:20 (Fable → Opus), not merged
