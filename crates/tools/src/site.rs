@@ -10,7 +10,7 @@
 //! - `bundle.json`: the texts every start reads, the content hash of every data file, the build's hashed files;
 //! - `isolation-sw.js`, the Rust service worker (`client-sw`'s `sw_main`, A-08; `loader` writes it, in place of
 //!   `web/public`'s), stamped with this build's id, so a returning browser installs it and drops the last build's
-//!   cache;
+//!   cache; the page's `bundle.json` entry stamped with the same id (the client reads `bundle.json?v=<id>`, A-05B);
 //! - `THIRD-PARTY-LICENSES.txt` (`cargo licenses`).
 //!
 //! Not done, and why: the release wasm step and the early sky script are the TS client's (its sim wasm, its
@@ -94,6 +94,8 @@ registerProcessor('mixer', Mixer);
 const BENCH_PAGES: [&str; 3] = ["llm-bench", "voice-bench", "ml-service"];
 /// Where the page's generated line goes in `web/rs/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
+/// The page's `bundle.json` entry before `build` stamps the build's id into it.
+const BUNDLE_DEV: &str = "../bundle.json?v=dev";
 /// The folders below the site whose files the game fetches through `withBuild`: hashed in `bundle.json`.
 const DATA_DIRS: [&str; 3] = ["assets", "content", "decoders"];
 /// The folders of `public/` a bench site leaves out (290 MB a bench never asks for).
@@ -391,6 +393,8 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
     std::fs::write(out.join("bundle.json"), bundle).map_err(|e| format!("bundle.json: {e}"))?;
     let sw = out.join("isolation-sw.js");
     std::fs::write(&sw, stamp(&text(&sw)?, &id)?).map_err(|e| format!("isolation-sw.js: {e}"))?;
+    let page = out.join("rs/index.html");
+    std::fs::write(&page, stamp_page(&text(&page)?, &id)?).map_err(|e| format!("rs/index.html: {e}"))?;
 
     if !opts.bench {
         let header = format!(
@@ -546,6 +550,15 @@ fn stamp(code: &str, id: &str) -> Result<String, String> {
         return Err("isolation-sw.js has no `const BUILD = 'dev';`".into());
     }
     Ok(code.replacen(DEV, &format!("const BUILD = '{id}';"), 1))
+}
+
+/// The page's `bundle.json` entry with the build's id (the client fetches it as `bundle.json?v=<id>`, which the service
+/// worker sweeps its cache by).
+fn stamp_page(page: &str, id: &str) -> Result<String, String> {
+    if page.matches(BUNDLE_DEV).count() != 1 {
+        return Err(format!("rs/index.html has no single `{BUNDLE_DEV}`"));
+    }
+    Ok(page.replacen(BUNDLE_DEV, &format!("../bundle.json?v={id}"), 1))
 }
 
 /// The commit the site is built from: CI's, else git's HEAD.
@@ -771,9 +784,12 @@ fn page(
     if template.matches(MARKER).count() != 1 {
         return Err(format!("web/rs/index.html: needs exactly one {MARKER}"));
     }
+    // (`bundle.json` with the build's id, which the client reads its `bundle.json` by: `build` stamps it; 'dev', the
+    // dev server's and a loader-only build's, means no bundle.)
     let files: Vec<String> = files
         .iter()
         .map(|f| format!("'{}': '../assets/{f}'", plain(f)))
+        .chain([format!("'bundle.json': '{BUNDLE_DEV}'")])
         .collect();
     let line = format!(
         "<script type=\"module\">import init, {{ shell_main }} from '../assets/{shell_glue}'; await init({{ module_or_path: '../assets/{shell_wasm}' }}); await shell_main({{ {} }});</script>",
@@ -849,8 +865,10 @@ mod tests {
             "<body><script type=\"module\">import init, { shell_main } from '../assets/s.js';"
         ));
         assert!(out.contains(
-            "shell_main({ 'client.wasm': '../assets/client-0a1b2c3d.wasm', 'client-worker.js': '../assets/client-worker-00ff00ff.js' })"
+            "shell_main({ 'client.wasm': '../assets/client-0a1b2c3d.wasm', 'client-worker.js': '../assets/client-worker-00ff00ff.js', 'bundle.json': '../bundle.json?v=dev' })"
         ));
+        assert!(stamp_page(&out, "abc1234").unwrap().contains("'bundle.json': '../bundle.json?v=abc1234' })"));
+        assert!(stamp_page("<body></body>", "abc1234").is_err());
         assert!(page("<body></body>", "s.js", "s.wasm", &files).is_err());
     }
 

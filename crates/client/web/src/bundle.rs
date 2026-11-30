@@ -15,7 +15,7 @@ use client_base::assets_registry::{AssetRegistry, Optimized};
 use client_base::assets_types::Manifest;
 use client_base::url::Url;
 
-use crate::fetch::{FetchError, fetch_text};
+use crate::fetch::{FetchError, fetch_bytes, fetch_text};
 use crate::stream::LocalFut;
 
 /// `bundle.json`.
@@ -128,7 +128,7 @@ pub fn without_build(url: &str) -> String {
 }
 
 /// The build's bundle (fetched once, by whoever asks first), or None outside a build or when it cannot be had.
-async fn load() -> Option<Rc<Bundle>> {
+pub async fn load() -> Option<Rc<Bundle>> {
     enum Role {
         Ready(Option<Rc<Bundle>>),
         Wait,
@@ -196,12 +196,27 @@ pub async fn data_url(url: &str) -> String {
     with_build(url)
 }
 
-/// A JSON file from the bundle, else fetched.
-async fn read_text(url: &Url) -> Result<String, FetchError> {
-    match bundled(&url.href()).await {
+/// The page's build query (with the bundle's hashes once it is in), as the stream plan reads it.
+pub fn build() -> BuildQuery {
+    site(|s| s.build.clone())
+}
+
+/// A data file's text (a JSON file the game reads): from the bundle, else fetched by `with_build`.
+pub async fn text(url: &str) -> Result<String, FetchError> {
+    match bundled(url).await {
         Some(text) => Ok(text),
-        None => fetch_text(&with_build(&url.href())).await,
+        None => fetch_text(&with_build(url)).await,
     }
+}
+
+/// A data file's bytes, fetched by `with_build` once the bundle's content hashes are known (so the URL is the one the
+/// stream and the service worker keep).
+pub async fn bytes(url: &str) -> Result<Vec<u8>, FetchError> {
+    fetch_bytes(&data_url(url).await).await
+}
+
+async fn read_text(url: &Url) -> Result<String, FetchError> {
+    text(&url.href()).await
 }
 
 /// A manifest followed by the packs it lists (depth first, in order), fetched in parallel.

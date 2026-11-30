@@ -53,7 +53,9 @@ use client_scene::look::LOOK;
 use client_scene::model_entry::ModelEntryX;
 use client_scene::objects::LotWorld;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind};
-use client_web::fetch::{fetch_bytes, fetch_text, gunzip};
+use client_web::bundle;
+use client_web::fetch::gunzip;
+use client_web::stream::Stream;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -673,12 +675,25 @@ pub(super) fn at(page: &str, path: &str) -> Result<String, String> {
         .href())
 }
 
+/// A data file's text: from `bundle.json` on a built site, else fetched with the build's query (A-05).
 pub(super) async fn text(url: &str) -> Result<String, String> {
-    fetch_text(url).await.map_err(|e| format!("{url}: {e}"))
+    bundle::text(url).await.map_err(|e| format!("{url}: {e}"))
 }
 
+thread_local! {
+    /// The page's downloads (A-05): the scheduler the lot's loads and the game's streamed data share.
+    static STREAM: Stream = Stream::web(Rc::new(bundle::with_build), Rc::new(bundle::without_build));
+}
+
+/// The page's one `Stream` (the client thread's).
+pub(super) fn stream() -> Stream {
+    STREAM.with(Stream::clone)
+}
+
+/// A data file's bytes, fetched with the build's query (its content hash where the bundle knows it); a foreground
+/// load, which holds the streamed data back while it runs (`models.ts`' `foreground`).
 async fn bytes(url: &str) -> Result<Vec<u8>, String> {
-    fetch_bytes(url).await.map_err(|e| format!("{url}: {e}"))
+    stream().scheduler.foreground(bundle::bytes(url)).await.map_err(|e| format!("{url}: {e}"))
 }
 
 /// The content, merged as the sim's own merge does, and the save's text.
@@ -830,6 +845,21 @@ async fn assets(page: &str) -> Result<Assets, String> {
         }
     }
     Ok(out)
+}
+
+/// The manifests and the compressed copies' index as the lot reads them (`assets`), for the stream plan.
+pub(super) struct Fetched(Assets);
+
+impl Fetched {
+    pub(super) async fn load(page: &str) -> Result<Fetched, String> {
+        assets(page).await.map(Fetched)
+    }
+
+    /// The file the lot downloads for a source asset URL (without the build's query): its compressed copy or
+    /// GPU-ready map, else the file itself.
+    pub(super) fn file<'a>(&'a self, url: &'a str) -> &'a str {
+        self.0.copies.get(url).or_else(|| self.0.maps.get(url)).map_or(url, String::as_str)
+    }
 }
 
 /// The Rust client's sky file: the manifest's `environment.sky` (the TS client's `.pcenv`) beside it as `.sky`
