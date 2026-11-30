@@ -924,3 +924,24 @@ fn a_switch_flipped_moves_its_knob_across() {
     // It failed before the shift made a placing: the track turned, the knob stayed at the left.
     assert_eq!(knob(&page), 21.0);
 }
+
+#[test]
+fn a_button_enabled_again_is_drawn_whole() {
+    let mut ui = Ui::new(text());
+    let mut frame = |ui: &mut Ui, now: f64, off: bool| {
+        ui.invalidate();
+        ui.frame(now, CANVAS, clock, &mut |b| {
+            b.button(Button::new("Undo").disabled(off));
+        });
+    };
+    let opacity = |ui: &Ui| {
+        let id = ui.tree.nodes(ui.scale()).into_iter().find(|n| n.name == "Undo").expect("Undo").id;
+        ui.tree.placed().find(|(_, e)| mirror_id(e.id) == id).map(|(p, _)| p.opacity)
+    };
+    frame(&mut ui, 0.0, true);
+    frame(&mut ui, 500.0, true);
+    assert_eq!(opacity(&ui), Some(0.45));
+    // Something to undo now: it was drawn at the disabled 0.45 for good.
+    frame(&mut ui, 1000.0, false);
+    assert_eq!(opacity(&ui), Some(1.0));
+}

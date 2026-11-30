@@ -472,6 +472,8 @@ pub fn build(
                 });
             });
         }
+        let (tail, puffs) = bubble_tails(b);
+        let [width, height] = b.canvas();
         for (row, bubble) in bubbles.list.iter().enumerate() {
             if !bubble.visible {
                 continue;
@@ -479,37 +481,83 @@ pub fn build(
             let tone = tone_color(&bubble.tone);
             let icon = (!bubble.key.is_empty()).then(|| icon(&bubble.key)).flatten();
             let words = !bubble.text.is_empty();
-            b.with(anchor(bubble.at, row as u64), |b| {
-                // (Keyed by its icon: a new icon pops in again.)
+            let Some(at) = clamp(bubble.at, words, [width, height]) else { continue };
+            b.with(anchor(at, row as u64), |b| {
+                // (Keyed by its icon: a new icon pops in again, its tail with it.)
                 // (Fixed: the anchor has no room, it must not shrink into it.)
-                let mut el = El::row()
+                let mut whole = El::column()
                     .fixed()
                     .key(&bubble.key)
-                    .margin(0.0, 0.0, 0.0, 10.0)
-                    .bg(body, if bubble.thought { RADIUS_LG } else { RADIUS_MD })
-                    .shadow(SHADOW_MD)
+                    .align(AlignItems::CENTER)
                     .enter(Move::RISE.over(360.0));
-                el = if words {
-                    el.min_h(38.0).max_w(240.0).gap(6.0).pad_ltrb(12.0, 7.0, 12.0, 7.0)
-                } else {
-                    el.size(42.0, 38.0).justify(JustifyContent::CENTER)
-                };
                 if bubble.thought {
-                    el = el.opacity(0.95);
+                    whole = whole.opacity(0.95);
                 }
-                b.with(el, |b| {
-                    if let Some(id) = icon {
-                        b.add(El::icon(id, if words { 18.0 } else { 22.0 }, tone));
-                    }
-                    if words {
-                        // (Its own most width, the bubble's 240 less the padding and the icon: a line wraps there.)
-                        let room = if icon.is_some() { 192.0 } else { 216.0 };
-                        b.add(El::text(&bubble.text, Style::new(13.0, 500), TEXT).wrapped().max_w(room));
+                b.with(whole, |b| {
+                    let mut el = El::row()
+                        .fixed()
+                        .align(AlignItems::CENTER)
+                        .bg(body, if bubble.thought { RADIUS_LG } else { RADIUS_MD })
+                        .shadow(SHADOW_MD);
+                    el = if words {
+                        el.min_h(38.0).max_w(240.0).gap(6.0).pad_ltrb(12.0, 7.0, 12.0, 7.0)
+                    } else {
+                        el.size(42.0, 38.0).justify(JustifyContent::CENTER)
+                    };
+                    b.with(el, |b| {
+                        if let Some(id) = icon {
+                            b.add(El::icon(id, if words { 18.0 } else { 22.0 }, tone));
+                        }
+                        if words {
+                            // (Its own most width, the bubble's 240 less the padding and the icon: a line wraps there.)
+                            let room = if icon.is_some() { 192.0 } else { 216.0 };
+                            b.add(El::text(&bubble.text, Style::new(13.0, 500), TEXT).wrapped().max_w(room));
+                        }
+                    });
+                    // The body stands 10 px over the head: a speech bubble's tail points down to 4 px over it, a
+                    // thought's two puffs trail down and left (`.bubble-body::after`).
+                    if bubble.thought {
+                        b.add(El::icon(puffs, 16.0, body).margin(-20.0, 0.0, 0.0, -6.0));
+                    } else {
+                        b.add(El::icon(tail, 14.0, body).size(14.0, 7.0).margin(0.0, -1.0, 0.0, 4.0));
                     }
                 });
             });
         }
     });
+}
+
+/// The tails' drawings, made once: a speech bubble's (its rotated square's lower half, 14 × 7) and a thought's
+/// two puffs (16 × 16).
+fn bubble_tails(b: &mut client_ui::kit::Build) -> (u32, u32) {
+    use client_ui::kit::path::{Drawing, circle};
+    let d = &mut b.ui.drawings;
+    let tail = d.named("bubble.tail").unwrap_or_else(|| {
+        let mut t = Drawing::new([0.0, 0.0, 14.0, 7.0]);
+        t.fill("M0 0H14L7.8 6.3Q7 7 6.2 6.3Z", [0.0, 0.0, 0.0, 1.0], false);
+        d.name("bubble.tail", t)
+    });
+    let puffs = d.named("bubble.puffs").unwrap_or_else(|| {
+        let mut p = Drawing::new([0.0, 0.0, 16.0, 16.0]);
+        p.fill(circle(10.5, 4.5, 4.5) + &circle(4.5, 11.5, 2.5), [0.0, 0.0, 0.0, 1.0], false);
+        d.name("bubble.puffs", p)
+    });
+    (tail, puffs)
+}
+
+/// Where a bubble over a head at `at` stands so it is seen whole on a `canvas` of CSS px (the TS lets the canvas'
+/// edge cut it): moved in from the sides and down from the top by its most size (a line said: 240 px wide, three
+/// lines high). None: the head is off the canvas, its bubble not shown (as the TS's layer clips it away).
+fn clamp(at: [f64; 2], words: bool, canvas: [f32; 2]) -> Option<[f64; 2]> {
+    const MARGIN: f64 = 8.0;
+    let [w, h] = canvas.map(f64::from);
+    if at[0] < 0.0 || at[0] > w || at[1] < 0.0 || at[1] > h {
+        return None;
+    }
+    // (Half the widest body, and the body's most height with the 10 px it stands over the head.)
+    let (half, tall) = if words { (120.0, 75.0) } else { (21.0, 48.0) };
+    let x = at[0].clamp((half + MARGIN).min(w / 2.0), (w - half - MARGIN).max(w / 2.0));
+    Some([x, at[1].max((tall + MARGIN).min(h))])
 }
 
 #[cfg(test)]
@@ -693,5 +741,47 @@ mod tests {
         assert!((body[0] + body[2] / 2.0 - 640.0).abs() < 1.0, "{body:?}");
         let (short, _) = boxes("Hello");
         assert!(short[2] < 60.0 && short[3] < 22.0, "one short line: {short:?}");
+    }
+
+    #[test]
+    fn a_bubble_has_its_tail_and_stays_whole_on_the_canvas() {
+        use client_ui::kit::{Canvas, Ui};
+        use client_ui::layout::Paint;
+        let font = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/assets/fonts/Inter.ttf");
+        let text = client_ui::text::Text::new(std::fs::read(font).expect("the font file")).expect("a font");
+        let mut ui = Ui::new(text);
+        let canvas = Canvas { width: 1280.0, height: 720.0, ratio: 1.0 };
+        let tags = RoomTags::default();
+        let mut now = 0.0;
+        let mut frame = |at: [f64; 2], thought: bool| {
+            let bubbles = Bubbles {
+                list: vec![Bubble { text: "Oh look, the apples are ripe.".into(), tone: "topic".into(), thought, visible: true, at, ..Bubble::default() }],
+                generation: (at[0] + at[1] * 7.0) as u64 + u64::from(thought),
+                ..Bubbles::default()
+            };
+            // (A second of frames: its pop-in done.)
+            now += 1000.0;
+            for t in [now, now + 500.0] {
+                ui.invalidate();
+                ui.frame(t, canvas, || 0.0, &mut |b| build(b, &bubbles, &tags, 0, &|_| None));
+            }
+            let body = ui.tree.placed().filter(|(p, e)| p.rect[2] > 100.0 && e.look.radius > 0.0).map(|(p, _)| p.rect).next();
+            let tail = ui.tree.placed().filter(|(_, e)| matches!(e.look.paint, Paint::Mask(_))).map(|(p, _)| p.rect).next();
+            (body, tail)
+        };
+        // Over a head in the middle: the body 10 px over it, the tail under the body pointing at the head.
+        let (body, tail) = frame([640.0, 400.0], false);
+        let (body, tail) = (body.expect("the body"), tail.expect("the tail"));
+        assert!((body[1] + body[3] - 390.0).abs() < 0.5, "{body:?}");
+        assert!((tail[0] + tail[2] / 2.0 - 640.0).abs() < 0.5 && tail[1] < 390.0 && tail[1] + tail[3] > 395.0, "{tail:?}");
+        // A thought trails its puffs instead.
+        assert!(frame([640.0, 400.0], true).1.expect("the puffs")[2] > 15.0);
+        // A head at the top and at the side of the canvas: the bubble is all on it.
+        for at in [[640.0, 4.0], [3.0, 300.0], [1278.0, 30.0]] {
+            let body = frame(at, false).0.expect("the body");
+            assert!(body[0] >= 0.0 && body[1] >= 0.0 && body[0] + body[2] <= 1280.0, "{at:?}: {body:?}");
+        }
+        // A head off the canvas: no bubble.
+        assert_eq!(frame([640.0, -20.0], false), (None, None));
     }
 }

@@ -8,7 +8,7 @@ use crate::kit::theme::*;
 use crate::kit::{Build, Button, El};
 use crate::layout::sense;
 use crate::layout::taffy::{AlignItems, Dimension, JustifyContent};
-use crate::paint::faded;
+use crate::paint::{faded, rgb};
 use crate::text::Style;
 use client_base::protocol_ui::SimView;
 use client_logic::format::{
@@ -276,14 +276,15 @@ fn traits(b: &mut Build, v: &View, sim: &SimView) {
                     El::row()
                         .gap(4.0)
                         .pad_xy(8.0, 3.0)
-                        .bg(if perk { ACCENT_SOFT } else { HAIRLINE }, RADIUS_PILL)
+                        .bg(if perk { rgb(0xf0b54a, 0.18) } else { ACCENT_SOFT }, RADIUS_PILL)
                         .tip(tip)
                         .sense(sense::HOVER)
                         .access(Kind::Box, label)
                         .class(if perk { "tag perk" } else { "tag" }),
                     |b| {
-                        b.icon(icon, 12.0, TEXT_MUTED);
-                        b.add(El::text(label, Style::new(11.5, 600), TEXT));
+                        let ink = if perk { rgb(0xb07a14, 1.0) } else { ACCENT };
+                        b.icon(icon, 12.0, ink);
+                        b.add(El::text(label, Style::new(11.0, 600), ink));
                     },
                 );
             };
