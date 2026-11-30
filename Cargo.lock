@@ -1153,6 +1153,8 @@ dependencies = [
  "basisu_c_sys",
  "bytemuck",
  "client-base",
+ "client-game",
+ "client-logic",
  "client-worldgen",
  "flate2",
  "image",
