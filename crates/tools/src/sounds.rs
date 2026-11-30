@@ -23,6 +23,7 @@ use client_media::offline::{Hearing, fft, spaced};
 use client_media::outside_rules::{car_sound, leaves_level, nearness};
 use serde_json::{Value, json};
 
+use crate::ordered::Node;
 use crate::worldsample::fixed;
 
 pub const USAGE: &str = "usage: cargo sounds [--out <folder>] [--against <folder>] | cargo sounds-time [--runs n] [--json file] [--compare file] [--max-music ms]";
@@ -124,60 +125,6 @@ fn centroid(l: &[f32], r: &[f32]) -> f64 {
         weighted += mag * k as f64 * RATE / N as f64;
     }
     if sum > 0.0 { weighted / sum } else { 0.0 }
-}
-
-/// A content file as it was written: objects keep their keys in file order (a `serde_json::Value` sorts them), which
-/// is the order the "who sounds it" column lists the objects in.
-enum Node {
-    Object(Vec<(String, Node)>),
-    List(Vec<Node>),
-    Text(String),
-    Other,
-}
-
-impl<'de> serde::Deserialize<'de> for Node {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        struct V;
-        impl<'de> serde::de::Visitor<'de> for V {
-            type Value = Node;
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("JSON")
-            }
-            fn visit_str<E>(self, v: &str) -> Result<Node, E> {
-                Ok(Node::Text(v.to_string()))
-            }
-            fn visit_bool<E>(self, _: bool) -> Result<Node, E> {
-                Ok(Node::Other)
-            }
-            fn visit_i64<E>(self, _: i64) -> Result<Node, E> {
-                Ok(Node::Other)
-            }
-            fn visit_u64<E>(self, _: u64) -> Result<Node, E> {
-                Ok(Node::Other)
-            }
-            fn visit_f64<E>(self, _: f64) -> Result<Node, E> {
-                Ok(Node::Other)
-            }
-            fn visit_unit<E>(self) -> Result<Node, E> {
-                Ok(Node::Other)
-            }
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut a: A) -> Result<Node, A::Error> {
-                let mut out = vec![];
-                while let Some(n) = a.next_element()? {
-                    out.push(n);
-                }
-                Ok(Node::List(out))
-            }
-            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut a: A) -> Result<Node, A::Error> {
-                let mut out = vec![];
-                while let Some(kv) = a.next_entry::<String, Node>()? {
-                    out.push(kv);
-                }
-                Ok(Node::Object(out))
-            }
-        }
-        d.deserialize_any(V)
-    }
 }
 
 /// Where the content sounds each kind: the objects and uses that name it.
