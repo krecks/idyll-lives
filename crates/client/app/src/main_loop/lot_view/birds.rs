@@ -9,7 +9,7 @@ use client_base::protocol_world::WorldStructure;
 use client_base::render_types::ViewRect;
 use client_render::assets::model::LoadedFile;
 use client_render::device::Gpu;
-use client_render::gpu::instances::flags;
+use client_render::gpu::instances::{InstanceRow, flags};
 use client_render::lot::{Kind, Lot, Scene, pieces};
 use client_render::street::Street;
 use client_scene::birds::{
@@ -155,13 +155,7 @@ impl BirdDraw {
 
     /// What the birds wrote since, placed on `lot`'s side core: part meshes from `meshes` (the street's), each matrix
     /// `datum` lower (the world as drawn). True when the picture changed.
-    pub fn flush(
-        &mut self,
-        lot: &mut Lot,
-        gpu: &Gpu,
-        meshes: &mut MeshesOf,
-        datum: f32,
-    ) -> bool {
+    pub fn flush(&mut self, lot: &mut Lot, gpu: &Gpu, meshes: &mut MeshesOf, datum: f32) -> bool {
         if self.pending.is_empty() {
             return false;
         }
@@ -187,13 +181,10 @@ impl BirdDraw {
                 if !d {
                     continue;
                 }
-                lot.side_unplace(region, &self.ids[s][k]);
-                self.ids[s][k].clear();
-                if !self.shown[s] {
-                    continue;
-                }
-                let Some(m) = meshes(lot, &part_key(&key, k)) else {
-                    continue;
+                let m = if self.shown[s] {
+                    meshes(lot, &part_key(&key, k)).unwrap_or_default()
+                } else {
+                    Vec::new()
                 };
                 let copies: Vec<[f32; 16]> = self.last[s][k]
                     .as_chunks::<16>()
@@ -205,7 +196,16 @@ impl BirdDraw {
                         c
                     })
                     .collect();
-                self.ids[s][k] = lot.side_place(gpu, region, &m, &copies, flags::SHOWN);
+                let ids = &mut self.ids[s][k];
+                if !m.is_empty() && ids.len() == copies.len() * m.len() {
+                    // (As many as before: moved in place, nothing recorded again.)
+                    for (c, at) in copies.iter().zip(ids.chunks(m.len())) {
+                        lot.side_move(at, InstanceRow::rows_of(c));
+                    }
+                    continue;
+                }
+                lot.side_unplace(region, ids);
+                *ids = lot.side_place(gpu, region, &m, &copies, flags::SHOWN);
             }
         }
         true
