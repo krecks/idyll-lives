@@ -302,9 +302,6 @@ pub struct Appearance {
     pub eyes: Option<String>,
     /// Scale factor, 0.9..1.1.
     pub height: f64,
-    /// Build, slim 0.85 .. broad 1.2 (missing in older saves: 1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub build: Option<f64>,
     /// Facial hair (bodies that have it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beard: Option<bool>,
@@ -320,6 +317,10 @@ pub struct Appearance {
     /// Shoe colour (missing: the shoes' own colour).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shoes_color: Option<String>,
+    /// Build, slim 0.85 .. broad 1.2 (missing in older saves: 1). After the garments: the key order a random look is
+    /// made in (`household.ts` `randomLook`), which `JSON.stringify` of a town's households keeps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<f64>,
     /// Optional model key overriding `model.sim`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,

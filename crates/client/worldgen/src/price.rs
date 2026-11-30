@@ -2,18 +2,19 @@
 //! storey and the basement) and what's in it, as `economy.homePrice` sets them; a flat is its share of its building's
 //! land, its own floor at a flat's rate (`FLAT_FLOOR`) and what's in it.
 //!
-//! G-05 ported the parts a house and a flat are priced by (`price_of`, `flat_price_of`, `flat_price_parts`); G-06
-//! adds `priceParts`, `homePrice` and `flatPrice` (they read a town's slots).
+//! The parts a house and a flat are priced by came with G-05; `price_parts`, `home_price` and `flat_price` (a town's
+//! slots) with G-06.
 
 use client_base::content_index::Content;
 use client_base::content_types_b::HomePrice;
 use client_base::pmath;
 
 use crate::flats::{FlatsTemplate, flats_template};
-use crate::town_types::{HouseTemplate, Placement, PlannedRoom, Templates, Wall};
+use crate::town::house_template;
+use crate::town_types::{HouseTemplate, Placement, PlannedRoom, PlotSlot, SlotKind, Templates, Wall, slot_dims};
 
 /// A home's price and what it's made of ($).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
 pub struct PriceParts {
     pub land: f64,
     pub house: f64,
@@ -174,9 +175,36 @@ pub fn flat_price_parts(
     let b = flats_template(t, template, &[])?;
     b.units.get(unit)?;
     Some(flat_price_of(
-        &|def| content.object(def).and_then(|o| o.price).unwrap_or(0.0),
+        &thing_price(content),
         content.economy.home_price.as_ref(),
         &b,
         unit,
     ))
+}
+
+/// A thing's price in `content` (0 if it has none).
+fn thing_price(content: &Content) -> impl Fn(&str) -> f64 + '_ {
+    |def| content.object(def).and_then(|o| o.price).unwrap_or(0.0)
+}
+
+/// The price of plot `slot`'s home (`empty`: its lot alone, the house cleared away); None for a public place. A farm's
+/// fields and farmyard are part of its lot, so they're priced as land.
+pub fn price_parts(content: &Content, t: &Templates, slot: &PlotSlot, empty: bool) -> Option<PriceParts> {
+    if slot.kind != SlotKind::House {
+        return None;
+    }
+    let dims = slot_dims(t, slot);
+    // The house as it stands for sale: furnished for nobody in particular (an empty lot has no template).
+    let house = if empty { None } else { house_template(t, &slot.template, None) };
+    Some(price_of(&thing_price(content), content.economy.home_price.as_ref(), house.as_deref(), dims.width, dims.depth))
+}
+
+/// The price of flat `unit` of the building `template` (0 if it has none).
+pub fn flat_price(content: &Content, t: &Templates, template: &str, unit: usize) -> f64 {
+    flat_price_parts(content, t, template, unit).map_or(0.0, |p| p.total)
+}
+
+/// The price of plot `slot`'s home (0 for a public place).
+pub fn home_price(content: &Content, t: &Templates, slot: &PlotSlot, empty: bool) -> f64 {
+    price_parts(content, t, slot, empty).map_or(0.0, |p| p.total)
 }

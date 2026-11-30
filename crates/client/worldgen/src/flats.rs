@@ -10,6 +10,8 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
+use crate::town_types::HouseTemplate;
+
 use client_base::content_types_a::Layer;
 use client_base::js;
 use client_base::noise::mulberry32;
@@ -409,6 +411,8 @@ struct Caches {
     buildings: Lru<Option<FlatsTemplate>>,
     plans: Lru<Option<FlatPlan>>,
     floors: Lru<Option<PlaceFloors>>,
+    /// `town.ts`'s generated houses (`houseTemplate`), by id and residents.
+    houses: Lru<Option<Arc<HouseTemplate>>>,
 }
 
 /// The flats a `Templates` has made (its `flats` field): a clone starts with none, as it may be changed.
@@ -421,7 +425,26 @@ impl Default for FlatsCache {
             buildings: Lru::new(KEEP_BUILDINGS),
             plans: Lru::new(KEEP_PLANS),
             floors: Lru::new(KEEP_BUILDINGS),
+            houses: Lru::new(KEEP_HOUSES),
         })))
+    }
+}
+
+/// The generated houses kept (`town.ts` `KEEP_HOUSES`): a whole world twice over (empty and lived in).
+const KEEP_HOUSES: usize = 2048;
+
+impl FlatsCache {
+    /// `town.ts` `houseTemplate`'s cache: the house `key` names, made by `make` if it isn't kept.
+    pub fn kept_house(&self, key: String, make: impl FnOnce() -> Option<Arc<HouseTemplate>>) -> Option<Arc<HouseTemplate>> {
+        {
+            let mut c = self.0.lock().unwrap();
+            if c.houses.map.contains_key(&key) {
+                return c.houses.kept(key, || unreachable!("kept"));
+            }
+        }
+        // (Made without the lock held: making a house may ask for flats.)
+        let h = make();
+        self.0.lock().unwrap().houses.kept(key, || h)
     }
 }
 
