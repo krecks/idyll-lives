@@ -26,7 +26,7 @@ const FIRST_FRAME_MS: f64 = 1000.0 / 60.0;
 
 /// The `?diag=` switches kept (RUST-PLAN.md 3.2; `debug/benchFlags.ts`'s, without `nowarm`, which is accepted and
 /// ignored so old command lines run). Each package reads its own.
-pub const DIAGS: [&str; 28] = [
+pub const DIAGS: [&str; 31] = [
     "noshadows",
     "noaa",
     "nonature",
@@ -55,6 +55,9 @@ pub const DIAGS: [&str; 28] = [
     "notownbuildings",
     "wholeshadows",
     "nobloom",
+    "nocars",
+    "nosignals",
+    "nobirds",
 ];
 
 /// The `?diag=` switches on, a bit each (`DIAGS`' order).
@@ -563,7 +566,7 @@ mod tests {
         let d = Diag::from_names(["noao", "freeze", "nowarm", "bogus", "nobloom"]);
         assert!(d.has("noao") && d.has("freeze") && d.has("nobloom") && !d.has("noaa"));
         assert_eq!(d.names().collect::<Vec<_>>(), ["noao", "freeze", "nobloom"]);
-        assert_eq!(Diag::from_names(DIAGS).names().count(), 28);
+        assert_eq!(Diag::from_names(DIAGS).names().count(), 31);
     }
 
     #[test]

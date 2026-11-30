@@ -90,10 +90,14 @@ fn vs(v: VertexIn) -> VsOut {
         tint = vec4f(1.0);
     }
     o.colour = l.colour;
+    o.tint = tint;
 #if LEAVES && PASS_COLOR
     o.colour = leaf_tinted(i, l.colour, o.normal, frame.sky.w);
+    // (The cards' bake keeps how much of its plant's tint each leaf takes: `plants/bake.rs`, the surface picture's blue.)
+    if ((u32(frame.look.z) & 3u) == 3u) {
+        o.tint.a = leaf_share(pow(max(l.colour.rgb, vec3f(0.0)), vec3f(2.2)));
+    }
 #endif
-    o.tint = tint;
 #if GLOW
     // The instance's colour times the glow's (its alpha up to 1 too); what is past 1 multiplies the emission.
     o.colour = l.colour * tint;
@@ -290,7 +294,10 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     let stripe_at = (in.world.x + in.world.z) * 8.0;
     let stripe_width = fwidth(stripe_at);
     let in_alpha = (flags & MAT_FINISH_IN_ALPHA) != 0u;
-    var alpha = base.a * select(in.colour.a, 1.0, in_alpha);
+    // (With MSAA a pixel's centre off a far sliver's edge has the vertex colour extrapolated far past 0..1: a white
+    // speck on small things in the town view. Kept in 0..1; at the centroid instead the edges differ from the TS's.)
+    let vertex = saturate(in.colour);
+    var alpha = base.a * select(vertex.a, 1.0, in_alpha);
 #if PREVIEW
     // (Build mode's preview stands in for this stretch of the house's wall.)
     if (in_wall_hole(in.world)) {
@@ -312,7 +319,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     // (The shiny reflection's level from this pixel's footprint: derivatives, here in uniform flow.)
     sky_shiny = sky_level(reflect(-s.v, s.n));
     // Colour maps are not sRGB formats, and vertex and instance colours are sRGB: all decoded by pow 2.2.
-    var albedo = decode_colour(base.rgb) * decode_colour(in.colour.rgb) * decode_colour(in.tint.rgb) * mat.colour.rgb;
+    var albedo = decode_colour(base.rgb) * decode_colour(vertex.rgb) * decode_colour(in.tint.rgb) * mat.colour.rgb;
     if ((flags & MAT_STRIPES) != 0u) {
         albedo = stripes(albedo, stripe_at, stripe_width);
     }
@@ -324,7 +331,7 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     s.metal = mat.rough_metal.y * arm.b;
     if (in_alpha) {
         // `encodeFinish`: alpha from 0.5 a metal, the rest twice the roughness.
-        let finish = in.colour.a;
+        let finish = vertex.a;
         s.metal = step(0.5, finish);
         rough = clamp((finish - 0.5 * step(0.5, finish)) * 2.0, 0.03, 1.0);
     }
@@ -362,6 +369,18 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     }
     let pbr = layered(light_pbr(l, s), l, ly, s, room);
     var colour = light_look(pbr, l, s);
+#if WIND
+    // The trees' cards' bake (`plants/bake.rs`; today's `GAME_DIAG_SURFACE`): the occlusion, the glossiness and the
+    // leaf's share of its plant's tint, as they are.
+    if ((u32(frame.look.z) & 3u) == 3u) {
+#if LEAVES
+        let share = in.tint.a;
+#else
+        let share = 0.0;
+#endif
+        colour = shown(pow(vec3f(s.ao, s.gloss, share), vec3f(2.2)));
+    }
+#endif
     if ((flags & MAT_CLASSIC) != 0u) {
         // (Plain PBR in every look and view: the dev pages' lawn.)
         colour = shown(fogged(pbr + s.emissive, s.world));

@@ -375,6 +375,9 @@ fn the_sky_and_the_water_are_drawn() {
                 false,
                 &[0],
             )),
+            // (The trees' cards' pictures and their sampler: nothing here reads them.)
+            wgpu::BindingResource::TextureView(&white),
+            wgpu::BindingResource::Sampler(&smp),
         ],
     );
 

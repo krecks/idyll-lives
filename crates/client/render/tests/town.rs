@@ -480,6 +480,9 @@ impl Town {
                 wgpu::BindingResource::TextureView(&ao),
                 // (No clouds' shadows: the frame block's strength is 0.)
                 wgpu::BindingResource::TextureView(&ao),
+                // (The trees' cards' pictures and their sampler: nothing here reads them.)
+                wgpu::BindingResource::TextureView(&maps),
+                wgpu::BindingResource::Sampler(&smp),
             ],
         );
         Town {

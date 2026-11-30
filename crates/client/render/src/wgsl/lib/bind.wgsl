@@ -55,3 +55,4 @@ struct Lamp {
 @group(2) @binding(8) var sky_atlas: texture_2d<f32>;
 // How much of a cloud is over a point (`sky.rs` `cloud_cover`, R-16): tiling, read with `smp` at its one level.
 @group(2) @binding(9) var cloud_map: texture_2d<f32>;
+// (Bindings 10 and 11: the trees' cards' pictures and their sampler, declared by `impostor.wgsl` alone.)

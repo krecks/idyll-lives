@@ -11,22 +11,27 @@
 // as the trees) where the leaf takes it, over the tint the pictures were baked in (the hash's 0). Cut at an alpha of
 // 0.4, sunk in the land's veil, no contact shading, no lamps, casts no shadow (today's cards cast none).
 //
-// The card's material row is `materials[extra >> 16]` (the tree's row's `extra`, high 16 bits): `layers.x` its
-// pictures, one layer of the big map array; `uv` = (half the card (m), its middle's height (m), the low and the high
-// height the pictures were taken from (rad above the horizon)). The layer holds four bands from the top: the colour
-// by day, by night (both sRGB-encoded, pow 2.2 as every map), the normals (x across the picture to the right, y up
-// it, z towards the eye that drew it, as `n * 0.5 + 0.5`) and the surface (r occlusion, g glossiness, b how much of
-// its tree's tint the leaf there takes). A band is `CARD_COLUMNS` sides by `CARD_ROWS` heights: column k drawn
-// from the eye at angle 2πk / `CARD_COLUMNS` round the tree (atan2 of the eye's way along the copy's z and x), row 0
-// the low height; in a tile v = 0 is the tree's top. The offline bake (T-04) writes this layout.
+// The card's material row is `materials[extra >> 16]` (the tree's row's `extra`, high 16 bits): `layers.x` the first of
+// its four pictures' layers in `card_maps` (the colour by day, by night, the normals: x across the picture to the
+// right, y up it, z towards the eye that drew it, as `n * 0.5 + 0.5`; the surface: r occlusion, g glossiness, b how
+// much of its tree's tint the leaf there takes); `uv` = (half the card (m), its middle's height (m), the low and the
+// high height the pictures were taken from (rad above the horizon)). The layers are `rgba8unorm-srgb`, every one
+// stored encoded (`plants/cards.rs`): read linear, filtered after decoding as today's colour pictures are. A picture
+// is `CARD_COLUMNS` sides by `CARD_ROWS` heights: column k drawn from the eye at angle 2πk / `CARD_COLUMNS` round the
+// tree (atan2 of the eye's way along the copy's z and x), row 0 the low height; in a tile v = 0 is the tree's top.
+// Baked on the GPU by the plants' own rows (`plants/bake.rs`).
 //@ pipeline impostor passes=main vertex=none cull=none
 #include "lib/plants.wgsl"
 #include "lib/pack.wgsl"
 #include "lit.wgsl"
 
+// The cards' pictures (`plants/bake.rs`): four layers a tree model, `rgba8unorm-srgb`, and their sampler (linear, the
+// nearer mipmap, clamped: today's `impostors.ts` pictures'). Declared here alone: no other module reads them.
+@group(2) @binding(10) var card_maps: texture_2d_array<f32>;
+@group(2) @binding(11) var card_smp: sampler;
+
 const CARD_COLUMNS: f32 = 8.0;
 const CARD_ROWS: f32 = 2.0;
-const CARD_BANDS: f32 = 4.0;
 /// A card's texels drawn from this opacity (its leaves' edges thinning in the far mipmaps).
 const CARD_ALPHA_TEST: f32 = 0.4;
 /// How fast a card's glossiness falls as the blended normals disagree (the power of their average's length).
@@ -38,7 +43,7 @@ struct CardOut {
     @builtin(position) clip: vec4f,
     @location(0) world: vec3f,
     @location(1) normal: vec3f,
-    // The picture of the side before the eye's at the low height (band 0's uv).
+    // The picture of the side before the eye's at the low height.
     @location(2) uv: vec2f,
     // x: the share of the way to the next side's picture (whole 256ths, as today's); y: of the way to the higher
     // height's.
@@ -105,31 +110,26 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     return out;
 }
 
-/// `uv` (band 0's) in band `band` of the layer.
-fn in_band(uv: vec2f, band: f32) -> vec2f {
-    return vec2f(uv.x, (uv.y + band) / CARD_BANDS);
-}
-
-/// Band `band`'s four pictures at `uv` blended (the side before the eye's and the next, the low height and the high):
-/// `level` < 0 by the derivatives (`dx`, `dy`, band 0's), else at that level.
-fn card_read(in: CardOut, band: f32, dx: vec2f, dy: vec2f, level: f32) -> vec4f {
+/// Picture `band` (0 the colour by day, 1 by night, 2 the normals, 3 the surface) of the card: the side before the
+/// eye's and the next, at the low height and the high, blended; `fine`: at the finest level, else by the derivatives
+/// (`dx`, `dy`), the nearer mipmap (`card_smp`).
+fn card_read(in: CardOut, band: u32, dx: vec2f, dy: vec2f, fine: bool) -> vec4f {
     let col = floor(in.uv.x * CARD_COLUMNS);
     let next = vec2f(in.uv.x + select(1.0, 1.0 - CARD_COLUMNS, col >= CARD_COLUMNS - 1.0) / CARD_COLUMNS, in.uv.y);
     let up = vec2f(0.0, 1.0 / CARD_ROWS);
-    let g = vec4f(dx.x, dx.y / CARD_BANDS, dy.x, dy.y / CARD_BANDS);
-    let a = card_texel(in_band(in.uv, band), in.layer, g, level);
-    let b = card_texel(in_band(next, band), in.layer, g, level);
-    let c = card_texel(in_band(in.uv + up, band), in.layer, g, level);
-    let d = card_texel(in_band(next + up, band), in.layer, g, level);
-    return mix(mix(a, b, in.blend.x), mix(c, d, in.blend.x), in.blend.y);
-}
-
-/// A texel of the pictures' layer: by the derivatives `g` (x's and y's) where `level` < 0, else at that level.
-fn card_texel(uv: vec2f, layer: u32, g: vec4f, level: f32) -> vec4f {
-    if (level < 0.0) {
-        return textureSampleGrad(big_maps, smp, uv, layer, g.xy, g.zw);
+    let layer = in.layer + band;
+    if (fine) {
+        let a = textureSampleLevel(card_maps, card_smp, in.uv, layer, 0.0);
+        let b = textureSampleLevel(card_maps, card_smp, next, layer, 0.0);
+        let c = textureSampleLevel(card_maps, card_smp, in.uv + up, layer, 0.0);
+        let d = textureSampleLevel(card_maps, card_smp, next + up, layer, 0.0);
+        return mix(mix(a, b, in.blend.x), mix(c, d, in.blend.x), in.blend.y);
     }
-    return textureSampleLevel(big_maps, smp, uv, layer, level);
+    let a = textureSampleGrad(card_maps, card_smp, in.uv, layer, dx, dy);
+    let b = textureSampleGrad(card_maps, card_smp, next, layer, dx, dy);
+    let c = textureSampleGrad(card_maps, card_smp, in.uv + up, layer, dx, dy);
+    let d = textureSampleGrad(card_maps, card_smp, next + up, layer, dx, dy);
+    return mix(mix(a, b, in.blend.x), mix(c, d, in.blend.x), in.blend.y);
 }
 
 @fragment
@@ -137,23 +137,28 @@ fn fs(in: CardOut) -> @location(0) vec4f {
     // (The derivatives before any branch on a varying: Tint's uniformity rule, RUST-PLAN.md 3.)
     let dx = dpdx(in.uv);
     let dy = dpdy(in.uv);
-    let day = card_read(in, 0.0, dx, dy, -1.0);
-    if (day.a < CARD_ALPHA_TEST) {
+    // Wholly by day or by night one colour picture is read, not both (a branch on a uniform: four reads of sixteen
+    // less; the two pictures' opacity is the same, the tree's outline). Between, the two blended as the daylight goes.
+    let daylight = frame.sky.w;
+    let first = card_read(in, select(0u, 1u, daylight <= 0.0), dx, dy, false);
+    if (first.a < CARD_ALPHA_TEST) {
         discard;
     }
-    let night = card_read(in, 1.0, dx, dy, -1.0);
-    let packed = card_read(in, 2.0, dx, dy, 0.0).rgb * 2.0 - 1.0;
-    let surface = card_read(in, 3.0, dx, dy, -1.0);
+    var colour = first.rgb;
+    if (daylight > 0.0 && daylight < 1.0) {
+        colour = mix(card_read(in, 1u, dx, dy, false).rgb, colour, daylight);
+    }
+    let packed = card_read(in, 2u, dx, dy, true).rgb * 2.0 - 1.0;
+    let surface = card_read(in, 3u, dx, dy, false);
     // The tree's own normals across the eye's view (`vs`'s frame, from this pixel's way to the eye).
     let f = normalize(frame.eye.xyz - in.world);
     let right = normalize(cross(f, vec3f(0.0, 1.0, 0.0)));
     let up = cross(right, f);
     var s = surface_at(in.world, normalize(right * packed.x + up * packed.y + f * packed.z));
     s.ng = normalize(in.normal);
-    let daylight = frame.sky.w;
     let now = mix(vec3f(1.0), in.tint, surface.b);
     let was = mix(vec3f(1.0), LEAF_BAKED, surface.b);
-    s.albedo = mix(decode_colour(night.rgb), decode_colour(day.rgb), daylight) * pow(now / was, vec3f(2.2));
+    s.albedo = colour * pow(now / was, vec3f(2.2));
     s.gloss = surface.g * pow(clamp(length(packed), 0.0, 1.0), CARD_TOKSVIG) + 0.0000001;
     s.ao = surface.r;
     return vec4f(lit(s), 1.0);

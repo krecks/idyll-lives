@@ -676,6 +676,9 @@ fn the_stand_in_lot_is_lit() {
                 wgpu::BindingResource::TextureView(&sky),
                 // (No clouds' shadows: the frame block's strength is 0.)
                 wgpu::BindingResource::TextureView(&ao),
+                // (The trees' cards' pictures and their sampler: nothing here reads them.)
+                wgpu::BindingResource::TextureView(&albedo),
+                wgpu::BindingResource::Sampler(&smp),
             ],
         )
     };

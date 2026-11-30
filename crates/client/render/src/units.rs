@@ -69,6 +69,8 @@ pub enum Output {
     Lit = 0,
     Albedo = 1,
     Normals = 2,
+    /// The occlusion, the glossiness and a leaf's share of its plant's tint: the plants' rows alone (the cards' bake).
+    Surface = 3,
 }
 
 /// A column-major 4 × 4, as WGSL's `mat4x4f`.
