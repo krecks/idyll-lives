@@ -41,6 +41,8 @@ pub struct Response {
     pub dropped: Option<[f32; 2]>,
     /// An arrow key, Home or End pressed while it had the focus (`KeyboardEvent.key`).
     pub key: Option<String>,
+    /// Every such key since the last build, in order (`key` is the last).
+    pub keys: Vec<String>,
     /// A form element's new value from the browser.
     pub value: Option<String>,
     /// Enter was pressed in a text field; Escape was.
@@ -136,14 +138,15 @@ impl Build<'_> {
                 response.double = std::mem::take(&mut kept.double);
                 response.secondary = std::mem::take(&mut kept.secondary);
                 response.dropped = kept.dropped.take();
-                response.key = kept.key.take();
+                response.keys = std::mem::take(&mut kept.keys);
+                response.key = response.keys.last().cloned();
                 response.value = kept.value.take();
                 response.submitted = std::mem::take(&mut kept.submitted);
                 response.cancelled = std::mem::take(&mut kept.cancelled);
                 response.dismissed = std::mem::take(&mut kept.dismissed);
                 if revived {
                     // (It was on its way out: it comes back from where it is.)
-                    ui.come(node, id, el.enter.unwrap_or(Move::FADE));
+                    ui.come(node, id, el.enter.unwrap_or(Move::FADE), el.opacity.unwrap_or(1.0));
                 }
                 let old = ui.tree.element(node);
                 element.scroll = old.scroll;
@@ -176,7 +179,7 @@ impl Build<'_> {
                 ui.relayout = true;
                 response.new = true;
                 if let Some(from) = el.enter {
-                    ui.come(node, id, from);
+                    ui.come(node, id, from, el.opacity.unwrap_or(1.0));
                 }
                 if el.autofocus {
                     ui.focus_on(Some(id));

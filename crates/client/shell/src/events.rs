@@ -424,7 +424,7 @@ pub fn listen(
     {
         let (link, sim) = (link.clone(), sim.clone());
         on(window, "pagehide", false, move |_: web_sys::Event| {
-            channel::save_now(&sim, "pagehide");
+            channel::save_now(&sim, "pagehide", None);
             link.to_client(&ToClient::PageHide);
         })?;
     }

@@ -1,8 +1,8 @@
 // 4-bit block-32 GEMV (MatMulNBits' layout: rows of K/2 bytes, low nibble first; an f32 scale and a 4-bit zero point
 // a block). LANES lanes a row, 256 / LANES rows a workgroup; a lane reads a block at a time (16 bytes, one vec4
 // load). With SHARED the (normed) input and its block sums sit in workgroup memory, made once a workgroup.
-// Prepended by the host: K, ROWS, MODE (0 write, 1 add into y, 2 y = silu(row r) * row r + ROWS), NORM (1: x RMS-
-// normed by nw, after times PRE), PRE, EPS, LANES, SHARED.
+// Prepended by the host: K, ROWS, MODE (0 write, 1 add into y, 2 y = silu(row r) * row r + ROWS, 3 the output
+// layer: `head.wgsl`'s `head_out`, appended), NORM (1: x RMS-normed by nw, after times PRE), PRE, EPS, LANES, SHARED.
 const NB: u32 = K / 32u;
 const ZROW: u32 = (K + 63u) / 64u;
 const RPW: u32 = 256u / LANES;
@@ -119,7 +119,9 @@ fn main(@builtin(local_invocation_index) lid: u32, @builtin(workgroup_id) wg: ve
   let r = wg.x * RPW + lid / LANES;
   let lane = lid % LANES;
   let a = reduce(lid, row_dot(r, lane));
-  if (MODE == 2u) {
+  if (MODE == 3u) {
+    head_out(lid, wg.x, r, lane, a);
+  } else if (MODE == 2u) {
     let u = reduce(lid, row_dot(r + ROWS, lane));
     if (lane == 0u) {
       y[r] = a / (1.0 + exp(-a)) * u;

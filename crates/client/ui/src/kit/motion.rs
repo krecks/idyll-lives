@@ -84,11 +84,12 @@ impl Ui {
         });
     }
 
-    /// The element comes: from `from` (a new one) or from where it is (one that was leaving) to its place.
-    pub(crate) fn come(&mut self, node: NodeId, id: Id, from: Move) {
+    /// The element comes: from `from` (a new one) or from where it is (one that was leaving) to its place, at
+    /// `opacity` (its own: a disabled entry's is less than 1).
+    pub(crate) fn come(&mut self, node: NodeId, id: Id, from: Move, opacity: f32) {
         if self.reduced_motion {
             let element = self.tree.element_mut(node);
-            (element.opacity, element.shift) = (1.0, [0.0; 2]);
+            (element.opacity, element.shift) = (opacity, [0.0; 2]);
             self.runs.retain(|r| r.id != id);
             return;
         }
@@ -96,7 +97,7 @@ impl Ui {
             let element = self.tree.element_mut(node);
             (element.opacity, element.shift) = (from.opacity, from.shift);
         }
-        self.run(node, id, (1.0, [0.0; 2]), from, false);
+        self.run(node, id, (opacity, [0.0; 2]), from, false);
         self.replace = true;
     }
 

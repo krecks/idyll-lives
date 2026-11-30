@@ -16,7 +16,7 @@ use std::rc::Rc;
 use wasm_bindgen::JsValue;
 
 /// Bytes staged before a `writeBuffer` (wasm memory never shrinks: kept small).
-const STAGE: usize = 2 << 20;
+pub(crate) const STAGE: usize = 2 << 20;
 
 /// `BENCH_LINES` (`web/src/voice/bench.ts`): name, text, style, pitch, depth, speed.
 const LINES: [(&str, &str, &str, f32, f32, f64); 8] = [
@@ -104,19 +104,19 @@ fn median(mut v: Vec<f64>) -> f64 {
 }
 
 /// The pack streamed: its header first, the GPU section to the weights buffer in `STAGE` chunks, the rest kept.
-struct Loader {
-    head: Vec<u8>,
-    header: Option<pack::Header>,
-    gpu_end: usize,
-    at: usize,
-    stage: Vec<u8>,
-    staged_at: usize,
-    tail: Vec<u8>,
-    backend: Rc<RefCell<GpuBackend>>,
+pub(crate) struct Loader {
+    pub(crate) head: Vec<u8>,
+    pub(crate) header: Option<pack::Header>,
+    pub(crate) gpu_end: usize,
+    pub(crate) at: usize,
+    pub(crate) stage: Vec<u8>,
+    pub(crate) staged_at: usize,
+    pub(crate) tail: Vec<u8>,
+    pub(crate) backend: Rc<RefCell<GpuBackend>>,
 }
 
 impl Loader {
-    fn flush(&mut self) {
+    pub(crate) fn flush(&mut self) {
         if self.stage.is_empty() {
             return;
         }
@@ -127,7 +127,7 @@ impl Loader {
         self.stage.clear();
     }
 
-    fn feed(&mut self, mut bytes: &[u8]) -> Result<(), String> {
+    pub(crate) fn feed(&mut self, mut bytes: &[u8]) -> Result<(), String> {
         if self.header.is_none() {
             self.head.extend_from_slice(bytes);
             if self.head.len() < 12 || self.head.len() < pack::header_len(&self.head)? {

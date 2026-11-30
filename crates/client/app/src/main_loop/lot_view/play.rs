@@ -625,6 +625,18 @@ impl LotView {
         }
     }
 
+    /// A menu holds the game, or lets go of it (the shell's screens, U-06); false without a session yet.
+    pub(super) fn play_paused(&mut self, paused: bool) -> bool {
+        let Some(mut g) = self.game.take() else {
+            return false;
+        };
+        g.session.at(g.clock);
+        g.session.set_menu_pause(paused);
+        self.perform(&mut g, None);
+        self.game = Some(g);
+        true
+    }
+
     /// A glide of the camera's ended: the session hears whom it landed on.
     pub(super) fn play_glided(&mut self) {
         if let Some(g) = &mut self.game {

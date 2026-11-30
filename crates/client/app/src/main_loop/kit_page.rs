@@ -11,26 +11,27 @@
 //! floors); `&scale=1.5` sets the interface's scale; `&diag=noglass` draws glass without its blur. Keys: F3 the overlay; I runs 120 interface-only frames (a
 //! label changes each frame), S 120 scene frames.
 //!
-//! Also here, for the screens to come: how the kit meets the shell (`input`, `heard`, `encode`).
+//! How the kit meets the shell (`input`, `heard`, `encode`) is the shell's screens' (`shell_ui.rs`).
 
 use super::Size;
+use super::shell_ui::{encode, heard, input};
 use client_render::device::Gpu;
 use client_render::frame::{Frame, Renderer};
-use client_ui::a11y::{Heard, Kind, Op};
+use client_ui::a11y::Kind;
 use client_ui::kit::path::{self, Drawing};
 use client_ui::kit::theme::{self, *};
 use client_ui::kit::{
-    Build, Button, Canvas, El, Field, Id, MenuItem, Pointer, Side, Tone, Ui, id_under,
+    Build, Button, Canvas, El, Field, Id, MenuItem, Side, Tone, Ui, id_under,
 };
 use client_ui::layout::taffy::{AlignContent, AlignItems, JustifyContent};
 use client_ui::layout::{Look, Paint};
 use client_ui::paint::{Color, GLASS_BLUR, Painter, rgb};
+use client_ui::screens::planner::{self, Planner};
 use client_ui::text::{self, Text};
-use client_web::events::{Input, PointerKind};
+use client_web::events::Input;
 use client_web::worker::{self, Link, ToShell};
 use js_sys::Array;
 use serde_json::json;
-use wasm_bindgen::prelude::*;
 
 /// The keys this page keeps from the browser (the game pushes its own set: there Space and Tab are the game's).
 const KEYS: [&str; 2] = ["F3", "F8"];
@@ -58,7 +59,7 @@ const MAP: u32 = 1;
 pub fn asked(url: &str) -> bool {
     url.split_once('?').is_some_and(|(_, q)| {
         q.split(['&', '#'])
-            .any(|p| p == "probe=ui" || p == "probe=kit")
+            .any(|p| p == "probe=ui" || p == "probe=kit" || p == "probe=planner")
     })
 }
 
@@ -74,134 +75,6 @@ fn asked_number(url: &str, name: &str) -> u32 {
     asked_value(url, name)
         .and_then(|n| n.parse().ok())
         .unwrap_or(0)
-}
-
-/// An input event from the shell given to the interface. Whether the interface took it (else it is the game's).
-pub fn input(ui: &mut Ui, event: &Input) -> bool {
-    match event {
-        Input::Pointer {
-            kind,
-            x,
-            y,
-            button,
-            clicks,
-            ..
-        } => {
-            let kind = match kind {
-                PointerKind::Down => Pointer::Down,
-                // (The canvas is left for a widget's mirror element too, which lies on it: the place says which.)
-                PointerKind::Move | PointerKind::Leave => Pointer::Move,
-                PointerKind::Up => Pointer::Up,
-                PointerKind::Cancel => Pointer::Cancel,
-                PointerKind::Click => Pointer::Click(*clicks),
-            };
-            ui.pointer(kind, *x as f32, *y as f32, *button)
-        }
-        Input::Wheel {
-            x,
-            y,
-            dy,
-            delta_mode,
-            ..
-        } => ui.wheel(*x as f32, *y as f32, *dy as f32, *delta_mode),
-        Input::Key {
-            down: true,
-            key,
-            editable,
-            ..
-        } => ui.key(key, *editable),
-        Input::Focus(false) => {
-            ui.blur();
-            false
-        }
-        _ => false,
-    }
-}
-
-/// What happened on a mirror element: `[kind, id, value]` as the shell's `mirror.rs` numbers them.
-pub fn heard(event: &Array) -> Option<Heard> {
-    let id = event.get(1).as_f64()? as u32;
-    let value = event.get(2);
-    Some(match event.get(0).as_f64()? as u32 {
-        0 => Heard::Activate(id),
-        1 => Heard::Value(id, value.as_string()?),
-        2 => Heard::Focus(id, value.as_bool()?),
-        3 => Heard::Composing(id, value.as_bool()?),
-        _ => return None,
-    })
-}
-
-/// The mirror's ops as the shell's `mirror.rs` reads them.
-pub fn encode(ops: &[Op]) -> Array {
-    ops.iter()
-        .map(|op| match op {
-            Op::Remove(id) => Array::of2(&1.into(), &(*id).into()),
-            Op::Order(parent, ids) => {
-                let ids: Array = ids.iter().map(|id| JsValue::from(*id)).collect();
-                Array::of3(&3.into(), &(*parent).into(), &ids)
-            }
-            Op::Focus(id) => Array::of2(&4.into(), &(*id).into()),
-            Op::Set { node, value } => {
-                let (kind, extra): (u32, [JsValue; 5]) = match node.kind {
-                    Kind::Button => (0, Default::default()),
-                    Kind::Text {
-                        size,
-                        weight,
-                        color,
-                        pad,
-                        live,
-                    } => (
-                        1,
-                        [
-                            size.into(),
-                            weight.into(),
-                            color.into(),
-                            pad.into(),
-                            live.into(),
-                        ],
-                    ),
-                    Kind::Range { min, max, step } => (
-                        2,
-                        [
-                            min.into(),
-                            max.into(),
-                            step.into(),
-                            JsValue::NULL,
-                            JsValue::NULL,
-                        ],
-                    ),
-                    Kind::Box => (3, Default::default()),
-                    Kind::Select => (4, Default::default()),
-                };
-                let set = Array::of5(
-                    &0.into(),
-                    &node.id.into(),
-                    &node.parent.into(),
-                    &kind.into(),
-                    &node.name.as_str().into(),
-                );
-                // (Null: the element keeps the value it holds.)
-                set.push(
-                    &value
-                        .then(|| JsValue::from(node.value.as_str()))
-                        .unwrap_or(JsValue::NULL),
-                );
-                for v in node.rect {
-                    set.push(&v.into());
-                }
-                for v in &extra {
-                    set.push(v);
-                }
-                let attrs = Array::new();
-                for (name, value) in &node.attrs {
-                    attrs.push(&(*name).into());
-                    attrs.push(&value.as_str().into());
-                }
-                set.push(&attrs);
-                set
-            }
-        })
-        .collect()
 }
 
 /// What the page shows.
@@ -246,6 +119,90 @@ struct State {
     icons: Vec<(String, u32)>,
     /// The widgets the report says the places of.
     ids: [Id; 6],
+    /// `?probe=planner`: the planner over a sample household (U-05).
+    planner: Option<PlannerPage>,
+}
+
+impl PlannerPage {
+    /// What the sim would do with a command, for the ones that change what the screen shows.
+    fn apply(&mut self, cmd: &planner::Cmd) {
+        use planner::Cmd;
+        let as_routine = |r: &client_base::protocol_ui::RoutineIn, id: f64| client_base::protocol_ui::Routine {
+            id: r.id.unwrap_or(id),
+            activity: r.activity.clone(),
+            skill: r.skill.clone(),
+            days: r.days,
+            start: r.start,
+            minutes: r.minutes,
+        };
+        match cmd {
+            Cmd::SetRoutines(whose, list) => {
+                let mut next = 1000.0 + self.cmds.len() as f64;
+                let made: Vec<_> = list
+                    .iter()
+                    .map(|r| {
+                        next += 1.0;
+                        as_routine(r, next)
+                    })
+                    .collect();
+                match whose.and_then(|id| self.sims.iter_mut().find(|s| s.id == id)) {
+                    Some(s) => {
+                        if let Some(plan) = &mut s.plan {
+                            plan.routines = made;
+                        }
+                    }
+                    None => self.household = made,
+                }
+            }
+            Cmd::SkipHousehold { sim, routine, skip } => {
+                if let Some(plan) = self
+                    .sims
+                    .iter_mut()
+                    .find(|s| s.id == *sim)
+                    .and_then(|s| s.plan.as_mut())
+                {
+                    plan.skip_household.retain(|r| r != routine);
+                    if *skip {
+                        plan.skip_household.push(*routine);
+                    }
+                }
+            }
+            Cmd::MoveGoal(sim, from, to) => {
+                if let Some(plan) = self
+                    .sims
+                    .iter_mut()
+                    .find(|s| s.id == *sim)
+                    .and_then(|s| s.plan.as_mut())
+                    && *from < plan.goals.len()
+                {
+                    let goal = plan.goals.remove(*from);
+                    plan.goals.insert((*to).min(plan.goals.len()), goal);
+                }
+            }
+            Cmd::RemoveGoal(sim, at) => {
+                if let Some(plan) = self
+                    .sims
+                    .iter_mut()
+                    .find(|s| s.id == *sim)
+                    .and_then(|s| s.plan.as_mut())
+                    && *at < plan.goals.len()
+                {
+                    plan.goals.remove(*at);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// The planner page: the screen, the shipped content and the sample household it shows, and what it asked for.
+struct PlannerPage {
+    planner: Planner,
+    content: client_base::content_index::Content,
+    sims: Vec<client_base::protocol_ui::SimView>,
+    household: Vec<client_base::protocol_ui::Routine>,
+    /// What the screen asked the game to do, as the title says it.
+    cmds: Vec<serde_json::Value>,
 }
 
 const BUTTON: usize = 0;
@@ -656,7 +613,9 @@ fn screen(b: &mut Build, s: &mut State) {
         .align(AlignItems::START)
         .style(|style| style.align_content = AlignContent::START);
     b.with(root, |b| {
-        spike(b, s);
+        if s.planner.is_none() {
+            spike(b, s);
+        }
         if s.overlay {
             let look = panel(s, false);
             let el = El::column()
@@ -679,6 +638,25 @@ fn screen(b: &mut Build, s: &mut State) {
         }
         if s.gallery {
             gallery(b, s);
+        }
+        if let Some(p) = &mut s.planner {
+            // (What changes each frame of the `I` run, as the spike's label does.)
+            let ticks = format!("tick {}", s.ticks);
+            b.add(
+                El::text(&ticks, SMALL, TEXT_INVERSE)
+                    .absolute(Some(8.0), Some(8.0), None, None)
+                    .through(),
+            );
+            let data = planner::Data {
+                content: &p.content,
+                sims: &p.sims,
+                household: &p.household,
+                day: 3.0,
+                clock24h: true,
+                creative: false,
+                broken: &[],
+            };
+            p.planner.view(b, &data);
         }
         // The load: panels of text, a busy HUD's worth, built once.
         for p in 0..s.load {
@@ -810,7 +788,26 @@ impl Page {
             ],
             ..State::default()
         };
-        if state.gallery {
+        let planner_page = url.contains("probe=planner");
+        if planner_page {
+            let content = super::lot_view::content(url).await?;
+            let content = client_base::content_index::Content::new(&content)
+                .map_err(|e| format!("the content: {e}"))?;
+            let mut planner = Planner::default();
+            planner.show(match asked_value(url, "for") {
+                Some("household") => None,
+                Some(id) => id.parse().ok(),
+                None => Some(1.0),
+            });
+            state.planner = Some(PlannerPage {
+                planner,
+                content,
+                sims: planner::sample::sims(3),
+                household: planner::sample::household(),
+                cmds: Vec::new(),
+            });
+        }
+        if state.gallery || planner_page {
             // Some of the icons (their files beside the font), and a drawing in many colours as an image.
             let manifest = client_web::fetch::fetch_text(&format!("{assets}/manifest.json"))
                 .await
@@ -826,7 +823,8 @@ impl Page {
                 .filter_map(|(name, entry)| {
                     Some((name.clone(), entry["url"].as_str()?.to_string()))
                 })
-                .take(24);
+                // (The gallery shows 24; the planner every one it may ask for.)
+                .take(if planner_page { usize::MAX } else { 24 });
             for (name, file) in icons {
                 let Ok(svg) = client_web::fetch::fetch_text(&format!("{assets}/{file}")).await
                 else {
@@ -902,6 +900,12 @@ impl Page {
             return;
         };
         match code.as_str() {
+            "KeyP" if self.state.planner.is_some() => {
+                if let Some(p) = &mut self.state.planner {
+                    p.planner.show(Some(1.0));
+                }
+                self.ui.invalidate();
+            }
             "F3" => {
                 self.state.overlay = !self.state.overlay;
                 self.overlay_at = f64::NEG_INFINITY;
@@ -943,6 +947,12 @@ impl Page {
             renderer.gate.scene_changed();
             more = true;
         }
+        if let Some(p) = &self.state.planner {
+            // (A send or a sync is waiting for its time.)
+            if p.planner.due(now) {
+                self.ui.invalidate();
+            }
+        }
         let frames = renderer.stats.frames;
         if self.state.overlay
             && frames != self.overlay_frames
@@ -974,6 +984,21 @@ impl Page {
         let out = self
             .ui
             .frame(now, canvas, worker::now, &mut |b| screen(b, state));
+        if let Some(p) = &mut self.state.planner {
+            // (After the build: the edit it just heard starts a timer.)
+            more |= p.planner.pending();
+            let asked = p.planner.take();
+            if !asked.is_empty() {
+                p.cmds
+                    .extend(asked.iter().filter_map(|c| serde_json::to_value(c).ok()));
+                // (The sim would answer: the sample takes the edits it is told, so the screen shows them.)
+                for cmd in &asked {
+                    p.apply(cmd);
+                }
+                self.ui.invalidate();
+                self.report = true;
+            }
+        }
         if out.changed {
             if self.bare {
                 self.ui.list.clear();
@@ -1091,6 +1116,8 @@ impl Page {
             "ask": st.ask, "answer": st.answer, "more": st.more, "picked": st.picked, "popup": st.popup,
             "goals": st.goals, "menuPick": st.menu_pick, "submitted": st.submitted, "icons": st.icons.len(),
             "modal": self.ui.modal(), "tip": self.ui.tip_shown() });
+        let planner = st.planner.as_ref().map(|p| json!({ "open": p.planner.open, "cmds": p.cmds,
+            "pending": p.planner.pending() }));
         let work = json!({ "frames": self.work[0], "build": self.work[1] / frames, "layout": self.work[2] / frames,
             "paint": self.work[3] / frames, "mirror": self.work[4] / frames, "last": self.last });
         let rects = json!({ "button": rect(st.ids[BUTTON]), "field": rect(st.ids[FIELD]),
@@ -1116,7 +1143,7 @@ impl Page {
             "passes": passes, "coarse": renderer.timing.coarse(),
             "timing": format!("{:?}", renderer.timing.mode), "last": last,
             "canvas": renderer.gpu.size(), "render": [render_width, render_height], "ratio": size.pixel_ratio,
-            "samples": samples, "rects": rects, "kitState": kit,
+            "samples": samples, "rects": rects, "kitState": kit, "planner": planner,
         });
         link.to_shell(&ToShell::Title(report.to_string()));
     }

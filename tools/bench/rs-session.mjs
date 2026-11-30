@@ -3,8 +3,8 @@
  * Checks the Rust client's session (RUST-PLAN.md G-10) in Chromium: the village save plays on `/rs/`. The clock runs
  * and stops with the speed keys; Tab looks at the household's residents; W takes the walls down and up (the
  * pictures differ); a click on a thing at home opens its menu, a use sent has the resident do it; a click on a
- * resident looks at them; the game saves into a slot and plays on from it (`?save=`), and from its autosave
- * (`?continue`); a hidden tab's return starts the HUD over; the cost rules' counts are in `__gameStats().session`.
+ * resident looks at them; the game saves into a slot and plays on from it (`?lot=1&save=`), and from its autosave
+ * (`?lot=1&continue`); a hidden tab's return starts the HUD over; the cost rules' counts are in `__gameStats().session`.
  * Driven through real keys and clicks, read through the session's hooks (`__osw`, `__controls`: a bench build).
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-session.mjs [--port 5472] [--url http://…] [--threads worker,main] [--out <dir>] [--headed]
@@ -42,7 +42,8 @@ for (const thread of threads) {
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const ok = (name, pass, got) => check(thread, name, pass, got);
-  const url = (query = '') => `${server.url}/rs/?${query}${thread === 'main' ? '&thread=main' : ''}`;
+  // (`lot=1`: the game at once, without the menu's screens: U-06's page is `/rs/` alone.)
+  const url = (query = '') => `${server.url}/rs/?lot=1${query && '&'}${query}${thread === 'main' ? '&thread=main' : ''}`;
   const shot = (name) => (out ? page.screenshot({ path: join(out, `${thread}-${name}.png`) }) : null);
   const session = () => page.evaluate(() => window.__osw.session());
   const stats = () => page.evaluate(async () => (await window.__gameStats()).session);

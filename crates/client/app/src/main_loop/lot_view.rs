@@ -64,6 +64,9 @@ mod build_mode;
 mod house;
 mod overview;
 mod play;
+pub use play::Opened;
+#[cfg(feature = "bench")]
+mod previews;
 mod residents;
 mod street;
 
@@ -360,6 +363,8 @@ fn patch(
 
 /// The M0 scene's state between frames.
 pub struct LotView {
+    /// What the game says of itself for the screens (U-06): the clock, who lives where.
+    pub story: Story,
     loading: Rc<RefCell<Loading>>,
     wake: Rc<dyn Fn()>,
     viewed: bool,
@@ -459,6 +464,9 @@ pub struct LotView {
     /// The simulation's newest items.
     items: Option<Rc<Vec<ItemPlacement>>>,
     content: Option<Rc<Content>>,
+    /// The previews a bench build's URL asks for (R-20; `lot_view/previews.rs`).
+    #[cfg(feature = "bench")]
+    previews: Option<previews::Previews>,
     view: Option<PlotView>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
@@ -1388,7 +1396,95 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
     ))
 }
 
+/// What the game says of itself for the screens (U-06): the clock, the player's household and who lives in it.
+#[derive(Default)]
+pub struct Story {
+    pub day: f64,
+    pub minute: f64,
+    /// The player's household: its id and name (from the first world).
+    pub home: Option<f64>,
+    pub household: String,
+    /// Every resident told so far: name and household.
+    names: std::collections::BTreeMap<u64, (String, Option<f64>)>,
+    /// Counts up when anything here changed.
+    pub generation: u64,
+}
+
+impl Story {
+    fn hear(&mut self, u: &client_base::protocol_ui::UiUpdate) {
+        (self.day, self.minute) = (u.day, u.minute);
+        for sim in u.sims.iter().flatten() {
+            let e = self.names.entry(sim.id as u64).or_default();
+            if let Some(Some(name)) = &sim.name {
+                e.0.clone_from(name);
+            }
+            if let Some(household) = sim.household {
+                e.1 = household;
+            }
+        }
+        for gone in u.sims_gone.iter().flatten() {
+            self.names.remove(&(*gone as u64));
+        }
+        self.generation += 1;
+    }
+
+    /// The player's residents' names.
+    pub fn members(&self) -> Vec<String> {
+        self.names
+            .values()
+            .filter(|(_, h)| self.home.is_some() && *h == self.home)
+            .map(|(n, _)| n.clone())
+            .collect()
+    }
+}
+
 impl LotView {
+    /// The game's state: None until the save is fetched and the game asked for.
+    pub fn status(&self) -> Option<Status> {
+        self.loading.borrow().bridge.as_ref().map(SimBridge::status)
+    }
+
+    /// The game's save, taken between two steps (None: no game).
+    pub fn request_save(&self) -> Option<client_game::bridge::Answer<String>> {
+        self.loading
+            .borrow()
+            .bridge
+            .as_ref()
+            .map(SimBridge::request_save)
+    }
+
+    /// A menu holds the game (the pause menu, a dialog over it): the session holds time, and gives back the speed
+    /// the game had (`Session::set_menu_pause`). Without a session yet: speed 0, else 1.
+    pub fn set_paused(&mut self, paused: bool) {
+        if self.play_paused(paused) {
+            return;
+        }
+        if let Some(bridge) = &self.loading.borrow().bridge {
+            let speed = if paused { 0.0 } else { 1.0 };
+            bridge.send(client_base::protocol_command::Command::SetSpeed { speed });
+        }
+    }
+
+    /// The first picture of the lot is drawn.
+    pub fn shown(&self) -> bool {
+        self.reported
+    }
+
+    /// How far the lot is (0 to 1) and what it waits for: the loading screen's bar.
+    pub fn progress(&self) -> (f32, &'static str) {
+        let l = self.loading.borrow();
+        match () {
+            _ if self.reported => (1.0, "Ready"),
+            _ if self.lot.is_some() || l.scene.is_some() => (0.9, "Drawing the home"),
+            _ if self.world.is_some() => (0.7, "Building the home"),
+            _ if l.bridge.as_ref().is_some_and(|b| b.status() == Status::Running) => {
+                (0.5, "Building the world")
+            }
+            _ if l.bridge.is_some() => (0.3, "Starting the game"),
+            _ => (0.1, "Loading the game's content"),
+        }
+    }
+
     /// Starts the fetches and the game; `wake` asks for a frame when something arrives.
     pub fn start(
         url: &str,
@@ -1397,6 +1493,19 @@ impl LotView {
         setup: (client_base::settings::Settings, client_game::persist::Saves),
         link: &client_web::worker::Link,
     ) -> LotView {
+        Self::start_with(url, port, wake, setup, link, None)
+    }
+
+    /// `start`, with `save` (a stored save's text and where it is from: Continue's, Load game's) in the bench
+    /// save's place.
+    pub fn start_with(
+        url: &str,
+        port: &web_sys::MessagePort,
+        wake: Rc<dyn Fn()>,
+        setup: (client_base::settings::Settings, client_game::persist::Saves),
+        link: &client_web::worker::Link,
+        save: Option<(String, Opened)>,
+    ) -> LotView {
         let loading = Rc::new(RefCell::new(Loading::default()));
         let stored = setup.1.clone();
         let (into, page, port, woken) =
@@ -1404,10 +1513,10 @@ impl LotView {
         let gallery = Gallery::of(url);
         let only_assets = gallery.is_some();
         wasm_bindgen_futures::spawn_local(async move {
-            let got = if only_assets {
-                Err(String::new())
-            } else {
-                game(&page, &stored).await
+            let got = match save {
+                _ if only_assets => Err(String::new()),
+                Some((save, from)) => content(&page).await.map(|c| (c, save, Some(from))),
+                None => game(&page, &stored).await,
             };
             {
                 let mut l = into.borrow_mut();
@@ -1459,6 +1568,7 @@ impl LotView {
         });
         let frames = Frames::asking(wake.clone());
         LotView {
+            story: Story::default(),
             loading,
             wake: wake.clone(),
             viewed: false,
@@ -1524,6 +1634,8 @@ impl LotView {
                 0
             },
             items: None,
+            #[cfg(feature = "bench")]
+            previews: previews::Previews::asked(url),
             content: None,
             view: None,
             centre: [0.0; 3],
@@ -1717,6 +1829,16 @@ impl LotView {
             }
             if let Some(u) = delivery.ui.last() {
                 self.weekday = u.weekday;
+            }
+            for u in &delivery.ui {
+                self.story.hear(u);
+            }
+            if self.story.home.is_none()
+                && let Some(world) = bridge.world()
+                && let Some(h) = world.households.iter().find(|h| h.player)
+            {
+                self.story.home = Some(h.id);
+                self.story.household.clone_from(&h.name);
             }
             for why in delivery.errors.iter().chain(&delivery.fatal) {
                 web_sys::console::warn_1(&format!("[client] sim: {why}").into());
@@ -2379,6 +2501,11 @@ impl LotView {
         }
         // The session's share of the frame (before the camera's: what it asks of the camera is in this picture).
         let playing = self.play_frame(now, renderer);
+        // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
+        #[cfg(feature = "bench")]
+        if let Some(p) = &mut self.previews {
+            p.tick(now, renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), &self.wake);
+        }
         let (w, h, _) = renderer.render_size();
         let dt = if self.last.is_finite() {
             (now - self.last).clamp(0.0, 250.0)
@@ -2954,6 +3081,7 @@ impl LotView {
                 "residents": self.life.as_ref().zip(lot.residents.as_ref()).map(|(l, r)| serde_json::json!({
                     "drawn": l.drawn, "parts": r.stats.drawn, "jobs": r.stats.jobs, "skinned": r.stats.skinned,
                     "bytes": r.bytes() })),
+                "previews": self.previews.as_ref().map(previews::Previews::report),
                 "build": { "calls": self.build.calls, "picked": self.build.picked, "target": camera.target },
                 "world": { "built": self.builds.counts.built, "patched": self.builds.counts.patched,
                     "patchedThings": self.patched_things,
@@ -3235,10 +3363,24 @@ impl LotView {
 
     /// Draws the lot into `frame`; false when there is nothing to draw yet.
     pub fn draw(&mut self, frame: &mut Frame) -> bool {
+        self.draw_top(frame, None)
+    }
+
+    /// `draw`, with `top` (the interface) in pass 14.
+    pub fn draw_top(&mut self, frame: &mut Frame, top: Option<&mut dyn client_render::post::Top>) -> bool {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
+                #[cfg(feature = "bench")]
+                if let Some(p) = &mut self.previews {
+                    p.draw(frame);
+                    p.picture(frame, lot, camera, light);
+                }
                 let build = &self.build;
-                lot.draw_with(frame, camera, light, *size, |pass| build.draw(pass));
+                lot.draw_top(frame, camera, light, *size, |pass| build.draw(pass), top);
+                #[cfg(feature = "bench")]
+                if let Some(p) = &mut self.previews {
+                    p.show(frame);
+                }
                 true
             }
             _ => false,

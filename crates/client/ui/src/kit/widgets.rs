@@ -248,7 +248,7 @@ struct Choice {
     fill: bool,
 }
 
-const FOCUSABLE: u8 = sense::CLICK | sense::HOVER | sense::FOCUS;
+pub(crate) const FOCUSABLE: u8 = sense::CLICK | sense::HOVER | sense::FOCUS;
 
 impl Build<'_> {
     /// A line of text.
