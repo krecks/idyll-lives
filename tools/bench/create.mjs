@@ -566,7 +566,7 @@ async function closeTo(page, at, metres, tilt = 0) {
       const { menuScene } = await import('/src/game/menuScene.ts');
       let p = at;
       if (at === 'centre') {
-        const d = await window.__townEditor.draft();
+        const d = await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft);
         const mid = (s) => (s.facing % 2 ? [s.x + s.d / 2, s.z + s.w / 2] : [s.x + s.w / 2, s.z + s.d / 2]);
         // (The compact shops and cafés of the high street, shoulder to shoulder: `places.ts` `ZONE`'s `compact`.)
         const over = (d?.slots ?? []).filter((s) => (s.area ?? 0) === 0 && /^(shopTiny|cafeTiny|restaurantSmall)$/.test(s.template) && s.upper?.startsWith('over:')).map(mid);
@@ -629,7 +629,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
   /** The town (or the layout) settled again with the edits (the editor no longer settling); its settle's timing said. */
   const built = async (what) => {
     const t0 = Date.now();
-    await page.waitForFunction(async () => !(await window.__townEditor.settling()), null, { timeout: 60_000, polling: 50 }).catch(() => fault(`${renderer} edit: ${what}: the town not built again within 60 s`));
+    await page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 }).catch(() => fault(`${renderer} edit: ${what}: the town not built again within 60 s`));
     const s = await state();
     const last = s.timings[s.timings.length - 1];
     if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)`);
@@ -734,7 +734,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       await page.mouse.click(p.x, p.y);
       await page.waitForTimeout(200);
       flats = await page.evaluate(async (had) => {
-        const s = (await window.__townEditor.draft()).slots;
+        const s = (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).slots;
         return s.length === had + 1 && s.at(-1).kind === 'flats' ? { name: s.at(-1).name, x: s.at(-1).x, z: s.at(-1).z, w: s.at(-1).w, d: s.at(-1).d, facing: s.at(-1).facing } : null;
       }, had);
       break;
@@ -799,7 +799,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       await field.fill('Bench Street');
       await field.press('Enter');
       await page.waitForTimeout(250);
-      const named = await page.evaluate(async () => (await window.__townEditor.draft()).roads.some((r) => r.name === 'Bench Street'));
+      const named = await page.evaluate(async () => (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).roads.some((r) => r.name === 'Bench Street'));
       if (!named) fault(`${renderer} edit: ${street.name} not renamed (${(await state()).note})`);
       await shots('rename');
     } else fault(`${renderer} edit: no street on screen`);
@@ -907,7 +907,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       if (way) {
         await draw(way, 'street-oneway');
         const road = (await state()).selected;
-        const roadOf = () => (road?.kind === 'road' ? bench(async (r) => (await window.__townEditor.draft()).roads[r], road.road) : null);
+        const roadOf = () => (road?.kind === 'road' ? bench(async (r) => (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).roads[r], road.road) : null);
         const picked = await roadOf();
         if (!picked?.oneway) fault(`${renderer} edit one-way: drawn two-way (${JSON.stringify(picked?.oneway)})`);
         const clear = page.locator('[role="switch"][aria-label="Clear what\'s in the way of it wider"]');
@@ -1104,7 +1104,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       const now = await counts();
       // (A civic place is a lot of its own, and its place: no building.)
       if (now.lots !== had.lots + 1 || now.places !== had.places + 1 || now.buildings !== had.buildings) fault(`${renderer} edit civic: ${now.lots - had.lots} lots, ${now.buildings - had.buildings} buildings and ${now.places - had.places} places added (${(await state()).note})`);
-      const named = await page.evaluate(async () => (await (await window.__townEditor.draft()).open.places.at(-1))?.name);
+      const named = await page.evaluate(async () => (await (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).open.places.at(-1))?.name);
       console.log(`create: ${renderer} edit civic: "${s.hint}" in ${p.village}: ${named}`);
       await page.mouse.move(p.x + 200, p.y + 120, { steps: 3 });
       await shots('civic');
@@ -1493,7 +1493,7 @@ try {
     if (shots.has('edit')) {
       await editSession(page, renderer, (name) => shoot(name), (name) => (stepName = name), 'edit', editParts);
       // Back to step 2 and on again, the layout unchanged: the town as tweaked is kept.
-      await page.waitForFunction(async () => !(await window.__townEditor.settling()), null, { timeout: 60_000, polling: 50 });
+      await page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 });
       const tweaked = await page.evaluate(() => window.__bench.state());
       await page.locator('.side .head .back').click();
       await layoutReady(page);

@@ -171,6 +171,7 @@ await part('session and HUD', async () => {
   await page.keyboard.press('2');
   const fast = await until(async () => (await page.locator('.speeds button[aria-pressed=true]').getAttribute('aria-label'))?.includes('(2)'), 4000);
   check('the speed key 2 moves `.speeds button[aria-pressed]`', !!fast && (await session()).speed === 2, await session().then((s) => s.speed));
+  await shot('2-speed');
   await page.keyboard.press(' ');
   await wait(600);
   const held = await session();
@@ -181,6 +182,8 @@ await part('session and HUD', async () => {
   const name = await page.locator('.strip .card .main .name').first().textContent();
   await page.locator('.strip .card .main').first().click();
   check(`a card opens ${name}'s panel`, !!(await until(async () => (await page.getByRole('region', { name }).count()) > 0, 5000)), name);
+  await wait(500);
+  await shot('2-panel');
   await page.keyboard.press('Escape');
   // The planner over the game.
   await page.getByRole('button', { name: 'Planner', exact: true }).click();
@@ -325,10 +328,12 @@ await part('Build mode', async () => {
   await page.getByRole('button', { name: 'Undo' }).click();
   const undone = await until(async () => (JSON.stringify(await hook('__osw.wallLooks')) === looks0 ? true : null));
   check('Undo takes the paint back', !!undone && undo0 >= 1, [undo0, (await session()).undoSteps]);
+  await wait(800);
+  await shot('3-undone');
   await page.keyboard.press('Escape');
   await tab('Live').click();
-  await wait(600);
-  check('back in Live, time runs again', (await session()).mode === 'live', (await session()).mode);
+  const live = await until(async () => ((await session()).mode === 'live' ? true : null), 3000);
+  check('back in Live, time runs again', !!live, [(await session()).mode, await page.getByRole('tab', { name: 'Live', exact: true }).getAttribute('aria-selected'), (await hook('__osw.build')).tool]);
 });
 
 // ---- 4. Saves: save, export, import, load ----
@@ -397,6 +402,7 @@ await part('saves', async () => {
   await (await chooser).setFiles(file);
   const more = await until(async () => ((await shell()).saves > listed ? true : null), 60_000);
   check('the exported file imports again (checked by the simulation)', !!more, [listed, (await shell()).saves]);
+  await shot('4-imported');
   // Load the saved slot: the game goes on with what was built.
   const rows = page.getByRole('dialog', { name: 'Load game' }).getByRole('button', { name: 'Load', exact: true });
   await wait(800);
