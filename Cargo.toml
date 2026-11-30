@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/client/app", "crates/client/audio", "crates/client/audio-engine", "crates/client/base", "crates/client/game", "crates/client/logic", "crates/client/media", "crates/client/ml", "crates/client/render", "crates/client/scene", "crates/client/shell", "crates/client/ui", "crates/client/web", "crates/client/worldgen", "crates/sim-core", "crates/sim-wasm", "crates/sim-worker", "crates/sound", "crates/sound-wasm", "crates/tools", "crates/voice", "crates/voice-wasm"]
+members = ["crates/art", "crates/art/nature", "crates/art/outside", "crates/art/packs", "crates/art/rooms", "crates/art/things", "crates/art/wet", "crates/artkit", "crates/client/app", "crates/client/audio", "crates/client/audio-engine", "crates/client/base", "crates/client/game", "crates/client/logic", "crates/client/media", "crates/client/ml", "crates/client/render", "crates/client/scene", "crates/client/shell", "crates/client/sw", "crates/client/ui", "crates/client/web", "crates/client/worldgen", "crates/sim-core", "crates/sim-wasm", "crates/sim-worker", "crates/sound", "crates/sound-wasm", "crates/tools", "crates/voice", "crates/voice-wasm"]
 # (The carried wgpu copy is a patch, not a member: no fmt, clippy or tests of ours run on it.)
 exclude = ["patches"]
 
@@ -43,6 +43,9 @@ panic = "abort"
 [profile.release.package.client-ui]
 opt-level = "s"
 [profile.release.package.client-web]
+opt-level = "s"
+# The service worker is inlined in its script and nothing in it is hot ("s" ships 0.6 KB less gzip than "z").
+[profile.release.package.client-sw]
 opt-level = "s"
 
 # The repo's tools (crates/tools): the aliases in .cargo/config.toml, their tests and CI's tools job.

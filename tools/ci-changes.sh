@@ -35,7 +35,7 @@
 #          docs/review/reference.json (`review sizes` and `uses`); tools/built (the built world's dump for
 #          `check-glb --built`: it runs web/src's generators, and takes its street's junctions from
 #          web/tests/fixtures/junctions.ts; web/tests/builtDump.test.ts holds it, so the web job reads it too).
-#   client the Rust client's wasm modules (tools/wasm-cache.sh's five: client, shell, audio, ml, simworker) built as
+#   client the Rust client's wasm modules (tools/wasm-cache.sh's six: client, shell, sw, audio, ml, simworker) built as
 #          the release builds them and held to the size budgets (tools/ci-wasm-size.sh, tools/wasm-size-baseline.txt):
 #          crates/client, crates/sim-worker, crates/sim-core/src, crates/sound, crates/voice, patches/ (the carried
 #          wgpu), Cargo.*, .cargo/, the toolchain. The client crates' tests are the rust job's (fmt, clippy and

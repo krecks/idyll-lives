@@ -266,14 +266,15 @@ fn github_url(raw: &str) -> String {
     url.strip_suffix(".git").unwrap_or(&url).to_string()
 }
 
-/// The wasm modules' crates: the TypeScript client's three and the Rust client's five (client, shell, ML, audio
-/// engine, sim worker).
-const ROOTS: [&str; 8] = [
+/// The wasm modules' crates: the TypeScript client's three and the Rust client's six (client, shell, service worker,
+/// ML, audio engine, sim worker).
+const ROOTS: [&str; 9] = [
     "sim-wasm",
     "sound-wasm",
     "voice-wasm",
     "client",
     "client-shell",
+    "client-sw",
     "client-ml",
     "audio-engine",
     "sim-worker",

@@ -54,7 +54,7 @@ step() {
       ;;
     # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests, which read the
     # TypeScript client's fixtures in web/tests and the content in web/public.
-    clients) cargo test --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
+    clients) cargo test --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
     # The ignored generated_* tests need sample files made first. In the simulation tests' own build
     # (already optimised): a release build of the whole test binary would cost more than it saves.
     generated)
@@ -102,10 +102,10 @@ step() {
     # for byte (crates/art; about 10 s on twelve cores on top of the tools' build): a model changed in code and not rebuilt, or a
     # build that gives other bytes on another machine, fails here.
     art) cargo art --all --check ;;
-    # The Rust client's five wasm modules as the release builds them (tools/wasm-cache.sh: release profile, fat LTO,
+    # The Rust client's six wasm modules as the release builds them (tools/wasm-cache.sh: release profile, fat LTO,
     # native wasm-opt when on PATH: tools/ci-binaryen.sh) held to their size budgets (tools/ci-wasm-size.sh).
     wasm)
-      for p in client shell audio ml simworker; do tools/wasm-cache.sh "$p"; done
+      for p in client shell sw audio ml simworker; do tools/wasm-cache.sh "$p"; done
       tools/ci-wasm-size.sh
       ;;
     types) (cd web && bun run wasm && bun run sound && bun run voice:wasm && "${bun_ci[@]}" run check && "${bun_ci[@]}" run lint) ;;
