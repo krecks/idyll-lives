@@ -427,6 +427,7 @@ dependencies = [
  "js-sys",
  "libm",
  "pollster",
+ "serde",
  "serde_json",
  "sha2",
  "tokenizers",
