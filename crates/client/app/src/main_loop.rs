@@ -13,7 +13,6 @@ use client_render::pipelines;
 use client_web::events::{Held, Input, Queue};
 use client_web::worker::{self, Canvas, FromShell, Link, Start, ToClient, ToShell};
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
@@ -24,6 +23,8 @@ mod gpu_probe;
 #[cfg(feature = "bench")]
 mod jobs_probe;
 mod lot_view;
+#[cfg(feature = "bench")]
+mod persist_probe;
 #[cfg(feature = "bench")]
 mod ui_spike;
 
@@ -57,8 +58,11 @@ pub struct Client {
     pub url: String,
     /// In the client worker (not on the main thread).
     pub worker: bool,
-    /// `localStorage`, kept up with other tabs' writes. Written through `ToShell::StorageSet`.
-    pub storage: BTreeMap<String, String>,
+    /// `localStorage` (kept up with other tabs' writes, written through the shell) and the game's keys in it: the
+    /// settings, the saved houses, the tag filters (A-06).
+    pub prefs: client_game::persist::Prefs,
+    /// The save slots (IndexedDB).
+    pub saves: client_game::persist::Saves,
     pub reduced_motion: bool,
     /// The page has had a gesture: sound may start. (Told by the shell: at once on a page that had one already.)
     pub activated: bool,
@@ -87,6 +91,19 @@ pub struct Client {
     ui: Option<ui_spike::Ui>,
 }
 
+/// The game's `localStorage` keys from the shell's snapshot; a bench page's settings changes are its own.
+fn prefs(start: &Start) -> client_game::persist::Prefs {
+    let local = client_web::storage::Local::new(start.storage.clone(), Some(start.link.clone()));
+    #[allow(unused_mut)]
+    let mut prefs = client_game::persist::Prefs::new(local);
+    #[cfg(feature = "bench")]
+    if client_logic::bench_flags::bench(start.url.split_once('?').map_or("", |(_, q)| q)).is_some()
+    {
+        prefs.page_only();
+    }
+    prefs
+}
+
 impl Client {
     fn new(start: Start) -> Client {
         Client {
@@ -98,13 +115,14 @@ impl Client {
             bench: crate::bench::Bench::new(&start.link, &start.url),
             #[cfg(feature = "bench")]
             ui: None,
+            prefs: prefs(&start),
+            saves: client_game::persist::Saves::new(Some(start.link.clone())),
             link: start.link,
             canvas: start.canvas,
             sim: start.sim,
             files: start.files,
             url: start.url,
             worker: !worker::on_main(),
-            storage: start.storage.into_iter().collect(),
             reduced_motion: start.reduced_motion,
             activated: false,
             visible: true,
@@ -128,20 +146,10 @@ impl Client {
                 if let Some(probe) = &mut self.probe {
                     probe.state(&state);
                 }
+                if self.prefs.heard(&state).is_some() {
+                    return;
+                }
                 match state {
-                    ToClient::Storage {
-                        key: Some(key),
-                        value: Some(value),
-                    } => {
-                        self.storage.insert(key, value);
-                    }
-                    ToClient::Storage {
-                        key: Some(key),
-                        value: None,
-                    } => {
-                        self.storage.remove(&key);
-                    }
-                    ToClient::Storage { key: None, .. } => self.storage.clear(),
                     ToClient::ReducedMotion(on) => self.reduced_motion = on,
                     ToClient::Activated => self.activated = true,
                     // (The interface's ARIA mirror: until the screens come, the spike's.)
@@ -155,6 +163,8 @@ impl Client {
                     ToClient::Aria(_) => {}
                     // (Their readers come with the interface and the saves: U-01, A-06.)
                     ToClient::Clipboard { .. } | ToClient::PageHide | ToClient::File { .. } => {}
+                    // (Taken by `prefs`.)
+                    ToClient::Storage { .. } | ToClient::StorageRefused { .. } => {}
                     #[cfg(feature = "bench")]
                     ToClient::Hook { id, name, args } => self.bench.call(id, name, &args),
                     #[cfg(not(feature = "bench"))]
@@ -390,7 +400,7 @@ const HOOKS: Hooks = Hooks {
 /// The device on the client's canvas, then the renderer with the stored settings and the URL's overrides
 /// (`?quality=`, `?shadowrate=`, `?snapshot=0`, `?diag=`). No WebGPU: the "WebGPU required" screen (fatal).
 async fn start_renderer(looped: Rc<Loop>) {
-    let (target, (width, height), url, stored) = {
+    let (target, (width, height), url, settings) = {
         let client = looped.client.borrow();
         #[cfg(target_arch = "wasm32")]
         let target = Some(match &client.canvas {
@@ -400,17 +410,17 @@ async fn start_renderer(looped: Rc<Loop>) {
         // (Natively there is no canvas: the module runs only in the browser.)
         #[cfg(not(target_arch = "wasm32"))]
         let target = None;
-        let stored = client
-            .storage
-            .get(client_base::settings::STORAGE_KEY)
-            .cloned();
-        (target, client.canvas.size(), client.url.clone(), stored)
+        (
+            target,
+            client.canvas.size(),
+            client.url.clone(),
+            client.prefs.settings.clone(),
+        )
     };
     let gpu = match Gpu::new(target, width, height, HOOKS).await {
         Ok(gpu) => gpu,
         Err(why) => return fatal(&format!("WebGPU is required: {why}")),
     };
-    let settings = client_base::settings::load(stored.as_deref());
     let query = url.split_once('?').map_or("", |(_, q)| q);
     let query = query.split_once('#').map_or(query, |(q, _)| q);
     let pairs: Vec<(String, String)> = query
@@ -594,6 +604,9 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
                 client.url.clone(),
             );
             wasm_bindgen_futures::spawn_local(jobs_probe::run(link, files, url));
+        }
+        if persist_probe::asked(&client.url) {
+            wasm_bindgen_futures::spawn_local(persist_probe::run(looped.clone()));
         }
     }
     let heard = looped.clone();
@@ -787,7 +800,7 @@ mod probe {
                 "focused": client.focused,
                 "activated": client.activated,
                 "reducedMotion": client.reduced_motion,
-                "stored": client.storage.get("ll.probe.seed"),
+                "stored": client.prefs.local.get("ll.probe.seed"),
                 "held": client.held.keys(),
                 "buttons": client.held.buttons(),
                 "pan": self.pan,
@@ -1016,9 +1029,10 @@ mod sim_probe {
             .find_map(|p| p.strip_prefix(name)?.strip_prefix('='))
     }
 
-    async fn load(url: String) -> Result<(String, String, [usize; 2]), String> {
+    /// The content, merged as the sim's own merge does (`?probe=persist` too).
+    pub(super) async fn content(url: &str) -> Result<String, String> {
         let at = |path: &str| {
-            web_sys::Url::new_with_base(path, &url)
+            web_sys::Url::new_with_base(path, url)
                 .map(|u| u.href())
                 .map_err(|e| format!("{e:?}"))
         };
@@ -1040,7 +1054,16 @@ mod sim_probe {
             .iter()
             .map(|(n, t)| (n.as_str(), t.as_str()))
             .collect();
-        let content = merge_content(&named)?;
+        merge_content(&named)
+    }
+
+    async fn load(url: String) -> Result<(String, String, [usize; 2]), String> {
+        let at = |path: &str| {
+            web_sys::Url::new_with_base(path, &url)
+                .map(|u| u.href())
+                .map_err(|e| format!("{e:?}"))
+        };
+        let content = content(&url).await?;
         let scene = param(&url, "scene").unwrap_or("village");
         let mut bytes = fetch::fetch_bytes(&at(&format!("../bench/{scene}.json.gz"))?)
             .await

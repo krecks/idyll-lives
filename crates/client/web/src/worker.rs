@@ -146,6 +146,8 @@ pub enum ToClient {
         key: Option<String>,
         value: Option<String>,
     },
+    /// The browser refused this tab's `ToShell::StorageSet` of `key` (full, blocked): what is stored there now.
+    StorageRefused { key: String, value: Option<String> },
     /// The system's "reduce motion" changed.
     ReducedMotion(bool),
     /// The page had its first gesture: sound may start.
@@ -223,6 +225,14 @@ pub enum ToShell {
     Aria(Array),
     /// The first picture is on the canvas: the loading screen goes.
     Shown,
+    /// Ask the browser once to keep this site's storage when space runs short (`navigator.storage.persist()`,
+    /// a window's alone).
+    Persist,
+    /// A file for the player to keep (an exported save): its name and its text, as JSON.
+    Download {
+        name: String,
+        text: String,
+    },
 }
 
 fn text(value: Option<&str>) -> JsValue {
@@ -252,6 +262,9 @@ impl ToClient {
                 Array::of4(&7.into(), &(*id).into(), &name.into(), &args.into())
             }
             ToClient::Aria(event) => Array::of2(&8.into(), event),
+            ToClient::StorageRefused { key, value } => {
+                Array::of3(&9.into(), &key.into(), &text(value.as_deref()))
+            }
         }
     }
 
@@ -279,6 +292,10 @@ impl ToClient {
                 args: m.get(3).as_string()?,
             },
             8 => ToClient::Aria(m.get(1).dyn_into().ok()?),
+            9 => ToClient::StorageRefused {
+                key: m.get(1).as_string()?,
+                value: m.get(2).as_string(),
+            },
             _ => return None,
         })
     }
@@ -314,6 +331,8 @@ impl ToShell {
             ToShell::Mirror { name, json } => Array::of3(&13.into(), &name.into(), &json.into()),
             ToShell::Aria(ops) => Array::of2(&14.into(), ops),
             ToShell::Shown => Array::of1(&15.into()),
+            ToShell::Persist => Array::of1(&16.into()),
+            ToShell::Download { name, text } => Array::of3(&17.into(), &name.into(), &text.into()),
         }
     }
 
@@ -364,6 +383,11 @@ impl ToShell {
             },
             14 => ToShell::Aria(m.get(1).dyn_into().ok()?),
             15 => ToShell::Shown,
+            16 => ToShell::Persist,
+            17 => ToShell::Download {
+                name: string(1)?,
+                text: string(2)?,
+            },
             _ => return None,
         })
     }
