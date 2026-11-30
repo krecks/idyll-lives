@@ -27,6 +27,7 @@ mod kit_page;
 mod lot_view;
 #[cfg(feature = "bench")]
 mod persist_probe;
+mod setup;
 mod shell_ui;
 pub(crate) mod sound;
 
@@ -403,7 +404,7 @@ impl Client {
             let held = (None, None);
             if let Some(shell) = &mut self.shell {
                 let had = self.lot.is_some();
-                more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs);
+                more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs, self.pipelines.as_ref());
                 // (A game opened: the Graphics setting is taken now, as the TS takes its restart keys.)
                 if shell.take_opened() {
                     reconfigure(

@@ -39,8 +39,10 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 /// The icons the shell's screens show (their files in the manifest).
-const ICONS: [&str; 8] = [
+const ICONS: [&str; 10] = [
     "icon.ui.plus",
+    "icon.ui.back",
+    "icon.ui.dice",
     "icon.ui.load",
     "icon.ui.settings",
     "icon.ui.info",
@@ -314,6 +316,8 @@ pub fn encode(ops: &[Op]) -> Array {
                             JsValue::NULL,
                         ],
                     ),
+                    // (An image is an `<img>`: the tools look for one in a face.)
+                    Kind::Box if node.attrs.iter().any(|(k, v)| *k == "role" && v == "img") => (5, Default::default()),
                     Kind::Box => (3, Default::default()),
                     Kind::Select => (4, Default::default()),
                 };
@@ -378,7 +382,7 @@ enum Done {
 type NewData = Rc<RefCell<Option<Rc<(GameData, TownJobs)>>>>;
 
 /// `new_game_data`, loaded once into `kept`.
-async fn kept_data(kept: &NewData, url: &str, files: &Object, assets: &str) -> Result<Rc<(GameData, TownJobs)>, String> {
+pub(super) async fn kept_data(kept: &NewData, url: &str, files: &Object, assets: &str) -> Result<Rc<(GameData, TownJobs)>, String> {
     if let Some(d) = kept.borrow().clone() {
         return Ok(d);
     }
@@ -529,6 +533,8 @@ pub struct ShellUi {
     host: Host,
     prepared: Option<Box<Opened>>,
     new_data: NewData,
+    /// New game's five steps while they are up (U-07), over the menu's backdrop.
+    setup: Option<super::setup::NewGame>,
     /// A New game's town whose picture the main menu is to show (its name), and the picture being taken (G-14).
     still_wanted: Option<String>,
     still_taking: bool,
@@ -641,7 +647,7 @@ impl ShellUi {
         ))));
         let mut ui = Ui::new(text);
         // (The top bar's storey arrows: today's turn a back arrow, which a drawing cannot.)
-        for (name, d) in [("hud.up", "M6 15l6-6 6 6"), ("hud.down", "M6 9l6 6 6-6")] {
+        for (name, d) in [("hud.up", "M6 15l6-6 6 6"), ("hud.down", "M6 9l6 6 6-6"), ("setup.arrow", "M5 12h14M13 6l6 6-6 6"), ("setup.tick", "M5 12.5l4.5 4.5L19 7.5")] {
             let mut drawing = Drawing::new([0.0, 0.0, 24.0, 24.0]);
             drawing.stroke(d, [0.0, 0.0, 0.0, 1.0], 2.0);
             ui.drawings.name(name, drawing);
@@ -649,7 +655,8 @@ impl ShellUi {
         ui.set_scale(settings.ui_scale as f32);
         let mut shell = Shell::new(settings);
         shell.date = Some(locale_date);
-        shell.new_game = param(url, "newgame").is_some();
+        // (New game opens its five steps; `?newgame[=<seed>]` still plays what they open with at once.)
+        shell.new_game = true;
         if over_bench(url) {
             // (The bench's game is started by the loop, as on any bench page: the screens only lie over it.)
             shell.screen = Screen::Game;
@@ -668,6 +675,7 @@ impl ShellUi {
             host: Host::default(),
             prepared: None,
             new_data: Rc::default(),
+            setup: None,
             new_marks: Vec::new(),
             still_wanted: None,
             still_taking: false,
@@ -1340,7 +1348,13 @@ impl ShellUi {
                     None => self.shell.busy = false,
                 },
                 Ask::Quit | Ask::Back => self.quit(lot),
-                Ask::NewGame => self.new_game(now, lot),
+                Ask::NewGame if param(&self.url, "newgame").is_some() => self.new_game(now, lot),
+                Ask::NewGame => {
+                    let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+                    let data = async move { kept_data(&kept, &url, &files, &assets).await };
+                    self.setup = Some(super::setup::NewGame::open(&self.url, data, self.wake.clone()));
+                    self.ui.invalidate();
+                }
                 Ask::VoiceSample => lot_view::hear_sample(&self.shell.settings, self.wake.clone()),
                 Ask::VoiceSpeedTest => lot_view::speed_test(&self.shell.settings, self.wake.clone()),
                 Ask::Settings => {
@@ -1544,6 +1558,7 @@ impl ShellUi {
         lot: &mut Option<LotView>,
         sim: &web_sys::MessagePort,
         prefs: &mut client_game::persist::Prefs,
+        pipelines: Option<&(client_render::pipelines::Layouts, client_render::pipelines::Set)>,
     ) -> bool {
         let mut more = false;
         // The saves: read again whenever they changed (and at first).
@@ -1555,6 +1570,32 @@ impl ShellUi {
         self.take(now, &renderer.gpu, lot, sim);
         self.act(now, lot, renderer, prefs);
         self.prepare(now, lot);
+        // New game's steps: what they asked done (Move in starts the game), the town worker's answers taken in.
+        if self.shell.screen != Screen::Menu {
+            self.setup = None;
+        }
+        if let Some(ng) = &mut self.setup {
+            let before = ng.ui.clone();
+            let menu = ng.ui.asks.contains(&client_ui::screens::setup::Ask::Menu);
+            let request = ng.act(now, &self.link);
+            more |= ng.tick(now, renderer, pipelines, &self.assets);
+            if let (false, Some(view)) = (ng.faces_shown, ng.faces.work.as_ref().map(|w| &w.atlas.view)) {
+                self.painter.set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
+                ng.faces_shown = true;
+                self.faces_seen.0 = false;
+            }
+            if ng.ui != before || ng.faces.answered != self.faces_seen.1 {
+                self.faces_seen.1 = ng.faces.answered;
+                self.ui.invalidate();
+            }
+            if menu {
+                self.setup = None;
+                self.ui.invalidate();
+            } else if let Some(request) = request {
+                self.setup = None;
+                self.start_new(now, lot, request);
+            }
+        }
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
         if let (Some(l), false) = (lot.as_mut(), self.lot_sized) {
             self.lot_sized = true;
@@ -1936,13 +1977,23 @@ impl ShellUi {
             hud_more = true;
         }
         let shell = &mut self.shell;
+        let setup = &mut self.setup;
         let out = match played {
             Some(out) => out,
             None => self.ui.frame(now, canvas, worker::now, &mut |b| {
                 if let Some((bubbles, tags)) = lot.as_ref().and_then(LotView::overlays).filter(|_| in_game) {
                     client_game::overlays::build(b, bubbles, tags, icon_ids.len() as u64, &icon);
                 }
-                screens::screen(b, shell)
+                match setup.as_mut() {
+                    Some(ng) => {
+                        // (Without the menu's picture of another town.)
+                        let still = shell.still.take();
+                        screens::backdrop(b, shell);
+                        shell.still = still;
+                        client_ui::screens::setup::screen(b, &mut ng.ui);
+                    }
+                    None => screens::screen(b, shell),
+                }
             }),
         };
         more |= hud_more;
@@ -1966,7 +2017,9 @@ impl ShellUi {
             }
         } else {
             self.build_images = (false, 0);
-            self.faces_seen.0 = false;
+            if self.setup.is_none() {
+                self.faces_seen.0 = false;
+            }
         }
         for tip in self.build.tips() {
             self.shell.settings.tips_seen.push(tip);
@@ -2000,6 +2053,9 @@ impl ShellUi {
             let mut report = self.report();
             if let Some(l) = lot.as_ref() {
                 report["build"] = l.build_report();
+            }
+            if let Some(ng) = &self.setup {
+                report["setup"] = ng.report();
             }
             if let Some(m) = &mut self.measure {
                 let s = &self.shell;
@@ -2035,7 +2091,9 @@ impl ShellUi {
             }
         }
         // Asks of this build are done in the next frame.
-        more | out.more | !self.shell.asks.is_empty() || !self.done.borrow().is_empty()
+        // (New game's asks too: what a press asked is done in the next frame, which nothing else may ask for.)
+        let setup_asked = self.setup.as_ref().is_some_and(|ng| !ng.ui.asks.is_empty());
+        more | out.more | setup_asked | !self.shell.asks.is_empty() || !self.done.borrow().is_empty()
     }
 
     /// Pass 14 over the game's picture.
@@ -2051,6 +2109,9 @@ impl ShellUi {
     /// The frame without the game's picture (the menu): the canvas cleared, the interface over it.
     pub fn draw_alone(&mut self, frame: &mut Frame) {
         let canvas = frame.gpu.size();
+        if let Some(ng) = &mut self.setup {
+            ng.draw(frame);
+        }
         self.painter.fit(frame.gpu, canvas, GLASS_BLUR);
         self.painter.upload(frame, &self.ui.list, &mut self.ui.atlas);
         let view = frame.view;

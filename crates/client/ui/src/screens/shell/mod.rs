@@ -23,7 +23,7 @@ use client_base::saves_rules::SaveMeta;
 use client_base::settings::Settings;
 use std::collections::HashMap;
 
-pub use menu::{BACKDROP, backdrop_images};
+pub use menu::{BACKDROP, backdrop, backdrop_images};
 
 /// The game's version, as the menu's footer and the credits say it.
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

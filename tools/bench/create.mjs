@@ -72,7 +72,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
+import { benchContext, CLIENT, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
 const args = process.argv.slice(2);
@@ -86,7 +86,8 @@ const sizes = flag('sizes', '2380x1546,1920x1080,740x1000')
   .split(',')
   .map((s) => s.split('x').map(Number))
   .map(([width, height]) => ({ width, height }));
-const renderers = flag('renderers', 'webgpu,webgl').split(',');
+// (The Rust client is WebGPU only.)
+const renderers = flag('renderers', CLIENT === 'rs' ? 'webgpu' : 'webgpu,webgl').split(',');
 const seed = Number(flag('seed', '7'));
 // (None given: step 1 as a player gets it, the URL without them.)
 const made = worldFlags(flag, null);
@@ -105,6 +106,23 @@ const out = flag('out', join(ROOT, 'bench-results', `create-${stamp}`));
 mkdirSync(out, { recursive: true });
 
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
+/**
+ * `--client rs`: the Rust client's page (`/rs/`, a bench build: `cargo client-loader --dev --bench`), its models from
+ * `cargo assets`' output (web/.assets/out) as `rs-newgame.mjs` serves them. It has no 3D stage in New game yet (U-07's
+ * open point), so what reads the TS's stage (`menuScene`, `__townEditor`, the stream's state) is skipped and said.
+ */
+const rs = CLIENT === 'rs';
+const files = rs
+  ? Bun.serve({
+      port: 0,
+      fetch(request) {
+        const path = decodeURIComponent(new URL(request.url).pathname);
+        const file = Bun.file(join(ROOT, 'web/.assets/out', path));
+        const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+        return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+      },
+    })
+  : null;
 
 /** A step's world made and built: its way on (`label`, a pattern) can be pressed. */
 const enabled = (page, label) => page.waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), label.source, { timeout: 120_000, polling: 100 });
@@ -561,6 +579,7 @@ function benchHelpers() {
  * `menuScene.reframe` takes it back.
  */
 async function closeTo(page, at, metres, tilt = 0) {
+  if (rs) return console.log(`create: rs: no stage to bring the camera to (${at})`), false;
   const ok = await page.evaluate(
     async ([at, metres, tilt]) => {
       const { menuScene } = await import('/src/game/menuScene.ts');
@@ -599,9 +618,10 @@ async function closeTo(page, at, metres, tilt = 0) {
 }
 
 /** In the page: the camera back to the step's own shot. */
-const reframe = (page) => page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0));
+const reframe = (page) => (rs ? Promise.resolve() : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
 
 async function editSession(page, renderer, shootAs, setStep, step, parts) {
+  if (rs) return fault(`${renderer} ${step}: the town editor's session is not in the Rust client (U-07's open point)`);
   setStep(step);
   const [first] = editSizes;
   await page.setViewportSize(first);
@@ -1333,16 +1353,23 @@ async function anotherPlace(page, renderer, shoot) {
   const { before, row, count } = await page.evaluate(() => {
     const grid = document.querySelector('.places');
     const radios = [...grid.querySelectorAll('[role="radio"]')];
-    return { before: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), row: getComputedStyle(grid).gridTemplateColumns.split(' ').length, count: radios.length };
+    // (The Rust client's mirror is no grid: it says its columns.)
+    const row = Number(grid.getAttribute('data-columns')) || getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    return { before: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), row, count: radios.length };
   });
   const [key, wanted] = before + row < count ? ['ArrowDown', before + row] : ['ArrowRight', (before + 1) % count];
+  // (The Rust client answers a frame or two later, from its worker, and with no 3D stage to build its making panel is
+  // up only while the town worker makes the land: watched for from the key on.)
+  const making = page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
+  making.catch(() => {});
   await page.keyboard.press(key);
+  if (rs) await page.waitForTimeout(300);
   const after = await page.evaluate(() => {
     const radios = [...document.querySelectorAll('.places [role="radio"]')];
     return { checked: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), focused: radios.indexOf(document.activeElement) };
   });
   if (after.checked !== wanted || after.focused !== wanted) fault(`${renderer}: ${key} from place ${before} chose ${after.checked}, focus on ${after.focused} (wanted ${wanted})`);
-  await page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 50 }).catch(() => fault(`${renderer}: no making panel after a new place`));
+  await making.catch(() => fault(`${renderer}: no making panel after a new place`));
   await page.waitForTimeout(700);
   if (shots.has('1')) await shoot(`${sizes[0].width}x${sizes[0].height}-making`);
   await ready(page);
@@ -1363,7 +1390,7 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
     const query = [renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    await page.goto(`${base}/?${query}`);
+    await page.goto(rs ? `${base}/rs/?${[query, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();
@@ -1374,7 +1401,9 @@ try {
      * own stream is.
      */
     const pill = (on) =>
-      page.evaluate(async (on) => {
+      rs
+        ? Promise.resolve('stream: not put up on the Rust client')
+        : page.evaluate(async (on) => {
         const [{ streamState }, { streamSnapshot }] = await Promise.all([import('/src/assets/streamState.svelte.ts'), import('/src/assets/stream.ts')]);
         const own = streamSnapshot();
         streamState.apply(on ? { total: 400, done: 260, label: 'Loading the town nearby…', active: true } : own.active ? own : { ...own, total: 0 });
@@ -1482,7 +1511,7 @@ try {
       // (From two sides.)
       if (await closeTo(page, 'centre', 80, 0.2)) {
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre`);
-        await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1));
+        if (!rs) await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1));
         await page.waitForTimeout(2500);
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre-turned`);
       } else fault(`${renderer} step 3: the main town's centre not on screen`);
@@ -1575,6 +1604,7 @@ try {
 } finally {
   await browser.close();
   stop();
+  files?.stop();
 }
 console.log(faults ? `create: ${faults} fault(s); pictures in ${out}` : `create: clean; pictures in ${out}`);
 process.exitCode = faults ? 1 : 0;
