@@ -1669,6 +1669,15 @@ async fn dev_page(
                 crate::dev::Running::Characters(Box::new(sheet)),
             )
         }
+        // (Its pictures are the previews' own, drawn over the canvas: `previews.rs` `show_page`.)
+        crate::dev::Page::Previews(_) => (
+            None,
+            (0.0, 1.0, 1.0, [0.0; 3]),
+            0.8,
+            0.1,
+            1.0,
+            crate::dev::Running::Still(client_render::lot::page_lighting()),
+        ),
         crate::dev::Page::Clips(spec) => {
             let (lawn, orbit, square) = clips_page(&mut scene, &spec, &assets).await?;
             let light = crate::dev::clips::Spec::lighting();
@@ -1860,6 +1869,14 @@ impl Story {
 }
 
 impl LotView {
+    /// The previews dev page (`?dev=previews`) is shown.
+    fn previews_page(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.gallery.as_ref().is_some_and(|g| matches!(g.page, Some(crate::dev::Page::Previews(_))));
+        #[cfg(not(feature = "dev"))]
+        false
+    }
+
     /// The storey the lot is drawn with: the session's, of those `world` has (the basement's in a world with them).
     fn storey(&self, world: &World) -> f64 {
         let top = world.storeys.unwrap_or(1.0) - 1.0;
@@ -2049,6 +2066,7 @@ impl LotView {
             (loading.clone(), url.to_string(), port.clone(), wake.clone());
         let gallery = Gallery::of(url);
         let only_assets = gallery.is_some();
+        let previews_page = cfg!(feature = "dev") && param(url, "dev") == Some("previews");
         let look = look(url);
         // Every game page, the bench's too, draws the Shading setting as the TS does (owner, 2026-11-30); `?look=` still wins.
         let shading = match look {
@@ -2058,6 +2076,16 @@ impl LotView {
         };
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {
+                // (A previews page reads the content alone: no game.)
+                _ if previews_page => {
+                    let got = content(&page).await;
+                    let mut l = into.borrow_mut();
+                    match got {
+                        Ok(c) => l.content = Content::new(&c).map_err(|e| l.error = Some(e.to_string())).ok(),
+                        Err(why) => l.error = Some(why),
+                    }
+                    Err(String::new())
+                }
                 _ if only_assets => Err(String::new()),
                 Some((save, from)) => content(&page).await.map(|c| (c, save, from)),
                 None => game(&page, &stored)
@@ -2342,15 +2370,21 @@ impl LotView {
         let mut moved = false;
         let more = if let Some(g) = &self.gallery {
             // The gallery: its scene once the manifests are in.
+            // (The previews page reads the content and the manifests, as the game does.)
+            if let Some(content) = l.content.take() {
+                self.content = Some(Rc::new(content));
+            }
             if !self.building
                 && let Some(assets) = l.assets.take()
             {
                 self.building = true;
+                let assets = Rc::new(assets);
+                self.assets = Some(assets.clone());
                 let (into, wake, g) = (self.loading.clone(), self.wake.clone(), g.clone());
                 wasm_bindgen_futures::spawn_local(async move {
                     #[cfg(feature = "dev")]
                     if let Some(page) = g.page.clone() {
-                        let built = dev_page(page, Rc::new(assets)).await;
+                        let built = dev_page(page, assets).await;
                         let mut l = into.borrow_mut();
                         match built {
                             Ok((scene, pose, running)) => {
@@ -2363,7 +2397,7 @@ impl LotView {
                         wake();
                         return;
                     }
-                    let built = gallery(g, Rc::new(assets), layers).await;
+                    let built = gallery(g, assets, layers).await;
                     let mut l = into.borrow_mut();
                     match built {
                         Ok((scene, pose)) => (l.scene, l.pose) = (Some(scene), Some(pose)),
@@ -2842,7 +2876,13 @@ impl LotView {
                             &renderer.gpu,
                             &mut renderer.budget,
                             &renderer.quality.settings,
-                            renderer.diag,
+                            // (The previews page shades nothing: no sun map, whose redraws would take the heavy
+                            // slot the pictures' jobs wait for.)
+                            if self.previews_page() {
+                                client_render::frame::Diag::from_names(renderer.diag.names().chain(["noshadows"]))
+                            } else {
+                                renderer.diag
+                            },
                         ),
                         None,
                         None,

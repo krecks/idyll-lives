@@ -55,6 +55,11 @@ struct Ask {
     items: Vec<String>,
     thumb: Option<(u32, u32)>,
     show: Option<String>,
+    /// The previews dev page (`?dev=previews`, D-03): its flags, and once asked its looks and things (model, footprint).
+    #[cfg(feature = "dev")]
+    page: Option<crate::dev::previews::Spec>,
+    looks: Vec<Look>,
+    things: Vec<(String, [f64; 2])>,
 }
 
 pub struct Previews {
@@ -89,6 +94,8 @@ pub struct Previews {
     build_ms: Rc<RefCell<f64>>,
     jpeg_ms: Option<f64>,
     show: Option<Show>,
+    /// The canvas' size (pixels), as last drawn.
+    size: (u32, u32),
 }
 
 /// Whether the URL asks for previews (a bench build).
@@ -118,7 +125,24 @@ fn ask(url: &str) -> Option<Ask> {
         items,
         thumb,
         show: param("show"),
+        ..Ask::default()
     })
+}
+
+/// The previews dev page's asks (`?dev=previews`): its portraits and pictures, laid out as the TS page (`show`).
+#[cfg(feature = "dev")]
+fn page_ask(url: &str) -> Option<Ask> {
+    use crate::dev::{Page, query::Query};
+    let Some(Ok(Page::Previews(spec))) = Page::of(url) else {
+        return None;
+    };
+    Some(Ask {
+        window: 4000.0,
+        show: Some("page".into()),
+        page: Some(*spec),
+        ..Ask::default()
+    })
+    .filter(|_| Query::of(url).get("dev") == Some("previews"))
 }
 
 /// Look `i` of a varied town (the same as `client_render`'s test's).
@@ -166,6 +190,9 @@ fn look(i: usize) -> Look {
 impl Previews {
     /// The previews the URL asks for (a bench build), or None.
     pub fn asked(url: &str) -> Option<Previews> {
+        #[cfg(feature = "dev")]
+        let ask = ask(url).or_else(|| page_ask(url))?;
+        #[cfg(not(feature = "dev"))]
         let ask = ask(url)?;
         Some(Previews {
             ask,
@@ -194,6 +221,7 @@ impl Previews {
             build_ms: Rc::default(),
             jpeg_ms: None,
             show: None,
+            size: (0, 0),
         })
     }
 
@@ -212,6 +240,8 @@ impl Previews {
         else {
             return;
         };
+        self.size = renderer.gpu.size();
+        let mut more = false;
         let gpu = &renderer.gpu;
         if let (Some(last), Some(at)) = (self.last_frame, self.asked_at)
             && now - at <= self.ask.window
@@ -288,16 +318,52 @@ impl Previews {
             && let Some(work) = &mut self.portraits
         {
             self.asked_at = Some(now);
-            for l in (0..self.ask.portraits).map(look) {
+            #[cfg(feature = "dev")]
+            if let Some(spec) = &self.ask.page {
+                // The TS page's: looks from fixed seeds, the shop's things in id order with a model.
+                let registry = client_base::assets_registry::AssetRegistry::from_manifests(
+                    &client_base::assets_build::BuildQuery::new(None, client_base::url::Url::parse(&assets.manifests[0].0, None).expect("a page")),
+                    &(assets.manifests.iter())
+                        .filter_map(|(u, m)| Some((client_base::url::Url::parse(u, None)?, serde_json::from_value(m.clone()).ok()?)))
+                        .collect::<Vec<_>>(),
+                );
+                let palettes = client_worldgen::household::Palettes::of(&registry);
+                self.ask.looks = (crate::dev::previews::Spec::looks().into_iter())
+                    .map(|(gender, seed)| Look {
+                        gender: gender.into(),
+                        appearance: client_worldgen::household::look_from_seed(&palettes, gender, seed, &[]),
+                        id: None,
+                    })
+                    .collect();
+                let mut things: Vec<_> = (content.shop.iter())
+                    .filter(|o| assets.entries.contains_key(&o.model))
+                    .filter(|o| spec.ids.as_ref().is_none_or(|ids| ids.contains(&o.id)))
+                    .collect();
+                things.sort_by(|a, b| a.id.cmp(&b.id));
+                things.truncate(spec.ids.as_ref().map_or(spec.count, Vec::len));
+                self.ask.things = things
+                    .iter()
+                    .map(|o| (o.model.clone(), o.footprint.map_or([1.0, 1.0], |(w, d)| [w, d])))
+                    .collect();
+                self.ask.portraits = self.ask.looks.len();
+                self.ask.items = self.ask.things.iter().map(|t| t.0.clone()).collect();
+            }
+            let looks: Vec<Look> = if self.ask.looks.is_empty() {
+                (0..self.ask.portraits).map(look).collect()
+            } else {
+                self.ask.looks.clone()
+            };
+            for l in looks {
                 work.queue
                     .request(&look_key(&l, Shading::Soft), &l, Priority::Now, None);
             }
             let (items, _) = self.items.as_mut().expect("made");
-            for m in &self.ask.items {
+            for (i, m) in self.ask.items.iter().enumerate() {
+                let footprint = self.ask.things.get(i).map_or([1.0, 1.0], |t| t.1);
                 items.queue.request(
                     &thumb_key(m, Shading::Soft),
                     m,
-                    [1.0, 1.0],
+                    footprint,
                     Priority::Now,
                     None,
                 );
@@ -371,7 +437,10 @@ impl Previews {
             {
                 self.items_done_at = Some(now);
             }
+            // (A still page draws nothing of itself: frames asked for while pictures are due.)
+            more |= work.queue.busy() || self.item_out;
         }
+        more |= self.portraits.as_ref().is_some_and(|w| w.queue.busy()) || self.building;
         if self.jpeg_ms.is_none() && self.jpeg.borrow().is_some() {
             self.jpeg_ms = self.thumb_asked.map(|a| now - a);
         }
@@ -393,6 +462,10 @@ impl Previews {
                 renderer.want_frames(1);
             }
         }
+        // (Two: this refresh's frame takes the first, and the next refresh must come to tick again.)
+        if more {
+            renderer.want_frames(2);
+        }
     }
 
     /// In the frame, before the game's view: the portraits and pictures the budgeter gave a slot.
@@ -412,8 +485,12 @@ impl Previews {
         }
     }
 
-    /// After the game's view: the atlas asked for (`show=`), over it.
+    /// After the game's view: the atlas asked for (`show=`), over it; the dev page's pictures over its background.
     pub fn show(&mut self, frame: &mut Frame) {
+        if self.ask.show.as_deref() == Some("page") {
+            self.show_page(frame);
+            return;
+        }
         let texture = match self.ask.show.as_deref() {
             Some("portraits") => self.portraits.as_ref().map(|w| &w.atlas.view),
             Some("items") => self.items.as_ref().map(|(w, _)| &w.atlas.view),
@@ -424,6 +501,52 @@ impl Previews {
         };
         let show = self.show.get_or_insert_with(|| Show::new(frame.gpu));
         show.draw(frame, texture);
+    }
+
+    /// The previews dev page (`?dev=previews`): over its background, each picture's white box and in it the picture,
+    /// where the TS page's HTML puts them. shortcut: a CSS pixel is a canvas pixel (the dev pages' screenshots are at
+    /// a pixel ratio of 1); `size` is the canvas'.
+    fn show_page(&mut self, frame: &mut Frame) {
+        let (w, h) = self.size;
+        let (Some(portraits), Some((items, _))) = (&mut self.portraits, &mut self.items) else {
+            return;
+        };
+        if w == 0 || h == 0 {
+            return;
+        }
+        let looks = self.ask.looks.len();
+        let cells = crate::dev::previews::cells(looks, self.ask.items.len(), w as f32);
+        let ndc = |x: f32, y: f32| [x / w as f32 * 2.0 - 1.0, 1.0 - y / h as f32 * 2.0];
+        let quad = |out: &mut Vec<f32>, [x, y, s, t]: [f32; 4], uv: [f32; 4], colour: [f32; 4], textured: f32| {
+            for (i, j) in [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)] {
+                let p = ndc(x + s * i as f32, y + t * j as f32);
+                let u = [uv[if i == 0 { 0 } else { 2 }], uv[if j == 0 { 1 } else { 3 }]];
+                out.extend_from_slice(&[p[0], p[1], u[0], u[1], colour[0], colour[1], colour[2], colour[3], textured]);
+            }
+        };
+        let rgb = crate::dev::previews::PAGE.map(|c| f32::from(c) / 255.0);
+        let (mut plain, mut faces, mut things) = (Vec::new(), Vec::new(), Vec::new());
+        quad(&mut plain, [0.0, 0.0, w as f32, h as f32], [0.0; 4], [rgb[0], rgb[1], rgb[2], 1.0], 0.0);
+        for (i, c) in cells.iter().enumerate() {
+            let rect = [c[0], c[1], c[2], c[2]];
+            quad(&mut plain, rect, [0.0; 4], [1.0; 4], 0.0);
+            if i < looks {
+                let key = look_key(&self.ask.looks[i], Shading::Soft);
+                if let Some(cell) = portraits.atlas.get(&key) {
+                    quad(&mut faces, rect, portraits.atlas.uv(cell), [1.0; 4], 1.0);
+                }
+            } else {
+                let key = thumb_key(&self.ask.items[i - looks], Shading::Soft);
+                if let Some(cell) = items.atlas.get(&key) {
+                    quad(&mut things, rect, items.atlas.uv(cell), [1.0; 4], 1.0);
+                }
+            }
+        }
+        let show = self.show.get_or_insert_with(|| Show::new(frame.gpu));
+        show.draw_quads(
+            frame,
+            &[(&plain, &portraits.atlas.view), (&faces, &portraits.atlas.view), (&things, &items.atlas.view)],
+        );
     }
 
     /// The bench's report.
@@ -451,7 +574,23 @@ struct Show {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
+    /// The dev page's quads: a position (clip space), a uv, a colour and whether the picture is read (9 floats).
+    quads: wgpu::RenderPipeline,
 }
+
+const QUADS: &str = r"
+@group(0) @binding(0) var picture: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+struct Out { @builtin(position) p: vec4f, @location(0) uv: vec2f, @location(1) colour: vec4f, @location(2) t: f32 }
+@vertex fn vs(@location(0) p: vec2f, @location(1) uv: vec2f, @location(2) colour: vec4f, @location(3) t: f32) -> Out {
+    return Out(vec4f(p, 0.0, 1.0), uv, colour, t);
+}
+@fragment fn fs(in: Out) -> @location(0) vec4f {
+    // (A picture is premultiplied: over its white box.)
+    let c = textureSampleLevel(picture, smp, in.uv, 0.0);
+    return select(in.colour, vec4f(c.rgb + vec3f(1.0 - c.a), 1.0), in.t > 0.5);
+}
+";
 
 const SHOW: &str = r"
 @group(0) @binding(0) var picture: texture_2d<f32>;
@@ -530,10 +669,87 @@ impl Show {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("previews page"),
+            source: wgpu::ShaderSource::Wgsl(QUADS.into()),
+        });
+        let attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32];
+        let quads = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("previews page"),
+            layout: Some(&pl),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: 9 * 4,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &attributes,
+                })],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(gpu.format.into())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
         Show {
             pipeline,
             layout,
             sampler,
+            quads,
+        }
+    }
+
+    /// Each list of quads (`show_page`'s floats) with its picture, in order, over the canvas.
+    fn draw_quads(&self, frame: &mut Frame, lists: &[(&Vec<f32>, &wgpu::TextureView)]) {
+        use wgpu::util::DeviceExt;
+        let device = &frame.gpu.device;
+        let drawn: Vec<_> = lists
+            .iter()
+            .filter(|(v, _)| !v.is_empty())
+            .map(|(v, texture)| {
+                let bytes: Vec<u8> = v.iter().flat_map(|f| f.to_le_bytes()).collect();
+                let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("previews page"),
+                    contents: &bytes,
+                    usage: wgpu::BufferUsages::VERTEX,
+                });
+                let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: None,
+                    layout: &self.layout,
+                    entries: &[
+                        wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(texture) },
+                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                    ],
+                });
+                (buffer, group, (v.len() / 9) as u32)
+            })
+            .collect();
+        let view = frame.view;
+        let mut pass = frame.pass(
+            "previews page",
+            wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                })],
+                ..Default::default()
+            },
+        );
+        pass.set_pipeline(&self.quads);
+        for (buffer, group, n) in &drawn {
+            pass.set_bind_group(0, group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..*n, 0..1);
         }
     }
 

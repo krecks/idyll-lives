@@ -6,6 +6,7 @@
 pub mod audio_spike;
 pub mod characters;
 pub mod clips;
+pub mod previews;
 pub mod query;
 
 use query::Query;
@@ -17,6 +18,8 @@ pub enum Page {
     Characters(Box<characters::Spec>),
     /// `?dev=clips`: models with their parts posed by their clips.
     Clips(Box<clips::Spec>),
+    /// `?dev=previews`: portraits and catalog pictures (drawn by `lot_view/previews.rs`).
+    Previews(Box<previews::Spec>),
 }
 
 impl Page {
@@ -26,7 +29,8 @@ impl Page {
         match q.get("dev")? {
             "characters" => Some(characters::Spec::of(&q).map(|s| Page::Characters(Box::new(s)))),
             "clips" => Some(clips::Spec::of(&q).map(|s| Page::Clips(Box::new(s)))),
-            other => Some(Err(format!("no dev page {other} (characters, clips)"))),
+            "previews" => Some(previews::Spec::of(&q).map(|s| Page::Previews(Box::new(s)))),
+            other => Some(Err(format!("no dev page {other} (characters, clips, previews)"))),
         }
     }
 }
