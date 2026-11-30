@@ -70,6 +70,8 @@ pub enum Ask {
     Quit,
     /// The loading screen's way back.
     Back,
+    /// New game.
+    NewGame,
     /// Settings changed (the app writes them and applies what applies live).
     Settings,
     /// Settings > Voices: say a sample line; run the voices' speed test.
@@ -143,6 +145,8 @@ pub struct Game {
 /// Everything the shell's screens show, and what they were asked.
 pub struct Shell {
     pub screen: Screen,
+    /// New game can be picked (the app's `?newgame` until U-07's five steps are in): it asks `Ask::NewGame`.
+    pub new_game: bool,
     pub overlay: Option<Overlay>,
     /// The pause menu over the game.
     pub pause: Option<Pause>,
@@ -209,6 +213,7 @@ impl Shell {
             settings,
             api: "WebGPU",
             screen: Default::default(),
+            new_game: false,
             overlay: Default::default(),
             pause: Default::default(),
             saves: Default::default(),

@@ -83,6 +83,14 @@ fn a_game_flies_in_from_its_own_town_and_fades_in_from_another() {
     assert_eq!(host.arrive(false), Arrival::Veil, "a save is never the menus' town");
 }
 
+#[test]
+fn a_manifests_palettes_are_the_shipped_ones() {
+    let m: serde_json::Value =
+        serde_json::from_str(&client_base::testing::public_file("assets/manifest.json")).expect("the manifest");
+    assert_eq!(&palettes_of(&m), palettes());
+    assert_eq!(palettes_of(&serde_json::json!({})).skin, vec!["#CCCCCC".to_string()]);
+}
+
 fn data() -> GameData {
     GameData {
         content: content().clone(),

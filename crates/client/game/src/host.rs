@@ -43,6 +43,14 @@ pub enum StartRequest {
     New(Box<NewGameRequest>),
 }
 
+/// What a game's simulation starts from (`protocol.ts` `GameSource`): a save's text, or a New game's town file and
+/// its dice's seed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Begin {
+    Save(String),
+    Lot { lot: String, seed: f64 },
+}
+
 /// How the game comes on screen once it is ready (`GameHost.start`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Arrival {
@@ -168,6 +176,24 @@ pub struct GameData {
     pub content: Content,
     pub palettes: Palettes,
     pub templates: Templates,
+}
+
+/// The residents' palettes of a manifest (`AssetRegistry.load(manifest, [])`'s `palette.*` colours; a grey where one
+/// has none).
+pub fn palettes_of(manifest: &serde_json::Value) -> Palettes {
+    let one = |k: &str| -> Vec<String> {
+        manifest["entries"][k]["colors"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect::<Vec<_>>())
+            .filter(|a| !a.is_empty())
+            .unwrap_or_else(|| vec!["#CCCCCC".into()])
+    };
+    Palettes {
+        skin: one("palette.skin"),
+        hair: one("palette.hair"),
+        eyes: one("palette.eyes"),
+        outfit: one("palette.outfit"),
+    }
 }
 
 /// A New game's start: the town file the simulation starts from, its dice's seed, the household's name.

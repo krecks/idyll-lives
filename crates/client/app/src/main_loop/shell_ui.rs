@@ -13,6 +13,9 @@ use client_base::protocol_ui::SaveProblem;
 use client_base::protocol_worker::FromWorker;
 use client_base::saves_rules::{SaveMeta, SaveRecord, import_problem_text};
 use client_game::bridge::Status;
+use client_game::host::{self, Begin, GameData, Host, NewLot, StartRequest};
+use client_game::jobs::TownJobs;
+use client_logic::new_game::NewGameRequest;
 use client_game::persist::{self, Opened, Saves};
 use client_render::device::{Gpu, wgpu};
 use client_render::frame::{Frame, Renderer};
@@ -52,8 +55,8 @@ const BACKDROP_SETTLE_MS: f64 = 200.0;
 const FIRST_IMAGE: u32 = 16;
 /// How often the crash save's details are brought up to date while playing (ms).
 const PLAYING_MS: f64 = 5000.0;
-/// The menu stands this long before the latest save's game is prepared behind it (`App.svelte`: 500 ms).
-const PREPARE_AFTER_MS: f64 = 500.0;
+/// The menu stands this long before the latest save's game is prepared behind it.
+const PREPARE_AFTER_MS: f64 = host::PREPARE_AFTER_MS;
 
 fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
     let (_, query) = url.split_once('?')?;
@@ -360,6 +363,44 @@ enum Done {
     Image(String, JsValue),
     Still(JsValue, String),
     Icon(String, Drawing),
+    /// A New game on its way: the loading screen's step.
+    NewStep(&'static str, f32),
+    /// New game as the steps open: Move in's request (or why the world could not be made).
+    NewRequest(Result<Box<NewGameRequest>, String>),
+    /// The town file of a New game's request.
+    NewLot(Box<NewGameRequest>, Result<NewLot, String>),
+}
+
+/// What New games' towns are made with and the town worker they are made in, once loaded: kept for the page (a
+/// dropped `Jobs` leaves its idle timer to fire into a dropped closure).
+type NewData = Rc<RefCell<Option<Rc<(GameData, TownJobs)>>>>;
+
+/// `new_game_data`, loaded once into `kept`.
+async fn kept_data(kept: &NewData, url: &str, files: &Object, assets: &str) -> Result<Rc<(GameData, TownJobs)>, String> {
+    if let Some(d) = kept.borrow().clone() {
+        return Ok(d);
+    }
+    let made = Rc::new(new_game_data(url, files, assets).await?);
+    Ok(kept.borrow_mut().get_or_insert(made).clone())
+}
+
+/// What a New game's town is made with (`loadGameData`, `loadTemplates`), and the town worker it is made in.
+async fn new_game_data(url: &str, files: &Object, assets: &str) -> Result<(GameData, TownJobs), String> {
+    let json = lot_view::content(url).await?;
+    let content = client_base::content_index::Content::new(&json).map_err(|e| e.to_string())?;
+    let houses = lot_view::text(&lot_view::at(url, "../content/houses.json")?).await?;
+    let housegen = lot_view::text(&lot_view::at(url, "../content/housegen.json")?).await?;
+    let templates = client_game::jobs::templates_of(&content, &houses, &housegen)?;
+    let manifest = lot_view::text(&format!("{assets}/manifest.json")).await?;
+    let manifest: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| e.to_string())?;
+    let script = worker::get(files, "job-worker.js").as_string().ok_or("no town worker")?;
+    let jobs = client_web::jobs::Jobs::web(&script, Some(&json), client_web::jobs::IDLE_MS);
+    let data = GameData {
+        content,
+        palettes: host::palettes_of(&manifest),
+        templates,
+    };
+    Ok((data, TownJobs::new(jobs, &houses, &housegen)))
 }
 
 /// The global's `name` as a function.
@@ -480,9 +521,12 @@ pub struct ShellUi {
     url: String,
     files: Object,
     playing: Option<Playing>,
-    /// The game prepared behind the menus (the lot view `hidden`): the latest save's id and time, its record once
-    /// opened. A save that failed to prepare is not tried again (Continue says why).
-    prepared: Option<(String, f64, Option<Box<Opened>>)>,
+    /// The game prepared behind the menus (the lot view `hidden`) or started: `host`'s entry (the latest save's id and
+    /// time, a New game's request), the prepared save's record once opened. A save that failed to prepare is not tried
+    /// again (Continue says why).
+    host: Host,
+    prepared: Option<Box<Opened>>,
+    new_data: NewData,
     prepare_failed: Option<(String, f64)>,
     /// When the menu was last shown (ms): the game is prepared a moment later, as the TS waits for the menu to settle.
     menu_since: f64,
@@ -598,6 +642,7 @@ impl ShellUi {
         ui.set_scale(settings.ui_scale as f32);
         let mut shell = Shell::new(settings);
         shell.date = Some(locale_date);
+        shell.new_game = param(url, "newgame").is_some();
         if over_bench(url) {
             // (The bench's game is started by the loop, as on any bench page: the screens only lie over it.)
             shell.screen = Screen::Game;
@@ -613,7 +658,9 @@ impl ShellUi {
             url: url.to_string(),
             files: files.clone(),
             playing: None,
+            host: Host::default(),
             prepared: None,
+            new_data: Rc::default(),
             prepare_failed: None,
             menu_since: f64::INFINITY,
             held: false,
@@ -976,7 +1023,7 @@ impl ShellUi {
             self.wake.clone(),
             (settings, self.saves.clone()),
             &self.link,
-            Some((opened.record.data.clone(), Some(from))),
+            Some((Begin::Save(opened.record.data.clone()), Some(from))),
         )
     }
 
@@ -984,6 +1031,7 @@ impl ShellUi {
     /// one of the player's.
     #[cfg(feature = "bench")]
     pub fn start_state(&mut self, now: f64, lot: &mut Option<LotView>, sim: &web_sys::MessagePort, state: String) {
+        self.host.release();
         self.prepared = None;
         self.playing = None;
         self.tell_playing(None);
@@ -1000,7 +1048,7 @@ impl ShellUi {
             self.wake.clone(),
             (settings, self.saves.clone()),
             &self.link,
-            Some((state, None)),
+            Some((client_game::host::Begin::Save(state), None)),
         ));
     }
 
@@ -1028,8 +1076,17 @@ impl ShellUi {
 
     /// The game prepared behind the menus let go (its save changed, went, or the settings did).
     fn unprepare(&mut self, lot: &mut Option<LotView>) {
-        if self.prepared.take().is_some() && lot.as_ref().is_some_and(|l| l.hidden) {
+        self.prepared = None;
+        if self.host.prepared().is_some() && self.host.release() && lot.as_ref().is_some_and(|l| l.hidden) {
             *lot = None;
+        }
+    }
+
+    /// The save prepared behind the menus (its id and time), if one is.
+    fn prepared_save(&self) -> Option<(String, f64)> {
+        match self.host.prepared()? {
+            StartRequest::Load { save_id, saved_at } => Some((save_id.clone(), *saved_at)),
+            StartRequest::New(_) => None,
         }
     }
 
@@ -1044,22 +1101,24 @@ impl ShellUi {
             self.menu_since = now;
         }
         let latest = self.shell.latest.as_ref().map(|m| (m.id.clone(), m.saved_at));
-        if let Some((id, at, _)) = &self.prepared
-            && latest.as_ref() != Some(&(id.clone(), *at))
+        if let Some(prepared) = self.prepared_save()
+            && latest.as_ref() != Some(&prepared)
         {
             self.unprepare(lot);
         }
         // A prepared game that failed to start is let go: Continue opens it afresh and says why.
         if lot.as_ref().is_some_and(|l| l.hidden && matches!(l.status(), Some(Status::Refused { .. } | Status::Gone(_)))) {
-            self.prepare_failed = self.prepared.take().map(|(id, at, _)| (id, at));
+            self.prepare_failed = self.prepared_save();
+            self.host.release();
+            self.prepared = None;
             *lot = None;
         }
         let Some(latest) = latest else { return };
-        if self.prepared.is_some() || lot.is_some() || now - self.menu_since < PREPARE_AFTER_MS || self.prepare_failed.as_ref() == Some(&latest) {
+        if self.host.prepared().is_some() || lot.is_some() || now - self.menu_since < PREPARE_AFTER_MS || self.prepare_failed.as_ref() == Some(&latest) {
             return;
         }
         let id = latest.0.clone();
-        self.prepared = Some((latest.0, latest.1, None));
+        self.host.prepare(&StartRequest::Load { save_id: latest.0, saved_at: latest.1 }, true);
         let saves = self.saves.clone();
         self.errand(async move { Done::Prepared(saves.open(&id).await.map(Box::new)) });
     }
@@ -1068,6 +1127,7 @@ impl ShellUi {
     fn quit(&mut self, lot: &mut Option<LotView>) {
         *lot = None;
         self.playing = None;
+        self.host.release();
         self.prepared = None;
         self.held = false;
         self.since_shown = 0;
@@ -1075,6 +1135,123 @@ impl ShellUi {
         self.shell.to_menu();
         self.tell_playing(None);
         self.list();
+    }
+
+    /// New game as its steps open (`?newgame[=<seed>]`, until U-07's five steps are in): the world step 1 opens with
+    /// for the seed (a random one without), its first household offered staying in its home, moved in
+    /// (`host::default_world`, `host::default_request`), then started as Move in starts it (`start_new`).
+    fn new_game(&mut self, now: f64, lot: &mut Option<LotView>) {
+        self.leave_for_new(now, lot);
+        let seed = param(&self.url, "newgame")
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or_else(|| (js_sys::Math::random() * 2147483648.0).floor());
+        let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+        let (done, wake) = (self.done.clone(), self.wake.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let say = |d: Done| {
+                done.borrow_mut().push(d);
+                wake();
+            };
+            say(Done::NewStep("Making the world", 0.02));
+            let made = async {
+                let kept = kept_data(&kept, &url, &files, &assets).await?;
+                let (data, jobs) = (&kept.0, &kept.1);
+                let (code, job) = host::default_world(seed);
+                let town = match jobs.ask(&job, None).await.map_err(|e| e.to_string())? {
+                    client_game::jobs::TownResult::World(laid) => laid.draft,
+                    _ => return Err("the town worker made something else".to_string()),
+                };
+                say(Done::NewStep("Choosing a household", 0.04));
+                host::default_request(data, &code, &town).ok_or_else(|| "no household to play".to_string())
+            };
+            say(Done::NewRequest(made.await.map(Box::new)));
+        });
+    }
+
+    /// Move in (U-07's step 4 calls this with its request; `new_game` with the steps' defaults): the game prepared
+    /// behind the menus let go, the town's homes still for sale filled and the town file assembled in the town
+    /// worker (`host::new_lot`), then its game started behind the loading screen.
+    pub fn start_new(&mut self, now: f64, lot: &mut Option<LotView>, request: NewGameRequest) {
+        if self.shell.screen != Screen::Loading {
+            self.leave_for_new(now, lot);
+        }
+        let request = Box::new(request);
+        self.host.start(&StartRequest::New(request.clone()), false);
+        let seed = param(&self.url, "seed").and_then(|s| s.parse::<f64>().ok());
+        let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+        let (done, wake) = (self.done.clone(), self.wake.clone());
+        wasm_bindgen_futures::spawn_local(async move {
+            let say = |d: Done| {
+                done.borrow_mut().push(d);
+                wake();
+            };
+            let made = async {
+                let kept = kept_data(&kept, &url, &files, &assets).await?;
+                let (data, jobs) = (&kept.0, &kept.1);
+                let mut random = js_sys::Math::random;
+                let mut step = |label: &'static str, value: f64| say(Done::NewStep(label, value as f32));
+                // (The machine's graphics preset picks the tier in the TS; every preset is the full town today.)
+                let tier = client_worldgen::people::tier_for(None);
+                host::new_lot(jobs, data, &request, tier, seed, &mut random, &mut step).await
+            };
+            let made = made.await;
+            say(Done::NewLot(request, made));
+        });
+    }
+
+    /// Off the menu (or a game) for a New game: the game prepared behind the menus let go, the loading screen up.
+    fn leave_for_new(&mut self, now: f64, lot: &mut Option<LotView>) {
+        self.host.release();
+        self.prepared = None;
+        *lot = None;
+        self.playing = None;
+        self.tell_playing(None);
+        self.shell.start_loading(now);
+    }
+
+    /// The lot view of a New game's town file: its game started (paused until the session shows it), a new game's
+    /// own (its saves carry a new game id, the household's name).
+    fn new_lot_view(&mut self, made: NewLot, sim: &web_sys::MessagePort) -> LotView {
+        let game = persist::uuid();
+        let opened = Opened {
+            record: SaveRecord {
+                meta: SaveMeta {
+                    id: String::new(),
+                    name: String::new(),
+                    household: made.household.clone(),
+                    members: Vec::new(),
+                    day: 0.0,
+                    minute: 0.0,
+                    saved_at: 0.0,
+                    thumbnail: None,
+                    autosave: false,
+                    game: Some(game.clone()),
+                    too_new_for: None,
+                    failed_in: None,
+                },
+                data: String::new(),
+            },
+            game,
+        };
+        let settings = client_base::settings::Settings {
+            autosave_minutes: 0.0,
+            ..self.shell.settings.clone()
+        };
+        let from = super::lot_view::Opened {
+            meta: opened.record.meta.clone(),
+            game: opened.game.clone(),
+        };
+        self.lot_sized = false;
+        let view = LotView::start_with(
+            &self.url,
+            sim,
+            self.wake.clone(),
+            (settings, self.saves.clone()),
+            &self.link,
+            Some((Begin::Lot { lot: made.lot, seed: made.seed }, Some(from))),
+        );
+        self.playing_from(opened);
+        view
     }
 
     /// The asks of the last build, done.
@@ -1092,18 +1269,20 @@ impl ShellUi {
                     self.tell_playing(None);
                     self.shell.start_loading(now);
                     // The game prepared behind the menus, if it is this save's: shown as it is.
-                    let ready = match self.prepared.take() {
-                        Some((p, _, Some(opened))) if p == id && lot.as_ref().is_some_and(|l| l.hidden) => Some(opened),
+                    let ready = match (self.prepared_save(), self.prepared.take()) {
+                        (Some((p, at)), Some(opened)) if p == id && lot.as_ref().is_some_and(|l| l.hidden) => Some((opened, at)),
                         _ => None,
                     };
                     match ready {
-                        Some(opened) => {
+                        Some((opened, at)) => {
+                            self.host.start(&StartRequest::Load { save_id: id, saved_at: at }, true);
                             if let Some(l) = lot.as_mut() {
                                 l.hidden = false;
                             }
                             self.playing_from(*opened);
                         }
                         None => {
+                            self.host.release();
                             *lot = None;
                             let saves = self.saves.clone();
                             self.errand(async move { Done::Opened(saves.open(&id).await.map(Box::new)) });
@@ -1146,6 +1325,7 @@ impl ShellUi {
                     None => self.shell.busy = false,
                 },
                 Ask::Quit | Ask::Back => self.quit(lot),
+                Ask::NewGame => self.new_game(now, lot),
                 Ask::VoiceSample => lot_view::hear_sample(&self.shell.settings, self.wake.clone()),
                 Ask::VoiceSpeedTest => lot_view::speed_test(&self.shell.settings, self.wake.clone()),
                 Ask::Settings => {
@@ -1220,18 +1400,40 @@ impl ShellUi {
                 }
                 Done::Prepared(Ok(opened)) => {
                     let id = &opened.record.meta.id;
-                    let wanted = matches!(&self.prepared, Some((p, _, None)) if p == id);
+                    let wanted = self.prepared.is_none() && self.prepared_save().is_some_and(|(p, _)| p == *id);
                     if wanted && lot.is_none() && self.shell.screen == Screen::Menu {
                         let mut prepared = self.lot_of(&opened, sim);
                         prepared.hidden = true;
                         *lot = Some(prepared);
-                        if let Some(p) = &mut self.prepared {
-                            p.2 = Some(opened);
-                        }
+                        self.prepared = Some(opened);
                     }
                 }
                 Done::Prepared(Err(_)) => {
-                    self.prepare_failed = self.prepared.take().map(|(id, at, _)| (id, at));
+                    self.prepare_failed = self.prepared_save();
+                    self.host.release();
+                }
+                Done::NewStep(label, value) => {
+                    if self.shell.screen == Screen::Loading && value > self.shell.progress {
+                        self.shell.progress = value;
+                        self.shell.progress_label = label.into();
+                    }
+                }
+                Done::NewRequest(Ok(request)) => {
+                    // (Not if the player went back meanwhile, or another game was started.)
+                    if self.shell.screen == Screen::Loading && self.host.live().is_none() && lot.is_none() {
+                        self.start_new(now, lot, *request);
+                    }
+                }
+                Done::NewRequest(Err(e)) | Done::NewLot(_, Err(e)) => {
+                    if self.shell.screen == Screen::Loading && self.shell.failed.is_none() {
+                        self.shell.failed = Some(("Couldn't start the game".into(), e));
+                    }
+                }
+                Done::NewLot(request, Ok(made)) => {
+                    let asked = StartRequest::New(request);
+                    if self.host.live() == Some(&asked) && lot.is_none() && self.shell.screen == Screen::Loading {
+                        *lot = Some(self.new_lot_view(made, sim));
+                    }
                 }
                 Done::Opened(Err(e)) => {
                     self.shell.failed = Some(("Couldn't open this save".into(), e));
@@ -1364,10 +1566,11 @@ impl ShellUi {
                         self.shell.screen = Screen::Game;
                         self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
                         self.autosaved_at = js_sys::Date::now();
-                        if let Some(p) = &self.playing {
+                        if let Some(p) = self.playing.as_ref().filter(|p| !p.opened.record.meta.id.is_empty()) {
                             let (saves, meta) = (self.saves.clone(), p.opened.record.meta.clone());
                             wasm_bindgen_futures::spawn_local(async move { saves.opened(&meta).await });
                         }
+                        self.host.ready();
                         self.ui.invalidate();
                     }
                 }

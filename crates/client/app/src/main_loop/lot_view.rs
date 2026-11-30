@@ -20,6 +20,7 @@ use client_base::render_types::{CameraPose, Shading, ViewRect, WallMode};
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row, storey_shown};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
+use client_game::host::Begin;
 use client_render::assets::sky::SkyFile;
 use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
@@ -646,14 +647,14 @@ fn look(url: &str) -> Option<Shading> {
     }
 }
 
-fn at(page: &str, path: &str) -> Result<String, String> {
+pub(super) fn at(page: &str, path: &str) -> Result<String, String> {
     let base = Url::parse(page, None).ok_or("the page's address")?;
     Ok(Url::parse(path, Some(&base))
         .ok_or(format!("{path}: no address"))?
         .href())
 }
 
-async fn text(url: &str) -> Result<String, String> {
+pub(super) async fn text(url: &str) -> Result<String, String> {
     fetch_text(url).await.map_err(|e| format!("{url}: {e}"))
 }
 
@@ -1754,15 +1755,15 @@ impl LotView {
         Self::start_with(url, port, wake, setup, link, None)
     }
 
-    /// `start`, with `save` (a stored save's text and where it is from: Continue's, Load game's) in the bench
-    /// save's place.
+    /// `start`, with `save` (a stored save's text and where it is from: Continue's, Load game's; or a New game's town
+    /// file) in the bench save's place.
     pub fn start_with(
         url: &str,
         port: &web_sys::MessagePort,
         wake: Rc<dyn Fn()>,
         setup: (client_base::settings::Settings, client_game::persist::Saves),
         link: &client_web::worker::Link,
-        save: Option<(String, Option<Opened>)>,
+        save: Option<(Begin, Option<Opened>)>,
     ) -> LotView {
         let loading = Rc::new(RefCell::new(Loading::default()));
         let stored = setup.1.clone();
@@ -1782,7 +1783,9 @@ impl LotView {
             let got = match save {
                 _ if only_assets => Err(String::new()),
                 Some((save, from)) => content(&page).await.map(|c| (c, save, from)),
-                None => game(&page, &stored).await,
+                None => game(&page, &stored)
+                    .await
+                    .map(|(c, save, from)| (c, Begin::Save(save), from)),
             };
             {
                 let mut l = into.borrow_mut();
@@ -1796,10 +1799,14 @@ impl LotView {
                             .ok()
                             .and_then(|v| serde_json::from_value(v["windowStyles"].clone()).ok())
                             .unwrap_or_default();
+                        let source = match &save {
+                            Begin::Save(save) => Source::Save(save),
+                            Begin::Lot { lot, seed } => Source::Lot { lot, seed: *seed },
+                        };
                         l.bridge = Some(SimBridge::start(
                             port,
                             &content,
-                            Source::Save(&save),
+                            source,
                             // (Paused until the session shows the game: `Session::reveal`.)
                             Some(0.0),
                             woken.clone(),

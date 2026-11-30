@@ -324,17 +324,21 @@ fn nav(b: &mut Build, s: &mut Shell) {
         }
         let plus = icon(b, "icon.ui.plus");
         let first = s.latest.is_none();
-        // shortcut: New game is P4's (U-07): shown, not to be picked, until its five steps are in.
+        // shortcut: New game is P4's (U-07): shown, not to be picked, until its five steps are in (the app's
+        // `?newgame` starts one as the steps open).
         let r = b.menu_item(MenuItem {
             label: "New game",
             icon: plus,
             variant: 0,
             arrow: first,
-            disabled: true,
+            disabled: !s.new_game,
             index: 1,
             ..MenuItem::default()
         });
-        entries.push((r, false));
+        if r.clicked && s.new_game {
+            s.asks.push(Ask::NewGame);
+        }
+        entries.push((r, s.new_game));
         let count = s.saves.as_ref().map_or(0, Vec::len);
         let badge = if count > 0 { count.to_string() } else { String::new() };
         let r = b.menu_item(MenuItem {

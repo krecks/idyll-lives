@@ -9,7 +9,7 @@ const SCREEN: (f64, f64) = (1600.0, 900.0);
 fn plot(id: usize, x: f64, z: f64, w: f64, d: f64, entry: Option<[f64; 2]>, house: bool) -> PlotInfo {
     serde_json::from_value(json!({
         "id": id, "name": format!("lot {id}"), "x": x, "z": z, "w": w, "d": d, "public": false,
-        "entry": entry, "house": house.then(|| [x + 2.0, z + 2.0, x + w - 2.0, z + d - 2.0]),
+        "entry": entry, "house": house.then_some([x + 2.0, z + 2.0, x + w - 2.0, z + d - 2.0]),
     }))
     .expect("a plot")
 }
