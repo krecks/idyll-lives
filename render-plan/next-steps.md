@@ -29,3 +29,8 @@
 ## After FIX-SMALL (partial, merged 2026-12-01, 514241b64)
 - Dev pages: poses and poses-close (2 of 37 sets) not ported; creator stage colours (R-20) darker/more saturated than the TS (7-8 mean).
 - town-day stays at 7.9 mean: the TS's menus' town lays its paving flat under the land (a TS fault); decide whether to fix the TS or accept the difference.
+
+## P2-GPU and P2-FAR: stopped by the owner 2026-12-01 00:20 (Fable → Opus), not merged
+- WIP committed on `p2fix/gpu-budget` (197a545b0) and `p2fix/far-draws` (9542ad9ce); worktrees kept. Each notes file starts with where it stopped.
+- To finish (Opus): re-run tests, clippy, wasm build, picture pairs, one High timing round; fill in the placeholders; merge.
+- Stopping p4-rest also dropped its last two steps: the `cargo fmt` pass over the client crates and the second P4 check (check:P4b). Both still to run.
