@@ -61,16 +61,20 @@ pub(super) fn residents(g: &Game) -> Vec<Resident> {
         .collect()
 }
 
-/// How many of item `def` stand at home (on its lot; a flat's on its own storey).
-fn owned(g: &Game, def: &str) -> usize {
-    let Some(home) = g.place.home_area else {
-        return 0;
-    };
-    g.place
-        .objects
-        .iter()
-        .filter(|o| o.def == def && o.x >= home.x && o.z >= home.z && o.x < home.x + home.w && o.z < home.z + home.d)
-        .count()
+/// How many of item `def` stand at home (on its lot; a flat's on its own storey): counted once for every item when the
+/// town's things change (the town has thousands; the catalog asks for each tile).
+fn owned(ui: &mut BuildUi, g: &Game, def: &str) -> usize {
+    let generation = g.place.generation();
+    if ui.owned.0 != Some(generation) {
+        let mut counts = HashMap::new();
+        if let Some(home) = g.place.home_area {
+            for o in g.place.objects.iter().filter(|o| o.x >= home.x && o.z >= home.z && o.x < home.x + home.w && o.z < home.z + home.d) {
+                *counts.entry(o.def.clone()).or_insert(0) += 1;
+            }
+        }
+        ui.owned = (Some(generation), counts);
+    }
+    ui.owned.1.get(def).copied().unwrap_or(0)
 }
 
 /// The items the search, the wish and the category let through, in the category's group order.
@@ -284,7 +288,7 @@ fn tile(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, hue: f32, wi
     let affordable = g.affords(price);
     let short = if g.place.creative { 0.0 } else { (price - g.people.funds).max(0.0) };
     let active = g.build.placing.as_ref().is_some_and(|p| p.def == def.id && p.object_id.is_none());
-    let count = owned(g, &def.id);
+    let count = owned(ui, g, &def.id);
     let lovers = lovers_of(v.content, def, residents);
     let price_words = if g.place.creative { "Free".to_string() } else { cash(v, price) };
     let mut label = format!("{}, {}", def.name, if g.place.creative { "free".into() } else { cash(v, price) });
@@ -481,7 +485,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
     let price = def.price.unwrap_or(0.0);
     let short = if g.place.creative { 0.0 } else { (price - g.people.funds).max(0.0) };
     let lovers = lovers_of(v.content, def, &residents(g));
-    let count = owned(g, &def.id);
+    let count = owned(ui, g, &def.id);
     let collection = collection_of(v.content, def);
     let bills = v.content.economy.rent.as_ref().and_then(|r| r.bills_rate).unwrap_or(0.0);
     let added = if g.place.creative { 0.0 } else { client_base::js::round(price * bills) };

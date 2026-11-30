@@ -111,6 +111,10 @@ struct RawContent {
 #[derive(Default)]
 struct RawIndex {
     source: Option<String>,
+    /// Where the indexed text was (address, length): the same `Content` again skips comparing its megabytes (Build
+    /// mode's catalog asks for every tile it builds). shortcut: another text of the same length at a freed text's
+    /// address is taken as that text; compare a content generation instead if contents ever change in a page.
+    at: (usize, usize),
     feelings: HashMap<String, FeelingDef>,
     likes: HashMap<String, HashMap<String, f64>>,
 }
@@ -123,7 +127,8 @@ thread_local! {
 fn raw<R>(content: &Content, f: impl FnOnce(&RawIndex) -> R) -> R {
     RAW.with(|cell| {
         let mut index = cell.borrow_mut();
-        if index.source.as_deref() != Some(content.json.as_str()) {
+        let at = (content.json.as_ptr() as usize, content.json.len());
+        if index.at != at && index.source.as_deref() != Some(content.json.as_str()) {
             index.source = Some(content.json.clone());
             match serde_json::from_str::<RawContent>(&content.json) {
                 Ok(file) => {
@@ -152,6 +157,7 @@ fn raw<R>(content: &Content, f: impl FnOnce(&RawIndex) -> R) -> R {
                 }
             }
         }
+        index.at = at;
         f(&index)
     })
 }

@@ -141,6 +141,8 @@ pub struct BuildUi {
     dock_rect: Option<[f32; 4]>,
     /// The pointer is over the scene, not the interface (`before`).
     on_canvas: bool,
+    /// How many of each item stand at home, counted at the place group's generation.
+    owned: (Option<u64>, HashMap<String, usize>),
 }
 
 impl Default for BuildUi {
@@ -164,6 +166,7 @@ impl Default for BuildUi {
             drawn: false,
             dock_rect: None,
             on_canvas: false,
+            owned: (None, HashMap::new()),
         }
     }
 }
