@@ -21,6 +21,8 @@ use wasm_bindgen::prelude::*;
 mod assets_probe;
 #[cfg(feature = "bench")]
 mod gpu_probe;
+#[cfg(feature = "bench")]
+mod jobs_probe;
 mod lot_view;
 #[cfg(feature = "bench")]
 mod ui_spike;
@@ -585,6 +587,14 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
         });
         let mut client = looped.client.borrow_mut();
         client.sim_probe = sim_probe::SimProbe::asked(&client.url, &client.sim, woken);
+        if jobs_probe::asked(&client.url) {
+            let (link, files, url) = (
+                client.link.clone(),
+                client.files.clone(),
+                client.url.clone(),
+            );
+            wasm_bindgen_futures::spawn_local(jobs_probe::run(link, files, url));
+        }
     }
     let heard = looped.clone();
     let message =
