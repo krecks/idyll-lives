@@ -694,7 +694,18 @@ impl ShellUi {
         let url = self.url.clone();
         let (done, wake) = (self.done.clone(), self.wake.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let Some((bytes, name)) = persist::load_still(&url).await else {
+            // None kept yet (a first visit, or only the Rust client played: it keeps none before New game): the one
+            // shipped with the game, as the TS's `FIRST_STILL` (`menu/still.jpg` at the site's root, beside `rs/`).
+            let kept = match persist::load_still(&url).await {
+                Some(kept) => Some(kept),
+                None => {
+                    let page = url.split(['?', '#']).next().unwrap_or(&url);
+                    let dir = page[..page.rfind('/').map_or(0, |i| i + 1)].trim_end_matches('/');
+                    let first = format!("{}/menu/still.jpg", &dir[..dir.rfind('/').unwrap_or(0)]);
+                    client_web::fetch::fetch_bytes(&first).await.ok().map(|b| (b, "Elmview".to_string()))
+                }
+            };
+            let Some((bytes, name)) = kept else {
                 return;
             };
             match blob(&bytes) {
