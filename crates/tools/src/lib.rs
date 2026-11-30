@@ -42,6 +42,7 @@ pub mod version;
 pub mod voicefetch;
 pub mod wasmopt;
 pub mod housesample;
+pub mod sounds;
 #[cfg(feature = "game")]
 pub mod state;
 pub mod worldmap;

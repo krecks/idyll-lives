@@ -1155,6 +1155,7 @@ dependencies = [
  "client-base",
  "client-game",
  "client-logic",
+ "client-media",
  "client-worldgen",
  "flate2",
  "image",
@@ -1166,6 +1167,7 @@ dependencies = [
  "sha2",
  "sim-core",
  "similar",
+ "sound",
  "ureq",
  "zstd",
 ]

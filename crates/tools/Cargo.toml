@@ -17,6 +17,9 @@ client-worldgen = { path = "../client/worldgen", features = ["test-support"] }
 # `cargo state` runs the new game's town jobs (`client_game::jobs`): the game layer is built only with the `game` feature.
 client-game = { path = "../client/game", optional = true }
 client-logic = { path = "../client/logic" }
+# `cargo sounds`: the sounds as the game makes them (`sound`), its catalogue, loudness and room rules (`client-media`).
+client-media = { path = "../client/media" }
+sound = { path = "../sound" }
 # `cargo assets`' two encoders, C++ underneath: the Basis Universal encoder (KTX2 textures) and transcoder, which
 # `cc` builds and `bindgen` makes bindings for (it needs libclang), and meshoptimizer (EXT_meshopt_compression).
 basisu_c_sys = { version = "0.9.1", features = ["encoder", "extra"] }
