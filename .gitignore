@@ -14,6 +14,8 @@ node_modules
 /web/.assets
 # The Rust client's build (cargo client-loader): served at /rs/ by the dev server, copied into dist/ by the build
 /web/.rs
+# cargo site: the Rust client's site built without Vite
+/web/.site
 __pycache__
 /tools/art/previews
 /web/.vite-cache
