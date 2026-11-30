@@ -837,7 +837,7 @@ fn the_scale_sizes_the_interface_and_the_mirror_stays_in_css_pixels() {
 #[test]
 fn text_rasterised_ahead_is_not_rasterised_again_and_a_frame_takes_only_its_share() {
     let mut ui = Ui::new(text());
-    let mut frame = |ui: &mut Ui, now: f64| {
+    let frame = |ui: &mut Ui, now: f64| {
         ui.frame(now, CANVAS, clock, &mut |b| {
             b.with(El::column().w(700.0), |b| {
                 for line in [
