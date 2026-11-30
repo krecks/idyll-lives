@@ -593,6 +593,8 @@ pub struct LotView {
     play: PlayCamera,
     /// The menus' town's rig (`cam=town`), made the first time it is asked for.
     menus: Option<overview::Menus>,
+    /// The main menu's picture being taken (G-14, `begin_still`): the menus' rig on the menu's shot, its hour's light.
+    still: bool,
     last: f64,
     minute: f64,
     /// What this frame draws: the camera and light (None: nothing to draw yet).
@@ -1715,6 +1717,29 @@ impl LotView {
         self.loading.borrow().bridge.as_ref().map(f)
     }
 
+    /// The main menu's picture of this game's town (`menuScene.keepStill(false)`, G-14): from the next frame the town
+    /// is drawn as the menus show it (the menu's shot, the whole town dressed, no one about, golden hour) and a picture
+    /// `still_size` of the screen (`screen` CSS px, `ratio`) is taken: a promise of its JPEG data URL, or of null. None
+    /// before the world and the lot are there. `end_still` gives the game its own view back.
+    pub fn begin_still(&mut self, renderer: &mut Renderer, screen: (f64, f64), ratio: f64, now: f64) -> Option<js_sys::Promise> {
+        let world = self.world.as_ref().filter(|_| self.lot.is_some())?;
+        let (w, h, _) = renderer.render_size();
+        let look = client_game::menu::TownLook::of_world(world);
+        let shot = client_game::menu::base_shot(&client_game::menu::Shot::Menu, &look, (f64::from(w), f64::from(h)), 0.0);
+        self.menus = Some(overview::rig_on(world, LENS.fov, shot));
+        self.still = true;
+        let size = client_game::menu::still_size(screen, ratio);
+        Some(self.save_picture.request_sized(renderer, size, now))
+    }
+
+    /// The picture taken (or given up): the game's own view and light again.
+    pub fn end_still(&mut self) {
+        if std::mem::take(&mut self.still) {
+            self.menus = None;
+            self.light.again();
+        }
+    }
+
     /// The first picture of the lot is drawn.
     /// The bubbles and room tags to lay over the picture (G-12), once a game plays.
     pub fn overlays(&self) -> Option<(&client_game::overlays::Bubbles, &client_game::overlays::RoomTags)> {
@@ -1921,6 +1946,7 @@ impl LotView {
             town_centre: [0.0; 3],
             play: PlayCamera::new(),
             menus: None,
+            still: false,
             last: f64::NAN,
             minute: 12.0 * 60.0,
             now: None,
@@ -2860,7 +2886,7 @@ impl LotView {
             }
         }
         // The hour's light in steps of the clock (`world::lighting`); the bench's hour at once.
-        let minute = match held.1 {
+        let minute = match held.1.or(self.still.then_some(client_game::menu::MENU_MINUTE / 60.0)) {
             Some(hour) => {
                 self.light.light(hour * 60.0, now);
                 hour * 60.0
@@ -3645,8 +3671,9 @@ impl LotView {
         }
         let (fw, fh) = (f64::from(w), f64::from(h.max(1)));
         // `cam=town`: the menus' town, framed by the overview's rig (`bench.ts` `showTown`).
-        let f = match (held.filter(|v| v["cam"] == "town"), &self.world) {
-            (Some(_), Some(world)) => {
+        let town = held.is_some_and(|v| v["cam"] == "town") || self.still;
+        let f = match (town, &self.world) {
+            (true, Some(world)) => {
                 let menus = self
                     .menus
                     .get_or_insert_with(|| overview::rig(world, LENS.fov));

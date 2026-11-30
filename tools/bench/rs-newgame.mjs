@@ -2,8 +2,9 @@
  * New game on the Rust client (G-14; `/rs/?newgame=<seed>`, a bench build: `cargo client-loader --dev --bench`;
  * `cargo assets`' output in web/.assets/out): from the menu's New game, as its five steps open (U-07's screens are not in
  * yet: the world step 1 opens with for the seed, its first household offered staying in its home), through the loading
- * screen into the game; the clock runs and the household is the one moved in; Save and quit; the menu offers that save,
- * prepares it behind itself, and Continue shows it at once. Then New game again from the menu, over the prepared game.
+ * screen into the game; the clock runs and the household is the one moved in; Save and quit; the menu shows the new
+ * town's picture (taken behind the loading screen) and offers that save, prepares it behind itself, and Continue shows
+ * it at once. Then New game again from the menu, over the prepared game.
  * Times each stretch.
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-newgame.mjs [--port 5793] [--seed 2026] [--thread main] [--out <dir>] [--headed]
@@ -115,6 +116,8 @@ try {
     return s?.screen === 'Menu' && s.saves >= 1 ? s : null;
   }, 20_000);
   check(`the menu offers the new game's save (${times.backMs} ms to the menu)`, !!menu, await shell());
+  // (The TS's `keepStill(false)`: the town pictured behind the loading screen, kept for the menu.)
+  check(`the menu shows the new town's picture ("${menu?.still}")`, !!menu?.still && menu.still !== 'Elmview', menu?.still);
   // (The TS's `loading.mjs --back` waits for the prepare likewise: the menu settles, then the save is opened behind it.)
   await wait(15_000);
   await shot('2-menu');

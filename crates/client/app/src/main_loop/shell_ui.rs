@@ -369,6 +369,8 @@ enum Done {
     NewRequest(Result<Box<NewGameRequest>, String>),
     /// The town file of a New game's request.
     NewLot(Box<NewGameRequest>, Result<NewLot, String>),
+    /// The main menu's picture of a New game's town, taken and kept (or not).
+    StillKept,
 }
 
 /// What New games' towns are made with and the town worker they are made in, once loaded: kept for the page (a
@@ -527,6 +529,9 @@ pub struct ShellUi {
     host: Host,
     prepared: Option<Box<Opened>>,
     new_data: NewData,
+    /// A New game's town whose picture the main menu is to show (its name), and the picture being taken (G-14).
+    still_wanted: Option<String>,
+    still_taking: bool,
     /// A New game's stretches as they end (ms from New game or Move in): told on the console once it is up.
     new_marks: Vec<(&'static str, f64)>,
     prepare_failed: Option<(String, f64)>,
@@ -664,6 +669,8 @@ impl ShellUi {
             prepared: None,
             new_data: Rc::default(),
             new_marks: Vec::new(),
+            still_wanted: None,
+            still_taking: false,
             prepare_failed: None,
             menu_since: f64::INFINITY,
             held: false,
@@ -1132,6 +1139,8 @@ impl ShellUi {
         self.playing = None;
         self.host.release();
         self.prepared = None;
+        self.still_wanted = None;
+        self.still_taking = false;
         self.held = false;
         self.since_shown = 0;
         self.autosave_at = f64::INFINITY;
@@ -1204,6 +1213,8 @@ impl ShellUi {
 
     /// Off the menu (or a game) for a New game: the game prepared behind the menus let go, the loading screen up.
     fn leave_for_new(&mut self, now: f64, lot: &mut Option<LotView>) {
+        self.still_wanted = None;
+        self.still_taking = false;
         self.host.release();
         self.prepared = None;
         *lot = None;
@@ -1435,9 +1446,11 @@ impl ShellUi {
                     }
                 }
                 Done::NewLot(request, Ok(made)) => {
+                    let town = request.town.name.clone();
                     let asked = StartRequest::New(request);
                     self.new_marks.push(("town file", now));
                     if self.host.live() == Some(&asked) && lot.is_none() && self.shell.screen == Screen::Loading {
+                        self.still_wanted = Some(town);
                         *lot = Some(self.new_lot_view(made, sim));
                     }
                 }
@@ -1494,6 +1507,17 @@ impl ShellUi {
                     self.next_image += 1;
                     let (w, h) = self.upload(gpu, image, &bitmap);
                     self.shell.thumbs.insert(id, (image, w, h));
+                }
+                Done::StillKept => {
+                    self.still_taking = false;
+                    if !self.new_marks.is_empty() {
+                        self.new_marks.push(("menu picture", now));
+                    }
+                    if let Some(l) = lot.as_mut() {
+                        l.end_still();
+                    }
+                    // (The menu shows it from now on.)
+                    self.still();
                 }
                 Done::Still(bitmap, name) => {
                     let image = self.next_image;
@@ -1565,7 +1589,32 @@ impl ShellUi {
                     self.shell.progress_label = label.into();
                     self.ui.invalidate();
                 }
-                if l.shown() {
+                // A New game's town pictured for the main menu behind the loading screen, as the TS's `keepStill(false)`.
+                if l.shown()
+                    && self.still_wanted.is_some()
+                    && !self.new_marks.is_empty()
+                    && self.new_marks.last().is_some_and(|m| m.0 != "first picture")
+                {
+                    self.new_marks.push(("first picture", now));
+                }
+                if l.shown()
+                    && let Some(name) = self.still_wanted.take()
+                    && let Some(picture) = l.begin_still(renderer, (size.width, size.height), size.pixel_ratio, now)
+                {
+                    self.still_taking = true;
+                    let url = self.url.clone();
+                    self.errand(async move {
+                        let taken = JsFuture::from(picture).await.ok().and_then(|u| u.as_string());
+                        if let Some(bytes) = match taken {
+                            Some(u) => client_web::fetch::fetch_bytes(&u).await.ok(),
+                            None => None,
+                        } {
+                            persist::keep_still(&url, &bytes, "image/jpeg", &name).await;
+                        }
+                        Done::StillKept
+                    });
+                }
+                if l.shown() && !self.still_taking {
                     self.since_shown += 1;
                     // (A couple of frames of the lot under the screen before it goes: nothing seen half-built.)
                     if self.since_shown > 2 {
@@ -2060,7 +2109,7 @@ impl ShellUi {
             "latest": s.latest.as_ref().map(|l| l.id.clone()), "progress": s.progress, "failed": s.failed,
             "day": s.game.day, "minute": s.game.minute, "household": s.game.household,
             "slot": self.playing.as_ref().and_then(|p| p.slot.as_ref().map(|s| s.0.clone())),
-            "quads": self.ui.list.len(),
+            "quads": self.ui.list.len(), "still": s.still_name,
         })
     }
 }

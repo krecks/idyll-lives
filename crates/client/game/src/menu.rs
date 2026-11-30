@@ -96,6 +96,20 @@ impl<'a> TownLook<'a> {
         }
     }
 
+    /// A game's world as the simulation sent it.
+    pub fn of_world(w: &'a crate::bridge::World) -> TownLook<'a> {
+        TownLook {
+            width: w.width,
+            depth: ground_depth(&StoreyLayout {
+                depth: w.depth,
+                storey_depth: w.storey_depth,
+                ..Default::default()
+            }),
+            plots: &w.plots,
+            meta: w.meta.as_deref(),
+        }
+    }
+
     /// The main town's box (its first area), if the world has areas.
     fn main(&self) -> Option<ViewRect> {
         let a = self.meta?.areas.as_ref()?.first()?;
