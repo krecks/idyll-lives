@@ -8,7 +8,7 @@ use crate::kit::theme::*;
 use crate::kit::{Build, Button, El};
 use crate::layout::sense;
 use crate::layout::taffy::{AlignItems, Dimension, JustifyContent};
-use crate::paint::faded;
+use crate::paint::{faded, rgb};
 use crate::text::Style;
 use client_base::protocol_ui::SimView;
 use client_logic::format::{
@@ -152,7 +152,7 @@ fn who(
     b.with(
         El::row().key("who").gap(10.0).align(AlignItems::START),
         |b| {
-            face(b, &sim.name, sim.detail.then(|| need_ink(sim.mood)), 46.0);
+            face(b, v, sim.id, &sim.name, sim.detail.then(|| need_ink(sim.mood)), 46.0);
             b.with(El::column().gap(2.0).grow().min_w(0.0), |b| {
                 let family = (!mine)
                     .then(|| {
@@ -276,14 +276,15 @@ fn traits(b: &mut Build, v: &View, sim: &SimView) {
                     El::row()
                         .gap(4.0)
                         .pad_xy(8.0, 3.0)
-                        .bg(if perk { ACCENT_SOFT } else { HAIRLINE }, RADIUS_PILL)
+                        .bg(if perk { rgb(0xf0b54a, 0.18) } else { ACCENT_SOFT }, RADIUS_PILL)
                         .tip(tip)
                         .sense(sense::HOVER)
                         .access(Kind::Box, label)
                         .class(if perk { "tag perk" } else { "tag" }),
                     |b| {
-                        b.icon(icon, 12.0, TEXT_MUTED);
-                        b.add(El::text(label, Style::new(11.5, 600), TEXT));
+                        let ink = if perk { rgb(0xb07a14, 1.0) } else { ACCENT };
+                        b.icon(icon, 12.0, ink);
+                        b.add(El::text(label, Style::new(11.0, 600), ink));
                     },
                 );
             };
@@ -570,7 +571,7 @@ fn people(b: &mut Build, v: &View, sim: &SimView) {
                         .access(Kind::Box, "")
                         .role("listitem"),
                     |b| {
-                        face(b, name, None, 30.0);
+                        face(b, v, rel.b, name, None, 30.0);
                         b.with(El::column().gap(3.0).grow().min_w(0.0), |b| {
                             b.with(El::row().gap(6.0).wrap(), |b| {
                                 b.add(El::text(name, Style::new(12.5, 700), TEXT_STRONG));

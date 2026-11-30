@@ -655,6 +655,7 @@ fn screen(b: &mut Build, s: &mut State) {
                 clock24h: true,
                 creative: false,
                 broken: &[],
+                portrait: &|_| None,
             };
             p.planner.view(b, &data);
         }

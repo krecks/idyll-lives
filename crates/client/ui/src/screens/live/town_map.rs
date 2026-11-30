@@ -939,7 +939,7 @@ fn details(b: &mut Build, h: &mut Hud, v: &View, picked: Option<f64>, home_plot:
                                 .access(Kind::Box, "")
                                 .role("listitem"),
                             |b| {
-                                face(b, &s.name, None, 30.0);
+                                face(b, v, s.id, &s.name, None, 30.0);
                                 b.with(El::column().min_w(0.0), |b| {
                                     b.add(El::text(&s.name, Style::new(12.5, 700), TEXT_STRONG));
                                     super::muted(b, &format!("{status}{job}"), 11.5);

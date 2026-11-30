@@ -63,6 +63,7 @@ mod birds;
 /// The garden birds as the lot view keeps them.
 type BirdLife = client_scene::birds::Birds<birds::BirdDraw, birds::Manifest>;
 mod build_mode;
+mod faces;
 mod house;
 mod overview;
 mod pictures;
@@ -479,6 +480,8 @@ pub struct LotView {
     previews: Option<previews::Previews>,
     /// Build mode's screens' pictures: the catalog's and the item's stage (U-04, `lot_view/pictures.rs`).
     pub pictures: RefCell<pictures::Pictures>,
+    /// The residents' faces on the HUD (`lot_view/faces.rs`).
+    pub faces: RefCell<faces::Faces>,
     /// The save's picture (`lot_view/save_picture.rs`).
     save_picture: save_picture::SavePicture,
     view: Option<PlotView>,
@@ -1691,6 +1694,7 @@ impl LotView {
             #[cfg(feature = "bench")]
             previews: previews::Previews::asked(url),
             pictures: RefCell::default(),
+            faces: RefCell::default(),
             save_picture: save_picture::SavePicture::default(),
             content: None,
             view: None,
@@ -2564,7 +2568,12 @@ impl LotView {
         }
         // The session's share of the frame (before the camera's: what it asks of the camera is in this picture).
         let playing = self.play_frame(now, renderer);
-        let pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
+        let mut pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
+        if let Some(g) = &self.game {
+            let people = &g.session.game.people;
+            let roster = (people.roster.as_slice(), people.generation());
+            pictures |= self.faces.get_mut().tick(renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), roster, &self.wake);
+        }
         self.save_picture.tick(renderer, now);
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
         #[cfg(feature = "bench")]
@@ -3447,6 +3456,7 @@ impl LotView {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
                 self.pictures.get_mut().draw(frame);
+                self.faces.get_mut().draw(frame);
                 self.save_picture.draw(frame, lot, camera, light);
                 #[cfg(feature = "bench")]
                 if let Some(p) = &mut self.previews {

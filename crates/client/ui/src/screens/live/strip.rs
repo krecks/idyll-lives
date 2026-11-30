@@ -98,7 +98,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
         });
     let r = b.with(section, |b| {
         if !g.people.occupied() {
-            let r = card(b, "empty", false, false, |b| {
+            let r = card(b, "empty", false, false, 230.0, |b| {
                 b.with(
                     El::row()
                         .gap(10.0)
@@ -157,7 +157,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
             );
             let place = where_(v, s, home);
             let mut main = None;
-            card(b, ("sim", id as i64), active, away, |b| {
+            card(b, ("sim", id as i64), active, away, 200.0, |b| {
                 let r = b.with(
                     El::row()
                         .key("main")
@@ -167,7 +167,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                         .tip(&title)
                         .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
                     |b| {
-                        face(b, &s.name, Some(need_ink(s.mood)), 38.0);
+                        face(b, v, s.id, &s.name, Some(need_ink(s.mood)), 38.0);
                         b.with(El::column().min_w(0.0).max_w(150.0), |b| {
                             b.add(
                                 El::text(&s.name, Style::new(13.0, 650), TEXT_STRONG)
@@ -270,7 +270,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                                 .class(if on { "guest active" } else { "guest" })
                                 .tip(&format!("{} is visiting", guest.name))
                                 .sense(sense::CLICK | sense::HOVER | sense::FOCUS),
-                            |b| face(b, &guest.name, on.then_some(ACCENT), 28.0),
+                            |b| face(b, v, id, &guest.name, on.then_some(ACCENT), 28.0),
                         );
                         if r.clicked {
                             h.act(move |p| p.inspect(Some(id)));
@@ -293,6 +293,7 @@ fn card<R: Default>(
     key: impl std::hash::Hash,
     active: bool,
     away: bool,
+    basis: f32,
     inside: impl FnOnce(&mut Build) -> R,
 ) -> R {
     let mut look = glass();
@@ -308,6 +309,8 @@ fn card<R: Default>(
             .gap(6.0)
             .pad_ltrb(8.0, 8.0, 10.0, 8.0)
             .min_w(50.0)
+            // `flex: 0 1 200px` (230 the empty home's): every card one width, giving it up when short of room.
+            .style(|st| st.flex_basis = Dimension::length(basis))
             .look(look)
             .opacity(if away { 0.82 } else { 1.0 })
             .sense(sense::CLICK)

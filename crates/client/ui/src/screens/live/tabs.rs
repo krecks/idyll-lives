@@ -474,7 +474,7 @@ pub(super) fn phone(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                             .access(Kind::Box, "")
                             .role("listitem"),
                         |b| {
-                            face(b, name, None, 30.0);
+                            face(b, v, c.id, name, None, 30.0);
                             b.with(El::column().gap(3.0).grow().min_w(0.0), |b| {
                                 b.with(El::row().gap(6.0), |b| {
                                     b.add(El::text(name, Style::new(12.5, 700), TEXT_STRONG));
