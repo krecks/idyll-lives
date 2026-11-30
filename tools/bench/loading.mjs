@@ -123,7 +123,10 @@ if (CLIENT === 'rs') {
 }
 
 /** The Rust client's game up: its screens say so (no HUD until U-03). */
-const rsInGame = (page) => page.waitForFunction(() => window.__shell?.screen === 'Game', null, { timeout: 180_000, polling: 100 });
+const rsInGame = (page) =>
+  page.waitForFunction(() => window.__shell?.screen === 'Game', null, { timeout: 180_000, polling: 100 }).catch(async (e) => {
+    throw new Error(`${e.message.split('\n')[0]}: the Rust client's screens ${JSON.stringify(await page.evaluate(() => window.__shell).catch(() => null))}`);
+  });
 
 /** One visit of the Rust client: boot to its menu, a save imported, Continue to the game (ms each). */
 async function visitRs(page, cdp) {

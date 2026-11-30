@@ -13,7 +13,8 @@
  * 5. Save and reload: in the game, the client worker is stopped (an error thrown in it after `close()`): the shell's
  *    crash screen says so; "Save and reload" has the sim worker give its save, the shell writes it into the game's
  *    autosave slot and reloads; Continue then opens that save (the household, the clock as it was).
- * 6. Quit: Escape, "Quit to main menu", "Save and quit" back to the menu, which lists the new save.
+ * 6. Quit: Escape, "Quit to main menu", "Save and quit" back to the menu, which lists the new save; Continue again in
+ *    the same page, and Load game from the pause menu replacing the game.
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-shell.mjs [--port 5473] [--url http://…] [--out <dir>]
  *     [--thread worker|main] [--headed]
@@ -273,6 +274,14 @@ await page.getByRole('button', { name: 'Save and quit' }).click();
 await until(() => window.__shell?.screen === 'Menu', 30_000).then(() => check('Save and quit goes back to the menu', true), (e) => check('Save and quit goes back to the menu', false, String(e)));
 await page.waitForTimeout(800);
 await shot(page, '6-menu');
+// A second game in the same page (the sim worker is the page's: its view counted again for the new game).
+await page.locator('button.continue').click();
+await until(() => window.__shell?.screen === 'Game', 120_000).then(() => check('Continue again in the same page plays', true), async (e) => check('Continue again in the same page plays', false, [String(e), await state()]));
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Load game' }).click();
+await page.getByRole('dialog', { name: 'Load game' }).waitFor();
+await page.getByRole('button', { name: 'Load', exact: true }).last().click();
+await until(() => window.__shell?.screen === 'Game', 120_000).then(() => check('Load from the pause menu replaces the game', true), async (e) => check('Load from the pause menu replaces the game', false, [String(e), await state()]));
 writeFileSync(join(shots, 'logs.txt'), logs.join('\n'));
 console.log(failed ? `${failed} failed` : 'all passed');
 await browser.close();
