@@ -38,11 +38,14 @@ const ok = (name, pass, got) => {
 };
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-const page = await context.newPage();
+let context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+let page = await context.newPage();
 const logs = [];
-page.on('console', (m) => logs.push(m.text()));
-page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+const listen = () => {
+  page.on('console', (m) => logs.push(m.text()));
+  page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+};
+listen();
 const shot = async (name) => {
   const file = join(out, `${name}.png`);
   await page.screenshot({ path: file });
@@ -151,7 +154,12 @@ await page.goto(`${server.url}/menu/still.jpg`);
   await cdp.send('Storage.clearDataForOrigin', { origin: new URL(server.url).origin, storageTypes: SITE_STORAGE });
   await cdp.detach();
 }
-await page.goto(`${server.url}/rs/`);
+// (At 2160p, as GATE-2's pass 14 budget is: 1920 × 1080 CSS px at a ratio of 2; `measure=1` keeps the passes' times.)
+await context.close();
+context = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 2 });
+page = await context.newPage();
+listen();
+await page.goto(`${server.url}/rs/?measure=1`);
 await page.getByRole('button', { name: 'Load game' }).waitFor({ timeout: 120_000 });
 await page.getByRole('button', { name: 'Load game' }).click();
 const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });
@@ -181,6 +189,22 @@ s = await until((s) => s.overlays.roomTagsShown > 0);
 await wait(1200);
 ok(`and the room tags in the Home tab (${s.overlays.roomTagsShown} on screen)`, s.overlays.roomTagsShown > 0, s.overlays);
 await shot('4-room-tags');
+// Pass 14's cost with the tags (and any bubbles) over the game, and without them (Live, paused): each over six
+// seconds from a fresh measure (F3 twice starts one).
+const measure = async (label) => {
+  await page.keyboard.press('F3');
+  await wait(300);
+  await page.keyboard.press('F3');
+  await wait(6600);
+  const m = await page.evaluate(() => window.__shell?.measure ?? null);
+  const gpu = Object.fromEntries((m?.gpu ?? []).map((p) => [p.name, p.own]));
+  const o = (await stats()).overlays;
+  console.log(`     ${label}: pass 14 (present) ${(gpu.present ?? NaN).toFixed(3)} ms, ${m?.quads} quads, build ${m?.build?.toFixed(3)} layout ${m?.layout?.toFixed(3)} paint ${m?.paint?.toFixed(3)} ms a build, ${m?.built} builds in ${m?.secs?.toFixed(1)} s (${o.roomTagsShown} tags, ${o.bubblesOnScreen} bubbles on screen)`);
+};
+await measure('the room tags over the game');
+await call('setMode', 'live');
+await call('setSpeed', 0);
+await measure('without them');
 
 const errors = logs.filter((l) => /pageerror|panicked|validation/i.test(l));
 ok('no errors', errors.length === 0, errors.slice(0, 5));

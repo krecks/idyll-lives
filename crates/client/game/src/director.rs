@@ -4,7 +4,7 @@
 //! around the house. Any input hands the camera back (the session's `take_back`). It reads the newest snapshot
 //! (`Snap`, shared with the app, which copies the rows each frame) and asks for shots (`Effect::Shot`) and walls.
 //!
-//! Held to the TS by golden runs (`goldens/director.ts` → `director.json`): two homes, 600 steps, every shot.
+//! Held to the TS by golden runs (`goldens/director.ts` → `director.json`): two homes, 1,166 steps, every shot.
 
 use crate::bridge::World;
 use crate::session::{Effect, Seen};
