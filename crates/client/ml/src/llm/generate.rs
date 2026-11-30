@@ -20,6 +20,8 @@ pub enum Stop {
     Text,
     Length,
     Aborted,
+    /// The caller's deadline passed (`aborted` was asked for it): the worker says which (ML-04).
+    Deadline,
 }
 
 impl Stop {
@@ -30,6 +32,7 @@ impl Stop {
             Stop::Text => "text",
             Stop::Length => "length",
             Stop::Aborted => "aborted",
+            Stop::Deadline => "deadline",
         }
     }
 }

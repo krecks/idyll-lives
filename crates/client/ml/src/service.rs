@@ -10,7 +10,7 @@
 //! unset fields.
 
 use crate::schedule::{Device, Schedule, Ticket, Want};
-use client_media::llm_chat::{ChatMessage, GenParams, MODEL};
+use client_media::llm_chat::{ChatMessage, GenParams};
 use std::collections::{HashMap, VecDeque};
 
 #[cfg(target_arch = "wasm32")]
@@ -814,6 +814,7 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use client_media::llm_chat::MODEL;
     use std::cell::RefCell;
     use std::rc::Rc;
 

@@ -13,6 +13,12 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::future::Future;
 
+/// What a sink may hand back to wait for: the GPU's buffers made from the header, say.
+pub type Step = std::pin::Pin<Box<dyn Future<Output = Result<(), String>>>>;
+
+/// Where a file's bytes go, chunk by chunk (an error ends the load).
+pub type Sink<'a> = dyn FnMut(&[u8]) -> Option<Step> + 'a;
+
 /// A file shipped gzipped (by `ml-pack`): its name ends in `z` (`model.llpkz`, `model_q4.onnx_dataz`), not `.gz`,
 /// which servers would send with `Content-Encoding: gzip` for the browser to unpack on its own. Kept packed in the
 /// cache.
@@ -112,7 +118,7 @@ pub async fn fetch_cached<B: Backend>(
     b: &B,
     cache: Option<&str>,
     file: &ModelFile,
-    sink: &mut dyn FnMut(&[u8]) -> Result<(), String>,
+    sink: &mut Sink<'_>,
     progress: &mut dyn FnMut(u64),
 ) -> Result<(), String> {
     let unpack = packed(&file.url);
@@ -122,7 +128,9 @@ pub async fn fetch_cached<B: Backend>(
     {
         while let Some(chunk) = src.next().await? {
             loaded += chunk.len() as u64;
-            sink(&chunk)?;
+            if let Some(step) = sink(&chunk) {
+                step.await?;
+            }
             progress(loaded);
         }
         return Ok(());
@@ -133,7 +141,9 @@ pub async fn fetch_cached<B: Backend>(
         while let Some(chunk) = src.next().await? {
             sha.update(&chunk);
             loaded += chunk.len() as u64;
-            sink(&chunk)?;
+            if let Some(step) = sink(&chunk) {
+                step.await?;
+            }
             progress(loaded);
         }
         Ok(())
@@ -160,7 +170,7 @@ pub async fn fetch_files<B: Backend>(
     name: &str,
     files: &[ModelFile],
     dev: bool,
-    sink: &mut dyn FnMut(usize, &[u8]) -> Result<(), String>,
+    sink: &mut dyn FnMut(usize, &[u8]) -> Option<Step>,
     progress: &mut dyn FnMut(u64, u64),
 ) -> Result<(), String> {
     let total: u64 = files.iter().map(|f| f.size).sum();
@@ -283,7 +293,7 @@ mod tests {
         f.net.insert("https://x.test/model.json".into(), vec![1, 2, 3]);
         run(f.open_cache("c"));
         let file = ModelFile::new("https://x.test/model.json", 3, Some(&"0".repeat(64)));
-        let err = run(fetch_cached(&f, Some("c"), &file, &mut |_| Ok(()), &mut |_| {}));
+        let err = run(fetch_cached(&f, Some("c"), &file, &mut |_| None, &mut |_| {}));
         assert!(err.unwrap_err().contains("SHA-256 differs"));
         assert!(f.caches.borrow()["c"].is_empty());
     }
@@ -296,12 +306,12 @@ mod tests {
         run(f.open_cache("c"));
         let file = ModelFile::new("m/model.llpkz", 100, Some(&sha(&plain)));
         let (mut got, mut last) = (vec![], 0);
-        run(fetch_cached(&f, Some("c"), &file, &mut |c| Ok(got.extend_from_slice(c)), &mut |n| last = n)).unwrap();
+        run(fetch_cached(&f, Some("c"), &file, &mut |c| { got.extend_from_slice(c); None }, &mut |n| last = n)).unwrap();
         assert_eq!(got, plain);
         assert_eq!(last, 1000);
         assert_eq!(f.caches.borrow()["c"]["m/model.llpkz"], gzip(&plain), "kept as it came");
         let mut again = vec![];
-        run(fetch_cached(&f, Some("c"), &file, &mut |c| Ok(again.extend_from_slice(c)), &mut |_| {})).unwrap();
+        run(fetch_cached(&f, Some("c"), &file, &mut |c| { again.extend_from_slice(c); None }, &mut |_| {})).unwrap();
         assert_eq!(again, plain);
         assert_eq!(f.fetches.borrow().len(), 1, "no second download");
     }
@@ -315,7 +325,7 @@ mod tests {
         let mut n = 0;
         let r = run(fetch_cached(&f, Some("c"), &file, &mut |_| {
             n += 1;
-            if n == 3 { Err("device lost".into()) } else { Ok(()) }
+            (n == 3).then(|| Box::pin(async { Err("device lost".to_string()) }) as Step)
         }, &mut |_| {}));
         assert_eq!(r.unwrap_err(), "device lost");
         assert!(f.caches.borrow()["c"].is_empty());
@@ -332,7 +342,7 @@ mod tests {
         f.caches.borrow_mut().get_mut("littlelives-llm-v2").unwrap().insert("old.bin".into(), vec![9]);
         let files = [ModelFile::new("a.bin", 10, None), ModelFile::new("b.bin", 30, None)];
         let (mut seen, mut marks) = (vec![vec![]; 2], vec![]);
-        run(fetch_files(&f, "littlelives-llm-", "littlelives-llm-v2", &files, false, &mut |i, c| Ok(seen[i].extend_from_slice(c)), &mut |l, t| marks.push((l, t)))).unwrap();
+        run(fetch_files(&f, "littlelives-llm-", "littlelives-llm-v2", &files, false, &mut |i, c| { seen[i].extend_from_slice(c); None }, &mut |l, t| marks.push((l, t)))).unwrap();
         assert_eq!(seen, vec![vec![1; 10], vec![2; 30]]);
         assert_eq!(marks.last(), Some(&(40, 40)));
         assert!(marks.windows(2).all(|w| w[0].0 <= w[1].0));
@@ -348,7 +358,7 @@ mod tests {
         f.net.insert("a.bin".into(), vec![1; 4]);
         let mut file = ModelFile::new("a.bin", 4, None);
         file.built = true;
-        run(fetch_files(&f, "p-", "p-v1", &[file], true, &mut |_, _| Ok(()), &mut |_, _| {})).unwrap();
+        run(fetch_files(&f, "p-", "p-v1", &[file], true, &mut |_, _| None, &mut |_, _| {})).unwrap();
         assert!(f.caches.borrow()["p-v1"].is_empty());
         assert!(packed("llm/model.llpkz?x=1") && packed("a/model_q4.onnx_dataz") && !packed("a/model.llpk") && !packed("a.json.gz"));
     }
