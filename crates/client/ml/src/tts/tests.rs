@@ -101,14 +101,11 @@ fn cpu_graphs_match_todays_runtime() {
         let style = c["style"].as_str().unwrap();
         let ids = m.ids(text);
         let n = ids.len() as u32;
-        let mut pl = Plan {
-            ops: vec![],
-            size: m.load.size,
-        };
+        let mut pl = Plan::new(m.load.size);
         let fr = plan::front(&mut pl, &nm, &m.fixed, n);
         let (te, dp) = m.embed(&ids);
         let (_, ttl, sdp) = m.style(style).unwrap();
-        b.ensure(pl.size);
+        b.ensure(pl.top);
         b.write(fr.dp_x + 64, &dp);
         b.write(fr.te_x, &te);
         b.write(fr.style, ttl);
@@ -132,7 +129,7 @@ fn cpu_graphs_match_todays_runtime() {
         let f = c["frames"].as_u64().unwrap() as u32;
         pl.ops.clear();
         let bk = plan::back(&mut pl, &nm, &m.fixed, &fr, n, f);
-        b.ensure(pl.size);
+        b.ensure(pl.top);
         let noise = rows(&bin(c["noise"].as_str().unwrap()), 144);
         b.write(bk.lat, &noise);
         let flows: Vec<usize> = pl
@@ -479,4 +476,172 @@ fn cpu_arena(m: &Model, p: &Pack) -> Vec<f32> {
     };
     m.init(&mut b);
     b.arena
+}
+
+/// Where a line's GPU time goes, natively (`-- --ignored --nocapture profile`): each op of a 3 s line's front, one
+/// flow step and the vocoder, alone, summed by kind (the flow step's times six).
+#[test]
+#[ignore]
+fn profile_native() {
+    let Some(p) = pack() else { return };
+    let Some(mut g) = gpu(&p) else { return };
+    let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
+    m.init(&mut g);
+    let nm = Names { header: &m.header };
+    let (n, f) = (70, 43);
+    let mut pl = Plan::new(m.load.size);
+    let fr = plan::front(&mut pl, &nm, &m.fixed, n);
+    let front = pl.ops.clone();
+    pl.ops.clear();
+    plan::back(&mut pl, &nm, &m.fixed, &fr, n, f);
+    g.ensure(pl.top);
+    let flows: Vec<usize> = pl
+        .ops
+        .iter()
+        .enumerate()
+        .filter(|(_, o)| matches!(o, Op::Flow { .. }))
+        .map(|(i, _)| i)
+        .collect();
+    let pre = &pl.ops[..flows[0] + 1];
+    let step_at = pl.ops[..flows[0]]
+        .iter()
+        .rposition(|o| matches!(o, Op::Gemm(g) if g.k == plan::LATENT))
+        .unwrap();
+    let parts = [
+        ("front", &front[..], 1.0),
+        ("ve setup", &pre[..step_at], 1.0),
+        ("ve step", &pl.ops[step_at..=flows[0]], plan::STEPS as f64),
+        ("vocoder", &pl.ops[flows[plan::STEPS - 1] + 1..], 1.0),
+    ];
+    let clock = std::time::Instant::now();
+    let now = || clock.elapsed().as_secs_f64() * 1000.0;
+    let mut total = 0.0;
+    for (name, ops, times) in parts {
+        let t = g.profile(ops, 20, &now);
+        let mut kinds: Vec<(String, f64, usize)> = vec![];
+        for (op, ms) in ops.iter().zip(&t) {
+            let k = match op {
+                Op::Gemm(g) => format!("gemm {}x{}", g.k, g.n),
+                o => format!("{o:?}")
+                    .split([' ', '{'])
+                    .next()
+                    .unwrap()
+                    .to_string(),
+            };
+            match kinds.iter_mut().find(|e| e.0 == k) {
+                Some(e) => {
+                    e.1 += ms;
+                    e.2 += 1
+                }
+                None => kinds.push((k, *ms, 1)),
+            }
+        }
+        kinds.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let sum: f64 = t.iter().sum::<f64>() * times;
+        total += sum;
+        eprintln!("{name}: {sum:.2} ms ({} ops x{times})", ops.len());
+        for (k, ms, c) in kinds {
+            eprintln!(
+                "  {k}: {:.3} ms x{c} ({:.1} us each)",
+                ms * times,
+                ms * 1000.0 / c as f64
+            );
+        }
+    }
+    eprintln!(
+        "total {total:.1} ms for {:.2} s of audio",
+        f as f64 * 3072.0 / 44100.0
+    );
+}
+
+/// A long line (the bench's longest): the GPU's samples against the CPU's.
+#[test]
+#[ignore]
+fn long_line_gpu_vs_cpu() {
+    let (Some(p), Some(g2p)) = (pack(), g2p()) else {
+        return;
+    };
+    let Some(mut g) = gpu(&p) else { return };
+    let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
+    let mut c = CpuBackend {
+        weights: weights(&p),
+        arena: vec![],
+    };
+    m.init(&mut c);
+    m.init(&mut g);
+    let text = "I met the new neighbours this morning. They have two dogs and a little boy who loves trains. We talked about the weather, the bakery on the corner and the school. I think we'll get along just fine. Maybe I'll bring them a cake on Sunday.";
+    let v = voice_of("F5", 1.0, 1.0, 1.05);
+    let now = || 0.0;
+    let a = pollster::block_on(synthesize(&m, &mut c, &g2p, text, &v, &now)).unwrap();
+    let b = pollster::block_on(synthesize(&m, &mut g, &g2p, text, &v, &now)).unwrap();
+    eprintln!(
+        "cpu {} samples, duration {} frames {}; gpu {} samples duration {} frames {}",
+        a.samples.len(),
+        a.timing.duration,
+        a.timing.frames,
+        b.samples.len(),
+        b.timing.duration,
+        b.timing.frames
+    );
+    let (_, rel) = diff(&b.samples, &a.samples);
+    assert!(rel < 1e-3, "long line: gpu vs cpu rel {rel}");
+}
+
+/// Every op of a long text's and a long latent's plans stays inside the arena they ask for (the CPU path is bounds
+/// checked; the GPU would read and write past it silently).
+#[test]
+fn plans_fit_their_arena() {
+    let Some(p) = pack() else { return };
+    let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
+    let nm = Names { header: &m.header };
+    for (n, f) in [(400, 2), (3, 40)] {
+        let mut b = CpuBackend {
+            weights: weights(&p),
+            arena: vec![],
+        };
+        m.init(&mut b);
+        let mut pl = Plan::new(m.load.size);
+        let fr = plan::front(&mut pl, &nm, &m.fixed, n);
+        plan::back(&mut pl, &nm, &m.fixed, &fr, n, f);
+        b.arena.resize(pl.top as usize, 0.0);
+        b.run(&pl.ops);
+        assert!(
+            b.arena.iter().all(|v| v.is_finite()),
+            "n {n} f {f}: a value not finite"
+        );
+    }
+}
+
+#[test]
+#[ignore]
+fn arena_sizes() {
+    let Some(p) = pack() else { return };
+    let m = Model::new(p.header.clone(), &p.bytes, 0).unwrap();
+    let nm = Names { header: &m.header };
+    for (n, f) in [(21, 20), (70, 43), (237, 195)] {
+        let mut pl = Plan::new(m.load.size);
+        let fr = plan::front(&mut pl, &nm, &m.fixed, n);
+        let front = pl.top;
+        plan::back(&mut pl, &nm, &m.fixed, &fr, n, f);
+        let most = pl
+            .ops
+            .iter()
+            .filter_map(|o| {
+                if let Op::Gemm(g) = o {
+                    Some(gpu::splits(g.rows, g.k, g.n) * g.rows * g.n)
+                } else {
+                    None
+                }
+            })
+            .filter(|&x| x > 0)
+            .max()
+            .unwrap();
+        eprintln!(
+            "n {n} f {f}: load {:.1} MB, front {:.1} MB, line {:.1} MB, partials {:.1} MB",
+            m.load.top as f64 * 4e-6,
+            front as f64 * 4e-6,
+            pl.top as f64 * 4e-6,
+            most as f64 * 4e-6
+        );
+    }
 }

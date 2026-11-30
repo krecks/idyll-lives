@@ -29,15 +29,19 @@ fn act(kind: u32, z: f32) -> f32 {
     }
 }
 
-// ---- GEMM: 64 outputs × 32 rows a workgroup, k in blocks of 32 (one 8-bit scale block) ----
+// ---- GEMM: 64 outputs × 32 rows a workgroup of 128 (4 × 4 a thread), k in blocks of 32 (one 8-bit scale block),
+// the blocks split over `splits` workgroups along z when the tiles alone are too few to fill the GPU ----
 // 0 x, 1 xs, 2 conv, 3 cin, 4 dil, 5 pad, 6 rows, 7 k, 8 n, 9 f32 weights, 10 q or w, 11 s, 12 kp, 13 bias,
-// 14 act, 15 prelu slope, 16 out, 17 os, 18 residual, 19 gamma, 20 add.
-// Scalars, read back four and two at a time: a store to a dynamically indexed vector component in workgroup memory
-// came out wrong through naga to Metal (only `.x` written).
-var<workgroup> wsh: array<f32, 2048>;
-var<workgroup> xsh: array<f32, 1024>;
+// 14 act, 15 prelu slope, 16 out, 17 os, 18 residual, 19 gamma, 20 add, 21 splits, 22 partials (arena).
+// Whole vectors only are stored to workgroup memory: a store to a dynamically indexed component came out wrong
+// through naga to Metal (only `.x` written).
+var<workgroup> wsh: array<vec4<f32>, 512>;
+var<workgroup> xsh: array<vec4<f32>, 256>;
 
 fn xin(r: u32, k: u32) -> f32 {
+    if (r >= P[6] || k >= P[7]) {
+        return 0.0;
+    }
     if (P[2] == 0u) {
         return A[P[0] + r * P[1] + k];
     }
@@ -47,7 +51,28 @@ fn xin(r: u32, k: u32) -> f32 {
     return A[P[0] + u32(f) * cin + k % cin];
 }
 
-@compute @workgroup_size(256)
+// Bias, activation, residual and the added vector of one output; written to the out tensor.
+fn finish(r: u32, n: u32, acc: f32) {
+    var z = acc;
+    if (P[13] != NONE) {
+        z += wf(P[13], n);
+    }
+    var y = act(P[14], z);
+    let at = P[16] + r * P[17] + n;
+    if (P[18] != 0u) {
+        var g = 1.0;
+        if (P[19] != NONE) {
+            g = wf(P[19], n);
+        }
+        y = A[at] + g * y;
+    }
+    if (P[20] != NONE) {
+        y += A[P[20] + n];
+    }
+    A[at] = y;
+}
+
+@compute @workgroup_size(128)
 fn gemm(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
     let rows = P[6];
     let kk_all = P[7];
@@ -56,93 +81,97 @@ fn gemm(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
     let r0 = wg.y * 32u;
     let tn = li % 16u;
     let tr = li / 16u;
-    var acc0 = vec4<f32>(0.0);
-    var acc1 = vec4<f32>(0.0);
+    var acc: array<vec4<f32>, 4>;
     let blocks = (kk_all + 31u) / 32u;
-    for (var kb = 0u; kb < blocks; kb++) {
+    let per = (blocks + P[21] - 1u) / P[21];
+    let kb0 = wg.z * per;
+    let kb1 = min(kb0 + per, blocks);
+    for (var kb = kb0; kb < kb1; kb++) {
+        // The weights: thread (4 outputs, 4 k), stored as k-major vectors over the outputs.
+        let n4 = li / 8u;
+        let kw = li % 8u;
+        var w: array<vec4<f32>, 4>;
         if (P[9] == 0u) {
             let kp = P[12];
-            for (var e = 0u; e < 2u; e++) {
-                let word = e * 256u + li;
-                let nl = word / 8u;
-                let kw = word % 8u;
-                let n = n0 + nl;
+            for (var c = 0u; c < 4u; c++) {
+                let n = n0 + n4 * 4u + c;
                 var v = vec4<f32>(0.0);
                 if (n < nn) {
                     let u = W[(P[10] + n * kp + kb * 32u + kw * 4u) / 4u];
-                    let s = wf(P[11], n * (kp / 32u) + kb);
-                    v = (vec4<f32>(f32(u & 255u), f32((u >> 8u) & 255u), f32((u >> 16u) & 255u), f32(u >> 24u)) - 128.0) * s;
+                    let sc = wf(P[11], n * (kp / 32u) + kb);
+                    v = (vec4<f32>(f32(u & 255u), f32((u >> 8u) & 255u), f32((u >> 16u) & 255u), f32(u >> 24u)) - 128.0) * sc;
                 }
-                for (var c = 0u; c < 4u; c++) {
-                    wsh[(kw * 4u + c) * 64u + nl] = v[c];
-                }
+                w[c] = v;
             }
         } else {
-            for (var e = 0u; e < 8u; e++) {
-                let idx = e * 256u + li;
-                let nl = idx / 32u;
-                let kq = idx % 32u;
-                let n = n0 + nl;
-                let k = kb * 32u + kq;
-                var v = 0.0;
-                if (n < nn && k < kk_all) {
-                    v = wf(P[10], n * kk_all + k);
+            for (var c = 0u; c < 4u; c++) {
+                let n = n0 + n4 * 4u + c;
+                var v = vec4<f32>(0.0);
+                for (var j = 0u; j < 4u; j++) {
+                    let k = kb * 32u + kw * 4u + j;
+                    if (n < nn && k < kk_all) {
+                        v[j] = wf(P[10], n * kk_all + k);
+                    }
                 }
-                wsh[kq * 64u + nl] = v;
+                w[c] = v;
             }
         }
-        for (var e = 0u; e < 4u; e++) {
-            let idx = e * 256u + li;
-            let rl = idx / 32u;
+        for (var j = 0u; j < 4u; j++) {
+            wsh[(kw * 4u + j) * 16u + n4] = vec4<f32>(w[0][j], w[1][j], w[2][j], w[3][j]);
+        }
+        // The input: thread (4 rows, one k), twice.
+        for (var e = 0u; e < 2u; e++) {
+            let idx = e * 128u + li;
             let kq = idx % 32u;
-            let r = r0 + rl;
+            let r4 = idx / 32u;
             let k = kb * 32u + kq;
-            var v = 0.0;
-            if (r < rows && k < kk_all) {
-                v = xin(r, k);
-            }
-            xsh[kq * 32u + rl] = v;
+            let r = r0 + r4 * 4u;
+            xsh[kq * 8u + r4] = vec4<f32>(xin(r, k), xin(r + 1u, k), xin(r + 2u, k), xin(r + 3u, k));
         }
         workgroupBarrier();
         for (var kq = 0u; kq < 32u; kq++) {
-            let wb = kq * 64u + tn * 4u;
-            let w4 = vec4<f32>(wsh[wb], wsh[wb + 1u], wsh[wb + 2u], wsh[wb + 3u]);
-            let xb = kq * 32u + tr * 2u;
-            acc0 += w4 * xsh[xb];
-            acc1 += w4 * xsh[xb + 1u];
+            let w4 = wsh[kq * 16u + tn];
+            let x4 = xsh[kq * 8u + tr];
+            acc[0] += w4 * x4.x;
+            acc[1] += w4 * x4.y;
+            acc[2] += w4 * x4.z;
+            acc[3] += w4 * x4.w;
         }
         workgroupBarrier();
     }
-    for (var i = 0u; i < 2u; i++) {
-        let r = r0 + tr * 2u + i;
+    for (var i = 0u; i < 4u; i++) {
+        let r = r0 + tr * 4u + i;
         if (r >= rows) {
             continue;
         }
-        let a4 = select(acc1, acc0, i == 0u);
         for (var c = 0u; c < 4u; c++) {
             let n = n0 + tn * 4u + c;
             if (n >= nn) {
                 continue;
             }
-            var z = a4[c];
-            if (P[13] != NONE) {
-                z += wf(P[13], n);
+            if (P[21] > 1u) {
+                A[P[22] + (wg.z * rows + r) * nn + n] = acc[i][c];
+            } else {
+                finish(r, n, acc[i][c]);
             }
-            var y = act(P[14], z);
-            let at = P[16] + r * P[17] + n;
-            if (P[18] != 0u) {
-                var g = 1.0;
-                if (P[19] != NONE) {
-                    g = wf(P[19], n);
-                }
-                y = A[at] + g * y;
-            }
-            if (P[20] != NONE) {
-                y += A[P[20] + n];
-            }
-            A[at] = y;
         }
     }
+}
+
+// The split GEMM's partial sums added (in split order) and finished: a thread an output.
+@compute @workgroup_size(256)
+fn gemm_sum(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
+    let i = g.x + g.y * nw.x * 256u;
+    let rows = P[6];
+    let nn = P[8];
+    if (i >= rows * nn) {
+        return;
+    }
+    var acc = 0.0;
+    for (var z = 0u; z < P[21]; z++) {
+        acc += A[P[22] + z * rows * nn + i];
+    }
+    finish(i / nn, i % nn, acc);
 }
 
 // ---- reductions over a row (256 threads, channels ≤ 512) ----

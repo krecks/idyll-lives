@@ -203,14 +203,27 @@ impl<'a> Names<'a> {
 /// The arena's persistent part (made once at load, `load`) and a line's (`line`).
 pub struct Plan {
     pub ops: Vec<Op>,
+    /// Where the next tensor goes (set back to reuse what a finished part held).
     pub size: u32,
+    /// The most the arena holds at once: what a backend must have.
+    pub top: u32,
 }
 
 impl Plan {
+    /// A plan whose tensors start at `size`.
+    pub fn new(size: u32) -> Plan {
+        Plan {
+            ops: vec![],
+            size,
+            top: size,
+        }
+    }
+
     pub fn alloc(&mut self, n: u32) -> u32 {
         // 64-float steps keep every tensor 256-byte aligned (a GPU binding's offset rule, if it is ever bound alone).
         let at = self.size;
         self.size += n.next_multiple_of(64);
+        self.top = self.top.max(self.size);
         at
     }
 
@@ -418,10 +431,7 @@ const VE_TEXT: [usize; 4] = [3, 9, 15, 21];
 
 /// The load program: the style keys (tanh of their projections) and the special tokens' values.
 pub fn load(nm: &Names) -> (Plan, Fixed) {
-    let mut p = Plan {
-        ops: vec![],
-        size: 0,
-    };
+    let mut p = Plan::new(0);
     let te_key_in = p.alloc(50 * 256);
     let ve_key_in = p.alloc(100 * 256);
     let ve_value_special = p.alloc(50 * 256);
@@ -679,6 +689,8 @@ pub fn front(p: &mut Plan, nm: &Names, fx: &Fixed, n: u32) -> Front {
         w: nm.at("te:speech_prompted_text_encoder.norm.norm.weight"),
         b: nm.at("te:speech_prompted_text_encoder.norm.norm.bias"),
     });
+    // What the back part reads (the encodings, the style) lies before `mark`; the rest is free again.
+    p.size = mark;
     Front {
         dp_x,
         dp_c,

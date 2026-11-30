@@ -11,6 +11,8 @@ pub mod plan;
 #[cfg(test)]
 mod tests;
 pub mod text;
+#[cfg(target_arch = "wasm32")]
+pub mod web;
 
 use crate::spike::pack::{Header, meta_num};
 use client_media::supertonic_noise::{hash_string, noise};
@@ -209,7 +211,7 @@ impl Model {
 
     /// Readies a backend: the persistent tensors.
     pub fn init<B: Backend>(&self, b: &mut B) {
-        b.ensure(self.load.size);
+        b.ensure(self.load.top);
         b.write(self.fixed.time, &self.time);
         b.run(&self.load.ops);
     }
@@ -288,13 +290,10 @@ pub async fn speak<B: Backend>(
     }
     let nm = Names { header: &m.header };
     let t0 = now();
-    let mut p = Plan {
-        ops: vec![],
-        size: m.load.size,
-    };
+    let mut p = Plan::new(m.load.size);
     let fr = plan::front(&mut p, &nm, &m.fixed, n);
     let (te, dp) = m.embed(&ids);
-    b.ensure(p.size);
+    b.ensure(p.top);
     b.write(fr.dp_x + 64, &dp);
     b.write(fr.te_x, &te);
     b.write(fr.style, ttl);
@@ -327,7 +326,7 @@ pub async fn speak<B: Backend>(
     }
     p.ops.clear();
     let bk = plan::back(&mut p, &nm, &m.fixed, &fr, n, f);
-    b.ensure(p.size);
+    b.ensure(p.top);
     b.write(bk.lat, &lat);
     b.run(&p.ops);
     let wav = b.read(bk.wav, f * plan::CHUNK * plan::HOP).await;

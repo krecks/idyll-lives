@@ -11,9 +11,20 @@ use std::future::Future;
 const WORDS: usize = 64;
 const SLOT: u64 = 256;
 const NONE: u32 = u32::MAX;
-const ENTRIES: [&str; 10] = [
-    "gemm", "dwln", "ln", "bn", "attend", "rope", "flow", "vocin", "copy", "load",
+const ENTRIES: [&str; 11] = [
+    "gemm", "dwln", "ln", "bn", "attend", "rope", "flow", "vocin", "copy", "load", "gemm_sum",
 ];
+/// Workgroups a GEMM aims at before it splits its blocks (the M3 Pro's 18 cores, several each).
+const FILL: u32 = 160;
+
+/// How many ways a GEMM's k blocks are split: enough workgroups to fill the GPU, at least 4 blocks a split.
+pub fn splits(rows: u32, k: u32, n: u32) -> u32 {
+    let groups = n.div_ceil(64) * rows.div_ceil(32);
+    let blocks = k.div_ceil(32);
+    let s = FILL.div_ceil(groups).min(blocks / 4).max(1);
+    // The split count the kernel's blocks-a-split rounding gives (no empty split).
+    blocks.div_ceil(blocks.div_ceil(s))
+}
 
 pub struct GpuBackend {
     pub device: wgpu::Device,
@@ -27,6 +38,8 @@ pub struct GpuBackend {
     group: wgpu::BindGroup,
     /// Dispatches recorded so far.
     pub dispatches: usize,
+    /// The most f32s of the arena a plan has asked for.
+    used: u32,
 }
 
 const STORE: wgpu::BufferUsages = wgpu::BufferUsages::STORAGE
@@ -48,8 +61,19 @@ fn buffer(
     })
 }
 
-/// An op's entry point, parameters and workgroups.
-fn encode(op: &Op) -> (usize, [u32; WORDS], [u32; 3]) {
+/// The f32s of partial sums an op needs (a split GEMM's).
+fn partials(op: &Op) -> u32 {
+    match op {
+        Op::Gemm(g) => match splits(g.rows, g.k, g.n) {
+            1 => 0,
+            s => s * g.rows * g.n,
+        },
+        _ => 0,
+    }
+}
+
+/// An op's entry point, parameters and workgroups (a split GEMM: then its sum, the same parameters).
+fn encode(op: &Op, part: u32) -> (usize, [u32; WORDS], [u32; 3], Option<[u32; 3]>) {
     let mut p = [0u32; WORDS];
     let opt = |o: Option<u32>| o.unwrap_or(NONE);
     // Workgroups for `n` elements, 256 a group, wrapped past 65535.
@@ -58,7 +82,7 @@ fn encode(op: &Op) -> (usize, [u32; WORDS], [u32; 3]) {
         [g.min(65535), g.div_ceil(65535), 1]
     };
     let per_row = |rows: u32| [rows.clamp(1, 65535), rows.div_ceil(65535).max(1), 1];
-    match *op {
+    let (pipe, p, groups) = match *op {
         Op::Gemm(ref g) => {
             let (conv, cin, dil, pad) = match g.conv {
                 Some((c, d, pd)) => (1, c, d, pd),
@@ -97,9 +121,13 @@ fn encode(op: &Op) -> (usize, [u32; WORDS], [u32; 3]) {
                 g.residual as u32,
                 opt(g.gamma),
                 opt(g.add),
+                splits(g.rows, g.k, g.n),
+                part,
             ];
             p[..v.len()].copy_from_slice(&v);
-            (0, p, [g.n.div_ceil(64), g.rows.div_ceil(32), 1])
+            let s = v[21];
+            let sum = (s > 1).then(|| flat(g.rows * g.n));
+            return (0, p, [g.n.div_ceil(64), g.rows.div_ceil(32), s], sum);
         }
         Op::DwLn {
             x,
@@ -217,7 +245,8 @@ fn encode(op: &Op) -> (usize, [u32; WORDS], [u32; 3]) {
             p[..3].copy_from_slice(&[w, to, len]);
             (9, p, flat(len))
         }
-    }
+    };
+    (pipe, p, groups, None)
 }
 
 impl GpuBackend {
@@ -271,6 +300,7 @@ impl GpuBackend {
             readback,
             group,
             dispatches: 0,
+            used: 0,
         }
     }
 
@@ -305,6 +335,12 @@ impl GpuBackend {
         })
     }
 
+    /// A weights buffer of `size` bytes in place of the one made (the size is known once the pack's header is in).
+    pub fn reserve(&mut self, size: u64) {
+        self.weights = buffer(&self.device, "tts weights", size, STORE);
+        self.rebind();
+    }
+
     /// Writes pack bytes at `offset` of the weights (from the pack's data start).
     pub fn upload(&self, offset: u64, bytes: &[u8]) {
         self.queue.write_buffer(&self.weights, offset, bytes);
@@ -313,6 +349,48 @@ impl GpuBackend {
     /// Bytes of GPU memory the runtime holds.
     pub fn bytes(&self) -> u64 {
         self.weights.size() + self.arena.size() + self.params.size() + self.readback.size()
+    }
+
+    /// Each op's time alone (ms, `reps` dispatches of it in one pass, by the caller's clock), for the profile.
+    pub fn profile(&mut self, ops: &[Op], reps: usize, now: &dyn Fn() -> f64) -> Vec<f64> {
+        let mut out = vec![];
+        let part = self.used.next_multiple_of(64);
+        let used = self.used;
+        self.ensure(part + ops.iter().map(partials).max().unwrap_or(0));
+        self.used = used;
+        for op in ops {
+            let (pipe, p, [x, y, z], sum) = encode(op, part);
+            let bytes: Vec<u8> = p.iter().flat_map(|w| w.to_le_bytes()).collect();
+            self.queue.write_buffer(&self.params, 0, &bytes);
+            let mut time = 0.0;
+            for round in 0..2 {
+                let t = now();
+                let mut enc = self.device.create_command_encoder(&Default::default());
+                {
+                    let mut pass = enc.begin_compute_pass(&Default::default());
+                    pass.set_pipeline(&self.pipelines[pipe]);
+                    pass.set_bind_group(0, &self.group, &[0]);
+                    for _ in 0..reps {
+                        pass.set_pipeline(&self.pipelines[pipe]);
+                        pass.dispatch_workgroups(x, y, z);
+                        if let Some([a, b, c]) = sum {
+                            pass.set_pipeline(&self.pipelines[10]);
+                            pass.dispatch_workgroups(a, b, c);
+                        }
+                    }
+                }
+                self.queue.submit([enc.finish()]);
+                let _ = self.device.poll(wgpu::PollType::Wait {
+                    submission_index: None,
+                    timeout: None,
+                });
+                if round == 1 {
+                    time = (now() - t) / reps as f64;
+                }
+            }
+            out.push(time);
+        }
+        out
     }
 
     fn rebind(&mut self) {
@@ -328,14 +406,16 @@ impl GpuBackend {
 
 impl Backend for GpuBackend {
     fn ensure(&mut self, size: u32) {
+        self.used = self.used.max(size);
         let bytes = size as u64 * 4;
         if self.arena.size() >= bytes {
             return;
         }
+        // Exactly what is asked (in whole MB): GPU memory is the budget (a longer line grows it once).
         let next = buffer(
             &self.device,
             "tts arena",
-            bytes.max(self.arena.size() * 3 / 2),
+            bytes.next_multiple_of(1 << 20),
             STORE,
         );
         let mut enc = self.device.create_command_encoder(&Default::default());
@@ -351,6 +431,12 @@ impl Backend for GpuBackend {
     }
 
     fn run(&mut self, ops: &[Op]) {
+        // The split GEMMs' partial sums go past what the plan uses.
+        let part = self.used.next_multiple_of(64);
+        let most = ops.iter().map(partials).max().unwrap_or(0);
+        let used = self.used;
+        self.ensure(part + most);
+        self.used = used;
         let need = ops.len() as u64 * SLOT;
         if self.params.size() < need {
             self.params = buffer(
@@ -364,23 +450,26 @@ impl Backend for GpuBackend {
         let mut words = vec![0u32; ops.len() * WORDS];
         let mut calls = Vec::with_capacity(ops.len());
         for (i, op) in ops.iter().enumerate() {
-            let (pipe, p, groups) = encode(op);
+            let (pipe, p, groups, sum) = encode(op, part);
             words[i * WORDS..(i + 1) * WORDS].copy_from_slice(&p);
-            calls.push((pipe, groups));
+            calls.push((i, pipe, groups));
+            if let Some(g) = sum {
+                calls.push((i, 10, g));
+            }
         }
         let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
         self.queue.write_buffer(&self.params, 0, &bytes);
         let mut enc = self.device.create_command_encoder(&Default::default());
         {
             let mut pass = enc.begin_compute_pass(&Default::default());
-            for (i, (pipe, [x, y, z])) in calls.iter().enumerate() {
+            for (i, pipe, [x, y, z]) in &calls {
                 pass.set_pipeline(&self.pipelines[*pipe]);
-                pass.set_bind_group(0, &self.group, &[(i as u64 * SLOT) as u32]);
+                pass.set_bind_group(0, &self.group, &[(*i as u64 * SLOT) as u32]);
                 pass.dispatch_workgroups(*x, *y, *z);
             }
         }
         self.queue.submit([enc.finish()]);
-        self.dispatches += ops.len();
+        self.dispatches += calls.len();
     }
 
     fn read(&mut self, at: u32, len: u32) -> impl Future<Output = Vec<f32>> {
