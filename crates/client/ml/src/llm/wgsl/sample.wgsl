@@ -1,19 +1,29 @@
-// The end of a step. `final_norm` (one workgroup): n = RMS(2h) · w (the export's last norm reads the residual added
-// to itself). `sample` (one workgroup): repetition penalty on the reply's tokens, then the likeliest token
-// (temperature 0) or a draw among the top-k by a radix select on the logits' order-keeping bits, cut to top-p,
-// mulberry32 as today's sampler (game/noise); the token goes where the next embed reads it and the position moves
-// on: no readback between tokens. `advance`: the position moves on (prompt steps).
+// The end of a step. `sample` (one workgroup), `generate.ts`'s sampler with its rules on the GPU, so tokens chain
+// without a readback. The output layer (`head.wgsl`) wrote the logits with the penalty and the barred tokens done;
+// here the likeliest token (temperature 0, from the layer's workgroups' likeliest) or a draw among the top-k by a
+// radix select on the logits' order-keeping bits, cut to top-p, mulberry32 as today's sampler (game/noise); in plain
+// speech a sentence's end with a closing quote becomes its plain stand-in (`subs`), and the sentences finished so
+// far move on by the token's transitions (`rules`: st[7] = finished << 2 | the in-a-run state; st[6] the sentences
+// asked for). The token goes where the next embed reads it, its bit is set (st[SEEN..]) and the position moves on.
+// st[5]: the first step whose chosen logit was not finite, or whose draw met a NaN or +inf, plus one.
 struct Params {
   temperature: f32,
   top_p: f32,
-  penalty: f32,
+  // The penalty is the output layer's (st[9]).
+  unused: f32,
   top_k: u32,
 }
 
 @group(0) @binding(0) var<storage, read_write> st: array<u32>;
 @group(0) @binding(1) var<storage, read_write> logits: array<f32>;
 @group(0) @binding(2) var<storage, read_write> ids: array<u32>;
-@group(0) @binding(3) var<uniform> P: Params;
+@group(0) @binding(3) var<storage, read> rules: array<u32>;
+@group(0) @binding(4) var<storage, read> subs: array<u32>;
+@group(0) @binding(5) var<uniform> P: Params;
+
+const BARRED: u32 = 0xfffffffeu;
+// A barred token's logit: the lowest finite value (WGSL has no infinity literal), never chosen while any other is.
+const OUT: f32 = -3.4028234e38;
 
 var<workgroup> rv: array<f32, 256>;
 var<workgroup> ri: array<u32, 256>;
@@ -24,11 +34,18 @@ var<workgroup> cand: array<u32, 64>;
 var<workgroup> ncand: atomic<u32>;
 var<workgroup> ties: array<u32, 64>;
 var<workgroup> nties: atomic<u32>;
+var<workgroup> odd: atomic<u32>;
 
 const MAXK: u32 = 40u;
 
+// By the bits: compilers may fold `v != v` away.
 fn finite(v: f32) -> bool {
-  return v == v && abs(v) <= 3.4028234e38;
+  return (bitcast<u32>(v) & 0x7fffffffu) < 0x7f800000u;
+}
+
+// NaN or +inf (-inf is a barred token).
+fn odd_value(v: f32) -> bool {
+  return !finite(v) && bitcast<u32>(v) != 0xff800000u;
 }
 
 fn key(v: f32) -> u32 {
@@ -48,32 +65,17 @@ fn rand() -> f32 {
 @compute @workgroup_size(256)
 fn sample(@builtin(local_invocation_index) i: u32) {
   let written = st[3];
-  if (P.penalty != 1.0) {
-    for (var a = i; a < written; a += 256u) {
-      let id = ids[a];
-      var first = true;
-      for (var b = 0u; b < a; b++) {
-        if (ids[b] == id) {
-          first = false;
-          break;
-        }
-      }
-      if (first) {
-        let s = logits[id];
-        logits[id] = select(s * P.penalty, s / P.penalty, s > 0.0);
-      }
-    }
-  }
-  storageBarrier();
-  workgroupBarrier();
+  let ss = st[7];
+  let plain = st[6] > 0u && (ss >> 2u) + select(0u, 1u, (ss & 3u) != 0u) < st[6];
   if (P.temperature <= 0.0) {
-    var bv = -3.4028234e38;
+    // The likeliest of the output layer's workgroups' likeliest (the first of equals).
+    var bv = OUT;
     var bi = 0u;
-    for (var a = i; a < V; a += 256u) {
-      let v = logits[a];
+    for (var a = i; a < NG; a += 256u) {
+      let v = bitcast<f32>(st[PART + 2u * a]);
       if (v > bv) {
         bv = v;
-        bi = a;
+        bi = st[PART + 2u * a + 1u];
       }
     }
     rv[i] = bv;
@@ -89,7 +91,7 @@ fn sample(@builtin(local_invocation_index) i: u32) {
       workgroupBarrier();
     }
     if (i == 0u) {
-      finish(ri[0], written);
+      finish(ri[0], written, plain);
     }
     return;
   }
@@ -98,7 +100,10 @@ fn sample(@builtin(local_invocation_index) i: u32) {
     rem = clamp(P.top_k, 1u, MAXK);
     atomicStore(&ncand, 0u);
     atomicStore(&nties, 0u);
+    atomicStore(&odd, 0u);
   }
+  workgroupBarrier();
+  var seen = false;
   var mask = 0u;
   for (var round = 0u; round < 4u; round++) {
     let shift = 24u - round * 8u;
@@ -106,12 +111,18 @@ fn sample(@builtin(local_invocation_index) i: u32) {
     let pre = workgroupUniformLoad(&prefix);
     for (var a = i; a < V; a += 256u) {
       let v = logits[a];
+      if (round == 0u && odd_value(v)) {
+        seen = true;
+      }
       if (finite(v)) {
         let k = key(v);
         if ((k & mask) == pre) {
           atomicAdd(&hist[(k >> shift) & 255u], 1u);
         }
       }
+    }
+    if (round == 0u && seen) {
+      atomicStore(&odd, 1u);
     }
     workgroupBarrier();
     if (i == 0u) {
@@ -169,8 +180,11 @@ fn sample(@builtin(local_invocation_index) i: u32) {
     cand[n] = ties[a];
     n += 1u;
   }
+  if (atomicLoad(&odd) != 0u && st[5] == 0u) {
+    st[5] = written + 1u;
+  }
   if (n == 0u) {
-    finish(0u, written);
+    finish(0u, written, plain);
     return;
   }
   // Best first, ties in token order.
@@ -211,17 +225,25 @@ fn sample(@builtin(local_invocation_index) i: u32) {
       break;
     }
   }
-  finish(pick, written);
+  finish(pick, written, plain);
 }
 
-fn finish(id: u32, written: u32) {
+fn finish(pick: u32, written: u32, plain: bool) {
+  if (!finite(logits[pick]) && st[5] == 0u) {
+    st[5] = written + 1u;
+  }
+  // A sentence's end with a closing quote in plain speech: the plain punctuation instead.
+  var id = pick;
+  if (plain && subs[id] < BARRED) {
+    id = subs[id];
+  }
+  let ss = st[7];
+  let tr = (rules[id] >> ((ss & 3u) * 8u)) & 255u;
+  st[7] = (((ss >> 2u) + (tr >> 2u)) << 2u) | (tr & 3u);
+  st[SEEN + id / 32u] |= 1u << (id % 32u);
   st[1] = id;
   ids[written] = id;
   st[3] = written + 1u;
   st[0] = st[0] + 1u;
 }
 
-@compute @workgroup_size(1)
-fn advance() {
-  st[0] = st[0] + 1u;
-}

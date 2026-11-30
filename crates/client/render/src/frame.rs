@@ -266,6 +266,15 @@ impl Frame<'_> {
         self.gpu.queue.write_buffer(buffer, offset, data);
     }
 
+    /// What is recorded so far submitted now, and a new encoder for the rest: the uploads written after it apply to
+    /// the rest only (R-20: one studio drawn from several cameras in a frame, its frame block written for each).
+    pub fn flush(&mut self) {
+        let next = self.gpu.device.create_command_encoder(&Default::default());
+        let done = std::mem::replace(&mut self.encoder, next);
+        self.gpu.queue.submit([done.finish()]);
+        self.counts.submits += 1;
+    }
+
     /// A render bundle recorded again, counted.
     pub fn rerecorded(&mut self) {
         self.counts.bundles += 1;

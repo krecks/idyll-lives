@@ -1,7 +1,9 @@
 // LFM2.5's other decode kernels. Prepended by the host: H (hidden), HEADS, KVH, D (head dim), CTX (positions the
 // cache holds), EPS, V (vocab). `st` is the run's state, written by the GPU between steps: [0] position, [1] the
-// last token written, [2] where the prompt ends, [3] tokens written, [4] the sampler's mulberry32 state, [5] set
-// when a draw met a NaN or +inf.
+// last token written, [2] where the prompt ends, [3] tokens written, [4] the sampler's mulberry32 state, [5] the
+// first step that met a logit not a number, plus one, [6] sentences asked for, [7] sentences so far (`sample.wgsl`),
+// [9] the repetition penalty's bits; from [64] the bits of tokens written, of barred starts, and the output layer's
+// workgroups' likeliest (`head.wgsl`).
 
 @group(0) @binding(0) var<storage, read_write> st: array<u32>;
 
