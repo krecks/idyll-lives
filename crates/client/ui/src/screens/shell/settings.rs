@@ -491,7 +491,10 @@ fn voices(b: &mut Build, s: &mut Shell) {
 }
 
 /// The keys, by area: each a keycap, and what it does.
-const SHORTCUTS: [(&str, &[(&[&str], &str)]); 7] = [
+/// A shortcut: its keycaps and what it does.
+type Shortcut = (&'static [&'static str], &'static str);
+
+const SHORTCUTS: [(&str, &[Shortcut]); 7] = [
     (
         "Time",
         &[

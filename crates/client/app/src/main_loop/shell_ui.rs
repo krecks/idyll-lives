@@ -196,15 +196,15 @@ pub fn encode(ops: &[Op]) -> Array {
 /// What an errand off the frame brought back.
 enum Done {
     Saves(Result<Vec<SaveMeta>, String>),
-    Opened(Result<Opened, String>),
+    Opened(Result<Box<Opened>, String>),
     /// The autosave slot of the game opened: its id and name.
     Slot(String, String),
     Refused(String),
     Saved { ok: Result<(), String>, quit: bool, auto: bool },
     Failed(String),
     Imported(Result<String, String>),
-    Image(String, web_sys::ImageBitmap),
-    Still(web_sys::ImageBitmap, String),
+    Image(String, JsValue),
+    Still(JsValue, String),
     Icon(String, Drawing),
 }
 
@@ -214,11 +214,11 @@ fn global_fn(name: &str) -> Result<Function, JsValue> {
 }
 
 /// `bytes` decoded by the browser (`createImageBitmap`).
-async fn decode(blob: JsValue) -> Result<web_sys::ImageBitmap, JsValue> {
+async fn decode(blob: JsValue) -> Result<JsValue, JsValue> {
     let made: Promise = global_fn("createImageBitmap")?
         .call1(&JsValue::NULL, &blob)?
         .dyn_into()?;
-    Ok(JsFuture::from(made).await?.unchecked_into())
+    JsFuture::from(made).await
 }
 
 fn blob(bytes: &[u8]) -> Result<JsValue, JsValue> {
@@ -227,7 +227,7 @@ fn blob(bytes: &[u8]) -> Result<JsValue, JsValue> {
 }
 
 /// A data URL's picture (a save's thumbnail).
-async fn decode_url(url: &str) -> Result<web_sys::ImageBitmap, JsValue> {
+async fn decode_url(url: &str) -> Result<JsValue, JsValue> {
     let got: Promise = global_fn("fetch")?
         .call1(&JsValue::NULL, &url.into())?
         .dyn_into()?;
@@ -365,6 +365,7 @@ struct Measure {
 impl ShellUi {
     /// The face fetched from the site's `assets`, the painter's pipelines made, the backdrop drawn; the icons,
     /// the saves and the menu's still start coming.
+    #[allow(clippy::too_many_arguments)]
     pub async fn new(
         gpu: &Gpu,
         link: &Link,
@@ -494,8 +495,9 @@ impl ShellUi {
     }
 
     /// A browser-decoded picture as painter image `id`: its size.
-    fn upload(&mut self, gpu: &Gpu, id: u32, bitmap: &web_sys::ImageBitmap) -> (f32, f32) {
-        let (w, h) = (bitmap.width().max(1), bitmap.height().max(1));
+    fn upload(&mut self, gpu: &Gpu, id: u32, bitmap: &JsValue) -> (f32, f32) {
+        let side = |name: &str| Reflect::get(bitmap, &name.into()).ok().and_then(|v| v.as_f64()).unwrap_or(1.0);
+        let (w, h) = ((side("width") as u32).max(1), (side("height") as u32).max(1));
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ui picture"),
             size: wgpu::Extent3d {
@@ -515,7 +517,7 @@ impl ShellUi {
         #[cfg(target_arch = "wasm32")]
         gpu.queue.copy_external_image_to_texture(
             &wgpu::CopyExternalImageSourceInfo {
-                source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+                source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone().unchecked_into()),
                 origin: wgpu::Origin2d::ZERO,
                 flip_y: false,
             },
@@ -533,7 +535,9 @@ impl ShellUi {
                 depth_or_array_layers: 1,
             },
         );
-        bitmap.close();
+        if let Ok(close) = Reflect::get(bitmap, &"close".into()).and_then(|c| c.dyn_into::<Function>()) {
+            let _ = close.call0(bitmap);
+        }
         let view = texture.create_view(&Default::default());
         self.painter.set_image(gpu, id, &view);
         (w as f32, h as f32)
@@ -700,7 +704,7 @@ impl ShellUi {
                     self.tell_playing(None);
                     self.shell.start_loading(now);
                     let saves = self.saves.clone();
-                    self.errand(async move { Done::Opened(saves.open(&id).await) });
+                    self.errand(async move { Done::Opened(saves.open(&id).await.map(Box::new)) });
                 }
                 Ask::Delete(id) => {
                     let saves = self.saves.clone();
@@ -792,7 +796,7 @@ impl ShellUi {
                         }
                     });
                     self.shell.game.household = opened.record.meta.household.clone();
-                    self.playing = Some(Playing { opened, slot: None });
+                    self.playing = Some(Playing { opened: *opened, slot: None });
                 }
                 Done::Opened(Err(e)) => {
                     self.shell.failed = Some(("Couldn't open this save".into(), e));
@@ -1010,12 +1014,12 @@ impl ShellUi {
         // (Bench builds: the screens' state as `window.__shell`, for the tools; a measure's at most twice a second.)
         #[cfg(feature = "bench")]
         {
-            if out.changed {
-                if let Some(m) = &mut self.measure {
-                    m.built += 1;
-                    for (sum, ms) in m.work.iter_mut().zip(self.ui.work) {
-                        *sum += ms;
-                    }
+            if out.changed
+                && let Some(m) = &mut self.measure
+            {
+                m.built += 1;
+                for (sum, ms) in m.work.iter_mut().zip(self.ui.work) {
+                    *sum += ms;
                 }
             }
             let mut report = self.report();

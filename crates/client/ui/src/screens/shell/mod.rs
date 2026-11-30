@@ -301,11 +301,7 @@ pub fn screen(b: &mut Build, s: &mut Shell) {
                 s.asks.push(Ask::Settings);
             }
         }
-        Some(Overlay::Credits) => {
-            if b.modal("Credits", 560.0, credits::credits) {
-                s.overlay = None;
-            }
-        }
-        None => {}
+        Some(Overlay::Credits) if b.modal("Credits", 560.0, credits::credits) => s.overlay = None,
+        Some(Overlay::Credits) | None => {}
     }
 }
