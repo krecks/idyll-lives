@@ -113,18 +113,45 @@ check('nothing to undo yet', (await page.getByRole('button', { name: 'Undo' }).g
 
 if (measure) {
   const secs = Number(flag('secs', '6'));
+  const rows = [];
   const take = async (label) => {
-    await page.evaluate(() => (window.__shellMark = Date.now()));
     await page.waitForTimeout(secs * 1000 + 600);
     const m = (await state()).measure;
     const gpu = Object.fromEntries((m.gpu ?? []).map((p) => [p.name, p.own]));
-    console.log(`${label}: fps ${(m.frames / m.secs).toFixed(1)} held/s ${(m.held / m.secs).toFixed(1)} present ${(gpu.present ?? 0).toFixed(3)} build ${m.build.toFixed(3)} layout ${m.layout.toFixed(3)} paint ${m.paint.toFixed(3)} quads ${m.quads} built ${m.built} cpu ${JSON.stringify(m.cpuMs)} gpu ${JSON.stringify(gpu)}`);
+    const glass = (gpu['glass picture'] ?? 0) + (gpu['glass-across'] ?? 0) + (gpu['glass-along'] ?? 0);
+    const scene = Object.entries(gpu).filter(([n]) => !['present', 'glass picture', 'glass-across', 'glass-along'].includes(n)).reduce((a, [, ms]) => a + ms, 0);
+    rows.push({ label, fps: m.frames / m.secs, held: m.held / m.secs, present: gpu.present ?? 0, glass, scene, build: m.build, layout: m.layout, paint: m.paint, quads: m.quads, cpu: m.cpuMs });
+    console.log(`${label}: ${JSON.stringify(rows.at(-1), (k, v) => (typeof v === 'number' ? Number(v.toFixed(3)) : v))}`);
   };
-  await page.waitForTimeout(4000);
-  await take('Build mode, the catalog, still');
-  await page.getByRole('tab', { name: 'Construct', exact: true }).click();
+  // (Interface-only frames: the game held still and the performance overlay changing, F3, so pass 14 is drawn each
+  // frame over the kept picture; the measure starts afresh whenever the screens' state changes.)
+  await page.keyboard.press('b');
+  await page.waitForTimeout(500);
+  await page.mouse.move(800, 200);
+  await page.keyboard.press(' ');
+  await page.keyboard.press('F3');
+  await take('Live, paused, the overlay (interface-only frames)');
+  await page.keyboard.press('F3');
+  await page.keyboard.press('b');
+  await page.waitForTimeout(9000);
+  await page.keyboard.press('F3');
+  await take('Build mode: the catalog and the overlay (interface-only frames)');
+  await page.keyboard.press('F3');
+  await tab('Construct').click();
   await page.waitForTimeout(1000);
-  await take('Build mode, Construct, still');
+  await page.keyboard.press('F3');
+  await take('Build mode: Construct and the overlay (interface-only frames)');
+  await page.keyboard.press('F3');
+  await tab('Furnish').click();
+  await page.waitForTimeout(1000);
+  await page.locator('[class="card"]').first().click();
+  await page.mouse.move(700, 250);
+  await page.waitForTimeout(2000);
+  await page.keyboard.press('F3');
+  await take('an item in hand, its card and turntable, the overlay');
+  console.log('\n| What | frames/s | held/s | pass 14 (present) ms | glass copy ms | the rest ms | build | layout | paint (ms) | quads |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|');
+  for (const r of rows) console.log(`| ${r.label} | ${r.fps.toFixed(1)} | ${r.held.toFixed(1)} | ${r.present.toFixed(3)} | ${r.glass.toFixed(3)} | ${r.scene.toFixed(3)} | ${r.build.toFixed(3)} | ${r.layout.toFixed(3)} | ${r.paint.toFixed(3)} | ${r.quads} |`);
   await browser.close();
   files.stop();
   server.stop();
@@ -132,7 +159,7 @@ if (measure) {
 }
 
 const tip = page.getByRole('complementary', { name: 'Tip' });
-check('the first-use tip', (await tip.count()) === 1, null);
+await tip.waitFor({ timeout: 5000 }).then(() => check('the first-use tip', true), () => check('the first-use tip', false, null));
 await shot(page, '1-furnish');
 await tip.getByRole('button', { name: 'Got it' }).click();
 await page.waitForTimeout(400);

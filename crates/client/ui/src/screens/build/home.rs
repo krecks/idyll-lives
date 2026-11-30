@@ -159,7 +159,7 @@ fn body(b: &mut Build, ui: &mut BuildUi, v: &View, rooms: &[&RoomView]) {
             });
             });
         }
-        let list = El::column().key("rooms").gap(8.0).grow().min_w(0.0);
+        let list = El::column().key("rooms").gap(8.0).grow().min_w(0.0).h_full();
         b.scroll(list, |b| {
             if rooms.is_empty() {
                 b.add(El::text("No rooms yet. Build walls around a space and it becomes a room.", SMALL, TEXT_MUTED).wrapped());
