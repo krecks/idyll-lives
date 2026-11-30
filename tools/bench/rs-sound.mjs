@@ -94,6 +94,14 @@ for (const thread of threads) {
   const m = await page.evaluate(() => window.__osw.mix());
   ok('__osw.mix() reports speaking, duck, limiting and the bus levels', m && m.speaking === 0 && m.duck === 1 && m.limiting === 0 && m.effects === 0.5 && m.world > 0 && m.voices > 0 && m.music === 1, m);
 
+  // ---- The interface's blips: the first asks for the sound, the next ones play ----
+  for (const k of ['2', '1', '2', '1']) {
+    await page.keyboard.press(k);
+    await wait(700);
+  }
+  s = await until((s) => s.blips > 0, 5000);
+  ok('the speed keys blip through the effects bus', s && s.blips > 0 && s.errors === 0, s);
+
   // ---- The village plays at speed ----
   await page.keyboard.press('3');
   const seen = { loops: new Set(), once: new Set(), cars: 0, steps: 0, walkers: 0, birds: 0 };
