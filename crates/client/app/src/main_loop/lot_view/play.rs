@@ -629,6 +629,9 @@ impl LotView {
         if !g.session.revealed() {
             // (A benchmark runs at its own speed: `BENCH.speed`.)
             g.session.reveal(self.bench_speed);
+            if self.bench_build {
+                client_game::state::GameControls::set_mode(&mut g.session, client_game::state::GameMode::Build);
+            }
         }
         // The bench's freeze holds the game still as a menu does.
         if renderer.frozen() != g.frozen {

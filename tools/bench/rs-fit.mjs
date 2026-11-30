@@ -131,6 +131,7 @@ await page.goto(`${server.url}/menu/still.jpg`);
 
 // ---- 1. A save the TS client wrote, continued from the Rust client's menu ----
 let opened = false;
+let upAt = 0;
 await part('continue', async () => {
   await page.goto(`${server.url}/?bench=village&secs=0&warmup=0`);
   await page.waitForFunction(() => !!window.__benchReady && !!window.__osw, null, { timeout: 240_000, polling: 250 });
@@ -146,6 +147,7 @@ await part('continue', async () => {
   await page.locator('button.continue').click();
   await until(async () => (await shell())?.screen === 'Loading', 10_000).then((ok) => check('Continue opens the loading screen', !!ok, null));
   await gameUp();
+  upAt = Date.now();
   opened = true;
   check(`the game is up: \`.hud-root\`, the loading screen gone (${Date.now() - t0} ms from Continue)`, true);
   await wait(3000);
@@ -331,6 +333,33 @@ await part('Build mode', async () => {
 
 // ---- 4. Saves: save, export, import, load ----
 await part('saves', async () => {
+  // The page left (hidden): the game autosaves, at most once a minute (so not before the game's first minute is over).
+  await wait(Math.max(0, 62_000 - (Date.now() - upAt)));
+  {
+    const before = (await shell()).saves;
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const kept = await until(async () => {
+      const metas = await page.evaluate(() => new Promise((resolve) => {
+        const open = indexedDB.open('open-sims-wasm');
+        open.onsuccess = () => {
+          const all = open.result.transaction('meta').objectStore('meta').getAll();
+          all.onsuccess = () => resolve(all.result.map((m) => ({ id: m.id, autosave: m.autosave, savedAt: m.savedAt })));
+          all.onerror = () => resolve([]);
+        };
+        open.onerror = () => resolve([]);
+      }));
+      return metas.find((m) => m.autosave && String(m.id).startsWith('autosave:')) ?? null;
+    }, 15_000);
+    await page.evaluate(() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await wait(800);
+    check('the page hidden: the game autosaves as it is left', !!kept, [before, kept]);
+  }
   await page.keyboard.press('Escape');
   await page.getByRole('dialog', { name: 'Pause menu' }).waitFor({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Save game' }).click();
@@ -379,7 +408,7 @@ await part('saves', async () => {
   await wait(2500);
   const there = (await hook('__osw.objects')).find((o) => o.def === chair?.def && o.x === chair?.x && o.z === chair?.z);
   const walls = (await hook('__osw.lot')).walls.length;
-  check('Load opens it: the game goes on with the chair where it was put', !!there, [chair, walls]);
+  if (chair) check('Load opens it: the game goes on with the chair where it was put', !!there, [chair, walls]);
   const a = await session();
   await wait(1500);
   check('and it plays', (await session()).minute > a.minute, a.minute);

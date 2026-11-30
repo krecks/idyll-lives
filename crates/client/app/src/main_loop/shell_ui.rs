@@ -483,6 +483,8 @@ pub struct ShellUi {
     picking: Option<u32>,
     shown: bool,
     /// When the game's autosave is next due, and when the crash save's details were last told (ms).
+    /// `autosaved_at`: when it last autosaved (the wall clock, ms; a hidden page has no frames to tell the time by).
+    autosaved_at: f64,
     autosave_at: f64,
     told_at: f64,
     /// The lot's first picture: frames since (the loading screen goes after a couple).
@@ -601,6 +603,7 @@ impl ShellUi {
             next_image: FIRST_IMAGE,
             picking: None,
             shown: false,
+            autosaved_at: f64::NEG_INFINITY,
             autosave_at: f64::INFINITY,
             told_at: f64::NEG_INFINITY,
             since_shown: 0,
@@ -832,12 +835,15 @@ impl ShellUi {
     }
 
     /// The save of the game in play, as `name` (an autosave into the game's slot when `auto`).
-    fn save(&self, lot: &mut LotView, renderer: &mut Renderer, now: f64, name: String, quit: bool, auto: bool) {
+    /// The game saved: into a new slot under `name`, or (`auto`) into its autosave slot. `picture`: the game's view as
+    /// the save is written (`LotView::request_picture`); without one it keeps the picture it had.
+    fn save(&mut self, lot: &LotView, picture: Option<Promise>, name: String, quit: bool, auto: bool) {
         let (Some(playing), Some(asked)) = (&self.playing, lot.request_save()) else {
             return;
         };
-        // (Its picture: the game's view as this save is written; the one it had when none can be taken.)
-        let picture = lot.request_picture(renderer, now);
+        if auto {
+            self.autosaved_at = js_sys::Date::now();
+        }
         let story = &lot.story;
         let opened = &playing.opened;
         let (id, name) = match (&playing.slot, auto) {
@@ -878,6 +884,19 @@ impl ShellUi {
             };
             Done::Saved { ok, quit, auto }
         });
+    }
+
+    /// The page went hidden (`onLeave`): the game autosaves, at most once a minute (`LEAVE_AUTOSAVE_MS`), with the
+    /// picture it had (a hidden page draws no frame).
+    pub fn left(&mut self, lot: &LotView) {
+        let due = js_sys::Date::now() - self.autosaved_at >= 60_000.0;
+        if self.shell.screen == Screen::Game
+            && self.shell.settings.autosave_minutes > 0.0
+            && due
+            && self.playing.as_ref().is_some_and(|p| p.slot.is_some())
+        {
+            self.save(lot, None, String::new(), false, true);
+        }
     }
 
     /// The crash save's details told to the shell: the game's autosave slot, as of now.
@@ -964,7 +983,10 @@ impl ShellUi {
                     });
                 }
                 Ask::Save { name, quit } => match lot {
-                    Some(l) => self.save(l, renderer, now, name, quit, false),
+                    Some(l) => {
+                        let picture = l.request_picture(renderer, now);
+                        self.save(l, picture, name, quit, false)
+                    }
                     None => self.shell.busy = false,
                 },
                 Ask::Quit | Ask::Back => self.quit(lot),
@@ -1186,6 +1208,7 @@ impl ShellUi {
                     if self.since_shown > 2 {
                         self.shell.screen = Screen::Game;
                         self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
+                        self.autosaved_at = js_sys::Date::now();
                         if let Some(p) = &self.playing {
                             let (saves, meta) = (self.saves.clone(), p.opened.record.meta.clone());
                             wasm_bindgen_futures::spawn_local(async move { saves.opened(&meta).await });
@@ -1220,7 +1243,8 @@ impl ShellUi {
                 if self.shell.settings.autosave_minutes > 0.0 && now >= self.autosave_at && !hold {
                     self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
                     if self.playing.as_ref().is_some_and(|p| p.slot.is_some()) {
-                        self.save(l, renderer, now, String::new(), false, true);
+                        let picture = l.request_picture(renderer, now);
+                        self.save(l, picture, String::new(), false, true);
                     }
                 }
                 if now - self.told_at >= PLAYING_MS {

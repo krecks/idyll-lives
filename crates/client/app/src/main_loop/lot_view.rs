@@ -508,6 +508,8 @@ pub struct LotView {
     early: Vec<client_game::bridge::Delivery>,
     setup: play::Setup,
     bench_speed: Option<f64>,
+    /// `?bench=…&cam=build`: the game goes into Build mode as it is revealed (`bench.ts`: `controls.setMode('build')`).
+    bench_build: bool,
     /// A glide of the camera's ended this frame.
     glided: bool,
     /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
@@ -1708,6 +1710,7 @@ impl LotView {
             .map(|b| b.speed),
             #[cfg(not(feature = "bench"))]
             bench_speed: None,
+            bench_build: cfg!(feature = "bench") && param(url, "bench").is_some() && param(url, "cam") == Some("build"),
             glided: false,
             cut: None,
             mix: if cfg!(feature = "bench") {
