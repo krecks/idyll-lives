@@ -218,6 +218,11 @@ error, failed request, page error and console error), go to `bench-results/check
 `<run>` is `--name <run>`, else the time the run started, so runs into one `--out` keep their logs.
 Before any page it fetches the sim's wasm and the asset manifest through the server and stops unless they
 answer 200 (a missing or linked wasm package otherwise gives pictures of an empty scene).
+`--client rs`: `play` and `places` on the Rust client (`/rs/?lot=1&state=…&debug`, a `cargo client-loader --dev --bench`
+build; `cargo serve` or Vite): no wasm fetched first, the content read through `__check.content` (the Rust client's
+`__content()` is a function), a model's crown bounds from `objectBox` (`objectPoints` is refused there), the stream
+waited for with `__bench.settle()`. `places` shoots by `--places`/`--all` only (its `template` is null). `gallery`
+and `clips` are the TS client's pages.
 
 | Check | Does |
 |---|---|

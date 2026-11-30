@@ -108,7 +108,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { basename, join, resolve, sep } from 'node:path';
-import { launchArgs, newWindow, playwright, ROOT, serve, SITE_STORAGE, WEB } from './lib/browser.mjs';
+import { CLIENT, launchArgs, newWindow, playwright, ROOT, serve, SITE_STORAGE, WEB } from './lib/browser.mjs';
 import { quiet } from './quiet.mjs';
 
 const [what, ...args] = process.argv.slice(2);
@@ -170,14 +170,16 @@ if (served && !url) {
   if (await portTaken(port)) fail(`port ${port} is in use (someone else's server?): pick a free one`);
   vite = await serve({ port });
 }
-const base = url ?? vite?.url ?? `http://localhost:${port}`;
+// (`--client rs`: the Rust client's page, `/rs/?lot=1&…`, a bench build: the game opened straight from `?state=`.)
+const base = `${(url ?? vite?.url ?? `http://localhost:${port}`).replace(/\/(rs\/?)?$/, '')}${CLIENT === 'rs' ? '/rs' : ''}`;
+if (CLIENT === 'rs') common.set('lot', '1');
 
 // Fail loudly when the server can't give what the pages need: a wasm package that is missing, or
 // linked from outside the server's allowed folders (403), leaves pictures of an empty scene.
 for (const [name, path, needed] of served
   ? [
-      ['wasm', '/src/core/wasm-pkg/sim_wasm_bg.wasm', what === 'play' || what === 'places'],
-      ['manifest', '/assets/manifest.json', true],
+      ...(CLIENT === 'rs' ? [] : [['wasm', '/src/core/wasm-pkg/sim_wasm_bg.wasm', what === 'play' || what === 'places']]),
+      ['manifest', `${CLIENT === 'rs' ? '/..' : ''}/assets/manifest.json`, true],
     ]
   : []) {
   const answer = await fetch(base + path).then((r) => r.status, (err) => String(err));
@@ -285,7 +287,8 @@ function pageHelpers() {
    * boxes: a box turned with the model is far bigger than a round crown.
    */
   async function points(id) {
-    return (await window.__renderer?.objectPoints?.(id, 50_000)) ?? null;
+    // (The Rust client refuses: it keeps no CPU copy of a model's vertices. Its box, `objectBox`, stands in.)
+    return (await Promise.resolve(window.__renderer?.objectPoints?.(id, 50_000)).catch(() => null)) ?? null;
   }
   /** The corners of what `points` gives (`lo`, `hi`: x, y, z), or null. */
   async function bounds(id) {
@@ -334,6 +337,8 @@ function pageHelpers() {
   };
   requestAnimationFrame(frame);
   window.__check = {
+    /** The content: the Rust client's `__content()` / `__content('object', id)`, the TS client's object and its `.object(id)`. */
+    content: async (...a) => (typeof window.__content === 'function' ? window.__content(...a) : a[0] === 'object' ? window.__content.object(a[1]) ?? null : window.__content),
     loading,
     bounds,
     fit,
@@ -612,8 +617,8 @@ if (what === 'play') {
       const sent = window.__check.now();
       await window.__send({ type: 'setAutonomy', enabled: freeWill, household: 0 });
       await window.__addFunds(1_000_000);
-      const known = (await window.__content()).skills.map((s) => s.id);
-      const needIds = [...(await window.__content()).needs.map((n) => n.id), 'all'];
+      const known = (await window.__check.content()).skills.map((s) => s.id);
+      const needIds = [...(await window.__check.content()).needs.map((n) => n.id), 'all'];
       for (const sim of sims) {
         for (const s of skills) if (known.includes(s.skill)) await window.__send({ type: 'setSkill', sim, skill: s.skill, level: s.level });
         for (const n of needs) if (needIds.includes(n.need)) await window.__send({ type: 'setNeed', sim, need: n.need, value: n.value });
@@ -658,7 +663,7 @@ if (what === 'play') {
   /** Where `def` goes by default on the `review-*` states (`check_states.rs`), by its layer and footprint; null: anywhere free. */
   const stageSpot = (def) =>
     page.evaluate(async (id) => {
-      const d = await window.__content('object', id);
+      const d = await window.__check.content('object', id);
       if (!d) return null;
       const [w, dd] = d.footprint ?? [1, 1];
       const x = 10 - Math.floor(w / 2);
@@ -679,7 +684,7 @@ if (what === 'play') {
     page.evaluate(async (id) => {
       const o = (await window.__world()).objects.find((x) => x.id === id);
       if (!o) return null;
-      const d = await window.__content('object', o.def);
+      const d = await window.__check.content('object', o.def);
       const [fw, fd] = d?.footprint ?? [1, 1];
       const [w, dd] = o.rot % 2 ? [fd, fw] : [fw, fd];
       const box = (await window.__renderer?.objectBox?.(id)) ?? null;
@@ -984,7 +989,7 @@ if (what === 'play') {
 
   /** The object's uses to run, each with what it needs (`when`) and leaves (`leaves`). */
   const usesOf = (def) =>
-    page.evaluate(async (def) => ((await window.__content('object', def))?.interactions ?? []).map((i, index) => ({ id: i.id, index, label: i.label, pose: i.pose, anim: i.anim, when: i.when, leaves: i.leaves })), def);
+    page.evaluate(async (def) => ((await window.__check.content('object', def))?.interactions ?? []).map((i, index) => ({ id: i.id, index, label: i.label, pose: i.pose, anim: i.anim, when: i.when, leaves: i.leaves })), def);
 
   /** Puts an object that is open or closed the way `use` needs it (a wall bed down to sleep in), with one of its own uses. */
   async function ready(thing, bought, uses, want, attempt) {
@@ -1020,7 +1025,7 @@ if (what === 'play') {
    */
   async function runObject(thing, pick, attempt) {
     startJob(`${thing.def} (buy)`, { attempt });
-    const missing = await page.evaluate(async (defs) => (await Promise.all(defs.map((d) => window.__content('object', d)))).flatMap((o, i) => (o ? [] : [defs[i]])), [thing.def, ...thing.helpers.map((h) => h.def)]);
+    const missing = await page.evaluate(async (defs) => (await Promise.all(defs.map((d) => window.__check.content('object', d)))).flatMap((o, i) => (o ? [] : [defs[i]])), [thing.def, ...thing.helpers.map((h) => h.def)]);
     if (missing.length) {
       noteError(`no object '${missing.join("', '")}' in the content`);
       write({ object: thing.def, use: null, attempt, outcome: 'unknown object', unknown: missing });
@@ -1095,7 +1100,7 @@ if (what === 'play') {
     const j = startJob(`${talk.kind}/${talk.id}`);
     const with_ = sims[1] ?? null;
     const index = await page.evaluate(
-      async ({ kind, id }) => (kind === 'social' ? (await window.__content()).socials : (await window.__content()).phoneActions).findIndex((x) => x.id === id),
+      async ({ kind, id }) => (kind === 'social' ? (await window.__check.content()).socials : (await window.__check.content()).phoneActions).findIndex((x) => x.id === id),
       talk,
     );
     const record = { [talk.kind]: talk.id, sim, with: with_, outcome: null, shots: [], errors: [] };
@@ -1250,7 +1255,8 @@ if (what === 'places') {
     );
   const ready = async () => {
     await settle(page, 1500);
-    await page.evaluate(async () => (await import('/src/assets/stream.ts')).whenStreamSettled()).catch(() => {});
+    // (The Rust client has no TS modules to import: its bench's `settle` waits for the street and the builds.)
+    await page.evaluate(async (rs) => (rs ? window.__bench.settle() : (await import('/src/assets/stream.ts')).whenStreamSettled()), CLIENT === 'rs').catch(() => {});
     await page.waitForFunction(() => !window.__check.loading(), null, { timeout: 60_000, polling: 250 }).catch(() => {});
     await settle(page, 1000);
   };
