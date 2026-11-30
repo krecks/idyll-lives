@@ -34,3 +34,10 @@
 - WIP committed on `p2fix/gpu-budget` (197a545b0) and `p2fix/far-draws` (9542ad9ce); worktrees kept. Each notes file starts with where it stopped.
 - To finish (Opus): re-run tests, clippy, wasm build, picture pairs, one High timing round; fill in the placeholders; merge.
 - Stopping p4-rest also dropped its last two steps: the `cargo fmt` pass over the client crates and the second P4 check (check:P4b). Both still to run.
+
+## After A-05B (accepted, merged 2026-12-01, 13af0d3ec)
+- The Vite/Pages build's `/rs/` is still unstamped (`?v=dev`) and reads no bundle: one replace in `vite.config.ts` (or settle it at the switch, X-01).
+- Nothing calls `Stream::reprioritize` yet: the menu's background stream goes in plan order, not ranked by the session's lot as in the TS.
+- The stream pill has no progress bar under the percent.
+- client.wasm read 7.3 MB gzip / 21.5 MB raw in this run (6.47 / 18.9 after U-07B): check which build that was and what grew.
+- Safari not opened; the 20 s stall checked in Chromium only.
