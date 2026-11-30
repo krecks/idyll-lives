@@ -80,6 +80,11 @@ worker, 27/36 ms main.
   `client-game` (all targets), `client` (native with `bench`, wasm32 with and without). `cargo client-loader --dev
   --bench` builds.
 
+After merging `feat/render-rs` ac3c814b0 (FIX-P3-G, G-08; no conflict): clippy as above on `client-render` and
+`client`, `client-render` and `client-scene` tests pass, `rs-basement.mjs` all 8, `rs-fit.mjs` 46 of 46 on the main
+thread and in the worker (its first worker run failed once on "the speed key 2 moves `.speeds
+button[aria-pressed]`", passed 46 of 46 run again: a flake of the HUD's speed check, not of this package).
+
 ## Shared code touched (smallest that worked)
 
 `client-scene` `objects.rs` (`LotView::every_storey`, default false); `client-render`: `contents.rs`, `lot.rs`
