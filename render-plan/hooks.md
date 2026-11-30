@@ -65,7 +65,13 @@ inspect, lookAt, lookInside, setStorey, setSpeed, walkTo, useObject, frameHouse,
 setBuildTab`; and `__gameStats().session` (the cost rules' counts, the state's generations, the session's share of a
 frame). Its own, for `rs-session.mjs`: `__osw.session` (the state the golden trace compares, with the clock, the
 funds, toasts, the feed), `__osw.pick(x, y)`, `__osw.key(key)`, `__osw.click(x, y)`, `__osw.openMenu(id)`,
-`__osw.visible(on)`. Still D-02's: `__osw.focusSim, stats, sound, mix, soundOf`, `__sims`, `__content`, `__renderer`,
+`__osw.visible(on)`. G-11's (Build mode, for `rs-buildmode.mjs` and `room.mjs --client rs`): `__controls.setBuildTool,
+startPlacing, startMoving, rotatePlacing, toggleEyedropper, undo, redo, buildGarageAtDrive, setPorchMode`;
+`__osw.setBuildLook(look)` (what the tool panels set), `__osw.buildPreview()` (what Build mode shows: the ghost,
+edges, films, arrows with their places, the grid, the left drag), `__osw.held()` (the thing hidden where it stood),
+`__osw.lot()` (the walls, garages, porches and porch pieces); `__camera(pose?)` poses the game's own camera (the
+lot view answers before D-01's held pose); `__gameStats().session.busy` (the lot, street or plants still building)
+and `.buildShows` (Build mode's previews put on the lot: count, mean and most ms). Still D-02's: `__osw.focusSim, stats, sound, mix, soundOf`, `__sims`, `__content`, `__renderer`,
 `__places`, `__lookInside`, `__cars`, `__lights`, `__customise`, `__crash` and the rest of the table.
 
 | Hook | Arguments | Returns | Readers | Rust |

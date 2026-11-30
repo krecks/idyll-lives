@@ -9,6 +9,8 @@
  * in `__osw.buildPreview` and in pictures (`--out`). WebGPU validation errors fail it.
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-buildmode.mjs [--port 5611] [--url http://…] [--out <dir>] [--headed]
+ *   --gpu   instead: the GPU's time per pass (`?gpustats`) over 3 s each in Live, in Build mode with a chair in hand, and
+ *           with a wall run held mid-drag (its real geometry on the lot), the camera still
  *
  * Needs Playwright like render.mjs (`PLAYWRIGHT`). Exits non-zero when a check fails.
  */
@@ -85,9 +87,10 @@ await page.goto(`${server.url}/menu/still.jpg`);
 const cdp = await context.newCDPSession(page);
 await cdp.send('Storage.clearDataForOrigin', { origin: new URL(server.url).origin, storageTypes: SITE_STORAGE });
 await cdp.detach();
-await page.goto(`${server.url}/rs/?lot=1&state=review-stage`);
+const gpu = args.includes('--gpu');
+await page.goto(`${server.url}/rs/?lot=1&state=review-stage${gpu ? '&gpustats' : ''}`);
 const opened = await until(() => page.evaluate(async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true), 120_000);
-ok('the review stage opens', !!opened, logs.slice(-12));
+ok('the review stage opens', !!opened, logs.slice(-12).map((l) => l.slice(0, 160)));
 if (!opened) process.exit(1);
 await wait(1500);
 // The review stage (README: States for checks): an empty 32 × 32 home lot, a room (4, 6) to (16, 18) with a door at
@@ -101,6 +104,38 @@ const look = async (x, z) => {
   await wait(1800);
 };
 await look(10, 12);
+if (gpu) {
+  /** Each pass's mean GPU time over `ms` (from the running sums `__gameStats().gpuPasses` keeps). */
+  const sums = async () => Object.fromEntries((await page.evaluate(async () => (await window.__gameStats()).gpuPasses)).map((p) => [p.name, [p.ms * p.count * p.frames, p.count * p.frames, p.frames]]));
+  const window_ = async (what, ms = 3000) => {
+    const a = await sums();
+    await wait(ms);
+    const z = await sums();
+    const rows = Object.keys(z).map((k) => {
+      const [s0, n0, f0] = a[k] ?? [0, 0, 0];
+      const [s1, n1, f1] = z[k];
+      return [k, n1 > n0 ? (s1 - s0) / (n1 - n0) : null, f1 - f0];
+    });
+    const total = rows.reduce((t, r) => t + (r[1] ?? 0), 0);
+    console.log(`${what}: ${total.toFixed(3)} ms a frame; ${rows.filter((r) => r[1] !== null).map((r) => `${r[0]} ${r[1].toFixed(3)}`).join(', ')}`);
+  };
+  await hook('__controls.setMode', 'live');
+  await hook('__controls.setSpeed', 1);
+  await window_('Live');
+  await hook('__controls.setMode', 'build');
+  await hook('__controls.startPlacing', 'diningChair');
+  await move(10.5, 12.5);
+  await window_('Build, a chair in hand');
+  await hook('__controls.setBuildTool', 'wall');
+  await move(6, 14);
+  await page.mouse.down();
+  await move(9, 14);
+  await window_('Build, a wall run held');
+  await page.mouse.up();
+  await browser.close();
+  server.stop();
+  process.exit(0);
+}
 let b = await build();
 ok('Build mode opens on the home, its grid shown', b.mode === 'build' && b.tab === 'furnish' && (await preview()).grid, b);
 const funds = async () => (await hook('__osw.structure')).funds;
@@ -273,7 +308,7 @@ console.log('storey at the end:', (await hook('__osw.session')).storey);
 const gpuErrors = logs.filter((l) => /validation|GPUValidationError|wgpu error|pageerror/i.test(l));
 ok('no WebGPU validation error, no page error', gpuErrors.length === 0, gpuErrors.slice(0, 5));
 const stats = await page.evaluate(async () => (await window.__gameStats()).session);
-console.log(`session frame: mean ${stats.frameMs.mean.toFixed(4)} ms, most ${stats.frameMs.most.toFixed(2)} ms`);
+console.log(`session frame: mean ${stats.frameMs.mean.toFixed(4)} ms, most ${stats.frameMs.most.toFixed(2)} ms; previews put on the lot ${stats.buildShows.count} times, mean ${stats.buildShows.mean.toFixed(3)} ms, most ${stats.buildShows.most.toFixed(2)} ms`);
 await browser.close();
 server.stop();
 process.exit(failed ? 1 : 0);

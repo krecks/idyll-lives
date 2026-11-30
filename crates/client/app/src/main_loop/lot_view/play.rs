@@ -99,6 +99,8 @@ pub struct Play {
     /// the next world (its id, and the worlds taken in by then).
     build_rev: u64,
     kept: Option<(f64, u32)>,
+    /// Build mode's previews put on the lot: how many times, the mean and the most (ms).
+    shows: (u32, f64, f64),
 }
 
 /// What the lot view shows the session of the picture.
@@ -282,6 +284,7 @@ pub(super) fn deliver(
             sounds: 0,
             build_rev: 0,
             kept: None,
+            shows: (0, 0.0, 0.0),
         });
         return;
     };
@@ -535,7 +538,11 @@ impl LotView {
                 g.build_rev = p.rev;
                 self.play.set_left_drag(p.left_drag);
                 let p = p.clone();
+                let began = worker::now();
                 self.build.show(&renderer.gpu, lot, &p);
+                let took = worker::now() - began;
+                let (n, mean, most) = g.shows;
+                g.shows = (n + 1, mean + (took - mean) / f64::from(n + 1), most.max(took));
                 renderer.gate.scene_changed();
             }
             if !effects.is_empty() {
@@ -700,6 +707,8 @@ impl LotView {
         stats["buildTurns"] = self.build_ms.1.into();
         // (Whether the lot, the street or the plants are still being built: what `room.mjs` waits on.)
         stats["busy"] = self.busy().into();
+        let (n, mean, most) = g.shows;
+        stats["buildShows"] = serde_json::json!({ "count": n, "mean": mean, "most": most });
         Some(stats)
     }
 
