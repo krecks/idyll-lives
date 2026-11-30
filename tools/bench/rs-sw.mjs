@@ -14,10 +14,10 @@
  * 2. Second load: the build's hashed files (`assets/<name>-<8>.{js,wasm}`) come from its cache: the server is not
  *    asked again for any of those it served.
  * 3. Sweep from the client (A-05B): a stale hashed file planted in `littlelives-data`, the worker stopped (Chromium:
- *    DevTools' `ServiceWorker.stopAllWorkers`; Firefox, WebKit: the page left 40 s for the browser to stop the idle
+ *    DevTools' `ServiceWorker.stopAllWorkers`; Firefox: the page left 40 s for the browser to stop the idle
  *    worker), `/rs/` opened again: the client's own `bundle.json?v=<build>` is the new worker start's first, which
  *    lets the stale file go and keeps this build's. Step 1 also checks that the client asked for
- *    `bundle.json?v=<build>`.
+ *    `bundle.json?v=<build>`. Not in WebKit: its Playwright context drops the site's caches once no page of it is open.
  * 4. Hard reload (Chromium only: DevTools' `Page.reload` with `ignoreCache`, the Shift+reload that bypasses the
  *    worker; Playwright has none for WebKit, Firefox 161's BiDi not yet): the page is
  *    not controlled, the shell reloads it (`?isolate=1`) and it is isolated again.
@@ -268,26 +268,32 @@ for (const name of browsers) {
       // 3. Sweep, by the client's own read (A-05B): a stale file planted, the worker stopped (Chromium: DevTools;
       // elsewhere the page left until the browser stops the idle worker), the page opened again: the client's
       // `bundle.json?v=<build>` is the new start's first, which sweeps (once a start: a fetch by hand now would not).
-      await d.evaluate(async () => (await caches.open('littlelives-data')).put(new Request('/assets/stale-AAAAAAAA.js'), new Response('old')));
-      const before = await d.evaluate(async () => (await (await caches.open('littlelives-data')).keys()).length);
-      if (d.stopWorkers) await d.stopWorkers();
+      // (WebKit not: its Playwright context lets go of the site's caches once no page of it is open, so leaving the
+      // page empties littlelives-data rather than stopping the worker, and it has no DevTools stop.)
+      if (name === 'webkit') console.log('-    sweep from the client: not checked in WebKit (no way to stop its worker here)');
       else {
-        await d.goto('about:blank');
-        await sleep(40_000);
+        // (`true`: BiDi's answer must be JSON.)
+        await d.evaluate(async () => ((await (await caches.open('littlelives-data')).put(new Request('/assets/stale-AAAAAAAA.js'), new Response('old'))), true));
+        const before = await d.evaluate(async () => (await (await caches.open('littlelives-data')).keys()).length);
+        if (d.stopWorkers) await d.stopWorkers();
+        else {
+          await d.goto('about:blank');
+          await sleep(40_000);
+        }
+        asked.length = 0;
+        await d.goto(`${base}rs/`);
+        const gone = await until(
+          async () => !(await d.evaluate(async () => !!(await (await caches.open('littlelives-data')).match('/assets/stale-AAAAAAAA.js')))),
+          'the stale file let go',
+          30_000,
+        ).then(
+          () => true,
+          () => false,
+        );
+        const swept = await d.evaluate(async () => ({ after: (await (await caches.open('littlelives-data')).keys()).length, builds: (await caches.keys()).filter((n) => n.startsWith('littlelives-build-')) }));
+        check("sweep: the client's bundle.json let go of the stale file, the build kept", gone && swept.after >= before - 1, `${JSON.stringify({ before, ...swept })}; asked: ${asked.filter((p) => p.startsWith('/bundle')).join(' ') || 'no bundle.json (from the cache)'}`);
+        check("sweep: bundle.json kept in this build's cache", swept.builds.length === 1 && swept.builds[0] === `littlelives-build-${build}`, swept.builds.join(' '));
       }
-      asked.length = 0;
-      await d.goto(`${base}rs/`);
-      const gone = await until(
-        async () => !(await d.evaluate(async () => !!(await (await caches.open('littlelives-data')).match('/assets/stale-AAAAAAAA.js')))),
-        'the stale file let go',
-        30_000,
-      ).then(
-        () => true,
-        () => false,
-      );
-      const swept = await d.evaluate(async () => ({ after: (await (await caches.open('littlelives-data')).keys()).length, builds: (await caches.keys()).filter((n) => n.startsWith('littlelives-build-')) }));
-      check("sweep: the client's bundle.json let go of the stale file, the build kept", gone && swept.after >= before - 1, `${JSON.stringify({ before, ...swept })}; asked: ${asked.filter((p) => p.startsWith('/bundle')).join(' ') || 'no bundle.json (from the cache)'}`);
-      check("sweep: bundle.json kept in this build's cache", swept.builds.length === 1 && swept.builds[0] === `littlelives-build-${build}`, swept.builds.join(' '));
     }
 
     // 4. Hard reload.
