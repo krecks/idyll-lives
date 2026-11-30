@@ -502,7 +502,9 @@ pub fn build(
                         b.add(El::icon(id, if words { 18.0 } else { 22.0 }, tone));
                     }
                     if words {
-                        b.add(El::text(&bubble.text, Style::new(13.0, 500), TEXT).wrapped());
+                        // (Its own most width, the bubble's 240 less the padding and the icon: a line wraps there.)
+                        let room = if icon.is_some() { 192.0 } else { 216.0 };
+                        b.add(El::text(&bubble.text, Style::new(13.0, 500), TEXT).wrapped().max_w(room));
                     }
                 });
             });

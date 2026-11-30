@@ -606,6 +606,14 @@ impl LotView {
             }
         }
         self.perform(&mut g, None);
+        // (Before the camera hears this event: a press Build mode took has taken the left button from it, as
+        // `setLeftDragCamera` does in the TS's own handler. Left to the frame, the press had begun a turn already and
+        // the camera went round while a wall was drawn.)
+        if let Some(p) = g.session.build.preview()
+            && p.left_drag != (self.play.orbit.buttons.len() == 3)
+        {
+            self.play.set_left_drag(p.left_drag);
+        }
         self.game = Some(g);
     }
 
@@ -698,6 +706,7 @@ impl LotView {
             voices,
             session,
             snap,
+            bubbles,
             ..
         } = g;
         let rows = snap.rows.borrow();
@@ -706,7 +715,7 @@ impl LotView {
             layout: &snap.layout,
             now,
         };
-        voices.frame(
+        let speaking = voices.frame(
             now,
             &f,
             session,
@@ -717,7 +726,12 @@ impl LotView {
             &content,
             sim,
             building,
-        )
+        );
+        // The subtitles: the line in its speaker's bubble while it plays (`settings.subtitles`, the director's).
+        for (id, text, ms) in voices.take_said() {
+            bubbles.say(id, &text, ms, now);
+        }
+        speaking
     }
 
     /// The bubbles and the room tags where this frame draws their residents and rooms; the rooms' tinted floors
@@ -972,6 +986,15 @@ impl LotView {
         Some(out)
     }
 
+    /// The settings as the screens changed them, for the game being played (`applySettings`).
+    pub fn play_settings(&mut self, settings: Settings) {
+        if let Some(g) = &mut self.game {
+            g.session.at(g.clock);
+            g.session.apply_settings(settings);
+            (g.wake)();
+        }
+    }
+
     /// A menu holds the game, or lets go of it (the shell's screens, U-06); false without a session yet.
     pub(super) fn play_paused(&mut self, paused: bool) -> bool {
         let Some(mut g) = self.game.take() else {
@@ -1009,6 +1032,7 @@ impl LotView {
             "bubblesOnScreen": g.bubbles.shown().filter(|b| on_screen(b.at)).count(),
             "bubbleAt": g.bubbles.shown().map(|b| b.at).find(|at| on_screen(*at)),
             "bubbleKeys": g.bubbles.shown().map(|b| b.key.clone()).collect::<Vec<_>>(),
+            "bubbleTexts": g.bubbles.shown().filter(|b| !b.text.is_empty()).map(|b| b.text.clone()).collect::<Vec<_>>(),
             "bubbleGeneration": g.bubbles.generation,
             "roomTags": g.rooms.tags.len(),
             "roomTiles": g.rooms.tiles.len(),
