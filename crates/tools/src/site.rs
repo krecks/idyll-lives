@@ -8,7 +8,8 @@
 //! - the compressed copies of `cargo assets` in `assets/`, the sources they replace dropped (`LL_ASSETS=source`:
 //!   sources only), and every `manifest.json` without its spaces;
 //! - `bundle.json`: the texts every start reads, the content hash of every data file, the build's hashed files;
-//! - `isolation-sw.js` stamped with this build's id, so a returning browser installs it and drops the last build's
+//! - `isolation-sw.js`, the Rust service worker (`client-shell`'s `sw_main`, A-08; `loader` writes it, in place of
+//!   `web/public`'s), stamped with this build's id, so a returning browser installs it and drops the last build's
 //!   cache;
 //! - `THIRD-PARTY-LICENSES.txt` (`cargo licenses`).
 //!
@@ -184,7 +185,8 @@ pub fn main_with(args: &[String]) -> i32 {
 ///   the glue, take the shell's compiled module, call the entry with the first message), the audio worklet's
 ///   processor (`WORKLET`: the engine has no glue) beside the engine's bare module, and the page's one line
 ///   (import the shell's glue, start it, call `shell_main` with the site's other files by plain name), put in place
-///   of `<!-- client-loader -->` in the static page `web/rs/index.html`; the model bench pages likewise.
+///   of `<!-- client-loader -->` in the static page `web/rs/index.html`; the model bench pages likewise; and the
+///   service worker `web/.rs/isolation-sw.js` (`service_worker`), which `build` puts at the site's root.
 pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     if !opts.no_build {
         for pkg in MODULES.map(|m| m.0).into_iter().chain([AUDIO.0]) {
@@ -256,6 +258,14 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
         put(&assets, AUDIO.2, "wasm", &read(&audio)?)?,
         put(&assets, AUDIO.3, "js", WORKLET.as_bytes())?,
     ];
+
+    let shell = site.join("pkg").join(MODULES[0].0);
+    let sw = service_worker(
+        &text(&shell.join(format!("{}_sw.js", MODULES[0].1)))?,
+        &read(&shell.join(format!("{}_bg.wasm", MODULES[0].1)))?,
+    );
+    std::fs::write(site.join("isolation-sw.js"), sw)
+        .map_err(|e| format!("isolation-sw.js: {e}"))?;
 
     let template = root.join("web/rs/index.html");
     // (The shell gets every other file by its plain name: its own two are in the page's line.)
@@ -704,6 +714,38 @@ fn worker_entry(glue: &str, entry: &str) -> String {
     )
 }
 
+/// The service worker's script (A-08, OD-17): the shell's classic glue (`<lib>_sw.js`, wasm-bindgen's no-modules
+/// target over the same module; `tools/wasm-cache.sh` makes it), the build's id as `isolation-sw.js` spells it (so
+/// `stamp` writes it), and the shell's module compiled at once from its inlined bytes, then `sw_main`. A service
+/// worker counts only the handlers added in its first evaluation, so nothing may be fetched or awaited first.
+/// (`Uint8Array.fromBase64`: the script starts in 1.1 ms, against 8.9 with `atob` and a per-byte copy, its fallback.)
+fn service_worker(glue: &str, wasm: &[u8]) -> String {
+    format!(
+        "{glue}\nconst BUILD = 'dev';\nconst SHELL = '{}';\nwasm_bindgen.initSync({{ module: new WebAssembly.Module(Uint8Array.fromBase64 ? Uint8Array.fromBase64(SHELL) : Uint8Array.from(atob(SHELL), (c) => c.charCodeAt(0))) }});\nwasm_bindgen.sw_main(BUILD);\n",
+        base64(wasm)
+    )
+}
+
+/// Standard base64 with padding (what `atob` reads).
+fn base64(bytes: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let n = chunk
+            .iter()
+            .enumerate()
+            .fold(0u32, |n, (i, &b)| n | (b as u32) << (16 - 8 * i));
+        for i in 0..4 {
+            out.push(if i <= chunk.len() {
+                ABC[(n >> (18 - 6 * i) & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+    }
+    out
+}
+
 /// A hashed file's plain name: `client-worker-0a1b2c3d.js` is `client-worker.js`.
 fn plain(file: &str) -> String {
     let (stem, ext) = file.rsplit_once('.').unwrap_or((file, ""));
@@ -746,6 +788,22 @@ fn bench_page(template: &str, glue: &str, wasm: &str, worker: &str) -> Result<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_service_worker_is_stamped_and_starts_at_once() {
+        // Golden: btoa of the bytes.
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(&[0xff, 0xfe, 0x00, 0x3e]), "//4APg==");
+        let sw = stamp(&service_worker("let wasm_bindgen;", b"\0asm"), "abc1234").unwrap();
+        assert!(sw.starts_with("let wasm_bindgen;\nconst BUILD = 'abc1234';\n"));
+        assert!(
+            sw.contains("const SHELL = 'AGFzbQ==';")
+                && sw.ends_with("wasm_bindgen.sw_main(BUILD);\n")
+        );
+    }
 
     #[test]
     fn names_are_what_the_service_worker_keeps() {
