@@ -64,6 +64,7 @@
  *     --edit lots,buildup,villages           the edit session's parts: the lot edits above, build-up, villages (`streets`:
  *                                            the Street tool there too)
  *     --keep-place                           no arrow key in step 1's place grid: the place asked for (`--code`) kept
+ *     --thread main                          `--client rs`: the client on the page's main thread (default its worker)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
@@ -1423,7 +1424,8 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
     const query = [renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    await page.goto(rs ? `${base}/rs/?${[query, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
+    const thread = rs && flag('thread', 'worker') === 'main' ? 'thread=main' : '';
+    await page.goto(rs ? `${base}/rs/?${[query, thread, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();

@@ -446,14 +446,15 @@ impl NewGame {
 
     /// The stage's share of the frame: its town's game made and framed (the household looked at in step 4 in the
     /// shot, else the whole land), into the view beside the side panel; a lot clicked in step 4 looks at its
-    /// household's card. `canvas`: CSS px and the interface's scale. Whether another frame is wanted.
+    /// household's card. The canvas (CSS px and the interface's scale) and the picture's size. Whether another frame is
+    /// wanted.
     pub fn stage_frame(
         &mut self,
         now: f64,
         renderer: &mut Renderer,
         pipelines: Option<&(Layouts, Set)>,
         link: &client_web::worker::Link,
-        (width, height, scale): (f64, f64, f32),
+        ((width, height, scale), render): ((f64, f64, f32), (u32, u32)),
         reduced: bool,
     ) -> bool {
         if self.stage.failed() {
@@ -463,11 +464,13 @@ impl NewGame {
         let s = f64::from(scale);
         let [l, t, r, b] =
             client_ui::screens::setup::stage_box([(width / s) as f32, (height / s) as f32]);
+        // (In the picture's pixels, as the menus' rig frames its shots: the canvas may be drawn smaller, `Resolution`.)
+        let k = f64::from(render.0) / width.max(1.0);
         let frame = client_base::render_types::ShotFrame {
-            left: f64::from(l) * s,
-            top: f64::from(t) * s,
-            right: f64::from(r) * s,
-            bottom: f64::from(b) * s,
+            left: f64::from(l) * s * k,
+            top: f64::from(t) * s * k,
+            right: f64::from(r) * s * k,
+            bottom: f64::from(b) * s * k,
         };
         let focus = match self.ui.step {
             Step::Household => self
@@ -481,7 +484,7 @@ impl NewGame {
             _ => None,
         };
         #[cfg(feature = "bench")]
-        let shot_box = [frame.left, frame.top, frame.right, frame.bottom];
+        let shot_box = [frame.left, frame.top, frame.right, frame.bottom].map(|v| v / k);
         let mut more = self
             .stage
             .frame(now, (width, height), frame, focus, reduced);

@@ -1627,7 +1627,8 @@ impl ShellUi {
             let request = ng.act(now, &self.link);
             more |= ng.tick(now, renderer, pipelines, &self.assets);
             let canvas = (size.width, size.height, self.ui.scale());
-            more |= ng.stage_frame(now, renderer, pipelines, &self.link, canvas, self.shell.settings.reduced_motion);
+            let render = self.render_ratio.0;
+            more |= ng.stage_frame(now, renderer, pipelines, &self.link, (canvas, render), self.shell.settings.reduced_motion);
             if let (false, Some(view)) = (ng.faces_shown, ng.faces.work.as_ref().map(|w| &w.atlas.view)) {
                 self.painter.set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
                 ng.faces_shown = true;
