@@ -1,6 +1,7 @@
 //! The editor's tests: the TS tests of `ui/townedit` ported (`townEditor`, `streetTool`, `zoneTool`) over the same
 //! hand-made town, and a fake editor for the tools to work on.
 
+mod chosen;
 mod session;
 mod street_tool;
 mod zone_tool;

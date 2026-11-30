@@ -3,6 +3,7 @@
 //! game's state. No screen in it: the tools get the pointer as the town stage gives it and show what they mean through
 //! the `TownEditor` they are given.
 
+pub mod chosen;
 pub mod ghosts;
 mod glob;
 pub mod layout_api;
