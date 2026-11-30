@@ -20,7 +20,13 @@ pub struct BridgeChange {
 /// The bridges the water in `wet` (1 m tiles, `w` × `d`, the walkers' mask) asks of `roads`: for each road it crosses
 /// where it has no deck, a deck over the water and `DECK_PAST` m either side; or why one may not be bridged.
 /// Trails are left: a footpath through water is a ford. (The TS's `bridgesOrWhy`.)
-pub fn bridges_or_why(roads: &[RoadPlan], plots: &[Rect], wet: &[u8], w: f64, d: f64) -> Result<(Vec<RoadPlan>, Vec<BridgeChange>), String> {
+pub fn bridges_or_why(
+    roads: &[RoadPlan],
+    plots: &[Rect],
+    wet: &[u8],
+    w: f64,
+    d: f64,
+) -> Result<(Vec<RoadPlan>, Vec<BridgeChange>), String> {
     let mut changes: Vec<BridgeChange> = Vec::new();
     let mut out = roads.to_vec();
     for (road, r) in roads.iter().enumerate() {
@@ -30,14 +36,24 @@ pub fn bridges_or_why(roads: &[RoadPlan], plots: &[Rect], wet: &[u8], w: f64, d:
         let decks = bridge_spans(r);
         let mut fresh: Vec<[f64; 2]> = Vec::new();
         for span in wet_spans(&r.points, wet, w, d) {
-            if decks.iter().any(|&[a, b]| span[0] >= a - 0.5 && span[1] <= b + 0.5) {
+            if decks
+                .iter()
+                .any(|&[a, b]| span[0] >= a - 0.5 && span[1] <= b + 0.5)
+            {
                 continue;
             }
             if let Some(why) = bridgeable(&r.points, span, roads, plots, BRIDGE_SPAN, 4.0) {
-                return Err(format!("Water can't cross {} there: {}.", r.name.as_deref().unwrap_or("the road"), why));
+                return Err(format!(
+                    "Water can't cross {} there: {}.",
+                    r.name.as_deref().unwrap_or("the road"),
+                    why
+                ));
             }
             let ls = lengths(&r.points);
-            fresh.push([round2(f64::max(0.0, span[0] - DECK_PAST)), round2(f64::min(ls[ls.len() - 1], span[1] + DECK_PAST))]);
+            fresh.push([
+                round2(f64::max(0.0, span[0] - DECK_PAST)),
+                round2(f64::min(ls[ls.len() - 1], span[1] + DECK_PAST)),
+            ]);
         }
         if fresh.is_empty() {
             continue;
@@ -46,8 +62,15 @@ pub fn bridges_or_why(roads: &[RoadPlan], plots: &[Rect], wet: &[u8], w: f64, d:
         let mut after = before.clone();
         after.extend(fresh);
         after.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal));
-        out[road] = RoadPlan { bridges: Some(after.clone()), ..r.clone() };
-        changes.push(BridgeChange { road, before, after });
+        out[road] = RoadPlan {
+            bridges: Some(after.clone()),
+            ..r.clone()
+        };
+        changes.push(BridgeChange {
+            road,
+            before,
+            after,
+        });
     }
     Ok((out, changes))
 }
@@ -64,7 +87,19 @@ pub fn with_bridges(roads: &[RoadPlan], changes: &[BridgeChange], after: bool) -
 
 /// The command's `meta.roads` for `changes` (`after`, else before): each changed road's whole list.
 pub fn bridges_meta(changes: &[BridgeChange], after: bool) -> BTreeMap<usize, Vec<[f64; 2]>> {
-    changes.iter().map(|c| (c.road, if after { c.after.clone() } else { c.before.clone() })).collect()
+    changes
+        .iter()
+        .map(|c| {
+            (
+                c.road,
+                if after {
+                    c.after.clone()
+                } else {
+                    c.before.clone()
+                },
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -106,21 +141,68 @@ mod tests {
     #[test]
     fn water_across_a_road_bridges_it_there_across_a_wider_one_the_stroke_is_refused() {
         let (roads, changes) = bridges_or_why(&[road()], &[], &river(90, 102), W, D).unwrap();
-        assert_eq!(changes, vec![BridgeChange { road: 0, before: vec![], after: vec![[88.0, 103.75]] }]);
+        assert_eq!(
+            changes,
+            vec![BridgeChange {
+                road: 0,
+                before: vec![],
+                after: vec![[88.0, 103.75]]
+            }]
+        );
         assert_eq!(roads[0].bridges, Some(vec![[88.0, 103.75]]));
         // (Its deck is dry now: the same water asks nothing more.)
-        assert_eq!(bridges_or_why(&roads, &[], &river(90, 102), W, D).unwrap().1, vec![]);
-        assert!(bridges_or_why(&[road()], &[], &river(40, 120), W, D).unwrap_err().contains("Water can't cross Mill Road there"));
+        assert_eq!(
+            bridges_or_why(&roads, &[], &river(90, 102), W, D)
+                .unwrap()
+                .1,
+            vec![]
+        );
+        assert!(
+            bridges_or_why(&[road()], &[], &river(40, 120), W, D)
+                .unwrap_err()
+                .contains("Water can't cross Mill Road there")
+        );
         // A lot where the deck would stand: refused.
-        let lot = Rect { x: 92.0, z: 104.0, w: 10.0, d: 10.0, look: None };
-        assert!(bridges_or_why(&[road()], &[lot], &river(90, 102), W, D).unwrap_err().contains("lot"));
+        let lot = Rect {
+            x: 92.0,
+            z: 104.0,
+            w: 10.0,
+            d: 10.0,
+            look: None,
+        };
+        assert!(
+            bridges_or_why(&[road()], &[lot], &river(90, 102), W, D)
+                .unwrap_err()
+                .contains("lot")
+        );
     }
 
     #[test]
     fn undo_and_redo_put_the_list_back_the_command_carries_the_whole_list() {
-        let changes = [BridgeChange { road: 0, before: vec![], after: vec![[88.0, 104.0]] }];
-        assert_eq!(with_bridges(&[road()], &changes, true)[0].bridges, Some(vec![[88.0, 104.0]]));
-        assert_eq!(with_bridges(&[RoadPlan { bridges: Some(vec![[1.0, 2.0]]), ..road() }], &changes, false)[0].bridges, None);
-        assert_eq!(bridges_meta(&changes, true), BTreeMap::from([(0, vec![[88.0, 104.0]])]));
+        let changes = [BridgeChange {
+            road: 0,
+            before: vec![],
+            after: vec![[88.0, 104.0]],
+        }];
+        assert_eq!(
+            with_bridges(&[road()], &changes, true)[0].bridges,
+            Some(vec![[88.0, 104.0]])
+        );
+        assert_eq!(
+            with_bridges(
+                &[RoadPlan {
+                    bridges: Some(vec![[1.0, 2.0]]),
+                    ..road()
+                }],
+                &changes,
+                false
+            )[0]
+            .bridges,
+            None
+        );
+        assert_eq!(
+            bridges_meta(&changes, true),
+            BTreeMap::from([(0, vec![[88.0, 104.0]])])
+        );
     }
 }

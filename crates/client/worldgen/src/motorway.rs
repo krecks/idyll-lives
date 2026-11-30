@@ -16,8 +16,9 @@ use std::f64::consts::PI;
 use crate::built_surface::{CUT_MAX_MOTORWAY, jmax, jmin};
 use crate::country_cells::{CELL, Cells};
 use crate::roads::{
-    MEET, RoadEnd, RoadIndex, RoadPlan, curve, dist, grid_key, lengths, merge_spans, nearest, nearest_on, point_at,
-    resample, right_of, round2, segment_angle, segment_cross, segment_grid, sharpest_turn, tangent, SEG_CELL,
+    MEET, RoadEnd, RoadIndex, RoadPlan, SEG_CELL, curve, dist, grid_key, lengths, merge_spans,
+    nearest, nearest_on, point_at, resample, right_of, round2, segment_angle, segment_cross,
+    segment_grid, sharpest_turn, tangent,
 };
 use crate::roads_basics::Pt;
 use crate::town_types::Rect;
@@ -87,7 +88,10 @@ const MOTOR: i32 = 0x6d6f746f;
 const CHUNK: usize = 32;
 
 fn off_rect(r: &Rect, [x, z]: Pt) -> f64 {
-    pmath::hypot(jmax(jmax(r.x - x, 0.0), x - r.x - r.w), jmax(jmax(r.z - z, 0.0), z - r.z - r.d))
+    pmath::hypot(
+        jmax(jmax(r.x - x, 0.0), x - r.x - r.w),
+        jmax(jmax(r.z - z, 0.0), z - r.z - r.d),
+    )
 }
 
 /// `Math.sign`.
@@ -137,6 +141,11 @@ pub struct Area {
     pub centre: Pt,
 }
 
+/// How many villages would find room with the motorway's land kept clear as the given test says.
+pub type Room<'a> = &'a dyn Fn(&dyn Fn(&Rect) -> bool) -> f64;
+/// Where a ramp merges: which of its ends, there, and the carriageway nearest (its index, how far, where along it).
+pub type Merge = (usize, Pt, Option<(usize, f64, f64)>);
+
 /// What the motorway's course is tried against (see the TS's `MotorwaySite`). `room` counts the villages a course
 /// leaves room for; `height` is the land's as seeded (default its cells', between their middles).
 pub struct MotorwaySite<'a> {
@@ -146,7 +155,7 @@ pub struct MotorwaySite<'a> {
     pub roads: &'a [RoadPlan],
     pub wet: &'a dyn Fn(f64, f64) -> bool,
     pub seed: f64,
-    pub room: Option<&'a dyn Fn(&dyn Fn(&Rect) -> bool) -> f64>,
+    pub room: Option<Room<'a>>,
     pub skip: Option<usize>,
 }
 
@@ -168,7 +177,10 @@ fn bezier([a, b, c, d]: [Pt; 4]) -> Vec<Pt> {
         let t = k as f64 / n as f64;
         let u = 1.0 - t;
         let (w0, w1, w2, w3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-        fine.push([w0 * a[0] + w1 * b[0] + w2 * c[0] + w3 * d[0], w0 * a[1] + w1 * b[1] + w2 * c[1] + w3 * d[1]]);
+        fine.push([
+            w0 * a[0] + w1 * b[0] + w2 * c[0] + w3 * d[0],
+            w0 * a[1] + w1 * b[1] + w2 * c[1] + w3 * d[1],
+        ]);
     }
     resample(&fine, 1.0, &lengths(&fine))
 }
@@ -233,7 +245,10 @@ fn clip_to(pts: &[Pt], w: f64, d: f64, inset: f64) -> Option<Vec<Pt>> {
 
 /// Which edge of the world (north, east, south, west) `p` lies on, within a metre; -1 none.
 fn edge_of([x, z]: Pt, w: f64, d: f64) -> i64 {
-    [z <= 1.0, x >= w - 1.0, z >= d - 1.0, x <= 1.0].iter().position(|&b| b).map_or(-1, |i| i as i64)
+    [z <= 1.0, x >= w - 1.0, z >= d - 1.0, x <= 1.0]
+        .iter()
+        .position(|&b| b)
+        .map_or(-1, |i| i as i64)
 }
 
 /// A profile along a line sampled every `STEP` m (see the TS's `profileOf`): the heights and how much it cuts and
@@ -253,14 +268,26 @@ pub fn profile_of(h: &[f64], lift: &BTreeMap<usize, f64>) -> Option<(Vec<f64>, f
         while e + 1 < n && h[e + 1].is_nan() {
             e += 1;
         }
-        let sides: Vec<f64> = [k.checked_sub(1).map(|i| h[i]), h.get(e + 1).copied()].into_iter().flatten().filter(|v| !v.is_nan()).collect();
-        let v = if sides.is_empty() { f64::INFINITY } else { sides.iter().copied().fold(f64::INFINITY, jmin) };
+        let sides: Vec<f64> = [k.checked_sub(1).map(|i| h[i]), h.get(e + 1).copied()]
+            .into_iter()
+            .flatten()
+            .filter(|v| !v.is_nan())
+            .collect();
+        let v = if sides.is_empty() {
+            f64::INFINITY
+        } else {
+            sides.iter().copied().fold(f64::INFINITY, jmin)
+        };
         bank[k..=e].fill(v);
     }
     // (Lifted: on its deck, as high as it likes.)
     let bound = |k: usize| -> (f64, f64) {
         if h[k].is_nan() {
-            if bank[k].is_finite() { (bank[k] - 1.0, bank[k] + WATER_DECK) } else { (f64::NEG_INFINITY, f64::INFINITY) }
+            if bank[k].is_finite() {
+                (bank[k] - 1.0, bank[k] + WATER_DECK)
+            } else {
+                (f64::NEG_INFINITY, f64::INFINITY)
+            }
         } else if let Some(l) = lift.get(&k) {
             (h[k] + l, f64::INFINITY)
         } else {
@@ -269,7 +296,11 @@ pub fn profile_of(h: &[f64], lift: &BTreeMap<usize, f64>) -> Option<(Vec<f64>, f
     };
     for k in 0..n {
         let (a, b) = bound(k);
-        (lo[k], hi[k]) = if k == 0 { (a, b) } else { (jmax(a, lo[k - 1] - g), jmin(b, hi[k - 1] + g)) };
+        (lo[k], hi[k]) = if k == 0 {
+            (a, b)
+        } else {
+            (jmax(a, lo[k - 1] - g), jmin(b, hi[k - 1] + g))
+        };
         if lo[k] > hi[k] + 1e-9 {
             return None;
         }
@@ -277,9 +308,29 @@ pub fn profile_of(h: &[f64], lift: &BTreeMap<usize, f64>) -> Option<(Vec<f64>, f
     let mut y = vec![0.0; n];
     let mut cut = 0.0;
     for k in (0..n).rev() {
-        let want = if h[k].is_nan() { if k + 1 < n { y[k + 1] } else { 0.0 } } else { h[k] };
-        let (a, b) = if k + 1 < n { (jmax(lo[k], y[k + 1] - g), jmin(hi[k], y[k + 1] + g)) } else { (lo[k], hi[k]) };
-        y[k] = jmax(a, jmin(b, if want.is_finite() { want } else if a.is_finite() { a } else { b }));
+        let want = if h[k].is_nan() {
+            if k + 1 < n { y[k + 1] } else { 0.0 }
+        } else {
+            h[k]
+        };
+        let (a, b) = if k + 1 < n {
+            (jmax(lo[k], y[k + 1] - g), jmin(hi[k], y[k + 1] + g))
+        } else {
+            (lo[k], hi[k])
+        };
+        y[k] = jmax(
+            a,
+            jmin(
+                b,
+                if want.is_finite() {
+                    want
+                } else if a.is_finite() {
+                    a
+                } else {
+                    b
+                },
+            ),
+        );
         if !h[k].is_nan() {
             cut += (y[k] - h[k]).abs() * STEP;
         }
@@ -288,7 +339,11 @@ pub fn profile_of(h: &[f64], lift: &BTreeMap<usize, f64>) -> Option<(Vec<f64>, f
 }
 
 /// The stretches of `pts` over the water: their first and last point's arc lengths (m), and indices.
-fn wet_runs(pts: &[Pt], wet: &dyn Fn(f64, f64) -> bool, ls: &[f64]) -> Vec<(f64, f64, usize, usize)> {
+fn wet_runs(
+    pts: &[Pt],
+    wet: &dyn Fn(f64, f64) -> bool,
+    ls: &[f64],
+) -> Vec<(f64, f64, usize, usize)> {
     let mut out = Vec::new();
     let mut from: Option<usize> = None;
     for i in 0..=pts.len() {
@@ -343,7 +398,9 @@ fn why_text(why: Why) -> String {
         Why::Water => "crosses the water too long, too slanting or too often".into(),
         Why::Grade => format!(
             "climbs too steeply for its {} % within {} m of cut and fill",
-            js::number_to_string(js::round(ROAD_KIND[RoadKind::Motorway as usize].grade * 100.0)),
+            js::number_to_string(js::round(
+                ROAD_KIND[RoadKind::Motorway as usize].grade * 100.0
+            )),
             js::number_to_string(CUT_MAX_MOTORWAY)
         ),
     }
@@ -351,14 +408,31 @@ fn why_text(why: Why) -> String {
 
 /// The heights its profile reads along `middle`, every `STEP` m (NaN over the water).
 fn heights_along(middle: &[Pt], site: &MotorwaySite, ls: &[f64]) -> Vec<f64> {
-    resample(middle, STEP, ls).into_iter().map(|[x, z]| if (site.wet)(x, z) { f64::NAN } else { site.height_at(x, z) }).collect()
+    resample(middle, STEP, ls)
+        .into_iter()
+        .map(|[x, z]| {
+            if (site.wet)(x, z) {
+                f64::NAN
+            } else {
+                site.height_at(x, z)
+            }
+        })
+        .collect()
 }
 
 /// Course `middle` judged: its score, or why it doesn't do. `index`: the roads laid already (not trails), if any.
-fn judge(middle: Vec<Pt>, line: &[Pt], site: &MotorwaySite, index: Option<&RoadIndex>) -> Result<Course, Why> {
+fn judge(
+    middle: Vec<Pt>,
+    line: &[Pt],
+    site: &MotorwaySite,
+    index: Option<&RoadIndex>,
+) -> Result<Course, Why> {
     let (land, areas, wet) = (site.land, site.areas, site.wet);
     let (w, d) = (land.w, land.d);
-    let (a, b) = (edge_of(middle[0], w, d), edge_of(middle[middle.len() - 1], w, d));
+    let (a, b) = (
+        edge_of(middle[0], w, d),
+        edge_of(middle[middle.len() - 1], w, d),
+    );
     if a < 0 || b < 0 || (a + 2) % 4 != b {
         return Err(Why::Edge);
     }
@@ -370,7 +444,13 @@ fn judge(middle: Vec<Pt>, line: &[Pt], site: &MotorwaySite, index: Option<&RoadI
     for i in (0..middle.len()).step_by(4) {
         let [x, z] = middle[i];
         let by = [z, w - x, d - z, x];
-        if by.iter().enumerate().any(|(k, &v)| k as i64 != a && k as i64 != b && v < SIDE_CLEAR) && lm[i] > SIDE_CLEAR && lm[i] < l_m - SIDE_CLEAR {
+        if by
+            .iter()
+            .enumerate()
+            .any(|(k, &v)| k as i64 != a && k as i64 != b && v < SIDE_CLEAR)
+            && lm[i] > SIDE_CLEAR
+            && lm[i] < l_m - SIDE_CLEAR
+        {
             return Err(Why::Side);
         }
     }
@@ -383,7 +463,11 @@ fn judge(middle: Vec<Pt>, line: &[Pt], site: &MotorwaySite, index: Option<&RoadI
         if off < TOWN_CLEAR + OUTER {
             return Err(Why::Town);
         }
-        if areas.iter().enumerate().any(|(k, v)| k > 0 && off_rect(&v.rect, p) < HAMLET_CLEAR + OUTER) {
+        if areas
+            .iter()
+            .enumerate()
+            .any(|(k, v)| k > 0 && off_rect(&v.rect, p) < HAMLET_CLEAR + OUTER)
+        {
             return Err(Why::Village);
         }
     }
@@ -392,7 +476,10 @@ fn judge(middle: Vec<Pt>, line: &[Pt], site: &MotorwaySite, index: Option<&RoadI
     }
     if let Some(index) = index {
         for i in (0..middle.len()).step_by(4) {
-            if index.nearest(middle[i][0], middle[i][1], Some(ROAD_CLEAR)).is_some() {
+            if index
+                .nearest(middle[i][0], middle[i][1], Some(ROAD_CLEAR))
+                .is_some()
+            {
                 return Err(Why::Road);
             }
         }
@@ -407,7 +494,14 @@ fn judge(middle: Vec<Pt>, line: &[Pt], site: &MotorwaySite, index: Option<&RoadI
     let mut water = 0.0;
     for &(s0, s1, i0, i1) in &runs {
         let along = s1 - s0 + 1.0;
-        if along > (if at_end(i0, i1) { WATER_END } else { WATER_MOST }) || (i0 == 0 && i1 == middle.len() - 1) {
+        if along
+            > (if at_end(i0, i1) {
+                WATER_END
+            } else {
+                WATER_MOST
+            })
+            || (i0 == 0 && i1 == middle.len() - 1)
+        {
             return Err(Why::Water);
         }
         let pa = point_at(&middle, (s0 + s1) / 2.0, ls);
@@ -430,7 +524,12 @@ fn judge(middle: Vec<Pt>, line: &[Pt], site: &MotorwaySite, index: Option<&RoadI
         return Err(Why::Grade);
     };
     let score = (cut / ls[ls.len() - 1]) * 20.0 + water * 0.4 + (reach - REACH_AIM).abs() * 0.05;
-    Ok(Course { middle, line: line.to_vec(), heights, score })
+    Ok(Course {
+        middle,
+        line: line.to_vec(),
+        heights,
+        score,
+    })
 }
 
 /// The courses it tries (see the TS's `candidates`).
@@ -453,11 +552,27 @@ fn candidates(site: &MotorwaySite) -> Vec<Vec<Pt>> {
         l: if across == 0 { w } else { d },
         s: if across == 0 { d } else { w },
         lo: if across == 0 { main.z } else { main.x },
-        hi: if across == 0 { main.z + main.d } else { main.x + main.w },
+        hi: if across == 0 {
+            main.z + main.d
+        } else {
+            main.x + main.w
+        },
         across,
     };
-    let span = |f: &Frame, r: &Rect| if f.across == 0 { (r.z, r.d) } else { (r.x, r.w) };
-    let lay = |f: &Frame, ctrl: [Pt; 4]| bezier(if f.across == 0 { ctrl } else { ctrl.map(|[x, z]| [z, x]) });
+    let span = |f: &Frame, r: &Rect| {
+        if f.across == 0 {
+            (r.z, r.d)
+        } else {
+            (r.x, r.w)
+        }
+    };
+    let lay = |f: &Frame, ctrl: [Pt; 4]| {
+        bezier(if f.across == 0 {
+            ctrl
+        } else {
+            ctrl.map(|[x, z]| [z, x])
+        })
+    };
     for across in [0u8, 1] {
         let f = frame(across);
         for side in [-1.0, 1.0] {
@@ -466,7 +581,9 @@ fn candidates(site: &MotorwaySite) -> Vec<Vec<Pt>> {
                 let at = if side < 0.0 { f.lo - off } else { f.hi + off };
                 areas.iter().enumerate().all(|(k, v)| {
                     let (a, wd) = span(&f, &v.rect);
-                    k == 0 || a - at > HAMLET_CLEAR + OUTER + 10.0 || at - a - wd > HAMLET_CLEAR + OUTER + 10.0
+                    k == 0
+                        || a - at > HAMLET_CLEAR + OUTER + 10.0
+                        || at - a - wd > HAMLET_CLEAR + OUTER + 10.0
                 })
             };
             let mut open: Vec<f64> = Vec::new();
@@ -477,18 +594,31 @@ fn candidates(site: &MotorwaySite) -> Vec<Vec<Pt>> {
                 }
                 off += 10.0;
             }
-            let offs = if open.is_empty() { vec![80.0, 150.0, 210.0] } else { vec![open[0], open[open.len() / 2], open[open.len() - 1]] };
+            let offs = if open.is_empty() {
+                vec![80.0, 150.0, 210.0]
+            } else {
+                vec![open[0], open[open.len() / 2], open[open.len() - 1]]
+            };
             for off in offs {
                 let pass = if side < 0.0 { f.lo - off } else { f.hi + off };
                 for v in 0..2 {
-                    let mut tilt = || pass + (rand.next() - 0.5) * f.s * (if v == 0 { 0.12 } else { 0.5 });
+                    let mut tilt =
+                        || pass + (rand.next() - 0.5) * f.s * (if v == 0 { 0.12 } else { 0.5 });
                     let e0 = jmax(40.0, jmin(f.s - 40.0, tilt()));
                     let e1 = jmax(40.0, jmin(f.s - 40.0, tilt()));
                     if pass < 40.0 || pass > f.s - 40.0 {
                         continue;
                     }
                     let k = 0.35;
-                    out.push(lay(&f, [[-OUT, e0], [f.l * 0.36, pass + (e0 - pass) * k], [f.l * 0.64, pass + (e1 - pass) * k], [f.l + OUT, e1]]));
+                    out.push(lay(
+                        &f,
+                        [
+                            [-OUT, e0],
+                            [f.l * 0.36, pass + (e0 - pass) * k],
+                            [f.l * 0.64, pass + (e1 - pass) * k],
+                            [f.l + OUT, e1],
+                        ],
+                    ));
                 }
             }
         }
@@ -498,11 +628,23 @@ fn candidates(site: &MotorwaySite) -> Vec<Vec<Pt>> {
     for across in [0u8, 1] {
         let f = frame(across);
         for side in [-1.0, 1.0] {
-            let pass = if side < 0.0 { jmax(SIDE_CLEAR + EDGE_IN, f.lo - TOWN_REACH + EDGE_IN) } else { jmin(f.s - SIDE_CLEAR - EDGE_IN, f.hi + TOWN_REACH - EDGE_IN) };
+            let pass = if side < 0.0 {
+                jmax(SIDE_CLEAR + EDGE_IN, f.lo - TOWN_REACH + EDGE_IN)
+            } else {
+                jmin(f.s - SIDE_CLEAR - EDGE_IN, f.hi + TOWN_REACH - EDGE_IN)
+            };
             if (if side < 0.0 { f.lo - pass } else { pass - f.hi }) < TOWN_CLEAR + OUTER + 6.0 {
                 continue;
             }
-            out.push(lay(&f, [[-OUT, pass], [f.l * 0.36, pass], [f.l * 0.64, pass], [f.l + OUT, pass]]));
+            out.push(lay(
+                &f,
+                [
+                    [-OUT, pass],
+                    [f.l * 0.36, pass],
+                    [f.l * 0.64, pass],
+                    [f.l + OUT, pass],
+                ],
+            ));
         }
     }
     out
@@ -551,7 +693,12 @@ pub fn route_motorway(site: &MotorwaySite) -> Result<MotorwayRoute, String> {
         None => why.push((y, 1)),
     };
     // (The roads laid already, not trails, as every course is judged against them.)
-    let others: Vec<RoadPlan> = site.roads.iter().filter(|r| r.kind != Some(RoadKind::Trail)).cloned().collect();
+    let others: Vec<RoadPlan> = site
+        .roads
+        .iter()
+        .filter(|r| r.kind != Some(RoadKind::Trail))
+        .cloned()
+        .collect();
     let index = (!others.is_empty()).then(|| RoadIndex::new(&others));
     let mut fit: Vec<Course> = Vec::new();
     for line in candidates(site) {
@@ -568,7 +715,11 @@ pub fn route_motorway(site: &MotorwaySite) -> Result<MotorwayRoute, String> {
     let skip = site.skip.unwrap_or(0);
     let want = skip + 1;
     // Of the courses that fit, the best first with a gate, the first `ROOM_TRIES` of those, the most room first.
-    fit.sort_by(|a, b| a.score.partial_cmp(&b.score).unwrap_or(std::cmp::Ordering::Equal));
+    fit.sort_by(|a, b| {
+        a.score
+            .partial_cmp(&b.score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let mut all: Vec<(MotorwayRoute, f64)> = Vec::new();
     let mut tries = 0;
     for best in &fit {
@@ -582,7 +733,15 @@ pub fn route_motorway(site: &MotorwaySite) -> Result<MotorwayRoute, String> {
         };
         let (name, junction) = names_of(site.seed);
         let blocked = blocked_of(&best.middle, &gates, land, site.areas);
-        let route = MotorwayRoute { middle: best.middle.clone(), ways, blocked, gates, name, junction, heights: best.heights.clone() };
+        let route = MotorwayRoute {
+            middle: best.middle.clone(),
+            ways,
+            blocked,
+            gates,
+            name,
+            junction,
+            heights: best.heights.clone(),
+        };
         let room = match site.room {
             Some(r) => r(&|rect: &Rect| clear_of_motorway(&route.middle, &route.gates, rect)),
             None => full,
@@ -610,12 +769,16 @@ pub fn route_motorway(site: &MotorwaySite) -> Result<MotorwayRoute, String> {
         Some(Why::Room)
     } else {
         let mut sorted = why.clone();
-        sorted.sort_by(|a, b| b.1.cmp(&a.1));
+        sorted.sort_by_key(|e| std::cmp::Reverse(e.1));
         sorted.first().map(|e| e.0)
     };
     Err(format!(
         "No motorway: {} {}.",
-        if most == Some(Why::Room) { "every course that fits" } else { "every course tried" },
+        if most == Some(Why::Room) {
+            "every course that fits"
+        } else {
+            "every course tried"
+        },
         most.map_or("fails".to_string(), why_text)
     ))
 }
@@ -628,7 +791,11 @@ pub fn with_villages(route: &MotorwayRoute, site: &MotorwaySite) -> MotorwayRout
         return route.clone();
     }
     let blocked = blocked_of(&route.middle, &gates, site.land, site.areas);
-    MotorwayRoute { gates, blocked, ..route.clone() }
+    MotorwayRoute {
+        gates,
+        blocked,
+        ..route.clone()
+    }
 }
 
 /// Whether a village's box `rect` keeps clear of the route (`middle`, `gates`): `HAMLET_CLEAR` m off its
@@ -639,12 +806,18 @@ pub fn clear_of_motorway(middle: &[Pt], gates: &[Gate], rect: &Rect) -> bool {
     let reach = jmax(HAMLET_CLEAR + OUTER, JUNCTION_CLEAR);
     for (i0, i1, x0, z0, x1, z1) in boxes {
         // (A stretch whose box lies further off than either keeps: none of its points nearer.)
-        if x0 - reach > rect.x + rect.w || rect.x - reach > x1 || z0 - reach > rect.z + rect.d || rect.z - reach > z1 {
+        if x0 - reach > rect.x + rect.w
+            || rect.x - reach > x1
+            || z0 - reach > rect.z + rect.d
+            || rect.z - reach > z1
+        {
             continue;
         }
         for i in i0..=i1 {
             let off = off_rect(rect, middle[i]);
-            if off < HAMLET_CLEAR + OUTER || (off < JUNCTION_CLEAR && (ls[i] - junction).abs() <= JUNCTION_REACH) {
+            if off < HAMLET_CLEAR + OUTER
+                || (off < JUNCTION_CLEAR && (ls[i] - junction).abs() <= JUNCTION_REACH)
+            {
                 return false;
             }
         }
@@ -660,7 +833,16 @@ fn chunks_of(middle: &[Pt]) -> (Vec<f64>, Vec<Chunk>) {
     while i0 < middle.len() {
         let i1 = (middle.len() - 1).min(i0 + CHUNK - 1);
         let pts = &middle[i0..=i1];
-        let f = |k: usize, most: bool| pts.iter().map(|p| p[k]).fold(if most { f64::NEG_INFINITY } else { f64::INFINITY }, if most { jmax } else { jmin });
+        let f = |k: usize, most: bool| {
+            pts.iter().map(|p| p[k]).fold(
+                if most {
+                    f64::NEG_INFINITY
+                } else {
+                    f64::INFINITY
+                },
+                if most { jmax } else { jmin },
+            )
+        };
         boxes.push((i0, i1, f(0, false), f(1, false), f(0, true), f(1, true)));
         i0 += CHUNK;
     }
@@ -680,7 +862,10 @@ fn gates_of(middle: &[Pt], heights: &[f64], site: &MotorwaySite) -> Vec<Gate> {
         let k = js::round(pmath::atan2(n[1], n[0]) / (PI / 4.0));
         let a = (k * PI) / 4.0;
         let across: Pt = [js::round(pmath::cos(a)), js::round(pmath::sin(a))];
-        let off = pmath::acos(jmin(1.0, (n[0] * across[0] + n[1] * across[1]).abs() / pmath::hypot(across[0], across[1])));
+        let off = pmath::acos(jmin(
+            1.0,
+            (n[0] * across[0] + n[1] * across[1]).abs() / pmath::hypot(across[0], across[1]),
+        ));
         (across, off)
     };
     let mut chosen: Vec<Gate> = Vec::new();
@@ -698,7 +883,12 @@ fn gates_of(middle: &[Pt], heights: &[f64], site: &MotorwaySite) -> Vec<Gate> {
     };
     // Whether a gate may go at `s` whatever the gates chosen.
     let fits_at = |s: f64| -> bool {
-        let got = s >= GATE_END && s <= l_total - GATE_END && runs.iter().all(|&(s0, s1, _, _)| s < s0 - GATE_WATER || s > s1 + GATE_WATER) && square_at(s).1 <= GATE_SQUARE;
+        let got = s >= GATE_END
+            && s <= l_total - GATE_END
+            && runs
+                .iter()
+                .all(|&(s0, s1, _, _)| s < s0 - GATE_WATER || s > s1 + GATE_WATER)
+            && square_at(s).1 <= GATE_SQUARE;
         if !got {
             return false;
         }
@@ -706,7 +896,10 @@ fn gates_of(middle: &[Pt], heights: &[f64], site: &MotorwaySite) -> Vec<Gate> {
         let (p, n) = (pa.p, right_of(pa.t));
         // (Its way across in the world, out past where the country roads keep off; and dry.)
         [-1.0, 1.0].iter().all(|&k| {
-            let q: Pt = [p[0] + n[0] * k * (JUNCTION_BAND + CELL * 4.0), p[1] + n[1] * k * (JUNCTION_BAND + CELL * 4.0)];
+            let q: Pt = [
+                p[0] + n[0] * k * (JUNCTION_BAND + CELL * 4.0),
+                p[1] + n[1] * k * (JUNCTION_BAND + CELL * 4.0),
+            ];
             q[0] > 8.0 && q[1] > 8.0 && q[0] < site.land.w - 8.0 && q[1] < site.land.d - 8.0
         }) && [-1.0, 1.0].iter().all(|&k| {
             let mut dd = 0.0;
@@ -720,7 +913,12 @@ fn gates_of(middle: &[Pt], heights: &[f64], site: &MotorwaySite) -> Vec<Gate> {
         })
     };
     // The best gate within `GATE_LOOK` m of `want` (the squarest, then the nearest), if one may go there.
-    let place = |chosen: &mut Vec<Gate>, lifts: &mut BTreeMap<usize, f64>, want: f64, apart: f64, allow: &dyn Fn(f64) -> bool| -> bool {
+    let place = |chosen: &mut Vec<Gate>,
+                 lifts: &mut BTreeMap<usize, f64>,
+                 want: f64,
+                 apart: f64,
+                 allow: &dyn Fn(f64) -> bool|
+     -> bool {
         let mut pick: Option<(f64, f64, BTreeMap<usize, f64>)> = None;
         let mut s = jmax(0.0, want - GATE_LOOK);
         while s <= jmin(l_total, want + GATE_LOOK) {
@@ -739,18 +937,40 @@ fn gates_of(middle: &[Pt], heights: &[f64], site: &MotorwaySite) -> Vec<Gate> {
             return false;
         };
         lifts.extend(lift);
-        chosen.push(Gate { s, p: point_at(middle, s, &ls).p, across: square_at(s).0 });
+        chosen.push(Gate {
+            s,
+            p: point_at(middle, s, &ls).p,
+            across: square_at(s).0,
+        });
         true
     };
     // The junction's: the nearest the main town, where a road from the town could climb to it.
     let bx = &site.areas[0].rect;
     let reach = |s: f64| {
         let p = point_at(middle, s, &ls).p;
-        let q: Pt = [jmax(bx.x, jmin(bx.x + bx.w, p[0])), jmax(bx.z, jmin(bx.z + bx.d, p[1]))];
-        (site.height_at(p[0], p[1]) - site.height_at(q[0], q[1])).abs() <= REACHABLE * COUNTRY_GRADE * dist(p, q)
+        let q: Pt = [
+            jmax(bx.x, jmin(bx.x + bx.w, p[0])),
+            jmax(bx.z, jmin(bx.z + bx.d, p[1])),
+        ];
+        (site.height_at(p[0], p[1]) - site.height_at(q[0], q[1])).abs()
+            <= REACHABLE * COUNTRY_GRADE * dist(p, q)
     };
-    let mut by_town: Vec<(f64, f64)> = ls.iter().enumerate().filter(|(i, _)| i % 8 == 0).map(|(i, &s)| (s, dist(middle[i], town))).collect();
-    by_town.sort_by(|a, b| (a.1 - b.1).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal).then((a.0 - b.0).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)));
+    let mut by_town: Vec<(f64, f64)> = ls
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| i % 8 == 0)
+        .map(|(i, &s)| (s, dist(middle[i], town)))
+        .collect();
+    by_town.sort_by(|a, b| {
+        (a.1 - b.1)
+            .partial_cmp(&0.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(
+                (a.0 - b.0)
+                    .partial_cmp(&0.0)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
+    });
     for &(s, _) in &by_town {
         if place(&mut chosen, &mut lifts, s, 0.0, &reach) {
             break;
@@ -773,7 +993,13 @@ fn gates_of(middle: &[Pt], heights: &[f64], site: &MotorwaySite) -> Vec<Gate> {
         if side_of(v.centre) == town_side {
             continue;
         }
-        place(&mut chosen, &mut lifts, nearest(middle, v.centre[0], v.centre[1], Some(&ls)).s, apart, &|_| true);
+        place(
+            &mut chosen,
+            &mut lifts,
+            nearest(middle, v.centre[0], v.centre[1], Some(&ls)).s,
+            apart,
+            &|_| true,
+        );
     }
     while chosen.len() < GATES {
         let mut cuts = vec![0.0];
@@ -790,7 +1016,13 @@ fn gates_of(middle: &[Pt], heights: &[f64], site: &MotorwaySite) -> Vec<Gate> {
         if longest[1] - longest[0] < apart * 2.0 {
             break;
         }
-        if !place(&mut chosen, &mut lifts, (longest[0] + longest[1]) / 2.0, apart, &|_| true) {
+        if !place(
+            &mut chosen,
+            &mut lifts,
+            (longest[0] + longest[1]) / 2.0,
+            apart,
+            &|_| true,
+        ) {
             break;
         }
     }
@@ -806,11 +1038,23 @@ fn blocked_of(middle: &[Pt], gates: &[Gate], land: &Cells, areas: &[Area]) -> Ve
     let junction = &gates[0];
     let open = |c: Pt| areas.iter().all(|a| off_rect(&a.rect, c) >= AREA_OPEN);
     for i in (0..middle.len()).step_by(2) {
-        land.mark(&mut out, middle[i], if (ls[i] - junction.s).abs() <= JUNCTION_REACH { JUNCTION_BAND } else { BAND }, Some(&open));
+        land.mark(
+            &mut out,
+            middle[i],
+            if (ls[i] - junction.s).abs() <= JUNCTION_REACH {
+                JUNCTION_BAND
+            } else {
+                BAND
+            },
+            Some(&open),
+        );
     }
     for (k, g) in gates.iter().enumerate() {
         let reach = (if k == 0 { JUNCTION_BAND } else { BAND }) + CELL * 2.0;
-        let (cx, cz) = ((g.p[0] / CELL).floor() as i64, (g.p[1] / CELL).floor() as i64);
+        let (cx, cz) = (
+            (g.p[0] / CELL).floor() as i64,
+            (g.p[1] / CELL).floor() as i64,
+        );
         let (dx, dz) = (g.across[0] as i64, g.across[1] as i64);
         let n = (reach / (CELL * pmath::hypot(g.across[0], g.across[1]))).ceil() as i64 + 1;
         let mut clear = |x: i64, z: i64| {
@@ -833,14 +1077,21 @@ fn blocked_of(middle: &[Pt], gates: &[Gate], land: &Cells, areas: &[Area]) -> Ve
 /// near one on the side `town` is on, and the way across from it.
 pub fn gate_ends(route: &MotorwayRoute, town: Pt) -> (Pt, Pt, Pt) {
     let g = &route.gates[0];
-    let c: Pt = [((g.p[0] / CELL).floor() + 0.5) * CELL, ((g.p[1] / CELL).floor() + 0.5) * CELL];
+    let c: Pt = [
+        ((g.p[0] / CELL).floor() + 0.5) * CELL,
+        ((g.p[1] / CELL).floor() + 0.5) * CELL,
+    ];
     let l = pmath::hypot(g.across[0], g.across[1]);
     let mut dir: Pt = [g.across[0] / l, g.across[1] / l];
     if (town[0] - c[0]) * dir[0] + (town[1] - c[1]) * dir[1] > 0.0 {
         dir = [-dir[0], -dir[1]];
     }
     let reach = (((JUNCTION_BAND + CELL * 2.0) / (CELL * l)).ceil() + 1.0) * CELL * l;
-    ([c[0] - dir[0] * reach, c[1] - dir[1] * reach], [c[0] + dir[0] * reach, c[1] + dir[1] * reach], dir)
+    (
+        [c[0] - dir[0] * reach, c[1] - dir[1] * reach],
+        [c[0] + dir[0] * reach, c[1] + dir[1] * reach],
+        dir,
+    )
 }
 
 /// Where each road of `roads` (not a motorway's, a ramp or a trail) crosses middle line `middle`, in the roads' order.
@@ -856,8 +1107,12 @@ pub fn crossings(middle: &[Pt], roads: &[RoadPlan]) -> Vec<Crossing> {
         for j in 0..r.points.len().saturating_sub(1) {
             let (p, q) = (r.points[j], r.points[j + 1]);
             let mut seen: Vec<usize> = Vec::new();
-            for cz in (jmin(p[1], q[1]) / SEG_CELL).floor() as i64..=(jmax(p[1], q[1]) / SEG_CELL).floor() as i64 {
-                for cx in (jmin(p[0], q[0]) / SEG_CELL).floor() as i64..=(jmax(p[0], q[0]) / SEG_CELL).floor() as i64 {
+            for cz in (jmin(p[1], q[1]) / SEG_CELL).floor() as i64
+                ..=(jmax(p[1], q[1]) / SEG_CELL).floor() as i64
+            {
+                for cx in (jmin(p[0], q[0]) / SEG_CELL).floor() as i64
+                    ..=(jmax(p[0], q[0]) / SEG_CELL).floor() as i64
+                {
                     for &e in grid.get(&grid_key(cx, cz)).map_or(&[][..], |v| &v[..]) {
                         let k = e - 1;
                         if seen.contains(&k) {
@@ -871,13 +1126,22 @@ pub fn crossings(middle: &[Pt], roads: &[RoadPlan]) -> Vec<Crossing> {
                         if hit.t < 0.0 || hit.t >= 1.0 || hit.u < 0.0 || hit.u >= 1.0 {
                             continue;
                         }
-                        out.push(Crossing { road: ri, s: lr[j] + hit.t * (lr[j + 1] - lr[j]), m: lm[k] + hit.u * (lm[k + 1] - lm[k]), angle: segment_angle(p, q, a, b) });
+                        out.push(Crossing {
+                            road: ri,
+                            s: lr[j] + hit.t * (lr[j + 1] - lr[j]),
+                            m: lm[k] + hit.u * (lm[k + 1] - lm[k]),
+                            angle: segment_angle(p, q, a, b),
+                        });
                     }
                 }
             }
         }
     }
-    out.sort_by(|x, y| x.road.cmp(&y.road).then(x.s.partial_cmp(&y.s).unwrap_or(std::cmp::Ordering::Equal)));
+    out.sort_by(|x, y| {
+        x.road
+            .cmp(&y.road)
+            .then(x.s.partial_cmp(&y.s).unwrap_or(std::cmp::Ordering::Equal))
+    });
     out
 }
 
@@ -894,12 +1158,27 @@ pub struct MotorwayLaid {
 /// The motorway laid on `route` over the roads laid since (`roads`, its own go at index `base` on): raised where each
 /// road crosses under it, bridged over its water, its half-diamond on the crossing nearest the main town (`town`) that
 /// has room. Named by `name`. None if no crossing has room for its junction.
-pub fn finish_motorway(route: &MotorwayRoute, roads: &[RoadPlan], wet: &dyn Fn(f64, f64) -> bool, town: Pt, base: usize, name: &mut dyn FnMut(&str) -> String) -> Option<MotorwayLaid> {
+pub fn finish_motorway(
+    route: &MotorwayRoute,
+    roads: &[RoadPlan],
+    wet: &dyn Fn(f64, f64) -> bool,
+    town: Pt,
+    base: usize,
+    name: &mut dyn FnMut(&str) -> String,
+) -> Option<MotorwayLaid> {
     let found = crossings(&route.middle, roads);
     let lm = lengths(&route.middle);
-    let far: Vec<f64> = found.iter().map(|c| dist(point_at(&route.middle, c.m, &lm).p, town)).collect();
+    let far: Vec<f64> = found
+        .iter()
+        .map(|c| dist(point_at(&route.middle, c.m, &lm).p, town))
+        .collect();
     let mut by_town: Vec<usize> = (0..found.len()).collect();
-    by_town.sort_by(|&a, &b| (far[a] - far[b]).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal).then(found[a].road.cmp(&found[b].road)));
+    by_town.sort_by(|&a, &b| {
+        (far[a] - far[b])
+            .partial_cmp(&0.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(found[a].road.cmp(&found[b].road))
+    });
     let index = RoadIndex::new(roads);
     for ci in by_town {
         let c = &found[ci];
@@ -909,17 +1188,40 @@ pub fn finish_motorway(route: &MotorwayRoute, roads: &[RoadPlan], wet: &dyn Fn(f
         let Some((off, on, _)) = half_diamond(route, ci, &found, roads, &index, wet) else {
             continue;
         };
-        let ways = [decked(&route.ways[0], &found, roads, wet), decked(&route.ways[1], &found, roads, wet)];
+        let ways = [
+            decked(&route.ways[0], &found, roads, wet),
+            decked(&route.ways[1], &found, roads, wet),
+        ];
         let dir = compass(&route.middle);
         let named = |mut r: RoadPlan, n: String| {
             r.name = Some(n);
             r
         };
         let mut laid = Vec::with_capacity(4);
-        laid.push(named(ways[0].0.clone(), name(&format!("{} {}", route.name, dir[0]))));
-        laid.push(named(ways[1].0.clone(), name(&format!("{} {}", route.name, dir[1]))));
-        laid.push(named(off, name(&format!("{} Junction {} Exit", route.name, js::number_to_string(route.junction)))));
-        laid.push(named(on, name(&format!("{} Junction {} Entry", route.name, js::number_to_string(route.junction)))));
+        laid.push(named(
+            ways[0].0.clone(),
+            name(&format!("{} {}", route.name, dir[0])),
+        ));
+        laid.push(named(
+            ways[1].0.clone(),
+            name(&format!("{} {}", route.name, dir[1])),
+        ));
+        laid.push(named(
+            off,
+            name(&format!(
+                "{} Junction {} Exit",
+                route.name,
+                js::number_to_string(route.junction)
+            )),
+        ));
+        laid.push(named(
+            on,
+            name(&format!(
+                "{} Junction {} Entry",
+                route.name,
+                js::number_to_string(route.junction)
+            )),
+        ));
         let mut under: Vec<(usize, Vec<(usize, f64)>)> = Vec::new();
         for (k, w) in ways.iter().enumerate() {
             for &(road, s) in &w.1 {
@@ -930,9 +1232,19 @@ pub fn finish_motorway(route: &MotorwayRoute, roads: &[RoadPlan], wet: &dyn Fn(f
             }
         }
         for (_, list) in &mut under {
-            list.sort_by(|a, b| (a.1 - b.1).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal).then(a.0.cmp(&b.0)));
+            list.sort_by(|a, b| {
+                (a.1 - b.1)
+                    .partial_cmp(&0.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then(a.0.cmp(&b.0))
+            });
         }
-        return Some(MotorwayLaid { roads: laid, under, junction: c.road, crossings: found });
+        return Some(MotorwayLaid {
+            roads: laid,
+            under,
+            junction: c.road,
+            crossings: found,
+        });
     }
     None
 }
@@ -943,7 +1255,11 @@ fn compass(middle: &[Pt]) -> [&'static str; 2] {
     let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
     // (North is -z.)
     if dx.abs() >= dz.abs() {
-        if dx > 0.0 { ["Eastbound", "Westbound"] } else { ["Westbound", "Eastbound"] }
+        if dx > 0.0 {
+            ["Eastbound", "Westbound"]
+        } else {
+            ["Westbound", "Eastbound"]
+        }
     } else if dz > 0.0 {
         ["Southbound", "Northbound"]
     } else {
@@ -953,7 +1269,12 @@ fn compass(middle: &[Pt]) -> [&'static str; 2] {
 
 /// Carriageway `way` with its decks (`raised` over each road crossing it, `bridge` over its water, `crosses`), and
 /// where along each road it crosses it is.
-fn decked(way: &RoadPlan, found: &[Crossing], roads: &[RoadPlan], wet: &dyn Fn(f64, f64) -> bool) -> (RoadPlan, Vec<(usize, f64)>) {
+fn decked(
+    way: &RoadPlan,
+    found: &[Crossing],
+    roads: &[RoadPlan],
+    wet: &dyn Fn(f64, f64) -> bool,
+) -> (RoadPlan, Vec<(usize, f64)>) {
     let ls = lengths(&way.points);
     let l_total = ls[ls.len() - 1];
     let mut crosses: Vec<(usize, f64, f64)> = Vec::new();
@@ -963,18 +1284,32 @@ fn decked(way: &RoadPlan, found: &[Crossing], roads: &[RoadPlan], wet: &dyn Fn(f
         let Some((s, u, angle)) = cross_one(&way.points, &r.points) else {
             continue;
         };
-        let half = jmax(OVER_HALF, (r.width / 2.0 + 8.0) / jmax(0.3, pmath::sin(angle)) + 4.0);
+        let half = jmax(
+            OVER_HALF,
+            (r.width / 2.0 + 8.0) / jmax(0.3, pmath::sin(angle)) + 4.0,
+        );
         crosses.push((c.road, round2(s), round2(u)));
         spans.push([jmax(0.0, s - half), jmin(l_total, s + half)]);
     }
     let mut out = way.clone();
-    let raised: Vec<[f64; 2]> = merge_spans(&spans, MERGE_SPANS).into_iter().map(|[a, b]| [round2(a), round2(b)]).collect();
+    let raised: Vec<[f64; 2]> = merge_spans(&spans, MERGE_SPANS)
+        .into_iter()
+        .map(|[a, b]| [round2(a), round2(b)])
+        .collect();
     if !raised.is_empty() {
         out.raised = Some(raised);
     }
     let runs = wet_runs(&way.points, wet, &ls);
     if !runs.is_empty() {
-        let decks: Vec<[f64; 2]> = runs.iter().map(|&(s0, s1, _, _)| [round2(jmax(0.0, s0 - DECK_PAST)), round2(jmin(l_total, s1 + DECK_PAST))]).collect();
+        let decks: Vec<[f64; 2]> = runs
+            .iter()
+            .map(|&(s0, s1, _, _)| {
+                [
+                    round2(jmax(0.0, s0 - DECK_PAST)),
+                    round2(jmin(l_total, s1 + DECK_PAST)),
+                ]
+            })
+            .collect();
         out.bridge = Some(decks[0]);
         if decks.len() > 1 {
             out.bridges = Some(decks[1..].to_vec());
@@ -982,7 +1317,15 @@ fn decked(way: &RoadPlan, found: &[Crossing], roads: &[RoadPlan], wet: &dyn Fn(f
     }
     if !crosses.is_empty() {
         crosses.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-        out.crosses = Some(crosses.iter().map(|&(road, s, _)| RoadCrossing { road: road as f64, s }).collect());
+        out.crosses = Some(
+            crosses
+                .iter()
+                .map(|&(road, s, _)| RoadCrossing {
+                    road: road as f64,
+                    s,
+                })
+                .collect(),
+        );
     }
     let under = crosses.iter().map(|&(road, _, u)| (road, u)).collect();
     (out, under)
@@ -996,8 +1339,12 @@ fn cross_one(a: &[Pt], b: &[Pt]) -> Option<(f64, f64, f64)> {
     for j in 0..b.len().saturating_sub(1) {
         let (c, d) = (b[j], b[j + 1]);
         let mut tried: Vec<usize> = Vec::new();
-        for cz in (jmin(c[1], d[1]) / SEG_CELL).floor() as i64..=(jmax(c[1], d[1]) / SEG_CELL).floor() as i64 {
-            for cx in (jmin(c[0], d[0]) / SEG_CELL).floor() as i64..=(jmax(c[0], d[0]) / SEG_CELL).floor() as i64 {
+        for cz in (jmin(c[1], d[1]) / SEG_CELL).floor() as i64
+            ..=(jmax(c[1], d[1]) / SEG_CELL).floor() as i64
+        {
+            for cx in (jmin(c[0], d[0]) / SEG_CELL).floor() as i64
+                ..=(jmax(c[0], d[0]) / SEG_CELL).floor() as i64
+            {
                 for &e in grid.get(&grid_key(cx, cz)).map_or(&[][..], |v| &v[..]) {
                     let i = e - 1;
                     if tried.contains(&i) || best.is_some_and(|b| i >= b.0) {
@@ -1005,7 +1352,11 @@ fn cross_one(a: &[Pt], b: &[Pt]) -> Option<(f64, f64, f64)> {
                     }
                     tried.push(i);
                     let (p, q) = (a[i], a[i + 1]);
-                    if jmax(c[0], d[0]) < jmin(p[0], q[0]) || jmin(c[0], d[0]) > jmax(p[0], q[0]) || jmax(c[1], d[1]) < jmin(p[1], q[1]) || jmin(c[1], d[1]) > jmax(p[1], q[1]) {
+                    if jmax(c[0], d[0]) < jmin(p[0], q[0])
+                        || jmin(c[0], d[0]) > jmax(p[0], q[0])
+                        || jmax(c[1], d[1]) < jmin(p[1], q[1])
+                        || jmin(c[1], d[1]) > jmax(p[1], q[1])
+                    {
                         continue;
                     }
                     let Some(hit) = segment_cross(p, q, c, d) else {
@@ -1021,19 +1372,34 @@ fn cross_one(a: &[Pt], b: &[Pt]) -> Option<(f64, f64, f64)> {
     }
     let (i, j, t, u) = best?;
     let (la, lb) = (lengths(a), lengths(b));
-    Some((la[i] + t * (la[i + 1] - la[i]), lb[j] + u * (lb[j + 1] - lb[j]), segment_angle(a[i], a[i + 1], b[j], b[j + 1])))
+    Some((
+        la[i] + t * (la[i + 1] - la[i]),
+        lb[j] + u * (lb[j + 1] - lb[j]),
+        segment_angle(a[i], a[i + 1], b[j], b[j + 1]),
+    ))
 }
 
 /// The half-diamond at crossing `found[ci]`: an off-ramp from one carriageway and an on-ramp onto the other, both on
 /// one side of the road under it; None if neither side has room.
-pub fn half_diamond(route: &MotorwayRoute, ci: usize, found: &[Crossing], roads: &[RoadPlan], index: &RoadIndex, wet: &dyn Fn(f64, f64) -> bool) -> Option<(RoadPlan, RoadPlan, i8)> {
+pub fn half_diamond(
+    route: &MotorwayRoute,
+    ci: usize,
+    found: &[Crossing],
+    roads: &[RoadPlan],
+    index: &RoadIndex,
+    wet: &dyn Fn(f64, f64) -> bool,
+) -> Option<(RoadPlan, RoadPlan, i8)> {
     let c = &found[ci];
     let middle = &route.middle;
     let lm = lengths(middle);
     let l_total = lm[lm.len() - 1];
     let under = &roads[c.road];
     let lu = lengths(&under.points);
-    let sides: [i8; 2] = if c.m > l_total / 2.0 { [-1, 1] } else { [1, -1] };
+    let sides: [i8; 2] = if c.m > l_total / 2.0 {
+        [-1, 1]
+    } else {
+        [1, -1]
+    };
     for side in sides {
         // (Side -1: off the first carriageway and onto the second; side +1: off the second and onto the first.)
         let off_way = if side < 0 { 0 } else { 1 };
@@ -1043,11 +1409,19 @@ pub fn half_diamond(route: &MotorwayRoute, ci: usize, found: &[Crossing], roads:
             let Some(ramp) = ramp_of(middle, &lm, c, side as f64, lane, under, &lu) else {
                 break;
             };
-            let pts: Vec<Pt> = if k == off_way { ramp } else { ramp.into_iter().rev().collect() };
+            let pts: Vec<Pt> = if k == off_way {
+                ramp
+            } else {
+                ramp.into_iter().rev().collect()
+            };
             ramps.push(RoadPlan {
                 points: pts.iter().map(|&[x, z]| [round2(x), round2(z)]).collect(),
                 width: RAMP_WIDTH,
-                ends: if k == off_way { [RoadEnd::Merge, RoadEnd::Join] } else { [RoadEnd::Join, RoadEnd::Merge] },
+                ends: if k == off_way {
+                    [RoadEnd::Merge, RoadEnd::Join]
+                } else {
+                    [RoadEnd::Join, RoadEnd::Merge]
+                },
                 name: None,
                 lots: None,
                 island: None,
@@ -1064,24 +1438,39 @@ pub fn half_diamond(route: &MotorwayRoute, ci: usize, found: &[Crossing], roads:
             continue;
         }
         // (Room for both: dry, clear of every road but its own two, of the motorway's other crossings, of junctions.)
-        let along = [c.m + side as f64 * (RAMP_ALONG + 15.0), c.m - side as f64 * 10.0];
+        let along = [
+            c.m + side as f64 * (RAMP_ALONG + 15.0),
+            c.m - side as f64 * 10.0,
+        ];
         let (amin, amax) = (jmin(along[0], along[1]), jmax(along[0], along[1]));
         if amin < 10.0 || amax > l_total - 10.0 {
             continue;
         }
-        if found.iter().enumerate().any(|(oi, o)| oi != ci && o.m >= amin - 20.0 && o.m <= amax + 20.0) {
+        if found
+            .iter()
+            .enumerate()
+            .any(|(oi, o)| oi != ci && o.m >= amin - 20.0 && o.m <= amax + 20.0)
+        {
             continue;
         }
         let ends = [under.points[0], under.points[under.points.len() - 1]];
         let fits = ramps.iter().all(|r| {
             let ls = lengths(&r.points);
             let joins_first = r.ends[0] == RoadEnd::Join;
-            let tee = if joins_first { r.points[0] } else { r.points[r.points.len() - 1] };
+            let tee = if joins_first {
+                r.points[0]
+            } else {
+                r.points[r.points.len() - 1]
+            };
             r.points.iter().enumerate().all(|(i, p)| {
                 if wet(p[0], p[1]) {
                     return false;
                 }
-                let from_t = if joins_first { ls[i] } else { ls[ls.len() - 1] - ls[i] };
+                let from_t = if joins_first {
+                    ls[i]
+                } else {
+                    ls[ls.len() - 1] - ls[i]
+                };
                 if from_t < 12.0 {
                     return true;
                 }
@@ -1090,7 +1479,13 @@ pub fn half_diamond(route: &MotorwayRoute, ci: usize, found: &[Crossing], roads:
                     Some(near) => near.road == c.road && from_t < 30.0,
                 }
             }) && !roads.iter().enumerate().any(|(i, o)| {
-                i != c.road && o.kind != Some(RoadKind::Trail) && [o.points[0], o.points[o.points.len() - 1]].iter().any(|&e| dist(e, tee) < TEE_APART && !ends.iter().any(|&u| dist(u, e) < 1.0))
+                i != c.road
+                    && o.kind != Some(RoadKind::Trail)
+                    && [o.points[0], o.points[o.points.len() - 1]]
+                        .iter()
+                        .any(|&e| {
+                            dist(e, tee) < TEE_APART && !ends.iter().any(|&u| dist(u, e) < 1.0)
+                        })
             })
         });
         if !fits {
@@ -1105,7 +1500,15 @@ pub fn half_diamond(route: &MotorwayRoute, ci: usize, found: &[Crossing], roads:
 
 /// A ramp's points from its merge to its T (see the TS's `rampOf`); None if the road under it doesn't run on far
 /// enough past the carriageway there, or meets the ramp too slantingly.
-fn ramp_of(middle: &[Pt], lm: &[f64], c: &Crossing, side: f64, lane: f64, under: &RoadPlan, lu: &[f64]) -> Option<Vec<Pt>> {
+fn ramp_of(
+    middle: &[Pt],
+    lm: &[f64],
+    c: &Crossing,
+    side: f64,
+    lane: f64,
+    under: &RoadPlan,
+    lu: &[f64],
+) -> Option<Vec<Pt>> {
     // A point `a` m along from the crossing (on `side`), `b` m out to the carriageway's right from its middle.
     let at = |a: f64, b: f64| -> Pt {
         let pa = point_at(middle, c.m + side * a, lm);
@@ -1119,7 +1522,10 @@ fn ramp_of(middle: &[Pt], lm: &[f64], c: &Crossing, side: f64, lane: f64, under:
         let m = nearest_on(middle, lm, p[0], p[1]);
         let pa = point_at(middle, m.s, lm);
         let r = right_of(pa.t);
-        ((p[0] - pa.p[0]) * r[0] + (p[1] - pa.p[1]) * r[1], (m.s - c.m) * side)
+        (
+            (p[0] - pa.p[0]) * r[0] + (p[1] - pa.p[1]) * r[1],
+            (m.s - c.m) * side,
+        )
     };
     // Where the road under it is `want` m across the middle line, nearest the crossing; None if it ends first.
     let tee_at = |want: f64| -> Option<(f64, f64)> {
@@ -1131,7 +1537,11 @@ fn ramp_of(middle: &[Pt], lm: &[f64], c: &Crossing, side: f64, lane: f64, under:
                     break;
                 }
                 if sign(across) == sign(want) && across.abs() >= want.abs() {
-                    return if s < 15.0 || s > l_u - 15.0 { None } else { Some((s, along)) };
+                    return if s < 15.0 || s > l_u - 15.0 {
+                        None
+                    } else {
+                        Some((s, along))
+                    };
                 }
                 s += dir * 0.5;
             }
@@ -1163,7 +1573,8 @@ fn ramp_of(middle: &[Pt], lm: &[f64], c: &Crossing, side: f64, lane: f64, under:
             let (a, b) = (pts[e.saturating_sub(8)], pts[e]);
             let l = dist(a, b);
             let l = if l == 0.0 { 1.0 } else { l };
-            if (((b[0] - a[0]) * t[1] - (b[1] - a[1]) * t[0]) / l).abs() >= pmath::sin(MEET + 0.05) {
+            if (((b[0] - a[0]) * t[1] - (b[1] - a[1]) * t[0]) / l).abs() >= pmath::sin(MEET + 0.05)
+            {
                 return Some(pts);
             }
         }
@@ -1175,8 +1586,12 @@ fn ramp_of(middle: &[Pt], lm: &[f64], c: &Crossing, side: f64, lane: f64, under:
 pub fn motorway_problems(roads: &[RoadPlan]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let name = |r: &RoadPlan| r.name.clone().unwrap_or_else(|| "undefined".into());
-    let ways: Vec<usize> = (0..roads.len()).filter(|&i| roads[i].kind == Some(RoadKind::Motorway)).collect();
-    let ramps: Vec<usize> = (0..roads.len()).filter(|&i| roads[i].kind == Some(RoadKind::Ramp)).collect();
+    let ways: Vec<usize> = (0..roads.len())
+        .filter(|&i| roads[i].kind == Some(RoadKind::Motorway))
+        .collect();
+    let ramps: Vec<usize> = (0..roads.len())
+        .filter(|&i| roads[i].kind == Some(RoadKind::Ramp))
+        .collect();
     if ways.is_empty() {
         return out;
     }
@@ -1211,7 +1626,8 @@ pub fn motorway_problems(roads: &[RoadPlan]) -> Vec<String> {
     for &i in &ramps {
         let r = &roads[i];
         // (Never across a carriageway.)
-        let inner = &r.points[3.min(r.points.len())..r.points.len().saturating_sub(3).max(3.min(r.points.len()))];
+        let inner = &r.points
+            [3.min(r.points.len())..r.points.len().saturating_sub(3).max(3.min(r.points.len()))];
         for &j in &ways {
             if cross_one(inner, &roads[j].points).is_some() {
                 out.push(format!("{} crosses {}", name(r), name(&roads[j])));
@@ -1232,12 +1648,22 @@ pub fn motorway_problems(roads: &[RoadPlan]) -> Vec<String> {
         let go: Pt = [t[0] * one, t[1] * one];
         let rl = len(&r.points);
         let mid = point_at(&r.points, rl / 2.0, &lengths(&r.points)).p;
-        let q = point_at(&w.points, nearest(&w.points, mid[0], mid[1], None).s, &lengths(&w.points)).p;
+        let q = point_at(
+            &w.points,
+            nearest(&w.points, mid[0], mid[1], None).s,
+            &lengths(&w.points),
+        )
+        .p;
         if (mid[0] - q[0]) * go[1] - (mid[1] - q[1]) * go[0] <= 0.0 {
             out.push(format!("{}: on its carriageway's left", name(r)));
         }
         // (Off a carriageway it leaves it, onto one it joins it, the way its cars go.)
-        let rt = point_at(&r.points, if e == 0 { 1.0 } else { rl - 1.0 }, &lengths(&r.points)).t;
+        let rt = point_at(
+            &r.points,
+            if e == 0 { 1.0 } else { rl - 1.0 },
+            &lengths(&r.points),
+        )
+        .t;
         if rt[0] * go[0] + rt[1] * go[1] < 0.5 {
             out.push(format!("{}: against its carriageway's way", name(r)));
         }
@@ -1247,9 +1673,13 @@ pub fn motorway_problems(roads: &[RoadPlan]) -> Vec<String> {
 
 /// Where ramp `ramp` merges with the motorway: which of its ends, there, and the carriageway nearest there (its
 /// index, how far its middle is, where along it). None: no end of it merges.
-pub fn merge_of(roads: &[RoadPlan], ramp: &RoadPlan) -> Option<(usize, Pt, Option<(usize, f64, f64)>)> {
+pub fn merge_of(roads: &[RoadPlan], ramp: &RoadPlan) -> Option<Merge> {
     let e = ramp.ends.iter().position(|&x| x == RoadEnd::Merge)?;
-    let at = if e == 0 { ramp.points[0] } else { ramp.points[ramp.points.len() - 1] };
+    let at = if e == 0 {
+        ramp.points[0]
+    } else {
+        ramp.points[ramp.points.len() - 1]
+    };
     let mut way: Option<(usize, f64, f64)> = None;
     for (j, r) in roads.iter().enumerate() {
         if r.kind != Some(RoadKind::Motorway) {
@@ -1269,7 +1699,10 @@ mod tests {
     use super::*;
 
     fn off_rect_t(r: &Rect, [x, z]: Pt) -> f64 {
-        (r.x - x).max(0.0).max(x - r.x - r.w).hypot((r.z - z).max(0.0).max(z - r.z - r.d))
+        (r.x - x)
+            .max(0.0)
+            .max(x - r.x - r.w)
+            .hypot((r.z - z).max(0.0).max(z - r.z - r.d))
     }
     fn len(r: &RoadPlan) -> f64 {
         let ls = lengths(&r.points);
@@ -1288,19 +1721,46 @@ mod tests {
         areas: Vec<Area>,
         wet: Box<dyn Fn(f64, f64) -> bool>,
     }
-    fn site(w: f64, d: f64, h: impl Fn(f64, f64) -> f64, wet: impl Fn(f64, f64) -> bool + 'static) -> Site {
+    fn site(
+        w: f64,
+        d: f64,
+        h: impl Fn(f64, f64) -> f64,
+        wet: impl Fn(f64, f64) -> bool + 'static,
+    ) -> Site {
         let mut land = Cells::new(w, d);
         for i in 0..land.gw * land.gd {
             let [x, z] = land.centre(i);
             land.height[i] = h(x, z) as f32;
             land.water[i] = u8::from(wet(x, z));
         }
-        let rect = Rect { x: w / 2.0 - 100.0, z: d / 2.0 - 100.0, w: 200.0, d: 200.0, look: None };
-        Site { land, areas: vec![Area { rect, centre: [w / 2.0, d / 2.0] }], wet: Box::new(wet) }
+        let rect = Rect {
+            x: w / 2.0 - 100.0,
+            z: d / 2.0 - 100.0,
+            w: 200.0,
+            d: 200.0,
+            look: None,
+        };
+        Site {
+            land,
+            areas: vec![Area {
+                rect,
+                centre: [w / 2.0, d / 2.0],
+            }],
+            wet: Box::new(wet),
+        }
     }
     impl Site {
         fn on<'a>(&'a self, areas: &'a [Area]) -> MotorwaySite<'a> {
-            MotorwaySite { land: &self.land, height: None, areas, roads: &[], wet: &*self.wet, seed: 7.0, room: None, skip: None }
+            MotorwaySite {
+                land: &self.land,
+                height: None,
+                areas,
+                roads: &[],
+                wet: &*self.wet,
+                seed: 7.0,
+                room: None,
+                skip: None,
+            }
         }
         fn route(&self) -> Result<MotorwayRoute, String> {
             route_motorway(&self.on(&self.areas))
@@ -1315,7 +1775,10 @@ mod tests {
         let s = flat();
         let route = s.route().unwrap();
         let middle = &route.middle;
-        assert_eq!((edge(middle[0], 832.0, 832.0) + 2) % 4, edge(middle[middle.len() - 1], 832.0, 832.0));
+        assert_eq!(
+            (edge(middle[0], 832.0, 832.0) + 2) % 4,
+            edge(middle[middle.len() - 1], 832.0, 832.0)
+        );
         for w in &route.ways {
             assert_eq!(w.kind, Some(RoadKind::Motorway));
             assert_eq!(w.ends, [RoadEnd::Out, RoadEnd::Out]);
@@ -1323,7 +1786,10 @@ mod tests {
             assert!(edge(w.points[w.points.len() - 1], 832.0, 832.0) >= 0);
             assert!(sharpest_turn(&w.points, 25.0).angle < 25.0 / BEND_RADIUS + 0.01);
         }
-        let near = middle.iter().map(|&p| off_rect_t(&s.areas[0].rect, p)).fold(f64::INFINITY, f64::min);
+        let near = middle
+            .iter()
+            .map(|&p| off_rect_t(&s.areas[0].rect, p))
+            .fold(f64::INFINITY, f64::min);
         assert!(near >= TOWN_CLEAR + APART);
         assert!(near <= TOWN_REACH);
     }
@@ -1368,7 +1834,13 @@ mod tests {
 
     #[test]
     fn none_on_an_island_with_a_wide_sea_round_it_nor_up_a_mountainside() {
-        let island = site(832.0, 832.0, |_, _| 0.0, |x, z| (x - 416.0).hypot(z - 416.0) > 300.0).route();
+        let island = site(
+            832.0,
+            832.0,
+            |_, _| 0.0,
+            |x, z| (x - 416.0).hypot(z - 416.0) > 300.0,
+        )
+        .route();
         assert!(island.unwrap_err().starts_with("No motorway: "));
         let steep = site(832.0, 832.0, |x, z| (x + z) * 0.2, |_, _| false).route();
         assert!(steep.unwrap_err().contains("climbs too steeply"));
@@ -1395,17 +1867,41 @@ mod tests {
         let l = ls[ls.len() - 1];
         let bx = |sa: f64, off: f64, side: f64| {
             let pa = point_at(middle, sa, &ls);
-            let (cx, cz) = (pa.p[0] - pa.t[1] * (off + 50.0) * side, pa.p[1] + pa.t[0] * (off + 50.0) * side);
-            Rect { x: cx - 50.0, z: cz - 50.0, w: 100.0, d: 100.0, look: None }
+            let (cx, cz) = (
+                pa.p[0] - pa.t[1] * (off + 50.0) * side,
+                pa.p[1] + pa.t[0] * (off + 50.0) * side,
+            );
+            Rect {
+                x: cx - 50.0,
+                z: cz - 50.0,
+                w: 100.0,
+                d: 100.0,
+                look: None,
+            }
         };
-        let far = if gates[0].s > l / 2.0 { 120.0 } else { l - 120.0 };
+        let far = if gates[0].s > l / 2.0 {
+            120.0
+        } else {
+            l - 120.0
+        };
         let clear = |r: &Rect| clear_of_motorway(middle, gates, r);
         assert!(!clear(&bx(far, 10.0, 1.0)));
         assert!(clear(&bx(far, HAMLET_CLEAR + APART + 15.0, 1.0)));
         assert!(!clear(&bx(gates[0].s, HAMLET_CLEAR + APART + 15.0, 1.0)));
         assert!(clear(&bx(gates[0].s, 90.0, 1.0)));
-        let villages: Vec<Area> = [bx(far, 60.0, 1.0), bx(far, 60.0, -1.0)].into_iter().map(|rect| Area { centre: [rect.x + 50.0, rect.z + 50.0], rect }).collect();
-        let areas: Vec<Area> = s.areas.iter().cloned().chain(villages.iter().cloned()).collect();
+        let villages: Vec<Area> = [bx(far, 60.0, 1.0), bx(far, 60.0, -1.0)]
+            .into_iter()
+            .map(|rect| Area {
+                centre: [rect.x + 50.0, rect.z + 50.0],
+                rect,
+            })
+            .collect();
+        let areas: Vec<Area> = s
+            .areas
+            .iter()
+            .cloned()
+            .chain(villages.iter().cloned())
+            .collect();
         let again = with_villages(&route, &s.on(&areas));
         assert_eq!(again.gates[0], gates[0]);
         assert_eq!(&again.middle, middle);
@@ -1415,7 +1911,8 @@ mod tests {
     }
 
     #[test]
-    fn its_profile_within_its_grade_cut_and_filled_no_more_than_it_may_lifted_where_a_road_passes_under() {
+    fn its_profile_within_its_grade_cut_and_filled_no_more_than_it_may_lifted_where_a_road_passes_under()
+     {
         let none = BTreeMap::new();
         assert_eq!(profile_of(&[0.0; 4], &none).unwrap().1, 0.0);
         // (A 20 m step: no profile within 5 % and 7 m of cut and fill over 4 m.)
@@ -1453,8 +1950,28 @@ mod tests {
             raised: None,
             crosses: None,
         };
-        let route = MotorwayRoute { middle: middle.clone(), ways, blocked: vec![0], gates: vec![Gate { s: 420.0, p: [420.0, 400.0], across: [0.0, 1.0] }], name: "M9".into(), junction: 4.0, heights: vec![] };
-        let laid = finish_motorway(&route, std::slice::from_ref(&road), &|_, _| false, [420.0, 200.0], 1, &mut |n| n.to_string()).unwrap();
+        let route = MotorwayRoute {
+            middle: middle.clone(),
+            ways,
+            blocked: vec![0],
+            gates: vec![Gate {
+                s: 420.0,
+                p: [420.0, 400.0],
+                across: [0.0, 1.0],
+            }],
+            name: "M9".into(),
+            junction: 4.0,
+            heights: vec![],
+        };
+        let laid = finish_motorway(
+            &route,
+            std::slice::from_ref(&road),
+            &|_, _| false,
+            [420.0, 200.0],
+            1,
+            &mut |n| n.to_string(),
+        )
+        .unwrap();
         (middle, road, laid)
     }
 
@@ -1472,36 +1989,290 @@ mod tests {
     fn a_raised_span_over_the_road_on_each_carriageway_listed_on_both_roads() {
         let (_, _, laid) = junction();
         let (a, b) = (&laid.roads[0], &laid.roads[1]);
-        assert_eq!([a.name.as_deref(), b.name.as_deref()], [Some("M9 Eastbound"), Some("M9 Westbound")]);
+        assert_eq!(
+            [a.name.as_deref(), b.name.as_deref()],
+            [Some("M9 Eastbound"), Some("M9 Westbound")]
+        );
         for (k, w) in [a, b].into_iter().enumerate() {
             // (Its points from x = 0.5, the world's edge.)
-            assert_eq!(w.crosses, Some(vec![RoadCrossing { road: 0.0, s: 419.5 }]));
-            assert!(crate::roads::deck_spans(w).iter().any(|&[s0, s1]| s0 < 415.0 && s1 > 425.0));
-            assert!(laid.under.iter().find(|e| e.0 == 0).unwrap().1.iter().any(|u| u.0 == 1 + k));
+            assert_eq!(
+                w.crosses,
+                Some(vec![RoadCrossing {
+                    road: 0.0,
+                    s: 419.5
+                }])
+            );
+            assert!(
+                crate::roads::deck_spans(w)
+                    .iter()
+                    .any(|&[s0, s1]| s0 < 415.0 && s1 > 425.0)
+            );
+            assert!(
+                laid.under
+                    .iter()
+                    .find(|e| e.0 == 0)
+                    .unwrap()
+                    .1
+                    .iter()
+                    .any(|u| u.0 == 1 + k)
+            );
         }
         assert_eq!(laid.junction, 0);
     }
 
     #[test]
-    fn a_half_diamond_two_ramps_of_110_to_140_m_to_their_carriageways_right_a_t_on_the_road_under_it() {
+    fn a_half_diamond_two_ramps_of_110_to_140_m_to_their_carriageways_right_a_t_on_the_road_under_it()
+     {
         let (_, road, laid) = junction();
         let mut roads = vec![road.clone()];
         roads.extend(laid.roads.iter().cloned());
         assert_eq!(motorway_problems(&roads), Vec::<String>::new());
-        let ramps: Vec<&RoadPlan> = laid.roads.iter().filter(|r| r.kind == Some(RoadKind::Ramp)).collect();
+        let ramps: Vec<&RoadPlan> = laid
+            .roads
+            .iter()
+            .filter(|r| r.kind == Some(RoadKind::Ramp))
+            .collect();
         assert_eq!(ramps.len(), 2);
-        assert_eq!(ramps.iter().map(|r| r.ends).collect::<Vec<_>>(), vec![[RoadEnd::Merge, RoadEnd::Join], [RoadEnd::Join, RoadEnd::Merge]]);
+        assert_eq!(
+            ramps.iter().map(|r| r.ends).collect::<Vec<_>>(),
+            vec![
+                [RoadEnd::Merge, RoadEnd::Join],
+                [RoadEnd::Join, RoadEnd::Merge]
+            ]
+        );
         for r in &ramps {
             assert!(len(r) >= RAMP_LENGTH[0] && len(r) <= RAMP_LENGTH[1]);
-            let t = if r.ends[0] == RoadEnd::Join { r.points[0] } else { r.points[r.points.len() - 1] };
+            let t = if r.ends[0] == RoadEnd::Join {
+                r.points[0]
+            } else {
+                r.points[r.points.len() - 1]
+            };
             assert!(nearest(&road.points, t[0], t[1], None).dist < 0.5);
             // (Out 25 m or more past its carriageway's middle; met at MEET or squarer.)
             assert!((t[1] - 400.0).abs() >= APART / 2.0 + 24.0);
-            let e = if r.ends[0] == RoadEnd::Join { 8.0 } else { len(r) - 8.0 };
+            let e = if r.ends[0] == RoadEnd::Join {
+                8.0
+            } else {
+                len(r) - 8.0
+            };
             assert!(pt(&r.points, e).t[0].abs() > MEET.sin());
         }
         // (Both on one side of the road under it.)
-        let sides: Vec<f64> = ramps.iter().map(|r| sign(pt(&r.points, len(r) / 2.0).p[0] - 420.0)).collect();
+        let sides: Vec<f64> = ramps
+            .iter()
+            .map(|r| sign(pt(&r.points, len(r) / 2.0).p[0] - 420.0))
+            .collect();
         assert_eq!(sides[0], sides[1]);
+    }
+}
+
+#[cfg(test)]
+mod golden {
+    //! Every call the TS generator made to the motorway while it laid the four worlds of `goldens/routes.json` (from
+    //! `goldens/g04.ts`), made again here with what it was given: each answer to the bit.
+    use super::*;
+    use crate::country_router::golden::{cells_of, num, of, picked, roads_of, unrle, worlds};
+    use serde_json::Value;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    fn route_of(v: &Value) -> MotorwayRoute {
+        MotorwayRoute {
+            middle: of(&v["middle"]),
+            ways: of(&v["ways"]),
+            blocked: unrle(&v["blocked"]),
+            gates: of(&v["gates"]),
+            name: v["name"].as_str().unwrap().into(),
+            junction: num(&v["junction"]),
+            heights: v["heights"].as_array().unwrap().iter().map(num).collect(),
+        }
+    }
+    /// Equal to the bit, NaN as NaN.
+    fn same(a: &MotorwayRoute, b: &MotorwayRoute) -> bool {
+        a.middle == b.middle
+            && a.ways == b.ways
+            && a.blocked == b.blocked
+            && a.gates == b.gates
+            && a.name == b.name
+            && a.junction == b.junction
+            && a.heights.len() == b.heights.len()
+            && a.heights
+                .iter()
+                .zip(&b.heights)
+                .all(|(x, y)| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan()))
+    }
+
+    #[test]
+    fn the_motorways_calls_are_the_tss() {
+        let mut wrong: Vec<String> = Vec::new();
+        let mut count = 0;
+        let mut took = std::time::Duration::ZERO;
+        for world in worlds().as_array().unwrap() {
+            let name = world["name"].as_str().unwrap();
+            let cells = cells_of(world);
+            let roads = roads_of(world);
+            let masks: Vec<Vec<u8>> = world["masks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(unrle)
+                .collect();
+            let (w, d) = (cells[0].w, cells[0].d);
+            let wet_of = |id: &Value| {
+                let m = &masks[id.as_u64().unwrap() as usize];
+                move |x: f64, z: f64| {
+                    x >= 0.0
+                        && z >= 0.0
+                        && x < w
+                        && z < d
+                        && m[(z.floor() * w + x.floor()) as usize] == 1
+                }
+            };
+            for (ci, call) in world["motorway"].as_array().unwrap().iter().enumerate() {
+                count += 1;
+                let m = call["m"].as_str().unwrap();
+                let out = &call["out"];
+                let t0 = std::time::Instant::now();
+                let ok = if m == "finish" {
+                    let route = route_of(&call["route"]);
+                    let rs = picked(&roads, &call["roads"]);
+                    let names: Vec<String> = of(&call["names"]);
+                    let mut k = 0;
+                    let mut named_ok = true;
+                    let mut name_of = |n: &str| {
+                        named_ok &= names.get(k).is_some_and(|x| x == n);
+                        k += 2;
+                        names.get(k - 1).cloned().unwrap_or_default()
+                    };
+                    let wet = wet_of(&call["wet"]);
+                    let got = finish_motorway(
+                        &route,
+                        &rs,
+                        &wet,
+                        of(&call["town"]),
+                        call["base"].as_u64().unwrap() as usize,
+                        &mut name_of,
+                    );
+                    let want = (!out.is_null()).then(|| MotorwayLaid {
+                        roads: of(&out["roads"]),
+                        under: out["under"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|e| {
+                                (
+                                    e[0].as_u64().unwrap() as usize,
+                                    e[1].as_array()
+                                        .unwrap()
+                                        .iter()
+                                        .map(|u| {
+                                            (u["road"].as_u64().unwrap() as usize, num(&u["s"]))
+                                        })
+                                        .collect(),
+                                )
+                            })
+                            .collect(),
+                        junction: out["junction"].as_u64().unwrap() as usize,
+                        crossings: out["crossings"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|c| Crossing {
+                                road: c["road"].as_u64().unwrap() as usize,
+                                s: num(&c["s"]),
+                                m: num(&c["m"]),
+                                angle: num(&c["angle"]),
+                            })
+                            .collect(),
+                    });
+                    named_ok && k == names.len() && got == want
+                } else {
+                    let s = &call["site"];
+                    let areas: Vec<Area> = s["areas"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|a| Area {
+                            rect: of(&a["rect"]),
+                            centre: of(&a["centre"]),
+                        })
+                        .collect();
+                    let rs = picked(&roads, &s["roads"]);
+                    let wet = wet_of(&s["wet"]);
+                    let heights: Option<HashMap<String, f64>> = s.get("height").map(|h| {
+                        h.as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|e| (e[0].as_str().unwrap().to_string(), num(&e[1])))
+                            .collect()
+                    });
+                    let missed = RefCell::new(0);
+                    let height = |x: f64, z: f64| {
+                        let key =
+                            format!("{},{}", js::number_to_string(x), js::number_to_string(z));
+                        heights
+                            .as_ref()
+                            .unwrap()
+                            .get(&key)
+                            .copied()
+                            .unwrap_or_else(|| {
+                                *missed.borrow_mut() += 1;
+                                0.0
+                            })
+                    };
+                    let rooms: Option<Vec<f64>> = s.get("room").map(of);
+                    let asked = RefCell::new(0);
+                    let room = |_: &dyn Fn(&Rect) -> bool| {
+                        let mut k = asked.borrow_mut();
+                        *k += 1;
+                        rooms
+                            .as_ref()
+                            .unwrap()
+                            .get(*k - 1)
+                            .copied()
+                            .unwrap_or(f64::NAN)
+                    };
+                    let site = MotorwaySite {
+                        land: &cells[s["cells"].as_u64().unwrap() as usize],
+                        height: heights
+                            .as_ref()
+                            .map(|_| &height as &dyn Fn(f64, f64) -> f64),
+                        areas: &areas,
+                        roads: &rs,
+                        wet: &wet,
+                        seed: num(&s["seed"]),
+                        room: rooms.as_ref().map(|_| &room as Room),
+                        skip: s.get("skip").map(|k| k.as_u64().unwrap() as usize),
+                    };
+                    let ok = if m == "route" {
+                        match route_motorway(&site) {
+                            Err(failed) => out
+                                .get("failed")
+                                .is_some_and(|f| f.as_str() == Some(&failed)),
+                            Ok(r) => out.get("failed").is_none() && same(&r, &route_of(out)),
+                        }
+                    } else {
+                        same(
+                            &with_villages(&route_of(&call["route"]), &site),
+                            &route_of(out),
+                        )
+                    };
+                    ok && *missed.borrow() == 0
+                        && *asked.borrow() == rooms.as_ref().map_or(0, |r| r.len())
+                };
+                took += t0.elapsed();
+                if !ok {
+                    wrong.push(format!("{name}: call {ci} ({m})"));
+                }
+            }
+        }
+        eprintln!("the motorway's {count} calls: {took:?}");
+        assert!(count >= 10, "{count} calls");
+        assert!(
+            wrong.is_empty(),
+            "{} of {count} calls differ: {:?}",
+            wrong.len(),
+            wrong
+        );
     }
 }
