@@ -99,3 +99,27 @@ each with a `sheet*` of the pairs side by side). `bench-results/rs-p3b/shots`: `
 b7f769288). The first check's: `bench-results/rs-p3/shots`.
 
 **Owner, 2026-11-30:** the Rust bench and game pages now draw the Shading setting when no `?look=` is named, as the TS's do (Classic by default); before, a bench page without `?look=` drew Soft and its pairs with the TS came out 0.58 to 0.87 of the TS's brightness.
+
+## Short re-check after FIX-P3-G (HUD, looks) and FIX-P3-H (steps, draws)
+
+2026-11-30 on ddccc92cb (A to H all merged), release bench build (built on the M1), TS dev server for the fits and
+`steps.mjs`, production build for `render.mjs`; rows in `bench-results/rs-p3d/compare.md` (not in git; `run.sh`,
+`pairs.py` beside it). Every pair looked at.
+
+- `rs-fit.mjs` 46 of 46 in the worker and on the main thread; `ts-fit.mjs` 19 of 19.
+- **Bubble near the top: as the TS.** Both draw it half under the clock and the place pill. The rs speaker was again
+  hidden behind the house wall at the top edge when pictured (the TS's stood in view): framing, still open.
+- **Voices page: met** (model status, Hear a sample, Speed test; buttons not pressed here). **Needs: met** (4 columns,
+  the panel within a few px of the TS's). **The bed: met** (the sleeper's quilt sage on both).
+- **Loaded storey: as the TS by rule** (both follow the selected resident; rs Finn was out, TS Finn upstairs), so the
+  pair still differs.
+- **`steps.mjs`: met.** rs `home:24` 99b4012d and `centre:60` 3762ef7f in all 4 runs each (two invocations), 722 / 812
+  draws (TS 768 / 720), 600 frames in 3.3 to 4.1 s (TS 4.3 to 6.6 s); the TS's `home:24` gave two hashes.
+- `render.mjs --hud 1` Medium: rs 119 fps orbit and Build mode, CPU 1.56 / 0.97 ms, 788 / 689 draws; TS 118 / 88 fps.
+- **Pass 14 at 2160p (GATE-2): met** without vsync (HUD -0.03, map +0.07, journal +0.14 ms over the empty pass); at
+  vsync 60 the empty pass alone swings 0.9 to 1.7 ms over three runs, so those readings do not settle it.
+
+Still open from this check: the speaker's framing at the closest follow; rs orbit-day CPU 1.56 ms against 1.37 at
+rs-p3b (likely FIX-P3-H's moving-camera bundle checks, not split); FIX-P3-H's open points 1 to 6 (town view 2,730
+draws at 783 m); from the E/F re-check the porch lamp pool over the pit, the paved town lots lighter, the missing
+garden tree; Firefox, Safari, touch, a screen reader.
