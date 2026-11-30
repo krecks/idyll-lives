@@ -353,6 +353,15 @@ impl Client {
             if let Some(shell) = &mut self.shell {
                 let had = self.lot.is_some();
                 more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs);
+                // (A game opened: the Graphics setting is taken now, as the TS takes its restart keys.)
+                if shell.take_opened() {
+                    reconfigure(
+                        renderer,
+                        &mut self.pipelines,
+                        &self.url,
+                        &self.prefs.settings,
+                    );
+                }
                 // (A game the screens opened came after the canvas' size: it is told it, as its picks and overlays
                 // need it.)
                 if let (false, Some(lot)) = (had, &mut self.lot) {
@@ -421,6 +430,58 @@ impl Client {
         }
         more
     }
+}
+
+/// The Graphics setting taken without a new page (`RESTART_KEYS`: as a game opens, behind its loading screen): the
+/// renderer's knobs, and a new pipeline set for another key, made in the background as at the start (the lot is built
+/// once it is ready; until then the screens draw with their own). The lot built next makes its targets and buffers
+/// with the new knobs.
+fn reconfigure(
+    renderer: &mut Renderer,
+    pipelines: &mut Option<(pipelines::Layouts, pipelines::Set)>,
+    url: &str,
+    settings: &client_base::settings::Settings,
+) {
+    let was = renderer.quality.preset;
+    if !renderer.set_quality(quality_of(url, settings)) {
+        return;
+    }
+    let key = client_render::post::key(&renderer.gpu, &renderer.quality.settings, renderer.diag);
+    let Some((layouts, set)) = pipelines.as_mut().filter(|(_, set)| set.key != key) else {
+        return;
+    };
+    let log: Option<fn(&str)> = renderer
+        .diag
+        .has("shaders")
+        .then_some(|line| web_sys::console::log_1(&line.into()));
+    let how = pipelines::How {
+        log,
+        ..Default::default()
+    };
+    let (next, fill) = pipelines::Set::start(&renderer.gpu, layouts, key, how);
+    let progress = next.progress_cell();
+    let now = renderer.gpu.hooks.now;
+    let preset = renderer.quality.preset;
+    *set = next;
+    web_sys::console::log_1(
+        &format!("[client] graphics {was:?} -> {preset:?}: a new pipeline set").into(),
+    );
+    wasm_bindgen_futures::spawn_local(async move {
+        let t0 = now();
+        fill.await;
+        let p = progress();
+        web_sys::console::log_1(
+            &format!(
+                "[client] graphics {preset:?}: {} pipelines, issued in {:.1} ms, first part {:.0} ms, all {:.0} ms ({:.0} ms awaited)",
+                p.total,
+                p.issue_ms,
+                p.first_ms.unwrap_or(f64::NAN),
+                p.all_ms.unwrap_or(f64::NAN),
+                now() - t0
+            )
+            .into(),
+        );
+    });
 }
 
 /// The M0 frame: the canvas cleared to the day sky's colour, in the pass that will be the present pass (14).
@@ -493,6 +554,24 @@ const HOOKS: Hooks = Hooks {
     now: worker::now,
 };
 
+/// The preset's knobs: the Graphics setting, unless the URL names others (`?quality=`, `?shadowrate=`, ...).
+fn quality_of(
+    url: &str,
+    settings: &client_base::settings::Settings,
+) -> client_base::quality::RenderQuality {
+    let query = url.split_once('?').map_or("", |(_, q)| q);
+    let query = query.split_once('#').map_or(query, |(q, _)| q);
+    let pairs: Vec<(String, String)> = query
+        .split('&')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let (k, v) = p.split_once('=').unwrap_or((p, ""));
+            (k.to_string(), v.to_string())
+        })
+        .collect();
+    client_base::settings::quality_from_settings(settings, &pairs)
+}
+
 /// The device on the client's canvas, then the renderer with the stored settings and the URL's overrides
 /// (`?quality=`, `?shadowrate=`, `?snapshot=0`, `?diag=`). No WebGPU: the "WebGPU required" screen (fatal).
 async fn start_renderer(looped: Rc<Loop>) {
@@ -519,15 +598,7 @@ async fn start_renderer(looped: Rc<Loop>) {
     };
     let query = url.split_once('?').map_or("", |(_, q)| q);
     let query = query.split_once('#').map_or(query, |(q, _)| q);
-    let pairs: Vec<(String, String)> = query
-        .split('&')
-        .filter(|p| !p.is_empty())
-        .map(|p| {
-            let (k, v) = p.split_once('=').unwrap_or((p, ""));
-            (k.to_string(), v.to_string())
-        })
-        .collect();
-    let quality = client_base::settings::quality_from_settings(&settings, &pairs);
+    let quality = quality_of(&url, &settings);
     let diag = Diag::from_names(client_logic::bench_flags::bench_diag(query));
     let mut renderer = Renderer::new(gpu, quality, settings.resolution, settings.fps_cap, diag);
     let names: Vec<_> = diag.names().collect();

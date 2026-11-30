@@ -512,7 +512,8 @@ pub struct LotView {
     bench_build: bool,
     /// A glide of the camera's ended this frame.
     glided: bool,
-    /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
+    /// `?look=`, else the Shading setting in a game the screens opened (live: `play_settings`), else Soft for the
+    /// lot and Classic for the gallery.
     shading: Shading,
     /// `?lightmix=` (bench builds): the lot's `mix`.
     mix: Option<[f64; 3]>,
@@ -534,6 +535,15 @@ pub struct LotView {
     /// The grass's vertex work as last counted (R-14), for the report.
     #[cfg(feature = "bench")]
     grass: Option<serde_json::Value>,
+}
+
+/// `?look=soft|classic`: the shading drawn whatever the setting says.
+fn look(url: &str) -> Option<Shading> {
+    match param(url, "look") {
+        Some("soft") => Some(Shading::Soft),
+        Some("classic") => Some(Shading::Classic),
+        _ => None,
+    }
 }
 
 fn at(page: &str, path: &str) -> Result<String, String> {
@@ -1548,6 +1558,14 @@ impl LotView {
             (loading.clone(), url.to_string(), port.clone(), wake.clone());
         let gallery = Gallery::of(url);
         let only_assets = gallery.is_some();
+        let look = look(url);
+        // (A game the screens opened draws the Shading setting, as the TS does; the bench's and dev pages keep theirs.)
+        let shading = match look {
+            Some(look) => look,
+            None if gallery.is_some() => Shading::Classic,
+            None if save.is_some() => setup.0.shading,
+            None => Shading::Soft,
+        };
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {
                 _ if only_assets => Err(String::new()),
@@ -1685,12 +1703,7 @@ impl LotView {
             minute: 12.0 * 60.0,
             now: None,
             reported: false,
-            shading: match param(url, "look") {
-                Some("soft") => Shading::Soft,
-                Some("classic") => Shading::Classic,
-                _ if gallery.is_some() => Shading::Classic,
-                _ => Shading::Soft,
-            },
+            shading,
             build: build_mode::BuildMode::new(url),
             game: None,
             early: Vec::new(),

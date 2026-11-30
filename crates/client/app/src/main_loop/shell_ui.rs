@@ -501,6 +501,8 @@ pub struct ShellUi {
     /// The game's lot view was told the canvas' size (it is made after the page's resize came: its picks and the
     /// HUD's projections need it).
     lot_sized: bool,
+    /// A game was opened since the client last asked (`take_opened`: the Graphics setting is taken then).
+    opened: bool,
     /// The canvas the backdrop was drawn for, and the size it is waiting to settle at (with when it came).
     backdrop_for: (u32, u32),
     resized: ((u32, u32), f64),
@@ -614,6 +616,7 @@ impl ShellUi {
             pause_seen: false,
             toast_seen: 0,
             lot_sized: false,
+            opened: false,
             backdrop_for: (0, 0),
             resized: ((0, 0), 0.0),
             assets,
@@ -995,15 +998,22 @@ impl ShellUi {
                     // The game being played takes them too (`applySettings`): free will, super speed, the camera's
                     // watching; the sound, the voices and the HUD read the session's. (The screens autosave on their
                     // own timer: the session's stays off, as at the game's start.)
-                    if let Some(l) = lot.as_mut() {
-                        l.play_settings(client_base::settings::Settings {
+                    if let Some(l) = lot.as_mut()
+                        && l.play_settings(client_base::settings::Settings {
                             autosave_minutes: 0.0,
                             ..self.shell.settings.clone()
-                        });
+                        })
+                    {
+                        renderer.gate.scene_changed();
                     }
                 }
             }
         }
+    }
+
+    /// Whether a game was opened since this was last asked.
+    pub fn take_opened(&mut self) -> bool {
+        std::mem::take(&mut self.opened)
     }
 
     /// The settings as the screens left them: written, and what applies live applied.
@@ -1078,6 +1088,7 @@ impl ShellUi {
                     self.shell.game.household = opened.record.meta.household.clone();
                     self.playing = Some(Playing { opened: *opened, slot: None });
                     self.lot_sized = false;
+                    self.opened = true;
                     self.toast_seen = 0;
                 }
                 Done::Opened(Err(e)) => {
