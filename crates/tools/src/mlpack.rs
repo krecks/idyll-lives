@@ -22,6 +22,10 @@ pub struct Node {
     pub outputs: Vec<String>,
     pub ints: HashMap<String, Vec<i64>>,
     pub floats: HashMap<String, f32>,
+    /// Tensor attributes (a `Constant`'s `value`).
+    pub tensors: HashMap<String, Init>,
+    /// String attributes (a `Pad`'s `mode`).
+    pub strings: HashMap<String, String>,
 }
 
 /// An initializer: type (ONNX `TensorProto.DataType`), dims and its bytes.
@@ -49,6 +53,8 @@ fn read_node(buf: &[u8]) -> Result<Node, String> {
         outputs: vec![],
         ints: HashMap::new(),
         floats: HashMap::new(),
+        tensors: HashMap::new(),
+        strings: HashMap::new(),
     };
     for f in fields(buf)? {
         match f.number {
@@ -57,10 +63,15 @@ fn read_node(buf: &[u8]) -> Result<Node, String> {
             3 => n.name = text(f.payload),
             4 => n.op = text(f.payload),
             5 => {
-                let (mut name, mut ints, mut float) = (String::new(), vec![], None);
+                let (mut name, mut ints, mut float, mut tensor) =
+                    (String::new(), vec![], None, None);
                 for a in fields(f.payload)? {
                     match (a.number, a.wire) {
                         (1, _) => name = text(a.payload),
+                        (5, 2) => tensor = Some(read_init(a.payload, &[])?.1),
+                        (4, 2) => {
+                            n.strings.insert(String::new(), text(a.payload));
+                        }
                         (2, 5) => float = Some(f32::from_le_bytes(a.payload.try_into().unwrap())),
                         (3, 0) | (8, 0) => ints.push(a.varint as i64),
                         (8, 2) => {
@@ -74,6 +85,12 @@ fn read_node(buf: &[u8]) -> Result<Node, String> {
                 }
                 if let Some(v) = float {
                     n.floats.insert(name.clone(), v);
+                }
+                if let Some(v) = n.strings.remove("") {
+                    n.strings.insert(name.clone(), v);
+                }
+                if let Some(t) = tensor {
+                    n.tensors.insert(name.clone(), t);
                 }
                 if !ints.is_empty() {
                     n.ints.insert(name, ints);
@@ -213,25 +230,69 @@ pub fn list(m: &Onnx) -> String {
     let mut s = String::new();
     for n in &m.nodes {
         s += &format!(
-            "{} {} {:?} -> {:?} {:?} {:?}\n",
+            "{} {} {:?} -> {:?} {:?} {:?}",
             n.op, n.name, n.inputs, n.outputs, n.ints, n.floats
         );
+        if !n.strings.is_empty() {
+            s += &format!(" {:?}", n.strings);
+        }
+        // A constant's first values: ints (7) as i64, floats (1) as f32.
+        for t in n.tensors.values() {
+            s += &format!(" = {:?} [{}]", t.dims, values(t));
+        }
+        s += "\n";
     }
     let mut names: Vec<_> = m.inits.keys().collect();
     names.sort();
     for k in names {
         let i = &m.inits[k];
         s += &format!(
-            "init {k} ty {} dims {:?} bytes {}\n",
+            "init {k} ty {} dims {:?} bytes {}",
             i.ty,
             i.dims,
             i.bytes.len()
         );
+        if i.bytes.len() <= 64 {
+            s += &format!(" = [{}]", values(i));
+        }
+        s += "\n";
     }
     s
 }
 
-fn take<'a>(m: &'a Onnx, name: &str) -> Result<&'a Init, String> {
+/// A tensor's first 8 values: int64 (7), int32 (6) and float32 (1); other types by number.
+fn values(t: &Init) -> String {
+    let v: Vec<String> = match t.ty {
+        7 => t
+            .bytes
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .take(8)
+            .map(|c| i64::from_le_bytes(*c).to_string())
+            .collect(),
+        6 => t
+            .bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take(8)
+            .map(|c| i32::from_le_bytes(*c).to_string())
+            .collect(),
+        1 => t
+            .bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .take(8)
+            .map(|c| f32::from_le_bytes(*c).to_string())
+            .collect(),
+        _ => vec![format!("ty {}", t.ty)],
+    };
+    v.join(",")
+}
+
+pub(crate) fn take<'a>(m: &'a Onnx, name: &str) -> Result<&'a Init, String> {
     m.inits
         .get(name)
         .ok_or_else(|| format!("ONNX: no initializer {name}"))
@@ -506,7 +567,7 @@ mod tests {
     }
 }
 
-fn half_to_f32(h: u16) -> f32 {
+pub(crate) fn half_to_f32(h: u16) -> f32 {
     let (s, e, m) = ((h >> 15) as u32, ((h >> 10) & 31) as i32, (h & 1023) as u32);
     let v = match e {
         0 => m as f32 * 2f32.powi(-24),
@@ -523,7 +584,7 @@ fn half_to_f32(h: u16) -> f32 {
 }
 
 /// A float tensor as f32 bytes, from float32, float16 (`__fp16`) or per-channel int8 (`__q8` times `__q8s`).
-fn floats(m: &Onnx, name: &str) -> Result<(Vec<u64>, Vec<f32>), String> {
+pub(crate) fn floats(m: &Onnx, name: &str) -> Result<(Vec<u64>, Vec<f32>), String> {
     if let Some(t) = m.inits.get(name).filter(|t| t.ty == 1) {
         return Ok((
             t.dims.clone(),
@@ -559,7 +620,7 @@ fn floats(m: &Onnx, name: &str) -> Result<(Vec<u64>, Vec<f32>), String> {
     ))
 }
 
-fn f32s(name: &str, dims: Vec<u64>, v: &[f32]) -> Packed {
+pub(crate) fn f32s(name: &str, dims: Vec<u64>, v: &[f32]) -> Packed {
     Packed {
         name: name.into(),
         dtype: "f32",

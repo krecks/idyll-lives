@@ -11,6 +11,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 client-base = { path = "../base" }
 client-media = { path = "../media" }
+# The CPU path's maths, the same on every machine (check:voice pins its samples); already in the lock.
+libm = "0.2"
 # The weights' incremental SHA-256 (section 5): already in the lock.
 sha2 = "0.10"
 voice = { path = "../../voice" }
@@ -56,3 +58,8 @@ pollster = "0.4"
 # The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
 [lints.cargo]
 unused_dependencies = "allow"
+
+# ML-02's checks: the fixtures' index (tts/fixtures) and the dictionary (en-us.lexz) for check:voice.
+[dev-dependencies]
+flate2 = "1"
+serde_json.workspace = true

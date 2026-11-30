@@ -23,18 +23,18 @@ const PACK_SHA256: &str = "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3
 /// Bytes staged before a `writeBuffer`.
 const STAGE: usize = 8 << 20;
 
-fn now() -> f64 {
+pub(crate) fn now() -> f64 {
     Reflect::get(&js_sys::global(), &"performance".into())
         .ok()
         .and_then(|p| p.dyn_into::<web_sys::Performance>().ok())
         .map_or(0.0, |p| p.now())
 }
 
-fn set(o: &Object, k: &str, v: impl Into<JsValue>) {
+pub(crate) fn set(o: &Object, k: &str, v: impl Into<JsValue>) {
     let _ = Reflect::set(o, &k.into(), &v.into());
 }
 
-fn obj(pairs: &[(&str, JsValue)]) -> Object {
+pub(crate) fn obj(pairs: &[(&str, JsValue)]) -> Object {
     let o = Object::new();
     for (k, v) in pairs {
         set(&o, k, v.clone());
@@ -42,11 +42,11 @@ fn obj(pairs: &[(&str, JsValue)]) -> Object {
     o
 }
 
-fn get(o: &JsValue, k: &str) -> JsValue {
+pub(crate) fn get(o: &JsValue, k: &str) -> JsValue {
     Reflect::get(o, &k.into()).unwrap_or(JsValue::UNDEFINED)
 }
 
-fn num(o: &JsValue, k: &str, or: f64) -> f64 {
+pub(crate) fn num(o: &JsValue, k: &str, or: f64) -> f64 {
     get(o, k).as_f64().unwrap_or(or)
 }
 
@@ -376,7 +376,7 @@ fn post(v: &JsValue) {
     let _ = scope().post_message(v);
 }
 
-fn mark(name: &str) {
+pub(crate) fn mark(name: &str) {
     post(&obj(&[("mark", name.into())]));
 }
 
@@ -391,6 +391,10 @@ pub fn ml_main() {
             let base = get(&d, "base").as_string().unwrap_or_default();
             let r = match kind.as_str() {
                 "llm" => llm_bench(&options, &base).await,
+                // The whole speech runtime (ML-02); `{ spike: true }` for ML-01's one-block estimate.
+                "voice" if !get(&options, "spike").is_truthy() => {
+                    crate::tts::web::bench(&options, &base).await
+                }
                 "voice" => voice_bench(&options, &base).await,
                 k => Err(format!("ML worker: no bench {k}")),
             };
@@ -406,24 +410,24 @@ pub fn ml_main() {
 }
 
 /// The site's root from the bench page's address (`…/rs/llm-bench.html?x` → `…/`): the model files sit there.
-fn site_root(href: &str) -> String {
+pub(crate) fn site_root(href: &str) -> String {
     let page = href.split(['?', '#']).next().unwrap_or(href);
     let dir = &page[..page.rfind('/').map_or(0, |i| i + 1)];
     let parent = dir.trim_end_matches('/');
     format!("{}/", &parent[..parent.rfind('/').unwrap_or(0)])
 }
 
-type Step = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>>>>;
+pub(crate) type Step = std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>>>>;
 
 fn fail(e: String) -> Step {
     Box::pin(async move { Err(e) })
 }
 
-fn isolated() -> bool {
+pub(crate) fn isolated() -> bool {
     get(&js_sys::global(), "crossOriginIsolated").as_bool() == Some(true)
 }
 
-async fn gpu() -> Result<(wgpu::Device, wgpu::Queue, Object), String> {
+pub(crate) async fn gpu() -> Result<(wgpu::Device, wgpu::Queue, Object), String> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::BROWSER_WEBGPU,
         ..wgpu::InstanceDescriptor::new_without_display_handle()
@@ -468,7 +472,7 @@ async fn adapter_info() -> Object {
 }
 
 /// The bytes of `url`, gunzipped by the browser when `gz`, handed over chunk by chunk.
-async fn stream(
+pub(crate) async fn stream(
     url: &str,
     gz: bool,
     mut chunk: impl FnMut(&[u8]) -> Option<Step>,
@@ -915,7 +919,7 @@ async fn llm_bench(options: &JsValue, base: &str) -> Result<Object, String> {
     ]))
 }
 
-fn wasm_memory() -> usize {
+pub(crate) fn wasm_memory() -> usize {
     wasm_bindgen::memory()
         .unchecked_into::<js_sys::WebAssembly::Memory>()
         .buffer()
