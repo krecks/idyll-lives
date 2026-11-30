@@ -14,3 +14,10 @@
 
 ## A-05B (bundle.json in the client): ended its turn while a build ran, nothing committed
 - Its work is uncommitted in the worktree `p5-bundle` (main_loop.rs, lot_view.rs, shell_ui.rs, shell screen, web bundle.rs, site.rs, rs-sw.mjs, README). Needs a new agent to finish and commit from that worktree, then merge.
+
+## After FIX-P4-A (partial, merged 2026-11-30, 1bc44a539)
+- Same `--seed` gives a different world on RS than on TS (the TS land seed is the page's 2,854th Math.random draw); use `--code <world code>` for TS/RS pairs, or make the RS page draw like the TS before the roll. TS's own `--seed` is not fully repeatable either (1 of 4 runs differed).
+- After Move in the RS camera aims at y 0, the TS's 2.84 m lower at the ground under the home: needs R-13's built land surface.
+- Remaining step look differences: eyebrows not upper-case, price band colour, Play button style, "Create your own" card.
+- create.mjs: the undo-to-the-end path for a blocking one-way problem never ran to completion; check it once.
+- client-shell is 398 B under its 90 KB budget again before SW-CRATE's cut (SW-CRATE merged after: re-measure).
