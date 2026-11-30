@@ -14,6 +14,8 @@ serde_json.workspace = true
 [features]
 # Test helpers (`junctions_derive`) for the ported tests of other crates.
 test-support = []
+# The ported `.slow.test.ts` cases (whole worlds made): `cargo test -p client-worldgen --features slow-tests`.
+slow-tests = []
 
 [dev-dependencies]
 # The parking rules are held to the simulation's own (`parking::tests`).
