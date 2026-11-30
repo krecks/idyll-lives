@@ -39,6 +39,8 @@ fn cover_of(g: GardenSize) -> [f64; 2] {
 }
 
 type Who = Option<Furnishing>;
+/// A room kind's count, floor in all, biggest floor and longest side.
+type Kind = (f64, f64, f64, f64);
 
 fn residents(couples: f64, adults: f64, children: f64, babies: f64, stages: &[&str]) -> Who {
     Some(Furnishing::Residents(Residents { couples, adults, children, babies, stages: (!stages.is_empty()).then(|| stages.iter().map(|s| s.to_string()).collect()) }))
@@ -375,7 +377,7 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
     let mut towns: Vec<Value> = vec![];
     let mut stats = Stats::default();
     let mut covers: BTreeMap<String, Vec<f64>> = BTreeMap::new();
-    let mut kinds: Vec<(String, (f64, f64, f64, f64))> = vec![];
+    let mut kinds: Vec<(String, Kind)> = vec![];
     let classes: Vec<String> = cfg.classes.entries().map(|(_, c)| c.label.clone()).filter(|c| c != "flat").collect();
     let mut prices: BTreeMap<String, Vec<f64>> = BTreeMap::new();
     let object_price = |def: &str| c.object(def).and_then(|o| o.price).unwrap_or(0.0);
@@ -620,7 +622,7 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
     println!("  per house: ${} of things, {} chairs at tables ({} houses with some), {} things on tops", per(stats.value), per(stats.seats), num(stats.dining), per(stats.tops));
     println!("  {} houses with a garden door ({} in the back wall, the others in a side wall)", num(stats.garden_doors), num(stats.backs));
     println!("  {} rooms per house; by kind (count, mean and largest floor, longest side):", per(stats.rooms));
-    let mut by_count: Vec<&(String, (f64, f64, f64, f64))> = kinds.iter().collect();
+    let mut by_count: Vec<&(String, Kind)> = kinds.iter().collect();
     by_count.sort_by(|a, b| b.1.0.total_cmp(&a.1.0));
     for (k, v) in by_count {
         println!("    {k}: {}, {} m², up to {} m², {} m long", num(v.0), fixed(v.1 / v.0, 1), num(v.2), num(v.3));

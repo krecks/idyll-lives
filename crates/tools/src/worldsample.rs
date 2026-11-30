@@ -348,7 +348,7 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
     for run in &runs {
         let kind = run.kind;
         let options = run.pairs.as_deref().map(options_of).transpose()?;
-        let opts = options.clone().unwrap_or_default();
+        let opts = options.unwrap_or_default();
         let seed = run.seed;
         let values = run.pairs.as_deref().map(|p| p.split(',').filter_map(|e| e.split('=').nth(1)).collect::<Vec<_>>().join(", "));
         let tag = format!("{} {}{}", kind.as_str(), seed, values.map_or(String::new(), |v| format!(" ({v})")));

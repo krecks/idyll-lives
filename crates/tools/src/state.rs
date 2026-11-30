@@ -201,7 +201,7 @@ fn new_game(args: &Args) -> Result<(String, u32, Value), String> {
         let code = first_code(Some(args.flag("code").unwrap_or("country-lrstm-7")), None, 0.0);
         let options = PartialWorldOptions::from(&options_of(&code));
         let job = |job: TownJob| run_town_job(c, t, &job, &mut |_| true).map_err(|e| format!("state: {e:?}"));
-        let TownResult::Land { draft: land, .. } = job(TownJob::Land { world: code.kind.as_str().into(), seed: code.seed, options: options.clone() })? else {
+        let TownResult::Land { draft: land, .. } = job(TownJob::Land { world: code.kind.as_str().into(), seed: code.seed, options })? else {
             return stop("the land job gave no land");
         };
         let ask = LayAsk { land, seed: code.town_seed.unwrap_or(code.seed), name: None, options, site: None, water_kept: true };

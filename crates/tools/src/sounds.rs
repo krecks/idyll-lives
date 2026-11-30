@@ -630,3 +630,33 @@ fn time(args: &[String]) -> Result<i32, String> {
     }
     Ok(0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wav_is_a_header_and_four_bytes_a_frame_clamped() {
+        let w = wav(&[0.0, 2.0, -2.0], &[0.5, 0.0, 0.0]);
+        assert_eq!(w.len(), 44 + 12);
+        assert_eq!(&w[0..4], b"RIFF");
+        assert_eq!(i16::from_le_bytes([w[48], w[49]]), 32767);
+        assert_eq!(i16::from_le_bytes([w[52], w[53]]), -32768);
+    }
+
+    #[test]
+    fn the_centroid_of_a_tone_is_its_pitch() {
+        let tone: Vec<f32> = (0..48_000).map(|i| (2.0 * std::f64::consts::PI * 1000.0 * f64::from(i) / RATE).sin() as f32).collect();
+        assert!((centroid(&tone, &tone) - 1000.0).abs() < 50.0);
+    }
+
+    #[test]
+    fn an_index_row_is_read_back() {
+        let dir = std::env::temp_dir().join("sounds-index-test");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("index.md");
+        std::fs::write(&file, "x\n| sound | of |\n|---|---|\n| `tv` | things | 5.00 | loop | 0.35 | -20.6 | -37.4 | -33.5 | 4275 | who |\n\nafter\n").unwrap();
+        let found = indexed(&file).unwrap();
+        assert_eq!(found["tv"], (-33.5, 4275.0));
+    }
+}
