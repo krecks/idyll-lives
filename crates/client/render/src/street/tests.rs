@@ -603,8 +603,8 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
         );
         let mut lot = lot_with(&mut s, &mut street);
         // (From far off every group is past `FAR_MODELS`.)
-        street.frame(&mut lot, 5000.0, 5000.0);
-        let hidden = |ids: &[u32]| {
+        street.frame(&mut lot, 5000.0, 5000.0, Some([5000.0, 30.0, 5000.0]));
+        let hidden = |lot: &Lot, ids: &[u32]| {
             ids.iter()
                 .filter(|&&i| {
                     lot.side
@@ -618,16 +618,54 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
                 })
                 .count()
         };
-        let (mut near, mut far) = (Vec::new(), Vec::new());
+        let (mut near, mut far, mut spots) = (Vec::new(), Vec::new(), Vec::<[f32; 3]>::new());
         for on in street.on.values() {
-            for (n, f) in &on.models {
+            for ((n, f), at) in on.models.iter().zip(&on.at) {
                 near.extend(n);
                 far.extend(f);
+                spots.extend(at);
             }
         }
-        assert_eq!((near.len(), far.len()), (3, 3));
+        assert_eq!((near.len(), far.len(), spots.len()), (3, 3, 3));
         assert_eq!(
-            (hidden(&near), hidden(&far)),
+            (hidden(&lot, &near), hidden(&lot, &far)),
+            if grouped { (3, 0) } else { (0, 3) },
+            "{triangles} triangles"
+        );
+        // The target on a bench: its group is near. From an eye 10 m over it that bench at least is drawn in full,
+        // and each copy as one version; from an eye past `FAR_EYE` over it (the wide view, the town view) every copy
+        // of a model drawn group by group is its far version (FIX-P2-D: not the TS's rule, which asks the target only).
+        let [x, y, z] = spots[0].map(f64::from);
+        street.frame(&mut lot, x, z, Some([x, y + 10.0, z]));
+        let (n, f) = (hidden(&lot, &near), hidden(&lot, &far));
+        assert!(
+            if grouped {
+                n < 3 && n + f == 3
+            } else {
+                (n, f) == (0, 3)
+            },
+            "{triangles} triangles: {n}, {f}"
+        );
+        street.frame(&mut lot, x, z, Some([x, y + FAR_EYE + 1.0, z]));
+        assert_eq!(
+            (hidden(&lot, &near), hidden(&lot, &far)),
+            if grouped { (3, 0) } else { (0, 3) },
+            "{triangles} triangles"
+        );
+        // In the town view the eye is not asked: the target's rule alone, as the TS.
+        street.frame(&mut lot, x, z, None);
+        let (n, f) = (hidden(&lot, &near), hidden(&lot, &far));
+        assert!(
+            if grouped {
+                n < 3 && n + f == 3
+            } else {
+                (n, f) == (0, 3)
+            },
+            "{triangles} triangles, town view: {n}, {f}"
+        );
+        street.frame(&mut lot, x, z, Some([x, y + FAR_EYE + 1.0, z]));
+        assert_eq!(
+            (hidden(&lot, &near), hidden(&lot, &far)),
             if grouped { (3, 0) } else { (0, 3) },
             "{triangles} triangles"
         );

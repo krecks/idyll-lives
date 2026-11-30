@@ -2132,6 +2132,11 @@ impl Lot {
         moved
     }
 
+    /// How many side instances were hidden or shown since the side core's last upload (a caller's "did it change").
+    pub fn side_flips(&self) -> usize {
+        self.side.as_ref().map_or(0, |s| s.instances.flips.len())
+    }
+
     /// Side instances `ids` hidden or shown. A still caster tells the sun's map.
     pub fn side_hidden(&mut self, ids: &[u32], hidden: bool) {
         let Some(side) = &mut self.side else {
