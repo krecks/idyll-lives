@@ -246,6 +246,7 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
                 Step::Household => {
                     b.add(
                         El::text(&s.name, HEADING, TEXT_STRONG)
+                            .leading(1.2)
                             .key("town-name")
                             .class("town-name"),
                     );
@@ -258,6 +259,7 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
                     let title = format!("Where will the {}s live?", s.home.family);
                     b.add(
                         El::text(&title, HEADING, TEXT_STRONG)
+                            .leading(1.2)
                             .key("title")
                             .wrapped()
                             .class("title"),
@@ -291,6 +293,9 @@ fn lede(b: &mut Build, words: &str) {
         let el = El::text(words, Style::new(13.0, 550), LEDE_INK)
             .key(("lede", words))
             .wrapped()
+            .leading(1.4)
+            // (Two lines kept for it, `min-height: 2lh`.)
+            .min_h(2.0 * 13.0 * 1.4)
             .margin(0.0, 2.0, 0.0, 0.0)
             .class("lede");
         b.add(el);
@@ -302,6 +307,7 @@ fn hint(b: &mut Build, words: &str) {
         El::text(words, SMALL, TEXT_MUTED)
             .key(("hint", words))
             .wrapped()
+            .leading(1.4)
             .access(Kind::Box, words)
             .class("hint"),
     );
@@ -535,6 +541,7 @@ fn land_panel(b: &mut Build, s: &mut Setup) {
             El::text(blurb, SMALL, TEXT_MUTED)
                 .key("blurb")
                 .wrapped()
+                .leading(1.4)
                 .class("blurb"),
         );
     });
@@ -558,6 +565,7 @@ fn summary(b: &mut Build, s: &Setup) {
         El::text(words, SMALL, TEXT_MUTED)
             .key("summary")
             .wrapped()
+            .leading(1.4)
             .attr("data-summary", "")
             .class("hint summary"),
     );

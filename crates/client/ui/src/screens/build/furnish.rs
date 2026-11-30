@@ -384,9 +384,10 @@ fn tile(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, hue: f32, wi
         let el = El::text(&price_words, Style::new(10.0, 700), if affordable { GOOD } else { BAD })
             .absolute(None, None, Some(4.0), Some(4.0))
             .h(16.0)
-            .pad_ltrb(5.0, 1.0, 5.0, 0.0)
+            .pad_xy(5.0, 0.0)
             .look(Look::fill(rgb(0xffffff, 0.82), RADIUS_PILL))
-            .tabular();
+            .tabular()
+            .leading(1.6);
         b.add(el);
     });
     if r.clicked {
@@ -527,7 +528,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
             b.add(El::text(&format!("{} short", cash(v, short)), Style::new(12.0, 600), BAD));
         }
         if let Some(d) = &def.description {
-            b.add(El::text(d, SMALL, TEXT_MUTED).wrapped());
+            b.add(El::text(d, SMALL, TEXT_MUTED).wrapped().leading(1.35));
         }
         if !info.boosts.is_empty() || !info.drains.is_empty() {
             b.with(El::column().key("needs").gap(3.0).w_full(), |b| {

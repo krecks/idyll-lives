@@ -368,7 +368,7 @@ impl Memo {
                         .through(),
                     |b| {
                         if s.head {
-                            b.add(El::text(&work.label, Style::new(11.0, 650), ink).cut());
+                            b.add(El::text(&work.label, Style::new(11.0, 650), ink).cut().leading(1.2));
                         }
                     },
                 );
@@ -416,7 +416,8 @@ impl Memo {
                                 Style::new(11.0, 650),
                                 [TEXT[0], TEXT[1], TEXT[2], alpha],
                             )
-                            .cut(),
+                            .cut()
+                            .leading(1.2),
                         );
                         if let Some(run) = run_of(Some(r.id), true, s.day as usize) {
                             mark(b, run, content, w.name);
@@ -460,7 +461,7 @@ impl Memo {
                 let r_in = r.clone();
                 let resp = b.with(el, |b| {
                     if s.head {
-                        b.add(El::text(&label, Style::new(11.0, 650), TEXT_INVERSE).cut());
+                        b.add(El::text(&label, Style::new(11.0, 650), TEXT_INVERSE).cut().leading(1.2));
                         if r_in.minutes >= 90.0 {
                             let t = format!(
                                 "{}-{}",
@@ -468,7 +469,7 @@ impl Memo {
                                 hhmm(r_in.start + r_in.minutes, w.h24)
                             );
                             b.add(
-                                El::text(&t, Style::new(11.0, 500).tabular(), TEXT_INVERSE).cut(),
+                                El::text(&t, Style::new(11.0, 500).tabular(), TEXT_INVERSE).cut().leading(1.2),
                             );
                         }
                         if let Some(run) = run_of(r_in.id, false, s.day as usize) {
@@ -575,7 +576,7 @@ fn mark(b: &mut Build, run: &BlockView, content: &Content, name: &str) {
         .tip(&tip)
         .through();
     b.with(badge, |b| {
-        b.add(El::text(word, Style::new(9.5, 800), *tone));
+        b.add(El::text(word, Style::new(9.5, 800), *tone).leading(1.2));
     });
 }
 
