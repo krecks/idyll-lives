@@ -59,7 +59,7 @@ impl PortraitWork {
     /// Before the frame: the job is wanted while portraits wait.
     pub fn plan(&self, budget: &mut Budget) {
         if self.queue.busy() {
-            budget.want(self.job);
+            budget.want(&self.job);
         }
     }
 
@@ -67,7 +67,7 @@ impl PortraitWork {
     /// posed, then as many portraits drawn as the frame has room for (`ROOM_MS`, `portraits::PER_FRAME`), only when
     /// the budgeter gave the job this frame. How many were drawn.
     pub fn frame(&mut self, frame: &mut Frame, studio: &mut Studio) -> usize {
-        if !frame.jobs.has(self.job) {
+        if !frame.jobs.has(&self.job) {
             return 0;
         }
         let t0 = (frame.gpu.hooks.now)();

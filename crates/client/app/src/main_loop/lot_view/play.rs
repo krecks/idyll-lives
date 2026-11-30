@@ -1104,6 +1104,10 @@ impl LotView {
         if let Some(b) = &mut self.birds {
             b.restart_clock();
         }
+        // (And the draws from what the held camera sees now, not from the views before it.)
+        if let Some(lot) = &mut self.lot {
+            lot.rerecord();
+        }
     }
 
     /// A hook of the session's called (`ToClient::Hook`): answered here; false when the name is not one of them.

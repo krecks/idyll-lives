@@ -24,7 +24,7 @@ const threads = flag('threads', 'worker,main').split(',');
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5397')) });
 const { browser } = await launch({ headless: !args.includes('--headed') });
 
-const HOOKS = ['__bench.pose', '__bench.hour', '__bench.freeze', '__bench.settle', '__bench.counts', '__bench.walls', '__bench.view', '__bench.release', '__bench.reset', '__bench.idle', '__bench.load', '__bench.step', '__bench.run', '__bench.state', '__bench.input', '__gameStats', '__memCensus', '__perfReport', '__camera'];
+const HOOKS = ['__bench.pose', '__bench.hour', '__bench.freeze', '__bench.settle', '__bench.counts', '__bench.walls', '__bench.view', '__bench.release', '__bench.reset', '__bench.idle', '__bench.load', '__bench.step', '__bench.run', '__bench.state', '__bench.input', '__bench.draws', '__gameStats', '__memCensus', '__perfReport', '__camera'];
 
 let failed = 0;
 const check = (thread, name, ok, got) => {

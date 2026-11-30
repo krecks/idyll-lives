@@ -149,6 +149,11 @@ impl<T: Pod> Table<T> {
         self.dirty.push(range);
     }
 
+    /// The rows written since the last `flush`.
+    pub fn dirty(&self) -> &[Range<u32>] {
+        &self.dirty
+    }
+
     /// Uploads what changed through `write` (`Frame::write` in a frame, the queue's outside one). Whether the
     /// buffer is a new one.
     pub fn flush(

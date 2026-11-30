@@ -245,7 +245,7 @@ impl LampShadow {
             }
         }
         if self.layers.iter().any(|l| l.due) {
-            budget.want(self.job);
+            budget.want(&self.job);
         }
         (0..self.layers.len()).any(|k| before[k] != self.level(k))
     }
@@ -275,7 +275,7 @@ impl LampShadow {
         block: &FrameBlock,
     ) -> [View; LAYERS] {
         self.draws = 0;
-        let run = frame.jobs.has(self.job);
+        let run = frame.jobs.has(&self.job);
         let mut views = [View::new(&[0.0; 16], [0.0; 3], 0, 0, view::OFF); LAYERS];
         for (k, layer) in self.layers.iter_mut().enumerate() {
             layer.now = false;

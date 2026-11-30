@@ -787,13 +787,12 @@ fn start(content: &str, source: &str, seed: Option<f64>, speed: Option<f64>) {
     let loop_now = SIM.with(|s| {
         let mut s = s.borrow_mut();
         let old = std::mem::take(&mut *s);
-        // (The client's view and watch stay; the rest is the new game's. Its views are counted from 0 again: a new
-        // game's bridge counts its own, and holds back a world told for another count, so a second game in the
-        // page would never see its first world.)
+        // (Everything is the new game's, its view and its watch too: its client says them once its first world has
+        // come, as a page's first game hears them. The last game's watch on the new one put that game's part of
+        // town in full detail first, and the same save then played on differently by what was played before it.
+        // Its views are counted from 0 again: a new game's bridge counts its own, and holds back a world told for
+        // another count, so a second game in the page would never see its first world.)
         *s = Sim {
-            region: old.region,
-            viewed: old.viewed,
-            watched: old.watched,
             view_seq: 0.0,
             looping: true,
             sent_object: -1.0,

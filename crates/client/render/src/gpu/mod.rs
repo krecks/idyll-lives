@@ -138,6 +138,11 @@ impl Core {
         for id in self.instances.flips.drain(..) {
             self.draws.shown_changed(id);
         }
+        self.draws.wrote(
+            self.instances.table.dirty(),
+            self.meshes.table.dirty(),
+            &self.instances,
+        );
         self.draws.rebuild(&self.meshes, &self.instances);
         self.meshes.table.flush(device, &mut write);
         self.meshes.clusters.flush(device, &mut write);
@@ -185,6 +190,13 @@ impl Core {
         let view = self.views[v];
         self.draws
             .draw(device, pass, v, phase, &view, rec, &self.meshes, generation)
+    }
+
+    /// The bench's census of view `v` (its place in the last `compute`'s views): `Draws::census`.
+    pub fn census(&self, v: usize) -> Vec<[u32; 5]> {
+        self.views
+            .get(v)
+            .map_or_else(Vec::new, |view| self.draws.census(v, view))
     }
 
     /// Copies of the indirect arguments (and with `lists` the visible lists) as the commands submitted so far

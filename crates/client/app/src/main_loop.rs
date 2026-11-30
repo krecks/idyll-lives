@@ -379,12 +379,13 @@ impl Client {
             #[cfg(feature = "bench")]
             let (waiting, game_now) = match step {
                 crate::bench::Step::Wait => (true, now),
-                crate::bench::Step::At(at) => (false, at),
+                crate::bench::Step::At(at) | crate::bench::Step::Hold(at) => (false, at),
                 crate::bench::Step::Free => (false, now),
             };
             #[cfg(feature = "bench")]
             {
-                draws &= !waiting;
+                // (A held frame is the game's alone: what it was working on goes on, nothing is drawn.)
+                draws &= !waiting && !matches!(step, crate::bench::Step::Hold(_));
                 renderer.fixed = matches!(step, crate::bench::Step::At(_)).then_some(game_now);
             }
             #[cfg(not(feature = "bench"))]
@@ -443,6 +444,7 @@ impl Client {
             #[cfg(feature = "bench")]
             {
                 self.bench.busy = self.lot.as_ref().is_some_and(lot_view::LotView::busy);
+                self.bench.working = self.lot.as_ref().map_or(0, lot_view::LotView::working);
             }
             let lot = &mut self.lot;
             let shell = &mut self.shell;
@@ -477,6 +479,13 @@ impl Client {
                 if let (Some(shell), true) = (&mut self.shell, renderer.stats.frames != before) {
                     shell.drawn();
                 }
+            }
+            // (`__bench.draws`: the lot's draw commands, and what the cull of the frame just submitted left of them.)
+            #[cfg(feature = "bench")]
+            if !self.bench.census_asked.is_empty() {
+                let lot = self.lot.as_ref().and_then(|l| l.census(&renderer.gpu));
+                let (reads, commands) = lot.unwrap_or_default();
+                self.bench.census_start(reads, commands);
             }
             #[cfg(feature = "bench")]
             if renderer.stats.frames != drawn && device_probe::asked(&self.url) {
@@ -883,6 +892,22 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
             }
         });
         let mut client = looped.client.borrow_mut();
+        // A fixed step's frame, drawn off the refresh (`Bench::direct`): the client's frame called at once, on the
+        // frame callback's clock.
+        let weak = Rc::downgrade(&looped);
+        client.bench.direct = Some(Rc::new(move || {
+            let Some(looped) = weak.upgrade().filter(|_| !stopped()) else {
+                return;
+            };
+            let Ok(mut client) = looped.client.try_borrow_mut() else {
+                return wake(&looped);
+            };
+            let more = client.frame(worker::now() - worker::time_origin());
+            drop(client);
+            if more {
+                wake(&looped);
+            }
+        }));
         client.sim_probe = sim_probe::SimProbe::asked(&client.url, &client.sim, woken);
         if jobs_probe::asked(&client.url) {
             let (link, files, url) = (

@@ -1966,6 +1966,16 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// Every bundle recorded again by the next frame, from what its view sees then. (A bundle holds the batches near
+    /// the views it was drawn from since it was recorded, `gpu::draws`: a fixed-step run starts from none.)
+    pub fn rerecord(&mut self) {
+        self.core.stale();
+        if let Some(side) = &mut self.side {
+            side.stale();
+        }
+        self.drawn = None;
+    }
+
     /// The next frame draws whatever its camera and light (something drawn moved: R-11's interaction).
     pub fn touch(&mut self) {
         self.drawn = None;
@@ -2105,6 +2115,44 @@ impl Lot {
     /// GPU bytes (geometry, the rest), for the bench.
     pub fn side_stats(&self) -> Option<(u32, (u64, u64))> {
         self.side.as_ref().map(|s| (s.generation(), s.bytes()))
+    }
+
+    /// The bench's census of the draw commands: every view's commands as its bundles were last recorded, each as
+    /// (core: 0 the lot's, 1 the side's; view; phase; pipeline key; region; its row of that core's indirect
+    /// arguments; why it is in its bundle: `Draws::census`), and a copy of each core's indirect arguments on its way back (`Readback::take`: five words a
+    /// row, the second the instances the cull left the command). A view not drawn in the last frame (the sun's
+    /// picture, a lamp's layer, a mirror between its turns) has the counts of its last cull.
+    pub fn census(&self, gpu: &Gpu) -> (Vec<crate::gpu::Readback>, Vec<[u32; 7]>) {
+        let cores: Vec<&Core> = std::iter::once(&self.core).chain(&self.side).collect();
+        let mut commands = Vec::new();
+        for (c, core) in cores.iter().enumerate() {
+            for v in 0..VIEWS {
+                commands.extend(core.census(v).into_iter().map(
+                    |[phase, pipeline, region, row, why]| {
+                        [c as u32, v as u32, phase, pipeline, region, row, why]
+                    },
+                ));
+            }
+        }
+        (cores.iter().map(|c| c.read(gpu, false)).collect(), commands)
+    }
+
+    /// A view's name in the census, and a pipeline key's (its kind).
+    pub fn census_names(view: u32, pipeline: u32) -> (String, String) {
+        let v = view as usize;
+        let view = match v {
+            MAIN => "main".to_string(),
+            PRE => "pre".to_string(),
+            _ if v >= MIRROR => format!("mirror {}", v - MIRROR),
+            _ if v >= LAMP => format!("lamp {}", v - LAMP),
+            _ if v == SUN => "sun still".to_string(),
+            _ => "sun movers".to_string(),
+        };
+        let kind = match KINDS.get(pipeline as usize) {
+            Some(k) => format!("{k:?}"),
+            None => format!("resident {}", pipeline.saturating_sub(residents::KEY)),
+        };
+        (view, kind)
     }
 
     /// Whether the side core is made (handed on by the last lot, or used already).
@@ -2813,6 +2861,7 @@ impl Lot {
         }
         let post_draws = post.finish_with(frame, canvas, top);
         frame.drew(main_draws + sun_draws + lamp_draws + pre_draws + post_draws + mirror_draws);
+        frame.views_drew(lamp_draws, pre_draws, mirror_draws);
         for _ in 0..rerecorded {
             frame.rerecorded();
         }

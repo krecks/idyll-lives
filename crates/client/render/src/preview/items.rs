@@ -536,14 +536,14 @@ impl ItemWork {
     /// Before the frame: the job is wanted while a loaded model waits.
     pub fn plan(&self, budget: &mut Budget) {
         if self.pending.is_some() {
-            budget.want(self.job);
+            budget.want(&self.job);
         }
     }
 
     /// In the frame, before the game's draws: the loaded model's picture into its cell, when the budgeter gave the
     /// job this frame. Whether it drew.
     pub fn frame(&mut self, frame: &mut Frame, studio: &mut ItemStudio) -> bool {
-        if !frame.jobs.has(self.job) {
+        if !frame.jobs.has(&self.job) {
             return false;
         }
         let Some(key) = self.pending.take() else {
