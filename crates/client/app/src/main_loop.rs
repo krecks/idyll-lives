@@ -28,6 +28,7 @@ mod lot_view;
 #[cfg(feature = "bench")]
 mod persist_probe;
 mod shell_ui;
+pub(crate) mod sound;
 
 /// The keys whose default the shell prevents (RUST-PLAN.md 1.2a) until the game pushes its own set: pause, the
 /// residents' Tab, the debug keys, the storeys, undo and redo.
@@ -67,6 +68,8 @@ pub struct Client {
     pub reduced_motion: bool,
     /// The page has had a gesture: sound may start. (Told by the shell: at once on a page that had one already.)
     pub activated: bool,
+    /// A frame asked for (the sound's jobs finishing wake the loop).
+    pub wake: Option<Rc<dyn Fn()>>,
     pub visible: bool,
     pub focused: bool,
     pub size: Size,
@@ -129,6 +132,7 @@ impl Client {
             worker: !worker::on_main(),
             reduced_motion: start.reduced_motion,
             activated: false,
+            wake: None,
             visible: true,
             focused: true,
             size: Size::default(),
@@ -157,6 +161,12 @@ impl Client {
                 match state {
                     ToClient::ReducedMotion(on) => self.reduced_motion = on,
                     ToClient::Activated => self.activated = true,
+                    // (The shell's audio context is up: the mixer's ring and stage, and the sounds' job worker.)
+                    ToClient::Sound { ring, stage, rate } => {
+                        if let Some(wake) = self.wake.clone() {
+                            sound::connect(&ring, &stage, rate, &self.files, wake);
+                        }
+                    }
                     // (The interface's ARIA mirror: the shell's screens', or the kit page's.)
                     ToClient::Aria(event) => {
                         if let Some(shell) = &mut self.shell {
@@ -226,9 +236,13 @@ impl Client {
                         renderer.resize(device_width, device_height);
                     }
                 }
-                Input::Focus(on) => self.focused = on,
+                Input::Focus(on) => {
+                    self.focused = on;
+                    sound::input(&event);
+                }
                 Input::Visible(on) => {
                     self.visible = on;
+                    sound::input(&event);
                     if let (true, Some(renderer)) = (on, &mut self.renderer) {
                         renderer.gate.scene_changed();
                     }
@@ -282,6 +296,7 @@ impl Client {
         }
         // (The game and the interface take their frame here, before the renderer's.)
         let _ = step;
+        sound::with(|h| h.tick(&self.prefs.settings));
         if let Some(renderer) = &mut self.renderer {
             #[cfg(feature = "bench")]
             let drawn = renderer.stats.frames;
@@ -313,7 +328,14 @@ impl Client {
             #[cfg(not(feature = "bench"))]
             let held = (None, None);
             if let Some(shell) = &mut self.shell {
-                more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs);
+                more |= shell.frame(
+                    now,
+                    &self.size,
+                    renderer,
+                    &mut self.lot,
+                    &self.sim,
+                    &mut self.prefs,
+                );
             }
             if let Some(lot) = &mut self.lot {
                 more |= lot.frame(now, renderer, self.pipelines.as_ref(), held, &self.link);
@@ -336,7 +358,8 @@ impl Client {
                 let drawn = match shell.as_mut() {
                     Some(shell) => {
                         let mut top = shell.over((render_width, render_height), ratio);
-                        lot.as_mut().is_some_and(|l| l.draw_top(frame, Some(&mut top)))
+                        lot.as_mut()
+                            .is_some_and(|l| l.draw_top(frame, Some(&mut top)))
                     }
                     None => lot.as_mut().is_some_and(|l| l.draw(frame)),
                 };
@@ -489,7 +512,10 @@ async fn start_renderer(looped: Rc<Loop>) {
         .into(),
     );
     #[cfg(feature = "bench")]
-    if device_probe::asked(&url) || gpu_probe::timed(&url) || query.split('&').any(|p| p == "measure=1") {
+    if device_probe::asked(&url)
+        || gpu_probe::timed(&url)
+        || query.split('&').any(|p| p == "measure=1")
+    {
         renderer.measure_gpu(true);
     }
     // Every pipeline of the session's set, made in parallel while the rest starts (`?diag=shaders` logs each).
@@ -548,7 +574,12 @@ async fn start_renderer(looped: Rc<Loop>) {
     let shell = if shell_ui::asked(&url) {
         let (link, files, settings, saves) = {
             let client = looped.client.borrow();
-            (client.link.clone(), client.files.clone(), client.prefs.settings.clone(), client.saves.clone())
+            (
+                client.link.clone(),
+                client.files.clone(),
+                client.prefs.settings.clone(),
+                client.saves.clone(),
+            )
         };
         let weak = Rc::downgrade(&looped);
         let woken: Rc<dyn Fn()> = Rc::new(move || {
@@ -557,7 +588,18 @@ async fn start_renderer(looped: Rc<Loop>) {
             }
         });
         let keys = GAME_KEYS.map(String::from).to_vec();
-        match shell_ui::ShellUi::new(&renderer.gpu, &link, &url, &files, settings, saves, woken, keys).await {
+        match shell_ui::ShellUi::new(
+            &renderer.gpu,
+            &link,
+            &url,
+            &files,
+            settings,
+            saves,
+            woken,
+            keys,
+        )
+        .await
+        {
             Ok(shell) => Some(shell),
             Err(why) => return fatal(&why),
         }
@@ -634,6 +676,7 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
             }
         });
         let mut client = looped.client.borrow_mut();
+        client.wake = Some(woken.clone());
         if lot_view::asked(&client.url) && !shell_ui::asked(&client.url) {
             let setup = (client.prefs.settings.clone(), client.saves.clone());
             client.lot = Some(lot_view::LotView::start(

@@ -65,7 +65,7 @@ inspect, lookAt, lookInside, setStorey, setSpeed, walkTo, useObject, frameHouse,
 setBuildTab`; and `__gameStats().session` (the cost rules' counts, the state's generations, the session's share of a
 frame). Its own, for `rs-session.mjs`: `__osw.session` (the state the golden trace compares, with the clock, the
 funds, toasts, the feed), `__osw.pick(x, y)`, `__osw.key(key)`, `__osw.click(x, y)`, `__osw.openMenu(id)`,
-`__osw.visible(on)`. Still D-02's: `__osw.focusSim, stats, sound, mix, soundOf`, `__sims`, `__content`, `__renderer`,
+`__osw.visible(on)`. The sound's (AU-03, `client_audio::hooks`, in `play.rs`): `__osw.sound()` (the world's loops, places, piece, sounds once, steps, street), `__osw.mix()` (null before sound can play), `__osw.soundOf(object, use, anim?, recipe?)`, and `__gameStats().session.sound` (what the producer did: records, uploads, the engine's voices playing, peak, errors, quanta over budget). Still D-02's: `__osw.focusSim, stats`, `__sims`, `__content`, `__renderer`,
 `__places`, `__lookInside`, `__cars`, `__lights`, `__customise`, `__crash` and the rest of the table.
 
 | Hook | Arguments | Returns | Readers | Rust |

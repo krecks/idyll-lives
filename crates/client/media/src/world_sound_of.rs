@@ -171,7 +171,7 @@ pub fn end_sound_of(
 }
 
 /// A content sound key as a world sound (`none`: silence); unknown keys are silent (and said once).
-fn sound_kind(key: &str) -> Option<&'static str> {
+pub fn sound_kind(key: &str) -> Option<&'static str> {
     if key == SILENT {
         return None;
     }
@@ -188,7 +188,7 @@ fn loop_def_key(key: &str) -> Option<&'static str> {
         .find(|k| *k == key && loop_def(k).is_some())
 }
 
-fn once_kind(key: &str) -> Option<&'static str> {
+pub fn once_kind(key: &str) -> Option<&'static str> {
     once_kinds().into_iter().find(|k| *k == key)
 }
 

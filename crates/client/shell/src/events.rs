@@ -126,7 +126,8 @@ pub(crate) fn pointer(kind: PointerKind, e: &MouseEvent, origin: f64) -> Input {
 
 /// A gesture happened (a press, a key): the first one tells the client that sound may start.
 fn gesture(activated: &Cell<bool>, link: &Link) {
-    // (AU-03: the `AudioContext` is resumed here, inside the handler, also after Safari's `interrupted`.)
+    // (The `AudioContext` is made and resumed here, inside the handler, also after Safari's `interrupted`.)
+    crate::sound::gesture();
     if !activated.replace(true) {
         link.to_client(&ToClient::Activated);
     }
@@ -337,6 +338,7 @@ pub fn listen(
             false,
             move |_: web_sys::Event| {
                 link.input(&Input::Visible(!document.hidden()));
+                crate::sound::visibility(document.hidden());
             },
         )?;
     }

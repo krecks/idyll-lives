@@ -18,7 +18,7 @@ use super::paving::{asphalt_vary, carriageway, repair, tint1, STREET_LOOK};
 use crate::geometry::{Geo, MeshData, MeshOptions, V3};
 use client_base::noise::value_noise;
 use client_base::pmath;
-use client_base::protocol_town::{RoadEnd, RoadKind, RoadPlan};
+use client_base::protocol_town::{RoadEnd, RoadKind, RoadPlan, WorldMeta};
 use client_base::protocol_world::WorldStructure;
 use client_base::road_kinds::{is_separated, kind_info};
 use client_worldgen::junctions::{carriageway as kerb_to_kerb, has_sidewalks, junctions_of, offset_meet, turned_back, turned_on, CornerPlan, JunctionCuts, JunctionPlan, KERB_RETURN};
@@ -163,7 +163,12 @@ pub fn bridge_deck(road: &RoadPlan) -> Option<Vec<Pt>> {
 
 /// The town's roads: its own, or an older town's straight streets as roads.
 pub fn town_roads(world: &WorldStructure) -> Cow<'_, [RoadPlan]> {
-    let Some(meta) = world.meta.as_ref() else { return Cow::Owned(Vec::new()) };
+    town_roads_of(world.meta.as_ref())
+}
+
+/// `town_roads` of a world's `meta` alone (the sound's ground reads no more of the world).
+pub fn town_roads_of(meta: Option<&WorldMeta>) -> Cow<'_, [RoadPlan]> {
+    let Some(meta) = meta else { return Cow::Owned(Vec::new()) };
     if let Some(r) = &meta.roads {
         return Cow::Borrowed(r);
     }

@@ -31,6 +31,7 @@ pub async fn run(files: JsValue) -> Result<(), JsValue> {
     let files = channel::files(&files, &document)?;
     let canvas = events::canvas(&document)?;
     let threads = channel::open(&window, &document, &canvas, &files, main).await?;
+    crate::sound::init(&window, &files, &threads.link);
     events::listen(
         &window,
         &document,

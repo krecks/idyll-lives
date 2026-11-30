@@ -171,7 +171,8 @@ fn run(args: &[String]) -> Result<(), String> {
         )?);
     }
 
-    // (The engine and its processor are not in the page's line yet: the shell starts sound at A-02 and AU-03.)
+    // (The engine and its processor are in the page's line by their plain names: the shell's sound module makes the
+    // context and connects them at the first gesture, AU-03.)
     let audio = site.join("pkg").join(AUDIO.0).join(AUDIO.1);
     let audio = [
         put(&assets, AUDIO.2, "wasm", &read(&audio)?)?,
@@ -184,6 +185,7 @@ fn run(args: &[String]) -> Result<(), String> {
         .iter()
         .chain(&wasm[1..])
         .chain(&workers)
+        .chain(&audio)
         .map(String::as_str)
         .collect();
     let page = page(
