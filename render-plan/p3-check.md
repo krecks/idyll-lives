@@ -25,7 +25,7 @@ looked at; the named tools run on both; the bench rows and sizes in `bench-resul
 | `render.mjs --hud 1` | **Yes** | rs holds 120 fps with the HUD and with Build mode's catalog; the TS drops to 71 fps in Build mode with its DOM dock |
 | `steps.mjs` | **No** | On rs `__bench.load` loads nothing (0.0 s), 4 draws and the same hash at both poses, real-time frames (P3-FIT gap 5) |
 | Pass 14 at 2160p, pixel ratio 2 | **Yes for the HUD, open for dialogs** | HUD +0.0 ms, the map +0.0, the journal +0.22 ms (GATE-2: 0.2); Build mode's interface-only frames 2.1 to 2.5 ms over Live's, a reading U-04 called unusable (overlapping passes): not settled |
-| Size budgets (1.6) | **No** | `client.wasm` 4.97 MB gzip (budget 3.0), `client-shell.wasm` 82.4 KB (80). Rust game code 6.73 MB gzip against the TS's 3.36; with the voices' code 7.19 MB against 10.80 |
+| Size budgets (1.6) | **Yes** after the owner raised them (2026-11-30: `client.wasm` ≤ 6.0 MB gzip, shell ≤ 90 KB); was No against 3.0 MB / 80 KB | `client.wasm` 4.97 MB gzip (budget 3.0), `client-shell.wasm` 82.4 KB (80). Rust game code 6.73 MB gzip against the TS's 3.36; with the voices' code 7.19 MB against 10.80 |
 
 **P3 is met for play from Continue on the ground storey; not met as a whole** because of: upper storeys not drawn
 (gap 1), the Graphics preset never applied after a change in game, `steps.mjs`' fixed steps, and the size budget.
