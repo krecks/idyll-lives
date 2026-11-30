@@ -432,6 +432,8 @@ impl Play {
         hook: Option<u32>,
     ) {
         let data = bridge.request_save();
+        #[cfg(feature = "bench")]
+        let began = worker::now();
         let meta = self
             .session
             .save_meta(&name, &id, auto, None, js_sys::Date::now());
@@ -446,6 +448,8 @@ impl Play {
                 let id = meta.id.clone();
                 let data = data.await?;
                 saves.write(&SaveRecord { meta, data }).await?;
+                #[cfg(feature = "bench")]
+                crate::hooks::spans::record("save", began, worker::now() - began, Some(id.clone()));
                 Ok(id)
             }
             .await;
@@ -1265,6 +1269,89 @@ impl LotView {
                     s.visible(args.first().and_then(Value::as_bool).unwrap_or(true));
                     Ok(Value::Null)
                 }
+                "__sims" => Ok(seen.snapshot().map_or(json!([]), |(snap, l)| {
+                    crate::hooks::live::sims(snap, l, s.content(), &s.game.people.sims)
+                })),
+                // (The cars' and signal heads' rows lie past what the frame's copy keeps: the bridge's whole snapshot.)
+                "__cars" | "__lights" => Ok(self
+                    .loading
+                    .borrow()
+                    .bridge
+                    .as_ref()
+                    .and_then(|b| {
+                        b.frame(g.clock, |f, l| match name {
+                            "__cars" => crate::hooks::live::cars(f.curr, l),
+                            _ => crate::hooks::live::lights(f.curr, l),
+                        })
+                    })
+                    .unwrap_or(json!([]))),
+                "__content" => Ok(crate::hooks::content(s.content(), &args)),
+                "__places" => Ok(s.world().map_or(json!([]), |w| crate::hooks::places(w.meta.as_deref(), &w.plots))),
+                "__lookInside" => Ok(match s.world().and_then(|w| crate::hooks::place_plot(w.meta.as_deref(), text(0))) {
+                    Some(plot) => {
+                        s.look_inside(Some(plot));
+                        s.set_storey(num(1).unwrap_or(0.0));
+                        json!(plot)
+                    }
+                    None => Value::Null,
+                }),
+                "__customise" => {
+                    let def = num(0).and_then(|id| s.game.place.objects.iter().find(|o| o.id == id).map(|o| o.def.clone()));
+                    s.game.build.customising = def.zip(num(0)).map(|(def, id)| client_logic::game_state::Customising { def, object_id: Some(id) });
+                    Ok(Value::Null)
+                }
+                "__crash" => match text(0) {
+                    "render" => {
+                        crate::hooks::FAIL_FRAMES.set(true);
+                        Ok(Value::Null)
+                    }
+                    what @ ("panic" | "throw" | "hang") => {
+                        use client_base::protocol_worker::Crash;
+                        if let Some(bridge) = &self.loading.borrow().bridge {
+                            bridge.debug_crash(match what {
+                                "panic" => Crash::Panic,
+                                "throw" => Crash::Throw,
+                                _ => Crash::Hang,
+                            });
+                        }
+                        Ok(Value::Null)
+                    }
+                    other => Err(format!("__crash: not one of panic, throw, hang, render: {other}")),
+                },
+                "__osw.focusSim" => {
+                    if let Some([x, z, _]) = num(0).and_then(|id| seen.sim_head(id as usize)) {
+                        s.look_at(x, z);
+                    }
+                    Ok(Value::Null)
+                }
+                "__renderer.objectClips" | "__renderer.objectMotions" | "__renderer.objectBox" => {
+                    let id = num(0).unwrap_or(-1.0);
+                    Ok(self.contents.as_ref().map_or(Value::Null, |c| match name {
+                        "__renderer.objectClips" => crate::hooks::renderer::object_clips(&c.objects, id),
+                        "__renderer.objectMotions" => crate::hooks::renderer::object_motions(&c.objects, id),
+                        _ => crate::hooks::renderer::object_box(&c.objects, id),
+                    }))
+                }
+                "__renderer.cameraInfo" => Ok(crate::hooks::renderer::camera_info()),
+                "__renderer.objectPoints" | "__renderer.keepRoof" => {
+                    Err(format!("{name}: the Rust renderer keeps no CPU copy of a model's vertices and has no roof switch (D-02 notes)"))
+                }
+                "__birds" => Ok(self.birds.as_ref().map_or(json!([]), |b| crate::hooks::birds_json(&b.debug()))),
+                "__birdFly" => Ok(json!(self.birds.as_mut().is_some_and(|b| {
+                    use client_scene::birds::FlyWhere as F;
+                    b.debug_fly(num(0).unwrap_or(-1.0) as u32, match text(1) {
+                        "ground" => F::Ground,
+                        "roof" => F::Roof,
+                        "home" => F::Home,
+                        _ => F::Plant,
+                    })
+                }))),
+                "__birdTime" => {
+                    if let Some(b) = &mut self.birds {
+                        b.time_scale = num(0).unwrap_or(1.0);
+                    }
+                    Ok(Value::Null)
+                }
                 control => {
                     match control.trim_start_matches("__controls.") {
                         "follow" => s.follow(num(0)),
@@ -1348,7 +1435,8 @@ impl LotView {
             let (ok, json) = match answer {
                 Ok(value) => (
                     true,
-                    if value.is_null() {
+                    // (Nothing to say is `undefined`; the hooks that answer "none" say `null`, as the TS's did.)
+                    if value.is_null() && !matches!(name, "__lookInside" | "__content" | "__renderer.objectClips" | "__renderer.objectMotions" | "__renderer.objectBox") {
                         String::new()
                     } else {
                         value.to_string()
@@ -1371,7 +1459,26 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are D-02's.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 64] = [
+pub const HOOKS: [&str; 82] = [
+    "__sims",
+    "__cars",
+    "__lights",
+    "__content",
+    "__places",
+    "__lookInside",
+    "__customise",
+    "__crash",
+    "__osw.focusSim",
+    "__renderer.objectClips",
+    "__renderer.objectMotions",
+    "__renderer.objectBox",
+    "__renderer.objectPoints",
+    "__renderer.cameraInfo",
+    "__renderer.keepRoof",
+    "__birds",
+    "__birdFly",
+    "__birdTime",
+
     "__osw.view",
     "__osw.home",
     "__osw.structure",

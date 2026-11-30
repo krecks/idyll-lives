@@ -202,7 +202,7 @@ impl Client {
                     ToClient::Hook { id, name, args } => {
                         let lot = self.lot.as_mut();
                         if !lot.is_some_and(|l| l.hook(id, &name, &args)) {
-                            if name == "__gameStats" {
+                            if name == "__gameStats" || name == "__osw.stats" {
                                 self.bench.session =
                                     self.lot.as_ref().and_then(lot_view::LotView::session_stats);
                                 // (The HUD's cost rules beside the session's, U-03.)
@@ -225,6 +225,10 @@ impl Client {
     /// Whether another frame is wanted without waiting for a message.
     fn frame(&mut self, now: f64) -> bool {
         let start = worker::now();
+        #[cfg(feature = "bench")]
+        if crate::hooks::FAIL_FRAMES.get() {
+            panic!("a frame failed on purpose (__crash)");
+        }
         let step = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
         self.last = now;
         for event in self.queue.drain() {

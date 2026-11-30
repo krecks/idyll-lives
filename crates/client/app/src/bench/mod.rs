@@ -20,7 +20,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 
 /// The hooks put up on the page (`ToShell::Hooks`).
-const HOOKS: [&str; 19] = [
+const HOOKS: [&str; 20] = [
     "__bench.pose",
     "__bench.hour",
     "__bench.freeze",
@@ -37,6 +37,7 @@ const HOOKS: [&str; 19] = [
     "__bench.state",
     "__bench.input",
     "__gameStats",
+    "__osw.stats",
     "__memCensus",
     "__perfReport",
     "__camera",
@@ -145,6 +146,9 @@ pub struct Bench {
     input: InputProbe,
     long_tasks: Vec<Value>,
     dropped: Vec<Value>,
+    /// Allocations at the frame's start, and the frames' mean and most (`hooks::spans`).
+    alloc_mark: u64,
+    allocs: (f64, u64, u64),
     last_frame: Option<(f64, bool)>,
     seen: u64,
     measure: Option<measure::Measure>,
@@ -247,6 +251,8 @@ impl Bench {
             input: InputProbe::default(),
             long_tasks: Vec::new(),
             dropped: Vec::new(),
+            alloc_mark: 0,
+            allocs: (0.0, 0, 0),
             last_frame: None,
             seen: 0,
             measure: None,
@@ -338,6 +344,7 @@ impl Bench {
                 measure::start(self, renderer);
             }
         }
+        self.alloc_mark = crate::hooks::spans::allocs();
         let fetched = std::mem::take(&mut *self.inbox.borrow_mut());
         for (what, text) in fetched {
             self.fetching -= 1;
@@ -380,6 +387,11 @@ impl Bench {
         let end = worker::now();
         let drew = renderer.stats.frames != self.seen;
         self.seen = renderer.stats.frames;
+        if drew {
+            let n = crate::hooks::spans::allocs() - self.alloc_mark;
+            let (mean, most, frames) = self.allocs;
+            self.allocs = (mean + (n as f64 - mean) / (frames + 1) as f64, most.max(n), frames + 1);
+        }
         if let Some((last, true)) = self.last_frame
             && now - last >= DROP_MS
         {
@@ -701,8 +713,10 @@ impl Bench {
                 }
                 Some(report)
             }
-            "__gameStats" => {
+            "__gameStats" | "__osw.stats" => {
                 let mut stats = report::render_stats(renderer);
+                // (Allocations a drawn frame made, the client thread's: the counting allocator, D-02.)
+                stats["frameAllocs"] = json!({ "mean": self.allocs.0, "most": self.allocs.1, "frames": self.allocs.2 });
                 stats["gpuPasses"] = report::gpu_passes(renderer);
                 // (The sim worker's memory comes with its reports, A-03.)
                 stats["simMemoryBytes"] = Value::Null;
@@ -710,14 +724,19 @@ impl Bench {
                 stats["session"] = self.session.take().unwrap_or(Value::Null);
                 Some(stats)
             }
-            "__memCensus" => Some(report::census(renderer, wasm_bytes())),
-            "__perfReport" => Some(json!({
-                // (The job workers' spans, A-04; the rest of the `perf` spans are D-02's.)
-                "entries": client_web::jobs::spans().iter().map(|s| json!({
-                    "name": s.name, "start": s.start - worker::time_origin(), "ms": s.ms, "detail": s.detail,
-                })).collect::<Vec<_>>(),
-                "longTasks": self.long_tasks, "droppedFrames": self.dropped, "slowest": [],
-            })),
+            "__memCensus" => {
+                let mut census = report::census(renderer, wasm_bytes());
+                census["alloc"] = crate::hooks::spans::alloc_json();
+                Some(census)
+            }
+            "__perfReport" => {
+                // (The job workers' spans, A-04, with the client's own, D-02: `hooks::spans`.)
+                let jobs = client_web::jobs::spans().into_iter().map(|s| crate::hooks::spans::Span {
+                    name: s.name, start: s.start, ms: s.ms, detail: Some(s.detail),
+                });
+                let (entries, slowest) = crate::hooks::spans::report(worker::time_origin(), jobs);
+                Some(json!({ "entries": entries, "longTasks": self.long_tasks, "droppedFrames": self.dropped, "slowest": slowest }))
+            }
             "__camera" => {
                 if let Some(pose) = arg.as_object() {
                     for key in ["alpha", "beta", "radius", "target"] {

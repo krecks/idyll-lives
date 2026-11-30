@@ -657,8 +657,8 @@ if (what === 'play') {
 
   /** Where `def` goes by default on the `review-*` states (`check_states.rs`), by its layer and footprint; null: anywhere free. */
   const stageSpot = (def) =>
-    page.evaluate((id) => {
-      const d = window.__content.object(id);
+    page.evaluate(async (id) => {
+      const d = await window.__content('object', id);
       if (!d) return null;
       const [w, dd] = d.footprint ?? [1, 1];
       const x = 10 - Math.floor(w / 2);
@@ -679,7 +679,7 @@ if (what === 'play') {
     page.evaluate(async (id) => {
       const o = (await window.__world()).objects.find((x) => x.id === id);
       if (!o) return null;
-      const d = window.__content.object(o.def);
+      const d = await window.__content('object', o.def);
       const [fw, fd] = d?.footprint ?? [1, 1];
       const [w, dd] = o.rot % 2 ? [fd, fw] : [fw, fd];
       const box = (await window.__renderer?.objectBox?.(id)) ?? null;
@@ -984,7 +984,7 @@ if (what === 'play') {
 
   /** The object's uses to run, each with what it needs (`when`) and leaves (`leaves`). */
   const usesOf = (def) =>
-    page.evaluate((def) => (window.__content.object(def)?.interactions ?? []).map((i, index) => ({ id: i.id, index, label: i.label, pose: i.pose, anim: i.anim, when: i.when, leaves: i.leaves })), def);
+    page.evaluate(async (def) => ((await window.__content('object', def))?.interactions ?? []).map((i, index) => ({ id: i.id, index, label: i.label, pose: i.pose, anim: i.anim, when: i.when, leaves: i.leaves })), def);
 
   /** Puts an object that is open or closed the way `use` needs it (a wall bed down to sleep in), with one of its own uses. */
   async function ready(thing, bought, uses, want, attempt) {
@@ -1020,7 +1020,7 @@ if (what === 'play') {
    */
   async function runObject(thing, pick, attempt) {
     startJob(`${thing.def} (buy)`, { attempt });
-    const missing = await page.evaluate((defs) => defs.filter((d) => !window.__content.object(d)), [thing.def, ...thing.helpers.map((h) => h.def)]);
+    const missing = await page.evaluate(async (defs) => (await Promise.all(defs.map((d) => window.__content('object', d)))).flatMap((o, i) => (o ? [] : [defs[i]])), [thing.def, ...thing.helpers.map((h) => h.def)]);
     if (missing.length) {
       noteError(`no object '${missing.join("', '")}' in the content`);
       write({ object: thing.def, use: null, attempt, outcome: 'unknown object', unknown: missing });
