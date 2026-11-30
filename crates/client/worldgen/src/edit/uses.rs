@@ -1,6 +1,8 @@
 //! Step 2's zone brush: a port of web/src/game/edit/uses.ts. A stroke of it painted on a town's plan, and what the brush
 //! and the town's Build read of the uses' grid: the cells no use goes on (the water with its shore strip, the roads, off
 //! the world) and how far each cell is from a road. A stroke changes the uses alone, so its edit needs no settle.
+// (`!(a <= b)` as the TS writes it: true where `a` is NaN.)
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use client_base::pmath;
 use client_base::protocol_town::RoadKind;
@@ -54,7 +56,9 @@ fn road_cells(roads: &[RoadPlan], cols: usize, rows: usize) -> Vec<u8> {
                 while y <= (rows as f64 - 1.0).min(cj + span) {
                     let mut x = (ci - span).max(0.0);
                     while x <= (cols as f64 - 1.0).min(ci + span) {
-                        if pmath::hypot((x + 0.5) * USE_CELL - px, (y + 0.5) * USE_CELL - pz) <= reach {
+                        if pmath::hypot((x + 0.5) * USE_CELL - px, (y + 0.5) * USE_CELL - pz)
+                            <= reach
+                        {
                             out[y as usize * cols + x as usize] = 1;
                         }
                         x += 1.0;
@@ -76,10 +80,16 @@ pub fn no_use_cells(draft: &NeighbourhoodDraft) -> Vec<u8> {
     let (cols, rows) = (cols as usize, rows as usize);
     let mut none = road_cells(&draft.roads, cols, rows);
     // The water and its shore strip (lots and buildings keep off it: `SHORE_GAP`), at each cell's middle.
-    let wet = draft.open.as_ref().map(|o| grown(&unrle(&o.water, w * d), w, d, SHORE_GAP));
+    let wet = draft
+        .open
+        .as_ref()
+        .map(|o| grown(&unrle(&o.water, w * d), w, d, SHORE_GAP));
     for j in 0..rows {
         for i in 0..cols {
-            let (x, z) = (((i as f64 + 0.5) * USE_CELL).floor() as usize, ((j as f64 + 0.5) * USE_CELL).floor() as usize);
+            let (x, z) = (
+                ((i as f64 + 0.5) * USE_CELL).floor() as usize,
+                ((j as f64 + 0.5) * USE_CELL).floor() as usize,
+            );
             if x >= w || z >= d || wet.as_ref().is_some_and(|m| m[z * w + x] != 0) {
                 none[j * cols + i] = 1;
             }
@@ -148,14 +158,23 @@ pub fn road_reach(draft: &NeighbourhoodDraft) -> Vec<f32> {
 fn to_segment([px, pz]: Pt, [ax, az]: Pt, [bx, bz]: Pt) -> f64 {
     let (dx, dz) = (bx - ax, bz - az);
     let l2 = dx * dx + dz * dz;
-    let u = if l2 > 0.0 { (((px - ax) * dx + (pz - az) * dz) / l2).clamp(0.0, 1.0) } else { 0.0 };
+    let u = if l2 > 0.0 {
+        (((px - ax) * dx + (pz - az) * dz) / l2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     pmath::hypot(px - ax - dx * u, pz - az - dz * u)
 }
 
 /// `draft` with a stroke of the brush painted as `kind` (None: erased): every cell whose middle is within half a
 /// stamp's width of the stroke, but never one no use goes on (`no_use_cells`). `beside`: only cells within so many
 /// metres of a road. One stroke, one edit; refused if it changes no cell. It needs no settle.
-pub fn paint_uses(draft: &NeighbourhoodDraft, stamps: &[UseStamp], kind: Option<UseKind>, beside: Option<f64>) -> Edited {
+pub fn paint_uses(
+    draft: &NeighbourhoodDraft,
+    stamps: &[UseStamp],
+    kind: Option<UseKind>,
+    beside: Option<f64>,
+) -> Edited {
     let Some(open) = draft.open.as_ref() else {
         return Err("Zones are painted on a big world only.".into());
     };
@@ -171,7 +190,9 @@ pub fn paint_uses(draft: &NeighbourhoodDraft, stamps: &[UseStamp], kind: Option<
     let mut changed = 0;
     let mut paint = |cells: &mut Vec<u8>, k: usize| {
         if none[k] != 0
-            || reach.as_ref().is_some_and(|r| !(r[k] as f64 <= beside.unwrap()))
+            || reach
+                .as_ref()
+                .is_some_and(|r| !(r[k] as f64 <= beside.unwrap()))
             || cells[k] == code
         {
             return;
@@ -212,8 +233,17 @@ pub fn paint_uses(draft: &NeighbourhoodDraft, stamps: &[UseStamp], kind: Option<
         });
     }
     let codes: Vec<f64> = cells.iter().map(|&c| c as f64).collect();
-    let open = OpenWorldDraft { uses: Some(pack_uses(&codes, cols, rows)), ..open.clone() };
-    let mut out = Made::of(NeighbourhoodDraft { open: Some(open), ..draft.clone() }, Vec::new());
+    let open = OpenWorldDraft {
+        uses: Some(pack_uses(&codes, cols, rows)),
+        ..open.clone()
+    };
+    let mut out = Made::of(
+        NeighbourhoodDraft {
+            open: Some(open),
+            ..draft.clone()
+        },
+        Vec::new(),
+    );
     out.needs_settle = false;
     Ok(out)
 }
@@ -226,10 +256,18 @@ pub fn needs_settle(edit: &Made) -> bool {
 /// `settled` (a plan settled on its land, as the session shows it) with `plan`'s uses: what an edit of the uses alone
 /// shows, with no settle.
 pub fn with_uses(settled: &NeighbourhoodDraft, plan: &NeighbourhoodDraft) -> NeighbourhoodDraft {
-    let Some(open) = settled.open.as_ref() else { return settled.clone() };
+    let Some(open) = settled.open.as_ref() else {
+        return settled.clone();
+    };
     let uses = plan.open.as_ref().and_then(|o| o.uses.clone());
     if open.uses == uses {
         return settled.clone();
     }
-    NeighbourhoodDraft { open: Some(OpenWorldDraft { uses, ..open.clone() }), ..settled.clone() }
+    NeighbourhoodDraft {
+        open: Some(OpenWorldDraft {
+            uses,
+            ..open.clone()
+        }),
+        ..settled.clone()
+    }
 }

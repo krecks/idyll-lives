@@ -45,7 +45,14 @@ fn world() -> NeighbourhoodDraft {
         seed: None,
         world: None,
         open: Some(OpenWorldDraft {
-            areas: vec![TownArea { name: "Brushton".into(), kind: TownAreaKind::Hamlet, x: 10.0, z: 10.0, w: 100.0, d: 60.0 }],
+            areas: vec![TownArea {
+                name: "Brushton".into(),
+                kind: TownAreaKind::Hamlet,
+                x: 10.0,
+                z: 10.0,
+                w: 100.0,
+                d: 60.0,
+            }],
             zones: Vec::new(),
             water: rle(&pond()),
             pads: Default::default(),
@@ -101,7 +108,14 @@ fn a_stroke_over_everything_paints_the_land_never_the_water_its_shore_the_road_o
             for dz in -(SHORE_GAP as i64)..=SHORE_GAP as i64 {
                 for dx in -(SHORE_GAP as i64)..=SHORE_GAP as i64 {
                     let k = (tz + dz) * W as i64 + tx + dx;
-                    assert_eq!(if k >= 0 && (k as usize) < pond.len() { pond[k as usize] } else { 0 }, 0);
+                    assert_eq!(
+                        if k >= 0 && (k as usize) < pond.len() {
+                            pond[k as usize]
+                        } else {
+                            0
+                        },
+                        0
+                    );
                 }
             }
             assert!(nearest(&road.points, x, z, None).dist > road.width / 2.0);
@@ -121,7 +135,12 @@ fn a_stroke_over_everything_paints_the_land_never_the_water_its_shore_the_road_o
 #[test]
 fn a_stroke_paints_from_stamp_to_stamp_erasing_takes_it_off_again() {
     let d = world();
-    let after = made_of(&paint_uses(&d, &[stamp(12.0, 50.0, 8.0), stamp(70.0, 50.0, 8.0)], Some(UseKind::Shops), None));
+    let after = made_of(&paint_uses(
+        &d,
+        &[stamp(12.0, 50.0, 8.0), stamp(70.0, 50.0, 8.0)],
+        Some(UseKind::Shops),
+        None,
+    ));
     let layer = after.open.as_ref().unwrap().uses.clone().unwrap();
     let mut x = 14.0;
     while x <= 68.0 {
@@ -129,21 +148,46 @@ fn a_stroke_paints_from_stamp_to_stamp_erasing_takes_it_off_again() {
         x += 4.0;
     }
     assert_eq!(use_at(&layer, 40.0, 62.0), None);
-    let dab = made_of(&paint_uses(&d, &[stamp(41.0, 61.0, 1.0)], Some(UseKind::Green), None));
-    assert_eq!(use_at(dab.open.as_ref().unwrap().uses.as_ref().unwrap(), 41.0, 61.0), Some(UseKind::Green));
+    let dab = made_of(&paint_uses(
+        &d,
+        &[stamp(41.0, 61.0, 1.0)],
+        Some(UseKind::Green),
+        None,
+    ));
+    assert_eq!(
+        use_at(
+            dab.open.as_ref().unwrap().uses.as_ref().unwrap(),
+            41.0,
+            61.0
+        ),
+        Some(UseKind::Green)
+    );
     let erased = made_of(&paint_uses(&after, &[stamp(40.0, 50.0, 16.0)], None, None));
     let el = erased.open.as_ref().unwrap().uses.clone().unwrap();
     assert_eq!(use_at(&el, 40.0, 50.0), None);
     assert_eq!(use_at(&el, 14.0, 50.0), Some(UseKind::Shops));
     assert!(paint_uses(&d, &[stamp(40.0, 50.0, 16.0)], None, None).is_err());
     assert!(paint_uses(&d, &[stamp(100.0, 70.0, 8.0)], Some(UseKind::Homes), None).is_err());
-    assert!(paint_uses(&after, &[stamp(30.0, 50.0, 4.0)], Some(UseKind::Shops), None).is_err());
+    assert!(
+        paint_uses(
+            &after,
+            &[stamp(30.0, 50.0, 4.0)],
+            Some(UseKind::Shops),
+            None
+        )
+        .is_err()
+    );
 }
 
 #[test]
 fn beside_streets_only_keeps_within_its_reach_of_a_road() {
     let d = world();
-    let after = made_of(&paint_uses(&d, &[stamp(40.0, 40.0, 200.0)], Some(UseKind::Rows), Some(20.0)));
+    let after = made_of(&paint_uses(
+        &d,
+        &[stamp(40.0, 40.0, 200.0)],
+        Some(UseKind::Rows),
+        Some(20.0),
+    ));
     let layer = after.open.as_ref().unwrap().uses.clone().unwrap();
     let reach = road_reach(&d);
     let cells = unpack_uses(&layer);
@@ -171,7 +215,10 @@ fn a_stroke_needs_no_settle_the_plan_settled_last_is_shown_with_its_uses() {
     assert_eq!(plan.roads, d.roads);
     assert_eq!(plan.slots, d.slots);
     let shown = with_uses(&d, &plan);
-    assert_eq!(shown.open.as_ref().unwrap().uses, plan.open.as_ref().unwrap().uses);
+    assert_eq!(
+        shown.open.as_ref().unwrap().uses,
+        plan.open.as_ref().unwrap().uses
+    );
     assert_eq!(shown.roads, d.roads);
     assert_eq!(with_uses(&shown, &plan), shown);
 }

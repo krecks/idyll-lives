@@ -14,7 +14,9 @@ use crate::open_draft::OpenWorldDraft;
 use crate::parking::{bay_rect, car_park_rect};
 use crate::roads::{Pt, RoadIndex, inside, lengths, nearest, point_at};
 use crate::town::{Ground, turner};
-use crate::town_types::{Facing, NeighbourhoodDraft, PlotSlot, SlotKind, Templates, bounds_of, plot_rect};
+use crate::town_types::{
+    Facing, NeighbourhoodDraft, PlotSlot, SlotKind, Templates, bounds_of, plot_rect,
+};
 
 /// A place along a road: which road, how far along it (m), and which side (+1: its left, looking along it; -1: its
 /// right). `road` is -1 in a town with no roads.
@@ -86,14 +88,81 @@ fn base_of(draft: &NeighbourhoodDraft) -> Vec<u8> {
     mask
 }
 
+/// What a set of roads' fixed ground was made from (the TS's `bases`, a `WeakMap` by the roads and compared by
+/// identity; here by value, the last one kept per thread).
+#[derive(PartialEq)]
+struct BaseKey {
+    w: f64,
+    d: f64,
+    roads: Vec<client_base::protocol_town::RoadPlan>,
+    greens: Vec<Vec<Pt>>,
+    water: Option<Vec<f64>>,
+    parking: Option<Vec<ParkingBay>>,
+    car_parks: Option<Vec<CarPark>>,
+    squares: Option<Vec<Vec<Pt>>>,
+    zones: Option<Vec<client_base::protocol_town::WorldZone>>,
+}
+
+thread_local! {
+    static BASE: std::cell::RefCell<Option<(BaseKey, Ground)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The ground of `draft`'s roads, greens, water, parking, squares, trails and orchards (what the lots don't change).
+/// shortcut: one set kept per thread, compared by value; G-09 keys it by the draft's generation.
+fn base_ground(draft: &NeighbourhoodDraft) -> Ground {
+    let open = draft.open.as_ref();
+    let same = |k: &BaseKey| {
+        k.w == draft.width
+            && k.d == draft.depth
+            && k.roads == draft.roads
+            && k.greens == draft.greens
+            && k.water.as_ref() == open.map(|o| &o.water)
+            && k.parking.as_ref() == open.map(|o| &o.parking)
+            && k.car_parks.as_ref() == open.and_then(|o| o.car_parks.as_ref())
+            && k.squares.as_ref() == open.and_then(|o| o.squares.as_ref())
+            && k.zones.as_ref() == open.map(|o| &o.zones)
+    };
+    if let Some(g) = BASE.with(|b| {
+        b.borrow()
+            .as_ref()
+            .filter(|(k, _)| same(k))
+            .map(|(_, g)| g.clone())
+    }) {
+        return g;
+    }
+    let mut ground = Ground::new(
+        draft.width as usize,
+        draft.depth as usize,
+        &draft.roads,
+        &draft.greens,
+    );
+    ground.block(&base_of(draft));
+    let key = BaseKey {
+        w: draft.width,
+        d: draft.depth,
+        roads: draft.roads.clone(),
+        greens: draft.greens.clone(),
+        water: open.map(|o| o.water.clone()),
+        parking: open.map(|o| o.parking.clone()),
+        car_parks: open.and_then(|o| o.car_parks.clone()),
+        squares: open.and_then(|o| o.squares.clone()),
+        zones: open.map(|o| o.zones.clone()),
+    };
+    BASE.with(|b| *b.borrow_mut() = Some((key, ground.clone())));
+    ground
+}
+
 /// The ground of `draft` as the generator would have it with everything on it laid already (see the module's note),
 /// and every lot (a terrace lot with a metre round it). `except`: that lot left off (one being moved or refitted).
 pub fn town_ground(draft: &NeighbourhoodDraft, t: &Templates, except: Option<usize>) -> Ground {
-    let mut ground = Ground::new(draft.width as usize, draft.depth as usize, &draft.roads, &draft.greens);
-    ground.block(&base_of(draft));
+    let mut ground = base_ground(draft);
     for s in &draft.slots {
         if Some(s.index as usize) != except {
-            let grow = if s.lot == Some(crate::town_types::LotSize::Terrace) { 1.0 } else { 0.0 };
+            let grow = if s.lot == Some(crate::town_types::LotSize::Terrace) {
+                1.0
+            } else {
+                0.0
+            };
             ground.take(&plot_rect(t, s), grow);
         }
     }
@@ -111,7 +180,11 @@ pub fn front_of(t: &Templates, s: &PlotSlot) -> Pt {
 /// Where each lot of `draft` meets its road (by slot index; see `entry_of`).
 pub fn entries_of(draft: &NeighbourhoodDraft, t: &Templates) -> Vec<RoadSpot> {
     let index = RoadIndex::new(&draft.roads);
-    draft.slots.iter().map(|s| entry_on(draft, &index, t, s)).collect()
+    draft
+        .slots
+        .iter()
+        .map(|s| entry_on(draft, &index, t, s))
+        .collect()
 }
 
 /// Where lot `s` meets its road: the road nearest the middle of its front (not a trail, but for an outdoor place,
@@ -120,7 +193,12 @@ pub fn entry_of(draft: &NeighbourhoodDraft, t: &Templates, s: &PlotSlot) -> Road
     entry_on(draft, &RoadIndex::new(&draft.roads), t, s)
 }
 
-fn entry_on(draft: &NeighbourhoodDraft, index: &RoadIndex, t: &Templates, s: &PlotSlot) -> RoadSpot {
+fn entry_on(
+    draft: &NeighbourhoodDraft,
+    index: &RoadIndex,
+    t: &Templates,
+    s: &PlotSlot,
+) -> RoadSpot {
     let roads = &draft.roads;
     let [fx, fz] = front_of(t, s);
     let may = |r: usize| (roads[r].kind == Some(RoadKind::Trail)) == (s.kind == SlotKind::Outdoor);
@@ -139,7 +217,11 @@ fn entry_on(draft: &NeighbourhoodDraft, index: &RoadIndex, t: &Templates, s: &Pl
         }
         let pts = &roads[road].points;
         let [px, pz] = point_at(pts, hit.s, &lengths(pts)).p;
-        let ahead = if hit.dist > 0.01 { ((px - fx) * ox + (pz - fz) * oz) / hit.dist } else { 1.0 };
+        let ahead = if hit.dist > 0.01 {
+            ((px - fx) * ox + (pz - fz) * oz) / hit.dist
+        } else {
+            1.0
+        };
         let by = hit.dist / ahead.max(0.2);
         if by < score {
             best = road as i64;
@@ -150,7 +232,11 @@ fn entry_on(draft: &NeighbourhoodDraft, index: &RoadIndex, t: &Templates, s: &Pl
     if best < 0 {
         let mut dist = f64::INFINITY;
         for (i, r) in roads.iter().enumerate() {
-            let d = if r.points.is_empty() { f64::INFINITY } else { nearest(&r.points, fx, fz, None).dist };
+            let d = if r.points.is_empty() {
+                f64::INFINITY
+            } else {
+                nearest(&r.points, fx, fz, None).dist
+            };
             if d < dist {
                 best = i as i64;
                 dist = d;
@@ -158,10 +244,18 @@ fn entry_on(draft: &NeighbourhoodDraft, index: &RoadIndex, t: &Templates, s: &Pl
         }
     }
     if best < 0 {
-        return RoadSpot { road: -1, s: 0.0, side: 1 };
+        return RoadSpot {
+            road: -1,
+            s: 0.0,
+            side: 1,
+        };
     }
     let n = nearest(&roads[best as usize].points, fx, fz, None);
-    RoadSpot { road: best, s: n.s, side: n.side }
+    RoadSpot {
+        road: best,
+        s: n.s,
+        side: n.side,
+    }
 }
 
 /// Whether point `p` is inside one of the town centres' outlines (`open.centre`).
@@ -170,7 +264,10 @@ pub fn in_centre(draft: &NeighbourhoodDraft, [x, z]: Pt) -> bool {
         .open
         .as_ref()
         .and_then(|o| o.centre.as_ref())
-        .is_some_and(|cs| cs.iter().any(|c| c.poly.len() >= 3 && inside(&c.poly, x, z)))
+        .is_some_and(|cs| {
+            cs.iter()
+                .any(|c| c.poly.len() >= 3 && inside(&c.poly, x, z))
+        })
 }
 
 // ---- the public parking ----------------------------------------------------------------------------
@@ -205,25 +302,45 @@ pub fn without_bays(
     bays: impl IntoIterator<Item = usize>,
 ) -> (Vec<ParkingBay>, Option<Vec<CarPark>>) {
     let gone: BTreeSet<usize> = whole_parks(parking, bays).into_iter().collect();
-    let left: Vec<ParkingBay> =
-        parking.iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, b)| b.clone()).collect();
-    let Some(car_parks) = car_parks else { return (left, None) };
+    let left: Vec<ParkingBay> = parking
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !gone.contains(i))
+        .map(|(_, b)| b.clone())
+        .collect();
+    let Some(car_parks) = car_parks else {
+        return (left, None);
+    };
     // (A car park none of whose bays is left goes.)
-    let kept: Vec<usize> =
-        (0..car_parks.len()).filter(|&k| left.iter().any(|b| b.park == Some(k as f64))).collect();
+    let kept: Vec<usize> = (0..car_parks.len())
+        .filter(|&k| left.iter().any(|b| b.park == Some(k as f64)))
+        .collect();
     let number = |k: f64| kept.iter().position(|&q| q as f64 == k).map(|i| i as f64);
     let parking = left
         .into_iter()
         .map(|b| match b.park {
             None => b,
-            Some(p) => ParkingBay { park: number(p), ..b },
+            Some(p) => ParkingBay {
+                park: number(p),
+                ..b
+            },
         })
         .collect();
-    (parking, Some(kept.iter().map(|&k| car_parks[k].clone()).collect()))
+    (
+        parking,
+        Some(kept.iter().map(|&k| car_parks[k].clone()).collect()),
+    )
 }
 
 /// `open` with its public parking without `bays` (`without_bays`).
-pub fn open_without_bays(open: &OpenWorldDraft, bays: impl IntoIterator<Item = usize>) -> OpenWorldDraft {
+pub fn open_without_bays(
+    open: &OpenWorldDraft,
+    bays: impl IntoIterator<Item = usize>,
+) -> OpenWorldDraft {
     let (parking, car_parks) = without_bays(&open.parking, open.car_parks.as_deref(), bays);
-    OpenWorldDraft { parking, car_parks, ..open.clone() }
+    OpenWorldDraft {
+        parking,
+        car_parks,
+        ..open.clone()
+    }
 }

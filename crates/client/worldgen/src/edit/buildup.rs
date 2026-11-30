@@ -10,7 +10,9 @@ use client_base::protocol_town::{RoadKind, RoadPlan};
 use client_base::road_kinds::{is_separated, kind_info};
 
 use super::ground::{entries_of, front_of, in_centre, town_ground};
-use super::lots::{LotChoice, add_lot, fill_street, remove_lots_edit, renumber, with_lot_place, with_place_name};
+use super::lots::{
+    LotChoice, add_lot, fill_street, remove_lots_edit, renumber, with_lot_place, with_place_name,
+};
 use super::{Edited, Made, mix, spec_for, stream};
 use crate::built_surface::{CUT_MAX, ENTRY_MAX, RETAIN_MAX};
 use crate::dense::{DenseDraft, DensePass, RowLimits, raise_places};
@@ -18,7 +20,9 @@ use crate::land::{LAND_CELL, Land, height_at};
 use crate::place_lots::{PlaceWhat, place_of_template};
 use crate::places::{CIVIC, civic_choices, civic_label, civic_too_big, draft_area_size, zone};
 use crate::roads::{RoadIndex, lengths, point_at};
-use crate::town_types::{LotSize, NeighbourhoodDraft, PlotSlot, Rect, SlotKind, Templates, plot_rect};
+use crate::town_types::{
+    LotSize, NeighbourhoodDraft, PlotSlot, Rect, SlotKind, Templates, plot_rect,
+};
 
 /// What goes along a street built up: homes from the lot mix, the town's other buildings, or both.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,11 +73,17 @@ pub fn road_key(r: &RoadPlan) -> String {
 /// The area road `road` of `draft` is built up as: its own, else, for a country road, the area whose box it mostly runs
 /// inside; -1 if none.
 pub fn area_of_road(draft: &NeighbourhoodDraft, road: usize) -> i64 {
-    let Some(r) = draft.roads.get(road) else { return -1 };
+    let Some(r) = draft.roads.get(road) else {
+        return -1;
+    };
     if let Some(a) = r.area {
         return a as i64;
     }
-    let areas = draft.open.as_ref().map(|o| o.areas.as_slice()).unwrap_or(&[]);
+    let areas = draft
+        .open
+        .as_ref()
+        .map(|o| o.areas.as_slice())
+        .unwrap_or(&[]);
     let ls = lengths(&r.points);
     let l = ls[ls.len() - 1];
     let n = (l / 4.0).ceil().max(2.0);
@@ -89,12 +99,18 @@ pub fn area_of_road(draft: &NeighbourhoodDraft, road: usize) -> i64 {
         k += 1.0;
     }
     let best = (0..in_box.len()).fold(0, |b, i| if in_box[i] > in_box[b] { i } else { b });
-    if !areas.is_empty() && in_box[best] as f64 >= (n + 1.0) * INSIDE_SHARE { best as i64 } else { -1 }
+    if !areas.is_empty() && in_box[best] as f64 >= (n + 1.0) * INSIDE_SHARE {
+        best as i64
+    } else {
+        -1
+    }
 }
 
 /// Why nothing may be built along road `road` of `draft` at all, or None.
 pub fn not_built(draft: &NeighbourhoodDraft, road: usize) -> Option<String> {
-    let Some(r) = draft.roads.get(road) else { return Some("there is no road there".into()) };
+    let Some(r) = draft.roads.get(road) else {
+        return Some("there is no road there".into());
+    };
     let name = r.name.clone().unwrap_or_else(|| "it".into());
     if r.kind == Some(RoadKind::Trail) {
         return Some("nothing is built along a footpath".into());
@@ -106,7 +122,10 @@ pub fn not_built(draft: &NeighbourhoodDraft, road: usize) -> Option<String> {
         return Some("nothing is built on a bridge".into());
     }
     if area_of_road(draft, road) < 0 {
-        return Some(format!("{name} is {} out of the town and its villages: nothing is built along it", kind_info(r.kind).article));
+        return Some(format!(
+            "{name} is {} out of the town and its villages: nothing is built along it",
+            kind_info(r.kind).article
+        ));
     }
     None
 }
@@ -131,7 +150,13 @@ struct SlopeJudge<'a> {
 
 impl<'a> SlopeJudge<'a> {
     fn new(land: &'a Land, roads: &'a [RoadPlan], standing: Vec<Rect>) -> Self {
-        let mut j = SlopeJudge { land, roads, index: RoadIndex::new(roads), lens: roads.iter().map(|r| lengths(&r.points)).collect(), pads: Vec::new() };
+        let mut j = SlopeJudge {
+            land,
+            roads,
+            index: RoadIndex::new(roads),
+            lens: roads.iter().map(|r| lengths(&r.points)).collect(),
+            pads: Vec::new(),
+        };
         for b in standing {
             if let Some(e) = j.entry_of(&b) {
                 j.pads.push((b, e));
@@ -145,7 +170,8 @@ impl<'a> SlopeJudge<'a> {
         let (cx, cz) = (b.x + b.w / 2.0, b.z + b.d / 2.0);
         let mut best: Option<(usize, f64, f64)> = None;
         for (road, m) in self.index.around(cx, cz, 40.0) {
-            if self.roads[road].kind == Some(RoadKind::Trail) || best.is_some_and(|b| b.2 <= m.dist) {
+            if self.roads[road].kind == Some(RoadKind::Trail) || best.is_some_and(|b| b.2 <= m.dist)
+            {
                 continue;
             }
             best = Some((road, m.s, m.dist));
@@ -167,7 +193,9 @@ impl<'a> SlopeJudge<'a> {
 
     /// Whether a lot on `b` keeps within the limits; kept as standing if it does.
     fn keep(&mut self, b: &Rect) -> bool {
-        let Some(entry) = self.entry_of(b) else { return true };
+        let Some(entry) = self.entry_of(b) else {
+            return true;
+        };
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         let mut j = (b.z / LAND_CELL).ceil();
         while j <= ((b.z + b.d) / LAND_CELL).floor() {
@@ -191,7 +219,10 @@ impl<'a> SlopeJudge<'a> {
         }
         let g = LAND_CELL;
         for (q, e) in &self.pads {
-            let touches = b.x - g <= q.x + q.w && q.x - g <= b.x + b.w && b.z - g <= q.z + q.d && q.z - g <= b.z + b.d;
+            let touches = b.x - g <= q.x + q.w
+                && q.x - g <= b.x + b.w
+                && b.z - g <= q.z + q.d
+                && q.z - g <= b.z + b.d;
             if touches && (e - entry).abs() > PADS_MEET - SLOPE_MARGIN {
                 return false;
             }
@@ -204,7 +235,12 @@ impl<'a> SlopeJudge<'a> {
 // ---- the edits --------------------------------------------------------------------------------
 
 /// `draft` with road `op.road` built up (see the TS's `buildUp`). `left_out`: buildings left out for the slopes.
-pub fn build_up(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op: BuildUpOp) -> Edited {
+pub fn build_up(
+    draft: &NeighbourhoodDraft,
+    t: &Templates,
+    content: &Content,
+    op: BuildUpOp,
+) -> Edited {
     if let Some(no) = not_built(draft, op.road) {
         return Err(no);
     }
@@ -219,17 +255,31 @@ pub fn build_up(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op
     if op.mode != BuildMode::Buildings {
         if let Ok(filled) = fill_street(draft, t, content, op.road, mix(op.seed, &[&key, "lots"])) {
             // (None whose front is in the town centre.)
-            let added: Vec<&PlotSlot> =
-                filled.draft.slots[draft.slots.len()..].iter().filter(|s| !in_centre(draft, front_of(t, s))).collect();
-            let most = if op.mode == BuildMode::Both && area == 0 { js::round(added.len() as f64 * home_share(draft)) as usize } else { added.len() };
+            let added: Vec<&PlotSlot> = filled.draft.slots[draft.slots.len()..]
+                .iter()
+                .filter(|s| !in_centre(draft, front_of(t, s)))
+                .collect();
+            let most = if op.mode == BuildMode::Both && area == 0 {
+                js::round(added.len() as f64 * home_share(draft)) as usize
+            } else {
+                added.len()
+            };
             let n = draft.slots.len();
             let mut with = draft.clone();
-            with.slots.extend(added.iter().take(most).enumerate().map(|(k, s)| PlotSlot { index: (n + k) as f64, ..(*s).clone() }));
+            with.slots
+                .extend(added.iter().take(most).enumerate().map(|(k, s)| PlotSlot {
+                    index: (n + k) as f64,
+                    ..(*s).clone()
+                }));
             next = renumber(&with, t, &[op.road as i64]);
             homes = most;
         }
         if op.mode == BuildMode::Homes {
-            return if homes > 0 { Ok(Made::of(next, Vec::new())) } else { Err(format!("nothing more fits along {name}")) };
+            return if homes > 0 {
+                Ok(Made::of(next, Vec::new()))
+            } else {
+                Err(format!("nothing more fits along {name}"))
+            };
         }
     }
 
@@ -237,25 +287,54 @@ pub fn build_up(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op
     let mut rand = stream(mix(op.seed, &[&key, "rows"]));
     let ground = town_ground(&next, t, None);
     let (slots, from) = {
-        let mut pass = DensePass::of_draft(DenseDraft { draft: &next, t, content, ground });
+        let mut pass = DensePass::of_draft(DenseDraft {
+            draft: &next,
+            t,
+            content,
+            ground,
+        });
         let from = pass.count();
         let sides: Vec<i8> = r.lots.map_or(vec![1, -1], |l| vec![l]);
-        pass.rows_along(area.max(0) as usize, op.road, &sides, &mut rand, None, &RowLimits::default());
+        pass.rows_along(
+            area.max(0) as usize,
+            op.road,
+            &sides,
+            &mut rand,
+            None,
+            &RowLimits::default(),
+        );
         (pass.result().0, from)
     };
     // Only those near its area; and the ground judged.
-    let bx = next.open.as_ref().and_then(|o| o.areas.get(area.max(0) as usize)).cloned();
+    let bx = next
+        .open
+        .as_ref()
+        .and_then(|o| o.areas.get(area.max(0) as usize))
+        .cloned();
     let near = |s: &PlotSlot| {
-        let Some(b) = bx.as_ref().filter(|_| r.area.is_none()) else { return true };
+        let Some(b) = bx.as_ref().filter(|_| r.area.is_none()) else {
+            return true;
+        };
         let c = plot_rect(t, s);
         let (x, z) = (c.x + c.w / 2.0, c.z + c.d / 2.0);
-        x >= b.x - NEAR_BOX && z >= b.z - NEAR_BOX && x <= b.x + b.w + NEAR_BOX && z <= b.z + b.d + NEAR_BOX
+        x >= b.x - NEAR_BOX
+            && z >= b.z - NEAR_BOX
+            && x <= b.x + b.w + NEAR_BOX
+            && z <= b.z + b.d + NEAR_BOX
     };
     let fresh: Vec<PlotSlot> = slots[from..].iter().filter(|s| near(s)).cloned().collect();
     let kept: Vec<PlotSlot> = match next.open.as_ref().and_then(|o| o.land.as_ref()) {
         Some(land) => {
-            let mut judge = SlopeJudge::new(land, &next.roads, next.slots.iter().map(|s| plot_rect(t, s)).collect());
-            fresh.iter().filter(|s| judge.keep(&plot_rect(t, s))).cloned().collect()
+            let mut judge = SlopeJudge::new(
+                land,
+                &next.roads,
+                next.slots.iter().map(|s| plot_rect(t, s)).collect(),
+            );
+            fresh
+                .iter()
+                .filter(|s| judge.keep(&plot_rect(t, s)))
+                .cloned()
+                .collect()
         }
         None => fresh.clone(),
     };
@@ -269,7 +348,12 @@ pub fn build_up(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op
     }
     let mut built = next.clone();
     built.slots = slots[..from].to_vec();
-    built.slots.extend(kept.into_iter().enumerate().map(|(k, s)| PlotSlot { index: (from + k) as f64, ..s }));
+    built
+        .slots
+        .extend(kept.into_iter().enumerate().map(|(k, s)| PlotSlot {
+            index: (from + k) as f64,
+            ..s
+        }));
     let with = with_buildings(&built, t, content, from, mix(op.seed, &[&key, "places"]));
     let mut out = Made::of(renumber(&with, t, &[op.road as i64]), Vec::new());
     if left_out > 0 {
@@ -280,11 +364,20 @@ pub fn build_up(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op
 
 /// `draft` with its lots from slot `from` on (laid by the dense pass) made what the generator makes of them (see the
 /// TS's `withBuildings`). Drawn from `seed`.
-pub fn with_buildings(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, from: usize, seed: f64) -> NeighbourhoodDraft {
+pub fn with_buildings(
+    draft: &NeighbourhoodDraft,
+    t: &Templates,
+    content: &Content,
+    from: usize,
+    seed: f64,
+) -> NeighbourhoodDraft {
     let mut rand = stream(seed);
     let mut fresh: Vec<PlotSlot> = draft.slots[from..].to_vec();
-    let centres: Vec<Vec<crate::roads::Pt>> =
-        draft.open.as_ref().and_then(|o| o.centre.as_ref()).map_or(Vec::new(), |c| c.iter().map(|c| c.poly.clone()).collect());
+    let centres: Vec<Vec<crate::roads::Pt>> = draft
+        .open
+        .as_ref()
+        .and_then(|o| o.centre.as_ref())
+        .map_or(Vec::new(), |c| c.iter().map(|c| c.poly.clone()).collect());
     raise_places(t, &mut fresh, &centres, &mut rand);
     let mut next = draft.clone();
     next.slots.truncate(from);
@@ -304,7 +397,10 @@ pub fn with_buildings(draft: &NeighbourhoodDraft, t: &Templates, content: &Conte
 pub fn is_town_building(s: &PlotSlot) -> bool {
     match s.kind {
         SlotKind::Flats => true,
-        SlotKind::House => s.lot == Some(LotSize::Terrace) || s.garden == Some(crate::housegen_types::GardenSize::Tight),
+        SlotKind::House => {
+            s.lot == Some(LotSize::Terrace)
+                || s.garden == Some(crate::housegen_types::GardenSize::Tight)
+        }
         SlotKind::Shop => match place_of_template(&s.template) {
             Some(PlaceWhat::Zone(z)) => zone(z).compact.contains(&s.template.as_str()),
             _ => false,
@@ -319,28 +415,54 @@ pub fn buildings_on(draft: &NeighbourhoodDraft, t: &Templates, road: usize) -> V
         return Vec::new();
     }
     let spots = entries_of(draft, t);
-    draft.slots.iter().enumerate().filter(|(i, s)| spots[*i].road == road as i64 && is_town_building(s)).map(|(_, s)| s.index as usize).collect()
+    draft
+        .slots
+        .iter()
+        .enumerate()
+        .filter(|(i, s)| spots[*i].road == road as i64 && is_town_building(s))
+        .map(|(_, s)| s.index as usize)
+        .collect()
 }
 
 /// `draft` without the town's buildings fronting road `road`; refused if none fronts it, or where the town would lose
 /// its last home.
 pub fn clear_buildings(draft: &NeighbourhoodDraft, t: &Templates, road: usize) -> Edited {
-    let Some(r) = draft.roads.get(road) else { return Err("there is no road there".into()) };
+    let Some(r) = draft.roads.get(road) else {
+        return Err("there is no road there".into());
+    };
     let on = buildings_on(draft, t, road);
     if on.is_empty() {
-        return Err(format!("nothing is built along {}", r.name.as_deref().unwrap_or("it")));
+        return Err(format!(
+            "nothing is built along {}",
+            r.name.as_deref().unwrap_or("it")
+        ));
     }
     remove_lots_edit(draft, &on.into_iter().collect::<BTreeSet<usize>>())
 }
 
 /// `draft` with civic place `op.civic` put down by hand fronting road `op.road` at `op.s` along it (to the metre) on
 /// `op.side` (see the TS's `addCivic`; its per-draft memo is G-09's).
-pub fn add_civic(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op: CivicOp) -> Edited {
-    civic_at(draft, t, content, CivicOp { s: js::round(op.s), ..op })
+pub fn add_civic(
+    draft: &NeighbourhoodDraft,
+    t: &Templates,
+    content: &Content,
+    op: CivicOp,
+) -> Edited {
+    civic_at(
+        draft,
+        t,
+        content,
+        CivicOp {
+            s: js::round(op.s),
+            ..op
+        },
+    )
 }
 
 fn civic_at(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op: CivicOp) -> Edited {
-    let Some(c) = CIVIC.get(op.civic) else { return Err("there is no such civic place".into()) };
+    let Some(c) = CIVIC.get(op.civic) else {
+        return Err("there is no such civic place".into());
+    };
     if let Some(no) = not_built(draft, op.road) {
         return Err(no.replacen("nothing is built", "no civic place goes", 1));
     }
@@ -351,18 +473,34 @@ fn civic_at(draft: &NeighbourhoodDraft, t: &Templates, content: &Content, op: Ci
     let area = area_of_road(draft, op.road) as f64;
     let size = draft_area_size(draft, area);
     let label = civic_label(c, size).to_lowercase();
-    let wh = draft.open.as_ref().and_then(|o| o.areas.get(area as usize)).map_or(draft.name.clone(), |a| a.name.clone());
+    let wh = draft
+        .open
+        .as_ref()
+        .and_then(|o| o.areas.get(area as usize))
+        .map_or(draft.name.clone(), |a| a.name.clone());
     if civic_too_big(c, size) {
         return Err(format!("{wh} is too small for a {label}"));
     }
-    if !civic_choices(draft, area).iter().any(|k| k.index == op.civic) {
+    if !civic_choices(draft, area)
+        .iter()
+        .any(|k| k.index == op.civic)
+    {
         return Err(format!("{wh} has a {label} already"));
     }
-    let at = super::ground::RoadSpot { road: op.road as i64, s: op.s, side: op.side };
-    let choice = LotChoice::Place { what: PlaceWhat::Civic(op.civic), area };
+    let at = super::ground::RoadSpot {
+        road: op.road as i64,
+        s: op.s,
+        side: op.side,
+    };
+    let choice = LotChoice::Place {
+        what: PlaceWhat::Civic(op.civic),
+        area,
+    };
     let seed = mix(op.seed, &[&road_key(r), "civic", &op.civic.to_string()]);
     match add_lot(draft, t, content, at, &choice, seed) {
-        Err(e) if e == "There is no room for it here." => Err(format!("there is no room for the {label} here")),
+        Err(e) if e == "There is no room for it here." => {
+            Err(format!("there is no room for the {label} here"))
+        }
         other => other,
     }
 }
@@ -379,22 +517,48 @@ pub fn civic_offered(draft: &NeighbourhoodDraft, area: i64) -> Vec<CivicOffer> {
     if area < 0 {
         return Vec::new();
     }
-    civic_choices(draft, area as f64).into_iter().map(|c| CivicOffer { civic: c.index, label: c.name }).collect()
+    civic_choices(draft, area as f64)
+        .into_iter()
+        .map(|c| CivicOffer {
+            civic: c.index,
+            label: c.name,
+        })
+        .collect()
 }
 
 /// A street just drawn (`drawn`, made by `draw_street` on `before`) built up as `mode` asks: each road it made built up
 /// by `build_up`, its seed drawn from `seed`. One edit.
-pub fn built_along(before: &NeighbourhoodDraft, drawn: Edited, t: &Templates, content: &Content, mode: BuildMode, seed: f64) -> Edited {
+pub fn built_along(
+    before: &NeighbourhoodDraft,
+    drawn: Edited,
+    t: &Templates,
+    content: &Content,
+    mode: BuildMode,
+    seed: f64,
+) -> Edited {
     let drawn = drawn?;
     let fresh: Vec<usize> = match &drawn.made {
         Some(m) => m.clone(),
-        None => (0..drawn.draft.roads.len()).filter(|&i| !before.roads.contains(&drawn.draft.roads[i])).collect(),
+        None => (0..drawn.draft.roads.len())
+            .filter(|&i| !before.roads.contains(&drawn.draft.roads[i]))
+            .collect(),
     };
     let mut draft = drawn.draft.clone();
     let mut left_out = 0;
     for (k, &road) in fresh.iter().enumerate() {
         let s = js::to_uint32(seed + k as f64 * 0x9e37_79b1_u32 as f64) as f64;
-        let Ok(e) = build_up(&draft, t, content, BuildUpOp { road, mode, seed: s }) else { continue };
+        let Ok(e) = build_up(
+            &draft,
+            t,
+            content,
+            BuildUpOp {
+                road,
+                mode,
+                seed: s,
+            },
+        ) else {
+            continue;
+        };
         left_out += e.left_out.unwrap_or(0);
         draft = e.draft;
     }
@@ -405,4 +569,3 @@ pub fn built_along(before: &NeighbourhoodDraft, drawn: Edited, t: &Templates, co
     }
     Ok(out)
 }
-

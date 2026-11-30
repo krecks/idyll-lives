@@ -6,9 +6,12 @@ use std::collections::BTreeMap;
 
 use client_base::content_index::Content;
 use client_base::protocol_build::{
-    Axis as EdgeAxis, DoorOrWindow, FenceEdge, FenceKind, MeshArrays, ObjectPlacement, Opening, WallEdge,
+    Axis as EdgeAxis, DoorOrWindow, FenceEdge, FenceKind, MeshArrays, ObjectPlacement, Opening,
+    WallEdge,
 };
-use client_base::protocol_town::{CentreInfo, FlatInfo, HouseholdInfo, PathRect, PlotInfo, WorldMeta};
+use client_base::protocol_town::{
+    CentreInfo, FlatInfo, HouseholdInfo, PathRect, PlotInfo, WorldMeta,
+};
 use client_base::protocol_world::{CarInfo, GameKind, GarageInfo, WorldMeshes, WorldStructure};
 use serde_json::json;
 
@@ -19,11 +22,21 @@ use crate::town_types::{Axis, NeighbourhoodDraft, Templates};
 
 /// A menu preview's walls and floors: none.
 fn empty_mesh() -> MeshArrays {
-    MeshArrays { positions: Vec::new(), normals: Vec::new(), uvs: Vec::new(), indices: Vec::new() }
+    MeshArrays {
+        positions: Vec::new(),
+        normals: Vec::new(),
+        uvs: Vec::new(),
+        indices: Vec::new(),
+    }
 }
 
 /// World structure of a draft (`player_slot` is drawn as the player's house, as in the game).
-pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft, player_slot: Option<usize>) -> WorldStructure {
+pub fn preview_world(
+    content: &Content,
+    t: &Templates,
+    town: &NeighbourhoodDraft,
+    player_slot: Option<usize>,
+) -> WorldStructure {
     let layout = layout_town(content, t, town, player_slot, None, None);
     let (w, d) = (town.width as usize, town.depth as usize);
     // Wall edges, as sim-core stores them: `h` (x, z) runs to (x + 1, z), `v` (x, z) to (x, z + 1); 0 open, 1 wall,
@@ -64,10 +77,26 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
         if e == 0 {
             return;
         }
-        let edge = WallEdge { axis, x: x as f64, z: z as f64, faces: None, form: None };
+        let edge = WallEdge {
+            axis,
+            x: x as f64,
+            z: z as f64,
+            faces: None,
+            form: None,
+        };
         if e > 1 {
-            let kind = if e == 2 { DoorOrWindow::Door } else { DoorOrWindow::Window };
-            openings.push(Opening { edge: edge.clone(), kind, style: None, sill: None, head: None });
+            let kind = if e == 2 {
+                DoorOrWindow::Door
+            } else {
+                DoorOrWindow::Window
+            };
+            openings.push(Opening {
+                edge: edge.clone(),
+                kind,
+                style: None,
+                sill: None,
+                head: None,
+            });
         }
         walls.push(edge);
     };
@@ -116,9 +145,17 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
             visit(&mut outdoor, &mut stack, x, z + 1);
         }
     }
-    let rooms: Vec<u16> = outdoor.iter().map(|&o| if o != 0 { 0 } else { 1 }).collect();
-    let indoors =
-        |x: i64, z: i64| x >= 0 && z >= 0 && (x as usize) < w && (z as usize) < d && outdoor[z as usize * w + x as usize] == 0;
+    let rooms: Vec<u16> = outdoor
+        .iter()
+        .map(|&o| if o != 0 { 0 } else { 1 })
+        .collect();
+    let indoors = |x: i64, z: i64| {
+        x >= 0
+            && z >= 0
+            && (x as usize) < w
+            && (z as usize) < d
+            && outdoor[z as usize * w + x as usize] == 0
+    };
     let plots: Vec<PlotInfo> = layout
         .plots
         .iter()
@@ -137,14 +174,20 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
             let (x1, z1) = (px + p.w as i64, pz + p.d as i64);
             for z in pz..=z1.min(d as i64) {
                 for x in px..x1.min(w as i64) {
-                    if h[z as usize * w + x as usize] != 0 && !(z == pz && !indoors(x, z)) && !(z == z1 && !indoors(x, z - 1)) {
+                    if h[z as usize * w + x as usize] != 0
+                        && !(z == pz && !indoors(x, z))
+                        && !(z == z1 && !indoors(x, z - 1))
+                    {
                         grow(x as f64, z as f64, x as f64 + 1.0, z as f64);
                     }
                 }
             }
             for z in pz..z1.min(d as i64) {
                 for x in px..=x1.min(w as i64) {
-                    if v[z as usize * (w + 1) + x as usize] != 0 && !(x == px && !indoors(x, z)) && !(x == x1 && !indoors(x - 1, z)) {
+                    if v[z as usize * (w + 1) + x as usize] != 0
+                        && !(x == px && !indoors(x, z))
+                        && !(x == x1 && !indoors(x - 1, z))
+                    {
                         grow(x as f64, z as f64, x as f64, z as f64 + 1.0);
                     }
                 }
@@ -172,8 +215,15 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
         .filter(|o| o.z < d as f64)
         .enumerate()
         .map(|(id, o)| {
-            let (fw, fd) = content.object(&o.def).and_then(|def| def.footprint).unwrap_or((1.0, 1.0));
-            let (ow, od) = if o.rot % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
+            let (fw, fd) = content
+                .object(&o.def)
+                .and_then(|def| def.footprint)
+                .unwrap_or((1.0, 1.0));
+            let (ow, od) = if o.rot % 2.0 == 0.0 {
+                (fw, fd)
+            } else {
+                (fd, fw)
+            };
             ObjectPlacement {
                 id: id as f64,
                 def: o.def.clone(),
@@ -199,7 +249,13 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
         })
         .collect();
     // The town's garden fences, as the simulation reports them (styles by index).
-    let style = |id: &str| content.fence_styles.iter().position(|f| f.id == id).unwrap_or(0) as f64;
+    let style = |id: &str| {
+        content
+            .fence_styles
+            .iter()
+            .position(|f| f.id == id)
+            .unwrap_or(0) as f64
+    };
     let fences: Vec<FenceEdge> = layout
         .fences
         .iter()
@@ -207,7 +263,11 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
             axis: f.axis,
             x: f.x,
             z: f.z,
-            kind: if f.gate { FenceKind::Gate } else { FenceKind::Fence },
+            kind: if f.gate {
+                FenceKind::Gate
+            } else {
+                FenceKind::Fence
+            },
             style: Some(style(f.style)),
         })
         .collect();
@@ -269,7 +329,11 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
         fences: Some(fences),
         floors: None,
         meta: Some(meta),
-        meshes: WorldMeshes { walls: empty_mesh(), walls_low: empty_mesh(), floors: empty_mesh() },
+        meshes: WorldMeshes {
+            walls: empty_mesh(),
+            walls_low: empty_mesh(),
+            floors: empty_mesh(),
+        },
         staff: None,
         staff_sims: None,
         cars: Some(
@@ -291,7 +355,14 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
             layout
                 .garages
                 .iter()
-                .map(|g| GarageInfo { plot: g.plot as f64, x0: g.x0, z0: g.z0, x1: g.x1, z1: g.z1, rot: None })
+                .map(|g| GarageInfo {
+                    plot: g.plot as f64,
+                    x0: g.x0,
+                    z0: g.z0,
+                    x1: g.x1,
+                    z1: g.z1,
+                    rot: None,
+                })
                 .collect(),
         ),
         porches: Some(layout.porches.clone()),
@@ -300,8 +371,12 @@ pub fn preview_world(content: &Content, t: &Templates, town: &NeighbourhoodDraft
         light_poles: None,
         taxi_bays: None,
         junctions: None,
-        parking: open.filter(|o| !o.parking.is_empty()).map(|o| o.parking.clone()),
-        car_parks: open.and_then(|o| o.car_parks.clone()).filter(|c| !c.is_empty()),
+        parking: open
+            .filter(|o| !o.parking.is_empty())
+            .map(|o| o.parking.clone()),
+        car_parks: open
+            .and_then(|o| o.car_parks.clone())
+            .filter(|c| !c.is_empty()),
         flats: (!flats.is_empty()).then_some(flats),
     }
 }
@@ -313,13 +388,24 @@ fn preview_meta(
     layout: &crate::town::TownLayout,
     player_slot: Option<usize>,
 ) -> WorldMeta {
-    let mut meta: WorldMeta = serde_json::from_value(json!({})).expect("every meta field is optional");
+    let mut meta: WorldMeta =
+        serde_json::from_value(json!({})).expect("every meta field is optional");
     meta.kind = Some("town".into());
     meta.name = Some(town.name.clone());
     meta.roads = Some(town.roads.clone());
     meta.greens = Some(town.greens.clone());
     meta.paths = Some(
-        layout.paths.iter().map(|r| PathRect { x: r.x, z: r.z, w: r.w, d: r.d, look: r.look.clone() }).collect(),
+        layout
+            .paths
+            .iter()
+            .map(|r| PathRect {
+                x: r.x,
+                z: r.z,
+                w: r.w,
+                d: r.d,
+                look: r.look.clone(),
+            })
+            .collect(),
     );
     meta.facing = Some(layout.facing.iter().map(|&f| f as u8 as f64).collect());
     meta.seed = Some(town.seed.unwrap_or(1.0));
@@ -332,15 +418,29 @@ fn preview_meta(
         meta.areas = Some(o.areas.clone());
         meta.places = o.places.clone();
         meta.centre = o.centre.as_ref().map(|c| {
-            c.iter().map(|c| CentreInfo { area: c.area, poly: c.poly.clone(), square: c.square.clone() }).collect()
+            c.iter()
+                .map(|c| CentreInfo {
+                    area: c.area,
+                    poly: c.poly.clone(),
+                    square: c.square.clone(),
+                })
+                .collect()
         });
         let paving = lot_paving(t, town, &layout.built);
         meta.paving = (!paving.is_empty()).then_some(paving);
         meta.relief = o.relief.clone();
-        meta.land = o.land.as_ref().filter(|l| l.edited || l.seeded == "follow").map(|l| encode_land(l, None));
+        meta.land = o
+            .land
+            .as_ref()
+            .filter(|l| l.edited || l.seeded == "follow")
+            .map(|l| encode_land(l, None));
     }
-    let looks: BTreeMap<u32, _> =
-        town.slots.iter().enumerate().filter_map(|(i, s)| s.dress.clone().map(|l| (i as u32, l))).collect();
+    let looks: BTreeMap<u32, _> = town
+        .slots
+        .iter()
+        .enumerate()
+        .filter_map(|(i, s)| s.dress.clone().map(|l| (i as u32, l)))
+        .collect();
     if !looks.is_empty() {
         meta.lot_looks = Some(looks);
     }
@@ -350,7 +450,13 @@ fn preview_meta(
 /// `preview_world`'s parts the land's settle reads (`FollowParts`: its size, plots and meta), for the settles.
 pub fn preview_parts(content: &Content, t: &Templates, town: &NeighbourhoodDraft) -> FollowParts {
     let world = preview_world(content, t, town, None);
-    FollowParts { width: world.width, depth: world.depth, plots: world.plots, meta: world.meta, junctions: Vec::new() }
+    FollowParts {
+        width: world.width,
+        depth: world.depth,
+        plots: world.plots,
+        meta: world.meta,
+        junctions: Vec::new(),
+    }
 }
 
 /// The main town's centre in `world`: its square once the world has one (`meta.centre`), else the middle of its area,
@@ -363,7 +469,10 @@ pub fn town_centre(world: &WorldStructure) -> [f64; 3] {
         .and_then(|c| c.iter().find(|c| c.area == 0.0).or(c.first()));
     let mid = |pts: &[[f64; 2]]| {
         let n = pts.len() as f64;
-        [pts.iter().fold(0.0, |a, p| a + p[0]) / n, pts.iter().fold(0.0, |a, p| a + p[1]) / n]
+        [
+            pts.iter().fold(0.0, |a, p| a + p[0]) / n,
+            pts.iter().fold(0.0, |a, p| a + p[1]) / n,
+        ]
     };
     let [cx, cz] = match (square, main) {
         (Some(s), _) if !s.poly.is_empty() => mid(&s.poly),

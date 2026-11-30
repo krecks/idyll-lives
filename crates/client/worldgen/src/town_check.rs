@@ -1,13 +1,17 @@
 //! What is wrong with a town, read from (the part the checks read of) its town file: a port of
 //! web/src/game/townCheck.ts. `town_problems` lists them: `hard` (a town the sim may not run well, or at all), `soft`
 //! (worth knowing: a career with nowhere to work in the main town). See the TS's note for every check.
+// (`!(a <= b)` as the TS writes it: true where `a` is NaN.)
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use std::collections::{BTreeSet, HashMap};
 use std::f64::consts::PI;
 
 use client_base::js;
 use client_base::pmath;
-use client_base::protocol_town::{CarPark, ParkingBay, RoadEnd, RoadKind, RoadPlan, TownPlace, ZoneKind};
+use client_base::protocol_town::{
+    CarPark, ParkingBay, RoadEnd, RoadKind, RoadPlan, TownPlace, ZoneKind,
+};
 use client_base::road_kinds::{kind_info, oneway_of};
 
 use crate::centre::centre_density;
@@ -20,7 +24,8 @@ use crate::oneway::{CutOffAsk, one_way_cut};
 use crate::open_draft::CentreOutline;
 use crate::people::NEIGHBOUR_CAP;
 use crate::roads::{
-    COURT, Pt, RoadIndex, inside, lengths, nearest, point_at, road_ends, road_mask, sharpest_turn, side_by_side,
+    COURT, Pt, RoadIndex, inside, lengths, nearest, point_at, road_ends, road_mask, sharpest_turn,
+    side_by_side,
 };
 use crate::town::{BIG_COURTS, COURTS, turner};
 use crate::world::Expected;
@@ -49,7 +54,12 @@ pub struct CheckedPlot {
 
 impl CheckedPlot {
     fn rect(&self) -> Box4 {
-        Box4 { x: self.x, z: self.z, w: self.w, d: self.d }
+        Box4 {
+            x: self.x,
+            z: self.z,
+            w: self.w,
+            d: self.d,
+        }
     }
 }
 
@@ -108,11 +118,19 @@ pub struct Problems {
 
 /// How far a point is from a rectangle (0 inside it).
 fn off_rect(r: &Box4, x: f64, z: f64) -> f64 {
-    pmath::hypot((r.x - x).max(0.0).max(x - r.x - r.w), (r.z - z).max(0.0).max(z - r.z - r.d))
+    pmath::hypot(
+        (r.x - x).max(0.0).max(x - r.x - r.w),
+        (r.z - z).max(0.0).max(z - r.z - r.d),
+    )
 }
 
 fn area_box(a: &CheckedArea) -> Box4 {
-    Box4 { x: a.x, z: a.z, w: a.w, d: a.d }
+    Box4 {
+        x: a.x,
+        z: a.z,
+        w: a.w,
+        d: a.d,
+    }
 }
 
 /// A square holds something if this much of it does (m²).
@@ -148,7 +166,10 @@ fn kind_word(r: &RoadPlan) -> &'static str {
 
 /// A place's kind as the TS writes it.
 fn place_kind_name(k: client_base::protocol_town::PlaceKind) -> String {
-    serde_json::to_value(k).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+    serde_json::to_value(k)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 fn name_or(r: &RoadPlan, i: usize) -> String {
@@ -210,14 +231,21 @@ pub fn fill_of(town: &CheckedTown, meadow: bool) -> (f64, f64) {
         if matches!(kind, ZoneKind::Fields | ZoneKind::Orchard) {
             poly(&mut built, ring);
             poly(&mut some, ring);
-        } else if matches!(kind, ZoneKind::Woods | ZoneKind::Water) || (meadow && *kind == ZoneKind::Meadow) {
+        } else if matches!(kind, ZoneKind::Woods | ZoneKind::Water)
+            || (meadow && *kind == ZoneKind::Meadow)
+        {
             poly(&mut some, ring);
         }
         if *kind == ZoneKind::Water {
             poly(&mut wet, ring);
         }
     }
-    let roads = town.roads.as_ref().or(town.meta.roads.as_ref()).map(|v| v.as_slice()).unwrap_or(&[]);
+    let roads = town
+        .roads
+        .as_ref()
+        .or(town.meta.roads.as_ref())
+        .map(|v| v.as_slice())
+        .unwrap_or(&[]);
     let (wu, du) = (w as usize, d as usize);
     let mask = road_mask(roads, wu, du, 0.0);
     let mut z = 0;
@@ -274,31 +302,64 @@ fn one_way_problems(town: &CheckedTown, roads: &[RoadPlan]) -> Vec<String> {
     if !roads.iter().any(|r| oneway_of(r.kind, r.oneway) != 0) {
         return Vec::new();
     }
-    let cut: BTreeSet<usize> = one_way_cut(roads, CutOffAsk { within: true, index: None }).into_iter().collect();
+    let cut: BTreeSet<usize> = one_way_cut(
+        roads,
+        CutOffAsk {
+            within: true,
+            index: None,
+        },
+    )
+    .into_iter()
+    .collect();
     if cut.is_empty() {
         return Vec::new();
     }
     // (In the TS's Set order: as found.)
-    let order = one_way_cut(roads, CutOffAsk { within: true, index: None });
+    let order = one_way_cut(
+        roads,
+        CutOffAsk {
+            within: true,
+            index: None,
+        },
+    );
     let mut seen = BTreeSet::new();
     let mut out: Vec<String> = order
         .iter()
         .filter(|r| seen.insert(**r))
-        .map(|&r| format!("{} {} can't be driven to and back out of town (its one-way roads)", kind_word(&roads[r]), name_or(&roads[r], r)))
+        .map(|&r| {
+            format!(
+                "{} {} can't be driven to and back out of town (its one-way roads)",
+                kind_word(&roads[r]),
+                name_or(&roads[r], r)
+            )
+        })
         .collect();
-    let cars: Vec<usize> = (0..roads.len()).filter(|&i| kind_info(roads[i].kind).lanes_each_way > 0.0).collect();
+    let cars: Vec<usize> = (0..roads.len())
+        .filter(|&i| kind_info(roads[i].kind).lanes_each_way > 0.0)
+        .collect();
     for (i, p) in town.plots.iter().enumerate() {
         if p.kind.as_deref() == Some("flat") {
             continue;
         }
-        let f = town.meta.facing.as_ref().and_then(|v| v.get(i)).copied().unwrap_or(0.0) as u8;
+        let f = town
+            .meta
+            .facing
+            .as_ref()
+            .and_then(|v| v.get(i))
+            .copied()
+            .unwrap_or(0.0) as u8;
         let (lw, ld) = if f % 2 == 1 { (p.d, p.w) } else { (p.w, p.d) };
         let [fx, fz] = turner(p.x, p.z, lw, ld, f).point([lw / 2.0, 0.0]);
         let gap = |r: usize| nearest(&roads[r].points, fx, fz, None).dist - roads[r].width / 2.0;
         let Some(&first) = cars.first() else { continue };
-        let road = cars.iter().fold(first, |best, &r| if gap(r) < gap(best) { r } else { best });
+        let road = cars
+            .iter()
+            .fold(first, |best, &r| if gap(r) < gap(best) { r } else { best });
         if cut.contains(&road) {
-            out.push(format!("plot {i} ({}) can't be driven to and back out of town", p.kind.as_deref().unwrap_or("undefined")));
+            out.push(format!(
+                "plot {i} ({}) can't be driven to and back out of town",
+                p.kind.as_deref().unwrap_or("undefined")
+            ));
         }
     }
     out
@@ -310,7 +371,14 @@ fn fixed(v: f64, d: u32) -> String {
 
 /// What's wrong with how a town's roads join up, its areas, water, bridges, trails and names, and how filled it is
 /// (`expect`). Not `generated`: a street's or a lane's dead end may reach past a court, and a deck may be `DRAWN_SPAN`.
-fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, index: &RoadIndex, roads: &[RoadPlan], generated: bool) -> Vec<String> {
+fn open_problems(
+    town: &CheckedTown,
+    expect: Option<&Expected>,
+    river: bool,
+    index: &RoadIndex,
+    roads: &[RoadPlan],
+    generated: bool,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     // Joined as the sim joins them: an end within half the wider road's width and a metre of the other's middle.
     let mut parent: Vec<usize> = (0..roads.len()).collect();
@@ -350,23 +418,44 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
     }
     for (i, r) in roads.iter().enumerate() {
         if !leaves.contains(&find(&mut parent, i)) {
-            out.push(format!("{} {} doesn't join a road out of town", kind_word(r), name_or(r, i)));
+            out.push(format!(
+                "{} {} doesn't join a road out of town",
+                kind_word(r),
+                name_or(r, i)
+            ));
         }
     }
     let networks: BTreeSet<usize> = (0..roads.len()).map(|i| find(&mut parent, i)).collect();
     if networks.len() > 1 {
-        out.push(format!("the roads are {} networks, not one", networks.len()));
+        out.push(format!(
+            "the roads are {} networks, not one",
+            networks.len()
+        ));
     }
     if generated {
         out.extend(one_way_problems(town, roads));
     }
     for &[x, z] in &town.exits {
-        if !roads.is_empty() && !roads.iter().any(|r| nearest(&r.points, x, z, None).dist <= r.width / 2.0 + 1.5) {
-            out.push(format!("the way out at {}, {} is off the roads", n(x), n(z)));
+        if !roads.is_empty()
+            && !roads
+                .iter()
+                .any(|r| nearest(&r.points, x, z, None).dist <= r.width / 2.0 + 1.5)
+        {
+            out.push(format!(
+                "the way out at {}, {} is off the roads",
+                n(x),
+                n(z)
+            ));
         }
     }
     let areas: Vec<CheckedArea> = town.areas.clone().unwrap_or_else(|| {
-        vec![CheckedArea { name: "the town".into(), x: 0.0, z: 0.0, w: town.width, d: town.depth }]
+        vec![CheckedArea {
+            name: "the town".into(),
+            x: 0.0,
+            z: 0.0,
+            w: town.width,
+            d: town.depth,
+        }]
     });
     // Courts: a few per area, none reaching more than `COURT` m past the last road it meets.
     let mut courts = vec![0usize; areas.len()];
@@ -384,11 +473,18 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
             if a < courts.len() {
                 courts[a] += 1;
             }
-            let met = joins[i].iter().map(|&s| if e == 1 { s } else { l - s }).fold(0.0f64, f64::max);
+            let met = joins[i]
+                .iter()
+                .map(|&s| if e == 1 { s } else { l - s })
+                .fold(0.0f64, f64::max);
             let stub = l - met;
             if stub > COURT + 0.5 {
                 let name = r.name.clone().unwrap_or_else(|| format!("road {i}"));
-                out.push(format!("{name} ends {} m past the last road it meets (a court reaches {} m)", fixed(stub, 0), n(COURT)));
+                out.push(format!(
+                    "{name} ends {} m past the last road it meets (a court reaches {} m)",
+                    fixed(stub, 0),
+                    n(COURT)
+                ));
             }
         }
     }
@@ -399,13 +495,18 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
         }
     }
     for (k, a) in areas.iter().enumerate() {
-        let any = (0..roads.len()).any(|i| roads[i].area.unwrap_or(0.0) == k as f64 && leaves.contains(&find(&mut parent, i)));
+        let any = (0..roads.len()).any(|i| {
+            roads[i].area.unwrap_or(0.0) == k as f64 && leaves.contains(&find(&mut parent, i))
+        });
         if !any {
             out.push(format!("{} has no way out", a.name));
         }
     }
     // Names: every road one, none alike.
-    let names: Vec<&str> = roads.iter().map(|r| r.name.as_deref().unwrap_or("")).collect();
+    let names: Vec<&str> = roads
+        .iter()
+        .map(|r| r.name.as_deref().unwrap_or(""))
+        .collect();
     for (i, r) in roads.iter().enumerate() {
         match r.name.as_deref() {
             None | Some("") => out.push(format!("road {i} ({}) has no name", kind_word(r))),
@@ -420,7 +521,13 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
     let (tw, td) = (town.width, town.depth);
     let water = town.water.as_ref().map(|w| unrle(w, (tw * td) as usize));
     let wet = |x: f64, z: f64| {
-        water.as_ref().is_some_and(|m| x >= 0.0 && z >= 0.0 && x < tw && z < td && m[(z.floor() * tw + x.floor()) as usize] == 1)
+        water.as_ref().is_some_and(|m| {
+            x >= 0.0
+                && z >= 0.0
+                && x < tw
+                && z < td
+                && m[(z.floor() * tw + x.floor()) as usize] == 1
+        })
     };
     if water.is_some() {
         for (i, p) in town.plots.iter().enumerate() {
@@ -446,21 +553,37 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
             }
         }
     }
-    out.extend(bridge_problems(town, roads, river, if generated { SPAN } else { DRAWN_SPAN }));
+    out.extend(bridge_problems(
+        town,
+        roads,
+        river,
+        if generated { SPAN } else { DRAWN_SPAN },
+    ));
     // Trails: each outdoor place at the end of one, near its area; no trail through a lot.
-    let ends: Vec<Pt> = roads.iter().flat_map(|r| [r.points[0], r.points[r.points.len() - 1]]).collect();
+    let ends: Vec<Pt> = roads
+        .iter()
+        .flat_map(|r| [r.points[0], r.points[r.points.len() - 1]])
+        .collect();
     for (i, p) in town.plots.iter().enumerate() {
         if p.kind.as_deref() != Some("countryside") {
             continue;
         }
-        let gap = ends.iter().fold(f64::INFINITY, |a, &[x, z]| a.min(off_rect(&p.rect(), x, z)));
+        let gap = ends
+            .iter()
+            .fold(f64::INFINITY, |a, &[x, z]| a.min(off_rect(&p.rect(), x, z)));
         if gap > 6.0 {
-            out.push(format!("outdoor place {i} is {} m from a trail's end", fixed(gap, 1)));
+            out.push(format!(
+                "outdoor place {i} is {} m from a trail's end",
+                fixed(gap, 1)
+            ));
         }
         let a = &areas[p.area.unwrap_or(0.0) as usize];
         let far = off_rect(&area_box(a), p.x + p.w / 2.0, p.z + p.d / 2.0);
         if far > 150.0 {
-            out.push(format!("outdoor place {i} is {} m from its area", fixed(far, 0)));
+            out.push(format!(
+                "outdoor place {i} is {} m from its area",
+                fixed(far, 0)
+            ));
         }
     }
     for trail in roads.iter().filter(|r| r.kind == Some(RoadKind::Trail)) {
@@ -469,17 +592,30 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
             if off_rect(&p.rect(), ex, ez) < 1.0 {
                 continue;
             }
-            if trail.points.iter().any(|&[x, z]| x > p.x + 0.05 && x < p.x + p.w - 0.05 && z > p.z + 0.05 && z < p.z + p.d - 0.05) {
-                out.push(format!("trail {} runs through plot {i}", trail.name.as_deref().unwrap_or("undefined")));
+            if trail.points.iter().any(|&[x, z]| {
+                x > p.x + 0.05 && x < p.x + p.w - 0.05 && z > p.z + 0.05 && z < p.z + p.d - 0.05
+            }) {
+                out.push(format!(
+                    "trail {} runs through plot {i}",
+                    trail.name.as_deref().unwrap_or("undefined")
+                ));
             }
         }
     }
-    let centres: Vec<Pt> = areas.iter().map(|a| [a.x + a.w / 2.0, a.z + a.d / 2.0]).collect();
+    let centres: Vec<Pt> = areas
+        .iter()
+        .map(|a| [a.x + a.w / 2.0, a.z + a.d / 2.0])
+        .collect();
     for (i, c) in centres.iter().enumerate() {
         for (j, o) in centres.iter().enumerate() {
             let dd = pmath::hypot(c[0] - o[0], c[1] - o[1]);
             if j > i && dd < AREA_APART {
-                out.push(format!("{} and {} {} m apart", areas[i].name, areas[j].name, fixed(dd, 0)));
+                out.push(format!(
+                    "{} and {} {} m apart",
+                    areas[i].name,
+                    areas[j].name,
+                    fixed(dd, 0)
+                ));
             }
         }
     }
@@ -507,23 +643,37 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
         if e.built > 0.0 || e.empty.is_some() {
             let (built, empty) = fill_of(town, e.meadow);
             if built < e.built {
-                out.push(format!("{} of the land built and farmed ({} or more wanted)", pc(built), pc(e.built)));
+                out.push(format!(
+                    "{} of the land built and farmed ({} or more wanted)",
+                    pc(built),
+                    pc(e.built)
+                ));
             }
             if let Some(most) = e.empty
                 && empty > most
             {
-                out.push(format!("{} of its 100 m squares hold nothing ({} at most)", pc(empty), pc(most)));
+                out.push(format!(
+                    "{} of its 100 m squares hold nothing ({} at most)",
+                    pc(empty),
+                    pc(most)
+                ));
             }
         }
         // Spread over the whole world: each quarter of it an area's middle, or a farmstead or cottage out in the country.
-        let in_area = |p: &CheckedPlot| areas.iter().any(|a| off_rect(&area_box(a), p.x + p.w / 2.0, p.z + p.d / 2.0) == 0.0);
+        let in_area = |p: &CheckedPlot| {
+            areas
+                .iter()
+                .any(|a| off_rect(&area_box(a), p.x + p.w / 2.0, p.z + p.d / 2.0) == 0.0)
+        };
         let country: Vec<Pt> = town
             .plots
             .iter()
             .filter(|p| matches!(p.kind.as_deref(), Some("home") | Some("farm")) && !in_area(p))
             .map(|p| [p.x + p.w / 2.0, p.z + p.d / 2.0])
             .collect();
-        let quarter = |[x, z]: Pt| (if x < town.width / 2.0 { 0 } else { 1 }) + (if z < town.depth / 2.0 { 0 } else { 2 });
+        let quarter = |[x, z]: Pt| {
+            (if x < town.width / 2.0 { 0 } else { 1 }) + (if z < town.depth / 2.0 { 0 } else { 2 })
+        };
         let mut held: Vec<usize> = Vec::new();
         for p in centres.iter().chain(&country) {
             let q = quarter(*p);
@@ -534,26 +684,47 @@ fn open_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, ind
         if (held.len() as f64) < e.quarters {
             let words = ["north-west", "north-east", "south-west", "south-east"];
             let list: Vec<&str> = held.iter().map(|&q| words[q]).collect();
-            out.push(format!("only the {} quarters have an area, farmstead or cottage ({} wanted)", list.join(", "), n(e.quarters)));
+            out.push(format!(
+                "only the {} quarters have an area, farmstead or cottage ({} wanted)",
+                list.join(", "),
+                n(e.quarters)
+            ));
         }
     }
     for (k, a) in areas.iter().enumerate() {
-        let lots = town.plots.iter().filter(|p| p.area.unwrap_or(0.0) == k as f64 && p.kind.as_deref() != Some("countryside")).count();
+        let lots = town
+            .plots
+            .iter()
+            .filter(|p| {
+                p.area.unwrap_or(0.0) == k as f64 && p.kind.as_deref() != Some("countryside")
+            })
+            .count();
         if k > 0 && lots < 4 {
             out.push(format!("hamlet {} has {lots} lots", a.name));
         }
     }
-    let homes = town.plots.iter().filter(|p| matches!(p.kind.as_deref(), Some("home") | Some("farm"))).count();
+    let homes = town
+        .plots
+        .iter()
+        .filter(|p| matches!(p.kind.as_deref(), Some("home") | Some("farm")))
+        .count();
     if let Some(e) = expect
         && (homes as f64) < e.homes
     {
         out.push(format!("{homes} homes ({} or more wanted)", n(e.homes)));
     }
     // Neighbours within the cap (the player's household aside).
-    let player = town.households.iter().position(|&p| p).map_or(-1.0, |i| i as f64);
+    let player = town
+        .households
+        .iter()
+        .position(|&p| p)
+        .map_or(-1.0, |i| i as f64);
     let neighbours = town.sims.iter().filter(|&&h| h != player).count();
     if neighbours as f64 > NEIGHBOUR_CAP {
-        out.push(format!("{neighbours} neighbours (the cap is {})", n(NEIGHBOUR_CAP)));
+        out.push(format!(
+            "{neighbours} neighbours (the cap is {})",
+            n(NEIGHBOUR_CAP)
+        ));
     }
     out
 }
@@ -567,16 +738,30 @@ fn heading_at(pts: &[Pt], s: f64, ls: &[f64]) -> f64 {
 /// What's wrong with a world's bridges and causeways (see the TS's `bridgeProblems`).
 fn bridge_problems(town: &CheckedTown, roads: &[RoadPlan], river: bool, span: f64) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let water: Vec<&Vec<Pt>> =
-        town.meta.zones.iter().flatten().filter(|(k, _)| *k == ZoneKind::Water).map(|(_, p)| p).collect();
-    let wet = |x: f64, z: f64| water.iter().any(|poly| inside(poly, x.floor() + 0.5, z.floor() + 0.5));
+    let water: Vec<&Vec<Pt>> = town
+        .meta
+        .zones
+        .iter()
+        .flatten()
+        .filter(|(k, _)| *k == ZoneKind::Water)
+        .map(|(_, p)| p)
+        .collect();
+    let wet = |x: f64, z: f64| {
+        water
+            .iter()
+            .any(|poly| inside(poly, x.floor() + 0.5, z.floor() + 0.5))
+    };
     for (i, r) in roads.iter().enumerate() {
         let name = r.name.clone().unwrap_or_else(|| format!("road {i}"));
         let ls = lengths(&r.points);
         let total = ls[ls.len() - 1];
         let Some(bridge) = r.bridge else {
             if let Some(at) = r.points.iter().find(|&&[x, z]| wet(x, z)) {
-                out.push(format!("{name} runs over the water at {}, {} with no bridge", fixed(at[0], 0), fixed(at[1], 0)));
+                out.push(format!(
+                    "{name} runs over the water at {}, {} with no bridge",
+                    fixed(at[0], 0),
+                    fixed(at[1], 0)
+                ));
             }
             continue;
         };
@@ -584,46 +769,98 @@ fn bridge_problems(town: &CheckedTown, roads: &[RoadPlan], river: bool, span: f6
         if r.kind == Some(RoadKind::Motorway) {
             decks.extend(r.bridges.iter().flatten().copied());
         }
-        if let Some(bad) = decks.iter().find(|&&[s0, s1]| !(s0 >= 0.0 && s1 > s0 && s1 <= total + 0.01)) {
-            out.push(format!("{name}'s deck runs {} to {} m along it ({} m long)", n(bad[0]), n(bad[1]), fixed(total, 0)));
+        if let Some(bad) = decks
+            .iter()
+            .find(|&&[s0, s1]| !(s0 >= 0.0 && s1 > s0 && s1 <= total + 0.01))
+        {
+            out.push(format!(
+                "{name}'s deck runs {} to {} m along it ({} m long)",
+                n(bad[0]),
+                n(bad[1]),
+                fixed(total, 0)
+            ));
             continue;
         }
-        let off = r.points.iter().enumerate().position(|(k, &[x, z])| wet(x, z) && decks.iter().all(|&[s0, s1]| ls[k] < s0 || ls[k] > s1));
+        let off = r.points.iter().enumerate().position(|(k, &[x, z])| {
+            wet(x, z) && decks.iter().all(|&[s0, s1]| ls[k] < s0 || ls[k] > s1)
+        });
         if let Some(off) = off {
-            out.push(format!("{name} runs over the water off its deck at {}, {}", fixed(r.points[off][0], 0), fixed(r.points[off][1], 0)));
+            out.push(format!(
+                "{name} runs over the water off its deck at {}, {}",
+                fixed(r.points[off][0], 0),
+                fixed(r.points[off][1], 0)
+            ));
         }
         for &[s0, s1] in &decks {
             let over = r.points.iter().enumerate().any(|(k, &[x, z])| {
-                ls[k] >= s0 && ls[k] <= s1 && (wet(x, z) || town.land_wet.as_ref().is_some_and(|f| f(x, z)))
+                ls[k] >= s0
+                    && ls[k] <= s1
+                    && (wet(x, z) || town.land_wet.as_ref().is_some_and(|f| f(x, z)))
             });
             if !over {
                 out.push(format!("{name}'s deck is over no water"));
             }
-            let most = if r.ends.contains(&RoadEnd::Out) { CAUSEWAY } else { span };
+            let most = if r.ends.contains(&RoadEnd::Out) {
+                CAUSEWAY
+            } else {
+                span
+            };
             if s1 - s0 > most {
-                out.push(format!("{name}'s deck is {} m long ({} m at most)", fixed(s1 - s0, 0), n(most)));
+                out.push(format!(
+                    "{name}'s deck is {} m long ({} m at most)",
+                    fixed(s1 - s0, 0),
+                    n(most)
+                ));
             }
             let turn = (heading_at(&r.points, s1, &ls) - heading_at(&r.points, s0, &ls)).abs();
-            let bends = DECK_TURN + if r.kind == Some(RoadKind::Motorway) { (s1 - s0) / BEND_RADIUS } else { 0.0 };
+            let bends = DECK_TURN
+                + if r.kind == Some(RoadKind::Motorway) {
+                    (s1 - s0) / BEND_RADIUS
+                } else {
+                    0.0
+                };
             if turn.min(2.0 * PI - turn) > bends {
-                out.push(format!("{name}'s deck turns {}°", fixed((turn * 180.0) / PI, 0)));
+                out.push(format!(
+                    "{name}'s deck turns {}°",
+                    fixed((turn * 180.0) / PI, 0)
+                ));
             }
         }
     }
-    if river && !roads.iter().any(|r| r.bridge.is_some() && !r.ends.contains(&RoadEnd::Out)) {
+    if river
+        && !roads
+            .iter()
+            .any(|r| r.bridge.is_some() && !r.ends.contains(&RoadEnd::Out))
+    {
         out.push("a river with no bridge over it".into());
     }
     out
 }
 
 /// The places' kinds.
-const PLACE_KINDS: [&str; 10] = ["shop", "cafe", "restaurant", "office", "school", "church", "park", "outdoor", "workshop", "farm"];
+const PLACE_KINDS: [&str; 10] = [
+    "shop",
+    "cafe",
+    "restaurant",
+    "office",
+    "school",
+    "church",
+    "park",
+    "outdoor",
+    "workshop",
+    "farm",
+];
 /// The lots that have a door to the street.
 const DOORED: [&str; 4] = ["home", "farm", "shop", "flats"];
 
 /// A rectangle's corners.
 fn corners(r: &CheckedPlot) -> Vec<Pt> {
-    vec![[r.x, r.z], [r.x + r.w, r.z], [r.x + r.w, r.z + r.d], [r.x, r.z + r.d]]
+    vec![
+        [r.x, r.z],
+        [r.x + r.w, r.z],
+        [r.x + r.w, r.z + r.d],
+        [r.x, r.z + r.d],
+    ]
 }
 
 /// The ground storey's walls' box inside each of `plots` (sim-core `house_bounds`): None for none.
@@ -633,7 +870,8 @@ fn built_on(walls: &[[f64; 4]], plots: &[CheckedPlot], depth: f64) -> Vec<Option
         if w[1].max(w[3]) > depth {
             continue;
         }
-        let k = (w[0].min(w[2]) / 16.0).floor() as i64 * 65536 + (w[1].min(w[3]) / 16.0).floor() as i64;
+        let k =
+            (w[0].min(w[2]) / 16.0).floor() as i64 * 65536 + (w[1].min(w[3]) / 16.0).floor() as i64;
         cells.entry(k).or_default().push(*w);
     }
     plots
@@ -644,13 +882,25 @@ fn built_on(walls: &[[f64; 4]], plots: &[CheckedPlot], depth: f64) -> Vec<Option
             while cx <= ((r.x + r.w) / 16.0).floor() as i64 {
                 let mut cz = (r.z / 16.0).floor() as i64;
                 while cz <= ((r.z + r.d) / 16.0).floor() as i64 {
-                    for &[x0, z0, x1, z1] in cells.get(&(cx * 65536 + cz)).map_or(&[][..], |v| v.as_slice()) {
-                        if x0.min(x1) < r.x || x0.max(x1) > r.x + r.w || z0.min(z1) < r.z || z0.max(z1) > r.z + r.d {
+                    for &[x0, z0, x1, z1] in cells
+                        .get(&(cx * 65536 + cz))
+                        .map_or(&[][..], |v| v.as_slice())
+                    {
+                        if x0.min(x1) < r.x
+                            || x0.max(x1) > r.x + r.w
+                            || z0.min(z1) < r.z
+                            || z0.max(z1) > r.z + r.d
+                        {
                             continue;
                         }
                         let w = [x0.min(x1), z0.min(z1), x0.max(x1), z0.max(z1)];
                         b = Some(match b {
-                            Some(o) => [o[0].min(w[0]), o[1].min(w[1]), o[2].max(w[2]), o[3].max(w[3])],
+                            Some(o) => [
+                                o[0].min(w[0]),
+                                o[1].min(w[1]),
+                                o[2].max(w[2]),
+                                o[3].max(w[3]),
+                            ],
                             None => w,
                         });
                     }
@@ -658,7 +908,12 @@ fn built_on(walls: &[[f64; 4]], plots: &[CheckedPlot], depth: f64) -> Vec<Option
                 }
                 cx += 1;
             }
-            b.map(|b| Box4 { x: b[0], z: b[1], w: b[2] - b[0], d: b[3] - b[1] })
+            b.map(|b| Box4 {
+                x: b[0],
+                z: b[1],
+                w: b[2] - b[0],
+                d: b[3] - b[1],
+            })
         })
         .collect()
 }
@@ -671,8 +926,14 @@ pub fn centre_built(town: &CheckedTown) -> Option<(f64, f64)> {
         return None;
     }
     let (w, d) = (town.width as usize, town.depth as usize);
-    let roads: Vec<RoadPlan> =
-        town.meta.roads.iter().flatten().filter(|r| r.kind != Some(RoadKind::Trail)).cloned().collect();
+    let roads: Vec<RoadPlan> = town
+        .meta
+        .roads
+        .iter()
+        .flatten()
+        .filter(|r| r.kind != Some(RoadKind::Trail))
+        .cloned()
+        .collect();
     let mut taken = road_mask(&roads, w, d, 0.0);
     if let Some(water) = town.water.as_ref().map(|wt| unrle(wt, w * d)) {
         for i in 0..taken.len() {
@@ -690,7 +951,12 @@ pub fn centre_built(town: &CheckedTown) -> Option<(f64, f64)> {
         .iter()
         .flatten()
         .copied()
-        .filter(|&i| matches!(town.plots.get(i).and_then(|p| p.kind.as_deref()), Some("shop") | Some("flats")))
+        .filter(|&i| {
+            matches!(
+                town.plots.get(i).and_then(|p| p.kind.as_deref()),
+                Some("shop") | Some("flats")
+            )
+        })
         .collect();
     for (i, p) in town.plots.iter().enumerate() {
         if p.kind.as_deref() == Some("flat") || placed.contains(&i) {
@@ -699,15 +965,30 @@ pub fn centre_built(town: &CheckedTown) -> Option<(f64, f64)> {
         fill_poly(&corners(p), w, d, &mut |k| taken[k] = 1);
     }
     let polys: Vec<Vec<Pt>> = placed.iter().map(|&i| corners(&town.plots[i])).collect();
-    let bx = crate::town_types::Rect { x: b.x, z: b.z, w: b.w, d: b.d, look: None };
+    let bx = crate::town_types::Rect {
+        x: b.x,
+        z: b.z,
+        w: b.w,
+        d: b.d,
+        look: None,
+    };
     let dd = centre_density(w, d, &taken, &bx, &centre.poly, &polys);
     Some((dd.centre, dd.rest))
 }
 
 /// The living town's world data (see the TS's `livingProblems`).
-fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expected>, soft: &mut Vec<String>, index: &RoadIndex, generated: bool) -> Vec<String> {
+fn living_problems(
+    town: &CheckedTown,
+    careers: &[String],
+    expect: Option<&Expected>,
+    soft: &mut Vec<String>,
+    index: &RoadIndex,
+    generated: bool,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let Some(places) = town.meta.places.as_ref() else { return vec!["no places".into()] };
+    let Some(places) = town.meta.places.as_ref() else {
+        return vec!["no places".into()];
+    };
     let areas = town.areas.as_deref().unwrap_or(&[]);
     // Every lot with a door reached from a road: a path out of its front onto one.
     let paths = town.meta.paths.as_deref().unwrap_or(&[]);
@@ -733,7 +1014,10 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
         while cx <= ((p.x + p.w + 2.0) / 16.0).floor() as i64 {
             let mut cz = ((p.z - 2.0) / 16.0).floor() as i64;
             while cz <= ((p.z + p.d + 2.0) / 16.0).floor() as i64 {
-                for &k in path_cells.get(&(cx * 65536 + cz)).map_or(&[][..], |v| v.as_slice()) {
+                for &k in path_cells
+                    .get(&(cx * 65536 + cz))
+                    .map_or(&[][..], |v| v.as_slice())
+                {
                     near.insert(k);
                 }
                 cz += 1;
@@ -741,7 +1025,12 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
             cx += 1;
         }
         let reaches = near.iter().map(|&k| &paths[k]).any(|r| {
-            if !(off_rect(&p.rect(), r.x + r.w / 2.0, r.z + r.d / 2.0) > 0.0 && r.x <= p.x + p.w && r.x + r.w >= p.x && r.z <= p.z + p.d && r.z + r.d >= p.z) {
+            if !(off_rect(&p.rect(), r.x + r.w / 2.0, r.z + r.d / 2.0) > 0.0
+                && r.x <= p.x + p.w
+                && r.x + r.w >= p.x
+                && r.z <= p.z + p.d
+                && r.z + r.d >= p.z)
+            {
                 return false;
             }
             let mut z = r.z.floor();
@@ -758,7 +1047,10 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
             false
         });
         if !reaches {
-            out.push(format!("plot {i} ({}) has no way to a road", p.kind.as_deref().unwrap_or("undefined")));
+            out.push(format!(
+                "plot {i} ({}) has no way to a road",
+                p.kind.as_deref().unwrap_or("undefined")
+            ));
         }
     }
     // Parking: each bay inside its car park, each car park on no lot, no road and no water.
@@ -792,16 +1084,26 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
             }
         }
         let len = c.poly.len() as f64;
-        let mid = c.poly.iter().fold([0.0, 0.0], |m, q| [m[0] + q[0] / len, m[1] + q[1] / len]);
+        let mid = c
+            .poly
+            .iter()
+            .fold([0.0, 0.0], |m, q| [m[0] + q[0] / len, m[1] + q[1] / len]);
         if index.on_road(mid[0], mid[1], 0.0, None) {
             out.push(format!("car park {k} is on a road"));
         }
-        if water.as_ref().is_some_and(|m| m.get((mid[1].floor() * w + mid[0].floor()) as usize).is_some_and(|&v| v != 0)) {
+        if water.as_ref().is_some_and(|m| {
+            m.get((mid[1].floor() * w + mid[0].floor()) as usize)
+                .is_some_and(|&v| v != 0)
+        }) {
             out.push(format!("car park {k} is on the water"));
         }
     }
     // The centre: the main town's, its open land built over more densely than the rest of its box's.
-    let centre = town.meta.centre.as_ref().and_then(|cs| cs.iter().find(|c| c.area == 0.0));
+    let centre = town
+        .meta
+        .centre
+        .as_ref()
+        .and_then(|cs| cs.iter().find(|c| c.area == 0.0));
     if generated {
         match centre {
             Some(c) if c.poly.len() >= 3 => {
@@ -825,7 +1127,10 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
         }
         let cnt = places.iter().filter(|q| q.plot == i as f64).count();
         if cnt != 1 {
-            out.push(format!("plot {i} ({}) has {cnt} places", p.kind.as_deref().unwrap_or("undefined")));
+            out.push(format!(
+                "plot {i} ({}) has {cnt} places",
+                p.kind.as_deref().unwrap_or("undefined")
+            ));
         }
     }
     let mut names: Vec<&str> = Vec::new();
@@ -842,7 +1147,11 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
             out.push(format!("place {} is a {kind}", p.name));
         }
         if let Some(h) = &p.hours
-            && !(h.open >= 0.0 && h.open < h.close && h.close <= 1440.0 && h.days > 0.0 && h.days < 128.0)
+            && !(h.open >= 0.0
+                && h.open < h.close
+                && h.close <= 1440.0
+                && h.days > 0.0
+                && h.days < 128.0)
         {
             out.push(format!("place {} is open {}", p.name, js::stringify(h)));
         }
@@ -860,7 +1169,10 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
     }
     if expect.is_some_and(|e| e.careers) {
         for c in careers {
-            if !places.iter().any(|p| p.area == 0.0 && p.work.as_ref().is_some_and(|w| w.contains(c))) {
+            if !places
+                .iter()
+                .any(|p| p.area == 0.0 && p.work.as_ref().is_some_and(|w| w.contains(c)))
+            {
                 soft.push(format!("no place in the main town where {c} workers work"));
             }
         }
@@ -871,11 +1183,20 @@ fn living_problems(town: &CheckedTown, careers: &[String], expect: Option<&Expec
 /// How long a country road may run alongside another road a few metres off (m).
 const SIDE_BY_SIDE: f64 = 60.0;
 
-fn layout_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, index: &RoadIndex, all_roads: &[RoadPlan], generated: bool) -> Vec<String> {
+fn layout_problems(
+    town: &CheckedTown,
+    expect: Option<&Expected>,
+    river: bool,
+    index: &RoadIndex,
+    all_roads: &[RoadPlan],
+    generated: bool,
+) -> Vec<String> {
     let mut out = open_problems(town, expect, river, index, all_roads, generated);
     let meta_roads = town.meta.roads.as_deref().unwrap_or(&[]);
     // (Trails are on foot, between the lots.)
-    let ways: Vec<usize> = (0..meta_roads.len()).filter(|&i| meta_roads[i].kind != Some(RoadKind::Trail)).collect();
+    let ways: Vec<usize> = (0..meta_roads.len())
+        .filter(|&i| meta_roads[i].kind != Some(RoadKind::Trail))
+        .collect();
     let roads: Vec<RoadPlan> = ways.iter().map(|&i| meta_roads[i].clone()).collect();
     let (w, d) = (town.width as usize, town.depth as usize);
     let mask = road_mask(&roads, w, d, 0.0);
@@ -890,7 +1211,13 @@ fn layout_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, i
             out.push(format!("plot {i} off the town"));
         }
         for (j, q) in town.plots.iter().enumerate() {
-            if j > i && q.kind.as_deref() != Some("flat") && p.x < q.x + q.w && q.x < p.x + p.w && p.z < q.z + q.d && q.z < p.z + p.d {
+            if j > i
+                && q.kind.as_deref() != Some("flat")
+                && p.x < q.x + q.w
+                && q.x < p.x + p.w
+                && p.z < q.z + q.d
+                && q.z < p.z + p.d
+            {
                 out.push(format!("plots {i} and {j} overlap"));
             }
         }
@@ -902,7 +1229,9 @@ fn layout_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, i
                 let k = z * town.width + x;
                 on_road = k >= 0.0
                     && mask.get(k as usize) == Some(&1)
-                    && roads.iter().any(|r| nearest(&r.points, x + 0.5, z + 0.5, None).dist < r.width / 2.0);
+                    && roads
+                        .iter()
+                        .any(|r| nearest(&r.points, x + 0.5, z + 0.5, None).dist < r.width / 2.0);
                 x += 1.0;
             }
             z += 1.0;
@@ -911,15 +1240,27 @@ fn layout_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, i
             out.push(format!("plot {i} on a road"));
         }
         // The middle of its front, by a road.
-        let f = town.meta.facing.as_ref().and_then(|v| v.get(i)).copied().unwrap_or(0.0) as u8;
+        let f = town
+            .meta
+            .facing
+            .as_ref()
+            .and_then(|v| v.get(i))
+            .copied()
+            .unwrap_or(0.0) as u8;
         let (lw, ld) = if f % 2 == 1 { (p.d, p.w) } else { (p.w, p.d) };
         let [fx, fz] = turner(p.x, p.z, lw, ld, f).point([lw / 2.0, 0.0]);
         let gap_of = |list: &mut dyn Iterator<Item = &RoadPlan>| {
-            list.fold(f64::INFINITY, |a, r| a.min(nearest(&r.points, fx, fz, None).dist - r.width / 2.0))
+            list.fold(f64::INFINITY, |a, r| {
+                a.min(nearest(&r.points, fx, fz, None).dist - r.width / 2.0)
+            })
         };
         let mut gap = if same {
             let near = index.roads_near(fx, fz, 13.0 + widest / 2.0 + 0.01);
-            gap_of(&mut near.into_iter().filter_map(|i| ways.iter().position(|&q| q == i).map(|k| &roads[k])))
+            gap_of(
+                &mut near
+                    .into_iter()
+                    .filter_map(|i| ways.iter().position(|&q| q == i).map(|k| &roads[k])),
+            )
         } else {
             f64::INFINITY
         };
@@ -943,30 +1284,55 @@ fn layout_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, i
     }
     for &[x, z] in &town.exits {
         if x.min(z).min(town.width - x).min(town.depth - z) > 1.0 {
-            out.push(format!("a way out of town at {}, {}, not on its edge", n(x), n(z)));
+            out.push(format!(
+                "a way out of town at {}, {}, not on its edge",
+                n(x),
+                n(z)
+            ));
         }
     }
     if town.exits.is_empty() {
         out.push("no way out of town".into());
     }
     // (The motorway's ends aside.)
-    let motorways: Vec<RoadPlan> = meta_roads.iter().filter(|r| r.kind == Some(RoadKind::Motorway)).cloned().collect();
+    let motorways: Vec<RoadPlan> = meta_roads
+        .iter()
+        .filter(|r| r.kind == Some(RoadKind::Motorway))
+        .cloned()
+        .collect();
     let exits = town.exits.len() as f64 - road_ends(&motorways).len() as f64;
     if let Some([lo, hi]) = expect.and_then(|e| e.exits)
         && (exits < lo || exits > hi)
     {
-        out.push(format!("{} ways out of the world ({} to {} wanted)", n(exits), n(lo), n(hi)));
+        out.push(format!(
+            "{} ways out of the world ({} to {} wanted)",
+            n(exits),
+            n(lo),
+            n(hi)
+        ));
     }
     out
 }
 
 /// What is wrong with `town` (see the module's note): `river`, a river world's (it wants a bridge); `careers`, the
 /// careers a resident may hold; `generated` false: not the checks of how the generator fills a town.
-pub fn town_problems(town: &CheckedTown, expect: Option<&Expected>, river: bool, careers: &[String], generated: bool) -> Problems {
+pub fn town_problems(
+    town: &CheckedTown,
+    expect: Option<&Expected>,
+    river: bool,
+    careers: &[String],
+    generated: bool,
+) -> Problems {
     let mut soft = Vec::new();
-    let roads: &[RoadPlan] = town.roads.as_deref().or(town.meta.roads.as_deref()).unwrap_or(&[]);
+    let roads: &[RoadPlan] = town
+        .roads
+        .as_deref()
+        .or(town.meta.roads.as_deref())
+        .unwrap_or(&[]);
     let index = RoadIndex::new(roads);
     let mut hard = layout_problems(town, expect, river, &index, roads, generated);
-    hard.extend(living_problems(town, careers, expect, &mut soft, &index, generated));
+    hard.extend(living_problems(
+        town, careers, expect, &mut soft, &index, generated,
+    ));
     Problems { hard, soft }
 }

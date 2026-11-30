@@ -8,14 +8,19 @@ use client_base::protocol_town::RoadKind;
 use crate::land_edit::wet_tile;
 use crate::roads::road_exits;
 use crate::town::{homes_on, plot_kind_of};
-use crate::town_check::{CheckedArea, CheckedMeta, CheckedPlot, CheckedTown, Problems, town_problems};
+use crate::town_check::{
+    CheckedArea, CheckedMeta, CheckedPlot, CheckedTown, Problems, town_problems,
+};
 use crate::town_types::{NeighbourhoodDraft, SlotKind, Templates, plot_rect};
 use crate::world::Expected;
 use client_base::protocol_town::TownSize;
 
 /// A plot kind as the town file writes it.
 pub(crate) fn plot_kind_word(k: client_base::protocol_town::PlotKind) -> String {
-    serde_json::to_value(k).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default()
+    serde_json::to_value(k)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 /// The part of `draft`'s town file the checks read, written as `assemble_town` writes it, with nobody living there.
@@ -38,10 +43,20 @@ pub fn checked_town<'a>(draft: &'a NeighbourhoodDraft, t: &Templates) -> Checked
             }
         })
         .collect();
-    let lot_looks: Vec<usize> = draft.slots.iter().filter(|s| s.dress.is_some()).map(|s| s.index as usize).collect();
+    let lot_looks: Vec<usize> = draft
+        .slots
+        .iter()
+        .filter(|s| s.dress.is_some())
+        .map(|s| s.index as usize)
+        .collect();
     // (A place's ways out are where its roads, not its footpaths, leave the world; a classic town's, any road's.)
     let exits = if open.is_some() {
-        let ways: Vec<_> = draft.roads.iter().filter(|r| r.kind != Some(RoadKind::Trail)).cloned().collect();
+        let ways: Vec<_> = draft
+            .roads
+            .iter()
+            .filter(|r| r.kind != Some(RoadKind::Trail))
+            .cloned()
+            .collect();
         road_exits(&ways, w, d)
     } else {
         road_exits(&draft.roads, w, d)
@@ -57,12 +72,22 @@ pub fn checked_town<'a>(draft: &'a NeighbourhoodDraft, t: &Templates) -> Checked
         households: Vec::new(),
         roads: Some(draft.roads.clone()),
         areas: open.map(|o| {
-            o.areas.iter().map(|a| CheckedArea { name: a.name.clone(), x: a.x, z: a.z, w: a.w, d: a.d }).collect()
+            o.areas
+                .iter()
+                .map(|a| CheckedArea {
+                    name: a.name.clone(),
+                    x: a.x,
+                    z: a.z,
+                    w: a.w,
+                    d: a.d,
+                })
+                .collect()
         }),
         water: open.map(|o| o.water.clone()),
         land_wet: land.map(|land| {
-            Box::new(move |x: f64, z: f64| x >= 0.0 && z >= 0.0 && x < w && z < d && wet_tile(land, x.floor(), z.floor()))
-                as Box<dyn Fn(f64, f64) -> bool + 'a>
+            Box::new(move |x: f64, z: f64| {
+                x >= 0.0 && z >= 0.0 && x < w && z < d && wet_tile(land, x.floor(), z.floor())
+            }) as Box<dyn Fn(f64, f64) -> bool + 'a>
         }),
         meta: CheckedMeta {
             roads: Some(draft.roads.clone()),
@@ -87,7 +112,11 @@ fn generated_only(line: &str) -> bool {
 /// What is wrong with an edited town: its layout checked as every generated world's is, but nothing asked of how
 /// filled it is, only that a town or a city has somewhere for every career to work; and fewer than two homes is hard.
 pub fn edited_problems(draft: &NeighbourhoodDraft, t: &Templates, content: &Content) -> Problems {
-    let size = draft.world.as_ref().and_then(|w| w.options.as_ref()).map(|o| o.town);
+    let size = draft
+        .world
+        .as_ref()
+        .and_then(|w| w.options.as_ref())
+        .map(|o| o.town);
     let expect = Expected {
         built: 0.0,
         empty: None,
@@ -97,12 +126,32 @@ pub fn edited_problems(draft: &NeighbourhoodDraft, t: &Templates, content: &Cont
         careers: matches!(size, Some(TownSize::Town) | Some(TownSize::City)),
         exits: None,
     };
-    let careers: Vec<String> = content.career_categories.iter().map(|c| c.id.clone()).collect();
-    let found = town_problems(&checked_town(draft, t), Some(&expect), false, &careers, false);
+    let careers: Vec<String> = content
+        .career_categories
+        .iter()
+        .map(|c| c.id.clone())
+        .collect();
+    let found = town_problems(
+        &checked_town(draft, t),
+        Some(&expect),
+        false,
+        &careers,
+        false,
+    );
     let homes = draft.slots.iter().fold(0.0, |n, s| n + homes_on(s, true));
-    let mut hard: Vec<String> = found.hard.into_iter().filter(|l| !generated_only(l)).collect();
+    let mut hard: Vec<String> = found
+        .hard
+        .into_iter()
+        .filter(|l| !generated_only(l))
+        .collect();
     if homes < 2.0 {
-        hard.push(format!("fewer than two homes ({})", client_base::js::number_to_string(homes)));
+        hard.push(format!(
+            "fewer than two homes ({})",
+            client_base::js::number_to_string(homes)
+        ));
     }
-    Problems { hard, soft: found.soft }
+    Problems {
+        hard,
+        soft: found.soft,
+    }
 }

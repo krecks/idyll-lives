@@ -10,10 +10,10 @@ pub mod checked;
 pub mod ground;
 pub mod lots;
 pub mod streets;
-pub mod uses;
-pub mod villages;
 #[cfg(test)]
 mod tests;
+pub mod uses;
+pub mod villages;
 
 use client_base::js;
 use client_base::noise::mulberry32;
@@ -41,7 +41,14 @@ pub struct Made {
 impl Made {
     /// An edit that cleared `cleared`.
     pub fn of(draft: NeighbourhoodDraft, cleared: Vec<usize>) -> Self {
-        Made { draft, cleared, notes: None, made: None, left_out: None, needs_settle: true }
+        Made {
+            draft,
+            cleared,
+            notes: None,
+            made: None,
+            left_out: None,
+            needs_settle: true,
+        }
     }
 }
 
@@ -79,11 +86,6 @@ pub(crate) fn mix(seed: f64, words: &[&str]) -> f64 {
     scramble(h) as f64
 }
 
-/// A number as the TS writes it in a string (`${n}`).
-pub(crate) fn num(n: f64) -> String {
-    js::number_to_string(n)
-}
-
 /// Rounded to the hundredth (`Math.round(v * 100) / 100`).
 pub(crate) fn r2(v: f64) -> f64 {
     js::round(v * 100.0) / 100.0
@@ -91,19 +93,31 @@ pub(crate) fn r2(v: f64) -> f64 {
 
 /// How far a point is from a rectangle (0 inside it).
 pub(crate) fn off_rect(r: &Rect, [x, z]: Pt) -> f64 {
-    pmath::hypot((r.x - x).max(0.0).max(x - r.x - r.w), (r.z - z).max(0.0).max(z - r.z - r.d))
+    pmath::hypot(
+        (r.x - x).max(0.0).max(x - r.x - r.w),
+        (r.z - z).max(0.0).max(z - r.z - r.d),
+    )
 }
 
 /// A rectangle.
 pub(crate) fn rect(x: f64, z: f64, w: f64, d: f64) -> Rect {
-    Rect { x, z, w, d, look: None }
+    Rect {
+        x,
+        z,
+        w,
+        d,
+        look: None,
+    }
 }
 
 /// The spec `draft`'s world was laid out from (`world.ts` `specOf`): its lot mix, gaps, main town, hamlets.
 pub(crate) fn spec_for(draft: &NeighbourhoodDraft) -> WorldSpec {
     let w = draft.world.as_ref();
     let kind = place_of(w.map_or("country", |w| w.kind.as_str()));
-    let options = w.and_then(|w| w.options.as_ref()).map(PartialWorldOptions::from).unwrap_or_default();
+    let options = w
+        .and_then(|w| w.options.as_ref())
+        .map(PartialWorldOptions::from)
+        .unwrap_or_default();
     spec_of(kind, &options)
 }
 

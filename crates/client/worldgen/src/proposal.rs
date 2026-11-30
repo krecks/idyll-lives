@@ -3,6 +3,9 @@
 //! Also what step 2 and Build read of a layout's uses: its frontage stretch by stretch (`stretches_of`), the greens that
 //! become outdoor spots (`green_spots`), the cells zoned too far from a street (`hatched`), and how much a layout would
 //! build (`uses_summary`).
+#![allow(clippy::needless_range_loop)]
+// (`!(a <= b)` as the TS writes it: true where `a` is NaN.)
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -19,8 +22,12 @@ use crate::place_lots::{PlaceWhat, place_of_template};
 use crate::places::{CIVIC, civic_choices, civic_too_big};
 use crate::roads::{Pt, inside, left_of, lengths, point_at, straight_around, tangent};
 use crate::town::homes_on;
-use crate::town_types::{Diagnostics, Frontage, LotSize, NeighbourhoodDraft, Rect, SlotKind, Templates, plot_rect};
-use crate::uses::{NO_USE, USE_CELL, UseKind, layout_hash, pack_uses, unpack_uses, use_code, use_of_code};
+use crate::town_types::{
+    Diagnostics, Frontage, LotSize, NeighbourhoodDraft, Rect, SlotKind, Templates, plot_rect,
+};
+use crate::uses::{
+    NO_USE, USE_CELL, UseKind, layout_hash, pack_uses, unpack_uses, use_code, use_of_code,
+};
 use client_base::protocol_town::TownSize;
 
 /// How far behind the kerb a road's frontage is read for its use (m).
@@ -58,7 +65,13 @@ pub(crate) fn civic_lot(template: &str) -> bool {
 }
 
 /// The order uses are painted in, the later over the earlier where two meet.
-const PAINT_ORDER: [UseKind; 5] = [UseKind::Green, UseKind::Homes, UseKind::Rows, UseKind::Shops, UseKind::Public];
+const PAINT_ORDER: [UseKind; 5] = [
+    UseKind::Green,
+    UseKind::Homes,
+    UseKind::Rows,
+    UseKind::Shops,
+    UseKind::Public,
+];
 
 enum Shape<'a> {
     Rect(Rect),
@@ -70,7 +83,11 @@ pub fn uses_of(draft: &NeighbourhoodDraft, t: &Templates) -> UseLayer {
     let layer = uses_of_draft(draft);
     let (cols, rows) = (layer.cols as usize, layer.rows as usize);
     let mut codes = vec![0u8; cols * rows];
-    let mut shapes: Vec<(UseKind, Shape)> = draft.greens.iter().map(|g| (UseKind::Green, Shape::Poly(g))).collect();
+    let mut shapes: Vec<(UseKind, Shape)> = draft
+        .greens
+        .iter()
+        .map(|g| (UseKind::Green, Shape::Poly(g)))
+        .collect();
     for s in &draft.slots {
         let kind = match s.kind {
             SlotKind::House => match s.lot {
@@ -140,7 +157,10 @@ pub(crate) fn rect_cells(r: &Rect, cols: usize, rows: usize) -> Vec<usize> {
         j += 1.0;
     }
     if out.is_empty() {
-        let (ci, cj) = (((r.x + r.w / 2.0) / USE_CELL).floor(), ((r.z + r.d / 2.0) / USE_CELL).floor());
+        let (ci, cj) = (
+            ((r.x + r.w / 2.0) / USE_CELL).floor(),
+            ((r.z + r.d / 2.0) / USE_CELL).floor(),
+        );
         if ci >= 0.0 && cj >= 0.0 && ci < cf && cj < rf {
             out.push((cj * cf + ci) as usize);
         }
@@ -178,7 +198,10 @@ fn poly_cells_at(poly: &[Pt], cols: usize, rows: usize, centre: Pt) -> Vec<usize
         j += 1.0;
     }
     if out.is_empty() {
-        let (ci, cj) = ((centre[0] / USE_CELL).floor(), (centre[1] / USE_CELL).floor());
+        let (ci, cj) = (
+            (centre[0] / USE_CELL).floor(),
+            (centre[1] / USE_CELL).floor(),
+        );
         if ci >= 0.0 && cj >= 0.0 && ci < cf && cj < rf {
             out.push((cj * cf + ci) as usize);
         }
@@ -238,7 +261,12 @@ fn with_layer(draft: &NeighbourhoodDraft, layer: &UseLayer) -> NeighbourhoodDraf
 
 /// The proposal of a town the `town` job laid and settled (`draft`, its `plan` and `marks`; see the TS's
 /// `proposalOf`).
-pub fn proposal_of(draft: &NeighbourhoodDraft, plan: Option<&NeighbourhoodDraft>, marks: Option<&[String]>, t: &Templates) -> Proposal {
+pub fn proposal_of(
+    draft: &NeighbourhoodDraft,
+    plan: Option<&NeighbourhoodDraft>,
+    marks: Option<&[String]>,
+    t: &Templates,
+) -> Proposal {
     let layer = uses_of(draft, t);
     let built = with_layer(draft, &layer);
     let from = plan.unwrap_or(draft);
@@ -329,7 +357,13 @@ fn frontage_reads(roads: &[RoadPlan], cols: usize, rows: usize) -> Vec<Reads> {
                     i += 1;
                 }
                 let span = ls[i + 1] - ls[i];
-                let f = ((at - ls[i]) / if span == 0.0 || span.is_nan() { 1.0 } else { span }).clamp(0.0, 1.0);
+                let f = ((at - ls[i])
+                    / if span == 0.0 || span.is_nan() {
+                        1.0
+                    } else {
+                        span
+                    })
+                .clamp(0.0, 1.0);
                 let (a, b) = (r.points[i], r.points[i + 1]);
                 let (x, z) = (a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f);
                 let [lx, lz] = left_of(tangent(&r.points, if f < 0.5 { i } else { i + 1 }, 1));
@@ -339,12 +373,25 @@ fn frontage_reads(roads: &[RoadPlan], cols: usize, rows: usize) -> Vec<Reads> {
                 p[k * 2 + 1] = z as f32;
                 for (q, d) in FRONT_PROBES.iter().enumerate() {
                     let back = r.width / 2.0 + d;
-                    let (ci, cj) = (((x + nx * back) / USE_CELL).floor(), ((z + nz * back) / USE_CELL).floor());
+                    let (ci, cj) = (
+                        ((x + nx * back) / USE_CELL).floor(),
+                        ((z + nz * back) / USE_CELL).floor(),
+                    );
                     cells[k * pn + q] =
-                        if ci >= 0.0 && cj >= 0.0 && ci < cols as f64 && cj < rows as f64 { (cj * cols as f64 + ci) as i32 } else { -1 };
+                        if ci >= 0.0 && cj >= 0.0 && ci < cols as f64 && cj < rows as f64 {
+                            (cj * cols as f64 + ci) as i32
+                        } else {
+                            -1
+                        };
                 }
             }
-            reads.push(Reads { road, side, s, p, cells });
+            reads.push(Reads {
+                road,
+                side,
+                s,
+                p,
+                cells,
+            });
         }
     }
     reads
@@ -352,7 +399,11 @@ fn frontage_reads(roads: &[RoadPlan], cols: usize, rows: usize) -> Vec<Reads> {
 
 /// `draft`'s frontage, stretch by stretch (see the TS's `stretchesOf`). `dirty`: a cell each, set where the land is to
 /// be built again; `fresh`: roads all of whose frontage is dirty.
-pub fn stretches_of(draft: &NeighbourhoodDraft, dirty: Option<&[u8]>, fresh: Option<&BTreeSet<usize>>) -> Vec<Stretch> {
+pub fn stretches_of(
+    draft: &NeighbourhoodDraft,
+    dirty: Option<&[u8]>,
+    fresh: Option<&BTreeSet<usize>>,
+) -> Vec<Stretch> {
     let layer = uses_of_draft(draft);
     let (cols, rows) = (layer.cols as usize, layer.rows as usize);
     let codes = unpack_uses(&layer);
@@ -410,7 +461,9 @@ pub fn stretches_of(draft: &NeighbourhoodDraft, dirty: Option<&[u8]>, fresh: Opt
             }
         }
         for (lab, k0, k1) in merged {
-            let Some(kind) = use_of_code((lab >> 1) as f64) else { continue };
+            let Some(kind) = use_of_code((lab >> 1) as f64) else {
+                continue;
+            };
             let m = (k0 + k1) >> 1;
             out.push(Stretch {
                 road: rd.road,
@@ -438,7 +491,12 @@ pub struct GreenSpot {
 
 /// `draft`'s areas' boxes.
 pub(crate) fn areas_of(draft: &NeighbourhoodDraft) -> Vec<Rect> {
-    draft.open.as_ref().map_or(Vec::new(), |o| o.areas.iter().map(|a| crate::edit::rect(a.x, a.z, a.w, a.d)).collect())
+    draft.open.as_ref().map_or(Vec::new(), |o| {
+        o.areas
+            .iter()
+            .map(|a| crate::edit::rect(a.x, a.z, a.w, a.d))
+            .collect()
+    })
 }
 
 fn off_rect(r: &Rect, p: Pt) -> f64 {
@@ -446,7 +504,13 @@ fn off_rect(r: &Rect, p: Pt) -> f64 {
 }
 
 /// The greens of `codes` with no frontage of `SPOT_CELLS` or more, their middles within `SPOT_REACH` of an area's box.
-fn spots_of(codes: &[u8], reach: &[f32], cols: usize, rows: usize, areas: &[Rect]) -> Vec<GreenSpot> {
+fn spots_of(
+    codes: &[u8],
+    reach: &[f32],
+    cols: usize,
+    rows: usize,
+    areas: &[Rect],
+) -> Vec<GreenSpot> {
     let green = code(UseKind::Green);
     let mut seen = vec![0u8; codes.len()];
     let mut out = Vec::new();
@@ -482,9 +546,15 @@ fn spots_of(codes: &[u8], reach: &[f32], cols: usize, rows: usize, areas: &[Rect
         }
         let mut centre = [0.0, 0.0];
         for &k in &cells {
-            centre = [centre[0] + ((k % cols) as f64 + 0.5) * USE_CELL, centre[1] + ((k / cols) as f64 + 0.5) * USE_CELL];
+            centre = [
+                centre[0] + ((k % cols) as f64 + 0.5) * USE_CELL,
+                centre[1] + ((k / cols) as f64 + 0.5) * USE_CELL,
+            ];
         }
-        centre = [centre[0] / cells.len() as f64, centre[1] / cells.len() as f64];
+        centre = [
+            centre[0] / cells.len() as f64,
+            centre[1] / cells.len() as f64,
+        ];
         let (mut area, mut far) = (0, f64::INFINITY);
         for (i, a) in areas.iter().enumerate() {
             let d = off_rect(a, centre);
@@ -494,7 +564,11 @@ fn spots_of(codes: &[u8], reach: &[f32], cols: usize, rows: usize, areas: &[Rect
             }
         }
         if far <= SPOT_REACH {
-            out.push(GreenSpot { cells, centre, area });
+            out.push(GreenSpot {
+                cells,
+                centre,
+                area,
+            });
         }
     }
     out
@@ -503,7 +577,13 @@ fn spots_of(codes: &[u8], reach: &[f32], cols: usize, rows: usize, areas: &[Rect
 /// The greens of `draft`'s uses with no frontage that become outdoor spots at Build.
 pub fn green_spots(draft: &NeighbourhoodDraft) -> Vec<GreenSpot> {
     let layer = uses_of_draft(draft);
-    spots_of(&unpack_uses(&layer), &road_reach(draft), layer.cols as usize, layer.rows as usize, &areas_of(draft))
+    spots_of(
+        &unpack_uses(&layer),
+        &road_reach(draft),
+        layer.cols as usize,
+        layer.rows as usize,
+        &areas_of(draft),
+    )
 }
 
 /// The cells of `draft`'s uses zoned too far from a road to be built on (but the greens that become outdoor spots).
@@ -517,7 +597,13 @@ pub fn hatched(draft: &NeighbourhoodDraft) -> Vec<u8> {
             out[k] = 1;
         }
     }
-    for spot in spots_of(&codes, &reach, layer.cols as usize, layer.rows as usize, &areas_of(draft)) {
+    for spot in spots_of(
+        &codes,
+        &reach,
+        layer.cols as usize,
+        layer.rows as usize,
+        &areas_of(draft),
+    ) {
         for k in spot.cells {
             out[k] = 0;
         }
@@ -552,9 +638,21 @@ const ROWS_AWAY: f64 = 0.5;
 pub fn town_summary(draft: &NeighbourhoodDraft) -> UsesSummary {
     UsesSummary {
         homes: draft.slots.iter().fold(0.0, |n, s| n + homes_on(s, false)),
-        shops: draft.slots.iter().filter(|s| s.kind == SlotKind::Shop && !civic_lot(&s.template)).count() as f64,
-        parks: draft.slots.iter().filter(|s| matches!(s.kind, SlotKind::Park | SlotKind::Outdoor)).count() as f64,
-        public: draft.slots.iter().filter(|s| civic_lot(&s.template)).count() as f64,
+        shops: draft
+            .slots
+            .iter()
+            .filter(|s| s.kind == SlotKind::Shop && !civic_lot(&s.template))
+            .count() as f64,
+        parks: draft
+            .slots
+            .iter()
+            .filter(|s| matches!(s.kind, SlotKind::Park | SlotKind::Outdoor))
+            .count() as f64,
+        public: draft
+            .slots
+            .iter()
+            .filter(|s| civic_lot(&s.template))
+            .count() as f64,
     }
 }
 
@@ -609,15 +707,29 @@ fn anchored(est: UsesSummary, draft: &NeighbourhoodDraft, proposal: &Proposal) -
 /// `uses_summary`'s estimate of `draft` on its own.
 fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
     let roads = &draft.roads;
-    let fronts: Vec<usize> = (0..roads.len()).filter(|&i| fronted(&roads[i]) && roads[i].kind != Some(RoadKind::Country)).collect();
+    let fronts: Vec<usize> = (0..roads.len())
+        .filter(|&i| fronted(&roads[i]) && roads[i].kind != Some(RoadKind::Country))
+        .collect();
     let meets: HashMap<usize, Vec<f64>> = meets_of(roads, fronts.iter().copied());
     let off = corners_of(roads, &fronts, CORNER, &meets);
     let corners = |f: &Frontage| {
         let r = &roads[f.road as usize];
-        if r.kind == Some(RoadKind::Country) { straight_around(&r.points, f.s, BEND, BEND_MOST, &lengths(&r.points)) } else { off(f) }
+        if r.kind == Some(RoadKind::Country) {
+            straight_around(&r.points, f.s, BEND, BEND_MOST, &lengths(&r.points))
+        } else {
+            off(f)
+        }
     };
     let areas = areas_of(draft);
-    let nearest = |p: Pt| (0..areas.len()).fold(0, |k, i| if off_rect(&areas[i], p) < off_rect(&areas[k], p) { i } else { k });
+    let nearest = |p: Pt| {
+        (0..areas.len()).fold(0, |k, i| {
+            if off_rect(&areas[i], p) < off_rect(&areas[k], p) {
+                i
+            } else {
+                k
+            }
+        })
+    };
     let mut homes = 0.0;
     let mut rows = vec![0.0; areas.len()];
     let mut greens: Vec<Stretch> = Vec::new();
@@ -631,9 +743,22 @@ fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
                 let pa = point_at(&r.points, s, &ls);
                 let [lx, lz] = left_of(pa.t);
                 let nn = [lx * st.side as f64, lz * st.side as f64];
-                let f = Frontage { road: st.road as f64, s, side: st.side, p: pa.p, n: nn, far: 0.0 };
+                let f = Frontage {
+                    road: st.road as f64,
+                    s,
+                    side: st.side,
+                    p: pa.p,
+                    n: nn,
+                    far: 0.0,
+                };
                 let skip = (st.kind != UseKind::Rows && !corners(&f))
-                    || in_centre(draft, [pa.p[0] + nn[0] * (r.width / 2.0 + 10.0), pa.p[1] + nn[1] * (r.width / 2.0 + 10.0)]);
+                    || in_centre(
+                        draft,
+                        [
+                            pa.p[0] + nn[0] * (r.width / 2.0 + 10.0),
+                            pa.p[1] + nn[1] * (r.width / 2.0 + 10.0),
+                        ],
+                    );
                 if !skip {
                     usable += STEP;
                 }
@@ -651,7 +776,11 @@ fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
     }
     let spec = spec_for(draft);
     for (a, &cnt) in rows.iter().enumerate() {
-        homes += if a == 0 { cnt.min(spec.terraces[1]) } else { cnt * ROWS_AWAY };
+        homes += if a == 0 {
+            cnt.min(spec.terraces[1])
+        } else {
+            cnt * ROWS_AWAY
+        };
     }
     let layer = uses_of_draft(draft);
     let (cols, rws) = (layer.cols as usize, layer.rows as usize);
@@ -670,8 +799,12 @@ fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
     let mut alongside: BTreeSet<i32> = BTreeSet::new();
     let mut parks = 0.0;
     let cell_at = |p: Pt, nn: [f64; 2], back: f64| {
-        let (ci, cj) = (((p[0] + nn[0] * back) / USE_CELL).floor(), ((p[1] + nn[1] * back) / USE_CELL).floor());
-        (ci >= 0.0 && cj >= 0.0 && ci < cols as f64 && cj < rws as f64).then(|| (cj * cols as f64 + ci) as usize)
+        let (ci, cj) = (
+            ((p[0] + nn[0] * back) / USE_CELL).floor(),
+            ((p[1] + nn[1] * back) / USE_CELL).floor(),
+        );
+        (ci >= 0.0 && cj >= 0.0 && ci < cols as f64 && cj < rws as f64)
+            .then_some((cj * cols as f64 + ci) as usize)
     };
     for st in &greens {
         let r = &roads[st.road];
@@ -694,7 +827,11 @@ fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
             parks += 1.0;
         }
     }
-    parks += sizes.iter().enumerate().filter(|(k, n)| **n >= SPOT_CELLS && !alongside.contains(&(*k as i32))).count() as f64;
+    parks += sizes
+        .iter()
+        .enumerate()
+        .filter(|(k, n)| **n >= SPOT_CELLS && !alongside.contains(&(*k as i32)))
+        .count() as f64;
     // The civic places each town and village lacks, as many as fit along its public land deep enough for one.
     let mut runs: Vec<Vec<f64>> = vec![Vec::new(); areas.len()];
     for r in roads.iter() {
@@ -705,9 +842,12 @@ fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
         let l = ls[ls.len() - 1];
         for side in [1.0, -1.0] {
             let mut s0 = -1.0;
-            let mut close = |s0: &mut f64, s1: f64, runs: &mut Vec<Vec<f64>>| {
+            let close = |s0: &mut f64, s1: f64, runs: &mut Vec<Vec<f64>>| {
                 if s1 - *s0 >= STEP {
-                    let a = r.area.map_or_else(|| nearest(point_at(&r.points, (*s0 + s1) / 2.0, &ls).p), |a| a as usize);
+                    let a = r.area.map_or_else(
+                        || nearest(point_at(&r.points, (*s0 + s1) / 2.0, &ls).p),
+                        |a| a as usize,
+                    );
                     runs[a].push(s1 - *s0);
                 }
                 *s0 = -1.0;
@@ -718,7 +858,8 @@ fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
                 let [lx, lz] = left_of(pa.t);
                 let nn = [lx * side, lz * side];
                 let on = CIVIC_DEEP.iter().all(|&d| {
-                    cell_at(pa.p, nn, r.width / 2.0 + d).is_some_and(|c| codes[c] == code(UseKind::Public) && far[c] == 0)
+                    cell_at(pa.p, nn, r.width / 2.0 + d)
+                        .is_some_and(|c| codes[c] == code(UseKind::Public) && far[c] == 0)
                 });
                 if on && s0 < 0.0 {
                     s0 = s - STEP / 2.0;
@@ -734,16 +875,28 @@ fn estimated(draft: &NeighbourhoodDraft) -> UsesSummary {
     }
     let mut publics = 0.0;
     for (a, left) in runs.iter_mut().enumerate() {
-        let mut choices: Vec<_> =
-            civic_choices(draft, a as f64).into_iter().filter(|k| a == 0 || !civic_too_big(&CIVIC[k.index], TownSize::Hamlet)).collect();
+        let mut choices: Vec<_> = civic_choices(draft, a as f64)
+            .into_iter()
+            .filter(|k| a == 0 || !civic_too_big(&CIVIC[k.index], TownSize::Hamlet))
+            .collect();
         choices.sort_by_key(|c| c.index);
         for c in choices {
-            let Some(at) = left.iter().position(|&len| len >= CIVIC_SHORT * (c.w[0] + CIVIC_LOT)) else { continue };
+            let Some(at) = left
+                .iter()
+                .position(|&len| len >= CIVIC_SHORT * (c.w[0] + CIVIC_LOT))
+            else {
+                continue;
+            };
             left[at] -= left[at].min((c.w[0] + c.w[1]) / 2.0 + CIVIC_LOT) + CIVIC_GAP;
             publics += 1.0;
         }
     }
-    UsesSummary { homes: js::round(homes), shops: js::round(shops), parks, public: publics }
+    UsesSummary {
+        homes: js::round(homes),
+        shops: js::round(shops),
+        parks,
+        public: publics,
+    }
 }
 
 /// The patches of green in `codes` but the cells of `far`: each one's size, and which each cell is in (-1: none).
@@ -777,4 +930,3 @@ fn green_patches(codes: &[u8], far: &[u8], cols: usize, rows: usize) -> (Vec<usi
     }
     (sizes, of)
 }
-
