@@ -21,6 +21,7 @@ const HH = await import(`${SRC}/game/household.ts`);
 const D = await import(`${SRC}/game/dense.ts`);
 const S = await import(`${SRC}/game/staff.ts`);
 const PR = await import(`${SRC}/game/price.ts`);
+const PK = await import(`${SRC}/game/parking.ts`);
 const M = await import(`${SRC}/game/macro.ts`);
 const W = await import(`${SRC}/game/world.ts`);
 const { townGround } = await import(`${SRC}/game/edit/ground.ts`);
@@ -303,6 +304,9 @@ const flatPrices = [hamlet, village].map((town: any, k: number) =>
   hashOf(`flat prices ${k}`, town.slots.flatMap((s: any) => { const id = T.flatsIdOf(s); return id ? [[s.index, [0, 1, 2, 3, 4, 5].map((u) => PR.flatPriceParts(content, t, { template: id }, u))]] : []; })),
 );
 
+// ---- the driveways' lines the generator keeps its parking clear of (parking.ts `driveLines`) ----
+const driveLines = [hamlet, village].map((town: any, k: number) => hashOf(`drive lines ${k}`, PK.driveLines(t, town.slots, town.roads, (def: string) => content.object(def)?.footprint ?? [1, 1])));
+
 // ---- staff ----
 const civic = json('civic.json').objects as any[];
 const staffWorld = { sims: new Array(7), objects: civic.filter((o) => o.staff).slice(0, 12).map((o, i) => ({ id: 100 + i, def: o.id, x: i, z: 0, rot: 0 })), staff: Array.from({ length: 16 }, (_, k) => ({ seed: k * 7919 + 3, posts: [100 + (k % 12), 100 + ((k * 5) % 12)] })) };
@@ -338,7 +342,7 @@ const driveways = [
 
 writeFileSync(
   `${OUT}/town.json`,
-  JSON.stringify({ radix, households, looks, greyed, grid, bonds, gridFile, worlds, lots, dense, priced, flatPrices, staff, driveways }),
+  JSON.stringify({ radix, households, looks, greyed, grid, bonds, gridFile, worlds, lots, dense, priced, flatPrices, driveLines, staff, driveways }),
 );
 writeFileSync(`${OUT}/town_drafts.json`, JSON.stringify(drafts));
 if (process.env.FULL) writeFileSync(process.env.FULL, full.join('\n') + '\n');

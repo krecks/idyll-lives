@@ -133,7 +133,11 @@ pub fn pick_outfit(gender: &str, rand: &mut Rand) -> PickedOutfit {
 /// Shoes for a top and a bottom (`pickShoes`).
 pub fn pick_shoes(top: &str, bottom: &str, r: f64) -> &'static str {
     if FORMAL.contains(&top) || FORMAL.contains(&bottom) {
-        if r < 0.6 { "shoes.dress" } else { "shoes.boots" }
+        if r < 0.6 {
+            "shoes.dress"
+        } else {
+            "shoes.boots"
+        }
     } else {
         pick_at(&SHOE_PARTS, r)
     }
@@ -181,7 +185,10 @@ fn face_value(v: f64) -> f64 {
 pub fn random_face(rand: &mut Rand) -> Record<f64> {
     let mut face = Record::new();
     for c in FACE_CHANNELS {
-        face.set(c.name(), face_value((rand() + rand() + rand() - 1.5) * FACE_SPREAD));
+        face.set(
+            c.name(),
+            face_value((rand() + rand() + rand() - 1.5) * FACE_SPREAD),
+        );
     }
     face
 }
@@ -203,7 +210,10 @@ pub fn greyed(hex: &str, amount: f64) -> String {
     let n = n as i64;
     let mix = |c: i64| js::round(c as f64 + (0xc4 as f64 - c as f64) * amount.min(1.0)) as i64;
     let (r, g, b) = (mix((n >> 16) & 255), mix((n >> 8) & 255), mix(n & 255));
-    format!("#{:0>6}", js::to_radix(((r << 16) | (g << 8) | b) as u64, 16))
+    format!(
+        "#{:0>6}",
+        js::to_radix(((r << 16) | (g << 8) | b) as u64, 16)
+    )
 }
 
 /// Whether a hair colour is silver or grey (light and without colour).
@@ -302,7 +312,14 @@ fn uid(rand: &mut Rand) -> String {
 fn random_attraction(content: &Content, gender: &str, rand: &mut Rand) -> Vec<String> {
     let ids: Vec<String> = content.genders.iter().map(|g| g.id.clone()).collect();
     let others: Vec<String> = ids.iter().filter(|g| *g != gender).cloned().collect();
-    weighted(&[(others, 70.0), (ids, 15.0), (vec![gender.to_string()], 15.0)], rand)
+    weighted(
+        &[
+            (others, 70.0),
+            (ids, 15.0),
+            (vec![gender.to_string()], 15.0),
+        ],
+        rand,
+    )
 }
 
 fn random_hair(gender: &str, rand: &mut Rand) -> HairStyle {
@@ -340,7 +357,12 @@ fn random_hair(gender: &str, rand: &mut Rand) -> HairStyle {
 }
 
 /// A first name that suits `gender`, avoiding `taken` names while there are others.
-pub fn random_first_name(content: &Content, gender: &str, taken: &[String], rand: &mut Rand) -> String {
+pub fn random_first_name(
+    content: &Content,
+    gender: &str,
+    taken: &[String],
+    rand: &mut Rand,
+) -> String {
     let names = content.first_names(gender);
     let free: Vec<&String> = names.iter().filter(|n| !taken.contains(n)).collect();
     if free.is_empty() {
@@ -352,7 +374,13 @@ pub fn random_first_name(content: &Content, gender: &str, taken: &[String], rand
 
 /// After a gender change: a first name picked for the old gender (not one typed in) becomes one for the new gender,
 /// and garments the new body doesn't have become their closest match (`regender`; its first name from `rand`).
-pub fn regender(content: &Content, sim: &mut SimDraft, from: &str, taken: &[String], rand: &mut Rand) {
+pub fn regender(
+    content: &Content,
+    sim: &mut SimDraft,
+    from: &str,
+    taken: &[String],
+    rand: &mut Rand,
+) {
     let to = sim.gender.clone();
     let fits = content.first_names(&to);
     if content.first_names(from).contains(&sim.name) && !fits.contains(&sim.name) {
@@ -397,8 +425,12 @@ pub fn ensure_outfit(sim: &mut SimDraft, rand: &mut Rand) {
     if sim.appearance.top.is_none() {
         let o = pick_outfit(&sim.gender, rand);
         let a = &mut sim.appearance;
-        (a.top, a.bottom, a.shoes, a.bottom_color) =
-            (Some(o.top), Some(o.bottom), Some(o.shoes), Some(o.bottom_color));
+        (a.top, a.bottom, a.shoes, a.bottom_color) = (
+            Some(o.top),
+            Some(o.bottom),
+            Some(o.shoes),
+            Some(o.bottom_color),
+        );
     }
 }
 
@@ -410,7 +442,12 @@ pub fn ensure_face(sim: &mut SimDraft, rand: &mut Rand) {
 }
 
 /// A random resident, every roll from `rand` (the creator's dice, or a lot's own stream for a neighbour).
-pub fn random_sim(content: &Content, palettes: &Palettes, taken: &[String], rand: &mut Rand) -> SimDraft {
+pub fn random_sim(
+    content: &Content,
+    palettes: &Palettes,
+    taken: &[String],
+    rand: &mut Rand,
+) -> SimDraft {
     let gender = if content.genders.is_empty() {
         String::new()
     } else {
@@ -532,7 +569,12 @@ fn look_text(a: &Appearance) -> String {
 
 /// The look of a resident the simulation made up (a newcomer, a baby): `seed` expanded, always the same. A child of
 /// `parents` takes skin from one and hair colour from the other, and its face is between theirs.
-pub fn look_from_seed(palettes: &Palettes, gender: &str, seed: f64, parents: &[&Appearance]) -> Appearance {
+pub fn look_from_seed(
+    palettes: &Palettes,
+    gender: &str,
+    seed: f64,
+    parents: &[&Appearance],
+) -> Appearance {
     let seed = js::to_int32(seed);
     let mut rand = mulberry32(f64::from(seed));
     let mut face_rand = mulberry32(f64::from(seed ^ FACE_SEED));
@@ -546,7 +588,12 @@ pub fn look_from_seed(palettes: &Palettes, gender: &str, seed: f64, parents: &[&
         let mut face = Record::new();
         let (first, last) = (parents[0], parents[parents.len() - 1]);
         for c in FACE_CHANNELS {
-            let at = |p: &Appearance| p.face.as_ref().and_then(|f| f.get(c.name()).copied()).unwrap_or(0.0);
+            let at = |p: &Appearance| {
+                p.face
+                    .as_ref()
+                    .and_then(|f| f.get(c.name()).copied())
+                    .unwrap_or(0.0)
+            };
             let (a, b) = (at(first), at(last));
             let own = own.get(c.name()).copied().unwrap_or(0.0);
             face.set(c.name(), face_value(a + (b - a) * f() + own * FACE_OWN));
@@ -779,7 +826,13 @@ pub struct SimBond {
 
 /// Bonds as Sim-index pairs, given the index of the household's first member.
 pub fn household_bonds(h: &HouseholdDraft, first_index: f64) -> Vec<SimBond> {
-    let index = |u: &str| first_index + h.members.iter().position(|m| m.uid == u).map_or(-1.0, |i| i as f64);
+    let index = |u: &str| {
+        first_index
+            + h.members
+                .iter()
+                .position(|m| m.uid == u)
+                .map_or(-1.0, |i| i as f64)
+    };
     let has = |u: &str| h.members.iter().any(|m| m.uid == u);
     h.bonds
         .iter()
@@ -793,13 +846,22 @@ pub fn household_bonds(h: &HouseholdDraft, first_index: f64) -> Vec<SimBond> {
 }
 
 /// A draft's look at `age`: the body and head size and stoop of that life stage.
-pub fn look_at_age(content: &Content, palettes: &Palettes, appearance: &Appearance, age: f64) -> Appearance {
+pub fn look_at_age(
+    content: &Content,
+    palettes: &Palettes,
+    appearance: &Appearance,
+    age: f64,
+) -> Appearance {
     look_at_stage(appearance, content.stage_of(age), &palettes.hair)
 }
 
 /// A look as the game shows it at a life stage: `look_of_stage`, and age greys the hair (from the colour they
 /// started with).
-pub fn look_at_stage(appearance: &Appearance, stage: Option<&LifeStageDef>, hair_palette: &[String]) -> Appearance {
+pub fn look_at_stage(
+    appearance: &Appearance,
+    stage: Option<&LifeStageDef>,
+    hair_palette: &[String],
+) -> Appearance {
     let look = look_of_stage(appearance, stage, hair_palette);
     if look.hair.is_empty() {
         return look;
@@ -819,16 +881,27 @@ pub fn look_at_stage(appearance: &Appearance, stage: Option<&LifeStageDef>, hair
 
 /// A look with a life stage's body and head size and stoop (none: as grown). Children and teens never show grey
 /// hair: a colour of their own instead, picked from their look (always the same).
-pub fn look_of_stage(appearance: &Appearance, stage: Option<&LifeStageDef>, hair_palette: &[String]) -> Appearance {
+pub fn look_of_stage(
+    appearance: &Appearance,
+    stage: Option<&LifeStageDef>,
+    hair_palette: &[String],
+) -> Appearance {
     let young: Vec<&String> = hair_palette.iter().filter(|c| !is_grey_hair(c)).collect();
     let mut look = appearance.clone();
     if let Some(s) = stage
-        && !s.adult.unwrap_or(!s.baby.unwrap_or(false) && !s.school.unwrap_or(false))
+        && !s
+            .adult
+            .unwrap_or(!s.baby.unwrap_or(false) && !s.school.unwrap_or(false))
         && !young.is_empty()
         && !look.hair.is_empty()
         && is_grey_hair(look.hair_base.as_ref().unwrap_or(&look.hair))
     {
-        let key = format!("{}{}{}", look.skin, look.body, look.top.as_deref().unwrap_or(""));
+        let key = format!(
+            "{}{}{}",
+            look.skin,
+            look.body,
+            look.top.as_deref().unwrap_or("")
+        );
         let mut h: u32 = 0;
         for c in key.encode_utf16() {
             h = h.wrapping_mul(31).wrapping_add(u32::from(c));
@@ -837,9 +910,22 @@ pub fn look_of_stage(appearance: &Appearance, stage: Option<&LifeStageDef>, hair
         look.hair_base = None;
     }
     let id = stage.map(|s| s.id.clone());
-    let (scale, head, stoop) = (stage.and_then(|s| s.scale), stage.and_then(|s| s.head), stage.and_then(|s| s.stoop));
-    if id != look.stage || scale != look.stage_scale || head != look.stage_head || stoop != look.stage_stoop {
-        (look.stage, look.stage_scale, look.stage_head, look.stage_stoop) = (id, scale, head, stoop);
+    let (scale, head, stoop) = (
+        stage.and_then(|s| s.scale),
+        stage.and_then(|s| s.head),
+        stage.and_then(|s| s.stoop),
+    );
+    if id != look.stage
+        || scale != look.stage_scale
+        || head != look.stage_head
+        || stoop != look.stage_stoop
+    {
+        (
+            look.stage,
+            look.stage_scale,
+            look.stage_head,
+            look.stage_stoop,
+        ) = (id, scale, head, stoop);
     }
     look
 }
@@ -1095,18 +1181,47 @@ mod golden {
             let size = g["size"].as_f64().map(|s| s as usize);
             let avoid: Vec<String> = c.names.last[..g["avoid"].as_f64().unwrap() as usize].to_vec();
             let mut r = mulberry32(seed * 977.0);
-            let h = random_household(c, p, size, &avoid, g["older"].as_bool().unwrap(), &mut || r.next());
+            let h = random_household(
+                c,
+                p,
+                size,
+                &avoid,
+                g["older"].as_bool().unwrap(),
+                &mut || r.next(),
+            );
             check.text(&format!("household {seed}"), js::stringify(&h), &g["hash"]);
-            check.same(&format!("household {seed} name"), h.name.as_str(), g["name"].as_str().unwrap());
+            check.same(
+                &format!("household {seed} name"),
+                h.name.as_str(),
+                g["name"].as_str().unwrap(),
+            );
         }
         let mut parents: Vec<Appearance> = Vec::new();
         for g in goldens()["looks"].as_array().unwrap() {
             let seed = g["seed"].as_f64().unwrap();
             let gender = g["gender"].as_str().unwrap();
-            let ps: Vec<&Appearance> = if g["parents"].as_f64() == Some(2.0) { vec![&parents[parents.len() - 1], &parents[parents.len() - 2]] } else { vec![] };
-            let look = look_from_seed(p, gender, seed * 104729.0 + if seed as i64 % 4 == 0 { 2f64.powi(31) } else { 0.0 }, &ps);
+            let ps: Vec<&Appearance> = if g["parents"].as_f64() == Some(2.0) {
+                vec![&parents[parents.len() - 1], &parents[parents.len() - 2]]
+            } else {
+                vec![]
+            };
+            let look = look_from_seed(
+                p,
+                gender,
+                seed * 104729.0
+                    + if seed as i64 % 4 == 0 {
+                        2f64.powi(31)
+                    } else {
+                        0.0
+                    },
+                &ps,
+            );
             check.text(&format!("look {seed}"), js::stringify(&look), &g["hash"]);
-            let stages: Vec<Appearance> = c.life_stages.iter().map(|s| look_at_stage(&look, Some(s), &p.hair)).collect();
+            let stages: Vec<Appearance> = c
+                .life_stages
+                .iter()
+                .map(|s| look_at_stage(&look, Some(s), &p.hair))
+                .collect();
             check.canon(&format!("look {seed} stages"), &stages, &g["stages"]);
             parents.push(look);
         }
@@ -1117,7 +1232,11 @@ mod golden {
     fn grey_hair_is_the_tss() {
         for g in goldens()["greyed"].as_array().unwrap() {
             let (hex, amount) = (g[0].as_str().unwrap(), g[1].as_f64().unwrap());
-            assert_eq!(greyed(hex, amount), g[2].as_str().unwrap(), "{hex} {amount}");
+            assert_eq!(
+                greyed(hex, amount),
+                g[2].as_str().unwrap(),
+                "{hex} {amount}"
+            );
             assert_eq!(is_grey_hair(hex), g[3].as_bool().unwrap(), "{hex}");
         }
     }

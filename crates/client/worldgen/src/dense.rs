@@ -17,12 +17,15 @@ use client_base::protocol_town::{BuildingUse, TownArea, TownPlace, TownSize};
 
 use crate::centre::Centre;
 use crate::flats::{FlatsZone, flats_for, flats_over_for, floors_for, storeys_of_id};
+use crate::housegen_types::GardenSize;
 use crate::place_lots::{PlaceWhat, place_of_template, place_unit, slot_place};
 use crate::places::{ZoneKind, draft_area_size, hours_for, kind_hours, namer_for};
 use crate::roads::{Pt, RoadIndex, inside, left_of, lengths, point_at, road_meets};
 use crate::town::{Ground, LotPlacer, Rand, house_for, lot_at};
-use crate::town_types::{Frontage, LotSize, NeighbourhoodDraft, PlotSlot, Rect, SlotKind, Templates, Unplaced, plot_rect, slot_dims};
-use crate::housegen_types::GardenSize;
+use crate::town_types::{
+    Frontage, LotSize, NeighbourhoodDraft, PlotSlot, Rect, SlotKind, Templates, Unplaced,
+    plot_rect, slot_dims,
+};
 
 /// Where a lot stands, which sets its kinds, gaps and the corner it keeps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
@@ -97,9 +100,29 @@ pub struct RowLimits<'k> {
 fn kinds(zone: Zone) -> &'static [(BuildingUse, f64)] {
     use BuildingUse::*;
     match zone {
-        Zone::Centre => &[(Shop, 38.0), (Flats, 24.0), (Cafe, 12.0), (Restaurant, 8.0), (Office, 14.0), (Terrace, 4.0)],
-        Zone::Town => &[(House, 34.0), (Terrace, 38.0), (Flats, 8.0), (Shop, 3.0), (Workshop, 6.0), (Cafe, 1.0)],
-        Zone::Hamlet => &[(House, 58.0), (Terrace, 16.0), (Workshop, 8.0), (Shop, 4.0), (Cafe, 2.0)],
+        Zone::Centre => &[
+            (Shop, 38.0),
+            (Flats, 24.0),
+            (Cafe, 12.0),
+            (Restaurant, 8.0),
+            (Office, 14.0),
+            (Terrace, 4.0),
+        ],
+        Zone::Town => &[
+            (House, 34.0),
+            (Terrace, 38.0),
+            (Flats, 8.0),
+            (Shop, 3.0),
+            (Workshop, 6.0),
+            (Cafe, 1.0),
+        ],
+        Zone::Hamlet => &[
+            (House, 58.0),
+            (Terrace, 16.0),
+            (Workshop, 8.0),
+            (Shop, 4.0),
+            (Cafe, 2.0),
+        ],
     }
 }
 
@@ -137,16 +160,22 @@ fn range(rand: &mut Rand, lo: f64, hi: f64) -> f64 {
 
 /// How far a point is from a box (0 inside it).
 fn off_box(r: &Rect, [x, z]: Pt) -> f64 {
-    pmath::hypot((r.x - x).max(0.0).max(x - r.x - r.w), (r.z - z).max(0.0).max(z - r.z - r.d))
+    pmath::hypot(
+        (r.x - x).max(0.0).max(x - r.x - r.w),
+        (r.z - z).max(0.0).max(z - r.z - r.d),
+    )
 }
 
 /// The land a row may go on (the land 6 m back from a road's edge, in area `a`).
 type Within<'w> = &'w dyn Fn(usize, Pt) -> bool;
 
+/// What else a lot must be to go down by hand (Build keeps each to the land painted its use).
+pub type Allow<'a> = Box<dyn Fn(&Rect, BuildingUse) -> bool + 'a>;
+
 /// The dense pass (see the module's note).
 pub struct DensePass<'a> {
     /// What else a lot must be to go down (by hand only); anything if unset.
-    pub allow: Option<Box<dyn Fn(&Rect, BuildingUse) -> bool + 'a>>,
+    pub allow: Option<Allow<'a>>,
     content: &'a Content,
     t: &'a Templates,
     roads: &'a [crate::roads::RoadPlan],
@@ -168,14 +197,37 @@ impl<'a> DensePass<'a> {
     pub fn new(input: DenseInput<'a>) -> Self {
         let civic = input.civic;
         let sizes = (0..input.areas.len().max(1))
-            .map(|a| if a == 0 { civic } else if civic == TownSize::Hamlet { TownSize::Hamlet } else { TownSize::Village })
+            .map(|a| {
+                if a == 0 {
+                    civic
+                } else if civic == TownSize::Hamlet {
+                    TownSize::Hamlet
+                } else {
+                    TownSize::Village
+                }
+            })
             .collect();
-        Self::made(input.content, input.t, input.roads, input.areas, input.lots, input.centres.iter().map(|c| c.poly.clone()).collect(), input.density, sizes, Vec::new())
+        Self::made(
+            input.content,
+            input.t,
+            input.roads,
+            input.areas,
+            input.lots,
+            input.centres.iter().map(|c| c.poly.clone()).collect(),
+            input.density,
+            sizes,
+            Vec::new(),
+        )
     }
 
     /// A pass over a town laid already: its lots standing taken, the new ones put down after them with no gap.
     pub fn of_draft(input: DenseDraft<'a>) -> Self {
-        let DenseDraft { draft, t, content, ground } = input;
+        let DenseDraft {
+            draft,
+            t,
+            content,
+            ground,
+        } = input;
         let open = draft.open.as_ref();
         let areas: Vec<DenseArea> = open
             .map(|o| o.areas.as_slice())
@@ -184,30 +236,66 @@ impl<'a> DensePass<'a> {
             .enumerate()
             .map(|(i, a)| DenseArea {
                 name: a.name.clone(),
-                rect: Rect { x: a.x, z: a.z, w: a.w, d: a.d, look: None },
+                rect: Rect {
+                    x: a.x,
+                    z: a.z,
+                    w: a.w,
+                    d: a.d,
+                    look: None,
+                },
                 centre: [a.x + a.w / 2.0, a.z + a.d / 2.0],
                 roads: draft
                     .roads
                     .iter()
                     .enumerate()
-                    .filter(|(_, r)| r.area == Some(i as f64) && r.kind != Some(client_base::protocol_town::RoadKind::Trail))
+                    .filter(|(_, r)| {
+                        r.area == Some(i as f64)
+                            && r.kind != Some(client_base::protocol_town::RoadKind::Trail)
+                    })
                     .map(|(k, _)| k)
                     .collect(),
             })
             .collect();
         let mut lots = LotPlacer::new(content, t, ground, &draft.roads, [0.0, 0.0], true);
         lots.slots.extend(draft.slots.iter().cloned());
-        let outlines = open.and_then(|o| o.centre.as_ref()).map(|c| c.iter().map(|c| c.poly.clone()).collect()).unwrap_or_default();
-        let sizes = (0..areas.len().max(1)).map(|a| draft_area_size(draft, a as f64)).collect();
+        let outlines = open
+            .and_then(|o| o.centre.as_ref())
+            .map(|c| c.iter().map(|c| c.poly.clone()).collect())
+            .unwrap_or_default();
+        let sizes = (0..areas.len().max(1))
+            .map(|a| draft_area_size(draft, a as f64))
+            .collect();
         let places = open.and_then(|o| o.places.clone()).unwrap_or_default();
-        Self::made(content, t, &draft.roads, areas, lots, outlines, 0.6, sizes, places)
+        Self::made(
+            content,
+            t,
+            &draft.roads,
+            areas,
+            lots,
+            outlines,
+            0.6,
+            sizes,
+            places,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn made(content: &'a Content, t: &'a Templates, roads: &'a [crate::roads::RoadPlan], areas: Vec<DenseArea>, lots: LotPlacer<'a>, outlines: Vec<Vec<Pt>>, density: f64, sizes: Vec<TownSize>, places_before: Vec<TownPlace>) -> Self {
+    fn made(
+        content: &'a Content,
+        t: &'a Templates,
+        roads: &'a [crate::roads::RoadPlan],
+        areas: Vec<DenseArea>,
+        lots: LotPlacer<'a>,
+        outlines: Vec<Vec<Pt>>,
+        density: f64,
+        sizes: Vec<TownSize>,
+        places_before: Vec<TownPlace>,
+    ) -> Self {
         let before = lots.slots.len();
         // (Every road's; the others are read at their points only.)
-        let meets = road_meets(roads, 0..roads.len(), 0.0, None).into_iter().collect();
+        let meets = road_meets(roads, 0..roads.len(), 0.0, None)
+            .into_iter()
+            .collect();
         DensePass {
             allow: None,
             content,
@@ -232,7 +320,10 @@ impl<'a> DensePass<'a> {
     }
 
     fn size_of(&self, a: usize) -> TownSize {
-        self.sizes.get(a).copied().unwrap_or(self.sizes[self.sizes.len() - 1])
+        self.sizes
+            .get(a)
+            .copied()
+            .unwrap_or(self.sizes[self.sizes.len() - 1])
     }
 
     /// The designs a pass's homes are of: `DESIGNS` numbers drawn from `rand` the first time.
@@ -258,7 +349,11 @@ impl<'a> DensePass<'a> {
     fn pick_use(zone: Zone, rand: &mut Rand, only: Option<&[BuildingUse]>) -> Option<BuildingUse> {
         let list: Vec<(BuildingUse, f64)> = kinds(zone)
             .iter()
-            .filter(|(k, _)| only.is_none_or(|o| o.contains(k) || (*k == BuildingUse::Office && o.contains(&BuildingUse::Hall))))
+            .filter(|(k, _)| {
+                only.is_none_or(|o| {
+                    o.contains(k) || (*k == BuildingUse::Office && o.contains(&BuildingUse::Hall))
+                })
+            })
             .copied()
             .collect();
         if list.is_empty() {
@@ -275,13 +370,24 @@ impl<'a> DensePass<'a> {
     }
 
     /// What a lot of `use_` in area `a` and `zone` is before it is placed: one lot, or a row of them.
-    fn units_of(&mut self, use_: BuildingUse, a: usize, zone: Zone, rand: &mut Rand) -> Vec<Unplaced> {
+    fn units_of(
+        &mut self,
+        use_: BuildingUse,
+        a: usize,
+        zone: Zone,
+        rand: &mut Rand,
+    ) -> Vec<Unplaced> {
         let t = self.t;
         let area = Some(a as f64);
         match use_ {
             BuildingUse::House => {
                 let pool = self.pool(rand);
-                let h = house_for(t, LotSize::Small, GardenSize::Tight, &mut pooled(&pool, rand));
+                let h = house_for(
+                    t,
+                    LotSize::Small,
+                    GardenSize::Tight,
+                    &mut pooled(&pool, rand),
+                );
                 let mut u = crate::town::house_unit("", LotSize::Small, h);
                 u.area = area;
                 vec![u]
@@ -291,7 +397,15 @@ impl<'a> DensePass<'a> {
                 let pool = self.pool(rand);
                 terrace_units(t, n as usize, a, &mut pooled(&pool, rand))
             }
-            BuildingUse::Flats => match flats_for(t, if zone == Zone::Centre { FlatsZone::Centre } else { FlatsZone::Town }, rand) {
+            BuildingUse::Flats => match flats_for(
+                t,
+                if zone == Zone::Centre {
+                    FlatsZone::Centre
+                } else {
+                    FlatsZone::Town
+                },
+                rand,
+            ) {
                 // (Until flats are made: a terrace row stands in.)
                 None => {
                     let n = between(&mut || rand(), [3.0, 4.0]);
@@ -314,9 +428,12 @@ impl<'a> DensePass<'a> {
                 }],
             },
             _ => {
-                let Some(what) = place_of(use_) else { return Vec::new() };
+                let Some(what) = place_of(use_) else {
+                    return Vec::new();
+                };
                 let size = self.size_of(a);
-                let mut u = place_unit(t, PlaceWhat::Zone(what), size, rand, true).expect("every zoned place has its layouts");
+                let mut u = place_unit(t, PlaceWhat::Zone(what), size, rand, true)
+                    .expect("every zoned place has its layouts");
                 u.area = area;
                 vec![u]
             }
@@ -325,7 +442,9 @@ impl<'a> DensePass<'a> {
 
     /// Whether frontage at `s` along road `r` is `far` m from every junction along it.
     fn off_junctions(&self, r: usize, s: f64, far: f64) -> bool {
-        self.meets.get(&r).is_none_or(|m| m.iter().all(|m| (s - m).abs() >= far))
+        self.meets
+            .get(&r)
+            .is_none_or(|m| m.iter().all(|m| (s - m).abs() >= far))
     }
 
     /// Whether the land 3 m past the verge of road `r` at `s` on `side` is taken already.
@@ -344,23 +463,49 @@ impl<'a> DensePass<'a> {
     /// Frontage of road `r` at `s` on `side`, its middle on the road's middle line.
     fn frontage(&self, r: usize, s: f64, side: i8, ls: &[f64]) -> Frontage {
         let at = point_at(&self.roads[r].points, s, ls);
-        Frontage { road: r as f64, s, side, p: at.p, n: left_of(at.t).map(|v| v * f64::from(side)), far: 0.0 }
+        Frontage {
+            road: r as f64,
+            s,
+            side,
+            p: at.p,
+            n: left_of(at.t).map(|v| v * f64::from(side)),
+            far: 0.0,
+        }
     }
 
     /// Units `us` (one lot or a row) put down fronting road `r` with their middle `s` m along it on `side`, if they fit
     /// there, their middle off the junctions and wherever `allow` lets them: their slots' indices (none if they don't).
     #[allow(clippy::too_many_arguments)]
-    fn put(&mut self, us: &[Unplaced], r: usize, s: f64, side: i8, ls: &[f64], use_: BuildingUse, grow: f64, corner: f64) -> Vec<usize> {
+    fn put(
+        &mut self,
+        us: &[Unplaced],
+        r: usize,
+        s: f64,
+        side: i8,
+        ls: &[f64],
+        use_: BuildingUse,
+        grow: f64,
+        corner: f64,
+    ) -> Vec<usize> {
         let t = self.t;
         let f = self.frontage(r, s, side, ls);
-        let drives = us.len() == 1 && us[0].kind == SlotKind::House && us[0].garden != Some(GardenSize::Tight);
-        if !self.off_junctions(r, s, (if drives { CORNER } else { NEAR_CORNER }).max(corner)) {
+        let drives = us.len() == 1
+            && us[0].kind == SlotKind::House
+            && us[0].garden != Some(GardenSize::Tight);
+        if !self.off_junctions(
+            r,
+            s,
+            (if drives { CORNER } else { NEAR_CORNER }).max(corner),
+        ) {
             return Vec::new();
         }
         if us.len() > 1 {
             if let Some(allow) = &self.allow {
                 let w = us.iter().fold(0.0, |n, u| n + slot_dims(t, u).width);
-                let d = us.iter().map(|u| slot_dims(t, u).depth).fold(f64::NEG_INFINITY, f64::max);
+                let d = us
+                    .iter()
+                    .map(|u| slot_dims(t, u).depth)
+                    .fold(f64::NEG_INFINITY, f64::max);
                 let Some(at) = lot_at(&self.lots.ground, &self.roads[r], &f, w, d, true) else {
                     return Vec::new();
                 };
@@ -390,7 +535,14 @@ impl<'a> DensePass<'a> {
         }
         let u = &us[0];
         let dims = slot_dims(t, u);
-        let Some(at) = lot_at(&self.lots.ground, &self.roads[r], &f, dims.width, dims.depth, drives) else {
+        let Some(at) = lot_at(
+            &self.lots.ground,
+            &self.roads[r],
+            &f,
+            dims.width,
+            dims.depth,
+            drives,
+        ) else {
             return Vec::new();
         };
         if drives && !self.lots.drives_out(u, at) {
@@ -424,12 +576,30 @@ impl<'a> DensePass<'a> {
 
     /// A row of lots along road `road` (of area `area`) on each of `sides`: the centre's shoulder to shoulder, the rest
     /// with gaps, each of its zone's kinds (`zone`: that zone all along). `limits`: see `RowLimits`. The rows as laid.
-    pub fn rows_along(&mut self, area: usize, road: usize, sides: &[i8], rand: &mut Rand, zone: Option<Zone>, limits: &RowLimits) -> Vec<Row> {
+    pub fn rows_along(
+        &mut self,
+        area: usize,
+        road: usize,
+        sides: &[i8],
+        rand: &mut Rand,
+        zone: Option<Zone>,
+        limits: &RowLimits,
+    ) -> Vec<Row> {
         self.rows_in(area, road, sides, rand, zone, limits, None, 0.0)
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn rows_in(&mut self, area: usize, r: usize, sides: &[i8], rand: &mut Rand, zone: Option<Zone>, limits: &RowLimits, within: Option<Within>, corner: f64) -> Vec<Row> {
+    fn rows_in(
+        &mut self,
+        area: usize,
+        r: usize,
+        sides: &[i8],
+        rand: &mut Rand,
+        zone: Option<Zone>,
+        limits: &RowLimits,
+        within: Option<Within>,
+        corner: f64,
+    ) -> Vec<Row> {
         let density = self.density;
         let ls = lengths(&self.roads[r].points);
         let ll = ls[ls.len() - 1];
@@ -475,7 +645,10 @@ impl<'a> DensePass<'a> {
                 }
                 let z = zone.unwrap_or_else(|| self.zone_at(area, probe(self, s)));
                 let key = (z, kinds_here.clone());
-                if pending.as_ref().is_none_or(|p| p.key != key || p.misses > 4) {
+                if pending
+                    .as_ref()
+                    .is_none_or(|p| p.key != key || p.misses > 4)
+                {
                     let use_ = Self::pick_use(z, rand, kinds_here.as_deref());
                     let units = match use_ {
                         Some(u) => self.units_of(u, area, z, rand),
@@ -486,8 +659,16 @@ impl<'a> DensePass<'a> {
                         pending = None;
                         continue;
                     };
-                    let w = units.iter().fold(0.0, |n, u| n + slot_dims(self.t, u).width);
-                    pending = Some(Pending { units, use_, w, key, misses: 0 });
+                    let w = units
+                        .iter()
+                        .fold(0.0, |n, u| n + slot_dims(self.t, u).width);
+                    pending = Some(Pending {
+                        units,
+                        use_,
+                        w,
+                        key,
+                        misses: 0,
+                    });
                 }
                 let p = pending.as_mut().unwrap();
                 let (w, use_) = (p.w, p.use_);
@@ -497,15 +678,35 @@ impl<'a> DensePass<'a> {
                     continue;
                 }
                 let units = p.units.clone();
-                let laid = self.put(&units, r, s + w / 2.0, side, &ls, use_, if z == Zone::Centre { 0.0 } else { 1.0 }, corner);
+                let laid = self.put(
+                    &units,
+                    r,
+                    s + w / 2.0,
+                    side,
+                    &ls,
+                    use_,
+                    if z == Zone::Centre { 0.0 } else { 1.0 },
+                    corner,
+                );
                 if laid.is_empty() {
                     s += 2.0;
                     pending.as_mut().unwrap().misses += 1;
                     continue;
                 }
                 pending = None;
-                let back = units.iter().map(|u| slot_dims(self.t, u).depth).fold(f64::NEG_INFINITY, f64::max);
-                rows.push(Row { slots: laid, r, s: s + w / 2.0, side, back, zone: z, kinds: kinds_here.clone() });
+                let back = units
+                    .iter()
+                    .map(|u| slot_dims(self.t, u).depth)
+                    .fold(f64::NEG_INFINITY, f64::max);
+                rows.push(Row {
+                    slots: laid,
+                    r,
+                    s: s + w / 2.0,
+                    side,
+                    back,
+                    zone: z,
+                    kinds: kinds_here.clone(),
+                });
                 s += w + match z {
                     Zone::Centre => 0.0,
                     Zone::Town => between(&mut || rand(), [0.0, 2.0]),
@@ -540,13 +741,18 @@ impl<'a> DensePass<'a> {
             let ls = lengths(&self.roads[r].points);
             let ll = ls[ls.len() - 1];
             // (The land 6 m back from the road's edge: whether it is the centre's.)
-            let in_centre = |me: &Self, s: f64, side: i8| me.centre_at(me.back_at(r, s.min(ll), side, &ls, 6.0));
+            let in_centre = |me: &Self, s: f64, side: i8| {
+                me.centre_at(me.back_at(r, s.min(ll), side, &ls, 6.0))
+            };
             let sides: Vec<i8> = self.roads[r].lots.map_or(vec![1, -1], |s| vec![s]);
             for side in sides {
                 let mut units: Option<Vec<Unplaced>> = None;
                 let (mut s, mut last) = (4.0, f64::NEG_INFINITY);
                 while s < ll - 4.0 && laid < most {
-                    if s - last < FLATS_APART || !in_centre(self, s, side) || self.taken_at(r, s + 1.0, side, &ls) {
+                    if s - last < FLATS_APART
+                        || !in_centre(self, s, side)
+                        || self.taken_at(r, s + 1.0, side, &ls)
+                    {
                         s += 2.0;
                         continue;
                     }
@@ -558,11 +764,17 @@ impl<'a> DensePass<'a> {
                         return laid;
                     }
                     let w = slot_dims(self.t, &us[0]).width;
-                    if s + w > ll - 4.0 || !in_centre(self, s + w, side) || self.taken_at(r, s + w - 1.0, side, &ls) {
+                    if s + w > ll - 4.0
+                        || !in_centre(self, s + w, side)
+                        || self.taken_at(r, s + w - 1.0, side, &ls)
+                    {
                         s += 2.0;
                         continue;
                     }
-                    if self.put(&us, r, s + w / 2.0, side, &ls, BuildingUse::Flats, 0.0, 0.0).is_empty() {
+                    if self
+                        .put(&us, r, s + w / 2.0, side, &ls, BuildingUse::Flats, 0.0, 0.0)
+                        .is_empty()
+                    {
                         s += 2.0;
                         continue;
                     }
@@ -579,7 +791,13 @@ impl<'a> DensePass<'a> {
 
     /// A lot of area `area` near each of `points` (set by hand), of the kinds the land there asks for, on the frontage
     /// of the road nearest it, else of the next nearest within reach. The slots laid, by index.
-    pub fn fill_points(&mut self, area: usize, points: &[Pt], rand: &mut Rand, kinds_at: KindsAt) -> Vec<usize> {
+    pub fn fill_points(
+        &mut self,
+        area: usize,
+        points: &[Pt],
+        rand: &mut Rand,
+        kinds_at: KindsAt,
+    ) -> Vec<usize> {
         let mut out = Vec::new();
         for &p in points {
             let Some(only) = kinds_at(p) else { continue };
@@ -587,14 +805,23 @@ impl<'a> DensePass<'a> {
                 .index
                 .around(p[0], p[1], FILL_REACH + 10.0)
                 .into_iter()
-                .filter(|(road, hit)| self.roads[*road].kind != Some(client_base::protocol_town::RoadKind::Trail) && hit.dist - self.roads[*road].width / 2.0 <= FILL_REACH)
+                .filter(|(road, hit)| {
+                    self.roads[*road].kind != Some(client_base::protocol_town::RoadKind::Trail)
+                        && hit.dist - self.roads[*road].width / 2.0 <= FILL_REACH
+                })
                 .collect();
-            near.sort_by(|a, b| a.1.dist.partial_cmp(&b.1.dist).unwrap_or(std::cmp::Ordering::Equal));
+            near.sort_by(|a, b| {
+                a.1.dist
+                    .partial_cmp(&b.1.dist)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
             if near.is_empty() {
                 continue;
             }
             let zone = self.zone_at(area, p);
-            let Some(use_) = Self::pick_use(zone, rand, Some(&only)) else { continue };
+            let Some(use_) = Self::pick_use(zone, rand, Some(&only)) else {
+                continue;
+            };
             let units = self.units_of(use_, area, zone, rand);
             if units.is_empty() {
                 continue;
@@ -604,7 +831,11 @@ impl<'a> DensePass<'a> {
                 let at = point_at(&self.roads[road].points, hit.s, &ls);
                 // (The side the point is on: `left_of` the road's way is side 1.)
                 let [lx, lz] = left_of(at.t);
-                let side = if (p[0] - at.p[0]) * lx + (p[1] - at.p[1]) * lz >= 0.0 { 1 } else { -1 };
+                let side = if (p[0] - at.p[0]) * lx + (p[1] - at.p[1]) * lz >= 0.0 {
+                    1
+                } else {
+                    -1
+                };
                 let laid = self.put(&units, road, hit.s, side, &ls, use_, 0.0, 0.0);
                 if !laid.is_empty() {
                     out.extend(laid);
@@ -636,7 +867,15 @@ impl<'a> DensePass<'a> {
     /// road's edge `only` lets be, that area's, as its outskirts are built along a road into town.
     pub fn approaches(&mut self, rand: &mut Rand, roads: &[usize], only: Within) {
         let rects: Vec<Rect> = self.areas.iter().map(|a| a.rect.clone()).collect();
-        let near = |p: Pt| (0..rects.len()).fold(0, |k, i| if off_box(&rects[i], p) < off_box(&rects[k], p) { i } else { k });
+        let near = |p: Pt| {
+            (0..rects.len()).fold(0, |k, i| {
+                if off_box(&rects[i], p) < off_box(&rects[k], p) {
+                    i
+                } else {
+                    k
+                }
+            })
+        };
         for &r in roads {
             let ls = lengths(&self.roads[r].points);
             // (Each road's area: the one nearest its middle; `only` keeps it to the land near that one.)
@@ -650,7 +889,16 @@ impl<'a> DensePass<'a> {
             }
             for k in ks {
                 let within = |_: usize, p: Pt| near(p) == k && only(k, p);
-                self.rows_in(k, r, &[1, -1], rand, Some(if k == 0 { Zone::Town } else { Zone::Hamlet }), &RowLimits::default(), Some(&within), COUNTRY_CORNER);
+                self.rows_in(
+                    k,
+                    r,
+                    &[1, -1],
+                    rand,
+                    Some(if k == 0 { Zone::Town } else { Zone::Hamlet }),
+                    &RowLimits::default(),
+                    Some(&within),
+                    COUNTRY_CORNER,
+                );
             }
         }
     }
@@ -662,8 +910,18 @@ impl<'a> DensePass<'a> {
         let name = self.areas.first().map_or("", |a| a.name.as_str());
         let areas = town_areas(&self.areas);
         let mut places = self.places_before.clone();
-        for s in slots[self.before..].iter().filter(|s| s.kind == SlotKind::Shop) {
-            places.push(slot_place(name, &areas, self.t, &self.content.career_categories, s, None));
+        for s in slots[self.before..]
+            .iter()
+            .filter(|s| s.kind == SlotKind::Shop)
+        {
+            places.push(slot_place(
+                name,
+                &areas,
+                self.t,
+                &self.content.career_categories,
+                s,
+                None,
+            ));
         }
         (slots, places)
     }
@@ -722,13 +980,17 @@ pub fn raise_places(t: &Templates, slots: &mut [PlotSlot], centres: &[Vec<Pt>], 
         if s.kind != SlotKind::Shop || s.upper.is_some() {
             continue;
         }
-        let Some(dress) = s.dress.clone() else { continue };
+        let Some(dress) = s.dress.clone() else {
+            continue;
+        };
         if place_of_template(&s.template).is_none() {
             continue;
         }
         let use_ = dress.use_;
         let r = plot_rect(t, s);
-        let in_centre = centres.iter().any(|poly| inside(poly, r.x + r.w / 2.0, r.z + r.d / 2.0));
+        let in_centre = centres
+            .iter()
+            .any(|poly| inside(poly, r.x + r.w / 2.0, r.z + r.d / 2.0));
         let storeys = if in_centre && rand() < 0.7 { 3.0 } else { 2.0 };
         let id = match use_ {
             BuildingUse::Shop | BuildingUse::Cafe | BuildingUse::Restaurant => {
@@ -738,11 +1000,24 @@ pub fn raise_places(t: &Templates, slots: &mut [PlotSlot], centres: &[Vec<Pt>], 
                     None
                 }
             }
-            BuildingUse::Office | BuildingUse::Hall => floors_for(t, &s.template, if use_ == BuildingUse::Hall { "hall" } else { "office" }, storeys, rand),
+            BuildingUse::Office | BuildingUse::Hall => floors_for(
+                t,
+                &s.template,
+                if use_ == BuildingUse::Hall {
+                    "hall"
+                } else {
+                    "office"
+                },
+                storeys,
+                rand,
+            ),
             _ => None,
         };
         let Some(id) = id else { continue };
-        s.dress = Some(client_base::protocol_town::LotLook { storeys: storeys_of_id(&id), ..dress });
+        s.dress = Some(client_base::protocol_town::LotLook {
+            storeys: storeys_of_id(&id),
+            ..dress
+        });
         s.upper = Some(id);
     }
 }
@@ -752,16 +1027,40 @@ pub fn raise_places(t: &Templates, slots: &mut [PlotSlot], centres: &[Vec<Pt>], 
 /// yet goes to its first office. `areas`: the town's (name, roads); `centres`: the main towns' areas; `size_of`: how
 /// big a place each area is for its names.
 #[allow(clippy::too_many_arguments)]
-pub fn town_places(content: &Content, t: &Templates, roads: &[crate::roads::RoadPlan], areas: &[(String, Vec<usize>)], slots: &[PlotSlot], centres: &[f64], size_of: &dyn Fn(usize) -> TownSize, rand: &mut Rand) -> Vec<TownPlace> {
+pub fn town_places(
+    content: &Content,
+    t: &Templates,
+    roads: &[crate::roads::RoadPlan],
+    areas: &[(String, Vec<usize>)],
+    slots: &[PlotSlot],
+    centres: &[f64],
+    size_of: &dyn Fn(usize) -> TownSize,
+    rand: &mut Rand,
+) -> Vec<TownPlace> {
     let categories = &content.career_categories;
     let smith = vec!["Smith".to_string()];
-    let last_names: &[String] = if content.names.last.is_empty() { &smith } else { &content.names.last };
+    let last_names: &[String] = if content.names.last.is_empty() {
+        &smith
+    } else {
+        &content.names.last
+    };
     let name = areas.first().map_or("", |a| a.0.as_str());
     let town_areas: Vec<TownArea> = areas
         .iter()
-        .map(|a| TownArea { name: a.0.clone(), kind: client_base::protocol_town::TownAreaKind::Hamlet, x: 0.0, z: 0.0, w: 0.0, d: 0.0 })
+        .map(|a| TownArea {
+            name: a.0.clone(),
+            kind: client_base::protocol_town::TownAreaKind::Hamlet,
+            x: 0.0,
+            z: 0.0,
+            w: 0.0,
+            d: 0.0,
+        })
         .collect();
-    let mut taken: HashSet<String> = slots.iter().filter(|s| s.kind == SlotKind::Shop && s.dress.is_some()).map(|s| s.name.clone()).collect();
+    let mut taken: HashSet<String> = slots
+        .iter()
+        .filter(|s| s.kind == SlotKind::Shop && s.dress.is_some())
+        .map(|s| s.name.clone())
+        .collect();
     let streets_of = |a: usize| -> Vec<String> {
         areas[a]
             .1
@@ -780,24 +1079,49 @@ pub fn town_places(content: &Content, t: &Templates, roads: &[crate::roads::Road
         } else {
             let a = s.area.unwrap_or(0.0) as usize;
             let streets = streets_of(a);
-            let mut namer = namer_for(&mut *rand, &areas[a].0, size_of(a), last_names, &streets, &mut taken);
-            places.push(slot_place(name, &town_areas, t, categories, s, Some(&mut namer)));
+            let mut namer = namer_for(
+                &mut *rand,
+                &areas[a].0,
+                size_of(a),
+                last_names,
+                &streets,
+                &mut taken,
+            );
+            places.push(slot_place(
+                name,
+                &town_areas,
+                t,
+                categories,
+                s,
+                Some(&mut namer),
+            ));
         }
     }
     // Every career a resident may hold works somewhere in each main town: any its places leave out go to its first office.
     for &a in centres {
         let here: Vec<usize> = (0..places.len()).filter(|&i| places[i].area == a).collect();
-        let Some(office) = here.iter().copied().find(|&i| places[i].kind == client_base::protocol_town::PlaceKind::Office) else {
+        let Some(office) = here
+            .iter()
+            .copied()
+            .find(|&i| places[i].kind == client_base::protocol_town::PlaceKind::Office)
+        else {
             continue;
         };
         for c in categories {
-            if here.iter().any(|&i| places[i].work.as_ref().is_some_and(|w| w.contains(&c.id))) {
+            if here
+                .iter()
+                .any(|&i| places[i].work.as_ref().is_some_and(|w| w.contains(&c.id)))
+            {
                 continue;
             }
             let p = &mut places[office];
             let mut work = p.work.clone().unwrap_or_default();
             work.push(c.id.clone());
-            let base = p.hours.clone().or_else(|| kind_hours(client_base::protocol_town::PlaceKind::Office)).expect("an office has hours");
+            let base = p
+                .hours
+                .clone()
+                .or_else(|| kind_hours(client_base::protocol_town::PlaceKind::Office))
+                .expect("an office has hours");
             p.hours = Some(hours_for(&base, &work, categories));
             p.work = Some(work);
         }
@@ -817,7 +1141,11 @@ mod tests {
     use client_base::protocol_town::RoadKind;
 
     fn mask_text(mask: &[u8]) -> String {
-        crate::land_masks::rle(mask).iter().map(|v| client_base::js::number_to_string(*v)).collect::<Vec<_>>().join(",")
+        crate::land_masks::rle(mask)
+            .iter()
+            .map(|v| client_base::js::number_to_string(*v))
+            .collect::<Vec<_>>()
+            .join(",")
     }
 
     #[test]
@@ -826,7 +1154,11 @@ mod tests {
         let mut check = Check::new();
         for g in goldens()["dense"].as_array().unwrap() {
             let label = g["label"].as_str().unwrap();
-            let town = draft(if label.contains("village") { "village" } else { "hamlet" });
+            let town = draft(if label.contains("village") {
+                "village"
+            } else {
+                "hamlet"
+            });
             let civic: TownSize = serde_json::from_value(g["civic"].clone()).unwrap();
             let seed = g["seed"].as_f64().unwrap();
             let mut rng = mulberry32(seed);
@@ -838,48 +1170,144 @@ mod tests {
                 .enumerate()
                 .map(|(i, a)| DenseArea {
                     name: a.name.clone(),
-                    rect: Rect { x: a.x, z: a.z, w: a.w, d: a.d, look: None },
+                    rect: Rect {
+                        x: a.x,
+                        z: a.z,
+                        w: a.w,
+                        d: a.d,
+                        look: None,
+                    },
                     centre: [a.x + a.w / 2.0, a.z + a.d / 2.0],
-                    roads: town.roads.iter().enumerate().filter(|(_, r)| r.area == Some(i as f64) && r.kind != Some(RoadKind::Trail)).map(|(k, _)| k).collect(),
+                    roads: town
+                        .roads
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, r)| {
+                            r.area == Some(i as f64) && r.kind != Some(RoadKind::Trail)
+                        })
+                        .map(|(k, _)| k)
+                        .collect(),
                 })
                 .collect();
-            let ground = Ground::new(town.width as usize, town.depth as usize, &town.roads, &town.greens);
+            let ground = Ground::new(
+                town.width as usize,
+                town.depth as usize,
+                &town.roads,
+                &town.greens,
+            );
             let lots = LotPlacer::new(c, t, ground, &town.roads, [0.0, 0.0], true);
             let centres = open.high_streets.clone().unwrap_or_default();
-            let mut pass = DensePass::new(DenseInput { content: c, t, roads: &town.roads, areas: areas.clone(), lots, centres: &centres, density: 0.6, civic });
-            check.same(&format!("{label} flats"), pass.centre_flats(rand, 3, 0) as f64, g["flats"].as_f64().unwrap());
+            let mut pass = DensePass::new(DenseInput {
+                content: c,
+                t,
+                roads: &town.roads,
+                areas: areas.clone(),
+                lots,
+                centres: &centres,
+                density: 0.6,
+                civic,
+            });
+            check.same(
+                &format!("{label} flats"),
+                pass.centre_flats(rand, 3, 0) as f64,
+                g["flats"].as_f64().unwrap(),
+            );
             pass.lay(rand, None, None);
-            let country: Vec<usize> = town.roads.iter().enumerate().filter(|(_, r)| r.kind == Some(RoadKind::Country)).map(|(k, _)| k).collect();
+            let country: Vec<usize> = town
+                .roads
+                .iter()
+                .enumerate()
+                .filter(|(_, r)| r.kind == Some(RoadKind::Country))
+                .map(|(k, _)| k)
+                .collect();
             pass.approaches(rand, &country, &|_, _| true);
             let (slots, places) = pass.result();
             check.canon(&format!("{label} slots"), &slots, &g["slots"]);
-            check.same(&format!("{label} count"), slots.len() as f64, g["count"].as_f64().unwrap());
+            check.same(
+                &format!("{label} count"),
+                slots.len() as f64,
+                g["count"].as_f64().unwrap(),
+            );
             check.canon(&format!("{label} places"), &places, &g["places"]);
             let mut raised = slots.clone();
-            let outlines: Vec<Vec<Pt>> = open.centre.iter().flatten().map(|c| c.poly.clone()).collect();
+            let outlines: Vec<Vec<Pt>> = open
+                .centre
+                .iter()
+                .flatten()
+                .map(|c| c.poly.clone())
+                .collect();
             raise_places(t, &mut raised, &outlines, rand);
             check.canon(&format!("{label} raised"), &raised, &g["raised"]);
-            let named_areas: Vec<(String, Vec<usize>)> = areas.iter().map(|a| (a.name.clone(), a.roads.clone())).collect();
+            let named_areas: Vec<(String, Vec<usize>)> = areas
+                .iter()
+                .map(|a| (a.name.clone(), a.roads.clone()))
+                .collect();
             let size_of = |a: usize| if a == 0 { civic } else { TownSize::Village };
-            let named = town_places(c, t, &town.roads, &named_areas, &raised, &[0.0], &size_of, rand);
+            let named = town_places(
+                c,
+                t,
+                &town.roads,
+                &named_areas,
+                &raised,
+                &[0.0],
+                &size_of,
+                rand,
+            );
             check.canon(&format!("{label} named"), &named, &g["named"]);
-            check.text(&format!("{label} ground"), mask_text(&pass.lots.ground.mask()), &g["ground"]);
+            check.text(
+                &format!("{label} ground"),
+                mask_text(&pass.lots.ground.mask()),
+                &g["ground"],
+            );
             // A draft's pass.
             let runs: Vec<f64> = serde_json::from_value(g["mask"].clone()).unwrap();
-            let mut dground = Ground::new(town.width as usize, town.depth as usize, &town.roads, &town.greens);
+            let mut dground = Ground::new(
+                town.width as usize,
+                town.depth as usize,
+                &town.roads,
+                &town.greens,
+            );
             dground.block(&unrle(&runs, (town.width * town.depth) as usize));
-            let sparse = NeighbourhoodDraft { slots: town.slots[..24].to_vec(), ..town.clone() };
-            let mut dpass = DensePass::of_draft(DenseDraft { draft: &sparse, t, content: c, ground: dground });
+            let sparse = NeighbourhoodDraft {
+                slots: town.slots[..24].to_vec(),
+                ..town.clone()
+            };
+            let mut dpass = DensePass::of_draft(DenseDraft {
+                draft: &sparse,
+                t,
+                content: c,
+                ground: dground,
+            });
             let r0 = areas[0].roads[0];
             let use_ = |k: &[BuildingUse]| k.to_vec();
-            let limits = RowLimits { from: Some(10.0), to: Some(160.0), kinds: Some(use_(&[BuildingUse::House, BuildingUse::Terrace, BuildingUse::Shop])), kinds_at: None };
+            let limits = RowLimits {
+                from: Some(10.0),
+                to: Some(160.0),
+                kinds: Some(use_(&[
+                    BuildingUse::House,
+                    BuildingUse::Terrace,
+                    BuildingUse::Shop,
+                ])),
+                kinds_at: None,
+            };
             let rows = dpass.rows_along(0, r0, &[1, -1], rand, None, &limits);
             check.canon(&format!("{label} rows"), &rows, &g["rows"]);
             let kinds_at = |p: Pt| {
-                (((p[0] / 40.0).floor() + (p[1] / 40.0).floor()) % 3.0 != 0.0).then(|| use_(&[BuildingUse::Terrace, BuildingUse::Flats, BuildingUse::Cafe]))
+                (((p[0] / 40.0).floor() + (p[1] / 40.0).floor()) % 3.0 != 0.0)
+                    .then(|| use_(&[BuildingUse::Terrace, BuildingUse::Flats, BuildingUse::Cafe]))
             };
-            let limits = RowLimits { kinds_at: Some(&kinds_at), ..Default::default() };
-            let rows2 = dpass.rows_along(0, areas[0].roads[1 % areas[0].roads.len()], &[1], rand, Some(Zone::Town), &limits);
+            let limits = RowLimits {
+                kinds_at: Some(&kinds_at),
+                ..Default::default()
+            };
+            let rows2 = dpass.rows_along(
+                0,
+                areas[0].roads[1 % areas[0].roads.len()],
+                &[1],
+                rand,
+                Some(Zone::Town),
+                &limits,
+            );
             check.canon(&format!("{label} rows2"), &rows2, &g["rows2"]);
             // (Points 8 m past a road's edge, either side, along the main town's roads.)
             let points: Vec<Pt> = (0..16)
@@ -892,12 +1320,20 @@ mod tests {
                 })
                 .collect();
             let filled = dpass.fill_points(0, &points, rand, &kinds_at);
-            check.same(&format!("{label} filled"), filled.iter().map(|&i| i as f64).collect::<Vec<_>>(), serde_json::from_value::<Vec<f64>>(g["filled"].clone()).unwrap());
+            check.same(
+                &format!("{label} filled"),
+                filled.iter().map(|&i| i as f64).collect::<Vec<_>>(),
+                serde_json::from_value::<Vec<f64>>(g["filled"].clone()).unwrap(),
+            );
             let (slots, places) = dpass.result();
             check.canon(&format!("{label} draft slots"), &slots, &g["draftSlots"]);
             check.canon(&format!("{label} draft places"), &places, &g["draftPlaces"]);
             let mut r = mulberry32(seed);
-            check.same(&format!("{label} designs"), designs(&mut || r.next()), serde_json::from_value::<Vec<f64>>(g["designs"].clone()).unwrap());
+            check.same(
+                &format!("{label} designs"),
+                designs(&mut || r.next()),
+                serde_json::from_value::<Vec<f64>>(g["designs"].clone()).unwrap(),
+            );
         }
         check.done("dense");
     }

@@ -435,7 +435,11 @@ const KEEP_HOUSES: usize = 2048;
 
 impl FlatsCache {
     /// `town.ts` `houseTemplate`'s cache: the house `key` names, made by `make` if it isn't kept.
-    pub fn kept_house(&self, key: String, make: impl FnOnce() -> Option<Arc<HouseTemplate>>) -> Option<Arc<HouseTemplate>> {
+    pub fn kept_house(
+        &self,
+        key: String,
+        make: impl FnOnce() -> Option<Arc<HouseTemplate>>,
+    ) -> Option<Arc<HouseTemplate>> {
         {
             let mut c = self.0.lock().unwrap();
             if c.houses.map.contains_key(&key) {

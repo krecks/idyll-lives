@@ -1358,3 +1358,57 @@ fn car_mesh_time() {
     let each = start.elapsed().as_secs_f64() * 1000.0 / (20.0 * 24.0);
     println!("{each:.3} ms a car ({vertices} vertices over 480 cars)");
 }
+
+/// The town's generator parks a household's car and puts up its garage as the street draws them (client-worldgen
+/// `town.rs` keeps the family cars' sizes and the garage rules beside the generator, G-06): the same.
+#[test]
+fn the_towns_cars_and_garages_are_the_streets() {
+    use client_worldgen::town::{self as town, Facing};
+    let wr = |r: &Rect| client_worldgen::town_types::Rect {
+        x: r.x,
+        z: r.z,
+        w: r.w,
+        d: r.d,
+        look: None,
+    };
+    for (k, (len, wid)) in town::FAMILY_CAR_SIZES.iter().enumerate() {
+        assert_eq!((CARS[k].len, CARS[k].wid), (*len, *wid));
+    }
+    assert_eq!(town::FAMILY_CAR_SIZES.len(), FAMILY_CARS);
+    assert_eq!(town::CAR_PAINTS, CAR_PAINT.len());
+    for i in 0..400 {
+        let (x, z) = ((i % 20) as f64 * 17.3, (i / 20) as f64 * 23.9);
+        let plot = rect(x, z, 18.0, 30.0);
+        let drive = rect(x + 12.0, z, 3.0, 9.4);
+        for (f, facing) in [Facing::North, Facing::West, Facing::South, Facing::East]
+            .into_iter()
+            .enumerate()
+        {
+            let ours = house_car(&plot, f as i32, &drive, i % 7 == 0);
+            let theirs = town::house_car(&wr(&plot), facing, &wr(&drive), i % 7 == 0);
+            assert_eq!(
+                ours.map(|c| (c.x, c.z, c.yaw, c.body, c.paint, c.len, c.wid)),
+                theirs.map(|c| (c.x, c.z, c.yaw, c.body, c.paint, c.len, c.wid))
+            );
+        }
+        let h = Garage {
+            x0: x + 3.0,
+            z0: z + 4.0,
+            x1: x + 11.0,
+            z1: z + 14.0,
+        };
+        let th = town::Box4 {
+            x0: h.x0,
+            z0: h.z0,
+            x1: h.x1,
+            z1: h.z1,
+        };
+        let blocked = [rect(x + 13.0, z + 20.0, 1.0, 1.0)];
+        let ours = garage_for(&plot, &h, &drive, -1.0, &blocked);
+        let theirs = town::garage_for(&wr(&plot), &th, &wr(&drive), -1.0, &[wr(&blocked[0])]);
+        assert_eq!(
+            ours.map(|g| (g.x0, g.z0, g.x1, g.z1)),
+            theirs.map(|g| (g.x0, g.z0, g.x1, g.z1))
+        );
+    }
+}

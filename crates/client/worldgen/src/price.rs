@@ -11,7 +11,9 @@ use client_base::pmath;
 
 use crate::flats::{FlatsTemplate, flats_template};
 use crate::town::house_template;
-use crate::town_types::{HouseTemplate, Placement, PlannedRoom, PlotSlot, SlotKind, Templates, Wall, slot_dims};
+use crate::town_types::{
+    HouseTemplate, Placement, PlannedRoom, PlotSlot, SlotKind, Templates, Wall, slot_dims,
+};
 
 /// A home's price and what it's made of ($).
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
@@ -189,14 +191,29 @@ fn thing_price(content: &Content) -> impl Fn(&str) -> f64 + '_ {
 
 /// The price of plot `slot`'s home (`empty`: its lot alone, the house cleared away); None for a public place. A farm's
 /// fields and farmyard are part of its lot, so they're priced as land.
-pub fn price_parts(content: &Content, t: &Templates, slot: &PlotSlot, empty: bool) -> Option<PriceParts> {
+pub fn price_parts(
+    content: &Content,
+    t: &Templates,
+    slot: &PlotSlot,
+    empty: bool,
+) -> Option<PriceParts> {
     if slot.kind != SlotKind::House {
         return None;
     }
     let dims = slot_dims(t, slot);
     // The house as it stands for sale: furnished for nobody in particular (an empty lot has no template).
-    let house = if empty { None } else { house_template(t, &slot.template, None) };
-    Some(price_of(&thing_price(content), content.economy.home_price.as_ref(), house.as_deref(), dims.width, dims.depth))
+    let house = if empty {
+        None
+    } else {
+        house_template(t, &slot.template, None)
+    };
+    Some(price_of(
+        &thing_price(content),
+        content.economy.home_price.as_ref(),
+        house.as_deref(),
+        dims.width,
+        dims.depth,
+    ))
 }
 
 /// The price of flat `unit` of the building `template` (0 if it has none).
@@ -213,10 +230,10 @@ pub fn home_price(content: &Content, t: &Templates, slot: &PlotSlot, empty: bool
 mod tests {
     // web/tests/price.test.ts, and the TS's own prices of its generated worlds' lots (`goldens/g06.ts`).
     use super::*;
+    use crate::housegen_types::GardenSize;
     use crate::town::fixtures::{Check, content, draft, goldens, templates};
     use crate::town::{EMPTY_LOT, flats_id_of, generated_id};
     use crate::town_types::{Door, Facing, LotSize};
-    use crate::housegen_types::GardenSize;
 
     fn rates() -> &'static HomePrice {
         content().economy.home_price.as_ref().unwrap()
@@ -257,13 +274,26 @@ mod tests {
             name: "Box".into(),
             description: String::new(),
             bedrooms: 1.0,
-            walls: vec![[2.0, 2.0, 2.0 + w, 2.0], [2.0 + w, 2.0, 2.0 + w, 2.0 + d], [2.0 + w, 2.0 + d, 2.0, 2.0 + d], [2.0, 2.0 + d, 2.0, 2.0]],
+            walls: vec![
+                [2.0, 2.0, 2.0 + w, 2.0],
+                [2.0 + w, 2.0, 2.0 + w, 2.0 + d],
+                [2.0 + w, 2.0 + d, 2.0, 2.0 + d],
+                [2.0, 2.0 + d, 2.0, 2.0],
+            ],
             doors: Vec::<Door>::new(),
             windows: None,
             objects: things
                 .iter()
                 .enumerate()
-                .map(|(i, def)| Placement { def: def.to_string(), x: 3.0 + i as f64, z: 3.0, rot: 0.0, turn: None, offset: None, plot: None })
+                .map(|(i, def)| Placement {
+                    def: def.to_string(),
+                    x: 3.0 + i as f64,
+                    z: 3.0,
+                    rot: 0.0,
+                    turn: None,
+                    offset: None,
+                    plot: None,
+                })
                 .collect(),
             spawns: vec![],
             upper: None,
@@ -275,13 +305,24 @@ mod tests {
     }
 
     fn priced() -> &'static client_base::content_types_a::ObjectDef {
-        content().object_list.iter().find(|o| o.price.unwrap_or(0.0) > 0.0).unwrap()
+        content()
+            .object_list
+            .iter()
+            .find(|o| o.price.unwrap_or(0.0) > 0.0)
+            .unwrap()
     }
 
     /// What `floor` tiles of house cost (a bigger house more a tile: `sizePremium`).
     fn built(floor: f64) -> f64 {
         let r = rates();
-        client_base::js::round(r.per_floor_tile * floor * pmath::pow(floor / r.size_ref.unwrap_or(100.0), r.size_premium.unwrap_or(0.0)))
+        client_base::js::round(
+            r.per_floor_tile
+                * floor
+                * pmath::pow(
+                    floor / r.size_ref.unwrap_or(100.0),
+                    r.size_premium.unwrap_or(0.0),
+                ),
+        )
     }
 
     #[test]
@@ -292,7 +333,10 @@ mod tests {
     #[test]
     fn a_bigger_lot_costs_more_for_the_same_house() {
         let (c, t) = (content(), templates());
-        let (small, big) = (price_parts(c, t, &house("maple", 20.0, 20.0), false).unwrap(), price_parts(c, t, &house("maple", 30.0, 30.0), false).unwrap());
+        let (small, big) = (
+            price_parts(c, t, &house("maple", 20.0, 20.0), false).unwrap(),
+            price_parts(c, t, &house("maple", 30.0, 30.0), false).unwrap(),
+        );
         assert!(big.land > small.land);
         assert_eq!(big.land, rates().per_tile * 30.0 * 30.0);
         assert_eq!((big.house, big.furniture), (small.house, small.furniture));
@@ -303,22 +347,43 @@ mod tests {
     #[test]
     fn a_bigger_house_costs_more_on_the_same_lot() {
         let (c, t, r) = (content(), templates(), Some(rates()));
-        let (small, big) = (price_of(&thing_price, r, Some(&boxed(6.0, 6.0, &[])), 30.0, 30.0), price_of(&thing_price, r, Some(&boxed(10.0, 8.0, &[])), 30.0, 30.0));
+        let (small, big) = (
+            price_of(&thing_price, r, Some(&boxed(6.0, 6.0, &[])), 30.0, 30.0),
+            price_of(&thing_price, r, Some(&boxed(10.0, 8.0, &[])), 30.0, 30.0),
+        );
         assert_eq!(small.house, built(36.0));
         assert_eq!(big.house, built(80.0));
         assert!(big.total > small.total);
         assert!(big.house / 80.0 > small.house / 36.0);
         let mut tall = boxed(6.0, 6.0, &[]);
-        tall.upper = Some(crate::town_types::Storey { walls: boxed(6.0, 6.0, &[]).walls, doors: vec![], windows: None, objects: vec![], rooms: None });
+        tall.upper = Some(crate::town_types::Storey {
+            walls: boxed(6.0, 6.0, &[]).walls,
+            doors: vec![],
+            windows: None,
+            objects: vec![],
+            rooms: None,
+        });
         tall.basement = Some(crate::town_types::Storey {
             walls: vec![],
             doors: vec![],
             windows: None,
             objects: vec![],
-            rooms: Some(vec![PlannedRoom { kind: "storage".into(), x: 2.0, z: 2.0, w: 3.0, d: 4.0 }]),
+            rooms: Some(vec![PlannedRoom {
+                kind: "storage".into(),
+                x: 2.0,
+                z: 2.0,
+                w: 3.0,
+                d: 4.0,
+            }]),
         });
-        assert_eq!(price_of(&thing_price, r, Some(&tall), 30.0, 30.0).house, built(36.0 + 36.0 + 12.0));
-        let (cottage, bigger) = (price_parts(c, t, &house("maple", 30.0, 26.0), false).unwrap(), price_parts(c, t, &house("oakridge", 30.0, 26.0), false).unwrap());
+        assert_eq!(
+            price_of(&thing_price, r, Some(&tall), 30.0, 30.0).house,
+            built(36.0 + 36.0 + 12.0)
+        );
+        let (cottage, bigger) = (
+            price_parts(c, t, &house("maple", 30.0, 26.0), false).unwrap(),
+            price_parts(c, t, &house("oakridge", 30.0, 26.0), false).unwrap(),
+        );
         assert!(bigger.house > cottage.house);
     }
 
@@ -326,11 +391,33 @@ mod tests {
     fn more_furniture_costs_more() {
         let r = Some(rates());
         let p = priced();
-        let (bare, furnished) = (price_of(&thing_price, r, Some(&boxed(6.0, 6.0, &[])), 30.0, 30.0), price_of(&thing_price, r, Some(&boxed(6.0, 6.0, &[&p.id, &p.id])), 30.0, 30.0));
+        let (bare, furnished) = (
+            price_of(&thing_price, r, Some(&boxed(6.0, 6.0, &[])), 30.0, 30.0),
+            price_of(
+                &thing_price,
+                r,
+                Some(&boxed(6.0, 6.0, &[&p.id, &p.id])),
+                30.0,
+                30.0,
+            ),
+        );
         assert_eq!(bare.furniture, 0.0);
-        assert_eq!(furnished.furniture, client_base::js::round(rates().furniture * 2.0 * p.price.unwrap()));
+        assert_eq!(
+            furnished.furniture,
+            client_base::js::round(rates().furniture * 2.0 * p.price.unwrap())
+        );
         assert!(furnished.total >= bare.total);
-        assert_eq!(price_of(&thing_price, r, Some(&boxed(6.0, 6.0, &["no.such.thing"])), 30.0, 30.0).furniture, 0.0);
+        assert_eq!(
+            price_of(
+                &thing_price,
+                r,
+                Some(&boxed(6.0, 6.0, &["no.such.thing"])),
+                30.0,
+                30.0
+            )
+            .furniture,
+            0.0
+        );
     }
 
     #[test]
@@ -338,14 +425,27 @@ mod tests {
         let id = generated_id(LotSize::Large, 4242.0, Some(GardenSize::Roomy));
         let parts = price_parts(content(), templates(), &house(&id, 32.0, 28.0), false).unwrap();
         assert!(parts.house > 0.0 && parts.furniture > 0.0);
-        assert_eq!(parts.total, client_base::js::round((parts.land + parts.house + parts.furniture) / rates().round) * rates().round);
+        assert_eq!(
+            parts.total,
+            client_base::js::round((parts.land + parts.house + parts.furniture) / rates().round)
+                * rates().round
+        );
     }
 
     #[test]
     fn an_empty_lot_costs_the_land_alone() {
         let (c, t) = (content(), templates());
-        let land = client_base::js::round(rates().per_tile * 24.0 * 22.0 / rates().round) * rates().round;
-        assert_eq!(price_parts(c, t, &house("maple", 24.0, 22.0), true), Some(PriceParts { land: rates().per_tile * 24.0 * 22.0, house: 0.0, furniture: 0.0, total: land }));
+        let land =
+            client_base::js::round(rates().per_tile * 24.0 * 22.0 / rates().round) * rates().round;
+        assert_eq!(
+            price_parts(c, t, &house("maple", 24.0, 22.0), true),
+            Some(PriceParts {
+                land: rates().per_tile * 24.0 * 22.0,
+                house: 0.0,
+                furniture: 0.0,
+                total: land
+            })
+        );
         assert_eq!(home_price(c, t, &house(EMPTY_LOT, 24.0, 22.0), false), land);
         assert!(home_price(c, t, &house("maple", 24.0, 22.0), false) > land);
     }
@@ -353,9 +453,33 @@ mod tests {
     #[test]
     fn a_public_place_has_no_price() {
         let (c, t) = (content(), templates());
-        assert_eq!(price_parts(c, t, &slot("park", Some(30.0), Some(26.0), SlotKind::Park), false), None);
-        assert_eq!(price_parts(c, t, &slot("shop", Some(30.0), Some(26.0), SlotKind::Shop), false), None);
-        assert_eq!(home_price(c, t, &slot("park", Some(30.0), Some(26.0), SlotKind::Park), false), 0.0);
+        assert_eq!(
+            price_parts(
+                c,
+                t,
+                &slot("park", Some(30.0), Some(26.0), SlotKind::Park),
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            price_parts(
+                c,
+                t,
+                &slot("shop", Some(30.0), Some(26.0), SlotKind::Shop),
+                false
+            ),
+            None
+        );
+        assert_eq!(
+            home_price(
+                c,
+                t,
+                &slot("park", Some(30.0), Some(26.0), SlotKind::Park),
+                false
+            ),
+            0.0
+        );
     }
 
     #[test]
@@ -364,16 +488,36 @@ mod tests {
         let mut check = Check::new();
         for (k, name) in ["hamlet", "village"].into_iter().enumerate() {
             let town = draft(name);
-            let rows: Vec<(f64, Option<PriceParts>, Option<PriceParts>)> =
-                town.slots.iter().map(|s| (s.index, price_parts(c, t, s, false), price_parts(c, t, s, true))).collect();
+            let rows: Vec<(f64, Option<PriceParts>, Option<PriceParts>)> = town
+                .slots
+                .iter()
+                .map(|s| {
+                    (
+                        s.index,
+                        price_parts(c, t, s, false),
+                        price_parts(c, t, s, true),
+                    )
+                })
+                .collect();
             check.canon(&format!("priced {k}"), &rows, &goldens()["priced"][k]);
             let flats: Vec<(f64, Vec<Option<PriceParts>>)> = town
                 .slots
                 .iter()
                 .filter(|s| !flats_id_of(s).is_empty())
-                .map(|s| (s.index, (0..6).map(|u| flat_price_parts(c, t, flats_id_of(s), u)).collect()))
+                .map(|s| {
+                    (
+                        s.index,
+                        (0..6)
+                            .map(|u| flat_price_parts(c, t, flats_id_of(s), u))
+                            .collect(),
+                    )
+                })
                 .collect();
-            check.canon(&format!("flat prices {k}"), &flats, &goldens()["flatPrices"][k]);
+            check.canon(
+                &format!("flat prices {k}"),
+                &flats,
+                &goldens()["flatPrices"][k],
+            );
         }
         check.done("prices");
     }
