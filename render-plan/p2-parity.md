@@ -1,5 +1,54 @@
 # P2 parity: the village, both clients
 
+## The re-check after the fix packages (2026-11-30, `feat/render-rs` f183b5a02)
+
+FIX-P2-A (movers, stutter, `bench=bigworld`), FIX-P2-B (signals, birds, the menus' town), FIX-P2-C (the woods' cards
+baked on the GPU) and FIX-P2-D (the GPU budget, partial) all merged. Same set-up as the milestone check below
+(release bench build, Chromium 1248 headless, M3 Pro, 1920 × 1080, WebGPU, Soft, `nosims`, TS production build), both
+clients shot again, the 36 poses in the milestone's order (`bench-results/rs-p2/shots.sh`), plus Low and High for
+the six play and wide poses and FIX-P2-B's four signal and bird poses. Pictures, sheets, numbers and the benchmark
+(git-ignored) in `bench-results/rs-p2b/` (`compare.md`: before / TS now / rs at P2 / rs now).
+
+- **Medium: 35 of 36 inside** (P2: 29). The five woods poses are in (`town-centre-783-day` 2.42 → 1.00, 11.7 → 2.9 %;
+  `-900-day` 2.52 → 0.98; `-400-day` 1.62 → 0.98; `-783-dusk` 1.18 → 0.54; `town-home-400-day` 1.89 → 0.96); the
+  rest within 0.04 of P2. Out: `town-day` 5.96, 20.1 % (P2 56.4, 98.7 %).
+- **Low and High** (play and wide, new): 11 of 12 inside; Low `play-day` 1.31, 5.3 % (pixel share just over).
+- **Signals and birds**: `signals-day` 0.74, `signals-night` 0.27, `-night-b` 0.28, `birds-day` 1.02, inside.
+- The milestone check's "far residents white" is withdrawn (FIX-P2-A: they were plants, steps and the fountain's
+  extrapolated vertex colours; fixed in `surface.wgsl`).
+
+Seen on the sheets, new or still there:
+
+- **A piece of the home lot's side path is missing** (`play-day-b`, `ref-8-b`, every preset; in the P2 pictures too):
+  the hexagon path from the side slab to the lawn is not drawn for its first metre or two, where the house's shadow
+  lies on it; the front path beside it is whole. Not looked into (the ground map's path strokes, `ground/paths.rs`, or
+  the lot's paving).
+- `town-day`: the overview's picture is offset (the town hall and its square sit up and right of the TS's) beside
+  FIX-P2-B's list (lot paving, its sun map, the viewed house whole).
+- Low: the hedges' tops are flat and darker than the TS's (`play-day-b`).
+- By day the street lamp's glass reads pale green in rs, grey in the TS (`birds-day`).
+- Still as before: roofs' shingles flatter close up, the viewed house's window glow at night (`street-night`), no
+  gate swings, cars whole.
+
+GPU (Medium, `--throughput`, `thread=main`, release, median of 2, GPU otherwise idle): **2.94 / 3.12 / 4.14 ms**
+(day / night / wide; P2 3.03 / 3.21 / 4.37) against 2.4 / 2.7 / 2.6. Main 1.83 / 1.85 / 2.69 (budget 1.30), compute
+0.38–0.40 (0.25), prepass 0.24, wide 0.54 (0.18). Town view at 783 m, High: 8.67 ms (≤ 9), 2,829 draws (≤ 250).
+
+| Area | P2 met (re-check) |
+|---|---|
+| Street | **yes** (all street, play, up, ref, day poses inside on Medium, High and Low but Low `play-day`'s 5.3 %; open: the side path's missing piece, shingle relief, the viewed lot's window glow, gate swings, parked rides) |
+| Land, grass, water, sky | **yes** |
+| Woods | **yes** (the cards in the town view inside on every pose; was no) |
+| Cars | **yes** within the line (whole: no doors, wheels, tilt or contact shadow) |
+| Signals | **yes** (was no: drawn, three poses inside) |
+| Birds | **yes** (was no: drawn, `birds-day` inside) |
+| Streaming | **yes** (roam 119.5 fps, GPU 4.32 / 3.96 ms against the TS's 4.59 / 4.58) |
+| Town view 783 m | **yes** for the picture (day, dusk, night inside) and the time (8.67 ms); **no** for the batches (2,829 against 250) |
+| Overview | **no** (built, but 5.96 / 20.1 % against the line) |
+| GPU budget | **no** (2.94 / 3.12 / 4.14 against 2.4 / 2.7 / 2.6) |
+
+**P2 is not met**: the overview's picture, the GPU budget and the town view's batch count. Everything else is.
+
 ## The milestone check (2026-11-29, `feat/render-rs` 2ae76f090)
 
 Every P2 package merged, release bench build, Chromium 1248 headless, M3 Pro, 1920 × 1080, Medium, WebGPU, Soft,
