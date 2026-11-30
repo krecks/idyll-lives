@@ -1232,4 +1232,267 @@ mod tests {
         let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
         assert!(mean(&flats) < mean(&cottages));
     }
+
+    // ---- tools/housegen/sample.ts: its town file for 20 houses per lot size and 20 buildings of flats, byte for byte ----
+
+    /// `{"k":v,...}` from fields already written as JSON, in the order the TS builds the object.
+    fn obj(fields: &[(&str, String)]) -> String {
+        format!("{{{}}}", fields.iter().map(|(k, v)| format!("{}:{v}", js::stringify(k))).collect::<Vec<_>>().join(","))
+    }
+    fn arr(items: impl IntoIterator<Item = String>) -> String {
+        format!("[{}]", items.into_iter().collect::<Vec<_>>().join(","))
+    }
+    fn j<T: Serialize + ?Sized>(v: &T) -> String {
+        js::stringify(v)
+    }
+    /// The places to sleep a home of `bedrooms` must have for `who` (short of bedrooms, two share one).
+    fn sleepers(who: &Furnishing, bedrooms: f64) -> f64 {
+        match who {
+            Furnishing::Residents(r) => (2.0 * r.couples + r.adults + r.children).min(2.0 * bedrooms),
+            Furnishing::Shell => 0.0,
+        }
+    }
+    /// A floor as the sample stamps it.
+    struct Stamp<'a> {
+        walls: &'a [Wall],
+        doors: &'a [Door],
+        windows: Option<&'a [Door]>,
+        objects: Vec<KeptPlacement>,
+        rooms: Option<&'a [PlannedRoom]>,
+    }
+    fn stamp<'a>(walls: &'a [Wall], doors: &'a [Door], windows: Option<&'a [Door]>, objects: &[Placement], rooms: Option<&'a [PlannedRoom]>) -> Stamp<'a> {
+        Stamp { walls, doors, windows, objects: objects.iter().map(|p| KeptPlacement { p: p.clone(), unit: None }).collect(), rooms }
+    }
+    fn room_on(turn: &Turner, r: &PlannedRoom, lift: f64) -> String {
+        let at = turn.rect(&rect(r.x, r.z, r.w, r.d));
+        obj(&[("kind", j(&r.kind)), ("x", j(&at.x)), ("z", j(&(at.z + lift))), ("w", j(&at.w)), ("d", j(&at.d))])
+    }
+    fn kept_on(turn: &Turner, o: &KeptPlacement, lift: f64, footprint: &dyn Fn(&str) -> [f64; 2]) -> String {
+        let mut p = turn.place(&o.p, footprint, lift);
+        p.plot = o.unit.map(|u| 1.0 + u);
+        j(&p)
+    }
+    /// One flat of a building, as `buildingTown` takes it.
+    struct Flat<'a> {
+        rect: &'a Rect,
+        storey: f64,
+        door: [f64; 2],
+        inside: [f64; 2],
+        entry: [f64; 2],
+    }
+    /// A building as a town of its own (`buildingTown`).
+    #[allow(clippy::too_many_arguments)]
+    fn building_town(lot: Dims, facing: u8, floors: &[Vec<Stamp>], outside: &[KeptPlacement], name: &str, entry: [f64; 2], public: bool, kind: &str, flats: &[Flat], who: &[Option<Furnishing>]) -> Vec<(&'static str, String)> {
+        let turn = turner(0.0, 0.0, lot.width, lot.depth, facing);
+        let (w, d) = if facing % 2 == 1 { (lot.depth, lot.width) } else { (lot.width, lot.depth) };
+        let footprint = |def: &str| content().object(def).and_then(|o| o.footprint).map_or([1.0, 1.0], |(a, b)| [a, b]);
+        let all: Vec<(&Stamp, f64)> = floors.iter().enumerate().flat_map(|(k, list)| list.iter().map(move |f| (f, k as f64 * d))).collect();
+        let tile_on = |[x, z]: [f64; 2], lift: f64| {
+            let [cx, cz] = turn.point([x + 0.5, z + 0.5]);
+            [cx.floor(), cz.floor() + lift]
+        };
+        let rooms = arr(all.iter().flat_map(|(f, lift)| f.rooms.unwrap_or(&[]).iter().map(|r| room_on(&turn, r, *lift))));
+        let mut objects: Vec<String> = all.iter().flat_map(|(f, lift)| f.objects.iter().map(|o| kept_on(&turn, o, *lift, &footprint))).collect();
+        objects.extend(outside.iter().map(|o| kept_on(&turn, o, 0.0, &footprint)));
+        let mut plots = vec![obj(&[("name", j(name)), ("x", "0".into()), ("z", "0".into()), ("w", j(&w)), ("d", j(&d)), ("public", j(&public)), ("kind", j(kind)), ("entry", j(&turn.point(entry)))])];
+        for (i, f) in flats.iter().enumerate() {
+            let r = turn.rect(f.rect);
+            let [ix, iz] = turn.point(f.inside);
+            plots.push(obj(&[
+                ("name", j(&flat_name(name, i))),
+                ("x", j(&r.x)),
+                ("z", j(&r.z)),
+                ("w", j(&r.w)),
+                ("d", j(&r.d)),
+                ("public", "false".into()),
+                ("kind", j("flat")),
+                ("of", "0".into()),
+                ("storey", j(&f.storey)),
+                ("entry", j(&turn.point(f.entry))),
+                ("door", j(&tile_on(f.door, f.storey * d))),
+                ("inside", j(&[ix, iz + f.storey * d])),
+            ]));
+        }
+        let households = who.iter().enumerate().filter(|(_, w)| matches!(w, Some(Furnishing::Residents(_)))).map(|(i, _)| {
+            let mut f = vec![("name", j(&format!("Flat {}", i + 1))), ("plot", j(&(1.0 + i as f64)))];
+            if i == 0 {
+                f.push(("player", "true".into()));
+            }
+            obj(&f)
+        });
+        let town = obj(&[
+            ("width", j(&w)),
+            ("depth", j(&d)),
+            ("storeys", j(&(floors.len() as f64))),
+            ("walls", arr(all.iter().flat_map(|(f, lift)| f.walls.iter().map(|x| j(&turn.wall(x, *lift)))))),
+            ("doors", arr(all.iter().flat_map(|(f, lift)| f.doors.iter().map(|x| j(&turn.edge(x, *lift)))))),
+            ("windows", arr(all.iter().flat_map(|(f, lift)| f.windows.unwrap_or(&[]).iter().map(|x| j(&turn.edge(x, *lift)))))),
+            ("objects", arr(objects)),
+            ("plots", arr(plots)),
+            ("households", arr(households)),
+            ("sims", "[]".into()),
+        ]);
+        vec![("rooms", rooms), ("town", town)]
+    }
+
+    /// `tools/housegen/sample.ts out.json 20 20`'s town file.
+    fn sample(per_size: usize, per_flats: usize) -> String {
+        let t = templates();
+        let (cfg, info) = (t.r#gen.as_ref().unwrap(), t.info.as_ref().unwrap());
+        let footprint = |def: &str| content().object(def).and_then(|o| o.footprint).map_or([1.0, 1.0], |(a, b)| [a, b]);
+        let households = ["empty", "couple", "friends", "family", "teenager"];
+        let row_class = |label: &str| cfg.classes.entries().any(|(_, c)| c.row == Some(true) && c.label == label);
+        let mut towns: Vec<String> = Vec::new();
+        for (size, lot) in t.lot_sizes.as_ref().unwrap().entries().filter(|(s, _)| *s != "farm") {
+            for seed in 1..=per_size {
+                let garden = crate::housegen_types::GARDEN_SIZES[seed % 3];
+                let (household, who) = (households[seed % 5], residents(households[seed % 5]));
+                let Some(h) = generate_house(cfg, info, *lot, t.plot.width, size, seed as f64 * 7919.0, content().lamp_tiles, content().window_tiles, who.as_ref(), Some(garden)) else {
+                    continue;
+                };
+                let facing = (seed % 4) as u8;
+                let Dims { width, depth } = h.lot.unwrap_or(*lot);
+                let pad = if row_class(h.class.as_deref().unwrap_or("")) { 1.0 } else { 0.0 };
+                let turn = turner(pad, pad, width, depth, facing);
+                let (w, d) = if facing % 2 == 1 { (depth + 2.0 * pad, width + 2.0 * pad) } else { (width + 2.0 * pad, depth + 2.0 * pad) };
+                let storeys = if h.upper.is_some() { 2.0 } else { 1.0 };
+                let floors: Vec<(Stamp, f64)> = [Some(stamp(&h.walls, &h.doors, h.windows.as_deref(), &h.objects, h.rooms.as_deref())), h.upper.as_ref().map(|u| stamp(&u.walls, &u.doors, u.windows.as_deref(), &u.objects, u.rooms.as_deref())), h.basement.as_ref().map(|b| stamp(&b.walls, &b.doors, b.windows.as_deref(), &b.objects, b.rooms.as_deref()))]
+                    .into_iter()
+                    .zip([0.0, d, storeys * d])
+                    .filter_map(|(f, lift)| f.map(|f| (f, lift)))
+                    .collect();
+                let mut town = vec![("width", j(&w)), ("depth", j(&d)), ("storeys", j(&storeys))];
+                if h.basement.is_some() {
+                    town.push(("basement", "true".into()));
+                }
+                town.push(("walls", arr(floors.iter().flat_map(|(f, lift)| f.walls.iter().map(|x| j(&turn.wall(x, *lift)))))));
+                town.push(("doors", arr(floors.iter().flat_map(|(f, lift)| f.doors.iter().map(|x| j(&turn.edge(x, *lift)))))));
+                town.push(("windows", arr(floors.iter().flat_map(|(f, lift)| f.windows.unwrap_or(&[]).iter().map(|x| j(&turn.edge(x, *lift)))))));
+                town.push(("objects", arr(floors.iter().flat_map(|(f, lift)| f.objects.iter().map(|o| j(&turn.place(&o.p, &footprint, *lift)))))));
+                town.push(("plots", arr([obj(&[("name", j("Home")), ("x", j(&pad)), ("z", j(&pad)), ("w", j(&(w - 2.0 * pad))), ("d", j(&(d - 2.0 * pad))), ("entry", j(&turn.point(h.spawns[0])))])])));
+                town.push(("households", r#"[{"name":"Test","plot":0,"player":true}]"#.into()));
+                town.push(("sims", "[]".into()));
+                towns.push(obj(&[
+                    ("size", j(size)),
+                    ("garden", j(&garden)),
+                    ("facing", j(&facing)),
+                    ("seed", j(&(seed as f64 * 7919.0))),
+                    ("household", j(household)),
+                    ("name", j(&h.name)),
+                    ("description", j(&h.description)),
+                    ("rooms", arr(floors.iter().flat_map(|(f, lift)| f.rooms.unwrap_or(&[]).iter().map(|r| room_on(&turn, r, *lift))))),
+                    ("town", obj(&town)),
+                ]));
+            }
+        }
+        let cycle: Vec<Option<Furnishing>> = ["couple", "friends", "family", "teenager"].iter().map(|w| residents(w)).collect();
+        let key = |w: &Option<Furnishing>| if matches!(w, Some(Furnishing::Shell)) { "shell".to_string() } else { residents_key(w.as_ref()) };
+        fn unit_floors(b: &FlatsTemplate, k: usize) -> Vec<Stamp<'_>> {
+            b.units.iter().filter(|u| u.storey == k as f64).map(|u| stamp(&u.layout.walls, &u.layout.doors, Some(&u.layout.windows), &u.layout.objects, Some(&u.layout.rooms))).collect()
+        }
+        let flat_list = |b: &FlatsTemplate| -> Vec<(Rect, f64, [f64; 2], [f64; 2])> { b.units.iter().map(|u| (u.rect.clone(), u.storey, u.door, u.inside)).collect() };
+        for seed in 1..=per_flats {
+            let id = format!("flats:{}:{}:{}{}", seed * 104729, 2 + seed % 2, (seed >> 1) % 2, if (seed >> 2) % 2 == 1 { ":p" } else { "" });
+            let bare = flats_template(&t, &id, &[]).unwrap();
+            let n = bare.units.len();
+            let who: Vec<Option<Furnishing>> = (0..n).map(|i| if seed % 3 == 0 && i == n - 1 { Some(Furnishing::Shell) } else { cycle[(seed + i) % 4].clone() }).collect();
+            let b = flats_template(&t, &id, &who).unwrap();
+            let floors: Vec<Vec<Stamp>> = b.shell.iter().enumerate().map(|(k, s)| std::iter::once(stamp(&s.walls, &s.doors, Some(&s.windows), &s.objects, Some(&s.rooms))).chain(unit_floors(&b, k)).collect()).collect();
+            let list = flat_list(&b);
+            let flats: Vec<Flat> = list.iter().map(|(r, storey, door, inside)| Flat { rect: r, storey: *storey, door: *door, inside: *inside, entry: b.entry }).collect();
+            let facing = (seed % 4) as u8;
+            let made = building_town(b.lot, facing, &floors, &b.outside, &b.name, b.entry, false, "flats", &flats, &who);
+            let needs = arr(b.units.iter().enumerate().map(|(i, u)| obj(&[("plot", j(&(1.0 + i as f64))), ("need", j(&who[i].as_ref().map_or(0.0, |w| sleepers(w, u.bedrooms))))])));
+            let mut fields = vec![("kind", j("flats")), ("size", j("flats")), ("facing", j(&facing)), ("seed", j(&((seed * 104729) as f64))), ("household", j(&who.iter().map(key).collect::<Vec<_>>().join(" "))), ("name", j(&b.name)), ("description", j(&b.description)), ("flats", needs)];
+            fields.extend(made);
+            towns.push(obj(&fields));
+        }
+        for place in ["shopSmall", "shopGoods", "cafeSmall", "restaurant", "boutique", "villageShop", "farmShop"] {
+            for storeys in [2usize, 3] {
+                for seed in 1..=2usize {
+                    let id = over_id(place, (seed * 7919 + storeys) as f64, storeys as f64);
+                    let Some(bare) = flats_template(&t, &id, &[]) else {
+                        continue;
+                    };
+                    let who: Vec<Option<Furnishing>> = (0..bare.units.len()).map(|i| cycle[(seed + i + storeys) % 4].clone()).collect();
+                    let b = flats_template(&t, &id, &who).unwrap();
+                    let ground = b.ground.as_ref().unwrap();
+                    let floors: Vec<Vec<Stamp>> = b
+                        .shell
+                        .iter()
+                        .enumerate()
+                        .map(|(k, s)| {
+                            let mut list = Vec::new();
+                            if k == 0 {
+                                list.push(stamp(ground.walls.as_deref().unwrap_or(&[]), ground.doors.as_deref().unwrap_or(&[]), ground.windows.as_deref(), &ground.objects, None));
+                            }
+                            list.push(stamp(&s.walls, &s.doors, Some(&s.windows), &s.objects, Some(&s.rooms)));
+                            list.extend(unit_floors(&b, k));
+                            list
+                        })
+                        .collect();
+                    let list = flat_list(&b);
+                    let flats: Vec<Flat> = list.iter().map(|(r, storey, door, inside)| Flat { rect: r, storey: *storey, door: *door, inside: *inside, entry: b.entry }).collect();
+                    let facing = ((seed + storeys) % 4) as u8;
+                    let entry = ground.entry.unwrap_or([b.lot.width / 2.0, 1.5]);
+                    let made = building_town(b.lot, facing, &floors, &b.outside, &ground.name, entry, true, "shop", &flats, &who);
+                    let needs = arr(b.units.iter().enumerate().map(|(i, u)| obj(&[("plot", j(&(1.0 + i as f64))), ("need", j(&sleepers(who[i].as_ref().unwrap(), u.bedrooms)))])));
+                    let mut fields = vec![
+                        ("kind", j("flats")),
+                        ("ground", j("place")),
+                        ("size", j(place)),
+                        ("facing", j(&facing)),
+                        ("seed", j(&((seed * 7919 + storeys) as f64))),
+                        ("household", j(&who.iter().map(|w| residents_key(w.as_ref())).collect::<Vec<_>>().join(" "))),
+                        ("name", j(&ground.name)),
+                        ("description", j(&b.description)),
+                        ("flats", needs),
+                    ];
+                    fields.extend(made);
+                    towns.push(obj(&fields));
+                }
+            }
+        }
+        let floors_list: [(&str, &str); 14] = [("officeSuite", "office"), ("bank", "office"), ("newspaper", "office"), ("solicitors", "office"), ("police", "office"), ("medical", "office"), ("works", "office"), ("armyReserve", "office"), ("fireStation", "workshop"), ("garage", "workshop"), ("workshopUnit", "workshop"), ("studios", "workshop"), ("builders", "workshop"), ("parishHall", "hall")];
+        for (place, use_) in floors_list {
+            for storeys in [2usize, 3] {
+                let id = floors_id(place, (7919 + storeys) as f64, storeys as f64, use_);
+                let Some(b) = place_floors(&t, &id) else {
+                    continue;
+                };
+                let g = &b.ground;
+                let mut floors: Vec<Vec<Stamp>> = vec![vec![stamp(g.walls.as_deref().unwrap_or(&[]), g.doors.as_deref().unwrap_or(&[]), g.windows.as_deref(), &g.objects, None)]];
+                floors.extend(b.floors.iter().map(|f| vec![stamp(&f.walls, &f.doors, Some(&f.windows), &f.objects, Some(&f.rooms))]));
+                let lot = g.lot.unwrap_or(t.plot);
+                let facing = (storeys % 4) as u8;
+                let made = building_town(lot, facing, &floors, &[], &g.name, g.entry.unwrap_or([lot.width / 2.0, 1.5]), true, "shop", &[], &[]);
+                let mut fields = vec![
+                    ("kind", j("place")),
+                    ("ground", j("place")),
+                    ("size", j(place)),
+                    ("facing", j(&facing)),
+                    ("seed", j(&((7919 + storeys) as f64))),
+                    ("household", j(use_)),
+                    ("name", j(&g.name)),
+                    ("description", j(&format!("{} with {} real storey{} above it", g.name, storeys - 1, if storeys > 2 { "s" } else { "" }))),
+                ];
+                fields.extend(made);
+                towns.push(obj(&fields));
+            }
+        }
+        arr(towns)
+    }
+
+    // The acceptance of G-05: `tools/housegen/sample.ts`'s town file for 20 seeds (houses on every lot size, buildings
+    // of flats, flats over places, places with floors above), byte for byte.
+    #[test]
+    fn the_sample_tools_towns_are_the_tss() {
+        let want = &crate::housegen::tests::goldens()["sample"];
+        let got = sample(want["houses"].as_u64().unwrap() as usize, want["flats"].as_u64().unwrap() as usize);
+        if let Ok(dir) = std::env::var("G05_FULL") {
+            std::fs::write(format!("{dir}.sample"), &got).unwrap();
+        }
+        assert_eq!(got.encode_utf16().count() as u64, want["length"].as_u64().unwrap());
+        assert_eq!(crate::housegen::tests::fnv(&got), want["hash"].as_str().unwrap());
+    }
 }

@@ -110,6 +110,14 @@ for (const facing of [0, 1, 2, 3] as const) {
   });
 }
 
-writeFileSync(`${OUT}houses.json`, JSON.stringify({ houses: houseCases, flats: flatCases, floors: floorCases, slots, floorsFor, turned }));
+// ---- tools/housegen/sample.ts, 20 houses per lot size and 20 buildings of flats: its town file's hash ----
+const ROOT = new URL('../../../../', import.meta.url).pathname;
+const sampled = `${process.env.TMPDIR ?? '/tmp/'}g05-sample.json`;
+Bun.spawnSync(['bun', `${ROOT}tools/housegen/sample.ts`, sampled, '20', '20', '--no-timing'], { cwd: `${ROOT}web`, stdout: 'ignore', stderr: 'ignore' });
+const text = readFileSync(sampled, 'utf8');
+const sample = { houses: 20, flats: 20, length: text.length, hash: fnv(text) };
+if (process.env.FULL) writeFileSync(`${process.env.FULL}.sample`, text);
+
+writeFileSync(`${OUT}houses.json`, JSON.stringify({ houses: houseCases, flats: flatCases, floors: floorCases, slots, floorsFor, turned, sample }));
 if (process.env.FULL) writeFileSync(process.env.FULL, full.join('\n') + '\n');
 console.log(`${houseCases.length} houses, ${flatCases.length} buildings of flats, ${floorCases.length} places with floors`);
