@@ -704,7 +704,8 @@ mod tests {
         assert_eq!((px, py, pw), (20.0, 20.0, 240.0));
         let [tx, ty, _, th] = tree.rect(title).expect("shown");
         assert_eq!((tx, ty), (32.0, 32.0));
-        assert_eq!(th, (13.0f32 * 1.4).ceil());
+        // Chrome's `line-height: normal` for Inter at 13 px: ascent 13 and descent 3, each rounded.
+        assert_eq!(th, 16.0);
         let [bx, by, bw, bh] = tree.rect(pressed).expect("shown");
         assert_eq!((bx, by), (32.0, 32.0 + th + 8.0));
         let label = text

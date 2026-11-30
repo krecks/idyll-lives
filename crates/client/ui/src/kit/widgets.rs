@@ -365,18 +365,18 @@ impl Build<'_> {
             el.attr("disabled", "").opacity(0.45)
         };
         self.with(el, |b| {
+            // (The icon and the words keep their own nodes as the spinner comes and goes: a label on the node the
+            // spinner's ring had keeps the ring's hidden child, `Tree::fill`, and is no longer measured.)
             if button.busy {
                 b.spinner(14.0);
             }
             if let Some(icon) = button.icon {
-                b.add(El::icon(
-                    icon,
-                    if button.round.is_some() { 16.0 } else { 18.0 },
-                    ink,
-                ));
+                b.add(
+                    El::icon(icon, if button.round.is_some() { 16.0 } else { 18.0 }, ink).key("icon"),
+                );
             }
             if !button.label.is_empty() {
-                b.add(El::text(button.label, style, ink));
+                b.add(El::text(button.label, style, ink).key("label"));
             }
         })
     }
@@ -746,7 +746,7 @@ impl Build<'_> {
         let (ascent, descent) = self.ui.text.ascent_descent(BODY.size);
         // (Where the browser puts the line of a field this high, so the text does not move at the hand-over.)
         let top = ((HEIGHT - ascent - descent) / 2.0).round()
-            - ((BODY.size * BODY.line - ascent - descent) / 2.0).floor();
+            - ((self.ui.text.line_height(BODY) - ascent - descent) / 2.0).floor();
         let (words, ink) = if value.is_empty() {
             (field.placeholder, TEXT_MUTED)
         } else {

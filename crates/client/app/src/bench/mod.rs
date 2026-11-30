@@ -242,8 +242,8 @@ pub struct Bench {
     /// `__bench.draws` calls to answer, and the census on its way back (`Lot::census`).
     pub census_asked: Vec<u32>,
     census: Option<Census>,
-    /// A run's counted frames start: the game's speed for them, for the client to give the game (with its clocks
-    /// started again).
+    /// A run's counted frames or fixed steps start: the game's speed for them, for the client to give the game (with
+    /// its clocks started again).
     pub speed: Option<f64>,
     camera: Value,
     pixel_ratio: f64,
@@ -837,6 +837,10 @@ impl Bench {
             "__bench.step" => {
                 self.ticks = arg.as_f64();
                 self.hold &= self.ticks.is_some();
+                // (`benchTime.ts` `step`: the game at normal speed first unless `speed` says, the clocks from 0.)
+                if self.ticks.is_some() {
+                    self.speed = Some(args.get(1).and_then(Value::as_f64).unwrap_or(1.0));
+                }
                 if self.ticks.is_none() {
                     restart_dice(false);
                 }

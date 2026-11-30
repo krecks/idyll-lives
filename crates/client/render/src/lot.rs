@@ -31,7 +31,7 @@ use crate::pipelines::{self, DEPTH, Key, Layouts, Pass, Set};
 use crate::policy::lamp_shadows::LAYERS;
 use crate::post::Post;
 use crate::residents::{self, Residents};
-use crate::rooms::{DarkTiles, RoomMask, RoomMaskMap, room_rows};
+use crate::rooms::{DIG_BELOW, DarkTiles, RoomMask, RoomMaskMap, room_rows, under_light};
 use crate::sun_shadow::{self, SunShadow};
 use crate::units::{FrameBlock, Mat4};
 use bytemuck::{Pod, Zeroable};
@@ -2035,6 +2035,19 @@ impl Lot {
         }
     }
 
+    /// The ground dug away over `rect` (x0, z0, x1, z1; None: nothing) above `DIG_BELOW` (`applyDig`): the land's
+    /// tiles and slabs, the lawn and its blades, the stand-in under them. `under`: the basement is in view, inside
+    /// `rect` is underground (its light worked out each frame: `under_light`), and the picture's grade and bloom are
+    /// the basement's (`Post::underground`).
+    pub fn set_dig(&mut self, rect: Option<[f32; 4]>, under: bool) {
+        let on = rect.is_some();
+        self.block
+            .rooms
+            .set_dig(rect.unwrap_or_default(), on, DIG_BELOW, under && on);
+        self.post.underground = under && on;
+        self.drawn = None;
+    }
+
     /// The rooms of the storeys shown from now on (`Scene::rooms`: another storey in view); the windowless tiles
     /// stay the scene's.
     pub fn set_rooms(&mut self, gpu: &Gpu, rooms: Option<&RoomMask>) {
@@ -2517,6 +2530,8 @@ impl Lot {
         b.set_diag(light.diag);
         b.rooms.set_walls(light.walls, camera.eye, camera.target);
         b.rooms.set_room_day(lit.lamps);
+        b.rooms
+            .set_under_light(under_light(&lit, b.rooms.under[3] > 0.5));
         // The sun map: what it draws in this frame, and its fit.
         let sun = [b.sun_dir[0], b.sun_dir[1], b.sun_dir[2]];
         let cores: Vec<&Core> = std::iter::once(&self.core).chain(&self.side).collect();

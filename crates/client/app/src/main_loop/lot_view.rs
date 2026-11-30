@@ -79,7 +79,7 @@ mod voices;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "lot_view/voices_native.rs"]
 mod voices;
-pub use voices::{Site as VoiceSite, set_site as set_voice_site};
+pub use voices::{Site as VoiceSite, hear_sample, set_site as set_voice_site, speed_test, tryout as voice_tryout};
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
@@ -209,7 +209,17 @@ impl ShadowView for Storeys {
 
 /// The storey a placed light is on (`lot_lamps` lifts each to its storey's height).
 fn light_storey(l: &RoomLight) -> f64 {
-    (l.y / WALL_HEIGHT).floor().max(0.0)
+    (l.y / WALL_HEIGHT).floor()
+}
+
+/// The storeys shown with `storey` in view, from the lowest (`markRooms`' `k0` and `n`): the basement alone, or the
+/// ground up to it.
+fn shown_storeys(storey: f64) -> Vec<f64> {
+    if storey < 0.0 {
+        vec![storey]
+    } else {
+        (0..=storey as u32).map(f64::from).collect()
+    }
 }
 
 /// The lot's shades, screens and fires glow with the lamps (`LotContents.applyGlow`); no window glow or pools yet.
@@ -255,8 +265,9 @@ impl LampHooks for LotGlows<'_> {
 fn lot_rooms(world: &World, plot: [f64; 4], storey: f64) -> client_render::rooms::RoomMask {
     let tile = |v: f64| v.max(0.0) as u32;
     let layout = plot_view(world, plot, storey).layout;
-    let rows: Vec<u32> = (0..=storey.max(0.0) as u32)
-        .map(|k| tile(storey_row(&layout, f64::from(k))))
+    let shown = shown_storeys(storey);
+    let rows: Vec<u32> = (shown.iter())
+        .map(|&k| tile(storey_row(&layout, k)))
         .collect();
     let diagonals = world.diagonals.as_deref().map_or(&[][..], |d| &d[..]);
     mark_rooms(
@@ -264,10 +275,47 @@ fn lot_rooms(world: &World, plot: [f64; 4], storey: f64) -> client_render::rooms
         &world.rooms,
         diagonals,
         plot.map(tile),
-        0,
+        shown[0] as i32,
         &rows,
     )
     .0
+}
+
+/// Where the ground is dug away with `storey` in view (`applyDig`): with the basement in view over the pit
+/// (`house::PIT_MARGIN` past the plot); from the ground up over the flights of stairs down (their stairwells open onto
+/// it); else nowhere (also in a world without basements).
+fn dig_rect(
+    world: &World,
+    plot: [f64; 4],
+    storey: f64,
+    content: Option<&Content>,
+) -> Option<[f32; 4]> {
+    world.basement?;
+    let rects = if storey < 0.0 {
+        let m = house::PIT_MARGIN;
+        vec![[
+            plot[0] - m,
+            plot[1] - m,
+            plot[2] + 2.0 * m,
+            plot[3] + 2.0 * m,
+        ]]
+    } else {
+        house::stairs_down(world, content?, plot)
+    };
+    let corner = |f: fn(f64, f64) -> f64, i: usize, far: bool| {
+        (rects.iter())
+            .map(|r| r[i] + if far { r[i + 2] } else { 0.0 })
+            .reduce(f)
+    };
+    Some(
+        [
+            corner(f64::min, 0, false)?,
+            corner(f64::min, 1, false)?,
+            corner(f64::max, 0, true)?,
+            corner(f64::max, 1, true)?,
+        ]
+        .map(|v| v as f32),
+    )
 }
 
 /// The lights of the home `plot` on the storeys shown with `storey` in view, each at its storey's height over the
@@ -280,9 +328,8 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Conte
         basement: world.basement,
     };
     let (width, depth) = (world.width as u32, world.depth as u32);
-    let rows: Vec<f64> = (0..=storey.max(0.0) as u32)
-        .map(|k| storey_row(&layout, f64::from(k)))
-        .collect();
+    let shown = shown_storeys(storey);
+    let rows: Vec<f64> = shown.iter().map(|&k| storey_row(&layout, k)).collect();
     let diagonals = world.diagonals.as_deref().map_or(&[][..], Vec::as_slice);
     let in_view = |tx: f64, tz: f64| {
         let k = storey_of_row(&layout, tz);
@@ -330,7 +377,7 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Conte
         &world.rooms,
         diagonals,
         [x, z, w, d].map(|v| v.max(0.0) as u32),
-        0,
+        shown[0] as i32,
         &rows.iter().map(|r| *r as u32).collect::<Vec<_>>(),
     );
     LotLamps { lights, rooms }
@@ -979,7 +1026,7 @@ async fn build(
         return Ok(None);
     }
     let [x, z, w, d] = plot;
-    // The things on every storey from the ground up, the rooms and the lights of the ground storey's view (another
+    // The things on every storey (the basement's too), the rooms and the lights of the ground storey's view (another
     // storey's when it comes into view: `show_storey`).
     let view = plot_view(&world, plot, (world.storeys.unwrap_or(1.0) - 1.0).max(0.0));
     scene.rooms = Some(lot_rooms(&world, plot, 0.0));
@@ -1012,7 +1059,9 @@ async fn build(
             .vertices
             .iter()
             .fold(0f32, |m, v| m.min(v.position[1]))
-            - 0.5;
+            // (Under the basement's pit too: the lawn over it is dug away, `set_dig`.)
+            - 0.5
+            - WALL_HEIGHT as f32;
         let stand_in = scene.ground(
             [centre[0], below, centre[2]],
             [GROUND; 2],
@@ -1139,6 +1188,7 @@ async fn build(
             template,
             rect: [p.min_x, p.min_z, p.max_x - p.min_x, p.max_z - p.min_z],
             storey: contents.storey_of(p.id).unwrap_or(0.0),
+            down: contents.down(p.id),
             y0: p.y0,
             bottom: p.bottom,
             height: p.height,
@@ -1575,18 +1625,19 @@ impl Story {
 }
 
 impl LotView {
-    /// The storey the lot is drawn with: the session's, of those `world` has from the ground up.
-    /// shortcut: with the basement in view the ground storey is drawn (the pit, the ground dug away over it and
-    /// the light underground are not wired: `rooms::set_dig`, `ground_dig`); draw storey -1 once they are.
+    /// The storey the lot is drawn with: the session's, of those `world` has (the basement's in a world with them).
     fn storey(&self, world: &World) -> f64 {
         let top = world.storeys.unwrap_or(1.0) - 1.0;
         let asked = self.game.as_ref().filter(|_| !self.build.staged());
-        asked.map_or(0.0, |g| g.storey).clamp(0.0, top.max(0.0))
+        let lowest = client_base::storeys::lowest_storey(world.basement);
+        asked.map_or(0.0, |g| g.storey).clamp(lowest, top.max(0.0))
     }
 
-    /// Storey `storey` in view (`setStorey`, `applyStoreys`): the house's storeys above it and their things out of
-    /// sight, the rooms and the lights those of the storeys shown, the items, the picks and Build mode's previews on
-    /// it. Nothing is built: the lot has every storey from the ground up.
+    /// Storey `storey` in view (`setStorey`, `applyStoreys`, `applyDig`): the house's storeys not shown and their
+    /// things out of sight (with the basement in view, all but the basement and its pit: the ground storey, its
+    /// garden's share of the street), the rooms and the lights those of the storeys shown, the items, the picks and
+    /// Build mode's previews on it; the ground dug away over the pit, or from the ground up over the stairs down, and
+    /// the light underground. Nothing is built: the lot has every storey.
     fn show_storey(&mut self, storey: f64, renderer: &mut Renderer) {
         let (Some(lot), Some(view)) = (self.lot.as_mut(), self.view.as_mut()) else {
             return;
@@ -1594,7 +1645,10 @@ impl LotView {
         view.storey = storey;
         self.storey_shown = Some(storey);
         for &(placement, k) in &self.storeys {
-            lot.set_veiled(placement, k > storey);
+            lot.set_veiled(placement, !storey_shown(k, storey));
+        }
+        if let Some(street) = &self.street {
+            street.borrow_mut().show_lot(lot, storey >= 0.0);
         }
         if let Some(c) = &mut self.contents {
             c.set_storey(lot, storey);
@@ -1604,10 +1658,17 @@ impl LotView {
         }
         // (Of the world the lot was made of.)
         if let Some(world) = self.build.world() {
+            let dug = dig_rect(&world, view.plot, storey, self.content.as_deref());
+            lot.set_dig(dug, storey < 0.0);
+            if let Some(plants) = &mut self.plants {
+                plants.dig(lot, dug);
+            }
             lot.set_rooms(&renderer.gpu, Some(&lot_rooms(&world, view.plot, storey)));
             if let (Some(state), Some(content)) = (&mut self.lamps, &self.content) {
                 state.placed = lot_lamps(&world, view.plot, storey, content);
                 state.order.clear();
+                // (The glows again: a storey down to the basement or up from it lights them by day or not.)
+                state.night = None;
                 state.dirty = true;
             }
         }
@@ -1731,12 +1792,11 @@ impl LotView {
         let gallery = Gallery::of(url);
         let only_assets = gallery.is_some();
         let look = look(url);
-        // (A game the screens opened draws the Shading setting, as the TS does; the bench's and dev pages keep theirs.)
+        // Every game page, the bench's too, draws the Shading setting as the TS does (owner, 2026-11-30); `?look=` still wins.
         let shading = match look {
             Some(look) => look,
             None if gallery.is_some() => Shading::Classic,
-            None if save.is_some() => setup.0.shading,
-            None => Shading::Soft,
+            None => setup.0.shading,
         };
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {
@@ -3132,10 +3192,12 @@ impl LotView {
             let night = (lit.lamps, lit.exposure, many, renderer.diag.has("nolamps"));
             let slots = if many { lamps::MANY } else { lamps::FEW };
             let mut placed = false;
+            // (Down in the basement every light is on by day too, as bright as at night: `applyRoomLights`.)
+            let view = self.view.map_or(0.0, |v| v.storey);
+            state.levels.storey = view as i32;
             if state.order.is_empty() || (state.dirty && state.placed.lights.len() > slots) {
                 // The order the lights take: switched-off lamps last (`assign`, again when they are short).
                 let off = self.lamps_off.clone().unwrap_or_default();
-                let view = self.view.map_or(0.0, |v| v.storey);
                 state.order = lamps::assign(
                     &state.placed.lights,
                     |id| off.contains(&id),
@@ -3164,7 +3226,7 @@ impl LotView {
                 let n = lamps::Night {
                     lamps: night.0,
                     exposure: night.1,
-                    basement: false,
+                    basement: view < 0.0,
                     town: false,
                     many,
                     off: night.3,

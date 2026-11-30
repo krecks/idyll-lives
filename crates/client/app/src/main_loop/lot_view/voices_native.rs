@@ -65,3 +65,12 @@ impl Voices {
         serde_json::Value::Null
     }
 }
+
+/// Settings > Voices without a page: no model.
+pub fn tryout(_: &mut client_web::storage::Local, _: f64) -> client_ui::screens::shell::VoiceTry {
+    client_ui::screens::shell::VoiceTry::default()
+}
+
+pub fn hear_sample(_: &client_base::settings::Settings, _: Rc<dyn Fn()>) {}
+
+pub fn speed_test(_: &client_base::settings::Settings, _: Rc<dyn Fn()>) {}

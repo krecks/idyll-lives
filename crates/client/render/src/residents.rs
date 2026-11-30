@@ -261,6 +261,19 @@ pub struct BuiltProp {
 /// Builds prop `key` (`ResidentView::build_prop`'s keys); None: no such model or part.
 pub type PropBuilder = Box<dyn FnMut(&str) -> Pin<Box<dyn Future<Output = Option<BuiltProp>>>>>;
 
+/// Fetches model `key`'s file and gives the colour of its material `name` (`ResidentView::file_colour`).
+pub type ColourFinder = Box<dyn FnMut(&str, &str) -> Pin<Box<dyn Future<Output = Option<String>>>>>;
+
+/// A `.glb` file's material `name`'s base colour as sRGB `#RRGGBB` (PlayCanvas's `diffuse`: the glTF factor gamma'd,
+/// `models.ts` `fileColour`); None without the material.
+pub fn file_colour(bytes: &[u8], name: &str) -> Option<String> {
+    let glb = crate::assets::glb::read(bytes).ok()?;
+    let m = glb.gltf.materials.iter().find(|m| m.name.as_deref() == Some(name))?;
+    let c = m.pbr_metallic_roughness.as_ref().and_then(|p| p.base_color_factor).unwrap_or([1.0; 4]);
+    let byte = |v: f64| (v.max(0.0).powf(1.0 / 2.2) * 255.0).round().min(255.0) as u8;
+    Some(format!("#{:02X}{:02X}{:02X}", byte(c[0]), byte(c[1]), byte(c[2])))
+}
+
 /// The renderer's side of the residents (`ResidentView`): a record of what they said since the last `sync`.
 #[derive(Default)]
 pub struct View {
@@ -286,9 +299,16 @@ pub struct View {
     pub quilt_range: [f32; 2],
     /// Builds a prop's model into the lot (None: nothing is held).
     pub builder: Option<PropBuilder>,
+    /// Reads a bed's bedding colour off its model file (None: the quilts keep `QUILT_COLOUR`).
+    pub colours: Option<ColourFinder>,
 }
 
 impl View {
+    /// A view whose beds' quilts take their bedding's colour off the files (`colours`).
+    pub fn with_colours(colours: ColourFinder) -> View {
+        View { colours: Some(colours), ..View::default() }
+    }
+
     fn take_morphs(&mut self, m: &MorphSet) {
         self.morphs.clear();
         self.morphs.extend(m.data.iter().map(|&h| half(h)));
@@ -559,8 +579,8 @@ impl ResidentView for View {
 
     fn stop_model_file(&mut self, _id: usize) {}
 
-    async fn file_colour(&mut self, _entry: Option<&str>, _name: &str) -> Option<String> {
-        None
+    async fn file_colour(&mut self, entry: Option<&str>, name: &str) -> Option<String> {
+        (self.colours.as_mut()?)(entry?, name).await
     }
 
     fn camera(&mut self, out: &mut [f32]) -> bool {

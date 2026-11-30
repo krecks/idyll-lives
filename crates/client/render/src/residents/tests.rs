@@ -1334,3 +1334,19 @@ fn measure() {
         }
     }
 }
+
+/// A bed's quilt takes its bedding's colour off the file, as the TS's `fileColour` gives it (`bedSingle`'s sage, not
+/// the cream every quilt had while the view answered None).
+#[test]
+fn a_beds_file_gives_its_bedding_colour() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../web/public/assets/models/bedroom/bedSingle.glb"
+    );
+    let bytes = std::fs::read(path).expect("the bed's file");
+    assert_eq!(
+        file_colour(&bytes, "bedding_sage").as_deref(),
+        Some("#9CAE8B")
+    );
+    assert_eq!(file_colour(&bytes, "no such material"), None);
+}

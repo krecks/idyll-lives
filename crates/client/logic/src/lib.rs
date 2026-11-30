@@ -6,11 +6,14 @@ pub mod bench_flags;
 pub mod buy_catalog;
 pub mod flat_build;
 pub mod format;
+pub mod homes;
 pub mod game_controls;
 pub mod game_state;
 pub mod keys;
 pub mod land_tools;
 pub mod map_view;
+pub mod new_game;
+pub mod new_game_report;
 pub mod open_lots;
 pub mod place;
 pub mod room_overlay;
@@ -21,3 +24,6 @@ pub mod tag_layout;
 pub mod town_small;
 pub mod ui_updates;
 pub mod walk_rules;
+
+#[cfg(test)]
+mod flow_tests;

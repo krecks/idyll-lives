@@ -10,7 +10,7 @@
 mod goals;
 mod grid;
 pub mod sample;
-mod words;
+pub mod words;
 
 pub use grid::{HOUR, Work, rotate, slot_at};
 pub use words::{WishAction, WishInfo, describe_home_wish, goal_text};

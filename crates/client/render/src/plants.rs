@@ -114,6 +114,8 @@ pub struct Plants {
     baker: Option<bake::Baker>,
     /// Instances placed (`attach`): a copy's meshes and its card.
     pub instances: usize,
+    /// The instances kept out of sight where the ground is dug away (`dig`).
+    dug: Vec<u32>,
 }
 
 /// A tree model's card: its key, its material slot, its place among the scene's cards, the template it is baked
@@ -178,6 +180,7 @@ impl Plants {
             cells: Vec::new(),
             baker: None,
             instances: 0,
+            dug: Vec::new(),
         };
         let mut squares: HashMap<(String, u8), u32> = HashMap::new();
         let woods = layout.woods();
@@ -398,6 +401,29 @@ impl Plants {
 
     /// Every copy placed in `lot` (whose scene made the templates): a region of its own, an instance a mesh of a
     /// copy, square by square (a square is a run of rows); the squares' middles.
+    /// The copies standing inside `rect` (x0, z0, x1, z1, game space; None: nowhere) kept out of sight, whatever the
+    /// squares' and cells' own showing says meanwhile: the ground dug away over a basement in view (`applyDig`: the
+    /// woods and the flowers are the landscape's).
+    pub fn dig(&mut self, lot: &mut Lot, rect: Option<[f32; 4]>) {
+        let was = !self.dug.is_empty();
+        for id in self.dug.drain(..) {
+            lot.core.instances.set_veiled(id, false);
+        }
+        if let Some([x0, z0, x1, z1]) = rect {
+            let ids = (self.squares.iter().flat_map(|s| &s.ids)).chain(self.cells.iter().flat_map(|c| &c.cards));
+            for &id in ids {
+                let [x, _, z] = lot.core.instances.get(id).point([0.0; 3]);
+                if x > x0 && x < x1 && z > z0 && z < z1 {
+                    lot.core.instances.set_veiled(id, true);
+                    self.dug.push(id);
+                }
+            }
+        }
+        if was || !self.dug.is_empty() {
+            lot.sun.moved(false);
+        }
+    }
+
     pub fn attach(&mut self, lot: &mut Lot, gpu: &Gpu) {
         let mut order: Vec<(u32, usize, usize)> = Vec::new();
         for (b, batch) in self.batches.iter().enumerate() {

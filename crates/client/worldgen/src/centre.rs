@@ -15,7 +15,7 @@ use crate::town_types::Rect;
 pub const MARGIN: f64 = 8.0;
 
 /// The land of a town's tiles a lot may still take: not a road, not a green, not taken yet (`town.ts` `Ground`).
-/// (The TS shares the roads' and greens' mask between grounds of the same roads in a `WeakMap`: left out, G-09.)
+/// (The TS shares the roads' and greens' mask between grounds of the same roads in a `WeakMap`: left out; `edit::ground` keeps the base ground per thread.)
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ground {
     pub w: usize,

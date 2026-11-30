@@ -16,12 +16,14 @@
 // a glint (`SUN_GLINT`, at most `SUN_MOST`; the sky's reflection as it is). Eleven reads a pixel, every one outside
 // any branch (implicit derivatives want uniform control flow). The look's numbers are today's `WATER` (tune.ts
 // `water`), as constants: `?tune=water` is not read (a live tune needs them in a uniform block).
+// Over a basement in view it is dug away whole, as today's (`digInto(.., water)`).
 // Its depth written, as today's (a blended StandardMaterial keeps `depthWrite`; R-16: with `depth=test` the sheet drew
 // nothing from the lot's bundles, not chased: render-plan/notes/R-16.md).
 //@ pipeline water passes=main blend=alpha depth=write layout=outdoor
 #include "lib/vertex.wgsl"
 #include "lit.wgsl"
 #include "lib/outdoor.wgsl"
+#include "cutaway.wgsl"
 
 /// The water's base colour (#2F6F86, decoded) and opacity, its gloss (1 - its roughness 0.12).
 const COLOUR: vec3f = vec3f(0.024223, 0.160444, 0.242796);
@@ -147,5 +149,10 @@ fn fs(v: VsOut) -> @location(0) vec4f {
     light_sun(&l, s, 1.0);
     // The sun's own highlight held to a glint (the lights' only: the sky's reflection is `l.reflection`).
     l.specular = min(l.specular * SUN_GLINT, vec3f(SUN_MOST));
+    // Dug away at any height over a basement in view (`cutaway.wgsl`'s `FLAG_DIG_WHOLE`: the sea's sheet runs under
+    // the land and would show in the pit), after every read.
+    if (dug(v.world, FLAG_DIG_WHOLE)) {
+        discard;
+    }
     return vec4f(light_end(l, s), mix(OPACITY, 1.0, w.foam * 0.9));
 }

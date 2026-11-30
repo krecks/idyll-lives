@@ -542,7 +542,12 @@ impl Speech for Link<'_> {
         job
     }
     fn take_clips(&mut self) -> Vec<(u32, Option<Clip>)> {
-        let out = std::mem::take(&mut self.hub.voice_out);
+        // (Only the director's: Settings' sample and speed test wait on theirs.)
+        let (out, others) = std::mem::take(&mut self.hub.voice_out)
+            .into_iter()
+            .partition(|(job, _)| self.keep.contains_key(job));
+        self.hub.voice_out = others;
+        let out: Vec<(u32, Outcome<ml::Clip>)> = out;
         out.into_iter()
             .map(|(job, o)| {
                 let kept = self.keep.remove(&job);
@@ -791,4 +796,231 @@ impl Moments for Told<'_> {
     fn moment(&self, text: &TalkText, req: &LineRequest, f: &Frame) -> Option<Moment> {
         gather_moment(text, self.content, self, req, f)
     }
+}
+
+// ---- Settings > Voices: the model's state, a sample, the speed test (`SettingsPanel.svelte`, `voice/service`) ----
+
+/// The speed test's result as kept (`littlelives.voiceBench`, `BenchResult`).
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Bench {
+    rtf: f64,
+    line_ms: f64,
+    worst_frame_ms: f64,
+    cores: f64,
+    model: String,
+    device: String,
+    date: String,
+}
+
+const BENCH_KEY: &str = "littlelives.voiceBench";
+const BENCH_LINES: [&str; 3] = [
+    "Hello there!",
+    "I'm so hungry, I could eat a whole pizza by myself.",
+    "What a lovely garden. I should water the roses before it gets dark.",
+];
+
+#[derive(Default)]
+struct Tryout {
+    sampling: bool,
+    samples: u32,
+    /// The speed test running: the frames' gaps meanwhile (the last frame's time, the worst gap, ms).
+    testing: Option<(f64, f64)>,
+    /// The kept result, read once (None inside: none valid for this model and computer); a new one to store.
+    bench: Option<Option<Bench>>,
+    store: bool,
+}
+
+thread_local! {
+    static TRYOUT: RefCell<Tryout> = RefCell::default();
+}
+
+fn cores() -> f64 {
+    worker::get(
+        &worker::get(&js_sys::global(), "navigator"),
+        "hardwareConcurrency",
+    )
+    .as_f64()
+    .unwrap_or(0.0)
+}
+
+async fn sleep(ms: f64) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        let global = js_sys::global();
+        let set: js_sys::Function = worker::get(&global, "setTimeout").unchecked_into();
+        let _ = set.call2(&global, &resolve, &ms.into());
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+}
+
+/// What Settings > Voices shows (`voiceStatus`): the services' if made, else not loaded. Called each frame while
+/// the page is open or the speed test runs: the test's frames are these; its result is kept in `local`.
+pub fn tryout(
+    local: &mut client_web::storage::Local,
+    now: f64,
+) -> client_ui::screens::shell::VoiceTry {
+    use client_ui::screens::shell::{VoiceBench, VoiceState, VoiceTry};
+    let status = HUB.with(|h| h.borrow().as_ref().map(|h| h.borrow().voice.status.clone()));
+    TRYOUT.with(|t| {
+        let mut t = t.borrow_mut();
+        if let Some((last, worst)) = &mut t.testing {
+            *worst = worst.max(now - *last);
+            *last = now;
+        }
+        let kept = || -> Option<Bench> {
+            let b: Bench = serde_json::from_str(local.get(BENCH_KEY)?).ok()?;
+            (b.model == ml::VOICE_MODEL_ID && b.cores == cores()).then_some(b)
+        };
+        let bench = t.bench.get_or_insert_with(kept).clone();
+        if std::mem::take(&mut t.store)
+            && let Some(text) = bench.as_ref().and_then(|b| serde_json::to_string(b).ok())
+        {
+            local.set(BENCH_KEY, text);
+        }
+        let mut v = VoiceTry {
+            bench: bench.map(|b| VoiceBench {
+                on_cpu: b.device == "cpu",
+                line_ms: b.line_ms,
+                rtf: b.rtf,
+                worst_frame_ms: b.worst_frame_ms,
+            }),
+            sampling: t.sampling,
+            testing: t.testing.is_some(),
+            download_mb: ml::voice_files("")
+                .iter()
+                .map(|f| f.size as f64)
+                .sum::<f64>()
+                / 1e6,
+            ..VoiceTry::default()
+        };
+        if let Some(s) = status {
+            v.state = match s.state {
+                State::Loading => VoiceState::Loading,
+                State::Ready => VoiceState::Ready,
+                State::Error => VoiceState::Error,
+                _ => VoiceState::Off,
+            };
+            v.on_cpu = s.device == Some(Device::Cpu);
+            v.progress = s.progress as f32;
+            v.error = s.error;
+        }
+        v
+    })
+}
+
+/// The services (made with `s` if there are none yet), once they are.
+async fn hub_for(s: &Settings, wake: Rc<dyn Fn()>) -> Option<HubRef> {
+    make_hub(voice_settings(s), wake);
+    for _ in 0..600 {
+        if let Some(h) = HUB.with(|h| h.borrow().clone()) {
+            return Some(h);
+        }
+        sleep(50.0).await;
+    }
+    None
+}
+
+/// "Hear a sample": a woman's line, then a man's, each in a voice of the ten.
+pub fn hear_sample(s: &Settings, wake: Rc<dyn Fn()>) {
+    let n = TRYOUT.with(|t| {
+        let mut t = t.borrow_mut();
+        (!std::mem::replace(&mut t.sampling, true)).then(|| {
+            t.samples += 1;
+            t.samples
+        })
+    });
+    let Some(n) = n else { return };
+    let s = s.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        let male = n % 2 == 0;
+        let text = if male {
+            "Hey! I'm one of your residents. Is this what I sound like?"
+        } else {
+            "Hi! I'm one of your residents. This is how I sound."
+        };
+        let voice = client_base::voices::voice_for(
+            f64::from(n),
+            Some(if male { "male" } else { "female" }),
+            None,
+            None,
+        );
+        if let Some(hub) = hub_for(&s, wake.clone()).await {
+            match client_ml::service::web::synthesize_on(&hub, text, &ml_voice(&voice)).await {
+                Ok(clip) => {
+                    sound::with(|h| h.clip_play(clip.samples, Place::default()));
+                }
+                Err(e) => web_sys::console::warn_1(&format!("[voices] the sample: {e}").into()),
+            }
+        }
+        TRYOUT.with(|t| t.borrow_mut().sampling = false);
+        wake();
+    });
+}
+
+/// "Speed test" (`runBenchmark`): three typical lines made while the frames go on; how fast, and the worst frame.
+pub fn speed_test(s: &Settings, wake: Rc<dyn Fn()>) {
+    if TRYOUT.with(|t| t.borrow().testing.is_some()) {
+        return;
+    }
+    TRYOUT.with(|t| t.borrow_mut().testing = Some((f64::NAN, 0.0)));
+    let s = s.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        let result = async {
+            let hub = hub_for(&s, wake.clone()).await.ok_or("no services")?;
+            // The voice the speed test uses: one of the bundled men's (Arlo), as he is.
+            let v = ml::VoiceParams {
+                style: "M1".into(),
+                pitch: 1.0,
+                depth: 1.0,
+                speed: 1.0,
+            };
+            // (A warm-up: the graphics card sets up its kernels.)
+            client_ml::service::web::synthesize_on(&hub, "Ready.", &v).await?;
+            // (The frames are watched from here.)
+            TRYOUT.with(|t| t.borrow_mut().testing = Some((worker::now(), 0.0)));
+            let mut runs = Vec::new();
+            for line in BENCH_LINES {
+                let start = worker::now();
+                let clip = client_ml::service::web::synthesize_on(&hub, line, &v).await?;
+                let ms = worker::now() - start;
+                runs.push((
+                    ms,
+                    ms / 1000.0 / (clip.samples.len() as f64 / ml::SAMPLE_RATE),
+                ));
+            }
+            let median = |k: fn(&(f64, f64)) -> f64| {
+                let mut xs: Vec<f64> = runs.iter().map(k).collect();
+                xs.sort_by(f64::total_cmp);
+                xs[xs.len() / 2]
+            };
+            let device = hub.borrow().voice.status.device;
+            Ok::<Bench, String>(Bench {
+                rtf: median(|r| r.1),
+                line_ms: median(|r| r.0),
+                worst_frame_ms: TRYOUT.with(|t| t.borrow().testing.map_or(0.0, |t| t.1)),
+                cores: cores(),
+                model: ml::VOICE_MODEL_ID.into(),
+                device: if device == Some(Device::Cpu) {
+                    "cpu"
+                } else {
+                    "gpu"
+                }
+                .into(),
+                date: js_sys::Date::new_0().to_iso_string().into(),
+            })
+        }
+        .await;
+        TRYOUT.with(|t| {
+            let mut t = t.borrow_mut();
+            t.testing = None;
+            match result {
+                Ok(b) => {
+                    t.bench = Some(Some(b));
+                    t.store = true;
+                }
+                Err(e) => web_sys::console::warn_1(&format!("[voices] the speed test: {e}").into()),
+            }
+        });
+        wake();
+    });
 }

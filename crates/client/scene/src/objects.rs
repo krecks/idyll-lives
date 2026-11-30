@@ -49,6 +49,10 @@ pub trait LotView {
     fn in_view(&self, x: f64, z: f64, margin: f64) -> bool;
     /// Whether a ground point (tiles) on storey `k` is in a flat that may not be shown open.
     fn closed(&self, x: f64, z: f64, k: f64) -> bool;
+    /// The things of every storey, the basement's too (a lot built once for whichever storey comes into view).
+    fn every_storey(&self) -> bool {
+        false
+    }
 }
 
 /// What of the world the lot's things read (the game's `World` has it).
@@ -122,7 +126,9 @@ pub fn plan(
                 .object(&o.def)
                 .and_then(|d| d.stairs)
                 .unwrap_or(false);
-        if !((storey_shown(k, storey) || down) && view.in_view(x, z, 0.0) && !view.closed(x, z, k))
+        if !((view.every_storey() || storey_shown(k, storey) || down)
+            && view.in_view(x, z, 0.0)
+            && !view.closed(x, z, k))
         {
             continue;
         }
