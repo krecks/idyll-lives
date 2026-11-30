@@ -419,7 +419,7 @@ impl Ui {
                 | "Backspace"
         );
         if moves && self.tree.element(node).sense & sense::KEYS != 0 {
-            self.kept.get_mut(&id).expect("kept").key = Some(key.into());
+            self.kept.get_mut(&id).expect("kept").keys.push(key.into());
             self.touch(Some(id));
             return true;
         }

@@ -44,10 +44,11 @@ pub enum Mode {
 /// What the grid keeps between builds: who is who (to see a held block before it is built), and where it is.
 #[derive(Default)]
 pub struct Memo {
-    ids: HashMap<Id, (usize, Mode)>,
-    /// The body of the days and the window it scrolls in (interface pixels), as of the last layout.
+    held: HashMap<Id, (usize, Mode)>,
+    /// The body of the days and the window it scrolls in (interface pixels), as of the last `refresh`.
     pub body: Option<[f32; 4]>,
     pub view: Option<[f32; 4]>,
+    ids: Option<(Id, Id)>,
     scrolled: bool,
 }
 
@@ -145,13 +146,21 @@ const MARKS: [(BlockStatus, &str, Color); 5] = [
 ];
 
 impl Memo {
+    /// Where the body and its window are now (a scroll moves them without a build).
+    pub fn refresh(&mut self, ui: &crate::kit::Ui) {
+        if let Some((body, view)) = self.ids {
+            self.body = ui.rect(body);
+            self.view = ui.rect(view);
+        }
+    }
+
     /// The week.
     pub fn week(&mut self, b: &mut Build, w: &Week, selected: Option<usize>) -> Edit {
         let mut edit = Edit::default();
         let content = w.content;
         // The block that is held (it went down on one of last build's) and how far it was taken.
         let held = b.ui.press.filter(|p| p.moved).and_then(|p| {
-            let (i, mode) = *self.ids.get(&p.id)?;
+            let (i, mode) = *self.held.get(&p.id)?;
             let at = b.pointer();
             Some((i, mode, [at[0] - p.at[0], at[1] - p.at[1]]))
         });
@@ -276,6 +285,9 @@ impl Memo {
                 });
             });
             self.view = scroller.rect;
+            if let Some(ids) = &mut self.ids {
+                ids.1 = scroller.id;
+            }
             // The view starts at 06:00 (once the first layout has said how far it can scroll).
             if !self.scrolled {
                 match b.ui.kept.get(&scroller.id).map(|k| k.node) {
@@ -287,7 +299,7 @@ impl Memo {
                 }
             }
         });
-        self.ids = ids;
+        self.held = ids;
         edit
     }
 
@@ -480,13 +492,19 @@ impl Memo {
                     list[i] = dragged(content, &list[i], Mode::Move, by, col);
                     edit.list = Some(list);
                 }
-                if let Some(key) = resp.key.as_deref() {
+                if !resp.keys.is_empty() {
+                    // (Keys that came within one frame all count, in order; a removed block takes no more.)
                     let mut list = w.routines.to_vec();
-                    if key_edit(content, &mut list, i, key) {
-                        edit.list = Some(list);
+                    let mut changed = false;
+                    for key in &resp.keys {
+                        changed |= key_edit(content, &mut list, i, key);
+                        if list.len() < w.routines.len() {
+                            edit.select = Some(None);
+                            break;
+                        }
                     }
-                    if key == "Delete" || key == "Backspace" {
-                        edit.select = Some(None);
+                    if changed {
+                        edit.list = Some(list);
                     }
                 }
             }

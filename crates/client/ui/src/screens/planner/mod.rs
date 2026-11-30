@@ -21,6 +21,7 @@ use crate::layout::taffy::AlignItems;
 use crate::paint::Color;
 use client_base::content_index::Content;
 use client_base::protocol_ui::{GoalIn, Routine, RoutineIn, SimView};
+use serde::Serialize;
 use client_logic::format::WEEKDAYS;
 use client_logic::planner::{DAY, SNAP, activity_color, activity_label, conflicts, duration, hhmm};
 
@@ -60,7 +61,8 @@ pub struct Data<'a> {
 }
 
 /// What the screen asks the game to do.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Cmd {
     /// A resident's week (None: the household's).
     SetRoutines(Option<f64>, Vec<RoutineIn>),
@@ -155,6 +157,8 @@ pub struct Planner {
     start_text: String,
     start_focus: bool,
     preset: Option<usize>,
+    /// A household block just skipped or taken back: (resident, block, skipped, until when it is shown as asked).
+    skips: Vec<(f64, f64, bool, f64)>,
     form: goals::Form,
     out: Vec<Cmd>,
 }
@@ -188,12 +192,14 @@ impl Planner {
     /// Something is waiting for its time: the screen is to be built again at `now` or later.
     pub fn due(&self, now: f64) -> bool {
         self.open
-            && (self.send_at.is_some_and(|t| now >= t) || self.sync_at.is_some_and(|t| now >= t))
+            && (self.send_at.is_some_and(|t| now >= t)
+                || self.sync_at.is_some_and(|t| now >= t)
+                || self.skips.iter().any(|k| now >= k.3))
     }
 
     /// Whether a timer is running (the host keeps asking for frames, or calls `due`).
     pub fn pending(&self) -> bool {
-        self.send_at.is_some() || self.sync_at.is_some()
+        self.send_at.is_some() || self.sync_at.is_some() || !self.skips.is_empty()
     }
 
     fn change(&mut self, list: Vec<RoutineIn>, now: f64) {
@@ -213,6 +219,7 @@ impl Planner {
     }
 
     fn timers(&mut self, now: f64) {
+        self.skips.retain(|k| now < k.3);
         if self.send_at.is_some_and(|t| now >= t) {
             self.send(now);
         }
@@ -286,6 +293,7 @@ impl Planner {
 
     fn body(&mut self, b: &mut Build, d: &Data) {
         let now = b.now();
+        self.grid.refresh(b.ui);
         let content = d.content;
         // Opened on a baby, or on someone gone: the household's plan, shown and edited as such.
         let who = self.for_.filter(|id| d.sims.iter().any(|s| s.id == *id));
@@ -309,7 +317,7 @@ impl Planner {
         let mut pick: Option<Option<f64>> = None;
         let mut out = Vec::new();
 
-        b.with(El::column().key("planner").gap(12.0).w_full().pad(20.0), |b| {
+        b.with(El::column().key("planner").gap(12.0).w_full(), |b| {
             b.with(El::row().key("who").gap(6.0).wrap().role("group").named("Whose plan"), |b| {
                 if b
                     .button(Button::new("Everyone").pressed(who.is_none()).tone(Tone::Ghost))
@@ -578,7 +586,6 @@ impl Planner {
         now: f64,
     ) {
         let content = d.content;
-        let _ = now;
         if let Some(i) = self.selected.filter(|i| *i < routines.len()) {
             self.editor(b, d, routines, i, set, select);
         } else if let Some(s) = sim.filter(|_| !d.household.is_empty()) {
@@ -590,7 +597,9 @@ impl Planner {
             b.with(El::column().key("template").gap(4.0).w_full(), |b| {
                 b.eyebrow("Household blocks");
                 for r in d.household {
-                    let off = skipped.contains(&r.id);
+                    // (What was just asked shows at once; the sim's own answer takes over after a moment.)
+                    let asked = self.skips.iter().rev().find(|k| k.0 == s.id && k.1 == r.id);
+                    let off = asked.map_or_else(|| skipped.contains(&r.id), |k| k.2);
                     let mut on = !off;
                     let words = format!(
                         "{} · {}",
@@ -603,6 +612,7 @@ impl Planner {
                             routine: r.id,
                             skip: !on,
                         });
+                        self.skips.push((s.id, r.id, !on, now + SYNC_MS));
                     }
                 }
             });

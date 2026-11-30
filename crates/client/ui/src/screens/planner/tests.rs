@@ -330,6 +330,7 @@ fn a_chosen_activity_is_added_where_the_calendar_is_clicked() {
             .map(|a| a.1.as_str()),
         Some("true")
     );
+    page.planner.grid.refresh(&page.ui);
     let [x, y, w, _] = page.planner.grid.body.expect("laid out");
     // Thursday at 10:00 (a column is a seventh of the width; an hour is 26 px).
     page.ui.pointer(
@@ -368,6 +369,7 @@ fn a_dragged_block_moves_and_goes_to_the_sim_when_it_is_let_go() {
     let mut page = Page::new();
     let from = page.centre("Work out, Mon 06:30, 45 min");
     // Two days over and 130 px (5 hours) down, in steps.
+    page.planner.grid.refresh(&page.ui);
     let col = page.planner.grid.body.expect("the grid is laid out")[2] / 7.0;
     page.drag(from, [col * 2.0, 26.0 * 3.0]);
     // (Nothing is sent before the edit's 300 ms are over.)
@@ -454,4 +456,35 @@ fn the_week_is_sent_once_and_taken_back_from_the_sim() {
     page.step(500.0);
     assert!(page.planner.local.is_none());
     assert!(!page.planner.pending());
+}
+
+#[test]
+fn keys_that_come_within_one_frame_all_count() {
+    let mut page = Page::new();
+    page.focus("Train: Cooking, Tue 18:00, 1 h");
+    for key in ["ArrowDown", "Shift+ArrowDown", "ArrowRight"] {
+        page.ui.key(key, false);
+    }
+    page.step(100.0);
+    page.step(300.0);
+    let list = page.sent().expect("sent").clone();
+    let train = list.iter().find(|r| r.activity == "train").unwrap();
+    assert_eq!((train.start, train.minutes, train.days), (1095.0, 75.0, 84.0));
+}
+
+#[test]
+fn an_activity_dragged_from_the_palette_is_added_where_it_is_dropped() {
+    let mut page = Page::new();
+    // A block is selected first (the editor is shown beside the week).
+    page.click("Sleep, Mon 22:30, 8 h");
+    let from = page.centre("Create");
+    page.planner.grid.refresh(&page.ui);
+    let [x, y, w, _] = page.planner.grid.body.expect("laid out");
+    // Saturday at 10:00.
+    let to = [x + w * 5.5 / 7.0, y + 600.0 * 26.0 / 60.0];
+    page.drag(from, [to[0] - from[0], to[1] - from[1]]);
+    page.step(400.0);
+    let list = page.sent().expect("sent").clone();
+    let created = list.iter().find(|r| r.activity == "create").expect("a block of the dragged activity");
+    assert_eq!((created.days, created.start), (32.0, 600.0));
 }

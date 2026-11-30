@@ -118,7 +118,8 @@ pub(crate) struct Kept {
     pub double: bool,
     pub secondary: bool,
     pub dropped: Option<[f32; 2]>,
-    pub key: Option<String>,
+    /// The keys pressed since (in order: several can come within a frame).
+    pub keys: Vec<String>,
     pub value: Option<String>,
     pub submitted: bool,
     pub cancelled: bool,
@@ -144,7 +145,7 @@ impl Kept {
             double: false,
             secondary: false,
             dropped: None,
-            key: None,
+            keys: Vec::new(),
             value: None,
             submitted: false,
             cancelled: false,
