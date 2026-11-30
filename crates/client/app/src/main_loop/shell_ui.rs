@@ -23,6 +23,7 @@ use client_ui::kit::{Canvas, Pointer, Ui};
 use client_ui::paint::{GLASS_BLUR, Painter};
 use client_game::persist::TAG_KINDS;
 use client_ui::screens::live::{self, Hud};
+use client_ui::screens::build::{self as build_screens, BuildUi, PICTURES_IMAGE, STAGE_IMAGE};
 use client_ui::screens::shell::{self as screens, Ask, Screen, Shell, TOAST_MS};
 use client_ui::text::Text;
 use client_web::events::{Input, PointerKind};
@@ -115,6 +116,31 @@ pub fn input(ui: &mut Ui, event: &Input) -> bool {
         }
         _ => false,
     }
+}
+
+/// "5 Mar": a saved date as the browser writes it (`{ day: 'numeric', month: 'short' }`).
+fn short_date(iso: &str) -> String {
+    let options = Object::new();
+    let _ = js_sys::Reflect::set(&options, &"day".into(), &"numeric".into());
+    let _ = js_sys::Reflect::set(&options, &"month".into(), &"short".into());
+    js_sys::Date::new(&iso.into()).to_locale_date_string("default", &options).into()
+}
+
+/// The blueprints kept in this browser, as Build mode's screens list them.
+fn blueprints_of(prefs: &client_game::persist::Prefs) -> Vec<build_screens::Blueprint> {
+    prefs
+        .blueprints()
+        .into_iter()
+        .map(|b| build_screens::Blueprint {
+            date: short_date(&b.date),
+            id: b.id,
+            name: b.name,
+            w: b.w,
+            d: b.d,
+            walls: b.walls,
+            things: b.things,
+        })
+        .collect()
 }
 
 /// What happened on a mirror element: `[kind, id, value]` as the shell's `mirror.rs` numbers them.
@@ -369,6 +395,12 @@ pub struct ShellUi {
     manifest: Manifest,
     icons_asked: std::collections::HashSet<String>,
     overlays_seen: (u64, u64, usize),
+    /// Build mode's screens (U-04): their state, whether the game is in Build mode and what they were last built
+    /// from, their icons asked for, the pictures' textures as the painter last took them.
+    build: BuildUi,
+    build_seen: (bool, bool, u64),
+    build_icons: bool,
+    build_images: (bool, u32),
     #[cfg(feature = "bench")]
     reported: (String, f64),
     /// `&measure=1` (bench builds): the GPU's passes, frames and the interface's work since the screens last
@@ -463,6 +495,10 @@ impl ShellUi {
             manifest: Rc::default(),
             icons_asked: ICONS.iter().map(|i| i.to_string()).collect(),
             overlays_seen: (0, 0, 0),
+            build: BuildUi::default(),
+            build_seen: (false, false, 0),
+            build_icons: false,
+            build_images: (false, 0),
             #[cfg(feature = "bench")]
             reported: (String::new(), 0.0),
             #[cfg(feature = "bench")]
@@ -600,6 +636,10 @@ impl ShellUi {
     /// An input event. Whether the shell's screens took it (else it is the game's, if one is shown and nothing
     /// holds it).
     pub fn event(&mut self, event: &Input) -> bool {
+        // (In Build mode the pointer's tag and the dock's folding follow the pointer.)
+        if self.build_seen.0 && matches!(event, Input::Pointer { kind: PointerKind::Move, .. }) {
+            self.ui.invalidate();
+        }
         if input(&mut self.ui, event) {
             return true;
         }
@@ -1105,8 +1145,40 @@ impl ShellUi {
                 self.ui.invalidate();
             }
         }
+        // Build mode's screens (U-04): their icons once, a build when what they show changed.
+        let playing = lot.as_ref().filter(|l| self.shell.screen == Screen::Game && l.shown());
+        if let Some(l) = playing {
+            if !self.build_icons
+                && let Some(content) = l.content()
+            {
+                self.build_icons = true;
+                let missing: Vec<String> =
+                    BuildUi::icons(content).into_iter().filter(|k| self.icons_asked.insert(k.clone())).collect();
+                self.icons(missing);
+            }
+            if let Some(seen) = l.build_state()
+                && seen != self.build_seen
+            {
+                self.build_seen = seen;
+                self.ui.invalidate();
+            }
+            if self.build.pending(now) {
+                self.ui.invalidate();
+            }
+        } else {
+            (self.build_seen.0, self.build_seen.1) = (false, false);
+        }
+        let blueprints = match playing {
+            Some(_) if self.build_seen.0 => blueprints_of(prefs),
+            _ => Vec::new(),
+        };
+        self.build.before(&self.ui);
+        let (tips, clock24h, reduced) =
+            (self.shell.settings.tips_seen.clone(), self.shell.settings.clock24h, self.shell.settings.reduced_motion);
+        let build = &mut self.build;
         let shell = &mut self.shell;
         let icon = |key: &str| icon_ids.get(key).copied();
+        let build_on = playing.is_some() && self.build_seen.0;
         let ui = &mut self.ui;
         let hud = &mut self.hud;
         let in_game = shell.screen == Screen::Game;
@@ -1121,7 +1193,7 @@ impl ShellUi {
         // (`?hud=0`: the game without its HUD, as the TS's `hud=0`: the measures' baseline.)
         let hud_on = param(&self.url, "hud") != Some("0");
         let played = lot.as_mut().filter(|_| in_game && shown && hud_on).and_then(|l| {
-            l.hud(size, scale, |session, picture, seen, over| {
+            l.hud(size, scale, |session, picture, seen, over, host| {
                 // The session's pause menu is the shell's: opened by the Escape ladder or the bar's button, closed by
                 // the shell's screens.
                 let asked = session.game.live.pause_menu;
@@ -1179,6 +1251,9 @@ impl ShellUi {
                         filters,
                     };
                     live::hud(b, hud, &view);
+                    if build_on {
+                        host.build_view(&session.game, &tips, clock24h, reduced, &blueprints, |v| build_screens::build_mode(b, build, v, now));
+                    }
                     screens::screen(b, shell);
                 });
                 hud.run(session);
@@ -1215,6 +1290,27 @@ impl ShellUi {
             }),
         };
         more |= hud_more;
+        // What Build mode's screens asked: done on the game; tips seen kept; the pictures' textures to the painter.
+        if let Some(l) = lot.as_mut().filter(|_| self.shell.screen == Screen::Game) {
+            more |= l.build_after(&mut self.build, prefs, now, f64::from(self.ui.scale()), f64::from(canvas.ratio));
+            let p = l.pictures.borrow();
+            if let (false, Some(view)) = (self.build_images.0, p.atlas()) {
+                self.painter.set_image(&renderer.gpu, PICTURES_IMAGE, view);
+                self.build_images.0 = true;
+            }
+            if p.stage_made != self.build_images.1
+                && let Some(view) = p.stage_view()
+            {
+                self.painter.set_image(&renderer.gpu, STAGE_IMAGE, view);
+                self.build_images.1 = p.stage_made;
+            }
+        } else {
+            self.build_images = (false, 0);
+        }
+        for tip in self.build.tips() {
+            self.shell.settings.tips_seen.push(tip);
+            self.shell.asks.push(Ask::Settings);
+        }
         if out.changed {
             renderer.gate.interface_changed();
         }
@@ -1241,6 +1337,9 @@ impl ShellUi {
                 }
             }
             let mut report = self.report();
+            if let Some(l) = lot.as_ref() {
+                report["build"] = l.build_report();
+            }
             if let Some(m) = &mut self.measure {
                 let s = &self.shell;
                 let key = format!("{:?} {:?} {:?} {}", s.screen, s.pause, s.overlay, s.settings.show_fps);

@@ -65,6 +65,7 @@ type BirdLife = client_scene::birds::Birds<birds::BirdDraw, birds::Manifest>;
 mod build_mode;
 mod house;
 mod overview;
+mod pictures;
 mod play;
 pub use play::Opened;
 #[cfg(feature = "bench")]
@@ -475,6 +476,8 @@ pub struct LotView {
     /// The previews a bench build's URL asks for (R-20; `lot_view/previews.rs`).
     #[cfg(feature = "bench")]
     previews: Option<previews::Previews>,
+    /// Build mode's screens' pictures: the catalog's and the item's stage (U-04, `lot_view/pictures.rs`).
+    pub pictures: RefCell<pictures::Pictures>,
     view: Option<PlotView>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
@@ -1658,6 +1661,7 @@ impl LotView {
             items: None,
             #[cfg(feature = "bench")]
             previews: previews::Previews::asked(url),
+            pictures: RefCell::default(),
             content: None,
             view: None,
             centre: [0.0; 3],
@@ -2524,6 +2528,7 @@ impl LotView {
         }
         // The session's share of the frame (before the camera's: what it asks of the camera is in this picture).
         let playing = self.play_frame(now, renderer);
+        let pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
         #[cfg(feature = "bench")]
         if let Some(p) = &mut self.previews {
@@ -3131,7 +3136,7 @@ impl LotView {
                 self.said = said;
             }
         }
-        moving || playing
+        moving || playing || pictures
     }
 
     /// The roaming camera's share of the frame (`roamFrame`), the camera posed: the chunks round it and the lot it
@@ -3404,6 +3409,7 @@ impl LotView {
     ) -> bool {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
+                self.pictures.get_mut().draw(frame);
                 #[cfg(feature = "bench")]
                 if let Some(p) = &mut self.previews {
                     p.draw(frame);

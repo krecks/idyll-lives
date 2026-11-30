@@ -13,6 +13,7 @@ pub mod land_tools;
 pub mod map_view;
 pub mod open_lots;
 pub mod place;
+pub mod room_overlay;
 pub mod planner;
 pub mod speed;
 pub mod stream_plan;

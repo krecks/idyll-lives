@@ -599,5 +599,16 @@ impl client_ui::screens::live::Play for Session {
     }
 }
 
+/// Build mode's screens' way to the game (U-04): the state their panels write, and an interface sound.
+impl client_ui::screens::build::Host for Session {
+    fn game_mut(&mut self) -> &mut Game {
+        &mut self.game
+    }
+
+    fn sound(&mut self, name: &'static str) {
+        self.play(name);
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests;
