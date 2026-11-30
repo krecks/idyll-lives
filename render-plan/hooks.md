@@ -62,8 +62,9 @@ structure, plan, objects, steps, watch, openings, wallLooks, floors, build, sims
 simScreen, project, send, save, autosave`; `__send`, `__world` (the things with each lamp's `off`, the lots, flats,
 households, who lives in town: not the walls and meshes), `__items`, `__addFunds`, `__showPlot`; `__controls.follow,
 inspect, lookAt, lookInside, setStorey, setSpeed, walkTo, useObject, frameHouse, setWallMode, setMode,
-setBuildTab`; and `__gameStats().session` (the cost rules' counts, the state's generations, the session's share of a
-frame). Its own, for `rs-session.mjs`: `__osw.session` (the state the golden trace compares, with the clock, the
+setBuildTab, enterWalk, exitWalk` (the last two G-12's); and `__gameStats().session` (the cost rules' counts, the
+state's generations, the session's share of a frame; G-12's `overlays`, `shots`, `walkViews`, `steers`, `walking`,
+`watching`). Its own, for `rs-session.mjs`: `__osw.session` (the state the golden trace compares, with the clock, the
 funds, toasts, the feed), `__osw.pick(x, y)`, `__osw.key(key)`, `__osw.click(x, y)`, `__osw.openMenu(id)`,
 `__osw.visible(on)`. The sound's (AU-03, `client_audio::hooks`, in `play.rs`): `__osw.sound()` (the world's loops, places, piece, sounds once, steps, street), `__osw.mix()` (null before sound can play), `__osw.soundOf(object, use, anim?, recipe?)`, and `__gameStats().session.sound` (what the producer did: records, uploads, the engine's voices playing, peak, errors, quanta over budget). Still D-02's: `__osw.focusSim, stats`, `__sims`, `__content`, `__renderer`,
 `__places`, `__lookInside`, `__cars`, `__lights`, `__customise`, `__crash` and the rest of the table.

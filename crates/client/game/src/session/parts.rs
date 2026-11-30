@@ -198,6 +198,8 @@ pub trait Director {
     }
     fn note_built(&mut self, _objects: &[f64], _now: f64) {}
     fn note_events(&mut self, _events: &[SocialEvent], _now: f64) {}
+    /// The settings changed (its pace, reduced motion).
+    fn settings(&mut self, _settings: &client_base::settings::Settings) {}
 }
 
 /// Walk mode (`WalkMode`).
@@ -206,10 +208,34 @@ pub trait Walk {
     fn enter(&mut self, _id: f64, _out: &mut Vec<Effect>) -> bool {
         false
     }
+    /// The camera went into the walker's head (`Effect::WalkView`) looking this way.
+    fn looked_from(&mut self, _heading: f64) {}
     fn exit(&mut self, _out: &mut Vec<Effect>) {}
     /// Whoever stands in front of the walker within `reach` tiles.
     fn facing(&self, _reach: f64) -> Option<f64> {
         None
+    }
+    /// A key down or up (`blocked`: a menu or the chat has the keys). True: F went down (use what's in front).
+    fn key(&mut self, _key: &str, _down: bool, _blocked: bool) -> bool {
+        false
+    }
+    /// Every key let go (the window lost the focus).
+    fn blur(&mut self) {}
+    /// A press (`Some(true)`), a release (`Some(false)`) or a move of the pointer: a drag looks round.
+    fn pointer(&mut self, _down: Option<bool>, _x: f64, _y: f64, _out: &mut Vec<Effect>) {}
+    /// A frame: the held keys steer (`fits`: a point a steer may aim at). True when the walker is gone.
+    fn tick(
+        &mut self,
+        _now: f64,
+        _busy: bool,
+        _fits: &dyn Fn(f64, f64) -> bool,
+        _out: &mut Vec<Effect>,
+    ) -> bool {
+        false
+    }
+    /// A key is held or a walk is to be stopped: the frames must go on.
+    fn walking(&self) -> bool {
+        false
     }
 }
 
