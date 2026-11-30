@@ -75,6 +75,11 @@ pub struct Tags {
 }
 
 impl Tags {
+    /// How many tags the game's state says, and how many are shown.
+    pub fn shown(&self) -> (usize, usize) {
+        (self.list.len(), self.placed.len())
+    }
+
     /// Whether the tags follow the picture: frames must keep coming while the town view is in.
     pub fn live(&self) -> bool {
         self.near
@@ -210,7 +215,11 @@ impl Tags {
                     counts.tag_measures += 1;
                     let name = t.kind == "names";
                     let (w, h) = if name {
-                        (measure(&t.title, 12.0, 700) + 4.0, 16.0)
+                        (
+                            measure(&t.title, if t.tone == "area" { 14.0 } else { 12.0 }, 700)
+                                + 16.0,
+                            20.0,
+                        )
                     } else {
                         let words = measure(&t.title, 12.0, 700)
                             + if t.detail.is_empty() {
@@ -515,7 +524,8 @@ pub(crate) fn tags(b: &mut Build, h: &mut Hud, v: &View) {
             };
             let alpha = if tag.kind == "household" { mine } else { fade };
             let name = tag.kind == "names";
-            let el = El::new()
+            let el = El::column()
+                .align(AlignItems::CENTER)
                 .key(p.key.as_str())
                 .absolute(
                     Some(p.x - p.w / 2.0),
@@ -535,7 +545,12 @@ pub(crate) fn tags(b: &mut Build, h: &mut Hud, v: &View) {
             let r = b.with(el, |b| {
                 if name {
                     let size = if tag.tone == "area" { 14.0 } else { 12.0 };
-                    b.add(El::text(&tag.title, Style::new(size, 700), TEXT_STRONG).through());
+                    b.add(
+                        El::text(&tag.title, Style::new(size, 700), TEXT_STRONG)
+                            .pad_xy(6.0, 1.0)
+                            .bg(rgb(0xffffff, 0.55), RADIUS_PILL)
+                            .through(),
+                    );
                     return;
                 }
                 let (dot, ink) = tone_of(tag.tone);
@@ -583,7 +598,6 @@ pub(crate) fn tags(b: &mut Build, h: &mut Hud, v: &View) {
                             .key("stem")
                             .w(2.0)
                             .h(STEM as f32)
-                            .margin(p.w / 2.0 - 1.0, 0.0, 0.0, 0.0)
                             .bg(GLASS_STRONG, 1.0)
                             .through(),
                     );

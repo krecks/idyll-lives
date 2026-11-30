@@ -201,6 +201,141 @@ await page.keyboard.press('Escape');
 await page.waitForTimeout(500);
 check('Escape closes it again', (await page.getByRole('button', { name: 'Resume' }).count()) === 0);
 
+// 6. A thing's pie menu, a resident's social menu, the job board.
+const session = () => page.evaluate(async () => (await window.__osw?.session?.()) ?? null);
+await page.keyboard.press('0');
+await page.evaluate(() => window.__controls.frameHouse());
+await page.evaluate(() => window.__controls.inspect(0));
+await page.waitForTimeout(2500);
+const things = await page.evaluate(async () => {
+  const [objects, home] = [await window.__osw.objects(), await window.__osw.home()];
+  const world = await window.__world();
+  const out = [];
+  for (const o of objects) {
+    const w = world.objects.find((x) => x.id === o.id);
+    if (!w || o.x < home.x || o.z < home.z || o.x >= home.x + home.w || o.z >= home.z + home.d) continue;
+    const at = await window.__osw.project(o.x + w.w / 2, 0.4, o.z + w.d / 2);
+    if (!at || at.x < 360 || at.y < 120 || at.x > innerWidth - 360 || at.y > innerHeight - 140) continue;
+    const pick = await window.__osw.pick(at.x, at.y);
+    if (pick.objectId === o.id) out.push({ id: o.id, at });
+  }
+  return out;
+});
+let pie = null;
+for (const thing of things) {
+  await page.mouse.click(thing.at.x, thing.at.y);
+  await page.waitForTimeout(500);
+  if ((await page.getByRole('menuitem').count()) > 0 && (await page.locator('[role=menuitem]:not([disabled])').count()) > 0) {
+    pie = thing;
+    break;
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+}
+check("a click on a thing: its pie menu in the mirror (role menu, its entries menuitems)", !!pie && (await page.getByRole('menu').count()) === 1, things.length);
+if (pie) {
+  await shot(page, 'pie');
+  const entry = page.locator('[role=menuitem]:not([disabled])').first();
+  const label = await entry.getAttribute('aria-label') ?? await entry.textContent();
+  await entry.click();
+  await page.waitForTimeout(500);
+  const t = await session();
+  check(`an entry pressed ("${label}"): the menu closes, the use is sent`, (await page.getByRole('menu').count()) === 0 && t?.menu === null, t?.menu);
+}
+// (Someone else on screen, drawn: a click on them with Finn looked at is a social menu.)
+await page.evaluate(() => window.__controls.inspect(0));
+await page.waitForTimeout(300);
+const others = await page.evaluate(async () => {
+  const out = [];
+  for (const s of await window.__osw.sims()) {
+    if (s.id === 0) continue;
+    const at = await window.__osw.simScreen(s.id);
+    if (at && at.x > 340 && at.y > 120 && at.x < innerWidth - 340 && at.y < innerHeight - 140) out.push({ id: s.id, at });
+  }
+  return out;
+});
+let social = false;
+for (const other of others.slice(0, 8)) {
+  for (const down of [0, 15, 30]) {
+    await page.mouse.click(other.at.x, other.at.y + down);
+    await page.waitForTimeout(600);
+    if ((await page.locator('.social[role=dialog]').count()) > 0) {
+      social = true;
+      break;
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(150);
+    if ((await session())?.pauseMenu) await page.keyboard.press('Escape');
+    await page.evaluate(() => window.__controls.inspect(0));
+  }
+  if (social) break;
+}
+// (The session finds no resident under a click on one not drawn on the lot (a passer-by): then there is nothing to check.)
+if (social || (await session())?.socialMenu) check(`a click on another resident: the social menu (a dialog named "Interact with …")`, social, others.slice(0, 3));
+else console.log(`SKIP a click on another resident: none of the ${others.length} on screen was picked by the session (none drawn on the lot)`);
+if (social) {
+  await page.locator('.social .option:not([disabled])').nth(1).waitFor({ timeout: 4000 }).catch(() => {});
+  await shot(page, 'social');
+  check('its options came from the sim', (await page.locator('.social .option').count()) > 1, await page.locator('.social .option').count());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  check('Escape closes it', (await page.locator('.social[role=dialog]').count()) === 0);
+}
+await page.evaluate(() => window.__controls.inspect(0));
+await page.locator('.panel [role=tab]').first().waitFor({ timeout: 5000 }).catch(() => {});
+await page.getByRole('tab', { name: /Career/ }).click();
+await page.getByRole('button', { name: /Find a job|Browse/ }).first().click();
+await page.getByRole('dialog', { name: 'Job board' }).waitFor({ timeout: 5000 }).catch(() => {});
+check('the job board opens from the Career tab', (await page.getByRole('dialog', { name: 'Job board' }).count()) === 1);
+await page.waitForTimeout(600);
+const fields = await page.locator('.cats [role=button], .cats button').count();
+check('its fields listed', fields > 3, fields);
+await page.getByRole('searchbox', { name: 'Search jobs' }).fill('chef').catch(async () => page.locator('input[type=search]').fill('chef'));
+await page.waitForTimeout(800);
+const hits = await page.locator('.board [role=listitem]').count();
+check('a search finds positions', hits > 0, hits);
+await shot(page, 'job-board');
+await page.getByRole('button', { name: 'Close job board' }).click();
+await page.waitForTimeout(400);
+check('Close closes it', (await page.getByRole('dialog', { name: 'Job board' }).count()) === 0);
+await page.evaluate(() => window.__controls.inspect(null));
+
+// 7. The town view: the tags over the town, the side column, laid out only when something moved.
+await page.keyboard.press('1');
+const view = page.locator('canvas').first();
+const box = await view.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+for (let i = 0; i < 40; i++) {
+  await page.mouse.wheel(0, 400);
+  await page.waitForTimeout(40);
+}
+await page.waitForTimeout(2500);
+const tagCount = await page.locator('.tags .pin').count();
+check('zoomed out to the town view: the tags over the town', tagCount > 3, tagCount);
+check('the side column: "Today in …" and the tag menu', (await page.getByRole('region', { name: /^Today in/ }).count()) === 1 && (await page.getByRole('group', { name: 'Tags' }).count()) === 1);
+await shot(page, 'town-view');
+await page.keyboard.press('0');
+await page.waitForTimeout(800);
+const u0 = await stats();
+await page.waitForTimeout(2000);
+const u1 = await stats();
+check('paused and still: the tags lay out nothing (only skips)', u1?.hud?.tagLayouts === u0?.hud?.tagLayouts && u1?.hud?.tagSkips > u0?.hud?.tagSkips, [u0?.hud, u1?.hud]);
+check('their words measured once each, not every frame', (u1?.hud?.tagMeasures ?? 0) < (u1?.hud?.tagLayouts ?? 0) + tagCount * 4, u1?.hud);
+const places = page.getByRole('button', { name: 'Places' });
+await places.click();
+await page.waitForTimeout(600);
+check('a tag filter toggled (Places off)', (await places.getAttribute('aria-pressed')) === 'false', await places.getAttribute('aria-pressed'));
+await places.click();
+await page.waitForTimeout(400);
+const placeTag = page.locator('.tags .tag.place, .tags .tag.closed').first();
+if (await placeTag.count()) {
+  await placeTag.click();
+  await page.waitForTimeout(800);
+  check("a place's tag pressed: its card in the side column", (await page.locator('.side .chosen').count()) === 1);
+  await shot(page, 'town-card');
+}
+await page.keyboard.press('1');
+
 // 5. The cost rules.
 const t0 = await stats();
 await page.waitForTimeout(3000);

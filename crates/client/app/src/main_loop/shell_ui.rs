@@ -353,6 +353,9 @@ pub struct ShellUi {
     hud_from: u64,
     hud_icons: bool,
     pause_seen: bool,
+    /// The game's lot view was told the canvas' size (it is made after the page's resize came: its picks and the
+    /// HUD's projections need it).
+    lot_sized: bool,
     /// Where the site's files are (`client.wasm`'s folder).
     assets: String,
     /// The canvas the backdrop was drawn for, and the size it is waiting to settle at (with when it came).
@@ -446,6 +449,7 @@ impl ShellUi {
             hud_from: 0,
             hud_icons: false,
             pause_seen: false,
+            lot_sized: false,
             assets: assets.clone(),
             backdrop_for: (0, 0),
             resized: ((0, 0), 0.0),
@@ -846,6 +850,7 @@ impl ShellUi {
                     });
                     self.shell.game.household = opened.record.meta.household.clone();
                     self.playing = Some(Playing { opened: *opened, slot: None });
+                    self.lot_sized = false;
                 }
                 Done::Opened(Err(e)) => {
                     self.shell.failed = Some(("Couldn't open this save".into(), e));
@@ -933,6 +938,16 @@ impl ShellUi {
         self.act(now, lot, renderer, prefs);
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
         if let Some(l) = lot.as_mut() {
+            if !self.lot_sized {
+                self.lot_sized = true;
+                l.event(&Input::Resize {
+                    width: size.width,
+                    height: size.height,
+                    device_width: size.device_width,
+                    device_height: size.device_height,
+                    pixel_ratio: size.pixel_ratio,
+                });
+            }
             match l.status() {
                 Some(Status::Refused { problem, message }) if self.shell.failed.is_none() => {
                     self.shell.failed = Some(("Couldn't open this save".into(), message.clone()));
@@ -1265,6 +1280,7 @@ impl ShellUi {
             "placePolls": c.place_polls, "mapDots": c.map_dots, "cameraMoves": c.camera_moves,
             "cameraStill": c.camera_still, "tagLayouts": c.tag_layouts, "tagSkips": c.tag_skips,
             "tagMeasures": c.tag_measures, "builds": c.builds, "quietBuilds": c.quiet_builds,
+            "tags": self.hud.tags.shown().0, "tagsShown": self.hud.tags.shown().1, "tagsNear": self.hud.tags.near,
         })
     }
 
