@@ -167,6 +167,7 @@ fn run() -> Result<(), String> {
     let bone_name = |i: usize| set.bones[i].as_str();
 
     let mut upper = vec![0f32; nb];
+    #[allow(clippy::needless_range_loop)]
     for b in 0..nb {
         let (mut p2, mut w) = (b as i64, 0.0);
         while p2 >= 0 {

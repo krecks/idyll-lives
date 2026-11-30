@@ -324,7 +324,7 @@ pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, 
                             out[i].start[side] += way;
                         } else if t >= stop_at - tick && t < stop_at + SETTLE.1 {
                             out[i].stop[side] += way;
-                        } else if t >= STAND + 1.0 && t < STAND + 2.0 {
+                        } else if (STAND + 1.0..STAND + 2.0).contains(&t) {
                             out[i].walk[side] += way;
                         }
                     }
@@ -358,4 +358,17 @@ pub fn summarise(travel: &[FootTravel]) -> Vec<Summary> {
             Summary { body: g[0].body.clone(), stage: g[0].stage.clone(), start: of(|t| t.start), stop: of(|t| t.stop), walk: g.iter().map(|t| t.walk[0].max(t.walk[1])).fold(0.0, f64::max) }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_walking_start_and_stop_keep_the_feet_within_the_limits() {
+        let s = summarise(&measure(&["male".to_string()], &["youngAdult".to_string()]).unwrap());
+        assert_eq!(s.len(), 1);
+        assert!(s[0].start.1 <= TRAVEL_LIMIT.0 && s[0].stop.1 <= TRAVEL_LIMIT.1, "{:?}", (s[0].start, s[0].stop));
+        assert!(s[0].start.1 > 0.0, "the feet were measured");
+    }
 }

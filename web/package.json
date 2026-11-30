@@ -25,7 +25,7 @@
     "llm": "cd .. && cargo fetch-llm",
     "check:llm": "bun ../tools/llm/check.mjs",
     "devices:llm": "bun ../tools/llm/devices.mjs",
-    "check:clips": "bun ../tools/characters/check_clips.ts --body all --stage all",
+    "check:clips": "cargo check-clips --body all --stage all",
     "check:chunks": "cd .. && cargo check-chunks",
     "sounds": "bun ../tools/audio/listen.ts",
     "sounds:time": "bun ../tools/audio/time.ts",

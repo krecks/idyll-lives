@@ -124,7 +124,7 @@ pub fn glb_of(meshes: &[Mesh]) -> Vec<u8> {
     let mut accessor = |data: Vec<u8>, count: usize, component: u32, width: usize, target: u32, extra: &str| -> usize {
         views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":{target}}}", chunks.len(), data.len()));
         chunks.extend(data);
-        while chunks.len() % 4 != 0 {
+        while !chunks.len().is_multiple_of(4) {
             chunks.push(0);
         }
         let kind = if width == 1 { "SCALAR".to_string() } else { format!("VEC{width}") };
@@ -179,7 +179,7 @@ pub fn glb_of(meshes: &[Mesh]) -> Vec<u8> {
         chunks.len()
     );
     let mut json = json.into_bytes();
-    while json.len() % 4 != 0 {
+    while !json.len().is_multiple_of(4) {
         json.push(0x20);
     }
     let total = 12 + 8 + json.len() + 8 + chunks.len();
@@ -1186,4 +1186,22 @@ fn dump(out: &Path) -> Result<String, String> {
     }
     std::fs::write(out.join("built.json"), index(&list)).map_err(|e| e.to_string())?;
     Ok(format!("{} samples, {triangles} triangles, {} MB -> {}", list.len(), crate::worldsample::fixed(bytes as f64 / 1e6, 1), out.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_glb_has_its_header_length_and_its_nodes() {
+        let m = Mesh { name: "tri".into(), material: PLAIN.into(), positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], normals: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0], uvs: vec![0.0; 6], colors: vec![255; 12], cut: Some(vec![0; 12]), indices: vec![0, 1, 2], extras: vec![("roof".into(), Extra::Bool(true))] };
+        let glb = glb_of(&[m.clone(), Mesh { indices: vec![], ..m }]);
+        assert_eq!(&glb[..4], b"glTF");
+        assert_eq!(u32::from_le_bytes(glb[8..12].try_into().unwrap()) as usize, glb.len());
+        let n = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        let json: Value = serde_json::from_slice(&glb[20..20 + n]).unwrap();
+        assert_eq!(json["nodes"].as_array().unwrap().len(), 1);
+        assert_eq!(json["nodes"][0]["extras"]["roof"], true);
+        assert_eq!(json["meshes"][0]["primitives"][0]["attributes"]["_CUT"], 4);
+    }
 }

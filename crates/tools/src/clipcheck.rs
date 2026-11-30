@@ -105,8 +105,8 @@ fn turns() -> Vec<Turn> {
 fn sized() -> Vec<(Sized, bool, f64)> {
     let mut list: Vec<(Sized, bool, f64)> = vec![
         (one(&FOUNTAIN), true, 3.0),
-        (laned(&CLIMB, CLIMB_LANES.len(), |c, l| climb_clip(c, l)), true, 13.0),
-        (laned(&FOOS, FOOS_LANES.len(), |c, l| foos_clip(c, l)), true, 3.2),
+        (laned(&CLIMB, CLIMB_LANES.len(), climb_clip), true, 13.0),
+        (laned(&FOOS, FOOS_LANES.len(), foos_clip), true, 3.2),
         (one(&POOL), true, 8.0),
         (one(&SMASH), true, 3.4),
         (one(&BOULDER), true, 16.0),
@@ -776,6 +776,7 @@ fn run(args: Vec<String>) -> Result<i32, String> {
         if c.looped && c.frames > 2 {
             // The step from the last frame to the first is in line with the steps either side of it.
             let n = c.frames;
+            #[allow(clippy::needless_range_loop)]
             for b in 0..cb {
                 let near = angle(quat(c, cb, n - 2, b), quat(c, cb, n - 1, b)).max(angle(quat(c, cb, 0, b), quat(c, cb, 1, b)));
                 let wrap = angle(quat(c, cb, n - 1, b), quat(c, cb, 0, b));
