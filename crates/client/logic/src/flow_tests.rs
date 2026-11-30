@@ -636,3 +636,126 @@ mod move_in {
         assert_eq!((plot2["kind"].as_str(), plot2["of"].as_u64()), (Some("flat"), Some(own.slot as u64)));
     }
 }
+
+// ---- landPlan.test.ts -------------------------------------------------------------------------------
+
+/// A place's land before its town (step 1: `plan_land`, `land_draft`): the same place, options and seed make the same
+/// land, byte for byte; it has no town on it; the town and the villages chosen change none of it (its size, hills and
+/// woods do); its town's site stands on dry land, by the shore where the place has water on a side.
+mod land_plan {
+    use super::*;
+    use client_base::protocol_town::{Hills, LandSize, ZoneKind};
+    use client_worldgen::land::{LAND_CELL, land_hash, wet_at};
+    use client_worldgen::macro_::{land_draft, plan_land, spec_for};
+    use client_worldgen::open_draft::LandSide;
+    use client_worldgen::world::land_size;
+    use client_worldgen::world_code::WORLD_KINDS;
+
+    fn land(kind: &str, options: PartialWorldOptions, seed: f64) -> NeighbourhoodDraft {
+        land_draft(content(), kind, &options, seed)
+    }
+
+    fn json<T: serde::Serialize>(v: &T) -> String {
+        serde_json::to_string(v).unwrap()
+    }
+
+    fn hash_of(d: &NeighbourhoodDraft) -> String {
+        land_hash(d.open.as_ref().and_then(|o| o.land.as_ref()))
+    }
+
+    #[test]
+    fn the_same_place_options_and_seed_make_the_same_land() {
+        let options = PartialWorldOptions { size: Some(LandSize::Small), hills: Some(Hills::Hilly), ..Default::default() };
+        let (a, b) = (land("river", options, 4242.0), land("river", options, 4242.0));
+        assert_eq!(hash_of(&a), hash_of(&b));
+        assert_eq!(json(&a.open.as_ref().unwrap().plan), json(&b.open.as_ref().unwrap().plan));
+        assert_eq!(json(&a.open.as_ref().unwrap().zones), json(&b.open.as_ref().unwrap().zones));
+        assert_eq!(a.name, b.name);
+        // (Another seed, another land.)
+        assert_ne!(hash_of(&land("river", options, 4243.0)), hash_of(&a));
+        // Its plan is the place's own (`plan_land`).
+        assert_eq!(json(&Some(plan_land(&spec_for("river", &options), 4242.0))), json(&a.open.as_ref().unwrap().plan));
+    }
+
+    #[test]
+    fn no_town_on_it() {
+        let d = land("farm", PartialWorldOptions { size: Some(LandSize::Medium), ..Default::default() }, 77.0);
+        assert!(d.slots.is_empty() && d.roads.is_empty() && d.greens.is_empty() && d.households.is_empty());
+        let open = d.open.as_ref().unwrap();
+        assert!(open.areas.is_empty() && open.parking.is_empty());
+        assert!(open.places.clone().unwrap_or_default().is_empty());
+        // (No farmland or orchards: they come with a town's farms.)
+        assert!(!open.zones.iter().any(|z| z.kind == ZoneKind::Fields || z.kind == ZoneKind::Orchard));
+        // Its land, as big as its size, the town's to follow (`seeded` 'follow'), not shaped by anyone.
+        assert_eq!(d.width, land_size(LandSize::Medium));
+        let l = open.land.as_ref().unwrap();
+        assert_eq!(l.cols * LAND_CELL, land_size(LandSize::Medium));
+        assert_eq!(l.seeded, "follow");
+        assert!(!l.edited);
+        assert_eq!(open.plan.as_ref().unwrap().size, LandSize::Medium);
+    }
+
+    #[test]
+    fn the_town_and_the_villages_change_none_of_it() {
+        for kind in ["country", "lakeside", "river"] {
+            let large = |town: TownSize, villages: Villages| PartialWorldOptions {
+                size: Some(LandSize::Large),
+                town: Some(town),
+                villages: Some(villages),
+                ..Default::default()
+            };
+            let base = land(kind, large(TownSize::Hamlet, Villages::None), 909.0);
+            for other in [(TownSize::City, Villages::Many), (TownSize::Village, Villages::Few)] {
+                let d = land(kind, large(other.0, other.1), 909.0);
+                assert_eq!(hash_of(&d), hash_of(&base), "{kind} {:?}", other.0);
+                assert_eq!(json(&d.open.as_ref().unwrap().plan), json(&base.open.as_ref().unwrap().plan));
+            }
+            // (Its size, its hills and its woods do.)
+            let medium = PartialWorldOptions { size: Some(LandSize::Medium), ..large(TownSize::Hamlet, Villages::None) };
+            assert_ne!(hash_of(&land(kind, medium, 909.0)), hash_of(&base));
+            let flat = PartialWorldOptions { hills: Some(Hills::Flat), ..large(TownSize::Hamlet, Villages::None) };
+            assert_ne!(hash_of(&land(kind, flat, 909.0)), hash_of(&base));
+        }
+    }
+
+    #[test]
+    fn its_towns_site_is_on_dry_land_by_the_shore_where_its_water_is_on_a_side() {
+        for kind in WORLD_KINDS {
+            for seed in [11.0, 4242.0] {
+                let d = land(kind.as_str(), PartialWorldOptions::default(), seed);
+                let open = d.open.as_ref().unwrap();
+                let (plan, field) = (open.plan.as_ref().unwrap(), open.land.as_ref().unwrap());
+                let [sx, sz] = plan.site;
+                let tag = format!("{} {seed}", kind.as_str());
+                // Dry for 40 m round it.
+                let mut z = sz - 40.0;
+                while z <= sz + 40.0 {
+                    let mut x = sx - 40.0;
+                    while x <= sx + 40.0 {
+                        assert!(!wet_at(field, client_base::js::round(x / LAND_CELL), client_base::js::round(z / LAND_CELL)), "{tag}: wet at {x}, {z}");
+                        x += LAND_CELL;
+                    }
+                    z += LAND_CELL;
+                }
+                // By the water on its side (the sea, the lake, the river, the island's coast): within 200 m of the site.
+                if ["seaside", "lakeside", "river", "island"].contains(&kind.as_str()) {
+                    let dir = if plan.side == LandSide::Zmax { 1.0 } else { -1.0 };
+                    let mut found = -1.0;
+                    let mut dist = 0.0;
+                    while dist <= 200.0 && found < 0.0 {
+                        if wet_at(field, client_base::js::round(sx / LAND_CELL), client_base::js::round((sz + dir * dist) / LAND_CELL)) {
+                            found = dist;
+                        }
+                        dist += LAND_CELL;
+                    }
+                    assert!(found > 40.0, "{tag}: no water within 200 m on its {:?} side", plan.side);
+                }
+                // Within the land, the level it is built at its 0.
+                assert!(sx > 0.0);
+                assert!(sz < d.depth);
+                let at = (client_base::js::round(sz / LAND_CELL) * field.cols + client_base::js::round(sx / LAND_CELL)) as usize;
+                assert!((f64::from(field.h[at]) / 100.0).abs() < 25.0);
+            }
+        }
+    }
+}
