@@ -7,7 +7,7 @@
  * client's probe (`?probe=jobs`, a bench build: `crates/client/app/src/main_loop/jobs_probe.rs`) says what it found
  * as JSON in the page's title.
  *
- *   cargo client-loader --dev --bench && bun tools/bench/rs-jobs.mjs [--port 5471] [--url http://…] [--threads worker,main] [--headed]
+ *   cargo client-loader --dev --bench && bun tools/bench/rs-jobs.mjs [--port 5893] [--url http://…] [--threads worker,main] [--headed]
  *
  * Uses the dev server answering on `--port`, or starts one. Needs Playwright like render.mjs (`PLAYWRIGHT`).
  * Prints a line a check; exits non-zero when one fails.
@@ -21,7 +21,7 @@ const flag = (name, fallback) => {
   return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback;
 };
 const threads = flag('threads', 'worker,main').split(',');
-const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5471')) });
+const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5893')) });
 const { browser } = await launch({ headless: !args.includes('--headed') });
 
 let failed = 0;
