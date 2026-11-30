@@ -9,6 +9,7 @@
 //! Different from today: a reply's `params` are complete (`MODEL.defaults` with what differs), as `GenParams` has no
 //! unset fields.
 
+use crate::files::ModelFile;
 use crate::schedule::{Device, Schedule, Ticket, Want};
 use client_media::llm_chat::{ChatMessage, GenParams};
 use std::collections::{HashMap, VecDeque};
@@ -29,6 +30,35 @@ pub enum State {
     Loading,
     Ready,
     Error,
+}
+
+/// The language model's files under `root` (the site's base URL): the pack (gzipped, SHA-256 of the unpacked file) and
+/// the tokenizer's rank table, and the cache they are kept in. The cache's prefix is the Rust client's own, so it
+/// never prunes the TS client's `littlelives-llm-*` beside it.
+pub const LLM_CACHE_PREFIX: &str = "littlelives-rs-llm-";
+pub const LLM_PACK_SHA256: &str = "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3ac6d5f99e99";
+pub fn llm_cache() -> String {
+    format!("{LLM_CACHE_PREFIX}{}", &LLM_PACK_SHA256[..8])
+}
+pub fn llm_files(root: &str) -> Vec<ModelFile> {
+    let dir = format!("{root}llm/lfm2.5-350m/");
+    vec![
+        ModelFile::new(&format!("{dir}model.llpkz"), 196_186_712, Some(LLM_PACK_SHA256)),
+        ModelFile::new(&format!("{dir}tokenizer.lltk"), 414_391, Some("4f6a5147b9351cb4c07020b0b1d90497116712073da19643e9ffbed4df69897b")),
+    ]
+}
+
+/// The voice engine's files: the pack (weights, styles, tables) and the dictionary.
+pub const VOICE_CACHE_PREFIX: &str = "littlelives-rs-voice-";
+pub const VOICE_PACK_SHA256: &str = "43acb8006ede504028c5c8918a8d242d85982b79c804c7397bc97024d2ece5eb";
+pub fn voice_cache() -> String {
+    format!("{VOICE_CACHE_PREFIX}{}", &VOICE_PACK_SHA256[..8])
+}
+pub fn voice_files(root: &str) -> Vec<ModelFile> {
+    vec![
+        ModelFile::new(&format!("{root}voice/supertonic-3/tts.llpkz"), 101_606_148, Some(VOICE_PACK_SHA256)),
+        ModelFile::new(&format!("{root}voice/en-us.lexz"), 1_310_821, Some("7d33f53aed4e1d6946ab726cda27cef897bbeb17911cbf70e01b63d5b581206b")),
+    ]
 }
 
 /// Times a model lost its graphics device (or the voice engine broke) and was started again in a session.
@@ -862,6 +892,16 @@ mod tests {
         assert!(matches!(log.borrow().sent[1][..], [ToLlm::Load { device: Device::Gpu }]));
         assert_eq!(llm.status.state, State::Loading);
         llm.unload(&mut s);
+    }
+
+    #[test]
+    fn the_files_name_their_caches_apart_from_the_ts_clients() {
+        assert!(llm_cache().starts_with("littlelives-rs-llm-") && !llm_cache().starts_with("littlelives-llm-"));
+        assert!(voice_cache().starts_with("littlelives-rs-voice-") && !voice_cache().starts_with("littlelives-voice-"));
+        let f = llm_files("https://x.test/");
+        assert_eq!(f[0].url, "https://x.test/llm/lfm2.5-350m/model.llpkz");
+        assert!(crate::files::packed(&f[0].url) && !crate::files::packed(&f[1].url));
+        assert!(voice_files("/").iter().all(|f| f.sha256.as_deref().is_some_and(|s| s.len() == 64)));
     }
 
     #[test]

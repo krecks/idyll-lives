@@ -508,7 +508,7 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
                     r.clean += 1;
                 }
                 r.lines.push(line.clone().unwrap_or_else(|| format!("✗ {}", g.text)));
-                sentences += line.as_deref().map_or(0, |l| count_ends(l));
+                sentences += line.as_deref().map_or(0, count_ends);
                 // Spoken a piece at a time, as the voice director does: the first piece is heard once it is made.
                 let s0 = env.now();
                 let mut samples = 0usize;
@@ -563,8 +563,7 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
                 t.borrow_mut().stopped = true;
                 return Ok(None);
             }
-            let mut r = TestResult::default();
-            r.error = Some(e);
+            let r = TestResult { error: Some(e), ..Default::default() };
             Ok(Some(finish(t, store, env, r, false, false)))
         }
     }

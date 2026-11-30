@@ -30,6 +30,7 @@ web-sys = { version = "0.3", features = [
   "DecompressionStream",
   "CompressionFormat",
   "DedicatedWorkerGlobalScope",
+  "ErrorEvent",
   "Document",
   "Element",
   "HtmlCanvasElement",

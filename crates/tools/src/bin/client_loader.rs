@@ -84,7 +84,7 @@ const WORKLET: &str = r#"class Mixer extends AudioWorkletProcessor {
 registerProcessor('mixer', Mixer);
 "#;
 /// The model bench pages (ML-01): `web/rs/<name>.html`, each with the ML module's line.
-const BENCH_PAGES: [&str; 2] = ["llm-bench", "voice-bench"];
+const BENCH_PAGES: [&str; 3] = ["llm-bench", "voice-bench", "ml-service"];
 /// Where the page's generated line goes in `web/rs/index.html`.
 const MARKER: &str = "<!-- client-loader -->";
 

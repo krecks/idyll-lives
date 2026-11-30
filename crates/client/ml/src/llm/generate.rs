@@ -25,6 +25,10 @@ pub enum Stop {
 }
 
 impl Stop {
+    pub fn parse(s: &str) -> Option<Stop> {
+        [Stop::Eos, Stop::Newline, Stop::Text, Stop::Length, Stop::Aborted, Stop::Deadline].into_iter().find(|x| x.as_str() == s)
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Stop::Eos => "eos",

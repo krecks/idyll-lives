@@ -26,7 +26,7 @@ const CTX: usize = 1024;
 /// The LLM pack's SHA-256 (`cargo ml-pack llm` prints it; the pack is deterministic), checked as it streams.
 const PACK_SHA256: &str = "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3ac6d5f99e99";
 /// Bytes staged before a `writeBuffer`.
-const STAGE: usize = 8 << 20;
+pub(crate) const STAGE: usize = 8 << 20;
 
 pub(crate) fn now() -> f64 {
     Reflect::get(&js_sys::global(), &"performance".into())
@@ -75,14 +75,13 @@ pub fn ml_page_main(worker_url: String) -> Result<(), JsValue> {
         Reflect::set(&window, &hook.into(), f.as_ref())?;
         f.forget();
     }
+    crate::service::web::install(&window, worker_url.clone())?;
     // Opened by hand (`llm-bench.html?auto`): run with the defaults and show the report.
     let search = window.location().search().unwrap_or_default();
     if search.contains("auto") {
-        let kind = if window
-            .location()
-            .pathname()
-            .unwrap_or_default()
-            .contains("voice")
+        let path = window.location().pathname().unwrap_or_default();
+        let service = path.contains("ml-service");
+        let kind = if path.contains("voice")
         {
             "voice"
         } else {
@@ -90,7 +89,11 @@ pub fn ml_page_main(worker_url: String) -> Result<(), JsValue> {
         };
         let url = worker_url.clone();
         spawn_local(async move {
-            let r = run_in_worker(&url, kind, Object::new().into()).await;
+            let r = if service {
+                crate::service::web::page_run(&url, &Object::new().into()).await.map_err(JsValue::from)
+            } else {
+                run_in_worker(&url, kind, Object::new().into()).await
+            };
             let text = match r {
                 Ok(v) => {
                     js_sys::JSON::stringify_with_replacer_and_space(&v, &JsValue::NULL, &2.into())
@@ -390,6 +393,10 @@ pub(crate) fn mark(name: &str) {
 pub fn ml_main() {
     let on = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
         let d = e.data();
+        // The services' messages (`type`: load, generate, speak, abort; ML-04) before the bench's (`kind`).
+        if crate::service::web::handle(&d) {
+            return;
+        }
         spawn_local(async move {
             let kind = get(&d, "kind").as_string().unwrap_or_default();
             let options = get(&d, "options");
@@ -524,21 +531,25 @@ pub(crate) async fn stream(
 
 /// The model's pack streamed to the GPU: the header first, then each tensor's bytes into its buffer, 8 MB at a time,
 /// so the 229 MB never sit in wasm memory (the vocabulary's bytes are not used: the tokenizer has its own table).
-struct Loader {
-    head: Vec<u8>,
-    header: Option<pack::Header>,
-    model: Rc<RefCell<Option<GpuLlm>>>,
-    at: usize,
-    tensor: usize,
-    stage: Vec<u8>,
-    staged_from: usize,
-    sha: Sha256,
-    total: usize,
+pub(crate) struct Loader {
+    pub(crate) head: Vec<u8>,
+    pub(crate) header: Option<pack::Header>,
+    pub(crate) model: Rc<RefCell<Option<GpuLlm>>>,
+    pub(crate) at: usize,
+    pub(crate) tensor: usize,
+    pub(crate) stage: Vec<u8>,
+    pub(crate) staged_from: usize,
+    pub(crate) sha: Sha256,
+    /// Whether `feed` hashes the bytes (the bench does; the service's file loader already does).
+    pub(crate) hash: bool,
+    pub(crate) total: usize,
 }
 
 impl Loader {
-    fn feed(&mut self, mut bytes: &[u8]) -> Result<(), String> {
-        self.sha.update(bytes);
+    pub(crate) fn feed(&mut self, mut bytes: &[u8]) -> Result<(), String> {
+        if self.hash {
+            self.sha.update(bytes);
+        }
         while !bytes.is_empty() {
             let h = self.header.as_ref().unwrap();
             let Some(t) = h.tensors.get(self.tensor) else {
@@ -662,6 +673,7 @@ async fn llm_bench(options: &JsValue, base: &str) -> Result<Object, String> {
         stage: Vec::with_capacity(STAGE),
         staged_from: 0,
         sha: Sha256::new(),
+        hash: true,
         total: 0,
     }));
     let dq = Rc::new(RefCell::new(Some((device, queue))));

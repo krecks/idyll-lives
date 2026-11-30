@@ -490,10 +490,10 @@ pub mod web {
             // (The put ends when the clone's body was read to its end, so a failed load waits for the rest of the
             // download here, then the entry goes.)
             let put = JsFuture::from(p).await.map(|_| ()).map_err(|e| format!("{e:?}"));
-            if put.is_err() || !ok {
-                if let Some(c) = cache {
-                    self.delete(c, url).await;
-                }
+            if (put.is_err() || !ok)
+                && let Some(c) = cache
+            {
+                self.delete(c, url).await;
             }
             put
         }
