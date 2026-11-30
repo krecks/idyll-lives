@@ -79,7 +79,7 @@ mod voices;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "lot_view/voices_native.rs"]
 mod voices;
-pub use voices::{Site as VoiceSite, set_site as set_voice_site};
+pub use voices::{Site as VoiceSite, hear_sample, set_site as set_voice_site, speed_test, tryout as voice_tryout};
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);

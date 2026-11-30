@@ -1146,6 +1146,8 @@ impl ShellUi {
                     None => self.shell.busy = false,
                 },
                 Ask::Quit | Ask::Back => self.quit(lot),
+                Ask::VoiceSample => lot_view::hear_sample(&self.shell.settings, self.wake.clone()),
+                Ask::VoiceSpeedTest => lot_view::speed_test(&self.shell.settings, self.wake.clone()),
                 Ask::Settings => {
                     // (A game prepared with the settings before is prepared again with these.)
                     self.unprepare(lot);
@@ -1437,6 +1439,16 @@ impl ShellUi {
         if !self.shell.toasts.is_empty() {
             self.ui.invalidate();
             more = true;
+        }
+        // Settings > Voices: the voice model and its speed test, read while the page is open or the test runs (its
+        // frames are these, so they keep coming).
+        if self.shell.overlay == Some(screens::Overlay::Settings) || self.shell.voice.testing {
+            let v = lot_view::voice_tryout(&mut prefs.local, worker::now());
+            more |= v.testing || v.sampling || v.state == screens::VoiceState::Loading;
+            if v != self.shell.voice {
+                self.shell.voice = v;
+                self.ui.invalidate();
+            }
         }
         self.shell.wall = js_sys::Date::now();
         self.ui.set_reduced_motion(self.shell.settings.reduced_motion);

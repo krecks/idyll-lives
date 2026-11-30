@@ -1129,21 +1129,28 @@ impl Env for PageEnv {
         .await
     }
     async fn synthesize(&mut self, text: &str, v: &VoiceParams) -> Result<Clip, String> {
-        let id = {
-            let mut h = self.hub.borrow_mut();
-            let Hub { sched, voice, .. } = &mut *h;
-            voice.synthesize(sched, text, v)
-        };
-        until(&self.hub, move |h| {
-            let i = h.voice_out.iter().position(|o| o.0 == id)?;
-            Some(match h.voice_out.remove(i).1 {
-                Outcome::Done(c) => Ok(c),
-                Outcome::Skipped => Err("skipped".into()),
-                Outcome::Failed(e) => Err(e),
-            })
-        })
-        .await
+        synthesize_on(&self.hub, text, v).await
     }
+}
+
+/// One line made fresh on `hub` (the device test, Settings' sample and speed test), the hub pumped every 25 ms
+/// meanwhile: its clip, or why not.
+pub async fn synthesize_on(hub: &HubRef, text: &str, v: &VoiceParams) -> Result<Clip, String> {
+    let _tick = ticker(hub);
+    let id = {
+        let mut h = hub.borrow_mut();
+        let Hub { sched, voice, .. } = &mut *h;
+        voice.synthesize(sched, text, v)
+    };
+    until(hub, move |h| {
+        let i = h.voice_out.iter().position(|o| o.0 == id)?;
+        Some(match h.voice_out.remove(i).1 {
+            Outcome::Done(c) => Ok(c),
+            Outcome::Skipped => Err("skipped".into()),
+            Outcome::Failed(e) => Err(e),
+        })
+    })
+    .await
 }
 
 fn js_json<T: serde::Serialize>(v: &T) -> JsValue {

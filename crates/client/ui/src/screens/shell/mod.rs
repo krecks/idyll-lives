@@ -72,6 +72,45 @@ pub enum Ask {
     Back,
     /// Settings changed (the app writes them and applies what applies live).
     Settings,
+    /// Settings > Voices: say a sample line; run the voices' speed test.
+    VoiceSample,
+    VoiceSpeedTest,
+}
+
+/// The voice model as Settings > Voices shows it (`voiceStatus`): the app's, each frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct VoiceTry {
+    pub state: VoiceState,
+    /// It runs (or ran last) on the processor, not the graphics card.
+    pub on_cpu: bool,
+    /// The download, 0 to 1, while loading; why it failed.
+    pub progress: f32,
+    pub error: String,
+    /// The last speed test's (kept for this model and computer).
+    pub bench: Option<VoiceBench>,
+    /// The download (MB) once loaded.
+    pub download_mb: f64,
+    /// A sample being made; the speed test running.
+    pub sampling: bool,
+    pub testing: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum VoiceState {
+    #[default]
+    Off,
+    Loading,
+    Ready,
+    Error,
+}
+
+/// A speed test's result (`BenchResult`): where, the median line's time (ms) and real-time factor, the worst frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct VoiceBench {
+    pub on_cpu: bool,
+    pub line_ms: f64,
+    pub rtf: f64,
+    pub worst_frame_ms: f64,
 }
 
 /// A line over everything for a while (`state.svelte.ts` `toast`).
@@ -154,6 +193,8 @@ pub struct Shell {
     pub date: Option<fn(f64) -> String>,
     /// The renderer's name for the footer.
     pub api: &'static str,
+    /// Settings > Voices: the voice model and its speed test.
+    pub voice: VoiceTry,
     pub asks: Vec<Ask>,
 }
 
@@ -198,6 +239,7 @@ impl Shell {
             backdrop: Default::default(),
             wall: Default::default(),
             date: Default::default(),
+            voice: Default::default(),
             asks: Default::default(),
         }
     }

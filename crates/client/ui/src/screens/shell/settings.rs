@@ -2,7 +2,7 @@
 //! name, a hint, badges, the control), and "Reset this page" (asked first). The screen edits `Shell::settings`; the
 //! app writes and applies them (`Ask::Settings`).
 
-use super::{Screen, Shell};
+use super::{Ask, Screen, Shell, VoiceState, VoiceTry};
 use crate::a11y::Kind;
 use crate::kit::theme::*;
 use crate::kit::{Build, Button, El, Field, Tone};
@@ -109,7 +109,7 @@ fn row(
                 b.add(El::text(hint, SMALL, TEXT_MUTED).wrapped());
             }
         });
-        b.with(El::row().gap(8.0).align(AlignItems::CENTER).class("control"), control);
+        b.with(El::row().gap(8.0).align(AlignItems::CENTER).fixed().class("control"), control);
     });
 }
 
@@ -408,8 +408,47 @@ fn audio(b: &mut Build, s: &mut Shell) {
     });
 }
 
+/// The voice model's line (`modelStatus`): downloading, failed, where it runs, or what it would download.
+fn model_status(v: &VoiceTry, device: Device) -> String {
+    let on = |cpu: bool| if cpu { "this computer's processor" } else { "this computer's graphics card" };
+    match v.state {
+        VoiceState::Loading => format!("Downloading… {} %", (v.progress * 100.0).round()),
+        VoiceState::Error => format!("Couldn't load the voice: {}", v.error),
+        VoiceState::Ready => format!("Supertone's Supertonic 3, on {}.", on(v.on_cpu)),
+        VoiceState::Off => format!(
+            "Supertone's Supertonic 3, on {}: about {} MB, downloaded once.",
+            on(device == Device::Cpu),
+            v.download_mb.round()
+        ),
+    }
+}
+
+/// The speed test's line (`benchText`).
+pub(super) fn bench_text(v: &VoiceTry) -> String {
+    if v.testing {
+        return "Testing…".into();
+    }
+    let Some(b) = v.bench else {
+        return "How fast this computer makes speech while the game keeps drawing.".into();
+    };
+    // (`benchVerdict`.)
+    let verdict = if b.line_ms <= 1500.0 && b.worst_frame_ms < 50.0 {
+        "smooth"
+    } else if b.line_ms <= 3000.0 {
+        "lines may start a moment late"
+    } else {
+        "too slow here: voices may pause"
+    };
+    format!(
+        "{}: {:.1} s per line, {:.1}× real time, {verdict}",
+        if b.on_cpu { "On the processor" } else { "On the graphics card" },
+        b.line_ms / 1000.0,
+        1.0 / b.rtf
+    )
+}
+
 fn voices(b: &mut Build, s: &mut Shell) {
-    let st = &mut s.settings;
+    let (st, v, asks) = (&mut s.settings, &s.voice, &mut s.asks);
     section(b, "Voices", |b| {
         row(
             b,
@@ -446,6 +485,35 @@ fn voices(b: &mut Build, s: &mut Shell) {
             );
             row(b, "Voice volume", "", "", &[], false, |b| {
                 volume(b, "Voice volume", &mut st.voice_volume, false);
+            });
+            row(
+                b,
+                "Voice model",
+                &model_status(v, st.voice_device),
+                "Ten voices, five women's and five men's, each resident with their own pitch, depth and speed, children higher and smaller. Supertonic 3 is © Supertone, BigScience OpenRAIL-M licence (its use restrictions apply).",
+                &[],
+                false,
+                |b| match v.state {
+                    VoiceState::Loading => b.busy("Downloading the voices", Some(v.progress)),
+                    state => {
+                        let said = match state {
+                            VoiceState::Ready => "Ready",
+                            VoiceState::Error => "Failed",
+                            _ => "Not loaded",
+                        };
+                        b.add(El::text(said, Style::new(13.0, 600), TEXT).fixed().access(Kind::Box, said).role("status"));
+                    }
+                },
+            );
+            row(b, "Try the voices", &bench_text(v), "", &[], false, |b| {
+                b.with(El::row().gap(8.0).fixed(), |b| {
+                    if b.button(Button::new("Hear a sample").tone(Tone::Ghost).busy(v.sampling).disabled(v.sampling)).clicked {
+                        asks.push(Ask::VoiceSample);
+                    }
+                    if b.button(Button::new("Speed test").tone(Tone::Ghost).busy(v.testing).disabled(v.testing)).clicked {
+                        asks.push(Ask::VoiceSpeedTest);
+                    }
+                });
             });
         }
     });
