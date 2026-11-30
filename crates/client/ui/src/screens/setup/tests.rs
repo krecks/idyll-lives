@@ -251,3 +251,92 @@ fn step_five_moves_in() {
     page.click(&way);
     assert_eq!(page.asks(), vec![Ask::MoveIn]);
 }
+
+#[test]
+fn step_five_lists_the_homes_to_choose_from_and_chooses_one() {
+    let row = |key: &str, title: &str, own: bool, dear: bool| HomeRow {
+        key: key.into(),
+        building: None,
+        title: title.into(),
+        sub: if own {
+            "Their home".into()
+        } else {
+            "Willowwater · 3 bedrooms".into()
+        },
+        price: if own {
+            String::new()
+        } else {
+            "$120,000".into()
+        },
+        dear,
+        own,
+    };
+    let setup = Setup {
+        step: Step::Home,
+        ready: true,
+        home: Home {
+            family: "Novak".into(),
+            living: "Living at 4 Mill Lane".into(),
+            house: "4 Mill Lane".into(),
+            staying: true,
+            lines: vec![("Saved".into(), "$80,000".into())],
+            rows: vec![
+                row("4", "4 Mill Lane", true, false),
+                row("9", "9 Mill Lane", false, false),
+                row("12", "12 Mill Lane", false, true),
+            ],
+            chosen: "4".into(),
+            ..Home::default()
+        },
+        ..Setup::default()
+    };
+    let mut page = Page::new(setup);
+    let list = page
+        .nodes()
+        .into_iter()
+        .find(|n| Page::attr(n, "role") == Some("listbox"))
+        .expect("a listbox");
+    assert_eq!(
+        Page::attr(&list, "aria-label"),
+        Some("Homes to choose from")
+    );
+    let options = page.classed("option");
+    assert_eq!(options.len(), 3);
+    assert_eq!(Page::attr(&options[0], "aria-selected"), Some("true"));
+    assert_eq!(Page::attr(&options[1], "aria-selected"), Some("false"));
+    assert!(page.classed("dear").len() == 1, "the dear one is marked");
+    assert_eq!(page.named("Saved $80,000").name, "Saved $80,000");
+    page.click(&options[1].clone());
+    assert_eq!(page.asks(), vec![Ask::Home("9".into())]);
+}
+
+#[test]
+fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
+    let tag = |plot: usize, x: f32, kind: &'static str| StageTag {
+        plot,
+        title: format!("Lot {plot}"),
+        sub: "Mill Lane".into(),
+        kind,
+        at: [x, 600.0],
+        selected: plot == 7,
+    };
+    let setup = Setup {
+        step: Step::Town,
+        ready: true,
+        tags: vec![tag(3, 700.0, "park"), tag(7, 1100.0, "home")],
+        ..Setup::default()
+    };
+    let mut page = Page::new(setup);
+    let tags = page.classed("tag");
+    assert_eq!(tags.len(), 2);
+    // (Centred across the stem's foot, standing 10 px over it.)
+    let [x, y, w, h] = tags[0].rect;
+    assert!(
+        (x + w / 2.0 - 700.0).abs() < 1.0 && (y + h - 590.0).abs() < 1.0,
+        "{:?}",
+        tags[0].rect
+    );
+    assert_eq!(page.classed("selected").len(), 1);
+    page.click(&tags[1].clone());
+    assert_eq!(page.asks(), vec![Ask::Tag(7)]);
+}
