@@ -84,7 +84,7 @@ pub use voices::{Site as VoiceSite, hear_sample, set_site as set_voice_site, spe
 #[cfg(feature = "bench")]
 pub use voices::thread_stats as voice_threads;
 #[cfg(all(target_arch = "wasm32", feature = "bench"))]
-pub(crate) use voices::hub_for;
+pub(crate) use voices::{hub_for, set_testing as voice_testing};
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);

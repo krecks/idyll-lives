@@ -275,10 +275,12 @@ impl Client {
                     .map(|u| u.href())
                     .unwrap_or_default();
                 wasm_bindgen_futures::spawn_local(async move {
+                    lot_view::voice_testing(true);
                     let r = match lot_view::hub_for(&settings, wake).await {
                         Some(hub) => crate::hooks::llm_bench::run(hub, settings, talk, store).await,
                         None => Err("__llmBench: the ML services could not be made".into()),
                     };
+                    lot_view::voice_testing(false);
                     answer(&link, r);
                 });
                 true
