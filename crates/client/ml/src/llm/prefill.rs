@@ -62,7 +62,9 @@ impl Prefill {
         let rpw = 256 / lanes;
         let tpc = format!("const TP: u32 = {TP}u;");
         let gemm = |k: usize, rows: usize, mode: u32| {
-            format!("const K: u32 = {k}u; const ROWS: u32 = {rows}u; const MODE: u32 = {mode}u; const LANES: u32 = {lanes}u; {tpc}")
+            format!(
+                "const K: u32 = {k}u; const ROWS: u32 = {rows}u; const MODE: u32 = {mode}u; const LANES: u32 = {lanes}u; {tpc}"
+            )
         };
         let prep = |k: usize, norm: u32| {
             format!(
@@ -109,9 +111,33 @@ impl Prefill {
                 layout(device, &[false], None),
             )
             .await,
-            kernel(device, "prefill prep norm", &prep(hs, 1), prep_src, "main", prep_l()).await,
-            kernel(device, "prefill prep", &prep(hs, 0), prep_src, "main", prep_l()).await,
-            kernel(device, "prefill prep ffn", &prep(f, 0), prep_src, "main", prep_l()).await,
+            kernel(
+                device,
+                "prefill prep norm",
+                &prep(hs, 1),
+                prep_src,
+                "main",
+                prep_l(),
+            )
+            .await,
+            kernel(
+                device,
+                "prefill prep",
+                &prep(hs, 0),
+                prep_src,
+                "main",
+                prep_l(),
+            )
+            .await,
+            kernel(
+                device,
+                "prefill prep ffn",
+                &prep(f, 0),
+                prep_src,
+                "main",
+                prep_l(),
+            )
+            .await,
             kernel(
                 device,
                 "prefill gemm in",
