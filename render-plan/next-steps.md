@@ -21,3 +21,7 @@
 - Remaining step look differences: eyebrows not upper-case, price band colour, Play button style, "Create your own" card.
 - create.mjs: the undo-to-the-end path for a blocking one-way problem never ran to completion; check it once.
 - client-shell is 398 B under its 90 KB budget again before SW-CRATE's cut (SW-CRATE merged after: re-measure).
+
+## After D-02B (partial, merged 2026-11-30, 154a6d5c2)
+- newGameReport (F8 on a New game step writing newgame.json; `?debugReport=<name>` reopening a step or a game's report) and F8 outside a game (the TS basicReport from the menu or crash screen) are not done.
+- Land and editor hooks wait for the rest of U-07 (see above). Not every tools/bench script was run on /rs/ (check, room, gameplay, rs-debug, rs-fit were).
