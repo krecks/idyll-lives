@@ -24,6 +24,7 @@ const PR = await import(`${SRC}/game/price.ts`);
 const M = await import(`${SRC}/game/macro.ts`);
 const W = await import(`${SRC}/game/world.ts`);
 const { townGround } = await import(`${SRC}/game/edit/ground.ts`);
+const await_roads = await import(`${SRC}/game/roads.ts`);
 const { encodeLand } = await import(`${SRC}/game/land.ts`);
 const { rle } = await import(`${SRC}/game/landMasks.ts`);
 const { mulberry32 } = await import(`${SRC}/game/noise.ts`);
@@ -156,7 +157,9 @@ const bonds = [
   return { households, per, hash: exact(`bonds ${households}`, P.neighbourBonds(sims, homes, mulberry32(3))) };
 });
 const gridFile = (() => {
-  const town = gridTown(96);
+  // (With the open world's fields every generated draft has: the Rust's draft can't leave them out.)
+  const grid = gridTown(96);
+  const town = { ...grid, open: { ...grid.open, zones: [], water: [], pads: {} } };
   const streams = P.peopleStreams(8);
   const first = P.populate(content, assets, t, town, undefined, streams);
   const home = T.vacantSlots(first)[0].index;
@@ -252,14 +255,24 @@ const denseCase = (label: string, town: any, civic: string, seed: number) => {
   D.raisePlaces(t, raised, (open.centre ?? []).map((c: any) => c.poly), rand);
   const named = D.townPlaces(content, t, town.roads, areas, raised, [0], (a: number) => (a === 0 ? civic : 'village'), rand);
   // A draft's pass: its lots kept, the new after them, rows limited and points filled by hand.
-  const dground = townGround(town, t);
+  // (Its first 24 lots only: room for more.)
+  const sparse = { ...town, slots: town.slots.slice(0, 24) };
+  const dground = townGround(sparse, t);
   const mask = rle(dground.mask());
-  const dpass = new D.DensePass({ draft: town, t, content, ground: dground });
+  const dpass = new D.DensePass({ draft: sparse, t, content, ground: dground });
   const r0 = areas[0].roads[0];
   const rows = dpass.rowsAlong(0, r0, [1, -1], rand, undefined, { from: 10, to: 160, kinds: ['house', 'terrace', 'shop'] });
   const kindsAt = (p: [number, number]) => ((Math.floor(p[0] / 40) + Math.floor(p[1] / 40)) % 3 === 0 ? null : ['terrace', 'flats', 'cafe']);
   const rows2 = dpass.rowsAlong(0, areas[0].roads[1 % areas[0].roads.length], [1], rand, 'town', { kindsAt });
-  const points = Array.from({ length: 12 }, (_, i) => [areas[0].centre[0] + ((i * 37) % 120) - 60, areas[0].centre[1] + ((i * 53) % 120) - 60] as [number, number]);
+  // (Points 8 m past a road's edge, either side, along the main town's roads.)
+  const { pointAt, leftOf } = await_roads;
+  const points = Array.from({ length: 16 }, (_, i) => {
+    const r = town.roads[areas[0].roads[i % areas[0].roads.length]];
+    const { p, t: tt } = pointAt(r.points, 20 + i * 13);
+    const [lx, lz] = leftOf(tt);
+    const k = (r.width / 2 + 8) * (i % 2 ? 1 : -1);
+    return [p[0] + lx * k, p[1] + lz * k] as [number, number];
+  });
   const filled = dpass.fillPoints(0, points, rand, kindsAt);
   const after = dpass.result();
   return {

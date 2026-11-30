@@ -1068,3 +1068,57 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod golden {
+    // The households, looks and uids the TS draws from the same streams (`goldens/g06.ts`), to the byte.
+    use super::*;
+    use crate::town::fixtures::{Check, content, goldens, palettes};
+    use client_base::noise::mulberry32;
+
+    #[test]
+    fn a_numbers_base_36_is_the_tss() {
+        for pair in goldens()["radix"].as_array().unwrap() {
+            let v = pair[0].as_f64().unwrap();
+            assert_eq!(fraction_radix36(v), pair[1].as_str().unwrap(), "{v}");
+        }
+        assert_eq!(fraction_radix36(0.0), "0");
+        assert_eq!(fraction_radix36(0.5), "0.i");
+    }
+
+    #[test]
+    fn households_and_looks_are_the_tss() {
+        let (c, p) = (content(), palettes());
+        let mut check = Check::new();
+        for g in goldens()["households"].as_array().unwrap() {
+            let seed = g["seed"].as_f64().unwrap();
+            let size = g["size"].as_f64().map(|s| s as usize);
+            let avoid: Vec<String> = c.names.last[..g["avoid"].as_f64().unwrap() as usize].to_vec();
+            let mut r = mulberry32(seed * 977.0);
+            let h = random_household(c, p, size, &avoid, g["older"].as_bool().unwrap(), &mut || r.next());
+            check.text(&format!("household {seed}"), js::stringify(&h), &g["hash"]);
+            check.same(&format!("household {seed} name"), h.name.as_str(), g["name"].as_str().unwrap());
+        }
+        let mut parents: Vec<Appearance> = Vec::new();
+        for g in goldens()["looks"].as_array().unwrap() {
+            let seed = g["seed"].as_f64().unwrap();
+            let gender = g["gender"].as_str().unwrap();
+            let ps: Vec<&Appearance> = if g["parents"].as_f64() == Some(2.0) { vec![&parents[parents.len() - 1], &parents[parents.len() - 2]] } else { vec![] };
+            let look = look_from_seed(p, gender, seed * 104729.0 + if seed as i64 % 4 == 0 { 2f64.powi(31) } else { 0.0 }, &ps);
+            check.text(&format!("look {seed}"), js::stringify(&look), &g["hash"]);
+            let stages: Vec<Appearance> = c.life_stages.iter().map(|s| look_at_stage(&look, Some(s), &p.hair)).collect();
+            check.canon(&format!("look {seed} stages"), &stages, &g["stages"]);
+            parents.push(look);
+        }
+        check.done("households");
+    }
+
+    #[test]
+    fn grey_hair_is_the_tss() {
+        for g in goldens()["greyed"].as_array().unwrap() {
+            let (hex, amount) = (g[0].as_str().unwrap(), g[1].as_f64().unwrap());
+            assert_eq!(greyed(hex, amount), g[2].as_str().unwrap(), "{hex} {amount}");
+            assert_eq!(is_grey_hair(hex), g[3].as_bool().unwrap(), "{hex}");
+        }
+    }
+}

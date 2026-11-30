@@ -130,3 +130,91 @@ pub fn staff_residents(content: &Content, palettes: &Palettes, sims: usize, staf
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    // web/tests/staffUniform.test.ts, and the TS's servers for the same seeds (`goldens/g06.ts`).
+    use super::*;
+    use crate::town::fixtures::{Check, content, goldens, palettes};
+    use client_base::testing;
+
+    fn civic() -> &'static Vec<ObjectDef> {
+        static C: std::sync::OnceLock<Vec<ObjectDef>> = std::sync::OnceLock::new();
+        C.get_or_init(|| {
+            let v: serde_json::Value = serde_json::from_str(&testing::public_file("content/civic.json")).unwrap();
+            serde_json::from_value(v["objects"].clone()).unwrap()
+        })
+    }
+    fn def(id: &str) -> Option<&'static ObjectDef> {
+        civic().iter().find(|o| o.id == id)
+    }
+    /// A post of no named kind with `uniform`.
+    fn post(id: &str, uniform: Option<&str>) -> ObjectDef {
+        let u = uniform.map_or(String::new(), |u| format!(r#","uniform":"{u}""#));
+        serde_json::from_str(&format!(r#"{{"id":"{id}","name":"x","category":"x","price":0,"footprint":[1,1],"model":"x","interactions":[],"staff":{{"at":[0,0],"hours":[8,18]{u}}}}}"#)).unwrap()
+    }
+
+    #[test]
+    fn a_post_without_a_uniform_the_apron_a_teacher_a_receptionist_a_desk_officer_their_own() {
+        assert_eq!(uniform_for(None, "male").top, "top.apron");
+        assert_eq!(uniform_for(Some(&post("p", None)), "female").top, "top.apron");
+        assert_eq!(uniform_for(def("teacherDesk"), "female").top, "top.jacket");
+        assert_eq!(uniform_for(def("receptionDesk"), "female").top, "top.blouse");
+        assert_eq!(uniform_for(def("receptionDesk"), "male").top, "top.shirt");
+        assert_eq!(uniform_for(def("dutyDesk"), "male").body, uniform("service").unwrap().clothes.body);
+        let w = uniform_for(def("hotelReception"), "female");
+        assert_eq!((w.top, w.bottom), ("top.jacket", "bottom.skirt"));
+        let m = uniform_for(def("hotelReception"), "male");
+        assert_eq!((m.top, m.bottom), ("top.suit", "bottom.suit"));
+    }
+
+    #[test]
+    fn every_content_posts_uniform_is_one_there_is_and_every_one_fits_both_bodies() {
+        use crate::household::{garment_bottoms, garment_shoes, garment_tops};
+        for o in civic() {
+            if let Some(u) = o.staff.as_ref().and_then(|s| s.uniform.as_deref()) {
+                assert!(uniform(u).is_some(), "{u}");
+            }
+        }
+        // (The workwear: client-scene `outfit::WORKWEAR`.)
+        let workwear = ["top.apron"];
+        for u in UNIFORMS {
+            for g in ["female", "male"] {
+                let c = uniform_for(Some(&post("p", Some(u.name))), g);
+                assert!(garment_tops(g).contains(&c.top) || workwear.contains(&c.top), "{} {g}", u.name);
+                assert!(garment_bottoms(g).contains(&c.bottom), "{} {g}", u.name);
+                assert!(garment_shoes().contains(&c.shoes), "{} {g}", u.name);
+            }
+        }
+    }
+
+    #[test]
+    fn a_server_dresses_for_the_first_of_their_posts_with_a_uniform_found_by_the_things_stable_id() {
+        // (The TS's content: the civic kinds, else a post of the kind with no uniform.)
+        let stubs: Vec<ObjectDef> = ["shopCounter", "barCounter", "teacherDesk"].iter().map(|id| post(id, None)).collect();
+        let object = |id: &str| def(id).or_else(|| stubs.iter().find(|o| o.id == id));
+        let thing = |id: f64, kind: &str| -> ObjectPlacement { serde_json::from_str(&format!(r#"{{"id":{id},"def":"{kind}","x":0,"z":0,"rot":0,"w":1,"d":1,"quality":1,"sellValue":null}}"#)).unwrap() };
+        let objects = [thing(10.0, "shopCounter"), thing(11.0, "barCounter"), thing(12.0, "teacherDesk")];
+        let staff = |seed: f64, posts: &[f64]| StaffInfo { seed, posts: posts.to_vec() };
+        let list = [staff(1.0, &[10.0, 11.0]), staff(2.0, &[12.0]), staff(3.0, &[10.0]), staff(4.0, &[99.0])];
+        let posts: Vec<Option<&str>> = staff_posts(&object, &list, &objects).iter().map(|d| d.map(|d| d.id.as_str())).collect();
+        assert_eq!(posts, [Some("barCounter"), Some("teacherDesk"), Some("shopCounter"), None]);
+    }
+
+    #[test]
+    fn the_servers_are_the_tss() {
+        let c = content();
+        let objects: Vec<ObjectPlacement> = civic()
+            .iter()
+            .filter(|o| o.staff.is_some())
+            .take(12)
+            .enumerate()
+            .map(|(i, o)| serde_json::from_str(&format!(r#"{{"id":{},"def":"{}","x":{i},"z":0,"rot":0,"w":1,"d":1,"quality":1,"sellValue":null}}"#, 100 + i, o.id)).unwrap())
+            .collect();
+        let staff: Vec<StaffInfo> =
+            (0..16).map(|k| StaffInfo { seed: (k * 7919 + 3) as f64, posts: vec![(100 + k % 12) as f64, (100 + (k * 5) % 12) as f64] }).collect();
+        let mut check = Check::new();
+        check.canon("staff", &staff_residents(c, palettes(), 7, &staff, &objects), &goldens()["staff"]);
+        check.done("staff");
+    }
+}

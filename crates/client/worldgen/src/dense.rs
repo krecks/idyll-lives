@@ -804,3 +804,101 @@ pub fn town_places(content: &Content, t: &Templates, roads: &[crate::roads::Road
     }
     places
 }
+
+#[cfg(test)]
+mod tests {
+    // No TS test: the dense pass held to the TS's own on its generated worlds (`goldens/g06.ts`), over their roads as the
+    // generator runs it (`DenseInput`) and over the drafts as Build runs it (`DenseDraft`, the draft's ground the TS's
+    // `townGround`, G-08's).
+    use super::*;
+    use crate::land_masks::unrle;
+    use crate::town::fixtures::{Check, content, draft, goldens, templates};
+    use client_base::noise::mulberry32;
+    use client_base::protocol_town::RoadKind;
+
+    fn mask_text(mask: &[u8]) -> String {
+        crate::land_masks::rle(mask).iter().map(|v| client_base::js::number_to_string(*v)).collect::<Vec<_>>().join(",")
+    }
+
+    #[test]
+    fn the_dense_pass_is_the_tss() {
+        let (c, t) = (content(), templates());
+        let mut check = Check::new();
+        for g in goldens()["dense"].as_array().unwrap() {
+            let label = g["label"].as_str().unwrap();
+            let town = draft(if label.contains("village") { "village" } else { "hamlet" });
+            let civic: TownSize = serde_json::from_value(g["civic"].clone()).unwrap();
+            let seed = g["seed"].as_f64().unwrap();
+            let mut rng = mulberry32(seed);
+            let rand = &mut || rng.next();
+            let open = town.open.as_ref().unwrap();
+            let areas: Vec<DenseArea> = open
+                .areas
+                .iter()
+                .enumerate()
+                .map(|(i, a)| DenseArea {
+                    name: a.name.clone(),
+                    rect: Rect { x: a.x, z: a.z, w: a.w, d: a.d, look: None },
+                    centre: [a.x + a.w / 2.0, a.z + a.d / 2.0],
+                    roads: town.roads.iter().enumerate().filter(|(_, r)| r.area == Some(i as f64) && r.kind != Some(RoadKind::Trail)).map(|(k, _)| k).collect(),
+                })
+                .collect();
+            let ground = Ground::new(town.width as usize, town.depth as usize, &town.roads, &town.greens);
+            let lots = LotPlacer::new(c, t, ground, &town.roads, [0.0, 0.0], true);
+            let centres = open.high_streets.clone().unwrap_or_default();
+            let mut pass = DensePass::new(DenseInput { content: c, t, roads: &town.roads, areas: areas.clone(), lots, centres: &centres, density: 0.6, civic });
+            check.same(&format!("{label} flats"), pass.centre_flats(rand, 3, 0) as f64, g["flats"].as_f64().unwrap());
+            pass.lay(rand, None, None);
+            let country: Vec<usize> = town.roads.iter().enumerate().filter(|(_, r)| r.kind == Some(RoadKind::Country)).map(|(k, _)| k).collect();
+            pass.approaches(rand, &country, &|_, _| true);
+            let (slots, places) = pass.result();
+            check.canon(&format!("{label} slots"), &slots, &g["slots"]);
+            check.same(&format!("{label} count"), slots.len() as f64, g["count"].as_f64().unwrap());
+            check.canon(&format!("{label} places"), &places, &g["places"]);
+            let mut raised = slots.clone();
+            let outlines: Vec<Vec<Pt>> = open.centre.iter().flatten().map(|c| c.poly.clone()).collect();
+            raise_places(t, &mut raised, &outlines, rand);
+            check.canon(&format!("{label} raised"), &raised, &g["raised"]);
+            let named_areas: Vec<(String, Vec<usize>)> = areas.iter().map(|a| (a.name.clone(), a.roads.clone())).collect();
+            let size_of = |a: usize| if a == 0 { civic } else { TownSize::Village };
+            let named = town_places(c, t, &town.roads, &named_areas, &raised, &[0.0], &size_of, rand);
+            check.canon(&format!("{label} named"), &named, &g["named"]);
+            check.text(&format!("{label} ground"), mask_text(&pass.lots.ground.mask()), &g["ground"]);
+            // A draft's pass.
+            let runs: Vec<f64> = serde_json::from_value(g["mask"].clone()).unwrap();
+            let mut dground = Ground::new(town.width as usize, town.depth as usize, &town.roads, &town.greens);
+            dground.block(&unrle(&runs, (town.width * town.depth) as usize));
+            let sparse = NeighbourhoodDraft { slots: town.slots[..24].to_vec(), ..town.clone() };
+            let mut dpass = DensePass::of_draft(DenseDraft { draft: &sparse, t, content: c, ground: dground });
+            let r0 = areas[0].roads[0];
+            let use_ = |k: &[BuildingUse]| k.to_vec();
+            let limits = RowLimits { from: Some(10.0), to: Some(160.0), kinds: Some(use_(&[BuildingUse::House, BuildingUse::Terrace, BuildingUse::Shop])), kinds_at: None };
+            let rows = dpass.rows_along(0, r0, &[1, -1], rand, None, &limits);
+            check.canon(&format!("{label} rows"), &rows, &g["rows"]);
+            let kinds_at = |p: Pt| {
+                (((p[0] / 40.0).floor() + (p[1] / 40.0).floor()) % 3.0 != 0.0).then(|| use_(&[BuildingUse::Terrace, BuildingUse::Flats, BuildingUse::Cafe]))
+            };
+            let limits = RowLimits { kinds_at: Some(&kinds_at), ..Default::default() };
+            let rows2 = dpass.rows_along(0, areas[0].roads[1 % areas[0].roads.len()], &[1], rand, Some(Zone::Town), &limits);
+            check.canon(&format!("{label} rows2"), &rows2, &g["rows2"]);
+            // (Points 8 m past a road's edge, either side, along the main town's roads.)
+            let points: Vec<Pt> = (0..16)
+                .map(|i| {
+                    let r = &town.roads[areas[0].roads[i % areas[0].roads.len()]];
+                    let at = point_at(&r.points, 20.0 + i as f64 * 13.0, &lengths(&r.points));
+                    let [lx, lz] = left_of(at.t);
+                    let k = (r.width / 2.0 + 8.0) * if i % 2 == 1 { 1.0 } else { -1.0 };
+                    [at.p[0] + lx * k, at.p[1] + lz * k]
+                })
+                .collect();
+            let filled = dpass.fill_points(0, &points, rand, &kinds_at);
+            check.same(&format!("{label} filled"), filled.iter().map(|&i| i as f64).collect::<Vec<_>>(), serde_json::from_value::<Vec<f64>>(g["filled"].clone()).unwrap());
+            let (slots, places) = dpass.result();
+            check.canon(&format!("{label} draft slots"), &slots, &g["draftSlots"]);
+            check.canon(&format!("{label} draft places"), &places, &g["draftPlaces"]);
+            let mut r = mulberry32(seed);
+            check.same(&format!("{label} designs"), designs(&mut || r.next()), serde_json::from_value::<Vec<f64>>(g["designs"].clone()).unwrap());
+        }
+        check.done("dense");
+    }
+}

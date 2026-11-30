@@ -625,3 +625,483 @@ pub fn rehouse(content: &Content, palettes: &Palettes, t: &Templates, town: &Nei
     });
     found.unwrap_or_else(|| random_household(content, palettes, Some(size), avoid, false, rand))
 }
+
+#[cfg(test)]
+mod tests {
+    // web/tests/seededPeople.test.ts, and the TS's own households for the same seeds (`goldens/g06.ts`), to the byte.
+    use super::*;
+    use crate::household::random_household;
+    use crate::town::fixtures::{Check, content, draft, file_canon, goldens, households_text, palettes, templates};
+    use crate::town::{AssembleOptions, assemble_town, vacant_slots};
+    use crate::town_types::Facing;
+    use client_base::protocol_town::{TownArea, TownAreaKind};
+    use serde_json::{Value, json};
+
+    /// A town of the shipped fixed houses on a grid: a main town of `size` homes (`rows` a row) and a village of twelve.
+    fn grid_town(size: usize, rows: usize) -> NeighbourhoodDraft {
+        let kinds = [("maple", LotSize::Small), ("willow", LotSize::Medium), ("oakridge", LotSize::Large)];
+        let mut slots: Vec<PlotSlot> = Vec::new();
+        let mut add = |x: f64, z: f64, area: f64| {
+            let (template, lot) = kinds[slots.len() % 3];
+            slots.push(PlotSlot {
+                index: slots.len() as f64,
+                kind: SlotKind::House,
+                area: Some(area),
+                template: template.into(),
+                name: format!("{} Grid Road", slots.len() + 1),
+                x,
+                z,
+                facing: Facing::North,
+                lot: Some(lot),
+                w: None,
+                d: None,
+                garden: None,
+                anchor: None,
+                farm: None,
+                dress: None,
+                upper: None,
+            });
+        };
+        for i in 0..size {
+            add(40.0 + (i % rows) as f64 * 30.0, 40.0 + (i / rows) as f64 * 40.0, 0.0);
+        }
+        for i in 0..12 {
+            add(640.0 + (i % 4) as f64 * 30.0, 80.0 + (i / 4) as f64 * 40.0, 1.0);
+        }
+        let area = |name: &str, x, z, w, d| TownArea { name: name.into(), kind: TownAreaKind::Hamlet, x, z, w, d };
+        let open = crate::open_draft::OpenWorldDraft {
+            areas: vec![area("Grid", 0.0, 0.0, 320.0, if rows == 8 { 320.0 } else { 600.0 }), area("Outlying", 600.0, 40.0, 160.0, 160.0)],
+            zones: vec![],
+            water: vec![],
+            pads: Default::default(),
+            parking: vec![],
+            car_parks: None,
+            places: None,
+            centre: None,
+            high_streets: None,
+            squares: None,
+            relief: None,
+            heights: None,
+            land: None,
+            plan: None,
+            site: None,
+            gentle: None,
+            uses: None,
+        };
+        NeighbourhoodDraft {
+            name: "Grid".into(),
+            size: None,
+            width: 800.0,
+            depth: if rows == 8 { 400.0 } else { 640.0 },
+            slots,
+            roads: vec![],
+            greens: vec![],
+            households: vec![],
+            shells: None,
+            residents_most: None,
+            seed: None,
+            world: None,
+            open: Some(open),
+            diagnostics: None,
+        }
+    }
+
+    fn grid(size: usize) -> NeighbourhoodDraft {
+        grid_town(size, 8)
+    }
+
+    struct Waves {
+        first: NeighbourhoodDraft,
+        offer: Vec<f64>,
+        home: usize,
+        filled: NeighbourhoodDraft,
+        streams: PeopleStreams,
+    }
+
+    /// Both waves of a town's people from `seed`, the player moving into the first home left, and whom step 3 offers.
+    fn people(town: &NeighbourhoodDraft, seed: f64, cap: Option<f64>) -> Waves {
+        let (c, t, p) = (content(), templates(), palettes());
+        let streams = people_streams(seed);
+        let first = populate(c, p, t, town, None, People::Streams(&streams));
+        let mut o = streams.offer();
+        let offer = offered(&first, &mut || o.next(), None);
+        let home = vacant_slots(&first)[0].index as usize;
+        let filled = fill_town(c, p, t, &first, home, &streams, &FillOptions { cap, ..Default::default() });
+        Waves { first, offer, home, filled, streams }
+    }
+
+    fn residents(town: &NeighbourhoodDraft, but: Option<usize>) -> f64 {
+        town.households.iter().filter(|h| Some(h.slot as usize) != but).fold(0.0, |n, h| n + h.household.members.len() as f64)
+    }
+
+    fn player() -> HouseholdDraft {
+        let mut r = mulberry32(1.0);
+        random_household(content(), palettes(), Some(2), &[], false, &mut || r.next())
+    }
+
+    fn town_file(town: &NeighbourhoodDraft, home: usize, bonds: u32) -> Value {
+        let mut r = mulberry32(f64::from(bonds));
+        serde_json::from_str(&assemble_town(content(), templates(), town, &player(), home, &AssembleOptions::default(), &mut || r.next()).unwrap()).unwrap()
+    }
+
+    fn homes_json(town: &NeighbourhoodDraft) -> Value {
+        Value::Array(
+            homes_of(content(), templates(), town)
+                .iter()
+                .map(|h| {
+                    let mut o = json!({ "slot": h.slot, "bedrooms": h.bedrooms, "price": h.price });
+                    if let Some(f) = h.flat {
+                        o["flat"] = json!(f);
+                    }
+                    o
+                })
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn the_grid_towns_people_are_the_tss() {
+        let (c, t, p) = (content(), templates(), palettes());
+        let mut check = Check::new();
+        for g in goldens()["grid"].as_array().unwrap() {
+            let label = g["label"].as_str().unwrap();
+            let words: Vec<&str> = label.split(' ').collect();
+            let size: usize = if words.len() == 3 { words[1].parse().unwrap() } else { 48 };
+            let town = grid(size);
+            let w = people(&town, g["seed"].as_f64().unwrap(), None);
+            check.same(&format!("{label} streams"), json!({ "seed": w.streams.seed, "bonds": w.streams.bonds, "sim": w.streams.sim }), g["streams"].clone());
+            check.text(&format!("{label} first"), households_text(&w.first.households, usize::MAX), &g["first"]);
+            check.same(&format!("{label} first count"), w.first.households.len() as f64, g["firstCount"].as_f64().unwrap());
+            check.same(&format!("{label} offer"), w.offer.clone(), g["offer"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>());
+            check.same(&format!("{label} home"), w.home as f64, g["home"].as_f64().unwrap());
+            check.text(&format!("{label} filled"), households_text(&w.filled.households, w.first.households.len()), &g["filled"]);
+            check.same(&format!("{label} filled count"), w.filled.households.len() as f64, g["filledCount"].as_f64().unwrap());
+            check.canon(&format!("{label} shells"), &w.filled.shells.clone().unwrap_or_default(), &g["shells"]);
+            check.same(&format!("{label} most"), w.filled.residents_most, g["residentsMost"].as_f64());
+            check.canon(&format!("{label} homes"), &homes_json(&town), &g["homes"]);
+            for (k, tier) in [FillTier::Half, FillTier::Near].into_iter().enumerate() {
+                let plan = fill_plan(c, p, t, &w.first, Some(w.home), &w.streams, &FillOptions { tier, ..Default::default() });
+                check.text(&format!("{label} tier {k}"), households_text(&plan, 0), &g["tiers"][k]);
+            }
+            let ahead = fill_plan(c, p, t, &w.first, None, &w.streams, &FillOptions { cap: Some(10_000.0), ..Default::default() });
+            check.text(&format!("{label} ahead"), households_text(&ahead, 0), &g["ahead"]);
+        }
+        for g in goldens()["bonds"].as_array().unwrap() {
+            let (households, per) = (g["households"].as_f64().unwrap() as usize, g["per"].as_f64().unwrap() as usize);
+            let homes: Vec<[f64; 2]> = (0..households).map(|i| [(i % 12) as f64 * 40.0, (i / 12) as f64 * 40.0]).collect();
+            let sims: Vec<usize> = (0..households).flat_map(|h| std::iter::repeat_n(h, per)).collect();
+            let mut r = mulberry32(3.0);
+            let bonds = neighbour_bonds(&sims, &homes, &mut || r.next(), 0, None);
+            check.text(&format!("bonds {households}"), client_base::js::stringify(&bonds), &g["hash"]);
+        }
+        let w = people(&grid(96), 8.0, None);
+        let mut r = mulberry32(f64::from(w.streams.bonds));
+        let file = assemble_town(c, t, &w.filled, &player(), w.home, &AssembleOptions::default(), &mut || r.next()).unwrap();
+        check.text("grid file", file_canon(&file), &goldens()["gridFile"]);
+        check.done("grid");
+    }
+
+    // ---- seededPeople.test.ts ----
+
+    #[test]
+    fn the_same_seed_makes_the_same_households_offer_and_fill_twice_another_seed_others() {
+        for town in [grid(48), draft("hamlet")] {
+            let (a, b) = (people(&town, 2026.0, None), people(&town, 2026.0, None));
+            assert_eq!(b.first.households, a.first.households);
+            assert_eq!(b.offer, a.offer);
+            assert_eq!(b.filled.households, a.filled.households);
+            assert!(a.filled.households.len() > a.first.households.len());
+            assert_ne!(people(&town, 2027.0, None).filled.households, a.filled.households);
+        }
+    }
+
+    #[test]
+    fn one_seeds_households_are_as_pinned() {
+        // (The TS test's sha256 pins of `JSON.stringify` are those of the TS's own text, which `the_grid_towns_people_are_the_tss`
+        // holds this one to byte for byte: its counts and first name here.)
+        let w = people(&grid(48), 7.0, None);
+        assert_eq!(w.first.households.len(), 45);
+        assert_eq!(w.filled.households.len(), 56);
+        assert_eq!(w.offer.len(), 27);
+        assert_eq!(w.filled.households[0].household.name, "Lima");
+    }
+
+    #[test]
+    fn taking_away_a_lot_elsewhere_leaves_a_homes_household_alone() {
+        let town = grid(48);
+        let before = people(&town, 99.0, None);
+        let mut fewer = town.clone();
+        fewer.slots.pop();
+        for (i, s) in fewer.slots.iter_mut().enumerate() {
+            s.index = i as f64;
+        }
+        let after = people(&fewer, 99.0, None);
+        let by_place = |d: &NeighbourhoodDraft| -> HashMap<(i64, i64), HouseholdDraft> {
+            d.households.iter().map(|h| ((d.slots[h.slot as usize].x as i64, d.slots[h.slot as usize].z as i64), h.household.clone())).collect()
+        };
+        let (was, now) = (by_place(&before.filled), by_place(&after.filled));
+        let both: Vec<_> = was.keys().filter(|k| now.contains_key(k)).collect();
+        assert!(both.len() > 40);
+        for k in &both {
+            assert_eq!(now[k].members, was[k].members);
+        }
+        let first_in = |d: &NeighbourhoodDraft| {
+            let s = &d.slots[d.households[0].slot as usize];
+            (s.x as i64, s.z as i64)
+        };
+        assert_eq!(first_in(&after.first), first_in(&before.first));
+        assert_eq!(now[&first_in(&after.first)], was[&first_in(&before.first)]);
+    }
+
+    #[test]
+    fn after_move_in_every_home_but_the_kept_cheapest_is_lived_in_up_to_the_cap() {
+        for (k, town) in [grid(48), draft("hamlet")].into_iter().enumerate() {
+            let w = people(&town, 5.0, None);
+            let homes = homes_of(content(), templates(), &town);
+            let key = |slot: f64, flat: Option<f64>| (slot as i64, flat.map(|f| f as i64));
+            let vacant = |d: &NeighbourhoodDraft| -> Vec<Home> {
+                homes.iter().filter(|h| !d.households.iter().any(|q| key(q.slot, q.flat) == key(h.slot as f64, h.flat))).copied().collect()
+            };
+            let n = homes.len() as f64;
+            assert!(vacant(&w.first).len() as f64 >= 6f64.max((n / 4.0).ceil()));
+            let left: Vec<Home> = vacant(&w.filled).into_iter().filter(|h| key(h.slot as f64, h.flat) != key(w.home as f64, None)).collect();
+            assert_eq!(left.len() as f64, keep_for_sale(n));
+            assert!(residents(&w.filled, Some(w.home)) <= FILL_CAP);
+            let price: HashMap<_, f64> = homes.iter().map(|h| (key(h.slot as f64, h.flat), h.price)).collect();
+            let moved: Vec<f64> = w.filled.households[w.first.households.len()..].iter().map(|h| price[&key(h.slot, h.flat)]).collect();
+            let most_left = left.iter().fold(f64::NEG_INFINITY, |m, h| m.max(h.price));
+            assert!(most_left <= moved.iter().fold(f64::INFINITY, |m, p| m.min(*p)));
+            if k == 0 {
+                assert_eq!(w.filled.households.iter().filter(|h| town.slots[h.slot as usize].area == Some(1.0)).count(), 12);
+            }
+        }
+    }
+
+    #[test]
+    fn near_the_cap_the_fill_stops_there_with_smaller_households_the_village_and_the_players_street_first() {
+        let (c, t, p) = (content(), templates(), palettes());
+        let town = grid(96);
+        let w = people(&town, 12.0, None);
+        let first = &w.first;
+        let cap = residents(first, None) + 20.0;
+        let streams = people_streams(12.0);
+        let plan = fill_plan(c, p, t, first, Some(w.home), &streams, &FillOptions { cap: Some(cap), ..Default::default() });
+        let total = residents(first, None) + plan.iter().fold(0.0, |n, q| n + q.household.members.len() as f64);
+        assert!(total <= cap && total >= cap - 1.0);
+        assert!(plan.iter().all(|q| q.household.members.len() <= 2));
+        assert!(plan.iter().filter(|q| first.slots[q.slot as usize].area == Some(1.0)).count() >= 2);
+        let at = &first.slots[w.home];
+        let near = |slot: f64| pmath::hypot(first.slots[slot as usize].x - at.x, first.slots[slot as usize].z - at.z) <= 80.0;
+        assert!(near(plan[0].slot));
+        let ahead: HashMap<i64, HouseholdDraft> = fill_plan(c, p, t, first, None, &streams, &FillOptions { cap: Some(10_000.0), ..Default::default() })
+            .into_iter()
+            .map(|q| (q.slot as i64, q.household))
+            .collect();
+        for q in fill_plan(c, p, t, first, Some(w.home), &streams, &FillOptions { cap: Some(10_000.0), ..Default::default() }) {
+            assert_eq!(ahead.get(&(q.slot as i64)).map(|h| &h.members), Some(&q.household.members));
+        }
+    }
+
+    struct Ties {
+        mean: f64,
+        bonds: Vec<SimBond>,
+        sims: Vec<usize>,
+        homes: Vec<[f64; 2]>,
+    }
+
+    fn ties(households: usize, per: usize, spacing: f64) -> Ties {
+        let homes: Vec<[f64; 2]> = (0..households).map(|i| [(i % 12) as f64 * spacing, (i / 12) as f64 * spacing]).collect();
+        let sims: Vec<usize> = (0..households).flat_map(|h| std::iter::repeat_n(h, per)).collect();
+        let mut r = mulberry32(3.0);
+        let bonds = neighbour_bonds(&sims, &homes, &mut || r.next(), 0, None);
+        let mut count = vec![0.0; sims.len()];
+        for b in &bonds {
+            assert_ne!(sims[b.a as usize], sims[b.b as usize]);
+            count[b.a as usize] += 1.0;
+            count[b.b as usize] += 1.0;
+        }
+        Ties { mean: count.iter().sum::<f64>() / sims.len() as f64, bonds, sims, homes }
+    }
+
+    #[test]
+    fn each_neighbour_knows_about_35_others_likelier_those_living_near_a_small_town_three_in_ten() {
+        for (households, per) in [(59, 2), (75, 2), (280, 2), (340, 2)] {
+            let m = ties(households, per, 40.0).mean;
+            assert!(m > 32.0 && m < 38.0, "{households}: {m}");
+        }
+        let t = ties(280, 2, 40.0);
+        let far = |a: usize, b: usize| {
+            let (p, q) = (t.homes[t.sims[a]], t.homes[t.sims[b]]);
+            pmath::hypot(p[0] - q[0], p[1] - q[1])
+        };
+        let mut pairs = Vec::new();
+        for a in (0..t.sims.len()).step_by(7) {
+            for b in (a + 1..t.sims.len()).step_by(5) {
+                if t.sims[a] != t.sims[b] {
+                    pairs.push(far(a, b));
+                }
+            }
+        }
+        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+        let tied: Vec<f64> = t.bonds.iter().map(|b| far(b.a as usize, b.b as usize)).collect();
+        assert!(mean(&tied) < mean(&pairs) * 0.8);
+        let share = |p: &str| t.bonds.iter().filter(|b| b.preset == p).count() as f64 / t.bonds.len() as f64;
+        assert!(share("rivals") > 0.07 && share("rivals") < 0.13);
+        assert!(share("friends") > 0.16 && share("friends") < 0.24);
+        let small = ties(15, 2, 40.0).mean;
+        assert!(small > 0.3 * 29.0 * 0.75 && small < 0.3 * 29.0 * 1.25);
+    }
+
+    #[test]
+    fn the_town_file_holds_about_35_ties_a_neighbour_none_for_a_newly_arrived_household() {
+        let w = people(&grid(96), 8.0, None);
+        let file = town_file(&w.filled, w.home, w.streams.bonds);
+        let sims = file["sims"].as_array().unwrap().len();
+        let mut count = vec![0.0; sims];
+        for r in file["relationships"].as_array().unwrap() {
+            if !["friends", "rivals", "acquaintances"].contains(&r["preset"].as_str().unwrap()) {
+                continue;
+            }
+            count[r["a"].as_f64().unwrap() as usize] += 1.0;
+            count[r["b"].as_f64().unwrap() as usize] += 1.0;
+        }
+        let n = player().members.len();
+        assert!(count[..n].iter().all(|c| *c == 0.0));
+        let neighbours = &count[n..];
+        let mean = neighbours.iter().sum::<f64>() / neighbours.len() as f64;
+        assert!(neighbours.len() > 118);
+        assert!(mean > 31.0 && mean < 39.0, "{mean}");
+    }
+
+    fn big() -> &'static (NeighbourhoodDraft, PeopleStreams, NeighbourhoodDraft, usize, NeighbourhoodDraft) {
+        static B: std::sync::OnceLock<(NeighbourhoodDraft, PeopleStreams, NeighbourhoodDraft, usize, NeighbourhoodDraft)> = std::sync::OnceLock::new();
+        B.get_or_init(|| {
+            let (c, t, p) = (content(), templates(), palettes());
+            let town = grid(600);
+            let streams = people_streams(21.0);
+            let first = populate(c, p, t, &town, None, People::Streams(&streams));
+            let home = vacant_slots(&first)[0].index as usize;
+            let filled = fill_town(c, p, t, &first, home, &streams, &FillOptions::default());
+            (town, streams, first, home, filled)
+        })
+    }
+
+    #[test]
+    fn a_full_fill_of_a_big_town_lights_every_home_but_the_kept_under_fill_cap_the_smallest_homes_in_ones_and_twos() {
+        let (c, t, p) = (content(), templates(), palettes());
+        let (town, streams, first, home, filled) = big();
+        let houses = town.slots.iter().filter(|s| s.kind == SlotKind::House).count();
+        assert_eq!(houses, 612);
+        let left = vacant_slots(filled).into_iter().filter(|s| s.index as usize != *home).count();
+        assert_eq!(left as f64, keep_for_sale(houses as f64));
+        let total = residents(filled, Some(*home));
+        assert!(total <= FILL_CAP && total > FILL_CAP - 4.0);
+        let natural: HashMap<i64, HouseholdDraft> = fill_plan(c, p, t, first, Some(*home), streams, &FillOptions { cap: Some(10_000.0), ..Default::default() })
+            .into_iter()
+            .map(|q| (q.slot as i64, q.household))
+            .collect();
+        assert!(residents(first, None) + natural.values().fold(0.0, |n, h| n + h.members.len() as f64) > FILL_CAP + 20.0);
+        let moved = &filled.households[first.households.len()..];
+        let bedrooms = |slot: f64| if town.slots[slot as usize].template == "oakridge" { 2 } else { 1 };
+        let smaller: Vec<_> = moved.iter().filter(|h| h.household.members.len() < natural[&(h.slot as i64)].members.len()).collect();
+        assert!(!smaller.is_empty());
+        for s in &smaller {
+            for h in moved {
+                if bedrooms(h.slot) < bedrooms(s.slot) {
+                    assert!(h.household.members.len() <= 2);
+                }
+            }
+        }
+        assert_eq!(filled.residents_most, Some(SIM_RESIDENTS));
+    }
+
+    #[test]
+    fn a_smaller_tier_is_the_full_fills_people_in_fewer_homes_under_its_own_limit() {
+        let (c, t, p) = (content(), templates(), palettes());
+        let mid = grid(160);
+        let mid_streams = people_streams(22.0);
+        let mid_first = populate(c, p, t, &mid, None, People::Streams(&mid_streams));
+        let mid_home = vacant_slots(&mid_first)[0].index as usize;
+        let (bt, bs, bf, bh, _) = big();
+        for (town, streams, first, home, is_mid) in [(bt, bs, bf, *bh, false), (&mid, &mid_streams, &mid_first, mid_home, true)] {
+            let full: HashMap<i64, HouseholdDraft> =
+                fill_plan(c, p, t, first, Some(home), streams, &FillOptions::default()).into_iter().map(|q| (q.slot as i64, q.household)).collect();
+            let at = &town.slots[home];
+            let mut counts = Vec::new();
+            for tier in [FillTier::Half, FillTier::Near] {
+                let plan = fill_plan(c, p, t, first, Some(home), streams, &FillOptions { tier, ..Default::default() });
+                let slots: HashSet<i64> = plan.iter().map(|q| q.slot as i64).collect();
+                counts.push(plan.len());
+                assert!(plan.len() < full.len());
+                for q in &plan {
+                    assert_eq!(Some(&q.household), full.get(&(q.slot as i64)));
+                }
+                let filled = fill_town(c, p, t, first, home, streams, &FillOptions { tier, ..Default::default() });
+                assert_eq!(filled.residents_most, Some(residents_most(tier)));
+                assert!(residents(&filled, Some(home)) < residents_most(tier));
+                if !is_mid {
+                    continue;
+                }
+                let in_full: Vec<&PlotSlot> = full.keys().map(|&s| &town.slots[s as usize]).collect();
+                if tier == FillTier::Half {
+                    for s in in_full.iter().filter(|s| s.area == Some(0.0)) {
+                        assert!(slots.contains(&(s.index as i64)));
+                    }
+                    let village: Vec<_> = in_full.iter().filter(|s| s.area == Some(1.0)).collect();
+                    assert_eq!(village.iter().filter(|s| slots.contains(&(s.index as i64))).count(), village.len().div_ceil(2));
+                } else {
+                    for s in in_full.iter().filter(|s| pmath::hypot(s.x - at.x, s.z - at.z) <= 250.0) {
+                        assert!(slots.contains(&(s.index as i64)));
+                    }
+                }
+            }
+            assert!(counts[1] < counts[0]);
+        }
+    }
+
+    #[test]
+    fn the_town_file_says_the_most_residents_the_town_grows_to() {
+        let (c, t, p) = (content(), templates(), palettes());
+        let hamlet = draft("hamlet");
+        let w = people(&hamlet, 31.0, None);
+        assert_eq!(town_file(&w.filled, w.home, w.streams.bonds)["residentsMost"].as_f64(), Some(SIM_RESIDENTS));
+        let near = fill_town(c, p, t, &w.first, w.home, &w.streams, &FillOptions { tier: FillTier::Near, ..Default::default() });
+        assert_eq!(town_file(&near, w.home, w.streams.bonds)["residentsMost"].as_f64(), Some(residents_most(FillTier::Near)));
+        let unfilled = town_file(&w.first, w.home, w.streams.bonds);
+        assert_eq!(unfilled["residentsMost"].as_f64(), Some(default_residents_most(unfilled["sims"].as_array().unwrap().len() as f64)));
+        assert_eq!(default_residents_most(120.0), 240.0);
+        assert_eq!(default_residents_most(400.0), 400.0 + SIM_RESIDENTS - FILL_CAP);
+        assert_eq!(default_residents_most(760.0), SIM_RESIDENTS);
+        assert!([Some("low"), Some("medium"), Some("high"), None].into_iter().all(|q| tier_for(q) == FillTier::Full));
+    }
+
+    #[test]
+    fn step_3_offers_all_of_ten_or_fewer_else_six_in_ten_between_10_and_30_all_different() {
+        let streams = people_streams(4.0);
+        let w = people(&grid(96), 4.0, None);
+        let take = |n: usize| NeighbourhoodDraft { households: w.first.households[..n].to_vec(), ..w.first.clone() };
+        let offer = |town: &NeighbourhoodDraft, most: Option<f64>| {
+            let mut o = streams.offer();
+            offered(town, &mut || o.next(), most)
+        };
+        let mut seven = offer(&take(7), None);
+        seven.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        let mut slots: Vec<f64> = take(7).households.iter().map(|h| h.slot).collect();
+        slots.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        assert_eq!(seven, slots);
+        assert_eq!(offer(&take(10), None).len(), 10);
+        assert_eq!(offer(&take(14), None).len(), 10);
+        assert_eq!(offer(&take(30), None).len(), 18);
+        assert!(w.first.households.len() > 50);
+        let all = offer(&w.first, None);
+        assert_eq!(all.len(), 30);
+        assert_eq!(all.iter().map(|s| *s as i64).collect::<HashSet<_>>().len(), 30);
+        assert_eq!(offer(&w.first, Some(12.0)).len(), 12);
+        let sizes: HashSet<usize> =
+            all[..4].iter().map(|s| w.first.households.iter().find(|h| h.slot == *s).unwrap().household.members.len()).collect();
+        assert!(sizes.len() > 1);
+    }
+
+    // not ported: seededPeople "the worker's town file is the page's" and "the furnish job furnishes ..." run
+    // `townJobs.ts` `runTownJob` (the town job worker, A-04/G-09); the town files they compare are held to the TS here.
+}
