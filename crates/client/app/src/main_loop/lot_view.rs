@@ -2321,8 +2321,11 @@ impl LotView {
                 };
                 self.play
                     .set_world(&pan, if look.is_some() { 260.0 } else { 150.0 }, far);
-                let opening =
-                    (l.opened.as_ref()).and_then(|_| opening_alpha(&world, [x, z, w, d], big));
+                // (A New game's (no stored save yet) opens at the home's own angle: its warm-up ends with the home
+                // framed again, the roaming camera not settled on it then; traced on the TS, FIX-P4-A.)
+                let fresh = l.opened.as_ref().is_some_and(|o| o.meta.id.is_empty());
+                let opening = (l.opened.as_ref())
+                    .and_then(|_| opening_alpha(&world, [x, z, w, d], big && !fresh));
                 self.play.set_pose(&CameraPose {
                     alpha: opening.unwrap_or(DEFAULT_ORBIT.alpha),
                     beta: DEFAULT_ORBIT.beta,

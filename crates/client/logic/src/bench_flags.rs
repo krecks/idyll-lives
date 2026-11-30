@@ -368,9 +368,22 @@ pub fn code_flag(search: &str) -> Option<String> {
     Params::new(search).get("code").map(str::to_string)
 }
 
+/// `?random=<n>`: the seed of New game's dice, drawn as the tools seed the TS page's `Math.random` (`seeded`): a tool
+/// makes the same world twice. Not `?seed=`: that is the simulation's own dice. None: the browser's.
+pub fn random_flag(search: &str) -> Option<u32> {
+    Params::new(search).get("random")?.parse().ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn random_seed() {
+        assert_eq!(random_flag("?code=x&random=7"), Some(7));
+        assert_eq!(random_flag("?random=x"), None);
+        assert_eq!(random_flag("?seed=7"), None);
+    }
 
     #[test]
     fn no_bench_is_a_normal_game() {

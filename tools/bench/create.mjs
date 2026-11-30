@@ -52,7 +52,8 @@
  *   bun tools/bench/create.mjs [options]
  *     --sizes 2380x1546,1920x1080,740x1000   window sizes (CSS px)
  *     --renderers webgpu,webgl               the page's renderer (`?renderer=webgl`)
- *     --seed 7                               the page's Math.random seed (the same world in every run)
+ *     --seed 7                               the page's Math.random seed (the same world in every run; the Rust
+ *                                            client's New game dice by `?random=`, drawn the same way)
  *     --world country --options town=city    step 1's place and options (the URL's `?world=`, `?options=`)
  *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed)
  *     --shots 1,2,3,4                        the steps shot (the others only gone through); `layout`: step 2's layout
@@ -1390,11 +1391,13 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
     const query = [renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    await page.goto(rs ? `${base}/rs/?${[query, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
+    await page.goto(rs ? `${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();
     await ready(page);
+    // (The world made: the same code from the same seed in every run, and on either client from the same `--code`.)
+    console.log(`create: ${renderer} world ${await page.evaluate(() => document.querySelector('input.code')?.value ?? '?')}`);
     /**
      * The stream pill as on a first visit, while the models still come (`on`), for the UI over the town to be checked
      * against; else the page's own again (none if its stream is done: it went a few seconds after). How far the page's
@@ -1522,17 +1525,31 @@ try {
     if (shots.has('edit')) {
       await editSession(page, renderer, (name) => shoot(name), (name) => (stepName = name), 'edit', editParts);
       // Back to step 2 and on again, the layout unchanged: the town as tweaked is kept.
-      await page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 });
-      const tweaked = await page.evaluate(() => window.__bench.state());
-      await page.locator('.side .head .back').click();
-      await layoutReady(page);
-      await page.waitForTimeout(800);
-      await page.getByRole('button', { name: /Build the town/ }).click();
-      await townReady(page);
-      await page.waitForTimeout(800);
-      const kept = await page.evaluate(() => window.__bench.state());
-      if (kept.worldKey !== tweaked.worldKey || !kept.edited || kept.edits !== tweaked.edits) fault(`${renderer}: back to step 2 and on again, the town not kept as tweaked (${tweaked.edits} edits, key ${tweaked.worldKey} → ${kept.edits} edits, edited ${kept.edited}, key ${kept.worldKey})`);
-      else console.log(`create: ${renderer}: back to step 2 and on again: the town kept with its ${kept.edits} edits`);
+      const settled = () => page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 });
+      await settled();
+      let tweaked = await page.evaluate(() => window.__bench.state());
+      // (The session's edits together can leave a blocking problem, which shuts the way on until mended, as the game
+      // means: step 2's one-way avenue leaves homes no way in or out once a street is removed here. Undone, the last
+      // edit first, until none is left.)
+      for (let k = 0, most = tweaked.edits; k < most && tweaked.blocking.length; k++) {
+        console.log(`create: ${renderer} edit: "${tweaked.blocking.join('; ')}" (${tweaked.edits} edits, ${tweaked.roads} roads): the last edit undone`);
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+        await page.waitForTimeout(250);
+        await settled();
+        tweaked = await page.evaluate(() => window.__bench.state());
+      }
+      if (tweaked.blocking.length) fault(`${renderer}: back to step 2 and on again not tried: ${tweaked.blocking.join('; ')}`);
+      else {
+        await page.locator('.side .head .back').click();
+        await layoutReady(page);
+        await page.waitForTimeout(800);
+        await page.getByRole('button', { name: /Build the town/ }).click();
+        await townReady(page);
+        await page.waitForTimeout(800);
+        const kept = await page.evaluate(() => window.__bench.state());
+        if (kept.worldKey !== tweaked.worldKey || !kept.edited || kept.edits !== tweaked.edits) fault(`${renderer}: back to step 2 and on again, the town not kept as tweaked (${tweaked.edits} edits, key ${tweaked.worldKey} → ${kept.edits} edits, edited ${kept.edited}, key ${kept.worldKey})`);
+        else console.log(`create: ${renderer}: back to step 2 and on again: the town kept with its ${kept.edits} edits`);
+      }
     }
 
     if (shots.has('4')) {
@@ -1574,7 +1591,9 @@ try {
         cards: [...document.querySelectorAll('.offer .card[data-home]')].map((c) => c.getAttribute('data-home')),
         faces: document.querySelectorAll('.offer .face').length,
         households: Number(/(\d+) households/.exec(document.querySelector('.view .stats')?.textContent ?? '')?.[1] ?? NaN),
+        names: [...document.querySelectorAll('.offer .card[data-home] .go')].slice(0, 6).map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').replace(/^Play the /, '')),
       }));
+      console.log(`create: ${renderer} step 4: ${offer.names.join(', ')}, …`);
       console.log(`create: ${renderer} step 4: ${offer.cards.length} cards of ${offer.households} households, ${offer.faces} portraits; cards ${cardsAt} ms, portraits in view ${viewAt} ms, all ${allAt} ms`);
       if (!/Step 4 of 5 · Household/.test(offer.step)) fault(`${renderer}: step 4 says "${offer.step}"`);
       if (offer.cards.length > 30 || offer.cards.length < Math.min(10, offer.households)) fault(`${renderer}: step 4 offers ${offer.cards.length} of ${offer.households} households`);

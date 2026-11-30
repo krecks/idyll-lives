@@ -9,6 +9,7 @@
 mod faces;
 
 use client_base::content_index::Content;
+use client_base::noise::{Mulberry32, mulberry32};
 use client_base::protocol_town::{RoadKind, TownSize, Villages};
 use client_base::protocol_ui::Lifespan;
 use client_base::protocol_world::GameKind;
@@ -106,9 +107,23 @@ fn value<T: serde::de::DeserializeOwned>(word: &str) -> Option<T> {
     serde_json::from_value(serde_json::Value::String(word.into())).ok()
 }
 
-/// A new seed: a different world every time.
+thread_local! {
+    /// New game's dice from the page's `?random=` (`bench_flags::random_flag`), None: the browser's.
+    static DICE: RefCell<Option<Mulberry32>> = const { RefCell::new(None) };
+}
+
+/// A number 0..1 as the TS's `Math.random` gives it: from `?random=`'s seed as the tools seed the TS page (`seeded`:
+/// `mulberry32(n ^ 0x9e3779b9)`), else the browser's.
+fn random() -> f64 {
+    DICE.with_borrow_mut(|d| {
+        d.as_mut()
+            .map_or_else(js_sys::Math::random, Mulberry32::next)
+    })
+}
+
+/// A new seed: a different world every time (the same ones in turn under `?random=`).
 fn roll() -> f64 {
-    (js_sys::Math::random() * 2147483648.0).floor()
+    (random() * 2147483648.0).floor()
 }
 
 /// The steps' state and the work under way.
@@ -179,6 +194,10 @@ impl NewGame {
         let search = format!("?{}", search.split('#').next().unwrap_or(""));
         let world = client_logic::bench_flags::world_flag(&search);
         let code_text = client_logic::bench_flags::code_flag(&search);
+        DICE.set(
+            client_logic::bench_flags::random_flag(&search)
+                .map(|n| mulberry32(f64::from(n ^ 0x9e37_79b9))),
+        );
         let code = first_code(
             code_text.as_deref(),
             world.as_ref().map(|w| (w.kind.as_str(), w.options)),
@@ -407,7 +426,7 @@ impl NewGame {
                             self.code.kind,
                             &PartialWorldOptions::from(&options_of(&self.code)),
                         );
-                        let name = world_name(content, &spec.names, &mut || js_sys::Math::random());
+                        let name = world_name(content, &spec.names, &mut random);
                         self.ui.name.clone_from(&name);
                         self.town_name = Some(name);
                     }
