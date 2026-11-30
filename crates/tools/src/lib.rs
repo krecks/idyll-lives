@@ -11,6 +11,7 @@ pub mod art;
 pub mod assets;
 pub mod characters;
 pub mod blendanalysis;
+pub mod built;
 pub mod checkglb;
 pub mod clipcheck;
 pub mod chunks;
