@@ -59,9 +59,41 @@ items under "Still open".
 6. Not re-run here: pass 14 at 2160p (`rs-hud.mjs`, `rs-buildui.mjs --measure`); Firefox, Safari, touch, a screen
    reader.
 
+## Short re-check after FIX-P3-E (brightness) and FIX-P3-F (basement)
+
+2026-11-30 on 0fa01be00 (both merged), release bench build, TS production build for the pictures; rows in
+`bench-results/rs-p3c/compare.md` (not in git; `run.sh`, `metric.py`, `pairs.py` beside it). Every pair looked at.
+
+- **Brightness: met.** `rs-light.mjs --prod` (the village save continued on both, Classic, Medium, `hud=0`, time held):
+  at 08:00, 12:00, 18:00 and 22:00 outside (Floor 1) and inside (the ground storey's rooms) mean 0.85 to 1.64 of 255,
+  1.5 to 3.7 % of pixels over 8, rs/TS brightness 0.99 to 1.00, in the worker and on the main thread (the line: 2,
+  5 %). Was 0.70 of the TS's at dusk, mean 24 to 25.
+- **Basement: met.** The basement storey in view on the same save at the same four hours (new pose in `rs-light.mjs`,
+  488ede4bf): mean 0.55 to 0.74, 0.2 to 0.8 % over 8, both thread modes; the pit, its earth walls, the dug lawn and the
+  house above gone as the TS draws them. `rs-basement.mjs` on the generated basement house: all 8 checks, PageDown
+  6 ms, the rooms down there lit by their lamps as the TS's (3.95 mean with the HUD in the picture); on the village all
+  6 checks.
+- `rs-fit.mjs` 46 of 46 in the worker and on the main thread.
+- `render.mjs --shots` (Medium, `ref` and `play` sets): the poses did not move; with `look=classic` and `look=soft` on
+  both every pair is FIX-P3-E's to the hundredth (0.56 to 1.40 mean but `town-day`). **Without `look=` the clients
+  draw different looks**: the TS bench page the setting (Classic), the Rust bench page Soft (`lot_view.rs`, since
+  FIX-P3-B), so such a pair is 0.58 to 0.87 of the TS's brightness, mean 18 to 28. Not changed: the bench page's
+  default is the owner's call; until then name the look in `render.mjs` comparisons.
+
+Still open from this check, besides items 1 and 3 to 6 above (item 2 is done):
+
+1. `basement-22`: in the Rust client a lamp's light pool hangs over the pit's far corner by the porch; the TS's stays
+   on the porch.
+2. `town-day` (all looks, 6 to 7 mean, 20 % over 8): the Rust town view draws the town places' paved lots and squares
+   lighter than the TS's.
+3. The garden tree (and its shadows) missing on the Rust lot (FIX-P3-F's open point), seen in `outside-18` and the
+   basement pairs; FIX-P3-F's other open points (pads' stone edges not dug, town view, cars on the pit, regrown plants)
+   not looked at here.
+
 ## Pictures
 
-`bench-results/rs-p3b/shots`: `ts`, `rs` (worker), `rs-main` (main thread), `rs-fixed` (85346ef22), side by side in
+`bench-results/rs-p3c/shots` (this re-check: `light`, `light-main`, `basement-village`, `basement-gen`, `render/*`,
+each with a `sheet*` of the pairs side by side). `bench-results/rs-p3b/shots`: `ts`, `rs` (worker), `rs-main` (main thread), `rs-fixed` (85346ef22), side by side in
 `sheet` (1-menu to 7-subtitle); `storeys/{ts,rs,sheet}` (open, ground; rs also build-upstairs, bought-upstairs);
 `rs-graphics` and `g/sheet` (6-after-load at High on 85346ef22); `rs/failed-restart keys.png` (the panic on
 b7f769288). The first check's: `bench-results/rs-p3/shots`.
