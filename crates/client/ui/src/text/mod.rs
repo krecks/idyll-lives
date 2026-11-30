@@ -25,7 +25,8 @@ pub struct Style {
     pub weight: u16,
     /// Tabular numerals (`font-variant-numeric: tabular-nums`).
     pub tabular: bool,
-    /// The line's height as a multiple of the size.
+    /// The line's height as a multiple of the size; 0 is CSS's `normal` (the face's ascent and descent, rounded as
+    /// Chrome lays lines out on a Mac), which is what the TS's text has unless a rule says otherwise.
     pub line: f32,
 }
 
@@ -35,7 +36,7 @@ impl Style {
             size,
             weight,
             tabular: false,
-            line: 1.4,
+            line: 0.0,
         }
     }
 
@@ -124,6 +125,15 @@ impl Text {
         ((self.ascent * size).round(), (self.descent * size).round())
     }
 
+    /// The height of a line of `style`, in pixels.
+    pub fn line_height(&self, style: Style) -> f32 {
+        if style.line > 0.0 {
+            return style.size * style.line;
+        }
+        let (ascent, descent) = self.ascent_descent(style.size);
+        ascent + descent
+    }
+
     /// `text` shaped in `style`: wrapped or cut at `width` pixels as `flow` says (no width, or `Flow::Line`: one
     /// line a paragraph).
     pub fn shape(
@@ -159,7 +169,8 @@ impl Text {
             .weight(Weight(style.weight))
             .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
             .font_features(features);
-        let mut buffer = Buffer::new_empty(Metrics::new(style.size, style.size * style.line));
+        let line = self.line_height(style);
+        let mut buffer = Buffer::new_empty(Metrics::new(style.size, line));
         buffer.set_wrap(if flow == Flow::Wrap {
             Wrap::WordOrGlyph
         } else {
@@ -174,7 +185,7 @@ impl Text {
         // The baseline in its line as Chrome places it (on a Mac, where it lays out in CSS pixels): the ascent and
         // the descent rounded to whole pixels, the lower half of what is left of the line's height above them.
         let (ascent, descent) = self.ascent_descent(style.size);
-        let baseline = ascent + ((style.size * style.line - ascent - descent) / 2.0).floor();
+        let baseline = ascent + ((line - ascent - descent) / 2.0).floor();
         let mut shaped = Shaped::default();
         for run in buffer.layout_runs() {
             shaped.width = shaped.width.max(run.line_w);
@@ -186,7 +197,7 @@ impl Text {
             );
         }
         if text.is_empty() {
-            shaped.height = style.size * style.line;
+            shaped.height = line;
         }
         if self.shaped.len() >= KEPT {
             self.shaped.clear();

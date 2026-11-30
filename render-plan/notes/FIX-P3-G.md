@@ -101,9 +101,36 @@ uses it); `client` `lot_view/{voices,voices_native,residents}.rs`, `lot_view.rs`
 page's state). Clippy clean (native and wasm32) on the four crates; `client-ui`, `client-ml`, the new render test
 pass; `cargo build --target wasm32` via `client-loader`.
 
+## Second pass (re-dispatched on feat/render-rs c554ca24e, after FIX-P3-E and F)
+
+Items 1, 2, 4 and 5 as above (re-read: the TS's `.hud-root` comes after the fixed `.game-layer` with no z-index, so
+its HUD paints over the bubbles; `game/bubbles.ts` does not keep a bubble below the HUD; `keepUp`/`FOLLOW_GAP` and
+`steerCamera` match `PlayCamera::steer` line for line). This run's `7-subtitle` again has the bubble under the clock
+and the place pill on both clients. Item 3's leftover 22 px is now fixed at the root.
+
+**Cause of the 22 px:** the kit's text lines were 1.4 × the size (`text::Style::new`, since U-01), where the TS's are
+CSS `line-height: normal` unless a rule says otherwise: for Inter Variable (hhea 1984 / -494 / gap 0 of 2048) Chrome on
+a Mac makes that the ascent and the descent each rounded, about 1.21 × the size. Counted: chips 11 px: 14 + 6 + 4 gap =
+24 (TS) against 15.4 + 6 + 4 = 26 (rs); needs 10.5 px: 13 + 3 + 5 + 7 = 28 against 30. **Fix:** `Style.line` 0 means
+`normal` and is the default (`Text::line_height`, used for the shaping, the baseline, an empty text and the field's
+line); the TS's own rules where they touch rs text: the speech bubble 1.3 and the room tags 1.25
+(`client-game` `overlays.rs`), the household strip's card text 1.25 (`strip.rs`). Measured (`bench-results/p3g2/`,
+`2-panel`, against `rs-p3b/shots/ts`): **the panel 392 px, the TS's 389** (410 before); the strip's cards 72 against
+74 (78 before). Menu card (without the TS's dev-only "Inspect models" row) now within a few px of the TS's.
+
+**Shared code (whole UI):** every rs text without its own line height is now about 14 % shorter a line, as the TS's.
+Screens other agents measure against the TS (menu, settings, planner, build catalog, loading) change height; I looked
+at the menu, Settings, the panel, the strip and the bubble only. A test pinned 13 px × 1.4: now 16 (`layout/mod.rs`).
+
+Checks: `cargo test -p client-ui -p client-game` (M1) pass; clippy native and wasm32 on client-ui, client-game,
+client clean; `cargo client-loader --dev --bench` built; **rs-fit.mjs 46 of 46 on the worker and 46 of 46 on the main
+thread** (Chromium WebGPU, port 5731).
+
 ## Open points
 
-- The panel is still 22 px (5.7 %) taller than the TS's: line heights of chips, needs and hint, not the layout.
+- The TS's other per-element line heights (top bar 1.1, planner week grid 1.2, item hover card 1.35, …) are not
+  carried over; those texts now take `normal` where they had 1.4. Each page's pair should be looked at by its owner.
+- The strip's cards are 2 px shorter than the TS's (the day's bar area, not the text).
 - Kit: a node that once had children keeps a filler and is never measured as a leaf again; the button is fixed, any
   other auto-keyed sequence where a container gives way to a text would show an empty label the same way. A root fix
   in `Build::node` (a fresh node when a container becomes a labelled leaf) was not made here (shared code, other
