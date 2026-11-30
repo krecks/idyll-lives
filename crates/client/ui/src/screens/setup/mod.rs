@@ -635,24 +635,46 @@ fn land_panel(b: &mut Build, s: &mut Setup) {
         b.with(grid, |b| {
             for (i, (label, _)) in s.places.iter().enumerate() {
                 let on = i == s.place;
+                // (Today's: white and ringed in the accent when chosen, else the surface at 40 %.)
                 let look = if on {
-                    Look::fill(ACCENT_SOFT, RADIUS_MD).border(1.5, ACCENT)
+                    Look::fill(SURFACE, RADIUS_MD).border(1.5, rgb(0x5b7cfa, 0.55))
                 } else {
-                    Look::fill(rgb(0xffffff, 0.6), RADIUS_MD).border(1.0, HAIRLINE)
+                    Look::fill(rgb(0xffffff, 0.4), RADIUS_MD)
                 };
-                let item = El::text(label, Style::new(12.5, 650), if on { ACCENT } else { TEXT })
+                let item = El::column()
                     .key(i)
-                    .h(44.0)
-                    .pad_ltrb(6.0, 13.0, 6.0, 0.0)
+                    .gap(4.0)
+                    .pad_xy(4.0, 6.0)
+                    .align(AlignItems::CENTER)
                     .look(look)
-                    .centered()
                     .access(Kind::Button, label)
                     .role("radio")
                     .attr("aria-checked", on.to_string())
                     .attr("tabindex", if on { "0" } else { "-1" })
                     .class(if on { "place on" } else { "place" })
                     .sense(FOCUSABLE | sense::KEYS);
-                let r = b.add(item);
+                let glyph = place_glyph(b, i);
+                let ink = if on { ACCENT } else { EYEBROW_INK };
+                let r = b.with(item, |b| {
+                    let well = El::new()
+                        .key("glyph")
+                        .size(50.0, 30.0)
+                        .fixed()
+                        .center()
+                        .bg(if on { ACCENT_SOFT } else { SURFACE_MUTED }, RADIUS_SM)
+                        .class("glyph");
+                    b.with(well, |b| {
+                        if let Some(d) = glyph {
+                            b.add(El::icon(d, 38.0, ink).h(25.0));
+                        }
+                    });
+                    let words = El::text(
+                        label,
+                        Style::new(12.0, 600),
+                        if on { ACCENT } else { TEXT_STRONG },
+                    );
+                    b.add(words.key("label").cut().class("label"));
+                });
                 if r.clicked {
                     picked = Some(i);
                 }
@@ -685,6 +707,41 @@ fn land_panel(b: &mut Build, s: &mut Setup) {
             "The town and its villages are laid on it in the next step.",
         );
     });
+}
+
+/// The nine places' glyphs (`CreateLand.svelte`'s), in `WORLD_KINDS`' order as `Setup::places` lists them: SVG path
+/// data in a 48 × 32 box, stroked 2 wide with round ends.
+const PLACE_GLYPHS: [&str; 9] = [
+    // Countryside: rolling hills, a church and a tree on them, a lane winding up. (Each arc with its own letter: the
+    // rasteriser stops at one that repeats the last's.)
+    "M2 18c6-5 13-6 20-3M22 15c7-4 16-4 24 0M9 15v-4h4v4M9 11l2-5 2 5M38 13V11M35 8a3 3 0 1 1 6 0a3 3 0 1 1-6 0M2 27h44M22 27c-1-2 0-4 3-5s3-3 1-4",
+    // Farmland.
+    "M6 27V15l9-7 9 7v12M11 27v-6h8v6M30 27V9a4 4 0 0 1 8 0v18M2 27h44M38 18h6M41 15v12",
+    // Seaside.
+    "M14 17V9l6-5 6 5v8M4 21c3-2 5-2 8 0s5 2 8 0 5-2 8 0 5 2 8 0 5-2 8 0M4 27c3-2 5-2 8 0s5 2 8 0 5-2 8 0 5 2 8 0 5-2 8 0",
+    // Lakeside.
+    "M8 23c0-4 7-6 16-6s16 2 16 6-7 5-16 5-16-1-16-5zM14 23h8M28 25h4M38 15V7M38 7l-4 6h8z",
+    // River valley: a humpbacked bridge over the water.
+    "M2 17c10-7 34-7 44 0M2 21c10-5 34-5 44 0M15 27c0-4 4-6 9-6s9 2 9 6M2 27c2 0 3-1 5-1s3 1 5 1M36 27c2 0 3-1 5-1s3 1 5 1",
+    // Mountains.
+    "M2 27 16 7l8 11 6-7 16 16zM12 13l4 3 3-3M27 15l3 2 3-2",
+    // Forest.
+    "M10 27V21M10 21l-6 0 6-9 6 9zM10 14l-4 0 4-7 4 7zM24 27V19M24 19h-7l7-12 7 12zM38 27V21M38 21h-6l6-9 6 9zM38 14h-4l4-7 4 7zM2 27h44",
+    // Heath: a tor on the moor's brow, tufts of heather.
+    "M2 21c5-4 11-6 17-7M28 14c7 1 13 3 18 7M19 14v-3h3V8h5v3h2v3zM6 27l-1-4M8 27v-5M10 27l1-4M22 27l-1-3M24 27v-4M26 27l1-3M38 27l-1-4M40 27v-5M42 27l1-4",
+    // Island: a lighthouse, the sea all round.
+    "M8 23c2-6 8-9 16-9s14 3 16 9M2 27c3-2 5-2 8 0s5 2 8 0 5-2 8 0 5 2 8 0 5-2 8 0M2 23h3M43 23h3M21 14l1-8h4l1 8M21 6h6M24 6V3",
+];
+
+/// Place `i`'s glyph among the interface's drawings (named the first time it is asked for).
+fn place_glyph(b: &mut Build, i: usize) -> Option<u32> {
+    let d = PLACE_GLYPHS.get(i)?;
+    let name = format!("setup.place.{i}");
+    Some(b.ui.drawings.named(&name).unwrap_or_else(|| {
+        let mut drawing = crate::kit::path::Drawing::new([0.0, 0.0, 48.0, 32.0]);
+        drawing.stroke(*d, TEXT, 2.0);
+        b.ui.drawings.name(&name, drawing)
+    }))
 }
 
 /// The layout or the town in a line (`.hint.summary`).
@@ -1015,15 +1072,18 @@ fn homes_list(b: &mut Build, s: &mut Setup) {
 }
 
 /// A resident's face (`.face`): their portrait once drawn (an `img` in the mirror), else their initials.
+/// Round and ringed in white over a small shadow, as today's (`size` with the ring).
 fn face(b: &mut Build, m: &Member, size: f32) {
     let el = El::new()
         .key(("face", m.name.as_str()))
         .size(size, size)
         .fixed()
+        .bg(SURFACE, size / 2.0)
+        .shadow(SHADOW_SM)
         .attr("title", m.name.clone())
         .class("face");
     b.with(el, |b| {
-        crate::screens::live::portrait(b, m.face, &m.name, None, size);
+        crate::screens::live::portrait(b, m.face, &m.name, Some(SURFACE), size);
         if m.face.is_some() {
             // (The tools wait for each face's `img`: one over the drawn picture, drawing nothing.)
             b.add(
@@ -1084,7 +1144,7 @@ fn view(b: &mut Build, s: &mut Setup) {
             }
             actions(b, s);
             if s.step == Step::Household {
-                offer(b, s, if narrow { 124.0 } else { 56.0 });
+                offer(b, s, if narrow { 124.0 } else { 56.0 }, narrow);
             }
             if let Some(m) = &s.making {
                 making(b, m);
@@ -1192,8 +1252,17 @@ fn way_on(b: &mut Build, words: &str, name: &str, class: &str, live: bool, prima
 }
 
 /// Step 4's households to play, down the view's right.
-fn offer(b: &mut Build, s: &mut Setup, top: f32) {
-    let width = (b.canvas()[0] * 0.3).clamp(300.0, 400.0);
+fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
+    // (`clamp(340px, 38%, 700px)` of the view beside the side panel, the cards `repeat(auto-fill, minmax(240px, 1fr))`;
+    // a narrow window keeps the column it had.)
+    let canvas = b.canvas()[0];
+    let view = canvas - 56.0 - (canvas * 0.24).clamp(300.0, 340.0) - 24.0;
+    let width = if narrow {
+        (canvas * 0.3).clamp(300.0, 400.0)
+    } else {
+        (view * 0.38).clamp(340.0, 700.0)
+    };
+    let columns = (((width - 20.0 + 8.0) / 248.0).floor() as u16).max(1);
     let el = El::column()
         .key("offer")
         .absolute(None, Some(top), Some(0.0), Some(0.0))
@@ -1260,9 +1329,11 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32) {
                         .class("empty"),
                 );
             }
-            for i in 0..s.offers.len() {
-                card(b, s, i);
-            }
+            b.with(El::new().key("grid").grid(columns).gap(8.0), |b| {
+                for i in 0..s.offers.len() {
+                    card(b, s, i);
+                }
+            });
         });
     });
     // (The tags keep clear of it: where the last layout put it.)
@@ -1307,9 +1378,16 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                 .align(AlignItems::CENTER)
                 .justify(JustifyContent::SPACE_BETWEEN);
             b.with(top, |b| {
-                b.with(El::row().key("faces").gap(4.0).class("faces"), |b| {
-                    for m in &o.members {
-                        face(b, m, 36.0);
+                b.with(El::row().key("faces").class("faces"), |b| {
+                    // (Each over the one before by 12 px, as today's.)
+                    for (k, m) in o.members.iter().enumerate() {
+                        let over = El::new().key(k).margin(
+                            if k == 0 { 0.0 } else { -12.0 },
+                            0.0,
+                            0.0,
+                            0.0,
+                        );
+                        b.with(over, |b| face(b, m, 40.0));
                     }
                 });
                 if let Some((band, words)) = &o.band {
@@ -1329,13 +1407,30 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                 }
             });
             b.add(El::text(&format!("The {}s", o.name), STRONG, TEXT_STRONG).key("name"));
-            let village = if o.village { " village" } else { "" };
-            let where_ = format!("{} · {}{village}", o.street, o.place);
-            b.add(
-                El::text(&where_, SMALL, TEXT_MUTED)
-                    .key("where")
-                    .cut()
-                    .class("where"),
+            let where_ = format!("{} · {}", o.street, o.place);
+            b.with(
+                El::row()
+                    .key("where-row")
+                    .gap(6.0)
+                    .align(AlignItems::CENTER),
+                |b| {
+                    b.add(
+                        El::text(&where_, Style::new(12.0, 550), TEXT_MUTED)
+                            .key("where")
+                            .cut()
+                            .min_w(0.0)
+                            .class("where"),
+                    );
+                    if o.village {
+                        let badge = El::text("village", Style::new(11.0, 550), rgb(0x2f6a3e, 1.0))
+                            .key("village")
+                            .pad_xy(6.0, 1.0)
+                            .bg(rgb(0x468c5a, 0.14), RADIUS_PILL)
+                            .fixed()
+                            .class("village");
+                        b.add(badge);
+                    }
+                },
             );
             b.with(El::column().key("members").gap(1.0).class("members"), |b| {
                 for m in &o.members {
