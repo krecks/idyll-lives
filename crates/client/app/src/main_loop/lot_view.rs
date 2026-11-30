@@ -598,6 +598,8 @@ pub struct LotView {
     menus: Option<overview::Menus>,
     /// The main menu's picture being taken (G-14, `begin_still`): the menus' rig on the menu's shot, its hour's light.
     still: bool,
+    /// New game's town stage (U-07B, `setup/stage.rs`): always the menus' town, lit at this minute of the day.
+    pub stage: Option<f64>,
     last: f64,
     minute: f64,
     /// What this frame draws: the camera and light (None: nothing to draw yet).
@@ -837,7 +839,14 @@ async fn sky(url: &str) -> Result<SkyFile, String> {
 
 /// The home plot's tile rectangle (x, z, w, d).
 fn home(world: &World) -> Option<[f64; 4]> {
+    use client_base::protocol_town::{LotsAndFlats, flat_of};
     let plot = world.households.iter().find(|h| h.player)?.plot?;
+    // (A flat's household is shown on its building's lot.)
+    let lots = LotsAndFlats {
+        plots: &world.plots,
+        flats: world.flats.as_deref().map(Vec::as_slice),
+    };
+    let plot = flat_of(&lots, plot).map_or(plot, |f| f.of);
     let p = world.plots.get(plot as usize)?;
     Some([p.x, p.z, p.w, p.d])
 }
@@ -2063,6 +2072,7 @@ impl LotView {
             play: PlayCamera::new(),
             menus: None,
             still: false,
+            stage: None,
             last: f64::NAN,
             minute: 12.0 * 60.0,
             now: None,
@@ -3031,7 +3041,11 @@ impl LotView {
             }
         }
         // The hour's light in steps of the clock (`world::lighting`); the bench's hour at once.
-        let minute = match held.1.or(self.still.then_some(client_game::menu::MENU_MINUTE / 60.0)) {
+        let minute = match held
+            .1
+            .or(self.still.then_some(client_game::menu::MENU_MINUTE / 60.0))
+            .or(self.stage.map(|m| m / 60.0))
+        {
             Some(hour) => {
                 self.light.light(hour * 60.0, now);
                 hour * 60.0
@@ -3822,7 +3836,7 @@ impl LotView {
         }
         let (fw, fh) = (f64::from(w), f64::from(h.max(1)));
         // `cam=town`: the menus' town, framed by the overview's rig (`bench.ts` `showTown`).
-        let town = held.is_some_and(|v| v["cam"] == "town") || self.still;
+        let town = held.is_some_and(|v| v["cam"] == "town") || self.still || self.stage.is_some();
         let f = match (town, &self.world) {
             (true, Some(world)) => {
                 let menus = self
@@ -3864,8 +3878,7 @@ impl LotView {
     }
 
     /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera): the
-    /// bench's `settle` waits for it.
-    #[cfg(feature = "bench")]
+    /// bench's `settle` waits for it, and New game's stage before it shows its town.
     pub fn busy(&self) -> bool {
         let street = self.street.as_ref();
         self.lot.is_none()

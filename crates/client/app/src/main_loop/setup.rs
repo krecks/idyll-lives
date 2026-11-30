@@ -7,6 +7,7 @@
 //! again with nothing changed keeps it; a changed step before makes it again.
 
 mod faces;
+mod stage;
 
 use client_base::content_index::Content;
 use client_base::protocol_town::{RoadKind, TownSize, Villages};
@@ -22,7 +23,7 @@ use client_logic::new_game::{
 };
 use client_render::frame::{Frame, Renderer};
 use client_render::pipelines::{Layouts, Set};
-use client_ui::screens::setup::{Ask, Choices, Home, Making, Member, Offer, Setup, Step};
+use client_ui::screens::setup::{Ask, Choices, Home, HomeRow, Making, Member, Offer, Setup, Step};
 use client_worldgen::people::{
     NEIGHBOUR_CAP, People, households_at_most, people_streams, populate,
 };
@@ -41,6 +42,7 @@ use std::sync::Arc;
 use std::task::{Poll, Waker};
 
 pub use faces::Faces;
+pub use stage::Stage;
 
 /// What New game's towns are made with and the town worker they are made in.
 pub type Data = Rc<(GameData, TownJobs)>;
@@ -77,6 +79,13 @@ const TOWN_STEPS: [(&str, &str); 3] = [
     ("roads", "Laying the roads"),
     ("homes", "Placing the homes"),
     ("houses", "Building the houses"),
+];
+/// Step 3's: the town worker's, then the town on the stage (its game's first picture).
+const BUILD_STEPS: [(&str, &str); 4] = [
+    ("roads", "Laying the roads"),
+    ("homes", "Placing the homes"),
+    ("houses", "Building the houses"),
+    ("town", "Building the town"),
 ];
 /// An option changed: its world is made again once the options have stood this long (ms).
 const SETTLE_MS: f64 = 300.0;
@@ -125,6 +134,8 @@ pub struct NewGame {
     offer: Vec<HomeRef>,
     offer_page: usize,
     play: Option<HomeRef>,
+    /// Step 5's home chosen for the household played (None: its own).
+    chosen: Option<HomeRef>,
     mode: GameKind,
     lifespan: Lifespan,
     /// The newest job (an older one's answer is dropped, its ask cancelled), and the waker of the one running.
@@ -147,6 +158,14 @@ pub struct NewGame {
     pub faces: Faces,
     /// The faces' atlas given to the painter.
     pub faces_shown: bool,
+    /// The town on the stage (steps 3 to 5), the town file it asks for (its key and Move in's request for it, taken by
+    /// the shell), and whether the making panel waits for its first picture.
+    pub stage: Stage,
+    pub stage_ask: Option<(String, NewGameRequest)>,
+    stage_due: bool,
+    /// What the stage shows for the tools (`__shell.setup.stage`, bench builds).
+    #[cfg(feature = "bench")]
+    stage_said: serde_json::Value,
 }
 
 /// `fut`, unless a newer job is asked meanwhile: then it is dropped (the town worker's ask cancelled) and None.
@@ -209,6 +228,7 @@ impl NewGame {
             offer: Vec::new(),
             offer_page: 0,
             play: None,
+            chosen: None,
             mode: GameKind::Living,
             lifespan: Lifespan::Normal,
             newest: Rc::default(),
@@ -225,6 +245,11 @@ impl NewGame {
             content: None,
             faces: Faces::default(),
             faces_shown: false,
+            stage: Stage::default(),
+            stage_ask: None,
+            stage_due: false,
+            #[cfg(feature = "bench")]
+            stage_said: serde_json::Value::Null,
         };
         me.ui.making = Some(Making {
             title: "A new land".into(),
@@ -269,8 +294,10 @@ impl NewGame {
             let answer =
                 unless_stale(data.1.ask(&job, Some(on_step)), serial, newest, running).await;
             if let Some(answer) = answer {
-                made.borrow_mut()
-                    .push(Made::Job(serial, Box::new(answer.map_err(|e| e.to_string()))));
+                made.borrow_mut().push(Made::Job(
+                    serial,
+                    Box::new(answer.map_err(|e| e.to_string())),
+                ));
                 wake();
             }
         });
@@ -334,7 +361,7 @@ impl NewGame {
             "Building the town"
         };
         self.world = None;
-        self.ask(job, title, &TOWN_STEPS);
+        self.ask(job, title, &BUILD_STEPS);
     }
 
     /// Step 4's town lived in from the people's seed (`count` households, else as many as the first wave takes).
@@ -362,6 +389,138 @@ impl NewGame {
         self.offer = offer_page(&town, &streams, 0);
         self.ui.focus = None;
         self.lived = Some((Arc::new(town), people_key(key, seed)));
+    }
+
+    /// Step 3's town on the stage: its game's town file asked for (the same town keeps the stage it has). Step 4's
+    /// neighbours come in now, as the town file plays a household: the first offered, staying in its home, no homes
+    /// filled (only the houses are seen).
+    fn stage_town(&mut self) {
+        let Some((_, key)) = &self.world else { return };
+        if self.stage.is(key) {
+            return;
+        }
+        let key = key.clone();
+        let seed = people_seed_of(&self.code.code());
+        if self.lived.as_ref().map(|l| &l.1) != Some(&people_key(&key, seed)) {
+            self.populate(None);
+        }
+        let Some(mut request) = self
+            .offer
+            .first()
+            .copied()
+            .and_then(|h| self.request_for(h))
+        else {
+            return;
+        };
+        request.fill = false;
+        self.stage.making(&key);
+        self.stage_ask = Some((key, request));
+        self.stage_due = true;
+        self.made_all = false;
+        if let Some(m) = &mut self.ui.making {
+            m.done.retain(|k| *k != "town");
+        }
+    }
+
+    /// The stage's town file could not be made: no town on the stage (the steps go on without it).
+    pub fn stage_failed(&mut self, key: &str, why: &str) {
+        if self.stage.is(key) {
+            web_sys::console::error_1(&format!("[setup] the stage's town: {why}").into());
+            self.stage.clear();
+        }
+    }
+
+    /// The stage is drawn: a town on it, in steps 3 to 5.
+    pub fn stage_up(&self) -> bool {
+        self.stage.shown && matches!(self.ui.step, Step::Town | Step::Household | Step::Home)
+    }
+
+    /// The stage's game, while it is drawn.
+    pub fn stage_view(&mut self) -> Option<&mut super::lot_view::LotView> {
+        if self.stage_up() {
+            self.stage.view()
+        } else {
+            None
+        }
+    }
+
+    /// The stage's share of the frame: its town's game made and framed (the household looked at in step 4 in the
+    /// shot, else the whole land), into the view beside the side panel; a lot clicked in step 4 looks at its
+    /// household's card. `canvas`: CSS px and the interface's scale. Whether another frame is wanted.
+    pub fn stage_frame(
+        &mut self,
+        now: f64,
+        renderer: &mut Renderer,
+        pipelines: Option<&(Layouts, Set)>,
+        link: &client_web::worker::Link,
+        (width, height, scale): (f64, f64, f32),
+        reduced: bool,
+    ) -> bool {
+        if self.stage.failed() {
+            web_sys::console::error_1(&"[setup] the stage's town could not start".into());
+            self.stage.clear();
+        }
+        let s = f64::from(scale);
+        let [l, t, r, b] =
+            client_ui::screens::setup::stage_box([(width / s) as f32, (height / s) as f32]);
+        let frame = client_base::render_types::ShotFrame {
+            left: f64::from(l) * s,
+            top: f64::from(t) * s,
+            right: f64::from(r) * s,
+            bottom: f64::from(b) * s,
+        };
+        let focus = match self.ui.step {
+            Step::Household => self
+                .ui
+                .focus
+                .as_ref()
+                .and_then(|k| self.offer.iter().find(|h| home_key(**h) == *k))
+                .map(|h| h.slot),
+            // (A home chosen to move to: the camera goes to it.)
+            Step::Home => self.chosen.map(|h| h.slot),
+            _ => None,
+        };
+        #[cfg(feature = "bench")]
+        let shot_box = [frame.left, frame.top, frame.right, frame.bottom];
+        let mut more = self
+            .stage
+            .frame(now, (width, height), frame, focus, reduced);
+        #[cfg(feature = "bench")]
+        {
+            let centre = self.centre_target().and_then(|[x, z]| {
+                let y = self.stage.game().map_or(0.0, |v| v.land_height(x, z));
+                self.stage.project([x, y, z])
+            });
+            self.stage_said = serde_json::json!({
+                "up": self.stage_up(), "box": shot_box, "distance": self.stage.distance(),
+                "centre": centre, "hover": self.stage.hover,
+            });
+        }
+        if let Some(view) = self.stage.game() {
+            more |= view.frame(now, renderer, pipelines, (None, None), link);
+        }
+        if let Some(clicked) = self.stage.clicked.take() {
+            match self.ui.step {
+                Step::Household => {
+                    let offered = |p: usize| {
+                        self.offer
+                            .iter()
+                            .find(|h| h.slot == p)
+                            .map(|h| home_key(*h))
+                    };
+                    self.ui.focus = clicked.and_then(offered);
+                }
+                Step::Home => {
+                    if let Some(slot) = clicked {
+                        self.click_home(slot);
+                    }
+                }
+                _ => {}
+            }
+            self.fill();
+            more = true;
+        }
+        more
     }
 
     /// What the player asked for, done.
@@ -444,10 +603,12 @@ impl NewGame {
                 }
                 Ask::Play(key) => {
                     self.play = self.offer.iter().copied().find(|h| home_key(*h) == key);
+                    self.chosen = None;
                     if self.play.is_some() {
                         self.ui.step = Step::Home;
                     }
                 }
+                Ask::Home(key) => self.choose_home(&key),
                 Ask::Mode(i) => {
                     self.mode = if i == 1 {
                         GameKind::Creative
@@ -530,6 +691,8 @@ impl NewGame {
                     .map(|l| world_key_of(&l.like(), self.build_seed));
                 if self.world.as_ref().map(|w| &w.1) != key.as_ref() {
                     self.build();
+                } else {
+                    self.stage_town();
                 }
             }
             Step::Town => {
@@ -556,17 +719,79 @@ impl NewGame {
     /// Move in's request: the household played staying in its home (`host::default_request`'s choice, with the
     /// player's game mode and lifespan).
     fn request(&self) -> Option<NewGameRequest> {
+        let own = self.play?;
+        self.request_to(own, self.chosen.unwrap_or(own))
+    }
+
+    /// Move in's request for the household of `home` staying in it.
+    fn request_for(&self, home: HomeRef) -> Option<NewGameRequest> {
+        self.request_to(home, home)
+    }
+
+    /// Step 5's home chosen by its key (`HomeRow::key`; their own: they stay).
+    fn choose_home(&mut self, key: &str) {
+        let (Some(own), Some(data), Some((town, _))) = (self.play, &self.data, &self.lived) else {
+            return;
+        };
+        let homes = home_offers(&data.0.content, &data.0.templates, town);
+        if let Some(h) = homes.iter().find(|h| h.key == key)
+            && (h.home == own || !client_logic::homes::lived_in(town, h.home))
+        {
+            self.chosen = (h.home != own).then_some(h.home);
+        }
+    }
+
+    /// Step 5: a click on lot `slot` of the stage chooses a home there (`home_on_lot`: the one chosen, their own, else
+    /// the cheapest they can afford, else the cheapest).
+    fn click_home(&mut self, slot: usize) {
+        let (Some(own), Some(data), Some((town, _))) = (self.play, &self.data, &self.lived) else {
+            return;
+        };
+        let (content, t) = (&data.0.content, &data.0.templates);
+        let Some(h) = town
+            .households
+            .iter()
+            .find(|h| h.slot as usize == own.slot && h.flat.map(|f| f as usize) == own.flat)
+        else {
+            return;
+        };
+        let jobs: Vec<client_worldgen::wealth::Member> = h
+            .household
+            .members
+            .iter()
+            .map(|m| client_worldgen::wealth::Member {
+                age: m.age,
+                job: m.job.as_ref(),
+            })
+            .collect();
+        let savings = client_worldgen::wealth::savings_of(content, &jobs);
+        let creative = self.mode == GameKind::Creative;
+        let choosable: Vec<_> = home_offers(content, t, town)
+            .into_iter()
+            .filter(|o| o.home == own || !client_logic::homes::lived_in(town, o.home))
+            .collect();
+        let dear =
+            |o: &client_logic::homes::HomeOffer| !creative && o.home != own && o.price > savings;
+        let chosen = Some(self.chosen.unwrap_or(own));
+        if let Some(o) =
+            client_logic::homes::home_on_lot(&choosable, slot, chosen, Some(own), &dear)
+        {
+            self.chosen = (o.home != own).then_some(o.home);
+        }
+    }
+
+    /// Move in's request for the household of `from` moving to `home` (the same: staying in it).
+    fn request_to(&self, from: HomeRef, home: HomeRef) -> Option<NewGameRequest> {
         let (town, _) = self.lived.as_ref()?;
-        let home = self.play?;
         let household = town
             .households
             .iter()
-            .find(|h| h.slot as usize == home.slot && h.flat.map(|f| f as usize) == home.flat)?;
+            .find(|h| h.slot as usize == from.slot && h.flat.map(|f| f as usize) == from.flat)?;
         Some(move_in_request(&MoveIn {
             town: town.clone(),
             home,
             household: household.household.clone(),
-            from: Some(home),
+            from: Some(from),
             empty_lot: false,
             mode: self.mode,
             lifespan: self.lifespan,
@@ -613,6 +838,16 @@ impl NewGame {
         if self.ui.making.is_some() && self.making_from.is_none() {
             self.making_from = Some(now);
         }
+        // (Step 3's panel stays until the town is on the stage, or it could not be.)
+        if self.stage_due
+            && (self.stage.shown || self.stage_ask.is_none() && !self.stage.making_any())
+        {
+            self.stage_due = false;
+            self.made_all = true;
+            if let Some(m) = &mut self.ui.making {
+                m.done.push("town");
+            }
+        }
         if self.made_all && self.making_from.is_none_or(|from| now >= from + MAKING_MS) {
             (self.ui.making, self.making_from, self.made_all) = (None, None, false);
         }
@@ -640,8 +875,55 @@ impl NewGame {
         serde_json::json!({
             "step": format!("{:?}", self.ui.step), "focus": self.ui.focus, "ready": self.ui.ready,
             "making": self.ui.making.as_ref().map(|m| m.title.clone()), "heard": self.heard,
-            "offers": self.ui.offers.len(), "faces": self.faces.answered,
+            "offers": self.ui.offers.len(), "faces": self.faces.answered, "stage": self.stage_said,
         })
+    }
+
+    /// The main town's high street (`create.mjs` `closeTo('centre')`): the middle of the compact shop with flats over it
+    /// with the most others within 50 m, else the middle of the main town's centre; ground x, z.
+    #[cfg(feature = "bench")]
+    fn centre_target(&mut self) -> Option<[f64; 2]> {
+        let (draft, _) = self.world.as_ref()?;
+        let world = self.stage.game()?.stage_world()?.clone();
+        let over: Vec<[f64; 2]> = draft
+            .slots
+            .iter()
+            .filter(|s| s.area.unwrap_or(0.0) == 0.0)
+            .filter(|s| {
+                matches!(
+                    s.template.as_str(),
+                    "shopTiny" | "cafeTiny" | "restaurantSmall"
+                )
+            })
+            .filter(|s| s.upper.as_deref().is_some_and(|u| u.starts_with("over:")))
+            .filter_map(|s| world.plots.get(s.index as usize))
+            .map(|p| [p.x + p.w / 2.0, p.z + p.d / 2.0])
+            .collect();
+        let round = |q: &[f64; 2]| {
+            over.iter()
+                .filter(|o| (o[0] - q[0]).hypot(o[1] - q[1]) < 50.0)
+                .count()
+        };
+        // (The first of the most, as `reduce` keeps it.)
+        let best = over.iter().fold(None, |a: Option<&[f64; 2]>, q| match a {
+            Some(b) if round(b) >= round(q) => Some(b),
+            _ => Some(q),
+        });
+        if let Some(best) = best {
+            return Some(*best);
+        }
+        let c = draft
+            .open
+            .as_ref()?
+            .centre
+            .as_ref()?
+            .iter()
+            .find(|c| c.area == 0.0)?;
+        let n = c.poly.len().max(1) as f64;
+        Some([
+            c.poly.iter().map(|p| p[0]).sum::<f64>() / n,
+            c.poly.iter().map(|p| p[1]).sum::<f64>() / n,
+        ])
     }
 
     /// In the frame, before the screens: the faces the budgeter gave a slot.
@@ -680,7 +962,10 @@ impl NewGame {
                 });
                 self.build_seed = 0.0;
             }
-            Ok(TownResult::Build(town)) => self.world = Some((town.draft, key)),
+            Ok(TownResult::Build(town)) => {
+                self.world = Some((town.draft, key));
+                self.stage_town();
+            }
             Ok(_) => {
                 web_sys::console::warn_1(&"[setup] the town worker made something else".into())
             }
@@ -1098,10 +1383,151 @@ impl NewGame {
                 .iter()
                 .find(|h| h.slot as usize == home.slot && h.flat.map(|f| f as usize) == home.flat)
         {
-            let (street, place, _) = where_of(home);
-            let price = client_logic::format::money(price_of(home), currency);
+            let (street, _, _) = where_of(home);
+            let money = |v: f64| client_logic::format::money(v, currency);
+            // (What they have saved: a Living game's homes for sale past it are too dear.)
+            let creative = self.mode == GameKind::Creative;
+            let jobs: Vec<client_worldgen::wealth::Member> = h
+                .household
+                .members
+                .iter()
+                .map(|m| client_worldgen::wealth::Member {
+                    age: m.age,
+                    job: m.job.as_ref(),
+                })
+                .collect();
+            let savings = client_worldgen::wealth::savings_of(content, &jobs);
+            // The homes to choose from: their own, and every one for sale.
+            let choosable: Vec<&client_logic::homes::HomeOffer> = homes
+                .iter()
+                .filter(|o| o.home == home || held.binary_search(&o.key).is_err())
+                .collect();
+            let dear = |o: &client_logic::homes::HomeOffer| {
+                !creative && o.home != home && o.price > savings
+            };
+            let chosen = self
+                .chosen
+                .filter(|c| choosable.iter().any(|o| o.home == *c))
+                .unwrap_or(home);
+            let staying = chosen == home;
+            let area_of =
+                |o: &client_logic::homes::HomeOffer| where_of(HomeRef::house(o.home.slot)).1;
+            let bedrooms = |o: &client_logic::homes::HomeOffer| {
+                let n = client_base::js::number_to_string(o.bedrooms);
+                format!("{n} bedroom{}", if o.bedrooms == 1.0 { "" } else { "s" })
+            };
+            let rows = client_logic::homes::home_rows(
+                &choosable.iter().map(|o| (*o).clone()).collect::<Vec<_>>(),
+                Some(home),
+            );
+            let for_sale = |slot: usize| {
+                rows.iter()
+                    .filter(|r| r.home.slot == slot && r.home != home)
+                    .count()
+            };
+            let rows: Vec<HomeRow> = rows
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    let own = r.home == home;
+                    let first =
+                        i == 0 || rows[i - 1].home.slot != r.home.slot || rows[i - 1].home == home;
+                    let building = (r.home.flat.is_some() && first).then(|| {
+                        let n = for_sale(r.home.slot);
+                        if own {
+                            r.lot.name.clone()
+                        } else {
+                            format!(
+                                "{} · {n} flat{} for sale",
+                                r.lot.name,
+                                if n == 1 { "" } else { "s" }
+                            )
+                        }
+                    });
+                    let title = match r.home.flat {
+                        None => r.name.clone(),
+                        Some(f) => format!(
+                            "Flat {} · {}",
+                            f + 1,
+                            client_logic::homes::storey_name(r.storey.unwrap_or(0.0))
+                        ),
+                    };
+                    HomeRow {
+                        key: r.key.clone(),
+                        building,
+                        title,
+                        sub: if own {
+                            "Their home".into()
+                        } else {
+                            format!("{} · {}", area_of(r), bedrooms(r))
+                        },
+                        price: if own || creative {
+                            String::new()
+                        } else {
+                            money(r.price)
+                        },
+                        dear: dear(r),
+                        own,
+                    }
+                })
+                .collect();
+            let picked = choosable.iter().find(|o| o.home == chosen);
+            let what = match picked {
+                Some(o) if o.home.flat.is_some() => format!(
+                    "A flat · {}",
+                    client_logic::homes::storey_name(o.storey.unwrap_or(0.0))
+                ),
+                Some(o) => client_worldgen::town::house_template(t, &o.lot.template, None)
+                    .map(|h| h.name.clone())
+                    .unwrap_or_else(|| "An empty lot".into()),
+                None => String::new(),
+            };
+            let cost = picked.map_or(price_of(chosen), |o| o.price);
+            let mut lines = Vec::new();
+            if let Some(o) = picked {
+                lines.push((
+                    "Bedrooms".to_string(),
+                    client_base::js::number_to_string(o.bedrooms),
+                ));
+            }
+            if !creative {
+                lines.push((
+                    if staying { "Bought for" } else { "Price" }.to_string(),
+                    money(cost),
+                ));
+                lines.push(("Saved".into(), money(savings)));
+            }
+            let spend = if creative {
+                "Free: this is a Creative game".to_string()
+            } else {
+                money(client_worldgen::wealth::household_funds(
+                    content, savings, cost, false,
+                ))
+            };
+            lines.push((
+                if staying { "To spend" } else { "To build with" }.to_string(),
+                spend,
+            ));
+            let family = h.household.name.clone();
+            let warn = if !creative && !staying && cost > savings {
+                format!(
+                    "Too expensive: the {family}s have {} saved, {} short. Choose a home that costs less.",
+                    money(savings),
+                    money(cost - savings)
+                )
+            } else {
+                String::new()
+            };
+            let note = if staying {
+                String::new()
+            } else {
+                format!(
+                    "Their home at {street} goes up for sale, and another household may move in."
+                )
+            };
+            let (name, place, _) = where_of(chosen);
             u.home = Home {
-                family: h.household.name.clone(),
+                family,
                 members: h
                     .household
                     .members
@@ -1110,8 +1536,15 @@ impl NewGame {
                     .collect(),
                 living: format!("Living at {street}"),
                 area: place,
-                house: street,
-                price: format!("Worth {price}"),
+                house: name,
+                price: String::new(),
+                what,
+                lines,
+                warn,
+                note,
+                staying,
+                rows,
+                chosen: home_key(chosen),
             };
         }
     }

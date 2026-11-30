@@ -108,8 +108,9 @@ mkdirSync(out, { recursive: true });
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
 /**
  * `--client rs`: the Rust client's page (`/rs/`, a bench build: `cargo client-loader --dev --bench`), its models from
- * `cargo assets`' output (web/.assets/out) as `rs-newgame.mjs` serves them. It has no 3D stage in New game yet (U-07's
- * open point), so what reads the TS's stage (`menuScene`, `__townEditor`, the stream's state) is skipped and said.
+ * `cargo assets`' output (web/.assets/out) as `rs-newgame.mjs` serves them. Its stage (steps 3 to 5) is moved by the
+ * player's own drags, wheel and Home key (`closeToRs`); what reads the TS's internals (`__townEditor`, the stream's state)
+ * is skipped and said.
  */
 const rs = CLIENT === 'rs';
 const files = rs
@@ -579,7 +580,7 @@ function benchHelpers() {
  * `menuScene.reframe` takes it back.
  */
 async function closeTo(page, at, metres, tilt = 0) {
-  if (rs) return console.log(`create: rs: no stage to bring the camera to (${at})`), false;
+  if (rs) return closeToRs(page, at, metres, tilt);
   const ok = await page.evaluate(
     async ([at, metres, tilt]) => {
       const { menuScene } = await import('/src/game/menuScene.ts');
@@ -617,8 +618,40 @@ async function closeTo(page, at, metres, tilt = 0) {
   return ok;
 }
 
-/** In the page: the camera back to the step's own shot. */
-const reframe = (page) => (rs ? Promise.resolve() : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
+/** A drag on the page from `a` to `b` (CSS px) with `button`, as a player's. */
+async function dragBy(page, a, b, button) {
+  await page.mouse.move(a[0], a[1]);
+  await page.mouse.down({ button });
+  await page.mouse.move(b[0], b[1], { steps: 12 });
+  await page.mouse.up({ button });
+}
+
+/**
+ * `closeTo` on the Rust client (`--client rs`), by the player's own moves on its stage (U-07B): the stage says where the
+ * main town's centre is on screen, how far the camera is, and the box its shots frame (`__shell.setup.stage`); the
+ * right button drags the centre to the middle of that box, the middle button tilts it (`TILT_PX` 0.005 a px) and the
+ * wheel zooms in at it (`exp(-deltaY · 0.0015)`). Only `'centre'`.
+ */
+async function closeToRs(page, at, metres, tilt) {
+  const stage = () => page.evaluate(() => window.__shell?.setup?.stage ?? null);
+  const s = await stage();
+  if (at !== 'centre' || !s?.up || !s.centre || !s.distance) return false;
+  const [l, t, r, b] = s.box;
+  const mid = [(l + r) / 2, (t + b) / 2];
+  await dragBy(page, s.centre, mid, 'right');
+  if (tilt) await dragBy(page, mid, [mid[0], mid[1] - tilt / 0.005], 'middle');
+  await page.waitForTimeout(400);
+  const now = await stage();
+  const m = now?.centre ?? mid;
+  await page.mouse.move(m[0], m[1]);
+  await page.mouse.wheel(0, -Math.log(now.distance / metres) / 0.0015);
+  // (The camera glides there.)
+  await page.waitForTimeout(3000);
+  return true;
+}
+
+/** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
+const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
 
 async function editSession(page, renderer, shootAs, setStep, step, parts) {
   if (rs) return fault(`${renderer} ${step}: the town editor's session is not in the Rust client (U-07's open point)`);
@@ -1512,6 +1545,12 @@ try {
       if (await closeTo(page, 'centre', 80, 0.2)) {
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre`);
         if (!rs) await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1));
+        else {
+          // (The middle button turns it: `TURN_PX` 0.006 radians a px.)
+          const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
+          const [l, t, r, b] = s?.box ?? [0, 0, 0, 0];
+          await dragBy(page, [(l + r) / 2 + 160, (t + b) / 2], [(l + r) / 2 + 160 - (Math.PI * 0.6) / 0.006, (t + b) / 2], 'middle');
+        }
         await page.waitForTimeout(2500);
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre-turned`);
       } else fault(`${renderer} step 3: the main town's centre not on screen`);

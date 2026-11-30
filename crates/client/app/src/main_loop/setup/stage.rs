@@ -1,0 +1,414 @@
+//! New game's town stage (U-07B; today's `TownStage.svelte` over `menuScene.ts`): the step's town drawn in 3D behind
+//! the steps, framed into the view beside the side panel, the player's camera on it, lots picked by the pointer.
+//!
+//! The town on screen is the menus' town of a game of it (`LotView` with `stage` set): its town file assembled in the
+//! town worker as Move in assembles one (`host::new_lot`, the first household offered, no homes filled), its simulation
+//! started and kept paused, every lot dressed (`overview.ts`), no one about. It is made once a town is built (step 3)
+//! and kept through steps 4 and 5 (the same houses: only who lives in them differs).
+//!
+//! The camera (`TownStage.svelte`): the left button turns and tilts (a click picks a lot), the middle turns and tilts,
+//! the right (or the left with Ctrl) pans with the land under the pointer; the wheel zooms towards the pointer; held
+//! W A S D or the arrows pan, Q and E turn, R and F tilt; Home frames the shot again.
+
+use super::super::lot_view::LotView;
+use client_base::render_types::ShotFrame;
+use client_game::menu::{MenuScene, Shot, TownLook, plot_at};
+use client_scene::overview_camera::OVERVIEW_CLOSE;
+use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
+
+/// How far (radians) a CSS px of a drag turns the camera across, and tilts it up and down.
+const TURN_PX: f64 = 0.006;
+const TILT_PX: f64 = 0.005;
+/// Held keys: the pan (a share of the camera's distance a second), the turn and the tilt (radians a second).
+const PAN_RATE: f64 = 0.9;
+const TURN_RATE: f64 = 1.4;
+const TILT_RATE: f64 = 0.9;
+/// The wheel's zoom: `exp(-deltaY · ZOOM_PX)`.
+const ZOOM_PX: f64 = 0.0015;
+/// A press that moves further than this (CSS px, across plus down) is a drag, not a click.
+const CLICK_PX: f64 = 5.0;
+/// The town is shown once its game has drawn it whole (every lot dressed, the woods baked), or this long (ms) after its
+/// first picture, whichever comes first.
+const SETTLE_MAX_MS: f64 = 20_000.0;
+
+/// The camera's keys (by `KeyboardEvent.code`): pan right and forward, turn, tilt.
+fn key_move(code: &str) -> Option<[f64; 4]> {
+    Some(match code {
+        "KeyW" | "ArrowUp" => [0.0, 1.0, 0.0, 0.0],
+        "KeyS" | "ArrowDown" => [0.0, -1.0, 0.0, 0.0],
+        "KeyA" | "ArrowLeft" => [-1.0, 0.0, 0.0, 0.0],
+        "KeyD" | "ArrowRight" => [1.0, 0.0, 0.0, 0.0],
+        "KeyQ" => [0.0, 0.0, 1.0, 0.0],
+        "KeyE" => [0.0, 0.0, -1.0, 0.0],
+        "KeyR" => [0.0, 0.0, 0.0, -1.0],
+        "KeyF" => [0.0, 0.0, 0.0, 1.0],
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Drag {
+    Orbit,
+    Pan,
+}
+
+/// The stage: the town's game on screen (and the key of the town it shows), the shots, the pointer and the keys.
+#[derive(Default)]
+pub struct Stage {
+    view: Option<LotView>,
+    key: Option<String>,
+    /// The town is drawn whole (or has had `SETTLE_MAX_MS` to be), and when its first picture was.
+    pub shown: bool,
+    first: Option<f64>,
+    scene: MenuScene,
+    /// The rig the shots were given to (a new town's rig takes them again).
+    framed: bool,
+    /// The shot last asked of the scene.
+    shot: Option<Shot>,
+    /// The canvas (CSS px) and the box the shots frame the town into.
+    size: (f64, f64),
+    frame: Option<ShotFrame>,
+    held: Option<(Drag, f64, f64)>,
+    down: Option<(f64, f64, bool)>,
+    keys: Vec<String>,
+    home: bool,
+    last: f64,
+    /// The lot under the pointer, and a lot clicked since last asked (None inside: empty ground).
+    pub hover: Option<usize>,
+    pub clicked: Option<Option<usize>>,
+}
+
+impl Stage {
+    /// The town shown, or being made, is the one of `key`.
+    pub fn is(&self, key: &str) -> bool {
+        self.key.as_deref() == Some(key)
+    }
+
+    /// The town of `key` is being made: what is on screen goes.
+    pub fn making(&mut self, key: &str) {
+        self.view = None;
+        self.key = Some(key.to_string());
+        self.shown = false;
+        self.first = None;
+        self.framed = false;
+        self.shot = None;
+    }
+
+    /// The game of the town being made (`key`), started: shown from its first picture. (An older town's is dropped.)
+    pub fn start(&mut self, key: &str, mut view: LotView, now: f64) -> bool {
+        if !self.is(key) {
+            return false;
+        }
+        view.stage = Some(client_game::menu::OVERVIEW_MINUTE);
+        view.event(&self.resize());
+        self.view = Some(view);
+        self.last = now;
+        true
+    }
+
+    /// No town on the stage (a town that could not be made, or steps with none).
+    pub fn clear(&mut self) {
+        *self = Stage {
+            size: self.size,
+            frame: self.frame.clone(),
+            ..Stage::default()
+        };
+    }
+
+    /// The game drawing the town, while it is on screen.
+    pub fn view(&mut self) -> Option<&mut LotView> {
+        self.view.as_mut().filter(|_| self.shown)
+    }
+
+    fn resize(&self) -> Input {
+        Input::Resize {
+            width: self.size.0,
+            height: self.size.1,
+            device_width: 0,
+            device_height: 0,
+            pixel_ratio: 0.0,
+        }
+    }
+
+    /// Whether a town is on the stage or being made for it.
+    pub fn making_any(&self) -> bool {
+        self.key.is_some()
+    }
+
+    /// The town's game could not start.
+    pub fn failed(&self) -> bool {
+        use client_game::bridge::Status;
+        self.view
+            .as_ref()
+            .is_some_and(|v| matches!(v.status(), Some(Status::Refused { .. } | Status::Gone(_))))
+    }
+
+    /// The game drawing the town, shown or not yet (its frames make it).
+    pub fn game(&mut self) -> Option<&mut LotView> {
+        self.view.as_mut()
+    }
+
+    /// Input the screens did not take: the camera's, and lots picked. Whether the stage took it.
+    pub fn event(&mut self, event: &Input) -> bool {
+        if !self.shown {
+            return false;
+        }
+        match *event {
+            Input::Pointer {
+                kind,
+                x,
+                y,
+                button,
+                mods,
+                ..
+            } => self.pointer(kind, x, y, button, mods),
+            Input::Wheel {
+                x,
+                y,
+                dy,
+                delta_mode,
+                ..
+            } => {
+                let dy = if delta_mode == 1 { dy * 16.0 } else { dy };
+                let zoom = (-dy * ZOOM_PX).exp();
+                let at = self.pick(x, y);
+                if let Some(rig) = self.rig() {
+                    match at {
+                        Some([gx, _, gz]) => rig.zoom_at(gx, gz, zoom),
+                        // (Over the sky: towards the camera's target.)
+                        None => {
+                            rig.nudge(0.0, zoom, 0.0);
+                        }
+                    }
+                }
+                true
+            }
+            Input::Key {
+                down,
+                ref code,
+                mods,
+                editable,
+                ..
+            } => {
+                // (Not while typing, nor with a modifier held.)
+                if editable || mods & (CTRL | META | ALT | SHIFT) != 0 {
+                    return false;
+                }
+                if code == "Home" {
+                    self.home |= down;
+                    return true;
+                }
+                if key_move(code).is_none() {
+                    return false;
+                }
+                self.keys.retain(|k| k != code);
+                if down {
+                    self.keys.push(code.clone());
+                }
+                true
+            }
+            Input::Focus(false) => {
+                (self.keys, self.held, self.down) = (Vec::new(), None, None);
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn pointer(&mut self, kind: PointerKind, x: f64, y: f64, button: i8, mods: u8) -> bool {
+        match kind {
+            PointerKind::Down => {
+                if self.held.is_some() || self.down.is_some() {
+                    return true;
+                }
+                if button == 1 || button == 2 || (button == 0 && mods & CTRL != 0) {
+                    let drag = if button == 1 { Drag::Orbit } else { Drag::Pan };
+                    self.held = Some((drag, x, y));
+                } else if button == 0 {
+                    self.down = Some((x, y, false));
+                }
+                true
+            }
+            PointerKind::Move => {
+                if let Some((drag, x0, y0)) = self.held {
+                    match drag {
+                        Drag::Orbit => self.turn(x - x0, y - y0),
+                        Drag::Pan => self.drag(x0, y0, x, y),
+                    }
+                    self.held = Some((drag, x, y));
+                    return true;
+                }
+                if let Some((x0, y0, moved)) = self.down
+                    && (moved || (x - x0).abs() + (y - y0).abs() > CLICK_PX)
+                {
+                    self.turn(x - x0, y - y0);
+                    self.down = Some((x, y, true));
+                    return true;
+                }
+                self.hover = self.plot(x, y);
+                false
+            }
+            PointerKind::Up | PointerKind::Cancel => {
+                if self.held.take().is_some() {
+                    return true;
+                }
+                let click = self.down.take().is_some_and(|(_, _, moved)| !moved);
+                if click && kind == PointerKind::Up {
+                    self.clicked = Some(self.plot(x, y));
+                }
+                click
+            }
+            PointerKind::Leave => {
+                self.hover = None;
+                false
+            }
+            PointerKind::Click => false,
+        }
+    }
+
+    fn rig(&mut self) -> Option<&mut client_scene::overview_camera::OverviewCamera> {
+        self.view.as_mut()?.stage_rig()
+    }
+
+    /// Turned across by `dx` and tilted by `dy` CSS px of a drag.
+    fn turn(&mut self, dx: f64, dy: f64) {
+        if let Some(rig) = self.rig() {
+            rig.nudge(-dx * TURN_PX, 1.0, -dy * TILT_PX);
+        }
+    }
+
+    /// The land under (`x0`, `y0`) brought under (`x1`, `y1`) (`dragTown`); where either is over the sky, the level of
+    /// the land under the camera's target follows instead.
+    pub fn drag(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
+        let (Some(a), Some(b)) = (self.pick(x0, y0), self.pick(x1, y1)) else {
+            let (w, h) = self.size;
+            let Some(view) = self.view.as_mut() else {
+                return;
+            };
+            let Some(rig) = view.stage_rig() else { return };
+            let pose = rig.pose();
+            let level = view.land_height(pose.tx, pose.tz);
+            let (p, q) = (
+                view.stage_level(x0, y0, w, h, level, pose.radius * 4.0),
+                view.stage_level(x1, y1, w, h, level, pose.radius * 4.0),
+            );
+            if let (Some(p), Some(q), Some(rig)) = (p, q, view.stage_rig()) {
+                rig.pan(p[0] - q[0], p[1] - q[1]);
+            }
+            return;
+        };
+        if let Some(rig) = self.rig() {
+            rig.pan(a[0] - b[0], a[2] - b[2]);
+        }
+    }
+
+    /// The land under canvas point (`x`, `y`) (CSS px).
+    pub fn pick(&self, x: f64, y: f64) -> Option<[f64; 3]> {
+        let (w, h) = self.size;
+        self.view.as_ref()?.stage_pick(x, y, w, h)
+    }
+
+    /// Where the town point `p` shows on the canvas (CSS px).
+    #[cfg(feature = "bench")]
+    pub fn project(&self, p: [f64; 3]) -> Option<[f64; 2]> {
+        let (w, h) = self.size;
+        self.view.as_ref()?.stage_project(p, w, h)
+    }
+
+    /// The lot under canvas point (`x`, `y`).
+    fn plot(&self, x: f64, y: f64) -> Option<usize> {
+        let [gx, _, gz] = self.pick(x, y)?;
+        let world = self.view.as_ref()?.stage_world()?;
+        plot_at(&TownLook::of_world(world), gx, gz)
+    }
+
+    /// How far the camera is from what it looks at (m).
+    #[cfg(feature = "bench")]
+    pub fn distance(&mut self) -> Option<f64> {
+        Some(self.rig()?.pose().radius)
+    }
+
+    /// The frame's share, before the game's: the town's first picture noticed, the held keys' moves, the shot (the
+    /// lot in `focus`, else the whole land) framed into `frame` (CSS px). Whether another frame is wanted.
+    pub fn frame(
+        &mut self,
+        now: f64,
+        canvas: (f64, f64),
+        frame: ShotFrame,
+        focus: Option<usize>,
+        reduced: bool,
+    ) -> bool {
+        let dt = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
+        self.last = now;
+        let resize = (canvas != self.size).then(|| {
+            self.size = canvas;
+            self.resize()
+        });
+        let Some(view) = self.view.as_mut() else {
+            return false;
+        };
+        if let Some(e) = &resize {
+            view.event(e);
+        }
+        if !self.shown && view.shown() {
+            let first = *self.first.get_or_insert(now);
+            self.shown = !view.busy() || now - first >= SETTLE_MAX_MS;
+        }
+        let shot = match focus {
+            Some(plot) => Shot::Lot {
+                plot,
+                frame: frame.clone(),
+            },
+            None => Shot::World(frame.clone()),
+        };
+        // (The same shot asked again is ignored by the scene; a glide of 1.6 s, as `menuScene.shoot`'s.)
+        if self.frame.as_ref() != Some(&frame) || !self.framed || self.shot.as_ref() != Some(&shot)
+        {
+            self.scene.shoot(shot.clone(), 1.6, !self.framed);
+            self.shot = Some(shot);
+        }
+        self.frame = Some(frame);
+        let (size, home) = (self.size, std::mem::take(&mut self.home));
+        let (mut right, mut forward, mut turn, mut tilt) = (0.0, 0.0, 0.0, 0.0);
+        for k in &self.keys {
+            if let Some([r, f, t, l]) = key_move(k) {
+                (right, forward, turn, tilt) = (right + r, forward + f, turn + t, tilt + l);
+            }
+        }
+        let Some(world) = view.stage_world().cloned() else {
+            return true;
+        };
+        let Some(rig) = view.stage_rig() else {
+            return true;
+        };
+        if !self.framed {
+            self.framed = true;
+            self.scene.attach(&TownLook::of_world(&world));
+            rig.set_nearest(OVERVIEW_CLOSE);
+        }
+        if let Some((shot, cut)) = self
+            .scene
+            .apply(&TownLook::of_world(&world), size, now, reduced)
+        {
+            rig.set_shot(shot, cut);
+        }
+        if home {
+            rig.reframe(1.2);
+        }
+        let pan = PAN_RATE * rig.pose().radius * dt;
+        if right != 0.0 || forward != 0.0 {
+            rig.pan_view(
+                f64::signum(right) * pan * f64::from(right != 0.0),
+                f64::signum(forward) * pan * f64::from(forward != 0.0),
+            );
+        }
+        if turn != 0.0 || tilt != 0.0 {
+            rig.nudge(
+                f64::signum(turn) * f64::from(turn != 0.0) * TURN_RATE * dt,
+                1.0,
+                f64::signum(tilt) * f64::from(tilt != 0.0) * TILT_RATE * dt,
+            );
+        }
+        !self.keys.is_empty() || !self.scene.settled(now)
+    }
+}

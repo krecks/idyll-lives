@@ -107,3 +107,90 @@ pub fn rig_on(world: &World, fov: f64, shot: TownShot) -> Menus {
         haze: [f64::NAN; 3],
     }
 }
+
+/// New game's town stage (U-07B, `setup/stage.rs`): what it reads of the town on screen and its camera.
+impl super::LotView {
+    /// The menus' rig, once the town has been framed by it (its first frame with a world).
+    pub fn stage_rig(&mut self) -> Option<&mut OverviewCamera> {
+        self.menus.as_mut().map(|m| &mut m.rig)
+    }
+
+    /// The town on screen, as the simulation sent it.
+    pub fn stage_world(&self) -> Option<&std::rc::Rc<World>> {
+        self.world.as_ref()
+    }
+
+    /// The land's height (m) at ground point (`x`, `z`): 0 off a land of its own.
+    pub fn land_height(&self, x: f64, z: f64) -> f64 {
+        self.ground
+            .as_ref()
+            .map_or(0.0, |g| g.layout.height_at(x, z))
+    }
+
+    /// How much lower than the town's own heights the street, the land and the camera are drawn (the focus lot's pad).
+    fn drawn_lower(&self) -> f64 {
+        self.street
+            .as_ref()
+            .and_then(|s| s.borrow().pad())
+            .unwrap_or(0.0)
+    }
+
+    /// Where the town point `p` shows on a canvas `w` × `h` CSS px as last framed: None behind the camera.
+    #[cfg(feature = "bench")]
+    pub fn stage_project(&self, p: [f64; 3], w: f64, h: f64) -> Option<[f64; 2]> {
+        self.now.as_ref()?;
+        self.play
+            .camera
+            .project(p[0], p[1] - self.drawn_lower(), p[2], w, h)
+    }
+
+    /// The land under canvas point (`sx`, `sy`) of a canvas `w` × `h` CSS px: the ray marched against the land's
+    /// heights, the crossing narrowed down; None over the sky or past `REACH` m.
+    pub fn stage_pick(&self, sx: f64, sy: f64, w: f64, h: f64) -> Option<[f64; 3]> {
+        const REACH: f64 = 8000.0;
+        self.now.as_ref()?;
+        let lower = self.drawn_lower();
+        let (o, d) = self.play.camera.ray(sx, sy, w, h);
+        let at = |t: f64| [o[0] + d[0] * t, o[1] + d[1] * t + lower, o[2] + d[2] * t];
+        let under = |t: f64| {
+            let p = at(t);
+            p[1] <= self.land_height(p[0], p[2])
+        };
+        let (mut a, mut t) = (0.0, 0.5);
+        while t < REACH && !under(t) {
+            a = t;
+            t += (t * 0.01).max(0.5);
+        }
+        if t >= REACH {
+            return None;
+        }
+        for _ in 0..24 {
+            let m = (a + t) / 2.0;
+            if under(m) { t = m } else { a = m }
+        }
+        let p = at(t);
+        Some([p[0], self.land_height(p[0], p[2]), p[2]])
+    }
+}
+
+impl super::LotView {
+    /// Where the ray through canvas point (`sx`, `sy`) meets the level `level` m (x, z), no further than `reach` m
+    /// along it; None if it rises (`rayToLevel`).
+    pub fn stage_level(
+        &self,
+        sx: f64,
+        sy: f64,
+        w: f64,
+        h: f64,
+        level: f64,
+        reach: f64,
+    ) -> Option<[f64; 2]> {
+        self.now.as_ref()?;
+        let (o, d) = self.play.camera.ray(sx, sy, w, h);
+        if d[1] > -1e-3 {
+            return None;
+        }
+        let t = reach.min((level - self.drawn_lower() - o[1]) / d[1]);
+        (t > 0.0).then(|| [o[0] + d[0] * t, o[2] + d[2] * t])
+    }
+}
