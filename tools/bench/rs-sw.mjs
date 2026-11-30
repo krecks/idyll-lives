@@ -38,7 +38,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
-import { playwright, ROOT } from './lib/browser.mjs';
+import { launchArgs, playwright, ROOT } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -91,7 +91,8 @@ async function until(ok, what, ms = 60_000) {
 
 /** Playwright's Chromium or WebKit (`hard`: Chromium's Shift+reload through DevTools). */
 async function playwrightDriver(name) {
-  const browser = await (await playwright())[name].launch({ headless });
+  // (Chromium as the bench has it: new headless on the real GPU, so the client gets its WebGPU device and reads its data.)
+  const browser = await (await playwright())[name].launch(name === 'chromium' ? { headless, channel: 'chromium', args: launchArgs() } : { headless });
   const context = await browser.newContext();
   const page = await context.newPage();
   return {

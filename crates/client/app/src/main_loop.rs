@@ -925,6 +925,10 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
         .map(|(_, id)| id.to_string())
         .filter(|id| !id.is_empty() && id != "dev");
     client_web::bundle::init(build.clone(), &start.url, "../", build.is_some());
+    // (Asked for at once, beside the GPU's start: every data file waits for its hashes.)
+    wasm_bindgen_futures::spawn_local(async {
+        client_web::bundle::load().await;
+    });
     let link = start.link.clone();
     // (A panic aborts: its message goes to the shell first, which says it on the page and has the game saved.)
     LINK.with(|kept| *kept.borrow_mut() = Some(link.clone()));

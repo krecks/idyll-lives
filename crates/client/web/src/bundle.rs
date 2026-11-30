@@ -128,7 +128,7 @@ pub fn without_build(url: &str) -> String {
 }
 
 /// The build's bundle (fetched once, by whoever asks first), or None outside a build or when it cannot be had.
-async fn load() -> Option<Rc<Bundle>> {
+pub async fn load() -> Option<Rc<Bundle>> {
     enum Role {
         Ready(Option<Rc<Bundle>>),
         Wait,
