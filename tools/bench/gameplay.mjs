@@ -1110,6 +1110,10 @@ async function runOnce(n) {
           vramTexMB: mb(gameStats.vram?.tex),
           vramGeomMB: mb(gameStats.vram?.geom),
           simMemoryMB: mb(gameStats.simMemoryBytes),
+          // (The Rust client's counting allocator, D-02: the allocations a drawn frame made over this interval, as the
+          // running mean's sum and count tell it, and the most one frame made since the client started.)
+          frameAllocs: frameAllocsSince(previous?.frameAllocs, gameStats.frameAllocs),
+          frameAllocsMost: gameStats.frameAllocs?.most ?? null,
         },
       };
       samples.push(sample);
@@ -1117,7 +1121,7 @@ async function runOnce(n) {
       if (i === 0) {
         raw({ type: 'procs', stage: 'steady', at, tree: tree.map((r) => ({ pid: r.pid, role: roleOf(r), mb: rssMB(r), command: r.command.slice(0, 140) })) });
       }
-      previous = { at, metrics, cpuS, gpuCpuS: gpu?.cpuS ?? null };
+      previous = { at, metrics, cpuS, gpuCpuS: gpu?.cpuS ?? null, frameAllocs: gameStats.frameAllocs ?? null };
       for (const f of await drainFrames(page, frames, 'steady')) raw({ type: 'frame', stage: 'steady', t: f[0], gap: f[1] });
       if (pageErrors.length) fail(`page error during steady state: ${pageErrors.join('; ')}`);
       const rest = target - Date.now();
@@ -1197,6 +1201,8 @@ async function runOnce(n) {
       vramTexMB: stats(own.map((x) => x.metrics.vramTexMB)),
       vramGeomMB: stats(own.map((x) => x.metrics.vramGeomMB)),
       simMemoryMB: stats(own.map((x) => x.metrics.simMemoryMB)),
+      frameAllocs: stats(own.map((x) => x.metrics.frameAllocs)),
+      frameAllocsMost: stats(own.map((x) => x.metrics.frameAllocsMost)),
       domNodes: stats(own.map((x) => x.metrics.domNodes)),
     };
   }
@@ -1617,6 +1623,15 @@ const countBy = (list, key) => {
   return out;
 };
 
+/** Allocations a drawn frame made between two `__gameStats().frameAllocs` reads (`{mean, frames}`: their sum over
+ * their count), or null (the TS client, or no frame drawn between them). */
+function frameAllocsSince(before, now) {
+  if (!now) return null;
+  const sum = (a) => (a ? a.mean * a.frames : 0);
+  const frames = now.frames - (before?.frames ?? 0);
+  return frames > 0 ? +((sum(now) - sum(before)) / frames).toFixed(1) : null;
+}
+
 /** The Rust client: its models served from this tree, the village save as a file to import (as `loading.mjs`). */
 let rs = null;
 if (CLIENT === 'rs') {
@@ -1713,6 +1728,8 @@ const metricOrder = [
   ['vramMB', 'GPU memory (VRAM)', 'MB'],
   ['vramTexMB', 'GPU memory: textures', 'MB'],
   ['simMemoryMB', 'sim WASM memory', 'MB'],
+  ['frameAllocs', 'allocations a drawn frame (rs)', ''],
+  ['frameAllocsMost', 'most allocations in one frame so far (rs)', ''],
   ['domNodes', 'DOM nodes', ''],
 ];
 for (const s of ['startup', 'entry', 'steady']) {

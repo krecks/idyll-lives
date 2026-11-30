@@ -187,7 +187,9 @@ impl NewGame {
         let made: Rc<RefCell<Vec<Made>>> = Rc::default();
         let (into, woken) = (made.clone(), wake.clone());
         wasm_bindgen_futures::spawn_local(async move {
+            let began = client_web::worker::now();
             let got = data.await;
+            crate::debug::span("new game: data", began, || None);
             into.borrow_mut().push(Made::Data(got));
             woken();
         });
@@ -260,7 +262,9 @@ impl NewGame {
             self.newest.clone(),
             self.running.clone(),
         );
+        let title = title.to_string();
         wasm_bindgen_futures::spawn_local(async move {
+            let began = client_web::worker::now();
             let (noted, woken) = (made.clone(), wake.clone());
             let on_step = Box::new(move |s: WorldStep| {
                 noted.borrow_mut().push(Made::Step(serial, s));
@@ -269,6 +273,8 @@ impl NewGame {
             let answer =
                 unless_stale(data.1.ask(&job, Some(on_step)), serial, newest, running).await;
             if let Some(answer) = answer {
+                // (The step's world made, from the ask to the answer: the town worker's job and its wait.)
+                crate::debug::span("new game: make", began, || Some(title));
                 made.borrow_mut()
                     .push(Made::Job(serial, Box::new(answer.map_err(|e| e.to_string()))));
                 wake();

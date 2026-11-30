@@ -99,8 +99,8 @@ const BENCH_LEFT_OUT: [&str; 2] = ["llm", "voice"];
 /// `/` of a site with only the Rust client: its page. (No script: a plain redirect.)
 const ROOT_PAGE: &str = "<!doctype html>\n<meta charset=\"utf-8\" />\n<meta http-equiv=\"refresh\" content=\"0; url=rs/\" />\n<title>Idyll Lives</title>\n<a href=\"rs/\">Idyll Lives</a>\n";
 
-/// How `loader` builds: the `client-dev` profile without wasm-opt (`dev`), the client's `bench` feature, or the
-/// packages taken as they are in `web/.rs/pkg/` (`build` false).
+/// How `loader` builds: the `client-dev` profile without wasm-opt and the client's `dev` feature (`dev`), the client's
+/// `bench` feature (with `dev`), or the packages taken as they are in `web/.rs/pkg/` (`build` false).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Loader {
     pub dev: bool,
@@ -177,8 +177,8 @@ pub fn main_with(args: &[String]) -> i32 {
 /// the hashed files `assets/<name>-<8 hex>.{js,wasm}`.
 ///
 /// - Builds the shell's, the client's, the sim worker's, the ML's and the audio engine's wasm packages through
-///   `tools/wasm-cache.sh` (release; `dev` in the `client-dev` profile without wasm-opt; `bench` the client with its
-///   `bench` feature), unless `no_build`.
+///   `tools/wasm-cache.sh` (release; `dev` in the `client-dev` profile without wasm-opt, the client with its `dev`
+///   feature; `bench` the client with its `bench` and `dev` features), unless `no_build`.
 /// - Copies each module and its wasm-bindgen glue under its content hash, so the isolation service worker keeps
 ///   them across builds (its `HASHED` rule: names directly under `assets/`).
 /// - Writes the generated JavaScript, the only JavaScript the client has: one entry script a worker kind (import
@@ -196,7 +196,13 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
                 "LL_RS_PROFILE",
                 if opts.dev { "client-dev" } else { "release" },
             );
-            cmd.env("LL_RS_FEATURES", if opts.bench { "bench,dev" } else { "" });
+            // (`dev` has the client's dev feature too: its pages and the dev play log, D-02.)
+            let features = match (opts.bench, opts.dev) {
+                (true, _) => "bench,dev",
+                (false, true) => "dev",
+                (false, false) => "",
+            };
+            cmd.env("LL_RS_FEATURES", features);
             let status = cmd
                 .status()
                 .map_err(|e| format!("tools/wasm-cache.sh: {e}"))?;

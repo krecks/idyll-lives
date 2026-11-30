@@ -908,8 +908,28 @@ pub fn tryout(
     })
 }
 
+/// The voice's and the model's workers as `__threads()` and debug reports show them (`voiceThreadStats`,
+/// `llmStats`); null each before the services are made.
+pub fn thread_stats(now: f64) -> (serde_json::Value, serde_json::Value) {
+    HUB.with(|h| {
+        let Some(hub) = h.borrow().clone() else {
+            return (serde_json::Value::Null, serde_json::Value::Null);
+        };
+        let hub = hub.borrow();
+        let (v, l) = (hub.voice.stats(now), hub.llm.stats(now));
+        (
+            serde_json::json!({ "state": format!("{:?}", hub.voice.status.state), "device": hub.voice.status.device.map(|d| d.as_str()),
+                "busy": v.busy, "lines": v.lines, "queued": v.queued, "lastMs": v.last_ms, "avgMs": v.avg_ms, "rtf": v.rtf,
+                "loadMs": v.load_ms, "cachedClips": v.cached_clips, "cacheBytes": v.cache_bytes }),
+            serde_json::json!({ "state": format!("{:?}", hub.llm.status.state), "busy": l.busy, "replies": l.replies,
+                "skipped": l.skipped, "queued": l.queued, "loadMs": l.load_ms, "lastTokPerS": l.last_tok_per_s,
+                "avgTokPerS": l.avg_tok_per_s }),
+        )
+    })
+}
+
 /// The services (made with `s` if there are none yet), once they are.
-async fn hub_for(s: &Settings, wake: Rc<dyn Fn()>) -> Option<HubRef> {
+pub(crate) async fn hub_for(s: &Settings, wake: Rc<dyn Fn()>) -> Option<HubRef> {
     make_hub(voice_settings(s), wake);
     for _ in 0..600 {
         if let Some(h) = HUB.with(|h| h.borrow().clone()) {

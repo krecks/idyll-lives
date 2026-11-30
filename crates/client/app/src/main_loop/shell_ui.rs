@@ -805,7 +805,12 @@ impl ShellUi {
     /// The saves listed again.
     fn list(&self) {
         let saves = self.saves.clone();
-        self.errand(async move { Done::Saves(saves.list().await) });
+        self.errand(async move {
+            let began = worker::now();
+            let list = saves.list().await;
+            crate::debug::span("menu: saves", began, || list.as_ref().ok().map(|l| format!("{} saves", l.len())));
+            Done::Saves(list)
+        });
     }
 
     /// A browser-decoded picture as painter image `id`: its size.
@@ -1074,6 +1079,18 @@ impl ShellUi {
     #[cfg(feature = "bench")]
     pub fn in_game(&self) -> bool {
         self.shell.screen == Screen::Game
+    }
+
+    /// The screen and the dialog over it (the dev play log's `screen` lines).
+    #[cfg(feature = "dev")]
+    pub fn screen(&self) -> (Screen, Option<screens::Overlay>) {
+        (self.shell.screen, self.shell.overlay)
+    }
+
+    /// A menu holds the game (the pause menu, a dialog): its frames' gaps are not stalls.
+    #[cfg(feature = "dev")]
+    pub fn holds(&self) -> bool {
+        self.shell.holds_game()
     }
 
     /// The game of `opened` is the one played: its autosave slot asked for.
@@ -1722,9 +1739,11 @@ impl ShellUi {
             }
             if now - self.resized.1 >= BACKDROP_SETTLE_MS || self.backdrop_for == (0, 0) {
                 self.backdrop_for = device;
+                let began = worker::now();
                 for (id, w, h, pixels) in screens::backdrop_images(device.0, device.1) {
                     self.painter.set_pixels(&renderer.gpu, id, w, h, &pixels);
                 }
+                crate::debug::span("menu: backdrop", began, || Some(format!("{}x{}", device.0, device.1)));
                 self.shell.backdrop = true;
                 self.ui.invalidate();
             } else {

@@ -195,12 +195,20 @@ impl Client {
                         }
                     }
                     // (Their readers come with the session: G-10.)
-                    ToClient::Clipboard { .. } | ToClient::PageHide => {}
+                    ToClient::Clipboard { .. } => {}
+                    // (The dev play log's last lines go as the page is left.)
+                    ToClient::PageHide => {
+                        #[cfg(feature = "dev")]
+                        crate::debug::devlog::leave();
+                    }
                     // (Taken by `prefs`.)
                     ToClient::Storage { .. } | ToClient::StorageRefused { .. } => {}
                     // (The session's hooks are the lot view's; the rest the bench's, with the session's counts.)
                     #[cfg(feature = "bench")]
                     ToClient::Hook { id, name, args } => {
+                        if self.debug_hook(id, &name) {
+                            return;
+                        }
                         let lot = self.lot.as_mut();
                         if !lot.is_some_and(|l| l.hook(id, &name, &args)) {
                             if name == "__gameStats" || name == "__osw.stats" {
@@ -221,6 +229,61 @@ impl Client {
                 }
             }
             None => {}
+        }
+    }
+
+    /// D-02's hooks answered off the frame: `__threads()` (what each thread does) and `__llmBench()` (the model's
+    /// device test over the game's services, `hooks::llm_bench`). Whether `name` was one of them.
+    #[cfg(feature = "bench")]
+    fn debug_hook(&mut self, id: u32, name: &str) -> bool {
+        let answer = move |link: &Link, r: Result<serde_json::Value, String>| {
+            let (ok, json) = match r {
+                Ok(v) => (true, v.to_string()),
+                Err(e) => (false, e),
+            };
+            link.to_shell(&ToShell::Answer { id, ok, json });
+        };
+        match name {
+            "__threads" => {
+                let (cpu_ms, fps) = self.renderer.as_ref().map_or((0.0, 0.0), |r| {
+                    let s = r.stats();
+                    (s.cpu_ms, s.fps)
+                });
+                let sim = self.lot.as_ref().and_then(|l| l.with_bridge(|b| b.thread_stats())).flatten();
+                let (voice, llm) = lot_view::voice_threads(worker::now() - worker::time_origin());
+                let client = crate::debug::threads::Client {
+                    cores: crate::debug::navigator().1,
+                    isolated: worker::isolated(),
+                    cpu_ms,
+                    fps,
+                    long_tasks: Some(self.bench.long_tasks_recent(worker::now() - worker::time_origin())),
+                    memory: crate::debug::threads::memory(),
+                };
+                let sim = sim.and_then(|s| serde_json::to_value(s).ok());
+                answer(&self.link, Ok(crate::debug::threads::json(&client, sim, voice, llm)));
+                true
+            }
+            #[cfg(target_arch = "wasm32")]
+            "__llmBench" => {
+                let (link, settings) = (self.link.clone(), self.prefs.settings.clone());
+                let Some(wake) = self.wake.clone() else { return false };
+                let key = client_ml::devices::KEY;
+                let kept = self.prefs.local.get(key).map(|v| vec![(key.to_string(), v.to_string())]).unwrap_or_default();
+                let store = crate::hooks::llm_bench::Reports(client_web::storage::Local::new(kept, Some(link.clone())));
+                let talk = client_base::url::Url::parse(&self.url, None)
+                    .and_then(|b| client_base::url::Url::parse("../content/talk/en.json", Some(&b)))
+                    .map(|u| u.href())
+                    .unwrap_or_default();
+                wasm_bindgen_futures::spawn_local(async move {
+                    let r = match lot_view::hub_for(&settings, wake).await {
+                        Some(hub) => crate::hooks::llm_bench::run(hub, settings, talk, store).await,
+                        None => Err("__llmBench: the ML services could not be made".into()),
+                    };
+                    answer(&link, r);
+                });
+                true
+            }
+            _ => false,
         }
     }
 
@@ -264,6 +327,8 @@ impl Client {
                 }
                 Input::Visible(on) => {
                     self.visible = on;
+                    #[cfg(feature = "dev")]
+                    crate::debug::devlog::visibility(on);
                     sound::input(&event);
                     if let (true, Some(renderer)) = (on, &mut self.renderer) {
                         renderer.gate.scene_changed();
@@ -474,6 +539,8 @@ impl Client {
                     }
                 }
             };
+            #[cfg(feature = "dev")]
+            let frames = renderer.stats.frames;
             if draws {
                 let before = renderer.stats.frames;
                 more |= renderer.frame(now, start, draw);
@@ -481,6 +548,26 @@ impl Client {
                 if let (Some(shell), true) = (&mut self.shell, renderer.stats.frames != before) {
                     shell.drawn();
                 }
+            }
+            // The dev play log: what changed, a stall, a sample of the game every 5 s.
+            #[cfg(feature = "dev")]
+            {
+                let lot = self.lot.as_ref();
+                let s = &self.size;
+                crate::debug::devlog::frame(
+                    now,
+                    &crate::debug::devlog::Seen {
+                        size: (s.width, s.height, s.pixel_ratio),
+                        visible: self.visible,
+                        settings: &self.prefs.settings,
+                        screen: self.shell.as_ref().map(shell_ui::ShellUi::screen),
+                        game: (lot.is_some(), lot.is_some_and(lot_view::LotView::shown)),
+                        renderer: Some(renderer),
+                        drawn: renderer.stats.frames != frames,
+                        game_sample: &|| lot.and_then(lot_view::LotView::devlog_sample),
+                        covered: self.shell.as_ref().is_some_and(shell_ui::ShellUi::holds),
+                    },
+                );
             }
             // (`__bench.draws`: the lot's draw commands, and what the cull of the frame just submitted left of them.)
             #[cfg(feature = "bench")]
@@ -626,6 +713,9 @@ fn stopped() -> bool {
 fn fatal(why: &str) {
     LINK.with(|kept| {
         if let Some(link) = kept.borrow_mut().take() {
+            crate::debug::log::push("fatal", why);
+            #[cfg(feature = "dev")]
+            crate::debug::devlog::crash(why);
             link.to_shell(&ToShell::Fatal(why.to_string()));
         }
     });
@@ -831,6 +921,10 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     std::panic::set_hook(Box::new(|info| fatal(&info.to_string())));
 
     let client = Client::new(start);
+    // The client's warnings and errors kept for debug reports; a dev build's play log.
+    crate::debug::log::install();
+    #[cfg(feature = "dev")]
+    crate::debug::devlog::start(&client.url, client.worker);
     let isolated = worker::isolated();
     let thread = if client.worker {
         "worker"
