@@ -24,6 +24,7 @@ use client_ui::paint::{GLASS_BLUR, Painter};
 use client_game::persist::TAG_KINDS;
 use client_ui::screens::live::{self, Hud};
 use client_ui::screens::build::{self as build_screens, BuildUi, PICTURES_IMAGE, STAGE_IMAGE};
+use client_ui::screens::planner::{self, Planner};
 use client_ui::screens::shell::{self as screens, Ask, Screen, Shell, TOAST_MS};
 use client_ui::text::Text;
 use client_web::events::{Input, PointerKind};
@@ -66,6 +67,13 @@ pub fn asked(url: &str) -> bool {
     ["probe", "bench", "gallery", "build", "lot"]
         .iter()
         .all(|k| param(url, k).is_none())
+}
+
+/// A bench page asked to keep the game's interface (`?bench=…&hud=1` or `hud=game`: `render.mjs --hud 1`): the HUD
+/// over the bench's game, no menu. The TS's bench page shows it unless `hud=0`; here only when asked for, so the
+/// other tools' bench pages stay as they were.
+pub fn over_bench(url: &str) -> bool {
+    param(url, "bench").is_some() && matches!(param(url, "hud"), Some("1" | "game"))
 }
 
 /// An input event from the shell given to the interface. Whether the interface took it (else it is the game's).
@@ -124,6 +132,110 @@ fn short_date(iso: &str) -> String {
     let _ = js_sys::Reflect::set(&options, &"day".into(), &"numeric".into());
     let _ = js_sys::Reflect::set(&options, &"month".into(), &"short".into());
     js_sys::Date::new(&iso.into()).to_locale_date_string("default", &options).into()
+}
+
+/// The planner over the game (`Planner.svelte`): the player's household's residents who plan their days (no
+/// babies), the household's routines, what is worn out at home (`brokenAtHome`).
+fn planner_view(
+    b: &mut client_ui::kit::Build,
+    planner: &mut Planner,
+    session: &client_game::session::Session,
+    clock24h: bool,
+    missing: &mut Vec<String>,
+) {
+    let g = &session.game;
+    let content = session.content();
+    let baby = |stage: &Option<Option<String>>| {
+        let stage = stage.as_ref().and_then(|s| s.as_deref());
+        content.life_stages.iter().any(|st| Some(st.id.as_str()) == stage && st.baby == Some(true))
+    };
+    let sims: Vec<_> = g
+        .people
+        .sims
+        .iter()
+        .filter(|s| g.people.households.get(s.household as usize).is_some_and(|h| h.player) && !baby(&s.stage))
+        .map(|s| (**s).clone())
+        .collect();
+    let broken: Vec<_> = g
+        .place
+        .home_area
+        .as_ref()
+        .map(|home| {
+            g.place
+                .objects
+                .iter()
+                .filter(|o| {
+                    o.wear.unwrap_or(0.0) >= 1.0
+                        && o.x >= home.x
+                        && o.z >= home.z
+                        && o.x < home.x + home.w
+                        && o.z < home.z + home.d
+                })
+                .map(|o| planner::Broken {
+                    id: o.id,
+                    def: o.def.clone(),
+                    repair_cost: o.repair_cost,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    // (Its icons, asked for as they are first needed: the activities', the goals', the wishes'.)
+    let plans = sims.iter().filter_map(|s| s.plan.as_ref());
+    let icons = content
+        .activities
+        .iter()
+        .map(|a| a.icon.clone())
+        .chain(plans.clone().flat_map(|p| p.goals.iter().chain(&p.suggestions)).map(|g| g.icon.clone()))
+        .chain(plans.clone().flat_map(|p| &p.home_wishes).map(|w| planner::describe_home_wish(content, w).icon))
+        .chain(plans.filter_map(|p| content.object(&p.purchase.as_ref()?.object)?.icon.clone()));
+    missing.extend(icons.filter(|i| !i.is_empty() && b.ui.drawings.named(i).is_none()));
+    planner.view(
+        b,
+        &planner::Data {
+            content,
+            sims: &sims,
+            household: &g.people.household_routines,
+            day: g.clock.day,
+            clock24h,
+            creative: g.place.creative,
+            broken: &broken,
+        },
+    );
+}
+
+/// What the planner asked, done on the game (`services.controls`, `actOnWish`).
+fn planner_do(session: &mut client_game::session::Session, cmd: planner::Cmd) {
+    use client_game::state::{BuildTab, BuyFilter, GameControls};
+    use planner::Cmd;
+    match cmd {
+        Cmd::SetRoutines(who, list) => session.set_routines(who, list),
+        Cmd::SkipHousehold { sim, routine, skip } => session.skip_household_routine(sim, routine, skip),
+        Cmd::AddGoal(sim, goal) => session.add_goal(sim, goal),
+        Cmd::RemoveGoal(sim, at) => session.remove_goal(sim, at as f64),
+        Cmd::MoveGoal(sim, from, to) => session.move_goal(sim, from as f64, to as f64),
+        Cmd::AcceptSuggestion(sim, at) => session.accept_suggestion(sim, at as f64),
+        Cmd::DismissSuggestion(sim, at) => session.dismiss_suggestion(sim, at as f64),
+        Cmd::AcceptPurchase(sim) => session.accept_purchase(sim),
+        Cmd::DeclinePurchase(sim) => session.decline_purchase(sim),
+        Cmd::OpenCatalog { label, activity, defs } => {
+            let (activity, skill) = match activity {
+                Some((activity, skill)) => (Some(activity), Some(skill)),
+                None => (None, None),
+            };
+            session.open_catalog(BuyFilter {
+                label,
+                activity,
+                skill,
+                defs: (!defs.is_empty()).then(|| defs.into_iter().collect()),
+            });
+        }
+        Cmd::Build => {
+            session.game.live.planner_open = false;
+            session.set_build_tab(BuildTab::Build);
+        }
+        Cmd::Repair(id) => session.repair(id),
+        Cmd::Close => session.game.live.planner_open = false,
+    }
 }
 
 /// The blueprints kept in this browser, as Build mode's screens list them.
@@ -371,6 +483,8 @@ pub struct ShellUi {
     picking: Option<u32>,
     shown: bool,
     /// When the game's autosave is next due, and when the crash save's details were last told (ms).
+    /// `autosaved_at`: when it last autosaved (the wall clock, ms; a hidden page has no frames to tell the time by).
+    autosaved_at: f64,
     autosave_at: f64,
     told_at: f64,
     /// The lot's first picture: frames since (the loading screen goes after a couple).
@@ -382,6 +496,8 @@ pub struct ShellUi {
     hud_from: u64,
     hud_icons: bool,
     pause_seen: bool,
+    /// The newest of the session's toasts handed to the screens' (its id; a new game counts from 0 again).
+    toast_seen: u32,
     /// The game's lot view was told the canvas' size (it is made after the page's resize came: its picks and the
     /// HUD's projections need it).
     lot_sized: bool,
@@ -398,6 +514,9 @@ pub struct ShellUi {
     /// Build mode's screens (U-04): their state, whether the game is in Build mode and what they were last built
     /// from, their icons asked for, the pictures' textures as the painter last took them.
     build: BuildUi,
+    /// The planner (U-05) over the HUD, and what the session last said of it (open in Live, whose).
+    planner: Planner,
+    planner_seen: (bool, Option<f64>),
     build_seen: (bool, bool, u64),
     build_icons: bool,
     build_images: (bool, u32),
@@ -463,6 +582,10 @@ impl ShellUi {
         ui.set_scale(settings.ui_scale as f32);
         let mut shell = Shell::new(settings);
         shell.date = Some(locale_date);
+        if over_bench(url) {
+            // (The bench's game is started by the loop, as on any bench page: the screens only lie over it.)
+            shell.screen = Screen::Game;
+        }
         let me = ShellUi {
             ui,
             painter,
@@ -480,6 +603,7 @@ impl ShellUi {
             next_image: FIRST_IMAGE,
             picking: None,
             shown: false,
+            autosaved_at: f64::NEG_INFINITY,
             autosave_at: f64::INFINITY,
             told_at: f64::NEG_INFINITY,
             since_shown: 0,
@@ -488,6 +612,7 @@ impl ShellUi {
             hud_from: 0,
             hud_icons: false,
             pause_seen: false,
+            toast_seen: 0,
             lot_sized: false,
             backdrop_for: (0, 0),
             resized: ((0, 0), 0.0),
@@ -496,6 +621,8 @@ impl ShellUi {
             icons_asked: ICONS.iter().map(|i| i.to_string()).collect(),
             overlays_seen: (0, 0, 0),
             build: BuildUi::default(),
+            planner: Planner::default(),
+            planner_seen: (false, None),
             build_seen: (false, false, 0),
             build_icons: false,
             build_images: (false, 0),
@@ -708,10 +835,15 @@ impl ShellUi {
     }
 
     /// The save of the game in play, as `name` (an autosave into the game's slot when `auto`).
-    fn save(&self, lot: &LotView, name: String, quit: bool, auto: bool) {
+    /// The game saved: into a new slot under `name`, or (`auto`) into its autosave slot. `picture`: the game's view as
+    /// the save is written (`LotView::request_picture`); without one it keeps the picture it had.
+    fn save(&mut self, lot: &LotView, picture: Option<Promise>, name: String, quit: bool, auto: bool) {
         let (Some(playing), Some(asked)) = (&self.playing, lot.request_save()) else {
             return;
         };
+        if auto {
+            self.autosaved_at = js_sys::Date::now();
+        }
         let story = &lot.story;
         let opened = &playing.opened;
         let (id, name) = match (&playing.slot, auto) {
@@ -735,9 +867,16 @@ impl ShellUi {
         };
         let saves = self.saves.clone();
         self.errand(async move {
+            let taken = match picture {
+                Some(p) => JsFuture::from(p).await.ok().and_then(|url| url.as_string()),
+                None => None,
+            };
             let ok = match asked.await {
                 Ok(data) => {
                     let mut record = SaveRecord { meta, data };
+                    if taken.is_some() {
+                        record.meta.thumbnail = taken;
+                    }
                     record.meta.saved_at = js_sys::Date::now();
                     saves.write(&record).await
                 }
@@ -745,6 +884,19 @@ impl ShellUi {
             };
             Done::Saved { ok, quit, auto }
         });
+    }
+
+    /// The page went hidden (`onLeave`): the game autosaves, at most once a minute (`LEAVE_AUTOSAVE_MS`), with the
+    /// picture it had (a hidden page draws no frame).
+    pub fn left(&mut self, lot: &LotView) {
+        let due = js_sys::Date::now() - self.autosaved_at >= 60_000.0;
+        if self.shell.screen == Screen::Game
+            && self.shell.settings.autosave_minutes > 0.0
+            && due
+            && self.playing.as_ref().is_some_and(|p| p.slot.is_some())
+        {
+            self.save(lot, None, String::new(), false, true);
+        }
     }
 
     /// The crash save's details told to the shell: the game's autosave slot, as of now.
@@ -831,11 +983,25 @@ impl ShellUi {
                     });
                 }
                 Ask::Save { name, quit } => match lot {
-                    Some(l) => self.save(l, name, quit, false),
+                    Some(l) => {
+                        let picture = l.request_picture(renderer, now);
+                        self.save(l, picture, name, quit, false)
+                    }
                     None => self.shell.busy = false,
                 },
                 Ask::Quit | Ask::Back => self.quit(lot),
-                Ask::Settings => self.apply(renderer, prefs),
+                Ask::Settings => {
+                    self.apply(renderer, prefs);
+                    // The game being played takes them too (`applySettings`): free will, super speed, the camera's
+                    // watching; the sound, the voices and the HUD read the session's. (The screens autosave on their
+                    // own timer: the session's stays off, as at the game's start.)
+                    if let Some(l) = lot.as_mut() {
+                        l.play_settings(client_base::settings::Settings {
+                            autosave_minutes: 0.0,
+                            ..self.shell.settings.clone()
+                        });
+                    }
+                }
             }
         }
     }
@@ -912,6 +1078,7 @@ impl ShellUi {
                     self.shell.game.household = opened.record.meta.household.clone();
                     self.playing = Some(Playing { opened: *opened, slot: None });
                     self.lot_sized = false;
+                    self.toast_seen = 0;
                 }
                 Done::Opened(Err(e)) => {
                     self.shell.failed = Some(("Couldn't open this save".into(), e));
@@ -928,7 +1095,12 @@ impl ShellUi {
                 Done::Saved { ok, quit, auto } => {
                     self.shell.busy = false;
                     match ok {
-                        Ok(()) if auto => {}
+                        Ok(()) if auto => {
+                            // (The slot's picture is a new one: the list reads it again.)
+                            if let Some(Playing { slot: Some((id, _)), .. }) = &self.playing {
+                                self.shell.thumbs.remove(id);
+                            }
+                        }
                         Ok(()) => {
                             self.shell.toast("Game saved", now, TOAST_MS);
                             if quit {
@@ -1036,6 +1208,7 @@ impl ShellUi {
                     if self.since_shown > 2 {
                         self.shell.screen = Screen::Game;
                         self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
+                        self.autosaved_at = js_sys::Date::now();
                         if let Some(p) = &self.playing {
                             let (saves, meta) = (self.saves.clone(), p.opened.record.meta.clone());
                             wasm_bindgen_futures::spawn_local(async move { saves.opened(&meta).await });
@@ -1070,7 +1243,8 @@ impl ShellUi {
                 if self.shell.settings.autosave_minutes > 0.0 && now >= self.autosave_at && !hold {
                     self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
                     if self.playing.as_ref().is_some_and(|p| p.slot.is_some()) {
-                        self.save(l, String::new(), false, true);
+                        let picture = l.request_picture(renderer, now);
+                        self.save(l, picture, String::new(), false, true);
                     }
                 }
                 if now - self.told_at >= PLAYING_MS {
@@ -1181,11 +1355,15 @@ impl ShellUi {
         let build_on = playing.is_some() && self.build_seen.0;
         let ui = &mut self.ui;
         let hud = &mut self.hud;
+        let planner = &mut self.planner;
+        let mut planner_seen = self.planner_seen;
+        let mut planner_icons = Vec::new();
         let in_game = shell.screen == Screen::Game;
         let filters = TAG_KINDS.map(|k| prefs.tag_shown(k));
         let mut hud_more = false;
         let mut hud_from = self.hud_from;
         let mut pause_seen = self.pause_seen;
+        let mut toast_seen = self.toast_seen;
         let mut want_icons = None;
         let shown = lot.as_ref().is_some_and(LotView::shown);
         let size = [canvas.width / ui.scale(), canvas.height / ui.scale()];
@@ -1204,6 +1382,14 @@ impl ShellUi {
                     session.game.live.pause_menu = shell.pause.is_some();
                     pause_seen = shell.pause.is_some();
                 }
+                // The session's toasts (what the simulation refused, a blueprint kept, the voices stepping down) are
+                // the screens': each shown once, the same words afresh rather than twice.
+                for t in session.game.toasts.list.iter().filter(|t| t.id > toast_seen && t.actions.is_empty()) {
+                    shell.toasts.retain(|shown| shown.text != t.text);
+                    shell.toast(&t.text, now, (t.until - now).max(0.0));
+                    ui.invalidate();
+                }
+                toast_seen = session.game.toasts.list.iter().map(|t| t.id).fold(toast_seen, u32::max);
                 if !self.hud_icons {
                     want_icons = Some(live::icons(session.content()));
                 }
@@ -1212,6 +1398,25 @@ impl ShellUi {
                     hud.set_dots(now, dots);
                 }
                 hud.run(session);
+                // The planner: the session opens it (the bar, a card, P) and shuts it (Escape's ladder, Build mode).
+                let live_now = &session.game.live;
+                let want = (
+                    live_now.planner_open && live_now.mode == client_game::state::GameMode::Live,
+                    live_now.planner_for,
+                );
+                if want != planner_seen {
+                    planner_seen = want;
+                    if want.0 {
+                        planner.show(want.1);
+                    } else if planner.open {
+                        // (An edit not yet sent goes first, as the TS's `close`.)
+                        planner.close(now);
+                    }
+                    ui.invalidate();
+                }
+                if planner.due(now) {
+                    ui.invalidate();
+                }
                 let view = live::View {
                     game: &session.game,
                     content: session.content(),
@@ -1225,6 +1430,10 @@ impl ShellUi {
                     ui.text.shape(text, client_ui::text::Style::new(size, weight), None, client_ui::text::Flow::Line).width
                 };
                 let ticked = hud.tick(now, &view, &mut measure);
+                // (A coin's sound for money in, a falling one for money out.)
+                if let Some(gain) = hud.take_coin() {
+                    build_screens::Host::sound(session, if gain { "moneyIn" } else { "moneyOut" });
+                }
                 // (Built again when the game's state it reads changed: a group's generation, the town's choice.)
                 let g = &session.game;
                 let from = [g.clock.generation(), g.people.generation(), g.place.generation(), g.live.generation(), g.build.generation(), g.debug.generation(), g.toasts.generation()]
@@ -1251,18 +1460,30 @@ impl ShellUi {
                         filters,
                     };
                     live::hud(b, hud, &view);
+                    if planner.open {
+                        planner_view(b, planner, session, clock24h, &mut planner_icons);
+                    }
                     if build_on {
                         host.build_view(&session.game, &tips, clock24h, reduced, &blueprints, |v| build_screens::build_mode(b, build, v, now));
                     }
                     screens::screen(b, shell);
                 });
                 hud.run(session);
-                hud_more = hud.pending() || hud.map.settling() || session.asked();
+                for cmd in planner.take() {
+                    planner_do(session, cmd);
+                }
+                hud_more = hud.pending() || hud.map.settling() || planner.pending() || session.asked();
                 out
             })
         });
         self.hud_from = hud_from;
         self.pause_seen = pause_seen;
+        self.toast_seen = toast_seen;
+        self.planner_seen = planner_seen;
+        planner_icons.retain(|k| self.icons_asked.insert(k.clone()));
+        if !planner_icons.is_empty() {
+            self.icons(planner_icons);
+        }
         if let Some(names) = want_icons {
             self.hud_icons = true;
             self.icons(names);

@@ -122,9 +122,9 @@ if (CLIENT === 'rs') {
   rs = { opt: flag('opt', null) ?? `http://localhost:${files.port}/`, save, files };
 }
 
-/** The Rust client's game up: its screens say so (no HUD until U-03). */
+/** The Rust client's game up: the TS's own signal (`.hud-root` there, `.loading` gone), in its mirror. */
 const rsInGame = (page) =>
-  page.waitForFunction(() => window.__shell?.screen === 'Game', null, { timeout: 180_000, polling: 100 }).catch(async (e) => {
+  page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 }).catch(async (e) => {
     throw new Error(`${e.message.split('\n')[0]}: the Rust client's screens ${JSON.stringify(await page.evaluate(() => window.__shell).catch(() => null))}`);
   });
 

@@ -1900,3 +1900,5 @@ writeFileSync(join(out, 'report.md'), md.join('\n'));
 writeFileSync(join(out, 'summary.json'), JSON.stringify({ environment, runs: summaries }, null, 2));
 console.log(`\nwritten to ${out}`);
 console.log(`  report.md · summary.json · ${summaries.map((x) => `run${x.run}/raw.jsonl`).join(' · ')}`);
+// (The Rust client's file server keeps the process alive otherwise.)
+rs?.files.stop(true);

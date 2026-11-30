@@ -269,6 +269,10 @@ impl Client {
                 probe.event(&self.link, &event, pressed);
             }
             // (The shell's screens first: what they take, and all while a menu holds the game, is not the game's.)
+            // (The page hidden: the game autosaves as it is left, `onLeave`.)
+            if let (Input::Visible(false), Some(shell), Some(lot)) = (&event, &mut self.shell, &self.lot) {
+                shell.left(lot);
+            }
             let taken = self.shell.as_mut().is_some_and(|shell| shell.event(&event));
             if let (Some(lot), false) = (&mut self.lot, taken) {
                 lot.event(&event);
@@ -592,7 +596,7 @@ async fn start_renderer(looped: Rc<Loop>) {
         None
     };
     // The shell's screens on the game's page: the font, the painter, the backdrop.
-    let shell = if shell_ui::asked(&url) {
+    let shell = if shell_ui::asked(&url) || shell_ui::over_bench(&url) {
         let (link, files, settings, saves) = {
             let client = looped.client.borrow();
             (

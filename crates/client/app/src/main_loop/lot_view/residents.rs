@@ -374,6 +374,7 @@ impl Life {
     }
 
     /// Lip sync on resident row `row` from `start` (s, the frames' clock; ML-05's director); None stops it.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn set_speech(
         &mut self,
         row: usize,
@@ -388,6 +389,7 @@ impl Life {
     /// The rows whose mouths follow a line now, and the mouth shape each is at (its segment of the line; it moves
     /// only while the face is drawn big enough for its morphs): `__voices.stats`.
     #[cfg(feature = "bench")]
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn speaking(&self) -> Vec<(usize, i32)> {
         let Some(c) = &self.chars else { return vec![] };
         (0..256)

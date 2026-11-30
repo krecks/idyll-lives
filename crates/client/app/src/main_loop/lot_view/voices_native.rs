@@ -57,6 +57,10 @@ impl Voices {
         false
     }
 
+    pub fn take_said(&mut self) -> Vec<(f64, String, f64)> {
+        Vec::new()
+    }
+
     pub fn json(&self, _: &Session, _: Option<&Life>) -> serde_json::Value {
         serde_json::Value::Null
     }

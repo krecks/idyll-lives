@@ -149,6 +149,8 @@ pub struct Voices {
     now: f64,
     /// The subtitles: who, what, until when (ms) (`__voices.stats`; G-12's bubbles show them).
     pub said: VecDeque<(f64, String, f64)>,
+    /// The subtitles not yet handed to the bubbles: who, what, for how long (ms).
+    fresh: Vec<(f64, String, f64)>,
     page: String,
     wake: Rc<dyn Fn()>,
     /// The director's share of a frame (ms): a running mean, and the most.
@@ -181,6 +183,7 @@ impl Voices {
             hidden: false,
             now: 0.0,
             said: VecDeque::new(),
+            fresh: Vec::new(),
             page: page.to_string(),
             wake,
             ms: [0.0; 2],
@@ -192,6 +195,11 @@ impl Voices {
     }
 
     /// The player started a conversation (`Effect::Conversation`).
+    /// The subtitles since the last call: who, what, for how long (ms). The speech bubbles show them.
+    pub fn take_said(&mut self) -> Vec<(f64, String, f64)> {
+        std::mem::take(&mut self.fresh)
+    }
+
     pub fn conversation(&mut self, a: f64, b: f64, now: f64) {
         self.director.player_conversation(a, b, now);
     }
@@ -367,6 +375,7 @@ impl Voices {
             css,
             now,
             said: &mut self.said,
+            fresh: &mut self.fresh,
             toasts: Vec::new(),
         };
         self.director
@@ -627,6 +636,7 @@ struct Show<'a> {
     css: (f64, f64),
     now: f64,
     said: &'a mut VecDeque<(f64, String, f64)>,
+    fresh: &'a mut Vec<(f64, String, f64)>,
     toasts: Vec<String>,
 }
 
@@ -681,6 +691,7 @@ impl Out for Show<'_> {
     fn subtitle(&mut self, id: f64, text: &str, ms: f64) {
         self.said.retain(|s| s.0 != id);
         self.said.push_back((id, text.to_string(), self.now + ms));
+        self.fresh.push((id, text.to_string(), ms));
     }
     fn toast(&mut self, text: &str, _ms: f64) {
         self.toasts.push(text.to_string());
