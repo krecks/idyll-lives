@@ -4,7 +4,7 @@
 use super::cpu::{CpuLlm, argmax};
 use super::pack::Pack;
 
-pub(super) fn pack() -> Option<Pack> {
+pub(crate) fn pack() -> Option<Pack> {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../../web/public/llm/lfm2.5-350m/model.llpk"
@@ -18,7 +18,7 @@ pub(super) fn pack() -> Option<Pack> {
     }
 }
 
-use super::{FIXTURES, fixture_ids_in as ids, fixture_lines as lines};
+use super::{FIXTURES, fixture_ids_in as ids};
 
 #[test]
 fn cpu_writes_what_todays_runtime_writes() {
@@ -53,7 +53,7 @@ fn cpu_writes_what_todays_runtime_writes() {
 }
 
 /// A native device (Metal here), or none (a machine without a GPU: the GPU checks say so and pass).
-pub(super) fn device() -> Option<(wgpu::Device, wgpu::Queue, wgpu::AdapterInfo)> {
+pub(crate) fn device() -> Option<(wgpu::Device, wgpu::Queue, wgpu::AdapterInfo)> {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
@@ -69,185 +69,9 @@ pub(super) fn device() -> Option<(wgpu::Device, wgpu::Queue, wgpu::AdapterInfo)>
     Some((d, q, info))
 }
 
-pub(super) fn gpu_model(p: &Pack, ctx: usize) -> Option<super::gpu::GpuLlm> {
-    let (d, q, _) = device()?;
-    let m = pollster::block_on(super::gpu::GpuLlm::new(d, q, &p.header, ctx)).unwrap();
-    for t in &p.header.tensors {
-        m.upload(&t.name, 0, p.u8(&t.name).unwrap());
-    }
-    Some(m)
-}
-
-fn clock() -> impl Fn() -> f64 {
+pub(crate) fn clock() -> impl Fn() -> f64 {
     let t = std::time::Instant::now();
     move || t.elapsed().as_secs_f64() * 1000.0
-}
-
-#[test]
-fn gpu_writes_what_todays_runtime_writes() {
-    let Some(p) = pack() else { return };
-    let Some(mut m) = gpu_model(&p, 1024) else {
-        return eprintln!("spike: no GPU: skipped");
-    };
-    let greedy = &FIXTURES[FIXTURES.find("\"greedy\"").unwrap()..];
-    let prompt: Vec<u32> = ids(greedy, "prompt").iter().map(|&x| x as u32).collect();
-    let want: Vec<u32> = ids(greedy, "ids").iter().map(|&x| x as u32).collect();
-    let now = clock();
-    let r = pollster::block_on(m.generate(
-        std::slice::from_ref(&prompt),
-        super::gpu::Params::greedy(want.len()),
-        &|_: &[u32]| None,
-        &now,
-    ))
-    .unwrap();
-    assert_eq!(r.ids, want);
-    // The same prompt in two parts: the second call reads only the last part, and writes the same.
-    let (a, b) = prompt.split_at(10);
-    let parts = [a.to_vec(), b.to_vec()];
-    let r1 = pollster::block_on(m.generate(
-        &parts,
-        super::gpu::Params::greedy(want.len()),
-        &|_: &[u32]| None,
-        &now,
-    ))
-    .unwrap();
-    let r2 = pollster::block_on(m.generate(
-        &parts,
-        super::gpu::Params::greedy(want.len()),
-        &|_: &[u32]| None,
-        &now,
-    ))
-    .unwrap();
-    assert_eq!((r1.cached_tokens, r2.cached_tokens), (0, 10));
-    assert_eq!(r1.ids, want);
-    assert_eq!(r2.ids, want);
-    // Sampled: a seed writes the same twice, another seed something else.
-    let s = |seed| super::gpu::Params {
-        max_tokens: 24,
-        temperature: 0.7,
-        top_k: 40,
-        top_p: 0.9,
-        penalty: 1.15,
-        seed,
-    };
-    let x1 = pollster::block_on(m.generate(
-        std::slice::from_ref(&prompt),
-        s(5),
-        &|_: &[u32]| None,
-        &now,
-    ))
-    .unwrap()
-    .ids;
-    let x2 = pollster::block_on(m.generate(
-        std::slice::from_ref(&prompt),
-        s(5),
-        &|_: &[u32]| None,
-        &now,
-    ))
-    .unwrap()
-    .ids;
-    let x3 = pollster::block_on(m.generate(
-        std::slice::from_ref(&prompt),
-        s(6),
-        &|_: &[u32]| None,
-        &now,
-    ))
-    .unwrap()
-    .ids;
-    assert_eq!(x1, x2);
-    assert_ne!(x1, x3);
-}
-
-/// `cargo test -p client-ml --release -- --ignored --nocapture bench_native`: the native numbers for gate-3.md.
-#[test]
-#[ignore]
-fn bench_native() {
-    let Some(p) = pack() else { return };
-    let (d, q, info) = device().unwrap();
-    let mut m = pollster::block_on(super::gpu::GpuLlm::new(d, q, &p.header, 1024)).unwrap();
-    for t in &p.header.tensors {
-        m.upload(&t.name, 0, p.u8(&t.name).unwrap());
-    }
-    println!(
-        "adapter {} ({:?}), dispatches a step {:?}, GPU bytes {:.1} MB",
-        info.name,
-        info.backend,
-        m.dispatches(),
-        m.gpu_bytes as f64 / 1e6
-    );
-    let now = clock();
-    let long: Vec<u32> = ids(FIXTURES, "long").iter().map(|&x| x as u32).collect();
-    let stops: Vec<u32> = ids(FIXTURES, "stops").iter().map(|&x| x as u32).collect();
-    pollster::block_on(m.generate(
-        &[vec![1, 2, 3]],
-        super::gpu::Params::greedy(8),
-        &|_: &[u32]| None,
-        &now,
-    ))
-    .unwrap();
-    for run in 0..3 {
-        let r = pollster::block_on(m.generate(
-            std::slice::from_ref(&long),
-            super::gpu::Params::greedy(96),
-            &|_: &[u32]| None,
-            &now,
-        ))
-        .unwrap();
-        println!(
-            "decode {run}: {} tokens in {:.1} ms = {:.1} tok/s; prefill {} tokens {:.1} ms; {} submits, waiting {:.1} ms",
-            r.decode_tokens,
-            r.decode_ms,
-            r.decode_tokens as f64 / r.decode_ms * 1000.0,
-            r.prompt_tokens,
-            r.prefill_ms,
-            r.submits,
-            r.wait_ms
-        );
-    }
-    let mut sum: std::collections::BTreeMap<String, (usize, f64)> = Default::default();
-    for (k, n, ms) in m.profile(50, &now) {
-        let e = sum.entry(format!("{k} ({n} groups)")).or_default();
-        e.0 += 1;
-        e.1 += ms;
-    }
-    let total: f64 = sum.values().map(|v| v.1).sum();
-    for (k, (n, ms)) in &sum {
-        println!(
-            "  {k}: {n} a step, {:.1} us each, {:.2} ms a step",
-            ms * 1000.0 / *n as f64,
-            ms
-        );
-    }
-    println!("  sum of dispatches alone: {total:.2} ms a decode step");
-    let game = super::gpu::Params {
-        max_tokens: 160,
-        temperature: 0.0,
-        top_k: 40,
-        top_p: 0.9,
-        penalty: 1.15,
-        seed: 1,
-    };
-    let quote: Vec<u32> = ids(FIXTURES, "quote").iter().map(|&x| x as u32).collect();
-    let stops2: Vec<u32> = stops.iter().chain(&quote).copied().collect();
-    let stop = |ids: &[u32]| ids.iter().position(|i| stops2.contains(i));
-    for (i, parts) in lines().iter().enumerate() {
-        let t = now();
-        let r = pollster::block_on(m.generate(parts, game, &stop, &now)).unwrap();
-        println!(
-            "line {}: {:.1} ms all, prompt {} ({} cached) {:.1} ms, {} tokens {:.1} ms ({:.1} tok/s), stop {} wasted {}: {}",
-            i + 1,
-            now() - t,
-            r.prompt_tokens,
-            r.cached_tokens,
-            r.prefill_ms,
-            r.ids.len(),
-            r.decode_ms,
-            r.decode_tokens as f64 / r.decode_ms.max(1e-9) * 1000.0,
-            r.stop,
-            r.wasted,
-            super::text(&p, &r.ids)
-        );
-    }
 }
 
 pub(super) fn voice_pack() -> Option<Pack> {
