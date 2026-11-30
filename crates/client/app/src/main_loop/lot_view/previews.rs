@@ -1,0 +1,582 @@
+//! The previews in the client (R-20): the studio's residents loaded and built off the frame, the portraits', the
+//! catalog pictures' and the save picture's jobs drawn in the game's frames before the game's view
+//! (`client_render::preview`). Until the screens that ask for them come (U-04, U-07, G-10), a bench build asks
+//! through the URL and reports in the page's title (`previews`):
+//!
+//! - `?previews=<n>`: n portraits of varied looks, asked at once; the time until the last is in, the job's most
+//!   thread time a frame, the longest step between two frames meanwhile;
+//! - `&items=<model,…>`: catalog pictures of those models;
+//! - `&thumb=<w>x<h>`: a save picture of the game's view, encoded as today's (JPEG at 0.8), its bytes;
+//! - `&show=portraits|items|thumb`: the atlas (or the picture) shown over the game's view, for a screenshot.
+
+use super::{Assets, bytes, maps, template};
+use client_base::content_index::Content;
+use client_base::render_types::Shading;
+use client_render::device::wgpu;
+use client_render::frame::{Diag, Frame, Renderer};
+use client_render::lot::{Camera, Light, Lot, Scene};
+use client_render::pipelines::{Layouts, Set};
+use client_render::preview::PortraitWork;
+use client_render::preview::items::{ItemStudio, ItemWork, thumb_key};
+use client_render::preview::portraits::{Look, Priority, look_key};
+use client_render::preview::studio::{Build, Studio};
+use client_render::preview::thumbnail::Thumbnails;
+use client_render::residents::View;
+use client_render::sun_shadow::SunShadow;
+use client_scene::characters::residents::{CharacterFiles, Characters};
+use serde_json::{Value, json};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+struct Fetch;
+impl CharacterFiles for Fetch {
+    async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
+        bytes(url).await.ok()
+    }
+}
+
+/// A model built for its picture, off the frame: its key, scene, template, maps and footprint.
+type Loaded = (
+    String,
+    Scene,
+    Option<usize>,
+    Vec<(String, Rc<client_render::assets::ktx2::Ktx2>)>,
+    [f64; 2],
+);
+
+/// What the URL asks for (a bench build).
+#[derive(Default)]
+struct Ask {
+    /// The window (ms from the first ask) the steps between frames are measured over.
+    window: f64,
+    /// The asks wait this long (ms) after the first frame.
+    delay: f64,
+    portraits: usize,
+    items: Vec<String>,
+    thumb: Option<(u32, u32)>,
+    show: Option<String>,
+}
+
+pub struct Previews {
+    ask: Ask,
+    /// The studio's residents while their set loads, then the studio.
+    chars: Rc<RefCell<Option<Characters<View>>>>,
+    loading: bool,
+    studio: Option<Studio>,
+    built: Rc<RefCell<Option<Build>>>,
+    building: bool,
+    portraits: Option<PortraitWork>,
+    items: Option<(ItemWork, ItemStudio)>,
+    loaded: Rc<RefCell<Option<Loaded>>>,
+    item_out: bool,
+    thumbs: Option<Thumbnails>,
+    /// The save picture: its JPEG's length and the ms from asking to encoded.
+    jpeg: Rc<RefCell<Option<(usize, f64)>>>,
+    thumb_asked: Option<f64>,
+    /// The bench's run: asked at, answered, the last answer's time, the longest step between frames meanwhile.
+    first: Option<f64>,
+    asked_at: Option<f64>,
+    answered: usize,
+    items_answered: usize,
+    done_at: Option<f64>,
+    items_done_at: Option<f64>,
+    last_frame: Option<f64>,
+    longest_step: f64,
+    /// Steps between frames over 25 and over 50 ms in the window.
+    slow_steps: [u32; 2],
+    /// The thread's time (ms) the studio took to make, and the longest build of its rows (a task of its own).
+    studio_ms: f64,
+    build_ms: Rc<RefCell<f64>>,
+    jpeg_ms: Option<f64>,
+    show: Option<Show>,
+}
+
+/// Whether the URL asks for previews (a bench build).
+fn ask(url: &str) -> Option<Ask> {
+    let param = |k| {
+        super::param(url, k)
+            .map(|v| js_sys::decode_uri_component(v).map_or(v.to_string(), String::from))
+    };
+    let portraits = param("previews")?.parse().unwrap_or(0);
+    let window = param("window")
+        .and_then(|w| w.parse().ok())
+        .unwrap_or(4000.0);
+    let delay = param("delay").and_then(|w| w.parse().ok()).unwrap_or(0.0);
+    let items = param("items")
+        .filter(|m| !m.is_empty())
+        .map_or(Vec::new(), |m| {
+            m.split(',').map(|k| format!("model.{k}")).collect()
+        });
+    let thumb = param("thumb").and_then(|t| {
+        let (w, h) = t.split_once('x')?;
+        Some((w.parse().ok()?, h.parse().ok()?))
+    });
+    Some(Ask {
+        window,
+        delay,
+        portraits,
+        items,
+        thumb,
+        show: param("show"),
+    })
+}
+
+/// Look `i` of a varied town (the same as `client_render`'s test's).
+fn look(i: usize) -> Look {
+    const HAIR: [&str; 8] = [
+        "short", "long", "bob", "afro", "crop", "ponytail", "tousled", "braid",
+    ];
+    const TOPS: [&str; 6] = [
+        "top.tee",
+        "top.jacket",
+        "top.polo",
+        "top.shirt",
+        "top.blouse",
+        "top.vneck",
+    ];
+    const BOTTOMS: [&str; 3] = ["bottom.trousers", "bottom.skirt", "bottom.shorts"];
+    const SHOES: [&str; 3] = ["shoes.sneakers", "shoes.boots", "shoes.trainers"];
+    const SKINS: [&str; 6] = [
+        "#F1C6A8", "#E0AC8A", "#C08A64", "#9C6B4A", "#7A4E33", "#5A3825",
+    ];
+    const HAIRS: [&str; 5] = ["#2B2320", "#6B4A2E", "#B08850", "#D8C090", "#8A2E1E"];
+    let a = json!({
+        "body": format!("#{:06X}", (i * 0x2F4A7B) & 0xFFFFFF),
+        "skin": SKINS[i % SKINS.len()],
+        "hair": HAIRS[(i / 2) % HAIRS.len()],
+        "hairStyle": HAIR[(i / 3) % HAIR.len()],
+        "height": 0.92 + (i % 5) as f64 * 0.04,
+        "top": TOPS[i % TOPS.len()],
+        "bottom": BOTTOMS[(i / 6) % BOTTOMS.len()],
+        "shoes": SHOES[(i / 2) % SHOES.len()],
+        "face": { "jaw": ((i % 7) as f64 - 3.0) / 3.0 },
+    });
+    Look {
+        gender: if i.is_multiple_of(2) {
+            "female"
+        } else {
+            "male"
+        }
+        .into(),
+        appearance: serde_json::from_value(a).expect("a look"),
+        id: Some(i as f64),
+    }
+}
+
+impl Previews {
+    /// The previews the URL asks for (a bench build), or None.
+    pub fn asked(url: &str) -> Option<Previews> {
+        if !cfg!(feature = "bench") {
+            return None;
+        }
+        let ask = ask(url)?;
+        Some(Previews {
+            ask,
+            chars: Rc::default(),
+            loading: false,
+            studio: None,
+            built: Rc::default(),
+            building: false,
+            portraits: None,
+            items: None,
+            loaded: Rc::default(),
+            item_out: false,
+            thumbs: None,
+            jpeg: Rc::default(),
+            thumb_asked: None,
+            first: None,
+            asked_at: None,
+            answered: 0,
+            items_answered: 0,
+            done_at: None,
+            items_done_at: None,
+            last_frame: None,
+            longest_step: 0.0,
+            slow_steps: [0; 2],
+            studio_ms: 0.0,
+            build_ms: Rc::default(),
+            jpeg_ms: None,
+            show: None,
+        })
+    }
+
+    /// Before the renderer's frame at `now`: the studio's residents loaded (once), its rows built, the jobs
+    /// planned, the next model built off the frame, the answers taken.
+    pub fn tick(
+        &mut self,
+        now: f64,
+        renderer: &mut Renderer,
+        pipelines: Option<&(Layouts, Set)>,
+        assets: Option<&Rc<Assets>>,
+        content: Option<&Rc<Content>>,
+        wake: &Rc<dyn Fn()>,
+    ) {
+        let (Some((layouts, set)), Some(assets), Some(content)) = (pipelines, assets, content)
+        else {
+            return;
+        };
+        let gpu = &renderer.gpu;
+        if let (Some(last), Some(at)) = (self.last_frame, self.asked_at)
+            && now - at <= self.ask.window
+        {
+            let step = now - last;
+            self.longest_step = self.longest_step.max(step);
+            self.slow_steps[0] += u32::from(step > 25.0);
+            self.slow_steps[1] += u32::from(step > 50.0);
+        }
+        self.last_frame = Some(now);
+        // The studio's residents: their set loaded once, off the frame.
+        if !self.loading {
+            self.loading = true;
+            let manifests: Vec<_> = assets
+                .manifests
+                .iter()
+                .filter_map(|(url, m)| {
+                    Some((
+                        client_base::url::Url::parse(url, None)?,
+                        serde_json::from_value(m.clone()).ok()?,
+                    ))
+                })
+                .collect();
+            if let Some((page, _)) = manifests.first() {
+                let registry =
+                    Rc::new(client_base::assets_registry::AssetRegistry::from_manifests(
+                        &client_base::assets_build::BuildQuery::new(None, page.clone()),
+                        &manifests,
+                    ));
+                let (into, content, wake) = (self.chars.clone(), content.clone(), wake.clone());
+                wasm_bindgen_futures::spawn_local(async move {
+                    let mut chars =
+                        Characters::new(View::default(), registry, Some(content), false, false);
+                    if chars.init(&mut Fetch).await {
+                        *into.borrow_mut() = Some(chars);
+                    }
+                    wake();
+                });
+            }
+        }
+        let noshadows = Diag::from_names(["noshadows"]);
+        if self.studio.is_none()
+            && let Some(chars) = self.chars.borrow_mut().take()
+        {
+            let t0 = client_web::worker::now();
+            let sun = SunShadow::new(
+                gpu,
+                &mut renderer.budget,
+                &renderer.quality.settings,
+                noshadows,
+            );
+            match Studio::new(gpu, layouts, set, sun, chars, content) {
+                Ok(studio) => self.studio = Some(studio),
+                Err(why) => web_sys::console::warn_1(&format!("[client] the studio: {why}").into()),
+            }
+            self.portraits = Some(PortraitWork::new(gpu, &mut renderer.budget));
+            let sun = SunShadow::new(
+                gpu,
+                &mut renderer.budget,
+                &renderer.quality.settings,
+                noshadows,
+            );
+            self.items = Some((
+                ItemWork::new(gpu, &mut renderer.budget),
+                ItemStudio::new(gpu, set, sun),
+            ));
+            self.thumbs = Some(Thumbnails::new(&mut renderer.budget));
+            self.studio_ms = client_web::worker::now() - t0;
+        }
+        // The asks, `delay` ms after the first frame (the scene settled).
+        let first = *self.first.get_or_insert(now);
+        if self.asked_at.is_none()
+            && now - first >= self.ask.delay
+            && let Some(work) = &mut self.portraits
+        {
+            self.asked_at = Some(now);
+            for l in (0..self.ask.portraits).map(look) {
+                work.queue
+                    .request(&look_key(&l, Shading::Soft), &l, Priority::Now, None);
+            }
+            let (items, _) = self.items.as_mut().expect("made");
+            for m in &self.ask.items {
+                items.queue.request(
+                    &thumb_key(m, Shading::Soft),
+                    m,
+                    [1.0, 1.0],
+                    Priority::Now,
+                    None,
+                );
+            }
+            if let (Some((w, h)), Some(t)) = (self.ask.thumb, &mut self.thumbs) {
+                t.request(&mut renderer.budget, w, h, now);
+                self.thumb_asked = Some(now);
+            }
+        }
+        let Some(studio) = &mut self.studio else {
+            return;
+        };
+        // Its rows built off the frame.
+        if let Some(b) = self.built.borrow_mut().take() {
+            studio.built(b);
+            self.building = false;
+        }
+        if !self.building
+            && let Some(b) = studio.want_build()
+        {
+            self.building = true;
+            let (into, wake, most) = (self.built.clone(), wake.clone(), self.build_ms.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                let t0 = client_web::worker::now();
+                let b = b.run(&mut Fetch).await;
+                let ms = client_web::worker::now() - t0;
+                most.replace_with(|m| m.max(ms));
+                *into.borrow_mut() = Some(b);
+                wake();
+            });
+        }
+        if let Some(work) = &mut self.portraits {
+            work.plan(&mut renderer.budget);
+            self.answered += work.queue.answers().len();
+            if self.asked_at.is_some()
+                && self.answered >= self.ask.portraits
+                && self.done_at.is_none()
+            {
+                self.done_at = Some(now);
+            }
+        }
+        if let Some((work, item_studio)) = &mut self.items {
+            if let Some((key, scene, t, maps, footprint)) = self.loaded.borrow_mut().take() {
+                let ok = item_studio
+                    .load(gpu, layouts, set, scene, t, &maps, footprint)
+                    .inspect_err(|why| {
+                        web_sys::console::warn_1(&format!("[client] {key}: {why}").into())
+                    })
+                    .is_ok();
+                work.loaded(&key, ok);
+                self.item_out = false;
+            }
+            if !self.item_out
+                && let Some(w) = work.queue.take_next()
+            {
+                self.item_out = true;
+                let (into, wake, assets) = (self.loaded.clone(), wake.clone(), assets.clone());
+                wasm_bindgen_futures::spawn_local(async move {
+                    let mut scene = Scene::default();
+                    let t = template(&mut scene, &assets, &w.model).await;
+                    let maps = maps(&scene, &assets, None).await;
+                    *into.borrow_mut() = Some((w.key, scene, t, maps, w.footprint));
+                    wake();
+                });
+            }
+            work.plan(&mut renderer.budget);
+            self.items_answered += work.queue.answers().len();
+            if self.asked_at.is_some()
+                && self.items_answered >= self.ask.items.len()
+                && self.items_done_at.is_none()
+            {
+                self.items_done_at = Some(now);
+            }
+        }
+        if self.jpeg_ms.is_none() && self.jpeg.borrow().is_some() {
+            self.jpeg_ms = self.thumb_asked.map(|a| now - a);
+        }
+        if let Some(t) = &mut self.thumbs {
+            t.plan(&mut renderer.budget, now);
+            for (_, shot) in t.answers(gpu) {
+                let Some(shot) = shot else { continue };
+                let (into, wake) = (self.jpeg.clone(), wake.clone());
+                wasm_bindgen_futures::spawn_local(async move {
+                    let url =
+                        client_web::image::jpeg_data_url(&shot.rgba, shot.width, shot.height, 0.8)
+                            .await;
+                    *into.borrow_mut() = url.ok().map(|u| (u.len(), 0.0));
+                    wake();
+                });
+            }
+            // (The read-back's callback comes between frames: one more frame to take it.)
+            if t.busy() {
+                renderer.want_frames(1);
+            }
+        }
+    }
+
+    /// In the frame, before the game's view: the portraits and pictures the budgeter gave a slot.
+    pub fn draw(&mut self, frame: &mut Frame) {
+        if let (Some(work), Some(studio)) = (&mut self.portraits, &mut self.studio) {
+            work.frame(frame, studio);
+        }
+        if let Some((work, studio)) = &mut self.items {
+            work.frame(frame, studio);
+        }
+    }
+
+    /// In the frame, before the game's view: the save picture of `lot` from `camera`.
+    pub fn picture(&mut self, frame: &mut Frame, lot: &mut Lot, camera: &Camera, light: &Light) {
+        if let Some(t) = &mut self.thumbs {
+            t.frame(frame, lot, camera, light);
+        }
+    }
+
+    /// After the game's view: the atlas asked for (`show=`), over it.
+    pub fn show(&mut self, frame: &mut Frame) {
+        let texture = match self.ask.show.as_deref() {
+            Some("portraits") => self.portraits.as_ref().map(|w| &w.atlas.view),
+            Some("items") => self.items.as_ref().map(|(w, _)| &w.atlas.view),
+            _ => None,
+        };
+        let Some(texture) = texture else {
+            return;
+        };
+        let show = self.show.get_or_insert_with(|| Show::new(frame.gpu));
+        show.draw(frame, texture);
+    }
+
+    /// The bench's report.
+    #[cfg_attr(not(feature = "bench"), allow(dead_code))]
+    pub fn report(&self) -> Value {
+        let since = |t: Option<f64>| t.zip(self.asked_at).map(|(t, a)| t - a);
+        json!({
+            "asked": self.asked_at.map_or(0, |_| self.ask.portraits), "answered": self.answered, "ms": since(self.done_at),
+            "drawn": self.portraits.as_ref().map(|w| w.drawn),
+            "jobMs": self.portraits.as_ref().map(|w| [w.ms, w.worst, w.worst_pose]),
+            "items": [self.ask.items.len(), self.items_answered],
+            "itemsMs": since(self.items_done_at),
+            "itemJobMs": self.items.as_ref().map(|(w, _)| w.worst),
+            "thumbJobMs": self.thumbs.as_ref().map(|t| t.last_ms),
+            "jpeg": self.jpeg.borrow().map(|j| j.0), "jpegMs": self.jpeg_ms,
+            "longestStep": self.longest_step, "slowSteps": self.slow_steps, "window": self.ask.window,
+            "studioMs": self.studio_ms, "buildMs": *self.build_ms.borrow(),
+            "studio": self.studio.is_some(),
+            "atlasBytes": self.portraits.as_ref().map(|w| w.atlas.bytes()),
+        })
+    }
+}
+
+/// An atlas shown over the canvas (a bench's screenshot): its cells over grey, premultiplied.
+struct Show {
+    pipeline: wgpu::RenderPipeline,
+    layout: wgpu::BindGroupLayout,
+    sampler: wgpu::Sampler,
+}
+
+const SHOW: &str = r"
+@group(0) @binding(0) var picture: texture_2d<f32>;
+@group(0) @binding(1) var smp: sampler;
+struct Out { @builtin(position) p: vec4f, @location(0) uv: vec2f }
+@vertex fn vs(@builtin(vertex_index) i: u32) -> Out {
+    let uv = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    var o: Out;
+    o.p = vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, 0.0, 1.0);
+    o.uv = uv;
+    return o;
+}
+@fragment fn fs(in: Out) -> @location(0) vec4f {
+    // (Over the whole canvas: a square canvas shows it as it is.)
+    let c = textureSampleLevel(picture, smp, in.uv, 0.0);
+    return vec4f(c.rgb + vec3f(0.5) * (1.0 - c.a), 1.0);
+}
+";
+
+impl Show {
+    fn new(gpu: &client_render::device::Gpu) -> Show {
+        let device = &gpu.device;
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("previews shown"),
+            source: wgpu::ShaderSource::Wgsl(SHOW.into()),
+        });
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("previews shown"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("previews shown"),
+            layout: Some(&pl),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(gpu.format.into())],
+            }),
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        Show {
+            pipeline,
+            layout,
+            sampler,
+        }
+    }
+
+    fn draw(&self, frame: &mut Frame, texture: &wgpu::TextureView) {
+        let group = frame
+            .gpu
+            .device
+            .create_bind_group(&wgpu::BindGroupDescriptor {
+                label: None,
+                layout: &self.layout,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(texture),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.sampler),
+                    },
+                ],
+            });
+        let view = frame.view;
+        let mut pass = frame.pass(
+            "previews shown",
+            wgpu::RenderPassDescriptor {
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            },
+        );
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(0, &group, &[]);
+        pass.draw(0..3, 0..1);
+    }
+}

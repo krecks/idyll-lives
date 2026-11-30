@@ -124,7 +124,12 @@ pub(crate) fn look(i: usize) -> Look {
         "face": { "jaw": ((i % 7) as f64 - 3.0) / 3.0 },
     });
     Look {
-        gender: if i % 2 == 0 { "female" } else { "male" }.into(),
+        gender: if i.is_multiple_of(2) {
+            "female"
+        } else {
+            "male"
+        }
+        .into(),
         appearance: serde_json::from_value(a).expect("a look"),
         id: Some(i as f64),
     }
@@ -231,7 +236,10 @@ pub(crate) fn read(gpu: &Gpu, texture: &wgpu::Texture, w: u32, h: u32) -> Vec<u8
         texture.format(),
         wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Bgra8UnormSrgb
     ) {
-        px.chunks_exact_mut(4).for_each(|p| p.swap(0, 2));
+        px.as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .for_each(|p| p.swap(0, 2));
     }
     px
 }
@@ -445,7 +453,7 @@ fn item_pictures_draw_into_the_atlas() {
     }
     let mut cells = Vec::new();
     for f in 0..12 {
-        if let Some(w) = b.work.queue.next() {
+        if let Some(w) = b.work.queue.take_next() {
             let (scene, template) = model_scene(&registry, &w.model);
             let ok = b
                 .studio
@@ -513,7 +521,7 @@ fn the_stages_draw_when_restless() {
             }
         });
     }
-    assert!(drawn >= 2 && drawn < 60, "drawn {drawn} times");
+    assert!((2..60).contains(&drawn), "drawn {drawn} times");
     let p = stage.picture.as_ref().expect("drawn");
     let (w, h) = stage.size;
     let pixels = read(&b.renderer.gpu, &p.texture, w, h);

@@ -300,6 +300,13 @@ impl Portraits {
         shots
     }
 
+    /// The batch stands still on its rows (posed and settled): posing it again changes nothing.
+    pub fn settled(&self) -> bool {
+        self.batch
+            .as_ref()
+            .is_some_and(|b| b.posed && b.frames >= SETTLE_FRAMES)
+    }
+
     /// Portrait `index` and those after it, prepared but not drawn (the frame had no room): drawn in a coming frame.
     pub fn unprepare(&mut self, index: usize) {
         if let Some(b) = &mut self.batch {

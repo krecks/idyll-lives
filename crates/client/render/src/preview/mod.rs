@@ -71,8 +71,12 @@ impl PortraitWork {
             return 0;
         }
         let t0 = (frame.gpu.hooks.now)();
+        // (A settled batch stands still: not posed again.)
+        let settled = self.queue.settled();
         self.queue.direct(studio, frame.now);
-        studio.pose(frame.gpu, frame.now);
+        if !settled {
+            studio.pose(frame.gpu, frame.now);
+        }
         self.worst_pose = self.worst_pose.max((frame.gpu.hooks.now)() - t0);
         let shots = self.queue.prepare(studio, frame.now, portraits::PER_FRAME);
         let mut n = 0;

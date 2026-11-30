@@ -272,7 +272,7 @@ impl ItemQueue {
     }
 
     /// The next model to build: on-screen requests in order, then (not held) the rest. None while one is out.
-    pub fn next(&mut self) -> Option<Wanted> {
+    pub fn take_next(&mut self) -> Option<Wanted> {
         self.sweep();
         if self.out.is_some() {
             return None;
@@ -588,14 +588,14 @@ mod tests {
         ask(&mut q, "a", Priority::Now, None);
         q.hold_ahead(true);
         let mut order = Vec::new();
-        while let Some(w) = q.next() {
+        while let Some(w) = q.take_next() {
             order.push(w.model.clone());
             q.drawn(None);
         }
         assert_eq!(order, ["b", "a"]);
         assert!(!q.busy(), "held: the idle one waits");
         q.hold_ahead(false);
-        assert_eq!(q.next().map(|w| w.model), Some("c".into()));
+        assert_eq!(q.take_next().map(|w| w.model), Some("c".into()));
     }
 
     /// A card that scrolled away: its request is answered with nothing and the picture is not drawn.
@@ -606,7 +606,7 @@ mod tests {
         let t = ask(&mut q, "a", Priority::Now, Some(&gone));
         ask(&mut q, "b", Priority::Now, None);
         gone.abort();
-        assert_eq!(q.next().map(|w| w.model), Some("b".into()));
+        assert_eq!(q.take_next().map(|w| w.model), Some("b".into()));
         assert!(q.answers().contains(&(t, None)));
     }
 

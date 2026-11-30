@@ -63,6 +63,7 @@ mod birds;
 mod build_mode;
 mod house;
 mod overview;
+mod previews;
 mod residents;
 mod street;
 
@@ -456,6 +457,8 @@ pub struct LotView {
     /// The simulation's newest items.
     items: Option<Rc<Vec<ItemPlacement>>>,
     content: Option<Rc<Content>>,
+    /// The previews a bench build's URL asks for (R-20; `lot_view/previews.rs`).
+    previews: Option<previews::Previews>,
     view: Option<PlotView>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
@@ -1477,6 +1480,7 @@ impl LotView {
                 0
             },
             items: None,
+            previews: previews::Previews::asked(url),
             content: None,
             view: None,
             centre: [0.0; 3],
@@ -2289,6 +2293,10 @@ impl LotView {
         if self.lot.is_none() {
             return more;
         }
+        // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
+        if let Some(p) = &mut self.previews {
+            p.tick(now, renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), &self.wake);
+        }
         let (w, h, _) = renderer.render_size();
         let dt = if self.last.is_finite() {
             (now - self.last).clamp(0.0, 250.0)
@@ -2860,6 +2868,7 @@ impl LotView {
                 "residents": self.life.as_ref().zip(lot.residents.as_ref()).map(|(l, r)| serde_json::json!({
                     "drawn": l.drawn, "parts": r.stats.drawn, "jobs": r.stats.jobs, "skinned": r.stats.skinned,
                     "bytes": r.bytes() })),
+                "previews": self.previews.as_ref().map(previews::Previews::report),
                 "build": { "calls": self.build.calls, "picked": self.build.picked, "target": camera.target },
                 "world": { "built": self.builds.counts.built, "patched": self.builds.counts.patched,
                     "patchedThings": self.patched_things,
@@ -3135,8 +3144,15 @@ impl LotView {
     pub fn draw(&mut self, frame: &mut Frame) -> bool {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
+                if let Some(p) = &mut self.previews {
+                    p.draw(frame);
+                    p.picture(frame, lot, camera, light);
+                }
                 let build = &self.build;
                 lot.draw_with(frame, camera, light, *size, |pass| build.draw(pass));
+                if let Some(p) = &mut self.previews {
+                    p.show(frame);
+                }
                 true
             }
             _ => false,

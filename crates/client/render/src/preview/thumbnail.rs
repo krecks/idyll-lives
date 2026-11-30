@@ -208,7 +208,7 @@ impl Thumbnails {
                     let from = (y * r.row) as usize;
                     rgba.extend_from_slice(&data[from..from + (w * 4) as usize]);
                 }
-                for p in rgba.chunks_exact_mut(4) {
+                for p in rgba.as_chunks_mut::<4>().0 {
                     if bgra {
                         p.swap(0, 2);
                     }
@@ -306,7 +306,7 @@ mod tests {
         let shot = shot.expect("read back");
         crate::preview::tests::save("thumbnail", shot.width, shot.height, &shot.rgba);
         assert_eq!((shot.width, shot.height), (320, 180));
-        assert!(shot.rgba.chunks_exact(4).all(|p| p[3] == 255));
+        assert!(shot.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
         let at = |x: u32, y: u32| &shot.rgba[((y * 320 + x) * 4) as usize..][..3];
         let red = |p: &[u8]| p[0] > 120 && p[1] < 90 && p[2] < 90;
         // (The ball's middle is the camera's target: the picture's middle, the ball not upside down.)
