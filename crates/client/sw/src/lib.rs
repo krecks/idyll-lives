@@ -12,7 +12,8 @@
 //!
 //! The script (`cargo site`, `site::service_worker`) is wasm-bindgen's classic glue, then `const BUILD = 'dev';`
 //! (stamped with the build's id), then this module compiled from its inlined bytes and `sw_main(BUILD)`, all in the
-//! first evaluation: a service worker's handlers count only when added there.
+//! first evaluation: a service worker's handlers count only when added there. The module is its own crate, not the
+//! shell's, so the script carries only this file's code.
 
 use js_sys::{Array, Reflect};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -166,7 +167,7 @@ pub fn sw_main(build: String) -> Result<(), JsValue> {
 /// The other builds' caches let go.
 async fn drop_old_builds(site: &Site) -> Result<(), JsValue> {
     let caches = site.scope.caches()?;
-    let own = format!("{PREFIX}{}", site.build);
+    let own = [PREFIX, &site.build].concat();
     let names: Array = JsFuture::from(caches.keys()).await?.unchecked_into();
     for name in names.iter().filter_map(|n| n.as_string()) {
         if name.starts_with(PREFIX) && name != own {
@@ -222,7 +223,7 @@ async fn answer(
     };
     let name = match keep {
         Keep::Data => DATA.to_string(),
-        Keep::Build => format!("{PREFIX}{}", site.build),
+        Keep::Build => [PREFIX, &site.build].concat(),
     };
     let cache: Option<Cache> = match site.scope.caches() {
         Ok(caches) => JsFuture::from(caches.open(&name))

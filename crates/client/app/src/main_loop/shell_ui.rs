@@ -377,6 +377,8 @@ enum Done {
     NewLot(Box<NewGameRequest>, Result<NewLot, String>),
     /// The main menu's picture of a New game's town, taken and kept (or not).
     StillKept,
+    /// The town file of New game's stage (its town's key; U-07B).
+    StageLot(String, Result<NewLot, String>),
 }
 
 /// What New games' towns are made with and the town worker they are made in, once loaded: kept for the page (a
@@ -557,6 +559,8 @@ pub struct ShellUi {
     new_data: NewData,
     /// New game's five steps while they are up (U-07), over the menu's backdrop.
     setup: Option<super::setup::NewGame>,
+    /// The renderer's picture size and the pixel ratio as last framed (New game's stage draws with them).
+    render_ratio: ((u32, u32), f64),
     /// A New game's town whose picture the main menu is to show (its name), and the picture being taken (G-14).
     still_wanted: Option<String>,
     still_taking: bool,
@@ -702,6 +706,7 @@ impl ShellUi {
             prepared: None,
             new_data: Rc::default(),
             setup: None,
+            render_ratio: ((1, 1), 1.0),
             new_marks: Vec::new(),
             still_wanted: None,
             still_taking: false,
@@ -841,7 +846,12 @@ impl ShellUi {
     /// The saves listed again.
     fn list(&self) {
         let saves = self.saves.clone();
-        self.errand(async move { Done::Saves(saves.list().await) });
+        self.errand(async move {
+            let began = worker::now();
+            let list = saves.list().await;
+            crate::debug::span("menu: saves", began, || list.as_ref().ok().map(|l| format!("{} saves", l.len())));
+            Done::Saves(list)
+        });
     }
 
     /// A browser-decoded picture as painter image `id`: its size.
@@ -901,6 +911,11 @@ impl ShellUi {
             self.ui.invalidate();
         }
         if input(&mut self.ui, event) {
+            return true;
+        }
+        if let Some(ng) = self.setup.as_mut().filter(|ng| ng.stage_up())
+            && ng.stage.event(event)
+        {
             return true;
         }
         let Input::Key {
@@ -1112,6 +1127,18 @@ impl ShellUi {
         self.shell.screen == Screen::Game
     }
 
+    /// The screen and the dialog over it (the dev play log's `screen` lines).
+    #[cfg(feature = "dev")]
+    pub fn screen(&self) -> (Screen, Option<screens::Overlay>) {
+        (self.shell.screen, self.shell.overlay)
+    }
+
+    /// A menu holds the game (the pause menu, a dialog): its frames' gaps are not stalls.
+    #[cfg(feature = "dev")]
+    pub fn holds(&self) -> bool {
+        self.shell.holds_game()
+    }
+
     /// The game of `opened` is the one played: its autosave slot asked for.
     fn playing_from(&mut self, opened: Opened) {
         let (saves, game, household) =
@@ -1147,7 +1174,7 @@ impl ShellUi {
     /// On the menu: the latest save's game prepared behind it once the menu has stood a moment (`App.svelte`'s
     /// `host.prepare`), and let go when the latest save is another or newer. Continue then only shows it.
     fn prepare(&mut self, now: f64, lot: &mut Option<LotView>) {
-        if self.shell.screen != Screen::Menu {
+        if self.shell.screen != Screen::Menu || self.setup.is_some() {
             self.menu_since = f64::INFINITY;
             return;
         }
@@ -1252,6 +1279,21 @@ impl ShellUi {
             };
             let made = made.await;
             say(Done::NewLot(request, made));
+        });
+    }
+
+    /// New game's stage: the town file of its town (`key`) assembled for `request` (no homes filled), as Move in's.
+    fn stage_lot(&mut self, key: String, request: NewGameRequest) {
+        let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+        self.errand(async move {
+            let made = async {
+                let kept = kept_data(&kept, &url, &files, &assets).await?;
+                let (data, jobs) = (&kept.0, &kept.1);
+                let mut random = js_sys::Math::random;
+                let tier = client_worldgen::people::tier_for(None);
+                host::new_lot(jobs, data, &request, tier, None, &mut random, &mut |_, _| {}).await
+            };
+            Done::StageLot(key, made.await)
         });
     }
 
@@ -1386,6 +1428,8 @@ impl ShellUi {
                 Ask::Quit | Ask::Back => self.quit(lot),
                 Ask::NewGame if param(&self.url, "newgame").is_some() => self.new_game(now, lot),
                 Ask::NewGame => {
+                    // (The stage's town plays on the one simulation: the game prepared behind the menu goes.)
+                    self.unprepare(lot);
                     let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
                     let data = async move { kept_data(&kept, &url, &files, &assets).await };
                     self.setup = Some(super::setup::NewGame::open(&self.url, data, self.wake.clone()));
@@ -1504,6 +1548,24 @@ impl ShellUi {
                         *lot = Some(self.new_lot_view(made, sim));
                     }
                 }
+                Done::StageLot(key, made) => {
+                    if let Some(ng) = &mut self.setup {
+                        match made {
+                            Ok(made) => {
+                                let view = LotView::start_with(
+                                    &self.url,
+                                    sim,
+                                    self.wake.clone(),
+                                    (self.shell.settings.clone(), self.saves.clone()),
+                                    &self.link,
+                                    Some((Begin::Lot { lot: made.lot, seed: made.seed }, None)),
+                                );
+                                ng.stage.start(&key, view, now);
+                            }
+                            Err(why) => ng.stage_failed(&key, &why),
+                        }
+                    }
+                }
                 Done::Opened(Err(e)) => {
                     self.shell.failed = Some(("Couldn't open this save".into(), e));
                 }
@@ -1597,6 +1659,8 @@ impl ShellUi {
         pipelines: Option<&(client_render::pipelines::Layouts, client_render::pipelines::Set)>,
     ) -> bool {
         let mut more = false;
+        let (rw, rh, _) = renderer.render_size();
+        self.render_ratio = ((rw, rh), size.pixel_ratio);
         // The saves: read again whenever they changed (and at first).
         let changed = self.saves.changed.get();
         if self.saves_seen != Some(changed) {
@@ -1615,6 +1679,9 @@ impl ShellUi {
             let menu = ng.ui.asks.contains(&client_ui::screens::setup::Ask::Menu);
             let request = ng.act(now, &self.link);
             more |= ng.tick(now, renderer, pipelines, &self.assets);
+            let canvas = (size.width, size.height, self.ui.scale());
+            let render = self.render_ratio.0;
+            more |= ng.stage_frame(now, renderer, pipelines, &self.link, (canvas, render), self.shell.settings.reduced_motion);
             if let (false, Some(view)) = (ng.faces_shown, ng.faces.work.as_ref().map(|w| &w.atlas.view)) {
                 self.painter.set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
                 ng.faces_shown = true;
@@ -1631,6 +1698,10 @@ impl ShellUi {
                 self.setup = None;
                 self.start_new(now, lot, request);
             }
+        }
+        // (The stage's town file the steps asked for.)
+        if let Some((key, request)) = self.setup.as_mut().and_then(|ng| ng.stage_ask.take()) {
+            self.stage_lot(key, request);
         }
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
         if let (Some(l), false) = (lot.as_mut(), self.lot_sized) {
@@ -1758,9 +1829,11 @@ impl ShellUi {
             }
             if now - self.resized.1 >= BACKDROP_SETTLE_MS || self.backdrop_for == (0, 0) {
                 self.backdrop_for = device;
+                let began = worker::now();
                 for (id, w, h, pixels) in screens::backdrop_images(device.0, device.1) {
                     self.painter.set_pixels(&renderer.gpu, id, w, h, &pixels);
                 }
+                crate::debug::span("menu: backdrop", began, || Some(format!("{}x{}", device.0, device.1)));
                 self.shell.backdrop = true;
                 self.ui.invalidate();
             } else {
@@ -2038,9 +2111,12 @@ impl ShellUi {
                 match setup.as_mut() {
                     Some(ng) => {
                         // (Without the menu's picture of another town.)
-                        let still = shell.still.take();
-                        screens::backdrop(b, shell);
-                        shell.still = still;
+                        // (The stage's town, once up, instead of the backdrop.)
+                        if !ng.stage_up() {
+                            let still = shell.still.take();
+                            screens::backdrop(b, shell);
+                            shell.still = still;
+                        }
                         client_ui::screens::setup::screen(b, &mut ng.ui);
                     }
                     None => screens::screen(b, shell),
@@ -2162,6 +2238,19 @@ impl ShellUi {
         let canvas = frame.gpu.size();
         if let Some(ng) = &mut self.setup {
             ng.draw(frame);
+            // (New game's stage: its town under the screens, as the game's picture under the HUD.)
+            let (render, ratio) = self.render_ratio;
+            if let Some(view) = ng.stage_view() {
+                let mut top = Over {
+                    painter: &mut self.painter,
+                    ui: &mut self.ui,
+                    render,
+                    blur: GLASS_BLUR * ratio as f32,
+                };
+                if view.draw_top(frame, Some(&mut top)) {
+                    return;
+                }
+            }
         }
         self.painter.fit(frame.gpu, canvas, GLASS_BLUR);
         self.painter.upload(frame, &self.ui.list, &mut self.ui.atlas);

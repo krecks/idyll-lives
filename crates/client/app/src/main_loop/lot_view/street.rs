@@ -96,6 +96,7 @@ pub(super) async fn build(
     spent: &dyn Fn() -> bool,
     pace: &impl AsyncFn() -> bool,
 ) -> Option<()> {
+    let began = client_web::worker::now();
     let material = |key: &str| -> Option<MaterialEntry> {
         serde_json::from_value(assets.entries.get(key)?.clone()).ok()
     };
@@ -137,6 +138,8 @@ pub(super) async fn build(
     };
     // The models' files the street has not made yet (a far version beside the full one where it draws one), each
     // fetched once; their parts made in this scene (its first slots the street's), then taken out of it.
+    crate::debug::span("street: plan", began, || Some(format!("{} models to make", keys.len())));
+    let models = client_web::worker::now();
     let templates = scene.templates.len();
     let mirrors = scene.mirrors.len();
     for key in keys {
@@ -204,5 +207,6 @@ pub(super) async fn build(
     scene.templates.truncate(templates);
     scene.mirrors.truncate(mirrors);
     street.borrow_mut().adopt(scene);
+    crate::debug::span("street: models", models, || None);
     Some(())
 }

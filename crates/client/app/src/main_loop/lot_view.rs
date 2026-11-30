@@ -82,6 +82,10 @@ mod voices;
 #[path = "lot_view/voices_native.rs"]
 mod voices;
 pub use voices::{Site as VoiceSite, hear_sample, set_site as set_voice_site, speed_test, tryout as voice_tryout};
+#[cfg(feature = "bench")]
+pub use voices::thread_stats as voice_threads;
+#[cfg(all(target_arch = "wasm32", feature = "bench"))]
+pub(crate) use voices::{hub_for, set_testing as voice_testing};
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);
@@ -599,11 +603,16 @@ pub struct LotView {
     menus: Option<overview::Menus>,
     /// The main menu's picture being taken (G-14, `begin_still`): the menus' rig on the menu's shot, its hour's light.
     still: bool,
+    /// New game's town stage (U-07B, `setup/stage.rs`): always the menus' town, lit at this minute of the day.
+    pub stage: Option<f64>,
     last: f64,
     minute: f64,
     /// What this frame draws: the camera and light (None: nothing to draw yet).
     now: Option<(Camera, Light, (u32, u32))>,
     reported: bool,
+    /// When the lot view started (`worker::now`), and when the street's streaming burst under way began.
+    begun: f64,
+    streaming: Option<f64>,
     /// `?gallery=1`: the gallery's models instead of the game, and its camera once laid out.
     gallery: Option<Gallery>,
     /// What runs on the dev page being shown.
@@ -855,7 +864,14 @@ async fn sky(url: &str) -> Result<SkyFile, String> {
 
 /// The home plot's tile rectangle (x, z, w, d).
 fn home(world: &World) -> Option<[f64; 4]> {
+    use client_base::protocol_town::{LotsAndFlats, flat_of};
     let plot = world.households.iter().find(|h| h.player)?.plot?;
+    // (A flat's household is shown on its building's lot.)
+    let lots = LotsAndFlats {
+        plots: &world.plots,
+        flats: world.flats.as_deref().map(Vec::as_slice),
+    };
+    let plot = flat_of(&lots, plot).map_or(plot, |f| f.of);
     let p = world.plots.get(plot as usize)?;
     Some([p.x, p.z, p.w, p.d])
 }
@@ -2081,10 +2097,13 @@ impl LotView {
             play: PlayCamera::new(),
             menus: None,
             still: false,
+            stage: None,
             last: f64::NAN,
             minute: 12.0 * 60.0,
             now: None,
             reported: false,
+            begun: client_web::worker::now(),
+            streaming: None,
             shading,
             hidden: false,
             build: build_mode::BuildMode::new(url),
@@ -2339,8 +2358,11 @@ impl LotView {
                 };
                 self.play
                     .set_world(&pan, if look.is_some() { 260.0 } else { 150.0 }, far);
-                let opening =
-                    (l.opened.as_ref()).and_then(|_| opening_alpha(&world, [x, z, w, d], big));
+                // (A New game's (no stored save yet) opens at the home's own angle: its warm-up ends with the home
+                // framed again, the roaming camera not settled on it then; traced on the TS, FIX-P4-A.)
+                let fresh = l.opened.as_ref().is_some_and(|o| o.meta.id.is_empty());
+                let opening = (l.opened.as_ref())
+                    .and_then(|_| opening_alpha(&world, [x, z, w, d], big && !fresh));
                 self.play.set_pose(&CameraPose {
                     alpha: opening.unwrap_or(DEFAULT_ORBIT.alpha),
                     beta: DEFAULT_ORBIT.beta,
@@ -2868,7 +2890,7 @@ impl LotView {
                             let (ms, turns, longest) = l.paced;
                             self.build_ms =
                                 (ms, turns, longest, (renderer.gpu.hooks.now)() - began);
-                            #[cfg(feature = "bench")]
+                            #[cfg(any(feature = "bench", feature = "dev"))]
                             crate::hooks::spans::record(
                                 "world build",
                                 began,
@@ -3049,7 +3071,11 @@ impl LotView {
             }
         }
         // The hour's light in steps of the clock (`world::lighting`); the bench's hour at once.
-        let minute = match held.1.or(self.still.then_some(client_game::menu::MENU_MINUTE / 60.0)) {
+        let minute = match held
+            .1
+            .or(self.still.then_some(client_game::menu::MENU_MINUTE / 60.0))
+            .or(self.stage.map(|m| m / 60.0))
+        {
             Some(hour) => {
                 self.light.light(hour * 60.0, now);
                 hour * 60.0
@@ -3139,10 +3165,21 @@ impl LotView {
                 let material = |key: &str| -> Option<MaterialEntry> {
                     serde_json::from_value(self.assets.as_ref()?.entries.get(key)?.clone()).ok()
                 };
-                if s.plan(&material, &clock, &mut || clock() < until) {
+                let planned = s.plan(&material, &clock, &mut || clock() < until);
+                if planned {
                     renderer.gate.scene_changed();
                 }
-                changed |= s.stream(lot, &renderer.gpu, STREAM_BYTES);
+                let streamed = s.stream(lot, &renderer.gpu, STREAM_BYTES);
+                changed |= streamed;
+                // (A burst of streaming, from the first frame that planned or uploaded to the first that did neither.)
+                match (planned || streamed, self.streaming) {
+                    (true, None) => self.streaming = Some(client_web::worker::now()),
+                    (false, Some(began)) => {
+                        self.streaming = None;
+                        crate::debug::span("street: stream", began, || None);
+                    }
+                    _ => {}
+                }
             } else if self.builds.busy() {
                 // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
                 // lot it makes only swaps them in.)
@@ -3579,6 +3616,7 @@ impl LotView {
         self.now = Some((camera, light, (w, h)));
         if !self.reported {
             self.reported = true;
+            crate::debug::span("session: start → shown", self.begun, || None);
             link.to_shell(&client_web::worker::ToShell::Shown);
         }
         // (A bench build says what the lot drew in the page's title, for `tools/bench/rs-lot.mjs`.)
@@ -3840,7 +3878,7 @@ impl LotView {
         }
         let (fw, fh) = (f64::from(w), f64::from(h.max(1)));
         // `cam=town`: the menus' town, framed by the overview's rig (`bench.ts` `showTown`).
-        let town = held.is_some_and(|v| v["cam"] == "town") || self.still;
+        let town = held.is_some_and(|v| v["cam"] == "town") || self.still || self.stage.is_some();
         let f = match (town, &self.world) {
             (true, Some(world)) => {
                 let menus = self
@@ -3882,8 +3920,7 @@ impl LotView {
     }
 
     /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera): the
-    /// bench's `settle` waits for it.
-    #[cfg(feature = "bench")]
+    /// bench's `settle` waits for it, and New game's stage before it shows its town.
     pub fn busy(&self) -> bool {
         let street = self.street.as_ref();
         self.lot.is_none()

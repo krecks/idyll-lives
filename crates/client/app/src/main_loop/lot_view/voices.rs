@@ -58,6 +58,14 @@ thread_local! {
     /// The services, once made (one for the thread: a second game in the page keeps them).
     static HUB: RefCell<Option<HubRef>> = const { RefCell::new(None) };
     static MAKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The device test runs (`__llmBench`): the director writes and speaks nothing meanwhile.
+    static TESTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// The device test started or ended.
+#[cfg(feature = "bench")]
+pub fn set_testing(on: bool) {
+    TESTING.set(on);
 }
 
 /// Set as the client starts.
@@ -138,6 +146,8 @@ pub struct Voices {
     files: Rc<RefCell<Option<Language>>>,
     /// Clips being made, to keep in the clip cache as they come.
     keep: HashMap<u32, (String, ml::VoiceParams)>,
+    /// The director's replies asked for (the device test's, `__llmBench`, are its own).
+    replies: std::collections::HashSet<u32>,
     tests: DeviceTest,
     gpu: Rc<RefCell<Option<String>>>,
     applied: Option<(VoiceSettings, Option<Device>)>,
@@ -174,6 +184,7 @@ impl Voices {
             language: None,
             files: Rc::default(),
             keep: HashMap::new(),
+            replies: Default::default(),
             tests,
             gpu: Rc::default(),
             applied: None,
@@ -366,7 +377,8 @@ impl Voices {
         let mut link = Link {
             hub: &mut hub,
             keep: &mut self.keep,
-            testing: false,
+            replies: &mut self.replies,
+            testing: TESTING.get(),
             now,
         };
         let mut show = Show {
@@ -500,6 +512,7 @@ impl Drop for Voices {
 struct Link<'a> {
     hub: &'a mut Hub,
     keep: &'a mut HashMap<u32, (String, ml::VoiceParams)>,
+    replies: &'a mut std::collections::HashSet<u32>,
     testing: bool,
     /// The frames' clock (the services' and the schedule's clock: `performance.now()`).
     now: f64,
@@ -572,7 +585,7 @@ impl Speech for Link<'_> {
     fn generate(&mut self, ask: Ask) -> u32 {
         let Hub { sched, llm, .. } = &mut *self.hub;
         let wall = js_sys::Date::now();
-        llm.generate(
+        let job = llm.generate(
             sched,
             wall,
             ml::Ask {
@@ -582,14 +595,19 @@ impl Speech for Link<'_> {
                 lead: ask.lead,
                 deadline: wall + ask.budget_ms,
             },
-        )
+        );
+        self.replies.insert(job);
+        job
     }
     fn abort(&mut self, job: u32) {
         self.hub.llm.abort(job);
     }
     fn take_replies(&mut self) -> Vec<(u32, Option<Reply>)> {
-        std::mem::take(&mut self.hub.llm_out)
-            .into_iter()
+        // (Only the director's: the device test waits on its own.)
+        let (out, others): (Vec<_>, Vec<_>) =
+            std::mem::take(&mut self.hub.llm_out).into_iter().partition(|(job, _)| self.replies.remove(job));
+        self.hub.llm_out = others;
+        out.into_iter()
             .map(|(job, o)| match o {
                 Outcome::Done(r) => (
                     job,
@@ -908,8 +926,28 @@ pub fn tryout(
     })
 }
 
+/// The voice's and the model's workers as `__threads()` and debug reports show them (`voiceThreadStats`,
+/// `llmStats`); null each before the services are made.
+pub fn thread_stats(now: f64) -> (serde_json::Value, serde_json::Value) {
+    HUB.with(|h| {
+        let Some(hub) = h.borrow().clone() else {
+            return (serde_json::Value::Null, serde_json::Value::Null);
+        };
+        let hub = hub.borrow();
+        let (v, l) = (hub.voice.stats(now), hub.llm.stats(now));
+        (
+            serde_json::json!({ "state": format!("{:?}", hub.voice.status.state), "device": hub.voice.status.device.map(|d| d.as_str()),
+                "busy": v.busy, "lines": v.lines, "queued": v.queued, "lastMs": v.last_ms, "avgMs": v.avg_ms, "rtf": v.rtf,
+                "loadMs": v.load_ms, "cachedClips": v.cached_clips, "cacheBytes": v.cache_bytes }),
+            serde_json::json!({ "state": format!("{:?}", hub.llm.status.state), "busy": l.busy, "replies": l.replies,
+                "skipped": l.skipped, "queued": l.queued, "loadMs": l.load_ms, "lastTokPerS": l.last_tok_per_s,
+                "avgTokPerS": l.avg_tok_per_s }),
+        )
+    })
+}
+
 /// The services (made with `s` if there are none yet), once they are.
-async fn hub_for(s: &Settings, wake: Rc<dyn Fn()>) -> Option<HubRef> {
+pub(crate) async fn hub_for(s: &Settings, wake: Rc<dyn Fn()>) -> Option<HubRef> {
     make_hub(voice_settings(s), wake);
     for _ in 0..600 {
         if let Some(h) = HUB.with(|h| h.borrow().clone()) {

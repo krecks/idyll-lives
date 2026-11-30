@@ -2,13 +2,19 @@
 /**
  * Checks D-02's debug hooks of the Rust client in Chromium: `__sims`, `__cars`, `__lights`, `__content`, `__places`,
  * `__lookInside`, `__customise`, `__renderer.*`, `__birds`, `__osw.focusSim`, `__osw.stats`, the perf spans and the
- * allocation counters (`__perfReport`, `__memCensus().alloc`, `__gameStats().frameAllocs`), and `__crash('render')`
- * stopping the client. A bench build, the village save. No timings.
+ * allocation counters (`__perfReport`, `__memCensus().alloc`, `__gameStats().frameAllocs`), `__threads()`, a debug
+ * report (F8: `debug-reports/<name>/` with its report, save and picture), the dev play log (`dev-logs/latest.txt`'s
+ * log has the start, the session, the perf spans and a sample), and `__crash('render')` stopping the client. A bench
+ * build, the village save. No timings. The report's and the log's files are read in this checkout: a `--url` server
+ * of another checkout writes them there (`--no-files` skips those checks). `--llm`: also `__llmBench()`, the model's
+ * device test (needs `web/public/llm` and `web/public/voice`; a minute or more).
  *
- *   cargo client-loader --dev --bench && bun tools/bench/rs-debug.mjs [--port 5483] [--url http://…] [--threads worker|main] [--headed]
+ *   cargo client-loader --dev --bench && bun tools/bench/rs-debug.mjs [--port 5483] [--url http://…] [--threads worker|main] [--headed] [--no-files] [--llm]
  */
 
-import { devServer, launch, SITE_STORAGE } from './lib/browser.mjs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { devServer, launch, ROOT, SITE_STORAGE } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -86,6 +92,40 @@ for (const thread of threads) {
   const perf = await ev(() => window.__perfReport());
   ok('__perfReport lists spans (the lot build)', perf.entries.some((e) => e.name === 'world build' && e.ms >= 0), perf.entries.slice(0, 4));
   ok('__perfReport.slowest are the spans over 20 ms, longest first', perf.slowest.every((e, i) => e.ms >= 20 && (i === 0 || perf.slowest[i - 1].ms >= e.ms)), perf.slowest);
+
+  const t = await ev(() => window.__threads());
+  ok('__threads has the client\'s thread, the sim\'s report and the work in cores', t.overall?.cores > 0 && t.overall.isolated === true && typeof t.overall.busyCores === 'number' && 'frameWork' in t.main && typeof t.main.longTasks === 'number' && 'stepsPerSecond' in (t.sim ?? {}), t);
+  ok('__perfReport has the session\'s span', perf.entries.some((e) => e.name === 'session: start → shown'), perf.entries.map((e) => e.name));
+
+  if (!args.includes('--no-files')) {
+    const reports = join(ROOT, 'debug-reports');
+    const had = new Set(existsSync(reports) ? readdirSync(reports) : []);
+    await ev(() => window.__osw.key('F8'));
+    let made = null;
+    for (const end = Date.now() + 30_000; Date.now() < end && !made; await wait(500)) {
+      made = (existsSync(reports) ? readdirSync(reports) : []).find((n) => !had.has(n) && existsSync(join(reports, n, 'report.json')));
+    }
+    const dir = made && join(reports, made);
+    const report = dir && JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8'));
+    ok('F8 keeps a debug report (report.json with the TS\'s fields)', report && ['note', 'version', 'createdAt', 'url', 'userAgent', 'screen', 'gpu', 'renderer', 'threads', 'settings', 'camera', 'ui', 'log', 'saveMeta'].every((k) => k in report) && report.ui.mode && report.camera.radius > 0, report && Object.keys(report));
+    const save = dir && existsSync(join(dir, 'save.txt')) && JSON.parse(readFileSync(join(dir, 'save.txt'), 'utf8'));
+    ok('the report has the game\'s save', save && typeof save.tick === 'number' && Array.isArray(save.sims), save && Object.keys(save).slice(0, 8));
+    const shot = dir && join(dir, 'screenshot.jpg');
+    ok('the report has a picture of the view', shot && existsSync(shot) && statSync(shot).size > 5000, shot && existsSync(shot) && statSync(shot).size);
+
+    await wait(7000);
+    const latest = join(ROOT, 'dev-logs/latest.txt');
+    const name = existsSync(latest) && readFileSync(latest, 'utf8').trim();
+    const file = name && [join(ROOT, 'dev-logs', name), join(ROOT, 'dev-logs', `${name}.jsonl`)].find((f) => existsSync(f));
+    const lines = file ? readFileSync(file, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+    const kinds = new Set(lines.map((l) => l.kind));
+    ok('the dev play log has the start, the renderer, the session, perf spans and a sample', ['start', 'renderer', 'session', 'perf', 'sample'].every((k) => kinds.has(k)) && lines.find((l) => l.kind === 'start')?.client === 'rs', { file, kinds: [...kinds] });
+  }
+
+  if (args.includes('--llm')) {
+    const r = await ev(() => window.__llmBench().then((v) => v, (e) => ({ error: e.message })));
+    ok('__llmBench runs the device test (a DeviceReport)', r && !r.error && ['model', 'gpu', 'device', 'result', 'usable', 'voicesOk'].every((k) => k in r), r);
+  }
 
   await ev((id) => window.__customise(id), things[0]);
   await ev(() => window.__customise(null));

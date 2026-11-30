@@ -350,7 +350,7 @@ jobs:
           path: .ci-passed
           key: ci-passed-tools-${{ needs.changes.outputs.tools-key }}
 
-  # The Rust client's wasm modules as the release builds them (client, shell, audio, ml, simworker; tools/wasm-cache.sh,
+  # The Rust client's wasm modules as the release builds them (client, shell, sw, audio, ml, simworker; tools/wasm-cache.sh,
   # kept on the machine by the module's inputs, so an unchanged module costs a copy) and held to their size budgets
   # (tools/ci-wasm-size.sh: client.wasm 10 MB gzip and 30 MB raw, shell 90 KB, ...; a module that grows more than 2 % over
   # tools/wasm-size-baseline.txt fails until the baseline moves in the same pull request, with its `twiggy top`). The

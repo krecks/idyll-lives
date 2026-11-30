@@ -37,7 +37,7 @@
  *     --runs 3                 runs (medians reported)
  *     --again                  a second visit per run, in the same context
  *     --back                   the way back to the menu and in again (above)
- *     --seed 7                 the page's Math.random seed
+ *     --seed 7                 the page's Math.random seed (the Rust client's New game dice by `?random=`)
  *     --world country          step 1's place (a kind from before places, such as dense, is its place at its size)
  *     --options town=city,villages=many   step 1's options (the place's own where not given)
  *     --code river-mhs-k2x9q   the world's code instead (a bare number: the land's seed)
@@ -47,6 +47,8 @@
  *     --headed                 in a window (default headless: the real GPU either way)
  *     --port 5222 | --url <u>  a dev server on the port (started if none answers), or one already running
  *     --out <dir>              default bench-results/loading-<time>/
+ *     --camera                 the TS page with `?debug`, for its `__camera` (the Rust client's has it): where the
+ *                              camera opens the game is kept per run (`camera`)
  *     --shots                  also a picture of step 5 once its way on is enabled, and of the game 3 s
  *                              after the entry (in `--out`, per run and renderer)
  *     --client rs              the Rust client (`/rs/`, a bench build): until its New game (P4, U-07) the game is
@@ -98,7 +100,7 @@ const { url: base, stop } = await devServer({ url: flag('url', null), port });
 
 const { browser } = await launch({ headless: !has('headed') });
 
-const query = ['profile', renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
+const query = ['profile', renderer === 'webgl' ? 'renderer=webgl' : '', has('camera') && CLIENT !== 'rs' ? 'debug' : '', ...worldQuery].filter(Boolean).join('&');
 
 /** The page's long tasks (start and duration, ms), from its first script on. */
 function longTasks() {
@@ -175,7 +177,7 @@ async function visit(page, cdp) {
   };
   const polling = setInterval(() => void keep(), 1000);
   if (rs) {
-    await page.goto(`${base}/rs/?${[query, `opt=${encodeURIComponent(rs.opt)}`].join('&')}`);
+    await page.goto(`${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`].join('&')}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
   } else {
     await page.goto(`${base}/?${query}`);
@@ -262,6 +264,8 @@ async function visit(page, cdp) {
   if (await page.evaluate(asked)) await page.getByRole('button', { name: 'Move in anyway' }).click();
   await page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
   const entered = await now();
+  // (Where the camera opens the game, before it starts watching on its own 2.5 s on.)
+  const camera = await page.evaluate(async () => (await window.__camera?.()) ?? null).catch(() => null);
   if (shots) {
     await page.waitForTimeout(3000);
     await page.screenshot({ path: join(out, `game-${shotName}.png`) });
@@ -289,7 +293,7 @@ async function visit(page, cdp) {
   const report = { entries: [...entries.values()].sort((a, b) => a.start - b.start), marks };
   // (The marks as page times too: the whole way from the page's first byte to the game up,
   // `marks.entered`, is reported as the total.)
-  return { boot, world: made - newGame, layout: proposed - proposePressed, town: laid - layPressed, inView: inView - opened, portraits: shown - opened, faces, home, entry: entered - pressed, ...people, ...more, report, marks };
+  return { boot, world: made - newGame, layout: proposed - proposePressed, town: laid - layPressed, inView: inView - opened, portraits: shown - opened, faces, home, entry: entered - pressed, camera, ...people, ...more, report, marks };
 }
 
 /** `--back`: from the game to the menu and in again (see the header), ms each. */

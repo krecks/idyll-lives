@@ -408,6 +408,8 @@ impl Mirror {
                 op.get(14).as_bool() == Some(true),
             ),
             RANGE | SELECT => "pointer-events:auto;opacity:0".to_string(),
+            // (An `<img>` without a picture shows the broken image's frame: over a drawn face, a grey square.)
+            IMAGE => "pointer-events:none;opacity:0".to_string(),
             _ => "pointer-events:none".to_string(),
         };
         element.style().set_css_text(&format!(

@@ -1,0 +1,27 @@
+# Next steps (written when a workflow ends; nothing here starts without the owner's go)
+
+## After SW-CRATE (merged 2026-11-30, de838b187)
+- RUST-PLAN.md 1.4 still says client-shell holds `sw_main`; it is now in `crates/client/sw` (`client-sw`). Update the plan text.
+- Optional: shrink the worker module (19.4 KB gzip: wasm-bindgen-futures, allocator, closures).
+- Hard reload outside Chromium and a Safari run stay unchecked (no driver for it here); fold into T-06's browser pass.
+
+## After U-07B (partial, merged 2026-11-30, 00a4035bb)
+- Still missing for P4: the 3D stage for steps 1-2; the land palette, brushes, LandHost in the lot view and `__land` (then `land.mjs` on RS); the town editor with its cards, ghosts and Problems list; Creation (CreateHousehold). Then D-02's `__land*` / `__townEditor` hooks.
+- TS/RS pairs of the New game steps once FIX-P4-A seeds the RS New game.
+
+## After T-03B (accepted, merged 2026-11-30, 4d895266b)
+- Nothing required. Notes list small follow-ups (blend-analysis tag list hard-coded from the TS).
+
+## A-05B (bundle.json in the client): ended its turn while a build ran, nothing committed
+- Its work is uncommitted in the worktree `p5-bundle` (main_loop.rs, lot_view.rs, shell_ui.rs, shell screen, web bundle.rs, site.rs, rs-sw.mjs, README). Needs a new agent to finish and commit from that worktree, then merge.
+
+## After FIX-P4-A (partial, merged 2026-11-30, 1bc44a539)
+- Same `--seed` gives a different world on RS than on TS (the TS land seed is the page's 2,854th Math.random draw); use `--code <world code>` for TS/RS pairs, or make the RS page draw like the TS before the roll. TS's own `--seed` is not fully repeatable either (1 of 4 runs differed).
+- After Move in the RS camera aims at y 0, the TS's 2.84 m lower at the ground under the home: needs R-13's built land surface.
+- Remaining step look differences: eyebrows not upper-case, price band colour, Play button style, "Create your own" card.
+- create.mjs: the undo-to-the-end path for a blocking one-way problem never ran to completion; check it once.
+- client-shell is 398 B under its 90 KB budget again before SW-CRATE's cut (SW-CRATE merged after: re-measure).
+
+## After D-02B (partial, merged 2026-11-30, 154a6d5c2)
+- newGameReport (F8 on a New game step writing newgame.json; `?debugReport=<name>` reopening a step or a game's report) and F8 outside a game (the TS basicReport from the menu or crash screen) are not done.
+- Land and editor hooks wait for the rest of U-07 (see above). Not every tools/bench script was run on /rs/ (check, room, gameplay, rs-debug, rs-fit were).

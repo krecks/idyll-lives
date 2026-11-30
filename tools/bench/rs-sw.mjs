@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * The Rust service worker (RUST-PLAN.md A-08, OD-17) on a site built by `cargo site` (its `isolation-sw.js` is
- * `client-shell`'s `sw_main`), served as GitHub Pages does: without COOP/COEP, by a plain static server of this
+ * `client-sw`'s `sw_main`), served as GitHub Pages does: without COOP/COEP, by a plain static server of this
  * script that counts the requests it gets. Browsers: Playwright's Chromium and WebKit; `firefox`, the installed Firefox
  * through WebDriver BiDi (`--firefox <binary>`; Playwright's own Firefox does not start on this macOS); `safari`, the
  * installed Safari opened behind the other windows and judged by the server's requests alone (WebDriver needs

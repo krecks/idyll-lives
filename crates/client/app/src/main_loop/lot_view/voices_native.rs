@@ -74,3 +74,7 @@ pub fn tryout(_: &mut client_web::storage::Local, _: f64) -> client_ui::screens:
 pub fn hear_sample(_: &client_base::settings::Settings, _: Rc<dyn Fn()>) {}
 
 pub fn speed_test(_: &client_base::settings::Settings, _: Rc<dyn Fn()>) {}
+
+pub fn thread_stats(_: f64) -> (serde_json::Value, serde_json::Value) {
+    (serde_json::Value::Null, serde_json::Value::Null)
+}
