@@ -214,3 +214,25 @@ pub(crate) fn spot_json(s: &ground::RoadSpot) -> Value {
 
 mod buildup;
 mod lots;
+mod build;
+mod villages;
+
+/// An edit job's refusals as the TS writes them.
+pub(crate) fn refused_json(r: &[crate::land_follow::EditRefusal]) -> Value {
+    Value::Array(
+        r.iter()
+            .map(|x| {
+                let mut v = json!({ "op": x.op, "why": x.why, "at": x.at });
+                if let Some(w) = x.width {
+                    v["width"] = json!(w);
+                }
+                v
+            })
+            .collect(),
+    )
+}
+
+/// What a check found, as the TS writes it.
+pub(crate) fn problems_json(p: &crate::town_check::Problems) -> Value {
+    json!({ "hard": p.hard, "soft": p.soft })
+}

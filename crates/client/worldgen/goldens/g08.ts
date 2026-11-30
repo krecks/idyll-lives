@@ -349,5 +349,226 @@ part('buildup', () => {
   edit('buildup.drawnFilled', S.drawStreet(found.gone, t, content, { points: found.points, kind: 'street', clear: true, fill: true, seed: 6 }));
 });
 
+
+// ---- editVillages.slow: a village placed, moved, removed ----
+part('villages', () => {
+  const big = planOf('country', 11, { town: 'village', villages: 'none', size: 'large' });
+  draft('villages.big', big);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const sites = (d: any, swap = false) => {
+    const all: { p: number[]; why: string | null }[] = [];
+    for (let z = 60; z < d.depth - 60; z += 20) for (let x = 60; x < d.width - 60; x += 20) {
+      const at = V.canPlaceVillage(d, t, { x, z, swap });
+      all.push({ p: [x, z], why: 'refused' in at ? at.refused : null });
+    }
+    const mid = [d.width / 2, d.depth / 2];
+    const ok = all.filter((s) => !s.why).sort((a, b) => Math.hypot(a.p[0] - mid[0], a.p[1] - mid[1]) - Math.hypot(b.p[0] - mid[0], b.p[1] - mid[1]));
+    return { all, ok };
+  };
+  const found = sites(big);
+  value('villages.sites', found.all.map((s) => s.why));
+  const at = found.ok[0];
+  const placed = edit('villages.placed', V.placeVillage(big, t, content, { x: at.p[0], z: at.p[1], swap: false, seed: 5 }));
+  edit('villages.other', V.placeVillage(big, t, content, { x: at.p[0], z: at.p[1], swap: false, seed: 6 }));
+  const a = placed.draft.open.areas.length - 1;
+  const name = placed.draft.open.areas[a].name;
+  const settled = job({ kind: 'edit', plan: placed.draft, ops: 1, steps: [big, placed.draft], check: false });
+  draft('villages.settled', settled.draft);
+  value('villages.settledRefused', settled.refused);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let shift: any = null;
+  const tries: unknown[] = [];
+  for (const k of [6, 8, 10, 12, 14]) {
+    for (const [ux, uz] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+      if (shift) continue;
+      const [dx, dz] = [ux * k * 10, uz * k * 10];
+      const c = V.canMoveVillage(placed.draft, t, a, dx, dz);
+      tries.push(c);
+      if (!('refused' in c)) shift = [dx, dz];
+    }
+  }
+  value('villages.moveTries', tries);
+  const moved = edit('villages.moved', V.moveVillage(placed.draft, t, a, shift[0], shift[1]));
+  const ms = job({ kind: 'edit', plan: moved.draft, ops: 1, steps: [placed.draft, moved.draft], check: false });
+  value('villages.movedRefused', ms.refused);
+  // A home on the village's road.
+  const d0 = placed.draft;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const road = d0.roads.findIndex((r: any) => r.kind === 'country' && r.name?.startsWith(`${name} `));
+  const ls = R.lengths(d0.roads[road].points);
+  let homeAt = -1;
+  for (let s = 20; s < ls[ls.length - 1] - 20 && homeAt < 0; s += 6) {
+    for (const side of [1, -1] as const) {
+      const e = L.addLot(d0, t, content, { road, s, side }, { kind: 'house', size: 'medium' }, 9);
+      if (!('draft' in e)) continue;
+      const m = V.moveVillage(e.draft, t, a, shift[0], shift[1]);
+      if ('refused' in m && m.refused === 'a lot stands there') continue;
+      homeAt = s * 10 + (side > 0 ? 1 : 0);
+      edit('villages.withHome', e);
+      edit('villages.withHomeMoved', m);
+      break;
+    }
+  }
+  value('villages.homeAt', homeAt);
+  const goes = V.villageGoes(placed.draft, t, a);
+  value('villages.goes', goes);
+  edit('villages.removed', V.removeVillage(placed.draft, t, a));
+  edit('villages.removeMain', V.removeVillage(big, t, 0));
+  edit('villages.moveMain', V.moveVillage(big, t, 0, 100, 0));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const r0 = d0.roads.findIndex((r: any) => r.kind === 'country' && r.name?.startsWith(`${name} `));
+  edit('villages.roadRemoved', S.removeRoad(d0, t, r0));
+  // A generated village removed.
+  const coast = planOf('coast', 5, { town: 'village', villages: 'few', size: 'large' });
+  draft('villages.coast', coast);
+  const goesOf = (d: any) => d.open.areas.map((_: any, i: number) => (i ? V.villageGoes(d, t, i) : null));
+  value('villages.coastGoes', goesOf(coast));
+  const n = coast.open.areas.length;
+  let k = -1;
+  for (const i of [...Array.from({ length: n - 2 }, (_, i) => i + 1), n - 1]) if (k < 0 && !('refused' in V.villageGoes(coast, t, i))) k = i;
+  value('villages.coastK', k);
+  edit('villages.coastRemoved', V.removeVillage(coast, t, k));
+  const cs = sites(coast);
+  value('villages.coastSites', cs.all.map((s) => s.why));
+  const near = cs.all.find((s) => s.why?.includes(`of ${coast.open.areas[0].name}`) || s.why?.includes(`${coast.open.areas[0].name}'s`))!;
+  const wet = found.all.find((s) => s.why?.includes('water'))!;
+  edit('villages.nearPlaced', V.placeVillage(coast, t, content, { x: near.p[0], z: near.p[1], swap: false, seed: 1 }));
+  edit('villages.wetPlaced', V.placeVillage(big, t, content, { x: wet.p[0], z: wet.p[1], swap: false, seed: 1 }));
+  // Across a painted river.
+  for (const [across, label] of [[30, 'river30'], [50, 'river50']] as const) {
+    const options = { town: 'village', villages: 'none', size: 'large' };
+    const land = job({ kind: 'land', world: 'country', seed: 11, options }).draft;
+    const site = land.open.plan.site;
+    const z0 = site[1] > land.depth / 2 ? site[1] - 180 : site[1] + 180;
+    const was = land.open.land;
+    const shaped = { ...was, h: was.h.slice(), wl: was.wl.slice(), cover: was.cover.slice(), edited: true };
+    for (let j = 0; j < shaped.rows; j++) for (let i = 0; i < shaped.cols; i++) {
+      if (Math.abs(j * 2 - z0 + 3 * Math.sin(i / 4)) >= across / 2) continue;
+      shaped.h[j * shaped.cols + i] = Math.min(shaped.h[j * shaped.cols + i], -150);
+      shaped.wl[j * shaped.cols + i] = -40;
+    }
+    const town = job({ kind: 'town', land: { ...land, open: { ...land.open, land: shaped } }, seed: 11, options, waterKept: false });
+    const base = town.plan;
+    draft(`villages.${label}.base`, base);
+    const far = (z: number) => (z < z0) !== (site[1] < z0);
+    let at2: number[] | null = null;
+    for (let d = 140; d < base.depth && !at2; d += 20) {
+      const z = site[1] < z0 ? z0 + d : z0 - d;
+      if (z < 60 || z > base.depth - 60) break;
+      for (let x = 100; x < base.width - 100 && !at2; x += 20) if (far(z) && !('refused' in V.canPlaceVillage(base, t, { x, z, swap: false }))) at2 = [x, z];
+    }
+    value(`villages.${label}.at`, at2);
+    const e = edit(`villages.${label}.placed`, V.placeVillage(base, t, content, { x: at2![0], z: at2![1], swap: false, seed: 3 }));
+    edit(`villages.${label}.removed`, V.removeVillage(e.draft, t, e.draft.open.areas.length - 1));
+  }
+  const small = planOf('country', 21, { town: 'village', villages: 'few', size: 'small' });
+  value('villages.smallSites', sites(small).all.map((s) => s.why));
+  for (const swap of [false, true]) edit(`villages.small.${swap}`, V.placeVillage(small, t, content, { x: small.width / 2, z: small.depth / 2, swap, seed: 2 }));
+});
+
+// ---- buildFromUses.slow: the layout, Build ----
+part('build', () => {
+  const cases = [
+    ['country', 7, { town: 'town', villages: 'few' }],
+    ['farm', 11, { town: 'town', villages: 'few' }],
+    ['seaside', 3, { town: 'village', villages: 'few', hills: 'hilly' }],
+  ] as const;
+  for (const [world, seed, options] of cases) {
+    const key = `build.${world}${seed}`;
+    const land = job({ kind: 'land', world, seed, options });
+    const j = { land: land.draft, seed, options, waterKept: true };
+    const town = job({ kind: 'town', ...j });
+    const layout = job({ kind: 'layout', ...j });
+    const { proposal } = layout;
+    draft(`${key}.town`, town.draft);
+    draft(`${key}.plan`, proposal.plan);
+    draft(`${key}.built`, proposal.built);
+    value(`${key}.hash`, proposal.hash);
+    draft(`${key}.layout`, layout.draft);
+    value(`${key}.marks`, layout.marks);
+    const untouched = job({ kind: 'build', plan: proposal.plan, proposal, seed: BU.PROPOSAL_SEED });
+    draft(`${key}.untouched`, untouched.draft);
+    const plan = proposal.plan;
+    const a0 = plan.open.areas[0];
+    const mid = [a0.x + a0.w / 2, a0.z + a0.d / 2];
+    const erased = made(U.paintUses(plan, [{ x: mid[0], z: mid[1], size: 64 }], null));
+    draft(`${key}.erased`, erased);
+    draft(`${key}.erasedBuilt`, job({ kind: 'build', plan: erased, proposal, seed: BU.PROPOSAL_SEED }).draft);
+    const shops = made(U.paintUses(plan, [{ x: mid[0], z: mid[1], size: 64 }], 'shops'));
+    draft(`${key}.shopsBuilt`, job({ kind: 'build', plan: shops, proposal, seed: BU.PROPOSAL_SEED }).draft);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const along = (d: any, r: number, side: 1 | -1) => {
+      const road = d.roads[r];
+      const ls = R.lengths(road.points);
+      const o = [];
+      for (let s = 0; s <= ls[ls.length - 1]; s += 6) {
+        const { p, t: tt } = R.pointAt(road.points, s, ls);
+        const n = R.leftOf(tt).map((v: number) => v * side);
+        o.push({ x: p[0] + n[0] * (road.width / 2 + 16), z: p[1] + n[1] * (road.width / 2 + 16), size: 32 });
+      }
+      return o;
+    };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let drawn: any = null;
+    for (const i of streetsOf(plan, 0)) {
+      const r = plan.roads[i];
+      const gone = S.removeRoad(plan, t, i);
+      if (!('draft' in gone)) continue;
+      const points = r.ends[0] === 'dead' ? [...r.points].reverse() : r.points;
+      const e = S.drawStreet(gone.draft, t, content, { points, kind: 'street', clear: true, fill: false, seed: 6 });
+      if (!('draft' in e)) continue;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const road = e.draft.roads.findIndex((q: any) => !gone.draft.roads.includes(q));
+      let d = e.draft;
+      for (const side of [1, -1] as const) d = made(U.paintUses(d, along(d, road, side), 'homes'));
+      drawn = d;
+      value(`${key}.drawnRoad`, i);
+      break;
+    }
+    draft(`${key}.drawn`, drawn);
+    draft(`${key}.drawnBuilt`, job({ kind: 'build', plan: drawn, proposal, seed: BU.PROPOSAL_SEED }).draft);
+    let small = { ...plan, open: { ...plan.open, uses: UZ.usesEmpty(plan.open.uses.cols, plan.open.uses.rows) } };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (let a = plan.open.areas.length - 1; a >= 1; a--) small = V.removeArea({ ...small, roads: small.roads.filter((r: any) => r.area !== a) }, a);
+    const kinds = ['homes', 'shops', 'homes', 'green', 'public', 'rows'];
+    streetsOf(plan, 0).slice(0, 3).forEach((i: number, k: number) => {
+      for (const side of [1, -1] as const) {
+        const e = U.paintUses(small, along(small, i, side), kinds[k * 2 + (side > 0 ? 0 : 1)]);
+        if ('draft' in e) small = e.draft;
+      }
+    });
+    draft(`${key}.small`, small);
+    const sb = job({ kind: 'build', plan: small, proposal, seed: 5 });
+    draft(`${key}.smallBuilt`, sb.draft);
+    value(`${key}.smallBuiltMarks`, sb.marks ?? null);
+    value(`${key}.summary`, P.usesSummary(plan, proposal));
+    value(`${key}.summaryRaw`, P.usesSummary(plan));
+    value(`${key}.summarySmall`, P.usesSummary(small));
+    value(`${key}.summarySmallAnchored`, P.usesSummary(small, proposal));
+    value(`${key}.laid9`, P.townSummary(BU.layOutUses(proposal, plan, t, content, 9)));
+    draft(`${key}.laid23`, BU.layOutUses(proposal, plan, t, content, 23));
+    value(`${key}.hatched`, Array.from(P.hatched(plan)).join(''));
+    value(`${key}.stretches`, P.stretchesOf(plan));
+    value(`${key}.spots`, P.greenSpots(plan));
+  }
+});
+
+// ---- editSettle.slow: the settles of step 2's edits ----
+part('settle', () => {
+  const land = job({ kind: 'land', world: 'country', seed: 7, options: { town: 'village', villages: 'few', size: 'medium' } });
+  const village = job({ kind: 'town', land: land.draft, seed: 7, options: { town: 'village', villages: 'few', size: 'medium' }, waterKept: true });
+  const plan = village.plan;
+  const first = job({ kind: 'edit', plan, ops: 0, check: false });
+  draft('settle.first', first.draft);
+  value('settle.firstMarks', first.marks);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const home = plan.slots.findIndex((s: any) => s.kind === 'house');
+  const removed = made(L.removeLotsEdit(plan, new Set([home])));
+  const edited = job({ kind: 'edit', plan: removed, ops: 1, steps: [plan, removed], before: first.marks, check: true });
+  draft('settle.removed', edited.draft);
+  value('settle.removedProblems', edited.problems);
+  value('settle.removedRefused', edited.refused);
+});
+
 writeFileSync(`${OUT}/editor.json`, `${JSON.stringify(out, null, 1)}\n`);
 console.log(Object.keys(out).length, 'entries');
