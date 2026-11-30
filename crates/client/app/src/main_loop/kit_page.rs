@@ -108,8 +108,16 @@ pub fn input(ui: &mut Ui, event: &Input) -> bool {
             down: true,
             key,
             editable,
+            mods,
             ..
-        } => ui.key(key, *editable),
+        } => {
+            // (Shift with an arrow key goes on as "Shift+ArrowUp": a planner block resizes by it.)
+            if mods & client_web::events::SHIFT != 0 && key.starts_with("Arrow") {
+                ui.key(&format!("Shift+{key}"), *editable)
+            } else {
+                ui.key(key, *editable)
+            }
+        }
         Input::Focus(false) => {
             ui.blur();
             false

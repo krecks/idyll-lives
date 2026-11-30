@@ -358,8 +358,10 @@ impl Ui {
     pub fn key(&mut self, key: &str, editable: bool) -> bool {
         // (A range and a select are form elements too, but nothing is typed into them.)
         let editable = editable && self.text_focused();
+        // ("Shift+ArrowUp": the host puts Shift before an arrow key, for the elements that resize by it.)
+        let plain = key.strip_prefix("Shift+").unwrap_or(key);
         if matches!(
-            key,
+            plain,
             "Tab" | "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"
         ) && !self.keyboard
         {
@@ -406,8 +408,15 @@ impl Ui {
             return true;
         }
         let moves = matches!(
-            key,
-            "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight" | "Home" | "End"
+            plain,
+            "ArrowUp"
+                | "ArrowDown"
+                | "ArrowLeft"
+                | "ArrowRight"
+                | "Home"
+                | "End"
+                | "Delete"
+                | "Backspace"
         );
         if moves && self.tree.element(node).sense & sense::KEYS != 0 {
             self.kept.get_mut(&id).expect("kept").key = Some(key.into());
