@@ -39,7 +39,11 @@ fn tokens(p: &str) -> (bool, Vec<Tok>, bool) {
 /// way found, as a regular expression's greedy runs backtrack).
 fn at(toks: &[Tok], text: &[char], end: bool) -> Option<usize> {
     let Some((&first, rest)) = toks.split_first() else {
-        return if !end || text.is_empty() { Some(0) } else { None };
+        return if !end || text.is_empty() {
+            Some(0)
+        } else {
+            None
+        };
     };
     let run = |ok: fn(char) -> bool| {
         let n = text.iter().take_while(|&&c| ok(c)).count();
@@ -79,13 +83,28 @@ mod tests {
 
     #[test]
     fn the_patterns_the_checks_lines_use() {
-        assert!(test("^plot # (~) has no way to a road$", "plot 4 (house) has no way to a road"));
-        assert!(test("^plot # % m from its road$", "plot 4 12.5 m from its road"));
+        assert!(test(
+            "^plot # (~) has no way to a road$",
+            "plot 4 (house) has no way to a road"
+        ));
+        assert!(test(
+            "^plot # % m from its road$",
+            "plot 4 12.5 m from its road"
+        ));
         assert!(!test("^plot # on a road$", "plot x on a road"));
         assert!(test(" has no way out$", "Ashby has no way out"));
-        assert!(test("'s deck is # m long", "Mill Lane's deck is 80 m long and more"));
+        assert!(test(
+            "'s deck is # m long",
+            "Mill Lane's deck is 80 m long and more"
+        ));
         assert!(test("^road # * has no name$", "road 3 (lane) has no name"));
-        assert_eq!(find(" ends # m past the last road it meets", "Far Lane ends 120 m past the last road it meets"), Some((8, 47)));
+        assert_eq!(
+            find(
+                " ends # m past the last road it meets",
+                "Far Lane ends 120 m past the last road it meets"
+            ),
+            Some((8, 47))
+        );
         assert!(!test("^a$", "ab"));
     }
 }

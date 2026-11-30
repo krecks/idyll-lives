@@ -35,7 +35,7 @@ struct Drag {
 
 /// What a look under the pointer found to put down.
 enum Placing {
-    Civic(Edited),
+    Civic(Box<Edited>),
     Lot(RoadSpot, LotChoice),
 }
 
@@ -63,7 +63,13 @@ impl LotTool {
         let c = ed.choices().lot.clone();
         let (w, d) = choice_size(&ed.t(), &c, Some(&ed.draft()));
         PartialGhosts {
-            lots: vec![GhostLot { x: x - w / 2.0, z: z - d / 2.0, w, d, tone: GhostLotTone::Bad }],
+            lots: vec![GhostLot {
+                x: x - w / 2.0,
+                z: z - d / 2.0,
+                w,
+                d,
+                tone: GhostLotTone::Bad,
+            }],
             ..Default::default()
         }
     }
@@ -79,21 +85,34 @@ impl LotTool {
             None
         };
         let Some(at) = spot_near(&draft, g[0], g[1]) else {
-            return no(self, ed, "a civic place goes along a street of the town or a village: come nearer one".into());
+            return no(
+                self,
+                ed,
+                "a civic place goes along a street of the town or a village: come nearer one"
+                    .into(),
+            );
         };
         let area = area_of_road(&draft, at.road as usize);
         if area >= 0 && ed.choices().lot.civic_area != area {
             ed.choices().lot.civic_area = area;
         }
         let pick = ed.choices().lot.clone();
-        let civic = if area < 0 { -1 } else { civic_chosen(&draft, &pick, area) };
+        let civic = if area < 0 {
+            -1
+        } else {
+            civic_chosen(&draft, &pick, area)
+        };
         if civic < 0 {
             let why = if area < 0 {
                 "a civic place goes along a street of the town or a village".to_string()
             } else {
                 format!(
                     "{} has every civic place already",
-                    draft.open.as_ref().and_then(|o| o.areas.get(area as usize)).map_or("the town", |a| a.name.as_str())
+                    draft
+                        .open
+                        .as_ref()
+                        .and_then(|o| o.areas.get(area as usize))
+                        .map_or("the town", |a| a.name.as_str())
                 )
             };
             return no(self, ed, why);
@@ -118,14 +137,24 @@ impl LotTool {
         self.civic_why = None;
         let b = lot_box(&t, m.draft.slots.last().expect("the civic lot"));
         ed.preview(Some(PartialGhosts {
-            lots: vec![GhostLot { x: b.x, z: b.z, w: b.w, d: b.d, tone: GhostLotTone::New }],
+            lots: vec![GhostLot {
+                x: b.x,
+                z: b.z,
+                w: b.w,
+                d: b.d,
+                tone: GhostLotTone::New,
+            }],
             ..Default::default()
         }));
         let size = draft_area_size(&draft, area as f64);
         ed.hint(Some(&format!(
             "Click to put the {} down on {}.",
             civic_label(&CIVIC[civic as usize], size).to_lowercase(),
-            draft.roads.get(at.road as usize).and_then(|r| r.name.as_deref()).unwrap_or("this road")
+            draft
+                .roads
+                .get(at.road as usize)
+                .and_then(|r| r.name.as_deref())
+                .unwrap_or("this road")
         )));
         Some(Ok(m))
     }
@@ -153,7 +182,9 @@ impl LotTool {
         ed.hover(None);
         let pick = ed.choices().lot.clone();
         if pick.group == LotGroup::Civic {
-            return self.civic_look(ed, g).and_then(|e| e.is_ok().then_some(Placing::Civic(e)));
+            return self
+                .civic_look(ed, g)
+                .and_then(|e| e.is_ok().then_some(Placing::Civic(Box::new(e))));
         }
         let Some(choice) = choice_of(&t, &pick) else {
             ed.preview(None);
@@ -175,13 +206,23 @@ impl LotTool {
             }
             Ok(fit) => {
                 ed.preview(Some(PartialGhosts {
-                    lots: vec![GhostLot { x: fit.x, z: fit.z, w: fit.w, d: fit.d, tone: GhostLotTone::New }],
+                    lots: vec![GhostLot {
+                        x: fit.x,
+                        z: fit.z,
+                        w: fit.w,
+                        d: fit.d,
+                        tone: GhostLotTone::New,
+                    }],
                     ..Default::default()
                 }));
                 ed.hint(Some(&format!(
                     "{}Click to put it down on {}.",
                     fit.about.map(|a| format!("{a} ")).unwrap_or_default(),
-                    draft.roads.get(at.road as usize).and_then(|r| r.name.as_deref()).unwrap_or("this road")
+                    draft
+                        .roads
+                        .get(at.road as usize)
+                        .and_then(|r| r.name.as_deref())
+                        .unwrap_or("this road")
                 )));
                 Some(Placing::Lot(at, choice))
             }
@@ -190,18 +231,29 @@ impl LotTool {
 
     /// Where the lot being dragged would go under (`x`, `y`): its place now greyed, the new one blue or red.
     fn drag_to(&mut self, ed: &mut dyn TownEditor, x: f64, y: f64) {
-        let Some(drag) = self.drag.as_mut() else { return };
+        let Some(drag) = self.drag.as_mut() else {
+            return;
+        };
         let draft = ed.draft();
         let t = ed.t();
         let s = &draft.slots[drag.slot];
         let g = ed.ground(x, y);
         let at = g.and_then(|g| spot_near(&draft, g[0], g[1]));
         let b = lot_box(&t, s);
-        let from = GhostLot { x: b.x, z: b.z, w: b.w, d: b.d, tone: GhostLotTone::Gone };
+        let from = GhostLot {
+            x: b.x,
+            z: b.z,
+            w: b.w,
+            d: b.d,
+            tone: GhostLotTone::Gone,
+        };
         let (Some(g), Some(at)) = (g, at) else {
             drag.at = None;
             drag.why = Some("A lot goes along a road: come nearer one.".into());
-            ed.preview(Some(PartialGhosts { lots: vec![from], ..Default::default() }));
+            ed.preview(Some(PartialGhosts {
+                lots: vec![from],
+                ..Default::default()
+            }));
             ed.hint(drag.why.as_deref());
             return;
         };
@@ -209,15 +261,34 @@ impl LotTool {
         drag.at = Some(at);
         drag.why = fit.as_ref().err().map(|w| sentence(w));
         let to = match &fit {
-            Err(_) => GhostLot { x: g[0] - b.w / 2.0, z: g[1] - b.d / 2.0, w: b.w, d: b.d, tone: GhostLotTone::Bad },
-            Ok(f) => GhostLot { x: f.x, z: f.z, w: f.w, d: f.d, tone: GhostLotTone::New },
+            Err(_) => GhostLot {
+                x: g[0] - b.w / 2.0,
+                z: g[1] - b.d / 2.0,
+                w: b.w,
+                d: b.d,
+                tone: GhostLotTone::Bad,
+            },
+            Ok(f) => GhostLot {
+                x: f.x,
+                z: f.z,
+                w: f.w,
+                d: f.d,
+                tone: GhostLotTone::New,
+            },
         };
-        ed.preview(Some(PartialGhosts { lots: vec![from, to], ..Default::default() }));
+        ed.preview(Some(PartialGhosts {
+            lots: vec![from, to],
+            ..Default::default()
+        }));
         let line = drag.why.clone().unwrap_or_else(|| {
             format!(
                 "Let go to move {} to {}.",
                 s.name,
-                draft.roads.get(at.road as usize).and_then(|r| r.name.as_deref()).unwrap_or("this road")
+                draft
+                    .roads
+                    .get(at.road as usize)
+                    .and_then(|r| r.name.as_deref())
+                    .unwrap_or("this road")
             )
         });
         ed.hint(Some(&line));
@@ -226,17 +297,28 @@ impl LotTool {
 
 impl StageTool for LotTool {
     fn down(&mut self, ed: &mut dyn TownEditor, x: f64, y: f64) -> bool {
-        let Some(g) = ed.ground(x, y) else { return false };
+        let Some(g) = ed.ground(x, y) else {
+            return false;
+        };
         if let Some(over) = lot_at_point(&ed.draft(), &ed.t(), g[0], g[1]) {
-            self.drag = Some(Drag { slot: over, x0: x, y0: y, moved: false, at: None, why: None });
+            self.drag = Some(Drag {
+                slot: over,
+                x0: x,
+                y0: y,
+                moved: false,
+                at: None,
+                why: None,
+            });
             return true;
         }
         match self.look(ed, x, y) {
             Some(placing) => {
                 // (Homes are put down click after click: the town is built again once the clicks pause.)
                 let e = match placing {
-                    Placing::Civic(e) => e,
-                    Placing::Lot(at, choice) => add_lot(&ed.draft(), &ed.t(), &ed.content(), at, &choice, self.seed),
+                    Placing::Civic(e) => *e,
+                    Placing::Lot(at, choice) => {
+                        add_lot(&ed.draft(), &ed.t(), &ed.content(), at, &choice, self.seed)
+                    }
                 };
                 if ed.apply(e, true) {
                     self.seed = ed.seed();
@@ -244,7 +326,10 @@ impl StageTool for LotTool {
                 self.look(ed, x, y);
             }
             None if ed.choices().lot.group == LotGroup::Civic => {
-                let why = self.civic_why.clone().unwrap_or_else(|| "nothing to put down".into());
+                let why = self
+                    .civic_why
+                    .clone()
+                    .unwrap_or_else(|| "nothing to put down".into());
                 ed.refuse(&why);
             }
             None => {

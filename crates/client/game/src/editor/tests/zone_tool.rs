@@ -18,8 +18,20 @@ use super::*;
 /// The layout: the high street out both ways, Mill Lane off it, a river 30 m across, no lots, zones empty.
 fn layout() -> NeighbourhoodDraft {
     let roads = vec![
-        road(line(0.0, MAIN_Z, W, MAIN_Z), [RoadEnd::Out, RoadEnd::Out], RoadKind::Country, None, "High Street"),
-        road(line(LANE_X, MAIN_Z + 2.15, LANE_X, 160.0), [RoadEnd::Join, RoadEnd::Dead], RoadKind::Lane, Some(0.0), "Mill Lane"),
+        road(
+            line(0.0, MAIN_Z, W, MAIN_Z),
+            [RoadEnd::Out, RoadEnd::Out],
+            RoadKind::Country,
+            None,
+            "High Street",
+        ),
+        road(
+            line(LANE_X, MAIN_Z + 2.15, LANE_X, 160.0),
+            [RoadEnd::Join, RoadEnd::Dead],
+            RoadKind::Lane,
+            Some(0.0),
+            "Mill Lane",
+        ),
     ];
     let mut water = vec![0u8; (W * D) as usize];
     for z in 200..230 {
@@ -41,7 +53,14 @@ fn layout() -> NeighbourhoodDraft {
         seed: None,
         world: None,
         open: Some(OpenWorldDraft {
-            areas: vec![TownArea { name: "Ashby".into(), kind: TownAreaKind::Hamlet, x: 50.0, z: 50.0, w: 300.0, d: 140.0 }],
+            areas: vec![TownArea {
+                name: "Ashby".into(),
+                kind: TownAreaKind::Hamlet,
+                x: 50.0,
+                z: 50.0,
+                w: 300.0,
+                d: 140.0,
+            }],
             zones: vec![],
             water: rle(&water),
             pads: Default::default(),
@@ -63,14 +82,18 @@ fn layout() -> NeighbourhoodDraft {
     };
     let uses = uses_for(&draft);
     NeighbourhoodDraft {
-        open: Some(OpenWorldDraft { uses: Some(uses), ..draft.open.clone().unwrap() }),
+        open: Some(OpenWorldDraft {
+            uses: Some(uses),
+            ..draft.open.clone().unwrap()
+        }),
         ..draft
     }
 }
 
 fn cell_at(d: &NeighbourhoodDraft, x: f64, z: f64) -> u8 {
     let layer = d.open.as_ref().unwrap().uses.as_ref().unwrap();
-    unpack_uses(layer)[(z / USE_CELL).floor() as usize * layer.cols as usize + (x / USE_CELL).floor() as usize]
+    unpack_uses(layer)
+        [(z / USE_CELL).floor() as usize * layer.cols as usize + (x / USE_CELL).floor() as usize]
 }
 
 fn editor(draft: NeighbourhoodDraft) -> FakeEditor {
@@ -110,13 +133,19 @@ mod brush {
         // (Painted all along the drag, no gaps for a quick one.)
         let mut x = 60.0;
         while x <= 140.0 {
-            assert_eq!(cell_at(&ed.draft, x, 120.0) as f64, use_code(UseKind::Homes));
+            assert_eq!(
+                cell_at(&ed.draft, x, 120.0) as f64,
+                use_code(UseKind::Homes)
+            );
             x += 4.0;
         }
         assert_eq!(cell_at(&ed.draft, 60.0, 140.0), 0);
         // (The ring follows in the use's colour, as big as the brush.)
         let ring = ed.rings.last().unwrap().clone().unwrap();
-        assert_eq!((ring.radius, ring.tone), (8.0, LandCursorTone::Use(UseKind::Homes)));
+        assert_eq!(
+            (ring.radius, ring.tone),
+            (8.0, LandCursorTone::Use(UseKind::Homes))
+        );
     }
 
     #[test]
@@ -153,7 +182,10 @@ mod brush {
         let mut stage = ZoneTool::new();
         stage.down(&mut ed, 300.0, 150.0);
         stage.up(&mut ed);
-        assert_eq!(cell_at(&ed.draft, 300.0, 150.0) as f64, use_code(UseKind::Green));
+        assert_eq!(
+            cell_at(&ed.draft, 300.0, 150.0) as f64,
+            use_code(UseKind::Green)
+        );
         ed.choices.zone.kind = None;
         ed.choices.zone.beside = true;
         stage.down(&mut ed, 300.0, 150.0);
@@ -192,7 +224,10 @@ mod brush {
             near += 1;
         }
         assert!(near > 20);
-        assert_eq!(cell_at(&ed.draft, 300.0, MAIN_Z + 20.0) as f64, use_code(UseKind::Homes));
+        assert_eq!(
+            cell_at(&ed.draft, 300.0, MAIN_Z + 20.0) as f64,
+            use_code(UseKind::Homes)
+        );
         assert_eq!(cell_at(&ed.draft, 300.0, MAIN_Z + 80.0), 0);
     }
 }
@@ -208,7 +243,11 @@ mod layout_edits {
         stage.down(&mut ed, 10.0, 10.0);
         let mut z = 10.0;
         while z <= D + 30.0 {
-            let xs = if ((z / 30.0) as i64) % 2 != 0 { [W + 30.0, 10.0] } else { [10.0, W + 30.0] };
+            let xs = if ((z / 30.0) as i64) % 2 != 0 {
+                [W + 30.0, 10.0]
+            } else {
+                [10.0, W + 30.0]
+            };
             for x in xs {
                 stage.move_(&mut ed, x, z);
             }
@@ -227,22 +266,52 @@ mod layout_edits {
         }
         assert!(zoned > 1000);
         assert_eq!(
-            summary_line(&client_worldgen::proposal::UsesSummary { homes: 84.0, shops: 12.0, parks: 3.0, public: 5.0 }),
+            summary_line(&client_worldgen::proposal::UsesSummary {
+                homes: 84.0,
+                shops: 12.0,
+                parks: 3.0,
+                public: 5.0
+            }),
             "Homes ≈ 84 · Shops ≈ 12 · Parks 3 · Public 5"
         );
     }
 
     #[test]
     fn a_street_drawn_across_zones_the_overlay_draws_none_under_it_the_zones_kept_beside_it() {
-        let e = paint_uses(&layout(), &[UseStamp { x: 120.0, z: 140.0, size: 32.0 }], Some(UseKind::Homes), None).unwrap();
+        let e = paint_uses(
+            &layout(),
+            &[UseStamp {
+                x: 120.0,
+                z: 140.0,
+                size: 32.0,
+            }],
+            Some(UseKind::Homes),
+            None,
+        )
+        .unwrap();
         let zoned = e.draft;
-        assert_eq!(shown_uses(&zoned), zoned.open.as_ref().unwrap().uses.clone());
+        assert_eq!(
+            shown_uses(&zoned),
+            zoned.open.as_ref().unwrap().uses.clone()
+        );
         // (A street across the zone, as a drawn one leaves it: the cells under it still painted.)
         let mut crossed = zoned.clone();
-        crossed.roads.push(road(line(100.0, 140.0, 140.0, 140.0), [RoadEnd::Dead, RoadEnd::Dead], RoadKind::Street, Some(0.0), "New Street"));
-        assert_eq!(cell_at(&crossed, 120.0, 140.0) as f64, use_code(UseKind::Homes));
+        crossed.roads.push(road(
+            line(100.0, 140.0, 140.0, 140.0),
+            [RoadEnd::Dead, RoadEnd::Dead],
+            RoadKind::Street,
+            Some(0.0),
+            "New Street",
+        ));
+        assert_eq!(
+            cell_at(&crossed, 120.0, 140.0) as f64,
+            use_code(UseKind::Homes)
+        );
         let drawn = shown_uses(&crossed).unwrap();
-        let shown_at = |x: f64, z: f64| unpack_uses(&drawn)[(z / USE_CELL).floor() as usize * drawn.cols as usize + (x / USE_CELL).floor() as usize];
+        let shown_at = |x: f64, z: f64| {
+            unpack_uses(&drawn)[(z / USE_CELL).floor() as usize * drawn.cols as usize
+                + (x / USE_CELL).floor() as usize]
+        };
         assert_eq!(shown_at(120.0, 140.0), 0);
         assert_eq!(shown_at(120.0, 130.0) as f64, use_code(UseKind::Homes));
         assert_eq!(shown_at(120.0, 150.0) as f64, use_code(UseKind::Homes));
@@ -253,14 +322,42 @@ mod layout_edits {
 
     #[test]
     fn clear_zones_takes_every_zone_clear_all_leaves_bare_land_and_the_main_town() {
-        let painted = paint_uses(&layout(), &[UseStamp { x: 100.0, z: 130.0, size: 60.0 }], Some(UseKind::Shops), None).unwrap();
+        let painted = paint_uses(
+            &layout(),
+            &[UseStamp {
+                x: 100.0,
+                z: 130.0,
+                size: 60.0,
+            }],
+            Some(UseKind::Shops),
+            None,
+        )
+        .unwrap();
         let zones = clear_zones(&painted.draft).unwrap();
-        assert!(unpack_uses(zones.draft.open.as_ref().unwrap().uses.as_ref().unwrap()).iter().all(|c| *c == 0));
+        assert!(
+            unpack_uses(zones.draft.open.as_ref().unwrap().uses.as_ref().unwrap())
+                .iter()
+                .all(|c| *c == 0)
+        );
         let all = clear_all(&painted.draft).unwrap();
         assert!(all.draft.roads.is_empty());
         assert!(all.draft.slots.is_empty());
-        assert_eq!(all.draft.open.as_ref().unwrap().areas.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), vec!["Ashby"]);
-        assert!(unpack_uses(all.draft.open.as_ref().unwrap().uses.as_ref().unwrap()).iter().all(|c| *c == 0));
+        assert_eq!(
+            all.draft
+                .open
+                .as_ref()
+                .unwrap()
+                .areas
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>(),
+            vec!["Ashby"]
+        );
+        assert!(
+            unpack_uses(all.draft.open.as_ref().unwrap().uses.as_ref().unwrap())
+                .iter()
+                .all(|c| *c == 0)
+        );
     }
 
     #[test]
@@ -285,10 +382,20 @@ mod layout_edits {
             upper: None,
         };
         let mut open = draft.open.clone().unwrap();
-        open.areas.push(TownArea { name: "Brook".into(), kind: TownAreaKind::Hamlet, x: 240.0, z: 280.0, w: 80.0, d: 60.0 });
+        open.areas.push(TownArea {
+            name: "Brook".into(),
+            kind: TownAreaKind::Hamlet,
+            x: 240.0,
+            z: 280.0,
+            w: 80.0,
+            d: 60.0,
+        });
         let placed = Made::of(
             NeighbourhoodDraft {
-                slots: vec![lot(0, 250.0, SlotKind::House, 1.0), lot(1, 280.0, SlotKind::Shop, 1.0)],
+                slots: vec![
+                    lot(0, 250.0, SlotKind::House, 1.0),
+                    lot(1, 280.0, SlotKind::Shop, 1.0),
+                ],
                 open: Some(open),
                 ..draft.clone()
             },
@@ -297,7 +404,13 @@ mod layout_edits {
         let zoned = village_as_layout(&draft, Ok(placed), &tt()).unwrap();
         assert!(zoned.draft.slots.is_empty());
         assert_eq!(zoned.draft.open.as_ref().unwrap().areas.len(), 2);
-        assert_eq!(cell_at(&zoned.draft, 256.0, 308.0) as f64, use_code(UseKind::Homes));
-        assert_eq!(cell_at(&zoned.draft, 286.0, 308.0) as f64, use_code(UseKind::Shops));
+        assert_eq!(
+            cell_at(&zoned.draft, 256.0, 308.0) as f64,
+            use_code(UseKind::Homes)
+        );
+        assert_eq!(
+            cell_at(&zoned.draft, 286.0, 308.0) as f64,
+            use_code(UseKind::Shops)
+        );
     }
 }

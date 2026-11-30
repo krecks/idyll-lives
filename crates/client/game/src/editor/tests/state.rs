@@ -68,14 +68,27 @@ fn a_street_drawn_with_the_tool_in_hand_is_settled_once_edits_pause_and_put_on_s
     let base = Arc::new(town(30.0, None));
     ed.attach(Some((base.clone(), None, None, None)));
     assert!(ed.ready());
-    assert_eq!(ed.tools().iter().map(|t| t.id).collect::<Vec<_>>(), vec![ToolId::Select, ToolId::Street, ToolId::Lot, ToolId::Village, ToolId::Remove]);
+    assert_eq!(
+        ed.tools().iter().map(|t| t.id).collect::<Vec<_>>(),
+        vec![
+            ToolId::Select,
+            ToolId::Street,
+            ToolId::Lot,
+            ToolId::Village,
+            ToolId::Remove
+        ]
+    );
     // (No houses along these streets: the templates have none.)
     ed.choices().street.along = super::super::tools::Along::None;
     ed.take(Some(ToolId::Street));
     assert_eq!(ed.tool_id(), Some(ToolId::Street));
     // A street from the high street to Far Lane, over the river, by clicks.
     ed.stage_hover(87.0, MAIN_Z + 12.0);
-    assert!(ed.hint_line().unwrap().contains("Click to start a street off High Street"));
+    assert!(
+        ed.hint_line()
+            .unwrap()
+            .contains("Click to start a street off High Street")
+    );
     for (x, y) in [(87.0, MAIN_Z + 8.0), (87.0, FAR_Z - 3.0)] {
         assert!(ed.stage_down(x, y));
         ed.stage_up();
@@ -85,20 +98,46 @@ fn a_street_drawn_with_the_tool_in_hand_is_settled_once_edits_pause_and_put_on_s
     assert_eq!(seen.borrow().edited, 1);
     assert!(ed.selected().is_some());
     // The edit's ghosts are over the town at once.
-    assert!(seen.borrow().ghosts.last().unwrap().as_ref().is_some_and(|g| !g.roads.is_empty()));
+    assert!(
+        seen.borrow()
+            .ghosts
+            .last()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|g| !g.roads.is_empty())
+    );
     // Once edits pause, the host is asked to settle it; its answer puts the town on screen.
     ed.tick(QUIET_ONE - 1.0);
     assert!(seen.borrow().settles.is_empty());
     ed.tick(QUIET_ONE);
     let (run, plan) = seen.borrow().settles[0].clone();
     assert!(Arc::ptr_eq(&plan, &ed.plan().unwrap()));
-    ed.settled(run, Ok(Settled { draft: plan.clone(), preview: (), refused: vec![], step: None, marks: None }));
+    ed.settled(
+        run,
+        Ok(Settled {
+            draft: plan.clone(),
+            preview: (),
+            refused: vec![],
+            step: None,
+            marks: None,
+        }),
+    );
     assert_eq!(seen.borrow().shows, vec![run]);
     ed.shown(run, Ok(()));
     assert!(!ed.settling());
     assert!(Arc::ptr_eq(&ed.shown_town().unwrap().0, &plan));
     // (The town on screen is the plan's: no ghosts of the edit are left.)
-    assert!(seen.borrow().ghosts.last().unwrap().as_ref().map_or(true, |g| g.roads.iter().all(|r| r.tone != client_base::render_types::GhostRoadTone::Laid)));
+    assert!(
+        seen.borrow()
+            .ghosts
+            .last()
+            .unwrap()
+            .as_ref()
+            .is_none_or(|g| g
+                .roads
+                .iter()
+                .all(|r| r.tone != client_base::render_types::GhostRoadTone::Laid))
+    );
     // Undo is an edit too.
     ed.undo();
     assert_eq!(ed.plan().unwrap().roads.len(), 4);

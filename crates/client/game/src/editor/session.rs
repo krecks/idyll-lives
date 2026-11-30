@@ -258,9 +258,8 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
         from: Option<Arc<NeighbourhoodDraft>>,
         marks: Option<Vec<String>>,
     ) -> Self {
-        let history = history.unwrap_or_else(|| {
-            TownHistory::new(from.clone().unwrap_or_else(|| settled.clone()))
-        });
+        let history = history
+            .unwrap_or_else(|| TownHistory::new(from.clone().unwrap_or_else(|| settled.clone())));
         let now = hooks.now();
         let mut s = EditSession {
             plan: history.draft(),
@@ -321,7 +320,11 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
 
     /// The Problems list is of the plan as it stands.
     pub fn checked(&self) -> bool {
-        !self.has_check || self.checked_for.as_ref().is_some_and(|c| same(c, &self.plan))
+        !self.has_check
+            || self
+                .checked_for
+                .as_ref()
+                .is_some_and(|c| same(c, &self.plan))
     }
 
     /// The plan has edits the town on screen hasn't yet.
@@ -478,9 +481,10 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
             .map(|r| {
                 let at = r.at.get(r.at.len() / 2).copied();
                 let mid = match at {
-                    Some(_) if r.at.len() == 2 && r.width.is_none_or(|w| w == 0.0) => {
-                        Some([(r.at[0][0] + r.at[1][0]) / 2.0, (r.at[0][1] + r.at[1][1]) / 2.0])
-                    }
+                    Some(_) if r.at.len() == 2 && r.width.is_none_or(|w| w == 0.0) => Some([
+                        (r.at[0][0] + r.at[1][0]) / 2.0,
+                        (r.at[0][1] + r.at[1][1]) / 2.0,
+                    ]),
                     other => other,
                 };
                 Issue {
@@ -531,7 +535,11 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
         self.taken.push(draft);
         self.hooks.changed();
         self.recheck(false);
-        let ms = if run { self.hooks.quiet() } else { self.hooks.quiet_one() };
+        let ms = if run {
+            self.hooks.quiet()
+        } else {
+            self.hooks.quiet_one()
+        };
         self.schedule(ms);
     }
 
@@ -549,10 +557,14 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
     pub fn tick(&mut self) {
         loop {
             let now = self.hooks.now();
-            let due = [(0, self.timer), (1, self.check_timer), (2, self.refusal_timer)]
-                .into_iter()
-                .filter_map(|(k, t)| t.filter(|t| *t <= now).map(|t| (k, t)))
-                .min_by(|a, b| a.1.total_cmp(&b.1));
+            let due = [
+                (0, self.timer),
+                (1, self.check_timer),
+                (2, self.refusal_timer),
+            ]
+            .into_iter()
+            .filter_map(|(k, t)| t.filter(|t| *t <= now).map(|t| (k, t)))
+            .min_by(|a, b| a.1.total_cmp(&b.1));
             let Some((k, _)) = due else { break };
             match k {
                 0 => {
@@ -612,7 +624,12 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
             return;
         }
         loop {
-            if self.disposed || self.checked_for.as_ref().is_some_and(|c| same(c, &self.plan)) {
+            if self.disposed
+                || self
+                    .checked_for
+                    .as_ref()
+                    .is_some_and(|c| same(c, &self.plan))
+            {
                 return;
             }
             let plan = self.plan.clone();

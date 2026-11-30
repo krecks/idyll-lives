@@ -20,11 +20,11 @@ use client_base::protocol_town::{RoadEnd, RoadKind, RoadPlan};
 use client_base::road_kinds::kind_info;
 use client_worldgen::bridges::{DRAWN_SPAN, WaterWay, bridge_stretch, cross_water, wet_spans};
 use client_worldgen::built_surface::{CUT_MAX, CUT_MAX_MOUNTAIN_ROAD, RoadProfile, profile_of};
-use client_worldgen::edit::streets::{
-    End, Meeting, ONE_WAY_ENDS, StreetStroke, TRAIL_APART, crossings_of, draw_street,
-    made_kind, street_course, street_line, street_width,
-};
 use client_worldgen::edit::Edited;
+use client_worldgen::edit::streets::{
+    End, Meeting, ONE_WAY_ENDS, StreetStroke, TRAIL_APART, crossings_of, draw_street, made_kind,
+    street_course, street_line, street_width,
+};
 use client_worldgen::land::{Land, NONE, height_at};
 use client_worldgen::land_follow::{Over, OverWhat, over_words, smooth_heights};
 use client_worldgen::land_masks::unrle;
@@ -116,10 +116,7 @@ fn settled_land(land: &Land) -> Land {
             h[k] = client_base::js::round(smooth[k] as f64 * 100.0).clamp(-32767.0, 32767.0) as i16;
         }
     }
-    Land {
-        h,
-        ..land.clone()
-    }
+    Land { h, ..land.clone() }
 }
 
 impl LiveContext {
@@ -134,9 +131,7 @@ impl LiveContext {
                 .world
                 .as_ref()
                 .and_then(|w| w.options.as_ref())
-                .is_some_and(|o| {
-                    o.hills == client_base::protocol_town::Hills::Mountains
-                }),
+                .is_some_and(|o| o.hills == client_base::protocol_town::Hills::Mountains),
             plots: draft.slots.iter().map(|s| plot_rect(t, s)).collect(),
         }
     }
@@ -192,7 +187,10 @@ fn tight_at(pts: &[Pt]) -> Vec<Stretch> {
         let h = if h == 0.0 { 1.0 } else { h };
         let t: Pt = [(b[0] - a[0]) / h, (b[1] - a[1]) / h];
         if let Some(p) = prev
-            && (p[0] * t[1] - p[1] * t[0]).atan2(p[0] * t[0] + p[1] * t[1]).abs() > 3.0 / 9.0
+            && (p[0] * t[1] - p[1] * t[0])
+                .atan2(p[0] * t[0] + p[1] * t[1])
+                .abs()
+                > 3.0 / 9.0
         {
             out.push(Stretch {
                 from: s - 4.0,
@@ -243,7 +241,8 @@ fn unclear_at(
             } else if s > 20.0
                 && u > 20.0
                 && near.dist < roads[r].width / 2.0 + apart
-                && (t[0] * near.t[0] + t[1] * near.t[1]).abs() > (35.0 * std::f64::consts::PI / 180.0).cos()
+                && (t[0] * near.t[0] + t[1] * near.t[1]).abs()
+                    > (35.0 * std::f64::consts::PI / 180.0).cos()
             {
                 let q = point_at(&roads[r].points, near.s, &lengths(&roads[r].points)).p;
                 if ((x - q[0]) * near.t[0] + (z - q[1]) * near.t[1]).abs() < near.dist * 0.5 {
@@ -265,7 +264,8 @@ fn unclear_at(
 /// The lots under a line (within its width and 1.5 m, as `draw_street` clears them), of those whose rectangles `plots`
 /// near `box`.
 fn under_line(plots: &[Rect], pts: &[Pt], half: f64) -> BTreeSet<usize> {
-    let fold = |k: usize, f: fn(f64, f64) -> f64, init: f64| pts.iter().fold(init, |a, p| f(a, p[k]));
+    let fold =
+        |k: usize, f: fn(f64, f64) -> f64, init: f64| pts.iter().fold(init, |a, p| f(a, p[k]));
     let bx = [
         fold(0, f64::min, f64::INFINITY) - half,
         fold(1, f64::min, f64::INFINITY) - half,
@@ -437,7 +437,8 @@ pub fn live_street(
     };
 
     // ---- the generator's rules, in draw_street's order ----
-    let mut around: Vec<Pt> = head[head.len().saturating_sub(20)..head.len().saturating_sub(1)].to_vec();
+    let mut around: Vec<Pt> =
+        head[head.len().saturating_sub(20)..head.len().saturating_sub(1)].to_vec();
     around.extend(&part);
     around.extend(foot.iter().skip(1).take(19));
     if bends(&around).tight {
@@ -445,9 +446,17 @@ pub fn live_street(
         let wh = if !at.is_empty() {
             at
         } else if !head.is_empty() {
-            vec![Stretch { from: 0.0, to: 8.0, tone: StretchTone::Bad }]
+            vec![Stretch {
+                from: 0.0,
+                to: 8.0,
+                tone: StretchTone::Bad,
+            }]
         } else {
-            vec![Stretch { from: l - 8.0, to: l, tone: StretchTone::Bad }]
+            vec![Stretch {
+                from: l - 8.0,
+                to: l,
+                tone: StretchTone::Bad,
+            }]
         };
         refuse!("it bends tighter than 9 m".into(), &wh[..]);
     }
@@ -468,10 +477,16 @@ pub fn live_street(
         }
     }
     if matches!(start, End::Extend(..)) {
-        joins.push(Join { at: part[0], ok: true });
+        joins.push(Join {
+            at: part[0],
+            ok: true,
+        });
     }
     if matches!(end, End::Extend(..)) {
-        joins.push(Join { at: part[part.len() - 1], ok: true });
+        joins.push(Join {
+            at: part[part.len() - 1],
+            ok: true,
+        });
     }
     if junctions.len() == 2 && dist(junctions[0].0, junctions[1].0) < ROOM {
         refuse!(
@@ -479,7 +494,11 @@ pub fn live_street(
                 "its two junctions are within {} m of each other",
                 client_base::js::number_to_string(ROOM)
             ),
-            &[Stretch { from: 0.0, to: l, tone: StretchTone::Bad }],
+            &[Stretch {
+                from: 0.0,
+                to: l,
+                tone: StretchTone::Bad
+            }],
         );
     }
     let from_road = road_of(start).map_or(-1, |r| r as i64);
@@ -490,10 +509,33 @@ pub fn live_street(
         greens: Some(draft.greens.clone()),
     };
     let apart = if trail { TRAIL_APART } else { APART };
-    if !clear_of(&part, width, roads, &meet.index, &fit, from_road, to_road, apart, Some(&skip)) {
-        let at = unclear_at(&part, width, roads, &meet, &draft.greens, from_road, to_road, apart);
+    if !clear_of(
+        &part,
+        width,
+        roads,
+        &meet.index,
+        &fit,
+        from_road,
+        to_road,
+        apart,
+        Some(&skip),
+    ) {
+        let at = unclear_at(
+            &part,
+            width,
+            roads,
+            &meet,
+            &draft.greens,
+            from_road,
+            to_road,
+            apart,
+        );
         let wh = if at.is_empty() {
-            vec![Stretch { from: 0.0, to: l, tone: StretchTone::Bad }]
+            vec![Stretch {
+                from: 0.0,
+                to: l,
+                tone: StretchTone::Bad,
+            }]
         } else {
             at
         };
@@ -501,7 +543,17 @@ pub fn live_street(
             ls[i] > 4.0 && l - ls[i] > 4.0 && draft.greens.iter().any(|g| inside(g, x, z))
         }) {
             refuse!("it runs across a green".into(), &wh);
-        } else if !clear_of(&part, width, roads, &meet.index, &fit, from_road, to_road, 0.0, Some(&skip)) {
+        } else if !clear_of(
+            &part,
+            width,
+            roads,
+            &meet.index,
+            &fit,
+            from_road,
+            to_road,
+            0.0,
+            Some(&skip),
+        ) {
             refuse!("it runs into another road".into(), &wh);
         } else {
             refuse!(
@@ -516,7 +568,10 @@ pub fn live_street(
 
     // ---- what it would be ----
     let (made, area): (RoadKind, i64) = if let End::Extend(r, _) = start {
-        (roads[r].kind.unwrap_or(RoadKind::Street), roads[r].area.map_or(-1, |a| a as i64))
+        (
+            roads[r].kind.unwrap_or(RoadKind::Street),
+            roads[r].area.map_or(-1, |a| a as i64),
+        )
     } else {
         let (k, a) = made_kind(draft, &part, kind, asked);
         (k, a.map_or(-1, |a| a as i64))
@@ -531,12 +586,20 @@ pub fn live_street(
         if !spans.is_empty() && trail {
             let wh: Vec<Stretch> = spans
                 .iter()
-                .map(|s| Stretch { from: s[0], to: s[1], tone: StretchTone::Bad })
+                .map(|s| Stretch {
+                    from: s[0],
+                    to: s[1],
+                    tone: StretchTone::Bad,
+                })
                 .collect();
             refuse!("a footpath does not cross the water".into(), &wh);
         } else if !spans.is_empty() {
             // (Not the dead ends it carries on: they are of the road it makes.)
-            let base = if let End::Extend(r, _) = start { Some(r) } else { None };
+            let base = if let End::Extend(r, _) = start {
+                Some(r)
+            } else {
+                None
+            };
             let merging = match (start, end) {
                 (End::Extend(..), End::Extend(r, _)) => Some(r),
                 _ => None,
@@ -560,7 +623,13 @@ pub fn live_street(
                 .filter(|(i, _)| !gone.contains(i))
                 .map(|(_, r)| r.clone())
                 .collect();
-            let join = |e: End| if matches!(e, End::Join(_) | End::Extend(..)) { RoadEnd::Join } else { RoadEnd::Dead };
+            let join = |e: End| {
+                if matches!(e, End::Join(_) | End::Extend(..)) {
+                    RoadEnd::Join
+                } else {
+                    RoadEnd::Dead
+                }
+            };
             let ends = [join(start), join(end)];
             // (Each crossing laid on the line as drawn up to it, as draw_street lays it on the road before the bridges
             // after it.)
@@ -581,7 +650,11 @@ pub fn live_street(
                 };
                 let crossed = cross_water(
                     &line,
-                    if first { ends } else { [ends[0], RoadEnd::Join] },
+                    if first {
+                        ends
+                    } else {
+                        [ends[0], RoadEnd::Join]
+                    },
                     span,
                     &way,
                 );
@@ -593,13 +666,24 @@ pub fn live_street(
                         if e.starts_with("a bridge needs a road on at each end") {
                             bridge_open.get_or_insert(e);
                         } else {
-                            refuse!(e, &[Stretch { from: a, to: b, tone: StretchTone::Bad }]);
+                            refuse!(
+                                e,
+                                &[Stretch {
+                                    from: a,
+                                    to: b,
+                                    tone: StretchTone::Bad
+                                }]
+                            );
                         }
                         continue;
                     }
                 };
                 let fit = &crossed.fit;
-                list.push(Stretch { from: fit.a, to: fit.b, tone: StretchTone::Bridge });
+                list.push(Stretch {
+                    from: fit.a,
+                    to: fit.b,
+                    tone: StretchTone::Bridge,
+                });
                 // (Its deck, where the land under it is not judged: along the line as drawn, where the deck's ends
                 // are nearest.)
                 let bl = lengths(&crossed.bridge);
@@ -612,7 +696,11 @@ pub fn live_street(
                     nearest(&part, d0[0], d0[1], Some(&ls)).s,
                     nearest(&part, d1[0], d1[1], Some(&ls)).s,
                 );
-                decks.push(Stretch { from: s0.min(s1), to: s0.max(s1), tone: StretchTone::Bridge });
+                decks.push(Stretch {
+                    from: s0.min(s1),
+                    to: s0.max(s1),
+                    tone: StretchTone::Bridge,
+                });
                 let water = wet_spans(&crossed.bridge, wet, w, d);
                 bridges.insert(
                     0,
@@ -666,7 +754,11 @@ pub fn live_street(
         let mut wh: Vec<Stretch> = climbs
             .over
             .iter()
-            .map(|&[from, to]| Stretch { from, to, tone: StretchTone::Bad })
+            .map(|&[from, to]| Stretch {
+                from,
+                to,
+                tone: StretchTone::Bad,
+            })
             .collect();
         let mut cut = 0.0f64;
         for i in 0..profile.s.len() {
@@ -678,18 +770,30 @@ pub fn live_street(
                 continue;
             }
             cut = cut.max(profile.cut[i].abs());
-            wh.push(Stretch { from: s - 1.5, to: s + 1.5, tone: StretchTone::Bad });
+            wh.push(Stretch {
+                from: s - 1.5,
+                to: s + 1.5,
+                tone: StretchTone::Bad,
+            });
         }
         let grade = kind_info(Some(made)).grade;
         if !climbs.over.is_empty() {
             slope = Some(over_words(
-                &Over { what: OverWhat::Climb, by: climb, most: grade },
+                &Over {
+                    what: OverWhat::Climb,
+                    by: climb,
+                    most: grade,
+                },
                 "it",
                 kind_word(made),
             ));
         } else if cut > 0.0 {
             slope = Some(over_words(
-                &Over { what: OverWhat::Cut, by: cut, most },
+                &Over {
+                    what: OverWhat::Cut,
+                    by: cut,
+                    most,
+                },
                 "it",
                 kind_word(made),
             ));
@@ -790,7 +894,11 @@ pub fn verdict_of(
 
 /// The roads a street drawn on `before` made (`after.made`: its own pieces, not the footpaths it cut), else those
 /// `after.draft` has that `before` hasn't (by the road itself: the edits keep the roads they leave as they were).
-pub fn new_roads(before: &NeighbourhoodDraft, after_draft: &NeighbourhoodDraft, made: Option<&[usize]>) -> Vec<usize> {
+pub fn new_roads(
+    before: &NeighbourhoodDraft,
+    after_draft: &NeighbourhoodDraft,
+    made: Option<&[usize]>,
+) -> Vec<usize> {
     if let Some(m) = made {
         return m.to_vec();
     }
@@ -826,7 +934,11 @@ pub fn runs_of(line: &[Pt], stretches: &[Stretch]) -> Vec<Run> {
     let ls = lengths(line);
     let l = ls[ls.len() - 1];
     let tone_at = |s: f64| {
-        let has = |t: StretchTone| stretches.iter().any(|x| x.tone == t && s >= x.from && s <= x.to);
+        let has = |t: StretchTone| {
+            stretches
+                .iter()
+                .any(|x| x.tone == t && s >= x.from && s <= x.to)
+        };
         if has(StretchTone::Bad) {
             RunTone::Bad
         } else if has(StretchTone::Bridge) {

@@ -19,7 +19,7 @@ use client_worldgen::town_types::Rect;
 use super::ghosts::PartialGhosts;
 use super::layout_api::{village_as_layout, village_zones_moved};
 use super::pick::{PickWhat, Picked};
-use super::tools::{EditStep, StageTool, TownEditor, ToolId};
+use super::tools::{EditStep, StageTool, ToolId, TownEditor};
 use super::words::sentence;
 
 /// A press moves less than this (CSS px) and it is a click, not a drag.
@@ -35,7 +35,11 @@ fn box_ghost(b: Box4, ok: bool) -> PartialGhosts {
             z: b.1,
             w: b.2,
             d: b.3,
-            tone: if ok { GhostBoxTone::New } else { GhostBoxTone::Bad },
+            tone: if ok {
+                GhostBoxTone::New
+            } else {
+                GhostBoxTone::Bad
+            },
         }],
         ..Default::default()
     }
@@ -123,7 +127,13 @@ impl VillageTool {
 
     /// Village `area` moved by (`dx`, `dz`): its box there shown, blue or red, and the line saying so; why not, if it
     /// can't go.
-    fn show_move(ed: &mut dyn TownEditor, area: usize, dx: f64, dz: f64, verb: &str) -> Option<String> {
+    fn show_move(
+        ed: &mut dyn TownEditor,
+        area: usize,
+        dx: f64,
+        dz: f64,
+        verb: &str,
+    ) -> Option<String> {
         let draft = ed.draft();
         let a = draft.open.as_ref().expect("a big world").areas[area].clone();
         match can_move_village(&draft, &ed.t(), area as i64, dx, dz) {
@@ -153,9 +163,15 @@ impl VillageTool {
             return None;
         };
         let village = *ed.choices().village_ref();
-        if let Some(moving) = village.moving.filter(|m| *m > 0 && open.areas.get(*m).is_some()) {
+        if let Some(moving) = village
+            .moving
+            .filter(|m| *m > 0 && open.areas.get(*m).is_some())
+        {
             let a = &open.areas[moving];
-            let (dx, dz) = (client_base::js::round(g[0] - (a.x + a.w / 2.0)), client_base::js::round(g[1] - (a.z + a.d / 2.0)));
+            let (dx, dz) = (
+                client_base::js::round(g[0] - (a.x + a.w / 2.0)),
+                client_base::js::round(g[1] - (a.z + a.d / 2.0)),
+            );
             ed.hover(None);
             return if Self::show_move(ed, moving, dx, dz, "Click").is_some() {
                 None
@@ -163,13 +179,22 @@ impl VillageTool {
                 Some(Act::Move(moving, dx, dz))
             };
         }
-        let over = ed.pick(x, y, PickWhat { areas: true, ..Default::default() });
+        let over = ed.pick(
+            x,
+            y,
+            PickWhat {
+                areas: true,
+                ..Default::default()
+            },
+        );
         if let Some(Picked::Village(area)) = over {
             ed.hover(over);
             ed.preview(None);
             ed.hint(Some(&format!(
                 "Drag {} to move it, or click it to see what can be done to it.",
-                open.areas.get(area).map_or("the village", |a| a.name.as_str())
+                open.areas
+                    .get(area)
+                    .map_or("the village", |a| a.name.as_str())
             )));
             return None;
         }
@@ -206,7 +231,13 @@ impl VillageTool {
         let village = *ed.choices().village_ref();
         if let Some(moving) = village.moving.filter(|m| open.areas.get(*m).is_some()) {
             let a = &open.areas[moving];
-            if let Err(why) = can_move_village(&draft, &ed.t(), moving as i64, g[0] - (a.x + a.w / 2.0), g[1] - (a.z + a.d / 2.0)) {
+            if let Err(why) = can_move_village(
+                &draft,
+                &ed.t(),
+                moving as i64,
+                g[0] - (a.x + a.w / 2.0),
+                g[1] - (a.z + a.d / 2.0),
+            ) {
                 ed.refuse(&why);
             }
             return;
@@ -226,13 +257,31 @@ impl super::tools::Choices {
 
 impl StageTool for VillageTool {
     fn down(&mut self, ed: &mut dyn TownEditor, x: f64, y: f64) -> bool {
-        let Some(g) = ed.ground(x, y) else { return false };
+        let Some(g) = ed.ground(x, y) else {
+            return false;
+        };
         let draft = ed.draft();
         // (A village being moved goes where the click is.)
         if ed.choices().village.moving.is_none()
-            && let Some(Picked::Village(area)) = ed.pick(x, y, PickWhat { areas: true, ..Default::default() })
+            && let Some(Picked::Village(area)) = ed.pick(
+                x,
+                y,
+                PickWhat {
+                    areas: true,
+                    ..Default::default()
+                },
+            )
         {
-            self.drag = Some(Drag { area, x0: x, y0: y, g0: g, moved: false, dx: 0.0, dz: 0.0, why: None });
+            self.drag = Some(Drag {
+                area,
+                x0: x,
+                y0: y,
+                g0: g,
+                moved: false,
+                dx: 0.0,
+                dz: 0.0,
+                why: None,
+            });
             return true;
         }
         let Some(act) = self.look(ed, x, y) else {
@@ -250,7 +299,17 @@ impl StageTool for VillageTool {
             }
             Act::Place(px, pz) => {
                 let swap = ed.choices().village.swap;
-                let made = place_village(&draft, &ed.t(), &ed.content(), VillageAt { x: px, z: pz, swap, seed: self.seed });
+                let made = place_village(
+                    &draft,
+                    &ed.t(),
+                    &ed.content(),
+                    VillageAt {
+                        x: px,
+                        z: pz,
+                        swap,
+                        seed: self.seed,
+                    },
+                );
                 let made = placed(ed, made);
                 if apply_village(ed, made) {
                     self.seed = ed.seed();

@@ -119,7 +119,11 @@ pub fn flat_rows(lot: f64, t: &ChosenTown, sale: &[HomeForSale]) -> Vec<FlatRow>
 /// A building of flats' card line: "4 flats · 1 for sale".
 pub fn flats_detail(rows: &[FlatRow]) -> String {
     let free = rows.iter().filter(|r| r.who.is_none()).count();
-    let mut parts = vec![format!("{} {}", rows.len(), if rows.len() == 1 { "flat" } else { "flats" })];
+    let mut parts = vec![format!(
+        "{} {}",
+        rows.len(),
+        if rows.len() == 1 { "flat" } else { "flats" }
+    )];
     if free > 0 {
         parts.push(format!("{free} for sale"));
     }
@@ -186,7 +190,11 @@ pub fn chosen_anchor(c: &Chosen, places: &[TownPlace], plots: &[PlotInfo]) -> Op
     match c.kind {
         ChosenKind::Place { place, .. } => {
             let p = places.get(place as usize)?;
-            Some(Anchor { x: p.x, z: p.z, lift: 7.0 })
+            Some(Anchor {
+                x: p.x,
+                z: p.z,
+                lift: 7.0,
+            })
         }
         ChosenKind::Home { plot } | ChosenKind::Flats { plot } => {
             let p = plots.get(plot as usize)?;
@@ -227,7 +235,10 @@ pub fn who_is_in(c: &Chosen, w: &TagWorld, yours: &HashMap<u64, String>) -> Opti
     for s in &w.sims {
         let at = match s.plot {
             Some(p) if building => Some(client_base::protocol_town::lot_of(
-                &client_base::protocol_town::LotsAndFlats { plots: w.lots.plots, flats: w.lots.flats },
+                &client_base::protocol_town::LotsAndFlats {
+                    plots: w.lots.plots,
+                    flats: w.lots.flats,
+                },
                 p,
             )),
             other => other,
@@ -270,7 +281,11 @@ pub fn inside_text(inside: &Inside) -> String {
         parts.push(format!("{others} {word}"));
     }
     let list = if parts.len() > 1 {
-        format!("{} and {}", parts[..parts.len() - 1].join(", "), parts[parts.len() - 1])
+        format!(
+            "{} and {}",
+            parts[..parts.len() - 1].join(", "),
+            parts[parts.len() - 1]
+        )
     } else {
         parts[0].clone()
     };

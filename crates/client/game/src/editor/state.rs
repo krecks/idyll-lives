@@ -14,7 +14,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use client_base::content_index::Content;
-use client_base::render_types::{GhostBox, GhostBoxTone, GhostLotTone, GhostRoadTone, LandCursor, TownGhosts};
+use client_base::render_types::{
+    GhostBox, GhostBoxTone, GhostLotTone, GhostRoadTone, LandCursor, TownGhosts,
+};
 use client_worldgen::edit::Edited;
 use client_worldgen::edit::lots::{lot_key, slot_of};
 use client_worldgen::edit_history::TownHistory;
@@ -29,7 +31,7 @@ use super::pick::{PickWhat, Picked, find, key_of, pick};
 use super::problems::{Issue, TownIssues};
 use super::remove_tool::RemoveTool;
 use super::select_tool::SelectTool;
-use super::session::{Batch, Checked, EditSession, Failed, SessionHooks, Settled, SettleTiming};
+use super::session::{Batch, Checked, EditSession, Failed, SessionHooks, SettleTiming, Settled};
 use super::street_tool::StreetTool;
 use super::tools::{Choices, EditStep, StageTool, ToolId, ToolInfo, TownEditor, tools_for};
 use super::village_tool::VillageTool;
@@ -65,6 +67,15 @@ pub trait EditorHost<W> {
     fn glide(&mut self, plot: Option<usize>);
 }
 
+/// A town given to the editor: the town on screen, the edits made before (if the town has them), the plan it was settled
+/// from and what in it is over a slope limit.
+pub type Given = (
+    Arc<NeighbourhoodDraft>,
+    Option<TownHistory>,
+    Option<Arc<NeighbourhoodDraft>>,
+    Option<Vec<String>>,
+);
+
 /// What the session asked, held until the state hands it to the host.
 enum Request<W> {
     Settle(u64, Arc<NeighbourhoodDraft>, usize, Batch),
@@ -86,19 +97,31 @@ impl<W: Clone> SessionHooks<W> for Queue<W> {
         self.now.get()
     }
     fn settle(&mut self, run: u64, plan: &Arc<NeighbourhoodDraft>, ops: usize, batch: &Batch) {
-        self.asks.borrow_mut().push_back(Request::Settle(run, plan.clone(), ops, batch.clone()));
+        self.asks
+            .borrow_mut()
+            .push_back(Request::Settle(run, plan.clone(), ops, batch.clone()));
     }
     fn show(&mut self, run: u64, settled: &Settled<W>, plan: &Arc<NeighbourhoodDraft>) {
-        self.asks.borrow_mut().push_back(Request::Show(run, settled.clone(), plan.clone()));
+        self.asks
+            .borrow_mut()
+            .push_back(Request::Show(run, settled.clone(), plan.clone()));
     }
     fn kept(&mut self, settled: &Arc<NeighbourhoodDraft>, plan: &Arc<NeighbourhoodDraft>) {
-        self.asks.borrow_mut().push_back(Request::Kept(settled.clone(), plan.clone()));
+        self.asks
+            .borrow_mut()
+            .push_back(Request::Kept(settled.clone(), plan.clone()));
     }
     fn changed(&mut self) {
         self.changed.set(true);
     }
-    fn check(&mut self, plan: &Arc<NeighbourhoodDraft>, base: Option<&TownIssues>) -> Option<Checked> {
-        self.asks.borrow_mut().push_back(Request::Check(plan.clone(), base.cloned()));
+    fn check(
+        &mut self,
+        plan: &Arc<NeighbourhoodDraft>,
+        base: Option<&TownIssues>,
+    ) -> Option<Checked> {
+        self.asks
+            .borrow_mut()
+            .push_back(Request::Check(plan.clone(), base.cloned()));
         Some(Checked::Later)
     }
     fn report(&mut self, why: &str) {
@@ -148,7 +171,11 @@ pub struct TownEditorState<W: Clone + 'static, H: EditorHost<W>> {
     /// The last edit refused, in a sentence, and until when.
     pub note: Option<(String, f64)>,
     tool_ghosts: Option<PartialGhosts>,
-    edit_ghosts_of: Option<(Arc<NeighbourhoodDraft>, Arc<NeighbourhoodDraft>, Option<TownGhosts>)>,
+    edit_ghosts_of: Option<(
+        Arc<NeighbourhoodDraft>,
+        Arc<NeighbourhoodDraft>,
+        Option<TownGhosts>,
+    )>,
     drawn: Option<String>,
     stroke_uses: Option<Arc<NeighbourhoodDraft>>,
     uses_drawn: Option<Option<Arc<NeighbourhoodDraft>>>,
@@ -213,18 +240,25 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
     }
     /// A settle under way, or edits waiting for one.
     pub fn settling(&self) -> bool {
-        self.session.as_ref().is_some_and(|s| s.settling || s.pending())
+        self.session
+            .as_ref()
+            .is_some_and(|s| s.settling || s.pending())
     }
     /// What is wrong with the plan (what the last settle took back is listed too, first among the warnings).
     pub fn issues(&self) -> TownIssues {
-        let Some(s) = &self.session else { return TownIssues::default() };
+        let Some(s) = &self.session else {
+            return TownIssues::default();
+        };
         let refused = s.refusal_issues();
         if refused.is_empty() {
             s.issues.clone()
         } else {
             TownIssues {
                 blocking: s.issues.blocking.clone(),
-                warnings: refused.into_iter().chain(s.issues.warnings.clone()).collect(),
+                warnings: refused
+                    .into_iter()
+                    .chain(s.issues.warnings.clone())
+                    .collect(),
             }
         }
     }
@@ -249,17 +283,16 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
     }
     /// The town on screen (settled), and the plan it was settled from.
     pub fn shown_town(&self) -> Option<(Arc<NeighbourhoodDraft>, Arc<NeighbourhoodDraft>)> {
-        self.session.as_ref().map(|s| (s.settled.clone(), s.settled_from.clone()))
+        self.session
+            .as_ref()
+            .map(|s| (s.settled.clone(), s.settled_from.clone()))
     }
 
     // ---- the town given ---------------------------------------------------------------------------
 
     /// The town the step shows from now on: a new session over it, with the edits made before if the town has them. None:
     /// none (the editor lets go).
-    pub fn attach(
-        &mut self,
-        world: Option<(Arc<NeighbourhoodDraft>, Option<TownHistory>, Option<Arc<NeighbourhoodDraft>>, Option<Vec<String>>)>,
-    ) {
+    pub fn attach(&mut self, world: Option<Given>) {
         if let Some(mut s) = self.session.take() {
             s.dispose();
         }
@@ -337,7 +370,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
     /// What the session asked, handed to the host; what changed, told; the toasts of what a settle refused.
     fn settle_up(&mut self) {
         loop {
-            let Some(req) = self.asks.borrow_mut().pop_front() else { break };
+            let Some(req) = self.asks.borrow_mut().pop_front() else {
+                break;
+            };
             match req {
                 Request::Settle(run, plan, ops, batch) => self.host.settle(run, &plan, ops, &batch),
                 Request::Show(run, settled, plan) => self.host.show(run, &settled, &plan),
@@ -383,7 +418,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
     }
     /// Undo, redo and reset are edits too: told as `apply`'s are (step 3's streets go into the layout, and out again).
     fn told_of(&mut self, go: impl FnOnce(&mut EditSession<W, Queue<W>>)) {
-        let Some(s) = self.session.as_mut() else { return };
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
         let before = s.plan.clone();
         go(s);
         let after = s.plan.clone();
@@ -403,7 +440,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
 
     /// Whether the town on screen is the plan's and its problems are checked.
     pub fn is_ready_to_go_on(&self) -> bool {
-        self.session.as_ref().is_some_and(|s| s.is_settled() && s.checked())
+        self.session
+            .as_ref()
+            .is_some_and(|s| s.is_settled() && s.checked())
     }
 
     // ---- the tools --------------------------------------------------------------------------------
@@ -420,7 +459,11 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
     }
 
     /// Runs `f` on the stage of tool `id` (made on first use, kept: the stage keys on it), the editor given as itself.
-    fn with_stage<R>(&mut self, id: ToolId, f: impl FnOnce(&mut dyn StageTool, &mut Self) -> R) -> Option<R> {
+    fn with_stage<R>(
+        &mut self,
+        id: ToolId,
+        f: impl FnOnce(&mut dyn StageTool, &mut Self) -> R,
+    ) -> Option<R> {
         if !self.ready() {
             return None;
         }
@@ -435,7 +478,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
 
     /// The tool in hand's call: the town stage's pointer and keys go through these.
     pub fn stage_down(&mut self, x: f64, y: f64) -> bool {
-        self.tool.and_then(|id| self.with_stage(id, |s, e| s.down(e, x, y))).unwrap_or(false)
+        self.tool
+            .and_then(|id| self.with_stage(id, |s, e| s.down(e, x, y)))
+            .unwrap_or(false)
     }
     pub fn stage_move(&mut self, x: f64, y: f64) {
         if let Some(id) = self.tool {
@@ -464,14 +509,18 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
     }
     /// A key pressed meanwhile (not in a text field): true if the tool took it.
     pub fn stage_key(&mut self, key: &str) -> bool {
-        self.tool.and_then(|id| self.with_stage(id, |s, e| s.key(e, key))).unwrap_or(false)
+        self.tool
+            .and_then(|id| self.with_stage(id, |s, e| s.key(e, key)))
+            .unwrap_or(false)
     }
 
     // ---- what is picked and pointed at ------------------------------------------------------------
 
     /// A lot of the town on screen (a plot of its draft) picked: the same lot of the plan.
     pub fn select_shown(&mut self, plot: Option<usize>) {
-        let Some(s) = self.session.as_ref() else { return };
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
         let slot = plot
             .and_then(|p| s.settled.slots.get(p))
             .and_then(|lot| slot_of(&s.plan, &lot_key(lot.x, lot.z)));
@@ -501,7 +550,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
 
     /// The camera to where a problem is (the lot of the town on screen nearest it).
     pub fn glide(&mut self, issue: &Issue) {
-        let (Some(s), Some(t), Some((x, z))) = (self.session.as_ref(), self.templates.clone(), issue.at) else {
+        let (Some(s), Some(t), Some((x, z))) =
+            (self.session.as_ref(), self.templates.clone(), issue.at)
+        else {
             return;
         };
         let mut best: Option<usize> = None;
@@ -541,14 +592,21 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
                 }
                 Picked::Village(a) => {
                     if let Some(a) = s.plan.open.as_ref().and_then(|o| o.areas.get(a)) {
-                        out.boxes.push(GhostBox { x: a.x, z: a.z, w: a.w, d: a.d, tone: GhostBoxTone::New });
+                        out.boxes.push(GhostBox {
+                            x: a.x,
+                            z: a.z,
+                            w: a.w,
+                            d: a.d,
+                            tone: GhostBoxTone::New,
+                        });
                     }
                 }
                 Picked::Lot(l) => {
                     if let Some(lot) = s.plan.slots.get(l)
                         && self.shown_plot(Some(l)).is_none()
                     {
-                        out.lots.push(lot_ghost(&lot_box(t, lot), GhostLotTone::New));
+                        out.lots
+                            .push(lot_ghost(&lot_box(t, lot), GhostLotTone::New));
                     }
                 }
                 Picked::Town => {}
@@ -561,15 +619,19 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
     /// (when they changed).
     fn draw_uses(&mut self) {
         let plan = if self.step == EditStep::Layout {
-            self.session.as_ref().map(|s| self.stroke_uses.clone().unwrap_or_else(|| s.plan.clone()))
+            self.session
+                .as_ref()
+                .map(|s| self.stroke_uses.clone().unwrap_or_else(|| s.plan.clone()))
         } else {
             None
         };
-        let same = |a: &Option<Arc<NeighbourhoodDraft>>, b: &Option<Arc<NeighbourhoodDraft>>| match (a, b) {
-            (None, None) => true,
-            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-            _ => false,
-        };
+        let same =
+            |a: &Option<Arc<NeighbourhoodDraft>>, b: &Option<Arc<NeighbourhoodDraft>>| match (a, b)
+            {
+                (None, None) => true,
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                _ => false,
+            };
         if let Some(was) = &self.uses_drawn
             && same(was, &plan)
         {
@@ -578,7 +640,8 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
         let was = self.uses_drawn.replace(plan.clone()).flatten();
         // (An edit that left the zones and the roads as they were leaves the overlay as it is.)
         if let (Some(p), Some(w)) = (&plan, &was)
-            && p.open.as_ref().and_then(|o| o.uses.as_ref()) == w.open.as_ref().and_then(|o| o.uses.as_ref())
+            && p.open.as_ref().and_then(|o| o.uses.as_ref())
+                == w.open.as_ref().and_then(|o| o.uses.as_ref())
             && p.roads == w.roads
         {
             return;
@@ -610,7 +673,16 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
         let edits = self.edit_ghosts_of.as_ref().and_then(|e| e.2.clone());
         // (What the last settle took back shows red for a while, under what is picked and the tool's own.)
         let lit = join_ghosts(s.refusal_ghosts().as_ref(), self.lit_ghosts().as_ref());
-        let out = join_ghosts(join_ghosts(edits.as_ref(), lit.as_ref().map(|l| PartialGhosts::from(l.clone())).as_ref()).as_ref(), self.tool_ghosts.as_ref());
+        let out = join_ghosts(
+            join_ghosts(
+                edits.as_ref(),
+                lit.as_ref()
+                    .map(|l| PartialGhosts::from(l.clone()))
+                    .as_ref(),
+            )
+            .as_ref(),
+            self.tool_ghosts.as_ref(),
+        );
         // (Drawn again only when they changed: a new ghost makes the renderer draw a whole frame, and the pointer moves many
         // times over while a lot's ghost stays snapped where it is.)
         let key = format!("{out:?}");
@@ -630,7 +702,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditor for TownEditorState<W, H> 
         self.session.as_ref().map_or_else(empty, |s| s.plan.clone())
     }
     fn t(&self) -> Arc<Templates> {
-        self.templates.clone().expect("The house templates are not loaded yet.")
+        self.templates
+            .clone()
+            .expect("The house templates are not loaded yet.")
     }
     fn content(&self) -> Arc<Content> {
         self.content.clone()
@@ -639,7 +713,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditor for TownEditorState<W, H> 
         self.version
     }
     fn apply(&mut self, edited: Edited, run: bool) -> bool {
-        let Some(s) = self.session.as_mut() else { return false };
+        let Some(s) = self.session.as_mut() else {
+            return false;
+        };
         let before = s.plan.clone();
         if let Some(why) = s.apply(edited, run) {
             self.refuse(&why);
@@ -660,7 +736,9 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditor for TownEditorState<W, H> 
     }
     fn seed(&mut self) -> f64 {
         let s = self.seeds;
-        self.seeds = (s ^ (s >> 15)).wrapping_mul(0x2c1b_3c6d).wrapping_add(0x9e37_79b9);
+        self.seeds = (s ^ (s >> 15))
+            .wrapping_mul(0x2c1b_3c6d)
+            .wrapping_add(0x9e37_79b9);
         f64::from(self.seeds)
     }
     fn ground(&self, x: f64, y: f64) -> Option<Pt> {

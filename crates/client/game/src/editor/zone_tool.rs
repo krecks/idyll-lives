@@ -70,7 +70,11 @@ impl ZoneTool {
         };
         ed.hint(Some(&format!(
             "Drag to {what}{}. One stroke is one undo.",
-            if z.kind.is_some() && z.beside { " beside the streets" } else { "" }
+            if z.kind.is_some() && z.beside {
+                " beside the streets"
+            } else {
+                ""
+            }
         )));
     }
 
@@ -83,14 +87,20 @@ impl ZoneTool {
             (z.size, z.kind)
         };
         let beside = Self::beside(ed);
-        let Some(s) = self.stroke.as_mut() else { return };
+        let Some(s) = self.stroke.as_mut() else {
+            return;
+        };
         let last = s.stamps.last().copied();
         if let Some(l) = last
             && (g[0] - l.x).hypot(g[1] - l.z) < 1.0f64.max(radius * SPACING)
         {
             return;
         }
-        let stamp = UseStamp { x: g[0], z: g[1], size };
+        let stamp = UseStamp {
+            x: g[0],
+            z: g[1],
+            size,
+        };
         s.stamps.push(stamp);
         let line: Vec<UseStamp> = match last {
             Some(l) => vec![l, stamp],
@@ -106,7 +116,9 @@ impl ZoneTool {
 
 impl StageTool for ZoneTool {
     fn down(&mut self, ed: &mut dyn TownEditor, x: f64, y: f64) -> bool {
-        let Some(g) = ed.ground(x, y) else { return false };
+        let Some(g) = ed.ground(x, y) else {
+            return false;
+        };
         let base = ed.draft();
         self.stroke = Some(Stroke {
             base: base.clone(),
@@ -171,7 +183,11 @@ impl StageTool for ZoneTool {
             return false;
         }
         let size = ed.choices().zone.size;
-        let at = ZONE_SIZES.iter().position(|s| *s == size).map_or(-1, |i| i as i64) + if key == "]" { 1 } else { -1 };
+        let at = ZONE_SIZES
+            .iter()
+            .position(|s| *s == size)
+            .map_or(-1, |i| i as i64)
+            + if key == "]" { 1 } else { -1 };
         ed.choices().zone.size = ZONE_SIZES[at.clamp(0, ZONE_SIZES.len() as i64 - 1) as usize];
         true
     }

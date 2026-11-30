@@ -11,7 +11,10 @@ use client_worldgen::town_types::{Dims, NeighbourhoodDraft, PublicKind, SlotKind
 use super::tools::{HomeKind, LotGroup, LotPick};
 
 /// About how big a building of flats' lot is (m), for its ghost where it can't go: each is drawn where it goes.
-const FLATS_LOT: Dims = Dims { width: 20.0, depth: 24.0 };
+const FLATS_LOT: Dims = Dims {
+    width: 20.0,
+    depth: 24.0,
+};
 
 /// The outdoor spots' templates.
 pub fn outdoor_choices(t: &Templates) -> Vec<String> {
@@ -52,13 +55,20 @@ pub fn choice_of(t: &Templates, c: &LotPick) -> Option<LotChoice> {
         LotGroup::Farm => Some(LotChoice::Farm),
         LotGroup::Public => {
             let template = if c.place.is_empty() {
-                public_choices(t, None).into_iter().next().unwrap_or_default()
+                public_choices(t, None)
+                    .into_iter()
+                    .next()
+                    .unwrap_or_default()
             } else {
                 c.place.clone()
             };
             let p = t.parks.iter().find(|q| q.id == template)?;
             Some(LotChoice::Public {
-                kind: if p.kind == Some(PublicKind::Shop) { SlotKind::Shop } else { SlotKind::Park },
+                kind: if p.kind == Some(PublicKind::Shop) {
+                    SlotKind::Shop
+                } else {
+                    SlotKind::Park
+                },
                 template,
             })
         }
@@ -83,7 +93,11 @@ pub fn choice_size(t: &Templates, c: &LotPick, draft: Option<&NeighbourhoodDraft
     let frame: Option<Dims> = match c.group {
         LotGroup::Home => match c.home {
             HomeKind::Flats => Some(FLATS_LOT),
-            HomeKind::House => t.lot_sizes.as_ref().and_then(|s| s.get(c.size.name())).copied(),
+            HomeKind::House => t
+                .lot_sizes
+                .as_ref()
+                .and_then(|s| s.get(c.size.name()))
+                .copied(),
         },
         LotGroup::Farm => t.lot_sizes.as_ref().and_then(|s| s.get("farm")).copied(),
         LotGroup::Outdoor => {

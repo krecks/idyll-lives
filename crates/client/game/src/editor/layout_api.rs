@@ -12,9 +12,7 @@ use client_worldgen::edit::{Edited, Made};
 use client_worldgen::open_draft::UseLayer;
 use client_worldgen::proposal::UsesSummary;
 use client_worldgen::town_types::{NeighbourhoodDraft, PlotSlot, SlotKind, Templates, plot_rect};
-use client_worldgen::uses::{
-    USE_CELL, pack_uses, unpack_uses, use_code, uses_for,
-};
+use client_worldgen::uses::{USE_CELL, pack_uses, unpack_uses, use_code, uses_for};
 
 pub use client_worldgen::edit::uses::{UseStamp, needs_settle, paint_uses, road_reach};
 pub use client_worldgen::proposal::{BUILD_REACH, hatched, uses_summary};

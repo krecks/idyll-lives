@@ -1,12 +1,12 @@
 //! What step 2's tools point at, found on the town's plan draft (`ui/townedit/pick.ts`): a lot, a road, a village or
 //! the main town, from a point on the ground; and what is picked kept across edits, by what it is.
 
+use client_base::js;
 use client_base::protocol_town::RoadPlan;
 use client_worldgen::edit::ground::RoadSpot;
 use client_worldgen::edit::lots::{lot_key, slot_of};
 use client_worldgen::roads::{Pt, RoadIndex, nearest, point_at};
 use client_worldgen::town_types::{NeighbourhoodDraft, Templates, plot_rect};
-use client_base::js;
 
 /// What a tool may point at: a lot (its slot), a road, a village (an area past the main town), the main town.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +48,8 @@ pub fn road_at_point(roads: &[RoadPlan], x: f64, z: f64) -> Option<usize> {
     let reach = roads.iter().fold(ROAD_PICK, |a, r| a.max(r.width / 2.0));
     let mut best: Option<(usize, f64)> = None;
     for (road, m) in RoadIndex::new(roads).around(x, z, reach) {
-        if m.dist > (roads[road].width / 2.0).max(ROAD_PICK) || best.is_some_and(|b| b.1 <= m.dist) {
+        if m.dist > (roads[road].width / 2.0).max(ROAD_PICK) || best.is_some_and(|b| b.1 <= m.dist)
+        {
             continue;
         }
         best = Some((road, m.dist));
@@ -89,7 +90,11 @@ pub fn pick(
         for a in (0..areas.len()).rev() {
             let b = &areas[a];
             if x >= b.x && x <= b.x + b.w && z >= b.z && z <= b.z + b.d {
-                return Some(if a == 0 { Picked::Town } else { Picked::Village(a) });
+                return Some(if a == 0 {
+                    Picked::Town
+                } else {
+                    Picked::Village(a)
+                });
             }
         }
     }
@@ -135,9 +140,10 @@ pub fn key_of(draft: &NeighbourhoodDraft, p: Picked) -> Option<String> {
             .slots
             .get(slot)
             .map(|s| format!("lot:{}", lot_key(s.x, s.z))),
-        Picked::Road(road) => draft.roads.get(road).map(|r| {
-            format!("road:{}|{}", road_start(r), r.name.as_deref().unwrap_or(""))
-        }),
+        Picked::Road(road) => draft
+            .roads
+            .get(road)
+            .map(|r| format!("road:{}|{}", road_start(r), r.name.as_deref().unwrap_or(""))),
         Picked::Village(area) => draft
             .open
             .as_ref()
@@ -168,7 +174,10 @@ pub fn find(draft: &NeighbourhoodDraft, key: &str) -> Option<Picked> {
             };
             let mut road = draft.roads.iter().position(|r| road_start(r) == start);
             if road.is_none() && !name.is_empty() {
-                road = draft.roads.iter().position(|r| r.name.as_deref() == Some(name));
+                road = draft
+                    .roads
+                    .iter()
+                    .position(|r| r.name.as_deref() == Some(name));
             }
             road.map(Picked::Road)
         }

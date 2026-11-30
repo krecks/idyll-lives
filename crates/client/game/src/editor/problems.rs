@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 
 use client_base::content_index::Content;
+use client_base::protocol_town::TownSize;
 use client_base::protocol_town::{RoadKind, RoadPlan};
 use client_base::road_kinds::{is_separated, kind_info, oneway_of};
 use client_worldgen::build::{PROPOSAL_SEED, areas_for};
@@ -16,9 +17,8 @@ use client_worldgen::oneway::{CutOffAsk, end_meets, one_way_cut};
 use client_worldgen::roads::{RoadIndex, lengths, point_at};
 use client_worldgen::town::homes_on;
 use client_worldgen::town_check::town_problems;
-use client_worldgen::world::Expected;
 use client_worldgen::town_types::{NeighbourhoodDraft, Templates, plot_rect};
-use client_base::protocol_town::TownSize;
+use client_worldgen::world::Expected;
 
 use super::glob;
 use super::words::{count, upper_first};
@@ -84,7 +84,10 @@ const BLOCKING: &[&str] = &[
 const LAYOUT_LATER: &[&str] = &["^hamlet * has # lots$"];
 
 /// The checks of how the generator fills a town, which an edited town needn't keep.
-const GENERATED_ONLY: &[&str] = &["^the centre's open land is ", "^the main town has no centre$"];
+const GENERATED_ONLY: &[&str] = &[
+    "^the centre's open land is ",
+    "^the main town has no centre$",
+];
 
 fn any(patterns: &[&str], line: &str) -> bool {
     patterns.iter().any(|p| glob::test(p, line))
@@ -165,12 +168,22 @@ fn at_point(text: &[char]) -> Option<(usize, usize, f64, f64)> {
                 continue;
             }
             let a = p + lit.len();
-            let Some(a1) = number_at(text, a) else { continue };
+            let Some(a1) = number_at(text, a) else {
+                continue;
+            };
             if !text[a1..].starts_with(&[',', ' ']) {
                 continue;
             }
-            let Some(b1) = number_at(text, a1 + 2) else { continue };
-            let num = |s: usize, e: usize| text[s..e].iter().collect::<String>().parse().unwrap_or(f64::NAN);
+            let Some(b1) = number_at(text, a1 + 2) else {
+                continue;
+            };
+            let num = |s: usize, e: usize| {
+                text[s..e]
+                    .iter()
+                    .collect::<String>()
+                    .parse()
+                    .unwrap_or(f64::NAN)
+            };
             return Some((p, b1, num(a, a1), num(a1 + 2, b1)));
         }
     }
@@ -203,11 +216,16 @@ pub fn issue_of(line: &str, draft: &NeighbourhoodDraft, t: &Templates) -> Issue 
     // (A car park or a bay by where it is: the town file numbers them, the player sees them.)
     if let Some((s, e, w, i)) = word_number(&text, &["car park", "parking bay"]) {
         let p = if w == 0 {
-            open.and_then(|o| o.car_parks.as_ref()).and_then(|c| c.get(i))
+            open.and_then(|o| o.car_parks.as_ref())
+                .and_then(|c| c.get(i))
         } else {
             None
         };
-        let b = if w == 1 { open.and_then(|o| o.parking.get(i)) } else { None };
+        let b = if w == 1 {
+            open.and_then(|o| o.parking.get(i))
+        } else {
+            None
+        };
         if let Some(p) = p.filter(|p| !p.poly.is_empty()) {
             let n = p.poly.len() as f64;
             park_at = Some((
@@ -217,11 +235,18 @@ pub fn issue_of(line: &str, draft: &NeighbourhoodDraft, t: &Templates) -> Issue 
         } else if let Some(b) = b {
             park_at = Some((b.x, b.z));
         }
-        text = replaced(&text, s, e, &format!("a {}", ["car park", "parking bay"][w]));
+        text = replaced(
+            &text,
+            s,
+            e,
+            &format!("a {}", ["car park", "parking bay"][w]),
+        );
     }
     let tail = " has no way to a road";
     let s: String = text.iter().collect();
-    if let Some((a, _)) = glob::find(" (~)$", &s).filter(|_| glob::test(" (~) has no way to a road$", &s)) {
+    if let Some((a, _)) =
+        glob::find(" (~)$", &s).filter(|_| glob::test(" (~) has no way to a road$", &s))
+    {
         let cut = s.chars().take(a).collect::<String>();
         text = format!("{cut}{tail}").chars().collect();
     }
@@ -274,10 +299,11 @@ pub fn issue_of(line: &str, draft: &NeighbourhoodDraft, t: &Templates) -> Issue 
     let mut text: String = text.iter().collect();
     // (Else a road or an area it names.)
     if at.is_none() {
-        let road = draft
-            .roads
-            .iter()
-            .find(|r| r.name.as_deref().is_some_and(|n| !n.is_empty() && text.contains(n)));
+        let road = draft.roads.iter().find(|r| {
+            r.name
+                .as_deref()
+                .is_some_and(|n| !n.is_empty() && text.contains(n))
+        });
         let area = open.and_then(|o| {
             o.areas
                 .iter()
@@ -300,7 +326,12 @@ pub fn issue_of(line: &str, draft: &NeighbourhoodDraft, t: &Templates) -> Issue 
     }
     // (A village no road reaches: one placed or moved where none could be routed, for the player to draw.)
     if let Some(name) = text.strip_suffix(" has no way out")
-        && open.is_some_and(|o| o.areas.iter().enumerate().any(|(k, a)| k > 0 && a.name == name))
+        && open.is_some_and(|o| {
+            o.areas
+                .iter()
+                .enumerate()
+                .any(|(k, a)| k > 0 && a.name == name)
+        })
     {
         text = format!("no road to {name}");
     }
@@ -350,7 +381,13 @@ pub fn town_issues(
         careers: !layout && matches!(size, Some(TownSize::Town) | Some(TownSize::City)),
         exits: None,
     };
-    let found = town_problems(&checked_town(draft, t), Some(&expect), false, &careers, false);
+    let found = town_problems(
+        &checked_town(draft, t),
+        Some(&expect),
+        false,
+        &careers,
+        false,
+    );
     let homes: f64 = draft.slots.iter().map(|s| homes_on(s, true)).sum();
     let mut lines = found.hard;
     if homes < 2.0 && !layout {
@@ -368,7 +405,8 @@ pub fn town_issues(
             continue;
         }
         let issue = issue_of(line, draft, t);
-        if (any(BLOCKING, line) || long_country_court(line, draft)) && !had.contains(issue.text.as_str())
+        if (any(BLOCKING, line) || long_country_court(line, draft))
+            && !had.contains(issue.text.as_str())
         {
             out.blocking.push(issue);
         } else {
@@ -404,7 +442,11 @@ fn country_dead_ends(draft: &NeighbourhoodDraft) -> Vec<Issue> {
             if *e != RoadEnd::Dead {
                 continue;
             }
-            let [x, z] = if k == 1 { r.points[r.points.len() - 1] } else { r.points[0] };
+            let [x, z] = if k == 1 {
+                r.points[r.points.len() - 1]
+            } else {
+                r.points[0]
+            };
             out.push(Issue {
                 text: format!(
                     "{} comes to a dead end out in the country",

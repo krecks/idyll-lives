@@ -25,7 +25,10 @@ impl HomeRef {
     }
     /// Flat `flat` of the building on lot `slot`.
     pub fn flat(slot: usize, flat: usize) -> Self {
-        HomeRef { slot, flat: Some(flat) }
+        HomeRef {
+            slot,
+            flat: Some(flat),
+        }
     }
 }
 
@@ -120,8 +123,16 @@ pub fn lived_in(town: &NeighbourhoodDraft, h: HomeRef) -> bool {
 }
 
 /// The homes of `town` nobody lives in: houses and flats for sale (`home_offers`).
-pub fn homes_for_sale(content: &Content, t: &Templates, town: &NeighbourhoodDraft) -> Vec<HomeOffer> {
-    let lived: BTreeSet<String> = town.households.iter().map(|h| home_key(home_of(h))).collect();
+pub fn homes_for_sale(
+    content: &Content,
+    t: &Templates,
+    town: &NeighbourhoodDraft,
+) -> Vec<HomeOffer> {
+    let lived: BTreeSet<String> = town
+        .households
+        .iter()
+        .map(|h| home_key(home_of(h)))
+        .collect();
     home_offers(content, t, town)
         .into_iter()
         .filter(|h| !lived.contains(&h.key))
@@ -150,7 +161,12 @@ pub fn home_rows(homes: &[HomeOffer], from: Option<HomeRef>) -> Vec<HomeOffer> {
     out.sort_by(|a, b| {
         own(b)
             .cmp(&own(a))
-            .then(a.lot.area.unwrap_or(0.0).total_cmp(&b.lot.area.unwrap_or(0.0)))
+            .then(
+                a.lot
+                    .area
+                    .unwrap_or(0.0)
+                    .total_cmp(&b.lot.area.unwrap_or(0.0)),
+            )
             .then(price(a).total_cmp(&price(b)))
             .then(a.home.slot.cmp(&b.home.slot))
             .then(a.storey.unwrap_or(0.0).total_cmp(&b.storey.unwrap_or(0.0)))

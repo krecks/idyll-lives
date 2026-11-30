@@ -94,8 +94,13 @@ pub fn pack_land(land: &Land, blobs: &mut Blobs) -> Value {
 /// A land `pack_land` packed, back as it was.
 pub fn unpack_land(packed: &Value, blobs: &Blobs) -> Result<Land, String> {
     let at = packed["$land"].as_u64().ok_or("not a land")? as usize;
-    let file: LandFile = serde_json::from_value(blobs.0.get(at).ok_or("a land block is missing")?.clone()).map_err(|e| e.to_string())?;
-    Ok(Land { edited: packed["edited"].as_bool().unwrap_or(false), ..decode_land(&file) })
+    let file: LandFile =
+        serde_json::from_value(blobs.0.get(at).ok_or("a land block is missing")?.clone())
+            .map_err(|e| e.to_string())?;
+    Ok(Land {
+        edited: packed["edited"].as_bool().unwrap_or(false),
+        ..decode_land(&file)
+    })
 }
 
 #[derive(Serialize, Deserialize)]
@@ -138,7 +143,10 @@ struct ChosenFile {
 }
 
 fn word<T: Serialize>(v: T) -> String {
-    serde_json::to_value(v).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
 fn from_word<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
@@ -192,7 +200,12 @@ pub fn new_game_report(s: &NewGameState, blobs: Blobs, shown: Option<Part>) -> O
         site: s.site,
         town_name: s.town_name.clone(),
         build_seed: s.build_seed,
-        state: State { land: s.land.clone(), shown, layout: s.layout.clone(), blobs },
+        state: State {
+            land: s.land.clone(),
+            shown,
+            layout: s.layout.clone(),
+            blobs,
+        },
     };
     serde_json::to_string(&file).ok()
 }
@@ -204,10 +217,19 @@ pub fn read_new_game_report(text: &str) -> Result<(RestoredNewGame, Blobs), Stri
     if file.v != 1 {
         return Err("That isn't a new game's report".into());
     }
-    let step = if file.step == Screen::Land { Screen::Land } else { Screen::Streets };
+    let step = if file.step == Screen::Land {
+        Screen::Land
+    } else {
+        Screen::Streets
+    };
     // Step 1's land as on screen is what Next would take on: taken on, the town's site goes with the land it was moved on.
     let on_screen = step == Screen::Land && file.state.shown.is_some();
-    let State { land, shown, layout, blobs } = file.state;
+    let State {
+        land,
+        shown,
+        layout,
+        blobs,
+    } = file.state;
     Ok((
         RestoredNewGame {
             step,

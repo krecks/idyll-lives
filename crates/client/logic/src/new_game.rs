@@ -15,12 +15,16 @@ use client_base::content_index::Content;
 use client_base::household_types::HouseholdDraft;
 use client_base::js;
 use client_base::noise::hash;
-use client_base::protocol_town::{Hills, LandSize, Rle, RoadPlan, TownSize, Villages, WorldOptions, Woods};
+use client_base::protocol_town::{
+    Hills, LandSize, Rle, RoadPlan, TownSize, Villages, Woods, WorldOptions,
+};
 use client_base::protocol_ui::Lifespan;
 use client_base::protocol_world::GameKind;
 use client_worldgen::household::Palettes;
 use client_worldgen::land::{COVER, Land, NONE, land_hash};
-use client_worldgen::people::{FillOptions, FillTier, PeopleStreams, fill_plan, fill_town, offered, people_streams};
+use client_worldgen::people::{
+    FillOptions, FillTier, PeopleStreams, fill_plan, fill_town, offered, people_streams,
+};
 use client_worldgen::roads::Pt;
 use client_worldgen::town::{EMPTY_LOT, with_lot};
 use client_worldgen::town_types::{DraftHousehold, NeighbourhoodDraft, Templates};
@@ -42,11 +46,31 @@ pub struct Step {
 /// The new game's five steps, in order, as the screens name them: each one's screen, its name, and its button on to the
 /// next (the household and home steps word theirs as the choice made has it).
 pub const STEPS: [Step; 5] = [
-    Step { id: "land", label: "Land", next: Some("Lay out the streets →") },
-    Step { id: "streets", label: "Streets & zones", next: Some("Build the town →") },
-    Step { id: "town", label: "Build", next: Some("Choose a household →") },
-    Step { id: "household", label: "Household", next: None },
-    Step { id: "home", label: "Home", next: None },
+    Step {
+        id: "land",
+        label: "Land",
+        next: Some("Lay out the streets →"),
+    },
+    Step {
+        id: "streets",
+        label: "Streets & zones",
+        next: Some("Build the town →"),
+    },
+    Step {
+        id: "town",
+        label: "Build",
+        next: Some("Choose a household →"),
+    },
+    Step {
+        id: "household",
+        label: "Household",
+        next: None,
+    },
+    Step {
+        id: "home",
+        label: "Home",
+        next: None,
+    },
 ];
 
 /// Step `n`'s eyebrow (from 1): "Step 2 of 5 · Streets & zones".
@@ -54,7 +78,9 @@ pub fn step_label(n: usize) -> String {
     format!(
         "Step {n} of {} · {}",
         STEPS.len(),
-        n.checked_sub(1).and_then(|i| STEPS.get(i)).map_or("", |s| s.label)
+        n.checked_sub(1)
+            .and_then(|i| STEPS.get(i))
+            .map_or("", |s| s.label)
     )
 }
 
@@ -102,7 +128,12 @@ pub fn size_choices() -> [(LandSize, &'static str, f64); 3] {
 }
 
 /// The town sizes and the villages' counts, smallest first.
-const TOWNS: [TownSize; 4] = [TownSize::Hamlet, TownSize::Village, TownSize::Town, TownSize::City];
+const TOWNS: [TownSize; 4] = [
+    TownSize::Hamlet,
+    TownSize::Village,
+    TownSize::Town,
+    TownSize::City,
+];
 const VILLAGES: [Villages; 3] = [Villages::None, Villages::Few, Villages::Many];
 
 fn at<T: PartialEq + Copy>(list: &[T], v: T) -> usize {
@@ -117,7 +148,10 @@ pub fn start_code(kind: WorldKind, seed: f64, options: &PartialWorldOptions) -> 
     let villages = options.villages.unwrap_or(d.villages);
     fitted(Chosen {
         kind,
-        size: options.size.or(d.size).unwrap_or_else(|| size_for(town, villages)),
+        size: options
+            .size
+            .or(d.size)
+            .unwrap_or_else(|| size_for(town, villages)),
         hills: options.hills.unwrap_or(d.hills),
         woods: options.woods.unwrap_or(d.woods),
         seed,
@@ -137,21 +171,38 @@ pub fn fitted(code: Chosen) -> Chosen {
     let town_at = at(&TOWNS, code.town) as i64;
     let mut t = town_at;
     while t >= 0 {
-        let mut v = if t == town_at { at(&VILLAGES, code.villages) as i64 } else { VILLAGES.len() as i64 - 1 };
+        let mut v = if t == town_at {
+            at(&VILLAGES, code.villages) as i64
+        } else {
+            VILLAGES.len() as i64 - 1
+        };
         while v >= 0 {
             if town_fits(code.size, TOWNS[t as usize], VILLAGES[v as usize]) {
-                return Chosen { town: TOWNS[t as usize], villages: VILLAGES[v as usize], ..code };
+                return Chosen {
+                    town: TOWNS[t as usize],
+                    villages: VILLAGES[v as usize],
+                    ..code
+                };
             }
             v -= 1;
         }
         t -= 1;
     }
-    Chosen { town: TownSize::Hamlet, villages: Villages::None, ..code }
+    Chosen {
+        town: TownSize::Hamlet,
+        villages: Villages::None,
+        ..code
+    }
 }
 
 /// `code` on another land seed: the town's and the people's own seeds, made for the old land, go with it.
 pub fn with_seed(code: Chosen, seed: f64) -> Chosen {
-    Chosen { seed, town_seed: None, people_seed: None, ..code }
+    Chosen {
+        seed,
+        town_seed: None,
+        people_seed: None,
+        ..code
+    }
 }
 
 /// The code a player typed or pasted (`read_code`), over the one they have: a whole code is taken as it is (the place's own
@@ -180,8 +231,15 @@ pub fn code_from(text: &str, current: Chosen) -> Option<Chosen> {
 /// The code step 1 opens with: `?code=` if the page's URL has one (a bare number: the seed), over `?world=` and
 /// `?options=` (the timing tools' worlds; a kind from before places is its place at its size), else the countryside's own
 /// from `seed`.
-pub fn first_code(code_text: Option<&str>, world: Option<(&str, PartialWorldOptions)>, seed: f64) -> Chosen {
-    let legacy = world.as_ref().and_then(|(k, _)| legacy_kind(k)).and_then(|(_, t)| t);
+pub fn first_code(
+    code_text: Option<&str>,
+    world: Option<(&str, PartialWorldOptions)>,
+    seed: f64,
+) -> Chosen {
+    let legacy = world
+        .as_ref()
+        .and_then(|(k, _)| legacy_kind(k))
+        .and_then(|(_, t)| t);
     let kind = place_of(world.as_ref().map_or("country", |(k, _)| k));
     let mut options = world.map(|(_, o)| o).unwrap_or_default();
     if options.town.is_none() {
@@ -204,7 +262,10 @@ pub fn options_of(code: &Chosen) -> WorldOptions {
 
 /// A name as the TS writes an enum's value.
 fn word<T: serde::Serialize>(v: T) -> String {
-    serde_json::to_value(v).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+    serde_json::to_value(v)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
 /// Step 1's land's key: its place, size, hills, woods and seed, and the land as shaped (none: as generated).
@@ -231,8 +292,12 @@ pub fn town_key(land: &str, code: &Chosen, site: Option<Pt>) -> String {
         word(code.town),
         word(code.villages),
         code.town_seed.map(js::number_to_string).unwrap_or_default(),
-        site.map(|[x, z]| format!("{},{}", js::number_to_string(js::round(x)), js::number_to_string(js::round(z))))
-            .unwrap_or_default()
+        site.map(|[x, z]| format!(
+            "{},{}",
+            js::number_to_string(js::round(x)),
+            js::number_to_string(js::round(z))
+        ))
+        .unwrap_or_default()
     )
 }
 
@@ -254,7 +319,10 @@ pub struct LayoutLike<'a> {
 
 /// The layout as the player left it (what Build makes the town from): the edits' plan, else the proposal's.
 pub fn layout_plan<'a>(layout: &LayoutLike<'a>) -> &'a NeighbourhoodDraft {
-    layout.history_draft.or(layout.plan).unwrap_or(layout.proposal_plan)
+    layout
+        .history_draft
+        .or(layout.plan)
+        .unwrap_or(layout.proposal_plan)
 }
 
 /// Step 3's key for `layout` built with `build_seed` (`build_key`).
@@ -350,34 +418,63 @@ fn road_sig(r: &RoadPlan) -> String {
 /// town's plan after an edit) has that `before` hadn't, added to `layout`'s roads (each once), and those `before` had that
 /// `after` hasn't (a road split or bent by the new one's junction, a street undone or removed) taken out where the layout
 /// has them. The layout itself when that changes none of its roads.
-pub fn added_streets(layout: &NeighbourhoodDraft, before: &NeighbourhoodDraft, after: &NeighbourhoodDraft) -> NeighbourhoodDraft {
+pub fn added_streets(
+    layout: &NeighbourhoodDraft,
+    before: &NeighbourhoodDraft,
+    after: &NeighbourhoodDraft,
+) -> NeighbourhoodDraft {
     if before.roads == after.roads {
         return layout.clone();
     }
     let was: BTreeSet<String> = before.roads.iter().map(road_sig).collect();
     let now: BTreeSet<String> = after.roads.iter().map(road_sig).collect();
-    let fresh: Vec<&RoadPlan> = after.roads.iter().filter(|r| !was.contains(&road_sig(r))).collect();
-    let gone: Vec<&RoadPlan> = before.roads.iter().filter(|r| !now.contains(&road_sig(r))).collect();
+    let fresh: Vec<&RoadPlan> = after
+        .roads
+        .iter()
+        .filter(|r| !was.contains(&road_sig(r)))
+        .collect();
+    let gone: Vec<&RoadPlan> = before
+        .roads
+        .iter()
+        .filter(|r| !now.contains(&road_sig(r)))
+        .collect();
     let had: BTreeSet<String> = layout.roads.iter().map(road_sig).collect();
     // (A piece of a road split by the new one's junction goes in only where the layout had that road, in its place.)
-    let in_layout: Vec<&RoadPlan> = gone.iter().copied().filter(|g| had.contains(&road_sig(g))).collect();
+    let in_layout: Vec<&RoadPlan> = gone
+        .iter()
+        .copied()
+        .filter(|g| had.contains(&road_sig(g)))
+        .collect();
     // (Nothing the layout has went, and nothing drawn: the layout as it was.)
     if fresh.is_empty() && in_layout.is_empty() {
         return layout.clone();
     }
-    let piece_of = |r: &RoadPlan| gone.iter().find(|g| r.points.iter().all(|p| on_line(*p, &g.points))).copied();
+    let piece_of = |r: &RoadPlan| {
+        gone.iter()
+            .find(|g| r.points.iter().all(|p| on_line(*p, &g.points)))
+            .copied()
+    };
     let added: Vec<RoadPlan> = fresh
         .iter()
         .filter(|r| {
             let whole = piece_of(r);
-            !had.contains(&road_sig(r)) && whole.is_none_or(|w| in_layout.iter().any(|x| std::ptr::eq(*x, w)))
+            !had.contains(&road_sig(r))
+                && whole.is_none_or(|w| in_layout.iter().any(|x| std::ptr::eq(*x, w)))
         })
         .map(|r| (*r).clone())
         .collect();
     let out: BTreeSet<String> = in_layout.iter().map(|r| road_sig(r)).collect();
-    let mut roads: Vec<RoadPlan> = layout.roads.iter().filter(|r| !out.contains(&road_sig(r))).cloned().collect();
+    let mut roads: Vec<RoadPlan> = layout
+        .roads
+        .iter()
+        .filter(|r| !out.contains(&road_sig(r)))
+        .cloned()
+        .collect();
     roads.extend(added);
-    NeighbourhoodDraft { roads, ..layout.clone() }
+    NeighbourhoodDraft {
+        roads,
+        ..layout.clone()
+    }
 }
 
 /// Whether point `p` is on the line through `pts` (within half a metre).
@@ -386,7 +483,11 @@ fn on_line(p: Pt, pts: &[Pt]) -> bool {
         let (a, b) = (pts[k - 1], pts[k]);
         let (dx, dz) = (b[0] - a[0], b[1] - a[1]);
         let len2 = dx * dx + dz * dz;
-        let u = if len2 != 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2).clamp(0.0, 1.0) } else { 0.0 };
+        let u = if len2 != 0.0 {
+            (((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         if (a[0] + u * dx - p[0]).hypot(a[1] + u * dz - p[1]) <= 0.5 {
             return true;
         }
@@ -404,7 +505,14 @@ pub fn people_seed_of(code: &WorldCode) -> u32 {
     if let Some(s) = code.people_seed {
         return js::to_uint32(s);
     }
-    js::to_uint32((hash(code.town_seed.unwrap_or(code.seed), PEOPLE_SALT, 0x5eed as f64) * 4294967296.0).floor())
+    js::to_uint32(
+        (hash(
+            code.town_seed.unwrap_or(code.seed),
+            PEOPLE_SALT,
+            0x5eed as f64,
+        ) * 4294967296.0)
+            .floor(),
+    )
 }
 
 /// Step 4's key: step 3's built town's (`build_key`) and the people's seed. The town is lived in again only when this
@@ -429,23 +537,37 @@ pub fn offer_page(town: &NeighbourhoodDraft, streams: &PeopleStreams, page: usiz
         .households
         .iter()
         .enumerate()
-        .map(|(i, h)| DraftHousehold { slot: i as f64, ..h.clone() })
+        .map(|(i, h)| DraftHousehold {
+            slot: i as f64,
+            ..h.clone()
+        })
         .collect();
     let lots: Vec<_> = town
         .households
         .iter()
         .enumerate()
-        .map(|(i, h)| client_worldgen::town_types::PlotSlot { index: i as f64, ..town.slots[h.slot as usize].clone() })
+        .map(|(i, h)| client_worldgen::town_types::PlotSlot {
+            index: i as f64,
+            ..town.slots[h.slot as usize].clone()
+        })
         .collect();
     let mut shown: BTreeSet<usize> = BTreeSet::new();
     let mut offer: Vec<f64> = Vec::new();
     for _ in 0..=page {
-        let mut rest: Vec<DraftHousehold> = all.iter().filter(|h| !shown.contains(&(h.slot as usize))).cloned().collect();
+        let mut rest: Vec<DraftHousehold> = all
+            .iter()
+            .filter(|h| !shown.contains(&(h.slot as usize)))
+            .cloned()
+            .collect();
         if rest.len() < FRESH_LEAST.min(all.len()) {
             shown.clear();
             rest = all.clone();
         }
-        let asked = NeighbourhoodDraft { slots: lots.clone(), households: rest, ..town.clone() };
+        let asked = NeighbourhoodDraft {
+            slots: lots.clone(),
+            households: rest,
+            ..town.clone()
+        };
         offer = offered(&asked, &mut rand, None);
         shown.extend(offer.iter().map(|i| *i as usize));
     }
@@ -453,7 +575,10 @@ pub fn offer_page(town: &NeighbourhoodDraft, streams: &PeopleStreams, page: usiz
         .iter()
         .map(|&i| {
             let h = &town.households[i as usize];
-            HomeRef { slot: h.slot as usize, flat: h.flat.map(|f| f as usize) }
+            HomeRef {
+                slot: h.slot as usize,
+                flat: h.flat.map(|f| f as usize),
+            }
         })
         .collect()
 }
@@ -472,7 +597,9 @@ pub struct LandStats {
 pub fn land_stats(draft: &NeighbourhoodDraft, field: Option<&Land>) -> LandStats {
     let (width, depth) = (draft.width, draft.depth);
     if let Some(f) = field {
-        let wet = (0..f.h.len()).filter(|&k| f.wl[k] != NONE && f.wl[k] > f.h[k]).count();
+        let wet = (0..f.h.len())
+            .filter(|&k| f.wl[k] != NONE && f.wl[k] > f.h[k])
+            .count();
         let woods = f.cover.iter().filter(|c| **c == COVER.woods).count();
         return LandStats {
             width,
@@ -586,7 +713,12 @@ pub fn move_in_request(m: &MoveIn) -> NewGameRequest {
                 .town
                 .households
                 .iter()
-                .filter(|h| home_key(HomeRef { slot: h.slot as usize, flat: h.flat.map(|x| x as usize) }) != *f)
+                .filter(|h| {
+                    home_key(HomeRef {
+                        slot: h.slot as usize,
+                        flat: h.flat.map(|x| x as usize),
+                    }) != *f
+                })
                 .cloned()
                 .collect(),
             ..(*m.town).clone()
@@ -613,7 +745,9 @@ pub fn town_on_move_in(
     if !request.fill {
         return request.town.clone();
     }
-    let seed = request.people_seed.map_or_else(|| js::to_uint32(random() * 4294967296.0), |s| s);
+    let seed = request
+        .people_seed
+        .unwrap_or_else(|| js::to_uint32(random() * 4294967296.0));
     let streams = people_streams(f64::from(seed));
     Arc::new(fill_town(
         content,
@@ -652,7 +786,12 @@ pub fn households_ahead(
         town,
         None,
         &people_streams(f64::from(people_seed)),
-        &FillOptions { tier, cap: None, avoid: vec![household.name.clone()], flat: None },
+        &FillOptions {
+            tier,
+            cap: None,
+            avoid: vec![household.name.clone()],
+            flat: None,
+        },
     ));
     out
 }

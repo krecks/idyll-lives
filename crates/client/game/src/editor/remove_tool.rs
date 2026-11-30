@@ -25,7 +25,11 @@ struct Removal {
     line: String,
 }
 
-fn removal(ed: &dyn TownEditor, p: Picked, goes: &mut Option<(usize, Result<Goes, String>)>) -> Option<Removal> {
+fn removal(
+    ed: &dyn TownEditor,
+    p: Picked,
+    goes: &mut Option<(usize, Result<Goes, String>)>,
+) -> Option<Removal> {
     let draft = ed.draft();
     let t = ed.t();
     match p {
@@ -35,7 +39,14 @@ fn removal(ed: &dyn TownEditor, p: Picked, goes: &mut Option<(usize, Result<Goes
             let flats = flats_line(s);
             Some(Removal {
                 ghosts: PartialGhosts {
-                    lots: vec![lot_ghost(&lot_box(&t, s), if why.is_some() { GhostLotTone::Bad } else { GhostLotTone::Gone })],
+                    lots: vec![lot_ghost(
+                        &lot_box(&t, s),
+                        if why.is_some() {
+                            GhostLotTone::Bad
+                        } else {
+                            GhostLotTone::Gone
+                        },
+                    )],
                     ..Default::default()
                 },
                 line: match why {
@@ -43,7 +54,9 @@ fn removal(ed: &dyn TownEditor, p: Picked, goes: &mut Option<(usize, Result<Goes
                     None => format!(
                         "Removes {}{}.",
                         s.name,
-                        flats.map(|f| format!(", and with it {f}")).unwrap_or_default()
+                        flats
+                            .map(|f| format!(", and with it {f}"))
+                            .unwrap_or_default()
                     ),
                 },
             })
@@ -67,18 +80,28 @@ fn removal(ed: &dyn TownEditor, p: Picked, goes: &mut Option<(usize, Result<Goes
                     let streets = made_streets_line(&draft, g);
                     Some(Removal {
                         ghosts: PartialGhosts {
-                            roads: g.roads.iter().map(|&i| road_ghost(&draft.roads[i], GhostRoadTone::Bad)).collect(),
+                            roads: g
+                                .roads
+                                .iter()
+                                .map(|&i| road_ghost(&draft.roads[i], GhostRoadTone::Bad))
+                                .collect(),
                             lots: g
                                 .lots
                                 .iter()
-                                .map(|&i| lot_ghost(&lot_box(&t, &draft.slots[i]), GhostLotTone::Gone))
+                                .map(|&i| {
+                                    lot_ghost(&lot_box(&t, &draft.slots[i]), GhostLotTone::Gone)
+                                })
                                 .collect(),
                             ..Default::default()
                         },
                         line: format!(
                             "Removes {}{}.{}",
                             r.name.as_deref().unwrap_or("this road"),
-                            if also.is_empty() { String::new() } else { format!(", and with it {}", listed(&also)) },
+                            if also.is_empty() {
+                                String::new()
+                            } else {
+                                format!(", and with it {}", listed(&also))
+                            },
                             streets.map(|s| format!(" {s}")).unwrap_or_default()
                         ),
                     })
@@ -106,7 +129,11 @@ impl RemoveTool {
     fn look(&mut self, ed: &mut dyn TownEditor, x: f64, y: f64) {
         self.last = Some((x, y));
         let draft = ed.draft();
-        if self.goes_of.as_ref().is_none_or(|d| !std::sync::Arc::ptr_eq(d, &draft)) {
+        if self
+            .goes_of
+            .as_ref()
+            .is_none_or(|d| !std::sync::Arc::ptr_eq(d, &draft))
+        {
             self.goes = None;
             self.goes_of = Some(draft);
         }
@@ -119,7 +146,9 @@ impl RemoveTool {
 
 impl StageTool for RemoveTool {
     fn down(&mut self, ed: &mut dyn TownEditor, x: f64, y: f64) -> bool {
-        let Some(p) = ed.pick(x, y, WHAT) else { return false };
+        let Some(p) = ed.pick(x, y, WHAT) else {
+            return false;
+        };
         let draft = ed.draft();
         match p {
             Picked::Lot(slot) => {

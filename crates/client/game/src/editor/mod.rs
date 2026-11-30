@@ -6,6 +6,7 @@
 pub mod chosen;
 pub mod ghosts;
 mod glob;
+pub mod idea_toasts;
 pub mod layout_api;
 pub mod lot_choice;
 pub mod lot_tool;

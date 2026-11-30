@@ -63,7 +63,11 @@ fn tap(tool: &mut StreetTool, ed: &mut FakeEditor, x: f64, y: f64) {
 }
 
 fn bad_stretches(l: &LiveStreet) -> Vec<Stretch> {
-    l.stretches.iter().copied().filter(|s| s.tone == StretchTone::Bad).collect()
+    l.stretches
+        .iter()
+        .copied()
+        .filter(|s| s.tone == StretchTone::Bad)
+        .collect()
 }
 
 mod drawing {
@@ -103,16 +107,33 @@ mod agree_with_draw_street {
     use super::*;
 
     #[test]
-    fn a_street_from_the_high_street_across_the_river_to_far_lane_a_bridge_finished_no_reason_against_it() {
+    fn a_street_from_the_high_street_across_the_river_to_far_lane_a_bridge_finished_no_reason_against_it()
+     {
         let draft = town(30.0, None);
-        let (l, d) = both(&draft, &[[87.0, MAIN_Z + 8.0], [87.0, FAR_Z - 8.0]], RoadKind::Street);
+        let (l, d) = both(
+            &draft,
+            &[[87.0, MAIN_Z + 8.0], [87.0, FAR_Z - 8.0]],
+            RoadKind::Street,
+        );
         assert_eq!(l.why, None);
         assert!(l.reached);
-        assert_eq!(l.joins.iter().map(|j| j.ok).collect::<Vec<_>>(), vec![true, true]);
-        assert_eq!(l.bridges, vec![30.0]);
-        assert_eq!(l.stretches.iter().filter(|s| s.tone == StretchTone::Bridge).count(), 1);
         assert_eq!(
-            runs_of(&l.line, &l.stretches).iter().map(|r| r.tone).collect::<Vec<_>>(),
+            l.joins.iter().map(|j| j.ok).collect::<Vec<_>>(),
+            vec![true, true]
+        );
+        assert_eq!(l.bridges, vec![30.0]);
+        assert_eq!(
+            l.stretches
+                .iter()
+                .filter(|s| s.tone == StretchTone::Bridge)
+                .count(),
+            1
+        );
+        assert_eq!(
+            runs_of(&l.line, &l.stretches)
+                .iter()
+                .map(|r| r.tone)
+                .collect::<Vec<_>>(),
             vec![RunTone::New, RunTone::Bridge, RunTone::New]
         );
         assert_eq!(refusal(&d), None);
@@ -124,34 +145,56 @@ mod agree_with_draw_street {
         tones.sort();
         assert_eq!(tones, vec!["Bridge", "Join", "New", "New"]);
         assert_eq!(
-            g.roads.iter().find(|r| r.tone == GhostRoadTone::Join).unwrap().points,
+            g.roads
+                .iter()
+                .find(|r| r.tone == GhostRoadTone::Join)
+                .unwrap()
+                .points,
             draft.roads[2].points
         );
     }
 
     #[test]
-    fn over_a_footpath_by_the_bank_and_the_river_into_the_open_on_the_far_side_a_bridge_the_footpath_crossed() {
+    fn over_a_footpath_by_the_bank_and_the_river_into_the_open_on_the_far_side_a_bridge_the_footpath_crossed()
+     {
         let mut draft = town(30.0, None);
         let mut pts = line(60.0, MAIN_Z + 3.5, 60.0, 192.0);
         pts.extend(line(60.0, 192.0, 200.0, 192.0).into_iter().skip(1));
-        let mut trail = road(pts, [RoadEnd::Join, RoadEnd::Dead], RoadKind::Trail, Some(0.0), "Ashmouth Fishing Jetty Trail");
+        let mut trail = road(
+            pts,
+            [RoadEnd::Join, RoadEnd::Dead],
+            RoadKind::Trail,
+            Some(0.0),
+            "Ashmouth Fishing Jetty Trail",
+        );
         trail.width = 2.0;
         draft.roads.push(trail);
-        let (l, d) = both(&draft, &[[130.0, MAIN_Z + 8.0], [126.0, 190.0], [120.0, 265.0]], RoadKind::Street);
+        let (l, d) = both(
+            &draft,
+            &[[130.0, MAIN_Z + 8.0], [126.0, 190.0], [120.0, 265.0]],
+            RoadKind::Street,
+        );
         assert_eq!(l.why, None);
         assert_eq!(l.open, None);
         assert_eq!(l.bridges.len(), 1);
         assert_eq!(refusal(&d), None);
         let made = d.unwrap().draft;
         assert_eq!(
-            made.roads.iter().filter(|r| r.name.as_deref().is_some_and(|n| n.starts_with("Ashmouth"))).count(),
+            made.roads
+                .iter()
+                .filter(|r| r.name.as_deref().is_some_and(|n| n.starts_with("Ashmouth")))
+                .count(),
             2
         );
     }
 
     #[test]
     fn a_crossing_too_wide_for_a_bridge_red_over_the_water_the_same_reason() {
-        let (l, d) = both(&town(80.0, None), &[[87.0, MAIN_Z + 8.0], [87.0, FAR_Z - 8.0]], RoadKind::Street);
+        let (l, d) = both(
+            &town(80.0, None),
+            &[[87.0, MAIN_Z + 8.0], [87.0, FAR_Z - 8.0]],
+            RoadKind::Street,
+        );
         assert!(l.why.is_some());
         assert_eq!(l.why, refusal(&d));
         let bad = bad_stretches(&l)[0];
@@ -164,17 +207,31 @@ mod agree_with_draw_street {
     fn a_tight_bend_red_where_it_bends_the_same_reason() {
         let (l, d) = both(
             &town(30.0, None),
-            &[[250.0, MAIN_Z - 8.0], [250.0, 60.0], [262.0, 66.0], [250.0, 30.0]],
+            &[
+                [250.0, MAIN_Z - 8.0],
+                [250.0, 60.0],
+                [262.0, 66.0],
+                [250.0, 30.0],
+            ],
             RoadKind::Street,
         );
         assert_eq!(l.why.as_deref(), Some("it bends tighter than 9 m"));
         assert_eq!(refusal(&d), l.why);
-        assert!(l.stretches.iter().any(|s| s.tone == StretchTone::Bad && s.to - s.from < 40.0));
+        assert!(
+            l.stretches
+                .iter()
+                .any(|s| s.tone == StretchTone::Bad && s.to - s.from < 40.0)
+        );
     }
 
     #[test]
-    fn a_junction_within_14_m_of_another_slides_along_the_road_to_where_there_is_room_with_none_either_side_its_mark_red() {
-        let (l, d) = both(&town(30.0, None), &[[LANE_X + 6.0, MAIN_Z - 8.0], [LANE_X + 6.0, 62.0]], RoadKind::Street);
+    fn a_junction_within_14_m_of_another_slides_along_the_road_to_where_there_is_room_with_none_either_side_its_mark_red()
+     {
+        let (l, d) = both(
+            &town(30.0, None),
+            &[[LANE_X + 6.0, MAIN_Z - 8.0], [LANE_X + 6.0, 62.0]],
+            RoadKind::Street,
+        );
         assert_eq!(l.why, None);
         assert_eq!(refusal(&d), None);
         assert_eq!(l.joins.len(), 1);
@@ -190,8 +247,17 @@ mod agree_with_draw_street {
             Some(0.0),
             "Bell Lane",
         ));
-        let (l, d) = both(&crowded, &[[LANE_X + 10.0, MAIN_Z - 8.0], [LANE_X + 10.0, 62.0]], RoadKind::Street);
-        assert!(l.why.as_deref().unwrap().contains("within 14 m of another junction"));
+        let (l, d) = both(
+            &crowded,
+            &[[LANE_X + 10.0, MAIN_Z - 8.0], [LANE_X + 10.0, 62.0]],
+            RoadKind::Street,
+        );
+        assert!(
+            l.why
+                .as_deref()
+                .unwrap()
+                .contains("within 14 m of another junction")
+        );
         assert_eq!(refusal(&d), l.why);
         assert!(l.joins.iter().any(|j| !j.ok));
     }
@@ -200,7 +266,11 @@ mod agree_with_draw_street {
     fn a_road_alongside_another_red_where_it_runs_alongside_the_same_reason() {
         let (l, d) = both(
             &town(30.0, None),
-            &[[100.0, MAIN_Z - 30.0], [100.0, MAIN_Z - 12.0], [300.0, MAIN_Z - 12.0]],
+            &[
+                [100.0, MAIN_Z - 30.0],
+                [100.0, MAIN_Z - 12.0],
+                [300.0, MAIN_Z - 12.0],
+            ],
             RoadKind::Street,
         );
         assert!(l.why.is_some());
@@ -210,46 +280,77 @@ mod agree_with_draw_street {
 
     #[test]
     fn a_footpath_over_the_water_the_same_reason() {
-        let (l, d) = both(&town(30.0, None), &[[87.0, MAIN_Z + 8.0], [87.0, FAR_Z - 8.0]], RoadKind::Trail);
-        assert_eq!(l.why.as_deref(), Some("a footpath does not cross the water"));
+        let (l, d) = both(
+            &town(30.0, None),
+            &[[87.0, MAIN_Z + 8.0], [87.0, FAR_Z - 8.0]],
+            RoadKind::Trail,
+        );
+        assert_eq!(
+            l.why.as_deref(),
+            Some("a footpath does not cross the water")
+        );
         assert_eq!(refusal(&d), l.why);
     }
 
     #[test]
-    fn a_dead_end_longer_than_a_court_is_drawn_as_it_is_a_bridge_with_no_road_beyond_it_is_not_finished_yet() {
-        let (l, d) = both(&town(30.0, None), &[[250.0, MAIN_Z - 8.0], [250.0, 30.0]], RoadKind::Street);
+    fn a_dead_end_longer_than_a_court_is_drawn_as_it_is_a_bridge_with_no_road_beyond_it_is_not_finished_yet()
+     {
+        let (l, d) = both(
+            &town(30.0, None),
+            &[[250.0, MAIN_Z - 8.0], [250.0, 30.0]],
+            RoadKind::Street,
+        );
         assert_eq!(l.why, None);
         assert_eq!(l.open, None);
         assert_eq!(refusal(&d), None);
         // (Over the river and ending 5 m past it: the bridge has no road on beyond it yet.)
-        let (l, d) = both(&town(30.0, None), &[[87.0, MAIN_Z + 8.0], [87.0, RIVER_Z + 35.0]], RoadKind::Street);
+        let (l, d) = both(
+            &town(30.0, None),
+            &[[87.0, MAIN_Z + 8.0], [87.0, RIVER_Z + 35.0]],
+            RoadKind::Street,
+        );
         assert_eq!(l.why, None);
         assert!(!l.reached);
-        assert!(l.open.as_deref().unwrap().starts_with("a bridge needs a road on at each end"));
+        assert!(
+            l.open
+                .as_deref()
+                .unwrap()
+                .starts_with("a bridge needs a road on at each end")
+        );
         assert!(bad_stretches(&l).is_empty());
         assert!(unfinished(&refusal(&d).unwrap()));
         // (A street joining no road is unfinished too; a tight bend is not.)
-        let none = drawn(&town(30.0, None), &[[250.0, 20.0], [250.0, 70.0]], RoadKind::Street);
+        let none = drawn(
+            &town(30.0, None),
+            &[[250.0, 20.0], [250.0, 70.0]],
+            RoadKind::Street,
+        );
         assert!(unfinished(&refusal(&none).unwrap()));
         assert!(!unfinished("it bends tighter than 9 m"));
     }
 
     #[test]
-    fn a_street_up_a_steep_slope_is_tinted_where_it_would_need_more_cut_or_fill_than_the_settle_allows() {
+    fn a_street_up_a_steep_slope_is_tinted_where_it_would_need_more_cut_or_fill_than_the_settle_allows()
+     {
         let mut steep = blank_land(W, D, "drawn");
         // (Rising 30 m over 40 m north of the high street: z 60 to 20.)
         let cols = steep.cols as usize;
         for j in 0..steep.rows as usize {
             for i in 0..cols {
-                steep.h[j * cols + i] =
-                    client_base::js::round(((60.0 - j as f64 * 2.0) * 0.75).clamp(0.0, 30.0) * 100.0) as i16;
+                steep.h[j * cols + i] = client_base::js::round(
+                    ((60.0 - j as f64 * 2.0) * 0.75).clamp(0.0, 30.0) * 100.0,
+                ) as i16;
             }
         }
         let up: Vec<Pt> = vec![[250.0, MAIN_Z - 8.0], [250.0, 20.0], [250.0, 2.0]];
         // (Out of the town's box: inside it the settle lays the land to the town's plane first.)
         let mut draft = town(30.0, Some(steep.clone()));
         let a = draft.open.as_mut().unwrap().areas[0].clone();
-        draft.open.as_mut().unwrap().areas[0] = client_base::protocol_town::TownArea { z: MAIN_Z - 5.0, d: 150.0, ..a };
+        draft.open.as_mut().unwrap().areas[0] = client_base::protocol_town::TownArea {
+            z: MAIN_Z - 5.0,
+            d: 150.0,
+            ..a
+        };
         let l = live(&draft, &up, opts(RoadKind::Street));
         assert!(l.steep);
         // (In the settle's own words: `over_words`.)
@@ -262,19 +363,28 @@ mod agree_with_draw_street {
         assert!(l.excess);
         assert_eq!(l.why, None);
         assert!(l.stretches.iter().any(|s| s.tone == StretchTone::Bad));
-        let flat = live(&town(30.0, Some(blank_land(W, D, "drawn"))), &up, opts(RoadKind::Street));
+        let flat = live(
+            &town(30.0, Some(blank_land(W, D, "drawn"))),
+            &up,
+            opts(RoadKind::Street),
+        );
         assert!(!flat.steep);
         assert_eq!(flat.why, None);
         // Inside the town's box the same slope is not judged.
         let mut in_town = town(30.0, Some(steep));
         let a = in_town.open.as_ref().unwrap().areas[0].clone();
-        in_town.open.as_mut().unwrap().areas[0] = client_base::protocol_town::TownArea { z: 0.0, d: 250.0, ..a };
+        in_town.open.as_mut().unwrap().areas[0] = client_base::protocol_town::TownArea {
+            z: 0.0,
+            d: 250.0,
+            ..a
+        };
         assert!(!live(&in_town, &up, opts(RoadKind::Street)).steep);
     }
 }
 
 #[test]
-fn a_country_road_whose_dead_end_stretch_draw_street_makes_a_street_says_so_once_draw_street_has_had_its_say() {
+fn a_country_road_whose_dead_end_stretch_draw_street_makes_a_street_says_so_once_draw_street_has_had_its_say()
+ {
     let draft = town(30.0, None);
     // (South off Far Lane, out of the town's box: a country road as the live checks have it; drawn, a street of no area.)
     let pts: Vec<Pt> = vec![[200.0, FAR_Z + 6.0], [200.0, 380.0]];
@@ -291,13 +401,29 @@ fn a_country_road_whose_dead_end_stretch_draw_street_makes_a_street_says_so_once
     // Split at a bridge, the stretch before it a country road and the one past it made a street.
     let r = |kind: RoadKind, bridge: Option<[f64; 2]>| RoadPlan {
         bridge,
-        ..road(line(0.0, 0.0, 0.0, 40.0), [RoadEnd::Join, RoadEnd::Join], kind, None, "x")
+        ..road(
+            line(0.0, 0.0, 0.0, 40.0),
+            [RoadEnd::Join, RoadEnd::Join],
+            kind,
+            None,
+            "x",
+        )
     };
     let mut roads = draft.roads.clone();
-    roads.extend([r(RoadKind::Country, None), r(RoadKind::Country, Some([5.0, 30.0])), r(RoadKind::Street, None)]);
+    roads.extend([
+        r(RoadKind::Country, None),
+        r(RoadKind::Country, Some([5.0, 30.0])),
+        r(RoadKind::Street, None),
+    ]);
     let split = client_worldgen::edit::Made {
         made: Some(vec![4, 5, 6]),
-        ..client_worldgen::edit::Made::of(NeighbourhoodDraft { roads, ..draft.clone() }, vec![])
+        ..client_worldgen::edit::Made::of(
+            NeighbourhoodDraft {
+                roads,
+                ..draft.clone()
+            },
+            vec![],
+        )
     };
     let with = LiveStreet {
         bridges: vec![24.0],
@@ -317,7 +443,13 @@ mod tool {
         let mut ed = FakeEditor::new(town(30.0, None));
         let mut tool = StreetTool::new(&mut ed);
         tool.hover(&mut ed, 87.0, MAIN_Z + 12.0);
-        assert!(ed.hint().unwrap().contains("Click to start a street off High Street"), "{:?}", ed.hint());
+        assert!(
+            ed.hint()
+                .unwrap()
+                .contains("Click to start a street off High Street"),
+            "{:?}",
+            ed.hint()
+        );
         tap(&mut tool, &mut ed, 87.0, MAIN_Z + 8.0);
         tool.hover(&mut ed, 87.0, 160.0);
         assert!(!ed.said.ghosts.as_ref().unwrap().roads.is_empty());
@@ -326,31 +458,50 @@ mod tool {
         assert_eq!(ed.draft.roads.len(), 4);
         tool.hover(&mut ed, 87.0, FAR_Z - 3.0);
         let hint = ed.hint().unwrap().to_string();
-        assert!(hint.contains("with a 30 m bridge. Joins Far Lane — click to finish"), "{hint}");
+        assert!(
+            hint.contains("with a 30 m bridge. Joins Far Lane — click to finish"),
+            "{hint}"
+        );
         tap(&mut tool, &mut ed, 87.0, FAR_Z - 3.0);
         assert_eq!(ed.said.refusals, Vec::<String>::new());
         assert!(ed.draft.roads.iter().any(|r| r.bridge.is_some()));
         // Split at its bridge: the stretch picked is the one nearest the last click (on to Far Lane), not the deck nor
         // the stretch before the bridge; the card lists all three.
         let stretches = drawn_stretches(&ed.draft.roads, &ed.choices.street.drawn);
-        assert_eq!(stretches.iter().map(|x| x.deck).collect::<Vec<_>>(), vec![false, true, false]);
+        assert_eq!(
+            stretches.iter().map(|x| x.deck).collect::<Vec<_>>(),
+            vec![false, true, false]
+        );
         let Some(super::super::super::pick::Picked::Road(picked)) = ed.said.selected else {
             panic!("a road picked")
         };
         assert!(stretches.iter().any(|x| x.road == picked));
         let r = &ed.draft.roads[picked];
         assert!(r.bridge.is_none());
-        assert!(r.points.iter().map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max) > FAR_Z - 10.0);
+        assert!(
+            r.points
+                .iter()
+                .map(|p| p[1])
+                .fold(f64::NEG_INFINITY, f64::max)
+                > FAR_Z - 10.0
+        );
         // Nothing left being drawn: a key goes to the editor (Esc puts the tool down).
         assert!(!tool.key(&mut ed, "Escape"));
     }
 
     #[test]
-    fn the_stretch_picked_after_a_split_the_nearest_the_point_given_a_deck_only_when_nothing_else_is_near() {
+    fn the_stretch_picked_after_a_split_the_nearest_the_point_given_a_deck_only_when_nothing_else_is_near()
+     {
         let r = |points: Vec<Pt>, bridge: Option<[f64; 2]>| RoadPlan {
             bridge,
             width: 7.0,
-            ..road(points, [RoadEnd::Join, RoadEnd::Join], RoadKind::Street, None, "")
+            ..road(
+                points,
+                [RoadEnd::Join, RoadEnd::Join],
+                RoadKind::Street,
+                None,
+                "",
+            )
         };
         let mut roads = vec![
             r(line(0.0, 0.0, 0.0, 50.0), None),
@@ -368,7 +519,13 @@ mod tool {
         assert_eq!(stretch_near(&roads, &[], [0.0, 70.0]), None);
         // The card lists them while the draft has them as named; not once one is gone or renamed.
         let named: Vec<(usize, String)> = (0..3).map(|i| (i, String::new())).collect();
-        assert_eq!(drawn_stretches(&roads, &named).iter().map(|x| x.deck).collect::<Vec<_>>(), vec![false, true, false]);
+        assert_eq!(
+            drawn_stretches(&roads, &named)
+                .iter()
+                .map(|x| x.deck)
+                .collect::<Vec<_>>(),
+            vec![false, true, false]
+        );
         let mut renamed = named.clone();
         renamed[0].1 = "Other Road".into();
         assert_eq!(drawn_stretches(&roads, &renamed), vec![]);
@@ -391,35 +548,55 @@ mod tool {
         assert!(tool.key(&mut ed, "Enter"));
         assert_eq!(ed.said.refusals, Vec::<String>::new());
         assert_eq!(ed.draft.roads[4].ends, [RoadEnd::Join, RoadEnd::Dead]);
-        assert_eq!(ed.said.selected, Some(super::super::super::pick::Picked::Road(4)));
+        assert_eq!(
+            ed.said.selected,
+            Some(super::super::super::pick::Picked::Road(4))
+        );
     }
 
     #[test]
-    fn enter_on_a_bridge_with_no_road_beyond_it_or_a_street_refused_keeps_what_was_drawn_and_says_why() {
+    fn enter_on_a_bridge_with_no_road_beyond_it_or_a_street_refused_keeps_what_was_drawn_and_says_why()
+     {
         let mut ed = FakeEditor::new(town(30.0, None));
         let mut tool = StreetTool::new(&mut ed);
         tap(&mut tool, &mut ed, 87.0, MAIN_Z + 8.0);
         tap(&mut tool, &mut ed, 87.0, RIVER_Z + 35.0);
         tool.key(&mut ed, "Enter");
-        assert!(ed.said.refusals.last().unwrap().contains("a bridge needs a road on at each end"));
+        assert!(
+            ed.said
+                .refusals
+                .last()
+                .unwrap()
+                .contains("a bridge needs a road on at each end")
+        );
         assert_eq!(ed.draft.roads.len(), 4);
         assert!(tool.key(&mut ed, "Backspace"));
     }
 
     #[test]
-    fn enter_ends_the_street_where_the_pointer_rests_as_the_hint_says_the_last_click_over_the_water_the_pointer_on_the_far_bank() {
+    fn enter_ends_the_street_where_the_pointer_rests_as_the_hint_says_the_last_click_over_the_water_the_pointer_on_the_far_bank()
+     {
         let mut ed = FakeEditor::new(town(30.0, None));
         let mut tool = StreetTool::new(&mut ed);
         tap(&mut tool, &mut ed, 87.0, MAIN_Z + 8.0);
         tap(&mut tool, &mut ed, 87.0, RIVER_Z + 15.0);
         // (Ended at the last click, it would be a bridge with no road beyond it.)
         tool.hover(&mut ed, 87.0, RIVER_Z + 55.0);
-        assert!(ed.hint().unwrap().contains("Enter or a double click ends it here as a dead end"), "{:?}", ed.hint());
+        assert!(
+            ed.hint()
+                .unwrap()
+                .contains("Enter or a double click ends it here as a dead end"),
+            "{:?}",
+            ed.hint()
+        );
         tool.key(&mut ed, "Enter");
         assert_eq!(ed.said.refusals, Vec::<String>::new());
         let made = &ed.draft.roads[4..];
         assert!(made.iter().any(|r| r.bridge.is_some()));
-        let far = made.iter().find(|r| r.ends.contains(&RoadEnd::Dead)).unwrap();
+        let far = made
+            .iter()
+            .find(|r| r.ends.contains(&RoadEnd::Dead))
+            .unwrap();
         assert!((far.points.last().unwrap()[1] - (RIVER_Z + 55.0)).abs() < 0.5);
     }
 
@@ -448,7 +625,10 @@ mod tool {
         tool.up(&mut ed);
         assert_eq!(ed.said.refusals, Vec::<String>::new());
         assert!(ed.draft.roads.iter().any(|r| r.bridge.is_some()));
-        assert!(matches!(ed.said.selected, Some(super::super::super::pick::Picked::Road(_))));
+        assert!(matches!(
+            ed.said.selected,
+            Some(super::super::super::pick::Picked::Road(_))
+        ));
     }
 }
 
@@ -459,13 +639,29 @@ fn hill_town() -> NeighbourhoodDraft {
     let cols = land.cols as usize;
     for j in 0..land.rows as usize {
         for i in 0..cols {
-            land.h[j * cols + i] = if j as f64 * LAND_CELL >= 125.0 { 1200 } else { 0 };
+            land.h[j * cols + i] = if j as f64 * LAND_CELL >= 125.0 {
+                1200
+            } else {
+                0
+            };
         }
     }
     let mut draft = town(30.0, Some(land));
-    draft.roads.push(road(line(200.0, 140.0, 380.0, 140.0), [RoadEnd::Dead, RoadEnd::Join], RoadKind::Country, None, "Hill Road"));
+    draft.roads.push(road(
+        line(200.0, 140.0, 380.0, 140.0),
+        [RoadEnd::Dead, RoadEnd::Join],
+        RoadKind::Country,
+        None,
+        "Hill Road",
+    ));
     let a = draft.open.as_ref().unwrap().areas[0].clone();
-    draft.open.as_mut().unwrap().areas[0] = client_base::protocol_town::TownArea { x: 50.0, z: 20.0, w: 150.0, d: 60.0, ..a };
+    draft.open.as_mut().unwrap().areas[0] = client_base::protocol_town::TownArea {
+        x: 50.0,
+        z: 20.0,
+        w: 150.0,
+        d: 60.0,
+        ..a
+    };
     draft
 }
 
@@ -473,7 +669,8 @@ mod climb {
     use super::*;
 
     #[test]
-    fn a_roads_steepest_climb_from_its_profile_is_measure_lands_over_a_gentle_slope_and_a_steep_one_a_street_and_a_country_road() {
+    fn a_roads_steepest_climb_from_its_profile_is_measure_lands_over_a_gentle_slope_and_a_steep_one_a_street_and_a_country_road()
+     {
         for rise in [0.05, 0.1, 0.2] {
             for kind in [RoadKind::Street, RoadKind::Country] {
                 let mut land: Land = blank_land(W, D, "drawn");
@@ -485,11 +682,19 @@ mod climb {
                         ) as i16;
                     }
                 }
-                let points: Vec<Pt> = (0..151).map(|k| [60.0 + k as f64, 200.0 + (k as f64 / 20.0).sin() * 10.0]).collect();
+                let points: Vec<Pt> = (0..151)
+                    .map(|k| [60.0 + k as f64, 200.0 + (k as f64 / 20.0).sin() * 10.0])
+                    .collect();
                 let mut meta: WorldMeta = serde_json::from_value(serde_json::json!({})).unwrap();
                 meta.roads = Some(vec![RoadPlan {
                     width: 7.0,
-                    ..road(points.clone(), [RoadEnd::Dead, RoadEnd::Dead], kind, None, "")
+                    ..road(
+                        points.clone(),
+                        [RoadEnd::Dead, RoadEnd::Dead],
+                        kind,
+                        None,
+                        "",
+                    )
                 }]);
                 meta.roads.as_mut().unwrap()[0].name = None;
                 let world = FollowParts {
@@ -501,8 +706,18 @@ mod climb {
                 };
                 let measured = measure_land(&world, &land, &land, 0.0, false);
                 let l = climb_of(&profile_of(&points, kind, &land, (None, None)), kind, None);
-                let grade = measured.slopes.grade.iter().find(|(k, _)| *k == kind).unwrap().1;
-                assert!((l.steepest - grade).abs() < 5e-7, "{kind:?} {rise}: {} vs {grade}", l.steepest);
+                let grade = measured
+                    .slopes
+                    .grade
+                    .iter()
+                    .find(|(k, _)| *k == kind)
+                    .unwrap()
+                    .1;
+                assert!(
+                    (l.steepest - grade).abs() < 5e-7,
+                    "{kind:?} {rise}: {} vs {grade}",
+                    l.steepest
+                );
                 assert_eq!(!l.over.is_empty(), measured.roads.contains(&0));
                 assert!(l.steepest <= client_base::road_kinds::kind_info(Some(kind)).grade + 1e-4);
             }
@@ -510,17 +725,22 @@ mod climb {
     }
 
     #[test]
-    fn a_street_between_two_roads_at_different_heights_red_said_in_the_settles_words_clearly_too_steep_the_tool_refuses_it() {
+    fn a_street_between_two_roads_at_different_heights_red_said_in_the_settles_words_clearly_too_steep_the_tool_refuses_it()
+     {
         let draft = hill_town();
         let up: Vec<Pt> = vec![[250.0, MAIN_Z - 8.0], [250.0, 142.0]];
         let l = live(&draft, &up, opts(RoadKind::Street));
         assert_eq!(l.why, None);
         assert!(l.reached);
         assert_eq!(l.kind, Some(RoadKind::Country));
-        assert!(l.climb > client_base::road_kinds::kind_info(Some(RoadKind::Country)).grade + 0.01 + 0.03);
+        assert!(
+            l.climb
+                > client_base::road_kinds::kind_info(Some(RoadKind::Country)).grade + 0.01 + 0.03
+        );
         let slope = l.slope.clone().unwrap();
         assert!(
-            slope.starts_with("it would climb ") && slope.ends_with(" %, more than a country may (12 %)"),
+            slope.starts_with("it would climb ")
+                && slope.ends_with(" %, more than a country may (12 %)"),
             "{slope}"
         );
         assert!(l.excess);
@@ -536,7 +756,10 @@ mod climb {
         tap(&mut tool, &mut ed, 250.0, MAIN_Z - 8.0);
         tool.hover(&mut ed, 250.0, 142.0);
         let hint = ed.hint().unwrap().to_string();
-        assert!(hint.starts_with("It would climb ") && hint.contains("Draw it another way"), "{hint}");
+        assert!(
+            hint.starts_with("It would climb ") && hint.contains("Draw it another way"),
+            "{hint}"
+        );
         tap(&mut tool, &mut ed, 250.0, 142.0);
         assert_eq!(ed.said.refusals.last(), l.slope.as_ref());
         assert_eq!(ed.draft.roads.len(), 5);
@@ -548,30 +771,60 @@ mod magnet {
     use super::*;
 
     #[test]
-    fn the_pointer_is_pulled_to_a_road_a_dead_end_or_the_edge_within_28_px_not_back_to_the_road_it_starts_on_near_its_start() {
+    fn the_pointer_is_pulled_to_a_road_a_dead_end_or_the_edge_within_28_px_not_back_to_the_road_it_starts_on_near_its_start()
+     {
         assert_eq!(pull_reach(1.0), 28.0);
         assert_eq!(pull_reach(0.1), 10.0);
         assert_eq!(pull_reach(5.0), 40.0);
         let draft = town(30.0, None);
         let (at, pull) = pull_at(&draft, [120.0, 80.0], 28.0, RoadKind::Street, None);
         let pull = pull.unwrap();
-        assert_eq!((pull.kind, pull.road), (client_worldgen::edit::streets::MagnetKind::Road, 0));
-        assert!((at[1] - (MAIN_Z - 5.5)).abs() < 1e-6);
-        assert_eq!(pull_at(&draft, [120.0, 80.0], 10.0, RoadKind::Street, None), ([120.0, 80.0], None));
-        // (A street begun by the high street at x 120: not pulled back onto it within 30 m, but further along.)
-        assert!(pull_at(&draft, [125.0, 75.0], 28.0, RoadKind::Street, Some([120.0, 92.0])).1.is_none());
         assert_eq!(
-            pull_at(&draft, [160.0, 75.0], 28.0, RoadKind::Street, Some([120.0, 92.0])).1.map(|p| p.road),
+            (pull.kind, pull.road),
+            (client_worldgen::edit::streets::MagnetKind::Road, 0)
+        );
+        assert!((at[1] - (MAIN_Z - 5.5)).abs() < 1e-6);
+        assert_eq!(
+            pull_at(&draft, [120.0, 80.0], 10.0, RoadKind::Street, None),
+            ([120.0, 80.0], None)
+        );
+        // (A street begun by the high street at x 120: not pulled back onto it within 30 m, but further along.)
+        assert!(
+            pull_at(
+                &draft,
+                [125.0, 75.0],
+                28.0,
+                RoadKind::Street,
+                Some([120.0, 92.0])
+            )
+            .1
+            .is_none()
+        );
+        assert_eq!(
+            pull_at(
+                &draft,
+                [160.0, 75.0],
+                28.0,
+                RoadKind::Street,
+                Some([120.0, 92.0])
+            )
+            .1
+            .map(|p| p.road),
             Some(0)
         );
     }
 
     #[test]
-    fn a_click_20_m_off_a_road_starts_the_street_on_it_with_the_ground_ten_times_nearer_zoomed_in_not() {
+    fn a_click_20_m_off_a_road_starts_the_street_on_it_with_the_ground_ten_times_nearer_zoomed_in_not()
+     {
         let mut ed = FakeEditor::new(town(30.0, None));
         let mut tool = StreetTool::new(&mut ed);
         tool.hover(&mut ed, 120.0, 80.0);
-        assert!(ed.hint().unwrap().contains("Click to start a street off High Street"));
+        assert!(
+            ed.hint()
+                .unwrap()
+                .contains("Click to start a street off High Street")
+        );
         tap(&mut tool, &mut ed, 120.0, 80.0);
         tap(&mut tool, &mut ed, 120.0, 62.0);
         tool.key(&mut ed, "Enter");
@@ -582,11 +835,16 @@ mod magnet {
         near.scale = Some(0.1);
         let mut zoomed = StreetTool::new(&mut near);
         zoomed.hover(&mut near, 120.0, 80.0);
-        assert!(near.hint().unwrap().contains("Click on a road to start a street off it"));
+        assert!(
+            near.hint()
+                .unwrap()
+                .contains("Click on a road to start a street off it")
+        );
     }
 
     #[test]
-    fn a_corner_set_near_a_road_stays_where_it_is_set_when_the_street_pulled_there_would_be_refused() {
+    fn a_corner_set_near_a_road_stays_where_it_is_set_when_the_street_pulled_there_would_be_refused()
+     {
         let mut ed = FakeEditor::new(town(30.0, None));
         let mut tool = StreetTool::new(&mut ed);
         tap(&mut tool, &mut ed, 100.0, MAIN_Z - 8.0);
@@ -596,12 +854,21 @@ mod magnet {
         assert_eq!(ed.draft.roads.len(), 4);
         assert_eq!(ed.said.refusals, Vec::<String>::new());
         // (The line as drawn ends at the corner, not on the high street.)
-        let ends: Vec<Pt> = ed.said.ghosts.as_ref().unwrap().roads.iter().map(|r| *r.points.last().unwrap()).collect();
+        let ends: Vec<Pt> = ed
+            .said
+            .ghosts
+            .as_ref()
+            .unwrap()
+            .roads
+            .iter()
+            .map(|r| *r.points.last().unwrap())
+            .collect();
         assert!(ends.iter().any(|[x, z]| (x - 160.0).hypot(z - 75.0) < 1.0));
     }
 
     #[test]
-    fn enter_carries_a_street_ended_short_of_a_road_on_to_it_within_24_m_past_that_it_ends_as_a_dead_end() {
+    fn enter_carries_a_street_ended_short_of_a_road_on_to_it_within_24_m_past_that_it_ends_as_a_dead_end()
+     {
         let draft = town(30.0, None);
         let ask = StreetAsk {
             kind: RoadKind::Street,
@@ -630,7 +897,9 @@ mod magnet {
         ed.clock += 300.0;
         tool.tick(&mut ed);
         assert!(
-            ed.hint().unwrap().ends_with("Enter or a double click carries it on to High Street just ahead."),
+            ed.hint()
+                .unwrap()
+                .ends_with("Enter or a double click carries it on to High Street just ahead."),
             "{:?}",
             ed.hint()
         );
@@ -638,7 +907,10 @@ mod magnet {
         assert_eq!(ed.said.refusals, Vec::<String>::new());
         let made = &ed.draft.roads[4..];
         assert!(!made.is_empty());
-        assert!(made.iter().all(|r| r.ends.iter().all(|e| *e == RoadEnd::Join)));
+        assert!(
+            made.iter()
+                .all(|r| r.ends.iter().all(|e| *e == RoadEnd::Join))
+        );
     }
 
     #[test]
@@ -673,7 +945,10 @@ mod magnet {
         tap(&mut tool, &mut ed, 5.0, 150.0);
         tap(&mut tool, &mut ed, 395.0, 150.0);
         assert_eq!(ed.said.refusals, Vec::<String>::new());
-        assert_eq!(ed.draft.roads.iter().map(|r| r.ends).collect::<Vec<_>>(), vec![[RoadEnd::Out, RoadEnd::Out]]);
+        assert_eq!(
+            ed.draft.roads.iter().map(|r| r.ends).collect::<Vec<_>>(),
+            vec![[RoadEnd::Out, RoadEnd::Out]]
+        );
     }
 }
 
@@ -683,7 +958,12 @@ mod hierarchy {
     #[test]
     fn an_avenue_the_live_checks_agree_with_draw_street_14_m_wide() {
         let draft = town(30.0, None);
-        let ok: Vec<Pt> = vec![[240.0, MAIN_Z + 8.0], [240.0, 150.0], [200.0, 150.0], [100.0, 150.0]];
+        let ok: Vec<Pt> = vec![
+            [240.0, MAIN_Z + 8.0],
+            [240.0, 150.0],
+            [200.0, 150.0],
+            [100.0, 150.0],
+        ];
         let l = live(&draft, &ok, asked(RoadKind::Avenue));
         assert_eq!(l.why, None);
         assert_eq!(l.width, 14.0);
@@ -691,7 +971,12 @@ mod hierarchy {
         let made = verdict_of(&draft, &tt(), &cc(), &ok, asked(RoadKind::Avenue), 7.0).unwrap();
         assert_eq!(made.draft.roads.last().unwrap().width, 14.0);
         // (10 m past Mill Lane's dead end: a street passes, an avenue touches it.)
-        let near: Vec<Pt> = vec![[240.0, MAIN_Z + 8.0], [240.0, 140.0], [200.0, 140.0], [100.0, 140.0]];
+        let near: Vec<Pt> = vec![
+            [240.0, MAIN_Z + 8.0],
+            [240.0, 140.0],
+            [200.0, 140.0],
+            [100.0, 140.0],
+        ];
         assert_eq!(live(&draft, &near, asked(RoadKind::Street)).finish_on, -1);
         assert_eq!(live(&draft, &near, asked(RoadKind::Avenue)).finish_on, 1);
     }
@@ -727,7 +1012,8 @@ mod hierarchy {
     }
 
     #[test]
-    fn a_one_way_street_drawn_open_till_it_ends_on_a_road_arrows_along_it_drawn_one_way_the_way_the_card_says() {
+    fn a_one_way_street_drawn_open_till_it_ends_on_a_road_arrows_along_it_drawn_one_way_the_way_the_card_says()
+     {
         for flip in [false, true] {
             let mut ed = FakeEditor::new(town(30.0, None));
             let mut tool = StreetTool::new(&mut ed);
@@ -736,8 +1022,22 @@ mod hierarchy {
             tap(&mut tool, &mut ed, 300.0, MAIN_Z + 8.0);
             tap(&mut tool, &mut ed, 300.0, 160.0);
             tool.hover(&mut ed, 340.0, 160.0);
-            assert!(ed.hint().unwrap().contains("A one-way street ends on a road at both ends"), "{:?}", ed.hint());
-            let arrows: Vec<_> = ed.said.ghosts.as_ref().unwrap().roads.iter().filter(|g| g.width < 1.0).collect();
+            assert!(
+                ed.hint()
+                    .unwrap()
+                    .contains("A one-way street ends on a road at both ends"),
+                "{:?}",
+                ed.hint()
+            );
+            let arrows: Vec<_> = ed
+                .said
+                .ghosts
+                .as_ref()
+                .unwrap()
+                .roads
+                .iter()
+                .filter(|g| g.width < 1.0)
+                .collect();
             assert!(!arrows.is_empty());
             // (Up from the high street, then east: the last arrow points east, or west flipped.)
             let last = arrows.last().unwrap();
@@ -745,7 +1045,10 @@ mod hierarchy {
             assert_eq!(sign, if flip { -1.0 } else { 1.0 });
             // Enter here: a one-way street may not end in the open.
             assert!(tool.key(&mut ed, "Enter"));
-            assert_eq!(ed.said.refusals.last().map(String::as_str), Some(ONE_WAY_ENDS));
+            assert_eq!(
+                ed.said.refusals.last().map(String::as_str),
+                Some(ONE_WAY_ENDS)
+            );
             tap(&mut tool, &mut ed, 376.0, 160.0);
             let r = ed.draft.roads.last().unwrap();
             assert_eq!(r.ends, [RoadEnd::Join, RoadEnd::Join]);
@@ -768,11 +1071,25 @@ mod hierarchy {
             households: vec![],
             ..town(30.0, None)
         };
-        let draft = NeighbourhoodDraft { open: None, ..draft };
+        let draft = NeighbourhoodDraft {
+            open: None,
+            ..draft
+        };
         let pts: Vec<Pt> = vec![[250.0, 92.0], [250.0, 260.0]];
-        assert_eq!(live(&draft, &pts, opts(RoadKind::Street)).why.as_deref(), Some(CROSS_MOTORWAY));
         assert_eq!(
-            refusal(&verdict_of(&draft, &tt(), &cc(), &pts, opts(RoadKind::Street), 7.0)).as_deref(),
+            live(&draft, &pts, opts(RoadKind::Street)).why.as_deref(),
+            Some(CROSS_MOTORWAY)
+        );
+        assert_eq!(
+            refusal(&verdict_of(
+                &draft,
+                &tt(),
+                &cc(),
+                &pts,
+                opts(RoadKind::Street),
+                7.0
+            ))
+            .as_deref(),
             Some(CROSS_MOTORWAY)
         );
         assert!(start_at(&draft, [250.0, 202.0], RoadKind::Street).is_none());

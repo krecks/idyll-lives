@@ -35,7 +35,11 @@ pub fn sentence(why: &str) -> String {
     if s.is_empty() {
         return String::new();
     }
-    let end = if s.ends_with(['.', '!', '?']) { "" } else { "." };
+    let end = if s.ends_with(['.', '!', '?']) {
+        ""
+    } else {
+        "."
+    };
     format!("{}{end}", upper_first(s))
 }
 

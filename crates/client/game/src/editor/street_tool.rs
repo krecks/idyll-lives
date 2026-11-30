@@ -30,8 +30,8 @@ use client_worldgen::town_types::{NeighbourhoodDraft, Templates};
 
 use super::ghosts::{PartialGhosts, lot_box, road_ghost};
 use super::street_live::{
-    LiveContext, LiveStreet, StreetOptions, live_street, new_roads, runs_of, unfinished, verdict_of,
-    RunTone,
+    LiveContext, LiveStreet, RunTone, StreetOptions, live_street, new_roads, runs_of, unfinished,
+    verdict_of,
 };
 use super::tools::{Along, Choices, StageTool, TownEditor, along_for, fills_homes};
 use super::words::sentence;
@@ -144,7 +144,11 @@ fn mark(at: Pt, ok: bool) -> GhostLot {
         z: at[1] - MARK / 2.0,
         w: MARK,
         d: MARK,
-        tone: if ok { GhostLotTone::New } else { GhostLotTone::Bad },
+        tone: if ok {
+            GhostLotTone::New
+        } else {
+            GhostLotTone::Bad
+        },
     }
 }
 
@@ -172,8 +176,14 @@ pub fn arrow_ghosts(line: &[Pt], way: i8, tone: GhostRoadTone) -> Vec<GhostRoad>
             let at = point_at(line, (l * (k as f64 + 0.5)) / n as f64, &ls);
             let (p, t) = (at.p, at.t);
             let (dx, dz) = (t[0] * way, t[1] * way);
-            let tip = [p[0] + dx * ARROW_LENGTH / 2.0, p[1] + dz * ARROW_LENGTH / 2.0];
-            let back = [p[0] - dx * ARROW_LENGTH / 2.0, p[1] - dz * ARROW_LENGTH / 2.0];
+            let tip = [
+                p[0] + dx * ARROW_LENGTH / 2.0,
+                p[1] + dz * ARROW_LENGTH / 2.0,
+            ];
+            let back = [
+                p[0] - dx * ARROW_LENGTH / 2.0,
+                p[1] - dz * ARROW_LENGTH / 2.0,
+            ];
             let side = [-dz * (ARROW_WIDE / 2.0), dx * (ARROW_WIDE / 2.0)];
             GhostRoad {
                 points: vec![
@@ -245,12 +255,20 @@ pub fn pull_at(
     let on = first.map(|f| meet.snap(f));
     let from: Option<i64> = match (on, first) {
         (Some(End::Join(r) | End::Extend(r, _)), _) => Some(r as i64),
-        (_, Some(f)) if f[0].min(f[1]).min(draft.width - f[0]).min(draft.depth - f[1]) <= SNAP => {
+        (_, Some(f))
+            if f[0]
+                .min(f[1])
+                .min(draft.width - f[0])
+                .min(draft.depth - f[1])
+                <= SNAP =>
+        {
             Some(-1)
         }
         _ => None,
     };
-    let keep = |at: Pt, road: i64| !(first.is_some_and(|f| Some(road) == from && apart(at, f) < PULL_FROM_START));
+    let keep = |at: Pt, road: i64| {
+        !(first.is_some_and(|f| Some(road) == from && apart(at, f) < PULL_FROM_START))
+    };
     let pull = meet.magnet(p, reach, draft.width, draft.depth, &keep);
     (pull.map_or(p, |m| m.at), pull)
 }
@@ -288,7 +306,14 @@ pub fn carry_on(
             if !meet.joinable(r) || m.dist > draft.roads[r].width / 2.0 {
                 continue;
             }
-            tries.push(point_at(&draft.roads[r].points, m.s, &lengths(&draft.roads[r].points)).p);
+            tries.push(
+                point_at(
+                    &draft.roads[r].points,
+                    m.s,
+                    &lengths(&draft.roads[r].points),
+                )
+                .p,
+            );
             break 'ahead;
         }
         d += 1.0;
@@ -300,7 +325,12 @@ pub fn carry_on(
         let mut points = pts.to_vec();
         points.push(end);
         let live = live_street(draft, ctx, &points, ask.options());
-        if live.why.is_none() && live.reached && live.finish_on >= 0 && !live.excess && live.open.is_none() {
+        if live.why.is_none()
+            && live.reached
+            && live.finish_on >= 0
+            && !live.excess
+            && live.open.is_none()
+        {
             return Some((points, live));
         }
     }
@@ -355,11 +385,17 @@ pub fn street_ghosts(
         // What it makes, as `draw_street` makes it (cut at the kerbs, split at its bridges).
         let fresh = new_roads(draft, &m.draft, m.made.as_deref());
         for &i in &fresh {
-            ghosts.roads.push(road_ghost(&m.draft.roads[i], GhostRoadTone::New));
+            ghosts
+                .roads
+                .push(road_ghost(&m.draft.roads[i], GhostRoadTone::New));
         }
         for &i in &fresh {
             let r = &m.draft.roads[i];
-            ghosts.roads.extend(arrow_ghosts(&r.points, oneway_of(r.kind, r.oneway), GhostRoadTone::Join));
+            ghosts.roads.extend(arrow_ghosts(
+                &r.points,
+                oneway_of(r.kind, r.oneway),
+                GhostRoadTone::Join,
+            ));
         }
     } else {
         // (The line as the live checks have it: where it is refused, or looks too steep, red.)
@@ -386,9 +422,11 @@ pub fn street_ghosts(
         if let Some((way, from)) = oneway
             && live.line.len() > 1
         {
-            ghosts
-                .roads
-                .extend(arrow_ghosts(&live.line, line_way(&live.line, way, from), GhostRoadTone::Join));
+            ghosts.roads.extend(arrow_ghosts(
+                &live.line,
+                line_way(&live.line, way, from),
+                GhostRoadTone::Join,
+            ));
         }
     }
     // What it clears out of its way.
@@ -423,9 +461,18 @@ pub struct Carried {
 /// What the street under the pointer would be, in words ("A street of Ashby", "A country road with a 30 m bridge").
 /// Once `draw_street` has had its say (`verdict`), as it makes it: a country road whose dead-end stretch it makes a
 /// street (past a court: no taxi turns round in a country road) is "a street", or "... then a street to its dead end".
-pub fn kind_line(draft: &NeighbourhoodDraft, live: &LiveStreet, verdict: Option<&Edited>) -> String {
+pub fn kind_line(
+    draft: &NeighbourhoodDraft,
+    live: &LiveStreet,
+    verdict: Option<&Edited>,
+) -> String {
     let area = (live.area >= 0)
-        .then(|| draft.open.as_ref().and_then(|o| o.areas.get(live.area as usize)))
+        .then(|| {
+            draft
+                .open
+                .as_ref()
+                .and_then(|o| o.areas.get(live.area as usize))
+        })
         .flatten()
         .map(|a| a.name.clone());
     // (A town's kinds of an area; with none yet, a street.)
@@ -434,13 +481,18 @@ pub fn kind_line(draft: &NeighbourhoodDraft, live: &LiveStreet, verdict: Option<
     let named = if kind == RoadKind::Trail || kind == RoadKind::Country {
         String::new()
     } else {
-        area.as_ref().map(|a| format!(" of {a}")).unwrap_or_default()
+        area.as_ref()
+            .map(|a| format!(" of {a}"))
+            .unwrap_or_default()
     };
     let mut what = format!("{}{named}", super::words::upper_first(article));
     let bridges = if live.bridges.is_empty() {
         String::new()
     } else if live.bridges.len() == 1 {
-        format!(" with a {} m bridge", client_base::js::number_to_string(live.bridges[0]))
+        format!(
+            " with a {} m bridge",
+            client_base::js::number_to_string(live.bridges[0])
+        )
     } else {
         format!(" with {} bridges", live.bridges.len())
     };
@@ -548,7 +600,11 @@ impl StreetTool {
             ask.oneway.unwrap_or(0),
             ed.version(),
             pts.iter()
-                .map(|[x, z]| format!("{},{}", client_base::js::to_fixed(*x, 1), client_base::js::to_fixed(*z, 1)))
+                .map(|[x, z]| format!(
+                    "{},{}",
+                    client_base::js::to_fixed(*x, 1),
+                    client_base::js::to_fixed(*z, 1)
+                ))
                 .collect::<Vec<_>>()
                 .join(";")
         )
@@ -618,7 +674,11 @@ impl StreetTool {
             self.shown = None;
             let Some(cursor) = self.s.cursor else {
                 ed.preview(None);
-                ed.hint(if streets_bare(&draft) { Some(FIRST_STREET) } else { None });
+                ed.hint(if streets_bare(&draft) {
+                    Some(FIRST_STREET)
+                } else {
+                    None
+                });
                 return;
             };
             let from = start_at(&draft, cursor, ask.kind);
@@ -671,7 +731,13 @@ impl StreetTool {
         }
         let t = ed.t();
         let sh = self.shown.as_ref().expect("made");
-        ed.preview(Some(street_ghosts(&draft, &t, &sh.live, sh.verdict.as_ref(), self.way_of(&ask))));
+        ed.preview(Some(street_ghosts(
+            &draft,
+            &t,
+            &sh.live,
+            sh.verdict.as_ref(),
+            self.way_of(&ask),
+        )));
         let line = self.line_of(&draft, sh, self.press.is_some());
         ed.hint(Some(&line));
         // (`draw_street` itself once the pointer rests: too slow for every move on a big town.)
@@ -704,7 +770,13 @@ impl StreetTool {
         sh.verdict = Some(verdict);
         sh.carried = carried;
         let sh = self.shown.as_ref().expect("checked");
-        ed.preview(Some(street_ghosts(&draft, &t, &sh.live, sh.verdict.as_ref(), self.way_of(&ask))));
+        ed.preview(Some(street_ghosts(
+            &draft,
+            &t,
+            &sh.live,
+            sh.verdict.as_ref(),
+            self.way_of(&ask),
+        )));
         let line = self.line_of(&draft, sh, self.press.is_some());
         ed.hint(Some(&line));
     }
@@ -724,10 +796,16 @@ impl StreetTool {
         // (Clearly too steep: refused when ended. A little too steep is the settle's to judge: said, and the street may
         // still be drawn for it to.)
         if live.excess {
-            return format!("{} Draw it another way, where the land is gentler.", sentence(live.slope.as_deref().unwrap_or("")));
+            return format!(
+                "{} Draw it another way, where the land is gentler.",
+                sentence(live.slope.as_deref().unwrap_or(""))
+            );
         }
         if let Some(slope) = &live.slope {
-            return format!("{} The town would refuse it once brought up to date.", sentence(slope));
+            return format!(
+                "{} The town would refuse it once brought up to date.",
+                sentence(slope)
+            );
         }
         let what = kind_line(draft, live, verdict);
         let clears = match verdict {
@@ -740,12 +818,23 @@ impl StreetTool {
             n => format!(", clearing {n} lots out of its way"),
         };
         let joins = (live.finish_on >= 0)
-            .then(|| draft.roads.get(live.finish_on as usize).and_then(|r| r.name.clone()))
+            .then(|| {
+                draft
+                    .roads
+                    .get(live.finish_on as usize)
+                    .and_then(|r| r.name.clone())
+            })
             .flatten();
         if live.reached {
             return match joins {
-                Some(j) => format!("{what}{also}. Joins {j} — {} to finish.", if pressed { "let go" } else { "click" }),
-                None => format!("{what}{also}. {} to draw it.", if pressed { "Let go" } else { "Click" }),
+                Some(j) => format!(
+                    "{what}{also}. Joins {j} — {} to finish.",
+                    if pressed { "let go" } else { "click" }
+                ),
+                None => format!(
+                    "{what}{also}. {} to draw it.",
+                    if pressed { "Let go" } else { "Click" }
+                ),
             };
         }
         if let Some(c) = carried
@@ -773,7 +862,9 @@ impl StreetTool {
         });
         match open {
             Some(o) => format!("{what}{also}. {}", sentence(&o)),
-            None => format!("{what}{also}. Click to set a point; Enter or a double click ends it here as a dead end, or on a road just ahead."),
+            None => format!(
+                "{what}{also}. Click to set a point; Enter or a double click ends it here as a dead end, or on a road just ahead."
+            ),
         }
     }
 
@@ -781,7 +872,11 @@ impl StreetTool {
     /// them) by build-up, in the one edit (one undo).
     fn drawn(&self, ed: &dyn TownEditor, pts: &[Pt], ask: &StreetAsk, asked: Along) -> Edited {
         // (In step 2 nothing goes along a street: its zones decide what Build puts there.)
-        let along = if ed.step() == super::tools::EditStep::Layout { Along::None } else { asked };
+        let along = if ed.step() == super::tools::EditStep::Layout {
+            Along::None
+        } else {
+            asked
+        };
         let before = ed.draft();
         let (t, content) = (ed.t(), ed.content());
         let e = client_worldgen::edit::streets::draw_street(
@@ -799,7 +894,9 @@ impl StreetTool {
             },
         );
         match along {
-            Along::Buildings => built_along(&before, e, &t, &content, BuildMode::Buildings, self.seed),
+            Along::Buildings => {
+                built_along(&before, e, &t, &content, BuildMode::Buildings, self.seed)
+            }
             Along::Both => built_along(&before, e, &t, &content, BuildMode::Both, self.seed),
             _ => e,
         }
@@ -810,7 +907,11 @@ impl StreetTool {
     /// the last point set (Enter: the line the hint spoke of, `s.line()`).
     fn finish(&mut self, ed: &mut dyn TownEditor, as_dead_end: bool, at_pointer: bool) -> bool {
         self.rest = None;
-        let mut pts = if at_pointer { self.s.line() } else { self.s.points.clone() };
+        let mut pts = if at_pointer {
+            self.s.line()
+        } else {
+            self.s.points.clone()
+        };
         if pts.len() < 2 {
             if as_dead_end {
                 ed.refuse("a street is drawn with two points or more");
@@ -860,7 +961,11 @@ impl StreetTool {
         if let Some(n) = left_out.filter(|n| *n > 0) {
             ed.refuse(&format!(
                 "{} left out along it, where the ground is too steep",
-                if n == 1 { "a building was".to_string() } else { format!("{n} buildings were") }
+                if n == 1 {
+                    "a building was".to_string()
+                } else {
+                    format!("{n} buildings were")
+                }
             ));
         }
         let after = ed.draft();
@@ -923,12 +1028,16 @@ impl StageTool for StreetTool {
     }
 
     fn move_(&mut self, ed: &mut dyn TownEditor, x: f64, y: f64) {
-        let Some(press) = self.press.as_mut() else { return };
+        let Some(press) = self.press.as_mut() else {
+            return;
+        };
         if !press.moved && (x - press.x).hypot(y - press.y) < CLICK {
             return;
         }
         press.moved = true;
-        let Some(g) = Self::ground_pt(ed, x, y) else { return };
+        let Some(g) = Self::ground_pt(ed, x, y) else {
+            return;
+        };
         let far_enough = match self.s.points.last() {
             None => true,
             Some(last) => (g[0] - last[0]).hypot(g[1] - last[1]) >= FREEHAND,
@@ -948,7 +1057,11 @@ impl StageTool for StreetTool {
         {
             self.s.add(c);
         }
-        self.last_click = if p.moved { None } else { Some((ed.now(), p.x, p.y)) };
+        self.last_click = if p.moved {
+            None
+        } else {
+            Some((ed.now(), p.x, p.y))
+        };
         // (A click or a drag that reached a road ends the street there.)
         if !self.finish(ed, false, false) {
             self.show(ed);

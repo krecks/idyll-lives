@@ -8,9 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use client_base::js;
 use client_base::protocol_town::RoadPlan;
-use client_base::render_types::{
-    GhostLot, GhostLotTone, GhostRoad, GhostRoadTone, TownGhosts,
-};
+use client_base::render_types::{GhostLot, GhostLotTone, GhostRoad, GhostRoadTone, TownGhosts};
 use client_worldgen::town_types::{NeighbourhoodDraft, PlotSlot, Rect, Templates, plot_rect};
 
 /// What a tool or the session shows besides the edits' own ghosts (`Partial<TownGhosts>`).
@@ -91,7 +89,11 @@ fn road_sig(r: &RoadPlan) -> String {
         r.kind,
         r.oneway.unwrap_or(0),
         r.bridge
-            .map(|b| format!("{},{}", js::number_to_string(b[0]), js::number_to_string(b[1])))
+            .map(|b| format!(
+                "{},{}",
+                js::number_to_string(b[0]),
+                js::number_to_string(b[1])
+            ))
             .unwrap_or_default(),
         r.points
             .iter()
@@ -181,7 +183,11 @@ pub fn join_ghosts(under: Option<&TownGhosts>, over: Option<&PartialGhosts>) -> 
         return under.cloned();
     };
     fn cat<T: Clone>(a: Option<&Vec<T>>, b: &[T]) -> Vec<T> {
-        a.into_iter().flatten().cloned().chain(b.iter().cloned()).collect()
+        a.into_iter()
+            .flatten()
+            .cloned()
+            .chain(b.iter().cloned())
+            .collect()
     }
     let out = TownGhosts {
         roads: cat(under.map(|u| &u.roads), &over.roads),

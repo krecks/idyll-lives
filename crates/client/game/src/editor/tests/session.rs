@@ -49,6 +49,8 @@ enum Req {
     Show(u64),
 }
 
+type Check = Option<Box<dyn Fn(&D) -> TownIssues>>;
+type Asked = Rc<RefCell<Vec<(Vec<D>, Option<Vec<String>>)>>>;
 type SettleFn = Box<dyn FnMut(&D, usize, &Batch) -> Result<Settled<()>, Failed>>;
 type ShowFn = Box<dyn FnMut() -> Result<(), Failed>>;
 
@@ -60,7 +62,7 @@ struct Hooks {
     kept: Rc<Cell<usize>>,
     changed: Rc<Cell<usize>>,
     told: Rc<RefCell<Vec<String>>>,
-    check: Option<Box<dyn Fn(&D) -> TownIssues>>,
+    check: Check,
 }
 
 impl SessionHooks<()> for Hooks {
@@ -69,7 +71,9 @@ impl SessionHooks<()> for Hooks {
     }
     fn settle(&mut self, run: u64, plan: &D, ops: usize, batch: &Batch) {
         self.settles.borrow_mut().push(plan.clone());
-        self.queue.borrow_mut().push_back(Req::Settle(run, plan.clone(), ops, batch.clone()));
+        self.queue
+            .borrow_mut()
+            .push_back(Req::Settle(run, plan.clone(), ops, batch.clone()));
     }
     fn show(&mut self, run: u64, settled: &Settled<()>, _plan: &D) {
         self.shown.borrow_mut().push(settled.draft.clone());
@@ -121,14 +125,18 @@ fn rig_with(
     settle_fn: SettleFn,
     show_fn: ShowFn,
     hold: bool,
-    check: Option<Box<dyn Fn(&D) -> TownIssues>>,
+    check: Check,
     over: Option<(TownHistory, D)>,
     marks: Option<Vec<String>>,
 ) -> Rig {
     let now = Rc::new(Cell::new(0.0));
     let queue = Rc::new(RefCell::new(VecDeque::new()));
     let (settles, shown) = (Rc::new(RefCell::new(vec![])), Rc::new(RefCell::new(vec![])));
-    let (changed, kept, told) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)), Rc::new(RefCell::new(vec![])));
+    let (changed, kept, told) = (
+        Rc::new(Cell::new(0)),
+        Rc::new(Cell::new(0)),
+        Rc::new(RefCell::new(vec![])),
+    );
     let hooks = Hooks {
         now: now.clone(),
         queue: queue.clone(),
@@ -162,7 +170,15 @@ fn rig_with(
 }
 
 fn rig(base: D) -> Rig {
-    rig_with(base, Box::new(plain), Box::new(|| Ok(())), false, None, None, None)
+    rig_with(
+        base,
+        Box::new(plain),
+        Box::new(|| Ok(())),
+        false,
+        None,
+        None,
+        None,
+    )
 }
 
 impl Rig {
@@ -210,34 +226,59 @@ impl Rig {
     }
 
     fn settle_names(&self) -> Vec<String> {
-        self.settles.borrow().iter().map(|d| d.name.clone()).collect()
+        self.settles
+            .borrow()
+            .iter()
+            .map(|d| d.name.clone())
+            .collect()
     }
 }
 
 fn layer(n: f64) -> UseLayer {
-    UseLayer { v: 1, cols: 1.0, rows: 1.0, cells: vec![1.0, n] }
+    UseLayer {
+        v: 1,
+        cols: 1.0,
+        rows: 1.0,
+        cells: vec![1.0, n],
+    }
 }
 
 fn open_of(uses: UseLayer) -> OpenWorldDraft {
-    OpenWorldDraft { uses: Some(uses), ..super::town(30.0, None).open.expect("an open world") }
+    OpenWorldDraft {
+        uses: Some(uses),
+        ..super::town(30.0, None).open.expect("an open world")
+    }
 }
 
 #[test]
-fn an_edit_of_the_zones_alone_isnt_settled_the_town_on_screen_takes_the_zones_and_its_undo_too_one_of_the_land_after_it_is() {
-    let base = Arc::new(NeighbourhoodDraft { open: Some(open_of(layer(0.0))), ..(*draft("base")).clone() });
+fn an_edit_of_the_zones_alone_isnt_settled_the_town_on_screen_takes_the_zones_and_its_undo_too_one_of_the_land_after_it_is()
+ {
+    let base = Arc::new(NeighbourhoodDraft {
+        open: Some(open_of(layer(0.0))),
+        ..(*draft("base")).clone()
+    });
     let mut r = rig(base.clone());
-    let zoned = Arc::new(NeighbourhoodDraft { open: Some(open_of(layer(1.0))), ..(*base).clone() });
+    let zoned = Arc::new(NeighbourhoodDraft {
+        open: Some(open_of(layer(1.0))),
+        ..(*base).clone()
+    });
     r.s.apply_draft(zoned.clone(), false);
     r.advance(QUIET * 2.0);
     assert!(r.settles.borrow().is_empty());
     assert!(r.shown.borrow().is_empty());
     assert!(!r.s.pending());
-    assert_eq!(r.s.settled.open.as_ref().unwrap().uses, zoned.open.as_ref().unwrap().uses);
+    assert_eq!(
+        r.s.settled.open.as_ref().unwrap().uses,
+        zoned.open.as_ref().unwrap().uses
+    );
     r.s.undo();
     r.advance(QUIET * 2.0);
     assert!(r.settles.borrow().is_empty());
     assert_eq!(r.kept.get(), 2);
-    assert_eq!(r.s.settled.open.as_ref().unwrap().uses, base.open.as_ref().unwrap().uses);
+    assert_eq!(
+        r.s.settled.open.as_ref().unwrap().uses,
+        base.open.as_ref().unwrap().uses
+    );
     // (A road drawn after it: settled as ever, zones and all.)
     let road = Arc::new(NeighbourhoodDraft {
         roads: vec![RoadPlan {
@@ -284,14 +325,21 @@ fn an_edit_takes_at_once_the_town_is_settled_once_edits_have_paused_once_for_sev
 }
 
 #[test]
-fn an_edit_on_its_own_is_settled_after_the_short_pause_the_marks_the_town_was_laid_with_go_to_the_first_settle() {
+fn an_edit_on_its_own_is_settled_after_the_short_pause_the_marks_the_town_was_laid_with_go_to_the_first_settle()
+ {
     let asked: Rc<RefCell<Vec<Option<Vec<String>>>>> = Rc::default();
     let log = asked.clone();
     let mut r = rig_with(
         draft("base"),
         Box::new(move |plan, ops, batch| {
             log.borrow_mut().push(batch.before.clone());
-            Ok(Settled { draft: plan.clone(), preview: (), refused: vec![], step: Some(ops), marks: Some(vec!["n".into()]) })
+            Ok(Settled {
+                draft: plan.clone(),
+                preview: (),
+                refused: vec![],
+                step: Some(ops),
+                marks: Some(vec!["n".into()]),
+            })
         }),
         Box::new(|| Ok(())),
         false,
@@ -306,31 +354,47 @@ fn an_edit_on_its_own_is_settled_after_the_short_pause_the_marks_the_town_was_la
     assert_eq!(*asked.borrow(), vec![Some(vec!["m".to_string()])]);
     r.s.apply_draft(draft("b"), false);
     r.advance(QUIET_ONE);
-    assert_eq!(*asked.borrow(), vec![Some(vec!["m".to_string()]), Some(vec!["n".to_string()])]);
+    assert_eq!(
+        *asked.borrow(),
+        vec![Some(vec!["m".to_string()]), Some(vec!["n".to_string()])]
+    );
 }
 
 #[test]
-fn an_edit_the_settle_refuses_is_undone_and_the_plan_before_it_settled_the_next_settle_has_the_batch_and_the_marks() {
+fn an_edit_the_settle_refuses_is_undone_and_the_plan_before_it_settled_the_next_settle_has_the_batch_and_the_marks()
+ {
     let base = draft("base");
     let (a, b, d) = (draft("a"), draft("b"), draft("d"));
-    let asked: Rc<RefCell<Vec<(Vec<D>, Option<Vec<String>>)>>> = Rc::default();
+    let asked: Asked = Rc::default();
     let log = asked.clone();
     let a2 = a.clone();
     let mut r = rig_with(
         base.clone(),
         Box::new(move |plan, ops, batch| {
-            log.borrow_mut().push((batch.steps.clone(), batch.before.clone()));
+            log.borrow_mut()
+                .push((batch.steps.clone(), batch.before.clone()));
             // (The second edit of the first batch goes over a limit.)
             Ok(if log.borrow().len() == 1 {
                 Settled {
                     draft: a2.clone(),
                     preview: (),
-                    refused: vec![EditRefusal { op: 1, why: "too steep".into(), at: vec![], width: None }],
+                    refused: vec![EditRefusal {
+                        op: 1,
+                        why: "too steep".into(),
+                        at: vec![],
+                        width: None,
+                    }],
                     step: Some(1),
                     marks: Some(vec!["m".into()]),
                 }
             } else {
-                Settled { draft: plan.clone(), preview: (), refused: vec![], step: Some(ops), marks: Some(vec!["m".into(), "n".into()]) }
+                Settled {
+                    draft: plan.clone(),
+                    preview: (),
+                    refused: vec![],
+                    step: Some(ops),
+                    marks: Some(vec!["m".into(), "n".into()]),
+                }
             })
         }),
         Box::new(|| Ok(())),
@@ -344,7 +408,11 @@ fn an_edit_the_settle_refuses_is_undone_and_the_plan_before_it_settled_the_next_
     r.advance(QUIET);
     let first = asked.borrow()[0].clone();
     assert_eq!(first.0.len(), 3);
-    assert!(Arc::ptr_eq(&first.0[0], &base) && Arc::ptr_eq(&first.0[1], &a) && Arc::ptr_eq(&first.0[2], &b));
+    assert!(
+        Arc::ptr_eq(&first.0[0], &base)
+            && Arc::ptr_eq(&first.0[1], &a)
+            && Arc::ptr_eq(&first.0[2], &b)
+    );
     assert_eq!(first.1, None);
     assert_eq!(*r.told.borrow(), vec!["too steep"]);
     assert!(Arc::ptr_eq(&r.s.plan, &a));
@@ -365,7 +433,11 @@ fn an_edit_the_settle_refuses_is_undone_and_the_plan_before_it_settled_the_next_
 fn a_refusal_is_given_back_and_changes_nothing() {
     let mut r = rig(draft("base"));
     let before = r.s.plan.clone();
-    assert_eq!(r.s.apply(Err("The town keeps its last home.".into()), false).as_deref(), Some("The town keeps its last home."));
+    assert_eq!(
+        r.s.apply(Err("The town keeps its last home.".into()), false)
+            .as_deref(),
+        Some("The town keeps its last home.")
+    );
     assert!(Arc::ptr_eq(&r.s.plan, &before));
     assert_eq!(r.s.edits(), 0);
     // (An edit that changes nothing is not one: the same draft made again.)
@@ -375,7 +447,15 @@ fn a_refusal_is_given_back_and_changes_nothing() {
 
 #[test]
 fn edits_during_a_settle_are_settled_after_it_the_latest_plan_once() {
-    let mut r = rig_with(draft("base"), Box::new(plain), Box::new(|| Ok(())), true, None, None, None);
+    let mut r = rig_with(
+        draft("base"),
+        Box::new(plain),
+        Box::new(|| Ok(())),
+        true,
+        None,
+        None,
+        None,
+    );
     r.s.apply_draft(draft("a"), false);
     r.advance(QUIET);
     assert_eq!(r.settle_names(), vec!["a"]);
@@ -427,14 +507,19 @@ fn undo_redo_and_reset_give_the_drafts_back_as_they_were_and_settle_them_like_an
 }
 
 #[test]
-fn the_problems_list_is_checked_shortly_after_an_edit_the_laid_towns_own_problems_blocking_nothing() {
+fn the_problems_list_is_checked_shortly_after_an_edit_the_laid_towns_own_problems_blocking_nothing()
+{
     let mut r = rig_with(
         draft("base"),
         Box::new(plain),
         Box::new(|| Ok(())),
         false,
         Some(Box::new(|plan| TownIssues {
-            blocking: if plan.name == "bad" { vec![Issue::said("Bad")] } else { vec![] },
+            blocking: if plan.name == "bad" {
+                vec![Issue::said("Bad")]
+            } else {
+                vec![]
+            },
             warnings: vec![],
         })),
         None,
@@ -444,16 +529,32 @@ fn the_problems_list_is_checked_shortly_after_an_edit_the_laid_towns_own_problem
     r.s.apply_draft(draft("bad"), false);
     assert!(r.s.issues.blocking.is_empty());
     r.advance(CHECK_AFTER);
-    assert_eq!(r.s.issues.blocking.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), vec!["Bad"]);
+    assert_eq!(
+        r.s.issues
+            .blocking
+            .iter()
+            .map(|i| i.text.as_str())
+            .collect::<Vec<_>>(),
+        vec!["Bad"]
+    );
 }
 
 #[test]
-fn a_session_over_edits_made_before_back_from_step_3_settles_the_plan_if_the_town_on_screen_is_behind_it() {
+fn a_session_over_edits_made_before_back_from_step_3_settles_the_plan_if_the_town_on_screen_is_behind_it()
+ {
     let mut first = rig(draft("base"));
     let a = draft("a");
     first.s.apply_draft(a.clone(), false);
     let (settled, history, from, _) = first.s.into_parts();
-    let mut again = rig_with(settled, Box::new(plain), Box::new(|| Ok(())), false, None, Some((history, from)), None);
+    let mut again = rig_with(
+        settled,
+        Box::new(plain),
+        Box::new(|| Ok(())),
+        false,
+        None,
+        Some((history, from)),
+        None,
+    );
     assert!(Arc::ptr_eq(&again.s.plan, &a));
     assert_eq!(again.s.edits(), 1);
     again.advance(QUIET);
@@ -480,16 +581,29 @@ fn street(x: f64) -> RoadPlan {
 }
 
 #[test]
-fn a_settle_that_fails_takes_every_edit_since_the_town_on_screen_back_so_no_ghost_of_them_stays_tried_again_only_after_the_next_edit() {
+fn a_settle_that_fails_takes_every_edit_since_the_town_on_screen_back_so_no_ghost_of_them_stays_tried_again_only_after_the_next_edit()
+ {
     let base = draft("base");
     // (Each edit a street more, so the plan has ghosts over the town on screen.)
-    let a = Arc::new(NeighbourhoodDraft { roads: vec![street(10.0)], ..(*draft("a")).clone() });
-    let b = Arc::new(NeighbourhoodDraft { roads: vec![street(10.0), street(40.0)], ..(*draft("b")).clone() });
+    let a = Arc::new(NeighbourhoodDraft {
+        roads: vec![street(10.0)],
+        ..(*draft("a")).clone()
+    });
+    let b = Arc::new(NeighbourhoodDraft {
+        roads: vec![street(10.0), street(40.0)],
+        ..(*draft("b")).clone()
+    });
     let fail = Rc::new(Cell::new(true));
     let f = fail.clone();
     let mut r = rig_with(
         base.clone(),
-        Box::new(move |plan, o, bt| if f.get() { Err(Failed::Broke("the worker fell over".into())) } else { plain(plan, o, bt) }),
+        Box::new(move |plan, o, bt| {
+            if f.get() {
+                Err(Failed::Broke("the worker fell over".into()))
+            } else {
+                plain(plan, o, bt)
+            }
+        }),
         Box::new(|| Ok(())),
         false,
         None,
@@ -534,7 +648,15 @@ fn a_town_settled_well_but_not_put_on_screen_is_still_the_one_settled() {
     let sa = settled_a.clone();
     let mut r = rig_with(
         base,
-        Box::new(move |_, _, _| Ok(Settled { draft: sa.clone(), preview: (), refused: vec![], step: None, marks: Some(vec!["m".into()]) })),
+        Box::new(move |_, _, _| {
+            Ok(Settled {
+                draft: sa.clone(),
+                preview: (),
+                refused: vec![],
+                step: None,
+                marks: Some(vec!["m".into()]),
+            })
+        }),
         Box::new(|| Err(Failed::Broke("the renderer fell over".into()))),
         false,
         None,
@@ -550,7 +672,8 @@ fn a_town_settled_well_but_not_put_on_screen_is_still_the_one_settled() {
 }
 
 #[test]
-fn what_a_settle_refused_red_over_the_town_for_a_few_seconds_a_line_and_a_problems_entry_until_the_next_edit() {
+fn what_a_settle_refused_red_over_the_town_for_a_few_seconds_a_line_and_a_problems_entry_until_the_next_edit()
+ {
     let (base, a, b) = (draft("base"), draft("a"), draft("b"));
     let road: Vec<[f64; 2]> = vec![[10.0, 10.0], [30.0, 10.0], [50.0, 10.0]];
     let (a2, road2) = (a.clone(), road.clone());
@@ -585,13 +708,25 @@ fn what_a_settle_refused_red_over_the_town_for_a_few_seconds_a_line_and_a_proble
     assert!(Arc::ptr_eq(&r.s.plan, &a));
     assert_eq!(
         r.s.refusal_line().as_deref(),
-        Some("Mill Lane would climb 21 %, more than a street may (8 %). The change was taken back.")
+        Some(
+            "Mill Lane would climb 21 %, more than a street may (8 %). The change was taken back."
+        )
     );
     assert_eq!(
         r.s.refusal_ghosts(),
         Some(TownGhosts {
-            roads: vec![GhostRoad { points: road.clone(), width: 7.0, tone: GhostRoadTone::Bad }],
-            lots: vec![GhostLot { x: 0.0, z: 0.0, w: 10.0, d: 20.0, tone: GhostLotTone::Bad }],
+            roads: vec![GhostRoad {
+                points: road.clone(),
+                width: 7.0,
+                tone: GhostRoadTone::Bad
+            }],
+            lots: vec![GhostLot {
+                x: 0.0,
+                z: 0.0,
+                w: 10.0,
+                d: 20.0,
+                tone: GhostLotTone::Bad
+            }],
             boxes: vec![],
         })
     );

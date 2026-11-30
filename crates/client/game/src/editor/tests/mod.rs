@@ -3,8 +3,11 @@
 
 mod chosen;
 mod generated;
+mod idea_toasts;
 mod session;
 mod state;
+#[cfg(feature = "slow-tests")]
+mod street_slow;
 mod street_tool;
 mod zone_tool;
 
@@ -52,7 +55,13 @@ fn rect4(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Pt> {
     vec![[x0, z0], [x1, z0], [x1, z1], [x0, z1]]
 }
 
-pub fn road(points: Vec<Pt>, ends: [RoadEnd; 2], kind: RoadKind, area: Option<f64>, name: &str) -> RoadPlan {
+pub fn road(
+    points: Vec<Pt>,
+    ends: [RoadEnd; 2],
+    kind: RoadKind,
+    area: Option<f64>,
+    name: &str,
+) -> RoadPlan {
     RoadPlan {
         points,
         width: 7.0,
@@ -96,22 +105,58 @@ fn lot(index: usize, x: f64, z: f64, facing: Facing, name: String) -> PlotSlot {
 pub fn town(river: f64, land: Option<Land>) -> NeighbourhoodDraft {
     use RoadEnd::*;
     let roads = vec![
-        road(line(0.0, MAIN_Z, W, MAIN_Z), [Out, Out], RoadKind::Street, Some(0.0), "High Street"),
-        road(line(LANE_X, MAIN_Z + 2.15, LANE_X, 130.0), [Join, Dead], RoadKind::Lane, Some(0.0), "Mill Lane"),
-        road(line(40.0, FAR_Z, 380.0, FAR_Z), [Dead, Join], RoadKind::Country, None, "Far Lane"),
-        road(line(380.0, MAIN_Z + 2.15, 380.0, FAR_Z), [Join, Join], RoadKind::Country, None, "Round Road"),
+        road(
+            line(0.0, MAIN_Z, W, MAIN_Z),
+            [Out, Out],
+            RoadKind::Street,
+            Some(0.0),
+            "High Street",
+        ),
+        road(
+            line(LANE_X, MAIN_Z + 2.15, LANE_X, 130.0),
+            [Join, Dead],
+            RoadKind::Lane,
+            Some(0.0),
+            "Mill Lane",
+        ),
+        road(
+            line(40.0, FAR_Z, 380.0, FAR_Z),
+            [Dead, Join],
+            RoadKind::Country,
+            None,
+            "Far Lane",
+        ),
+        road(
+            line(380.0, MAIN_Z + 2.15, 380.0, FAR_Z),
+            [Join, Join],
+            RoadKind::Country,
+            None,
+            "Round Road",
+        ),
     ];
     let mut slots = Vec::new();
     let mut x = 60.0;
     while x <= 320.0 {
         let n = slots.len();
-        slots.push(lot(n, x, MAIN_Z + 6.0, Facing::North, format!("{} High Street", n * 2 + 1)));
+        slots.push(lot(
+            n,
+            x,
+            MAIN_Z + 6.0,
+            Facing::North,
+            format!("{} High Street", n * 2 + 1),
+        ));
         x += 40.0;
     }
     let mut x = 60.0;
     while x <= 320.0 {
         let n = slots.len();
-        slots.push(lot(n, x, FAR_Z - 6.0 - 18.0, Facing::South, format!("{n} Far Lane")));
+        slots.push(lot(
+            n,
+            x,
+            FAR_Z - 6.0 - 18.0,
+            Facing::South,
+            format!("{n} Far Lane"),
+        ));
         x += 40.0;
     }
     let mut water = vec![0u8; (W * D) as usize];
@@ -192,9 +237,16 @@ pub fn cc() -> Arc<Content> {
     C.get_or_init(|| {
         let mut c = Content::new(client_base::testing::merged_content()).unwrap();
         c.names.streets = Some(
-            ["Orchard Way", "Church Road", "Kiln Lane", "Station Road", "Brook Street", "Elm Close"]
-                .map(String::from)
-                .to_vec(),
+            [
+                "Orchard Way",
+                "Church Road",
+                "Kiln Lane",
+                "Station Road",
+                "Brook Street",
+                "Elm Close",
+            ]
+            .map(String::from)
+            .to_vec(),
         );
         c.names.worlds = None;
         c.career_categories = Vec::new();
