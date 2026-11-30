@@ -88,6 +88,15 @@ fn rect(plot: [f64; 4]) -> ViewRect {
 }
 
 impl BuildMode {
+    /// The things' boxes and the canvas in CSS pixels, for the session's picks.
+    pub fn boxes(&self) -> &[PickBox] {
+        &self.boxes
+    }
+
+    pub fn css(&self) -> (f64, f64) {
+        self.css
+    }
+
     pub fn new(url: &str) -> BuildMode {
         BuildMode {
             scene_name: super::param(url, "build").map(String::from),

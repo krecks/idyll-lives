@@ -37,6 +37,40 @@ impl Session {
         })
     }
 
+    /// `__world()`: what the tools read of the world's structure (the things, each lamp's `off` with it, the lots,
+    /// the households, who lives in town).
+    pub fn world_json(&self) -> Value {
+        let Some(w) = &self.world else {
+            return Value::Null;
+        };
+        let objects: Vec<Value> = w
+            .objects
+            .iter()
+            .map(|o| {
+                let mut v = serde_json::to_value(&**o).unwrap_or(Value::Null);
+                if self
+                    .content
+                    .object(&o.def)
+                    .is_some_and(|d| d.light.is_some())
+                {
+                    v["off"] = json!(self.lamps_off.contains(&(o.id as i64)));
+                }
+                v
+            })
+            .collect();
+        json!({
+            "width": w.width, "depth": w.depth, "storeys": w.storeys, "objects": objects,
+            "plots": &*w.plots, "households": &*w.households, "flats": w.flats.as_deref(),
+            "sims": w.sims.iter().map(|s| json!({ "id": s.id, "name": s.name, "household": s.household,
+                "gender": s.gender, "stage": s.stage })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// `__items()`: the food and dishes about, as last delivered.
+    pub fn items_json(&self) -> Value {
+        json!(&*self.items)
+    }
+
     /// `__osw.view()`.
     pub fn osw_view(&self) -> Value {
         json!(self.game.place.view_plot)

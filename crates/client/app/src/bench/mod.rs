@@ -127,6 +127,8 @@ pub struct Bench {
     held: bool,
     /// The scene still streams in or builds (the lot view says each frame): `settle` waits.
     pub busy: bool,
+    /// The session's counts, taken as `__gameStats` is called (G-10).
+    pub session: Option<Value>,
     hour: Option<f64>,
     ticks: Option<f64>,
     frozen: bool,
@@ -226,6 +228,7 @@ impl Bench {
             view: flags_view(&flags),
             held: page,
             busy: false,
+            session: None,
             hour: flags.hour,
             ticks: None,
             frozen: flags.diag.contains(&"freeze"),
@@ -703,6 +706,8 @@ impl Bench {
                 stats["gpuPasses"] = report::gpu_passes(renderer);
                 // (The sim worker's memory comes with its reports, A-03.)
                 stats["simMemoryBytes"] = Value::Null;
+                // The session's cost rules, each with its count (G-10).
+                stats["session"] = self.session.take().unwrap_or(Value::Null);
                 Some(stats)
             }
             "__memCensus" => Some(report::census(renderer, wasm_bytes())),

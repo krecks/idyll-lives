@@ -358,6 +358,16 @@ impl Life {
         }
     }
 
+    /// Resident row `i`'s head while drawn, and where they stand while not (`Characters.head`, `.spot`): what the
+    /// session's picking and the camera's follow read.
+    pub fn head(&self, i: usize) -> Option<[f64; 3]> {
+        self.chars.as_ref()?.head(i)
+    }
+
+    pub fn spot(&self, i: usize) -> Option<(f64, f64)> {
+        self.chars.as_ref()?.spot(i)
+    }
+
     /// The residents are built (not loading, not being built again).
     pub fn ready(&self) -> bool {
         self.chars.is_some() || self.built.borrow().is_some() || self.failed.get()

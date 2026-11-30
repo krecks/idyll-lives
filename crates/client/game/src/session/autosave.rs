@@ -113,8 +113,41 @@ impl Session {
         }
     }
 
-    /// The record of a save now: `data` the simulation's state, `picture` the frame just captured (None: the last
-    /// one is kept), `saved_at` the wall clock (ms).
+    /// The opened save's picture: kept until a newer one is captured.
+    pub fn autosave_thumbnail(&mut self, picture: Option<String>) {
+        self.autosave.thumbnail = picture;
+    }
+
+    /// A save's details now: `picture` the frame just captured (None: the last one is kept), `saved_at` the wall
+    /// clock (ms).
+    pub fn save_meta(
+        &mut self,
+        name: &str,
+        id: &str,
+        autosave: bool,
+        picture: Option<String>,
+        saved_at: f64,
+    ) -> SaveMeta {
+        if picture.is_some() {
+            self.autosave.thumbnail = picture;
+        }
+        SaveMeta {
+            id: id.to_string(),
+            name: name.to_string(),
+            household: self.autosave.household.clone(),
+            members: self.household_names(),
+            day: self.game.clock.day,
+            minute: self.game.clock.minute,
+            saved_at,
+            thumbnail: self.autosave.thumbnail.clone(),
+            autosave,
+            game: Some(self.autosave.game_id.clone()),
+            too_new_for: None,
+            failed_in: None,
+        }
+    }
+
+    /// The record of a save now: `data` the simulation's state.
     pub fn record(
         &mut self,
         name: &str,
@@ -124,24 +157,8 @@ impl Session {
         picture: Option<String>,
         saved_at: f64,
     ) -> SaveRecord {
-        if picture.is_some() {
-            self.autosave.thumbnail = picture;
-        }
         SaveRecord {
-            meta: SaveMeta {
-                id: id.to_string(),
-                name: name.to_string(),
-                household: self.autosave.household.clone(),
-                members: self.household_names(),
-                day: self.game.clock.day,
-                minute: self.game.clock.minute,
-                saved_at,
-                thumbnail: self.autosave.thumbnail.clone(),
-                autosave,
-                game: Some(self.autosave.game_id.clone()),
-                too_new_for: None,
-                failed_in: None,
-            },
+            meta: self.save_meta(name, id, autosave, picture, saved_at),
             data,
         }
     }

@@ -158,14 +158,11 @@ pub trait Seen {
     fn project(&self, x: f64, y: f64, z: f64) -> Option<[f64; 2]>;
     /// Where resident `id` stands, drawn or simulated (x, z; None: away or unknown).
     fn sim_spot(&self, id: f64) -> Option<[f64; 2]>;
-    /// The ground's height (m) at a town point.
-    fn height_at(&self, x: f64, z: f64) -> f64;
     fn camera_target(&self) -> [f64; 3];
     /// The town view's blend (0: the play view).
     fn town_blend(&self) -> f64;
     /// The plot of the house or building under a canvas point, past the lot in view (`renderer.buildingAt`).
     fn building_at(&self, x: f64, y: f64) -> Option<f64>;
-    fn item(&self, id: f64) -> Option<ItemPlacement>;
 }
 
 /// The cost rules of RUST-PLAN.md 5 that are the session's, each with its count (`__gameStats().session`).
@@ -385,6 +382,11 @@ impl Session {
 
     pub(crate) fn send(&mut self, command: Command) {
         self.effects.push(Effect::Send(command));
+    }
+
+    /// A command for the simulation from outside the game's own rules (the debug hooks' `__send`).
+    pub fn command(&mut self, command: Command) {
+        self.send(command);
     }
 
     pub(crate) fn play(&mut self, sound: &'static str) {

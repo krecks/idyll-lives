@@ -73,9 +73,6 @@ impl Seen for View<'_> {
         let at = |i: f64| f64::from(self.snap[o + i as usize]);
         (at(self.layout.sim.away) == 0.0).then(|| [at(self.layout.sim.x), at(self.layout.sim.z)])
     }
-    fn height_at(&self, _: f64, _: f64) -> f64 {
-        0.0
-    }
     fn camera_target(&self) -> [f64; 3] {
         self.target
     }
@@ -84,9 +81,6 @@ impl Seen for View<'_> {
     }
     fn building_at(&self, _: f64, _: f64) -> Option<f64> {
         self.hit.building
-    }
-    fn item(&self, _: f64) -> Option<ItemPlacement> {
-        None
     }
 }
 
