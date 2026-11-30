@@ -32,11 +32,53 @@ const VIEW_MARGIN: f64 = 2.0;
 const FAR_SHADOW: f64 = 40.0;
 
 /// The characters' files by their addresses.
-struct Fetch;
+pub(super) struct Fetch;
 impl CharacterFiles for Fetch {
     async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
         bytes(url).await.ok()
     }
+}
+
+/// The characters' asset registry (of the manifests fetched) and their renderer view, whose beds' bedding colours are
+/// read off the model files (the build's copy where there is one). None: no manifest.
+pub(super) fn registry_and_view(assets: &Assets) -> Option<(Rc<AssetRegistry>, View)> {
+    let manifests: Vec<(Url, Manifest)> = assets
+        .manifests
+        .iter()
+        .filter_map(|(url, m)| {
+            Some((
+                Url::parse(url, None)?,
+                serde_json::from_value(m.clone()).ok()?,
+            ))
+        })
+        .collect();
+    let (page, _) = manifests.first()?;
+    let registry = Rc::new(AssetRegistry::from_manifests(
+        &BuildQuery::new(None, page.clone()),
+        &manifests,
+    ));
+    let files: std::collections::HashMap<String, String> = assets
+        .entries
+        .iter()
+        .filter_map(|(key, e)| {
+            let url = e.get("url")?.as_str()?;
+            Some((
+                key.clone(),
+                assets
+                    .copies
+                    .get(url)
+                    .cloned()
+                    .unwrap_or_else(|| url.to_string()),
+            ))
+        })
+        .collect();
+    let view = View::with_colours(Box::new(move |key: &str, name: &str| {
+        let (url, name) = (files.get(key).cloned(), name.to_string());
+        Box::pin(async move {
+            client_render::residents::file_colour(&bytes(&url?).await.ok()?, &name)
+        })
+    }));
+    Some((registry, view))
 }
 
 /// The lot's residents between frames.
@@ -75,46 +117,11 @@ impl Life {
         (stress, at): (usize, [f64; 2]),
         wake: Rc<dyn Fn()>,
     ) -> Life {
-        let manifests: Vec<(Url, Manifest)> = assets
-            .manifests
-            .iter()
-            .filter_map(|(url, m)| {
-                Some((
-                    Url::parse(url, None)?,
-                    serde_json::from_value(m.clone()).ok()?,
-                ))
-            })
-            .collect();
+        let made = registry_and_view(assets);
         let built = Rc::new(RefCell::new(None));
-        let failed = Rc::new(Cell::new(manifests.is_empty()));
-        if let Some((page, _)) = manifests.first() {
-            let registry = Rc::new(AssetRegistry::from_manifests(
-                &BuildQuery::new(None, page.clone()),
-                &manifests,
-            ));
+        let failed = Rc::new(Cell::new(made.is_none()));
+        if let Some((registry, view)) = made {
             let (into, of, none) = (built.clone(), world.clone(), failed.clone());
-            // The beds' files by model key (the build's copy where there is one), for their bedding's colour.
-            let files: std::collections::HashMap<String, String> = assets
-                .entries
-                .iter()
-                .filter_map(|(key, e)| {
-                    let url = e.get("url")?.as_str()?;
-                    Some((
-                        key.clone(),
-                        assets
-                            .copies
-                            .get(url)
-                            .cloned()
-                            .unwrap_or_else(|| url.to_string()),
-                    ))
-                })
-                .collect();
-            let view = View::with_colours(Box::new(move |key: &str, name: &str| {
-                let (url, name) = (files.get(key).cloned(), name.to_string());
-                Box::pin(async move {
-                    client_render::residents::file_colour(&bytes(&url?).await.ok()?, &name)
-                })
-            }));
             wasm_bindgen_futures::spawn_local(async move {
                 let mut chars = Characters::new(view, registry, Some(content), false, casts);
                 if chars.init(&mut Fetch).await {

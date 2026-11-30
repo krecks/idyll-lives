@@ -69,7 +69,7 @@ fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
 /// The game's own page: the main menu first. A probe's page, the bench's scenes and the dev pages (`gallery`,
 /// `build`), and `?lot=1` (the village save's lot at once, M0's page) go straight to what they show.
 pub fn asked(url: &str) -> bool {
-    ["probe", "bench", "gallery", "build", "lot"]
+    ["probe", "bench", "gallery", "dev", "build", "lot"]
         .iter()
         .all(|k| param(url, k).is_none())
 }

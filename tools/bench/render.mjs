@@ -76,7 +76,7 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { attach, benchContext, CLIENT, keepInfo, launch, newWindow, openBench, ROOT, SCHEMA, serve, step, twoFrames, WEB } from './lib/browser.mjs';
 import { benchBuild } from './lib/build.mjs';
@@ -665,7 +665,7 @@ async function shots(o) {
 
 /** The dev pages (`PAGES`), drawn still: one picture per page × backend × diag (the page's `__ready`). */
 async function pageShots(o) {
-  if (CLIENT === 'rs') throw new Error('--pages: the dev pages are the TypeScript client\'s (the Rust client\'s come with D-03)');
+  if (CLIENT === 'rs') return rsPageShots(o);
   const { backends, diags, extra, out } = o;
   const names = o.list('pages', Object.keys(PAGES).join(','));
   for (const backend of backends) {
@@ -699,6 +699,70 @@ async function pageShots(o) {
       }
     }
   }
+  console.log(`page shots in ${out}`);
+}
+
+
+/**
+ * The Rust client's dev pages (`--client rs --shots --pages`, D-03; a `dev` build): each of `PAGES` is the client's
+ * own page, `/rs/?gallery=1` or `/rs/?dev=<page>` with the same flags (`still` and the rest; no labels), drawn at the
+ * same size and waited for until its lot has drawn (the page's title says so), then a moment for late loads. The
+ * compressed assets (`web/.assets/out`) are served beside the page as `?opt=` (`cargo assets`).
+ */
+async function rsPageShots(o) {
+  const { diags, extra, out } = o;
+  const assets = join(ROOT, 'web/.assets/out');
+  if (!existsSync(join(assets, 'optimized.json'))) throw new Error(`${assets}: no optimized.json (cargo assets makes it)`);
+  const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+  const files = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      if (path.includes('..')) return new Response('no', { status: 403 });
+      const file = Bun.file(join(assets, path));
+      return file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+    },
+  });
+  const base = (await serverFor(o)).replace(/\/rs\/?$/, '');
+  const names = o.list('pages', Object.keys(PAGES).join(','));
+  for (const name of names) {
+    const p = PAGES[name];
+    if (!p) {
+      console.log(`no page ${name} (${Object.keys(PAGES).join(', ')})`);
+      continue;
+    }
+    for (const diag of diags) {
+      const file = `${name}-webgpu${diag === 'none' ? '' : `-${diag}`}.png`;
+      process.stdout.write(`${file} … `);
+      const which = p.path.replace(/^\//, '').replace(/\.html$/, '');
+      const query = [which === 'gallery' ? 'gallery=1' : `dev=${which}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`, p.query, 'still', diag === 'none' ? '' : `diag=${diag.replaceAll('+', ',')}`, extra].filter(Boolean).join('&');
+      let opened = null;
+      try {
+        const b = await browserFor(o);
+        const context = b.context ?? (await benchContext(b.browser));
+        const page = b.context ? await newWindow(context) : await context.newPage();
+        opened = { page, done: () => (b.context ? page.close() : context.close()) };
+        const logs = [];
+        page.on('console', (m) => logs.push(m.text()));
+        page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+        await page.goto(`${base}/rs/?${query}`);
+        await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 240_000, polling: 100 });
+        // A moment for late loads (hair, props), then two more frames, then the picture.
+        await page.waitForTimeout(1500);
+        await twoFrames(page);
+        await page.screenshot({ path: join(out, file) });
+        const errors = logs.filter((l) => !/localStorage/.test(l) && /WebGPU:|panicked|pageerror|\[client\] (the lot|dev page):.*(lacks|no |did not|error)|maps drawn white/i.test(l));
+        if (errors.length) throw new Error(errors.slice(0, 3).join(' | ').slice(0, 400));
+        console.log('ok');
+      } catch (err) {
+        failed++;
+        console.log(`failed: ${err}`);
+      } finally {
+        await opened?.done();
+      }
+    }
+  }
+  files.stop(true);
   console.log(`page shots in ${out}`);
 }
 
