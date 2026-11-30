@@ -58,6 +58,8 @@ pub struct Data<'a> {
     /// Creative mode: repairs are free.
     pub creative: bool,
     pub broken: &'a [Broken],
+    /// Where resident `id`'s portrait is in `live::PORTRAITS_IMAGE`, once drawn.
+    pub portrait: &'a dyn Fn(f64) -> Option<[f32; 4]>,
 }
 
 /// What the screen asks the game to do.
@@ -309,14 +311,38 @@ impl Planner {
 
         b.with(El::column().key("planner").gap(12.0).w_full(), |b| {
             b.with(El::row().key("who").gap(6.0).wrap().role("group").named("Whose plan"), |b| {
-                if b
-                    .button(Button::new("Everyone").pressed(who.is_none()).tone(Tone::Ghost))
+                // (Pills with a face, `.who button`: the household's house, each resident's portrait.)
+                let pill = |b: &mut Build, key: Option<f64>, name: &str, face: &dyn Fn(&mut Build)| {
+                    let on = who == key;
+                    let mut el = El::row()
+                        .key(("who", key.map(|k| k as i64)))
+                        .gap(8.0)
+                        .h(36.0)
+                        .pad_ltrb(5.0, 0.0, 12.0, 0.0)
+                        .align(AlignItems::CENTER)
+                        .fixed()
+                        .bg(if on { SURFACE } else { HAIRLINE }, RADIUS_PILL)
+                        .access(crate::a11y::Kind::Button, name)
+                        .attr("aria-pressed", on.to_string())
+                        .sense(crate::layout::sense::CLICK | crate::layout::sense::HOVER | crate::layout::sense::FOCUS);
+                    if on {
+                        el = el.shadow(SHADOW_SM);
+                    }
+                    b.with(el, |b| {
+                        face(b);
+                        b.add(El::text(name, crate::text::Style::new(13.0, 600), if on { ACCENT } else { TEXT }));
+                    })
                     .clicked
-                {
+                };
+                let house = |b: &mut Build| {
+                    b.with(El::new().size(26.0, 26.0).fixed().center().bg(SURFACE_MUTED, 13.0), |b| b.icon("icon.ui.home", 16.0, TEXT_MUTED));
+                };
+                if pill(b, None, "Everyone", &house) {
                     pick = Some(None);
                 }
                 for s in d.sims {
-                    if b.button(Button::new(&s.name).pressed(who == Some(s.id)).tone(Tone::Ghost)).clicked {
+                    let face = |b: &mut Build| crate::screens::live::portrait(b, (d.portrait)(s.id), &s.name, None, 26.0);
+                    if pill(b, Some(s.id), &s.name, &face) {
                         pick = Some(Some(s.id));
                     }
                 }

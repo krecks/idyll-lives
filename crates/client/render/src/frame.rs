@@ -362,6 +362,18 @@ impl Renderer {
         }
     }
 
+    /// Another preset's knobs (the Graphics setting, as the next game opens): the lot built after it takes them, the
+    /// caller starts their pipeline set (`pipelines::Set::start`). Whether they changed.
+    pub fn set_quality(&mut self, quality: RenderQuality) -> bool {
+        if quality == self.quality {
+            return false;
+        }
+        self.gate.hold_still = quality.settings.hold_still_frames;
+        self.quality = quality;
+        self.gate.scene_changed();
+        true
+    }
+
     pub fn set_fps_cap(&mut self, fps: f64) {
         self.pacer.set_cap(fps);
     }
@@ -657,6 +669,22 @@ mod tests {
         assert_eq!(r.stats.frames, done);
         assert!(!r.frame(t + 250.0, now(), clear));
         assert_eq!(r.stats.submits, 4);
+    }
+
+    #[test]
+    fn another_preset_is_taken_without_a_new_renderer() {
+        let Some(mut r) = renderer(GraphicsPreset::Medium, Diag::default()) else {
+            return;
+        };
+        assert!(!r.frame(1000.0, now(), clear));
+        let low = RenderQuality {
+            settings: quality(GraphicsPreset::Low),
+            preset: GraphicsPreset::Low,
+        };
+        assert!(r.set_quality(low));
+        assert!(!r.set_quality(low), "the same knobs: nothing changes");
+        assert_eq!(r.stats().preset, "low");
+        assert!(r.wants_frame(), "the scene is drawn again");
     }
 
     #[test]

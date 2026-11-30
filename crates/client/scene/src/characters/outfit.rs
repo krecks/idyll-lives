@@ -10,73 +10,11 @@ use super::data::{BodyData, GarmentCut};
 use crate::char_layout::SHIRT;
 use client_base::household_types::{Appearance, HairStyle};
 use client_base::noise::hash_int;
+// The garments a random outfit draws from and the outfit drawing itself are the household's (client-worldgen, G-06).
+use client_worldgen::household::{SKIRTS, TROUSERS, garment_bottoms as bottoms, garment_tops as tops, pick_shoes};
+pub use client_worldgen::household::{PickedOutfit, garment_bottoms, garment_shoes, garment_tops, pick_outfit};
 
-const TROUSERS: [&str; 8] = [
-    "#33415C", "#2B2D33", "#4A5568", "#B9A27E", "#6B5A48", "#3E4A3A", "#E8E2D6", "#5C3B3B",
-];
-const SKIRTS: [&str; 6] = [
-    "#2B2D33", "#5C3B3B", "#33415C", "#7A6A8E", "#B9A27E", "#3E4A3A",
-];
 const SLEEP_TOP: [&str; 4] = ["#9DB4D9", "#D9A5B4", "#B9D2B0", "#E6D2A6"];
-
-const TOPS_FEMALE: [&str; 8] = [
-    "top.tee",
-    "top.tee",
-    "top.tank",
-    "top.blouse",
-    "top.blouse",
-    "top.long",
-    "top.shirt",
-    "top.jacket",
-];
-const TOPS_MALE: [&str; 9] = [
-    "top.tee",
-    "top.tee",
-    "top.vneck",
-    "top.polo",
-    "top.long",
-    "top.long",
-    "top.shirt",
-    "top.jacket",
-    "top.suit",
-];
-const BOTTOMS_FEMALE: [&str; 6] = [
-    "bottom.trousers",
-    "bottom.trousers",
-    "bottom.capri",
-    "bottom.skirt",
-    "bottom.skirt",
-    "bottom.shorts",
-];
-const BOTTOMS_MALE: [&str; 5] = [
-    "bottom.trousers",
-    "bottom.trousers",
-    "bottom.trousers",
-    "bottom.shorts",
-    "bottom.suit",
-];
-const SHOE_PARTS: [&str; 5] = [
-    "shoes.sneakers",
-    "shoes.sneakers",
-    "shoes.trainers",
-    "shoes.boots",
-    "shoes.dress",
-];
-
-fn tops(gender: &str) -> &'static [&'static str] {
-    if gender == "female" {
-        &TOPS_FEMALE
-    } else {
-        &TOPS_MALE
-    }
-}
-fn bottoms(gender: &str) -> &'static [&'static str] {
-    if gender == "female" {
-        &BOTTOMS_FEMALE
-    } else {
-        &BOTTOMS_MALE
-    }
-}
 
 /// Workwear: worn by the lot's staff, never picked for a resident. A server's apron is one garment with two parts: the
 /// white shirt painted on the body under it and the apron itself a shell over the front in the top's colour.
@@ -103,9 +41,6 @@ const REGULAR: [&str; 7] = [
     "top.blouse",
 ];
 const TOPS_SHELL: &str = "top.long";
-/// Shoes that go with formal clothes.
-const FORMAL: [&str; 3] = ["top.suit", "bottom.suit", "bottom.skirt"];
-
 /// How loose a garment is (0..1, the character shader's `EASE`).
 fn ease_of(part: &str) -> f64 {
     match part {
@@ -116,59 +51,6 @@ fn ease_of(part: &str) -> f64 {
         "bottom.suit" => 0.9,
         "bottom.capri" => 0.6,
         _ => 0.0,
-    }
-}
-
-/// Garment choices offered per gender, most common first (`pick_outfit` weights by repetition).
-pub fn garment_tops(gender: &str) -> &'static [&'static str] {
-    tops(gender)
-}
-pub fn garment_bottoms(gender: &str) -> &'static [&'static str] {
-    bottoms(gender)
-}
-pub fn garment_shoes() -> &'static [&'static str] {
-    &SHOE_PARTS
-}
-
-/// The garments of a random outfit for a new Sim (the creator colour stays the top's colour).
-#[derive(Clone, Debug, PartialEq)]
-pub struct PickedOutfit {
-    pub top: String,
-    pub bottom: String,
-    pub shoes: String,
-    pub bottom_color: String,
-}
-
-/// A random outfit for a new Sim.
-pub fn pick_outfit(gender: &str, rand: &mut dyn FnMut() -> f64) -> PickedOutfit {
-    let bottom = pick(bottoms(gender), rand());
-    let top = pick(tops(gender), rand());
-    let shoes = pick_shoes(top, bottom, rand());
-    let bottom_color = pick(
-        if bottom == "bottom.skirt" {
-            &SKIRTS[..]
-        } else {
-            &TROUSERS[..]
-        },
-        rand(),
-    );
-    PickedOutfit {
-        top: top.to_string(),
-        bottom: bottom.to_string(),
-        shoes: shoes.to_string(),
-        bottom_color: bottom_color.to_string(),
-    }
-}
-
-fn pick_shoes(top: &str, bottom: &str, r: f64) -> &'static str {
-    if FORMAL.contains(&top) || FORMAL.contains(&bottom) {
-        if r < 0.6 {
-            "shoes.dress"
-        } else {
-            "shoes.boots"
-        }
-    } else {
-        pick(&SHOE_PARTS, r)
     }
 }
 

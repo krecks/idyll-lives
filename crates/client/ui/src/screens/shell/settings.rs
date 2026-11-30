@@ -169,8 +169,11 @@ pub(super) fn settings(b: &mut Build, s: &mut Shell) {
         b.with(El::column().key("page").grow().min_w(0.0).role("tabpanel"), |b| {
             let restart = s.screen == Screen::Game && s.graphics_at_open.is_some_and(|g| g != s.settings.graphics);
             if restart {
+                const NOTICE: &str = "Some changes apply the next time you start or load a game.";
                 b.add(
-                    El::text("Some changes apply the next time you start or load a game.", SMALL, rgb(0x7a5a12, 1.0))
+                    El::text(NOTICE, SMALL, rgb(0x7a5a12, 1.0))
+                        .access(Kind::Box, NOTICE)
+                        .role("status")
                         .wrapped()
                         .pad_xy(12.0, 8.0)
                         .bg(rgb(0xf0b54a, 0.16), RADIUS_SM)

@@ -63,6 +63,7 @@ mod birds;
 /// The garden birds as the lot view keeps them.
 type BirdLife = client_scene::birds::Birds<birds::BirdDraw, birds::Manifest>;
 mod build_mode;
+mod faces;
 mod house;
 mod overview;
 mod pictures;
@@ -518,6 +519,8 @@ pub struct LotView {
     previews: Option<previews::Previews>,
     /// Build mode's screens' pictures: the catalog's and the item's stage (U-04, `lot_view/pictures.rs`).
     pub pictures: RefCell<pictures::Pictures>,
+    /// The residents' faces on the HUD (`lot_view/faces.rs`).
+    pub faces: RefCell<faces::Faces>,
     /// The save's picture (`lot_view/save_picture.rs`).
     save_picture: save_picture::SavePicture,
     view: Option<PlotView>,
@@ -551,7 +554,8 @@ pub struct LotView {
     bench_build: bool,
     /// A glide of the camera's ended this frame.
     glided: bool,
-    /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
+    /// `?look=`, else the Shading setting in a game the screens opened (live: `play_settings`), else Soft for the
+    /// lot and Classic for the gallery.
     shading: Shading,
     /// `?lightmix=` (bench builds): the lot's `mix`.
     mix: Option<[f64; 3]>,
@@ -573,6 +577,15 @@ pub struct LotView {
     /// The grass's vertex work as last counted (R-14), for the report.
     #[cfg(feature = "bench")]
     grass: Option<serde_json::Value>,
+}
+
+/// `?look=soft|classic`: the shading drawn whatever the setting says.
+fn look(url: &str) -> Option<Shading> {
+    match param(url, "look") {
+        Some("soft") => Some(Shading::Soft),
+        Some("classic") => Some(Shading::Classic),
+        _ => None,
+    }
 }
 
 fn at(page: &str, path: &str) -> Result<String, String> {
@@ -1679,6 +1692,14 @@ impl LotView {
             (loading.clone(), url.to_string(), port.clone(), wake.clone());
         let gallery = Gallery::of(url);
         let only_assets = gallery.is_some();
+        let look = look(url);
+        // (A game the screens opened draws the Shading setting, as the TS does; the bench's and dev pages keep theirs.)
+        let shading = match look {
+            Some(look) => look,
+            None if gallery.is_some() => Shading::Classic,
+            None if save.is_some() => setup.0.shading,
+            None => Shading::Soft,
+        };
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {
                 _ if only_assets => Err(String::new()),
@@ -1806,6 +1827,7 @@ impl LotView {
             #[cfg(feature = "bench")]
             previews: previews::Previews::asked(url),
             pictures: RefCell::default(),
+            faces: RefCell::default(),
             save_picture: save_picture::SavePicture::default(),
             content: None,
             view: None,
@@ -1818,12 +1840,7 @@ impl LotView {
             minute: 12.0 * 60.0,
             now: None,
             reported: false,
-            shading: match param(url, "look") {
-                Some("soft") => Shading::Soft,
-                Some("classic") => Shading::Classic,
-                _ if gallery.is_some() => Shading::Classic,
-                _ => Shading::Soft,
-            },
+            shading,
             build: build_mode::BuildMode::new(url),
             game: None,
             early: Vec::new(),
@@ -2573,6 +2590,13 @@ impl LotView {
                             let (ms, turns, longest) = l.paced;
                             self.build_ms =
                                 (ms, turns, longest, (renderer.gpu.hooks.now)() - began);
+                            #[cfg(feature = "bench")]
+                            crate::hooks::spans::record(
+                                "world build",
+                                began,
+                                self.build_ms.3,
+                                Some(format!("{ms:.1} ms of the thread, {turns} turns")),
+                            );
                             let material = move |key: &str| -> Option<MaterialEntry> {
                                 serde_json::from_value(assets.entries.get(key)?.clone()).ok()
                             };
@@ -2691,7 +2715,12 @@ impl LotView {
         {
             self.show_storey(storey, renderer);
         }
-        let pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
+        let mut pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
+        if let Some(g) = &self.game {
+            let people = &g.session.game.people;
+            let roster = (people.roster.as_slice(), people.generation());
+            pictures |= self.faces.get_mut().tick(renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), roster, &self.wake);
+        }
         self.save_picture.tick(renderer, now);
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
         #[cfg(feature = "bench")]
@@ -3588,6 +3617,7 @@ impl LotView {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
                 self.pictures.get_mut().draw(frame);
+                self.faces.get_mut().draw(frame);
                 self.save_picture.draw(frame, lot, camera, light);
                 #[cfg(feature = "bench")]
                 if let Some(p) = &mut self.previews {

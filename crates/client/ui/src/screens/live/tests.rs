@@ -147,6 +147,7 @@ fn the_hud_shows_in_the_mirror() {
         project: &none,
         spot: &nobody,
         ground: &flat,
+        portrait: &|_| None,
         scale: 1.0,
         canvas: [1280.0, 720.0],
     };

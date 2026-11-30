@@ -804,6 +804,12 @@ impl Set {
         self.slots.borrow().progress
     }
 
+    /// `progress` read later, without the set (a set that took another's place, timed as it fills).
+    pub fn progress_cell(&self) -> impl Fn() -> Progress + 'static {
+        let slots = self.slots.clone();
+        move || slots.borrow().progress
+    }
+
     /// The first view's part is ready (the cover may lift).
     pub fn first_ready(&self) -> bool {
         self.progress().first_ms.is_some()

@@ -3,6 +3,7 @@
 mod building_dress;
 mod fences;
 mod fixtures;
+mod real_town;
 mod golden;
 mod signals;
 mod street_chunks;

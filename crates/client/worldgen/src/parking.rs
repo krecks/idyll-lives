@@ -350,8 +350,53 @@ pub fn bay_rect(x: f64, z: f64, yaw: f64) -> Rect {
     }
 }
 
-// not ported: `driveLines` needs `town.ts` `turnOnto`, `houseDrive`, `lineMeets`, `onLot`, `houseTemplate` (G-06) and
-// `flats.ts` `flatsTemplate` (G-05); it goes here with G-06, building its `Vec<DriveLine>` into `Drives::new`.
+/// The driveways of the houses of `slots` (and the bays of its flats buildings) as `layoutTown` lays them, as lines
+/// (`driveLines`, G-06): the generator keeps its public parking clear of them (`Drives::new`).
+pub fn drive_lines(
+    t: &crate::town_types::Templates,
+    slots: &[crate::town_types::PlotSlot],
+    roads: &[RoadPlan],
+    footprint: &dyn Fn(&str) -> [f64; 2],
+) -> Vec<DriveLine> {
+    use crate::town::{house_drive, house_template, line_meets, on_lot, turn_onto};
+    use crate::town_types::SlotKind;
+    let index = RoadIndex::new(roads);
+    let mut out = Vec::new();
+    for s in slots {
+        let turn = turn_onto(t, s);
+        let mut line = |r: &Rect, meets: Option<(usize, f64)>| {
+            if let Some((road, at)) = meets {
+                out.push(DriveLine {
+                    inner: turn.point([r.x + r.w / 2.0, r.d]),
+                    mouth: point_at(&roads[road].points, at, &lengths(&roads[road].points)).p,
+                });
+            }
+        };
+        // (A flats building's bays are its flats' driveways.)
+        if s.kind == SlotKind::Flats {
+            for b in crate::flats::flats_template(t, &s.template, &[])
+                .map(|f| f.bays)
+                .unwrap_or_default()
+            {
+                line(
+                    &b.rect,
+                    line_meets(roads, &index, &turn, &b.rect).map(|m| (m.road, m.s)),
+                );
+            }
+        }
+        let h = if s.kind == SlotKind::House {
+            house_template(t, &s.template, None)
+        } else {
+            None
+        };
+        if let Some(side) = h
+            .and_then(|h| house_drive(t, s, &on_lot(t, &h, s, footprint), roads, &index, footprint))
+        {
+            line(&side.r, side.meets.map(|m| (m.road, m.s)));
+        }
+    }
+    out
+}
 
 /// A driveway as the simulation measures a bay against it: its inner end and its mouth.
 #[derive(Clone, Copy, Debug, PartialEq)]

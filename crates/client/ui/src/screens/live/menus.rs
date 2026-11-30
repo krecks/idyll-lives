@@ -194,7 +194,7 @@ pub(super) fn social(b: &mut Build, h: &mut Hud, v: &View) {
         b.with(
             El::row().key("head").gap(10.0).align(AlignItems::CENTER),
             |b| {
-                face(b, &target_name, None, 46.0);
+                face(b, v, id, &target_name, None, 46.0);
                 b.with(El::column().grow().min_w(0.0), |b| {
                     b.add(El::text(&target_name, Style::new(14.0, 700), TEXT_STRONG));
                     let sub = if mine {

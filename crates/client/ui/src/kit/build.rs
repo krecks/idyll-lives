@@ -150,13 +150,16 @@ impl Build<'_> {
                 }
                 let old = ui.tree.element(node);
                 element.scroll = old.scroll;
-                element.opacity = el.opacity.unwrap_or(old.opacity);
-                element.shift = el.shift.unwrap_or(old.shift);
+                // A running transition keeps its place; otherwise an element that no longer asks for an opacity
+                // (a disabled button enabled again) is drawn whole, not at the one it had.
+                let moving = ui.runs.iter().any(|r| r.id == id);
+                element.opacity = el.opacity.unwrap_or(if moving { old.opacity } else { 1.0 });
+                element.shift = el.shift.unwrap_or(if moving { old.shift } else { [0.0; 2] });
                 if *old != element {
                     let measure = old.label.as_ref().map(|l| (&l.text, l.style, l.flow))
                         != element.label.as_ref().map(|l| (&l.text, l.style, l.flow));
-                    // (A shift is applied as the tree is placed: a new one alone needs a placing, not a layout.)
-                    ui.replace |= old.shift != element.shift;
+                    // (A shift and an opacity are applied as the tree is placed: a new one alone needs a placing, not a layout.)
+                    ui.replace |= old.shift != element.shift || old.opacity != element.opacity;
                     *ui.tree.element_mut(node) = element;
                     if measure {
                         ui.tree.measure_again(node);
