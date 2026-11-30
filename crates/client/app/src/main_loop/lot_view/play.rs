@@ -19,6 +19,7 @@ use client_game::persist::Saves;
 use client_game::session::keys::Key;
 use client_game::director::{Director, Snap};
 use client_game::input::{Handlers, PointerInput};
+use client_game::overlays::{Bubbles, RoomTags};
 use client_game::session::{Effect, Pick, Seen, Session, Start};
 use client_game::walk::WalkMode;
 use client_logic::keys::KeyPress;
@@ -90,6 +91,10 @@ pub struct Play {
     /// The newest snapshot's header and residents' rows, copied each frame (the director and walk mode read them).
     pub snap: Rc<Snap>,
     pointer: PointerInput,
+    /// The speech and thought bubbles and Build mode's room tags over the picture (G-12), and the content they name.
+    pub bubbles: Bubbles,
+    pub rooms: RoomTags,
+    content: Rc<Content>,
     inbox: Rc<RefCell<Vec<Done>>>,
     wake: Rc<dyn Fn()>,
     saves: Saves,
@@ -111,6 +116,10 @@ pub struct Play {
     pub ms: [f64; 2],
     /// Interface sounds asked for so far (the blips are AU-03's).
     sounds: u32,
+    /// The director's shots, walk mode's views and steers performed (G-12's counts in `__gameStats`).
+    shots: u32,
+    walk_views: u32,
+    steers: u32,
 }
 
 /// What the lot view shows the session of the picture.
@@ -281,6 +290,9 @@ pub(super) fn deliver(
             session,
             snap,
             pointer: PointerInput::default(),
+            bubbles: Bubbles::default(),
+            rooms: RoomTags::default(),
+            content: content.clone(),
             inbox: Rc::default(),
             wake: wake.clone(),
             saves: saves.clone(),
@@ -293,6 +305,9 @@ pub(super) fn deliver(
             clock: now,
             ms: [0.0; 2],
             sounds: 0,
+            shots: 0,
+            walk_views: 0,
+            steers: 0,
         });
         return;
     };
@@ -474,6 +489,7 @@ impl LotView {
             g.session.frame(now, &seen) | walking
         };
         self.perform(&mut g, Some(renderer));
+        self.lay_overlays(&mut g, now);
         // The marker over the resident looked at (`setSelectedSim`), in their mood's colour.
         let head = g.selected.and_then(|id| {
             let head = self.life.as_ref()?.head(id as usize)?;
@@ -490,6 +506,33 @@ impl LotView {
         more
     }
 
+    /// The bubbles and the room tags where this frame draws their residents and rooms; the rooms' tinted floors
+    /// handed to the overlays (`setRoomOverlay`) when they changed.
+    fn lay_overlays(&mut self, g: &mut Play, now: f64) {
+        let (w, h) = self.build.css();
+        let camera = &self.play.camera;
+        let project = |x: f64, y: f64, z: f64| camera.project(x, y, z, w, h);
+        let life = self.life.as_ref();
+        let head = |i: usize| life.and_then(|l| l.head(i));
+        {
+            let rows = g.snap.rows.borrow();
+            if !rows.is_empty() {
+                let roster = &g.session.game.people.roster;
+                g.bubbles.update(now, (&rows, &g.snap.layout), &g.content, roster, &head, &project);
+            }
+        }
+        let on = g.session.room_overlay_on();
+        let world = self.world.as_deref().filter(|_| on);
+        let rooms = on.then(|| g.session.game.place.rooms.as_slice());
+        // shortcut: the ground storey's rooms, as the lot view draws only that storey (S-01's, R-21's open point);
+        // the session's storey once the lot view draws it.
+        if g.rooms.set(world, rooms, 0.0, &g.content) {
+            self.build.interact.rooms = g.rooms.tiles.clone();
+            self.build.interact.changed = true;
+        }
+        g.rooms.update(&project);
+    }
+
     /// What the session asked for, performed in order.
     fn perform(&mut self, g: &mut Play, renderer: Option<&mut Renderer>) {
         if !g.session.asked() {
@@ -500,7 +543,10 @@ impl LotView {
         let mut changed = false;
         for effect in g.session.take() {
             match effect {
-                Effect::Send(command) => bridge.send(command),
+                Effect::Send(command) => {
+                    g.steers += u32::from(matches!(command, client_base::protocol_command::Command::Steer { .. }));
+                    bridge.send(command);
+                }
                 Effect::Inspect(id) => bridge.inspect(id),
                 Effect::View(region) => {
                     let rect = region.map(|[x0, z0, x1, z1]| [x0, z0, x1 - x0, z1 - z0]);
@@ -560,6 +606,7 @@ impl LotView {
                     changed = true;
                 }
                 Effect::WalkView(row) => {
+                    g.walk_views += 1;
                     let heading = self.play.set_walk_view(row);
                     g.session.walk.looked_from(heading);
                     changed = true;
@@ -569,6 +616,7 @@ impl LotView {
                     changed = true;
                 }
                 Effect::Shot(shot) => {
+                    g.shots += u32::from(shot.is_some());
                     self.play.set_shot(shot, false, false);
                     changed = true;
                 }
@@ -650,6 +698,24 @@ impl LotView {
         stats["frameMs"] = serde_json::json!({ "mean": g.ms[0], "most": g.ms[1] });
         stats["sounds"] = g.sounds.into();
         stats["storey"] = g.storey.into();
+        let (w, h) = self.build.css();
+        let on_screen = |[x, y]: [f64; 2]| x >= 0.0 && y >= 0.0 && x < w && y < h;
+        stats["overlays"] = serde_json::json!({
+            "bubbles": g.bubbles.shown().count(),
+            "bubblesOnScreen": g.bubbles.shown().filter(|b| on_screen(b.at)).count(),
+            "bubbleAt": g.bubbles.shown().map(|b| b.at).find(|at| on_screen(*at)),
+            "bubbleKeys": g.bubbles.shown().map(|b| b.key.clone()).collect::<Vec<_>>(),
+            "bubbleGeneration": g.bubbles.generation,
+            "roomTags": g.rooms.tags.len(),
+            "roomTiles": g.rooms.tiles.len(),
+            "roomTagsShown": g.rooms.tags.iter().filter(|t| t.at.is_some()).count(),
+            "roomGeneration": g.rooms.generation,
+        });
+        stats["shots"] = g.shots.into();
+        stats["walkViews"] = g.walk_views.into();
+        stats["steers"] = g.steers.into();
+        stats["walking"] = g.session.game.people.walking.into();
+        stats["watching"] = g.session.game.live.watching.into();
         // (The lot's builds give the frame a turn between their pieces, R-19: the last build's.)
         stats["buildTurns"] = self.build_ms.1.into();
         Some(stats)
@@ -796,6 +862,8 @@ impl LotView {
                         ),
                         "useObject" => s.use_object(num(0).unwrap_or(-1.0), num(1).unwrap_or(0.0)),
                         "frameHouse" => s.frame_house(),
+                        "enterWalk" => s.enter_walk(num(0).unwrap_or(-1.0)),
+                        "exitWalk" => s.exit_walk(),
                         "setWallMode" => s.set_wall_mode(match text(0) {
                             "up" => WallMode::Up,
                             "down" => WallMode::Down,
@@ -858,7 +926,7 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are D-02's.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 42] = [
+pub const HOOKS: [&str; 44] = [
     "__osw.view",
     "__osw.home",
     "__osw.structure",
@@ -901,4 +969,6 @@ pub const HOOKS: [&str; 42] = [
     "__controls.setWallMode",
     "__controls.setMode",
     "__controls.setBuildTab",
+    "__controls.enterWalk",
+    "__controls.exitWalk",
 ];

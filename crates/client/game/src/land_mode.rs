@@ -734,11 +734,13 @@ mod tests {
     const W: f64 = 256.0;
     const DT: f64 = 1.0 / 60.0;
 
+    type Refuse = Box<dyn Fn(&ShapeLandCommand) -> Option<String>>;
+
     /// The stand-in renderer and simulation (`landMode.test.ts` `setup`).
     #[derive(Default)]
     struct Host {
         creative: bool,
-        refuse: Option<Box<dyn Fn(&ShapeLandCommand) -> Option<String>>>,
+        refuse: Option<Refuse>,
         sent: Vec<ShapeLandCommand>,
         told: Vec<String>,
         state: Option<LandState>,

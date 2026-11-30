@@ -1466,6 +1466,11 @@ impl LotView {
     }
 
     /// The first picture of the lot is drawn.
+    /// The bubbles and room tags to lay over the picture (G-12), once a game plays.
+    pub fn overlays(&self) -> Option<(&client_game::overlays::Bubbles, &client_game::overlays::RoomTags)> {
+        self.game.as_ref().map(|g| (&g.bubbles, &g.rooms))
+    }
+
     pub fn shown(&self) -> bool {
         self.reported
     }

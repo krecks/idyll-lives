@@ -313,7 +313,20 @@ impl Client {
             #[cfg(not(feature = "bench"))]
             let held = (None, None);
             if let Some(shell) = &mut self.shell {
+                let had = self.lot.is_some();
                 more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs);
+                // (A game the screens opened came after the canvas' size: it is told it, as its picks and overlays
+                // need it.)
+                if let (false, Some(lot)) = (had, &mut self.lot) {
+                    let s = &self.size;
+                    lot.event(&Input::Resize {
+                        width: s.width,
+                        height: s.height,
+                        device_width: s.device_width,
+                        device_height: s.device_height,
+                        pixel_ratio: s.pixel_ratio,
+                    });
+                }
             }
             if let Some(lot) = &mut self.lot {
                 more |= lot.frame(now, renderer, self.pipelines.as_ref(), held, &self.link);

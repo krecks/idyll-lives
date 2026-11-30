@@ -312,6 +312,9 @@ impl Top for Over<'_> {
     }
 }
 
+/// The site's manifest entries, once fetched (the icons are found in them).
+type Manifest = Rc<RefCell<Option<Rc<serde_json::Map<String, serde_json::Value>>>>>;
+
 /// The game opened: what its saves carry on.
 struct Playing {
     opened: Opened,
@@ -349,6 +352,12 @@ pub struct ShellUi {
     backdrop_for: (u32, u32),
     resized: ((u32, u32), f64),
     /// The last `__shell` told (bench builds), and when.
+    /// The site's assets, the icons' list (the manifest's entries, once fetched), the icons asked for, and the
+    /// generations of the bubbles and room tags last laid over the game (G-12).
+    assets: String,
+    manifest: Manifest,
+    icons_asked: std::collections::HashSet<String>,
+    overlays_seen: (u64, u64, usize),
     #[cfg(feature = "bench")]
     reported: (String, f64),
     /// `&measure=1` (bench builds): the GPU's passes, frames and the interface's work since the screens last
@@ -428,12 +437,16 @@ impl ShellUi {
             keys,
             backdrop_for: (0, 0),
             resized: ((0, 0), 0.0),
+            assets,
+            manifest: Rc::default(),
+            icons_asked: ICONS.iter().map(|i| i.to_string()).collect(),
+            overlays_seen: (0, 0, 0),
             #[cfg(feature = "bench")]
             reported: (String::new(), 0.0),
             #[cfg(feature = "bench")]
             measure: param(url, "measure").is_some().then(Measure::default),
         };
-        me.icons(assets);
+        me.icons(ICONS.map(String::from).to_vec());
         me.still();
         Ok(me)
     }
@@ -448,18 +461,29 @@ impl ShellUi {
         });
     }
 
-    fn icons(&self, assets: String) {
+    /// The icons `names` fetched (the manifest's list once) and handed to the interface's drawings.
+    fn icons(&self, names: Vec<String>) {
         let (done, wake) = (self.done.clone(), self.wake.clone());
+        let (assets, cache) = (self.assets.clone(), self.manifest.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let Ok(manifest) = client_web::fetch::fetch_text(&format!("{assets}/manifest.json")).await else {
-                return;
+            let known = cache.borrow().clone();
+            let entries = match known {
+                Some(entries) => entries,
+                None => {
+                    let Ok(manifest) = client_web::fetch::fetch_text(&format!("{assets}/manifest.json")).await else {
+                        return;
+                    };
+                    let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&manifest) else {
+                        return;
+                    };
+                    let entries = manifest["entries"].as_object().or(manifest.as_object()).cloned().unwrap_or_default();
+                    let entries = Rc::new(entries);
+                    *cache.borrow_mut() = Some(entries.clone());
+                    entries
+                }
             };
-            let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&manifest) else {
-                return;
-            };
-            let entries = manifest["entries"].as_object().or(manifest.as_object()).cloned().unwrap_or_default();
-            for name in ICONS {
-                let Some(file) = entries.get(name).and_then(|e| e["url"].as_str()) else {
+            for name in names {
+                let Some(file) = entries.get(&name).and_then(|e| e["url"].as_str()) else {
                     continue;
                 };
                 let (assets, file, done, wake) = (assets.clone(), file.to_string(), done.clone(), wake.clone());
@@ -468,7 +492,7 @@ impl ShellUi {
                     if let Ok(svg) = client_web::fetch::fetch_text(&format!("{assets}/{file}")).await
                         && let Some(drawing) = Drawing::svg(&svg)
                     {
-                        done.borrow_mut().push(Done::Icon(name.to_string(), drawing));
+                        done.borrow_mut().push(Done::Icon(name, drawing));
                         wake();
                     }
                 });
@@ -1020,8 +1044,39 @@ impl ShellUi {
             height: size.height as f32,
             ratio: size.pixel_ratio as f32,
         };
+        // The bubbles and room tags over the game (G-12), under the screens; their icons fetched as they are named.
+        let over = (self.shell.screen == Screen::Game)
+            .then(|| lot.as_ref().and_then(LotView::overlays))
+            .flatten();
+        let mut icon_ids = std::collections::HashMap::new();
+        if let Some((bubbles, tags)) = over {
+            let mut missing = Vec::new();
+            for key in bubbles.shown().map(|b| &b.key).filter(|k| !k.is_empty()) {
+                match self.ui.drawings.named(key) {
+                    Some(id) => {
+                        icon_ids.insert(key.clone(), id);
+                    }
+                    None if self.icons_asked.insert(key.clone()) => missing.push(key.clone()),
+                    None => {}
+                }
+            }
+            if !missing.is_empty() {
+                self.icons(missing);
+            }
+            let seen = (bubbles.generation, tags.generation, icon_ids.len());
+            if seen != self.overlays_seen {
+                self.overlays_seen = seen;
+                self.ui.invalidate();
+            }
+        }
         let shell = &mut self.shell;
-        let out = self.ui.frame(now, canvas, worker::now, &mut |b| screens::screen(b, shell));
+        let icon = |key: &str| icon_ids.get(key).copied();
+        let out = self.ui.frame(now, canvas, worker::now, &mut |b| {
+            if let Some((bubbles, tags)) = over {
+                client_game::overlays::build(b, bubbles, tags, icon_ids.len() as u64, &icon);
+            }
+            screens::screen(b, shell)
+        });
         if out.changed {
             renderer.gate.interface_changed();
         }
