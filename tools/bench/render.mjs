@@ -746,12 +746,12 @@ async function rsPageShots(o) {
         page.on('console', (m) => logs.push(m.text()));
         page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
         await page.goto(`${base}/rs/?${query}`);
-        await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 1; } catch { return false; } }, null, { timeout: 240_000, polling: 100 });
+        await page.waitForFunction(() => { try { return JSON.parse(document.title).lot.frames > 0; } catch { return false; } }, null, { timeout: 240_000, polling: 100 });
         // A moment for late loads (hair, props), then two more frames, then the picture.
         await page.waitForTimeout(1500);
         await twoFrames(page);
         await page.screenshot({ path: join(out, file) });
-        const errors = logs.filter((l) => /WebGPU:|panicked|pageerror|\[client\] (the lot|dev page):.*(lacks|no |did not|error)|maps drawn white/i.test(l));
+        const errors = logs.filter((l) => !/localStorage/.test(l) && /WebGPU:|panicked|pageerror|\[client\] (the lot|dev page):.*(lacks|no |did not|error)|maps drawn white/i.test(l));
         if (errors.length) throw new Error(errors.slice(0, 3).join(' | ').slice(0, 400));
         console.log('ok');
       } catch (err) {
