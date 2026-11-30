@@ -25,3 +25,7 @@
 ## After D-02B (partial, merged 2026-11-30, 154a6d5c2)
 - newGameReport (F8 on a New game step writing newgame.json; `?debugReport=<name>` reopening a step or a game's report) and F8 outside a game (the TS basicReport from the menu or crash screen) are not done.
 - Land and editor hooks wait for the rest of U-07 (see above). Not every tools/bench script was run on /rs/ (check, room, gameplay, rs-debug, rs-fit were).
+
+## After FIX-SMALL (partial, merged 2026-12-01, 514241b64)
+- Dev pages: poses and poses-close (2 of 37 sets) not ported; creator stage colours (R-20) darker/more saturated than the TS (7-8 mean).
+- town-day stays at 7.9 mean: the TS's menus' town lays its paving flat under the land (a TS fault); decide whether to fix the TS or accept the difference.
