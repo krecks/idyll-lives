@@ -1,14 +1,15 @@
 //! The crash screen (RUST-PLAN.md 4.2 "Crash screen", U-06; today's `CrashScreen.svelte`): plain DOM made by the
 //! shell, because it must show when the client can no longer draw anything. The shell made the sim worker and keeps
-//! it, so "Save and reload" works after the client stopped (`panic = "abort"`): the sim worker gives the shell the
-//! game's save (`saveNow` answered with `saved`), and the shell writes it into the game's autosave slot, whose
-//! details the client kept it told of (`ToShell::Playing`), then reloads. Continue opens it after the reload.
+//! it, so "Save and reload" works after the client stopped (`panic = "abort"`): the shell asks the sim worker to save
+//! (`saveNow` with the game's autosave slot's details, which the client kept it told of: `ToShell::Playing`); the sim
+//! worker writes the save into that slot itself (the game's text never crosses to this thread) and answers `saved`;
+//! the shell reloads. Continue opens it after the reload.
 //!
 //! Kinds (the TS's `interface` kind cannot be told apart inside one wasm): the client panicked (or its worker
 //! stopped), the graphics device was lost. Without a game in play only Reload is offered.
 
 use crate::channel;
-use js_sys::{JSON, Reflect};
+use js_sys::Reflect;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Element, Worker};
@@ -152,7 +153,8 @@ fn build(document: &Document, sim: &Worker, why: &str) -> Result<(), JsValue> {
             let _ = label.set_attribute("disabled", "");
             let _ = other.set_attribute("disabled", "");
             let _ = said.set_attribute("hidden", "");
-            channel::save_now(&sim, "crash");
+            let meta = PLAYING.with(|p| p.borrow().clone());
+            channel::save_now(&sim, "crash", Some(&meta));
             let (label, other, said) = (label.clone(), other.clone(), said.clone());
             let late = Closure::once_into_js(move || {
                 if SAVING.replace(false) {
@@ -189,40 +191,23 @@ fn failed(label: &Element, other: &Element, said: &Element, why: &str) {
     let _ = said.remove_attribute("hidden");
 }
 
-/// The sim worker's answer to `saveNow` (`{ type: "saved", data | error }`): written into the game's autosave slot
-/// and the page reloaded, when "Save and reload" asked for it.
+/// The sim worker's answer to `saveNow` (`{ type: "saved", error? }`): the page reloaded once it wrote the save,
+/// when "Save and reload" asked for it.
 pub fn saved(message: &JsValue) {
-    if !SAVING.get() {
+    if !SAVING.replace(false) {
         return;
     }
-    let data = Reflect::get(message, &"data".into()).ok().and_then(|d| d.as_string());
     let error = Reflect::get(message, &"error".into()).ok().and_then(|d| d.as_string());
-    let meta = PLAYING.with(|p| p.borrow().clone());
-    wasm_bindgen_futures::spawn_local(async move {
-        let written = match (data, JSON::parse(&meta)) {
-            (Some(data), Ok(meta)) => {
-                let _ = Reflect::set(&meta, &"savedAt".into(), &js_sys::Date::now().into());
-                client_web::idb::write_js(meta, &data).await
-            }
-            (None, _) => Err(error.unwrap_or_else(|| "no save came".into())),
-            (_, Err(_)) => Err("the game's details could not be read".into()),
-        };
-        if !SAVING.replace(false) {
-            return;
-        }
-        match written {
-            Ok(()) => reload(),
-            Err(why) => {
-                let Some(document) = web_sys::window().and_then(|w| w.document()) else {
-                    return;
-                };
-                let find = |q: &str| document.query_selector(q).ok().flatten();
-                if let (Some(label), Some(other), Some(said)) =
-                    (find(".crash button.primary"), find(".crash nav button:not(.primary)"), find(".crash .error"))
-                {
-                    failed(&label, &other, &said, &why);
-                }
-            }
-        }
-    });
+    let Some(why) = error else {
+        return reload();
+    };
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    let find = |q: &str| document.query_selector(q).ok().flatten();
+    if let (Some(label), Some(other), Some(said)) =
+        (find(".crash button.primary"), find(".crash nav button:not(.primary)"), find(".crash .error"))
+    {
+        failed(&label, &other, &said, &why);
+    }
 }

@@ -237,26 +237,39 @@ pub fn sim_main(start: JsValue) -> Result<(), JsValue> {
             let why = field("why").unwrap_or_default();
             web_sys::console::log_1(&format!("[sim] save now ({why})").into());
             // (Never after a panic: the state may be half changed, and the last good save must not be overwritten
-            // with it.) The save goes back to the shell, which writes it (the crash screen's "Save and reload").
+            // with it.) With a slot's details (the crash screen's "Save and reload": the client stopped) the save is
+            // written into that slot here, and the shell told; else it is taken and its size said.
             let save = if STOPPED.get() {
                 Err("The game itself stopped: your last save is safe.".to_string())
             } else {
                 SIM.with(|s| s.borrow().game.as_ref().map(Game::save))
                     .ok_or_else(|| "No game is running.".to_string())
             };
+            let meta = field("meta");
             if let Ok(data) = &save {
                 web_sys::console::log_1(&format!("[sim] the save taken: {} bytes", data.len()).into());
             }
-            let said = js_sys::Object::new();
-            let _ = Reflect::set(&said, &"type".into(), &"saved".into());
-            let _ = Reflect::set(&said, &"why".into(), &why.into());
-            match save {
-                Ok(data) => Reflect::set(&said, &"data".into(), &data.into()),
-                Err(e) => Reflect::set(&said, &"error".into(), &e.into()),
-            }
-            .ok();
-            let scope: DedicatedWorkerGlobalScope = js_sys::global().unchecked_into();
-            let _ = scope.post_message(&said);
+            let Some(meta) = meta else {
+                return;
+            };
+            wasm_bindgen_futures::spawn_local(async move {
+                let written = match (save, js_sys::JSON::parse(&meta)) {
+                    (Ok(data), Ok(meta)) => {
+                        let _ = Reflect::set(&meta, &"savedAt".into(), &js_sys::Date::now().into());
+                        client_web::idb::write_js(meta, &data).await
+                    }
+                    (Err(e), _) => Err(e),
+                    (_, Err(_)) => Err("the game's details could not be read".into()),
+                };
+                let said = js_sys::Object::new();
+                let _ = Reflect::set(&said, &"type".into(), &"saved".into());
+                let _ = Reflect::set(&said, &"why".into(), &why.into());
+                if let Err(e) = written {
+                    let _ = Reflect::set(&said, &"error".into(), &e.into());
+                }
+                let scope: DedicatedWorkerGlobalScope = js_sys::global().unchecked_into();
+                let _ = scope.post_message(&said);
+            });
         }
     });
     scope.set_onmessage(Some(shell.as_ref().unchecked_ref()));

@@ -51,11 +51,15 @@ fn heard(handler: impl Fn(MessageEvent) + 'static) -> js_sys::Function {
         .unchecked_into()
 }
 
-/// The sim worker told to save the game at once (`why`: `pagehide`, `crash`).
-pub fn save_now(sim: &Worker, why: &str) {
+/// The sim worker told to save the game at once (`why`: `pagehide`, `crash`); with `meta` (a slot's details as
+/// JSON) it writes the save into that slot itself and answers `{ type: "saved", error? }`.
+pub fn save_now(sim: &Worker, why: &str, meta: Option<&str>) {
     let message = Object::new();
     worker::set(&message, "type", &"saveNow".into());
     worker::set(&message, "why", &why.into());
+    if let Some(meta) = meta {
+        worker::set(&message, "meta", &meta.into());
+    }
     let _ = sim.post_message(&message);
 }
 
