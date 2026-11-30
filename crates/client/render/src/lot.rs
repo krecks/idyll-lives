@@ -2190,6 +2190,55 @@ impl Lot {
         added
     }
 
+    /// Runs of the triangles of side instance `whole`'s mesh (`runs`: index ranges of `part`, which `side_add` made
+    /// it of) as meshes of their own in `region`, each an instance like it: culled by its own sphere, none with
+    /// vertices or indices of its own (`Meshes::add_run`). To be taken away with the mesh, or before.
+    pub fn side_runs(
+        &mut self,
+        gpu: &Gpu,
+        region: u32,
+        whole: u32,
+        part: &Part,
+        runs: &[std::ops::Range<u32>],
+    ) -> Added {
+        let side = self.side(gpu);
+        let like = *side.instances.get(whole);
+        let mut added = Added::default();
+        for run in runs {
+            let corners = part.indices[run.start as usize..run.end as usize]
+                .iter()
+                .map(|i| part.vertices[*i as usize].position);
+            let sphere = crate::gpu::meshes::sphere(corners);
+            let mesh = side
+                .meshes
+                .add_run(like.mesh, run.start, run.end - run.start, sphere);
+            let id = side.instances.add(InstanceRow { mesh, ..like });
+            side.draws.place(region, part.kind as u32, id);
+            added.meshes.push(mesh);
+            added.instances.push(id);
+        }
+        if like.flags & flags::CASTS_SUN != 0 && !runs.is_empty() {
+            self.sun.moved(false);
+        }
+        added
+    }
+
+    /// Side instances `hide` hidden and `show` shown, where both draw the same triangles (a street group's mesh
+    /// whole or square by square): the sun's map is not told, its picture stands.
+    pub fn side_swap(&mut self, hide: &[u32], show: &[u32]) {
+        let Some(side) = &mut self.side else {
+            return;
+        };
+        for (ids, hidden) in [(hide, true), (show, false)] {
+            for &id in ids {
+                if (side.instances.get(id).flags & flags::HIDDEN != 0) != hidden {
+                    side.instances.set_hidden(id, hidden);
+                }
+            }
+        }
+        self.drawn = None;
+    }
+
     /// What `side_add` added to `region`, gone.
     pub fn side_remove(&mut self, region: u32, added: Added) {
         let Some(side) = &mut self.side else {

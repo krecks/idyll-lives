@@ -9,12 +9,14 @@
 //!   `PLANS_KEPT` plans of a chunk kept, their parts within `DATA_KEPT` bytes for the chunks not drawn.
 //! - **Material slots**: the street's surfaces take a lot scene's first slots (`register`, before anything else), so a
 //!   group's vertices are the same in every lot: a lot built again (a focus switch) takes the groups' parts as they are.
-//! - **Drawn** (`attach` in the frame a lot is made; `stream` between builds): a group's parts in its region, the
-//!   instanced models (`model.street.*`, the foliage, other lots' things) as copies of the lot's templates in the
-//!   group's region, near or far version by the group's distance from the camera's target (`FAR_MODELS`; Low's
-//!   `streetLod` 1: the far version everywhere). Streaming uploads a new group's meshes hidden within a byte budget a
-//!   frame, then shows every new group and drops the old ones in one frame (the group swap). The far LOD (the houses of
-//!   the chunks not streamed in) is one mesh a group, left out past `far_cull`.
+//! - **Drawn** (`attach` in the frame a lot is made; `stream` between builds): a group's parts in its region, one mesh
+//!   a kind and set of flags (a surface is a slot a vertex), a big one drawn a 32 m square at a time, or whole while
+//!   every square of it is in view (`cut`, `join`: the squares are runs of the whole mesh's triangles, no vertex or
+//!   index twice); the instanced models (`model.street.*`, the foliage, other lots' things) as copies of the lot's
+//!   templates in the group's region, near or far version by the group's distance from the camera's target
+//!   (`FAR_MODELS`; Low's `streetLod` 1: the far version everywhere). Streaming uploads a new group's meshes hidden
+//!   within a byte budget a frame, then shows every new group and drops the old ones in one frame (the group swap).
+//!   The far LOD (the houses of the chunks not streamed in) is one mesh a group, left out past `far_cull`.
 //! - **Night** (`set_light`): the street lamps' glass and pools by the lamp level (pools hidden by day), the neighbours'
 //!   lit window glass by its slot's emissive, and which panes are lit as a **bit a set of panes**: each set is a range of
 //!   one pane mesh a group, taken into the lit or the dark glass slot by writing its vertices again (`Lot::rewrite`), at
@@ -70,10 +72,18 @@ const PLANS_KEPT: usize = 3;
 const DATA_KEPT: usize = 24 << 20;
 /// How often (ms) at most the window glass is drawn again as lights go on and off.
 const WINDOWS_EVERY_MS: f64 = 1000.0;
-/// A group's region: the superchunk's circle and what stands in it (the tallest tree, a church's spire).
-/// A group's mesh of `SPLIT_FROM` vertices or more is cut into one a square of this many metres (`split`).
+/// A group's mesh of `SPLIT_FROM` vertices or more is drawn a square of this many metres at a time (`cut`).
 const CULL_CELL: f32 = 32.0;
 const SPLIT_FROM: usize = 2048;
+/// A cut mesh whose squares are all in the main view is drawn whole again: every square would be a draw (P2-FAR: the
+/// town view from 783 m issued 2,100 of them) and none is left out. By square again once one of them is this far
+/// (m) out of the view: a view that sways does not flip it. (Whole from 160 m off, in view or not, was tried: fewer
+/// draws still, but the squares out of view are then drawn too, 0.5 ms of the menus' town's 8.5 ms main pass.)
+const JOIN_SLACK: f32 = 8.0;
+/// The other lots' gates are one mesh for the town, a few hundred triangles a square: whole once this share of its
+/// squares is in view (a draw a square costs more than the few squares out of view do, drawn).
+const JOIN_GATES: f32 = 0.25;
+/// A group's region: the superchunk's circle and what stands in it (the tallest tree, a church's spire).
 const GROUP_REACH: f32 = (SUPERCHUNK * 0.71) as f32 + 40.0;
 
 /// The street's preset knobs (`QualitySettings`).
@@ -247,6 +257,45 @@ struct OnGpu {
     small: Vec<u32>,
     far_now: bool,
     shown: bool,
+    /// Its cut meshes, whole or square by square (`Street::join`).
+    cut: Cut,
+}
+
+/// Meshes drawn whole or a square at a time (`cut`): the instances of each, the squares' spheres as drawn, and which
+/// is shown now.
+#[derive(Default)]
+struct Cut {
+    wholes: Vec<u32>,
+    squares: Vec<u32>,
+    spheres: Vec<[f32; 4]>,
+    joined: bool,
+}
+
+impl Cut {
+    /// Whether to draw whole in the view with `planes` (None: none drawn yet): `share` of the squares (1: every one)
+    /// are in it, counting, once whole, those less than `JOIN_SLACK` out of it too.
+    fn whole(&self, planes: Option<&[[f32; 4]; 6]>, share: f32) -> bool {
+        let slack = if self.joined { JOIN_SLACK } else { 0.0 };
+        let seen = |s: &&[f32; 4]| {
+            let at = |p: &[f32; 4]| p[0] * s[0] + p[1] * s[1] + p[2] * s[2] + p[3] + s[3];
+            planes.is_some_and(|planes| planes.iter().all(|p| at(p) >= -slack))
+        };
+        let seen = self.spheres.iter().filter(seen).count();
+        seen > 0 && seen as f32 >= self.spheres.len() as f32 * share
+    }
+
+    /// Whole or square by square as `joined` says, where shown (the same triangles: `Lot::side_swap`).
+    fn set(&mut self, lot: &mut Lot, joined: bool, shown: bool) {
+        self.joined = joined;
+        if !shown {
+            return;
+        }
+        if joined {
+            lot.side_swap(&self.squares, &self.wholes);
+        } else {
+            lot.side_swap(&self.wholes, &self.squares);
+        }
+    }
 }
 
 /// The far LOD's mesh of a group (the houses of its chunks not streamed in).
@@ -262,8 +311,9 @@ struct FarGroup {
 struct LotOnGpu {
     region: u32,
     added: Added,
-    /// The other lots' gates, in a region the whole town's size.
-    gates: Option<(u32, Added)>,
+    /// The other lots' gates, in a region the whole town's size: what was added, and their mesh whole or square by
+    /// square.
+    gates: Option<(u32, Added, Cut)>,
     glows: Vec<u32>,
     pools: Vec<u32>,
     porches: Vec<(u32, Vec<u32>)>,
@@ -274,6 +324,8 @@ struct LotOnGpu {
 pub struct Stats {
     pub chunks: usize,
     pub groups: usize,
+    /// The groups whose cut meshes are drawn whole now (`Street::join`).
+    pub joined: usize,
     pub far: usize,
     pub streamed: bool,
     /// Parts kept on the CPU (MB): every group's, and the plans kept.
@@ -347,6 +399,9 @@ pub struct Street {
     framed: Option<[f64; 2]>,
     /// The eye the copies' far versions were last chosen from (`FAR_EYE`).
     eye: Option<[f64; 3]>,
+    /// The main view's planes the cut meshes were last joined or cut for (`join`): what goes up meanwhile is put up
+    /// so.
+    join_view: Option<[[f32; 4]; 6]>,
     stats: Stats,
     /// The thread's clock (ms), for the stats (`set_clock`).
     now: fn() -> f64,
@@ -459,43 +514,55 @@ fn merge(parts: &[&Part]) -> Option<Part> {
     Some(out)
 }
 
-/// `part` as one mesh a square of `CULL_CELL` metres (a triangle goes where its first corner stands), in the squares'
-/// order; whole when it is small. The cull takes an instance by its mesh's sphere: a group's sidewalks, fences and
-/// props as one mesh were drawn whole from anywhere near (P2-PARITY: 0.5 ms of the play view's frame).
-fn split(part: Part) -> Vec<Part> {
+/// `part`'s triangles put in the order of the `CULL_CELL` squares they stand in (a triangle goes where its first
+/// corner stands), and each square's run of its indices: none when it is small or all in one square. The cull takes
+/// an instance by its mesh's sphere: a group's sidewalks, fences and props as one mesh were drawn whole from anywhere
+/// near (P2-PARITY: 0.5 ms of the play view's frame), so a run is a mesh too (`Lot::side_runs`), drawn in the whole
+/// one's place from near.
+fn cut(part: &mut Part) -> Vec<std::ops::Range<u32>> {
     if part.vertices.len() < SPLIT_FROM {
-        return vec![part];
+        return Vec::new();
     }
     let cell = |v: &Vertex| {
         let at = |c: f32| (c / CULL_CELL).floor() as i32;
         (at(v.position[0]), at(v.position[2]))
     };
-    let mut cells: std::collections::BTreeMap<(i32, i32), (Part, HashMap<u32, u32>)> =
+    let mut cells: std::collections::BTreeMap<(i32, i32), Vec<u32>> =
         std::collections::BTreeMap::new();
     for t in part.indices.as_chunks::<3>().0 {
-        let (out, seen) = cells
+        cells
             .entry(cell(&part.vertices[t[0] as usize]))
-            .or_insert_with(|| {
-                let empty = Part {
-                    kind: part.kind,
-                    vertices: Vec::new(),
-                    indices: Vec::new(),
-                    cuts: Vec::new(),
-                };
-                (empty, HashMap::new())
-            });
-        for &i in t {
-            let at = *seen.entry(i).or_insert_with(|| {
-                out.vertices.push(part.vertices[i as usize]);
-                if let Some(c) = part.cuts.get(i as usize) {
-                    out.cuts.push(*c);
-                }
-                out.vertices.len() as u32 - 1
-            });
-            out.indices.push(at);
-        }
+            .or_default()
+            .extend(t);
     }
-    cells.into_values().map(|(p, _)| p).collect()
+    if cells.len() < 2 {
+        return Vec::new();
+    }
+    part.indices.clear();
+    cells
+        .into_values()
+        .map(|list| {
+            let first = part.indices.len() as u32;
+            part.indices.extend(list);
+            first..part.indices.len() as u32
+        })
+        .collect()
+}
+
+/// The instance flags a draw name asks for.
+fn name_flags(name: &str) -> u32 {
+    let mut f = flags::NO_LAMPS;
+    if !name.contains("|shadow") {
+        f |= flags::SHOWN;
+    }
+    if name.contains("|cast") {
+        f |= flags::CASTS_SUN;
+    }
+    if name.starts_with("ground|") {
+        // (The ground layers as the lot's own: in its lamps' light.)
+        f &= !flags::NO_LAMPS;
+    }
+    f
 }
 
 /// An sRGB colour (0..1 a channel, clamped) as an instance's RGBA8.
@@ -504,47 +571,64 @@ fn rgba8([r, g, b]: [f64; 3]) -> u32 {
     byte(r) | (byte(g) << 8) | (byte(b) << 16) | (255 << 24)
 }
 
-/// `parts` added to `region` one by one, each with the flags its draw name asks for: what was added, and its glows'
-/// and pools' instances. None when the buffers are full.
+/// What `add_parts` put up: all of it, its glows' and pools' instances, and the cut meshes' (`Cut`).
+#[derive(Default)]
+struct Up {
+    added: Added,
+    glows: Vec<u32>,
+    pools: Vec<u32>,
+    cut: Cut,
+}
+
+/// `parts` added to `region` one by one, each with its flags; with `squares` a big one also square by square (`cut`;
+/// the caller shows one or the other: `Cut::set`). None when the buffers are full.
 fn add_parts(
     lot: &mut Lot,
     gpu: &Gpu,
     region: u32,
-    parts: &[Part],
-    names: &[String],
+    parts: Vec<(Part, u32)>,
+    squares: bool,
     hidden: bool,
     m: &[f32; 16],
-) -> Option<(Added, Vec<u32>, Vec<u32>)> {
-    let mut added = Added::default();
-    let (mut glows, mut pools) = (Vec::new(), Vec::new());
-    for (part, name) in parts.iter().zip(names) {
-        let mut f = flags::NO_LAMPS;
+) -> Option<Up> {
+    let mut up = Up::default();
+    for (mut part, mut f) in parts {
         if hidden {
             f |= flags::HIDDEN;
         }
-        if !name.contains("|shadow") {
-            f |= flags::SHOWN;
-        }
-        if name.contains("|cast") {
-            f |= flags::CASTS_SUN;
-        }
-        if name.starts_with("ground|") {
-            // (The ground layers as the lot's own: in its lamps' light.)
-            f &= !flags::NO_LAMPS;
-        }
-        let Some(a) = lot.side_add(gpu, region, std::slice::from_ref(part), m, f) else {
-            lot.side_remove(region, added);
+        // (The pools are hidden by the hour: never cut.)
+        let runs = if squares && part.kind != Kind::Pool {
+            cut(&mut part)
+        } else {
+            Vec::new()
+        };
+        let Some(a) = lot.side_add(gpu, region, std::slice::from_ref(&part), m, f) else {
+            lot.side_remove(region, up.added);
             return None;
         };
+        let mut instances = a.instances.clone();
+        up.added.meshes.extend(&a.meshes);
+        if let (Some(&whole), false) = (a.instances.first(), runs.is_empty()) {
+            let r = lot.side_runs(gpu, region, whole, &part, &runs);
+            up.cut.wholes.extend(&a.instances);
+            up.cut.squares.extend(&r.instances);
+            // (The squares' spheres as drawn: `m` only moves them.)
+            let side = lot.side(gpu);
+            up.cut.spheres.extend(r.meshes.iter().map(|id| {
+                let [x, y, z, radius] = side.meshes.row(*id).sphere;
+                [x + m[12], y + m[13], z + m[14], radius]
+            }));
+            instances.extend(&r.instances);
+            up.added.meshes.extend(r.meshes);
+        }
         match part.kind {
-            Kind::Glow => glows.extend(&a.instances),
-            Kind::Pool => pools.extend(&a.instances),
+            Kind::Glow => up.glows.extend(&instances),
+            Kind::Pool => up.pools.extend(&instances),
             _ => {}
         }
-        added.meshes.extend(a.meshes);
-        added.instances.extend(a.instances);
+        up.added.instances.extend(instances);
     }
-    Some((added, glows, pools))
+    Some(up)
 }
 
 /// Sets of panes one after another as one mesh: each set's place in it, and the mesh's triangles.
@@ -611,6 +695,7 @@ impl Street {
             lot_hidden: false,
             framed: None,
             eye: None,
+            join_view: None,
             stats: Stats::default(),
             now: || 0.0,
             far_for: None,
@@ -1295,25 +1380,38 @@ impl Street {
             let p = self.planned.get(id)?.iter().find(|p| &p.key == key)?;
             members.push(p.parts.as_deref()?);
         }
-        let (parts, names): (Vec<Part>, Vec<String>) = plan
-            .names
+        // One mesh a kind and set of flags, the draw names' parts one after another in their order: a surface is a
+        // slot a vertex, so the names need no draw each.
+        let mut lists: Vec<((u32, u32), Vec<&Part>)> = Vec::new();
+        for n in &plan.names {
+            let f = name_flags(n);
+            let named = members
+                .iter()
+                .flat_map(|m| m.iter().filter(|(k, _)| k == n).map(|(_, x)| x));
+            for p in named {
+                let key = (p.kind as u32, f);
+                match lists.iter_mut().find(|l| l.0 == key) {
+                    Some(l) => l.1.push(p),
+                    None => lists.push((key, vec![p])),
+                }
+            }
+        }
+        let parts: Vec<(Part, u32)> = lists
             .iter()
-            .filter_map(|n| {
-                let list: Vec<&Part> = members
-                    .iter()
-                    .flat_map(|m| m.iter().filter(|(k, _)| k == n).map(|(_, x)| x))
-                    .collect();
-                Some((merge(&list)?, n))
-            })
-            .flat_map(|(p, n)| split(p).into_iter().map(move |p| (p, n.clone())))
-            .unzip();
+            .filter_map(|((_, f), list)| Some((merge(list)?, *f)))
+            .collect();
         let centre = plan.centre;
         let m = self.lifted();
         let lift = m[13];
         let region = self.region(lot, gpu, centre);
-        let (mut added, glows, pools) = add_parts(lot, gpu, region, &parts, &names, hidden, &m)?;
-        let mut bytes = parts.iter().map(part_bytes).sum::<usize>();
-        drop(parts);
+        let mut bytes = parts.iter().map(|(p, _)| part_bytes(p)).sum::<usize>();
+        let Up {
+            mut added,
+            glows,
+            pools,
+            mut cut,
+        } = add_parts(lot, gpu, region, parts, true, hidden, &m)?;
+        cut.joined = cut.whole(self.join_view.as_ref(), 1.0);
         let plan = &self.groups[&g];
         let mut on = OnGpu {
             region,
@@ -1328,6 +1426,7 @@ impl Street {
             small: Vec::new(),
             far_now: false,
             shown: !hidden,
+            cut,
         };
         if !plan.sets.is_empty() {
             let panes = Part {
@@ -1406,6 +1505,8 @@ impl Street {
             .iter()
             .flat_map(|(n, f)| n.iter().chain(f))
             .chain(&on.pools)
+            .chain(&on.cut.wholes)
+            .chain(&on.cut.squares)
             .copied()
             .collect();
         let base: Vec<u32> = on
@@ -1416,6 +1517,8 @@ impl Street {
             .filter(|i| !skip.contains(i))
             .collect();
         lot.side_hidden(&base, !shown);
+        lot.side_hidden(&on.cut.squares, !shown || on.cut.joined);
+        lot.side_hidden(&on.cut.wholes, !shown || !on.cut.joined);
         Self::show_models(lot, on, eye);
         if !shown {
             lot.side_hidden(&on.pools, true);
@@ -1510,6 +1613,8 @@ impl Street {
             if let Some(old) = self.on.remove(&g) {
                 self.drop_group(lot, old);
             }
+            // (Whole or by square by the view now, not the one it went up in.)
+            on.cut.joined = on.cut.whole(self.join_view.as_ref(), 1.0);
             Self::show(lot, &mut on, true, self.small_hidden, self.eye);
             self.on.insert(g, on);
             self.stats.swaps += 1;
@@ -1692,7 +1797,7 @@ impl Street {
         if let Some(l) = self.lot_share.take() {
             lot.side_remove(l.region, l.added);
             self.spare_regions.push(l.region);
-            if let Some((region, added)) = l.gates {
+            if let Some((region, added, ..)) = l.gates {
                 lot.side_remove(region, added);
                 self.spare_regions.push(region);
             }
@@ -1709,16 +1814,14 @@ impl Street {
         else {
             return;
         };
-        let cast = if self.options.shadows { "|cast" } else { "" };
-        let named = |parts: &[Part]| -> Vec<String> {
+        // (Each with its flags: the casting kinds cast where the street does.)
+        let cast = name_flags(if self.options.shadows { "|cast" } else { "" });
+        let flagged = |parts: Vec<Part>| -> Vec<(Part, u32)> {
             parts
-                .iter()
+                .into_iter()
                 .map(|p| {
-                    if p.kind.casts() {
-                        cast.to_string()
-                    } else {
-                        String::new()
-                    }
+                    let f = if p.kind.casts() { cast } else { name_flags("") };
+                    (p, f)
                 })
                 .collect()
         };
@@ -1729,29 +1832,29 @@ impl Street {
         let (fences, hedges) = self.lot_fences();
         parts.extend(fences);
         // The other lots' gates (`buildWorld`'s `townGates`: the chunks leave every gate to the game), shut, on their
-        // lots' pads in the street's frame; a mesh a `CULL_CELL` square.
+        // lots' pads in the street's frame; a `CULL_CELL` square at a time from near (`cut`).
         // shortcut: no gate swings (`swung_gate`), move its leaf's vertices once residents walk through them.
-        let gates: Vec<Part> = self.town_gates().into_iter().flat_map(split).collect();
+        let gates: Vec<Part> = self.town_gates().into_iter().collect();
         let gates = (!gates.is_empty())
             .then(|| {
                 let region = lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]);
-                let (added, ..) = add_parts(
-                    lot,
-                    gpu,
-                    region,
-                    &gates,
-                    &named(&gates),
-                    false,
-                    &self.lifted(),
-                )?;
-                Some((region, added))
+                let m = self.lifted();
+                let up = add_parts(lot, gpu, region, flagged(gates), true, false, &m)?;
+                let mut cut = up.cut;
+                let joined = cut.whole(self.join_view.as_ref(), JOIN_GATES);
+                cut.set(lot, joined, true);
+                Some((region, up.added, cut))
             })
             .flatten();
         let (cx, cz) = chunk_coords(chunk);
         let region = self.region(lot, gpu, [(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK]);
         // (Planned at the lot's own 0: not lowered.)
-        let Some((mut added, mut glows, mut pools)) =
-            add_parts(lot, gpu, region, &parts, &named(&parts), false, &IDENTITY)
+        let Some(Up {
+            mut added,
+            mut glows,
+            mut pools,
+            ..
+        }) = add_parts(lot, gpu, region, flagged(parts), false, false, &IDENTITY)
         else {
             return;
         };
@@ -1767,12 +1870,12 @@ impl Street {
         }
         let mut lamps = Vec::new();
         for (look, p) in porches {
-            if let Some((a, g, q)) = add_parts(lot, gpu, region, &p, &named(&p), false, &IDENTITY) {
-                lamps.push((look, a.instances.clone()));
-                glows.extend(g);
-                pools.extend(q);
-                added.meshes.extend(a.meshes);
-                added.instances.extend(a.instances);
+            if let Some(up) = add_parts(lot, gpu, region, flagged(p), false, false, &IDENTITY) {
+                lamps.push((look, up.added.instances.clone()));
+                glows.extend(up.glows);
+                pools.extend(up.pools);
+                added.meshes.extend(up.added.meshes);
+                added.instances.extend(up.added.instances);
             }
         }
         self.lot_share = Some(LotOnGpu {
@@ -1959,6 +2062,34 @@ impl Street {
                 f.shown = shown;
                 lot.side_hidden(&f.added.instances, !shown);
                 changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Each frame, by the main view as last drawn (the town view's too): a group whose cut meshes' squares are all
+    /// in view draws them whole, any other square by square; the other lots' gates whole once `JOIN_GATES` of their
+    /// squares are. The same triangles in the same order either way: one draw where up to 16 squares were. Asked
+    /// again only when the view has moved. True when that changed what is drawn.
+    pub fn join(&mut self, lot: &mut Lot) -> bool {
+        let planes = lot.main_view().planes;
+        // (A lot not drawn yet has no view: every plane takes everything in.)
+        if self.join_view == Some(planes) || planes[0] == [0.0, 0.0, 0.0, 1.0] {
+            return false;
+        }
+        self.join_view = Some(planes);
+        let mut changed = false;
+        let gates = self.lot_share.as_mut().and_then(|l| l.gates.as_mut());
+        let cuts = self
+            .on
+            .values_mut()
+            .map(|on| (&mut on.cut, on.shown, 1.0))
+            .chain(gates.map(|(_, _, cut)| (cut, true, JOIN_GATES)));
+        for (cut, shown, share) in cuts {
+            let joined = cut.whole(Some(&planes), share);
+            if joined != cut.joined {
+                cut.set(lot, joined, shown);
+                changed |= shown;
             }
         }
         changed
@@ -2180,6 +2311,7 @@ impl Street {
         let mut s = self.stats;
         s.chunks = self.drawn.len();
         s.groups = self.on.len();
+        s.joined = self.on.values().filter(|on| on.cut.joined).count();
         s.far = self.far.values().filter(|f| f.shown).count();
         s.streamed = self.wanted.is_some();
         let groups: usize = self.groups.values().map(|g| g.bytes).sum();

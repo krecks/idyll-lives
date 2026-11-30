@@ -3098,6 +3098,8 @@ impl LotView {
             // (The eye's rule out of the town view only: `street::FAR_EYE`.)
             let eye = (self.town.0 <= 0.0).then(|| camera.eye.map(f64::from));
             let mut changed = s.frame(lot, o.x, o.z, eye);
+            // (A group's mesh all in view is drawn whole, any other square by square: P2-FAR.)
+            changed |= s.join(lot);
             let mut lit = Lighting::default();
             lighting_at(light.minute, &LOOK, &mut lit);
             let glow = client_scene::model_parts_b::hex_color(&LOOK.window_glow)
@@ -3601,7 +3603,7 @@ impl LotView {
                     "lights": self.light.updates, "watch": self.watch.rect, "chunks": self.roam.chunks.len(),
                     "datum": self.datum.value() },
                 "street": self.street.as_ref().map(|s| { let s = s.borrow().stats(); serde_json::json!({
-                    "chunks": s.chunks, "groups": s.groups, "far": s.far, "streamed": s.streamed,
+                    "chunks": s.chunks, "groups": s.groups, "joined": s.joined, "far": s.far, "streamed": s.streamed,
                     "dataMB": s.data_mb, "planned": s.planned, "planMs": s.plan_ms, "uploadLast": s.upload_last,
                     "uploadMost": s.upload_most, "swaps": s.swaps, "panesWritten": s.panes_written, "uploadMs": s.upload_ms, "farMs": s.far_ms, "shareMs": s.share_ms,
                     "frameMs": self.street_ms.0, "framesOver8": self.street_ms.1, "side": lot.side_stats(), "sideMs": lot.side_ms }) }) })

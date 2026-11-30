@@ -117,6 +117,8 @@ pub struct Meshes {
     pub cluster_tris: u32,
     cluster_rows: Alloc,
     free: Vec<u32>,
+    /// The meshes that are a run of another's triangles (`add_run`): `remove` gives no room back for them.
+    runs: std::collections::HashSet<u32>,
 }
 
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
@@ -227,6 +229,7 @@ impl Meshes {
             cluster_tris: cluster_tris.max(1),
             cluster_rows: Alloc::new(0),
             free: Vec::new(),
+            runs: std::collections::HashSet::new(),
         }
     }
 
@@ -367,9 +370,38 @@ impl Meshes {
         })
     }
 
+    /// A mesh that is a run of mesh `of`'s triangles (`count` of its indices from its `first` on), bounded by
+    /// `sphere`: one square of a street group's mesh, culled on its own and drawn from `of`'s own vertices and
+    /// indices, with no room of its own. It goes when `of` does, or before.
+    pub fn add_run(&mut self, of: u32, first: u32, count: u32, sphere: [f32; 4]) -> u32 {
+        let whole = self.table.rows[of as usize];
+        assert!(first + count <= whole.index_count, "a run of the mesh");
+        let row = MeshRow {
+            sphere,
+            first_index: whole.first_index + first,
+            index_count: count,
+            base_vertex: whole.base_vertex,
+            far: NONE,
+            ..MeshRow::default()
+        };
+        let id = match self.free.pop() {
+            Some(id) => {
+                self.table.set(id, row);
+                id
+            }
+            None => self.table.push(row),
+        };
+        self.runs.insert(id);
+        id
+    }
+
     /// The mesh's room given back (`region`: the one it was added with, when its room came from there).
     pub fn remove(&mut self, id: u32, region: Option<&mut Reservation>) {
         let row = std::mem::take(self.table.edit(id));
+        if self.runs.remove(&id) {
+            self.free.push(id);
+            return;
+        }
         match region {
             Some(region) if region.vertices.contains(row.base_vertex) => {
                 region.vertices.free(row.base_vertex, row.vertex_count);
@@ -449,6 +481,38 @@ mod tests {
         assert_eq!(std::mem::size_of::<Vertex>(), 32);
         assert_eq!(std::mem::size_of::<MeshRow>(), 48);
         assert_eq!(std::mem::size_of::<ClusterRow>(), 32);
+    }
+
+    #[test]
+    fn a_run_draws_its_meshs_own_triangles_and_frees_nothing() {
+        let hooks = crate::device::Hooks {
+            lost: |_| {},
+            error: |e| panic!("{e}"),
+            now: || 0.0,
+        };
+        let Ok(gpu) = pollster::block_on(Gpu::new(None, 64, 64, hooks)) else {
+            eprintln!("no GPU here: skipped");
+            return;
+        };
+        let mut meshes = Meshes::new(&gpu, 64, 64, 128);
+        let v: Vec<Vertex> = (0..6).map(|i| vertex(i as f32, 0.0, 0.0)).collect();
+        let whole = meshes
+            .add(&gpu, None, &v, &[0, 1, 2, 3, 4, 5], false, false)
+            .expect("room");
+        let run = meshes.add_run(whole, 3, 3, [4.0, 0.0, 0.0, 1.0]);
+        let (w, r) = (*meshes.row(whole), *meshes.row(run));
+        assert_eq!(
+            (r.first_index, r.index_count, r.base_vertex),
+            (w.first_index + 3, 3, w.base_vertex)
+        );
+        // (Gone, its row is the next mesh's; the whole mesh's room is still its own.)
+        meshes.remove(run, None);
+        let next = meshes
+            .add(&gpu, None, &v, &[0, 1, 2], false, false)
+            .expect("room");
+        assert_eq!(next, run);
+        assert_ne!(meshes.row(next).first_index, w.first_index);
+        assert_ne!(meshes.row(next).base_vertex, w.base_vertex);
     }
 
     #[test]
