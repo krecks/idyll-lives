@@ -356,10 +356,12 @@ dependencies = [
  "client-ui",
  "client-web",
  "client-worldgen",
+ "flate2",
  "js-sys",
  "serde",
  "serde_json",
  "sim-core",
+ "sim-worker",
  "wasm-bindgen",
  "web-sys",
 ]

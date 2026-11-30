@@ -6,6 +6,8 @@ pub mod bench_flags;
 pub mod buy_catalog;
 pub mod flat_build;
 pub mod format;
+pub mod game_controls;
+pub mod game_state;
 pub mod keys;
 pub mod land_tools;
 pub mod map_view;

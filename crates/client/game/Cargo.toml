@@ -24,6 +24,9 @@ web-sys = { version = "0.3", features = ["MessageEvent", "MessagePort", "console
 
 [dev-dependencies]
 client-base = { path = "../base", features = ["test-support"] }
+# The session's tests play the village save in the simulation itself (G-10; both in the lock file already).
+flate2 = "1"
+sim-worker = { path = "../../sim-worker" }
 
 # The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
 [lints.cargo]
