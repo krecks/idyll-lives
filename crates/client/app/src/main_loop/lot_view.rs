@@ -55,6 +55,7 @@ use client_scene::objects::LotWorld;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::bundle;
 use client_web::fetch::gunzip;
+use client_web::stream::Stream;
 use serde_json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
@@ -677,9 +678,20 @@ pub(super) async fn text(url: &str) -> Result<String, String> {
     bundle::text(url).await.map_err(|e| format!("{url}: {e}"))
 }
 
-/// A data file's bytes, fetched with the build's query (its content hash where the bundle knows it).
+thread_local! {
+    /// The page's downloads (A-05): the scheduler the lot's loads and the game's streamed data share.
+    static STREAM: Stream = Stream::web(Rc::new(bundle::with_build), Rc::new(bundle::without_build));
+}
+
+/// The page's one `Stream` (the client thread's).
+pub(super) fn stream() -> Stream {
+    STREAM.with(Stream::clone)
+}
+
+/// A data file's bytes, fetched with the build's query (its content hash where the bundle knows it); a foreground
+/// load, which holds the streamed data back while it runs (`models.ts`' `foreground`).
 async fn bytes(url: &str) -> Result<Vec<u8>, String> {
-    bundle::bytes(url).await.map_err(|e| format!("{url}: {e}"))
+    stream().scheduler.foreground(bundle::bytes(url)).await.map_err(|e| format!("{url}: {e}"))
 }
 
 /// The content, merged as the sim's own merge does, and the save's text.

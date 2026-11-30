@@ -21,6 +21,11 @@
  * 4. Hard reload (Chromium only: DevTools' `Page.reload` with `ignoreCache`, the Shift+reload that bypasses the
  *    worker; Playwright has none for WebKit, Firefox 161's BiDi not yet): the page is
  *    not controlled, the shell reloads it (`?isolate=1`) and it is isolated again.
+ * 5. The game's data streamed from the menu (A-05B, Chromium, a new context): the server holds the first model it is
+ *    asked for by content hash (`?h=`) open, headers sent and no body; the stream pill (`.stream[role=status]`, the
+ *    ARIA mirror) shows, the held model is asked again 20 s later (the stall abort and the second try), every planned
+ *    file reaches the server by its `?h=` URL, and the pill says "Ready, and kept for next time"; byte readers are
+ *    there for fetch bodies in this browser (the client reads through one).
  *
  *   cargo site --dev --bench && bun tools/bench/rs-sw.mjs [--site web/.site] [--port 8761]
  *     [--browsers chromium,firefox,webkit,safari] [--headed]
@@ -50,9 +55,16 @@ if (!build || build === 'dev') throw new Error(`${site}/isolation-sw.js is not a
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json', '.css': 'text/css' };
 /** What the server was asked for (path and query) since the last `asked.length = 0`. */
 const asked = [];
+/** Step 5: the model whose first request is held open (`hold.path`), and when each request for it came. */
+const hold = { on: false, path: null, at: [] };
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   asked.push(url.pathname + url.search);
+  if (hold.on && url.search.startsWith('?h=') && url.pathname.endsWith('.glb') && (hold.path ?? url.pathname) === url.pathname) {
+    hold.path = url.pathname;
+    hold.at.push(Date.now());
+    if (hold.at.length === 1) return res.writeHead(200, { 'content-type': 'model/gltf-binary' }).flushHeaders();
+  }
   let file = normalize(join(site, decodeURIComponent(url.pathname)));
   if (!file.startsWith(site)) return res.writeHead(404).end();
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
@@ -95,6 +107,14 @@ async function playwrightDriver(name) {
             const cdp = await context.newCDPSession(page);
             await cdp.send('ServiceWorker.enable');
             await cdp.send('ServiceWorker.stopAllWorkers');
+          }
+        : null,
+    stream:
+      name === 'chromium'
+        ? async () => {
+            const fresh = await browser.newContext();
+            const p = await fresh.newPage();
+            return { page: p, close: () => fresh.close() };
           }
         : null,
     close: () => browser.close(),
@@ -174,6 +194,36 @@ const isolatedSoon = (d) =>
     ? until(async () => (await state(d)).isolated && (await state(d)).controller !== null, 'isolated under the worker')
     : // (Safari: the client's module is fetched only once the page is isolated.)
       until(async () => hashedAsked().some((p) => /^\/assets\/client-[\w-]{8}\.wasm$/.test(p)) || asked.some((p) => p.startsWith('/rs/')), 'the page asked for');
+
+async function streamChecks(d) {
+  const { page, close } = await d.stream();
+  asked.length = 0;
+  Object.assign(hold, { on: true, path: null, at: [] });
+  try {
+    await page.goto(`${base}rs/`);
+    const pill = page.locator('.stream[role=status]');
+    const seen = await until(async () => (await pill.count()) > 0, 'the stream pill').then(() => true, () => false);
+    check('stream: the pill shows on the menu', seen, seen ? await pill.first().textContent() : '');
+    await until(async () => hold.at.length >= 2, 'the held model asked again', 60_000).catch(() => {});
+    const gap = hold.at.length >= 2 ? hold.at[1] - hold.at[0] : null;
+    check('stream: the held model given up after 20 s and asked again', gap !== null && gap >= 19_500 && gap < 30_000, `${hold.path}: ${gap === null ? `${hold.at.length} request(s)` : `${(gap / 1000).toFixed(1)} s apart`}`);
+    const ready = await until(async () => /Ready, and kept/.test((await pill.first().textContent()) ?? ''), 'the pill ready', 120_000).then(() => true, () => false);
+    const models = new Set(asked.filter((p) => /\.glb\?h=/.test(p)).map((p) => p.split('?')[0]));
+    check('stream: every planned file in, the pill ready', ready, `${models.size} models by ?h=, ${asked.filter((p) => p.includes('?h=')).length} hashed requests`);
+    const byob = await page.evaluate(async () => {
+      try {
+        (await fetch('/bundle.json')).body.getReader({ mode: 'byob' }).releaseLock();
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    check('stream: fetch bodies have byte readers here', byob);
+  } finally {
+    hold.on = false;
+    await close();
+  }
+}
 
 for (const name of browsers) {
   const d = name === 'firefox' ? await firefoxDriver() : name === 'safari' ? safariDriver() : await playwrightDriver(name);
@@ -255,6 +305,8 @@ for (const name of browsers) {
       const hard = await state(d);
       check('hard reload: not controlled, reloaded once, isolated again', hard.isolated && hard.controller !== null && !hard.url.includes('isolate='), JSON.stringify(hard));
     }
+    // 5. The stream from the menu, one model held (a new context: nothing kept).
+    if (d.stream) await streamChecks(d);
   } catch (err) {
     check(`${name} ran`, false, String(err).split('\n')[0]);
   }

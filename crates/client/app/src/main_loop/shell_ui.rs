@@ -689,7 +689,7 @@ impl ShellUi {
             // (The bench's game is started by the loop, as on any bench page: the screens only lie over it.)
             shell.screen = Screen::Game;
         }
-        let stream = Stream::web(Rc::new(bundle::with_build), Rc::new(bundle::without_build));
+        let stream = lot_view::stream();
         stream.on_change(wake.clone());
         let me = ShellUi {
             ui,
