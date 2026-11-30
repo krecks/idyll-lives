@@ -8,7 +8,7 @@
 //! What the TS reads of a world (`FollowWorld`: a `Pick` of `WorldStructure`) is a trait here, so the town's
 //! preview and a full structure both serve.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use client_base::content_types_b::CareerCategory;
 use client_base::js;
@@ -1348,75 +1348,7 @@ fn give_up<W: FollowWorld>(
     Some(removed)
 }
 
-/// `draft` without the lots on `lots` (slot indices): the slots left numbered again, and what names them with them
-/// (`edit/lots.ts` `removeLots`; here until G-08 ports the town edits, which should take it).
-pub(crate) fn remove_lots(
-    draft: &NeighbourhoodDraft,
-    lots: &BTreeSet<usize>,
-) -> NeighbourhoodDraft {
-    let kept: Vec<&PlotSlot> = draft
-        .slots
-        .iter()
-        .filter(|s| !lots.contains(&(s.index as usize)))
-        .collect();
-    let renumber: HashMap<usize, usize> = kept
-        .iter()
-        .enumerate()
-        .map(|(i, s)| (s.index as usize, i))
-        .collect();
-    let re = |n: f64| renumber.get(&(n as usize)).map(|&i| i as f64);
-    let slots: Vec<PlotSlot> = kept
-        .iter()
-        .enumerate()
-        .map(|(i, s)| PlotSlot {
-            index: i as f64,
-            ..(*s).clone()
-        })
-        .collect();
-    let households = draft
-        .households
-        .iter()
-        .filter_map(|h| {
-            re(h.slot).map(|slot| crate::town_types::DraftHousehold { slot, ..h.clone() })
-        })
-        .collect();
-    let shells = draft.shells.as_ref().map(|list| {
-        list.iter()
-            .filter_map(|h| re(h.slot).map(|slot| crate::town_types::Shell { slot, ..*h }))
-            .collect()
-    });
-    let mut out = NeighbourhoodDraft {
-        slots,
-        households,
-        shells,
-        ..draft.clone()
-    };
-    let Some(open) = out.open.as_mut() else {
-        return out;
-    };
-    let pads: BTreeMap<u32, f64> = open
-        .pads
-        .iter()
-        .filter_map(|(&k, &v)| renumber.get(&(k as usize)).map(|&i| (i as u32, v)))
-        .collect();
-    open.pads = pads;
-    if let Some(places) = open.places.as_mut() {
-        *places = places
-            .iter()
-            .filter_map(|q| re(q.plot).map(|plot| TownPlace { plot, ..q.clone() }))
-            .collect();
-    }
-    if let Some(parks) = open.car_parks.as_mut() {
-        for p in parks.iter_mut() {
-            if let Some(serves) = p.serves
-                && re(serves) != Some(serves)
-            {
-                p.serves = re(serves);
-            }
-        }
-    }
-    out
-}
+pub(crate) use crate::edit::lots::remove_lots;
 
 /// The main town's places given back the careers that worked there at places given up (see the TS's `rehome`); None
 /// if no career lost its place.
@@ -2234,6 +2166,7 @@ mod tests {
     //! ground, the land graded and eased, the limits measured, the last resort (lots and a dead end given up, a road
     //! eased), step 2's settle and its refusals, and the lots removed.
     use super::*;
+    use std::collections::BTreeMap;
     use crate::built_surface::tests::{nums, same_all};
     use crate::open_draft::OpenWorldDraft;
     use crate::town_types::{Diagnostics, Shell, WorldInfo};
