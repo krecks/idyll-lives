@@ -698,6 +698,8 @@ impl LotView {
         stats["storey"] = g.storey.into();
         // (The lot's builds give the frame a turn between their pieces, R-19: the last build's.)
         stats["buildTurns"] = self.build_ms.1.into();
+        // (Whether the lot, the street or the plants are still being built: what `room.mjs` waits on.)
+        stats["busy"] = self.busy().into();
         Some(stats)
     }
 
@@ -842,6 +844,29 @@ impl LotView {
                     }
                     Ok(Value::Null)
                 }
+                // The game's camera posed (`__camera`, as `room.mjs` and `check.mjs` pose it): what it is then.
+                "__camera" => {
+                    if let Some(pose) = args.first().filter(|p| p.is_object()) {
+                        let o = &self.play.orbit;
+                        let t = pose["target"].as_array();
+                        let at = |i: usize, was: f64| t.and_then(|t| t.get(i)?.as_f64()).unwrap_or(was);
+                        let target = [
+                            at(0, o.target.x),
+                            pose["y"].as_f64().unwrap_or(at(1, o.target.y)),
+                            at(2, o.target.z),
+                        ];
+                        let pose = client_base::render_types::CameraPose {
+                            alpha: pose["alpha"].as_f64().unwrap_or(o.alpha),
+                            beta: pose["beta"].as_f64().unwrap_or(o.beta),
+                            radius: pose["radius"].as_f64().unwrap_or(o.radius),
+                            target,
+                        };
+                        self.play.set_pose(&pose);
+                    }
+                    let o = &self.play.orbit;
+                    Ok(json!({ "alpha": o.alpha, "beta": o.beta, "radius": o.radius,
+                        "target": [o.target.x, o.target.y, o.target.z] }))
+                }
                 "__osw.held" => Ok(json!(g.held.or(g.kept.map(|k| k.0)))),
                 "__osw.lot" => Ok(s.world().map_or(Value::Null, |w| {
                     let axis = |a: &client_base::protocol_build::Axis| format!("{a:?}").to_lowercase();
@@ -971,7 +996,7 @@ impl LotView {
 /// `__osw.click`, `__osw.openMenu`, `__osw.visible`. The renderer's (`__renderer`, `__sims`, `__content`,
 /// `__places`...) are D-02's.
 #[cfg(feature = "bench")]
-pub const HOOKS: [&str; 55] = [
+pub const HOOKS: [&str; 56] = [
     "__osw.view",
     "__osw.home",
     "__osw.structure",
@@ -1027,4 +1052,5 @@ pub const HOOKS: [&str; 55] = [
     "__osw.buildPreview",
     "__osw.held",
     "__osw.lot",
+    "__camera",
 ];
