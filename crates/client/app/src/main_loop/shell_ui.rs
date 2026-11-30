@@ -31,6 +31,8 @@ use client_ui::screens::planner::{self, Planner};
 use client_ui::screens::shell::{self as screens, Ask, Screen, Shell, TOAST_MS};
 use client_ui::text::Text;
 use client_web::events::{Input, PointerKind};
+use client_web::bundle;
+use client_web::stream::Stream;
 use client_web::worker::{self, Link, ToShell};
 use js_sys::{Array, Function, Object, Promise, Reflect};
 use std::cell::RefCell;
@@ -381,6 +383,26 @@ enum Done {
 /// dropped `Jobs` leaves its idle timer to fire into a dropped closure).
 type NewData = Rc<RefCell<Option<Rc<(GameData, TownJobs)>>>>;
 
+/// How long the stream pill stays once the plan is in (ms; `StreamIndicator.svelte`).
+const STREAM_HIDE_MS: f64 = 4000.0;
+
+/// `streamGameData(gameDataUrls(content, assets))`: every game's files, as the lot downloads them (a model's compressed
+/// copy, a map's GPU-ready one: `lot_view::Fetched`), streamed in the background.
+async fn stream_game_data(stream: &Stream, url: &str, assets: &str) -> Result<(), String> {
+    let content = client_base::content_index::Content::new(&lot_view::content(url).await?).map_err(|e| e.to_string())?;
+    let (registry, _) = bundle::load_registry(&format!("{assets}/manifest.json"), &[]).await?;
+    let fetched = lot_view::Fetched::load(url).await?;
+    let build = bundle::build();
+    let none = client_base::assets_registry::Optimized::default();
+    let files = client_logic::stream_plan::Files { build: &build, optimized: &none };
+    let urls: Vec<String> = client_logic::stream_plan::game_data_urls(files, &content, &registry)
+        .iter()
+        .map(|u| fetched.file(&build.without_build(u)).to_string())
+        .collect();
+    stream.stream_game_data(&urls);
+    Ok(())
+}
+
 /// `new_game_data`, loaded once into `kept`.
 pub(super) async fn kept_data(kept: &NewData, url: &str, files: &Object, assets: &str) -> Result<Rc<(GameData, TownJobs)>, String> {
     if let Some(d) = kept.borrow().clone() {
@@ -547,6 +569,8 @@ pub struct ShellUi {
     held: bool,
     text_focused: bool,
     saves_seen: Option<u32>,
+    /// The page's downloads (A-05): the game's data streamed from the menu, which the stream pill shows.
+    stream: Stream,
     next_image: u32,
     /// A file pick waiting: its id.
     picking: Option<u32>,
@@ -661,6 +685,8 @@ impl ShellUi {
             // (The bench's game is started by the loop, as on any bench page: the screens only lie over it.)
             shell.screen = Screen::Game;
         }
+        let stream = Stream::web(Rc::new(bundle::with_build), Rc::new(bundle::without_build));
+        stream.on_change(wake.clone());
         let me = ShellUi {
             ui,
             painter,
@@ -684,6 +710,7 @@ impl ShellUi {
             held: false,
             text_focused: false,
             saves_seen: None,
+            stream,
             next_image: FIRST_IMAGE,
             picking: None,
             shown: false,
@@ -719,6 +746,15 @@ impl ShellUi {
         };
         me.icons(ICONS.map(String::from).to_vec());
         me.still();
+        // Every game's files streamed in the background from the menu (`streamGameData`), but not on a bench page.
+        if client_logic::bench_flags::bench(url.split_once('?').map_or("", |(_, q)| q)).is_none() {
+            let (stream, url, assets) = (me.stream.clone(), me.url.clone(), me.assets.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Err(why) = stream_game_data(&stream, &url, &assets).await {
+                    web_sys::console::warn_1(&format!("[stream] the game's data not streamed: {why}").into());
+                }
+            });
+        }
         Ok(me)
     }
 
@@ -741,7 +777,7 @@ impl ShellUi {
             let entries = match known {
                 Some(entries) => entries,
                 None => {
-                    let Ok(manifest) = client_web::fetch::fetch_text(&format!("{assets}/manifest.json")).await else {
+                    let Ok(manifest) = bundle::text(&format!("{assets}/manifest.json")).await else {
                         return;
                     };
                     let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&manifest) else {
@@ -760,7 +796,7 @@ impl ShellUi {
                 let (assets, file, done, wake) = (assets.clone(), file.to_string(), done.clone(), wake.clone());
                 // (All at once: the menu's icons come in together.)
                 wasm_bindgen_futures::spawn_local(async move {
-                    if let Ok(svg) = client_web::fetch::fetch_text(&format!("{assets}/{file}")).await
+                    if let Ok(svg) = bundle::text(&format!("{assets}/{file}")).await
                         && let Some(drawing) = Drawing::svg(&svg)
                     {
                         done.borrow_mut().push(Done::Icon(name, drawing));
@@ -1731,7 +1767,22 @@ impl ShellUi {
                 more = true;
             }
         }
-        // The stream pill and the overlay's rows.
+        // The stream pill (`streamState`: shown 4 s more once the plan is in) and the overlay's rows.
+        let st = self.stream.snapshot();
+        let pill = &mut self.shell.stream;
+        let (done, total) = (st.done as u32, st.total as u32);
+        if (done, total, st.active, st.label.as_str()) != (pill.done, pill.total, pill.active, pill.label.as_str()) {
+            if pill.active && !st.active {
+                pill.hide_at = Some(now + STREAM_HIDE_MS);
+            }
+            (pill.done, pill.total, pill.active, pill.label) = (done, total, st.active, st.label);
+            self.ui.invalidate();
+        }
+        if pill.hide_at.is_some_and(|at| now < at) {
+            more = true;
+        } else if pill.hide_at.take().is_some() {
+            self.ui.invalidate();
+        }
         if self.shell.settings.show_fps {
             let rows = perf_rows(renderer, &self.ui);
             if rows != self.shell.perf {

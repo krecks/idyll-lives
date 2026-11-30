@@ -825,6 +825,14 @@ async fn start_renderer(looped: Rc<Loop>) {
 /// the shell's rules, and from then on wakes on messages.
 pub fn run(start: JsValue) -> Result<(), JsValue> {
     let start = Start::from_js(&start)?;
+    // The site's data (A-05): `bundle.json` by the build's id the page names it with (`cargo site` stamps it; 'dev',
+    // the dev server's, means no bundle: every file fetched).
+    let bundle = worker::get(&start.files, "bundle.json").as_string().unwrap_or_default();
+    let build = bundle
+        .split_once("?v=")
+        .map(|(_, id)| id.to_string())
+        .filter(|id| !id.is_empty() && id != "dev");
+    client_web::bundle::init(build.clone(), &start.url, "../", build.is_some());
     let link = start.link.clone();
     // (A panic aborts: its message goes to the shell first, which says it on the page and has the game saved.)
     LINK.with(|kept| *kept.borrow_mut() = Some(link.clone()));

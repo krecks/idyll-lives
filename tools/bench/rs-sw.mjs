@@ -15,6 +15,9 @@
  *    asked again for any of those it served.
  * 3. Sweep: a stale hashed file planted in `littlelives-data`, then `bundle.json?v=<build>` fetched: the stale file is
  *    let go, this build's kept.
+ *    Then (Chromium) the same with the probe's fetch left out: another stale file, the worker stopped, the page
+ *    loaded again: the client's own `bundle.json?v=<build>` sweeps it (A-05B). Step 1 also checks that the client
+ *    asked for `bundle.json?v=<build>`.
  * 4. Hard reload (Chromium only: DevTools' `Page.reload` with `ignoreCache`, the Shift+reload that bypasses the
  *    worker; Playwright has none for WebKit, Firefox 161's BiDi not yet): the page is
  *    not controlled, the shell reloads it (`?isolate=1`) and it is isolated again.
@@ -85,6 +88,15 @@ async function playwrightDriver(name) {
     reload: () => page.reload(),
     evaluate: (fn, arg) => page.evaluate(fn, arg),
     hard: name === 'chromium' ? async () => (await context.newCDPSession(page)).send('Page.reload', { ignoreCache: true }) : null,
+    // (Stops the service worker, so the next load starts it again: a sweep runs once per start.)
+    stopWorkers:
+      name === 'chromium'
+        ? async () => {
+            const cdp = await context.newCDPSession(page);
+            await cdp.send('ServiceWorker.enable');
+            await cdp.send('ServiceWorker.stopAllWorkers');
+          }
+        : null,
     close: () => browser.close(),
   };
 }
@@ -171,6 +183,12 @@ for (const name of browsers) {
     asked.length = 0;
     await d.goto(`${base}rs/`);
     await until(async () => hashedAsked().some((p) => /^\/assets\/client-[\w-]{8}\.wasm$/.test(p)), "the client's module asked for");
+    // (The client reads `bundle.json` by the build's id, A-05B: the request the service worker sweeps by.)
+    const bundleAsked = await until(async () => asked.includes(`/bundle.json?v=${build}`), 'the client asking for bundle.json').then(
+      () => true,
+      () => false,
+    );
+    check(`first visit: the client asked for bundle.json?v=${build}`, bundleAsked, asked.filter((p) => p.startsWith('/bundle')).join(' ') || 'never');
     const order = ['/rs/', '/isolation-sw.js', '/rs/?isolate=1'].map((p) => asked.indexOf(p));
     check('first visit: registered, reloaded once, the client started', order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1])) && !asked.includes('/rs/?isolate=2'), asked.slice(0, 6).join(' '));
     if (d.evaluate) {
@@ -209,6 +227,23 @@ for (const name of browsers) {
       }, build);
       check('sweep: the stale file let go, the build kept', !swept.stale && swept.after === swept.before - 1, JSON.stringify(swept));
       check("sweep: bundle.json kept in this build's cache", swept.builds.length === 1 && swept.builds[0] === `littlelives-build-${build}`, swept.builds.join(' '));
+    }
+
+    // 3b. Sweep from the client: a stale file planted, the worker stopped, the page loaded again; the client's own
+    // `bundle.json?v=<build>` is the new worker start's first, which sweeps (Chromium: stopping a worker is DevTools').
+    if (d.stopWorkers) {
+      await d.evaluate(async () => (await caches.open('littlelives-data')).put(new Request('/assets/stale-BBBBBBBB.js'), new Response('old')));
+      await d.stopWorkers();
+      await d.reload();
+      const gone = await until(
+        async () => !(await d.evaluate(async () => !!(await (await caches.open('littlelives-data')).match('/assets/stale-BBBBBBBB.js')))),
+        'the stale file let go',
+        30_000,
+      ).then(
+        () => true,
+        () => false,
+      );
+      check("sweep from the client: the page's own bundle.json let go of a stale file", gone);
     }
 
     // 4. Hard reload.

@@ -318,7 +318,11 @@ pub(crate) fn ago(s: &Shell, at: f64) -> String {
 pub fn screen(b: &mut Build, s: &mut Shell) {
     let now = b.now();
     match s.screen {
-        Screen::Menu => menu::menu(b, s),
+        // (Over the menu too, as the TS's: the game's data streams from there.)
+        Screen::Menu => {
+            menu::menu(b, s);
+            over::stream(b, s, now);
+        }
         Screen::Loading => loading::loading(b, s, now),
         Screen::Game => {
             over::stream(b, s, now);
