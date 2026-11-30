@@ -290,26 +290,26 @@ function benchHelpers() {
             if (!g || !a || !b) return null;
             const perPx = ed().scale?.(p.x, p.y) ?? Math.hypot(b.x - a.x, b.z - a.z) / 8;
             const pull = streetTool.pullAt(d, [g.x, g.z], streetTool.pullReach(perPx), 'street', k ? pts[0] : undefined);
-            if (k && pull.pull && !live.liveStreet(d, t, [...pts, pull.at], 'street', true).why) return null;
+            if (k && pull.pull && !live.liveStreet(d, t, [...pts, pull.at], { kind: 'street' }).why) return null;
             pts.push(k ? [g.x, g.z] : pull.at);
           }
           return pts;
         };
         /** The live street through `pts` if it is what is wanted (`drawStreet`'s own time on it, `ms`, for a street drawn), else null. */
         const judge = (pts) => {
-          const v = live.liveStreet(d, t, pts, 'street', true);
+          const v = live.liveStreet(d, t, pts, { kind: 'street' });
           if (area !== undefined && v.area !== area) return null;
           if (what === 'tight') return v.why === 'it bends tighter than 9 m' ? v : null;
           if (what === 'steep') {
             // (One that may be drawn, a street to another road or a short dead end, for the settle to refuse.)
             if (!v.steep || v.why || v.bridges.length || (v.open && !v.reached)) return null;
-            const e = live.verdictOf(d, t, ed().content, pts, 'street', true, 1);
+            const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
             return 'draft' in e ? v : null;
           }
           if (v.why || !v.reached || v.end?.kind !== 'join' || (what === 'bridge') !== v.bridges.length > 0) return null;
           // (`join-any`: a street to another road that may clear what is in its way, where none runs over open land.)
           const t0 = performance.now();
-          const e = live.verdictOf(d, t, ed().content, pts, 'street', true, 1);
+          const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
           const ms = performance.now() - t0;
           return 'draft' in e && (what !== 'join' || e.cleared.lots.length === 0) ? { ...v, ms } : null;
         };

@@ -65,7 +65,7 @@ for (const [name, ask] of runs.filter(([n]) => !only || only.includes(n))) {
   const logs = [];
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
-  const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, ...ask, ...(flag('thread', null) ? { thread: flag('thread') } : {}) });
+  const query = new URLSearchParams({ opt: `http://localhost:${files.port}/`, bench: 'village', ...ask, ...(flag('thread', null) ? { thread: flag('thread') } : {}) });
   await page.goto(`${server.url}/rs/?${query}`);
   const title = () => page.evaluate(() => { try { return JSON.parse(document.title); } catch { return null; } });
   const want = Number(ask.previews);
