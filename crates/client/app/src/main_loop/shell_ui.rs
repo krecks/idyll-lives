@@ -21,6 +21,8 @@ use client_ui::a11y::{Heard, Kind, Op};
 use client_ui::kit::path::Drawing;
 use client_ui::kit::{Canvas, Pointer, Ui};
 use client_ui::paint::{GLASS_BLUR, Painter};
+use client_game::persist::TAG_KINDS;
+use client_ui::screens::live::{self, Hud};
 use client_ui::screens::shell::{self as screens, Ask, Screen, Shell, TOAST_MS};
 use client_ui::text::Text;
 use client_web::events::{Input, PointerKind};
@@ -345,6 +347,14 @@ pub struct ShellUi {
     /// The lot's first picture: frames since (the loading screen goes after a couple).
     since_shown: u32,
     keys: Vec<String>,
+    /// The HUD over the game (U-03): its state, what it was last built from (the game's groups' generations and the
+    /// town's choice), whether its icons were asked for, the session's pause menu as last seen.
+    hud: Hud,
+    hud_from: u64,
+    hud_icons: bool,
+    pause_seen: bool,
+    /// Where the site's files are (`client.wasm`'s folder).
+    assets: String,
     /// The canvas the backdrop was drawn for, and the size it is waiting to settle at (with when it came).
     backdrop_for: (u32, u32),
     resized: ((u32, u32), f64),
@@ -402,6 +412,12 @@ impl ShellUi {
             &text.family().into(),
         ))));
         let mut ui = Ui::new(text);
+        // (The top bar's storey arrows: today's turn a back arrow, which a drawing cannot.)
+        for (name, d) in [("hud.up", "M6 15l6-6 6 6"), ("hud.down", "M6 9l6 6 6-6")] {
+            let mut drawing = Drawing::new([0.0, 0.0, 24.0, 24.0]);
+            drawing.stroke(d, [0.0, 0.0, 0.0, 1.0], 2.0);
+            ui.drawings.name(name, drawing);
+        }
         ui.set_scale(settings.ui_scale as f32);
         let mut shell = Shell::new(settings);
         shell.date = Some(locale_date);
@@ -426,6 +442,11 @@ impl ShellUi {
             told_at: f64::NEG_INFINITY,
             since_shown: 0,
             keys,
+            hud: Hud::default(),
+            hud_from: 0,
+            hud_icons: false,
+            pause_seen: false,
+            assets: assets.clone(),
             backdrop_for: (0, 0),
             resized: ((0, 0), 0.0),
             #[cfg(feature = "bench")]
@@ -433,7 +454,7 @@ impl ShellUi {
             #[cfg(feature = "bench")]
             measure: param(url, "measure").is_some().then(Measure::default),
         };
-        me.icons(assets);
+        me.icons(assets, ICONS.iter().map(|s| s.to_string()).collect());
         me.still();
         Ok(me)
     }
@@ -448,7 +469,7 @@ impl ShellUi {
         });
     }
 
-    fn icons(&self, assets: String) {
+    fn icons(&self, assets: String, names: Vec<String>) {
         let (done, wake) = (self.done.clone(), self.wake.clone());
         wasm_bindgen_futures::spawn_local(async move {
             let Ok(manifest) = client_web::fetch::fetch_text(&format!("{assets}/manifest.json")).await else {
@@ -458,8 +479,8 @@ impl ShellUi {
                 return;
             };
             let entries = manifest["entries"].as_object().or(manifest.as_object()).cloned().unwrap_or_default();
-            for name in ICONS {
-                let Some(file) = entries.get(name).and_then(|e| e["url"].as_str()) else {
+            for name in names {
+                let Some(file) = entries.get(&name).and_then(|e| e["url"].as_str()) else {
                     continue;
                 };
                 let (assets, file, done, wake) = (assets.clone(), file.to_string(), done.clone(), wake.clone());
@@ -468,7 +489,7 @@ impl ShellUi {
                     if let Ok(svg) = client_web::fetch::fetch_text(&format!("{assets}/{file}")).await
                         && let Some(drawing) = Drawing::svg(&svg)
                     {
-                        done.borrow_mut().push(Done::Icon(name.to_string(), drawing));
+                        done.borrow_mut().push(Done::Icon(name, drawing));
                         wake();
                     }
                 });
@@ -568,7 +589,10 @@ impl ShellUi {
             return self.shell.screen != Screen::Game || self.shell.holds_game();
         };
         match code.as_str() {
-            "Escape" if self.shell.escape() => {
+            "Escape"
+                if !(self.shell.screen == Screen::Game && self.shell.pause.is_none() && self.shell.overlay.is_none())
+                    && self.shell.escape() =>
+            {
                 self.ui.invalidate();
                 true
             }
@@ -1021,7 +1045,106 @@ impl ShellUi {
             ratio: size.pixel_ratio as f32,
         };
         let shell = &mut self.shell;
-        let out = self.ui.frame(now, canvas, worker::now, &mut |b| screens::screen(b, shell));
+        let ui = &mut self.ui;
+        let hud = &mut self.hud;
+        let in_game = shell.screen == Screen::Game;
+        let filters = TAG_KINDS.map(|k| prefs.tag_shown(k));
+        let mut hud_more = false;
+        let mut hud_from = self.hud_from;
+        let mut pause_seen = self.pause_seen;
+        let mut want_icons = None;
+        let shown = lot.as_ref().is_some_and(LotView::shown);
+        let size = [canvas.width / ui.scale(), canvas.height / ui.scale()];
+        let scale = ui.scale();
+        let played = lot.as_mut().filter(|_| in_game && shown).and_then(|l| {
+            l.hud(size, scale, |session, picture, seen| {
+                // The session's pause menu is the shell's: opened by the Escape ladder or the bar's button, closed by
+                // the shell's screens.
+                let asked = session.game.live.pause_menu;
+                if asked != pause_seen {
+                    pause_seen = asked;
+                    shell.pause = asked.then_some(screens::Pause::Main);
+                } else if shell.pause.is_some() != asked {
+                    session.game.live.pause_menu = shell.pause.is_some();
+                    pause_seen = shell.pause.is_some();
+                }
+                if !self.hud_icons {
+                    want_icons = Some(live::icons(session.content()));
+                }
+                if hud.dots_due(now, &session.game) {
+                    let dots = session.map_dots(seen).into_iter().map(|d| live::Dot { x: d.x, z: d.z, mine: d.mine }).collect();
+                    hud.set_dots(now, dots);
+                }
+                hud.run(session);
+                let view = live::View {
+                    game: &session.game,
+                    content: session.content(),
+                    town_hud: &session.town_hud,
+                    town_map: &session.town_map,
+                    settings: &session.settings,
+                    picture,
+                    filters,
+                };
+                let mut measure = |text: &str, size: f32, weight: u16| {
+                    ui.text.shape(text, client_ui::text::Style::new(size, weight), None, client_ui::text::Flow::Line).width
+                };
+                let ticked = hud.tick(now, &view, &mut measure);
+                // (Built again when the game's state it reads changed: a group's generation, the town's choice.)
+                let g = &session.game;
+                let from = [g.clock.generation(), g.people.generation(), g.place.generation(), g.live.generation(), g.build.generation(), g.debug.generation(), g.toasts.generation()]
+                    .iter()
+                    .fold(0u64, |h, x| h.wrapping_mul(31).wrapping_add(*x))
+                    .wrapping_add(session.town_hud.chosen.as_ref().map_or(0, |c| c.title.len() as u64 + 1))
+                    .wrapping_add(session.town_map.pick.map_or(0, |p| p as u64 + 7) << 20)
+                    .wrapping_add(u64::from(filters.iter().fold(0u8, |m, f| m * 2 + u8::from(*f))) << 40);
+                if ticked || from != hud_from {
+                    hud_from = from;
+                    ui.invalidate();
+                }
+                let out = ui.frame(now, canvas, worker::now, &mut |b| {
+                    // (What a press of the last build asked is done on the game before this one is built.)
+                    hud.run(session);
+                    let view = live::View {
+                        game: &session.game,
+                        content: session.content(),
+                        town_hud: &session.town_hud,
+                        town_map: &session.town_map,
+                        settings: &session.settings,
+                        picture,
+                        filters,
+                    };
+                    live::hud(b, hud, &view);
+                    screens::screen(b, shell);
+                });
+                hud.run(session);
+                hud_more = hud.pending() || hud.map.settling() || session.asked();
+                out
+            })
+        });
+        self.hud_from = hud_from;
+        self.pause_seen = pause_seen;
+        if let Some(names) = want_icons {
+            self.hud_icons = true;
+            self.icons(self.assets.clone(), names);
+        }
+        for kind in self.hud.take_tag_toggles() {
+            prefs.toggle_tag(kind);
+            self.ui.invalidate();
+        }
+        // The town map's land, drawn for the view it settled on.
+        if let Some((drawing, w, h, view)) = self.hud.map.land() {
+            let pixels = drawing.pixels(w, h);
+            self.painter.set_pixels(&renderer.gpu, live::MAP_IMAGE, w, h, &pixels);
+            self.hud.map.shown(view);
+            self.ui.invalidate();
+            hud_more = true;
+        }
+        let shell = &mut self.shell;
+        let out = match played {
+            Some(out) => out,
+            None => self.ui.frame(now, canvas, worker::now, &mut |b| screens::screen(b, shell)),
+        };
+        more |= hud_more;
         if out.changed {
             renderer.gate.interface_changed();
         }
@@ -1132,6 +1255,17 @@ impl ShellUi {
             self.shown = true;
             self.link.to_shell(&ToShell::Shown);
         }
+    }
+
+    /// The HUD's cost rules, counted (`__gameStats().session.hud`).
+    #[cfg(feature = "bench")]
+    pub fn hud_stats(&self) -> serde_json::Value {
+        let c = &self.hud.counts;
+        serde_json::json!({
+            "placePolls": c.place_polls, "mapDots": c.map_dots, "cameraMoves": c.camera_moves,
+            "cameraStill": c.camera_still, "tagLayouts": c.tag_layouts, "tagSkips": c.tag_skips,
+            "tagMeasures": c.tag_measures, "builds": c.builds, "quietBuilds": c.quiet_builds,
+        })
     }
 
     /// The bench's report (the screen, the saves, the game), for the tools.

@@ -363,6 +363,11 @@ impl Session {
         self.now = now;
     }
 
+    /// The game's content (the HUD's words and icons).
+    pub fn content(&self) -> &Content {
+        &self.content
+    }
+
     pub fn world(&self) -> Option<&Rc<World>> {
         self.world.as_ref()
     }
@@ -560,6 +565,25 @@ impl Session {
         self.push(Effect::Storey(k));
         // The grid and previews move to the storey's rows.
         self.build.mode_changed(&mut self.game, &mut self.effects);
+    }
+}
+
+/// The HUD's way to the game (U-03): the state its panels write, and the town view's glide.
+impl client_ui::screens::live::Play for Session {
+    fn game_mut(&mut self) -> &mut Game {
+        &mut self.game
+    }
+
+    fn town_hud_mut(&mut self) -> &mut TownHud {
+        &mut self.town_hud
+    }
+
+    fn town_map_mut(&mut self) -> &mut TownMap {
+        &mut self.town_map
+    }
+
+    fn glide(&mut self, x: f64, z: f64, radius: Option<f64>, select: Option<f64>) {
+        self.go_to(world::GoTo { x, z, radius, select });
     }
 }
 
