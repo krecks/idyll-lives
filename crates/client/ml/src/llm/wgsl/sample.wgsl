@@ -1,15 +1,17 @@
-// The end of a step. `sample` (one workgroup), `generate.ts`'s rules on the GPU so tokens chain without a readback:
-// the reply's first token may not be one of `avoidStart`'s (st[16..16+st[8]]); while the reply has fewer sentences
-// than asked (st[6]; st[7] counts them, `sentencesIn`'s automaton: finished << 2 | in-a-run state, a token's
-// transitions in `rules`), only plain tokens (`subs`: PLAIN, BARRED or the plain token written for it); then the
-// repetition penalty on the reply's tokens, the likeliest token (temperature 0) or a draw among the top-k by a radix
-// select on the logits' order-keeping bits, cut to top-p, mulberry32 as today's sampler (game/noise); the token goes
-// where the next embed reads it and the position moves on. st[5]: the first step whose chosen logit was not finite,
-// or whose draw met a NaN or +inf, plus one. `advance`: the position moves on (prompt steps).
+// The end of a step. `sample` (one workgroup), `generate.ts`'s sampler with its rules on the GPU, so tokens chain
+// without a readback. The output layer (`head.wgsl`) wrote the logits with the penalty and the barred tokens done;
+// here the likeliest token (temperature 0, from the layer's workgroups' likeliest) or a draw among the top-k by a
+// radix select on the logits' order-keeping bits, cut to top-p, mulberry32 as today's sampler (game/noise); in plain
+// speech a sentence's end with a closing quote becomes its plain stand-in (`subs`), and the sentences finished so
+// far move on by the token's transitions (`rules`: st[7] = finished << 2 | the in-a-run state; st[6] the sentences
+// asked for). The token goes where the next embed reads it, its bit is set (st[SEEN..]) and the position moves on.
+// st[5]: the first step whose chosen logit was not finite, or whose draw met a NaN or +inf, plus one. `advance`: the
+// position moves on (prompt steps).
 struct Params {
   temperature: f32,
   top_p: f32,
-  penalty: f32,
+  // The penalty is the output layer's (st[9]).
+  unused: f32,
   top_k: u32,
 }
 
@@ -20,7 +22,6 @@ struct Params {
 @group(0) @binding(4) var<storage, read> subs: array<u32>;
 @group(0) @binding(5) var<uniform> P: Params;
 
-const PLAIN: u32 = 0xffffffffu;
 const BARRED: u32 = 0xfffffffeu;
 // A barred token's logit: the lowest finite value (WGSL has no infinity literal), never chosen while any other is.
 const OUT: f32 = -3.4028234e38;
@@ -67,46 +68,15 @@ fn sample(@builtin(local_invocation_index) i: u32) {
   let written = st[3];
   let ss = st[7];
   let plain = st[6] > 0u && (ss >> 2u) + select(0u, 1u, (ss & 3u) != 0u) < st[6];
-  if (written == 0u) {
-    for (var a = i; a < st[8]; a += 256u) {
-      logits[st[16u + a]] = OUT;
-    }
-  }
-  if (plain) {
-    for (var a = i; a < V; a += 256u) {
-      if (subs[a] == BARRED) {
-        logits[a] = OUT;
-      }
-    }
-  }
-  storageBarrier();
-  workgroupBarrier();
-  if (P.penalty != 1.0) {
-    for (var a = i; a < written; a += 256u) {
-      let id = ids[a];
-      var first = true;
-      for (var b = 0u; b < a; b++) {
-        if (ids[b] == id) {
-          first = false;
-          break;
-        }
-      }
-      if (first) {
-        let s = logits[id];
-        logits[id] = select(s * P.penalty, s / P.penalty, s > 0.0);
-      }
-    }
-  }
-  storageBarrier();
-  workgroupBarrier();
   if (P.temperature <= 0.0) {
-    var bv = -3.4028234e38;
+    // The likeliest of the output layer's workgroups' likeliest (the first of equals).
+    var bv = OUT;
     var bi = 0u;
-    for (var a = i; a < V; a += 256u) {
-      let v = logits[a];
+    for (var a = i; a < NG; a += 256u) {
+      let v = bitcast<f32>(st[PART + 2u * a]);
       if (v > bv) {
         bv = v;
-        bi = a;
+        bi = st[PART + 2u * a + 1u];
       }
     }
     rv[i] = bv;
@@ -271,6 +241,7 @@ fn finish(pick: u32, written: u32, plain: bool) {
   let ss = st[7];
   let tr = (rules[id] >> ((ss & 3u) * 8u)) & 255u;
   st[7] = (((ss >> 2u) + (tr >> 2u)) << 2u) | (tr & 3u);
+  st[SEEN + id / 32u] |= 1u << (id % 32u);
   st[1] = id;
   ids[written] = id;
   st[3] = written + 1u;

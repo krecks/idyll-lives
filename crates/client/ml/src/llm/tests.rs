@@ -478,3 +478,86 @@ fn check_llm() {
     }
     let _ = Stop::Eos;
 }
+
+/// `cargo test -p client-ml --release -- --ignored --nocapture bench_llm_native`: decode speed by sampler settings,
+/// the bench's lines, the kernel profile.
+#[test]
+#[ignore]
+fn bench_llm_native() {
+    let Some(p) = pack() else { return };
+    let Some(mut e) = engine(&p, 8) else { return };
+    let now = clock();
+    let never = || false;
+    let long = crate::spike::long_prompt();
+    let base = GenParams {
+        max_tokens: 96.0,
+        temperature: 0.0,
+        stop_at_newline: Some(false),
+        stop_at: Some(vec![]),
+        ..MODEL.defaults.clone()
+    };
+    for (name, p) in [
+        (
+            "greedy, no penalty",
+            GenParams {
+                repetition_penalty: 1.0,
+                ..base.clone()
+            },
+        ),
+        ("greedy, penalty 1.15", base.clone()),
+        (
+            "sampled 0.7 top-k 40",
+            GenParams {
+                temperature: 0.7,
+                ..base.clone()
+            },
+        ),
+        (
+            "greedy, 3 sentences",
+            GenParams {
+                sentences: Some(30.0),
+                ..base.clone()
+            },
+        ),
+    ] {
+        let mut speeds = vec![];
+        for _ in 0..3 {
+            let r = pollster::block_on(e.generate(&long, &p, &never, true, &now)).unwrap();
+            speeds.push(r.decode_tokens as f64 / r.decode_ms * 1000.0);
+        }
+        println!("decode, {name}: {speeds:.1?} tok/s");
+    }
+    let talk = super::check::talk();
+    for (i, (parts, n)) in crate::spike::game_asks(&talk).iter().enumerate() {
+        let gp = GenParams {
+            temperature: 0.0,
+            max_tokens: 160.0,
+            stop_at: Some(vec!["\"".into()]),
+            sentences: Some(*n as f64),
+            ..MODEL.defaults.clone()
+        };
+        let t = now();
+        let r = pollster::block_on(e.generate(parts, &gp, &never, true, &now)).unwrap();
+        println!(
+            "line {}: {:.1} ms, prompt {} ({} cached) {:.1} ms, {} tokens {:.1} ms, wasted {}: {}",
+            i + 1,
+            now() - t,
+            r.prompt_tokens,
+            r.cached_tokens,
+            r.prefill_ms,
+            r.ids.len(),
+            r.decode_ms,
+            r.wasted,
+            r.text
+        );
+    }
+    let mut sum: std::collections::BTreeMap<String, (usize, f64)> = Default::default();
+    for (k, n, ms) in e.gpu.profile(50, &now) {
+        let s = sum.entry(format!("{k} ({n} groups)")).or_default();
+        s.0 += 1;
+        s.1 += ms;
+    }
+    for (k, (n, ms)) in &sum {
+        println!("  {k}: {n} a step, {:.1} us each", ms * 1000.0 / *n as f64);
+    }
+}

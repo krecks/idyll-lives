@@ -31,8 +31,26 @@ pub struct Sample {
     pub bars: Vec<u32>,
 }
 
-/// `avoidStart` tokens the state holds.
+/// `avoidStart` tokens a reply may have.
 pub const MAX_BARS: usize = 48;
+
+/// The run's state (`llm.wgsl`): 64 words, then a bit a token for those written (`SEEN`), a bit a token for the
+/// barred starts (`BARS`), and each output-layer workgroup's likeliest logit and its id (`PART`).
+const STATE: usize = 64;
+
+fn state_words(vocab: usize, rpw: usize) -> usize {
+    STATE + 2 * vocab.div_ceil(32) + 2 * vocab / rpw
+}
+
+fn state_consts(vocab: usize, rpw: usize) -> String {
+    let bits = vocab.div_ceil(32);
+    format!(
+        "const SEEN: u32 = {STATE}u; const BARS: u32 = {}u; const PART: u32 = {}u; const NG: u32 = {}u;",
+        STATE + bits,
+        STATE + 2 * bits,
+        vocab / rpw
+    )
+}
 
 /// A chain's tokens, and the step (from the reply's start) whose logits were not all numbers, if any.
 #[derive(Clone, Debug, Default)]
@@ -292,7 +310,10 @@ impl GpuLlm {
     ) -> Result<GpuLlm, String> {
         let sh = Shape::of(&header.meta)?;
         let (h, d) = (sh.hidden as u64, sh.head_dim as u64);
-        if sh.hidden as u64 * 2 * 4 > CONV_LAYER || ctx > sh.positions {
+        if sh.hidden as u64 * 2 * 4 > CONV_LAYER
+            || ctx > sh.positions
+            || !sh.vocab.is_multiple_of(256 / lanes())
+        {
             return Err("spike: shape out of its bounds".into());
         }
         let mut gpu_bytes = 0;
@@ -313,7 +334,9 @@ impl GpuLlm {
         let a = buf("a", sh.ffn as u64 * 4);
         let logits = buf("logits", sh.vocab as u64 * 4);
         let sc = buf("scores", sh.heads as u64 * ctx as u64 * 4);
-        let state = buf("state", 256);
+        let rpw = 256 / lanes();
+        let words = state_words(sh.vocab, rpw);
+        let state = buf("state", words as u64 * 4);
         let prompt = buf("prompt", ctx as u64 * 4);
         let ids = buf("ids", ctx as u64 * 4);
         let nconv = sh.layers.iter().filter(|&&a| !a).count() as u64;
@@ -339,10 +362,25 @@ impl GpuLlm {
         });
 
         let consts = format!(
-            "const H: u32 = {}u; const HEADS: u32 = {}u; const KVH: u32 = {}u; const D: u32 = {}u; const CTX: u32 = {ctx}u; const EPS: f32 = {:e}; const V: u32 = {}u;",
-            sh.hidden, sh.heads, sh.kv_heads, sh.head_dim, sh.eps, sh.vocab
+            "const H: u32 = {}u; const HEADS: u32 = {}u; const KVH: u32 = {}u; const D: u32 = {}u; const CTX: u32 = {ctx}u; const EPS: f32 = {:e}; const V: u32 = {}u; {}",
+            sh.hidden,
+            sh.heads,
+            sh.kv_heads,
+            sh.head_dim,
+            sh.eps,
+            sh.vocab,
+            state_consts(sh.vocab, rpw)
         );
-        let gemv_src = include_str!("wgsl/gemv.wgsl");
+        let gemv_src = format!(
+            "{}\nfn head_out(lid: u32, g: u32, r: u32, lane: u32, a: f32) {{}}",
+            include_str!("wgsl/gemv.wgsl")
+        );
+        let gemv_src = gemv_src.as_str();
+        let head_src = format!(
+            "{}\n{}",
+            include_str!("wgsl/gemv.wgsl"),
+            include_str!("wgsl/head.wgsl")
+        );
         let gemv_bgl = || layout(&device, &[true, true, true, true, true, false], None);
         let lanes = lanes();
         let gemv = |k: usize, rows: usize, mode: u32, norm: u32, pre: f32| {
@@ -351,11 +389,11 @@ impl GpuLlm {
                 unreachable!("a normed GEMV keeps its input in workgroup memory");
             }
             format!(
-                "const K: u32 = {k}u; const ROWS: u32 = {rows}u; const MODE: u32 = {mode}u; const NORM: u32 = {norm}u; const PRE: f32 = {pre:?}; const EPS: f32 = {:e}; const LANES: u32 = {lanes}u; const SHARED: u32 = {shared}u;",
-                sh.eps
+                "const K: u32 = {k}u; const ROWS: u32 = {rows}u; const MODE: u32 = {mode}u; const NORM: u32 = {norm}u; const PRE: f32 = {pre:?}; const EPS: f32 = {:e}; const LANES: u32 = {lanes}u; const SHARED: u32 = {shared}u; {}",
+                sh.eps,
+                state_consts(sh.vocab, 256 / lanes)
             )
         };
-        let rpw = 256 / lanes;
         let (hs, f, nq) = (
             sh.hidden,
             sh.ffn,
@@ -372,9 +410,8 @@ impl GpuLlm {
         const CONV: usize = 7;
         const ROPE: usize = 8;
         const ATTEND: usize = 9;
-        const NORM: usize = 10;
-        const SAMPLE: usize = 11;
-        const ADVANCE: usize = 12;
+        const SAMPLE: usize = 10;
+        const ADVANCE: usize = 11;
         let kernels = vec![
             kernel(
                 &device,
@@ -424,10 +461,14 @@ impl GpuLlm {
             kernel(
                 &device,
                 "gemv head",
-                &gemv(hs, sh.vocab, 0, 0, 1.0),
-                gemv_src,
+                &gemv(hs, sh.vocab, 3, 1, 2.0),
+                &head_src,
                 "main",
-                gemv_bgl(),
+                layout(
+                    &device,
+                    &[true, true, true, true, true, false, false, true],
+                    None,
+                ),
             )
             .await,
             kernel(
@@ -468,15 +509,6 @@ impl GpuLlm {
                 include_str!("wgsl/attend.wgsl"),
                 "main",
                 layout(&device, &[true, true, true, false, false], None),
-            )
-            .await,
-            kernel(
-                &device,
-                "norm",
-                &consts,
-                include_str!("wgsl/norm.wgsl"),
-                "main",
-                layout(&device, &[true, true, false], None),
             )
             .await,
             kernel(
@@ -591,17 +623,19 @@ impl GpuLlm {
             let [q, s, z] = m("down")?;
             body.push(op(G_DOWN, &[&a, norm_op, q, s, z, &hb], hs / rpw));
         }
+        // The last norm in the output layer (the export's reads the residual added to itself: PRE 2).
         let head = vec![
-            op(NORM, &[&hb, w("final_norm")?, &t], 1),
             op(
                 G_HEAD,
                 &[
-                    &t,
+                    &hb,
                     w("final_norm")?,
                     w("embed.q")?,
                     w("embed.s")?,
                     w("embed.z")?,
                     &logits,
+                    &state,
+                    &subs,
                 ],
                 sh.vocab / rpw,
             ),
@@ -697,7 +731,6 @@ impl GpuLlm {
             "conv",
             "rope",
             "attend",
-            "norm",
             "sample",
             "advance",
         ];
@@ -905,18 +938,23 @@ impl GpuLlm {
         let mut ids = vec![0u32; self.ctx];
         ids[..prompt.len()].copy_from_slice(prompt);
         self.queue.write_buffer(&self.prompt, 0, as_bytes(&ids));
-        let mut st = [0u32; 64];
+        // The state up to the workgroups' likeliest: the run, nothing written yet, the barred starts' bits.
+        let v = self.shape.vocab;
+        let mut st = vec![0u32; STATE + 2 * v.div_ceil(32)];
         st[0] = from as u32;
         st[2] = prompt.len() as u32;
         st[4] = s.seed;
         st[6] = s.sentences;
-        st[8] = s.bars.len() as u32;
-        st[16..16 + s.bars.len()].copy_from_slice(&s.bars);
+        st[9] = s.penalty.to_bits();
+        for &b in &s.bars {
+            if (b as usize) < v {
+                st[STATE + v.div_ceil(32) + b as usize / 32] |= 1 << (b % 32);
+            }
+        }
         self.queue.write_buffer(&self.state, 0, as_bytes(&st));
         let mut pr = [0u8; 16];
         pr[..4].copy_from_slice(&s.temperature.to_le_bytes());
         pr[4..8].copy_from_slice(&s.top_p.to_le_bytes());
-        pr[8..12].copy_from_slice(&s.penalty.to_le_bytes());
         pr[12..].copy_from_slice(&s.top_k.to_le_bytes());
         self.queue.write_buffer(&self.params, 0, &pr);
         self.prompt_ids = prompt.to_vec();
