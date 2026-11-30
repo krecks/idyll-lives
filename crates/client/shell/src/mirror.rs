@@ -51,6 +51,8 @@ pub const TEXT: u32 = 1;
 pub const RANGE: u32 = 2;
 pub const BOX: u32 = 3;
 pub const SELECT: u32 = 4;
+/// A box that is an image (`role="img"`): an `<img>`, as the tools look for one.
+pub const IMAGE: u32 = 5;
 
 pub const ACTIVATE: u32 = 0;
 pub const VALUE: u32 = 1;
@@ -346,6 +348,7 @@ impl Mirror {
                 })?;
                 select
             }
+            IMAGE => create("img")?.unchecked_into(),
             _ => create("div")?.unchecked_into(),
         };
         element.set_attribute(NODE, &id.to_string())?;

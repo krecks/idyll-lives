@@ -188,7 +188,7 @@ pub fn backdrop_images(width: u32, height: u32) -> Vec<(u32, u32, u32, Vec<u8>)>
 
 /// The backdrop: the landscape, the picture of the last world made over it (as the town looked: the left is cut
 /// first on a narrower screen), the left darkened behind the panel.
-pub(super) fn backdrop(b: &mut Build, s: &Shell) {
+pub fn backdrop(b: &mut Build, s: &Shell) {
     let canvas = b.canvas();
     let image = |id: u32| Look {
         paint: Paint::Image {

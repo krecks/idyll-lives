@@ -1,6 +1,6 @@
 # package gzip-bytes raw-bytes: tools/ci-wasm-size.sh --update (RUST-PLAN.md 1.6: more than 2 % over this fails)
-client 6215679 18094614
-shell 82377 205351
+client 6433122 18825275
+shell 82405 205408
 audio 21280 48184
 ml 438573 1161295
 simworker 1625119 4381427

@@ -1,0 +1,253 @@
+//! New game's screens without a browser: what each step shows in the mirror (today's classes), and what a press or
+//! a key asks for.
+
+use super::*;
+use crate::a11y::Node;
+use crate::kit::{Canvas, Pointer, Ui};
+use crate::text::tests::text;
+
+const CANVAS: Canvas = Canvas {
+    width: 1600.0,
+    height: 900.0,
+    ratio: 1.0,
+};
+
+struct Page {
+    ui: Ui,
+    setup: Setup,
+    now: f64,
+}
+
+impl Page {
+    fn new(setup: Setup) -> Page {
+        let mut page = Page {
+            ui: Ui::new(text()),
+            setup,
+            now: 0.0,
+        };
+        page.frame();
+        page.frame();
+        page
+    }
+
+    fn frame(&mut self) {
+        self.now += 500.0;
+        let setup = &mut self.setup;
+        self.ui.invalidate();
+        self.ui
+            .frame(self.now, CANVAS, || 0.0, &mut |b| screen(b, setup));
+    }
+
+    fn nodes(&self) -> Vec<Node> {
+        self.ui.tree.nodes(self.ui.scale())
+    }
+
+    fn attr<'a>(n: &'a Node, a: &str) -> Option<&'a str> {
+        n.attrs
+            .iter()
+            .find(|(k, _)| *k == a)
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn classed(&self, class: &str) -> Vec<Node> {
+        self.nodes()
+            .into_iter()
+            .filter(|n| Self::attr(n, "class").is_some_and(|v| v.split(' ').any(|c| c == class)))
+            .collect()
+    }
+
+    fn named(&self, name: &str) -> Node {
+        self.nodes()
+            .into_iter()
+            .find(|n| Self::attr(n, "aria-label").unwrap_or(&n.name) == name)
+            .unwrap_or_else(|| panic!("nothing named {name}"))
+    }
+
+    fn click(&mut self, node: &Node) {
+        let [x, y, w, h] = node.rect;
+        let (x, y) = (x + w / 2.0, y + h / 2.0);
+        self.ui.pointer(Pointer::Move, x, y, -1);
+        assert!(
+            self.ui.pointer(Pointer::Down, x, y, 0),
+            "{} takes the press",
+            node.name
+        );
+        self.ui.pointer(Pointer::Up, x, y, 0);
+        self.frame();
+        self.frame();
+    }
+
+    fn asks(&mut self) -> Vec<Ask> {
+        std::mem::take(&mut self.setup.asks)
+    }
+}
+
+fn land() -> Setup {
+    Setup {
+        code: "country-mhs-k2x9q".into(),
+        places: vec![
+            ("Countryside", "a"),
+            ("River", "b"),
+            ("Heath", "c"),
+            ("Island", "d"),
+            ("Farm", "e"),
+        ],
+        land: vec![Choices {
+            key: "size",
+            label: "Size",
+            options: vec![("Small", false), ("Medium", false), ("Large", false)],
+            chosen: 1,
+        }],
+        ready: true,
+        figures: vec![("480 × 480".into(), "m".into())],
+        ..Setup::default()
+    }
+}
+
+#[test]
+fn step_one_says_its_step_offers_the_places_and_takes_the_way_on() {
+    let mut page = Page::new(land());
+    let eyebrow = page
+        .classed("eyebrow")
+        .into_iter()
+        .find(|n| n.name.starts_with("Step"))
+        .expect("the eyebrow");
+    assert_eq!(eyebrow.name, "Step 1 of 5 · Land");
+    assert_eq!(page.classed("places").len(), 1);
+    assert_eq!(page.classed("place").len(), 5);
+    assert!(
+        !page.classed("back").is_empty()
+            && !page.classed("panel").is_empty()
+            && !page.classed("stats").is_empty()
+    );
+    let on: Vec<_> = page
+        .classed("place")
+        .into_iter()
+        .filter(|n| Page::attr(n, "aria-checked") == Some("true"))
+        .collect();
+    assert_eq!(on.len(), 1);
+    // A place clicked asks for it; the size too.
+    let river = page.named("River");
+    page.click(&river);
+    assert_eq!(page.asks(), vec![Ask::Place(1)]);
+    let large = page.named("Large");
+    page.click(&large);
+    assert_eq!(page.asks(), vec![Ask::Choose("size", 2)]);
+    // The way on: shut while the land is made, open once it is.
+    page.setup.making = Some(Making {
+        title: "A new land".into(),
+        steps: vec![("land", "Shaping the land")],
+        done: vec![],
+    });
+    page.frame();
+    assert_eq!(page.classed("making").len(), 1);
+    let next = page.named("Lay out the streets →");
+    assert!(Page::attr(&next, "disabled").is_some());
+    page.setup.making = None;
+    page.frame();
+    let next = page.named("Lay out the streets →");
+    assert_eq!(Page::attr(&next, "class"), Some("btn primary"));
+    page.click(&next);
+    assert_eq!(page.asks(), vec![Ask::Next]);
+    let back = page.named("Menu");
+    page.click(&back);
+    assert_eq!(page.asks(), vec![Ask::Menu]);
+}
+
+#[test]
+fn arrows_in_the_place_grid_go_by_one_across_and_by_a_row_down() {
+    assert_eq!(place_key("ArrowDown", 0, 9), Some(3));
+    assert_eq!(place_key("ArrowDown", 7, 9), None);
+    assert_eq!(place_key("ArrowRight", 8, 9), Some(0));
+    assert_eq!(place_key("ArrowLeft", 0, 9), Some(8));
+    assert_eq!(place_key("ArrowUp", 4, 9), Some(1));
+    assert_eq!(place_key("Enter", 4, 9), None);
+}
+
+#[test]
+fn step_four_offers_cards_with_faces_and_plays_the_one_chosen() {
+    let member = |name: &str, face| Member {
+        name: name.into(),
+        who: format!("{name}, 34"),
+        traits: "Neat".into(),
+        face,
+    };
+    let offer = |key: &str, name: &str, face| Offer {
+        key: key.into(),
+        name: name.into(),
+        street: "Mill Lane".into(),
+        place: "Ashby".into(),
+        band: Some((2, "Family home, $120,000".into())),
+        members: vec![member("Ana", face), member("Petr", None)],
+        ..Offer::default()
+    };
+    let setup = Setup {
+        step: Step::Household,
+        ready: true,
+        name: "Ashby".into(),
+        offers: vec![
+            offer("4", "Novak", Some([0.0, 0.0, 0.1, 0.1])),
+            offer("9:1", "Berg", None),
+        ],
+        households: (12, 40),
+        ..Setup::default()
+    };
+    let mut page = Page::new(setup);
+    let cards: Vec<_> = page
+        .classed("card")
+        .into_iter()
+        .filter(|n| Page::attr(n, "data-home").is_some())
+        .collect();
+    assert_eq!(
+        cards
+            .iter()
+            .map(|c| Page::attr(c, "data-home").unwrap())
+            .collect::<Vec<_>>(),
+        ["4", "9:1"]
+    );
+    assert_eq!(page.classed("face").len(), 4);
+    // Only a drawn face has its image.
+    let images = page
+        .nodes()
+        .into_iter()
+        .filter(|n| Page::attr(n, "role") == Some("img"))
+        .count();
+    assert_eq!(images, 1);
+    // No card chosen: the way on waits (Creation is not in); a card looked at names its household.
+    let way = page.classed("primary").pop().expect("the way on");
+    assert!(Page::attr(&way, "disabled").is_some());
+    let pick = page.named("Look at the Bergs' home");
+    page.click(&pick);
+    assert_eq!(page.asks(), vec![Ask::Look("9:1".into())]);
+    page.setup.focus = Some("9:1".into());
+    page.frame();
+    let way = page.named("Play the Bergs →");
+    page.click(&way);
+    assert_eq!(page.asks(), vec![Ask::Play("9:1".into())]);
+    let go = page.named("Play the Novaks");
+    page.click(&go);
+    assert_eq!(page.asks(), vec![Ask::Play("4".into())]);
+    let others = page.named("Show others");
+    page.click(&others);
+    assert_eq!(page.asks(), vec![Ask::ShowOthers]);
+}
+
+#[test]
+fn step_five_moves_in() {
+    let setup = Setup {
+        step: Step::Home,
+        ready: true,
+        home: Home {
+            family: "Novak".into(),
+            living: "Living at 4 Mill Lane".into(),
+            house: "A cottage".into(),
+            ..Home::default()
+        },
+        ..Setup::default()
+    };
+    let mut page = Page::new(setup);
+    let way = page.classed("move-in").pop().expect("Move in");
+    assert_eq!(way.name, "Play the Novaks →");
+    page.click(&way);
+    assert_eq!(page.asks(), vec![Ask::MoveIn]);
+}
