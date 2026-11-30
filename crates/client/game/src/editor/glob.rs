@@ -85,7 +85,7 @@ mod tests {
         assert!(test(" has no way out$", "Ashby has no way out"));
         assert!(test("'s deck is # m long", "Mill Lane's deck is 80 m long and more"));
         assert!(test("^road # * has no name$", "road 3 (lane) has no name"));
-        assert_eq!(find(" ends # m past the last road it meets", "Far Lane ends 120 m past the last road it meets"), Some((8, 48)));
+        assert_eq!(find(" ends # m past the last road it meets", "Far Lane ends 120 m past the last road it meets"), Some((8, 47)));
         assert!(!test("^a$", "ab"));
     }
 }

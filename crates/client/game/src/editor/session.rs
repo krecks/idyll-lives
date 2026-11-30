@@ -301,6 +301,19 @@ impl<W, H: SessionHooks<W>> EditSession<W, H> {
         s
     }
 
+    /// The town on screen, the edits made, the plan it was settled from and what in it is over a slope limit: what a
+    /// session over the same town (back from step 3) is made from.
+    pub fn into_parts(
+        self,
+    ) -> (
+        Arc<NeighbourhoodDraft>,
+        TownHistory,
+        Arc<NeighbourhoodDraft>,
+        Option<Vec<String>>,
+    ) {
+        (self.settled, self.history, self.settled_from, self.marks)
+    }
+
     /// The host's hooks.
     pub fn hooks(&mut self) -> &mut H {
         &mut self.hooks

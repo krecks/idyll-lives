@@ -6,13 +6,19 @@
 pub mod ghosts;
 mod glob;
 pub mod layout_api;
+pub mod lot_choice;
+pub mod lot_tool;
 pub mod pick;
 pub mod problems;
+pub mod remove_tool;
+pub mod select_tool;
 pub mod session;
 pub mod street_live;
 pub mod street_tool;
 pub mod tools;
+pub mod village_tool;
 pub mod words;
+pub mod zone_tool;
 
 #[cfg(test)]
 mod tests;

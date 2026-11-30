@@ -12,7 +12,7 @@ use client_base::protocol_town::{
     ParkingBay, RoadEnd, RoadKind, RoadPlan, TownArea, TownAreaKind, WorldZone, ZoneKind,
 };
 use client_base::render_types::LandCursor;
-use client_worldgen::edit::Edited;
+use client_worldgen::edit::{Edited, Made};
 use client_worldgen::land::Land;
 use client_worldgen::land_masks::rle;
 use client_worldgen::open_draft::OpenWorldDraft;
@@ -225,6 +225,12 @@ pub struct FakeEditor {
     pub choices: Choices,
     pub clock: f64,
     pub applied: usize,
+    /// The ground is null left of and above the world's corner (the zone test's editor).
+    pub clip_negative: bool,
+    /// Every shown stroke (`show_uses`), in turn.
+    pub shown_uses: Vec<Option<Arc<NeighbourhoodDraft>>>,
+    pub rings: Vec<Option<LandCursor>>,
+    pub edits: Vec<Made>,
 }
 
 impl FakeEditor {
@@ -246,6 +252,10 @@ impl FakeEditor {
             },
             clock: 0.0,
             applied: 0,
+            clip_negative: false,
+            shown_uses: Vec::new(),
+            rings: Vec::new(),
+            edits: Vec::new(),
         }
     }
     pub fn hint(&self) -> Option<&str> {
@@ -276,9 +286,10 @@ impl TownEditor for FakeEditor {
                 false
             }
             Ok(m) => {
-                self.draft = Arc::new(m.draft);
+                self.draft = Arc::new(m.draft.clone());
                 self.version += 1;
                 self.applied += 1;
+                self.edits.push(m);
                 true
             }
         }
@@ -291,6 +302,9 @@ impl TownEditor for FakeEditor {
         self.seeds - 1.0
     }
     fn ground(&self, x: f64, y: f64) -> Option<Pt> {
+        if self.clip_negative && (x < 0.0 || y < 0.0) {
+            return None;
+        }
         Some([x, y])
     }
     fn pick(&self, _x: f64, _y: f64, _what: PickWhat) -> Option<Picked> {
@@ -313,9 +327,11 @@ impl TownEditor for FakeEditor {
         self.scale
     }
     fn brush(&mut self, c: Option<LandCursor>) {
+        self.rings.push(c.clone());
         self.said.brush = c;
     }
     fn show_uses(&mut self, plan: Option<Arc<NeighbourhoodDraft>>) {
+        self.shown_uses.push(plan.clone());
         self.said.uses = plan;
     }
     fn tool_id(&self) -> Option<ToolId> {
