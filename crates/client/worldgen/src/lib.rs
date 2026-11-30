@@ -40,6 +40,8 @@ pub mod places;
 pub mod porch;
 pub mod price;
 pub mod proposal;
+#[cfg(any(test, feature = "test-support"))]
+pub mod shipped;
 pub mod road_hierarchy_fixture;
 pub mod roads;
 pub mod roads_basics;

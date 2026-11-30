@@ -1,0 +1,638 @@
+//! The tests of `ui/homes.ts` and `ui/newGame.ts`: `homes.test.ts` (4), `householdOffer.test.ts` (5), `moveIn.test.ts` (9).
+//! The same cases and values, on the shipped content and the same worlds (`generate_world`, the same seeds).
+
+use std::sync::{Arc, OnceLock};
+
+use client_base::protocol_town::{TownAreaKind, TownSize, Villages};
+use client_base::protocol_ui::Lifespan;
+use client_base::protocol_world::GameKind;
+use client_worldgen::flats::{flat_name, flats_template};
+use client_worldgen::household::{random_household, residents_of};
+use client_worldgen::macro_::generate_world;
+use client_worldgen::people::{FILL_CAP, FillTier, People, homes_of, households_at_most, keep_for_sale, offered, people_streams, populate};
+use client_worldgen::price::flat_price;
+use client_worldgen::shipped::{content, palettes, templates};
+use client_worldgen::town::{EMPTY_LOT, assemble_town, flats_id_of, AssembleOptions};
+use client_worldgen::town_types::{Facing, LotSize, NeighbourhoodDraft, PlotSlot, SlotKind};
+use client_worldgen::world_options::PartialWorldOptions;
+use client_base::noise::mulberry32;
+use client_base::protocol_town::TownArea;
+
+use crate::homes::*;
+use crate::new_game::*;
+
+fn world(seed: f64, town: TownSize, villages: Villages) -> NeighbourhoodDraft {
+    generate_world(
+        content(),
+        templates(),
+        "country",
+        seed,
+        None,
+        &mut |_| {},
+        &PartialWorldOptions { town: Some(town), villages: Some(villages), ..Default::default() },
+        None,
+    )
+    .expect("a world")
+}
+
+/// A hamlet whose centre has flats over its shops and a building of flats.
+fn hamlet() -> &'static NeighbourhoodDraft {
+    static H: OnceLock<NeighbourhoodDraft> = OnceLock::new();
+    H.get_or_init(|| world(4242.0, TownSize::Hamlet, Villages::None))
+}
+
+fn populated(town: &NeighbourhoodDraft, count: Option<f64>, seed: f64) -> NeighbourhoodDraft {
+    populate(content(), palettes(), templates(), town, count, People::Streams(&people_streams(seed)))
+}
+
+// ---- homes.test.ts ----------------------------------------------------------------------------------
+
+fn lot(index: usize, area: f64) -> PlotSlot {
+    PlotSlot {
+        index: index as f64,
+        kind: if index == 3 { SlotKind::Flats } else { SlotKind::House },
+        area: Some(area),
+        template: "maple".into(),
+        name: format!("Lot {index}"),
+        x: index as f64 * 20.0,
+        z: 0.0,
+        facing: Facing::North,
+        lot: Some(LotSize::Small),
+        w: None,
+        d: None,
+        garden: None,
+        anchor: None,
+        farm: None,
+        dress: None,
+        upper: None,
+    }
+}
+
+fn offer(slot: usize, price: f64, flat: Option<usize>, storey: Option<f64>, area: f64) -> HomeOffer {
+    let home = HomeRef { slot, flat };
+    HomeOffer {
+        home,
+        key: home_key(home),
+        lot: lot(slot, area),
+        name: match flat {
+            None => format!("Lot {slot}"),
+            Some(f) => format!("Flat {}, Lot {slot}", f + 1),
+        },
+        storey,
+        bedrooms: 1.0,
+        price,
+    }
+}
+
+fn the_homes() -> Vec<HomeOffer> {
+    vec![
+        offer(1, 90_000.0, None, None, 0.0),
+        offer(2, 40_000.0, None, None, 0.0),
+        offer(3, 30_000.0, Some(2), Some(1.0), 0.0),
+        offer(3, 25_000.0, Some(0), Some(0.0), 0.0),
+        offer(3, 50_000.0, Some(1), Some(1.0), 0.0),
+        offer(4, 10_000.0, None, None, 1.0),
+        offer(5, 70_000.0, None, None, 0.0),
+    ]
+}
+
+mod homes {
+    use super::*;
+
+    #[test]
+    fn the_homes_are_the_houses_and_every_flat_each_flat_named_as_the_game_names_it_on_its_storey_at_its_price() {
+        let (c, t) = (content(), templates());
+        let all = home_offers(c, t, hamlet());
+        let flats: Vec<&HomeOffer> = all.iter().filter(|h| h.home.flat.is_some()).collect();
+        assert!(!flats.is_empty());
+        assert!(all.iter().filter(|h| h.home.flat.is_none()).all(|h| h.lot.kind == SlotKind::House && h.name == h.lot.name));
+        assert_eq!(all.iter().map(|h| h.key.clone()).collect::<std::collections::BTreeSet<_>>().len(), all.len());
+        for f in &flats {
+            let id = flats_id_of(&f.lot).to_string();
+            let b = flats_template(t, &id, &[]).unwrap();
+            let flat = f.home.flat.unwrap();
+            assert!(f.lot.kind == SlotKind::Flats || f.lot.kind == SlotKind::Shop);
+            assert_eq!(f.name, flat_name(&f.lot.name, flat));
+            assert_eq!(f.name, format!("Flat {}, {}", flat + 1, f.lot.name));
+            assert_eq!(f.storey, Some(b.units[flat].storey));
+            assert!(f.storey.unwrap() >= 0.0);
+            assert_eq!(f.bedrooms, b.units[flat].bedrooms);
+            assert_eq!(f.price, flat_price(c, t, &id, flat));
+            assert_eq!(f.key, home_key(f.home));
+        }
+        // (The flats over a place are upstairs, and every flat has a price.)
+        assert!(flats.iter().filter(|f| f.lot.kind == SlotKind::Shop).all(|f| f.storey.unwrap_or(0.0) >= 1.0));
+        assert!(flats.iter().all(|f| f.price > 0.0));
+        assert_eq!(storey_name(0.0), "Ground floor");
+        assert_eq!(storey_name(2.0), "Floor 2");
+    }
+
+    #[test]
+    fn a_flat_lived_in_is_not_for_sale_its_buildings_other_flats_are_a_house_lived_in_is_not() {
+        let (c, t) = (content(), templates());
+        let town = populated(hamlet(), None, 2026.0);
+        let sale = homes_for_sale(c, t, &town);
+        let keys: std::collections::BTreeSet<&str> = sale.iter().map(|h| h.key.as_str()).collect();
+        for h in &town.households {
+            assert!(!keys.contains(home_key(HomeRef { slot: h.slot as usize, flat: h.flat.map(|f| f as usize) }).as_str()));
+        }
+        assert!(sale.iter().all(|h| !lived_in(&town, h.home)));
+        assert_eq!(sale.len() + town.households.len(), home_offers(c, t, &town).len());
+        // A household in one flat of a building: that flat is not for sale, the building's others are.
+        let flat = home_offers(c, t, hamlet())
+            .into_iter()
+            .find(|h| h.home.flat.is_some() && flats_template(t, flats_id_of(&h.lot), &[]).unwrap().units.len() > 1)
+            .unwrap();
+        let one = NeighbourhoodDraft {
+            households: vec![client_worldgen::town_types::DraftHousehold {
+                household: town.households[0].household.clone(),
+                slot: flat.home.slot as f64,
+                flat: flat.home.flat.map(|f| f as f64),
+            }],
+            ..hamlet().clone()
+        };
+        let left = homes_for_sale(c, t, &one);
+        assert!(!left.iter().any(|h| h.key == flat.key));
+        assert_eq!(
+            left.iter().filter(|h| h.home.slot == flat.home.slot).count(),
+            flats_template(t, flats_id_of(&flat.lot), &[]).unwrap().units.len() - 1
+        );
+        assert!(!same_home(Some(flat.home), Some(HomeRef::house(flat.home.slot))));
+    }
+
+    fn keys(rows: &[HomeOffer]) -> Vec<String> {
+        rows.iter().map(|h| h.key.clone()).collect()
+    }
+
+    #[test]
+    fn the_list_their_own_home_first_the_main_towns_before_a_villages_cheapest_first_a_buildings_flats_together_by_storey() {
+        let homes = the_homes();
+        assert_eq!(keys(&home_rows(&homes, None)), vec!["3:0", "3:1", "3:2", "2", "5", "1", "4"]);
+        // Their own flat first; the building's other flats where its cheapest of them comes.
+        assert_eq!(keys(&home_rows(&homes, Some(HomeRef::flat(3, 1)))), vec!["3:1", "3:0", "3:2", "2", "5", "1", "4"]);
+        assert_eq!(keys(&home_rows(&homes, Some(HomeRef::flat(3, 0)))), vec!["3:0", "3:1", "3:2", "2", "5", "1", "4"]);
+        assert_eq!(keys(&home_rows(&homes, Some(HomeRef::house(1)))).first().map(String::as_str), Some("1"));
+    }
+
+    #[test]
+    fn a_click_on_a_building_chooses_its_flat_chosen_already_else_theirs_else_the_cheapest_they_can_afford_else_the_cheapest() {
+        let homes = the_homes();
+        let dear_over = |most: f64| move |h: &HomeOffer| h.price > most;
+        let key = |h: Option<&HomeOffer>| h.map(|h| h.key.clone());
+        assert_eq!(key(home_on_lot(&homes, 3, None, None, &dear_over(1e9))).as_deref(), Some("3:0"));
+        assert_eq!(key(home_on_lot(&homes, 3, Some(HomeRef::flat(3, 1)), None, &dear_over(1e9))).as_deref(), Some("3:1"));
+        assert_eq!(
+            key(home_on_lot(&homes, 3, Some(HomeRef::house(2)), Some(HomeRef::flat(3, 2)), &dear_over(1e9))).as_deref(),
+            Some("3:2")
+        );
+        // (Only the dearest within reach.)
+        let without: Vec<HomeOffer> = homes.iter().filter(|h| h.key != "3:0").cloned().collect();
+        assert_eq!(key(home_on_lot(&without, 3, None, None, &dear_over(40_000.0))).as_deref(), Some("3:2"));
+        assert_eq!(key(home_on_lot(&homes, 3, None, None, &dear_over(1.0))).as_deref(), Some("3:0"));
+        assert_eq!(key(home_on_lot(&homes, 2, None, None, &dear_over(1e9))).as_deref(), Some("2"));
+        assert!(home_on_lot(&homes, 9, None, None, &dear_over(1e9)).is_none());
+    }
+}
+
+// ---- householdOffer.test.ts -------------------------------------------------------------------------
+
+mod household_offer {
+    use super::*;
+    use client_worldgen::people::PeopleStreams;
+    use client_worldgen::world_code::WorldKind;
+
+    /// A village-sized world with a few villages: enough households for more than one offer.
+    fn the_world() -> &'static NeighbourhoodDraft {
+        static W: OnceLock<NeighbourhoodDraft> = OnceLock::new();
+        W.get_or_init(|| world(5150.0, TownSize::Village, Villages::Few))
+    }
+
+    /// What step 3 makes of `code` on `town`: its households and its first offer, as the screen makes them.
+    fn step3(town: &NeighbourhoodDraft, code: &Chosen, count: Option<f64>) -> (NeighbourhoodDraft, Vec<HomeRef>, PeopleStreams) {
+        let streams = people_streams(f64::from(people_seed_of(&code.code())));
+        let lived = populate(content(), palettes(), templates(), town, count, People::Streams(&streams));
+        let offer = offer_page(&lived, &streams, 0);
+        (lived, offer, streams)
+    }
+
+    fn json<T: serde::Serialize>(v: &T) -> String {
+        serde_json::to_string(v).unwrap()
+    }
+
+    #[test]
+    fn the_same_code_gives_the_same_households_and_the_same_offer_new_neighbours_others() {
+        let code = start_code(WorldKind::Country, 5150.0, &PartialWorldOptions::default());
+        let (a, b) = (step3(the_world(), &code, None), step3(the_world(), &code, None));
+        assert_eq!(json(&b.0.households), json(&a.0.households));
+        assert_eq!(b.1, a.1);
+        assert!(a.1.len() >= 10 && a.1.len() <= 30, "{}", a.1.len());
+        // (The first offer is the people's own, `offered`, which names each household by its lot.)
+        let mut m = a.2.offer();
+        let by_household: Vec<f64> = offered(&a.0, &mut || m.next(), None);
+        assert_eq!(a.1.iter().map(|h| h.slot as f64).collect::<Vec<_>>(), by_household);
+        // A people seed of its own (the dice), carried in the code: other households.
+        let seeded = Chosen { people_seed: Some(77.0), ..code };
+        let other = step3(the_world(), &seeded, None);
+        assert_ne!(json(&other.0.households), json(&a.0.households));
+        assert_eq!(step3(the_world(), &seeded, None).1, other.1);
+    }
+
+    #[test]
+    fn a_code_without_a_people_seed_draws_one_from_the_towns_seed_the_lands_seed_takes_both_away() {
+        let code = start_code(WorldKind::River, 1234.0, &PartialWorldOptions::default());
+        assert_eq!(people_seed_of(&code.code()), people_seed_of(&Chosen { ..code }.code()));
+        let with_town = Chosen { town_seed: Some(9.0), ..code };
+        assert_ne!(people_seed_of(&with_town.code()), people_seed_of(&code.code()));
+        assert_eq!(people_seed_of(&with_town.code()), people_seed_of(&Chosen { town_seed: Some(9.0), ..code }.code()));
+        assert_eq!(people_seed_of(&Chosen { people_seed: Some(42.0), ..code }.code()), 42);
+        let reseeded = with_seed(Chosen { people_seed: Some(42.0), ..code }, 99.0);
+        assert_eq!(people_seed_of(&reseeded.code()), people_seed_of(&Chosen { seed: 99.0, ..code }.code()));
+    }
+
+    #[test]
+    fn the_town_is_lived_in_again_only_when_the_town_or_the_people_seed_changed() {
+        let code = start_code(WorldKind::River, 1234.0, &PartialWorldOptions::default());
+        let town = town_key("land", &code, None);
+        let key = people_key(&town, people_seed_of(&code.code()));
+        assert_eq!(people_key(&town_key("land", &code, None), people_seed_of(&code.code())), key);
+        assert_ne!(people_key(&town, people_seed_of(&Chosen { people_seed: Some(5.0), ..code }.code())), key);
+        assert_ne!(people_key(&town_key("land", &Chosen { town_seed: Some(3.0), ..code }, None), people_seed_of(&code.code())), key);
+    }
+
+    #[test]
+    fn show_others_offers_households_not_shown_yet_the_same_for_the_same_presses_then_starts_again() {
+        let code = start_code(WorldKind::Country, 5150.0, &PartialWorldOptions::default());
+        let (lived, _, streams) = step3(the_world(), &code, None);
+        let all = lived.households.len();
+        assert!(all > 30);
+        let pages: Vec<Vec<HomeRef>> = (0..6).map(|p| offer_page(&lived, &streams, p)).collect();
+        assert_eq!(pages, (0..6).map(|p| offer_page(&lived, &streams, p)).collect::<Vec<_>>());
+        let mut seen = std::collections::BTreeSet::new();
+        let mut fresh = 0;
+        for homes in &pages {
+            // (A household by its home: a house's lot, or a flat of a building, whose households share its lot.)
+            let page: Vec<String> = homes.iter().map(|h| home_key(*h)).collect();
+            assert!(!page.is_empty() && page.len() <= 30);
+            assert_eq!(page.iter().collect::<std::collections::BTreeSet<_>>().len(), page.len());
+            // (Each press shows only households not shown yet, until fewer than ten are left: then all again.)
+            if seen.len() + 10 <= all {
+                assert!(page.iter().all(|s| !seen.contains(s)));
+                fresh += 1;
+            } else {
+                seen.clear();
+            }
+            for s in &page {
+                seen.insert(s.clone());
+            }
+            for s in &page {
+                assert!(lived.households.iter().any(|h| home_key(HomeRef { slot: h.slot as usize, flat: h.flat.map(|f| f as usize) }) == *s));
+            }
+        }
+        // (Checked on more than the first page: the town has households enough for that.)
+        assert!(fresh > 1);
+    }
+
+    #[test]
+    fn the_neighbours_slider_ends_where_the_first_wave_stops() {
+        let homes = homes_of(content(), templates(), the_world()).len() as f64;
+        let most = households_at_most(homes);
+        assert_eq!(most, homes - 6f64.max((homes / 4.0).ceil()));
+        let code = start_code(WorldKind::Country, 5150.0, &PartialWorldOptions::default());
+        // (A count past it moves in no more.)
+        assert!(step3(the_world(), &code, Some(most + 5.0)).0.households.len() as f64 <= most);
+        assert_eq!(households_at_most(4.0), 0.0);
+        assert_eq!(households_at_most(0.0), 0.0);
+    }
+}
+
+// ---- moveIn.test.ts ---------------------------------------------------------------------------------
+
+mod move_in {
+    use super::*;
+    use client_base::household_types::HouseholdDraft;
+
+    const SEED: f64 = 2026.0;
+
+    /// A main town of `size` shipped houses on a grid and a village of twelve 400 m off (nothing the generator makes).
+    fn grid_town(size: usize) -> NeighbourhoodDraft {
+        let kinds = [("maple", LotSize::Small), ("willow", LotSize::Medium), ("oakridge", LotSize::Large)];
+        let mut slots: Vec<PlotSlot> = Vec::new();
+        let mut add = |x: f64, z: f64, area: f64| {
+            let (template, lot) = kinds[slots.len() % kinds.len()];
+            let n = slots.len();
+            slots.push(PlotSlot {
+                index: n as f64,
+                kind: SlotKind::House,
+                area: Some(area),
+                template: template.into(),
+                name: format!("{} Grid Road", n + 1),
+                x,
+                z,
+                facing: Facing::North,
+                lot: Some(lot),
+                w: None,
+                d: None,
+                garden: None,
+                anchor: None,
+                farm: None,
+                dress: None,
+                upper: None,
+            });
+        };
+        for i in 0..size {
+            add(40.0 + (i % 10) as f64 * 30.0, 40.0 + (i / 10) as f64 * 40.0, 0.0);
+        }
+        for i in 0..12 {
+            add(640.0 + (i % 4) as f64 * 30.0, 80.0 + (i / 4) as f64 * 40.0, 1.0);
+        }
+        let areas = vec![
+            TownArea { name: "Grid".into(), kind: TownAreaKind::Hamlet, x: 0.0, z: 0.0, w: 320.0, d: 600.0 },
+            TownArea { name: "Outlying".into(), kind: TownAreaKind::Hamlet, x: 600.0, z: 40.0, w: 160.0, d: 160.0 },
+        ];
+        let open = client_worldgen::open_draft::OpenWorldDraft {
+            areas,
+            ..hamlet().open.clone().map(|o| client_worldgen::open_draft::OpenWorldDraft {
+                areas: vec![],
+                zones: vec![],
+                water: vec![],
+                parking: vec![],
+                car_parks: None,
+                places: None,
+                centre: None,
+                ..o
+            }).unwrap()
+        };
+        NeighbourhoodDraft {
+            name: "Grid".into(),
+            size: None,
+            width: 800.0,
+            depth: 640.0,
+            slots,
+            roads: vec![],
+            greens: vec![],
+            households: vec![],
+            shells: None,
+            residents_most: None,
+            seed: None,
+            world: None,
+            open: Some(open),
+            diagnostics: None,
+        }
+    }
+
+    /// Every home (houses' lots and flats), and those for sale but `but` (the player's).
+    fn homes(town: &NeighbourhoodDraft) -> usize {
+        homes_of(content(), templates(), town).len()
+    }
+    fn for_sale(town: &NeighbourhoodDraft, but: Option<HomeRef>) -> Vec<HomeOffer> {
+        homes_for_sale(content(), templates(), town).into_iter().filter(|h| !same_home(Some(h.home), but)).collect()
+    }
+    fn house(town: &NeighbourhoodDraft) -> HomeRef {
+        for_sale(town, None).iter().find(|h| h.home.flat.is_none()).unwrap().home
+    }
+    fn flat(town: &NeighbourhoodDraft) -> HomeRef {
+        for_sale(town, None).iter().find(|h| h.home.flat.is_some()).unwrap().home
+    }
+    fn residents(town: &NeighbourhoodDraft, but: Option<f64>) -> usize {
+        town.households.iter().filter(|h| Some(h.slot) != but).map(|h| h.household.members.len()).sum()
+    }
+    fn player() -> HouseholdDraft {
+        random_household(content(), palettes(), Some(2), &[], false, &mut { let mut m = mulberry32(1.0); move || m.next() })
+    }
+    fn first_wave(town: &NeighbourhoodDraft) -> Arc<NeighbourhoodDraft> {
+        Arc::new(populated(town, None, SEED))
+    }
+    fn home_of(h: &client_worldgen::town_types::DraftHousehold) -> HomeRef {
+        HomeRef { slot: h.slot as usize, flat: h.flat.map(|f| f as usize) }
+    }
+    fn request(town: &Arc<NeighbourhoodDraft>, home: HomeRef, household: &HouseholdDraft, from: Option<HomeRef>, empty_lot: bool) -> NewGameRequest {
+        move_in_request(&MoveIn {
+            town: town.clone(),
+            home,
+            household: household.clone(),
+            from,
+            empty_lot,
+            mode: GameKind::Living,
+            lifespan: Lifespan::Normal,
+            people_seed: Some(SEED as u32),
+        })
+    }
+    fn fill(r: &NewGameRequest, tier: FillTier) -> Arc<NeighbourhoodDraft> {
+        town_on_move_in(content(), palettes(), templates(), r, &mut || panic!("Math.random was called"), tier)
+    }
+
+    #[test]
+    fn a_household_made_in_creation_moves_into_the_home_chosen_as_it_stands_or_on_an_empty_lot() {
+        let town = first_wave(hamlet());
+        let home = house(&town);
+        let household = player();
+        let r = request(&town, home, &household, None, false);
+        assert_eq!((r.home, r.household.clone(), r.fill, r.people_seed), (home, household.clone(), true, Some(SEED as u32)));
+        assert!(!r.existing);
+        assert!(r.home.flat.is_none());
+        assert!(Arc::ptr_eq(&r.town, &town));
+        let empty = request(&town, home, &household, None, true);
+        assert_eq!(empty.town.slots[home.slot].template, EMPTY_LOT);
+    }
+
+    #[test]
+    fn a_household_made_in_creation_moves_into_a_flat_its_building_and_its_flat_there_never_an_empty_lot() {
+        let town = first_wave(hamlet());
+        let home = flat(&town);
+        let household = player();
+        let r = request(&town, home, &household, None, true);
+        assert_eq!((r.home, r.fill), (home, true));
+        assert!(Arc::ptr_eq(&r.town, &town));
+        // The rest are filled round them; their flat is theirs (nobody else moves in), the building's others are filled or for sale.
+        let filled = fill(&r, FillTier::Full);
+        assert!(!filled.households.iter().any(|h| same_home(Some(home_of(h)), Some(home))));
+        assert_eq!(for_sale(&filled, Some(home)).len() as f64, keep_for_sale(homes(hamlet()) as f64));
+        assert!(!filled.shells.clone().unwrap_or_default().iter().any(|s| s.slot as usize == home.slot && s.flat.map(|f| f as usize) == home.flat));
+    }
+
+    #[test]
+    fn one_of_the_towns_households_stays_in_its_home_taken_over_or_moves_and_leaves_its_home_for_sale() {
+        let town = first_wave(hamlet());
+        let own = town.households.iter().find(|h| h.flat.is_none()).unwrap().clone();
+        let stay = request(&town, home_of(&own), &own.household, Some(home_of(&own)), true);
+        assert!(stay.existing && stay.fill && stay.household == own.household && stay.home.slot == own.slot as usize);
+        assert!(Arc::ptr_eq(&stay.town, &town));
+        let elsewhere = house(&town);
+        let moved = request(&town, elsewhere, &own.household, Some(home_of(&own)), false);
+        assert!(!moved.existing);
+        assert!(!moved.town.households.iter().any(|h| h.slot == own.slot));
+        assert_eq!(moved.town.households.len(), town.households.len() - 1);
+        assert!(for_sale(&moved.town, None).iter().any(|h| h.key == home_key(home_of(&own))));
+        // Their old home is filled with the rest (it isn't among the few cheapest kept here, or it is for sale).
+        let filled = fill(&moved, FillTier::Full);
+        assert!(!filled.households.iter().any(|h| h.household == own.household));
+        // (No newcomer takes their family name.)
+        assert!(filled.households.iter().all(|h| h.household.name != own.household.name));
+    }
+
+    #[test]
+    fn one_of_the_towns_households_in_a_flat_stays_in_it_taken_over_or_moves_and_leaves_only_its_flat_for_sale() {
+        let town = first_wave(hamlet());
+        let own = town.households.iter().find(|h| h.flat.is_some()).unwrap().clone();
+        let stay = request(&town, home_of(&own), &own.household, Some(home_of(&own)), true);
+        assert!(stay.existing && stay.home == home_of(&own) && stay.household == own.household);
+        assert!(Arc::ptr_eq(&stay.town, &town));
+        let moved = request(&town, house(&town), &own.household, Some(home_of(&own)), false);
+        assert!(!moved.existing);
+        assert!(moved.home.flat.is_none());
+        // (Only their flat: the building's other households stay.)
+        assert_eq!(moved.town.households.len(), town.households.len() - 1);
+        assert_eq!(
+            moved.town.households.iter().filter(|h| h.slot == own.slot).count(),
+            town.households.iter().filter(|h| h.slot == own.slot).count() - 1
+        );
+        assert!(for_sale(&moved.town, None).iter().any(|h| h.key == home_key(home_of(&own))));
+    }
+
+    #[test]
+    fn move_in_fills_every_home_but_the_few_kept_for_sale_the_same_people_twice() {
+        let town = first_wave(hamlet());
+        let home = house(&town);
+        let r = request(&town, home, &player(), None, false);
+        let filled = fill(&r, FillTier::Full);
+        // (The player's home is not among the town's households: the game moves them in.)
+        assert_eq!(for_sale(&filled, Some(home)).len() as f64, keep_for_sale(homes(hamlet()) as f64));
+        assert_eq!(&filled.households[..town.households.len()], &town.households[..]);
+        // The newcomers take no household's family name as the player's (the first wave was drawn before the player was made).
+        assert!(filled.households[town.households.len()..].iter().all(|h| h.household.name != r.household.name));
+        assert_eq!(
+            serde_json::to_string(&fill(&r, FillTier::Full).households).unwrap(),
+            serde_json::to_string(&filled.households).unwrap()
+        );
+        // Another people seed: other newcomers.
+        let other = fill(&NewGameRequest { people_seed: Some(SEED as u32 + 1), ..r.clone() }, FillTier::Full);
+        assert_ne!(serde_json::to_string(&other.households).unwrap(), serde_json::to_string(&filled.households).unwrap());
+        // A household taking over its own home: the town is filled round it too.
+        let own = town.households[0].clone();
+        let stayed = fill(&request(&town, home_of(&own), &own.household, Some(home_of(&own)), false), FillTier::Full);
+        assert_eq!(for_sale(&stayed, None).len() as f64, keep_for_sale(homes(hamlet()) as f64));
+    }
+
+    #[test]
+    fn a_big_town_is_filled_up_to_the_cap_and_no_further_every_home_but_the_kept_lived_in() {
+        let big = grid_town(480);
+        let town = first_wave(&big);
+        let home = for_sale(&town, None).iter().find(|h| h.lot.area.unwrap_or(0.0) == 0.0).unwrap().home.slot;
+        let r = request(&town, HomeRef::house(home), &player(), None, false);
+        let filled = fill(&r, FillTier::Full);
+        assert!(residents(&filled, None) as f64 <= FILL_CAP);
+        assert!(residents(&filled, None) as f64 > FILL_CAP - 4.0);
+        assert_eq!(for_sale(&filled, Some(HomeRef::house(home))).len() as f64, keep_for_sale(homes(&big) as f64));
+        // A family name to every household: the names outlast a town filled to the cap.
+        assert_eq!(
+            filled.households.iter().map(|h| h.household.name.clone()).collect::<std::collections::BTreeSet<_>>().len(),
+            filled.households.len()
+        );
+        // The village has its households.
+        assert!(filled.households.iter().any(|h| filled.slots[h.slot as usize].area.unwrap_or(0.0) == 1.0));
+        // A smaller tier: fewer homes.
+        assert!(fill(&r, FillTier::Near).households.len() < filled.households.len());
+    }
+
+    #[test]
+    fn the_houses_furnished_ahead_in_step_4_are_for_the_households_move_in_moves_into_them() {
+        let town = first_wave(&grid_town(180));
+        let household = player();
+        let ahead: std::collections::BTreeMap<String, HouseholdDraft> =
+            households_ahead(content(), palettes(), templates(), &town, SEED as u32, &household, FillTier::Full)
+                .into_iter()
+                .map(|h| (home_key(home_of(&h)), h.household))
+                .collect();
+        let home = for_sale(&town, None).iter().find(|h| h.lot.area.unwrap_or(0.0) == 0.0).unwrap().home.slot;
+        let filled = fill(&request(&town, HomeRef::house(home), &household, None, false), FillTier::Full);
+        // (A house is furnished for who lives in it: the same residents, the same furniture.)
+        let same = filled
+            .households
+            .iter()
+            .filter(|h| {
+                ahead.get(&home_key(home_of(h))).is_some_and(|a| {
+                    format!("{:?}", residents_of(content(), a)) == format!("{:?}", residents_of(content(), &h.household))
+                })
+            })
+            .count();
+        assert!(same as f64 > filled.households.len() as f64 * 0.95, "{same} of {}", filled.households.len());
+    }
+
+    #[test]
+    fn a_request_without_the_fill_or_with_no_people_seed_then_a_seed_of_its_own_starts_as_it_is() {
+        let town = first_wave(hamlet());
+        let home = house(&town);
+        let r = request(&town, home, &player(), None, false);
+        let unfilled = town_on_move_in(content(), palettes(), templates(), &NewGameRequest { fill: false, ..r.clone() }, &mut || 0.0, FillTier::Full);
+        assert!(Arc::ptr_eq(&unfilled, &town));
+        let mut m = mulberry32(9.0);
+        let filled = town_on_move_in(
+            content(),
+            palettes(),
+            templates(),
+            &NewGameRequest { people_seed: None, ..r },
+            &mut || m.next(),
+            FillTier::Full,
+        );
+        assert_eq!(for_sale(&filled, Some(home)).len() as f64, keep_for_sale(homes(hamlet()) as f64));
+    }
+
+    #[test]
+    fn the_game_starts_with_the_household_at_home_in_its_flat_the_one_it_chose() {
+        let town = first_wave(hamlet());
+        let home = flat(&town);
+        let household = player();
+        let r = request(&town, home, &household, None, false);
+        let filled = fill(&r, FillTier::Full);
+        // As the session hands it to the town job: the flat in the options.
+        let mut m = mulberry32(3.0);
+        let file: serde_json::Value = serde_json::from_str(
+            &assemble_town(
+                content(),
+                templates(),
+                &filled,
+                &household,
+                r.home.slot,
+                &AssembleOptions { flat: r.home.flat.map(|f| f as f64), mode: "living".into(), ..Default::default() },
+                &mut || m.next(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let hs = file["households"].as_array().unwrap();
+        let mine = hs.iter().position(|h| h["player"] == true).unwrap();
+        assert_eq!(hs[mine]["name"], household.name);
+        let plot = &file["plots"][hs[mine]["plot"].as_u64().unwrap() as usize];
+        assert_eq!((plot["kind"].as_str(), plot["of"].as_u64()), (Some("flat"), Some(home.slot as u64)));
+        // (At home behind its own door: on its storey's rows, inside its rectangle.)
+        let sims: Vec<&serde_json::Value> = file["sims"].as_array().unwrap().iter().filter(|s| s["household"].as_u64() == Some(mine as u64)).collect();
+        assert_eq!(sims.len(), household.members.len());
+        let f = |v: &serde_json::Value| v.as_f64().unwrap();
+        let lift = plot["storey"].as_f64().unwrap_or(0.0) * f(&file["depth"]);
+        for s in sims {
+            assert!(f(&s["x"]) >= f(&plot["x"]) && f(&s["x"]) <= f(&plot["x"]) + f(&plot["w"]));
+            assert!(f(&s["z"]) - lift >= f(&plot["z"]) && f(&s["z"]) - lift <= f(&plot["z"]) + f(&plot["d"]));
+        }
+        // One of the town's households taking over its flat: the same flat is the player's.
+        let own = town.households.iter().find(|h| h.flat.is_some()).unwrap().clone();
+        let stay = request(&town, home_of(&own), &own.household, Some(home_of(&own)), false);
+        let mut m = mulberry32(3.0);
+        let theirs: serde_json::Value = serde_json::from_str(
+            &assemble_town(
+                content(),
+                templates(),
+                &fill(&stay, FillTier::Full),
+                &own.household,
+                stay.home.slot,
+                &AssembleOptions { existing: true, flat: stay.home.flat.map(|f| f as f64), ..Default::default() },
+                &mut || m.next(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        let p2 = theirs["households"].as_array().unwrap().iter().find(|h| h["player"] == true).unwrap();
+        assert_eq!(p2["name"].as_str().unwrap(), own.household.name.trim());
+        let plot2 = &theirs["plots"][p2["plot"].as_u64().unwrap() as usize];
+        assert_eq!((plot2["kind"].as_str(), plot2["of"].as_u64()), (Some("flat"), Some(own.slot as u64)));
+    }
+}
