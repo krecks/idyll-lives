@@ -290,9 +290,19 @@ impl Studio {
 
     /// The picture `draw` just made in `into` given its coverage as alpha.
     pub fn cover(&self, frame: &mut Frame, into: &wgpu::TextureView) {
+        self.cover_with(frame, into, &[]);
+    }
+
+    /// `cover`, with `shades` on the floor under what was drawn (the creator stage's).
+    pub fn cover_with(
+        &self,
+        frame: &mut Frame,
+        into: &wgpu::TextureView,
+        shades: &[super::coverage::Shade],
+    ) {
         if let Some((depth, _)) = self.lot.depth() {
             self.coverage
-                .draw(frame.gpu, &mut frame.encoder, depth, into, &[]);
+                .draw(frame.gpu, &mut frame.encoder, depth, into, shades);
         }
     }
 

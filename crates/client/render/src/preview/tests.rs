@@ -478,3 +478,92 @@ fn item_pictures_draw_into_the_atlas() {
     }
     assert_eq!(crate::pipelines::made_in_play(), 0);
 }
+
+/// The creator's stage: a look on row 0 drawn into the stage's picture, standing on its frosted disc over a
+/// transparent rim, then at rest drawing nothing; the colour stage turns a sofa.
+#[test]
+fn the_stages_draw_when_restless() {
+    let Some(mut b) = bench(64, 64) else {
+        return;
+    };
+    use super::portraits::{Row, Stand};
+    use super::stage::{CreatorStage, ItemStage};
+    let mut stage = CreatorStage::default();
+    stage.resize(300.0, 400.0, 1.0);
+    b.studio
+        .set_rows(vec![(CreatorStage::ROW, Some(Row::standing(look(3), 0.0)))]);
+    let mut drawn = 0;
+    for f in 0..240 {
+        let now = f as f64 * 16.7;
+        if let Some(bu) = b.studio.want_build() {
+            b.studio.built(block_on(bu.run(&mut Public)));
+        }
+        let head = b.studio.head_top(CreatorStage::ROW);
+        let (yaw, draws) = stage.direct(now, head);
+        if let Some(Some(r)) = b.studio.rows.get_mut(CreatorStage::ROW) {
+            r.yaw = yaw;
+        }
+        b.renderer.gate.scene_changed();
+        let studio = &mut b.studio;
+        b.renderer.frame(now, now, |frame| {
+            studio.pose(frame.gpu, now);
+            if draws {
+                stage.draw(frame, studio);
+                drawn += 1;
+            }
+        });
+    }
+    assert!(drawn >= 2 && drawn < 60, "drawn {drawn} times");
+    let p = stage.picture.as_ref().expect("drawn");
+    let (w, h) = stage.size;
+    let pixels = read(&b.renderer.gpu, &p.texture, w, h);
+    save("creator-stage", w, h, &pixels);
+    let alpha = |x: u32, y: u32| pixels[((y * w + x) * 4 + 3) as usize];
+    assert_eq!(alpha(2, 2), 0, "transparent round it");
+    assert!(alpha(w / 2, h / 3) > 200, "the resident's middle");
+    assert!(
+        (1..200).contains(&alpha(w / 2 - 100, h * 3 / 4)),
+        "the disc under it, see-through"
+    );
+
+    let Some(mut i) = items_bench() else {
+        return;
+    };
+    let (scene, template) = model_scene(&assets(), "model.sofa");
+    i.studio
+        .load(
+            &i.renderer.gpu,
+            &i.layouts,
+            &i.set,
+            scene,
+            template,
+            &[],
+            [2.0, 1.0],
+        )
+        .expect("loaded");
+    let mut stage = ItemStage::new(false);
+    stage.resize(320.0, 240.0, 1.0);
+    stage.frame_model(i.studio.corners());
+    let mut drawn = 0;
+    for f in 0..30 {
+        let now = f as f64 * 16.7;
+        if f == 5 {
+            stage.pointer_down(1, 0.0, 0.0, now);
+            stage.pointer_move(1, 60.0, 0.0, now + 8.0);
+            stage.pointer_up(1, now + 100.0);
+        }
+        let draws = stage.step(now);
+        let studio = &mut i.studio;
+        i.renderer.gate.scene_changed();
+        i.renderer.frame(now, now, |frame| {
+            if draws {
+                stage.draw(frame, studio);
+                drawn += 1;
+            }
+        });
+    }
+    let p = stage.picture.as_ref().expect("drawn");
+    let pixels = read(&i.renderer.gpu, &p.texture, 320, 240);
+    save("item-stage", 320, 240, &pixels);
+    assert!(drawn > 2 && drawn < 30, "drawn {drawn} times");
+}
