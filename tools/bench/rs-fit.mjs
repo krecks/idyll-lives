@@ -217,6 +217,8 @@ await part('Build mode', async () => {
     await wait(400);
   }
   check('PageDown: the ground storey in view', (await session()).storey === 0, (await session()).storey);
+  // (The steps below were laid out from the default orbit's side; a continued game opens from the side the TS's does.)
+  await hook('__camera', { alpha: -Math.PI * 0.62 });
   const home = await hook('__osw.home');
   await page.mouse.move(800, 300);
   await page.keyboard.press('b');
@@ -490,8 +492,8 @@ if (voicesWanted) {
     const voices = () => page.evaluate(() => window.__voices.stats()).catch(() => null);
     const ready = await until(async () => ((await voices())?.services?.voice === 'Ready' ? voices() : null), 120_000);
     check('voices switched on in Settings: the speech loads in the ML worker', ready?.services?.voice === 'Ready', [await voices(), logs.slice(-6)]);
-    // One of the household walked out onto the lawn (a player's "Walk here"), so their face is drawn: the lot view
-    // draws the ground storey only, and the save opens with the household upstairs.
+    // One of the household walked out onto the lawn (a player's "Walk here"), on the ground storey: their face is
+    // drawn clear of the house (the save opens with the household upstairs).
     for (let i = 0; i < 3 && (await session()).storey > 0; i++) {
       await page.keyboard.press('PageDown');
       await wait(400);
