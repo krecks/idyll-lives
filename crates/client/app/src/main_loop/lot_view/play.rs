@@ -989,13 +989,17 @@ impl LotView {
         Some(out)
     }
 
-    /// The settings as the screens changed them, for the game being played (`applySettings`).
-    pub fn play_settings(&mut self, settings: Settings) {
+    /// The settings as the screens changed them, for the game being played (`applySettings`); the Shading setting
+    /// drawn from the next frame (`?look=` wins), as the TS's `configure`. Whether the picture changed.
+    pub fn play_settings(&mut self, settings: Settings) -> bool {
+        let shading = super::look(&self.setup.page).unwrap_or(settings.shading);
+        let changed = std::mem::replace(&mut self.shading, shading) != shading;
         if let Some(g) = &mut self.game {
             g.session.at(g.clock);
             g.session.apply_settings(settings);
             (g.wake)();
         }
+        changed
     }
 
     /// A menu holds the game, or lets go of it (the shell's screens, U-06); false without a session yet.
