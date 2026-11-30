@@ -104,6 +104,10 @@ fn cone_flag(r: &[[f32; 4]; 3], flags: u32) -> u32 {
 
 pub struct Instances {
     pub table: Table<InstanceRow>,
+    /// Each instance's flags alone, a word a row (`cull.wgsl` `flag_rows`): the cull looks at an instance's 64-byte
+    /// row only once its flags let it into the view (most of a landscape's rows are hidden: woods past the reach,
+    /// every tree's card). Kept by `mirror`.
+    pub flags: Table<u32>,
     free: Vec<u32>,
     /// The instances hidden or shown since `Core::upload` last took them (`Draws::shown_changed`).
     pub flips: Vec<u32>,
@@ -116,9 +120,28 @@ impl Instances {
     pub fn new(device: &wgpu::Device, capacity: u32) -> Instances {
         Instances {
             table: Table::new(device, "instances", capacity, wgpu::BufferUsages::empty()),
+            flags: Table::new(
+                device,
+                "instance flags",
+                capacity,
+                wgpu::BufferUsages::empty(),
+            ),
             free: Vec::new(),
             flips: Vec::new(),
             veiled: Default::default(),
+        }
+    }
+
+    /// The flags of the rows written since the last upload into `flags` (before `table` is flushed).
+    pub fn mirror(&mut self) {
+        self.flags.resize(self.table.len());
+        for r in self.table.dirty() {
+            for i in r.start..r.end.min(self.table.len()) {
+                let f = self.table.rows[i as usize].flags;
+                if self.flags.rows[i as usize] != f {
+                    self.flags.set(i, f);
+                }
+            }
         }
     }
 

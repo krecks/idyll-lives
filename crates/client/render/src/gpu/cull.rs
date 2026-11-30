@@ -135,6 +135,8 @@ struct Params {
 /// The buffers the cull reads and writes that others own.
 pub struct Inputs<'a> {
     pub instances: &'a wgpu::Buffer,
+    /// The instances' flags alone (`Instances::flags`).
+    pub flags: &'a wgpu::Buffer,
     pub meshes: &'a wgpu::Buffer,
     pub clusters: &'a wgpu::Buffer,
     pub slots: &'a wgpu::Buffer,
@@ -189,7 +191,7 @@ fn storage(
 /// The cull's steps in order: their rows of the pipeline table (`pipelines::find_compute`), their entry points
 /// and the bindings each uses.
 pub const STEPS: [(&str, &str, &[u32]); 5] = [
-    ("cull_test", "test", &[0, 1, 2, 3, 4, 6]),
+    ("cull_test", "test", &[0, 1, 2, 3, 4, 6, 11]),
     ("cull_sum", "sum", &[0, 6, 7]),
     ("cull_prefix", "prefix", &[0, 7]),
     ("cull_base", "base", &[0, 5, 6, 7, 8, 9]),
@@ -291,7 +293,7 @@ impl Cull {
             ));
         }
         self.made = Some(key);
-        let buffers: [&wgpu::Buffer; 11] = [
+        let buffers: [&wgpu::Buffer; 12] = [
             &self.params,
             inputs.instances,
             inputs.meshes,
@@ -303,6 +305,7 @@ impl Cull {
             self.bases.as_ref().expect("made"),
             inputs.indirect,
             self.visible.as_ref().expect("made"),
+            inputs.flags,
         ];
         for stage in &mut self.stages {
             let entries: Vec<_> = stage

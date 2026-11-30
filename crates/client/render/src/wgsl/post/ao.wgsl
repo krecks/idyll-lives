@@ -26,12 +26,20 @@ struct Ao {
 @group(0) @binding(3) var raw_in: texture_2d<f32>;
 @group(0) @binding(4) var shade_out: texture_storage_2d<rgba8unorm, write>;
 
-/// The view depth (m, positive) at `uv` of the depth map, read at its texel (`getLinearScreenDepth`).
-fn linear_depth(uv: vec2f) -> f32 {
+/// The depth map at `uv`, read at its texel: reversed-Z, 0 where the pre-pass drew nothing.
+fn depth_at(uv: vec2f) -> f32 {
     let size = vec2i(textureDimensions(depth_map));
     let t = clamp(vec2i(uv * vec2f(size)), vec2i(0), size - 1);
-    let d = textureLoad(depth_map, t, 0);
+    return textureLoad(depth_map, t, 0);
+}
+
+/// The view depth (m, positive) of the depth map's `d` (`getLinearScreenDepth`).
+fn linear_of(d: f32) -> f32 {
     return sao.e.x * sao.e.y / (sao.e.x + d * (sao.e.y - sao.e.x));
+}
+
+fn linear_depth(uv: vec2f) -> f32 {
+    return linear_of(depth_at(uv));
 }
 
 fn view_position(uv: vec2f, depth: f32) -> vec3f {
@@ -63,7 +71,16 @@ fn ao(@builtin(global_invocation_id) id: vec3u) {
     }
     let pixel = vec2f(id.xy) + 0.5;
     let uv = snapped(pixel * sao.a.xy);
-    let lin = linear_depth(uv);
+    let d = depth_at(uv);
+    let lin = linear_of(d);
+    // Nothing in the pre-pass here (the land, the lawn, the plants and the sky are not in it: most of a picture out
+    // of doors): unshaded, as the taps find it, without their 18 reads. (A tap on the far plane lies in the plane
+    // this pixel's normal stands on: under the least horizon angle. A tap on a thing is further off than the radius,
+    // its weight 0, unless the thing stands within the radius of the far plane.)
+    if (d == 0.0) {
+        textureStore(raw_out, id.xy, vec4f(1.0, lin, 0.0, 1.0));
+        return;
+    }
     let origin = view_position(uv, -lin);
     let uvdx = snapped(uv + vec2f(sao.a.x, 0.0));
     let uvdy = snapped(uv + vec2f(0.0, sao.a.y));

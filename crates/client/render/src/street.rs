@@ -2155,7 +2155,20 @@ impl Street {
                         pane_set_lit(k % PANE_SETS, if k < PANE_SETS { share } else { flats });
                 }
             }
-            let mesh = self.on.get(&g).and_then(|o| o.panes);
+            // (A group planned again stays on the GPU as it was planned before until the new one is swapped in: the
+            // pane mesh shown is the old plan's. The new plan's sets written into it left its triangles hanging
+            // between houses, dark glass by day and glowing by night, or ran past its end into the next mesh. They
+            // go into the mesh made of this plan, shown or waiting for the swap; with none yet, the sets keep their
+            // state and are uploaded with it.)
+            let mesh = self
+                .on
+                .get(&g)
+                .filter(|o| o.key == plan.key)
+                .or_else(|| {
+                    let new = self.swap.iter().find(|(s, o)| *s == g && o.key == plan.key);
+                    new.map(|(_, o)| o)
+                })
+                .and_then(|o| o.panes);
             for (s, on) in plan.sets.iter_mut().zip(want) {
                 if s.lit == on {
                     continue;

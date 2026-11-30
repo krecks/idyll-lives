@@ -116,6 +116,9 @@ pub struct Plants {
     pub instances: usize,
     /// The instances kept out of sight where the ground is dug away (`dig`).
     dug: Vec<u32>,
+    /// The menus' town: every tree whole, no cards (`nature.ts` frames its impostors in the game's town view alone,
+    /// `frameImpostors`; the overview draws the plants whole).
+    pub whole: bool,
 }
 
 /// A tree model's card: its key, its material slot, its place among the scene's cards, the template it is baked
@@ -181,6 +184,7 @@ impl Plants {
             baker: None,
             instances: 0,
             dug: Vec::new(),
+            whole: false,
         };
         let mut squares: HashMap<(String, u8), u32> = HashMap::new();
         let woods = layout.woods();
@@ -593,7 +597,7 @@ impl Plants {
         }
         for cell in &mut self.cells {
             let d = (0..3).map(|k| (cell.centre[k] - eye[k]).powi(2)).sum::<f64>().sqrt();
-            let far = town && self.cards[cell.card].baked && d - cell.reach > SWITCH;
+            let far = town && !self.whole && self.cards[cell.card].baked && d - cell.reach > SWITCH;
             let sq = &self.squares[cell.square as usize];
             let hidden = (!sq.shown || far, !sq.shown || !far);
             if hidden == cell.hidden {
