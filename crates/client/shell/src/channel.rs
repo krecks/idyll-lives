@@ -200,6 +200,8 @@ fn hear(
             // (Full, or blocked: the browser's reason is the one worth reading.)
             if let Some(Err(err)) = storage().map(|s| s.set_item(&key, &value)) {
                 web_sys::console::warn_2(&format!("[shell] {key} not stored").into(), &err);
+                let value = storage().and_then(|s| s.get_item(&key).ok().flatten());
+                link.to_client(&ToClient::StorageRefused { key, value });
             }
         }
         ToShell::StorageRemove(key) => {
@@ -235,7 +237,39 @@ fn hear(
         ToShell::Mirror { name, json } => hooks::mirror(&name, &json),
         // (The ARIA mirror's: taken before this.)
         ToShell::Aria(_) => {}
+        ToShell::Persist => {
+            // (Granted silently, or not: nothing to say either way.)
+            if let Ok(asked) = window.navigator().storage().persist() {
+                wasm_bindgen_futures::spawn_local(async move {
+                    let _ = JsFuture::from(asked).await;
+                });
+            }
+        }
+        ToShell::Download { name, text } => {
+            if let Err(err) = download(window, document, &name, &text) {
+                web_sys::console::warn_2(&format!("[shell] {name} not downloaded").into(), &err);
+            }
+        }
     }
+}
+
+/// `text` as a JSON file the browser saves as `name` (an exported save, LoadGame.svelte's `download`).
+fn download(window: &Window, document: &Document, name: &str, text: &str) -> Result<(), JsValue> {
+    let options = web_sys::BlobPropertyBag::new();
+    options.set_type("application/json");
+    let blob = web_sys::Blob::new_with_str_sequence_and_options(
+        &js_sys::Array::of1(&text.into()),
+        &options,
+    )?;
+    let url = web_sys::Url::create_object_url_with_blob(&blob)?;
+    let a: web_sys::HtmlAnchorElement = document.create_element("a")?.unchecked_into();
+    a.set_href(&url);
+    a.set_download(name);
+    a.click();
+    // (Not at once: the browser may still be reading it.)
+    let revoke = Closure::once_into_js(move || web_sys::Url::revoke_object_url(&url));
+    window.set_timeout_with_callback_and_timeout_and_arguments_0(revoke.unchecked_ref(), 10_000)?;
+    Ok(())
 }
 
 /// The browser's file picker opened; the picked file is read here and its bytes posted. Closed without a file:
