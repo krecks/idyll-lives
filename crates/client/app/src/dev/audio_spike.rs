@@ -4,8 +4,11 @@
 //! thread, so AU-03 moves the producer into the client worker by posting the two buffers.
 //!
 //! Sounds are the game's (`sound`): four loops, the "pick" blip and the three rooms' responses at the context's
-//! rate. Every voice plays a loop, low-passed, panned, sending to all three rooms; `audio_spike_tick` (each frame)
-//! moves every voice's pan, cutoff and gain, eased, and plays a blip every half second on its frame.
+//! rate. AU-02's whole graph: three voices in four play on the world's bus and the rest on the voices' (so the
+//! world is ducked throughout), each a loop, low-passed, panned, sending to its bus's three rooms (six convolvers);
+//! the world's distance filter on; the limiter at work. `audio_spike_tick` (each frame) moves every voice's pan,
+//! cutoff and gain, eased, and the distance's corner, and plays a blip on the effects' bus every half second on its
+//! frame.
 
 #[allow(dead_code)]
 #[path = "../../../audio-engine/src/wire.rs"]
@@ -53,6 +56,7 @@ fn upload(out: &mut Output, buf: u16, channels: &[Vec<f32>]) -> Result<wire::Rec
         at,
         channels[0].len() as u32,
         channels.len() as u32,
+        0.0,
     ))
 }
 
@@ -83,7 +87,10 @@ pub async fn audio_spike_start(
     let mut out = audio::connect(&context, &worklet, &module, clock.as_ref()).await?;
     let t0 = js_sys::Date::now();
     let voices = voices.min(BLIP_VOICE as u32) as u16;
-    let mut records = vec![wire::master(master, false)];
+    let mut records = vec![
+        wire::mix(wire::MASTER, master, 0.0),
+        wire::mix(wire::DISTANCE_GAIN, 0.8, 0.0),
+    ];
     let mut channels = Vec::new();
     for (i, kind) in LOOPS.iter().enumerate() {
         let sound = made(kind, rate);
@@ -100,23 +107,32 @@ pub async fn audio_spike_start(
         let ir = sound::rooms::response(size, rate).ok_or("no room")?;
         ir_frames.push(ir.left.len());
         records.push(upload(&mut out, IR + i as u16, &[ir.left, ir.right])?);
-        records.push(wire::room(i as u16, IR + i as u16));
+        for bus in [wire::VOICES, wire::WORLD] {
+            records.push(wire::room(bus, i as u16, IR + i as u16, 0.2));
+        }
     }
     let made_ms = js_sys::Date::now() - t0;
     for v in 0..voices {
-        records.push(wire::play(v, v % LOOPS.len() as u16, true, 0, 0.12));
-        records.push(wire::set(v, wire::PAN, (v as f32 * 0.37).sin(), false));
+        let bus = if v % 4 == 3 {
+            wire::VOICES
+        } else {
+            wire::WORLD
+        };
+        let buf = v % LOOPS.len() as u16;
+        records.push(wire::play(v, buf, bus, wire::PLACED, true, 0, 0));
+        records.push(wire::set(v, wire::LEVEL, 0.25, 0.0));
+        records.push(wire::set(v, wire::PAN, (v as f32 * 0.37).sin(), 0.0));
         records.push(wire::set(
             v,
             wire::CUTOFF,
             1800.0 + (v as f32 * 331.0) % 9000.0,
-            false,
+            0.0,
         ));
         if v % 3 != 0 {
-            records.push(wire::set(v, wire::RATE, 0.97, false));
+            records.push(wire::set(v, wire::RATE, 0.97, 0.0));
         }
         for r in 0..3 {
-            records.push(wire::set(v, wire::SEND + r, 0.2, false));
+            records.push(wire::set(v, wire::SEND + r, 1.0, 0.0));
         }
     }
     let pushed = out.ring.push(&records);
@@ -150,25 +166,39 @@ pub fn audio_spike_tick(now_ms: f64) -> u32 {
         let mut records = Vec::with_capacity(s.voices as usize * 3 + 1);
         for v in 0..s.voices {
             let p = v as f32 * 0.7;
-            records.push(wire::set(v, wire::PAN, (t * 0.3 + p).sin(), true));
+            records.push(wire::set(v, wire::PAN, (t * 0.3 + p).sin(), 0.1));
             records.push(wire::set(
                 v,
                 wire::CUTOFF,
                 1800.0 + 9000.0 * (1.0 + (t * 0.5 + p).sin()),
-                true,
+                0.1,
             ));
             records.push(wire::set(
                 v,
                 wire::GAIN,
-                0.08 + 0.04 * (t * 0.2 + p).sin(),
-                true,
+                0.67 + 0.33 * (t * 0.2 + p).sin(),
+                0.1,
             ));
         }
+        records.push(wire::mix(
+            wire::DISTANCE_CUTOFF,
+            4000.0 + 3000.0 * (t * 0.7).sin(),
+            0.1,
+        ));
         if now_ms >= s.next_blip {
             s.next_blip = now_ms + 500.0;
             s.blips += 1;
             let at = (s.out.ring.frames() as u32).wrapping_add(256).max(1);
-            records.push(wire::play(BLIP_VOICE, BLIP, false, at, 0.5));
+            records.push(wire::play(
+                BLIP_VOICE,
+                BLIP,
+                wire::EFFECTS,
+                wire::DIRECT,
+                false,
+                at,
+                0,
+            ));
+            records.push(wire::set(BLIP_VOICE, wire::LEVEL, 0.5, 0.0));
         }
         let latency = get(&s.context, "baseLatency").as_f64().unwrap_or(0.0)
             + get(&s.context, "outputLatency").as_f64().unwrap_or(0.0);
@@ -225,8 +255,9 @@ pub async fn audio_spike_stop() -> Result<(), JsValue> {
     Ok(())
 }
 
-/// The path checked sample by sample: one second rendered offline at 48 kHz through the worklet, a loop (gain 0.5,
-/// from frame 9600) and the blip (panned -0.5, from frame 4800), against the same sums made here. Resolves
+/// The path checked sample by sample: one second rendered offline at 48 kHz through the worklet, a loop (level 0.5,
+/// from frame 9600, placed in the world) and the blip (panned -0.5 on the effects' bus, from frame 4800), against
+/// the same sums made here (times the limiter's make-up: both stay under its threshold). Resolves
 /// `{ maxError, peak, frames }`.
 #[wasm_bindgen]
 pub async fn audio_spike_offline(worklet: String, engine: String) -> Result<JsValue, JsValue> {
@@ -245,9 +276,10 @@ pub async fn audio_spike_offline(worklet: String, engine: String) -> Result<JsVa
     let records = [
         upload(&mut out, 0, std::slice::from_ref(&looped))?,
         upload(&mut out, 1, std::slice::from_ref(&blip))?,
-        wire::play(0, 0, true, 9600, 0.5),
-        wire::play(1, 1, false, 4800, 1.0),
-        wire::set(1, wire::PAN, -0.5, false),
+        wire::play(0, 0, wire::WORLD, wire::PLACED, true, 9600, 0),
+        wire::set(0, wire::LEVEL, 0.5, 0.0),
+        wire::play(1, 1, wire::EFFECTS, wire::PANNED, false, 4800, 0),
+        wire::set(1, wire::PAN, -0.5, 0.0),
     ];
     out.ring.push(&records);
     let rendered: web_sys::AudioBuffer = JsFuture::from(context.start_rendering()?)
@@ -259,6 +291,8 @@ pub async fn audio_spike_offline(worklet: String, engine: String) -> Result<JsVa
     let half = std::f32::consts::FRAC_PI_2;
     let (bl, br) = ((0.25 * half).cos(), (0.25 * half).sin());
     let (ll, lr) = ((0.5 * half).cos(), (0.5 * half).sin());
+    // (The engine's `Limiter::init`: -3 dBFS, ratio 20.)
+    let makeup = 10f32.powf(-(-3.0f32 - -3.0 / 20.0) * 0.6 / 20.0);
     let (mut worst, mut peak) = (0.0f32, 0.0f32);
     for i in 0..frames {
         let (mut l, mut r) = (0.0f32, 0.0f32);
@@ -272,6 +306,7 @@ pub async fn audio_spike_offline(worklet: String, engine: String) -> Result<JsVa
             l += x * ll;
             r += x * lr;
         }
+        let (l, r) = (l * makeup, r * makeup);
         worst = worst.max((left[i] - l).abs()).max((right[i] - r).abs());
         peak = peak.max(left[i].abs());
     }

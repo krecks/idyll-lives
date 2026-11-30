@@ -109,6 +109,8 @@ dependencies = [
 name = "audio-engine"
 version = "0.9.0"
 dependencies = [
+ "client-base",
+ "client-media",
  "sound",
 ]
 
