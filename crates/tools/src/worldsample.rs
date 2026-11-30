@@ -144,14 +144,34 @@ fn ms_since(t: Instant) -> f64 {
     t.elapsed().as_secs_f64() * 1000.0
 }
 
-/// `toFixed`: a tie rounds away from zero (Rust's format rounds it to even).
-fn fixed(v: f64, digits: usize) -> String {
-    let scale = 10f64.powi(digits as i32);
-    let scaled = v * scale;
-    if (scaled - scaled.trunc()).abs() == 0.5 {
-        return format!("{:.digits$}", scaled.round() / scale);
+/// `toFixed`: JavaScript rounds the exact value of the number and takes the larger on an exact tie (Rust's format
+/// takes the even one).
+pub fn fixed(v: f64, digits: usize) -> String {
+    let exact = format!("{:.60}", v.abs());
+    let (whole, frac) = exact.split_once('.').unwrap_or((&exact, ""));
+    let tie = frac.len() > digits && frac.as_bytes()[digits] == b'5' && frac[digits + 1..].bytes().all(|b| b == b'0');
+    if !tie {
+        return format!("{v:.digits$}");
     }
-    format!("{v:.digits$}")
+    // An exact tie: round the magnitude up by hand.
+    let mut kept: Vec<u8> = whole.bytes().chain(frac.bytes().take(digits)).collect();
+    let mut i = kept.len();
+    loop {
+        if i == 0 {
+            kept.insert(0, b'1');
+            break;
+        }
+        i -= 1;
+        if kept[i] == b'9' {
+            kept[i] = b'0';
+        } else {
+            kept[i] += 1;
+            break;
+        }
+    }
+    let cut = kept.len() - digits;
+    let text = String::from_utf8_lossy(&kept[..cut]).to_string() + if digits > 0 { "." } else { "" } + &String::from_utf8_lossy(&kept[cut..]);
+    if v < 0.0 { format!("-{text}") } else { text }
 }
 
 fn pad_start(s: &str, n: usize) -> String {
@@ -707,6 +727,9 @@ mod tests {
         assert_eq!(fixed(45.25, 1), "45.3");
         assert_eq!(fixed(0.5, 0), "1");
         assert_eq!(fixed(2.675, 2), "2.67");
+        assert_eq!(fixed(10.35, 1), "10.3");
+        assert_eq!(fixed(9.5, 0), "10");
+        assert_eq!(fixed(0.25, 1), "0.3");
         assert_eq!(fixed(-1.5, 0), "-2");
     }
 

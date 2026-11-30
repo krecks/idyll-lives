@@ -41,5 +41,6 @@ pub(crate) mod vec3;
 pub mod version;
 pub mod voicefetch;
 pub mod wasmopt;
+pub mod housesample;
 pub mod worldmap;
 pub mod worldsample;
