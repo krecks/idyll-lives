@@ -527,6 +527,8 @@ pub struct ShellUi {
     host: Host,
     prepared: Option<Box<Opened>>,
     new_data: NewData,
+    /// A New game's stretches as they end (ms from New game or Move in): told on the console once it is up.
+    new_marks: Vec<(&'static str, f64)>,
     prepare_failed: Option<(String, f64)>,
     /// When the menu was last shown (ms): the game is prepared a moment later, as the TS waits for the menu to settle.
     menu_since: f64,
@@ -661,6 +663,7 @@ impl ShellUi {
             host: Host::default(),
             prepared: None,
             new_data: Rc::default(),
+            new_marks: Vec::new(),
             prepare_failed: None,
             menu_since: f64::INFINITY,
             held: false,
@@ -1207,6 +1210,7 @@ impl ShellUi {
         self.playing = None;
         self.tell_playing(None);
         self.shell.start_loading(now);
+        self.new_marks = vec![("asked", now)];
     }
 
     /// The lot view of a New game's town file: its game started (paused until the session shows it), a new game's
@@ -1419,6 +1423,7 @@ impl ShellUi {
                     }
                 }
                 Done::NewRequest(Ok(request)) => {
+                    self.new_marks.push(("world and household", now));
                     // (Not if the player went back meanwhile, or another game was started.)
                     if self.shell.screen == Screen::Loading && self.host.live().is_none() && lot.is_none() {
                         self.start_new(now, lot, *request);
@@ -1431,6 +1436,7 @@ impl ShellUi {
                 }
                 Done::NewLot(request, Ok(made)) => {
                     let asked = StartRequest::New(request);
+                    self.new_marks.push(("town file", now));
                     if self.host.live() == Some(&asked) && lot.is_none() && self.shell.screen == Screen::Loading {
                         *lot = Some(self.new_lot_view(made, sim));
                     }
@@ -1571,6 +1577,12 @@ impl ShellUi {
                             wasm_bindgen_futures::spawn_local(async move { saves.opened(&meta).await });
                         }
                         self.host.ready();
+                        if let Some(&(_, from)) = self.new_marks.first() {
+                            self.new_marks.push(("game up", now));
+                            let told: Vec<String> = self.new_marks[1..].iter().map(|(k, at)| format!("{k} {:.0}", at - from)).collect();
+                            web_sys::console::info_1(&format!("[host] new game (ms from the ask): {}", told.join(", ")).into());
+                            self.new_marks.clear();
+                        }
                         self.ui.invalidate();
                     }
                 }

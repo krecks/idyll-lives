@@ -95,11 +95,16 @@ try {
   check('the clock runs in the new game', b.minute > a.minute || b.day > a.day, [a, b]);
   check('a household of the town is played', typeof b.household === 'string' && b.household.length > 0, b.household);
   const household = b.household;
+  times.residents = await page.evaluate(() => window.__osw.sims().then((all) => all.length));
+  check(`the town is lived in (${times.residents} residents)`, times.residents > 50, times.residents);
   await page.mouse.move(800, 420);
   await shot('1-game');
 
   // ---- 2. Save and quit; the save prepared behind the menu; Continue ----
   await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Pause menu' }).waitFor({ timeout: 10_000 });
+  // (The menu comes in over 320 ms: a press while it moves is a hover, not a click.)
+  await wait(700);
   await page.getByRole('button', { name: 'Quit to main menu' }).click();
   await page.getByRole('button', { name: 'Save and quit' }).click();
   t0 = Date.now();
@@ -123,6 +128,9 @@ try {
 
   // ---- 3. Back to the menu, and New game again over the game prepared there ----
   await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Pause menu' }).waitFor({ timeout: 10_000 });
+  // (The menu comes in over 320 ms: a press while it moves is a hover, not a click.)
+  await wait(700);
   await page.getByRole('button', { name: 'Quit to main menu' }).click();
   await page.getByRole('button', { name: 'Quit without saving' }).click();
   await newGame.waitFor({ timeout: 60_000 });
@@ -140,6 +148,7 @@ try {
 }
 const bad = logs.filter((l) => /GPUValidation|validation|panicked|pageerror|WebGPU error/i.test(l));
 check('no WebGPU message, panic or page error', bad.length === 0, bad.slice(0, 6));
+for (const l of logs.filter((l) => l.startsWith('[host] new game'))) console.log(`     ${l}`);
 console.log(JSON.stringify({ thread, seed, ...times }));
 await browser.close();
 files.stop(true);
