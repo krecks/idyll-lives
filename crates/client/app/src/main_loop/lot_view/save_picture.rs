@@ -23,13 +23,18 @@ pub struct SavePicture {
 impl SavePicture {
     /// A picture of the game's next view (without the interface): a promise of its data URL, or of null.
     pub fn request(&mut self, renderer: &mut Renderer, now: f64) -> Promise {
+        self.request_sized(renderer, SIZE, now)
+    }
+
+    /// `request`, `size` pixels (the main menu's picture: as the screen is).
+    pub fn request_sized(&mut self, renderer: &mut Renderer, size: (u32, u32), now: f64) -> Promise {
         let mut resolve = None;
         let promise = Promise::new(&mut |ok, _| resolve = Some(ok));
         if self.thumbs.is_none() {
             self.thumbs = Some(Thumbnails::new(&mut renderer.budget));
         }
         if let (Some(t), Some(resolve)) = (&mut self.thumbs, resolve) {
-            let ticket = t.request(&mut renderer.budget, SIZE.0, SIZE.1, now);
+            let ticket = t.request(&mut renderer.budget, size.0, size.1, now);
             self.waiting.push((ticket, resolve));
             // (Behind the pause menu nothing else asks for a frame.)
             renderer.want_frames(1);

@@ -673,7 +673,7 @@ pub struct MoveIn {
 }
 
 /// What starting a new game asks of the session (`StartRequest`'s `new`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct NewGameRequest {
     pub town: Arc<NeighbourhoodDraft>,
     pub household: HouseholdDraft,

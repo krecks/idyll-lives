@@ -20,6 +20,7 @@ use client_base::render_types::{CameraPose, Shading, ViewRect, WallMode};
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row, storey_shown};
 use client_base::url::Url;
 use client_game::bridge::{SimBridge, Source, Status, World, merge_content};
+use client_game::host::Begin;
 use client_render::assets::sky::SkyFile;
 use client_render::assets::{ktx2, model};
 use client_render::contents::{self, Contents, PlotView};
@@ -592,6 +593,8 @@ pub struct LotView {
     play: PlayCamera,
     /// The menus' town's rig (`cam=town`), made the first time it is asked for.
     menus: Option<overview::Menus>,
+    /// The main menu's picture being taken (G-14, `begin_still`): the menus' rig on the menu's shot, its hour's light.
+    still: bool,
     last: f64,
     minute: f64,
     /// What this frame draws: the camera and light (None: nothing to draw yet).
@@ -646,14 +649,14 @@ fn look(url: &str) -> Option<Shading> {
     }
 }
 
-fn at(page: &str, path: &str) -> Result<String, String> {
+pub(super) fn at(page: &str, path: &str) -> Result<String, String> {
     let base = Url::parse(page, None).ok_or("the page's address")?;
     Ok(Url::parse(path, Some(&base))
         .ok_or(format!("{path}: no address"))?
         .href())
 }
 
-async fn text(url: &str) -> Result<String, String> {
+pub(super) async fn text(url: &str) -> Result<String, String> {
     fetch_text(url).await.map_err(|e| format!("{url}: {e}"))
 }
 
@@ -1714,6 +1717,29 @@ impl LotView {
         self.loading.borrow().bridge.as_ref().map(f)
     }
 
+    /// The main menu's picture of this game's town (`menuScene.keepStill(false)`, G-14): from the next frame the town
+    /// is drawn as the menus show it (the menu's shot, the whole town dressed, no one about, golden hour) and a picture
+    /// `still_size` of the screen (`screen` CSS px, `ratio`) is taken: a promise of its JPEG data URL, or of null. None
+    /// before the world and the lot are there. `end_still` gives the game its own view back.
+    pub fn begin_still(&mut self, renderer: &mut Renderer, screen: (f64, f64), ratio: f64, now: f64) -> Option<js_sys::Promise> {
+        let world = self.world.as_ref().filter(|_| self.lot.is_some())?;
+        let (w, h, _) = renderer.render_size();
+        let look = client_game::menu::TownLook::of_world(world);
+        let shot = client_game::menu::base_shot(&client_game::menu::Shot::Menu, &look, (f64::from(w), f64::from(h)), 0.0);
+        self.menus = Some(overview::rig_on(world, LENS.fov, shot));
+        self.still = true;
+        let size = client_game::menu::still_size(screen, ratio);
+        Some(self.save_picture.request_sized(renderer, size, now))
+    }
+
+    /// The picture taken (or given up): the game's own view and light again.
+    pub fn end_still(&mut self) {
+        if std::mem::take(&mut self.still) {
+            self.menus = None;
+            self.light.again();
+        }
+    }
+
     /// The first picture of the lot is drawn.
     /// The bubbles and room tags to lay over the picture (G-12), once a game plays.
     pub fn overlays(&self) -> Option<(&client_game::overlays::Bubbles, &client_game::overlays::RoomTags)> {
@@ -1754,15 +1780,15 @@ impl LotView {
         Self::start_with(url, port, wake, setup, link, None)
     }
 
-    /// `start`, with `save` (a stored save's text and where it is from: Continue's, Load game's) in the bench
-    /// save's place.
+    /// `start`, with `save` (a stored save's text and where it is from: Continue's, Load game's; or a New game's town
+    /// file) in the bench save's place.
     pub fn start_with(
         url: &str,
         port: &web_sys::MessagePort,
         wake: Rc<dyn Fn()>,
         setup: (client_base::settings::Settings, client_game::persist::Saves),
         link: &client_web::worker::Link,
-        save: Option<(String, Option<Opened>)>,
+        save: Option<(Begin, Option<Opened>)>,
     ) -> LotView {
         let loading = Rc::new(RefCell::new(Loading::default()));
         let stored = setup.1.clone();
@@ -1781,7 +1807,9 @@ impl LotView {
             let got = match save {
                 _ if only_assets => Err(String::new()),
                 Some((save, from)) => content(&page).await.map(|c| (c, save, from)),
-                None => game(&page, &stored).await,
+                None => game(&page, &stored)
+                    .await
+                    .map(|(c, save, from)| (c, Begin::Save(save), from)),
             };
             {
                 let mut l = into.borrow_mut();
@@ -1795,10 +1823,14 @@ impl LotView {
                             .ok()
                             .and_then(|v| serde_json::from_value(v["windowStyles"].clone()).ok())
                             .unwrap_or_default();
+                        let source = match &save {
+                            Begin::Save(save) => Source::Save(save),
+                            Begin::Lot { lot, seed } => Source::Lot { lot, seed: *seed },
+                        };
                         l.bridge = Some(SimBridge::start(
                             port,
                             &content,
-                            Source::Save(&save),
+                            source,
                             // (Paused until the session shows the game: `Session::reveal`.)
                             Some(0.0),
                             woken.clone(),
@@ -1913,6 +1945,7 @@ impl LotView {
             town_centre: [0.0; 3],
             play: PlayCamera::new(),
             menus: None,
+            still: false,
             last: f64::NAN,
             minute: 12.0 * 60.0,
             now: None,
@@ -2852,7 +2885,7 @@ impl LotView {
             }
         }
         // The hour's light in steps of the clock (`world::lighting`); the bench's hour at once.
-        let minute = match held.1 {
+        let minute = match held.1.or(self.still.then_some(client_game::menu::MENU_MINUTE / 60.0)) {
             Some(hour) => {
                 self.light.light(hour * 60.0, now);
                 hour * 60.0
@@ -3637,8 +3670,9 @@ impl LotView {
         }
         let (fw, fh) = (f64::from(w), f64::from(h.max(1)));
         // `cam=town`: the menus' town, framed by the overview's rig (`bench.ts` `showTown`).
-        let f = match (held.filter(|v| v["cam"] == "town"), &self.world) {
-            (Some(_), Some(world)) => {
+        let town = held.is_some_and(|v| v["cam"] == "town") || self.still;
+        let f = match (town, &self.world) {
+            (true, Some(world)) => {
                 let menus = self
                     .menus
                     .get_or_insert_with(|| overview::rig(world, LENS.fov));

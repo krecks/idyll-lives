@@ -357,7 +357,7 @@ impl Client {
                             wake,
                             setup,
                             &self.link,
-                            Some((state, None)),
+                            Some((client_game::host::Begin::Save(state), None)),
                         ));
                     }
                 }

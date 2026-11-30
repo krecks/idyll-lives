@@ -123,6 +123,14 @@ fn the_menu_offers_continue_with_the_newest_playable_save() {
     let page = Page::new(shell);
     assert!(page.find("button", "Continue").is_none());
     assert!(page.find("button", "Load game").is_some());
+    // Where the app lets it be picked (`?newgame`), New game asks for one.
+    let mut shell = Shell::new(DEFAULT_SETTINGS);
+    shell.new_game = true;
+    let mut page = Page::new(shell);
+    let new = page.find("button", "New game").expect("New game");
+    assert!(!new.attrs.iter().any(|(k, _)| *k == "disabled"));
+    page.click("button", "New game");
+    assert_eq!(page.asks(), vec![Ask::NewGame]);
 }
 
 #[test]
