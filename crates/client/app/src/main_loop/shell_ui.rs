@@ -794,7 +794,24 @@ impl ShellUi {
                 }
                 Done::Opened(Ok(opened)) => {
                     let wake = self.wake.clone();
-                    *lot = Some(LotView::start_with(&self.url, sim, wake, Some(opened.record.data.clone())));
+                    // (The screens autosave on their own timer, below: the session's is off here until the two are
+                    // one. G-10's notes.)
+                    let settings = client_base::settings::Settings {
+                        autosave_minutes: 0.0,
+                        ..self.shell.settings.clone()
+                    };
+                    let from = super::lot_view::Opened {
+                        meta: opened.record.meta.clone(),
+                        game: opened.game.clone(),
+                    };
+                    *lot = Some(LotView::start_with(
+                        &self.url,
+                        sim,
+                        wake,
+                        (settings, self.saves.clone()),
+                        &self.link,
+                        Some((opened.record.data.clone(), from)),
+                    ));
                     let (saves, game, household) =
                         (self.saves.clone(), opened.game.clone(), opened.record.meta.household.clone());
                     self.errand(async move {
@@ -891,7 +908,7 @@ impl ShellUi {
         self.take(now, &renderer.gpu, lot, sim);
         self.act(now, lot, renderer, prefs);
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
-        if let Some(l) = lot.as_ref() {
+        if let Some(l) = lot.as_mut() {
             match l.status() {
                 Some(Status::Refused { problem, message }) if self.shell.failed.is_none() => {
                     self.shell.failed = Some(("Couldn't open this save".into(), message.clone()));

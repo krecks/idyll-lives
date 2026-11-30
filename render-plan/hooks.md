@@ -56,6 +56,18 @@ Shapes below are TypeScript-like; `?` marks a field that may be missing or null.
 
 ## Game, world and tools (D-02)
 
+**The session's part is up (G-10)**: where a game is played (`/rs/`, `?bench=`), a bench build answers, from the
+session itself (`client_game::session::hooks`, put up by `app/src/main_loop/lot_view/play.rs`): `__osw.view, home,
+structure, plan, objects, steps, watch, openings, wallLooks, floors, build, sims, townFile, snapshotMinute,
+simScreen, project, send, save, autosave`; `__send`, `__world` (the things with each lamp's `off`, the lots, flats,
+households, who lives in town: not the walls and meshes), `__items`, `__addFunds`, `__showPlot`; `__controls.follow,
+inspect, lookAt, lookInside, setStorey, setSpeed, walkTo, useObject, frameHouse, setWallMode, setMode,
+setBuildTab`; and `__gameStats().session` (the cost rules' counts, the state's generations, the session's share of a
+frame). Its own, for `rs-session.mjs`: `__osw.session` (the state the golden trace compares, with the clock, the
+funds, toasts, the feed), `__osw.pick(x, y)`, `__osw.key(key)`, `__osw.click(x, y)`, `__osw.openMenu(id)`,
+`__osw.visible(on)`. Still D-02's: `__osw.focusSim, stats, sound, mix, soundOf`, `__sims`, `__content`, `__renderer`,
+`__places`, `__lookInside`, `__cars`, `__lights`, `__customise`, `__crash` and the rest of the table.
+
 | Hook | Arguments | Returns | Readers | Rust |
 |---|---|---|---|---|
 | `__osw` | object, 25 members: `simScreen(id)`, `focusSim(id)`, `stats()`, `view()`, `project(x, y, z)`, `home()`, `snapshotMinute()`, `renderer` (dropped), `structure()`, `townFile()`, `send(cmd)`, `sound()`, `mix()`, `soundOf(object, use, anim?, recipe?)`, `save(id)`, `autosave()`, `plan(id)`, `objects()`, `steps`, `watch`, `openings`, `wallLooks`, `floors`, `build`, `sims` | each as `game/session.ts:2456`: `{x, y}?` screen points, `RenderStats`, `PlotInfo & {storey}?`, the snapshot's minute, `{fences[], walls, openings[], diagonals[], funds}`, `[{id, def, x, z, rot, turn, offset}]`… | `gameplay.mjs`, `land.mjs`, `loading.mjs`, `scene.mjs`, `steps.mjs` (`snapshotMinute`) | D-02 |

@@ -124,6 +124,19 @@ function fail(message) {
   console.error(`check: ${message}`);
   process.exit(1);
 }
+/**
+ * `page.waitForFunction` for a test that awaits (a hook's answer on the Rust client): Playwright takes an async
+ * test's Promise as true at once, so the test is asked again until it holds. Resolves its value; rejects after
+ * `timeout` ms.
+ */
+async function until(page, test, arg, { timeout = 30_000, polling = 100 } = {}) {
+  for (const end = Date.now() + timeout; ; ) {
+    const value = await page.evaluate(test, arg).catch(() => null);
+    if (value) return value;
+    if (Date.now() > end) throw new Error(`timed out after ${timeout} ms`);
+    await new Promise((resolve) => setTimeout(resolve, polling));
+  }
+}
 
 if (!['gallery', 'clips', 'play', 'places', 'sheet'].includes(what)) fail('say what to check: gallery, clips, play, places or sheet (options at the top of tools/bench/check.mjs)');
 /** Every command but `sheet` opens the game's pages from a server. */
@@ -592,7 +605,7 @@ if (what === 'play') {
     const t0 = Date.now();
     await page.goto(pageUrl('/', { state, debug: '', hour }), { timeout: 90_000 });
     // In play: the world is there and the household's portraits are drawn.
-    await page.waitForFunction(async () => typeof window.__sims === 'function' && (await window.__world?.()) && (await window.__sims()).length > 0, null, { timeout: 90_000 });
+    await until(page, async () => typeof window.__sims === 'function' && (await window.__world?.()) && (await window.__sims()).length > 0, null, { timeout: 90_000 });
     await loaded();
     await settle(page, 1500);
     const [sent, unknown] = await page.evaluate(async ({ freeWill, sims, skills, needs, bonds }) => {
@@ -757,9 +770,7 @@ if (what === 'play') {
       ({ def, at, colors, turn }) => window.__send({ type: 'buy', household: 0, object: def, ...(at ? { at } : {}), ...(colors ? { colors } : {}), ...(turn ? { turn } : {}) }),
       { def, at, colors, turn },
     );
-    const id = await page
-      .waitForFunction(async ({ def, before }) => (await window.__world()).objects.find((o) => o.def === def && !before.includes(o.id))?.id, { def, before }, { timeout: 10_000 })
-      .then((h) => h.jsonValue())
+    const id = await until(page, async ({ def, before }) => (await window.__world()).objects.find((o) => o.def === def && !before.includes(o.id))?.id, { def, before }, { timeout: 10_000 })
       .catch(() => null);
     if (id === null) {
       // The game's own reason, from its toast.
@@ -777,8 +788,7 @@ if (what === 'play') {
   /** Sells `id` (stopping whoever uses it first); whether it went. */
   async function sell(id) {
     await page.evaluate((id) => window.__send({ type: 'sell', household: 0, object: id }), id);
-    return page
-      .waitForFunction(async (id) => !(await window.__world()).objects.some((o) => o.id === id), id, { timeout: 10_000 })
+    return until(page, async (id) => !(await window.__world()).objects.some((o) => o.id === id), id, { timeout: 10_000 })
       .then(() => true)
       .catch(() => false);
   }
@@ -1209,7 +1219,7 @@ if (what === 'places') {
   const page = await newPage();
   startJob(`open ${state}`);
   await page.goto(pageUrl('/', { state, debug: '' }), { timeout: 90_000 });
-  await page.waitForFunction(async () => typeof window.__places === 'function' && (await window.__world?.()) && (await window.__sims?.()).length > 0, null, { timeout: 120_000, polling: 250 });
+  await until(page, async () => typeof window.__places === 'function' && (await window.__world?.()) && (await window.__sims?.()).length > 0, null, { timeout: 120_000, polling: 250 });
   await page.waitForFunction(() => !window.__check.loading(), null, { timeout: 120_000, polling: 250 });
   // Paused: the clock (and so the light and who is where) stays the state's.
   await page.evaluate(() => window.__send({ type: 'setSpeed', speed: 0 }));

@@ -63,6 +63,8 @@ mod birds;
 mod build_mode;
 mod house;
 mod overview;
+mod play;
+pub use play::Opened;
 #[cfg(feature = "bench")]
 mod previews;
 mod residents;
@@ -294,6 +296,8 @@ type MadeOf = (
 struct Loading {
     bridge: Option<SimBridge>,
     content: Option<Content>,
+    /// The stored save the game was opened from (`?save=`, `?continue`); None: a bench save.
+    opened: Option<play::Opened>,
     /// The content's window styles (the index has none).
     windows: Vec<client_base::content_types_b::WindowStyleDef>,
     assets: Option<Assets>,
@@ -484,6 +488,14 @@ pub struct LotView {
     pose: Option<Pose>,
     /// Build and Buy mode's picking and overlays (R-11).
     build: build_mode::BuildMode,
+    /// The game being played (G-10, `play.rs`): the session, made once the simulation is ready; what it is made
+    /// with; the deliveries that came before it; a bench page's own speed at the reveal (`BENCH.speed`).
+    game: Option<play::Play>,
+    early: Vec<client_game::bridge::Delivery>,
+    setup: play::Setup,
+    bench_speed: Option<f64>,
+    /// A glide of the camera's ended this frame.
+    glided: bool,
     /// Settings' Shading until the settings are read (S-10): Soft for the lot, Classic for the gallery; `?look=`.
     shading: Shading,
     /// `?lightmix=` (bench builds): the lot's `mix`.
@@ -524,8 +536,29 @@ async fn bytes(url: &str) -> Result<Vec<u8>, String> {
 }
 
 /// The content, merged as the sim's own merge does, and the save's text.
-async fn game(page: &str) -> Result<(String, String), String> {
+async fn game(
+    page: &str,
+    saves: &client_game::persist::Saves,
+) -> Result<(String, String, Option<play::Opened>), String> {
     let content = content(page).await?;
+    // A stored save: `?save=<id>`, or `?continue` (the newest that can be played), as the menu's Continue will ask.
+    let stored = match param(page, "save") {
+        Some(id) => Some(id.to_string()),
+        None if page.split(['?', '&', '#']).any(|p| p == "continue") => {
+            let latest = saves.latest().await;
+            Some(latest.ok_or("There is no saved game to continue.")?.id)
+        }
+        None => None,
+    };
+    if let Some(id) = stored {
+        let opened = saves.open(&id).await?;
+        saves.opened(&opened.record.meta).await;
+        let from = play::Opened {
+            meta: opened.record.meta,
+            game: opened.game,
+        };
+        return Ok((content, opened.record.data, Some(from)));
+    }
     // shortcut: `bigworld` plays and draws the village (as the bench's `Fetched::Scene`); the TS draws a generated
     // Big world there (`benchBigWorld`): draw that once `generateWorld` and `populate` are ported (G-06, G-07).
     let scene = param(page, "bench")
@@ -536,7 +569,8 @@ async fn game(page: &str) -> Result<(String, String), String> {
     if save.starts_with(&[0x1f, 0x8b]) {
         save = gunzip(&save).await.map_err(|e| e.to_string())?;
     }
-    Ok((content, String::from_utf8(save).map_err(|e| e.to_string())?))
+    let save = String::from_utf8(save).map_err(|e| e.to_string())?;
+    Ok((content, save, None))
 }
 
 /// The game's content, merged from `base.json` and the files it includes.
@@ -1419,9 +1453,12 @@ impl LotView {
             .map(SimBridge::request_save)
     }
 
-    /// A menu holds the game (the pause menu, a dialog over it): speed 0, else 1.
-    // shortcut: play goes on at speed 1, not at the speed the game had (the session's `GameSpeed`, G-10).
-    pub fn set_paused(&self, paused: bool) {
+    /// A menu holds the game (the pause menu, a dialog over it): the session holds time, and gives back the speed
+    /// the game had (`Session::set_menu_pause`). Without a session yet: speed 0, else 1.
+    pub fn set_paused(&mut self, paused: bool) {
+        if self.play_paused(paused) {
+            return;
+        }
         if let Some(bridge) = &self.loading.borrow().bridge {
             let speed = if paused { 0.0 } else { 1.0 };
             bridge.send(client_base::protocol_command::Command::SetSpeed { speed });
@@ -1449,18 +1486,28 @@ impl LotView {
     }
 
     /// Starts the fetches and the game; `wake` asks for a frame when something arrives.
-    pub fn start(url: &str, port: &web_sys::MessagePort, wake: Rc<dyn Fn()>) -> LotView {
-        Self::start_with(url, port, wake, None)
+    pub fn start(
+        url: &str,
+        port: &web_sys::MessagePort,
+        wake: Rc<dyn Fn()>,
+        setup: (client_base::settings::Settings, client_game::persist::Saves),
+        link: &client_web::worker::Link,
+    ) -> LotView {
+        Self::start_with(url, port, wake, setup, link, None)
     }
 
-    /// `start`, with `save` (a stored save's text, Continue's) in the bench save's place.
+    /// `start`, with `save` (a stored save's text and where it is from: Continue's, Load game's) in the bench
+    /// save's place.
     pub fn start_with(
         url: &str,
         port: &web_sys::MessagePort,
         wake: Rc<dyn Fn()>,
-        save: Option<String>,
+        setup: (client_base::settings::Settings, client_game::persist::Saves),
+        link: &client_web::worker::Link,
+        save: Option<(String, Opened)>,
     ) -> LotView {
         let loading = Rc::new(RefCell::new(Loading::default()));
+        let stored = setup.1.clone();
         let (into, page, port, woken) =
             (loading.clone(), url.to_string(), port.clone(), wake.clone());
         let gallery = Gallery::of(url);
@@ -1468,13 +1515,14 @@ impl LotView {
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {
                 _ if only_assets => Err(String::new()),
-                Some(save) => content(&page).await.map(|c| (c, save)),
-                None => game(&page).await,
+                Some((save, from)) => content(&page).await.map(|c| (c, save, Some(from))),
+                None => game(&page, &stored).await,
             };
             {
                 let mut l = into.borrow_mut();
                 match got {
-                    Ok((content, save)) => {
+                    Ok((content, save, opened)) => {
+                        l.opened = opened;
                         l.content = Content::new(&content)
                             .map_err(|e| l.error = Some(e.to_string()))
                             .ok();
@@ -1486,7 +1534,8 @@ impl LotView {
                             port,
                             &content,
                             Source::Save(&save),
-                            Some(1.0),
+                            // (Paused until the session shows the game: `Session::reveal`.)
+                            Some(0.0),
                             woken.clone(),
                         ));
                     }
@@ -1521,7 +1570,7 @@ impl LotView {
         LotView {
             story: Story::default(),
             loading,
-            wake,
+            wake: wake.clone(),
             viewed: false,
             viewing: None,
             world: None,
@@ -1605,6 +1654,24 @@ impl LotView {
                 _ => Shading::Soft,
             },
             build: build_mode::BuildMode::new(url),
+            game: None,
+            early: Vec::new(),
+            setup: play::Setup {
+                settings: setup.0,
+                saves: setup.1,
+                link: link.clone(),
+                wake,
+            },
+            // (Only a bench build has bench pages: the flags' reader stays out of the release.)
+            #[cfg(feature = "bench")]
+            bench_speed: client_logic::bench_flags::bench(
+                url.split_once('?').map_or("", |(_, q)| q),
+            )
+            .filter(|_| param(url, "bench").is_some())
+            .map(|b| b.speed),
+            #[cfg(not(feature = "bench"))]
+            bench_speed: None,
+            glided: false,
             cut: None,
             mix: if cfg!(feature = "bench") {
                 param(url, "lightmix").and_then(client_render::units::light_mix)
@@ -1637,6 +1704,7 @@ impl LotView {
     /// The player's input to the orbit (`OrbitControls.attach`'s listeners): drags turn and pan, the wheel and keys
     /// zoom, turn and pan, a blur lets go.
     pub fn event(&mut self, event: &Input) {
+        self.play_event(event);
         let o = &mut self.play.orbit;
         match event {
             Input::Pointer {
@@ -1736,8 +1804,25 @@ impl LotView {
                 return false;
             };
             let delivery = bridge.sync(now);
-            // (`bench.ts` `freeze`: the game stands with the picture, so cars and taxis stay where they are.)
-            if bridge.status() == Status::Running && self.sim_frozen != renderer.frozen() {
+            // The game's session hears it (and is made, once the simulation is ready and the content is in).
+            if self.gallery.is_none() {
+                play::deliver(
+                    &mut self.game,
+                    &mut self.early,
+                    &self.content,
+                    bridge,
+                    &delivery,
+                    &self.setup,
+                    l.opened.as_ref(),
+                    now,
+                );
+            }
+            // (`bench.ts` `freeze`: the game stands with the picture, so cars and taxis stay where they are. With a
+            // session, the session holds it: `play_frame`.)
+            if self.game.is_none()
+                && bridge.status() == Status::Running
+                && self.sim_frozen != renderer.frozen()
+            {
                 self.sim_frozen = renderer.frozen();
                 let speed = if self.sim_frozen { 0.0 } else { 1.0 };
                 bridge.send(client_base::protocol_command::Command::SetSpeed { speed });
@@ -1887,7 +1972,12 @@ impl LotView {
             );
             let town_on = self.town.0 > 0.0 && !renderer.diag.has("notown");
             let mut people = Vec::new();
+            let game = &mut self.game;
             if let Some((minute, speed)) = bridge.frame(now, |f, layout| {
+                // (The session reads the newest snapshot in its own share of the frame.)
+                if let Some(g) = game.as_mut() {
+                    g.keep(f.curr);
+                }
                 if let (Some(lot), Some(c)) = (lot.as_mut(), contents.as_mut()) {
                     moved = c.update(lot, f.curr, layout, now, eye).changed;
                 }
@@ -2409,6 +2499,8 @@ impl LotView {
         if self.lot.is_none() {
             return more;
         }
+        // The session's share of the frame (before the camera's: what it asks of the camera is in this picture).
+        let playing = self.play_frame(now, renderer);
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
         #[cfg(feature = "bench")]
         if let Some(p) = &mut self.previews {
@@ -2422,6 +2514,9 @@ impl LotView {
         };
         self.last = now;
         let (camera, fog) = self.camera(held.0, dt, (w, h));
+        if std::mem::take(&mut self.glided) {
+            self.play_glided();
+        }
         let real = (renderer.gpu.hooks.now)();
         if self.gallery.is_none()
             && let Some(world) = self.world.clone()
@@ -2471,7 +2566,8 @@ impl LotView {
             _ if mirror_cam => WallMode::Up,
             Some("up") => WallMode::Up,
             Some("down") => WallMode::Down,
-            _ => WallMode::Cutaway,
+            // (The session's: W, Build mode, the director.)
+            _ => self.game.as_ref().map_or(WallMode::Cutaway, |g| g.walls),
         };
         let light = Light {
             minute,
@@ -3005,7 +3101,7 @@ impl LotView {
                 self.said = said;
             }
         }
-        moving
+        moving || playing
     }
 
     /// The roaming camera's share of the frame (`roamFrame`), the camera posed: the chunks round it and the lot it
@@ -3023,6 +3119,7 @@ impl LotView {
         };
         let (finder, viewing, any, home) =
             (&mut self.finder, self.viewing, self.focus_any, home(world));
+        let session = &mut self.game;
         let mut asked = None;
         let changed = self.roam.update(
             &cam,
@@ -3030,8 +3127,13 @@ impl LotView {
             &mut |x, z, reach| finder.find(&world.plots, x, z, reach),
             &mut |p| {
                 let rect = [p.x, p.z, p.w, p.d];
-                // (Which lots open is the session's rule (G-10): until then the home; `?focus=any`: any.)
-                if !any && Some(rect) != home {
+                // Which lots open is the session's rule: the home, a lot one of the household is on, one looked
+                // inside (`Session::focus_lot`); without a session the home; `?focus=any`: any.
+                let open = match session.as_mut() {
+                    Some(g) => g.session.focus_lot(p.id),
+                    None => Some(rect) == home,
+                };
+                if !any && !open {
                     return false;
                 }
                 if Some(rect) != viewing {
@@ -3106,8 +3208,10 @@ impl LotView {
             return (camera, [0.0, 0.0]);
         }
         let play = &mut self.play;
-        play.update(dt / 1000.0, &NoWorld);
-        play.frame(dt, &NoWorld);
+        // (The residents as the camera follows them; the land's heights are not read yet.)
+        let folk = play::Folk::of(self.life.as_ref(), self.world.as_deref());
+        play.update(dt / 1000.0, &folk);
+        self.glided |= play.frame(dt, &folk);
         let spot = self.lot.as_ref().and_then(|l| l.mirrors.spot());
         if let (Some(v), Some((g, n))) = (
             held,
@@ -3226,7 +3330,7 @@ impl LotView {
                 if let Some(m) = &mut self.menus {
                     m.on = false;
                 }
-                play.apply(fw, fh, &NoWorld)
+                play.apply(fw, fh, &folk)
             }
         };
         let cam = &play.camera;

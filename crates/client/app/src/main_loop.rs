@@ -176,8 +176,18 @@ impl Client {
                     ToClient::Clipboard { .. } | ToClient::PageHide => {}
                     // (Taken by `prefs`.)
                     ToClient::Storage { .. } | ToClient::StorageRefused { .. } => {}
+                    // (The session's hooks are the lot view's; the rest the bench's, with the session's counts.)
                     #[cfg(feature = "bench")]
-                    ToClient::Hook { id, name, args } => self.bench.call(id, name, &args),
+                    ToClient::Hook { id, name, args } => {
+                        let lot = self.lot.as_mut();
+                        if !lot.is_some_and(|l| l.hook(id, &name, &args)) {
+                            if name == "__gameStats" {
+                                self.bench.session =
+                                    self.lot.as_ref().and_then(lot_view::LotView::session_stats);
+                            }
+                            self.bench.call(id, name, &args);
+                        }
+                    }
                     #[cfg(not(feature = "bench"))]
                     ToClient::Hook { .. } => {}
                 }
@@ -625,7 +635,14 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
         });
         let mut client = looped.client.borrow_mut();
         if lot_view::asked(&client.url) && !shell_ui::asked(&client.url) {
-            client.lot = Some(lot_view::LotView::start(&client.url, &client.sim, woken));
+            let setup = (client.prefs.settings.clone(), client.saves.clone());
+            client.lot = Some(lot_view::LotView::start(
+                &client.url,
+                &client.sim,
+                woken,
+                setup,
+                &client.link,
+            ));
         }
     }
     wasm_bindgen_futures::spawn_local(start_renderer(looped.clone()));
