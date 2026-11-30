@@ -73,6 +73,14 @@ build() {
   mkdir -p "$1"
   if [ "$bindgen" = 1 ]; then
     wasm-bindgen "$wasm" --target web --out-dir "$1"
+    # (The service worker's script is classic: the shell's module again with wasm-bindgen's no-modules glue, A-08;
+    # the module it makes is the same as the web target's, so only the glue is kept, as <lib>_sw.js.)
+    if [ "$pkg" = shell ]; then
+      wasm-bindgen "$wasm" --target no-modules --no-typescript --out-dir "$1/sw"
+      cmp -s "$1/sw/${lib}_bg.wasm" "$1/${lib}_bg.wasm"
+      mv "$1/sw/$lib.js" "$1/${lib}_sw.js"
+      rm -rf "$1/sw"
+    fi
     wasm=$1/${lib}_bg.wasm
   else
     cp "$wasm" "$1/"

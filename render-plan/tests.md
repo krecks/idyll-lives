@@ -82,7 +82,7 @@ Of the 26 PlayCanvas-bound tests (`render-plan/inventory/app.md`): the 19 engine
 | 72 | `imageProcessing.test.ts` | 4 | port | W0-060 | `client/scene/src/image_processing.rs` | ported in wave 0 (done); W0-M reviews |
 | 73 | `inferenceSchedule.test.ts` | 6 | rewrite | ML-04 | `client-ml/src/schedule.rs` | ORT-free schedule; Svelte store removed |
 | 74 | `instancesBox.test.ts` | 2 | rewrite | S-11 | `client-render/src/policy/` | engine-bound: the rule moves to a CPU policy, the test drives it without an engine |
-| 75 | `isolationWorker.test.ts` | 4 | rewrite | A-08 | `client-shell/src/sw.rs` | reads public/isolation-sw.js source today; cases run against the Rust service worker |
+| 75 | `isolationWorker.test.ts` | 4 | rewrite | A-08 | `client-shell/src/sw.rs` | done (A-08): its 5 cases are `sw::tests` against the Rust rules, plus a check that the hand-written matchers are the JS file's patterns; the TS test stays for `isolation-sw.js` until the switch |
 | 76 | `junctions.test.ts` | 17 | port | W0-040, W0-040 | `client/worldgen/src/junctions.rs` | ported in wave 0 (done); W0-M reviews |
 | 77 | `keys.test.ts` | 8 | port | W0-107 | `client/logic/src/keys.rs` | ported in wave 0 (done); W0-M reviews |
 | 78 | `lampChanges.test.ts` | 3 | rewrite | S-11 | `client-render/src/policy/` | engine-bound: the rule moves to a CPU policy, the test drives it without an engine |
