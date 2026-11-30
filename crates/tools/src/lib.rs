@@ -25,6 +25,7 @@ pub mod licenses;
 pub mod llmfetch;
 pub mod llmslim;
 pub mod mlpack;
+pub mod mltts;
 pub mod nbits;
 pub mod pbr;
 pub mod pcg64;
