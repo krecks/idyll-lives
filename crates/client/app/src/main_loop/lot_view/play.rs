@@ -89,6 +89,8 @@ pub struct Play {
     settled: bool,
     /// The bench held the game still.
     frozen: bool,
+    /// The newest frame's time (ms on the frame callback's clock): when an event or a hook's call happened.
+    clock: f64,
     /// The session's share of a frame (ms): a running mean, and the most.
     pub ms: [f64; 2],
     /// Interface sounds asked for so far (the blips are AU-03's).
@@ -267,11 +269,13 @@ pub(super) fn deliver(
             glide: None,
             settled: false,
             frozen: false,
+            clock: now,
             ms: [0.0; 2],
             sounds: 0,
         });
         return;
     };
+    g.clock = now;
     g.session.at(now);
     g.session.deliver(&copy);
 }
@@ -341,7 +345,8 @@ impl LotView {
         let Some(mut g) = self.game.take() else {
             return;
         };
-        g.session.at(worker::now());
+        // (On the frames' clock, as every time the session keeps: the newest frame's.)
+        g.session.at(g.clock);
         {
             let seen = self.seen(&g.snap, &g.layout);
             let s = &mut g.session;
@@ -439,6 +444,7 @@ impl LotView {
             return false;
         };
         let began = worker::now();
+        g.clock = now;
         g.session.at(now);
         if !g.session.revealed() {
             // (A benchmark runs at its own speed: `BENCH.speed`.)
@@ -654,7 +660,8 @@ impl LotView {
         let args: Vec<Value> = serde_json::from_str(args).unwrap_or_default();
         let num = |i: usize| args.get(i).and_then(Value::as_f64);
         let text = |i: usize| args.get(i).and_then(Value::as_str).unwrap_or_default();
-        g.session.at(worker::now());
+        // (On the frames' clock, as every time the session keeps: the newest frame's.)
+        g.session.at(g.clock);
         let mut waits = false;
         let answer: Result<Value, String> = {
             let seen = self.seen(&g.snap, &g.layout);

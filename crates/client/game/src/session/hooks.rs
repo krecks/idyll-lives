@@ -12,6 +12,8 @@ impl Session {
         let c = &self.counts;
         json!({
             "revealed": self.revealed,
+            // A timer of the session's is running: it asks for frames (false: none of the frames are its).
+            "timers": self.timers(),
             "storeyFollows": c.storey_follows,
             "storeyUnseen": c.storey_unseen,
             "townStreams": c.town_streams,

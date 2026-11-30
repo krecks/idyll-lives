@@ -5,7 +5,7 @@
 //! (`Session::deliver`), the snapshots' frame, the renderer's update, then `Session::frame`, then the picture, then
 //! what is placed over it (bubbles and room tags, G-12).
 
-use super::{Effect, Seen, Session, story};
+use super::{Effect, Seen, Session};
 use crate::state::{BuildTab, GameControls, GameMode};
 use client_base::protocol_town::lot_of;
 use client_logic::place::{Lots, plot_info};
@@ -278,20 +278,16 @@ impl Session {
         self.timers()
     }
 
-    /// Whether a timer of the session's is running (the frames must not stop for it).
-    fn timers(&self) -> bool {
-        let feed = self
-            .game
-            .live
-            .feed
-            .iter()
-            .any(|f| self.now - f.at < story::FEED_MS);
-        !self.game.toasts.list.is_empty()
+    /// Whether a timer of the session's is running (the frames must not stop for it). (The feed's entries are let
+    /// go by the news after them, and shown by the interface for their twelve seconds: no timer here.)
+    pub(crate) fn timers(&self) -> bool {
+        // (A toast that asks stays until it is answered: no timer. The camera's own watching after a while without
+        // input is checked in the frames a running game brings; paused and still, nothing wakes for it.)
+        self.game.toasts.list.iter().any(|t| t.until.is_finite())
             || self.game.live.hud_awake
             || self.shot_until.is_some()
             || self.slowed_from.is_some()
             || self.pictures_at.is_some_and(f64::is_finite)
-            || (self.watch_at > 0.0)
-            || feed
+            || self.watch_at > self.now
     }
 }

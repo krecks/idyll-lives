@@ -202,12 +202,14 @@ for (const thread of threads) {
       doing = (await page.evaluate(() => window.__osw.sims())).find((x) => x.id === 0)?.doing;
     }
     ok(`a use sent: the resident does it ("${item.label}")`, doing === item.label, doing);
-    // (Until they are there: on the way down the stairs their body is not where `simScreen` says, a storey lower.)
+    // (Until they are at it: on the way down the stairs their body is not where `simScreen` says, a storey lower.)
+    const thing = (await page.evaluate(() => window.__osw.objects())).find((o) => o.id === menu.objectId);
     let [was, still] = ['', 0];
-    for (const end = Date.now() + 40_000; Date.now() < end && still < 3; await wait(400)) {
-      const pos = (await page.evaluate(() => window.__osw.sims())).find((x) => x.id === 0)?.pos?.join();
-      still = pos === was ? still + 1 : 0;
-      was = pos;
+    for (const end = Date.now() + 60_000; Date.now() < end && still < 3; await wait(400)) {
+      const pos = (await page.evaluate(() => window.__osw.sims())).find((x) => x.id === 0)?.pos ?? [];
+      const near = Math.abs(pos[0] - thing.x) < 4 && Math.abs(pos[1] - thing.z) < 4;
+      still = near && pos.join() === was ? still + 1 : 0;
+      was = pos.join();
     }
     await page.keyboard.press('0');
     await until((s) => s.speed === 0);
@@ -247,6 +249,14 @@ for (const thread of threads) {
   ok('the thing in hand is named every frame and told only when it changes', after.heldFrames > 100 && after.heldChanges <= 2, [after.heldFrames, after.heldChanges]);
   ok('HUD updates that change nothing leave the state unwritten', after.uiUnchanged > 0 && after.uiUpdates > after.uiUnchanged, [after.uiUpdates, after.uiUnchanged]);
   console.log(`     ${thread.padEnd(6)} the session's share of a frame: ${after.frameMs.mean.toFixed(4)} ms mean, ${after.frameMs.most.toFixed(3)} ms at most; counts ${JSON.stringify({ ...after, generations: undefined, frameMs: undefined })}`);
+
+  // ---- Paused and still: the session asks for no frames ----
+  await page.evaluate(() => window.__controls.inspect(null));
+  await page.mouse.move(5, 5);
+  s = await until((s) => s.toasts.length === 0, 6000);
+  await wait(3500);
+  const still = await stats();
+  ok('paused and still, no timer of the session runs: it asks for no frames', still.timers === false && s.speed === 0, still.timers);
 
   // ---- Saves: a slot and the autosave; the game plays on from each ----
   s = await session();
