@@ -18,7 +18,7 @@
 //
 // Lit matte (no highlight, no reflection: PlayCanvas's specular 0), both faces alike, the sun's shadow received, no
 // contact shading, no lamps (the landscape is kept out of them). Casts nothing. A blade with nothing to show is a
-// point under the ground.
+// point under the ground; so is one over a basement in view, dug away with the ground (`cutaway.wgsl` `dug`).
 //
 // The light is worked out at the blade's vertices (`blade_shown`) and the fragment stage only passes it on
 // (FIX-P2-D): a blade is a pixel or two wide and at most a hand high, with 4 samples a lawn pixel shades two or three
@@ -26,6 +26,7 @@
 //@ pipeline grass passes=main vertex=none cull=none layout=lawn
 #include "lib/lawn.wgsl"
 #include "lit.wgsl"
+#include "cutaway.wgsl"
 
 struct VsOut {
     @builtin(position) clip: vec4f,
@@ -117,8 +118,8 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     // (And towards the reach, they all shrink away: the ground carries the lawn past it.)
     let keep = (1.0 - smoothstep(share * 0.8, share, (b + 0.5) / PER_PATCH)) * (1.0 - smoothstep(reach * 0.75, reach, d));
     var out: VsOut;
-    if (keep <= 0.0) {
-        // (Past the share or the reach: a point under the ground, before any of the reads below.)
+    if (keep <= 0.0 || dug(vec3f(w.x, o.y + y, w.y), FLAG_DIG)) {
+        // (Past the share or the reach, or dug away: a point under the ground, before any of the reads below.)
         out.clip = frame.view_proj * vec4f(o + vec3f(root.x, y - 0.05, root.y), 1.0);
         return out;
     }

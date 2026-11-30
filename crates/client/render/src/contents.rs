@@ -116,7 +116,56 @@ impl ItemView for PlotView {
     }
 }
 
-/// The model keys the contents of `world` in `view` need files for: the shown things', the items', the props'.
+/// Whether a thing on storey `k` shows with storey `view` in view: those of the storeys shown (`storey_shown`), and
+/// stairs down (`down`, on the basement) with any storey from the ground up too, rising through its floor.
+pub fn shown(k: f64, down: bool, view: f64) -> bool {
+    storey_shown(k, view) || (down && view >= 0.0)
+}
+
+/// `view` with the things and the items of every storey, the basement's too (a lot is built once for them all).
+struct Every(PlotView);
+
+impl LotView for Every {
+    fn storey(&self) -> f64 {
+        self.0.storey
+    }
+    fn storey_of(&self, z: f64) -> f64 {
+        LotView::storey_of(&self.0, z)
+    }
+    fn row_of(&self, k: f64) -> f64 {
+        LotView::row_of(&self.0, k)
+    }
+    fn in_view(&self, x: f64, z: f64, margin: f64) -> bool {
+        LotView::in_view(&self.0, x, z, margin)
+    }
+    fn closed(&self, x: f64, z: f64, k: f64) -> bool {
+        self.0.closed(x, z, k)
+    }
+    fn every_storey(&self) -> bool {
+        true
+    }
+}
+
+impl ItemView for Every {
+    fn storey_of(&self, z: f64) -> f64 {
+        ItemView::storey_of(&self.0, z)
+    }
+    fn shown(&self, _: f64) -> bool {
+        true
+    }
+    fn ground_z(&self, z: f64) -> f64 {
+        self.0.ground_z(z)
+    }
+    fn storey_height(&self) -> f64 {
+        self.0.storey_height()
+    }
+    fn in_view(&self, x: f64, z: f64, margin: f64) -> bool {
+        ItemView::in_view(&self.0, x, z, margin)
+    }
+}
+
+/// The model keys the contents of `world` in `view` need files for: the shown things', the items', the props', on
+/// every storey.
 pub fn models(
     world: &LotWorld,
     items: &[ItemPlacement],
@@ -124,10 +173,11 @@ pub fn models(
     entry: &dyn Fn(&str) -> Option<Rc<ModelEntryX>>,
     view: &PlotView,
 ) -> Vec<String> {
-    let groups = plan(world, content, entry, view);
+    let every = Every(*view);
+    let groups = plan(world, content, entry, &every);
     let mut out: Vec<String> = groups.iter().map(|g| g.model.clone()).collect();
     out.extend(
-        shown_items(items, content, view)
+        shown_items(items, content, &every)
             .into_iter()
             .map(|(m, _)| m),
     );
@@ -354,10 +404,11 @@ pub struct Contents {
     mould: usize,
     /// The items' placements now.
     items: Vec<usize>,
-    /// The storey each thing is on (by id), and each copy's placement with its thing's storey: the copies of the
-    /// things above the storey in view are out of sight (`set_storey`).
+    /// The storey each thing is on (by id), and each copy's placement with its thing's storey and whether it is a
+    /// flight of stairs down: the copies of the things on storeys not shown are out of sight (`set_storey`).
     on: HashMap<i64, f64>,
-    levels: Vec<(usize, f64)>,
+    down: HashSet<i64>,
+    levels: Vec<(usize, (f64, bool))>,
 }
 
 impl Contents {
@@ -376,7 +427,7 @@ impl Contents {
         finish: &dyn Fn(&str) -> Option<MaterialEntry>,
         view: &PlotView,
     ) -> Contents {
-        let groups = plan(world, content, entry, view);
+        let groups = plan(world, content, entry, &Every(*view));
         // One model a key and shadow rule (a player's size and paint are not built yet: their groups share it).
         let mut by_model: HashMap<String, Option<Rc<Model>>> = HashMap::new();
         let mut built: Vec<Option<Rc<Model>>> = Vec::with_capacity(groups.len());
@@ -424,11 +475,22 @@ impl Contents {
                 Some((p.id as i64, LotView::storey_of(view, o.z)))
             })
             .collect();
-        let storey = |p: &PlacedObject| on.get(&(p.id as i64)).copied().unwrap_or(0.0);
-        let by_copy: HashMap<(usize, usize), f64> = (objects.placed.iter())
+        // (Stairs down stand on the basement and rise through the ground's floor: `plan`'s `down`.)
+        let down: HashSet<i64> = (world.objects.iter())
+            .filter(|o| {
+                on.get(&(o.id as i64)) == Some(&-1.0)
+                    && content.object(&o.def).and_then(|d| d.stairs) == Some(true)
+            })
+            .map(|o| o.id as i64)
+            .collect();
+        let storey = |p: &PlacedObject| {
+            let id = p.id as i64;
+            (on.get(&id).copied().unwrap_or(0.0), down.contains(&id))
+        };
+        let by_copy: HashMap<(usize, usize), (f64, bool)> = (objects.placed.iter())
             .map(|p| ((p.group, p.pop.index), storey(p)))
             .collect();
-        let mut levels: Vec<(usize, f64)> = Vec::new();
+        let mut levels: Vec<(usize, (f64, bool))> = Vec::new();
         let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
         let mut glows = vec![Vec::new(); objects.glows.len()];
         let mut put =
@@ -518,7 +580,7 @@ impl Contents {
         }
         // The items' models, and the mould's film (a flattened sphere, blended, casting nothing).
         let mut item_models = HashMap::new();
-        for (key, _) in shown_items(items, content, view) {
+        for (key, _) in shown_items(items, content, &Every(*view)) {
             let made = entry(&key).zip(files.get(&key)).map(|(e, f)| {
                 let p = pieces(&e, f, finish);
                 let height = p
@@ -562,6 +624,7 @@ impl Contents {
             mould,
             items: Vec::new(),
             on,
+            down,
             levels,
         }
     }
@@ -571,11 +634,16 @@ impl Contents {
         self.on.get(&(id as i64)).copied()
     }
 
-    /// `storey` in view (`setStorey`): the things above it out of sight on `lot` (they are built on every storey from
-    /// the ground up, `view` the top one's: no build when the view goes up or down), the others as they were.
+    /// Whether thing `id` is a flight of stairs down to the basement (`shown`).
+    pub fn down(&self, id: f64) -> bool {
+        self.down.contains(&(id as i64))
+    }
+
+    /// `storey` in view (`setStorey`): the things on storeys not shown out of sight on `lot` (they are built on every
+    /// storey, the basement's too: no build when the view goes up or down), the others as they were.
     pub fn set_storey(&self, lot: &mut Lot, storey: f64) {
-        for &(placement, k) in &self.levels {
-            lot.set_veiled(placement, k > storey);
+        for &(placement, (k, down)) in &self.levels {
+            lot.set_veiled(placement, !shown(k, down, storey));
         }
     }
 
@@ -683,6 +751,13 @@ impl Contents {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stairs_down_show_from_the_ground_up_and_in_the_basement() {
+        assert!(shown(-1.0, false, -1.0) && !shown(0.0, false, -1.0) && !shown(1.0, false, -1.0));
+        assert!(!shown(-1.0, false, 0.0) && shown(0.0, false, 1.0) && !shown(2.0, false, 1.0));
+        assert!(shown(-1.0, true, -1.0) && shown(-1.0, true, 0.0) && shown(-1.0, true, 2.0));
+    }
     use crate::frame::Diag;
     use crate::gpu::measure::tests::{ball, renderer};
     use crate::lot::{Camera, Light};
