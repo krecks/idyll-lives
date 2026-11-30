@@ -208,17 +208,17 @@ pub(super) fn deliver(
     opened: Option<&Opened>,
     now: f64,
 ) {
-    let copy = Delivery {
-        lamps: d.lamps.clone(),
-        curtains: d.curtains.clone(),
-        items: d.items.clone(),
-        world: d.world.clone(),
-        ui: d.ui.clone(),
-        errors: d.errors.clone(),
-        fatal: d.fatal.clone(),
-    };
     let Some(g) = game else {
-        early.push(copy);
+        // (Kept until the session is there to hear it.)
+        early.push(Delivery {
+            lamps: d.lamps.clone(),
+            curtains: d.curtains.clone(),
+            items: d.items.clone(),
+            world: d.world.clone(),
+            ui: d.ui.clone(),
+            errors: d.errors.clone(),
+            fatal: d.fatal.clone(),
+        });
         let (Some(content), Status::Running) = (content, bridge.status()) else {
             return;
         };
@@ -277,7 +277,7 @@ pub(super) fn deliver(
     };
     g.clock = now;
     g.session.at(now);
-    g.session.deliver(&copy);
+    g.session.deliver(d);
 }
 
 impl Play {

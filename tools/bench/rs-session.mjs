@@ -204,12 +204,10 @@ for (const thread of threads) {
     ok(`a use sent: the resident does it ("${item.label}")`, doing === item.label, doing);
     // (Until they are at it: on the way down the stairs their body is not where `simScreen` says, a storey lower.)
     const thing = (await page.evaluate(() => window.__osw.objects())).find((o) => o.id === menu.objectId);
-    let [was, still] = ['', 0];
-    for (const end = Date.now() + 60_000; Date.now() < end && still < 3; await wait(400)) {
+    for (const end = Date.now() + 60_000; Date.now() < end; await wait(120)) {
       const pos = (await page.evaluate(() => window.__osw.sims())).find((x) => x.id === 0)?.pos ?? [];
-      const near = Math.abs(pos[0] - thing.x) < 4 && Math.abs(pos[1] - thing.z) < 4;
-      still = near && pos.join() === was ? still + 1 : 0;
-      was = pos.join();
+      // (Stopped the moment they are at it: at ten times the speed a short use is soon over.)
+      if (Math.abs(pos[0] - thing.x) < 2.5 && Math.abs(pos[1] - thing.z) < 2.5) break;
     }
     await page.keyboard.press('0');
     await until((s) => s.speed === 0);

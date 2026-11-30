@@ -1550,11 +1550,15 @@ impl LotView {
                 link: link.clone(),
                 wake,
             },
+            // (Only a bench build has bench pages: the flags' reader stays out of the release.)
+            #[cfg(feature = "bench")]
             bench_speed: client_logic::bench_flags::bench(
                 url.split_once('?').map_or("", |(_, q)| q),
             )
             .filter(|_| param(url, "bench").is_some())
             .map(|b| b.speed),
+            #[cfg(not(feature = "bench"))]
+            bench_speed: None,
             glided: false,
             cut: None,
             mix: if cfg!(feature = "bench") {
