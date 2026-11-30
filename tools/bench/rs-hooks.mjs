@@ -78,8 +78,18 @@ try {
     check(thread, 'state() is the loaded JSON', typeof state === 'string' && JSON.parse(state).tick === 44625, typeof state);
     const missing = await page.evaluate(() => window.__bench.load('no-such-state').then(() => 'resolved', (e) => String(e)));
     check(thread, 'load of a missing state rejects', missing.includes('No game state'), missing);
-    const runs = await page.evaluate(async () => [await window.__bench.run(60, { ticks: 1, pose: { over: 'home', radius: 24 } }), await window.__bench.run(60, { ticks: 1, pose: { over: 'home', radius: 24 } })]);
-    check(thread, `run(60) twice: the same hash ${runs[0].hash}, settled in ${runs[0].settleFrames} frames`, runs.every((r) => r.frames === 60 && r.draws.length === 60 && r.hash === runs[0].hash && r.settleFrames >= 10), runs.map((r) => [r.frames, r.hash, r.settleFrames]));
+    // (As steps.mjs: a warm-up run, then the state loaded again before each counted run, which starts from it.)
+    const runs = await page.evaluate(async () => {
+      const pose = { over: 'home', radius: 24 };
+      await window.__bench.run(60, { ticks: 1, pose });
+      const out = [];
+      for (let i = 0; i < 2; i++) {
+        await window.__bench.load('village');
+        out.push(await window.__bench.run(60, { ticks: 1, pose }));
+      }
+      return out;
+    });
+    check(thread, `run(60) twice: the same hash ${runs[0].hash}, 60 ticks, settled in ${runs[0].settleFrames} frames`, runs.every((r) => r.frames === 60 && r.draws.length === 60 && r.ticks === 60 && r.hash === runs[0].hash && r.settleFrames >= 10), runs.map((r) => [r.frames, r.ticks, r.hash, r.settleFrames]));
     await page.evaluate(() => window.__bench.step(null));
 
     const stats = await page.evaluate(() => window.__gameStats());

@@ -402,6 +402,17 @@ impl Life {
     }
 
     /// The residents are built (not loading, not being built again).
+    /// Fixed-step playback: the residents' clock from 0 (`Characters::restart_clock`).
+    #[cfg(feature = "bench")]
+    pub fn restart_clock(&mut self) {
+        if self.chars.is_none() {
+            self.chars = self.built.borrow_mut().take();
+        }
+        if let Some(chars) = &mut self.chars {
+            chars.restart_clock();
+        }
+    }
+
     pub fn ready(&self) -> bool {
         self.chars.is_some() || self.built.borrow().is_some() || self.failed.get()
     }

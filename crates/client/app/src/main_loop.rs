@@ -206,7 +206,9 @@ impl Client {
                                 self.bench.session =
                                     self.lot.as_ref().and_then(lot_view::LotView::session_stats);
                                 // (The HUD's cost rules beside the session's, U-03.)
-                                if let (Some(shell), Some(stats)) = (&self.shell, &mut self.bench.session) {
+                                if let (Some(shell), Some(stats)) =
+                                    (&self.shell, &mut self.bench.session)
+                                {
                                     stats["hud"] = shell.hud_stats();
                                 }
                             }
@@ -270,7 +272,9 @@ impl Client {
             }
             // (The shell's screens first: what they take, and all while a menu holds the game, is not the game's.)
             // (The page hidden: the game autosaves as it is left, `onLeave`.)
-            if let (Input::Visible(false), Some(shell), Some(lot)) = (&event, &mut self.shell, &self.lot) {
+            if let (Input::Visible(false), Some(shell), Some(lot)) =
+                (&event, &mut self.shell, &self.lot)
+            {
                 shell.left(lot);
             }
             let taken = self.shell.as_mut().is_some_and(|shell| shell.event(&event));
@@ -335,7 +339,52 @@ impl Client {
                 return more;
             }
             #[cfg(feature = "bench")]
-            let draws = self.bench.before(renderer, now);
+            let mut draws = self.bench.before(renderer, now);
+            // The bench's `load`: its state started as Continue starts a save (the game's page: through its screens).
+            #[cfg(feature = "bench")]
+            if let (Some(state), Some(wake)) = (self.bench.take_start(), self.wake.clone()) {
+                match &mut self.shell {
+                    Some(shell) => shell.start_state(now, &mut self.lot, &self.sim, state),
+                    None => {
+                        let setup = (self.prefs.settings.clone(), self.saves.clone());
+                        self.lot = Some(lot_view::LotView::start_with(
+                            &self.url,
+                            &self.sim,
+                            wake,
+                            setup,
+                            &self.link,
+                            Some((state, None)),
+                        ));
+                    }
+                }
+            }
+            #[cfg(feature = "bench")]
+            if let (Some(speed), Some(lot)) = (self.bench.speed.take(), &mut self.lot) {
+                lot.restart_clocks();
+                lot.set_speed(speed);
+            }
+            // Fixed-step playback (`__bench.run`): a counted frame waits for its ticks, then the game and the picture
+            // take the clock their time gives.
+            #[cfg(feature = "bench")]
+            let step = match (&self.lot, &self.wake) {
+                (Some(lot), Some(wake)) => lot
+                    .with_bridge(|b| self.bench.step_frame(Some(b), wake, now))
+                    .unwrap_or(crate::bench::Step::Free),
+                _ => crate::bench::Step::Free,
+            };
+            #[cfg(feature = "bench")]
+            let (waiting, game_now) = match step {
+                crate::bench::Step::Wait => (true, now),
+                crate::bench::Step::At(at) => (false, at),
+                crate::bench::Step::Free => (false, now),
+            };
+            #[cfg(feature = "bench")]
+            {
+                draws &= !waiting;
+                renderer.fixed = matches!(step, crate::bench::Step::At(_)).then_some(game_now);
+            }
+            #[cfg(not(feature = "bench"))]
+            let (waiting, game_now) = (false, now);
             // (The client's own part of the frame ends here; the renderer's begins.)
             #[cfg(feature = "bench")]
             let updated = worker::now();
@@ -348,7 +397,14 @@ impl Client {
             let held = (None, None);
             if let Some(shell) = &mut self.shell {
                 let had = self.lot.is_some();
-                more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs);
+                more |= shell.frame(
+                    now,
+                    &self.size,
+                    renderer,
+                    &mut self.lot,
+                    &self.sim,
+                    &mut self.prefs,
+                );
                 // (A game the screens opened came after the canvas' size: it is told it, as its picks and overlays
                 // need it.)
                 if let (false, Some(lot)) = (had, &mut self.lot) {
@@ -362,8 +418,21 @@ impl Client {
                     });
                 }
             }
-            if let Some(lot) = &mut self.lot {
-                more |= lot.frame(now, renderer, self.pipelines.as_ref(), held, &self.link);
+            if let (Some(lot), false) = (&mut self.lot, waiting) {
+                more |= lot.frame(
+                    game_now,
+                    renderer,
+                    self.pipelines.as_ref(),
+                    held,
+                    &self.link,
+                );
+            }
+            // (The game a `load` started is up once its first picture shows and its loading screen is gone.)
+            #[cfg(feature = "bench")]
+            if self.lot.as_ref().is_some_and(lot_view::LotView::shown)
+                && self.shell.as_ref().is_none_or(shell_ui::ShellUi::in_game)
+            {
+                self.bench.up(renderer);
             }
             #[cfg(feature = "bench")]
             {
@@ -398,6 +467,7 @@ impl Client {
             if draws {
                 let before = renderer.stats.frames;
                 more |= renderer.frame(now, start, draw);
+                renderer.fixed = None;
                 if let (Some(shell), true) = (&mut self.shell, renderer.stats.frames != before) {
                     shell.drawn();
                 }
@@ -413,6 +483,15 @@ impl Client {
             #[cfg(feature = "bench")]
             {
                 more |= self.bench.after(renderer, now, start, updated, more);
+                // (The next counted frame's ticks asked for at once: the game has read this frame's. A run starting
+                // has its speed first.)
+                if let (Some(speed), Some(lot)) = (self.bench.speed.take(), &mut self.lot) {
+                    lot.restart_clocks();
+                    lot.set_speed(speed);
+                }
+                if let (Some(lot), Some(wake)) = (&self.lot, &self.wake) {
+                    lot.with_bridge(|b| self.bench.step_frame(Some(b), wake, now));
+                }
             }
         }
         more
