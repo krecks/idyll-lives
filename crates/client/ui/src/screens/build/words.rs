@@ -289,11 +289,6 @@ pub fn metres(cm: f64) -> String {
     format!("{:.*}", digits, cm / 100.0)
 }
 
-/// Stars of quality `q` of `max` ("★★☆").
-pub fn stars(q: f64, max: f64) -> String {
-    "★".repeat(q.max(0.0) as usize) + &"☆".repeat((max - q).max(0.0) as usize)
-}
-
 /// The palette's name of a colour, or the colour in capitals ("As made" without one).
 pub fn color_name(content: &Content, color: Option<&str>) -> String {
     let Some(color) = color else {

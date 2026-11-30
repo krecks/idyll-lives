@@ -264,7 +264,6 @@ struct Page {
     ui: Ui,
     build: BuildUi,
     content: Content,
-    settings: Settings,
     rec: Rec,
     now: f64,
 }
@@ -279,7 +278,6 @@ impl Page {
             ui: Ui::new(text()),
             build: BuildUi::default(),
             content,
-            settings: client_base::settings::DEFAULT_SETTINGS,
             rec,
             now: 0.0,
         };
@@ -290,7 +288,7 @@ impl Page {
 
     fn step(&mut self, ms: f64) {
         self.now += ms;
-        let Page { ui, build, content, settings, rec, now, .. } = self;
+        let Page { ui, build, content, rec, now, .. } = self;
         let paint = |_: &str| {
             vec![
                 PaintSlot { material: "body".into(), label: "Body".into() },
@@ -301,7 +299,9 @@ impl Page {
         let view = View {
             game: &rec.game,
             content,
-            settings,
+            tips_seen: &[],
+            clock24h: true,
+            reduced_motion: false,
             paint: &paint,
             picture: &picture,
             staged: false,

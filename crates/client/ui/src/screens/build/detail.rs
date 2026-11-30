@@ -7,8 +7,7 @@ use client_base::content_types_a::{Layer, ObjectDef};
 use client_base::protocol_build::ObjectPlacement;
 use client_logic::buy_catalog::{collection_of, duration, lovers_of, percent, with_color};
 
-/// Turntable steps a turn, and pixels of drag a step (a full turn across about 1.5 widths of the card).
-const FRAMES: i32 = 24;
+/// Pixels of drag before the turntable's hint goes.
 const STEP_PX: f32 = 18.0;
 
 pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, owned: Option<&ObjectPlacement>, room: f32) {
@@ -71,7 +70,7 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
                     if !lovers.is_empty() {
                         let names: Vec<&str> = lovers.iter().map(String::as_str).collect();
                         let who = words::and_list(&names, ", ", " & ");
-                        chip(b, &format!("♥ {who} will love it"), None, rgb(0xc2405f, 1.0), rgb(0xe0607e, 0.14));
+                        chip(b, &format!("{who} will love it"), Some("build.heart"), rgb(0xc2405f, 1.0), rgb(0xe0607e, 0.14));
                     }
                     if let Some(c) = collection {
                         chip(b, &format!("{} collection", c.label), Some(c.icon.as_str()), TEXT_MUTED, HAIRLINE);
@@ -122,7 +121,7 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
             }
             let factor = rules.as_ref().map_or(1.0, |r| 1.0 + r.quality_bonus * quality);
             if !info.boosts.is_empty() || !info.drains.is_empty() {
-                let sub = if factor > 1.0 { "PER USE · INCL. ★ BONUS" } else { "PER USE" };
+                let sub = if factor > 1.0 { "PER USE · INCL. THE STARS' BONUS" } else { "PER USE" };
                 b.add(El::text(&format!("BOOSTS  {sub}"), EYEBROW, TEXT_MUTED));
                 for n in &info.boosts {
                     let words = format!("{} · {}/h", percent(n.per_use * factor), percent(n.per_hour * factor));
@@ -162,7 +161,7 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
                 b.add(El::text("CAN MAKE THEM FEEL", EYEBROW, TEXT_MUTED));
                 b.with(El::row().key("feelings").gap(4.0).wrap().w_full(), |b| {
                     for f in &info.feelings {
-                        let mut words = if f.icon.is_some() { f.label.clone() } else { format!("✦{}", f.label) };
+                        let mut words = f.label.clone();
                         if let (Some(s), true) = (&f.skill, f.min_skill > 0.0) {
                             words += &format!(" · needs {} {}", label(s), words::js_num(f.min_skill));
                         }
@@ -270,10 +269,14 @@ fn quality_block(
     let bonus = client_base::js::round(r.quality_bonus * 100.0);
     b.with(El::column().key("quality").gap(4.0).w_full(), |b| {
         b.with(El::row().gap(8.0).wrap().align(AlignItems::CENTER), |b| {
-            let stars = words::stars(quality, r.max_quality);
-            b.add(El::text(&stars, Style::new(14.0, 600), WARN).tip(&format!("Quality {} of {}", words::js_num(quality), words::js_num(r.max_quality))));
-            let each = if g.place.creative { "free".into() } else { format!("{} per ★", cash(v, cost)) };
-            b.add(El::text(&format!("Each ★ +{}% to everything it gives · {each}", words::js_num(bonus)), SMALL, TEXT_MUTED).wrapped());
+            let tip = format!("Quality {} of {}", words::js_num(quality), words::js_num(r.max_quality));
+            b.with(El::row().key("stars").gap(1.0).fixed().role("img").named(&tip).tip(&tip), |b| {
+                for i in 0..r.max_quality.max(0.0) as usize {
+                    b.icon(if (i as f64) < quality { "build.star" } else { "build.star.empty" }, 14.0, WARN);
+                }
+            });
+            let each = if g.place.creative { "free".into() } else { format!("{} a star", cash(v, cost)) };
+            b.add(El::text(&format!("Each star +{}% to everything it gives · {each}", words::js_num(bonus)), SMALL, TEXT_MUTED).wrapped());
         });
         let Some(o) = owned else { return };
         let blocker = if quality >= r.max_quality {
@@ -287,7 +290,7 @@ fn quality_block(
             "Top quality".to_string()
         } else {
             let price = if g.place.creative { String::new() } else { format!(" · {}", cash(v, cost)) };
-            format!("Upgrade to ★{}{price}", words::js_num(quality + 1.0))
+            format!("Upgrade to {} stars{price}", words::js_num(quality + 1.0))
         };
         let tip = blocker.clone().unwrap_or_else(|| format!("Makes it {}% better, right away", words::js_num(bonus)));
         let icon = b.ui.drawings.named("icon.ui.upgrade");
@@ -304,9 +307,6 @@ fn quality_block(
 /// The item turning on the card (`Turntable`): drawn live by the app (`Stage`) and turned by dragging across it, a
 /// soft placeholder until its first picture.
 fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors: Option<&PartColors>, height: f32) {
-    if ui.turn.0 != def.model {
-        ui.turn = (def.model.clone(), 0, 0, false);
-    }
     let id = b.id_of("turntable");
     let rect = b.rect(id);
     let el = El::new()
@@ -326,6 +326,7 @@ fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors:
         .named("Preview")
         .sense(sense::CLICK | sense::DRAG | sense::HOVER);
     let staged = v.staged;
+    let turned = ui.turned.as_deref() == Some(def.model.as_str());
     let r = b.with(el, |b| {
         if staged {
             let mut img = El::new().cover();
@@ -335,8 +336,8 @@ fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors:
                 ..Look::NONE
             };
             b.add(img.through());
-            if !ui.turn.3 {
-                let hint = El::text("↔ drag to turn", Style::new(11.0, 600), TEXT_MUTED)
+            if !turned {
+                let hint = El::text("Drag to turn", Style::new(11.0, 600), TEXT_MUTED)
                     .absolute(None, None, Some(8.0), Some(6.0))
                     .through();
                 b.add(hint);
@@ -345,25 +346,18 @@ fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors:
             b.icon("icon.ui.buy", 34.0, crate::paint::faded(ACCENT, 0.55));
         }
     });
-    // A drag turns it a step for every 18 pixels, from the step it showed when the drag began.
-    match r.drag {
-        Some([dx, _]) => {
-            let steps = (-dx / STEP_PX).trunc() as i32;
-            ui.turn.2 = (ui.turn.1 + steps).rem_euclid(FRAMES);
-            ui.turn.3 |= steps != 0;
-        }
-        None => ui.turn.1 = ui.turn.2,
+    let drag = r.drag;
+    if drag.is_some_and(|d| d[0].abs() >= STEP_PX) {
+        ui.turned = Some(def.model.clone());
     }
-    if let Some([x, y, w, h]) = rect {
+    if let Some(rect) = rect {
         ui.stage = Some(Stage {
             model: def.model.clone(),
             footprint: def.footprint.map_or([1.0, 1.0], |f| [f.0, f.1]),
             colors: colors.cloned(),
-            rect: [x, y, w, h],
-            turn: ui.turn.2 as f32 / FRAMES as f32,
-            studio: false,
-            zoom: 1.0,
-            open: false,
+            rect,
+            drag,
+            turntable: true,
         });
     }
 }

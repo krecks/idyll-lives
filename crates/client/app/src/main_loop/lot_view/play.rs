@@ -112,7 +112,7 @@ pub struct Play {
     /// The bench held the game still.
     frozen: bool,
     /// The newest frame's time (ms on the frame callback's clock): when an event or a hook's call happened.
-    clock: f64,
+    pub clock: f64,
     /// The session's share of a frame (ms): a running mean, and the most.
     pub ms: [f64; 2],
     /// Interface sounds asked for so far.
@@ -129,6 +129,14 @@ pub struct Play {
     kept: Option<(f64, u32)>,
     /// Build mode's previews put on the lot: how many times, the mean and the most (ms).
     shows: (u32, f64, f64),
+    /// The blueprints the session asked for, for Build mode's screens to keep or build (U-04, `pictures.rs`).
+    pub blueprint_asks: Rc<RefCell<Vec<BlueprintAsk>>>,
+}
+
+/// A blueprint asked for: the simulation's answer for one to keep under its name, or one kept to build (its id).
+pub enum BlueprintAsk {
+    Saved(String, Result<String, String>),
+    Build(String),
 }
 
 /// What the lot view shows the session of the picture.
@@ -385,6 +393,7 @@ pub(super) fn deliver(
             clock: now,
             ms: [0.0; 2],
             sounds: 0,
+            blueprint_asks: Rc::default(),
             sound_world: None,
             shots: 0,
             walk_views: 0,
@@ -842,14 +851,19 @@ impl LotView {
                 Effect::Report { .. } => g
                     .session
                     .reported(Err("Debug reports are not in the Rust client yet.".into())),
+                // Blueprints: the stored ones are Build mode's screens' (U-04, `pictures.rs`).
+                Effect::SaveBlueprint { name } => {
+                    let (answer, asks, wake) = (bridge.request_blueprint(g.session.game.people.home), g.blueprint_asks.clone(), g.wake.clone());
+                    wasm_bindgen_futures::spawn_local(async move {
+                        let data = answer.await;
+                        asks.borrow_mut().push(BlueprintAsk::Saved(name, data));
+                        wake();
+                    });
+                }
+                Effect::BuildBlueprint { id } => g.blueprint_asks.borrow_mut().push(BlueprintAsk::Build(id)),
                 // The town's stream and the catalog's pictures are the lot view's own builds and R-20's; a
-                // conversation's voices ML-05's; blueprints are asked of whoever holds the stored ones (U-04).
-                Effect::StreamTown
-                | Effect::CatalogHold(_)
-                | Effect::CatalogAhead
-                | Effect::Conversation { .. }
-                | Effect::SaveBlueprint { .. }
-                | Effect::BuildBlueprint { .. } => {}
+                // conversation's voices ML-05's.
+                Effect::StreamTown | Effect::CatalogHold(_) | Effect::CatalogAhead | Effect::Conversation { .. } => {}
             }
         }
         if let (true, Some(renderer)) = (changed, renderer) {

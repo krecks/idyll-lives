@@ -121,7 +121,7 @@ fn items<'a>(ui: &mut BuildUi, v: &'a View) -> Vec<&'a ObjectDef> {
 }
 
 pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
-    const TIP: &str = "Make it home. Pick something to buy, then click on your lot to place it. Point at an item to see what it does for your household; ♥ marks what suits someone's personality. Click something you own to move, recolour, upgrade or sell it.";
+    const TIP: &str = "Make it home. Pick something to buy, then click on your lot to place it. Point at an item to see what it does for your household; a heart marks what suits someone's personality. Click something you own to move, recolour, upgrade or sell it.";
     let cats = categories(v.content);
     let list = items(ui, v);
     let rect = dock(
@@ -360,7 +360,15 @@ fn tile(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, hue: f32, wi
         }
         if !lovers.is_empty() {
             let names: Vec<&str> = lovers.iter().map(String::as_str).collect();
-            badge(b, "♥", &format!("{} will love this", words::and_list(&names, ", ", " and ")), LOVE, false);
+            let name = format!("{} will love this", words::and_list(&names, ", ", " and "));
+            let el = El::row()
+                .absolute(None, Some(5.0), Some(5.0), None)
+                .size(18.0, 18.0)
+                .center()
+                .look(Look::fill(rgb(0xffffff, 0.85), RADIUS_PILL).shadow(SHADOW_SM))
+                .role("img")
+                .named(&name);
+            b.with(el, |b| b.icon("build.heart", 11.0, LOVE));
         }
         if active {
             let el = El::text("In hand", Style::new(10.0, 700), TEXT_INVERSE)
@@ -531,7 +539,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
         if !info.trains.is_empty() || !info.better_with.is_empty() || !feelings.is_empty() || !lovers.is_empty() || collection.is_some() {
             b.with(El::row().key("chips").gap(4.0).wrap().w_full(), |b| {
                 if !lovers.is_empty() {
-                    chip(b, &format!("♥ {}", lovers.join(" & ")), None, rgb(0xc2405f, 1.0), rgb(0xe0607e, 0.14));
+                    chip(b, &lovers.join(" & "), Some("build.heart"), rgb(0xc2405f, 1.0), rgb(0xe0607e, 0.14));
                 }
                 for t in &info.trains {
                     let s = v.content.skill(&t.skill);
@@ -544,8 +552,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
                     chip(b, &format!("Better with {label}"), s.map(|s| s.icon.as_str()), rgb(0x9a6a10, 1.0), rgb(0xf0b54a, 0.2));
                 }
                 for f in &feelings {
-                    let words = if f.icon.is_some() { f.label.clone() } else { format!("✦{}", f.label) };
-                    chip(b, &words, f.icon.as_deref(), rgb(0x8a44ad, 1.0), rgb(0xc17be0, 0.16));
+                    chip(b, &f.label, f.icon.as_deref(), rgb(0x8a44ad, 1.0), rgb(0xc17be0, 0.16));
                 }
                 if let Some(c) = collection {
                     chip(b, &c.label, Some(c.icon.as_str()), TEXT_MUTED, HAIRLINE);

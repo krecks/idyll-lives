@@ -41,9 +41,6 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
             draft: before.clone(),
             before,
             part: None,
-            in_use: None,
-            turn: 0.0,
-            zoom: 1.0,
         });
     }
     let slots = (v.paint)(&def.model);
@@ -97,7 +94,7 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
                 };
                 b.add(img.through());
             }
-            let hint = El::text("↔ drag to turn", Style::new(13.0, 650), TEXT_MUTED)
+            let hint = El::text("Drag to turn", Style::new(13.0, 650), TEXT_MUTED)
                 .absolute(None, None, None, Some(14.0))
                 .align_self(crate::layout::taffy::AlignSelf::CENTER)
                 .pad_xy(12.0, 4.0)
@@ -115,25 +112,14 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
         if reset {
             st.draft = None;
         }
-        // (A full turn across one and a half widths of the stage.)
-        let width = rect.map_or(800.0, |r| r[2]).max(1.0);
-        let shown = match r.drag {
-            Some([dx, _]) => st.turn - dx / (1.5 * width),
-            None => st.turn,
-        };
-        if let Some([dx, _]) = r.dropped {
-            st.turn -= dx / (1.5 * width);
-        }
         if let Some(rect) = rect {
             ui.stage = Some(Stage {
                 model: def.model.clone(),
                 footprint: def.footprint.map_or([1.0, 1.0], |f| [f.0, f.1]),
                 colors: st.draft.clone(),
                 rect,
-                turn: shown,
-                studio: true,
-                zoom: st.zoom,
-                open: st.in_use.unwrap_or(st.part.is_some()),
+                drag: r.drag,
+                turntable: false,
             });
         }
         // The parts, each with its palette when chosen.

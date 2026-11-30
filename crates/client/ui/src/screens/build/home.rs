@@ -52,7 +52,7 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
             } else {
                 g.people.rent.map(|rent| {
                     let when = content.economy.rent.as_ref().map_or("week".to_string(), |r| {
-                        format!("{} at {}", WEEKDAYS.get(r.weekday as usize).unwrap_or(&""), clock(r.hour * 60.0, v.settings.clock24h))
+                        format!("{} at {}", WEEKDAYS.get(r.weekday as usize).unwrap_or(&""), clock(r.hour * 60.0, v.clock24h))
                     });
                     format!("Rates {} + bills {} every {when}", cash(v, rent), cash(v, g.people.bills.unwrap_or(0.0)))
                 })
@@ -94,11 +94,12 @@ fn body(b: &mut Build, ui: &mut BuildUi, v: &View, rooms: &[&RoomView]) {
     let room_left = (members.len() as f64) < content.rules.max_household;
     let cost = if g.place.creative { 0.0 } else { content.adoption_cost.unwrap_or(0.0) };
     let adopt = content.adoption_cost.is_some() && grown;
-    let row = El::row().key("body").gap(10.0).w_full().max_h(DOCK_BODY);
+    let row = El::row().key("body").gap(10.0).w_full().h(DOCK_BODY);
     b.with(row, |b| {
         if g.people.expecting.is_some() || adopt || !broken.is_empty() || !other.is_empty() {
-            let side = El::column().key("side").gap(8.0).w(300.0).fixed();
-            b.scroll(side, |b| {
+            let side = El::column().key("side").gap(8.0);
+            b.with(El::column().key("side-box").w(300.0).h_full().fixed(), |b| {
+                b.scroll(side, |b| {
                 if g.people.expecting.is_some() || adopt {
                     section(b, "family", SURFACE, |b| {
                         b.add(El::text("Family", Style::new(13.0, 700), TEXT));
@@ -155,6 +156,7 @@ fn body(b: &mut Build, ui: &mut BuildUi, v: &View, rooms: &[&RoomView]) {
                         b.add(El::text(&format!("{} found it taken when they needed it", names.join(" & ")), SMALL, TEXT_MUTED).wrapped());
                     });
                 }
+            });
             });
         }
         let list = El::column().key("rooms").gap(8.0).grow().min_w(0.0);

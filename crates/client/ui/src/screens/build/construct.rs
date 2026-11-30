@@ -99,6 +99,10 @@ pub(super) fn drawings(b: &mut Build) {
     add("build.land", v, &[("M1.5 20.5 8.5 9l4 6 2.5-3.5 7.5 9zM17.5 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", false)]);
     add("build.redo", v, &[("M15 14l5-5-5-5", false), ("M20 9H9.5a5.5 5.5 0 0 0 0 11H13", false)]);
     add("build.made", [0.0, 0.0, 16.0, 16.0], &[("M3 13 13 3", false)]);
+    add("build.heart", v, &[("M12 21s-7.5-4.6-9.6-9.2C1 8.6 3 5 6.5 5c2 0 3.6 1.1 5.5 3.2C13.9 6.1 15.5 5 17.5 5 21 5 23 8.6 21.6 11.8 19.5 16.4 12 21 12 21z", true)]);
+    let star = "M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z";
+    add("build.star", v, &[(star, true)]);
+    add("build.star.empty", v, &[(star, false)]);
     add("build.form.full", [0.0, 0.0, 22.0, 22.0], &[(&rect(5.0, 2.0, 12.0, 18.0, 1.5), true)]);
     add("build.form.half", [0.0, 0.0, 22.0, 22.0], &[(&rect(5.0, 11.0, 12.0, 9.0, 1.5), true)]);
     add("build.stair.spiral", v, &[(&circle(12.0, 12.0, 9.0), false), ("M12 12V4M12 12l7 2M12 12l-6 4", false)]);
@@ -424,7 +428,7 @@ fn look_picker(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool) {
             if content.wall_coverings.is_empty() {
                 return;
             }
-            let row = El::row().key("covers").gap(4.0).pad_xy(2.0, 3.0).grow().min_w(0.0).clip().role("radiogroup").named("Wall covering");
+            let row = El::row().key("covers").gap(4.0).pad_xy(2.0, 3.0).grow().min_w(150.0).clip().role("radiogroup").named("Wall covering");
             b.with(row, |b| {
                 let on = look.cover == 0.0;
                 let auto = swatch("auto", "House default", rgb(0xece6d8, 1.0), on, "House default: siding outside, wallpaper inside");
@@ -449,7 +453,7 @@ fn look_picker(b: &mut Build, ui: &mut BuildUi, v: &View, tool: BuildTool) {
             chosen(b, &words::cover_label(content, look.cover), &small);
         }),
         BuildTool::Floor if !content.floor_coverings.is_empty() => row(b, "floors", |b| {
-            let row = El::row().key("floors").gap(4.0).pad_xy(2.0, 3.0).grow().min_w(0.0).clip().role("radiogroup").named("Floor covering");
+            let row = El::row().key("floors").gap(4.0).pad_xy(2.0, 3.0).grow().min_w(150.0).clip().role("radiogroup").named("Floor covering");
             b.with(row, |b| {
                 let on = look.floor == 0.0;
                 let auto = swatch("auto", "Room default", rgb(0xece6d8, 1.0), on, "Room default: wood, tiles in kitchens and bathrooms, carpet in bedrooms");
@@ -693,7 +697,7 @@ fn roof(b: &mut Build, ui: &mut BuildUi, v: &View) {
                 }
             }
         });
-        let swatches = El::row().key("colours").gap(4.0).pad_xy(2.0, 3.0).grow().min_w(0.0).clip().role("radiogroup").named("Roof colour");
+        let swatches = El::row().key("colours").gap(4.0).pad_xy(2.0, 3.0).grow().min_w(150.0).clip().role("radiogroup").named("Roof colour");
         b.with(swatches, |b| {
             for (i, r) in content.roof_colors.iter().enumerate() {
                 let on = roof.is_some_and(|x| x[1] == i as f64);

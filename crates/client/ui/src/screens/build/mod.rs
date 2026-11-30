@@ -31,7 +31,6 @@ use crate::text::Style;
 use client_base::assets_types::PaintSlot;
 use client_base::content_index::Content;
 use client_base::protocol_build::PartColors;
-use client_base::settings::Settings;
 use client_logic::buy_catalog::{ItemSummary, summarize};
 use client_logic::format::money;
 use client_logic::game_controls::GameControls;
@@ -78,7 +77,10 @@ pub struct Blueprint {
 pub struct View<'a> {
     pub game: &'a Game,
     pub content: &'a Content,
-    pub settings: &'a Settings,
+    /// The settings' `tipsSeen`, `clock24h`, `reducedMotion`.
+    pub tips_seen: &'a [String],
+    pub clock24h: bool,
+    pub reduced_motion: bool,
     /// A model's parts the player may colour (`paintSlots` of its entry; none: not paintable).
     pub paint: &'a dyn Fn(&str) -> Vec<PaintSlot>,
     /// Where a model's catalog picture is in `PICTURES_IMAGE` (left, top, right, bottom), once drawn.
@@ -88,7 +90,8 @@ pub struct View<'a> {
     pub blueprints: &'a [Blueprint],
 }
 
-/// The item the app is asked to draw live: on the detail card's turntable or in the colour studio.
+/// The item the app is asked to draw live (R-20's `ItemStage`): the detail card's turntable or the colour studio's
+/// stage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stage {
     pub model: String,
@@ -96,13 +99,10 @@ pub struct Stage {
     pub colors: Option<PartColors>,
     /// Where it shows (interface pixels: left, top, width, height).
     pub rect: [f32; 4],
-    /// How far it is turned (turns).
-    pub turn: f32,
-    /// The colour studio's stage (larger, closer by the wheel: `zoom` 0.4 to 1.5), else the detail card's.
-    pub studio: bool,
-    pub zoom: f32,
-    /// Shown as in use (what its use opens, open).
-    pub open: bool,
+    /// While it is dragged: how far (interface pixels) from where the drag began.
+    pub drag: Option<[f32; 2]>,
+    /// A turntable (turned in 24 steps, no tilt), else the studio's stage (turned and tilted freely).
+    pub turntable: bool,
 }
 
 /// The colour studio's working state (`CustomiseColours`): the colours as they were and as the player has them.
@@ -112,10 +112,6 @@ struct Studio {
     before: Option<PartColors>,
     draft: Option<PartColors>,
     part: Option<String>,
-    in_use: Option<bool>,
-    /// Turns given by drags before this one, and the zoom.
-    turn: f32,
-    zoom: f32,
 }
 
 /// Build mode's screen state between frames.
@@ -129,8 +125,8 @@ pub struct BuildUi {
     blueprint_name: String,
     studio: Option<Studio>,
     summaries: HashMap<String, Rc<ItemSummary>>,
-    /// The detail card's turntable: its model, the step when a drag began, the step shown, turned by the player.
-    turn: (String, i32, i32, bool),
+    /// The detail card's turntable was turned by the player (its model): the hint goes.
+    turned: Option<String>,
     /// The tag's shake (a refused placing): the count seen and until when it shakes.
     refused: (f64, f64),
     floats: MoneyFloats,
@@ -157,7 +153,7 @@ impl Default for BuildUi {
             blueprint_name: String::new(),
             studio: None,
             summaries: HashMap::new(),
-            turn: (String::new(), 0, 0, false),
+            turned: None,
             refused: (0.0, 0.0),
             floats: MoneyFloats::new(1400.0, 6),
             asks: Vec::new(),
@@ -350,15 +346,15 @@ fn dock(
             });
             b.with(El::row().key("actions").gap(2.0).fixed(), |b| {
                 let undo_tip = match (land, can_undo) {
-                    (true, true) => "Undo the last stroke (Ctrl+Z / ⌘Z)",
-                    (false, true) => "Undo the last change (Ctrl+Z / ⌘Z)",
+                    (true, true) => "Undo the last stroke (Ctrl+Z / Cmd+Z)",
+                    (false, true) => "Undo the last change (Ctrl+Z / Cmd+Z)",
                     (true, false) => "Nothing to undo",
                     (false, false) => "Nothing to undo. Changes can be undone until time moves on.",
                 };
                 if action(b, "icon.ui.undo", "Undo", undo_tip, !can_undo, None).clicked {
                     ui.ask(|h| h.undo());
                 }
-                let redo_tip = if can_redo { "Redo what you undid (Ctrl+Shift+Z / ⌘⇧Z)" } else { "Nothing to redo" };
+                let redo_tip = if can_redo { "Redo what you undid (Ctrl+Shift+Z / Cmd+Shift+Z)" } else { "Nothing to redo" };
                 if action(b, "build.redo", "Redo", redo_tip, !can_redo, None).clicked {
                     ui.ask(|h| h.redo());
                 }
@@ -377,7 +373,7 @@ fn dock(
     });
     // A first-use tip, above the dock until it is dismissed.
     if let (Some((id, words)), Some(rect)) = (tip, response.rect)
-        && !v.settings.tips_seen.iter().any(|s| s == id)
+        && !v.tips_seen.iter().any(|s| s == id)
         && !ui.tips.iter().any(|s| s == id)
     {
         first_tip(b, ui, id, words, rect);
@@ -535,7 +531,7 @@ fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
     let Some(t) = words::tag(g, v.content) else {
         return;
     };
-    let shake = if now < ui.refused.1 && !v.settings.reduced_motion {
+    let shake = if now < ui.refused.1 && !v.reduced_motion {
         (((ui.refused.1 - now) / 30.0).sin() * 4.0) as f32
     } else {
         0.0
@@ -549,6 +545,7 @@ fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
         .fixed()
         .look(Look::fill(fill, RADIUS_SM).shadow(SHADOW_SM))
         .role("status")
+        .named(&[Some(t.text.as_str()), t.sub.as_deref(), t.keys.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" · "))
         .attr("data-tag", "")
         .through();
     b.with(el, |b| {
@@ -564,7 +561,7 @@ fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
 
 /// The money each purchase or sale moved, floating up from where it happened (staying put with reduced motion).
 fn floats(b: &mut Build, ui: &BuildUi, v: &View, now: f64) {
-    let still = v.settings.reduced_motion;
+    let still = v.reduced_motion;
     for f in &ui.floats.shown {
         let Some([x, y]) = f.at else { continue };
         let along = (1.0 - (f.until - now) / 1400.0).clamp(0.0, 1.0) as f32;
@@ -588,6 +585,7 @@ fn row(b: &mut Build, key: &str, inside: impl FnOnce(&mut Build)) {
         .pad_xy(10.0, 8.0)
         .align(AlignItems::CENTER)
         .min_w(0.0)
+        .wrap()
         .bg(SURFACE, RADIUS_SM);
     b.with(el, inside);
 }
