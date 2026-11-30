@@ -5,21 +5,23 @@ use std::f64::consts::PI;
 
 use client_base::content_index::Content;
 use client_base::js;
-use client_base::noise::{Mulberry32, between, clamp01, fbm, mulberry32};
+use client_base::noise::{between, clamp01, fbm, mulberry32};
 use client_base::pmath;
-use client_base::protocol_town::{
-    LandSize, Relief, WaterSide, WorldSize, WorldZone, ZoneKind,
-};
+use client_base::protocol_town::{LandSize, Relief, WaterSide, WorldSize, WorldZone, ZoneKind};
 
 use crate::country_cells::{CELL, Cells};
 use crate::land::{COVER, COVER_CELL, LAND_CELL, Land, NONE, cover_span};
 use crate::land_edit::{APRON, BuiltLand, Protection};
 use crate::land_follow::{seed_bare, smooth_heights};
 use crate::land_masks::{outlines, rasterize, rle};
-use crate::open_draft::{DraftHeights, LandPlan, LandSide, OpenWorldDraft, PlanLake, PlanPond, PlanRiver};
+use crate::open_draft::{
+    DraftHeights, LandPlan, LandSide, OpenWorldDraft, PlanLake, PlanPond, PlanRiver,
+};
 use crate::roads::{Box, Pt, dist, inside, round2};
 use crate::town_types::{NeighbourhoodDraft, Rect, WorldInfo};
-use crate::world::{RoadLayout, WaterKind, WorldSpec, land_size, place_of, world_name, world_tagline};
+use crate::world::{
+    RoadLayout, WaterKind, WorldSpec, land_size, place_of, world_name, world_tagline,
+};
 
 use super::pieces::rect;
 use super::{BRIDGE_IN, EDGE, LOOK, MASSIF, xor_seed};
@@ -82,7 +84,9 @@ pub(super) fn add_height(land: &mut Cells, i: usize, v: f64) {
 pub(super) fn raise(land: &mut Cells, massif: f64, d: f64, m: &dyn Fn(f64, f64) -> f64) {
     for i in 0..land.gw * land.gd {
         let [x, z] = land.centre(i);
-        let v = massif * pmath::pow(clamp01(m(x, z)), 1.4) * (MASSIF_NEAR + (1.0 - MASSIF_NEAR) * clamp01(z / (0.6 * d)));
+        let v = massif
+            * pmath::pow(clamp01(m(x, z)), 1.4)
+            * (MASSIF_NEAR + (1.0 - MASSIF_NEAR) * clamp01(z / (0.6 * d)));
         add_height(land, i, v);
     }
 }
@@ -99,8 +103,18 @@ pub(super) fn coast_of(w: f64, d: f64, nseed: f64) -> Vec<Pt> {
         .map(|k| {
             let a = (k as f64 / COAST_POINTS as f64) * PI * 2.0;
             let (c, s) = (pmath::cos(a), pmath::sin(a));
-            let r0 = 1.0 / pmath::cbrt(pmath::pow((c / ax).abs(), 3.0) + pmath::pow((s / az).abs(), 3.0));
-            let r = r0 * (1.0 + (fbm((w / 2.0 + c * r0) / 140.0, (d / 2.0 + s * r0) / 140.0, nseed + 23.0, 3, 0.0) - 0.47) * 0.14);
+            let r0 = 1.0
+                / pmath::cbrt(pmath::pow((c / ax).abs(), 3.0) + pmath::pow((s / az).abs(), 3.0));
+            let r = r0
+                * (1.0
+                    + (fbm(
+                        (w / 2.0 + c * r0) / 140.0,
+                        (d / 2.0 + s * r0) / 140.0,
+                        nseed + 23.0,
+                        3,
+                        0.0,
+                    ) - 0.47)
+                        * 0.14);
             [round2(w / 2.0 + c * r), round2(d / 2.0 + s * r)]
         })
         .collect()
@@ -109,7 +123,12 @@ pub(super) fn coast_of(w: f64, d: f64, nseed: f64) -> Vec<Pt> {
 /// The island's mountains' rule (`raise`'s `m`).
 pub(super) fn island_rise(x: f64, z: f64, w: f64, d: f64) -> f64 {
     let (ax, az) = (ISLAND * w, ISLAND * d);
-    (0.75 - pmath::cbrt(pmath::pow(((x - w / 2.0) / ax).abs(), 3.0) + pmath::pow(((z - d / 2.0) / az).abs(), 3.0))) / 0.45
+    (0.75
+        - pmath::cbrt(
+            pmath::pow(((x - w / 2.0) / ax).abs(), 3.0)
+                + pmath::pow(((z - d / 2.0) / az).abs(), 3.0),
+        ))
+        / 0.45
 }
 
 /// The lake's water rule at a cell's middle.
@@ -131,7 +150,11 @@ pub(super) fn shore_of(x: f64, deep: f64, nseed: f64) -> f64 {
 /// The first wet z going from `from` towards `dir` across x0..x1 (the shore nearest the town).
 pub(super) fn shore_at(land: &Cells, x0: f64, x1: f64, dir: f64, from: f64) -> f64 {
     let (w, d) = (land.w, land.d);
-    let mut best = if dir > 0.0 { f64::INFINITY } else { f64::NEG_INFINITY };
+    let mut best = if dir > 0.0 {
+        f64::INFINITY
+    } else {
+        f64::NEG_INFINITY
+    };
     let mut x = x0.max(0.0);
     while x <= x1.min(w - 1.0) {
         let mut z = from;
@@ -160,14 +183,22 @@ pub struct River {
 impl River {
     /// The river a course makes across a world `w` m wide (`nseed`: the world's noise).
     pub fn of(plan: PlanRiver, w: f64, nseed: f64) -> River {
-        let mut r = River { plan, w, nseed, poly: Vec::new() };
+        let mut r = River {
+            plan,
+            w,
+            nseed,
+            poly: Vec::new(),
+        };
         let mut xs: Vec<f64> = Vec::new();
         let mut x = -60.0;
         while x <= w + 60.0 {
             xs.push(x);
             x += 4.0;
         }
-        let mut poly: Vec<Pt> = xs.iter().map(|&x| [x, round2(r.z(x) - r.half(x))]).collect();
+        let mut poly: Vec<Pt> = xs
+            .iter()
+            .map(|&x| [x, round2(r.z(x) - r.half(x))])
+            .collect();
         poly.extend(xs.iter().rev().map(|&x| [x, round2(r.z(x) + r.half(x))]));
         r.poly = poly;
         r
@@ -175,20 +206,28 @@ impl River {
 
     fn calm(&self, x: f64) -> f64 {
         let reach = self.plan.reach;
-        let t = f64::min(1.0, (reach[0] - 60.0 - x).max(x - reach[1] - 60.0).max(0.0) / 120.0);
+        let t = f64::min(
+            1.0,
+            (reach[0] - 60.0 - x).max(x - reach[1] - 60.0).max(0.0) / 120.0,
+        );
         0.2 + 0.8 * t * t * (3.0 - 2.0 * t)
     }
 
     /// Its middle line's z at x.
     pub fn z(&self, x: f64) -> f64 {
         let p = &self.plan;
-        p.c + p.tilt * (x - self.w / 2.0) + (fbm(x / 260.0, p.k, self.nseed + 21.0, 3, 0.0) - 0.5) * 2.5 * p.amp * self.calm(x)
+        p.c + p.tilt * (x - self.w / 2.0)
+            + (fbm(x / 260.0, p.k, self.nseed + 21.0, 3, 0.0) - 0.5) * 2.5 * p.amp * self.calm(x)
     }
 
     fn width(&self, x: f64) -> f64 {
         let k = self.plan.k;
         RIVER_WIDTH[0]
-            + (RIVER_WIDTH[1] - RIVER_WIDTH[0]) * f64::min(1.0, (fbm(x / 120.0, k + 3.0, self.nseed + 22.0, 2, 0.0) * 1.6 - 0.3).max(0.0))
+            + (RIVER_WIDTH[1] - RIVER_WIDTH[0])
+                * f64::min(
+                    1.0,
+                    (fbm(x / 120.0, k + 3.0, self.nseed + 22.0, 2, 0.0) * 1.6 - 0.3).max(0.0),
+                )
     }
 
     /// Its half-width at x (m, along z: wider where it runs slantwise).
@@ -199,12 +238,23 @@ impl River {
 
 /// A river's course as drawn from `rand` (but its calm reach): its middle near the world's (within `middle`), its
 /// tilt, its meanders' swing and their noise's offset.
-pub(super) fn river_drawn(rand: &mut dyn FnMut() -> f64, d: f64, middle: [f64; 2], reach: [f64; 2]) -> PlanRiver {
+pub(super) fn river_drawn(
+    rand: &mut dyn FnMut() -> f64,
+    d: f64,
+    middle: [f64; 2],
+    reach: [f64; 2],
+) -> PlanRiver {
     let c = middle[0].max(middle[1].min(d / 2.0 + range(rand, -0.04, 0.04) * d));
     let tilt = range(rand, -0.05, 0.05);
     let amp = range(rand, MEANDER[0], MEANDER[1]);
     let k = rand() * 50.0;
-    PlanRiver { c, tilt, amp, k, reach }
+    PlanRiver {
+        c,
+        tilt,
+        amp,
+        k,
+        reach,
+    }
 }
 
 /// Across `river` from `p`, square to its course: how far along that way the water begins and ends (m), the point
@@ -234,7 +284,10 @@ pub(super) fn across(river: &River, p: Pt, max: f64) -> Option<([f64; 2], Pt, Pt
     if first < 0.0 {
         return None;
     }
-    let far: Pt = [round2(p[0] + n[0] * (last + BRIDGE_IN)), round2(p[1] + n[1] * (last + BRIDGE_IN))];
+    let far: Pt = [
+        round2(p[0] + n[0] * (last + BRIDGE_IN)),
+        round2(p[1] + n[1] * (last + BRIDGE_IN)),
+    ];
     Some(([first, last], far, n))
 }
 
@@ -278,12 +331,19 @@ pub(super) fn woods_noise(land: &Cells, nseed: f64, valley: bool, woods: f64) ->
         .map(|i| {
             let [x, z] = land.centre(i);
             (fbm(x / 105.0, z / 105.0, nseed + 7.0, 4, 0.0)
-                + if valley { f64::min(0.25, land.height[i] as f64 / 400.0) } else { 0.0 }) as f32
+                + if valley {
+                    f64::min(0.25, land.height[i] as f64 / 400.0)
+                } else {
+                    0.0
+                }) as f32
         })
         .collect();
     let mut sorted = noise.clone();
     sorted.sort_by(|a, b| b.total_cmp(a));
-    let cut = sorted.get((woods * n as f64).floor() as usize).copied().unwrap_or(1.0);
+    let cut = sorted
+        .get((woods * n as f64).floor() as usize)
+        .copied()
+        .unwrap_or(1.0);
     (noise, cut)
 }
 
@@ -296,7 +356,11 @@ pub(super) fn hill_cut(land: &Cells, valley: bool) -> f32 {
 
 /// A place's land from `seed`, with no town on it (see the TS's `planned`).
 pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
-    let size = spec.options.as_ref().and_then(|o| o.size).unwrap_or(LandSize::Medium);
+    let size = spec
+        .options
+        .as_ref()
+        .and_then(|o| o.size)
+        .unwrap_or(LandSize::Medium);
     let w = land_size(size);
     let d = w;
     let mut land = Cells::new(w, d);
@@ -314,7 +378,11 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
         let [x, z] = land.centre(i);
         land.height[i] = (fbm(x / 230.0, z / 230.0, nseed, 4, 0.0) * spec.hills * 2.0) as f32;
     }
-    let side = if rand() < 0.5 { LandSide::Zmin } else { LandSide::Zmax };
+    let side = if rand() < 0.5 {
+        LandSide::Zmin
+    } else {
+        LandSide::Zmax
+    };
     let dir = if side == LandSide::Zmax { 1.0 } else { -1.0 };
     let bx = site_box(size);
     let spot_x = w / 2.0 + range(rand, -0.08, 0.08) * w;
@@ -330,23 +398,39 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
             for i in 0..n {
                 let [x, z] = land.centre(i);
                 let s = shore_of(x, deep, nseed);
-                if if side == LandSide::Zmax { z > d - s } else { z < s } {
+                if if side == LandSide::Zmax {
+                    z > d - s
+                } else {
+                    z < s
+                } {
                     land.water[i] = 1;
                 }
             }
             if valley {
                 raise(&mut land, massif, d, &|x, z| {
                     let s = shore_of(x, deep, nseed);
-                    ((if side == LandSide::Zmax { d - s - z } else { z - s }) - 160.0) / MASSIF_RISE
+                    ((if side == LandSide::Zmax {
+                        d - s - z
+                    } else {
+                        z - s
+                    }) - 160.0)
+                        / MASSIF_RISE
                 });
             }
         }
         WaterKind::Lake => {
-            let mut at: Pt = [w / 2.0 + range(rand, -50.0, 50.0), d / 2.0 + range(rand, -40.0, 40.0)];
+            let mut at: Pt = [
+                w / 2.0 + range(rand, -50.0, 50.0),
+                d / 2.0 + range(rand, -40.0, 40.0),
+            ];
             let rx = range(rand, 150.0, 185.0) * f64::min(1.0, w / LAKE_WORLD);
             let rz = range(rand, 95.0, 120.0) * f64::min(1.0, w / LAKE_WORLD);
             let room = EDGE / 2.0 + bx.d + 4.0 + rz * 1.4;
-            at[1] = if side == LandSide::Zmin { at[1].min(d - room) } else { at[1].max(room) };
+            at[1] = if side == LandSide::Zmin {
+                at[1].min(d - room)
+            } else {
+                at[1].max(room)
+            };
             for i in 0..n {
                 let [x, z] = land.centre(i);
                 if lake_wet(x, z, at, rx, rz, nseed) {
@@ -356,7 +440,12 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
             if valley {
                 raise(&mut land, massif, d, &|x, z| lake_rise(x, z, at, rx, rz));
             }
-            lake = Some(PlanLake { x: round2(at[0]), z: round2(at[1]), rx: round2(rx), rz: round2(rz) });
+            lake = Some(PlanLake {
+                x: round2(at[0]),
+                z: round2(at[1]),
+                rx: round2(rx),
+                rz: round2(rz),
+            });
         }
         WaterKind::Island => {
             coast = coast_of(w, d, nseed);
@@ -372,14 +461,25 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
         }
         WaterKind::Ponds => {
             if valley {
-                raise(&mut land, massif, d, &|x, z| ((z - valley_z(x, d, nseed)).abs() - MASSIF_FLAT) / MASSIF_RISE);
+                raise(&mut land, massif, d, &|x, z| {
+                    ((z - valley_z(x, d, nseed)).abs() - MASSIF_FLAT) / MASSIF_RISE
+                });
             }
         }
         WaterKind::River => {
             let room = EDGE / 2.0 + bx.d + 40.0;
             let mut rr = mulberry32(xor_seed(seed, RIVER));
-            let middle = if side == LandSide::Zmax { [room, d] } else { [0.0, d - room] };
-            let p = river_drawn(&mut || rr.next(), d, middle, [round2(spot_x - bx.w / 2.0), round2(spot_x + bx.w / 2.0)]);
+            let middle = if side == LandSide::Zmax {
+                [room, d]
+            } else {
+                [0.0, d - room]
+            };
+            let p = river_drawn(
+                &mut || rr.next(),
+                d,
+                middle,
+                [round2(spot_x - bx.w / 2.0), round2(spot_x + bx.w / 2.0)],
+            );
             river_plan = Some(p);
             let r = River::of(p, w, nseed);
             for i in 0..n {
@@ -389,17 +489,30 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
                 }
             }
             if valley {
-                raise(&mut land, massif, d, &|x, z| ((z - r.z(x)).abs() - RIVER_FLAT) / MASSIF_RISE);
+                raise(&mut land, massif, d, &|x, z| {
+                    ((z - r.z(x)).abs() - RIVER_FLAT) / MASSIF_RISE
+                });
             }
             river = Some(r);
         }
     }
 
     // ---- the main town's site ----
-    let core = |c: Pt| rect(c[0] - SITE_CORE.w / 2.0, c[1] - SITE_CORE.d / 2.0, SITE_CORE.w, SITE_CORE.d);
+    let core = |c: Pt| {
+        rect(
+            c[0] - SITE_CORE.w / 2.0,
+            c[1] - SITE_CORE.d / 2.0,
+            SITE_CORE.w,
+            SITE_CORE.d,
+        )
+    };
     let wet_in = |land: &Cells, r: &Rect| {
         let mut wet = false;
-        cells_of(land, &rect(r.x - CELL, r.z - CELL, r.w + 2.0 * CELL, r.d + 2.0 * CELL), &mut |i| wet = wet || land.water[i] == 1);
+        cells_of(
+            land,
+            &rect(r.x - CELL, r.z - CELL, r.w + 2.0 * CELL, r.d + 2.0 * CELL),
+            &mut |i| wet = wet || land.water[i] == 1,
+        );
         wet
     };
     let steepness = |land: &Cells, r: &Rect| {
@@ -410,7 +523,10 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
         });
         if k != 0.0 { sum / k } else { 0.0 }
     };
-    let by_water = matches!(spec.water, WaterKind::Sea | WaterKind::Lake | WaterKind::River | WaterKind::Island);
+    let by_water = matches!(
+        spec.water,
+        WaterKind::Sea | WaterKind::Lake | WaterKind::River | WaterKind::Island
+    );
     let z_at = |land: &Cells, x: f64| -> Option<f64> {
         if by_water {
             let middle = match spec.water {
@@ -418,18 +534,45 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
                 WaterKind::Lake => lake.unwrap().z,
                 _ => river.as_ref().unwrap().z(x),
             };
-            let from = (d - 1.0).min(middle - if spec.water == WaterKind::Island { 0.0 } else { dir * 260.0 }).max(0.0);
-            let shore = shore_at(land, x - SITE_CORE.w / 2.0, x + SITE_CORE.w / 2.0, dir, from);
-            return Some(if shore.is_finite() { shore - dir * SITE_SHORE } else { d / 2.0 });
+            let from = (d - 1.0)
+                .min(
+                    middle
+                        - if spec.water == WaterKind::Island {
+                            0.0
+                        } else {
+                            dir * 260.0
+                        },
+                )
+                .max(0.0);
+            let shore = shore_at(
+                land,
+                x - SITE_CORE.w / 2.0,
+                x + SITE_CORE.w / 2.0,
+                dir,
+                from,
+            );
+            return Some(if shore.is_finite() {
+                shore - dir * SITE_SHORE
+            } else {
+                d / 2.0
+            });
         }
-        if valley { Some(valley_z(x, d, nseed)) } else { None }
+        if valley {
+            Some(valley_z(x, d, nseed))
+        } else {
+            None
+        }
     };
-    let spot: Pt = [spot_x, z_at(&land, spot_x).unwrap_or_else(|| d / 2.0 + range(rand, -0.08, 0.08) * d)];
+    let spot: Pt = [
+        spot_x,
+        z_at(&land, spot_x).unwrap_or_else(|| d / 2.0 + range(rand, -0.08, 0.08) * d),
+    ];
     let (x0, x1) = (
         (EDGE + SITE_CORE.w / 2.0).max(spot_x - SITE_LOOK * w),
         (w - EDGE - SITE_CORE.w / 2.0).min(spot_x + SITE_LOOK * w),
     );
-    let z_limit = |z: f64| (EDGE / 2.0 + SITE_CORE.d / 2.0).max((d - EDGE / 2.0 - SITE_CORE.d / 2.0).min(z));
+    let z_limit =
+        |z: f64| (EDGE / 2.0 + SITE_CORE.d / 2.0).max((d - EDGE / 2.0 - SITE_CORE.d / 2.0).min(z));
     let mut best: Option<(Pt, f64)> = None;
     let mut x = x0;
     while x <= x1 {
@@ -445,7 +588,13 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
             if wet_in(&land, &r) {
                 continue;
             }
-            let score = steepness(&land, &r) * SITE_STEEP + dist(p, spot) + if valley { land.at(p[0], p[1]) * SITE_HIGH } else { 0.0 };
+            let score = steepness(&land, &r) * SITE_STEEP
+                + dist(p, spot)
+                + if valley {
+                    land.at(p[0], p[1]) * SITE_HIGH
+                } else {
+                    0.0
+                };
             if best.is_none_or(|b| score < b.1) {
                 best = Some((p, score));
             }
@@ -460,26 +609,39 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
     // ---- ponds, out in the countryside, clear of the site ----
     let mut ponds: Vec<PlanPond> = Vec::new();
     if spec.water == WaterKind::Ponds {
-        let count = if spec.ponds[0] == spec.ponds[1] { spec.ponds[0] } else { between(&mut *rand, spec.ponds) };
+        let count = if spec.ponds[0] == spec.ponds[1] {
+            spec.ponds[0]
+        } else {
+            between(&mut *rand, spec.ponds)
+        };
         let (mut k, mut tries) = (0.0, 0);
         while k < count && tries < 200 {
             let r = range(rand, 14.0, 24.0);
             let c: Pt = [range(rand, 60.0, w - 60.0), range(rand, 60.0, d - 60.0)];
-            let skip = ((c[0] - site[0]).abs() < bx.w / 2.0 + POND_CLEAR + r && (c[1] - site[1]).abs() < bx.d / 2.0 + POND_CLEAR + r)
+            let skip = ((c[0] - site[0]).abs() < bx.w / 2.0 + POND_CLEAR + r
+                && (c[1] - site[1]).abs() < bx.d / 2.0 + POND_CLEAR + r)
                 || (tries < 100 && dist(c, site) > POND_NEAR + bx.w.max(bx.d) / 2.0)
                 || (tries < 150 && land.slope(land.cell(c[0], c[1])) > POND_STEEP)
-                || ponds.iter().any(|q| dist([q.x, q.z], c) < q.r + r + POND_APART);
+                || ponds
+                    .iter()
+                    .any(|q| dist([q.x, q.z], c) < q.r + r + POND_APART);
             tries += 1;
             if skip {
                 continue;
             }
             for i in 0..n {
                 let [x, z] = land.centre(i);
-                if dist([x, z], c) < r * (0.85 + fbm(x / 20.0, z / 20.0, nseed + 8.0 + k, 2, 0.0) * 0.5) {
+                if dist([x, z], c)
+                    < r * (0.85 + fbm(x / 20.0, z / 20.0, nseed + 8.0 + k, 2, 0.0) * 0.5)
+                {
                     land.water[i] = 1;
                 }
             }
-            ponds.push(PlanPond { x: round2(c[0]), z: round2(c[1]), r: round2(r) });
+            ponds.push(PlanPond {
+                x: round2(c[0]),
+                z: round2(c[1]),
+                r: round2(r),
+            });
             k += 1.0;
         }
     }
@@ -492,7 +654,9 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
         }
     });
     levels.sort_by(|a, b| a.total_cmp(b));
-    let level = levels.get((levels.len() as f64 * BUILT_LOW).floor() as usize).map_or(0.0, |&h| h as f64);
+    let level = levels
+        .get((levels.len() as f64 * BUILT_LOW).floor() as usize)
+        .map_or(0.0, |&h| h as f64);
 
     // ---- woods, meadows and hills ----
     let water_polys = match (&river, coast.is_empty()) {
@@ -511,7 +675,9 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
         }
         let [x, z] = land.centre(i);
         woods[i] = u8::from(noise[i] > cut);
-        if woods[i] == 0 && fbm(x / 70.0, z / 70.0, nseed + 11.0, 3, 0.0) > spec.meadow_cut.unwrap_or(0.58) {
+        if woods[i] == 0
+            && fbm(x / 70.0, z / 70.0, nseed + 11.0, 3, 0.0) > spec.meadow_cut.unwrap_or(0.58)
+        {
             meadow[i] = 1;
         }
         if land.height[i] > hc {
@@ -533,7 +699,14 @@ pub(super) fn planned(spec: &WorldSpec, seed: f64) -> Planned {
         coast: (!coast.is_empty()).then_some(coast),
         ponds: (!ponds.is_empty()).then_some(ponds),
     };
-    Planned { plan, land, water_polys, woods, meadow, hills }
+    Planned {
+        plan,
+        land,
+        water_polys,
+        woods,
+        meadow,
+        hills,
+    }
 }
 
 /// The side of a land as the landscape takes it.
@@ -546,7 +719,14 @@ pub(super) fn water_side(s: LandSide) -> WaterSide {
 
 /// A place's land as a draft with no town on it (see the TS's `bareDraft`).
 pub(super) fn bare_draft(content: &Content, spec: &WorldSpec, seed: f64) -> NeighbourhoodDraft {
-    let Planned { plan, land, water_polys, woods, meadow, hills } = planned(spec, seed);
+    let Planned {
+        plan,
+        land,
+        water_polys,
+        woods,
+        meadow,
+        hills,
+    } = planned(spec, seed);
     let (w, d, gw, gd) = (land.w, land.d, land.gw, land.gd);
     let mut stream = mulberry32(seed);
     let rand = &mut || stream.next();
@@ -558,9 +738,18 @@ pub(super) fn bare_draft(content: &Content, spec: &WorldSpec, seed: f64) -> Neig
     if plan.massif != 0.0 && !plan.massif.is_nan() {
         landscape.mountains = Some(js::round(plan.massif));
     }
-    let mut zones: Vec<WorldZone> = water_polys.iter().map(|p| WorldZone { kind: ZoneKind::Water, poly: p.clone() }).collect();
+    let mut zones: Vec<WorldZone> = water_polys
+        .iter()
+        .map(|p| WorldZone {
+            kind: ZoneKind::Water,
+            poly: p.clone(),
+        })
+        .collect();
     let zone = |kind: ZoneKind, mask: &[u8], least: f64| -> Vec<WorldZone> {
-        outlines(mask, gw, gd, least, CELL, f64::INFINITY).into_iter().map(|poly| WorldZone { kind, poly }).collect()
+        outlines(mask, gw, gd, least, CELL, f64::INFINITY)
+            .into_iter()
+            .map(|poly| WorldZone { kind, poly })
+            .collect()
     };
     zones.extend(zone(ZoneKind::Hill, &hills, 12.0));
     zones.extend(zone(ZoneKind::Meadow, &meadow, 6.0));
@@ -582,7 +771,11 @@ pub(super) fn bare_draft(content: &Content, spec: &WorldSpec, seed: f64) -> Neig
             cell: CELL,
             cols: gw as f64,
             rows: gd as f64,
-            h: land.height.iter().map(|&h| (h as f64 - level) as f32).collect(),
+            h: land
+                .height
+                .iter()
+                .map(|&h| (h as f64 - level) as f32)
+                .collect(),
         }),
         land: None,
         plan: Some(plan),
@@ -688,13 +881,18 @@ impl DryLand {
 
     fn holds(&self, r: &Rect, by: f64) -> bool {
         let (x0, z0) = (((r.x - by) / CELL).floor(), ((r.z - by) / CELL).floor());
-        let (x1, z1) = (((r.x + r.w + by) / CELL).floor() + 1.0, ((r.z + r.d + by) / CELL).floor() + 1.0);
+        let (x1, z1) = (
+            ((r.x + r.w + by) / CELL).floor() + 1.0,
+            ((r.z + r.d + by) / CELL).floor() + 1.0,
+        );
         if x0 < 0.0 || z0 < 0.0 || x1 > self.gw as f64 || z1 > self.gd as f64 {
             return false;
         }
         let g = self.gw + 1;
         let (x0, z0, x1, z1) = (x0 as usize, z0 as usize, x1 as usize, z1 as usize);
-        self.sat[z1 * g + x1] - self.sat[z0 * g + x1] - self.sat[z1 * g + x0] + self.sat[z0 * g + x0] == 0
+        self.sat[z1 * g + x1] - self.sat[z0 * g + x1] - self.sat[z1 * g + x0]
+            + self.sat[z0 * g + x0]
+            == 0
     }
 
     /// The place nearest box `r`'s (8 m steps within `bounds`) where it and `by` m round it stand on dry land.
@@ -723,10 +921,17 @@ impl DryLand {
 
 /// A shaped land with a town laid on it (see the TS's `settleTown`): a copy, flat under what is built and rising back
 /// round it, never below a bank over the water beside it; its cover (`cover` first) open within 2 m of anything built.
-pub(super) fn settle_town(field: &Land, built: &BuiltLand, cover: &mut dyn FnMut(&mut Land)) -> Land {
+pub(super) fn settle_town(
+    field: &Land,
+    built: &BuiltLand,
+    cover: &mut dyn FnMut(&mut Land),
+) -> Land {
     let (cols, rows) = (field.cols as usize, field.rows as usize);
     let follow = field.seeded == "follow";
-    let mut out = Land { edited: if follow { field.edited } else { true }, ..field.clone() };
+    let mut out = Land {
+        edited: if follow { field.edited } else { true },
+        ..field.clone()
+    };
     let guard = Protection::new(cols, rows, Some(built));
     let wet = |out: &Land, k: usize| out.wl[k] != NONE && out.wl[k] > out.h[k];
     if !follow {
@@ -748,8 +953,18 @@ pub(super) fn settle_town(field: &Land, built: &BuiltLand, cover: &mut dyn FnMut
                     continue;
                 }
                 let mut top = f64::NEG_INFINITY;
-                for (ni, nj) in [(i as i64 - 1, j as i64), (i as i64 + 1, j as i64), (i as i64, j as i64 - 1), (i as i64, j as i64 + 1)] {
-                    if ni >= 0 && nj >= 0 && (ni as usize) < cols && (nj as usize) < rows && wet(&out, nj as usize * cols + ni as usize) {
+                for (ni, nj) in [
+                    (i as i64 - 1, j as i64),
+                    (i as i64 + 1, j as i64),
+                    (i as i64, j as i64 - 1),
+                    (i as i64, j as i64 + 1),
+                ] {
+                    if ni >= 0
+                        && nj >= 0
+                        && (ni as usize) < cols
+                        && (nj as usize) < rows
+                        && wet(&out, nj as usize * cols + ni as usize)
+                    {
                         top = top.max(out.wl[nj as usize * cols + ni as usize] as f64 + GRADE_BANK);
                     }
                 }
@@ -810,22 +1025,44 @@ pub(super) fn mirrored(shape: &RoadLayout, box_: Box) -> RoadLayout {
                 r
             })
             .collect(),
-        greens: shape.greens.as_ref().map(|g| g.iter().map(|g| g.iter().map(|&p| flip(p)).collect()).collect()),
+        greens: shape.greens.as_ref().map(|g| {
+            g.iter()
+                .map(|g| g.iter().map(|&p| flip(p)).collect())
+                .collect()
+        }),
         centre: shape.centre.map(flip),
-        water: shape.water.map(|w| if w == WaterSide::Zmin { WaterSide::Zmax } else { WaterSide::Zmin }),
+        water: shape.water.map(|w| {
+            if w == WaterSide::Zmin {
+                WaterSide::Zmax
+            } else {
+                WaterSide::Zmin
+            }
+        }),
     }
 }
 
 /// The side of a town at `at` its water is on (`sideOf`).
 pub(super) fn side_of(plan: &LandPlan, at: Pt, river: Option<&River>, d: f64) -> WaterSide {
     if let Some(r) = river {
-        return if at[1] < r.z(at[0]) { WaterSide::Zmax } else { WaterSide::Zmin };
+        return if at[1] < r.z(at[0]) {
+            WaterSide::Zmax
+        } else {
+            WaterSide::Zmin
+        };
     }
     if let Some(l) = plan.lake {
-        return if at[1] < l.z { WaterSide::Zmax } else { WaterSide::Zmin };
+        return if at[1] < l.z {
+            WaterSide::Zmax
+        } else {
+            WaterSide::Zmin
+        };
     }
     if plan.coast.is_some() {
-        return if at[1] < d / 2.0 { WaterSide::Zmin } else { WaterSide::Zmax };
+        return if at[1] < d / 2.0 {
+            WaterSide::Zmin
+        } else {
+            WaterSide::Zmax
+        };
     }
     water_side(plan.side)
 }
@@ -833,7 +1070,10 @@ pub(super) fn side_of(plan: &LandPlan, at: Pt, river: Option<&River>, d: f64) ->
 /// How high the land stands over the level the towns are built at (`reliefOf`), in decimetres per 16 m cell.
 pub(super) fn relief_of(land: &Cells, built: &[Rect], at: Option<f64>) -> Relief {
     let k = (RELIEF / CELL) as usize;
-    let (cols, rows) = ((land.w / RELIEF).ceil() as usize, (land.d / RELIEF).ceil() as usize);
+    let (cols, rows) = (
+        (land.w / RELIEF).ceil() as usize,
+        (land.d / RELIEF).ceil() as usize,
+    );
     let mut mean = vec![0f32; cols * rows];
     let mut wet = vec![0u8; cols * rows];
     for r in 0..rows {
@@ -869,7 +1109,10 @@ pub(super) fn relief_of(land: &Cells, built: &[Rect], at: Option<f64>) -> Relief
             r += 1.0;
         }
     }
-    let mut levels: Vec<f32> = (0..cols * rows).filter(|&i| on[i] != 0 && wet[i] == 0).map(|i| mean[i]).collect();
+    let mut levels: Vec<f32> = (0..cols * rows)
+        .filter(|&i| on[i] != 0 && wet[i] == 0)
+        .map(|i| mean[i])
+        .collect();
     levels.sort_by(|a, b| a.total_cmp(b));
     let level = at.unwrap_or_else(|| levels.get(levels.len() / 2).map_or(0.0, |&h| h as f64));
     Relief {
@@ -877,13 +1120,23 @@ pub(super) fn relief_of(land: &Cells, built: &[Rect], at: Option<f64>) -> Relief
         cols: cols as f64,
         rows: rows as f64,
         h: (0..cols * rows)
-            .map(|i| if wet[i] != 0 { 0.0 } else { f64::max(0.0, js::round((mean[i] as f64 - level) * 10.0)) + 0.0 })
+            .map(|i| {
+                if wet[i] != 0 {
+                    0.0
+                } else {
+                    f64::max(0.0, js::round((mean[i] as f64 - level) * 10.0)) + 0.0
+                }
+            })
             .collect(),
     }
 }
 
 /// The land's signed heights (`heightsOf`): each 8 m cell's height less the level the towns are built at.
-pub(super) fn heights_of(land: &Cells, built: &[Rect], roads: &[client_base::protocol_town::RoadPlan]) -> DraftHeights {
+pub(super) fn heights_of(
+    land: &Cells,
+    built: &[Rect],
+    roads: &[client_base::protocol_town::RoadPlan],
+) -> DraftHeights {
     let (gw, gd) = (land.gw, land.gd);
     let mut on = vec![0u8; gw * gd];
     for b in built {
@@ -899,18 +1152,27 @@ pub(super) fn heights_of(land: &Cells, built: &[Rect], roads: &[client_base::pro
             }
         }
     }
-    let mut levels: Vec<f32> = (0..gw * gd).filter(|&i| on[i] != 0 && land.water[i] == 0).map(|i| land.height[i]).collect();
+    let mut levels: Vec<f32> = (0..gw * gd)
+        .filter(|&i| on[i] != 0 && land.water[i] == 0)
+        .map(|i| land.height[i])
+        .collect();
     levels.sort_by(|a, b| a.total_cmp(b));
-    let level = levels.get((levels.len() as f64 * BUILT_LOW).floor() as usize).map_or(0.0, |&h| h as f64);
-    DraftHeights { cell: CELL, cols: gw as f64, rows: gd as f64, h: land.height.iter().map(|&h| (h as f64 - level) as f32).collect() }
+    let level = levels
+        .get((levels.len() as f64 * BUILT_LOW).floor() as usize)
+        .map_or(0.0, |&h| h as f64);
+    DraftHeights {
+        cell: CELL,
+        cols: gw as f64,
+        rows: gd as f64,
+        h: land
+            .height
+            .iter()
+            .map(|&h| (h as f64 - level) as f32)
+            .collect(),
+    }
 }
 
 /// The plan of the land `kind` with `options` from `seed` (`planLand`).
 pub fn plan_land(spec: &WorldSpec, seed: f64) -> LandPlan {
     planned(spec, seed).plan
-}
-
-/// Draws from a `Mulberry32` as a JS `() => number`.
-pub(super) fn draw(m: &mut Mulberry32) -> impl FnMut() -> f64 + '_ {
-    move || m.next()
 }

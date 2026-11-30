@@ -10,6 +10,10 @@ mod pieces;
 mod ways;
 
 #[cfg(test)]
+mod ported;
+#[cfg(test)]
+mod preview;
+#[cfg(test)]
 mod tests;
 
 use std::cell::RefCell;
@@ -21,8 +25,8 @@ use client_base::js;
 use client_base::noise::{between, clamp01, fbm, forkable, mulberry32};
 use client_base::pmath;
 use client_base::protocol_town::{
-    CarPark, Hills, ParkingBay, RoadCrossing, RoadEnd, RoadKind, RoadPlan, TownArea, TownAreaKind, TownSize, WaterSide,
-    WorldSize, WorldZone, ZoneKind as WorldZoneKind,
+    CarPark, Hills, ParkingBay, RoadCrossing, RoadEnd, RoadKind, RoadPlan, TownArea, TownAreaKind,
+    TownSize, WaterSide, WorldSize, WorldZone, ZoneKind as WorldZoneKind,
 };
 use client_base::road_kinds::is_separated;
 
@@ -37,42 +41,48 @@ use crate::land_edit::{BuiltLand, deck_tiles, land_zones, wet_tiles};
 use crate::land_follow::GENTLE_TILT;
 use crate::land_masks::{outlines, rasterize, rle};
 use crate::land_pieces::{Bounds, DryPieces, bridge_sites, dry_pieces};
-use crate::motorway::{Area, MotorwayRoute, MotorwaySite, clear_of_motorway, route_motorway, with_villages};
+use crate::motorway::{
+    Area, MotorwayRoute, MotorwaySite, clear_of_motorway, route_motorway, with_villages,
+};
 use crate::oneway::one_way_pairs;
 use crate::open_draft::{Centre, CentreOutline, LandPlan, OpenWorldDraft};
 use crate::parking::{
-    Also, CarParkLaid, Drives, LOOSE_BEND, PARK_BEND, ParkAs, beside_place, by_square, clear_of_drives, drive_lines,
-    park_along, verge_parking,
+    Also, CarParkLaid, Drives, LOOSE_BEND, PARK_BEND, ParkAs, beside_place, by_square,
+    clear_of_drives, drive_lines, park_along, verge_parking,
 };
 use crate::place_lots::{PlaceWhat, place_of_template};
 use crate::places::area_size;
 use crate::roads::{
-    Pt, RoadIndex, centroid, crop_roads, dist, evenly, inside, keep_of, lengths, point_at, raster_roads, round2,
-    straight_around,
+    Pt, RoadIndex, centroid, crop_roads, dist, evenly, inside, keep_of, lengths, point_at,
+    raster_roads, round2, straight_around,
 };
-use crate::town::{At, BIG_COURTS, LotPlacer, footprint_in, frontage_of, reaches_road, wanted_lots};
+use crate::town::{
+    At, BIG_COURTS, LotPlacer, footprint_in, frontage_of, reaches_road, wanted_lots,
+};
 use crate::town_types::{
-    Diagnostics, Dropped, Frontage, LotSize, NeighbourhoodDraft, PlotSlot, PublicKind, Rect, SlotKind, Templates,
-    Unplaced, VillagesLeft, WorldInfo, bounds_of, plot_rect,
+    Diagnostics, Dropped, Frontage, LotSize, NeighbourhoodDraft, PlotSlot, PublicKind, Rect,
+    SlotKind, Templates, Unplaced, VillagesLeft, WorldInfo, bounds_of, plot_rect,
 };
 use crate::world::{
-    WaterKind, WildBoxes, WorldSpec, WorldStep, avenue_name, legacy_kind, place_of, spec_of, street_names, world_name,
-    world_tagline,
+    WaterKind, WildBoxes, WorldSpec, WorldStep, avenue_name, legacy_kind, place_of, spec_of,
+    street_names, world_name, world_tagline,
 };
 use crate::world_options::PartialWorldOptions;
 
 pub use crate::bridges::{BRIDGE_IN, BRIDGE_SPAN, DECK_PAST};
 pub use land::{River, cells8, island_sea, plan_land};
 pub use pieces::{
-    AreaPlan, FARM_SHOP_REACH, Hamlet, HamletSite, Laying, along_country_roads, area_centre, corners_of, farm_shops,
-    hamlet_fits, hamlet_lots, hamlet_of, join_up, meets_of, name_lots, named_lots, paraded, place_reaches, put_area,
-    put_hamlet, put_place, rect, settle_roads, site_for, terrace_rows, trail_to,
+    AreaPlan, FARM_SHOP_REACH, Hamlet, HamletSite, Laying, Region, Spot, along_country_roads,
+    area_centre, corners_of, farm_shops, hamlet_fits, hamlet_lots, hamlet_of, join_up, meets_of,
+    name_lots, named_lots, paraded, place_reaches, put_area, put_hamlet, put_place, rect,
+    settle_roads, site_for, terrace_rows, trail_to,
 };
 
 use land::{
-    DryLand, LAKE_WORLD, MASSIF_FLAT, MASSIF_NEAR, MASSIF_RISE, RIVER, RIVER_FLAT, across, add_height, bare_draft,
-    coast_of, heights_of, hill_cut, island_rise, lake_rise, lake_wet, mirrored, relief_of, settle_town, shore_at,
-    shore_of, side_of, town_cover, valley_z, water_side, woods_noise,
+    DryLand, LAKE_WORLD, MASSIF_FLAT, MASSIF_NEAR, MASSIF_RISE, RIVER, RIVER_FLAT, across,
+    add_height, bare_draft, coast_of, heights_of, hill_cut, island_rise, lake_rise, lake_wet,
+    mirrored, relief_of, settle_town, shore_at, shore_of, side_of, town_cover, valley_z,
+    water_side, woods_noise,
 };
 use pieces::{boxes_near, straight};
 use ways::{Link, Ways};
@@ -119,7 +129,15 @@ const HOMES_PER_SPACE_VILLAGE: f64 = 15.0;
 pub const SQUARE_BAYS: [usize; 2] = [6, 10];
 pub const PLACE_BAYS: [usize; 2] = [4, 6];
 /// The places a car park is laid beside (their layouts).
-pub const BIG_PLACES: [&str; 7] = ["school", "leisure", "medical", "hotel", "townHall", "gardenCentre", "church"];
+pub const BIG_PLACES: [&str; 7] = [
+    "school",
+    "leisure",
+    "medical",
+    "hotel",
+    "townHall",
+    "gardenCentre",
+    "church",
+];
 /// How far out from its heart a main town is built up before its houses go down, of the way to its box's corners.
 const INNER: f64 = 0.5;
 /// How far past an area's box the country roads into it are built along (m).
@@ -188,7 +206,9 @@ fn off_rect(r: &Rect, [x, z]: Pt) -> f64 {
 
 fn by_num(a: f64, b: f64) -> std::cmp::Ordering {
     // (A JS sort's comparator `a - b`: NaN keeps the order.)
-    (a - b).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal)
+    (a - b)
+        .partial_cmp(&0.0)
+        .unwrap_or(std::cmp::Ordering::Equal)
 }
 
 /// A `w` × `d` mask of tiles grown by `by` tiles every way (a square round each).
@@ -265,7 +285,7 @@ fn merged(a: &PartialWorldOptions, b: &PartialWorldOptions) -> PartialWorldOptio
 
 /// The spec of `kind` with `options` (a legacy kind's town size unless given).
 pub fn spec_for(kind: &str, options: &PartialWorldOptions) -> WorldSpec {
-    let mut chosen = options.clone();
+    let mut chosen = *options;
     if let Some((_, town)) = legacy_kind(kind) {
         chosen.town = chosen.town.or(town);
     }
@@ -273,7 +293,12 @@ pub fn spec_for(kind: &str, options: &PartialWorldOptions) -> WorldSpec {
 }
 
 /// A place's land, with no town on it (step 1): `kind` with `options` from `seed` (see the TS's `landDraft`).
-pub fn land_draft(content: &Content, kind: &str, options: &PartialWorldOptions, seed: f64) -> NeighbourhoodDraft {
+pub fn land_draft(
+    content: &Content,
+    kind: &str,
+    options: &PartialWorldOptions,
+    seed: f64,
+) -> NeighbourhoodDraft {
     bare_draft(content, &spec_for(kind, options), seed)
 }
 
@@ -293,15 +318,22 @@ pub fn lay_on(
     };
     let kind = place_of(land.world.as_ref().map_or("country", |w| w.kind.as_str()));
     let plan = open.and_then(|o| o.plan.clone());
-    let own: PartialWorldOptions =
-        land.world.as_ref().and_then(|w| w.options.as_ref()).map(PartialWorldOptions::from).unwrap_or_default();
+    let own: PartialWorldOptions = land
+        .world
+        .as_ref()
+        .and_then(|w| w.options.as_ref())
+        .map(PartialWorldOptions::from)
+        .unwrap_or_default();
     let mut all = merged(&own, options);
     if let Some(p) = &plan {
         all.size = Some(p.size);
     }
     let spec = spec_of(kind, &all);
     let seed = land.seed.or(plan.as_ref().map(|p| p.seed)).unwrap_or(1.0);
-    let lay = LayOptions { plan: plan.or_else(|| lay.plan.clone()), ..lay.clone() };
+    let lay = LayOptions {
+        plan: plan.or_else(|| lay.plan.clone()),
+        ..lay.clone()
+    };
     generate_from_spec(content, t, &spec, seed, name, step, Some(field), Some(&lay))
 }
 
@@ -319,11 +351,31 @@ pub fn generate_world(
     land: Option<&Land>,
 ) -> Result<NeighbourhoodDraft, String> {
     if let Some(l) = land {
-        return generate_from_spec(content, t, &spec_for(kind, options), seed, name, step, Some(l), None);
+        return generate_from_spec(
+            content,
+            t,
+            &spec_for(kind, options),
+            seed,
+            name,
+            step,
+            Some(l),
+            None,
+        );
     }
     let bare = land_draft(content, kind, options, seed);
-    let lay = LayOptions { water_kept: true, ..Default::default() };
-    lay_on(content, t, &bare, &PartialWorldOptions::default(), &lay, name, step)
+    let lay = LayOptions {
+        water_kept: true,
+        ..Default::default()
+    };
+    lay_on(
+        content,
+        t,
+        &bare,
+        &PartialWorldOptions::default(),
+        &lay,
+        name,
+        step,
+    )
 }
 
 /// What `villages_from` puts down: a hamlet, its box's corner, whether it is turned across.
@@ -358,6 +410,13 @@ struct SiteFit {
     plane: Option<Plane>,
 }
 
+/// An area's named places to go down once every home has found room: its units (the main town's), its frontage near
+/// its heart, the area.
+type Later = (Option<Vec<Unplaced>>, Vec<Frontage>, usize);
+
+/// A site's fit's key: the candidate, the box's width and depth, how far the generator relaxed (as bits).
+type SiteKey = (usize, u64, u64, u64);
+
 /// The world being laid before its country roads: what the villages are placed against.
 struct Gen<'g> {
     content: &'g Content,
@@ -373,7 +432,7 @@ struct Gen<'g> {
     dry: Option<&'g DryPieces>,
     w: f64,
     d: f64,
-    site_fits: RefCell<HashMap<(usize, u64, u64, u64), Option<SiteFit>>>,
+    site_fits: RefCell<HashMap<SiteKey, Option<SiteFit>>>,
     planes: RefCell<HashMap<[u64; 4], Plane>>,
 }
 
@@ -417,7 +476,11 @@ impl Gen<'_> {
             pts.push(land.centre(i));
             hs.push(land.height[i] as f64);
         });
-        let n = if pts.is_empty() { 1.0 } else { pts.len() as f64 };
+        let n = if pts.is_empty() {
+            1.0
+        } else {
+            pts.len() as f64
+        };
         let cx = pts.iter().fold(0.0, |t, p| t + p[0]) / n;
         let cz = pts.iter().fold(0.0, |t, p| t + p[1]) / n;
         let mean = hs.iter().fold(0.0, |t, h| t + h) / n;
@@ -431,14 +494,23 @@ impl Gen<'_> {
             szh += dz * dh;
         }
         let det = sxx * szz - sxz * sxz;
-        let (mut bx, mut bz) =
-            if det.abs() > 1e-9 { ((sxh * szz - szh * sxz) / det, (szh * sxx - sxh * sxz) / det) } else { (0.0, 0.0) };
+        let (mut bx, mut bz) = if det.abs() > 1e-9 {
+            ((sxh * szz - szh * sxz) / det, (szh * sxx - sxh * sxz) / det)
+        } else {
+            (0.0, 0.0)
+        };
         let tilt = pmath::hypot(bx, bz);
         if tilt > GENTLE_TILT {
             bx = (bx * GENTLE_TILT) / tilt;
             bz = (bz * GENTLE_TILT) / tilt;
         }
-        let p = Plane { mean, bx, bz, cx, cz };
+        let p = Plane {
+            mean,
+            bx,
+            bz,
+            cx,
+            cz,
+        };
         self.planes.borrow_mut().insert(rect_key(r), p);
         p
     }
@@ -446,7 +518,8 @@ impl Gen<'_> {
     /// Whether box `r` (its plane `own`) and box `o` are too far apart in height where they come nearest.
     fn planes_apart(&self, own: &Plane, r: &Rect, o: &Rect) -> bool {
         let (pa, pb) = facing_pts(r, o);
-        (own.at(pa) - self.plane_of(o).at(pb)).abs() > REACHABLE * COUNTRY_GRADE * rect_gap(r, o) + PLANE_SLACK
+        (own.at(pa) - self.plane_of(o).at(pb)).abs()
+            > REACHABLE * COUNTRY_GRADE * rect_gap(r, o) + PLANE_SLACK
     }
 
     fn quarter(&self, p: Pt) -> u8 {
@@ -484,10 +557,12 @@ impl Gen<'_> {
                     relax,
                     clear: None,
                 };
-                let fit = hamlet_fits(self.land, self.candidates[at], [bw, bd], &site).map(|(rect, steep)| {
-                    let plane = (!self.spec.classic).then(|| self.plane_of(&rect));
-                    SiteFit { rect, steep, plane }
-                });
+                let fit = hamlet_fits(self.land, self.candidates[at], [bw, bd], &site).map(
+                    |(rect, steep)| {
+                        let plane = (!self.spec.classic).then(|| self.plane_of(&rect));
+                        SiteFit { rect, steep, plane }
+                    },
+                );
                 self.site_fits.borrow_mut().insert(key, fit.clone());
                 fit
             }
@@ -506,7 +581,7 @@ impl Gen<'_> {
         from: usize,
         target: usize,
         clear: Option<&dyn Fn(&Rect) -> bool>,
-        region: Option<&dyn Fn(&Rect, f64) -> bool>,
+        region: Option<Region>,
         draw: &mut Rand,
     ) -> Vec<Put> {
         let spec = self.spec;
@@ -514,7 +589,12 @@ impl Gen<'_> {
         let mut boxes: Vec<Rect> = plans.iter().map(|a| a.rect.clone()).collect();
         let mut centres: Vec<Pt> = plans.iter().map(|a| a.centre).collect();
         let mut names: Vec<String> = plans.iter().map(|a| a.name.clone()).collect();
-        let mut aside = Laying { w: self.w, d: self.d, roads: Vec::new(), plans: Vec::new() };
+        let mut aside = Laying {
+            w: self.w,
+            d: self.d,
+            roads: Vec::new(),
+            plans: Vec::new(),
+        };
         let mut out = Vec::new();
         let mut n = from;
         let mut relax = 0.0;
@@ -525,21 +605,44 @@ impl Gen<'_> {
             let (bw, bd) = if swap { (hb.d, hb.w) } else { (hb.w, hb.d) };
             let mut best: Option<(Pt, f64)> = None;
             for j in 0..self.candidates.len() {
-                let at = if relax != 0.0 { self.candidates.len() - 1 - j } else { j };
+                let at = if relax != 0.0 {
+                    self.candidates.len() - 1 - j
+                } else {
+                    j
+                };
                 let p = self.candidates[at];
-                let near = centres.iter().fold(f64::INFINITY, |m, &c| m.min(dist(c, p)));
+                let near = centres
+                    .iter()
+                    .fold(f64::INFINITY, |m, &c| m.min(dist(c, p)));
                 if near < AREA_APART || near > AREA_REACH + relax * 90.0 {
                     continue;
                 }
                 let fit = if self.dry.is_some() {
-                    let site = HamletSite { water: spec.water, boxes: &boxes, region, crossings: &self.crossings, relax, clear };
-                    hamlet_fits(land, p, [bw, bd], &site).map(|(rect, steep)| SiteFit { rect, steep, plane: None })
+                    let site = HamletSite {
+                        water: spec.water,
+                        boxes: &boxes,
+                        region,
+                        crossings: &self.crossings,
+                        relax,
+                        clear,
+                    };
+                    hamlet_fits(land, p, [bw, bd], &site).map(|(rect, steep)| SiteFit {
+                        rect,
+                        steep,
+                        plane: None,
+                    })
                 } else {
                     self.site_fit(at, bw, bd, relax, &boxes, clear)
                 };
                 let Some(fit) = fit else { continue };
                 if self.reachable {
-                    let joins = (0..centres.len()).fold(0, |a, k| if dist(centres[k], p) < dist(centres[a], p) { k } else { a });
+                    let joins = (0..centres.len()).fold(0, |a, k| {
+                        if dist(centres[k], p) < dist(centres[a], p) {
+                            k
+                        } else {
+                            a
+                        }
+                    });
                     if (self.box_height(&fit.rect) - self.box_height(&boxes[joins])).abs()
                         > REACHABLE * COUNTRY_GRADE * rect_gap(&fit.rect, &boxes[joins])
                     {
@@ -550,7 +653,10 @@ impl Gen<'_> {
                 let jitter = draw() * 0.5;
                 if !spec.classic {
                     let plane = fit.plane.unwrap_or_else(|| self.plane_of(&fit.rect));
-                    if boxes.iter().any(|o| self.planes_apart(&plane, &fit.rect, o)) {
+                    if boxes
+                        .iter()
+                        .any(|o| self.planes_apart(&plane, &fit.rect, o))
+                    {
                         continue;
                     }
                 }
@@ -564,17 +670,39 @@ impl Gen<'_> {
                 let mut score = (near - AREA_AIM).abs() / 40.0
                     + fit.steep * 40.0
                     + land.at(p[0], p[1]) * low
-                    + if held.contains(&self.quarter(p)) { 0.0 } else { -5.0 };
+                    + if held.contains(&self.quarter(p)) {
+                        0.0
+                    } else {
+                        -5.0
+                    };
                 if n == 0 && spec.water == WaterKind::Sea {
-                    score += if land.wet(p[0], p[1], bw.max(bd) / 2.0 + 70.0) { -6.0 } else { 6.0 };
+                    score += if land.wet(p[0], p[1], bw.max(bd) / 2.0 + 70.0) {
+                        -6.0
+                    } else {
+                        6.0
+                    };
                 }
                 if n == 0 && self.river.is_some() {
-                    score += if self.bank(p) != self.bank(self.main_centre) { -6.0 } else { 6.0 };
+                    score += if self.bank(p) != self.bank(self.main_centre) {
+                        -6.0
+                    } else {
+                        6.0
+                    };
                 }
                 if n == 0 && spec.water == WaterKind::Lake {
                     let (lake, mc) = (self.lake, self.main_centre);
-                    score += (if (p[0] - lake[0]) * (mc[0] - lake[0]) + (p[1] - lake[1]) * (mc[1] - lake[1]) < 0.0 { -6.0 } else { 6.0 })
-                        + if land.wet(p[0], p[1], bw.max(bd) / 2.0 + 60.0) { -3.0 } else { 3.0 };
+                    score += (if (p[0] - lake[0]) * (mc[0] - lake[0])
+                        + (p[1] - lake[1]) * (mc[1] - lake[1])
+                        < 0.0
+                    {
+                        -6.0
+                    } else {
+                        6.0
+                    }) + if land.wet(p[0], p[1], bw.max(bd) / 2.0 + 60.0) {
+                        -3.0
+                    } else {
+                        3.0
+                    };
                 }
                 score += jitter;
                 if best.is_none_or(|b| score < b.1) {
@@ -630,7 +758,10 @@ fn rect_gap(a: &Rect, b: &Rect) -> f64 {
 /// A straight road from `a` to `b` over the water (`bridge`: its deck, set once the roads are cut to the world).
 fn crossing(a: Pt, b: Pt, ends: [RoadEnd; 2], name: String) -> RoadPlan {
     RoadPlan {
-        points: evenly(&[a, b], 1.0).iter().map(|&[x, z]| [round2(x), round2(z)]).collect(),
+        points: evenly(&[a, b], 1.0)
+            .iter()
+            .map(|&[x, z]| [round2(x), round2(z)])
+            .collect(),
         width: crate::country_router::ROAD_WIDTH,
         ends,
         name: Some(name),
@@ -647,9 +778,14 @@ fn crossing(a: Pt, b: Pt, ends: [RoadEnd; 2], name: String) -> RoadPlan {
 }
 
 /// The land on the pieces of `linked` (`holds`), on a land cut into pieces.
-fn linked_region<'a>(dry: Option<&'a DryPieces>, linked: &[i32]) -> Option<Box<dyn Fn(&Rect, f64) -> bool + 'a>> {
+type RegionBox<'a> = Box<dyn Fn(&Rect, f64) -> bool + 'a>;
+
+fn linked_region<'a>(dry: Option<&'a DryPieces>, linked: &[i32]) -> Option<RegionBox<'a>> {
     let ids = linked.to_vec();
-    dry.map(|dp| Box::new(move |r: &Rect, by: f64| ids.iter().any(|&id| dp.holds(id, r, by))) as Box<dyn Fn(&Rect, f64) -> bool + 'a>)
+    dry.map(|dp| {
+        Box::new(move |r: &Rect, by: f64| ids.iter().any(|&id| dp.holds(id, r, by)))
+            as RegionBox<'a>
+    })
 }
 
 /// A village on every piece of dry land big enough for one that a crossing reaches from a piece with an area on it
@@ -669,11 +805,21 @@ fn village_per_piece(
     let (w, d) = (g.w, g.d);
     let spec = g.spec;
     for s in bridge_sites(wet1m, w as usize, d as usize, PIECE_SPAN, 24.0) {
-        let a: Pt = [round2(s.a[0] - s.u[0] * BRIDGE_IN), round2(s.a[1] - s.u[1] * BRIDGE_IN)];
-        let b: Pt = [round2(s.b[0] + s.u[0] * BRIDGE_IN), round2(s.b[1] + s.u[1] * BRIDGE_IN)];
+        let a: Pt = [
+            round2(s.a[0] - s.u[0] * BRIDGE_IN),
+            round2(s.a[1] - s.u[1] * BRIDGE_IN),
+        ];
+        let b: Pt = [
+            round2(s.b[0] + s.u[0] * BRIDGE_IN),
+            round2(s.b[1] + s.u[1] * BRIDGE_IN),
+        ];
         let (pa, pb) = (pieces.of(a), pieces.of(b));
         if pa >= 0 && pb >= 0 && pa != pb {
-            links.push(Link { a, b, pieces: [pa, pb] });
+            links.push(Link {
+                a,
+                b,
+                pieces: [pa, pb],
+            });
         }
     }
     let hb = spec.hamlet.box_;
@@ -681,26 +827,41 @@ fn village_per_piece(
     let reaches = |links: &[Link], linked: &[i32], id: i32| -> Vec<Link> {
         links
             .iter()
-            .filter(|l| (l.pieces[0] == id && linked.contains(&l.pieces[1])) || (l.pieces[1] == id && linked.contains(&l.pieces[0])))
+            .filter(|l| {
+                (l.pieces[0] == id && linked.contains(&l.pieces[1]))
+                    || (l.pieces[1] == id && linked.contains(&l.pieces[0]))
+            })
             .cloned()
             .collect()
     };
     let mut tried: Vec<i32> = Vec::new();
     let mut n = 0;
-    loop {
-        let Some(id) = pieces.by_size.iter().copied().find(|&k| {
-            !tried.contains(&k) && !linked.contains(&k) && pieces.sizes[k as usize] >= least && !reaches(links, linked, k).is_empty()
-        }) else {
-            break;
-        };
+    while let Some(id) = pieces.by_size.iter().copied().find(|&k| {
+        !tried.contains(&k)
+            && !linked.contains(&k)
+            && pieces.sizes[k as usize] >= least
+            && !reaches(links, linked, k).is_empty()
+    }) {
         tried.push(id);
         let ends: Vec<(Pt, Vec<Pt>)> = reaches(links, linked, id)
             .iter()
-            .map(|l| (if l.pieces[0] == id { l.a } else { l.b }, evenly(&[l.a, l.b], 4.0)))
+            .map(|l| {
+                (
+                    if l.pieces[0] == id { l.a } else { l.b },
+                    evenly(&[l.a, l.b], 4.0),
+                )
+            })
             .collect();
         let boxes: Vec<Rect> = laying.plans.iter().map(|a| a.rect.clone()).collect();
         let holds = |r: &Rect, by: f64| pieces.holds(id, r, by);
-        let site = HamletSite { water: spec.water, boxes: &boxes, region: Some(&holds), crossings: &g.crossings, relax: 0.0, clear: off_route };
+        let site = HamletSite {
+            water: spec.water,
+            boxes: &boxes,
+            region: Some(&holds),
+            crossings: &g.crossings,
+            relax: 0.0,
+            clear: off_route,
+        };
         let first = rand() < 0.35;
         let mut best: Option<(Pt, bool, f64)> = None;
         for swap in [first, !first] {
@@ -711,30 +872,66 @@ fn village_per_piece(
                 while x <= w - EDGE - bw / 2.0 {
                     let p: Pt = [x, z];
                     x += 16.0;
-                    if pieces.of(p) != id || !pieces.holds(id, &rect(js::round(p[0] - bw / 2.0), js::round(p[1] - bd / 2.0), bw, bd), 24.0) {
+                    if pieces.of(p) != id
+                        || !pieces.holds(
+                            id,
+                            &rect(
+                                js::round(p[0] - bw / 2.0),
+                                js::round(p[1] - bd / 2.0),
+                                bw,
+                                bd,
+                            ),
+                            24.0,
+                        )
+                    {
                         continue;
                     }
-                    if laying.plans.iter().fold(f64::INFINITY, |m, a| m.min(dist(a.centre, p))) < AREA_APART {
+                    if laying
+                        .plans
+                        .iter()
+                        .fold(f64::INFINITY, |m, a| m.min(dist(a.centre, p)))
+                        < AREA_APART
+                    {
                         continue;
                     }
-                    let Some((r, steep)) = hamlet_fits(g.land, p, [bw, bd], &site) else { continue };
-                    let clear: Vec<&(Pt, Vec<Pt>)> = ends.iter().filter(|e| e.1.iter().all(|&q| off_rect(&r, q) >= BRIDGE_CLEAR)).collect();
+                    let Some((r, steep)) = hamlet_fits(g.land, p, [bw, bd], &site) else {
+                        continue;
+                    };
+                    let clear: Vec<&(Pt, Vec<Pt>)> = ends
+                        .iter()
+                        .filter(|e| e.1.iter().all(|&q| off_rect(&r, q) >= BRIDGE_CLEAR))
+                        .collect();
                     if clear.is_empty() {
                         continue;
                     }
                     if g.reachable {
-                        let joins = laying.plans.iter().fold(&laying.plans[0], |a, b| if dist(b.centre, p) < dist(a.centre, p) { b } else { a });
-                        if (g.box_height(&r) - g.box_height(&joins.rect)).abs() > REACHABLE * COUNTRY_GRADE * rect_gap(&r, &joins.rect) {
+                        let joins = laying.plans.iter().fold(&laying.plans[0], |a, b| {
+                            if dist(b.centre, p) < dist(a.centre, p) {
+                                b
+                            } else {
+                                a
+                            }
+                        });
+                        if (g.box_height(&r) - g.box_height(&joins.rect)).abs()
+                            > REACHABLE * COUNTRY_GRADE * rect_gap(&r, &joins.rect)
+                        {
                             continue;
                         }
                     }
                     let own = g.plane_of(&r);
-                    if laying.plans.iter().any(|o| g.planes_apart(&own, &r, &o.rect)) {
+                    if laying
+                        .plans
+                        .iter()
+                        .any(|o| g.planes_apart(&own, &r, &o.rect))
+                    {
                         continue;
                     }
                     let score = steep * 40.0
                         + g.land.at(p[0], p[1]) * if g.reachable { MOUNTAIN_LOW } else { 0.02 }
-                        + clear.iter().fold(f64::INFINITY, |m, e| m.min(off_rect(&r, e.0))) / 40.0;
+                        + clear
+                            .iter()
+                            .fold(f64::INFINITY, |m, e| m.min(off_rect(&r, e.0)))
+                            / 40.0;
                     if best.is_none_or(|b| score < b.2) {
                         best = Some((p, swap, score));
                     }
@@ -749,7 +946,13 @@ fn village_per_piece(
         let (bw, bd) = if swap { (hb.d, hb.w) } else { (hb.w, hb.d) };
         let names: Vec<String> = laying.plans.iter().map(|a| a.name.clone()).collect();
         let hamlet = hamlet_of(g.content, spec, rand, laying.plans.len() - 1, &names);
-        put_hamlet(laying, &hamlet, js::round(p[0] - bw / 2.0), js::round(p[1] - bd / 2.0), swap);
+        put_hamlet(
+            laying,
+            &hamlet,
+            js::round(p[0] - bw / 2.0),
+            js::round(p[1] - bd / 2.0),
+            swap,
+        );
         linked.push(id);
         n += 1;
     }
@@ -760,10 +963,16 @@ fn village_per_piece(
         let why = if tried.contains(&id) {
             "no site on it for a village a bridge could reach".to_string()
         } else {
-            format!("no bridge of {} m or less reaches it", js::number_to_string(PIECE_SPAN))
+            format!(
+                "no bridge of {} m or less reaches it",
+                js::number_to_string(PIECE_SPAN)
+            )
         };
         let ha = js::round((pieces.sizes[id as usize] as f64 * CELL * CELL) / 10000.0);
-        unreached.push(format!("No village on {} ha of dry land: {why}.", js::number_to_string(ha)));
+        unreached.push(format!(
+            "No village on {} ha of dry land: {why}.",
+            js::number_to_string(ha)
+        ));
     }
     n
 }
@@ -771,9 +980,15 @@ fn village_per_piece(
 fn next_course(lay: &LayOptions, note: &str) -> LayOptions {
     let skip = lay.motorway_skip.unwrap_or(0) + 1;
     if skip < MOTORWAY_COURSES {
-        LayOptions { motorway_skip: Some(skip), ..lay.clone() }
+        LayOptions {
+            motorway_skip: Some(skip),
+            ..lay.clone()
+        }
     } else {
-        LayOptions { no_motorway: Some(note.to_string()), ..lay.clone() }
+        LayOptions {
+            no_motorway: Some(note.to_string()),
+            ..lay.clone()
+        }
     }
 }
 
@@ -784,7 +999,10 @@ fn unique_name(names: &mut Vec<String>, base: &str, alt: &str) -> String {
     if let Some(stem) = base.strip_suffix(" Road") {
         pick.extend(MORE_STREETS.iter().map(|w| format!("{stem} {w}")));
     }
-    let name = pick.into_iter().find(|n| !names.contains(n)).unwrap_or_else(|| format!("{alt} {}", names.len()));
+    let name = pick
+        .into_iter()
+        .find(|n| !names.contains(n))
+        .unwrap_or_else(|| format!("{alt} {}", names.len()));
     names.push(name.clone());
     name
 }
@@ -806,8 +1024,21 @@ pub fn generate_from_spec(
     if !spec.classic && shaped.is_none() {
         let bare = bare_draft(content, spec, seed);
         let open = bare.open.expect("a bare land's draft is open");
-        let lay = LayOptions { plan: open.plan.clone(), water_kept: true, ..lay.cloned().unwrap_or_default() };
-        return generate_from_spec(content, t, spec, seed, name, step, open.land.as_ref(), Some(&lay));
+        let lay = LayOptions {
+            plan: open.plan.clone(),
+            water_kept: true,
+            ..lay.cloned().unwrap_or_default()
+        };
+        return generate_from_spec(
+            content,
+            t,
+            spec,
+            seed,
+            name,
+            step,
+            open.land.as_ref(),
+            Some(&lay),
+        );
     }
     let empty = LayOptions::default();
     let lay = lay.unwrap_or(&empty);
@@ -843,7 +1074,11 @@ pub fn generate_from_spec(
             let [x, z] = land.centre(i);
             let mut h = fbm(x / 230.0, z / 230.0, nseed, 4, 0.0) * spec.hills * 2.0;
             if valley && spec.classic {
-                h += massif * pmath::pow(clamp01(((z - valley_z(x, d, nseed)).abs() - MASSIF_FLAT) / MASSIF_RISE), 1.4);
+                h += massif
+                    * pmath::pow(
+                        clamp01(((z - valley_z(x, d, nseed)).abs() - MASSIF_FLAT) / MASSIF_RISE),
+                        1.4,
+                    );
             }
             land.height[i] = h as f32;
         }
@@ -862,17 +1097,31 @@ pub fn generate_from_spec(
         }
         for i in 0..n_cells {
             let [x, z] = land.centre(i);
-            let v = massif * pmath::pow(clamp01(m(x, z)), 1.4) * (MASSIF_NEAR + (1.0 - MASSIF_NEAR) * clamp01(z / (0.6 * d)));
+            let v = massif
+                * pmath::pow(clamp01(m(x, z)), 1.4)
+                * (MASSIF_NEAR + (1.0 - MASSIF_NEAR) * clamp01(z / (0.6 * d)));
             add_height(land, i, v);
         }
     };
 
     // ---- the main town: its roads first (which side its water is on), then where it goes ----
     let main_spec = spec.town.clone();
-    let shape = spec.shape.lay(&mut rand, main_spec.box_, main_spec.scale, main_spec.avenue.unwrap_or(false));
-    let joined = settle_roads(&join_up(&mut rand, &shape, &main_spec, BIG_COURTS), main_spec.box_);
+    let shape = spec.shape.lay(
+        &mut rand,
+        main_spec.box_,
+        main_spec.scale,
+        main_spec.avenue.unwrap_or(false),
+    );
+    let joined = settle_roads(
+        &join_up(&mut rand, &shape, &main_spec, BIG_COURTS),
+        main_spec.box_,
+    );
     let facing: Option<WaterSide> = match (plan, site_at) {
-        (Some(p), Some(at)) => Some(if lay.site.is_some() { side_of(p, at, plan_river.as_ref(), d) } else { water_side(p.side) }),
+        (Some(p), Some(at)) => Some(if lay.site.is_some() {
+            side_of(p, at, plan_river.as_ref(), d)
+        } else {
+            water_side(p.side)
+        }),
         _ => None,
     };
     let layout = {
@@ -918,7 +1167,11 @@ pub fn generate_from_spec(
             rx *= f64::min(1.0, w / LAKE_WORLD);
             rz *= f64::min(1.0, w / LAKE_WORLD);
             let room = EDGE / 2.0 + bx.d + 4.0 + rz * 1.4;
-            lake[1] = if water_side_ == WaterSide::Zmin { lake[1].min(d - room) } else { lake[1].max(room) };
+            lake[1] = if water_side_ == WaterSide::Zmin {
+                lake[1].min(d - room)
+            } else {
+                lake[1].max(room)
+            };
         }
         if shaped.is_none() {
             for i in 0..n_cells {
@@ -948,7 +1201,9 @@ pub fn generate_from_spec(
         raise(&mut land, &|x, z| island_rise(x, z, w, d));
     }
     if spec.water == WaterKind::Ponds {
-        raise(&mut land, &|x, z| ((z - valley_z(x, d, nseed)).abs() - MASSIF_FLAT) / MASSIF_RISE);
+        raise(&mut land, &|x, z| {
+            ((z - valley_z(x, d, nseed)).abs() - MASSIF_FLAT) / MASSIF_RISE
+        });
     }
 
     // Where the main town's box goes.
@@ -967,7 +1222,11 @@ pub fn generate_from_spec(
     } else {
         let mut rr = mulberry32(xor_seed(seed, RIVER));
         let middle = if zmax { [room, d] } else { [0.0, d - room] };
-        Some(River::of(land::river_drawn(&mut || rr.next(), d, middle, [ox, ox + bx.w]), w, nseed))
+        Some(River::of(
+            land::river_drawn(&mut || rr.next(), d, middle, [ox, ox + bx.w]),
+            w,
+            nseed,
+        ))
     };
     let river = river_owned.as_ref();
     if let Some(r) = river {
@@ -979,9 +1238,14 @@ pub fn generate_from_spec(
                 }
             }
         }
-        raise(&mut land, &|x, z| ((z - r.z(x)).abs() - RIVER_FLAT) / MASSIF_RISE);
+        raise(&mut land, &|x, z| {
+            ((z - r.z(x)).abs() - RIVER_FLAT) / MASSIF_RISE
+        });
     }
-    let by_water = matches!(spec.water, WaterKind::Sea | WaterKind::Lake | WaterKind::River | WaterKind::Island);
+    let by_water = matches!(
+        spec.water,
+        WaterKind::Sea | WaterKind::Lake | WaterKind::River | WaterKind::Island
+    );
     let no_room = || {
         format!(
             "There is no dry land big enough for the town: it needs {} × {} m in one piece.",
@@ -995,7 +1259,11 @@ pub fn generate_from_spec(
             let from = 0.0_f64.max((d - 1.0).min(at[1]));
             let shore = shore_at(&land, ox, ox + bx.w, dir, from);
             if shore.is_finite() && (shore - from).abs() <= SNAP_REACH {
-                oz = js::round(if dir > 0.0 { shore - 4.0 - bx.d } else { shore + 4.0 });
+                oz = js::round(if dir > 0.0 {
+                    shore - 4.0 - bx.d
+                } else {
+                    shore + 4.0
+                });
             }
         }
         oz = (EDGE / 2.0).max((d - EDGE / 2.0 - bx.d).min(oz));
@@ -1004,13 +1272,21 @@ pub fn generate_from_spec(
         let found = match dry {
             Some(dp) => {
                 let under = dp.of([ox + bx.w / 2.0, oz + bx.d / 2.0]);
-                (if under >= 0 { dp.nearest(under, &want, &bounds, None) } else { None })
-                    .or_else(|| dp.nearest_any(&want, &bounds, None, None).map(|(p, _)| p))
+                (if under >= 0 {
+                    dp.nearest(under, &want, &bounds, None)
+                } else {
+                    None
+                })
+                .or_else(|| dp.nearest_any(&want, &bounds, None, None).map(|(p, _)| p))
             }
             None => DryLand::of(&land).nearest(&want, bounds, 0.0),
         };
         let Some(at) = found else {
-            return Err(if dry.is_some() { no_room() } else { "There is no dry land big enough for the town.".into() });
+            return Err(if dry.is_some() {
+                no_room()
+            } else {
+                "There is no dry land big enough for the town.".into()
+            });
         };
         [ox, oz] = at;
     } else if let Some(dp) = dry {
@@ -1025,7 +1301,9 @@ pub fn generate_from_spec(
                 }
             }
         }
-        let Some(at) = found else { return Err(no_room()) };
+        let Some(at) = found else {
+            return Err(no_room());
+        };
         [ox, oz] = at;
     } else if by_water {
         let dir = if zmax { 1.0 } else { -1.0 };
@@ -1033,12 +1311,21 @@ pub fn generate_from_spec(
             WaterKind::Island => d / 2.0,
             WaterKind::Sea => d / 2.0 - dir * 260.0,
             WaterKind::Lake => lake[1] - dir * 260.0,
-            _ => river.expect("a river world has its river").z(ox + bx.w / 2.0) - dir * 260.0,
+            _ => {
+                river
+                    .expect("a river world has its river")
+                    .z(ox + bx.w / 2.0)
+                    - dir * 260.0
+            }
         };
         let from = 0.0_f64.max((d - 1.0).min(middle));
         let shore = shore_at(&land, ox, ox + bx.w, dir, from);
         if shore.is_finite() {
-            oz = js::round(if dir > 0.0 { shore - 4.0 - bx.d } else { shore + 4.0 });
+            oz = js::round(if dir > 0.0 {
+                shore - 4.0 - bx.d
+            } else {
+                shore + 4.0
+            });
         }
     } else if valley {
         oz = js::round(valley_z(ox + bx.w / 2.0, d, nseed) - bx.d / 2.0);
@@ -1047,10 +1334,28 @@ pub fn generate_from_spec(
         oz = (EDGE / 2.0).max((d - EDGE / 2.0 - bx.d).min(oz));
     }
 
-    let mut laying = Laying { w, d, roads: Vec::new(), plans: Vec::new() };
+    let mut laying = Laying {
+        w,
+        d,
+        roads: Vec::new(),
+        plans: Vec::new(),
+    };
     let main_name = name.map_or(rolled_name, str::to_string);
-    let centre0 = layout.centre.unwrap_or_else(|| main_roads[0].points[main_roads[0].points.len() / 2]);
-    put_area(&mut laying, &main_name, &main_roads, bx, ox, oz, false, main_spec.clone(), layout.greens.as_deref().unwrap_or(&[]), centre0);
+    let centre0 = layout
+        .centre
+        .unwrap_or_else(|| main_roads[0].points[main_roads[0].points.len() / 2]);
+    put_area(
+        &mut laying,
+        &main_name,
+        &main_roads,
+        bx,
+        ox,
+        oz,
+        false,
+        main_spec.clone(),
+        layout.greens.as_deref().unwrap_or(&[]),
+        centre0,
+    );
 
     // ---- a river's town bridge, an island's causeways ----
     let mut crossings: Vec<[Pt; 2]> = Vec::new();
@@ -1072,19 +1377,39 @@ pub fn generate_from_spec(
         tries.sort_by(|&x, &y| by_num(off(x), off(y)));
         for s in tries {
             let p = point_at(&pts, s, &ls).p;
-            let Some((wet, far, dir)) = across(river, p, 160.0) else { continue };
+            let Some((wet, far, dir)) = across(river, p, 160.0) else {
+                continue;
+            };
             if wet[1] - wet[0] + 2.0 * DECK_PAST > BRIDGE_SPAN || land.wet(far[0], far[1], 2.0) {
                 continue;
             }
             let bridge_name = format!("{} Bridge", laying.plans[0].name);
-            laying.roads.push(crossing(p, far, [RoadEnd::Join, RoadEnd::Join], bridge_name));
+            laying.roads.push(crossing(
+                p,
+                far,
+                [RoadEnd::Join, RoadEnd::Join],
+                bridge_name,
+            ));
             let laid = laying.roads.len() - 1;
-            laying.plans[0].ports.insert(0, Port { road: laid, end: 1, area: 0, p: far, dir, used: false });
+            laying.plans[0].ports.insert(
+                0,
+                Port {
+                    road: laid,
+                    end: 1,
+                    area: 0,
+                    p: far,
+                    dir,
+                    used: false,
+                },
+            );
             crossings.push([p, far]);
             break;
         }
         if crossings.is_empty() {
-            failed.push(format!("no bridge from {} over the river", laying.plans[0].name));
+            failed.push(format!(
+                "no bridge from {} over the river",
+                laying.plans[0].name
+            ));
         }
     }
     let mut causeways: Vec<(Pt, Pt, usize)> = Vec::new();
@@ -1095,17 +1420,40 @@ pub fn generate_from_spec(
         let mut sides: Vec<usize> = (0..4).filter(|&k| k != own).collect();
         sides.sort_by(|&x, &y| by_num(near[x], near[y]));
         let first = sides[0];
-        for &side in [first, (first + 2) % 4].iter().take(spec.exits[1].max(0.0) as usize) {
+        for &side in [first, (first + 2) % 4]
+            .iter()
+            .take(spec.exits[1].max(0.0) as usize)
+        {
             let out = EDGE_OUT[side];
-            let along = if side % 2 == 1 { (0.3 * d).max((0.7 * d).min(c[1])) } else { (0.3 * w).max((0.7 * w).min(c[0])) };
-            let edge: Pt = if side % 2 == 1 { [if side == 1 { w } else { 0.0 }, along] } else { [along, if side == 2 { d } else { 0.0 }] };
+            let along = if side % 2 == 1 {
+                (0.3 * d).max((0.7 * d).min(c[1]))
+            } else {
+                (0.3 * w).max((0.7 * w).min(c[0]))
+            };
+            let edge: Pt = if side % 2 == 1 {
+                [if side == 1 { w } else { 0.0 }, along]
+            } else {
+                [along, if side == 2 { d } else { 0.0 }]
+            };
             let mut dd = 0.0;
-            while dd < w / 2.0 && land.water[land.cell(edge[0] - out[0] * (dd + 0.5), edge[1] - out[1] * (dd + 0.5))] != 0 {
+            while dd < w / 2.0
+                && land.water
+                    [land.cell(edge[0] - out[0] * (dd + 0.5), edge[1] - out[1] * (dd + 0.5))]
+                    != 0
+            {
                 dd += 1.0;
             }
-            let inland: Pt = [round2(edge[0] - out[0] * (dd + CAUSEWAY_IN)), round2(edge[1] - out[1] * (dd + CAUSEWAY_IN))];
+            let inland: Pt = [
+                round2(edge[0] - out[0] * (dd + CAUSEWAY_IN)),
+                round2(edge[1] - out[1] * (dd + CAUSEWAY_IN)),
+            ];
             let beyond: Pt = [edge[0] + out[0] * 40.0, edge[1] + out[1] * 40.0];
-            laying.roads.push(crossing(inland, beyond, [RoadEnd::Join, RoadEnd::Out], format!("{} Causeway", EDGE_NAMES[side])));
+            laying.roads.push(crossing(
+                inland,
+                beyond,
+                [RoadEnd::Join, RoadEnd::Out],
+                format!("{} Causeway", EDGE_NAMES[side]),
+            ));
             let road = laying.roads.len() - 1;
             causeways.push((inland, [-out[0], -out[1]], road));
             crossings.push([inland, edge]);
@@ -1115,7 +1463,11 @@ pub fn generate_from_spec(
     // ---- hamlets: where it's dry and flat, far enough from the others, near enough to one ----
     let main_centre = laying.plans[0].centre;
     let hamlets = between(&mut rand, spec.hamlets) as usize;
-    let reachable = !spec.classic && spec.options.as_ref().is_some_and(|o| o.hills == Hills::Mountains);
+    let reachable = !spec.classic
+        && spec
+            .options
+            .as_ref()
+            .is_some_and(|o| o.hills == Hills::Mountains);
     let candidates: Vec<Pt> = (0..700)
         .map(|_| {
             let x = range(&mut rand, EDGE + 80.0, w - EDGE - 80.0);
@@ -1161,24 +1513,53 @@ pub fn generate_from_spec(
         None => match river {
             Some(r) => rasterize(std::slice::from_ref(&r.poly), wu, du),
             None if !coast.is_empty() => rasterize(&[island_sea(&coast, w, d)], wu, du),
-            None => rasterize(&outlines(&land.water, gw, gd, 2.0, CELL, f64::INFINITY), wu, du),
+            None => rasterize(
+                &outlines(&land.water, gw, gd, 2.0, CELL, f64::INFINITY),
+                wu,
+                du,
+            ),
         },
     };
-    let motor_wet = |x: f64, z: f64| x >= 0.0 && z >= 0.0 && x < w && z < d && motor_water[(z.floor() * w + x.floor()) as usize] == 1;
+    let motor_wet = |x: f64, z: f64| {
+        x >= 0.0
+            && z >= 0.0
+            && x < w
+            && z < d
+            && motor_water[(z.floor() * w + x.floor()) as usize] == 1
+    };
     let shaped_height = |x: f64, z: f64| shaped.map_or(0.0, |s| land_height_at(s, x, z));
-    let height: Option<&dyn Fn(f64, f64) -> f64> = if shaped.is_some() { Some(&shaped_height) } else { None };
+    let height: Option<&dyn Fn(f64, f64) -> f64> = if shaped.is_some() {
+        Some(&shaped_height)
+    } else {
+        None
+    };
     let failed_before = failed.len();
     let route: Result<MotorwayRoute, String> = match &lay.no_motorway {
         Some(note) => Err(note.clone()),
         None => {
-            let areas: Vec<Area> = laying.plans.iter().map(|a| Area { rect: a.rect.clone(), centre: a.centre }).collect();
+            let areas: Vec<Area> = laying
+                .plans
+                .iter()
+                .map(|a| Area {
+                    rect: a.rect.clone(),
+                    centre: a.centre,
+                })
+                .collect();
             let region = linked_region(dry, &linked);
             let room = |clear: &dyn Fn(&Rect) -> bool| -> f64 {
                 if hamlets == 0 {
                     return 0.0;
                 }
                 let mut fork = world_rand.borrow().fork();
-                g.villages_from(&laying.plans, 0, hamlets, Some(clear), region.as_deref(), &mut || fork.next()).len() as f64
+                g.villages_from(
+                    &laying.plans,
+                    0,
+                    hamlets,
+                    Some(clear),
+                    region.as_deref(),
+                    &mut || fork.next(),
+                )
+                .len() as f64
             };
             route_motorway(&MotorwaySite {
                 land: &land,
@@ -1200,18 +1581,37 @@ pub fn generate_from_spec(
         let (middle, gates) = (m.middle.clone(), m.gates.clone());
         move |r: &Rect| clear_of_motorway(&middle, &gates, r)
     });
-    let off_route: Option<&dyn Fn(&Rect) -> bool> = off_route_fn.as_ref().map(|f| f as &dyn Fn(&Rect) -> bool);
+    let off_route: Option<&dyn Fn(&Rect) -> bool> =
+        off_route_fn.as_ref().map(|f| f as &dyn Fn(&Rect) -> bool);
 
     let placed = match &wet1m {
-        Some(wet) if spec.hamlets[1] > 0.0 => {
-            village_per_piece(&g, &mut laying, &mut rand, wet, &mut links, &mut linked, &mut unreached, off_route)
-        }
+        Some(wet) if spec.hamlets[1] > 0.0 => village_per_piece(
+            &g,
+            &mut laying,
+            &mut rand,
+            wet,
+            &mut links,
+            &mut linked,
+            &mut unreached,
+            off_route,
+        ),
         _ => 0,
     };
     {
         let region = linked_region(dry, &linked);
-        let target = if dry.is_some() { hamlets.max(placed) } else { hamlets };
-        for put in g.villages_from(&laying.plans, placed, target, off_route, region.as_deref(), &mut rand) {
+        let target = if dry.is_some() {
+            hamlets.max(placed)
+        } else {
+            hamlets
+        };
+        for put in g.villages_from(
+            &laying.plans,
+            placed,
+            target,
+            off_route,
+            region.as_deref(),
+            &mut rand,
+        ) {
             put_hamlet(&mut laying, &put.hamlet, put.x, put.z, put.swap);
         }
     }
@@ -1222,7 +1622,14 @@ pub fn generate_from_spec(
     }
     step(WorldStep::Land);
     if let Some(m) = &motorway {
-        let site_areas: Vec<Area> = laying.plans.iter().map(|a| Area { rect: a.rect.clone(), centre: a.centre }).collect();
+        let site_areas: Vec<Area> = laying
+            .plans
+            .iter()
+            .map(|a| Area {
+                rect: a.rect.clone(),
+                centre: a.centre,
+            })
+            .collect();
         let site = MotorwaySite {
             land: &land,
             height,
@@ -1243,10 +1650,27 @@ pub fn generate_from_spec(
         &land,
         &rects,
         &laying.roads,
-        RouterSpec { classic: spec.classic, climb: spec.climb },
-        Some(motorway.as_ref().map_or_else(|| vec![0u8; n_cells], |m| m.blocked.clone())),
+        RouterSpec {
+            classic: spec.classic,
+            climb: spec.climb,
+        },
+        Some(
+            motorway
+                .as_ref()
+                .map_or_else(|| vec![0u8; n_cells], |m| m.blocked.clone()),
+        ),
     );
-    let mut ways = Ways::new(&land, router, spec, std::mem::take(&mut laying.roads), std::mem::take(&mut laying.plans), river, crossings, dry, links);
+    let mut ways = Ways::new(
+        &land,
+        router,
+        spec,
+        std::mem::take(&mut laying.roads),
+        std::mem::take(&mut laying.plans),
+        river,
+        crossings,
+        dry,
+        links,
+    );
     ways.failed = std::mem::take(&mut failed);
     ways.connect_areas();
     ways.ways_out_of_world(&mut rand, &causeways);
@@ -1260,8 +1684,23 @@ pub fn generate_from_spec(
         let mut other: Option<NeighbourhoodDraft> = None;
         let course_note = "No motorway: the country roads would find no way round it.";
         if ways.failed.len() > failed_before {
-            let again = generate_from_spec(content, t, spec, seed, name, step, shaped, Some(&next_course(lay, course_note)))?;
-            if again.diagnostics.as_ref().and_then(|d| d.roads.as_ref()).map_or(0, |r| r.len()) < ways.failed.len() {
+            let again = generate_from_spec(
+                content,
+                t,
+                spec,
+                seed,
+                name,
+                step,
+                shaped,
+                Some(&next_course(lay, course_note)),
+            )?;
+            if again
+                .diagnostics
+                .as_ref()
+                .and_then(|d| d.roads.as_ref())
+                .map_or(0, |r| r.len())
+                < ways.failed.len()
+            {
                 return Ok(again);
             }
             other = Some(again);
@@ -1276,47 +1715,93 @@ pub fn generate_from_spec(
             if relay {
                 return match other {
                     Some(o) => Ok(o),
-                    None => generate_from_spec(content, t, spec, seed, name, step, shaped, Some(&next_course(lay, course_note))),
+                    None => generate_from_spec(
+                        content,
+                        t,
+                        spec,
+                        seed,
+                        name,
+                        step,
+                        shaped,
+                        Some(&next_course(lay, course_note)),
+                    ),
                 };
             }
             let note = "No motorway: no road under it with room for its junction.";
-            return generate_from_spec(content, t, spec, seed, name, step, shaped, Some(&next_course(lay, note)));
+            return generate_from_spec(
+                content,
+                t,
+                spec,
+                seed,
+                name,
+                step,
+                shaped,
+                Some(&next_course(lay, note)),
+            );
         };
         for (r, list) in laid.under {
             let road = &mut ways.roads[r];
             let mut crosses = road.crosses.clone().unwrap_or_default();
-            crosses.extend(list.into_iter().map(|(road, s)| RoadCrossing { road: road as f64, s }));
+            crosses.extend(list.into_iter().map(|(road, s)| RoadCrossing {
+                road: road as f64,
+                s,
+            }));
             road.crosses = Some(crosses);
         }
         ways.roads.extend(laid.roads);
     }
     ways.ends_of_ports();
-    let (mut world_roads, plans, mut failed, mut road_names, area_block) = ways.finish();
+    let ways::Finished {
+        roads: mut world_roads,
+        plans,
+        mut failed,
+        mut road_names,
+        area_block,
+    } = ways.finish();
 
     // Ponds, out in the countryside.
     if spec.water == WaterKind::Ponds {
         // (A fixed number draws nothing.)
-        let ponds = if spec.ponds[0] == spec.ponds[1] { spec.ponds[0] } else { between(&mut rand, spec.ponds) };
+        let ponds = if spec.ponds[0] == spec.ponds[1] {
+            spec.ponds[0]
+        } else {
+            between(&mut rand, spec.ponds)
+        };
         let (mut n, mut tries) = (0.0, 0);
         while n < ponds && tries < 200 {
             tries += 1;
             let r = range(&mut rand, 14.0, 24.0);
-            let c: Pt = [range(&mut rand, 60.0, w - 60.0), range(&mut rand, 60.0, d - 60.0)];
+            let c: Pt = [
+                range(&mut rand, 60.0, w - 60.0),
+                range(&mut rand, 60.0, d - 60.0),
+            ];
             if plans.iter().any(|a| {
-                c[0] > a.rect.x - 50.0 - r && c[0] < a.rect.x + a.rect.w + 50.0 + r && c[1] > a.rect.z - 50.0 - r && c[1] < a.rect.z + a.rect.d + 50.0 + r
+                c[0] > a.rect.x - 50.0 - r
+                    && c[0] < a.rect.x + a.rect.w + 50.0 + r
+                    && c[1] > a.rect.z - 50.0 - r
+                    && c[1] < a.rect.z + a.rect.d + 50.0 + r
             }) {
                 continue;
             }
-            if plans.iter().fold(f64::INFINITY, |m, a| m.min(dist(a.centre, c))) > 200.0 {
+            if plans
+                .iter()
+                .fold(f64::INFINITY, |m, a| m.min(dist(a.centre, c)))
+                > 200.0
+            {
                 continue;
             }
-            if world_roads.iter().any(|road| crate::roads::nearest(&road.points, c[0], c[1], None).dist < r * 1.4 + road.width / 2.0 + 6.0) {
+            if world_roads.iter().any(|road| {
+                crate::roads::nearest(&road.points, c[0], c[1], None).dist
+                    < r * 1.4 + road.width / 2.0 + 6.0
+            }) {
                 continue;
             }
             if shaped.is_none() {
                 for i in 0..n_cells {
                     let [x, z] = land.centre(i);
-                    if dist([x, z], c) < r * (0.85 + fbm(x / 20.0, z / 20.0, nseed + 8.0 + n, 2, 0.0) * 0.5) {
+                    if dist([x, z], c)
+                        < r * (0.85 + fbm(x / 20.0, z / 20.0, nseed + 8.0 + n, 2, 0.0) * 0.5)
+                    {
                         land.water[i] = 1;
                     }
                 }
@@ -1356,19 +1841,32 @@ pub fn generate_from_spec(
     // ---- the lots: one ground over the world, each area's along its own roads ----
     // No road out over the world's edge but by an end out of it.
     for r in &world_roads {
-        let off: Vec<bool> = r.points.iter().map(|&[x, z]| x < 0.0 || z < 0.0 || x > w || z > d).collect();
+        let off: Vec<bool> = r
+            .points
+            .iter()
+            .map(|&[x, z]| x < 0.0 || z < 0.0 || x > w || z > d)
+            .collect();
         let bad = match (off.iter().position(|&o| !o), off.iter().rposition(|&o| !o)) {
             (Some(f), Some(l)) => {
-                (f > 0 && r.ends[0] != RoadEnd::Out) || (l < off.len() - 1 && r.ends[1] != RoadEnd::Out) || off[f..l].contains(&true)
+                (f > 0 && r.ends[0] != RoadEnd::Out)
+                    || (l < off.len() - 1 && r.ends[1] != RoadEnd::Out)
+                    || off[f..l].contains(&true)
             }
             _ => true,
         };
         if bad {
-            failed.push(format!("{} runs out over the edge of the world", r.name.as_deref().unwrap_or("a road")));
+            failed.push(format!(
+                "{} runs out over the edge of the world",
+                r.name.as_deref().unwrap_or("a road")
+            ));
         }
     }
     let all_greens: Vec<Vec<Pt>> = plans.iter().flat_map(|p| p.greens.clone()).collect();
-    let block_mask = if spec.classic { water_mask.clone() } else { grown(&water_mask, wu, du, SHORE_GAP) };
+    let block_mask = if spec.classic {
+        water_mask.clone()
+    } else {
+        grown(&water_mask, wu, du, SHORE_GAP)
+    };
     let ground_on = |on: &[RoadPlan]| {
         let mut g = Ground::new(wu, du, on, &all_greens);
         g.block(&block_mask);
@@ -1379,7 +1877,14 @@ pub fn generate_from_spec(
     let mut high: Option<Centre> = None;
     if let Some(most) = main_spec.oneway {
         let mut g0 = ground_on(&world_roads);
-        high = choose_centre(&world_roads, &plans[0].roads, plans[0].centre, &mut g0, 0.0, &too_steep);
+        high = choose_centre(
+            &world_roads,
+            &plans[0].roads,
+            plans[0].centre,
+            &mut g0,
+            0.0,
+            &too_steep,
+        );
         let middle = match &high {
             Some(h) => {
                 let pts = &world_roads[h.road as usize].points;
@@ -1387,7 +1892,12 @@ pub fn generate_from_spec(
             }
             None => plans[0].centre,
         };
-        let own: Vec<usize> = plans[0].roads.iter().copied().filter(|&i| !plans[0].ports.iter().any(|p| p.road == i)).collect();
+        let own: Vec<usize> = plans[0]
+            .roads
+            .iter()
+            .copied()
+            .filter(|&i| !plans[0].ports.iter().any(|p| p.road == i))
+            .collect();
         world_roads = one_way_pairs(&world_roads, &own, middle, most).0;
     }
     let mut ground = ground_on(&world_roads);
@@ -1399,20 +1909,39 @@ pub fn generate_from_spec(
         Some(h) => vec![h.road as usize],
         None => plans[0].roads.clone(),
     };
-    let mut centre = choose_centre(&world_roads, &centre_roads, plans[0].centre, &mut ground, 0.0, &too_steep);
+    let mut centre = choose_centre(
+        &world_roads,
+        &centre_roads,
+        plans[0].centre,
+        &mut ground,
+        0.0,
+        &too_steep,
+    );
     let base_roads = world_roads.clone();
     let centres_for_dense: Vec<Centre> = centre.iter().cloned().collect();
-    let in_centre = |c: &Option<Centre>, f: &Frontage| c.as_ref().is_some_and(|c| inside(&c.poly, f.p[0] + f.n[0] * 10.0, f.p[1] + f.n[1] * 10.0));
+    let in_centre = |c: &Option<Centre>, f: &Frontage| {
+        c.as_ref()
+            .is_some_and(|c| inside(&c.poly, f.p[0] + f.n[0] * 10.0, f.p[1] + f.n[1] * 10.0))
+    };
     let lots = LotPlacer::new(content, t, ground, &base_roads, spec.gaps, true);
     let mut names: Vec<Option<String>> = base_roads.iter().map(|r| r.name.clone()).collect();
     let mut fronts: HashMap<usize, Vec<Frontage>> = HashMap::new();
     let mut left: Vec<(Unplaced, usize)> = Vec::new();
-    let all_roads: Vec<usize> = (0..base_roads.len()).filter(|&i| base_roads[i].kind != Some(RoadKind::Trail)).collect();
+    let all_roads: Vec<usize> = (0..base_roads.len())
+        .filter(|&i| base_roads[i].kind != Some(RoadKind::Trail))
+        .collect();
     let area_roads: Vec<usize> = plans.iter().flat_map(|p| p.roads.clone()).collect();
     let meets = meets_of(&base_roads, all_roads.iter().chain(&area_roads).copied());
     let off_corners = corners_of(&base_roads, &area_roads, CORNER, &meets);
-    let area_list: Vec<DenseArea> =
-        plans.iter().map(|p| DenseArea { name: p.name.clone(), rect: p.rect.clone(), centre: p.centre, roads: p.roads.clone() }).collect();
+    let area_list: Vec<DenseArea> = plans
+        .iter()
+        .map(|p| DenseArea {
+            name: p.name.clone(),
+            rect: p.rect.clone(),
+            centre: p.centre,
+            roads: p.roads.clone(),
+        })
+        .collect();
     let mut dp = DensePass::new(DenseInput {
         content,
         t,
@@ -1431,11 +1960,35 @@ pub fn generate_from_spec(
     let road_lens: Vec<Vec<f64>> = base_roads.iter().map(|r| lengths(&r.points)).collect();
     let heart0: Option<Pt> = centre.as_ref().map(|c| match &c.square {
         Some(sq) => centroid(sq),
-        None => point_at(&base_roads[c.road as usize].points, (c.s0 + c.s1) / 2.0, &road_lens[c.road as usize]).p,
+        None => {
+            point_at(
+                &base_roads[c.road as usize].points,
+                (c.s0 + c.s1) / 2.0,
+                &road_lens[c.road as usize],
+            )
+            .p
+        }
     });
-    let park_by = |dp: &mut DensePass, parks: &mut Vec<CarParkLaid>, frontage: &[Frontage], bays: [usize; 2], area: f64, also: Also| -> bool {
-        let as_ = ParkAs { area, also, ..Default::default() };
-        match park_along(&base_roads, &mut dp.lots.ground, frontage, bays, &off_all, &as_) {
+    let park_by = |dp: &mut DensePass,
+                   parks: &mut Vec<CarParkLaid>,
+                   frontage: &[Frontage],
+                   bays: [usize; 2],
+                   area: f64,
+                   also: Also|
+     -> bool {
+        let as_ = ParkAs {
+            area,
+            also,
+            ..Default::default()
+        };
+        match park_along(
+            &base_roads,
+            &mut dp.lots.ground,
+            frontage,
+            bays,
+            &off_all,
+            &as_,
+        ) {
             Some(laid) => {
                 parks.push(laid);
                 true
@@ -1443,12 +1996,24 @@ pub fn generate_from_spec(
             None => false,
         }
     };
-    if let (Some(c), Some(h0)) = (&centre, heart0) {
-        if !spec.classic {
-            let by = by_square(&base_roads, &frontage_of(&base_roads, Some(&all_roads), h0, &mut dense), h0);
+    if let (Some(c), Some(h0), false) = (&centre, heart0, spec.classic) {
+        {
+            let by = by_square(
+                &base_roads,
+                &frontage_of(&base_roads, Some(&all_roads), h0, &mut dense),
+                h0,
+            );
             // (On a side street first: the high street's frontage is the centre's shops'.)
-            let streets: Vec<Frontage> = by.iter().filter(|f| f.road != c.road).chain(by.iter().filter(|f| f.road == c.road)).cloned().collect();
-            let sq = Also { serves: None, square: Some(true) };
+            let streets: Vec<Frontage> = by
+                .iter()
+                .filter(|f| f.road != c.road)
+                .chain(by.iter().filter(|f| f.road == c.road))
+                .cloned()
+                .collect();
+            let sq = Also {
+                serves: None,
+                square: Some(true),
+            };
             if !park_by(&mut dp, &mut parks, &streets, SQUARE_BAYS, 0.0, sq) {
                 park_by(&mut dp, &mut parks, &streets, [1, 2], 0.0, sq);
             }
@@ -1456,33 +2021,52 @@ pub fn generate_from_spec(
     }
     // (A car park by each big place laid since the last call, on its road beside its lot.)
     let mut parked_up_to = 0;
-    let mut park_big_places = |dp: &mut DensePass, parks: &mut Vec<CarParkLaid>, dense: &mut Rand| {
-        if spec.classic {
-            return;
-        }
-        while parked_up_to < dp.lots.slots.len() {
-            let i = parked_up_to;
-            parked_up_to += 1;
-            let Some(f) = dp.lots.placed.iter().find(|(k, _)| *k == i).map(|(_, f)| f.clone()) else { continue };
-            let s = dp.lots.slots[i].clone();
-            if !BIG_PLACES.contains(&s.template.as_str()) {
-                continue;
+    let mut park_big_places =
+        |dp: &mut DensePass, parks: &mut Vec<CarParkLaid>, dense: &mut Rand| {
+            if spec.classic {
+                return;
             }
-            let r = plot_rect(t, &s);
-            let mid: Pt = [r.x + r.w / 2.0, r.z + r.d / 2.0];
-            let along = beside_place(&frontage_of(&base_roads, Some(&[f.road as usize]), mid, dense), f.side, &r);
-            let also = Also { serves: Some(s.index), square: None };
-            let area = s.area.unwrap_or(0.0);
-            if !park_by(dp, parks, &along, PLACE_BAYS, area, also) {
-                park_by(dp, parks, &along, [1, 2], area, also);
+            while parked_up_to < dp.lots.slots.len() {
+                let i = parked_up_to;
+                parked_up_to += 1;
+                let Some(f) = dp
+                    .lots
+                    .placed
+                    .iter()
+                    .find(|(k, _)| *k == i)
+                    .map(|(_, f)| f.clone())
+                else {
+                    continue;
+                };
+                let s = dp.lots.slots[i].clone();
+                if !BIG_PLACES.contains(&s.template.as_str()) {
+                    continue;
+                }
+                let r = plot_rect(t, &s);
+                let mid: Pt = [r.x + r.w / 2.0, r.z + r.d / 2.0];
+                let along = beside_place(
+                    &frontage_of(&base_roads, Some(&[f.road as usize]), mid, dense),
+                    f.side,
+                    &r,
+                );
+                let also = Also {
+                    serves: Some(s.index),
+                    square: None,
+                };
+                let area = s.area.unwrap_or(0.0);
+                if !park_by(dp, parks, &along, PLACE_BAYS, area, also) {
+                    park_by(dp, parks, &along, [1, 2], area, also);
+                }
             }
-        }
-    };
+        };
     // The named places' lots, from a stream of their own: with no room in their area, along the country roads leaving it.
     let mut place_stream = mulberry32(xor_seed(town_seed, PLACES));
     let mut place_rand = || place_stream.next();
-    let ways_country: Vec<usize> =
-        (0..base_roads.len()).filter(|&i| base_roads[i].kind == Some(RoadKind::Country) && base_roads[i].bridge.is_none()).collect();
+    let ways_country: Vec<usize> = (0..base_roads.len())
+        .filter(|&i| {
+            base_roads[i].kind == Some(RoadKind::Country) && base_roads[i].bridge.is_none()
+        })
+        .collect();
     let gentle_by = |p: Pt| {
         if spec.classic {
             return true;
@@ -1500,29 +2084,60 @@ pub fn generate_from_spec(
         }
         true
     };
-    let straight_at = |f: &Frontage| straight(&base_roads[f.road as usize].points, f.s, &road_lens[f.road as usize]);
+    let straight_at = |f: &Frontage| {
+        straight(
+            &base_roads[f.road as usize].points,
+            f.s,
+            &road_lens[f.road as usize],
+        )
+    };
     // (Each area's named places to go down once every home has found room: its units, its frontage near its heart.)
-    let mut later: Vec<(Option<Vec<Unplaced>>, Vec<Frontage>, usize)> = Vec::new();
+    let mut later: Vec<Later> = Vec::new();
     let mut taken_names: Vec<String> = Vec::new();
-    for a in 0..plans.len() {
-        let plan = plans[a].clone();
+    for (a, plan) in plans.iter().enumerate() {
+        let plan = plan.clone();
         if a == 0 {
             let wanted = wanted_lots(content, t, spec, &plan.spec, &mut rand, true, &[]);
             let all = frontage_of(&base_roads, Some(&plan.roads), plan.centre, &mut rand);
             // The main town: its public places round its middle; then its terraces off the high street; then its houses.
-            let homes: Vec<Frontage> = all.iter().filter(|f| !in_centre(&centre, f)).cloned().collect();
-            let (places, houses): (Vec<Unplaced>, Vec<Unplaced>) = wanted.into_iter().partition(|u| u.kind != SlotKind::House);
-            let off_centre: Vec<Frontage> = all.iter().filter(|f| off_corners(f) && !in_centre(&centre, f)).cloned().collect();
-            for u in dp.lots.place(&places, &off_centre, &plan.greens, plan.centre, Some(0.0), true, &mut rand) {
+            let homes: Vec<Frontage> = all
+                .iter()
+                .filter(|f| !in_centre(&centre, f))
+                .cloned()
+                .collect();
+            let (places, houses): (Vec<Unplaced>, Vec<Unplaced>) =
+                wanted.into_iter().partition(|u| u.kind != SlotKind::House);
+            let off_centre: Vec<Frontage> = all
+                .iter()
+                .filter(|f| off_corners(f) && !in_centre(&centre, f))
+                .cloned()
+                .collect();
+            for u in dp.lots.place(
+                &places,
+                &off_centre,
+                &plan.greens,
+                plan.centre,
+                Some(0.0),
+                true,
+                &mut rand,
+            ) {
                 left.push((u, a));
             }
             let heart = heart0.unwrap_or(plan.centre);
             let near = frontage_of(&base_roads, Some(&plan.roads), heart, &mut place_rand);
             let street: Vec<Frontage> = match &centre {
-                Some(c) => near.iter().filter(|f| f.road == c.road && f.s >= c.s0 && f.s <= c.s1).cloned().collect(),
+                Some(c) => near
+                    .iter()
+                    .filter(|f| f.road == c.road && f.s >= c.s0 && f.s <= c.s1)
+                    .cloned()
+                    .collect(),
                 None => near.clone(),
             };
-            let in_the_centre: Vec<Frontage> = near.iter().filter(|f| in_centre(&centre, f)).cloned().collect();
+            let in_the_centre: Vec<Frontage> = near
+                .iter()
+                .filter(|f| in_centre(&centre, f))
+                .cloned()
+                .collect();
             if dense_on {
                 let most = match spec.civic {
                     TownSize::Hamlet => 1,
@@ -1532,20 +2147,54 @@ pub fn generate_from_spec(
                 };
                 dp.centre_flats(&mut || centre_flats_stream.next(), most, 0);
             }
-            let named = named_lots(t, &mut dp.lots, &base_roads, a, spec.civic, true, &near, &street, &mut place_rand);
-            let others: Vec<Unplaced> = named.into_iter().filter(|u| put_place(&mut dp.lots, t, &base_roads, u, &in_the_centre).is_none()).collect();
-            park_big_places(&mut dp, &mut parks, &mut dense);
-            let out: Vec<Frontage> = frontage_of(&base_roads, Some(&ways_country), plan.centre, &mut dense)
+            let named = named_lots(
+                t,
+                &mut dp.lots,
+                &base_roads,
+                a,
+                spec.civic,
+                true,
+                &near,
+                &street,
+                &mut place_rand,
+            );
+            let others: Vec<Unplaced> = named
                 .into_iter()
-                .filter(|f| off_rect(&plan.rect, f.p) < TERRACE_SPILL && straight_at(f) && gentle_by(f.p))
+                .filter(|u| put_place(&mut dp.lots, t, &base_roads, u, &in_the_centre).is_none())
                 .collect();
-            terrace_rows(t, &mut dp.lots, &[&homes, &out], spec.terraces, spec.rows, &mut dense);
+            park_big_places(&mut dp, &mut parks, &mut dense);
+            let out: Vec<Frontage> =
+                frontage_of(&base_roads, Some(&ways_country), plan.centre, &mut dense)
+                    .into_iter()
+                    .filter(|f| {
+                        off_rect(&plan.rect, f.p) < TERRACE_SPILL
+                            && straight_at(f)
+                            && gentle_by(f.p)
+                    })
+                    .collect();
+            terrace_rows(
+                t,
+                &mut dp.lots,
+                &[&homes, &out],
+                spec.terraces,
+                spec.rows,
+                &mut dense,
+            );
             let inner = (INNER * pmath::hypot(plan.rect.w, plan.rect.d)) / 2.0;
             if dense_on {
                 dp.lay(&mut dense, Some(&[0]), Some(&|_, p| dist(p, heart) < inner));
             }
-            let home_fronts: Vec<Frontage> = homes.iter().filter(|f| off_corners(f)).cloned().collect();
-            for u in dp.lots.place(&houses, &home_fronts, &[], plan.centre, Some(0.0), true, &mut rand) {
+            let home_fronts: Vec<Frontage> =
+                homes.iter().filter(|f| off_corners(f)).cloned().collect();
+            for u in dp.lots.place(
+                &houses,
+                &home_fronts,
+                &[],
+                plan.centre,
+                Some(0.0),
+                true,
+                &mut rand,
+            ) {
                 left.push((u, a));
             }
             fronts.insert(a, home_fronts);
@@ -1556,23 +2205,62 @@ pub fn generate_from_spec(
                 let by = frontage_of(&base_roads, Some(&plan.roads), plan.centre, &mut dense);
                 if !park_by(&mut dp, &mut parks, &by, [1, 2], a as f64, Also::default()) {
                     let none = Drives::new(Vec::new());
-                    parks.extend(verge_parking(&base_roads, &mut dp.lots.ground, &by, 1, a as f64, &near_corners, Some(&none), LOOSE_BEND, None));
+                    parks.extend(verge_parking(
+                        &base_roads,
+                        &mut dp.lots.ground,
+                        &by,
+                        1,
+                        a as f64,
+                        &near_corners,
+                        Some(&none),
+                        LOOSE_BEND,
+                        None,
+                    ));
                 }
             }
-            let (laid_fronts, laid_left) = hamlet_lots(content, t, spec, &plan, a, &mut dp.lots, &base_roads, &off_corners, &mut rand);
-            later.push((None, frontage_of(&base_roads, Some(&plan.roads), plan.centre, &mut place_rand), a));
+            let (laid_fronts, laid_left) = hamlet_lots(
+                content,
+                t,
+                spec,
+                &plan,
+                a,
+                &mut dp.lots,
+                &base_roads,
+                &off_corners,
+                &mut rand,
+            );
+            later.push((
+                None,
+                frontage_of(&base_roads, Some(&plan.roads), plan.centre, &mut place_rand),
+                a,
+            ));
             fronts.insert(a, laid_fronts);
             for u in laid_left {
                 left.push((u, a));
             }
         }
-        let taken: Vec<String> = taken_names.iter().chain(road_names.iter()).cloned().collect();
-        let mut streets = street_names(content, &spec.names, &mut rand, plan.roads.len(), &taken, Some(&plan.name));
+        let taken: Vec<String> = taken_names
+            .iter()
+            .chain(road_names.iter())
+            .cloned()
+            .collect();
+        let mut streets = street_names(
+            content,
+            &spec.names,
+            &mut rand,
+            plan.roads.len(),
+            &taken,
+            Some(&plan.name),
+        );
         // (An avenue named as one.)
         for (k, &r) in plan.roads.iter().enumerate() {
             if base_roads[r].kind == Some(RoadKind::Avenue) {
                 let now = streets.clone();
-                streets[k] = avenue_name(&streets[k], &|n| taken_names.iter().any(|x| x == n) || road_names.iter().any(|x| x == n) || now.iter().any(|x| x == n));
+                streets[k] = avenue_name(&streets[k], &|n| {
+                    taken_names.iter().any(|x| x == n)
+                        || road_names.iter().any(|x| x == n)
+                        || now.iter().any(|x| x == n)
+                });
             }
         }
         taken_names.extend(streets.iter().cloned());
@@ -1583,11 +2271,30 @@ pub fn generate_from_spec(
     // Houses with no room in their own area go to the nearest other that has room (homes, not shops).
     let mut country: Option<Vec<Frontage>> = None;
     for (u, from) in &left {
-        let mut others: Vec<usize> = (0..plans.len()).filter(|&a| a != *from && u.kind == SlotKind::House).collect();
-        others.sort_by(|&x, &y| by_num(dist(plans[x].centre, plans[*from].centre), dist(plans[y].centre, plans[*from].centre)));
+        let mut others: Vec<usize> = (0..plans.len())
+            .filter(|&a| a != *from && u.kind == SlotKind::House)
+            .collect();
+        others.sort_by(|&x, &y| {
+            by_num(
+                dist(plans[x].centre, plans[*from].centre),
+                dist(plans[y].centre, plans[*from].centre),
+            )
+        });
         let mut placed_here = false;
         for a in others {
-            if dp.lots.place(std::slice::from_ref(u), &fronts[&a], &[], plans[a].centre, Some(a as f64), true, &mut rand).is_empty() {
+            if dp
+                .lots
+                .place(
+                    std::slice::from_ref(u),
+                    &fronts[&a],
+                    &[],
+                    plans[a].centre,
+                    Some(a as f64),
+                    true,
+                    &mut rand,
+                )
+                .is_empty()
+            {
                 placed_here = true;
                 break;
             }
@@ -1603,12 +2310,34 @@ pub fn generate_from_spec(
                 .collect()
         });
         let c = plans[*from].centre;
-        let mut near: Vec<Frontage> = country.iter().filter(|f| off_rect(&plans[*from].rect, f.p) < SPILL).cloned().collect();
+        let mut near: Vec<Frontage> = country
+            .iter()
+            .filter(|f| off_rect(&plans[*from].rect, f.p) < SPILL)
+            .cloned()
+            .collect();
         near.sort_by(|x, y| by_num(dist(x.p, c), dist(y.p, c)));
-        if u.kind == SlotKind::House && dp.lots.place(std::slice::from_ref(u), &near, &[], c, Some(*from as f64), true, &mut rand).is_empty() {
+        if u.kind == SlotKind::House
+            && dp
+                .lots
+                .place(
+                    std::slice::from_ref(u),
+                    &near,
+                    &[],
+                    c,
+                    Some(*from as f64),
+                    true,
+                    &mut rand,
+                )
+                .is_empty()
+        {
             continue;
         }
-        dp.lots.dropped.push(Dropped { name: u.name.clone(), kind: u.kind, lot: u.lot, place: None });
+        dp.lots.dropped.push(Dropped {
+            name: u.name.clone(),
+            kind: u.kind,
+            lot: u.lot,
+            place: None,
+        });
     }
     let farm_words: Vec<String> = content
         .names
@@ -1618,7 +2347,17 @@ pub fn generate_from_spec(
         .map(|f| f.start.clone())
         .unwrap_or_else(|| vec!["Meadow".into(), "Barley".into(), "Clover".into()]);
     let steepest = if spec.classic { STEEP } else { PLACE_STEEP };
-    let farmsteads = along_country_roads(t, &mut dp.lots, &plans, &base_roads, &land, spec.farm_every, &mut rand, steepest, &farm_words);
+    let farmsteads = along_country_roads(
+        t,
+        &mut dp.lots,
+        &plans,
+        &base_roads,
+        &land,
+        spec.farm_every,
+        &mut rand,
+        steepest,
+        &farm_words,
+    );
     // (Their middles now: the lots may be numbered again, and a pathless one left out, before the farmland is drawn.)
     let farm_middles: Vec<Pt> = farmsteads
         .iter()
@@ -1632,23 +2371,45 @@ pub fn generate_from_spec(
     for (units, near, a) in &later {
         let rest = match units {
             Some(u) => u.clone(),
-            None => named_lots(t, &mut dp.lots, &base_roads, *a, area_size(spec.civic, *a as f64), false, near, near, &mut place_rand),
+            None => named_lots(
+                t,
+                &mut dp.lots,
+                &base_roads,
+                *a,
+                area_size(spec.civic, *a as f64),
+                false,
+                near,
+                near,
+                &mut place_rand,
+            ),
         };
         for u in rest {
             if put_place(&mut dp.lots, t, &base_roads, &u, near).is_some() {
                 continue;
             }
             // (Worked out again for each: `spillOf(a)()` draws a new list every time.)
-            let spill: Vec<Frontage> = frontage_of(&base_roads, Some(&ways_country), plans[*a].centre, &mut place_rand)
-                .into_iter()
-                .filter(|f| off_rect(&plans[*a].rect, f.p) < TERRACE_SPILL && straight_at(f) && gentle_by(f.p))
-                .collect();
+            let spill: Vec<Frontage> = frontage_of(
+                &base_roads,
+                Some(&ways_country),
+                plans[*a].centre,
+                &mut place_rand,
+            )
+            .into_iter()
+            .filter(|f| {
+                off_rect(&plans[*a].rect, f.p) < TERRACE_SPILL && straight_at(f) && gentle_by(f.p)
+            })
+            .collect();
             if put_place(&mut dp.lots, t, &base_roads, &u, &spill).is_some() {
                 continue;
             }
             // (A civic place is its own area's.)
             if matches!(place_of_template(&u.template), Some(PlaceWhat::Civic(_))) {
-                dp.lots.dropped.push(Dropped { name: u.name.clone(), kind: u.kind, lot: u.lot, place: Some(true) });
+                dp.lots.dropped.push(Dropped {
+                    name: u.name.clone(),
+                    kind: u.kind,
+                    lot: u.lot,
+                    place: Some(true),
+                });
             } else {
                 homeless.push(u);
             }
@@ -1657,17 +2418,31 @@ pub fn generate_from_spec(
     for u in homeless {
         let area = u.area.unwrap_or(0.0) as usize;
         let from = plans[area].centre;
-        let mut others: Vec<&(Option<Vec<Unplaced>>, Vec<Frontage>, usize)> = later.iter().filter(|l| l.2 != area).collect();
+        let mut others: Vec<&Later> = later.iter().filter(|l| l.2 != area).collect();
         others.sort_by(|x, y| by_num(dist(plans[x.2].centre, from), dist(plans[y.2].centre, from)));
         let done = others.iter().any(|o| {
-            let v = Unplaced { area: Some(o.2 as f64), ..u.clone() };
+            let v = Unplaced {
+                area: Some(o.2 as f64),
+                ..u.clone()
+            };
             put_place(&mut dp.lots, t, &base_roads, &v, &o.1).is_some()
         });
         if !done {
-            dp.lots.dropped.push(Dropped { name: u.name.clone(), kind: u.kind, lot: u.lot, place: Some(true) });
+            dp.lots.dropped.push(Dropped {
+                name: u.name.clone(),
+                kind: u.kind,
+                lot: u.lot,
+                place: Some(true),
+            });
         }
     }
-    let size_of = |a: usize| if a == 0 { spec.civic } else { area_size(spec.civic, a as f64) };
+    let size_of = |a: usize| {
+        if a == 0 {
+            spec.civic
+        } else {
+            area_size(spec.civic, a as f64)
+        }
+    };
     farm_shops(t, &mut dp.lots, &base_roads, &size_of, &mut place_rand);
     park_big_places(&mut dp, &mut parks, &mut dense);
     let rect_of = |s: &PlotSlot| plot_rect(t, s);
@@ -1679,25 +2454,61 @@ pub fn generate_from_spec(
         let homes = if spec.classic {
             0.0
         } else {
-            dp.lots.slots.iter().filter(|s| s.kind == SlotKind::House && s.area.unwrap_or(0.0) as usize == a).count() as f64
+            dp.lots
+                .slots
+                .iter()
+                .filter(|s| s.kind == SlotKind::House && s.area.unwrap_or(0.0) as usize == a)
+                .count() as f64
         };
         let spaces = parking_for(homes, a == 0);
         let frontage = frontage_of(&base_roads, Some(&plan.roads), plan.centre, &mut rand);
-        let bays = parks.iter().filter(|p| p.park.area == a as f64).map(|p| p.bays.len()).sum::<usize>() as f64;
+        let bays = parks
+            .iter()
+            .filter(|p| p.park.area == a as f64)
+            .map(|p| p.bays.len())
+            .sum::<usize>() as f64;
         let want = (spaces - bays).max(0.0) as usize;
-        let pairs = verge_parking(&base_roads, &mut dp.lots.ground, &frontage, want, a as f64, &off_all, Some(&drives), PARK_BEND, None);
+        let pairs = verge_parking(
+            &base_roads,
+            &mut dp.lots.ground,
+            &frontage,
+            want,
+            a as f64,
+            &off_all,
+            Some(&drives),
+            PARK_BEND,
+            None,
+        );
         let got: usize = pairs.iter().map(|p| p.bays.len()).sum();
         parks.extend(pairs);
         // (An area whose streets bend too much for its share, or meet too often: single bays on looser stretches.)
         let short = spaces - bays - got as f64;
         if short > 0.0 {
-            parks.extend(verge_parking(&base_roads, &mut dp.lots.ground, &frontage, short as usize, a as f64, &near_corners, Some(&drives), LOOSE_BEND, None));
+            parks.extend(verge_parking(
+                &base_roads,
+                &mut dp.lots.ground,
+                &frontage,
+                short as usize,
+                a as f64,
+                &near_corners,
+                Some(&drives),
+                LOOSE_BEND,
+                None,
+            ));
         }
     }
 
     // (A trail keeps off the water and the car parks; and the motorway and its ramps, their edges and a little more.)
     let mut keep_off = water_mask.clone();
-    let off_motor = raster_roads(base_roads.iter().filter(|r| is_separated(r.kind)), wu, du, &|r| r.width / 2.0 + 3.0, 0.0, None, None);
+    let off_motor = raster_roads(
+        base_roads.iter().filter(|r| is_separated(r.kind)),
+        wu,
+        du,
+        &|r| r.width / 2.0 + 3.0,
+        0.0,
+        None,
+        None,
+    );
     for (i, &m) in off_motor.iter().enumerate() {
         if m != 0 {
             keep_off[i] = 1;
@@ -1720,9 +2531,40 @@ pub fn generate_from_spec(
         for _ in 0..count as usize {
             let id = &spec.spots[next % spec.spots.len()];
             next += 1;
-            let Some(place) = t.parks.iter().rev().find(|p| p.kind == Some(PublicKind::Outdoor) && &p.id == id) else { continue };
-            let reach = if spec.classic { f64::INFINITY } else { SPOT_REACH };
-            let Some((x, z, facing, sw, sd)) = site_for(place, plan, &land, &dp.lots.ground, &water_mask, t, &mut rand, w, d, reach) else { continue };
+            let Some(place) = t
+                .parks
+                .iter()
+                .rev()
+                .find(|p| p.kind == Some(PublicKind::Outdoor) && &p.id == id)
+            else {
+                continue;
+            };
+            let reach = if spec.classic {
+                f64::INFINITY
+            } else {
+                SPOT_REACH
+            };
+            let Some(pieces::Spot {
+                x,
+                z,
+                facing,
+                w: sw,
+                d: sd,
+            }) = site_for(
+                place,
+                plan,
+                &land,
+                &dp.lots.ground,
+                &water_mask,
+                t,
+                &mut rand,
+                w,
+                d,
+                reach,
+            )
+            else {
+                continue;
+            };
             let u = Unplaced {
                 kind: SlotKind::Outdoor,
                 area: Some(a as f64),
@@ -1737,12 +2579,36 @@ pub fn generate_from_spec(
                 dress: None,
                 upper: None,
             };
-            let slot = dp.lots.put(&u, At { x, z, facing, anchor: None }, None, None, &mut rand);
+            let slot = dp.lots.put(
+                &u,
+                At {
+                    x,
+                    z,
+                    facing,
+                    anchor: None,
+                },
+                None,
+                None,
+                &mut rand,
+            );
             let r = rect_of(&dp.lots.slots[slot]);
             // (A pad a hair below 0 rounds to 0, not -0.)
             let pad = js::round(land.at(r.x + r.w / 2.0, r.z + r.d / 2.0) * 10.0) / 10.0;
-            pads.insert(slot as u32, if pad == 0.0 || pad.is_nan() { 0.0 } else { pad });
-            let trail = trail_to(&dp.lots.slots[slot], plan, &base_roads, &dp.lots.slots, &keep_off, &land, t, w, d);
+            pads.insert(
+                slot as u32,
+                if pad == 0.0 || pad.is_nan() { 0.0 } else { pad },
+            );
+            let trail = trail_to(
+                &dp.lots.slots[slot],
+                plan,
+                &base_roads,
+                &dp.lots.slots,
+                &keep_off,
+                &land,
+                t,
+                w,
+                d,
+            );
             // (No way to it: no place there, then. It is the last lot put down.)
             let Some(mut trail) = trail else {
                 dp.lots.slots.pop();
@@ -1750,11 +2616,17 @@ pub fn generate_from_spec(
                 continue;
             };
             let slot_name = dp.lots.slots[slot].name.clone();
-            trail.name = Some(unique_name(&mut road_names, &format!("{slot_name} Trail"), &format!("{slot_name} Path")));
+            trail.name = Some(unique_name(
+                &mut road_names,
+                &format!("{slot_name} Trail"),
+                &format!("{slot_name} Path"),
+            ));
             trail.area = Some(a as f64);
             // (Nothing else goes down on it.)
             for &[x, z] in &trail.points {
-                dp.lots.ground.take(&rect(x.floor() - 1.0, z.floor() - 1.0, 3.0, 3.0), 0.0);
+                dp.lots
+                    .ground
+                    .take(&rect(x.floor() - 1.0, z.floor() - 1.0, 3.0, 3.0), 0.0);
             }
             trails.push(trail);
         }
@@ -1762,7 +2634,13 @@ pub fn generate_from_spec(
 
     // ---- orchards: rows of fruit trees beside each farm (behind it, else to one side) ----
     let mut orchards: Vec<Rect> = Vec::new();
-    let wet_in = |r: &Rect| [0.0, 0.5, 1.0].iter().any(|&u| [0.0, 0.5, 1.0].iter().any(|&v| land.wet(r.x + r.w * u, r.z + r.d * v, 0.0)));
+    let wet_in = |r: &Rect| {
+        [0.0, 0.5, 1.0].iter().any(|&u| {
+            [0.0, 0.5, 1.0]
+                .iter()
+                .any(|&v| land.wet(r.x + r.w * u, r.z + r.d * v, 0.0))
+        })
+    };
     for i in 0..dp.lots.slots.len() {
         let s = &dp.lots.slots[i];
         if s.lot != Some(LotSize::Farm) {
@@ -1778,7 +2656,13 @@ pub fn generate_from_spec(
         ];
         let f = s.facing as usize;
         let tries = [&back[f], &back[(f + 1) % 4], &back[(f + 3) % 4]];
-        let Some(at) = tries.iter().find(|q| dp.lots.ground.free(q, 8.0, false) && !wet_in(q)).map(|q| (*q).clone()) else { continue };
+        let Some(at) = tries
+            .iter()
+            .find(|q| dp.lots.ground.free(q, 8.0, false) && !wet_in(q))
+            .map(|q| (*q).clone())
+        else {
+            continue;
+        };
         dp.lots.ground.take(&at, 2.0);
         orchards.push(at);
     }
@@ -1787,14 +2671,22 @@ pub fn generate_from_spec(
     if dense_on {
         dp.lay(&mut dense, None, None);
         let boxes: Vec<Rect> = plans.iter().map(|p| p.rect.clone()).collect();
-        dp.approaches(&mut dense, &ways_country, &|a, p| off_rect(&boxes[a], p) < (if a == 0 { APPROACH } else { 0.5 }) && gentle_by(p));
+        dp.approaches(&mut dense, &ways_country, &|a, p| {
+            off_rect(&boxes[a], p) < (if a == 0 { APPROACH } else { 0.5 }) && gentle_by(p)
+        });
         let polys: Vec<Vec<Pt>> = centre.iter().map(|c| c.poly.clone()).collect();
         raise_places(t, &mut dp.lots.slots, &polys, &mut dense);
     }
     // No lot whose front door gets no path to a road: left out, the lots after it numbered again.
     let road_idx = RoadIndex::new(&base_roads);
     let rects: Vec<Rect> = dp.lots.slots.iter().map(rect_of).collect();
-    let pathless: Vec<f64> = dp.lots.slots.iter().filter(|s| !reaches_road(content, t, &road_idx, &rects, s)).map(|s| s.index).collect();
+    let pathless: Vec<f64> = dp
+        .lots
+        .slots
+        .iter()
+        .filter(|s| !reaches_road(content, t, &road_idx, &rects, s))
+        .map(|s| s.index)
+        .collect();
     // (Listed as they were named before the numbering; numbered with the pathless still among them, as the TS's placed
     // lots keep them.)
     let gone: Vec<Dropped> = dp
@@ -1802,7 +2694,12 @@ pub fn generate_from_spec(
         .slots
         .iter()
         .filter(|s| pathless.contains(&s.index))
-        .map(|s| Dropped { name: s.name.clone(), kind: s.kind, lot: s.lot, place: None })
+        .map(|s| Dropped {
+            name: s.name.clone(),
+            kind: s.kind,
+            lot: s.lot,
+            place: None,
+        })
         .collect();
     dp.lots.number(&names);
     for (r, n) in names.iter().enumerate() {
@@ -1814,8 +2711,16 @@ pub fn generate_from_spec(
     let mut dropped = std::mem::take(&mut dp.lots.dropped);
     if !pathless.is_empty() {
         dropped.extend(gone);
-        let kept: Vec<PlotSlot> = slots.iter().filter(|s| !pathless.contains(&s.index)).cloned().collect();
-        let now: HashMap<u64, usize> = kept.iter().enumerate().map(|(k, s)| (s.index.to_bits(), k)).collect();
+        let kept: Vec<PlotSlot> = slots
+            .iter()
+            .filter(|s| !pathless.contains(&s.index))
+            .cloned()
+            .collect();
+        let now: HashMap<u64, usize> = kept
+            .iter()
+            .enumerate()
+            .map(|(k, s)| (s.index.to_bits(), k))
+            .collect();
         let was = std::mem::take(&mut pads);
         for (k, h) in was {
             if let Some(&to) = now.get(&f64::from(k).to_bits()) {
@@ -1841,37 +2746,87 @@ pub fn generate_from_spec(
     world_roads.extend(trails);
     // The bays, every one clear of every driveway.
     let lines = Drives::new(drive_lines(t, &slots, &base_roads, &footprint));
-    let (mut parking, mut car_parks): (Vec<ParkingBay>, Vec<CarPark>) = clear_of_drives(&parks, &lines);
+    let (mut parking, mut car_parks): (Vec<ParkingBay>, Vec<CarPark>) =
+        clear_of_drives(&parks, &lines);
     // (An area whose bays all went: a pair, or one, by the verge where none is by a driveway now.)
     for (a, plan) in plans.iter().enumerate() {
         if spec.classic || parking.iter().any(|b| b.area == a as f64) {
             continue;
         }
         let frontage = frontage_of(&world_roads, Some(&plan.roads), plan.centre, &mut rand);
-        for p in verge_parking(&world_roads, &mut ground, &frontage, 2, a as f64, &near_corners, Some(&lines), LOOSE_BEND, None) {
+        for p in verge_parking(
+            &world_roads,
+            &mut ground,
+            &frontage,
+            2,
+            a as f64,
+            &near_corners,
+            Some(&lines),
+            LOOSE_BEND,
+            None,
+        ) {
             let k = car_parks.len() as f64;
-            parking.extend(p.bays.iter().map(|b| ParkingBay { park: Some(k), ..b.clone() }));
+            parking.extend(p.bays.iter().map(|b| ParkingBay {
+                park: Some(k),
+                ..b.clone()
+            }));
             car_parks.push(p.park);
         }
     }
 
     // ---- the named places' names: each lot as its place is called, none twice ----
     let mut names_stream = mulberry32(xor_seed(town_seed, PLACE_NAMES));
-    name_lots(content, &mut slots, &plans, &world_roads, spec.civic, &mut || names_stream.next());
+    name_lots(
+        content,
+        &mut slots,
+        &plans,
+        &world_roads,
+        spec.civic,
+        &mut || names_stream.next(),
+    );
 
     // ---- the centre made the densest: narrowed to its high street where the land round it is the emptier ----
-    if let Some(c) = centre.as_mut() {
-        if !spec.classic {
-            let built: Vec<(Rect, bool)> =
-                slots.iter().map(|s| (rect_of(s), s.dress.is_some() && (s.kind == SlotKind::Shop || s.kind == SlotKind::Flats))).collect();
-            densest_centre(c, &world_roads, wu, du, Some(&water_mask), &all_greens, &built, &plans[0].rect);
+    if let (Some(c), false) = (centre.as_mut(), spec.classic) {
+        {
+            let built: Vec<(Rect, bool)> = slots
+                .iter()
+                .map(|s| {
+                    (
+                        rect_of(s),
+                        s.dress.is_some()
+                            && (s.kind == SlotKind::Shop || s.kind == SlotKind::Flats),
+                    )
+                })
+                .collect();
+            densest_centre(
+                c,
+                &world_roads,
+                wu,
+                du,
+                Some(&water_mask),
+                &all_greens,
+                &built,
+                &plans[0].rect,
+            );
         }
     }
 
     // ---- the places the tags name ----
-    let areas_named: Vec<(String, Vec<usize>)> = area_list.iter().map(|a| (a.name.clone(), a.roads.clone())).collect();
+    let areas_named: Vec<(String, Vec<usize>)> = area_list
+        .iter()
+        .map(|a| (a.name.clone(), a.roads.clone()))
+        .collect();
     let centre_areas: Vec<f64> = centre.iter().map(|c| c.area).collect();
-    let places = town_places(content, t, &world_roads, &areas_named, &slots, &centre_areas, &size_of, &mut dense);
+    let places = town_places(
+        content,
+        t,
+        &world_roads,
+        &areas_named,
+        &slots,
+        &centre_areas,
+        &size_of,
+        &mut dense,
+    );
 
     // ---- zones ----
     let clear_around = |mask: &mut [u8], r: &Rect, grow: f64| {
@@ -1908,7 +2863,10 @@ pub fn generate_from_spec(
     // (A motorway's and a ramp's kept land wider: its embankment, no trees on it.)
     for road in &world_roads {
         for i in (0..road.points.len()).step_by(3) {
-            clear_woods(&rect(road.points[i][0], road.points[i][1], 0.0, 0.0), road.width / 2.0 + f64::max(3.0, keep_of(road.kind, road.width)));
+            clear_woods(
+                &rect(road.points[i][0], road.points[i][1], 0.0, 0.0),
+                road.width / 2.0 + f64::max(3.0, keep_of(road.kind, road.width)),
+            );
         }
     }
     let hc = hill_cut(&land, valley);
@@ -1917,7 +2875,10 @@ pub fn generate_from_spec(
     let mut fields = vec![0u8; n_cells];
     // Farmland: round each area's box (as far as `spec.fields` past it) and each farmstead.
     let reach = spec.fields.unwrap_or(0.0);
-    let near_farmland = |p: Pt| plans.iter().any(|a| off_rect(&a.rect, p) < reach) || farm_middles.iter().any(|&m| dist(m, p) < reach * 1.1);
+    let near_farmland = |p: Pt| {
+        plans.iter().any(|a| off_rect(&a.rect, p) < reach)
+            || farm_middles.iter().any(|&m| dist(m, p) < reach * 1.1)
+    };
     let has_fields = spec.fields.is_some_and(|f| f != 0.0 && !f.is_nan());
     for i in 0..n_cells {
         if land.water[i] != 0 {
@@ -1927,7 +2888,10 @@ pub fn generate_from_spec(
         if land.height[i] > hc {
             hills[i] = 1;
         }
-        if woods[i] == 0 && area_block[i] == 0 && fbm(x / 70.0, z / 70.0, nseed + 11.0, 3, 0.0) > spec.meadow_cut.unwrap_or(0.58) {
+        if woods[i] == 0
+            && area_block[i] == 0
+            && fbm(x / 70.0, z / 70.0, nseed + 11.0, 3, 0.0) > spec.meadow_cut.unwrap_or(0.58)
+        {
             meadow[i] = 1;
         }
         if has_fields
@@ -1951,21 +2915,40 @@ pub fn generate_from_spec(
             clear_around(&mut meadow, &at, road.width / 2.0 + f64::max(1.0, keep));
         }
     }
-    for r in slots.iter().map(rect_of).chain(orchards.iter().cloned()).chain(car_parks.iter().map(|p| bounds_of(&p.poly))) {
+    for r in slots
+        .iter()
+        .map(rect_of)
+        .chain(orchards.iter().cloned())
+        .chain(car_parks.iter().map(|p| bounds_of(&p.poly)))
+    {
         clear_around(&mut fields, &r, 2.0);
         clear_around(&mut meadow, &r, 2.0);
     }
     let zone_of = |kind: WorldZoneKind, mask: &[u8], least: f64| -> Vec<WorldZone> {
-        outlines(mask, gw, gd, least, CELL, f64::INFINITY).into_iter().map(|poly| WorldZone { kind, poly }).collect()
+        outlines(mask, gw, gd, least, CELL, f64::INFINITY)
+            .into_iter()
+            .map(|poly| WorldZone { kind, poly })
+            .collect()
     };
-    let mut zones: Vec<WorldZone> = water_polys.iter().map(|poly| WorldZone { kind: WorldZoneKind::Water, poly: poly.clone() }).collect();
+    let mut zones: Vec<WorldZone> = water_polys
+        .iter()
+        .map(|poly| WorldZone {
+            kind: WorldZoneKind::Water,
+            poly: poly.clone(),
+        })
+        .collect();
     zones.extend(zone_of(WorldZoneKind::Hill, &hills, 12.0));
     zones.extend(zone_of(WorldZoneKind::Fields, &fields, 10.0));
     zones.extend(zone_of(WorldZoneKind::Meadow, &meadow, 6.0));
     zones.extend(zone_of(WorldZoneKind::Woods, &woods, 8.0));
     zones.extend(orchards.iter().map(|r| WorldZone {
         kind: WorldZoneKind::Orchard,
-        poly: vec![[r.x, r.z], [r.x + r.w, r.z], [r.x + r.w, r.z + r.d], [r.x, r.z + r.d]],
+        poly: vec![
+            [r.x, r.z],
+            [r.x + r.w, r.z],
+            [r.x + r.w, r.z + r.d],
+            [r.x, r.z + r.d],
+        ],
     }));
 
     // A shaped land: graded and cleared under what is built, the town's farmland on it, its water and cover the zones.
@@ -1974,30 +2957,66 @@ pub fn generate_from_spec(
         let built = BuiltLand {
             width: w,
             depth: d,
-            plots: slots.iter().map(rect_of).chain(orchards.iter().cloned()).map(|r| [r.x, r.z, r.w, r.d]).collect(),
+            plots: slots
+                .iter()
+                .map(rect_of)
+                .chain(orchards.iter().cloned())
+                .map(|r| [r.x, r.z, r.w, r.d])
+                .collect(),
             roads: world_roads.clone(),
         };
-        let laid = settle_town(s, &built, &mut |out| town_cover(out, &land, &wild, &fields, &area_block));
+        let laid = settle_town(s, &built, &mut |out| {
+            town_cover(out, &land, &wild, &fields, &area_block)
+        });
         let own: Vec<WorldZone> = if kept_water.is_empty() {
             land_zones(&laid, true, true)
         } else {
-            let mut own: Vec<WorldZone> = kept_water.iter().map(|poly| WorldZone { kind: WorldZoneKind::Water, poly: poly.clone() }).collect();
+            let mut own: Vec<WorldZone> = kept_water
+                .iter()
+                .map(|poly| WorldZone {
+                    kind: WorldZoneKind::Water,
+                    poly: poly.clone(),
+                })
+                .collect();
             own.extend(land_zones(&laid, false, true));
             own
         };
-        let order = [WorldZoneKind::Water, WorldZoneKind::Hill, WorldZoneKind::Fields, WorldZoneKind::Meadow, WorldZoneKind::Woods, WorldZoneKind::Orchard];
+        let order = [
+            WorldZoneKind::Water,
+            WorldZoneKind::Hill,
+            WorldZoneKind::Fields,
+            WorldZoneKind::Meadow,
+            WorldZoneKind::Woods,
+            WorldZoneKind::Orchard,
+        ];
         zones = order
             .iter()
             .flat_map(|&kind| {
-                let from = if kind == WorldZoneKind::Hill || kind == WorldZoneKind::Orchard { &zones } else { &own };
-                from.iter().filter(|z| z.kind == kind).cloned().collect::<Vec<_>>()
+                let from = if kind == WorldZoneKind::Hill || kind == WorldZoneKind::Orchard {
+                    &zones
+                } else {
+                    &own
+                };
+                from.iter()
+                    .filter(|z| z.kind == kind)
+                    .cloned()
+                    .collect::<Vec<_>>()
             })
             .collect();
         laid_land = Some(laid);
     }
 
-    let areas: Vec<TownArea> =
-        plans.iter().map(|p| TownArea { name: p.name.clone(), kind: TownAreaKind::Hamlet, x: p.rect.x, z: p.rect.z, w: p.rect.w, d: p.rect.d }).collect();
+    let areas: Vec<TownArea> = plans
+        .iter()
+        .map(|p| TownArea {
+            name: p.name.clone(),
+            kind: TownAreaKind::Hamlet,
+            x: p.rect.x,
+            z: p.rect.z,
+            w: p.rect.w,
+            d: p.rect.d,
+        })
+        .collect();
     // (The landscape round the world: its sea or lake is in the zones now. A place's from its own stream.)
     let mut look_stream = mulberry32(xor_seed(seed, LOOK));
     let mut landscape = if spec.classic {
@@ -2011,7 +3030,8 @@ pub fn generate_from_spec(
     }
     let slot_rects: Vec<Rect> = slots.iter().map(rect_of).collect();
     let relief = (!spec.classic).then(|| relief_of(&land, &slot_rects, shaped.map(|_| 0.0)));
-    let signed = (!spec.classic && shaped.is_none()).then(|| heights_of(&land, &slot_rects, &world_roads));
+    let signed =
+        (!spec.classic && shaped.is_none()).then(|| heights_of(&land, &slot_rects, &world_roads));
     // The roads cut to the world; each bridge's and causeway's deck over its water, and the water walked without the decks.
     let mut filed = crop_roads(&world_roads, 0.0, 0.0, w, d);
     let mut walk_water = water_mask.clone();
@@ -2027,7 +3047,10 @@ pub fn generate_from_spec(
         }
     }
     step(WorldStep::Homes);
-    let villages_left = (reachable && missing > 0.0).then_some(VillagesLeft { left: missing, homes: missing * spec.hamlet.lots[0] });
+    let villages_left = (reachable && missing > 0.0).then_some(VillagesLeft {
+        left: missing,
+        homes: missing * spec.hamlet.lots[0],
+    });
     Ok(NeighbourhoodDraft {
         name: main_name,
         size: None,
@@ -2035,7 +3058,10 @@ pub fn generate_from_spec(
         depth: d,
         slots,
         roads: filed,
-        greens: all_greens.iter().map(|g| g.iter().map(|&[x, z]| [round2(x), round2(z)]).collect()).collect(),
+        greens: all_greens
+            .iter()
+            .map(|g| g.iter().map(|&[x, z]| [round2(x), round2(z)]).collect())
+            .collect(),
         households: Vec::new(),
         shells: None,
         residents_most: None,
@@ -2065,7 +3091,13 @@ pub fn generate_from_spec(
             parking,
             car_parks: (!car_parks.is_empty()).then_some(car_parks),
             places: Some(places),
-            centre: centre.as_ref().map(|c| vec![CentreOutline { area: c.area, poly: c.poly.clone(), square: c.square.clone() }]),
+            centre: centre.as_ref().map(|c| {
+                vec![CentreOutline {
+                    area: c.area,
+                    poly: c.poly.clone(),
+                    square: c.square.clone(),
+                }]
+            }),
             high_streets: centre.as_ref().map(|c| vec![c.clone()]),
             squares: centre.as_ref().map(|c| c.square.iter().cloned().collect()),
             relief,

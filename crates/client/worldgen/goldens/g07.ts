@@ -22,6 +22,8 @@ const M = await import(`${SRC}/game/macro.ts`);
 const { landHash, LAND_CELL } = await import(`${SRC}/game/land.ts`);
 const { Content } = await import(`${SRC}/content/content.ts`);
 const { CLASSIC } = await import('../../../../web/tests/support/classicWorlds.ts');
+const { settleLand } = await import(`${SRC}/game/landFollow.ts`);
+const { previewWorld } = await import(`${SRC}/game/townPreview.ts`);
 
 const content = await Content.load('http://localhost/content/base.json');
 T.useTownContent(content);
@@ -144,6 +146,14 @@ for (const [name, kind, seed, options] of lands) {
       record(`world ${name} crossed again`, again, c);
     }
   }
+}
+
+// ---- worlds with their land settled under them (townJobs.ts `laidOut`: the preview and the settle the slow tests use) ----
+for (const [kind, seed] of [['country', 11], ['mountain', 11]] as const) {
+  const label = `settled world ${kind} ${seed}`;
+  if (ONLY && !label.includes(ONLY)) continue;
+  const [draft, ms] = timed(() => settleLand(T.generateWorld(content, t, kind, seed), (d) => previewWorld(content, t, d, null), undefined, content.careerCategories).draft);
+  record(label, draft, ms);
 }
 
 writeFileSync(`${OUT}macro.json`, JSON.stringify({ worlds }, null, 1) + '\n');

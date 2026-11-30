@@ -24,7 +24,7 @@
     "open.squares": "56afe23d95019be0",
     "open.highStreets": "2bd98798afc8363a"
    },
-   "ms": 2729,
+   "ms": 1880,
    "sha": "ad7e1aeae3b5d44d"
   },
   "classic small 22": {
@@ -51,7 +51,7 @@
     "open.squares": "601513a851cc9ecd",
     "open.highStreets": "48a98f67ebb1bcf1"
    },
-   "ms": 2041,
+   "ms": 1855,
    "sha": "5e9d475fbf39a8d9"
   },
   "classic medium 11": {
@@ -78,7 +78,7 @@
     "open.squares": "b94109341aec51f6",
     "open.highStreets": "a2fabb0068f98fb1"
    },
-   "ms": 4359,
+   "ms": 3610,
    "sha": "caa30a5ab9c106fb"
   },
   "classic medium 22": {
@@ -105,7 +105,7 @@
     "open.squares": "a5320497de104a7e",
     "open.highStreets": "d83deaa40bf1d730"
    },
-   "ms": 1811,
+   "ms": 1785,
    "sha": "e9a365b546449ecf"
   },
   "classic dense 11": {
@@ -132,7 +132,7 @@
     "open.squares": "fd4624bd4c4e0b7b",
     "open.highStreets": "930a59da16ec2d10"
    },
-   "ms": 2848,
+   "ms": 2046,
    "sha": "2f40d45a08b1c156"
   },
   "classic dense 22": {
@@ -159,7 +159,7 @@
     "open.squares": "3fbb8ae8c9cfd717",
     "open.highStreets": "d9d83724c69103a3"
    },
-   "ms": 2316,
+   "ms": 3934,
    "sha": "536eaf8bdad6b315"
   },
   "classic farm 11": {
@@ -186,7 +186,7 @@
     "open.squares": "6c5a33ca07c38be2",
     "open.highStreets": "b62b25d093ed14cd"
    },
-   "ms": 2153,
+   "ms": 3213,
    "sha": "98b8b6e2cfbb8134"
   },
   "classic farm 22": {
@@ -213,7 +213,7 @@
     "open.squares": "27b49c48482ac883",
     "open.highStreets": "3eb68a09478d144b"
    },
-   "ms": 1854,
+   "ms": 1983,
    "sha": "ee22b1dc3b0dec69"
   },
   "classic seaside 11": {
@@ -240,7 +240,7 @@
     "open.squares": "fb1f1887651afae5",
     "open.highStreets": "a96bcdb7c56768a5"
    },
-   "ms": 2182,
+   "ms": 3654,
    "sha": "4b53c8bc5ad81378"
   },
   "classic seaside 22": {
@@ -267,7 +267,7 @@
     "open.squares": "c1d4250d15e1d18b",
     "open.highStreets": "e8902ef41d0bec64"
    },
-   "ms": 2216,
+   "ms": 2968,
    "sha": "d63bdc3650fa89a2"
   },
   "classic mountain 11": {
@@ -294,7 +294,7 @@
     "open.squares": "e0997483f1202d63",
     "open.highStreets": "e92b1058a295c14e"
    },
-   "ms": 1881,
+   "ms": 3358,
    "sha": "7be313904fff3377"
   },
   "classic mountain 22": {
@@ -321,7 +321,7 @@
     "open.squares": "c59a40120c99d677",
     "open.highStreets": "69e7c0c0030f185e"
    },
-   "ms": 1895,
+   "ms": 2830,
    "sha": "6e1ec82c2cd0b591"
   },
   "classic lakeside 11": {
@@ -348,7 +348,7 @@
     "open.squares": "dcf7eaa47891e90b",
     "open.highStreets": "a865776e83ada30e"
    },
-   "ms": 2742,
+   "ms": 2496,
    "sha": "02414342ce8855bf"
   },
   "classic lakeside 22": {
@@ -375,7 +375,7 @@
     "open.squares": "c48cddda6377e0bc",
     "open.highStreets": "a30aae109e0be454"
    },
-   "ms": 2813,
+   "ms": 2128,
    "sha": "158fec3671ad17d8"
   },
   "classic forest 11": {
@@ -402,7 +402,7 @@
     "open.squares": "9957b64c24579a45",
     "open.highStreets": "560f6f5cb5b3a274"
    },
-   "ms": 2070,
+   "ms": 1701,
    "sha": "202ec567588e8385"
   },
   "classic forest 22": {
@@ -429,7 +429,7 @@
     "open.squares": "e5d55019dabb90b7",
     "open.highStreets": "1346750baa14ab11"
    },
-   "ms": 2656,
+   "ms": 1856,
    "sha": "683716bec9dfac10"
   },
   "classic dense 808114082": {
@@ -456,7 +456,7 @@
     "open.squares": "2afa18aec7c1a263",
     "open.highStreets": "6bf5e8554a47061b"
    },
-   "ms": 2250,
+   "ms": 1918,
    "sha": "6f15a39acd379243"
   },
   "classic dense 45": {
@@ -483,7 +483,7 @@
     "open.squares": "1d67f59640bd7e4b",
     "open.highStreets": "28f6ae306543ff89"
    },
-   "ms": 2720,
+   "ms": 2325,
    "sha": "b07f18985ff04e7d"
   },
   "classic small 199762": {
@@ -510,7 +510,7 @@
     "open.squares": "78e25fff89f5d435",
     "open.highStreets": "319a5f54cf3721a8"
    },
-   "ms": 2590,
+   "ms": 2050,
    "sha": "53d1404115b4fca6"
   },
   "classic forest 223520": {
@@ -537,7 +537,7 @@
     "open.squares": "f0e84866ce8ddd99",
     "open.highStreets": "acb921726c11dc4f"
    },
-   "ms": 2159,
+   "ms": 1810,
    "sha": "8a0082da846d38ad"
   },
   "classic medium 104735": {
@@ -564,7 +564,7 @@
     "open.squares": "047059e51db1b8e3",
     "open.highStreets": "378eacab3f7e09c7"
    },
-   "ms": 2426,
+   "ms": 1915,
    "sha": "5112db7531757ede"
   },
   "classic mountain 231441": {
@@ -591,7 +591,7 @@
     "open.squares": "29564e2d93da4d49",
     "open.highStreets": "7f77b1442fdea0b7"
    },
-   "ms": 1969,
+   "ms": 2452,
    "sha": "440da34c5376b012"
   },
   "classic lakeside 239360": {
@@ -618,7 +618,7 @@
     "open.squares": "63d663ab71b295d7",
     "open.highStreets": "f3c82fc2ed500629"
    },
-   "ms": 1731,
+   "ms": 2272,
    "sha": "195159c7796d6c94"
   },
   "classic farm 271032": {
@@ -645,7 +645,7 @@
     "open.squares": "c5c47d40edebf889",
     "open.highStreets": "1ad9138bb2113070"
    },
-   "ms": 1664,
+   "ms": 2013,
    "sha": "57b1fbcf4a337ef6"
   },
   "classic small 278952": {
@@ -672,7 +672,7 @@
     "open.squares": "ce1201aa854b6fb2",
     "open.highStreets": "ce3ada8dd70e3f73"
    },
-   "ms": 1783,
+   "ms": 2047,
    "sha": "42c9fbdd83d24ac0"
   },
   "classic forest 278953": {
@@ -699,7 +699,7 @@
     "open.squares": "43d344d0f631e0a4",
     "open.highStreets": "85aa433908a51632"
    },
-   "ms": 2634,
+   "ms": 2490,
    "sha": "efbeefdcf0cf3485"
   },
   "classic forest 425059": {
@@ -726,7 +726,7 @@
     "open.squares": "eba1aaf2fec67cc8",
     "open.highStreets": "2be6ad34d6de8a0e"
    },
-   "ms": 2386,
+   "ms": 2716,
    "sha": "ba5acf0db8a2ca53"
   },
   "classic lakeside 215603": {
@@ -753,7 +753,7 @@
     "open.squares": "6b1acfee14962d97",
     "open.highStreets": "b776479409f8d461"
    },
-   "ms": 3082,
+   "ms": 3637,
    "sha": "3c8671f2f9082669"
   },
   "classic forest 320330": {
@@ -780,7 +780,7 @@
     "open.squares": "f442231b4d76a4c6",
     "open.highStreets": "5a459e3bae046728"
    },
-   "ms": 2137,
+   "ms": 2804,
    "sha": "5dd92e45a38195b0"
   },
   "classic dense 320329": {
@@ -807,7 +807,7 @@
     "open.squares": "26cceb534a775dd0",
     "open.highStreets": "e0f70ae9a27675ed"
    },
-   "ms": 1719,
+   "ms": 3163,
    "sha": "51d0d0ed6b4267d4"
   },
   "classic seaside 215602": {
@@ -834,7 +834,7 @@
     "open.squares": "87b486ca89da8277",
     "open.highStreets": "c7179ed968a57c5f"
    },
-   "ms": 3703,
+   "ms": 3410,
    "sha": "41c5be8cacda85f9"
   },
   "classic forest 104735": {
@@ -861,7 +861,7 @@
     "open.squares": "e1a5896f0129b9e4",
     "open.highStreets": "83bb69c227fb5e12"
    },
-   "ms": 2388,
+   "ms": 2483,
    "sha": "0b5dbb8f2623fa4c"
   },
   "classic forest 112654": {
@@ -888,7 +888,7 @@
     "open.squares": "74e33092c5717911",
     "open.highStreets": "c4dfc437e522e58b"
    },
-   "ms": 2242,
+   "ms": 1960,
    "sha": "fceda88fd52e89da"
   },
   "classic lakeside 225304": {
@@ -915,7 +915,7 @@
     "open.squares": "9e0400deac905af9",
     "open.highStreets": "b99ca367615fe6e4"
    },
-   "ms": 2315,
+   "ms": 2113,
    "sha": "766ed383611cfb30"
   },
   "classic small 314192": {
@@ -942,7 +942,7 @@
     "open.squares": "dc49c7a18f737681",
     "open.highStreets": "2be87fc5971b981a"
    },
-   "ms": 2104,
+   "ms": 1894,
    "sha": "c402c860ae43f8cd"
   },
   "world country 11": {
@@ -973,7 +973,7 @@
     "open.plan": "1350be27e9842c2e",
     "open.site": "d39198afb39f3f77"
    },
-   "ms": 3241
+   "ms": 3013
   },
   "world farm 11": {
    "hash": "49e273703b65fc6a",
@@ -1003,7 +1003,7 @@
     "open.plan": "169760f28fbca1ff",
     "open.site": "b26995a74e8629b3"
    },
-   "ms": 1877
+   "ms": 1449
   },
   "world seaside 11": {
    "hash": "e91656b6d3cafb74",
@@ -1033,7 +1033,7 @@
     "open.plan": "3790ba58982e9ac4",
     "open.site": "3010c7f3ae6c87aa"
    },
-   "ms": 1883
+   "ms": 1294
   },
   "world lakeside 11": {
    "hash": "7536a802c4ce2b1e",
@@ -1063,7 +1063,7 @@
     "open.plan": "c5360710ffdcf069",
     "open.site": "e0aac3c6f6651a91"
    },
-   "ms": 2764
+   "ms": 2496
   },
   "world river 11": {
    "hash": "618c619dfee2988a",
@@ -1093,7 +1093,7 @@
     "open.plan": "ef260858f18e5b03",
     "open.site": "c5e308c6e700ed6e"
    },
-   "ms": 2747
+   "ms": 2955
   },
   "world mountain 11": {
    "hash": "0134c3f7e19b4ecc",
@@ -1123,7 +1123,7 @@
     "open.plan": "c1813c9ad4fe433d",
     "open.site": "001914e2c1bb4856"
    },
-   "ms": 911
+   "ms": 855
   },
   "world forest 11": {
    "hash": "c011668df668c2a0",
@@ -1153,7 +1153,7 @@
     "open.plan": "6e735a7037c3b4bd",
     "open.site": "037056428a33ffd8"
    },
-   "ms": 1349
+   "ms": 1515
   },
   "world heath 11": {
    "hash": "d153b139969fabf1",
@@ -1183,7 +1183,7 @@
     "open.plan": "f29957d3423a6052",
     "open.site": "b26995a74e8629b3"
    },
-   "ms": 1462
+   "ms": 1639
   },
   "world island 11": {
    "hash": "06ab69e4001624b1",
@@ -1213,7 +1213,7 @@
     "open.plan": "9f0c9b80fbee431c",
     "open.site": "abee5b1e4fd570b5"
    },
-   "ms": 2424
+   "ms": 2553
   },
   "world seaside 7 city": {
    "hash": "cdde48ec67541b4f",
@@ -1243,7 +1243,7 @@
     "open.plan": "8cb81e30ab8ea59a",
     "open.site": "705ec1ed598d0498"
    },
-   "ms": 1984
+   "ms": 1892
   },
   "world river 7 city": {
    "hash": "5be8fc8a642a96c6",
@@ -1273,7 +1273,7 @@
     "open.plan": "2ab1c51b793794a8",
     "open.site": "d43fb86442178a83"
    },
-   "ms": 2230
+   "ms": 2060
   },
   "land river village": {
    "hash": "d7261dd768f6407b",
@@ -1326,7 +1326,7 @@
     "open.plan": "2ab1c51b793794a8",
     "open.site": "4120f008ccd35344"
    },
-   "ms": 1511
+   "ms": 1433
   },
   "town river village changed": {
    "hash": "302b7ba292f99355",
@@ -1356,7 +1356,7 @@
     "open.plan": "2ab1c51b793794a8",
     "open.site": "64f77c25e7fbebcc"
    },
-   "ms": 2250
+   "ms": 1984
   },
   "town river village seed 99": {
    "hash": "86dfe23900a71921",
@@ -1386,7 +1386,7 @@
     "open.plan": "2ab1c51b793794a8",
     "open.site": "4120f008ccd35344"
    },
-   "ms": 1400
+   "ms": 1265
   },
   "land heath large": {
    "hash": "3e54986058b0bb34",
@@ -1409,7 +1409,7 @@
     "open.plan": "48fee3ff21b56905",
     "open.land": "d3007f4f31922d2d"
    },
-   "ms": 128
+   "ms": 118
   },
   "town heath large crossed": {
    "hash": "d221827d74d02b89",
@@ -1439,7 +1439,7 @@
     "open.plan": "48fee3ff21b56905",
     "open.site": "57868fc2b01eef03"
    },
-   "ms": 1705
+   "ms": 1555
   },
   "town heath large crossed moved": {
    "hash": "4294266eef1f274d",
@@ -1469,7 +1469,7 @@
     "open.plan": "48fee3ff21b56905",
     "open.site": "abfbe8f214dea42a"
    },
-   "ms": 2354
+   "ms": 1942
   },
   "world heath large crossed again": {
    "hash": "77cbce7e2ba3016c",
@@ -1498,7 +1498,7 @@
     "open.land": "778d70d37cc28cd8",
     "open.site": "da86e17ec41f37dc"
    },
-   "ms": 2819
+   "ms": 2513
   },
   "land heath alone": {
    "hash": "6762ca3df41f4eda",
@@ -1521,7 +1521,7 @@
     "open.plan": "48fee3ff21b56905",
     "open.land": "d3007f4f31922d2d"
    },
-   "ms": 106
+   "ms": 105
   },
   "town heath alone crossed": {
    "hash": "d95254282f36e987",
@@ -1551,7 +1551,69 @@
     "open.plan": "48fee3ff21b56905",
     "open.site": "57868fc2b01eef03"
    },
-   "ms": 818
+   "ms": 819
+  },
+  "settled world country 11": {
+   "hash": "a1afd2e3b89475f9",
+   "parts": {
+    "name": "fdbb969ac42b0c6f",
+    "width": "8b878318400ff982",
+    "depth": "8b878318400ff982",
+    "slots": "12a6eba6a215c984",
+    "roads": "466d40ce17a8149e",
+    "greens": "bdd61eaf7d738680",
+    "households": "09612b07b5ecb5a5",
+    "seed": "07f89307b4ba0a57",
+    "world": "0389bfa52cbfe1d9",
+    "diagnostics": "911ef00469951235",
+    "open.areas": "40154a1871d4c13a",
+    "open.zones": "721e7c48bc8726f8",
+    "open.water": "1550dd58150ed441",
+    "open.pads": "72eb6ac933bd5c8d",
+    "open.parking": "d4b0aff79fa4e7b4",
+    "open.carParks": "3421675ae2b86882",
+    "open.places": "c478c78ea289a53d",
+    "open.centre": "951dbc4dd3dfe3e7",
+    "open.squares": "56f3c0e73e6ca1ce",
+    "open.highStreets": "c1ae2964ec34f3ee",
+    "open.relief": "1edbcab26d165217",
+    "open.land": "64c32ebcca363b65",
+    "open.plan": "1350be27e9842c2e",
+    "open.site": "d39198afb39f3f77",
+    "open.gentle": "a2769e90d8c3bcb7"
+   },
+   "ms": 2865
+  },
+  "settled world mountain 11": {
+   "hash": "4d56c86bf9dc11ce",
+   "parts": {
+    "name": "13b2f8d7e10d29b2",
+    "width": "949a3a184551472a",
+    "depth": "949a3a184551472a",
+    "slots": "7bdb40b1f7238415",
+    "roads": "199acab9b0ace08c",
+    "greens": "09612b07b5ecb5a5",
+    "households": "09612b07b5ecb5a5",
+    "seed": "07f89307b4ba0a57",
+    "world": "ee4caef06e171909",
+    "diagnostics": "2542049c07cfe416",
+    "open.areas": "1d8dcc67a7e5328d",
+    "open.zones": "59be1ae9538765f0",
+    "open.water": "91b2235bda5e7868",
+    "open.pads": "f045d15bae22dfa1",
+    "open.parking": "1b0fb8a619038334",
+    "open.carParks": "63d5b3729970dae5",
+    "open.places": "781c5490baaa12e7",
+    "open.centre": "880e718545b3f65d",
+    "open.squares": "bf01bd2f19554296",
+    "open.highStreets": "4cdc7acf8afa19e8",
+    "open.relief": "14808ca2abe62131",
+    "open.land": "bd608985124def3b",
+    "open.plan": "c1813c9ad4fe433d",
+    "open.site": "001914e2c1bb4856",
+    "open.gentle": "d092d43a572b4317"
+   },
+   "ms": 888
   }
  }
 }
