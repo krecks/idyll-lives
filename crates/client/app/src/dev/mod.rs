@@ -5,6 +5,7 @@
 
 pub mod audio_spike;
 pub mod characters;
+pub mod clips;
 pub mod query;
 
 use query::Query;
@@ -14,6 +15,8 @@ use query::Query;
 pub enum Page {
     /// `?dev=characters`: the residents' sheets.
     Characters(Box<characters::Spec>),
+    /// `?dev=clips`: models with their parts posed by their clips.
+    Clips(Box<clips::Spec>),
 }
 
 impl Page {
@@ -22,7 +25,8 @@ impl Page {
         let q = Query::of(url);
         match q.get("dev")? {
             "characters" => Some(characters::Spec::of(&q).map(|s| Page::Characters(Box::new(s)))),
-            other => Some(Err(format!("no dev page {other} (characters)"))),
+            "clips" => Some(clips::Spec::of(&q).map(|s| Page::Clips(Box::new(s)))),
+            other => Some(Err(format!("no dev page {other} (characters, clips)"))),
         }
     }
 }
@@ -33,6 +37,8 @@ pub const LAWN: &str = "#8E9A7A";
 /// What runs on a dev page's scene, each frame.
 pub enum Running {
     Characters(Box<characters::Sheet>),
+    /// A page placed once under its stage light (nothing moves).
+    Still(client_scene::environment::Lighting),
 }
 
 impl Running {
@@ -40,6 +46,7 @@ impl Running {
     pub fn stage(&self, lot: &mut client_render::lot::Lot) {
         match self {
             Running::Characters(_) => lot.stage = Some(characters::Spec::lighting()),
+            Running::Still(light) => lot.stage = Some(light.clone()),
         }
     }
 
@@ -54,6 +61,7 @@ impl Running {
     ) -> bool {
         match self {
             Running::Characters(sheet) => sheet.tick(lot, gpu, camera, height, dt),
+            Running::Still(_) => false,
         }
     }
 }
