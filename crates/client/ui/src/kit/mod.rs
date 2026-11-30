@@ -44,9 +44,9 @@ use std::collections::HashMap;
 /// An element's key through the whole tree (its own key under its parent's).
 pub type Id = u64;
 
-/// New glyphs a frame may rasterise (25 µs each before the browser has optimised the code: under 1 ms); a
-/// panel's other new glyphs come the frames after.
-const GLYPHS_A_FRAME: u32 = 40;
+/// New glyphs a frame may rasterise (25 µs each before the browser has optimised the code, 2.4 ms then; a third
+/// of that later); a panel's other new glyphs come the frames after.
+const GLYPHS_A_FRAME: u32 = 96;
 /// A tooltip shows after the pointer rested this long (ms).
 const TIP_MS: f64 = 500.0;
 /// Loops (a spinner, a sweep) are drawn at most this often (ms): 60 Hz.
@@ -317,6 +317,11 @@ impl Ui {
             .is_some_and(|a| matches!(a.kind, Kind::Text { .. }))
     }
 
+    /// Whether the tooltip is up.
+    pub fn tip_shown(&self) -> bool {
+        self.tip_shown
+    }
+
     /// Whether a composition (an IME's) is under way in a text field.
     pub fn composing(&self) -> bool {
         self.composing
@@ -539,9 +544,10 @@ impl Ui {
             self.repaint = false;
             self.loop_at = now;
             self.atlas.start(GLYPHS_A_FRAME);
+            // (A text field shows the focus by its own border.)
             let ring = self
                 .focus
-                .filter(|_| self.keyboard)
+                .filter(|_| self.keyboard && !self.text_focused())
                 .and_then(|id| self.kept.get(&id))
                 .map(|k| (k.node, theme::ACCENT));
             let mut scene = Scene {

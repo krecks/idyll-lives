@@ -136,6 +136,7 @@ impl List {
         let [x, y, w, h] = rect;
         let shadow = look.shadow;
         let (blur, drop) = (shadow.blur * scale, shadow.drop * scale);
+        let radius = rounding(look.radius * scale, rect);
         let reach = if shadow.blur > 0.0 { blur + drop } else { 0.0 };
         self.push(
             [x - reach, y - reach, w + 2.0 * reach, h + 2.0 * reach],
@@ -144,7 +145,7 @@ impl List {
             look.border_color,
             // (A border is at least a device pixel wide.)
             [
-                look.radius * scale,
+                radius,
                 if look.border > 0.0 {
                     (look.border * scale).round().max(1.0)
                 } else {
@@ -321,6 +322,11 @@ pub fn draw(list: &mut List, tree: &Tree, scene: &mut Scene) {
     }
 }
 
+/// A corner's radius in a box: at most half the box's shorter side (a pill's 999).
+fn rounding(radius: f32, [_, _, w, h]: [f32; 4]) -> f32 {
+    radius.min(w.min(h) / 2.0)
+}
+
 /// A rectangle in interface pixels on the device's pixels (its edges snapped).
 fn snapped([x, y, w, h]: [f32; 4], scale: f32) -> [f32; 4] {
     let (left, top) = ((x * scale).round(), (y * scale).round());
@@ -395,7 +401,7 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
                     [sin, -cos, 0.0, 0.0],
                     color,
                     faded(to, opacity),
-                    [look.radius * scale, 0.0, 4.0, 0.0],
+                    [rounding(look.radius * scale, rect), 0.0, 4.0, 0.0],
                 );
             }
             Paint::Radial { to } => list.push(
@@ -403,7 +409,7 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
                 [0.0; 4],
                 color,
                 faded(to, opacity),
-                [look.radius * scale, 0.0, 5.0, 0.0],
+                [rounding(look.radius * scale, rect), 0.0, 5.0, 0.0],
             ),
             Paint::Mask(id) => {
                 let slot = scene
@@ -420,7 +426,7 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
                     uv,
                     color,
                     [0.0; 4],
-                    [look.radius * scale, 0.0, 6.0, 0.0],
+                    [rounding(look.radius * scale, rect), 0.0, 6.0, 0.0],
                 );
                 list.image = 0;
             }

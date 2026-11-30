@@ -66,7 +66,8 @@ pub struct El {
     pub sense: u8,
     pub clip: bool,
     pub motion: Motion,
-    /// Shown in a small label when the pointer rests on the element (and the mirror's `title`).
+    /// Shown in a small label when the pointer rests on the element (the mirror's `aria-description`: a `title`
+    /// there would show the browser's own tooltip too).
     pub tip: Option<String>,
     pub enter: Option<Move>,
     pub exit: Option<Move>,
@@ -86,8 +87,12 @@ fn lpa(v: Option<f32>) -> LengthPercentageAuto {
 }
 
 impl El {
+    /// A box in the flow. What is placed `absolute` inside it is placed against it (taffy's own default is CSS's:
+    /// against the nearest box that says so).
     pub fn new() -> El {
-        El::default()
+        let mut el = El::default();
+        el.style.position = Position::Relative;
+        el
     }
 
     /// Children side by side, centred across.
@@ -439,7 +444,7 @@ impl El {
 
     pub fn tip(mut self, tip: &str) -> El {
         self.tip = Some(tip.into());
-        self.attr("title", tip)
+        self.attr("aria-description", tip)
     }
 
     pub fn enter(mut self, from: Move) -> El {

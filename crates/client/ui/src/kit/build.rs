@@ -29,6 +29,8 @@ pub struct Response {
     pub focused: bool,
     /// Pressed and let go on it, or activated from the keyboard.
     pub clicked: bool,
+    /// How often since the last build (two activations may come within a frame).
+    pub clicks: u8,
     /// The click was the second of a double click.
     pub double: bool,
     /// Clicked with the right button.
@@ -129,7 +131,8 @@ impl Build<'_> {
                 kept.tip = el.tip;
                 kept.exit = el.exit;
                 let revived = std::mem::take(&mut kept.leaving);
-                response.clicked = std::mem::take(&mut kept.clicks) > 0;
+                response.clicks = std::mem::take(&mut kept.clicks);
+                response.clicked = response.clicks > 0;
                 response.double = std::mem::take(&mut kept.double);
                 response.secondary = std::mem::take(&mut kept.secondary);
                 response.dropped = kept.dropped.take();

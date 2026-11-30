@@ -189,7 +189,10 @@ fn hear(
         ToShell::Title(title) => document.set_title(&title),
         // (The bar's track hides; the screen stays for a crash's words.)
         ToShell::Shown => {
-            if let Some(track) = document.get_element_by_id("bar").and_then(|b| b.parent_element()) {
+            if let Some(track) = document
+                .get_element_by_id("bar")
+                .and_then(|b| b.parent_element())
+            {
                 let _ = track.set_attribute("hidden", "");
             }
         }

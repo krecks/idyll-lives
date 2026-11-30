@@ -1,12 +1,12 @@
 //! The text-field bridge (RUST-PLAN.md 4.2, U-01): a text field of the interface is a real `<input>` in the ARIA
-//! mirror, placed over the drawn field. Without the focus it is transparent and the interface draws the text; with
+//! mirror (U-02: of type text, search or number), placed over the drawn field. Without the focus it is transparent and the interface draws the text; with
 //! it (`live`, said by the client on the focus reported here) it is the field: its text shows in the same face,
 //! size, weight and colour, and the caret, the selection, the composition window, paste and the right-click menu
 //! are the browser's. What is typed goes to the client as the whole value on every `input` event, a composition's
 //! unfinished text included.
 
 use crate::events::on;
-use crate::mirror::{self, COMPOSING, FOCUS, VALUE};
+use crate::mirror::{self, COMPOSING, VALUE};
 use client_web::worker::Link;
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, HtmlInputElement};
@@ -23,15 +23,11 @@ pub fn make(document: &Document, link: &Link, id: u32) -> Result<HtmlInputElemen
             mirror::tell(&link, VALUE, id, &field.value().into());
         })?;
     }
-    for (name, kind, state) in [
-        ("focus", FOCUS, true),
-        ("blur", FOCUS, false),
-        ("compositionstart", COMPOSING, true),
-        ("compositionend", COMPOSING, false),
-    ] {
+    // (The focus is told for every node of the mirror, by its root.)
+    for (name, state) in [("compositionstart", true), ("compositionend", false)] {
         let link = link.clone();
         on(&input, name, false, move |_: web_sys::Event| {
-            mirror::tell(&link, kind, id, &state.into());
+            mirror::tell(&link, COMPOSING, id, &state.into());
         })?;
     }
     Ok(input)

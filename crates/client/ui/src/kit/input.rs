@@ -8,8 +8,8 @@
 //!   itself), a press on the scene only when it ends without a drag, so the camera still turns behind it.
 //! - The wheel scrolls the scroll area under the pointer, then the one round it.
 //! - Keys: Escape closes the topmost popup or dialog before anything else sees it; arrow keys, Home and End go to
-//!   the focused element when it takes them (a radio group, tabs, a menu); Enter and Escape in a text field
-//!   submit and cancel. Enter or Space on a focused button is the browser's click on its mirror element (unless
+//!   the focused element when it takes them (a radio group, tabs, a menu, a select); Enter and Escape in a text
+//!   field submit and cancel. Enter or Space on a focused button is the browser's click on its mirror element (unless
 //!   the shell holds the key for the game), and comes back as `Heard::Activate`; Tab is the browser's too.
 
 use super::{Id, Press, Ui};
@@ -356,6 +356,8 @@ impl Ui {
     /// A key went down (`KeyboardEvent.key`); `editable`: it is being typed into a text field. Whether the
     /// interface took it (the game then leaves it alone).
     pub fn key(&mut self, key: &str, editable: bool) -> bool {
+        // (A range and a select are form elements too, but nothing is typed into them.)
+        let editable = editable && self.text_focused();
         if matches!(
             key,
             "Tab" | "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight"

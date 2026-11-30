@@ -284,7 +284,7 @@ fn every_widget_has_its_element_role_and_name_in_the_mirror() {
         Some("Soft\nSharp\nPlain")
     );
     assert_eq!(
-        page.attr("button", "Count", "title").as_deref(),
+        page.attr("button", "Count", "aria-description").as_deref(),
         Some("Counts one up")
     );
     assert_eq!(page.node("slider", "Volume").value, "40");
@@ -379,8 +379,8 @@ fn switches_boxes_and_choices_flip_and_arrow_keys_step_through_a_group() {
 fn a_slider_follows_the_pointer_and_the_browsers_value() {
     let mut page = Page::new();
     let [x, y, w, h] = page.node("slider", "Volume").rect;
-    // A press at three quarters of the track (the thumb's middle runs from 9 to width - 9).
-    let at = x + 9.0 + (w - 18.0) * 0.75;
+    // A press at three quarters of the track (the thumb's middle runs from 8 to width - 8).
+    let at = x + 8.0 + (w - 16.0) * 0.75;
     page.ui.pointer(Pointer::Down, at, y + h / 2.0, 0);
     page.frame();
     assert_eq!(page.state.volume, 75.0);
@@ -637,7 +637,7 @@ fn a_still_interface_does_nothing_and_a_memo_is_built_only_for_its_generation() 
     let mut page = Page::new();
     page.state.quiet = true;
     page.ui.invalidate();
-    // (The first frames bring the glyphs in, 40 new ones a frame.)
+    // (The first frames bring the glyphs in, 96 new ones a frame.)
     let frames = (0..20).take_while(|_| page.frame().more).count();
     assert!((1..20).contains(&frames), "{frames}");
     let counts = page.ui.counts;
@@ -832,4 +832,50 @@ fn the_scale_sizes_the_interface_and_the_mirror_stays_in_css_pixels() {
     // A press in CSS pixels still finds it.
     page.click("button", "Count");
     assert_eq!(page.state.count, 1);
+}
+
+#[test]
+fn text_rasterised_ahead_is_not_rasterised_again_and_a_frame_takes_only_its_share() {
+    let mut ui = Ui::new(text());
+    let mut frame = |ui: &mut Ui, now: f64| {
+        ui.frame(now, CANVAS, clock, &mut |b| {
+            b.with(El::column().w(700.0), |b| {
+                for line in [
+                    "The quick brown fox jumps over the lazy dog",
+                    "0123456789 !?&%",
+                    "PACK MY BOX WITH FIVE DOZEN LIQUOR JUGS",
+                ] {
+                    b.label(line, theme::BODY, theme::TEXT);
+                    b.label(line, theme::SMALL, theme::TEXT);
+                }
+            });
+        })
+    };
+    // Cold: 96 new glyphs a frame, and frames are asked for until all are in.
+    // (A space takes its turn too and has no ink.)
+    let out = frame(&mut ui, 0.0);
+    assert!(
+        (90..=96).contains(&ui.atlas.rasterised),
+        "{}",
+        ui.atlas.rasterised
+    );
+    assert!(out.more && ui.atlas.starved);
+    let mut frames = 1;
+    loop {
+        let out = frame(&mut ui, f64::from(frames) * 16.0);
+        frames += 1;
+        if !out.more {
+            break;
+        }
+    }
+    let all = ui.atlas.rasterised;
+    assert!(frames >= 2 && all > 96, "{frames} {all}");
+
+    // Warmed at load in the two styles: the same screen's first frame has nothing left to rasterise.
+    let mut ui = Ui::new(text());
+    ui.warm(&[theme::BODY, theme::SMALL], CANVAS);
+    let warmed = ui.atlas.rasterised;
+    let out = frame(&mut ui, 0.0);
+    assert_eq!(ui.atlas.rasterised, warmed);
+    assert!(!ui.atlas.starved && out.changed);
 }

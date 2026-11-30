@@ -12,7 +12,7 @@
 //! | `tabs` | `role="tablist"` of `<button role="tab" aria-selected>`, one tab stop | arrows, Home, End pick |
 //! | `slider` | `<input type="range">` | arrows, Home, End, PgUp, PgDn (the browser's) |
 //! | `field` | `<input>` (text, search, number): the real field while focused | typing, Enter, Escape |
-//! | `select` | `<select>`; its open list `role="listbox"` of `role="option"` | arrows (the browser's), Escape |
+//! | `select` | `<select>`; its open list `role="listbox"` of `role="option"` | Enter, Space open; arrows, Home, End step; Escape |
 //! | `meter` | `role="progressbar"` with value and `aria-valuetext` | - |
 //! | `busy` | `role="status"` with a `progressbar` | - |
 //! | `label`, `badge`, `icon`, `image`, `divider` | text of their box, `role="img"` with a name | - |
@@ -507,10 +507,10 @@ impl Build<'_> {
                 .look(Look::fill(SURFACE, 9.0).shadow(SHADOW_SM));
             b.add(knob);
         });
-        if response.clicked {
-            *checked = !*checked;
-        }
-        response.clicked
+        // (Two flips within a frame are none.)
+        let flipped = response.clicks % 2 == 1;
+        *checked ^= flipped;
+        flipped
     }
 
     /// A check box with its words. Whether it was flipped.
@@ -540,10 +540,10 @@ impl Build<'_> {
             });
             b.add(El::text(label, BODY, TEXT));
         });
-        if response.clicked {
-            *checked = !*checked;
-        }
-        response.clicked
+        // (Two flips within a frame are none.)
+        let flipped = response.clicks % 2 == 1;
+        *checked ^= flipped;
+        flipped
     }
 
     /// A row of buttons of which one is chosen; arrow keys step through them (one tab stop, on the chosen one).
@@ -662,7 +662,7 @@ impl Build<'_> {
 
     /// A slider from `min` to `max` in steps of `step`: a real range in the mirror. Whether the value changed.
     pub fn slider(&mut self, label: &str, value: &mut f64, min: f64, max: f64, step: f64) -> bool {
-        const THUMB: f32 = 18.0;
+        const THUMB: f32 = 16.0;
         let own = key(("slider", label));
         let mut el = self
             .across(El::new().key(own).h(24.0).min_w(60.0).fixed())
@@ -685,7 +685,7 @@ impl Build<'_> {
             b.add(line(TRACK).w_full());
             b.add(line(ACCENT).w(at + THUMB / 2.0));
             let thumb = El::new()
-                .absolute(Some(at), Some(3.0), None, None)
+                .absolute(Some(at), Some(4.0), None, None)
                 .size(THUMB, THUMB)
                 .look(
                     Look::fill(SURFACE, THUMB / 2.0)
@@ -701,7 +701,10 @@ impl Build<'_> {
             .and_then(|v| v.parse::<f64>().ok())
         {
             next = Some(told);
-        } else if let (true, Some([left, _, width, _])) = (response.pressed, response.rect) {
+        } else if let (true, Some([left, _, width, _])) =
+            (response.pressed || response.clicked, response.rect)
+        {
+            // (Held, or pressed and let go within a frame: where the pointer is.)
             let along = (self.pointer()[0] - left - THUMB / 2.0) / (width - THUMB).max(1.0);
             next = Some(min + f64::from(along.clamp(0.0, 1.0)) * (max - min));
         }
@@ -810,7 +813,7 @@ impl Build<'_> {
             .access(Kind::Select, label)
             .attr("options", options.join("\n"))
             .class("select")
-            .sense(FOCUSABLE);
+            .sense(FOCUSABLE | sense::KEYS);
         if let Some(access) = &mut el.access {
             access.value = chosen.to_string();
         }
@@ -825,7 +828,16 @@ impl Build<'_> {
                 b.add(El::icon(chevron, 16.0, TEXT_MUTED));
             }
         });
-        let mut picked = response.value.as_deref().and_then(|v| v.parse().ok());
+        let mut picked: Option<usize> = response.value.as_deref().and_then(|v| v.parse().ok());
+        // ↑ and ↓ step the choice, Home and End go to its ends (the list need not be open).
+        let last = options.len().saturating_sub(1);
+        picked = picked.or(match response.key.as_deref() {
+            Some("ArrowDown" | "ArrowRight") => Some((*chosen + 1).min(last)),
+            Some("ArrowUp" | "ArrowLeft") => Some(chosen.saturating_sub(1)),
+            Some("Home") => Some(0),
+            Some("End") => Some(last),
+            _ => None,
+        });
         if response.clicked {
             self.set_open(id, !open);
         }
