@@ -242,6 +242,8 @@ pub struct Hud {
     /// The town view's tags (`screens::town`), and the tag menu's filters toggled (the app keeps them).
     pub tags: crate::screens::town::Tags,
     tag_toggles: Vec<&'static str>,
+    /// The funds changed in Live: money came (true) or went, for its sound (`TopBar.svelte`'s `play`).
+    coin: Option<bool>,
     /// The frame's clock (ms).
     now: f64,
 }
@@ -265,6 +267,7 @@ impl Default for Hud {
             map: MapState::default(),
             tags: Default::default(),
             tag_toggles: Vec::new(),
+            coin: None,
             now: 0.0,
         }
     }
@@ -298,6 +301,11 @@ impl Hud {
         std::mem::take(&mut self.tag_toggles)
     }
 
+    /// Money came (true) or went since the last call: the app plays `moneyIn` or `moneyOut`.
+    pub fn take_coin(&mut self) -> Option<bool> {
+        self.coin.take()
+    }
+
     /// The HUD's frame before it is built: the polls, the floats, the chat's answer, the town tags. Whether what
     /// it shows changed (build again). `measure`: words' width (px) at a size and weight.
     pub fn tick(
@@ -311,10 +319,11 @@ impl Hud {
         let live = g.live.mode == GameMode::Live;
         let mut changed = false;
         // (A change of the funds floats off in Live, not in a Creative game.)
-        changed |= self
-            .floats
-            .note(g.people.funds, live && !g.place.creative, None, now)
-            != 0.0;
+        let amount = self.floats.note(g.people.funds, live && !g.place.creative, None, now);
+        if amount != 0.0 {
+            self.coin = Some(amount > 0.0);
+            changed = true;
+        }
         changed |= self.floats.tick(now) || !self.floats.shown.is_empty();
         if live && now >= self.place_at {
             self.place_at = now + PLACE_POLL_MS;

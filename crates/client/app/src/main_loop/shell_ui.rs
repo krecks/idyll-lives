@@ -829,10 +829,12 @@ impl ShellUi {
     }
 
     /// The save of the game in play, as `name` (an autosave into the game's slot when `auto`).
-    fn save(&self, lot: &LotView, name: String, quit: bool, auto: bool) {
+    fn save(&self, lot: &mut LotView, renderer: &mut Renderer, now: f64, name: String, quit: bool, auto: bool) {
         let (Some(playing), Some(asked)) = (&self.playing, lot.request_save()) else {
             return;
         };
+        // (Its picture: the game's view as this save is written; the one it had when none can be taken.)
+        let picture = lot.request_picture(renderer, now);
         let story = &lot.story;
         let opened = &playing.opened;
         let (id, name) = match (&playing.slot, auto) {
@@ -856,9 +858,16 @@ impl ShellUi {
         };
         let saves = self.saves.clone();
         self.errand(async move {
+            let taken = match picture {
+                Some(p) => JsFuture::from(p).await.ok().and_then(|url| url.as_string()),
+                None => None,
+            };
             let ok = match asked.await {
                 Ok(data) => {
                     let mut record = SaveRecord { meta, data };
+                    if taken.is_some() {
+                        record.meta.thumbnail = taken;
+                    }
                     record.meta.saved_at = js_sys::Date::now();
                     saves.write(&record).await
                 }
@@ -952,7 +961,7 @@ impl ShellUi {
                     });
                 }
                 Ask::Save { name, quit } => match lot {
-                    Some(l) => self.save(l, name, quit, false),
+                    Some(l) => self.save(l, renderer, now, name, quit, false),
                     None => self.shell.busy = false,
                 },
                 Ask::Quit | Ask::Back => self.quit(lot),
@@ -1060,7 +1069,12 @@ impl ShellUi {
                 Done::Saved { ok, quit, auto } => {
                     self.shell.busy = false;
                     match ok {
-                        Ok(()) if auto => {}
+                        Ok(()) if auto => {
+                            // (The slot's picture is a new one: the list reads it again.)
+                            if let Some(Playing { slot: Some((id, _)), .. }) = &self.playing {
+                                self.shell.thumbs.remove(id);
+                            }
+                        }
                         Ok(()) => {
                             self.shell.toast("Game saved", now, TOAST_MS);
                             if quit {
@@ -1202,7 +1216,7 @@ impl ShellUi {
                 if self.shell.settings.autosave_minutes > 0.0 && now >= self.autosave_at && !hold {
                     self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
                     if self.playing.as_ref().is_some_and(|p| p.slot.is_some()) {
-                        self.save(l, String::new(), false, true);
+                        self.save(l, renderer, now, String::new(), false, true);
                     }
                 }
                 if now - self.told_at >= PLAYING_MS {
@@ -1379,6 +1393,10 @@ impl ShellUi {
                     ui.text.shape(text, client_ui::text::Style::new(size, weight), None, client_ui::text::Flow::Line).width
                 };
                 let ticked = hud.tick(now, &view, &mut measure);
+                // (A coin's sound for money in, a falling one for money out.)
+                if let Some(gain) = hud.take_coin() {
+                    build_screens::Host::sound(session, if gain { "moneyIn" } else { "moneyOut" });
+                }
                 // (Built again when the game's state it reads changed: a group's generation, the town's choice.)
                 let g = &session.game;
                 let from = [g.clock.generation(), g.people.generation(), g.place.generation(), g.live.generation(), g.build.generation(), g.debug.generation(), g.toasts.generation()]

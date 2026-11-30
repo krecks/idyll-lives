@@ -71,6 +71,7 @@ pub use play::Opened;
 #[cfg(feature = "bench")]
 mod previews;
 mod residents;
+mod save_picture;
 mod street;
 #[cfg(target_arch = "wasm32")]
 mod voices;
@@ -478,6 +479,8 @@ pub struct LotView {
     previews: Option<previews::Previews>,
     /// Build mode's screens' pictures: the catalog's and the item's stage (U-04, `lot_view/pictures.rs`).
     pub pictures: RefCell<pictures::Pictures>,
+    /// The save's picture (`lot_view/save_picture.rs`).
+    save_picture: save_picture::SavePicture,
     view: Option<PlotView>,
     /// The plot's middle on the ground.
     centre: [f64; 3],
@@ -1461,6 +1464,12 @@ impl LotView {
     }
 
     /// The game's save, taken between two steps (None: no game).
+    /// A picture of the game's view for a save (`captureThumbnail`): a promise of its JPEG data URL, or of null when
+    /// none could be taken; None before the lot is drawn.
+    pub fn request_picture(&mut self, renderer: &mut Renderer, now: f64) -> Option<js_sys::Promise> {
+        self.shown().then(|| self.save_picture.request(renderer, now))
+    }
+
     pub fn request_save(&self) -> Option<client_game::bridge::Answer<String>> {
         self.loading
             .borrow()
@@ -1662,6 +1671,7 @@ impl LotView {
             #[cfg(feature = "bench")]
             previews: previews::Previews::asked(url),
             pictures: RefCell::default(),
+            save_picture: save_picture::SavePicture::default(),
             content: None,
             view: None,
             centre: [0.0; 3],
@@ -1731,6 +1741,9 @@ impl LotView {
     /// The player's input to the orbit (`OrbitControls.attach`'s listeners): drags turn and pan, the wheel and keys
     /// zoom, turn and pan, a blur lets go.
     pub fn event(&mut self, event: &Input) {
+        if let Input::Visible(false) = event {
+            self.save_picture.give_up();
+        }
         self.play_event(event);
         let o = &mut self.play.orbit;
         match event {
@@ -2529,6 +2542,7 @@ impl LotView {
         // The session's share of the frame (before the camera's: what it asks of the camera is in this picture).
         let playing = self.play_frame(now, renderer);
         let pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
+        self.save_picture.tick(renderer, now);
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
         #[cfg(feature = "bench")]
         if let Some(p) = &mut self.previews {
@@ -3410,6 +3424,7 @@ impl LotView {
         match (&mut self.lot, &self.now) {
             (Some(lot), Some((camera, light, size))) => {
                 self.pictures.get_mut().draw(frame);
+                self.save_picture.draw(frame, lot, camera, light);
                 #[cfg(feature = "bench")]
                 if let Some(p) = &mut self.previews {
                     p.draw(frame);

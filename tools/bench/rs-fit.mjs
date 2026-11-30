@@ -24,7 +24,7 @@
  * Needs Playwright like render.mjs (`PLAYWRIGHT`), `cargo assets`' output (web/.assets/out) and, for step 7, the voice
  * model under web/public/voice. Prints a line a check; exits non-zero when one fails.
  */
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { devServer, launch, ROOT, SITE_STORAGE } from './lib/browser.mjs';
 
@@ -343,6 +343,18 @@ await part('saves', async () => {
   await d.saveAs(file);
   const got = JSON.parse(readFileSync(file, 'utf8'));
   check(`Export downloads the save as a file (${d.suggestedFilename()})`, got.kind === 'idyll-lives-save' && got.name === 'Fit check' && got.data.length > 100_000, { name: got.name, kind: got.kind });
+  // Its picture: the Rust client's own (the game's view as it was saved), not the one the TS client's save came with.
+  const tsPicture = await page.evaluate(() => new Promise((resolve) => {
+    const open = indexedDB.open('open-sims-wasm');
+    open.onsuccess = () => {
+      const get = open.result.transaction('meta').objectStore('meta').get('ts-slot');
+      get.onsuccess = () => resolve(get.result?.thumbnail ?? null);
+      get.onerror = () => resolve(null);
+    };
+    open.onerror = () => resolve(null);
+  }));
+  check('the save has a picture of its own (a JPEG of the game as it was saved)', /^data:image\/jpeg;base64,/.test(got.thumbnail ?? '') && got.thumbnail.length > 2000 && got.thumbnail !== tsPicture, [got.thumbnail?.slice(0, 40), got.thumbnail?.length, tsPicture?.length]);
+  if (got.thumbnail) writeFileSync(join(shots, '4-save-picture.jpg'), Buffer.from(got.thumbnail.split(',')[1], 'base64'));
   const listed = (await shell()).saves;
   const chooser = page.waitForEvent('filechooser', { timeout: 20_000 });
   await page.getByRole('button', { name: 'Import a save…' }).click();
