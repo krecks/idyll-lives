@@ -9,6 +9,7 @@ use client_base::content_index::Content;
 use client_base::protocol_town::{RoadKind, RoadPlan};
 use client_base::road_kinds::{is_separated, kind_info, oneway_of};
 use client_worldgen::build::{PROPOSAL_SEED, areas_for};
+pub use client_worldgen::edit::checked::checked_town as checked_town_of;
 use client_worldgen::edit::checked::checked_town;
 use client_worldgen::edit::ground::entries_of;
 use client_worldgen::oneway::{CutOffAsk, end_meets, one_way_cut};

@@ -2,6 +2,7 @@
 //! hand-made town, and a fake editor for the tools to work on.
 
 mod chosen;
+mod generated;
 mod session;
 mod street_tool;
 mod zone_tool;
