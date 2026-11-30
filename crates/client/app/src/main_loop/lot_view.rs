@@ -155,7 +155,7 @@ struct Assets {
 }
 
 /// A lot's scene, its maps' files, its middle and reach, its lights, its contents, its house's placements each with
-/// its storey (`house::add`).
+/// its storey (`house::add`) and its garden dressing as the birds read it.
 type Built = (
     Scene,
     Vec<(String, Rc<ktx2::Ktx2>)>,
@@ -164,7 +164,7 @@ type Built = (
     LotLamps,
     Option<Contents>,
     Option<LawnParts>,
-    Vec<(usize, f64)>,
+    (Vec<(usize, f64)>, Vec<client_scene::nature::PlantPlacement>),
 );
 
 /// The lot's interior lights as placed (`lamps::place_lights`, ground storey) and the rooms they keep to.
@@ -490,6 +490,8 @@ pub struct LotView {
     /// The house's placements on the lot, each with its storey, and the storey the lot shows (None: a lot just made).
     storeys: Vec<(usize, f64)>,
     storey_shown: Option<f64>,
+    /// The house's garden dressing as placed (`decor_plants`), where the birds live.
+    garden: Rc<Vec<client_scene::nature::PlantPlacement>>,
     /// What each world costs: patched, its residents built again, or built; one build at a time (R-19).
     builds: Builds<Rc<World>>,
     /// The frames a build gives turns to, what it is told, and the build of the next lot's view and residents.
@@ -1076,10 +1078,24 @@ async fn build(
     }
     // The house (S-01) on every storey: floors and walls, its wall parts cut by the wall mode in view (H-03); they
     // cast whole. (The storeys above the one in view are kept out of sight on the made lot: `show_storey`.)
-    let storeys = house::add(&mut scene, &world, plot, &content, looks, &material, layers);
+    let (mut storeys, decor) = house::add(&mut scene, &world, plot, &content, looks, &material, layers);
     if pace().await {
         return Ok(None);
     }
+    // Its garden dressing (`placeDecor`): the shrubs and lot trees, a template a species (the woods share them).
+    let mut made: HashMap<String, usize> = HashMap::new();
+    let mut species = HashMap::new();
+    for (key, _) in &decor {
+        if let Some(t) = plant_template(&mut scene, &assets, key, false, &mut made).await {
+            species.insert(key.clone(), t);
+        }
+        turns.resumed();
+        if pace().await {
+            return Ok(None);
+        }
+    }
+    storeys.extend(house::garden(&mut scene, &decor, &|k| species.get(k).copied()));
+    let garden = client_scene::nature::decor_plants(&decor);
     let [x, z, w, d] = plot;
     // The things on every storey (the basement's too), the rooms and the lights of the ground storey's view (another
     // storey's when it comes into view: `show_storey`).
@@ -1139,7 +1155,6 @@ async fn build(
             let datum = ground.looks.datum;
             let mut plants =
                 Plants::new(&mut ground.layout, &s, Some(&mask), &quality, diag, datum);
-            let mut made: HashMap<String, usize> = HashMap::new();
             for (key, lod) in plants.models() {
                 if let Some(t) =
                     plant_template(&mut scene, &assets, &key, lod == 1, &mut made).await
@@ -1260,7 +1275,7 @@ async fn build(
             lamps,
             Some(contents),
             Some(lawn),
-            storeys,
+            (storeys, garden),
         ),
         things,
         star,
@@ -1670,7 +1685,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             LotLamps::none(),
             None,
             None,
-            Vec::new(),
+            (Vec::new(), Vec::new()),
         ),
         (g.alpha, g.beta, radius, target, 0.8, 0.1),
     ))
@@ -1700,6 +1715,20 @@ async fn dev_page(
                 crate::dev::Running::Characters(Box::new(sheet)),
             )
         }
+        // (Its pictures are the previews' own, drawn over the canvas: `previews.rs` `show_page`.)
+        crate::dev::Page::Previews(_) => (
+            None,
+            (0.0, 1.0, 1.0, [0.0; 3]),
+            0.8,
+            0.1,
+            1.0,
+            crate::dev::Running::Still(client_render::lot::page_lighting()),
+        ),
+        crate::dev::Page::Clips(spec) => {
+            let (lawn, orbit, square) = clips_page(&mut scene, &spec, &assets).await?;
+            let light = crate::dev::clips::Spec::lighting();
+            (Some(lawn), orbit, 0.8, 0.02, square, crate::dev::Running::Still(light))
+        }
     };
     if let Some((w, d)) = lawn {
         // The pages' lawn: fully rough, plain PBR in every look.
@@ -1707,7 +1736,12 @@ async fn dev_page(
         ground.flags = mat::CLASSIC;
         let slot = scene.surface(ground);
         let half = [w as f32 / 2.0, d as f32 / 2.0];
-        let lawn = scene.ground([0.0; 3], half, slot, colour(crate::dev::LAWN));
+        // (The residents' pages' own green; the others `pcStage.ts`'s.)
+        let green = match running {
+            crate::dev::Running::Characters(_) => crate::dev::LAWN,
+            crate::dev::Running::Still(_) => crate::dev::clips::LAWN,
+        };
+        let lawn = scene.ground([0.0; 3], half, slot, colour(green));
         scene.place(lawn, &IDENTITY, flags::SHOWN);
     }
     let maps = maps(&scene, &assets, None).await;
@@ -1720,11 +1754,122 @@ async fn dev_page(
             LotLamps::none(),
             None,
             None,
-            Vec::new(),
+            (Vec::new(), Vec::new()),
         ),
         (orbit.0, orbit.1, orbit.2, orbit.3, fov, near),
         running,
     ))
+}
+
+/// The clips page's models (`debug/clips.ts`, D-03), each part posed by its file's clips as `clipBench.ts` plays them
+/// (held at `t`; else as at the page's first moment), placed in rows: the lawn's size, the orbit and the sun map's
+/// reach. shortcut: framed for a 16:9 canvas (the page is built before its canvas is known); a page of another shape
+/// gives `radius=`.
+#[cfg(feature = "dev")]
+async fn clips_page(
+    scene: &mut Scene,
+    spec: &crate::dev::clips::Spec,
+    assets: &Assets,
+) -> Result<((f64, f64), (f64, f64, f64, [f64; 3]), f64), String> {
+    use client_scene::math::multiply;
+    use client_scene::model_clips::{Playing, part_pose};
+    use client_scene::object_motion::bench::{Kind, shown_clips, times};
+    let material = |key: &str| -> Option<MaterialEntry> {
+        serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+    };
+    let keys: Vec<String> = if spec.keys.is_empty() {
+        let mut k: Vec<String> = (assets.entries.iter())
+            .filter(|(k, v)| k.starts_with("model.") && v.get("motions").is_some())
+            .map(|(k, _)| k.clone())
+            .collect();
+        k.sort();
+        k
+    } else {
+        spec.keys.clone()
+    };
+    // Each model: its parts' templates, what is known of it (its clips), the entry's motions, its box.
+    let mut benches = Vec::new();
+    for key in &keys {
+        let value = assets.entries.get(key).ok_or(format!("no model {key}"))?;
+        let entry: ModelEntryX =
+            serde_json::from_value(value.clone()).map_err(|e| format!("{key}: {e}"))?;
+        let url = entry.entry.url.clone().ok_or(format!("{key}: no file"))?;
+        let copy = assets.copies.get(&url).cloned().unwrap_or(url);
+        let file = bytes(&copy).await.and_then(|b| model::read(&b))?;
+        let (templates, info) = contents::model_parts(scene, &entry, &file, &material);
+        let size = info.outline.as_ref().map_or(
+            crate::dev::clips::Model {
+                lo: [-0.5, 0.0, -0.5],
+                hi: [0.5, 0.0, 0.5],
+            },
+            |o| crate::dev::clips::Model {
+                lo: [o.min_x, info.bottom.unwrap_or(0.0), o.min_z],
+                hi: [o.max_x, info.height, o.max_z],
+            },
+        );
+        benches.push((templates, info, value.get("motions").cloned(), size));
+    }
+    let models: Vec<_> = benches.iter().map(|b| b.3).collect();
+    let layout = crate::dev::clips::layout(&models, spec.cols);
+    // A part posed: at the held time, or with every clip open (for the framing). None: it does not move.
+    let posed = |info: &client_scene::objects::TemplateInfo,
+                 motions: Option<&Value>,
+                 k: usize,
+                 open: bool|
+     -> Option<[f64; 16]> {
+        let motion = info.motion.as_ref()?;
+        let part = *motion.parts.get(k)?;
+        if part < 0 {
+            return None;
+        }
+        let shown = shown_clips(&motion.clips, motions);
+        let playing: Vec<Playing> = if open {
+            (shown.iter())
+                .map(|c| Playing { clip: c.clip, time: c.clip.duration, kind: None })
+                .collect()
+        } else {
+            let at = times(&shown, 0.0, spec.clip.as_deref(), spec.hold).at;
+            (shown.iter())
+                .filter_map(|c| {
+                    let time = at.iter().find(|(n, _)| n == c.name)?.1;
+                    let kind = (c.playing.kind == Kind::Growth).then_some("growth");
+                    Some(Playing { clip: c.clip, time, kind })
+                })
+                .collect()
+        };
+        let mut out = [0f32; 16];
+        part_pose(&playing, f64::from(part), &mut out, 0).then(|| out.map(f64::from))
+    };
+    let mut corners = Vec::new();
+    for ((templates, info, motions, _), at) in benches.iter().zip(&layout.at) {
+        let mut place = IDENTITY;
+        (place[12], place[14]) = (at[0], at[1]);
+        for (k, &t) in templates.iter().enumerate() {
+            let mut m = place;
+            if let Some(pose) = posed(info, motions.as_ref(), k, false) {
+                multiply(&pose, &place, &mut m);
+            }
+            scene.place(t, &m, flags::SHOWN | flags::CASTS_SUN);
+            let (lo, hi) = scene.bounds(t);
+            let mut open = place;
+            if let Some(pose) = posed(info, motions.as_ref(), k, true) {
+                multiply(&pose, &place, &mut open);
+            }
+            for m in [place, open] {
+                for c in 0..8 {
+                    let p = [0, 1, 2].map(|i| f64::from(if c >> i & 1 == 0 { lo[i] } else { hi[i] }));
+                    corners.push(
+                        [0, 1, 2].map(|j| p[0] * m[j] + p[1] * m[4 + j] + p[2] * m[8 + j] + m[12 + j]),
+                    );
+                }
+            }
+        }
+    }
+    let (target, radius) =
+        crate::dev::clips::frame(spec, &models, &layout, &corners, 16.0 / 9.0, 0.8);
+    let lawn = (layout.widest + 8.0, layout.depth + 8.0);
+    let square = layout.widest.hypot(layout.depth) / 2.0 + 2.0;
+    Ok((lawn, (spec.alpha, spec.beta, radius, target), square))
 }
 
 /// What the game says of itself for the screens (U-06): the clock, the player's household and who lives in it.
@@ -1770,6 +1915,14 @@ impl Story {
 }
 
 impl LotView {
+    /// The previews dev page (`?dev=previews`) is shown.
+    fn previews_page(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.gallery.as_ref().is_some_and(|g| matches!(g.page, Some(crate::dev::Page::Previews(_))));
+        #[cfg(not(feature = "dev"))]
+        false
+    }
+
     /// The storey the lot is drawn with: the session's, of those `world` has (the basement's in a world with them).
     fn storey(&self, world: &World) -> f64 {
         let top = world.storeys.unwrap_or(1.0) - 1.0;
@@ -1959,6 +2112,7 @@ impl LotView {
             (loading.clone(), url.to_string(), port.clone(), wake.clone());
         let gallery = Gallery::of(url);
         let only_assets = gallery.is_some();
+        let previews_page = cfg!(feature = "dev") && param(url, "dev") == Some("previews");
         let look = look(url);
         // Every game page, the bench's too, draws the Shading setting as the TS does (owner, 2026-11-30); `?look=` still wins.
         let shading = match look {
@@ -1968,6 +2122,16 @@ impl LotView {
         };
         wasm_bindgen_futures::spawn_local(async move {
             let got = match save {
+                // (A previews page reads the content alone: no game.)
+                _ if previews_page => {
+                    let got = content(&page).await;
+                    let mut l = into.borrow_mut();
+                    match got {
+                        Ok(c) => l.content = Content::new(&c).map_err(|e| l.error = Some(e.to_string())).ok(),
+                        Err(why) => l.error = Some(why),
+                    }
+                    Err(String::new())
+                }
                 _ if only_assets => Err(String::new()),
                 Some((save, from)) => content(&page).await.map(|c| (c, save, from)),
                 None => game(&page, &stored)
@@ -2036,6 +2200,7 @@ impl LotView {
             world: None,
             storeys: Vec::new(),
             storey_shown: None,
+            garden: Rc::default(),
             builds: Builds::default(),
             frames,
             pacing: Rc::default(),
@@ -2254,15 +2419,21 @@ impl LotView {
         let mut moved = false;
         let more = if let Some(g) = &self.gallery {
             // The gallery: its scene once the manifests are in.
+            // (The previews page reads the content and the manifests, as the game does.)
+            if let Some(content) = l.content.take() {
+                self.content = Some(Rc::new(content));
+            }
             if !self.building
                 && let Some(assets) = l.assets.take()
             {
                 self.building = true;
+                let assets = Rc::new(assets);
+                self.assets = Some(assets.clone());
                 let (into, wake, g) = (self.loading.clone(), self.wake.clone(), g.clone());
                 wasm_bindgen_futures::spawn_local(async move {
                     #[cfg(feature = "dev")]
                     if let Some(page) = g.page.clone() {
-                        let built = dev_page(page, Rc::new(assets)).await;
+                        let built = dev_page(page, assets).await;
                         let mut l = into.borrow_mut();
                         match built {
                             Ok((scene, pose, running)) => {
@@ -2275,7 +2446,7 @@ impl LotView {
                         wake();
                         return;
                     }
-                    let built = gallery(g, Rc::new(assets), layers).await;
+                    let built = gallery(g, assets, layers).await;
                     let mut l = into.borrow_mut();
                     match built {
                         Ok((scene, pose)) => (l.scene, l.pose) = (Some(scene), Some(pose)),
@@ -2728,7 +2899,7 @@ impl LotView {
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
                 #[allow(unused_mut)]
-                let (mut scene, maps, centre, reach, placed, mut contents, lawn, storeys) =
+                let (mut scene, maps, centre, reach, placed, mut contents, lawn, (storeys, garden)) =
                     l.scene.take().expect("there");
                 scene.mirror_quality =
                     client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
@@ -2757,7 +2928,13 @@ impl LotView {
                             &renderer.gpu,
                             &mut renderer.budget,
                             &renderer.quality.settings,
-                            renderer.diag,
+                            // (The previews page shades nothing: no sun map, whose redraws would take the heavy
+                            // slot the pictures' jobs wait for.)
+                            if self.previews_page() {
+                                client_render::frame::Diag::from_names(renderer.diag.names().chain(["noshadows"]))
+                            } else {
+                                renderer.diag
+                            },
                         ),
                         None,
                         None,
@@ -3002,6 +3179,7 @@ impl LotView {
                         self.contents = contents;
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
                         (self.storeys, self.storey_shown) = (storeys, None);
+                        (self.garden, self.birds_for) = (Rc::new(garden), None);
                     }
                     Err(why) => {
                         self.next = None;
@@ -3279,6 +3457,7 @@ impl LotView {
                         life.set_habitat(birds::habitat(
                             Rc::new(street::street_world(world)),
                             ViewRect { x, z, w, d },
+                            self.garden.to_vec(),
                             content,
                             &birds::Manifest(assets.clone()),
                             &s,

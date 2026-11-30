@@ -287,6 +287,7 @@ pub(super) fn menu(b: &mut Build, s: &mut Shell) {
             b.with(El::column().pad_xy(6.0, 0.0).gap(8.0), |b| {
                 b.add(
                     El::text("Idyll Lives", Style::new(44.0, 750), LIGHT)
+                        .leading(1.0)
                         .access(Kind::Box, "Idyll Lives")
                         .role("heading")
                         .attr("aria-level", "1"),
@@ -495,8 +496,8 @@ fn postcard(b: &mut Build, name: &str) {
         };
         b.add(sun);
         b.with(El::column().justify(JustifyContent::CENTER), |b| {
-            b.add(El::text(name, Style::new(14.0, 700), LIGHT));
-            b.add(El::text("Golden hour", SMALL, rgb(0xf6f2ea, 0.72)));
+            b.add(El::text(name, Style::new(14.0, 700), LIGHT).leading(1.2));
+            b.add(El::text("Golden hour", SMALL, rgb(0xf6f2ea, 0.72)).leading(1.2));
         });
     });
 }
