@@ -368,7 +368,7 @@ pub(super) fn deliver(
         session.autosave_thumbnail(opened.and_then(|o| o.meta.thumbnail.clone()));
         // The director and walk mode (G-12), on the snapshot's rows the frame keeps.
         let snap = Snap::new(layout);
-        let mut director = Director::new(snap.clone(), &content.socials, Box::new(js_sys::Math::random));
+        let mut director = Director::new(snap.clone(), &content.socials, Box::new(super::dice));
         director.set_pace(settings.director_pace, settings.reduced_motion);
         session.director = Box::new(director);
         session.walk = Box::new(WalkMode::new(snap.clone()));
@@ -1066,12 +1066,42 @@ impl LotView {
         Some(stats)
     }
 
+    /// The bench's run at `speed` (`benchTime.ts` `run`'s `setSpeed`): the session's, and the simulation's at once
+    /// (before the run's first ticks are asked for).
+    #[cfg(feature = "bench")]
+    pub fn set_speed(&mut self, speed: f64) {
+        if let Some(g) = &mut self.game {
+            // (The bench's freeze let go at once, not at the session's next frame: the run's first ticks run.)
+            g.frozen = false;
+            g.session.set_menu_pause(false);
+            client_game::state::GameControls::set_speed(&mut g.session, speed);
+        }
+        if let Some(bridge) = &self.loading.borrow().bridge {
+            bridge.send(client_base::protocol_command::Command::SetSpeed { speed });
+        }
+    }
+
+    /// Fixed-step playback's start (`restartClocks`): what moves by a clock of its own (the residents' and the
+    /// things' clips, the birds) from 0, so the same frames from the same state move the same.
+    #[cfg(feature = "bench")]
+    pub fn restart_clocks(&mut self) {
+        if let Some(life) = &mut self.life {
+            life.restart_clock();
+        }
+        if let Some(c) = &mut self.contents {
+            c.objects.motion.restart_clock();
+        }
+        if let Some(b) = &mut self.birds {
+            b.restart_clock();
+        }
+    }
+
     /// A hook of the session's called (`ToClient::Hook`): answered here; false when the name is not one of them.
     #[cfg(feature = "bench")]
     pub fn hook(&mut self, id: u32, name: &str, args: &str) -> bool {
         use client_game::state::{BuildTab, GameControls, GameMode};
         use serde_json::{Value, json};
-        if !HOOKS.contains(&name) {
+        if !HOOKS.contains(&name) || self.hidden {
             return false;
         }
         let Some(mut g) = self.game.take() else {

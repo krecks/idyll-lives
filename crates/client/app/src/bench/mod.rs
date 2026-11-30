@@ -10,14 +10,35 @@ mod measure;
 pub mod report;
 
 use client_base::lens::DEFAULT_ORBIT;
+use client_base::noise::{Mulberry32, mulberry32};
+use client_game::bridge::SimBridge;
 use client_logic::bench_flags::{self, BenchCamera, BenchFlags, BenchOver, BenchWalls};
 use client_render::frame::Renderer;
 use client_web::events::{Input, PointerKind};
 use client_web::worker::{self, Link, ToShell};
 use serde_json::{Value, json};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
+
+thread_local! {
+    /// The playback's dice in a fixed-step run (None: the browser's).
+    static DICE: RefCell<Option<Mulberry32>> = const { RefCell::new(None) };
+}
+
+/// The playback's dice (`restartDice`): what the game's life draws by chance (the birds, the director) takes the same
+/// numbers from each fixed-step run's start; else `Math.random`.
+pub fn dice() -> f64 {
+    DICE.with_borrow_mut(|d| {
+        d.as_mut()
+            .map_or_else(js_sys::Math::random, Mulberry32::next)
+    })
+}
+
+/// The dice from their start (`on`, the TS's `mulberry32(1)`), or the browser's again.
+fn restart_dice(on: bool) {
+    DICE.set(on.then(|| mulberry32(1.0)));
+}
 
 /// The hooks put up on the page (`ToShell::Hooks`).
 const HOOKS: [&str; 20] = [
@@ -89,6 +110,23 @@ struct Run {
     was_frozen: bool,
     t0: f64,
     draws: Vec<f64>,
+    /// The game's speed for the run (`speed`, 1 by default).
+    speed: f64,
+    /// Fixed-step playback: where the run's frame clock starts (ms; NaN until its first frame), the ticks asked
+    /// for so far and the ticks the simulation ran.
+    from: f64,
+    tick: f64,
+    ran: f64,
+}
+
+/// A frame in fixed-step playback (`Bench::step_frame`).
+pub enum Step {
+    /// Not a run's counted frame: drawn as any.
+    Free,
+    /// Its ticks asked for and not yet run: nothing is drawn.
+    Wait,
+    /// Its ticks run: drawn at this clock (ms).
+    At(f64),
 }
 
 /// What a fetch was for.
@@ -134,8 +172,21 @@ pub struct Bench {
     ticks: Option<f64>,
     frozen: bool,
     idle: bool,
-    /// The state `load` brought, for the game layer to start (G-01).
+    /// The state `load` brought (`__bench.state`), and the one still to start as Continue does (`take_start`).
     state: Option<String>,
+    start: Option<String>,
+    /// `load`s answered once the game is up: id, its start, whether it settles after, the state's tick.
+    ups: Vec<(u32, f64, bool, f64)>,
+    /// Fixed-step playback: the simulation paced (its clock stopped), and the frame's ticks asked for (what came
+    /// back: the ticks run).
+    paced: bool,
+    /// A game the bench loaded stands still until stepped, so a run's frames start from the state as saved (`step(null)`
+    /// lets it run in real time).
+    hold: bool,
+    step: Option<Rc<Cell<Option<f64>>>>,
+    /// A run's counted frames start: the game's speed for them, for the client to give the game (with its clocks
+    /// started again).
+    pub speed: Option<f64>,
     camera: Value,
     pixel_ratio: f64,
     gpustats: bool,
@@ -238,6 +289,12 @@ impl Bench {
             frozen: flags.diag.contains(&"freeze"),
             idle: false,
             state: None,
+            start: None,
+            ups: Vec::new(),
+            paced: false,
+            hold: false,
+            step: None,
+            speed: None,
             camera: json!({ "alpha": DEFAULT_ORBIT.alpha, "beta": DEFAULT_ORBIT.beta, "radius": DEFAULT_ORBIT.radius,
                 "target": [0, 0, 0] }),
             pixel_ratio: 1.0,
@@ -433,6 +490,13 @@ impl Bench {
         let frames = renderer.stats.frames;
         let mut answers = Vec::new();
         let mut frozen = None;
+        let mut speed = None;
+        // (A fixed step's frame drawn: its ticks are the run's.)
+        let stepped = self
+            .step
+            .take_if(|s| s.get().is_some())
+            .and_then(|s| s.get());
+        let ticks = self.ticks.unwrap_or(1.0);
         let busy = self.busy;
         self.waits.retain_mut(|wait| match wait {
             Wait::Frames {
@@ -475,11 +539,17 @@ impl Bench {
                     // (However long settling took, the run starts alike.)
                     run.settling = false;
                     frozen = Some(run.was_frozen);
+                    speed = Some(run.speed);
                     run.t0 = end;
+                    restart_dice(true);
                 }
                 true
             }
             Wait::Run(run) => {
+                if let Some(ran) = stepped {
+                    run.tick += ticks;
+                    run.ran += ran;
+                }
                 run.draws.push(draws);
                 if (run.draws.len() as u32) < run.frames {
                     return true;
@@ -491,6 +561,9 @@ impl Bench {
         if let Some(on) = frozen {
             self.frozen = on;
             renderer.set_frozen(on);
+        }
+        if speed.is_some() {
+            self.speed = speed;
         }
         for (id, result) in answers {
             self.answer(id, result);
@@ -548,23 +621,13 @@ impl Bench {
             Fetched::Load { id, t0, settle } => {
                 match text.and_then(|text| Ok((tick_of(&text)?, text))) {
                     Ok((tick, text)) => {
-                        self.state = Some(text);
+                        // (Started by the client as Continue starts a save, in this page; answered once it is up.)
+                        self.state = Some(text.clone());
+                        self.start = Some(text);
+                        self.ups.push((id, t0, settle, tick));
+                        // (A new game is not in fixed steps: `stepMode(null)` first.)
+                        (self.ticks, self.paced, self.step, self.hold) = (None, false, None, true);
                         renderer.gate.scene_changed();
-                        let up = worker::now() - t0;
-                        let loaded = json!({ "tick": tick, "upMs": up, "settledMs": up });
-                        if settle {
-                            // (Nothing streams in or builds yet: the frames a new scene needs drawn.)
-                            self.after_frames(
-                                renderer,
-                                id,
-                                SETTLE,
-                                SETTLE_LIMIT_MS,
-                                Some(loaded),
-                                Some(t0),
-                            );
-                        } else {
-                            self.answer(id, Ok(Some(loaded)));
-                        }
                     }
                     Err(why) => self.answer(id, Err(why)),
                 }
@@ -663,6 +726,10 @@ impl Bench {
             }
             "__bench.step" => {
                 self.ticks = arg.as_f64();
+                self.hold &= self.ticks.is_some();
+                if self.ticks.is_none() {
+                    restart_dice(false);
+                }
                 None
             }
             "__bench.run" => {
@@ -670,7 +737,16 @@ impl Bench {
                 let options = args.get(1).cloned().unwrap_or(Value::Null);
                 let pose = options.get("pose").filter(|p| p.is_object());
                 if let Some(pose) = pose {
-                    self.view = pose_view(pose, true);
+                    // (`benchTime.ts` `poseOf`: over the home or the town's centre, from the game's opening angle and
+                    // tilt.)
+                    let mut pose = pose.clone();
+                    if let Some(over) = pose.get("over").cloned() {
+                        pose["townCentre"] = json!(over == "centre");
+                        if pose["beta"].is_null() {
+                            pose["beta"] = json!(DEFAULT_ORBIT.beta);
+                        }
+                    }
+                    self.view = pose_view(&pose, true);
                     self.held = true;
                     renderer.gate.scene_changed();
                 }
@@ -678,9 +754,13 @@ impl Bench {
                     pose.is_some() || options.get("settle").and_then(Value::as_bool) == Some(true);
                 self.ticks = Some(options.get("ticks").and_then(Value::as_f64).unwrap_or(1.0));
                 let (now, was_frozen) = (worker::now(), self.frozen);
+                let speed = options.get("speed").and_then(Value::as_f64).unwrap_or(1.0);
                 if settle {
                     // (The clock held while it settles.)
                     renderer.set_frozen(true);
+                } else {
+                    self.speed = Some(speed);
+                    restart_dice(true);
                 }
                 self.waits.push(Wait::Run(Run {
                     id,
@@ -693,6 +773,10 @@ impl Bench {
                     was_frozen,
                     t0: now,
                     draws: Vec::with_capacity(frames as usize),
+                    speed,
+                    from: f64::NAN,
+                    tick: 0.0,
+                    ran: 0.0,
                 }));
                 return None;
             }
@@ -766,6 +850,91 @@ impl Bench {
             .unwrap_or_default();
         json!({ "on": self.input.on, "moves": self.input.acted.len(), "toFrame": report::stats(&self.input.acted),
             "toGpuDone": report::stats(&done) })
+    }
+
+    /// The state a `load` brought, to start as Continue starts a save.
+    pub fn take_start(&mut self) -> Option<String> {
+        self.start.take()
+    }
+
+    /// The game a `load` started is up (its first picture shown, the loading screen gone): `upMs`, then its
+    /// settling (`settledMs`: what it streams in and builds come, three frames drawn).
+    pub fn up(&mut self, renderer: &mut Renderer) {
+        for (id, t0, settle, tick) in std::mem::take(&mut self.ups) {
+            let up = worker::now() - t0;
+            let loaded = json!({ "tick": tick, "upMs": up, "settledMs": up });
+            if settle {
+                self.after_frames(
+                    renderer,
+                    id,
+                    SETTLE,
+                    SETTLE_LIMIT_MS,
+                    Some(loaded),
+                    Some(t0),
+                );
+            } else {
+                self.answer(id, Ok(Some(loaded)));
+            }
+        }
+    }
+
+    /// Fixed-step playback's share of a frame at `now`, before the game's (`GameSession.stepMode`, `step`): the
+    /// simulation paced while stepping (`step(ticks)`, `run`); in a run's counted frames, each frame's ticks asked
+    /// for first and the frame drawn once they ran, at the clock their time gives (from a second past the frames
+    /// before: whatever they held back by its rate is due).
+    pub fn step_frame(
+        &mut self,
+        bridge: Option<&SimBridge>,
+        wake: &Rc<dyn Fn()>,
+        now: f64,
+    ) -> Step {
+        let Some(bridge) = bridge else {
+            return Step::Free;
+        };
+        // (Once the game runs: a bridge paced before its first snapshot would read them by the clock.)
+        let paced = self.ticks.is_some() || self.hold;
+        if paced != self.paced && bridge.status() == client_game::bridge::Status::Running {
+            self.paced = paced;
+            bridge.pace(self.paced);
+            // (No super speed in quiet hours meanwhile: it would run the steps' ticks by the wall clock.)
+            // shortcut: not set back after `step(null)`; a new game (`load`) takes the setting again.
+            if self.paced {
+                bridge.send(client_base::protocol_command::Command::SetAutoFast { enabled: false });
+            }
+        }
+        let ticks = self.ticks.unwrap_or(1.0);
+        let Some(run) = self.waits.iter_mut().find_map(|w| match w {
+            Wait::Run(run) if !run.settling => Some(run),
+            _ => None,
+        }) else {
+            return Step::Free;
+        };
+        if run.from.is_nan() {
+            // (On a whole second: the renderer's budgeted jobs keep slots on phases of the clock (`budget.rs`), so a
+            // run's frames meet them alike whenever it starts.)
+            run.from = (now / 1000.0).ceil() * 1000.0 + 1000.0;
+        }
+        match &self.step {
+            None => {
+                let (got, answer, woken) = (
+                    Rc::new(Cell::new(None)),
+                    bridge.advance(ticks),
+                    wake.clone(),
+                );
+                let into = got.clone();
+                wasm_bindgen_futures::spawn_local(async move {
+                    into.set(Some(answer.await.unwrap_or(0.0)));
+                    woken();
+                });
+                self.step = Some(got);
+                Step::Wait
+            }
+            Some(got) if got.get().is_none() => Step::Wait,
+            Some(_) => {
+                let tps = bridge.ready(|r| r.layout.ticks_per_second).unwrap_or(60.0);
+                Step::At(run.from + ((run.tick + ticks) * 1000.0 / tps).floor())
+            }
+        }
     }
 
     /// The pose the bench holds (None: the player's camera), for the camera's package.
@@ -854,8 +1023,7 @@ fn run_of(run: &Run, end: f64) -> Value {
     let zeros = vec![0.0; draws.len()];
     json!({
         "frames": draws.len(),
-        // (No game plays yet: no tick is run, G-01.)
-        "ticks": 0,
+        "ticks": run.ran,
         "ms": end - run.t0,
         "draws": draws, "shadowDraws": zeros, "mirrorDraws": zeros, "triangles": zeros,
         "sunStill": [], "sunShadows": { "whole": 0, "moving": 0, "why": {}, "by": {} },

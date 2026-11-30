@@ -52,6 +52,8 @@ const BACKDROP_SETTLE_MS: f64 = 200.0;
 const FIRST_IMAGE: u32 = 16;
 /// How often the crash save's details are brought up to date while playing (ms).
 const PLAYING_MS: f64 = 5000.0;
+/// The menu stands this long before the latest save's game is prepared behind it (`App.svelte`: 500 ms).
+const PREPARE_AFTER_MS: f64 = 500.0;
 
 fn param<'a>(url: &'a str, key: &str) -> Option<&'a str> {
     let (_, query) = url.split_once('?')?;
@@ -347,6 +349,8 @@ pub fn encode(ops: &[Op]) -> Array {
 enum Done {
     Saves(Result<Vec<SaveMeta>, String>),
     Opened(Result<Box<Opened>, String>),
+    /// The latest save opened behind the menus, to prepare its game.
+    Prepared(Result<Box<Opened>, String>),
     /// The autosave slot of the game opened: its id and name.
     Slot(String, String),
     Refused(String),
@@ -476,6 +480,12 @@ pub struct ShellUi {
     url: String,
     files: Object,
     playing: Option<Playing>,
+    /// The game prepared behind the menus (the lot view `hidden`): the latest save's id and time, its record once
+    /// opened. A save that failed to prepare is not tried again (Continue says why).
+    prepared: Option<(String, f64, Option<Box<Opened>>)>,
+    prepare_failed: Option<(String, f64)>,
+    /// When the menu was last shown (ms): the game is prepared a moment later, as the TS waits for the menu to settle.
+    menu_since: f64,
     /// The game is held by a menu (told to the sim).
     held: bool,
     text_focused: bool,
@@ -603,6 +613,9 @@ impl ShellUi {
             url: url.to_string(),
             files: files.clone(),
             playing: None,
+            prepared: None,
+            prepare_failed: None,
+            menu_since: f64::INFINITY,
             held: false,
             text_focused: false,
             saves_seen: None,
@@ -944,10 +957,118 @@ impl ShellUi {
         self.link.to_shell(&ToShell::Playing(meta));
     }
 
+    /// The lot view of a save opened: its game started (paused until the session shows it).
+    fn lot_of(&mut self, opened: &Opened, sim: &web_sys::MessagePort) -> LotView {
+        // (The screens autosave on their own timer, below: the session's is off here until the two are one. G-10's
+        // notes.)
+        let settings = client_base::settings::Settings {
+            autosave_minutes: 0.0,
+            ..self.shell.settings.clone()
+        };
+        let from = super::lot_view::Opened {
+            meta: opened.record.meta.clone(),
+            game: opened.game.clone(),
+        };
+        self.lot_sized = false;
+        LotView::start_with(
+            &self.url,
+            sim,
+            self.wake.clone(),
+            (settings, self.saves.clone()),
+            &self.link,
+            Some((opened.record.data.clone(), Some(from))),
+        )
+    }
+
+    /// The bench's `load(state)`: `state` started as Continue starts a save (the loading screen, then the game), not
+    /// one of the player's.
+    #[cfg(feature = "bench")]
+    pub fn start_state(&mut self, now: f64, lot: &mut Option<LotView>, sim: &web_sys::MessagePort, state: String) {
+        self.prepared = None;
+        self.playing = None;
+        self.tell_playing(None);
+        self.shell.start_loading(now);
+        let settings = client_base::settings::Settings {
+            autosave_minutes: 0.0,
+            ..self.shell.settings.clone()
+        };
+        self.lot_sized = false;
+        self.toast_seen = 0;
+        *lot = Some(LotView::start_with(
+            &self.url,
+            sim,
+            self.wake.clone(),
+            (settings, self.saves.clone()),
+            &self.link,
+            Some((state, None)),
+        ));
+    }
+
+    /// The game is on screen (its loading screen gone).
+    #[cfg(feature = "bench")]
+    pub fn in_game(&self) -> bool {
+        self.shell.screen == Screen::Game
+    }
+
+    /// The game of `opened` is the one played: its autosave slot asked for.
+    fn playing_from(&mut self, opened: Opened) {
+        let (saves, game, household) =
+            (self.saves.clone(), opened.game.clone(), opened.record.meta.household.clone());
+        self.errand(async move {
+            match saves.autosave_slot(&game, &household).await {
+                Ok((id, name)) => Done::Slot(id, name),
+                Err(e) => Done::Failed(e),
+            }
+        });
+        self.shell.game.household = opened.record.meta.household.clone();
+        self.playing = Some(Playing { opened, slot: None });
+        self.opened = true;
+        self.toast_seen = 0;
+    }
+
+    /// The game prepared behind the menus let go (its save changed, went, or the settings did).
+    fn unprepare(&mut self, lot: &mut Option<LotView>) {
+        if self.prepared.take().is_some() && lot.as_ref().is_some_and(|l| l.hidden) {
+            *lot = None;
+        }
+    }
+
+    /// On the menu: the latest save's game prepared behind it once the menu has stood a moment (`App.svelte`'s
+    /// `host.prepare`), and let go when the latest save is another or newer. Continue then only shows it.
+    fn prepare(&mut self, now: f64, lot: &mut Option<LotView>) {
+        if self.shell.screen != Screen::Menu {
+            self.menu_since = f64::INFINITY;
+            return;
+        }
+        if self.menu_since == f64::INFINITY {
+            self.menu_since = now;
+        }
+        let latest = self.shell.latest.as_ref().map(|m| (m.id.clone(), m.saved_at));
+        if let Some((id, at, _)) = &self.prepared
+            && latest.as_ref() != Some(&(id.clone(), *at))
+        {
+            self.unprepare(lot);
+        }
+        // A prepared game that failed to start is let go: Continue opens it afresh and says why.
+        if lot.as_ref().is_some_and(|l| l.hidden && matches!(l.status(), Some(Status::Refused { .. } | Status::Gone(_)))) {
+            self.prepare_failed = self.prepared.take().map(|(id, at, _)| (id, at));
+            *lot = None;
+        }
+        let Some(latest) = latest else { return };
+        if self.prepared.is_some() || lot.is_some() || now - self.menu_since < PREPARE_AFTER_MS || self.prepare_failed.as_ref() == Some(&latest) {
+            return;
+        }
+        let id = latest.0.clone();
+        self.prepared = Some((latest.0, latest.1, None));
+        let saves = self.saves.clone();
+        self.errand(async move { Done::Prepared(saves.open(&id).await.map(Box::new)) });
+    }
+
     /// Leaves the game for the menu.
     fn quit(&mut self, lot: &mut Option<LotView>) {
         *lot = None;
         self.playing = None;
+        self.prepared = None;
         self.held = false;
         self.since_shown = 0;
         self.autosave_at = f64::INFINITY;
@@ -967,14 +1088,30 @@ impl ShellUi {
         for ask in std::mem::take(&mut self.shell.asks) {
             match ask {
                 Ask::Open(id) => {
-                    *lot = None;
                     self.playing = None;
                     self.tell_playing(None);
                     self.shell.start_loading(now);
-                    let saves = self.saves.clone();
-                    self.errand(async move { Done::Opened(saves.open(&id).await.map(Box::new)) });
+                    // The game prepared behind the menus, if it is this save's: shown as it is.
+                    let ready = match self.prepared.take() {
+                        Some((p, _, Some(opened))) if p == id && lot.as_ref().is_some_and(|l| l.hidden) => Some(opened),
+                        _ => None,
+                    };
+                    match ready {
+                        Some(opened) => {
+                            if let Some(l) = lot.as_mut() {
+                                l.hidden = false;
+                            }
+                            self.playing_from(*opened);
+                        }
+                        None => {
+                            *lot = None;
+                            let saves = self.saves.clone();
+                            self.errand(async move { Done::Opened(saves.open(&id).await.map(Box::new)) });
+                        }
+                    }
                 }
                 Ask::Delete(id) => {
+                    self.unprepare(lot);
                     let saves = self.saves.clone();
                     self.errand(async move {
                         match saves.delete(&id).await {
@@ -1010,6 +1147,8 @@ impl ShellUi {
                 },
                 Ask::Quit | Ask::Back => self.quit(lot),
                 Ask::Settings => {
+                    // (A game prepared with the settings before is prepared again with these.)
+                    self.unprepare(lot);
                     self.apply(renderer, prefs);
                     // The game being played takes them too (`applySettings`): free will, super speed, the camera's
                     // watching; the sound, the voices and the HUD read the session's. (The screens autosave on their
@@ -1074,38 +1213,23 @@ impl ShellUi {
                     self.shell.set_saves(Vec::new(), |_| false);
                 }
                 Done::Opened(Ok(opened)) => {
-                    let wake = self.wake.clone();
-                    // (The screens autosave on their own timer, below: the session's is off here until the two are
-                    // one. G-10's notes.)
-                    let settings = client_base::settings::Settings {
-                        autosave_minutes: 0.0,
-                        ..self.shell.settings.clone()
-                    };
-                    let from = super::lot_view::Opened {
-                        meta: opened.record.meta.clone(),
-                        game: opened.game.clone(),
-                    };
-                    *lot = Some(LotView::start_with(
-                        &self.url,
-                        sim,
-                        wake,
-                        (settings, self.saves.clone()),
-                        &self.link,
-                        Some((opened.record.data.clone(), from)),
-                    ));
-                    let (saves, game, household) =
-                        (self.saves.clone(), opened.game.clone(), opened.record.meta.household.clone());
-                    self.errand(async move {
-                        match saves.autosave_slot(&game, &household).await {
-                            Ok((id, name)) => Done::Slot(id, name),
-                            Err(e) => Done::Failed(e),
+                    *lot = Some(self.lot_of(&opened, sim));
+                    self.playing_from(*opened);
+                }
+                Done::Prepared(Ok(opened)) => {
+                    let id = &opened.record.meta.id;
+                    let wanted = matches!(&self.prepared, Some((p, _, None)) if p == id);
+                    if wanted && lot.is_none() && self.shell.screen == Screen::Menu {
+                        let mut prepared = self.lot_of(&opened, sim);
+                        prepared.hidden = true;
+                        *lot = Some(prepared);
+                        if let Some(p) = &mut self.prepared {
+                            p.2 = Some(opened);
                         }
-                    });
-                    self.shell.game.household = opened.record.meta.household.clone();
-                    self.playing = Some(Playing { opened: *opened, slot: None });
-                    self.lot_sized = false;
-                    self.opened = true;
-                    self.toast_seen = 0;
+                    }
+                }
+                Done::Prepared(Err(_)) => {
+                    self.prepare_failed = self.prepared.take().map(|(id, at, _)| (id, at));
                 }
                 Done::Opened(Err(e)) => {
                     self.shell.failed = Some(("Couldn't open this save".into(), e));
@@ -1196,18 +1320,20 @@ impl ShellUi {
         }
         self.take(now, &renderer.gpu, lot, sim);
         self.act(now, lot, renderer, prefs);
+        self.prepare(now, lot);
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
-        if let Some(l) = lot.as_mut() {
-            if !self.lot_sized {
-                self.lot_sized = true;
-                l.event(&Input::Resize {
-                    width: size.width,
-                    height: size.height,
-                    device_width: size.device_width,
-                    device_height: size.device_height,
-                    pixel_ratio: size.pixel_ratio,
-                });
-            }
+        if let (Some(l), false) = (lot.as_mut(), self.lot_sized) {
+            self.lot_sized = true;
+            l.event(&Input::Resize {
+                width: size.width,
+                height: size.height,
+                device_width: size.device_width,
+                device_height: size.device_height,
+                pixel_ratio: size.pixel_ratio,
+            });
+        }
+        // (A game prepared behind the menus is not the game's until Continue shows it.)
+        if let Some(l) = lot.as_mut().filter(|l| !l.hidden) {
             match l.status() {
                 Some(Status::Refused { problem, message }) if self.shell.failed.is_none() => {
                     self.shell.failed = Some(("Couldn't open this save".into(), message.clone()));
