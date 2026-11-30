@@ -29,7 +29,7 @@ speaking); the named tools run on both. Rows and sizes: `bench-results/rs-p3b/co
 | `render.mjs --hud 1` | **Yes** | rs 119 fps with the HUD and with Build mode's catalog, CPU 0.93 to 1.37 ms; the TS 79 fps in Build mode | Yes |
 | `steps.mjs` | **Yes, with open points** | Loads the state (6.0 / 7.0 s), steps 600 ticks (minute 1075 to 1083 as the TS), `home:24` the same hash both runs; `centre:60` one of two hashes (compare means); 600 frames in 10.3 s against 4 to 5 s; draws not like for like with the TS's | No (measured nothing) |
 | Pass 14 at 2160p | **Not re-run** | First check: HUD +0.0 ms, journal +0.22 (GATE-2 0.2), Build mode's interface-only readings unsettled (U-04); FIX-P3-C measured the HUD with faces at +0.10 to +0.17 ms over 30 s | Yes for the HUD |
-| Size budgets (owner 2026-11-30: `client.wasm` ≤ 6.0 MB gzip, shell ≤ 90 KB) | **Yes** | `client.wasm` 5.07 MB gzip (+0.10 from the fixes), `client-shell.wasm` 82.4 KB. Rust game code 6.84 MB gzip against the TS's 3.36; with the voices' code 7.29 MB against 10.80 | Yes after the raise |
+| Size budgets (owner 2026-11-30: `client.wasm` ≤ 6.0 MB gzip, shell ≤ 90 KB; later that day raised to ≤ 10 MB gzip, ≤ 30 MB raw) | **Yes** | `client.wasm` 5.07 MB gzip (+0.10 from the fixes), `client-shell.wasm` 82.4 KB. Rust game code 6.84 MB gzip against the TS's 3.36; with the voices' code 7.29 MB against 10.80 | Yes after the raise |
 
 **P3 is met**: a saved game plays from Continue on every storey from the ground up, with session, HUD, Build mode,
 saves, settings (Graphics included, after this check's fix), sound and voices; the named tools run on both clients

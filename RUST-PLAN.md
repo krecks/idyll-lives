@@ -135,7 +135,7 @@ the switch: `isolation-sw.js`, Vite and the TS client.
 
 | Module | Today | Budget | Split rule |
 |---|---|---|---|
-| `client.wasm` | PlayCanvas ~2 MB JS + app JS chunks | ≤ 6.0 MB gzip, ≤ 18 MB raw (owner, 2026-11-30, after P3: 4.97 MB gzip, 14.5 MB raw; all Rust code with the voices 7.2 MB against the TS's 10.8) | One module per thread role, never lazy chunks. Dev pages and bench hooks are cargo features left out of the release. The CI `sizes` step holds the budget; a PR that grows it more than 2 % carries a `twiggy top` diff. |
+| `client.wasm` | PlayCanvas ~2 MB JS + app JS chunks | ≤ 10 MB gzip, ≤ 30 MB raw (owner, 2026-11-30, raised from 6.0 / 18 once G-09 linked the whole world generator in: 24.5 MB raw, about 6.2 MB gzip; after P3 it was 4.97 MB gzip, 14.5 MB raw; all Rust code with the voices 7.2 MB against the TS's 10.8) | One module per thread role, never lazy chunks. Dev pages and bench hooks are cargo features left out of the release. The CI `sizes` step holds the budget; a PR that grows it more than 2 % carries a `twiggy top` diff. |
 | `client-shell.wasm` | - | ≤ 90 KB gzip (owner, 2026-11-30; 82.4 KB after P3) | Must show the loading bar and the crash screen alone; small enough to inline in the service worker's script. |
 | `sim-worker.wasm` | 1.17 MB brotli (4.43 MB raw) | same | - |
 | `audio-engine.wasm` | sound 380 KB raw | ≤ 150 KB gzip | - |
