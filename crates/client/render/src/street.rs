@@ -50,8 +50,17 @@ use std::rc::Rc;
 pub const FAR_MODELS: f64 = 100.0;
 /// The far LOD's houses past this (m) from the camera's target are not drawn (`OpenWorldQuality.farCull`'s default).
 pub const FAR_CULL: f64 = 650.0;
+/// Out of the town view a copy further than this (m) from the eye draws its far version too, where its model is drawn
+/// group by group: not the TS's rule, which asks the target alone and so draws every copy within 100 m of the target
+/// in full from an eye 80 m off (FIX-P2-D: the wide view's main pass and pre-pass). From the play camera a far
+/// version is then never larger on screen than the TS already shows one (its nearest are about 76 m from the eye).
+/// In the town view (from 120 m) the TS's rule alone holds: there every copy is past this, and the far versions
+/// differ enough from the full ones to show in the pictures compared from 150 m.
+pub const FAR_EYE: f64 = 100.0;
 /// The far choices are made again once the camera's target has moved this far (m).
 const REFRAME: f64 = 1.0;
+/// And the eye's once it has moved this far (m).
+const REFRAME_EYE: f64 = 4.0;
 /// A model no bigger than this (m: its height, width and depth) is a small thing (a garden chair, a grill, a bin):
 /// from the full town view it is a pixel or two, and not drawn (`pc/street.ts` `SMALL_PROP`).
 const SMALL_PROP: f64 = 2.5;
@@ -232,6 +241,8 @@ struct OnGpu {
     models: Vec<(Vec<u32>, Vec<u32>)>,
     /// Per model, whether it is drawn group by group (`Street::regroup`): its far copies far off, else never.
     grouped: Vec<bool>,
+    /// Per model, where each copy stands as drawn (`FAR_EYE`).
+    at: Vec<Vec<[f32; 3]>>,
     /// The small things' copies (`SMALL_PROP`), near and far: hidden from the full town view.
     small: Vec<u32>,
     far_now: bool,
@@ -332,6 +343,8 @@ pub struct Street {
     up: Vec<bool>,
     cut: (u32, bool),
     framed: Option<[f64; 2]>,
+    /// The eye the copies' far versions were last chosen from (`FAR_EYE`).
+    eye: Option<[f64; 3]>,
     stats: Stats,
     /// The thread's clock (ms), for the stats (`set_clock`).
     now: fn() -> f64,
@@ -594,6 +607,7 @@ impl Street {
             up: Vec::new(),
             cut: (0, false),
             framed: None,
+            eye: None,
             stats: Stats::default(),
             now: || 0.0,
             far_for: None,
@@ -1165,7 +1179,7 @@ impl Street {
             if now != on.grouped {
                 on.grouped = now;
                 let shown = on.shown;
-                Self::show(lot, on, shown, self.small_hidden);
+                Self::show(lot, on, shown, self.small_hidden, self.eye);
             }
         }
     }
@@ -1307,6 +1321,7 @@ impl Street {
             panes: None,
             models: Vec::new(),
             grouped: Vec::new(),
+            at: Vec::new(),
             small: Vec::new(),
             far_now: false,
             shown: !hidden,
@@ -1342,6 +1357,7 @@ impl Street {
             on.grouped.push(self.grouped.contains(key));
             let Some((near, far)) = self.model_meshes(lot, gpu, key) else {
                 on.models.push((Vec::new(), Vec::new()));
+                on.at.push(Vec::new());
                 continue;
             };
             let copies: Vec<[f32; 16]> = copies
@@ -1369,15 +1385,18 @@ impl Street {
                 on.small.extend(n.iter().chain(&fv));
             }
             on.models.push((n, fv));
+            on.at
+                .push(copies.iter().map(|c| [c[12], c[13], c[14]]).collect());
         }
         if !hidden {
-            Self::show(lot, &mut on, true, self.small_hidden);
+            Self::show(lot, &mut on, true, self.small_hidden, self.eye);
         }
         Some((on, bytes))
     }
 
-    /// A group's instances shown (or hidden): its near or far copies by `far_now`; the pools as the night has them.
-    fn show(lot: &mut Lot, on: &mut OnGpu, shown: bool, small_hidden: bool) {
+    /// A group's instances shown (or hidden): its near or far copies by `far_now`, and copy by copy by `FAR_EYE` from
+    /// `eye`; the pools as the night has them.
+    fn show(lot: &mut Lot, on: &mut OnGpu, shown: bool, small_hidden: bool, eye: Option<[f64; 3]>) {
         on.shown = shown;
         let skip: HashSet<u32> = on
             .models
@@ -1394,16 +1413,34 @@ impl Street {
             .filter(|i| !skip.contains(i))
             .collect();
         lot.side_hidden(&base, !shown);
-        for ((near, far), grouped) in on.models.iter().zip(&on.grouped) {
-            let far_now = on.far_now && *grouped && !far.is_empty();
-            lot.side_hidden(near, !shown || far_now);
-            lot.side_hidden(far, !shown || !far_now);
-        }
+        Self::show_models(lot, on, eye);
         if !shown {
             lot.side_hidden(&on.pools, true);
         }
         if shown && small_hidden {
             lot.side_hidden(&on.small, true);
+        }
+    }
+
+    /// A group's model copies as it is shown: near or far (`show`).
+    fn show_models(lot: &mut Lot, on: &OnGpu, eye: Option<[f64; 3]>) {
+        let shown = on.shown;
+        for (((near, far), grouped), at) in on.models.iter().zip(&on.grouped).zip(&on.at) {
+            let has_far = *grouped && !far.is_empty();
+            let by_copy = eye.filter(|_| shown && has_far && !on.far_now && !at.is_empty());
+            let Some(eye) = by_copy else {
+                let far_now = on.far_now && has_far;
+                lot.side_hidden(near, !shown || far_now);
+                lot.side_hidden(far, !shown || !far_now);
+                continue;
+            };
+            let (n, f) = (near.len() / at.len(), far.len() / at.len());
+            for (i, p) in at.iter().enumerate() {
+                let d2: f64 = (0..3).map(|k| (f64::from(p[k]) - eye[k]).powi(2)).sum();
+                let far_now = d2 > FAR_EYE * FAR_EYE;
+                lot.side_hidden(&near[i * n..(i + 1) * n], far_now);
+                lot.side_hidden(&far[i * f..(i + 1) * f], !far_now);
+            }
         }
     }
 
@@ -1437,7 +1474,7 @@ impl Street {
         self.small_hidden = hidden;
         for on in self.on.values_mut() {
             if on.shown && !on.small.is_empty() {
-                Self::show(lot, on, true, hidden);
+                Self::show(lot, on, true, hidden, self.eye);
             }
         }
         true
@@ -1470,7 +1507,7 @@ impl Street {
             if let Some(old) = self.on.remove(&g) {
                 self.drop_group(lot, old);
             }
-            Self::show(lot, &mut on, true, self.small_hidden);
+            Self::show(lot, &mut on, true, self.small_hidden, self.eye);
             self.on.insert(g, on);
             self.stats.swaps += 1;
         }
@@ -1841,19 +1878,40 @@ impl Street {
         }
     }
 
-    /// Each frame: the models' groups past `FAR_MODELS` from the camera's target (`x`, `z`) draw their far versions;
-    /// the far LOD's groups past `far_cull` are left out. Chosen again once the target moved `REFRAME` m. True when
-    /// that changed what is drawn.
-    pub fn frame(&mut self, lot: &mut Lot, x: f64, z: f64) -> bool {
+    /// Each frame: the models' groups past `FAR_MODELS` from the camera's target (`x`, `z`) draw their far versions,
+    /// and in the nearer groups the copies past `FAR_EYE` from `eye` (as drawn; None in the town view: the target's
+    /// rule alone); the far LOD's groups past `far_cull` are left out. Chosen again once the target moved `REFRAME` m
+    /// or the eye `REFRAME_EYE` (or the town view came or went). True when that changed what is drawn.
+    pub fn frame(&mut self, lot: &mut Lot, x: f64, z: f64, eye: Option<[f64; 3]>) -> bool {
+        let mut changed = false;
+        let small_hidden = self.small_hidden;
+        let moved = match (self.eye, eye) {
+            (Some(a), Some(b)) => {
+                (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>() >= REFRAME_EYE * REFRAME_EYE
+            }
+            (a, b) => a.is_some() != b.is_some(),
+        };
+        if moved {
+            self.eye = eye;
+            let before = lot.side_flips();
+            for on in self.on.values().filter(|on| on.shown && !on.far_now) {
+                Self::show_models(lot, on, self.eye);
+            }
+            if small_hidden {
+                for on in self.on.values().filter(|on| on.shown) {
+                    lot.side_hidden(&on.small, true);
+                }
+            }
+            changed = lot.side_flips() != before;
+        }
         if self
             .framed
             .is_some_and(|[fx, fz]| (fx - x).hypot(fz - z) < REFRAME)
         {
-            return false;
+            return changed;
         }
         self.framed = Some([x, z]);
-        let mut changed = false;
-        let small_hidden = self.small_hidden;
+        let eye = self.eye;
         for (g, on) in &mut self.on {
             let (cx, cz) = chunk_coords(*g as f64);
             let far = distance_to_rect(
@@ -1870,7 +1928,7 @@ impl Street {
             on.far_now = far;
             if on.models.iter().any(|(_, f)| !f.is_empty()) {
                 let shown = on.shown;
-                Self::show(lot, on, shown, small_hidden);
+                Self::show(lot, on, shown, small_hidden, eye);
                 changed = true;
             }
         }

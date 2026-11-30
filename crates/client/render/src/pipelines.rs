@@ -289,19 +289,18 @@ impl Layouts {
                 &[
                     (S::FRAGMENT, texture(float, d2a)),
                     (S::FRAGMENT, texture(float, d2a)),
-                    (S::FRAGMENT, B::Sampler(wgpu::SamplerBindingType::Filtering)),
-                    (S::FRAGMENT, texture(wgpu::TextureSampleType::Depth, d2)),
+                    // (The sampler, the sun's map with its sampler and the clouds' map in the vertex stage too: the
+                    // lawn's blades are lit at their vertices, `grass.wgsl`.)
+                    (vf, B::Sampler(wgpu::SamplerBindingType::Filtering)),
+                    (vf, texture(wgpu::TextureSampleType::Depth, d2)),
                     (S::FRAGMENT, texture(wgpu::TextureSampleType::Depth, d2a)),
-                    (
-                        S::FRAGMENT,
-                        B::Sampler(wgpu::SamplerBindingType::Comparison),
-                    ),
+                    (vf, B::Sampler(wgpu::SamplerBindingType::Comparison)),
                     (S::FRAGMENT, texture(wgpu::TextureSampleType::Uint, d2)),
                     (S::FRAGMENT, texture(float, d2)),
                     // The sky's pre-filtered reflections (T-04's atlas).
                     (S::FRAGMENT, texture(float, d2)),
                     // The clouds' shadows' map (R-16).
-                    (S::FRAGMENT, texture(float, d2)),
+                    (vf, texture(float, d2)),
                     // The trees' cards' pictures and their sampler (`plants/bake.rs`, `wgsl/impostor.wgsl`). With them the
                     // ground's layout has 16 sampled textures in its fragment stage: WebGPU's limit.
                     (S::FRAGMENT, texture(float, d2a)),

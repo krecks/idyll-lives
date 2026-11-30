@@ -2380,7 +2380,9 @@ impl LotView {
                 renderer.gate.scene_changed();
             }
             let o = &self.play.orbit.target;
-            let mut changed = s.frame(lot, o.x, o.z);
+            // (The eye's rule out of the town view only: `street::FAR_EYE`.)
+            let eye = (self.town.0 <= 0.0).then(|| camera.eye.map(f64::from));
+            let mut changed = s.frame(lot, o.x, o.z, eye);
             let mut lit = Lighting::default();
             lighting_at(light.minute, &LOOK, &mut lit);
             let glow = client_scene::model_parts_b::hex_color(&LOOK.window_glow)
