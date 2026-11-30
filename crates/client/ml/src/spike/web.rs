@@ -81,8 +81,7 @@ pub fn ml_page_main(worker_url: String) -> Result<(), JsValue> {
     if search.contains("auto") {
         let path = window.location().pathname().unwrap_or_default();
         let service = path.contains("ml-service");
-        let kind = if path.contains("voice")
-        {
+        let kind = if path.contains("voice") {
             "voice"
         } else {
             "llm"
@@ -90,7 +89,9 @@ pub fn ml_page_main(worker_url: String) -> Result<(), JsValue> {
         let url = worker_url.clone();
         spawn_local(async move {
             let r = if service {
-                crate::service::web::page_run(&url, &Object::new().into()).await.map_err(JsValue::from)
+                crate::service::web::page_run(&url, &Object::new().into())
+                    .await
+                    .map_err(JsValue::from)
             } else {
                 run_in_worker(&url, kind, Object::new().into()).await
             };

@@ -67,7 +67,12 @@ pub trait Backend {
     fn keys(&self, cache: &str) -> impl Future<Output = Vec<String>>;
     fn delete(&self, cache: &str, url: &str) -> impl Future<Output = ()>;
     /// The cached file's bytes, as stored; `unpack`: gunzipped on the way.
-    fn cached(&self, cache: &str, url: &str, unpack: bool) -> impl Future<Output = Option<Self::Src>>;
+    fn cached(
+        &self,
+        cache: &str,
+        url: &str,
+        unpack: bool,
+    ) -> impl Future<Output = Option<Self::Src>>;
     /// A download: the unpacked bytes and what to keep. With a `cache`, the web starts keeping the file as it comes
     /// (a clone of the response is read beside the original: the browser, not wasm memory, holds it).
     fn download(
@@ -178,13 +183,9 @@ pub async fn fetch_files<B: Backend>(
     let mut before = 0u64;
     for (i, f) in files.iter().enumerate() {
         let use_cache = if f.built && dev { None } else { cache };
-        fetch_cached(
-            b,
-            use_cache,
-            f,
-            &mut |c| sink(i, c),
-            &mut |n| progress(before + n.min(f.size), total),
-        )
+        fetch_cached(b, use_cache, f, &mut |c| sink(i, c), &mut |n| {
+            progress(before + n.min(f.size), total)
+        })
         .await?;
         before += f.size;
     }
@@ -226,7 +227,9 @@ pub(crate) mod fake {
     fn gunzip(b: &[u8]) -> Vec<u8> {
         use std::io::Read;
         let mut out = vec![];
-        flate2::read::GzDecoder::new(b).read_to_end(&mut out).unwrap();
+        flate2::read::GzDecoder::new(b)
+            .read_to_end(&mut out)
+            .unwrap();
         out
     }
 
@@ -259,14 +262,32 @@ pub(crate) mod fake {
             let b = self.caches.borrow().get(cache)?.get(url)?.clone();
             Some(Chunks(if unpack { gunzip(&b) } else { b }, 0))
         }
-        async fn download(&self, _: Option<&str>, url: &str, unpack: bool) -> Result<(Chunks, Vec<u8>), String> {
+        async fn download(
+            &self,
+            _: Option<&str>,
+            url: &str,
+            unpack: bool,
+        ) -> Result<(Chunks, Vec<u8>), String> {
             self.fetches.borrow_mut().push(url.into());
             let b = self.net.get(url).ok_or(format!("{url}: HTTP 404"))?;
-            Ok((Chunks(if unpack { gunzip(b) } else { b.clone() }, 0), b.clone()))
+            Ok((
+                Chunks(if unpack { gunzip(b) } else { b.clone() }, 0),
+                b.clone(),
+            ))
         }
-        async fn finish(&self, cache: Option<&str>, url: &str, keep: Vec<u8>, ok: bool) -> Result<(), String> {
+        async fn finish(
+            &self,
+            cache: Option<&str>,
+            url: &str,
+            keep: Vec<u8>,
+            ok: bool,
+        ) -> Result<(), String> {
             if let (Some(c), true) = (cache, ok) {
-                self.caches.borrow_mut().get_mut(c).ok_or("no cache")?.insert(url.into(), keep);
+                self.caches
+                    .borrow_mut()
+                    .get_mut(c)
+                    .ok_or("no cache")?
+                    .insert(url.into(), keep);
             }
             Ok(())
         }
@@ -290,10 +311,17 @@ mod tests {
     #[test]
     fn a_file_whose_sha256_differs_throws_and_is_not_cached() {
         let mut f = Fake::default();
-        f.net.insert("https://x.test/model.json".into(), vec![1, 2, 3]);
+        f.net
+            .insert("https://x.test/model.json".into(), vec![1, 2, 3]);
         run(f.open_cache("c"));
         let file = ModelFile::new("https://x.test/model.json", 3, Some(&"0".repeat(64)));
-        let err = run(fetch_cached(&f, Some("c"), &file, &mut |_| None, &mut |_| {}));
+        let err = run(fetch_cached(
+            &f,
+            Some("c"),
+            &file,
+            &mut |_| None,
+            &mut |_| {},
+        ));
         assert!(err.unwrap_err().contains("SHA-256 differs"));
         assert!(f.caches.borrow()["c"].is_empty());
     }
@@ -306,12 +334,36 @@ mod tests {
         run(f.open_cache("c"));
         let file = ModelFile::new("m/model.llpkz", 100, Some(&sha(&plain)));
         let (mut got, mut last) = (vec![], 0);
-        run(fetch_cached(&f, Some("c"), &file, &mut |c| { got.extend_from_slice(c); None }, &mut |n| last = n)).unwrap();
+        run(fetch_cached(
+            &f,
+            Some("c"),
+            &file,
+            &mut |c| {
+                got.extend_from_slice(c);
+                None
+            },
+            &mut |n| last = n,
+        ))
+        .unwrap();
         assert_eq!(got, plain);
         assert_eq!(last, 1000);
-        assert_eq!(f.caches.borrow()["c"]["m/model.llpkz"], gzip(&plain), "kept as it came");
+        assert_eq!(
+            f.caches.borrow()["c"]["m/model.llpkz"],
+            gzip(&plain),
+            "kept as it came"
+        );
         let mut again = vec![];
-        run(fetch_cached(&f, Some("c"), &file, &mut |c| { again.extend_from_slice(c); None }, &mut |_| {})).unwrap();
+        run(fetch_cached(
+            &f,
+            Some("c"),
+            &file,
+            &mut |c| {
+                again.extend_from_slice(c);
+                None
+            },
+            &mut |_| {},
+        ))
+        .unwrap();
         assert_eq!(again, plain);
         assert_eq!(f.fetches.borrow().len(), 1, "no second download");
     }
@@ -323,10 +375,16 @@ mod tests {
         run(f.open_cache("c"));
         let file = ModelFile::new("a.bin", 40, None);
         let mut n = 0;
-        let r = run(fetch_cached(&f, Some("c"), &file, &mut |_| {
-            n += 1;
-            (n == 3).then(|| Box::pin(async { Err("device lost".to_string()) }) as Step)
-        }, &mut |_| {}));
+        let r = run(fetch_cached(
+            &f,
+            Some("c"),
+            &file,
+            &mut |_| {
+                n += 1;
+                (n == 3).then(|| Box::pin(async { Err("device lost".to_string()) }) as Step)
+            },
+            &mut |_| {},
+        ));
         assert_eq!(r.unwrap_err(), "device lost");
         assert!(f.caches.borrow()["c"].is_empty());
     }
@@ -336,19 +394,45 @@ mod tests {
         let mut f = Fake::default();
         f.net.insert("a.bin".into(), vec![1; 10]);
         f.net.insert("b.bin".into(), vec![2; 30]);
-        f.caches.borrow_mut().insert("littlelives-llm-v1".into(), Default::default());
-        f.caches.borrow_mut().insert("other-v1".into(), Default::default());
+        f.caches
+            .borrow_mut()
+            .insert("littlelives-llm-v1".into(), Default::default());
+        f.caches
+            .borrow_mut()
+            .insert("other-v1".into(), Default::default());
         run(f.open_cache("littlelives-llm-v2"));
-        f.caches.borrow_mut().get_mut("littlelives-llm-v2").unwrap().insert("old.bin".into(), vec![9]);
-        let files = [ModelFile::new("a.bin", 10, None), ModelFile::new("b.bin", 30, None)];
+        f.caches
+            .borrow_mut()
+            .get_mut("littlelives-llm-v2")
+            .unwrap()
+            .insert("old.bin".into(), vec![9]);
+        let files = [
+            ModelFile::new("a.bin", 10, None),
+            ModelFile::new("b.bin", 30, None),
+        ];
         let (mut seen, mut marks) = (vec![vec![]; 2], vec![]);
-        run(fetch_files(&f, "littlelives-llm-", "littlelives-llm-v2", &files, false, &mut |i, c| { seen[i].extend_from_slice(c); None }, &mut |l, t| marks.push((l, t)))).unwrap();
+        run(fetch_files(
+            &f,
+            "littlelives-llm-",
+            "littlelives-llm-v2",
+            &files,
+            false,
+            &mut |i, c| {
+                seen[i].extend_from_slice(c);
+                None
+            },
+            &mut |l, t| marks.push((l, t)),
+        ))
+        .unwrap();
         assert_eq!(seen, vec![vec![1; 10], vec![2; 30]]);
         assert_eq!(marks.last(), Some(&(40, 40)));
         assert!(marks.windows(2).all(|w| w[0].0 <= w[1].0));
         let names: Vec<String> = f.caches.borrow().keys().cloned().collect();
         assert_eq!(names, ["littlelives-llm-v2", "other-v1"]);
-        let kept: Vec<String> = f.caches.borrow()["littlelives-llm-v2"].keys().cloned().collect();
+        let kept: Vec<String> = f.caches.borrow()["littlelives-llm-v2"]
+            .keys()
+            .cloned()
+            .collect();
         assert_eq!(kept, ["a.bin", "b.bin"]);
     }
 
@@ -358,9 +442,23 @@ mod tests {
         f.net.insert("a.bin".into(), vec![1; 4]);
         let mut file = ModelFile::new("a.bin", 4, None);
         file.built = true;
-        run(fetch_files(&f, "p-", "p-v1", &[file], true, &mut |_, _| None, &mut |_, _| {})).unwrap();
+        run(fetch_files(
+            &f,
+            "p-",
+            "p-v1",
+            &[file],
+            true,
+            &mut |_, _| None,
+            &mut |_, _| {},
+        ))
+        .unwrap();
         assert!(f.caches.borrow()["p-v1"].is_empty());
-        assert!(packed("llm/model.llpkz?x=1") && packed("a/model_q4.onnx_dataz") && !packed("a/model.llpk") && !packed("a.json.gz"));
+        assert!(
+            packed("llm/model.llpkz?x=1")
+                && packed("a/model_q4.onnx_dataz")
+                && !packed("a/model.llpk")
+                && !packed("a.json.gz")
+        );
     }
 }
 
@@ -398,7 +496,9 @@ pub mod web {
             if get(&r, "done").is_truthy() {
                 return Ok(None);
             }
-            Ok(Some(get(&r, "value").unchecked_into::<Uint8Array>().to_vec()))
+            Ok(Some(
+                get(&r, "value").unchecked_into::<Uint8Array>().to_vec(),
+            ))
         }
     }
 
@@ -440,7 +540,12 @@ pub mod web {
             }
             call(&caches(), "keys", &[])
                 .await
-                .map(|k| Array::from(&k).iter().filter_map(|n| n.as_string()).collect())
+                .map(|k| {
+                    Array::from(&k)
+                        .iter()
+                        .filter_map(|n| n.as_string())
+                        .collect()
+                })
                 .unwrap_or_default()
         }
         async fn delete_cache(&self, name: &str) {
@@ -452,7 +557,12 @@ pub mod web {
             };
             call(&c, "keys", &[])
                 .await
-                .map(|k| Array::from(&k).iter().filter_map(|r| get(&r, "url").as_string()).collect())
+                .map(|k| {
+                    Array::from(&k)
+                        .iter()
+                        .filter_map(|r| get(&r, "url").as_string())
+                        .collect()
+                })
                 .unwrap_or_default()
         }
         async fn delete(&self, cache: &str, url: &str) {
@@ -468,8 +578,15 @@ pub mod web {
             }
             reader(hit.unchecked_into::<web_sys::Response>().body()?, unpack).ok()
         }
-        async fn download(&self, cache: Option<&str>, url: &str, unpack: bool) -> Result<(Reader, Keep), String> {
-            let r = call(&js_sys::global(), "fetch", &[url.into()]).await.map_err(|e| format!("{url}: {e}"))?;
+        async fn download(
+            &self,
+            cache: Option<&str>,
+            url: &str,
+            unpack: bool,
+        ) -> Result<(Reader, Keep), String> {
+            let r = call(&js_sys::global(), "fetch", &[url.into()])
+                .await
+                .map_err(|e| format!("{url}: {e}"))?;
             let resp: web_sys::Response = r.unchecked_into();
             if !resp.ok() {
                 return Err(format!("{url}: HTTP {}", resp.status()));
@@ -479,17 +596,28 @@ pub mod web {
                     let copy = resp.clone().map_err(|e| format!("{e:?}"))?;
                     let c = call(&caches(), "open", &[c.into()]).await?;
                     let put: Function = get(&c, "put").dyn_into().map_err(|_| "no put")?;
-                    put.call2(&c, &url.into(), &copy).ok().map(|p| Promise::resolve(&p))
+                    put.call2(&c, &url.into(), &copy)
+                        .ok()
+                        .map(|p| Promise::resolve(&p))
                 }
                 None => None,
             };
             Ok((reader(resp.body().ok_or("no body")?, unpack)?, Keep(keep)))
         }
-        async fn finish(&self, cache: Option<&str>, url: &str, keep: Keep, ok: bool) -> Result<(), String> {
+        async fn finish(
+            &self,
+            cache: Option<&str>,
+            url: &str,
+            keep: Keep,
+            ok: bool,
+        ) -> Result<(), String> {
             let Some(p) = keep.0 else { return Ok(()) };
             // (The put ends when the clone's body was read to its end, so a failed load waits for the rest of the
             // download here, then the entry goes.)
-            let put = JsFuture::from(p).await.map(|_| ()).map_err(|e| format!("{e:?}"));
+            let put = JsFuture::from(p)
+                .await
+                .map(|_| ())
+                .map_err(|e| format!("{e:?}"));
             if (put.is_err() || !ok)
                 && let Some(c) = cache
             {

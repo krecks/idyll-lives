@@ -38,10 +38,19 @@ const MIN_PIECE: usize = 20;
 /// ones are dropped.
 pub const KEY: &str = "littlelives.deviceTests.5";
 const GPU_ONLY_KEY: &str = "littlelives.deviceTests.4";
-const OLD_KEYS: [&str; 3] = ["littlelives.deviceTests", "littlelives.deviceTests.2", "littlelives.deviceTests.3"];
+const OLD_KEYS: [&str; 3] = [
+    "littlelives.deviceTests",
+    "littlelives.deviceTests.2",
+    "littlelives.deviceTests.3",
+];
 
 fn voice() -> VoiceParams {
-    VoiceParams { style: "M1".into(), pitch: 1.0, depth: 1.0, speed: 1.0 }
+    VoiceParams {
+        style: "M1".into(),
+        pitch: 1.0,
+        depth: 1.0,
+        speed: 1.0,
+    }
 }
 
 /// Said in place of a line that did not pass, one for each length asked (1 to 5 sentences), so speech is still
@@ -163,7 +172,11 @@ pub struct DeviceTest {
 
 /// Where the result for this computer on `device` is kept: per model version, voice model, GPU and device.
 pub fn report_key(gpu: &str, device: Device) -> String {
-    format!("{}|{VOICE_MODEL_ID}|{gpu}|{}", MODEL.version, device.as_str())
+    format!(
+        "{}|{VOICE_MODEL_ID}|{gpu}|{}",
+        MODEL.version,
+        device.as_str()
+    )
 }
 
 impl DeviceTest {
@@ -179,7 +192,11 @@ impl DeviceTest {
             return d;
         }
         let gpu = self.report_for(Device::Gpu);
-        if self.gpu == "none" || gpu.is_some_and(|g| !g.usable) { Device::Cpu } else { Device::Gpu }
+        if self.gpu == "none" || gpu.is_some_and(|g| !g.usable) {
+            Device::Cpu
+        } else {
+            Device::Gpu
+        }
     }
 
     /// The result where the model runs, if it was tested.
@@ -194,9 +211,17 @@ impl DeviceTest {
 
     /// Keeps a report for this computer.
     fn save(&mut self, store: &mut dyn Store, r: DeviceReport) -> DeviceReport {
-        let device = if r.device == "cpu" { Device::Cpu } else { Device::Gpu };
-        self.reports.insert(report_key(&self.gpu, device), r.clone());
-        store.set(KEY, serde_json::to_string(&self.reports).unwrap_or_default());
+        let device = if r.device == "cpu" {
+            Device::Cpu
+        } else {
+            Device::Gpu
+        };
+        self.reports
+            .insert(report_key(&self.gpu, device), r.clone());
+        store.set(
+            KEY,
+            serde_json::to_string(&self.reports).unwrap_or_default(),
+        );
         r
     }
 }
@@ -223,20 +248,37 @@ pub struct TalkSettings {
 
 /// Not usable switches the model's lines off (back to hand-written ones); speech too slow switches voices off.
 /// Returns the toast to show once and for how long (ms), if any.
-pub fn apply_report(r: &DeviceReport, s: &mut TalkSettings, user_agent: &str) -> Option<(String, u32)> {
+pub fn apply_report(
+    r: &DeviceReport,
+    s: &mut TalkSettings,
+    user_agent: &str,
+) -> Option<(String, u32)> {
     if !r.voices_ok && r.result.ran {
         s.voices = false;
         s.voice_writer = "lines".into();
-        return Some(("Resident voices are off: this computer makes speech too slowly for them.".into(), 7000));
+        return Some((
+            "Resident voices are off: this computer makes speech too slowly for them.".into(),
+            7000,
+        ));
     }
     if !r.usable && s.voice_writer == "llm" {
         s.voice_writer = "lines".into();
         let hint = browser_hint(r, user_agent);
-        let place = if r.device == "gpu" { "on the graphics card" } else { "on the processor" };
-        let text = if r.result.ran || r.device == "cpu" {
-            format!("{} doesn't run well enough {place} here: residents say hand-written lines.{hint}", MODEL.label)
+        let place = if r.device == "gpu" {
+            "on the graphics card"
         } else {
-            format!("{} on the graphics card needs WebGPU: residents say hand-written lines.", MODEL.label)
+            "on the processor"
+        };
+        let text = if r.result.ran || r.device == "cpu" {
+            format!(
+                "{} doesn't run well enough {place} here: residents say hand-written lines.{hint}",
+                MODEL.label
+            )
+        } else {
+            format!(
+                "{} on the graphics card needs WebGPU: residents say hand-written lines.",
+                MODEL.label
+            )
         };
         return Some((text, if hint.is_empty() { 7000 } else { 9000 }));
     }
@@ -246,13 +288,23 @@ pub fn apply_report(r: &DeviceReport, s: &mut TalkSettings, user_agent: &str) ->
 /// Five moments to write lines for, asking for 1 to 5 sentences (one persona, so its state is cached after the first;
 /// also the settings' sample).
 pub fn test_prompts(text: &TalkText) -> Vec<Option<BuiltMessages>> {
-    let person = text.people.get("youngAdult").and_then(|p| p.get("female")).cloned().unwrap_or_else(|| "a young woman".into());
+    let person = text
+        .people
+        .get("youngAdult")
+        .and_then(|p| p.get("female"))
+        .cloned()
+        .unwrap_or_else(|| "a young woman".into());
     let persona = Persona {
         first: "Mia".into(),
         person,
         job: Some("Line cook (Culinary)".into()),
         school: None,
-        personality: ["cheerful", "foodie"].iter().filter_map(|k| text.traits.get(*k)).filter(|s| !s.is_empty()).cloned().collect(),
+        personality: ["cheerful", "foodie"]
+            .iter()
+            .filter_map(|k| text.traits.get(*k))
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .collect(),
     };
     let base = Situation {
         when: "Tuesday evening".into(),
@@ -261,14 +313,58 @@ pub fn test_prompts(text: &TalkText) -> Vec<Option<BuiltMessages>> {
         nearby: vec!["fridge".into(), "dining table".into()],
         ..Situation::default()
     };
-    let tom = |relation: &str| Some(Partner { name: "Tom".into(), relation: relation.into() });
-    let social = |s: &str, phase| LineEvent::Social { social: s.into(), phase, other: "Tom".into() };
+    let tom = |relation: &str| {
+        Some(Partner {
+            name: "Tom".into(),
+            relation: relation.into(),
+        })
+    };
+    let social = |s: &str, phase| LineEvent::Social {
+        social: s.into(),
+        phase,
+        other: "Tom".into(),
+    };
     let moments: [(Situation, LineEvent); 5] = [
-        (base.clone(), LineEvent::Use { action: "cook a meal (stove)".into() }),
-        (Situation { place: "in the garden".into(), partner: tom("good friend"), ..base.clone() }, social("chat", SocialPhase::Start)),
-        (Situation { partner: tom("friend"), ..base.clone() }, social("joke", SocialPhase::Good)),
-        (Situation { feeling: vec!["tired".into()], ..base.clone() }, LineEvent::Thought { thought: "skipped".into(), subject: "work out".into() }),
-        (Situation { place: "at home, in the living room".into(), ..base }, LineEvent::Emotion { emotion: "inspired".into() }),
+        (
+            base.clone(),
+            LineEvent::Use {
+                action: "cook a meal (stove)".into(),
+            },
+        ),
+        (
+            Situation {
+                place: "in the garden".into(),
+                partner: tom("good friend"),
+                ..base.clone()
+            },
+            social("chat", SocialPhase::Start),
+        ),
+        (
+            Situation {
+                partner: tom("friend"),
+                ..base.clone()
+            },
+            social("joke", SocialPhase::Good),
+        ),
+        (
+            Situation {
+                feeling: vec!["tired".into()],
+                ..base.clone()
+            },
+            LineEvent::Thought {
+                thought: "skipped".into(),
+                subject: "work out".into(),
+            },
+        ),
+        (
+            Situation {
+                place: "at home, in the living room".into(),
+                ..base
+            },
+            LineEvent::Emotion {
+                emotion: "inspired".into(),
+            },
+        ),
     ];
     moments
         .iter()
@@ -311,7 +407,11 @@ pub fn speech_pieces(text: &str) -> Vec<String> {
         if s.is_empty() {
             continue;
         }
-        piece = if piece.is_empty() { s.to_string() } else { format!("{piece} {s}") };
+        piece = if piece.is_empty() {
+            s.to_string()
+        } else {
+            format!("{piece} {s}")
+        };
         if piece.chars().count() >= MIN_PIECE {
             pieces.push(std::mem::take(&mut piece));
         }
@@ -339,7 +439,10 @@ pub fn median(xs: &[f64]) -> f64 {
     sorted(xs).get(xs.len() / 2).copied().unwrap_or(0.0)
 }
 pub fn percentile(xs: &[f64], p: f64) -> f64 {
-    sorted(xs).get(((xs.len() as f64 * p) as usize).min(xs.len().saturating_sub(1))).copied().unwrap_or(0.0)
+    sorted(xs)
+        .get(((xs.len() as f64 * p) as usize).min(xs.len().saturating_sub(1)))
+        .copied()
+        .unwrap_or(0.0)
 }
 
 /// What the run needs from the game: the services, the clock and the frame watch.
@@ -361,7 +464,11 @@ pub trait Env {
     fn ensure_llm(&mut self, device: Device) -> impl Future<Output = Result<(), String>>;
     /// A reply, or None if it was skipped.
     fn generate(&mut self, ask: Ask) -> impl Future<Output = Result<Option<GenResult>, String>>;
-    fn synthesize(&mut self, text: &str, v: &VoiceParams) -> impl Future<Output = Result<Clip, String>>;
+    fn synthesize(
+        &mut self,
+        text: &str,
+        v: &VoiceParams,
+    ) -> impl Future<Output = Result<Clip, String>>;
 }
 
 fn step(t: &RefCell<DeviceTest>, s: &str) {
@@ -412,10 +519,20 @@ pub fn stop_device_test(t: &RefCell<DeviceTest>) -> bool {
 struct Stopped;
 
 fn check(t: &RefCell<DeviceTest>) -> Result<(), Stopped> {
-    if t.borrow().stopping { Err(Stopped) } else { Ok(()) }
+    if t.borrow().stopping {
+        Err(Stopped)
+    } else {
+        Ok(())
+    }
 }
 
-async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store, text: &TalkText, device: Device) -> Result<Option<DeviceReport>, String> {
+async fn run<E: Env>(
+    env: &mut E,
+    t: &RefCell<DeviceTest>,
+    store: &mut dyn Store,
+    text: &TalkText,
+    device: Device,
+) -> Result<Option<DeviceReport>, String> {
     let gpu = env.gpu_name().await;
     t.borrow_mut().gpu = gpu.clone();
     // Not beside the game booting or loading (its frames and the model's loading time would be theirs).
@@ -435,7 +552,12 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
         t.borrow_mut().progress = (done.get() / steps).min(1.0);
     };
     let mut r = TestResult::default();
-    let finish = |t: &RefCell<DeviceTest>, store: &mut dyn Store, env: &E, r: TestResult, usable: bool, voices_ok: bool| {
+    let finish = |t: &RefCell<DeviceTest>,
+                  store: &mut dyn Store,
+                  env: &E,
+                  r: TestResult,
+                  usable: bool,
+                  voices_ok: bool| {
         let rep = DeviceReport {
             model: MODEL.version.into(),
             gpu: t.borrow().gpu.clone(),
@@ -465,13 +587,32 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
         let mut warm = MODEL.defaults.clone();
         warm.max_tokens = 2.0;
         warm.temperature = 0.0;
-        let hi = vec![client_media::llm_chat::ChatMessage { role: client_media::llm_chat::ChatRole::User, content: "Hi".into() }];
-        env.generate(Ask { messages: hi, params: warm, reply: String::new(), lead: String::new(), deadline: f64::MAX }).await.map_err(Err)?;
+        let hi = vec![client_media::llm_chat::ChatMessage {
+            role: client_media::llm_chat::ChatRole::User,
+            content: "Hi".into(),
+        }];
+        env.generate(Ask {
+            messages: hi,
+            params: warm,
+            reply: String::new(),
+            lead: String::new(),
+            deadline: f64::MAX,
+        })
+        .await
+        .map_err(Err)?;
         env.synthesize("Ready.", &voice()).await.map_err(Err)?;
         check(t).map_err(stopped)?;
         advance(2.0);
-        step(t, if device == Device::Gpu { "Testing on the graphics card" } else { "Testing on the processor" });
-        let (mut prefill, mut speed, mut write, mut speech, mut rtf, mut line_ms) = (vec![], vec![], vec![], vec![], vec![], vec![]);
+        step(
+            t,
+            if device == Device::Gpu {
+                "Testing on the graphics card"
+            } else {
+                "Testing on the processor"
+            },
+        );
+        let (mut prefill, mut speed, mut write, mut speech, mut rtf, mut line_ms) =
+            (vec![], vec![], vec![], vec![], vec![], vec![]);
         let (mut sentences, mut nan_audio) = (0usize, false);
         env.frames_begin();
         let lines = async {
@@ -485,7 +626,13 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
                 p.max_tokens = LINE_TOKENS;
                 p.stop_at = Some(LINE_STOPS.map(String::from).to_vec());
                 p.sentences = Some((i + 1) as f64);
-                let ask = Ask { messages: ask.messages.clone(), params: p, reply: ask.reply.clone(), lead: ask.lead.clone(), deadline: env.wall() + WRITE_MS };
+                let ask = Ask {
+                    messages: ask.messages.clone(),
+                    params: p,
+                    reply: ask.reply.clone(),
+                    lead: ask.lead.clone(),
+                    deadline: env.wall() + WRITE_MS,
+                };
                 let g = env.generate(ask).await.map_err(Err)?;
                 check(t).map_err(stopped)?;
                 advance(1.0);
@@ -502,12 +649,19 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
                 }
                 let line = clean_line(
                     &g.text,
-                    &CleanOptions { me: "Mia".into(), names: vec!["Tom".into()], blocklist: text.blocklist.clone(), cut: cut_short(&g), ..Default::default() },
+                    &CleanOptions {
+                        me: "Mia".into(),
+                        names: vec!["Tom".into()],
+                        blocklist: text.blocklist.clone(),
+                        cut: cut_short(&g),
+                        ..Default::default()
+                    },
                 );
                 if line.is_some() {
                     r.clean += 1;
                 }
-                r.lines.push(line.clone().unwrap_or_else(|| format!("✗ {}", g.text)));
+                r.lines
+                    .push(line.clone().unwrap_or_else(|| format!("✗ {}", g.text)));
                 sentences += line.as_deref().map_or(0, count_ends);
                 // Spoken a piece at a time, as the voice director does: the first piece is heard once it is made.
                 let s0 = env.now();
@@ -547,7 +701,8 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
         r.voice_ok = !nan_audio;
         r.ok = !r.non_finite && r.written > 0 && r.clean >= r.written.div_ceil(2) && r.voice_ok;
         advance(steps - done.get());
-        let usable = r.ok && r.frame_p95 <= smooth_limit && r.line_ms <= LINE_MS && r.speech_rtf <= MAX_RTF;
+        let usable =
+            r.ok && r.frame_p95 <= smooth_limit && r.line_ms <= LINE_MS && r.speech_rtf <= MAX_RTF;
         let voices_ok = r.voice_ok && r.speech_ms <= SPEECH_MS && r.speech_rtf <= MAX_RTF;
         Ok(finish(t, store, env, r.clone(), usable, voices_ok))
     }
@@ -563,7 +718,10 @@ async fn run<E: Env>(env: &mut E, t: &RefCell<DeviceTest>, store: &mut dyn Store
                 t.borrow_mut().stopped = true;
                 return Ok(None);
             }
-            let r = TestResult { error: Some(e), ..Default::default() };
+            let r = TestResult {
+                error: Some(e),
+                ..Default::default()
+            };
             Ok(Some(finish(t, store, env, r, false, false)))
         }
     }
@@ -590,8 +748,10 @@ mod tests {
     use sha2::{Digest, Sha256};
 
     fn talk() -> TalkText {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../web/public/content/talk/en.json");
-        serde_json::from_slice(&std::fs::read(root).expect("web/public/content/talk/en.json")).unwrap()
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../web/public/content/talk/en.json");
+        serde_json::from_slice(&std::fs::read(root).expect("web/public/content/talk/en.json"))
+            .unwrap()
     }
 
     // Goldens from `cd web && bun /tmp/golden.ts` on the TS (`speechPieces`, `buildMessages` as `testPrompts` calls it).
@@ -599,15 +759,36 @@ mod tests {
     fn speech_pieces_as_todays() {
         let want: Vec<(&str, Vec<&str>)> = vec![
             ("Hello there!", vec!["Hello there!"]),
-            ("I'm so hungry, I could eat a whole pizza by myself.", vec!["I'm so hungry, I could eat a whole pizza by myself."]),
-            ("What a lovely garden. I should water the roses before it gets dark.", vec!["What a lovely garden.", "I should water the roses before it gets dark."]),
-            ("Hi. Ok. Yes. No way! Really?", vec!["Hi. Ok. Yes. No way! Really?"]),
-            ("Wow... (really) \"yes.\" Done", vec!["Wow... (really) \"yes.\" Done"]),
+            (
+                "I'm so hungry, I could eat a whole pizza by myself.",
+                vec!["I'm so hungry, I could eat a whole pizza by myself."],
+            ),
+            (
+                "What a lovely garden. I should water the roses before it gets dark.",
+                vec![
+                    "What a lovely garden.",
+                    "I should water the roses before it gets dark.",
+                ],
+            ),
+            (
+                "Hi. Ok. Yes. No way! Really?",
+                vec!["Hi. Ok. Yes. No way! Really?"],
+            ),
+            (
+                "Wow... (really) \"yes.\" Done",
+                vec!["Wow... (really) \"yes.\" Done"],
+            ),
             ("", vec![]),
             ("...", vec!["..."]),
             ("One. Two", vec!["One. Two"]),
             ("No end here", vec!["No end here"]),
-            ("Dinner smells great tonight. I think I'll add a little more garlic. Tom will love it.", vec!["Dinner smells great tonight.", "I think I'll add a little more garlic. Tom will love it."]),
+            (
+                "Dinner smells great tonight. I think I'll add a little more garlic. Tom will love it.",
+                vec![
+                    "Dinner smells great tonight.",
+                    "I think I'll add a little more garlic. Tom will love it.",
+                ],
+            ),
         ];
         for (text, pieces) in want {
             assert_eq!(speech_pieces(text), pieces, "{text:?}");
@@ -615,7 +796,11 @@ mod tests {
     }
 
     fn h(s: &str) -> String {
-        Sha256::digest(s.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+        Sha256::digest(s.as_bytes())
+            .iter()
+            .take(8)
+            .map(|b| format!("{b:02x}"))
+            .collect()
     }
 
     #[test]
@@ -638,7 +823,17 @@ mod tests {
                 ChatRole::User => "user",
                 ChatRole::Assistant => "assistant",
             };
-            let msgs: Vec<String> = p.messages.iter().map(|m| format!("{{\"role\":{},\"content\":{}}}", json(role(m.role)), json(&m.content))).collect();
+            let msgs: Vec<String> = p
+                .messages
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{{\"role\":{},\"content\":{}}}",
+                        json(role(m.role)),
+                        json(&m.content)
+                    )
+                })
+                .collect();
             assert_eq!(p.messages.len(), n);
             assert_eq!(h(&format!("[{}]", msgs.join(","))), hash);
             assert_eq!(h(&p.lead), "aea8d8bff1035b5c");
@@ -668,7 +863,11 @@ mod tests {
             date: "d".into(),
             idle_p50: 8.0,
             idle_p95: 9.0,
-            result: TestResult { ran, ok: ran, ..Default::default() },
+            result: TestResult {
+                ran,
+                ok: ran,
+                ..Default::default()
+            },
             usable,
             voices_ok,
         }
@@ -684,7 +883,11 @@ mod tests {
         let got = read_reports(&mut s);
         assert_eq!(got.keys().collect::<Vec<_>>(), ["a|b|c|gpu"]);
         assert_eq!(got["a|b|c|gpu"].device, "gpu");
-        assert!(s.get("littlelives.deviceTests").is_none() && s.get(GPU_ONLY_KEY).is_none() && s.get(KEY).is_some());
+        assert!(
+            s.get("littlelives.deviceTests").is_none()
+                && s.get(GPU_ONLY_KEY).is_none()
+                && s.get(KEY).is_some()
+        );
         // (A second read keeps version 5.)
         assert_eq!(read_reports(&mut s).len(), 1);
         s.set(KEY, "not json".into());
@@ -693,10 +896,16 @@ mod tests {
 
     #[test]
     fn the_device_follows_the_setting_the_test_and_the_gpu() {
-        let mut t = DeviceTest { gpu: "Apple M3".into(), ..Default::default() };
+        let mut t = DeviceTest {
+            gpu: "Apple M3".into(),
+            ..Default::default()
+        };
         assert_eq!(t.llm_device(None), Device::Gpu);
         assert_eq!(t.llm_device(Some(Device::Cpu)), Device::Cpu);
-        t.reports.insert(report_key("Apple M3", Device::Gpu), report("gpu", false, true, true));
+        t.reports.insert(
+            report_key("Apple M3", Device::Gpu),
+            report("gpu", false, true, true),
+        );
         assert_eq!(t.llm_device(None), Device::Cpu);
         assert!(!t.usable_here(None));
         t.gpu = "none".into();
@@ -705,11 +914,19 @@ mod tests {
 
     #[test]
     fn what_a_report_means_for_the_settings() {
-        let on = || TalkSettings { voices: true, voice_writer: "llm".into() };
+        let on = || TalkSettings {
+            voices: true,
+            voice_writer: "llm".into(),
+        };
         let mut s = on();
         assert!(apply_report(&report("gpu", true, true, true), &mut s, "").is_none() && s == on());
         let (msg, ms) = apply_report(&report("gpu", true, false, true), &mut s, "").unwrap();
-        assert!(msg.starts_with("Resident voices are off") && ms == 7000 && !s.voices && s.voice_writer == "lines");
+        assert!(
+            msg.starts_with("Resident voices are off")
+                && ms == 7000
+                && !s.voices
+                && s.voice_writer == "lines"
+        );
         let mut s = on();
         let (msg, _) = apply_report(&report("gpu", false, true, false), &mut s, "").unwrap();
         assert!(msg.contains("needs WebGPU") && s.voice_writer == "lines");
@@ -737,7 +954,17 @@ mod tests {
     }
     impl Lab {
         fn new() -> Lab {
-            Lab { now: 0.0, webgpu: true, speech_ms: 100.0, write_ms: 300.0, generated: 0, stop_after: None, stopping: None, frames: vec![8.3, 8.4, 8.3, 9.0], unloads: 0 }
+            Lab {
+                now: 0.0,
+                webgpu: true,
+                speech_ms: 100.0,
+                write_ms: 300.0,
+                generated: 0,
+                stop_after: None,
+                stopping: None,
+                frames: vec![8.3, 8.4, 8.3, 9.0],
+                unloads: 0,
+            }
         }
     }
     impl Env for Lab {
@@ -803,11 +1030,21 @@ mod tests {
         }
         async fn synthesize(&mut self, _: &str, _: &VoiceParams) -> Result<Clip, String> {
             self.now += self.speech_ms;
-            Ok(Clip { samples: vec![0.1; 48_000], visemes: vec![0.0, 0.0] })
+            Ok(Clip {
+                samples: vec![0.1; 48_000],
+                visemes: vec![0.0, 0.0],
+            })
         }
     }
 
-    fn run_lab(lab: &mut Lab, device: Device) -> (Result<Option<DeviceReport>, String>, RefCell<DeviceTest>, MemStore) {
+    fn run_lab(
+        lab: &mut Lab,
+        device: Device,
+    ) -> (
+        Result<Option<DeviceReport>, String>,
+        RefCell<DeviceTest>,
+        MemStore,
+    ) {
         let t = RefCell::new(DeviceTest::default());
         let mut store = MemStore::default();
         let r = pollster::block_on(run_device_test(lab, &t, &mut store, &talk(), device));
@@ -819,17 +1056,28 @@ mod tests {
         let mut lab = Lab::new();
         let (r, t, store) = run_lab(&mut lab, Device::Gpu);
         let r = r.unwrap().unwrap();
-        assert!(r.result.ran && r.result.ok && r.usable && r.voices_ok, "{r:?}");
+        assert!(
+            r.result.ran && r.result.ok && r.usable && r.voices_ok,
+            "{r:?}"
+        );
         assert_eq!((r.result.written, r.result.clean, r.result.cut), (5, 5, 0));
         assert_eq!(r.result.sentences, 3.0);
         assert_eq!(r.result.load_ms, 1200.0);
         assert_eq!(r.result.prefill_ms, 170.0);
         assert_eq!(r.result.prefill_cached_ms, 30.0);
         assert_eq!(r.result.tok_per_s, 400.0);
-        assert!((r.result.speech_rtf - 0.05).abs() < 1e-9, "{}", r.result.speech_rtf);
+        assert!(
+            (r.result.speech_rtf - 0.05).abs() < 1e-9,
+            "{}",
+            r.result.speech_rtf
+        );
         let key = report_key("Lab GPU", Device::Gpu);
         assert_eq!(t.borrow().reports[&key], r);
-        assert!(serde_json::from_str::<BTreeMap<String, DeviceReport>>(&store.get(KEY).unwrap()).unwrap().contains_key(&key));
+        assert!(
+            serde_json::from_str::<BTreeMap<String, DeviceReport>>(&store.get(KEY).unwrap())
+                .unwrap()
+                .contains_key(&key)
+        );
         assert!(!t.borrow().running && t.borrow().progress == 0.0);
         assert_eq!(lab.unloads, 2, "before the model starts and when it ends");
     }
@@ -855,23 +1103,51 @@ mod tests {
         // On the processor the same machine runs.
         let mut lab = Lab::new();
         lab.webgpu = false;
-        assert!(run_lab(&mut lab, Device::Cpu).0.unwrap().unwrap().result.ran);
+        assert!(
+            run_lab(&mut lab, Device::Cpu)
+                .0
+                .unwrap()
+                .unwrap()
+                .result
+                .ran
+        );
 
         let t = std::rc::Rc::new(RefCell::new(DeviceTest::default()));
         let mut lab = Lab::new();
         lab.stopping = Some(t.clone());
         lab.stop_after = Some(3);
         let mut store = MemStore::default();
-        let r = pollster::block_on(run_device_test(&mut lab, &t, &mut store, &talk(), Device::Gpu)).unwrap();
-        assert!(r.is_none() && t.borrow().stopped && t.borrow().reports.is_empty() && store.get(KEY).is_none());
+        let r = pollster::block_on(run_device_test(
+            &mut lab,
+            &t,
+            &mut store,
+            &talk(),
+            Device::Gpu,
+        ))
+        .unwrap();
+        assert!(
+            r.is_none()
+                && t.borrow().stopped
+                && t.borrow().reports.is_empty()
+                && store.get(KEY).is_none()
+        );
         assert!(!t.borrow().running && !t.borrow().stopping);
     }
 
     #[test]
     fn a_run_in_a_run_is_refused() {
-        let t = RefCell::new(DeviceTest { running: true, ..Default::default() });
+        let t = RefCell::new(DeviceTest {
+            running: true,
+            ..Default::default()
+        });
         let mut lab = Lab::new();
-        let r = pollster::block_on(run_device_test(&mut lab, &t, &mut MemStore::default(), &talk(), Device::Gpu));
+        let r = pollster::block_on(run_device_test(
+            &mut lab,
+            &t,
+            &mut MemStore::default(),
+            &talk(),
+            Device::Gpu,
+        ));
         assert!(r.is_err());
     }
 }

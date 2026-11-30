@@ -18,7 +18,7 @@ use crate::llm::generate::{Engine, Stop};
 use crate::llm::gpu::GpuLlm;
 use crate::llm::tokenizer::Tokenizer;
 use crate::spike::pack;
-use crate::spike::web::{Loader as LlmLoader, STAGE as LLM_STAGE, get, gpu, num, now, obj, set};
+use crate::spike::web::{Loader as LlmLoader, STAGE as LLM_STAGE, get, gpu, now, num, obj, set};
 use crate::tts::gpu::GpuBackend;
 use crate::tts::web::Loader as TtsLoader;
 use crate::tts::{Backend, CpuBackend, Model, Voice, synthesize};
@@ -32,8 +32,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::rc::{Rc, Weak};
 use std::task::{Context, Poll, Waker};
-use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 
 fn scope() -> web_sys::DedicatedWorkerGlobalScope {
@@ -72,7 +72,11 @@ fn encode_params(p: &GenParams) -> Object {
     }
     for (k, v) in [("stopAt", &p.stop_at), ("avoidStart", &p.avoid_start)] {
         if let Some(v) = v {
-            set(&o, k, v.iter().map(|s| JsValue::from_str(s)).collect::<Array>());
+            set(
+                &o,
+                k,
+                v.iter().map(|s| JsValue::from_str(s)).collect::<Array>(),
+            );
         }
     }
     if let Some(n) = p.sentences {
@@ -82,7 +86,12 @@ fn encode_params(p: &GenParams) -> Object {
 }
 
 fn strings(v: &JsValue) -> Option<Vec<String>> {
-    v.is_object().then(|| Array::from(v).iter().filter_map(|s| s.as_string()).collect())
+    v.is_object().then(|| {
+        Array::from(v)
+            .iter()
+            .filter_map(|s| s.as_string())
+            .collect()
+    })
 }
 
 fn decode_params(o: &JsValue) -> GenParams {
@@ -132,12 +141,18 @@ fn decode_result(o: &JsValue) -> GenResult {
     let n = |k| num(o, k, 0.0);
     GenResult {
         text: get(o, "text").as_string().unwrap_or_default(),
-        ids: get(o, "ids").dyn_into::<Uint32Array>().map(|a| a.to_vec()).unwrap_or_default(),
+        ids: get(o, "ids")
+            .dyn_into::<Uint32Array>()
+            .map(|a| a.to_vec())
+            .unwrap_or_default(),
         prompt_tokens: n("promptTokens") as usize,
         cached_tokens: n("cachedTokens") as usize,
         prefill_ms: n("prefillMs"),
         decode_ms: n("decodeMs"),
-        stop: get(o, "stop").as_string().and_then(|s| Stop::parse(&s)).unwrap_or(Stop::Length),
+        stop: get(o, "stop")
+            .as_string()
+            .and_then(|s| Stop::parse(&s))
+            .unwrap_or(Stop::Length),
         non_finite: get(o, "nonFinite").is_truthy(),
         run_ms: n("runMs"),
         read_ms: n("readMs"),
@@ -156,13 +171,34 @@ pub trait Wire {
 impl Wire for ToLlm {
     fn encode(&self) -> JsValue {
         match self {
-            ToLlm::Load { device } => obj(&[("type", "load".into()), ("model", "llm".into()), ("device", device.as_str().into())]).into(),
-            ToLlm::Generate { id, messages, reply, lead, params, deadline } => obj(&[
+            ToLlm::Load { device } => obj(&[
+                ("type", "load".into()),
+                ("model", "llm".into()),
+                ("device", device.as_str().into()),
+            ])
+            .into(),
+            ToLlm::Generate {
+                id,
+                messages,
+                reply,
+                lead,
+                params,
+                deadline,
+            } => obj(&[
                 ("type", "generate".into()),
                 ("id", (*id).into()),
                 (
                     "messages",
-                    messages.iter().map(|m| JsValue::from(obj(&[("role", role_name(m.role).into()), ("content", m.content.clone().into())]))).collect::<Array>().into(),
+                    messages
+                        .iter()
+                        .map(|m| {
+                            JsValue::from(obj(&[
+                                ("role", role_name(m.role).into()),
+                                ("content", m.content.clone().into()),
+                            ]))
+                        })
+                        .collect::<Array>()
+                        .into(),
                 ),
                 ("reply", reply.clone().into()),
                 ("lead", lead.clone().into()),
@@ -178,14 +214,25 @@ impl Wire for ToLlm {
 impl Wire for ToVoice {
     fn encode(&self) -> JsValue {
         match self {
-            ToVoice::Load { device } => obj(&[("type", "load".into()), ("model", "voice".into()), ("device", device.as_str().into())]).into(),
+            ToVoice::Load { device } => obj(&[
+                ("type", "load".into()),
+                ("model", "voice".into()),
+                ("device", device.as_str().into()),
+            ])
+            .into(),
             ToVoice::Speak { id, text, voice } => obj(&[
                 ("type", "speak".into()),
                 ("id", (*id).into()),
                 ("text", text.clone().into()),
                 (
                     "voice",
-                    obj(&[("style", voice.style.clone().into()), ("pitch", voice.pitch.into()), ("depth", voice.depth.into()), ("speed", voice.speed.into())]).into(),
+                    obj(&[
+                        ("style", voice.style.clone().into()),
+                        ("pitch", voice.pitch.into()),
+                        ("depth", voice.depth.into()),
+                        ("speed", voice.speed.into()),
+                    ])
+                    .into(),
                 ),
             ])
             .into(),
@@ -196,11 +243,23 @@ impl Wire for ToVoice {
 fn decode_llm(d: &JsValue) -> Option<FromLlm> {
     let id = get(d, "id").as_f64().map(|x| x as u32);
     Some(match get(d, "type").as_string()?.as_str() {
-        "progress" => FromLlm::Progress { loaded: num(d, "loaded", 0.0), total: num(d, "total", 0.0) },
-        "ready" => FromLlm::Ready { ms: num(d, "ms", 0.0) },
-        "done" => FromLlm::Done { id: id?, result: decode_result(&get(d, "result")) },
+        "progress" => FromLlm::Progress {
+            loaded: num(d, "loaded", 0.0),
+            total: num(d, "total", 0.0),
+        },
+        "ready" => FromLlm::Ready {
+            ms: num(d, "ms", 0.0),
+        },
+        "done" => FromLlm::Done {
+            id: id?,
+            result: decode_result(&get(d, "result")),
+        },
         "skipped" => FromLlm::Skipped { id: id? },
-        "error" => FromLlm::Error { id, message: get(d, "message").as_string().unwrap_or_default(), restart: get(d, "restart").is_truthy() },
+        "error" => FromLlm::Error {
+            id,
+            message: get(d, "message").as_string().unwrap_or_default(),
+            restart: get(d, "restart").is_truthy(),
+        },
         _ => return None,
     })
 }
@@ -208,14 +267,39 @@ fn decode_llm(d: &JsValue) -> Option<FromLlm> {
 fn decode_voice(d: &JsValue) -> Option<FromVoice> {
     let id = get(d, "id").as_f64().map(|x| x as u32);
     Some(match get(d, "type").as_string()?.as_str() {
-        "progress" => FromVoice::Progress { loaded: num(d, "loaded", 0.0), total: num(d, "total", 0.0) },
-        "ready" => FromVoice::Ready { ms: num(d, "ms", 0.0) },
+        "progress" => FromVoice::Progress {
+            loaded: num(d, "loaded", 0.0),
+            total: num(d, "total", 0.0),
+        },
+        "ready" => FromVoice::Ready {
+            ms: num(d, "ms", 0.0),
+        },
         "audio" => {
-            let f = |k| get(d, k).dyn_into::<Float32Array>().map(|a| a.to_vec()).unwrap_or_default();
+            let f = |k| {
+                get(d, k)
+                    .dyn_into::<Float32Array>()
+                    .map(|a| a.to_vec())
+                    .unwrap_or_default()
+            };
             let t = get(d, "timing");
-            FromVoice::Audio { id: id?, clip: Clip { samples: f("samples"), visemes: f("visemes") }, ms: num(d, "ms", 0.0), timing: LineTiming { front: num(&t, "front", 0.0), back: num(&t, "back", 0.0) } }
+            FromVoice::Audio {
+                id: id?,
+                clip: Clip {
+                    samples: f("samples"),
+                    visemes: f("visemes"),
+                },
+                ms: num(d, "ms", 0.0),
+                timing: LineTiming {
+                    front: num(&t, "front", 0.0),
+                    back: num(&t, "back", 0.0),
+                },
+            }
         }
-        "error" => FromVoice::Error { id, message: get(d, "message").as_string().unwrap_or_default(), restart: get(d, "restart").is_truthy() },
+        "error" => FromVoice::Error {
+            id,
+            message: get(d, "message").as_string().unwrap_or_default(),
+            restart: get(d, "restart").is_truthy(),
+        },
         _ => return None,
     })
 }
@@ -225,7 +309,11 @@ fn decode_voice(d: &JsValue) -> Option<FromVoice> {
 enum Back {
     Gpu(GpuBackend),
     /// The whole pack in wasm memory, where its weights start, and the arena between lines.
-    Cpu { bytes: Vec<u8>, data_at: usize, arena: Vec<f32> },
+    Cpu {
+        bytes: Vec<u8>,
+        data_at: usize,
+        arena: Vec<f32>,
+    },
 }
 
 struct VoiceEngine {
@@ -245,7 +333,9 @@ thread_local! {
 
 /// Takes a service message (anything with a `type`): true if it was one.
 pub fn handle(d: &JsValue) -> bool {
-    let Some(t) = get(d, "type").as_string() else { return false };
+    let Some(t) = get(d, "type").as_string() else {
+        return false;
+    };
     match t.as_str() {
         "load" => {
             if !LOADING.get() {
@@ -253,7 +343,11 @@ pub fn handle(d: &JsValue) -> bool {
                 let d = d.clone();
                 spawn_local(async move {
                     let device = device_of(&get(&d, "device").as_string().unwrap_or_default());
-                    let r = if get(&d, "model").as_string().as_deref() == Some("voice") { load_voice(device).await } else { load_llm(device).await };
+                    let r = if get(&d, "model").as_string().as_deref() == Some("voice") {
+                        load_voice(device).await
+                    } else {
+                        load_llm(device).await
+                    };
                     match r {
                         Ok(ms) => post(&obj(&[("type", "ready".into()), ("ms", ms.into())])),
                         Err(e) => {
@@ -283,9 +377,17 @@ pub fn handle(d: &JsValue) -> bool {
 async fn drain() {
     while let Some(d) = QUEUE.with(|q| q.borrow_mut().pop_front()) {
         let id = num(&d, "id", 0.0) as u32;
-        let r = if get(&d, "type").as_string().as_deref() == Some("speak") { speak(&d, id).await } else { write(&d, id).await };
+        let r = if get(&d, "type").as_string().as_deref() == Some("speak") {
+            speak(&d, id).await
+        } else {
+            write(&d, id).await
+        };
         if let Err(message) = r {
-            post(&obj(&[("type", "error".into()), ("id", id.into()), ("message", message.into())]));
+            post(&obj(&[
+                ("type", "error".into()),
+                ("id", id.into()),
+                ("message", message.into()),
+            ]));
         }
         ABORTED.with(|a| a.borrow_mut().remove(&id));
     }
@@ -294,7 +396,11 @@ async fn drain() {
 
 fn lost(device: &wgpu::Device) {
     device.set_device_lost_callback(|_, message| {
-        post(&obj(&[("type", "error".into()), ("message", format!("graphics device lost: {message}").into()), ("restart", true.into())]));
+        post(&obj(&[
+            ("type", "error".into()),
+            ("message", format!("graphics device lost: {message}").into()),
+            ("restart", true.into()),
+        ]));
     });
 }
 
@@ -305,7 +411,11 @@ fn progress() -> impl FnMut(u64, u64) {
         let t = now();
         if t - last >= 100.0 || loaded == total {
             last = t;
-            post(&obj(&[("type", "progress".into()), ("loaded", (loaded as f64).into()), ("total", (total as f64).into())]));
+            post(&obj(&[
+                ("type", "progress".into()),
+                ("loaded", (loaded as f64).into()),
+                ("total", (total as f64).into()),
+            ]));
         }
     }
 }
@@ -347,7 +457,9 @@ async fn load_llm(device: Device) -> Result<f64, String> {
         let mut l = loader.borrow_mut();
         if l.header.is_none() {
             l.head.extend_from_slice(bytes);
-            let n = pack::header_len(&l.head).ok().filter(|&n| l.head.len() >= n)?;
+            let n = pack::header_len(&l.head)
+                .ok()
+                .filter(|&n| l.head.len() >= n)?;
             let h = match pack::header(&l.head[..n]) {
                 Ok(h) => h,
                 Err(e) => return Some(fail(e)),
@@ -356,14 +468,26 @@ async fn load_llm(device: Device) -> Result<f64, String> {
             l.header = Some(h.clone());
             let (model, loader2, dq) = (model.clone(), loader.clone(), dq.clone());
             return Some(Box::pin(async move {
-                let (d, q) = dq.borrow_mut().take().ok_or("the pack's header came twice")?;
+                let (d, q) = dq
+                    .borrow_mut()
+                    .take()
+                    .ok_or("the pack's header came twice")?;
                 *model.borrow_mut() = Some(GpuLlm::new(d, q, &h, CTX).await?);
                 loader2.borrow_mut().feed(&head)
             }));
         }
         l.feed(bytes).err().map(fail)
     };
-    files::fetch_files(&Web, LLM_CACHE_PREFIX, &llm_cache(), &files, false, &mut sink, &mut progress()).await?;
+    files::fetch_files(
+        &Web,
+        LLM_CACHE_PREFIX,
+        &llm_cache(),
+        &files,
+        false,
+        &mut sink,
+        &mut progress(),
+    )
+    .await?;
     let gpu_llm = model.borrow_mut().take().ok_or("the pack had no header")?;
     // All the writes reached the GPU: the load ends there.
     gpu_llm.flush().await;
@@ -377,7 +501,9 @@ async fn load_llm(device: Device) -> Result<f64, String> {
 const CTX: usize = 1024;
 
 fn location_href() -> String {
-    get(&get(&js_sys::global(), "location"), "href").as_string().unwrap_or_default()
+    get(&get(&js_sys::global(), "location"), "href")
+        .as_string()
+        .unwrap_or_default()
 }
 
 async fn load_voice(device: Device) -> Result<f64, String> {
@@ -387,21 +513,42 @@ async fn load_voice(device: Device) -> Result<f64, String> {
     let engine = if device == Device::Cpu {
         let bytes = Rc::new(RefCell::new(Vec::new()));
         let mut sink = |i: usize, c: &[u8]| -> Option<Step> {
-            (if i == 0 { &bytes } else { &lex }).borrow_mut().extend_from_slice(c);
+            (if i == 0 { &bytes } else { &lex })
+                .borrow_mut()
+                .extend_from_slice(c);
             None
         };
-        files::fetch_files(&Web, VOICE_CACHE_PREFIX, &voice_cache(), &files, false, &mut sink, &mut progress()).await?;
+        files::fetch_files(
+            &Web,
+            VOICE_CACHE_PREFIX,
+            &voice_cache(),
+            &files,
+            false,
+            &mut sink,
+            &mut progress(),
+        )
+        .await?;
         let bytes = std::mem::take(&mut *bytes.borrow_mut());
         let p = pack::Pack::read(bytes)?;
         let model = Model::new(p.header.clone(), &p.bytes, 0)?;
         let data_at = p.header.data_at;
         let mut arena = vec![];
         {
-            let mut b = CpuBackend { weights: &p.bytes[data_at..], arena: std::mem::take(&mut arena) };
+            let mut b = CpuBackend {
+                weights: &p.bytes[data_at..],
+                arena: std::mem::take(&mut arena),
+            };
             model.init(&mut b);
             arena = b.arena;
         }
-        (model, Back::Cpu { bytes: p.bytes, data_at, arena })
+        (
+            model,
+            Back::Cpu {
+                bytes: p.bytes,
+                data_at,
+                arena,
+            },
+        )
     } else {
         let (dev, queue, _) = gpu().await?;
         lost(&dev);
@@ -424,7 +571,17 @@ async fn load_voice(device: Device) -> Result<f64, String> {
             }
             l2.borrow_mut().feed(c).err().map(fail)
         };
-        files::fetch_files(&Web, VOICE_CACHE_PREFIX, &voice_cache(), &files, false, &mut sink, &mut progress()).await?;
+        files::fetch_files(
+            &Web,
+            VOICE_CACHE_PREFIX,
+            &voice_cache(),
+            &files,
+            false,
+            &mut sink,
+            &mut progress(),
+        )
+        .await?;
+        drop(l2);
         let held = "voice: the loader still held";
         let mut l = Rc::try_unwrap(loader).map_err(|_| held)?.into_inner();
         l.flush();
@@ -437,7 +594,8 @@ async fn load_voice(device: Device) -> Result<f64, String> {
         let _ = b.read(0, 1).await;
         (model, Back::Gpu(b))
     };
-    let lexicon = String::from_utf8(std::mem::take(&mut *lex.borrow_mut())).map_err(|e| e.to_string())?;
+    let lexicon =
+        String::from_utf8(std::mem::take(&mut *lex.borrow_mut())).map_err(|e| e.to_string())?;
     let g2p = voice::G2p::new(voice::Lexicon::parse(&lexicon));
     let (model, back) = engine;
     VOICE.with(|v| *v.borrow_mut() = Some(Rc::new(RefCell::new(VoiceEngine { model, back, g2p }))));
@@ -447,7 +605,9 @@ async fn load_voice(device: Device) -> Result<f64, String> {
 // (`drain` runs one job at a time and a load only fills an empty slot: nothing else borrows the engine.)
 #[allow(clippy::await_holding_refcell_ref)]
 async fn write(d: &JsValue, id: u32) -> Result<(), String> {
-    let engine = LLM.with(|l| l.borrow().clone()).ok_or("language model not loaded")?;
+    let engine = LLM
+        .with(|l| l.borrow().clone())
+        .ok_or("language model not loaded")?;
     let deadline = num(d, "deadline", f64::MAX);
     let messages: Vec<client_media::llm_chat::ChatMessage> = Array::from(&get(d, "messages"))
         .iter()
@@ -465,10 +625,23 @@ async fn write(d: &JsValue, id: u32) -> Result<(), String> {
         post(&obj(&[("type", "skipped".into()), ("id", id.into())]));
         return Ok(());
     }
-    let prompt = format_chat(&MODEL.chat, &messages, &get(d, "reply").as_string().unwrap_or_default(), &get(d, "lead").as_string().unwrap_or_default());
+    let prompt = format_chat(
+        &MODEL.chat,
+        &messages,
+        &get(d, "reply").as_string().unwrap_or_default(),
+        &get(d, "lead").as_string().unwrap_or_default(),
+    );
     let params = decode_params(&get(d, "params"));
     let mut e = engine.borrow_mut();
-    let mut r = e.generate(&prompt.parts, &params, &|| user_aborted() || wall() > deadline, true, &now).await?;
+    let mut r = e
+        .generate(
+            &prompt.parts,
+            &params,
+            &|| user_aborted() || wall() > deadline,
+            true,
+            &now,
+        )
+        .await?;
     // Out of time with something written: what is there (the caller keeps the finished sentences).
     if r.stop == Stop::Aborted {
         if user_aborted() || r.ids.is_empty() {
@@ -477,13 +650,19 @@ async fn write(d: &JsValue, id: u32) -> Result<(), String> {
         }
         r.stop = Stop::Deadline;
     }
-    post(&obj(&[("type", "done".into()), ("id", id.into()), ("result", encode_result(&r).into())]));
+    post(&obj(&[
+        ("type", "done".into()),
+        ("id", id.into()),
+        ("result", encode_result(&r).into()),
+    ]));
     Ok(())
 }
 
 #[allow(clippy::await_holding_refcell_ref)]
 async fn speak(d: &JsValue, id: u32) -> Result<(), String> {
-    let engine = VOICE.with(|v| v.borrow().clone()).ok_or("voice model not loaded")?;
+    let engine = VOICE
+        .with(|v| v.borrow().clone())
+        .ok_or("voice model not loaded")?;
     let v = get(d, "voice");
     let voice = Voice {
         style: get(&v, "style").as_string().unwrap_or_default(),
@@ -497,21 +676,38 @@ async fn speak(d: &JsValue, id: u32) -> Result<(), String> {
     let VoiceEngine { model, back, g2p } = &mut *e;
     let line = match back {
         Back::Gpu(b) => synthesize(model, b, g2p, &text, &voice, &now).await?,
-        Back::Cpu { bytes, data_at, arena } => {
-            let mut b = CpuBackend { weights: &bytes[*data_at..], arena: std::mem::take(arena) };
+        Back::Cpu {
+            bytes,
+            data_at,
+            arena,
+        } => {
+            let mut b = CpuBackend {
+                weights: &bytes[*data_at..],
+                arena: std::mem::take(arena),
+            };
             let r = synthesize(model, &mut b, g2p, &text, &voice, &now).await;
             *arena = b.arena;
             r?
         }
     };
-    let (samples, visemes) = (Float32Array::from(&line.samples[..]), Float32Array::from(&line.visemes[..]));
+    let (samples, visemes) = (
+        Float32Array::from(&line.samples[..]),
+        Float32Array::from(&line.visemes[..]),
+    );
     let msg = obj(&[
         ("type", "audio".into()),
         ("id", id.into()),
         ("samples", samples.clone().into()),
         ("visemes", visemes.clone().into()),
         ("ms", (now() - started).into()),
-        ("timing", obj(&[("front", line.timing.front.into()), ("back", line.timing.back.into())]).into()),
+        (
+            "timing",
+            obj(&[
+                ("front", line.timing.front.into()),
+                ("back", line.timing.back.into()),
+            ])
+            .into(),
+        ),
     ]);
     post_with(&msg, &Array::of2(&samples.buffer(), &visemes.buffer()));
     Ok(())
@@ -531,28 +727,45 @@ pub struct WebWorker<M> {
 
 impl<M> WebWorker<M> {
     /// Starts the worker at `url` (the generated entry) with this module; `route` takes what it sends.
-    pub fn spawn(url: &str, route: impl Fn(JsValue) + 'static, failed: impl Fn(String) + 'static) -> WebWorker<M> {
+    pub fn spawn(
+        url: &str,
+        route: impl Fn(JsValue) + 'static,
+        failed: impl Fn(String) + 'static,
+    ) -> WebWorker<M> {
         let opts = web_sys::WorkerOptions::new();
         opts.set_type(web_sys::WorkerType::Module);
         let w = web_sys::Worker::new_with_options(url, &opts).expect("an ML worker");
-        let (ready, held) = (Rc::new(Cell::new(false)), Rc::new(RefCell::new(Vec::<JsValue>::new())));
+        let (ready, held) = (
+            Rc::new(Cell::new(false)),
+            Rc::new(RefCell::new(Vec::<JsValue>::new())),
+        );
         let (r2, h2, w2) = (ready.clone(), held.clone(), w.clone());
-        let on = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
-            let d = e.data();
-            if get(&d, "ready").is_truthy() {
-                r2.set(true);
-                for m in h2.borrow_mut().drain(..) {
-                    let _ = w2.post_message(&m);
+        let on =
+            Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
+                let d = e.data();
+                if get(&d, "ready").is_truthy() {
+                    r2.set(true);
+                    for m in h2.borrow_mut().drain(..) {
+                        let _ = w2.post_message(&m);
+                    }
+                } else {
+                    route(d);
                 }
-            } else {
-                route(d);
-            }
-        });
+            });
         w.set_onmessage(Some(on.as_ref().unchecked_ref()));
-        let err = Closure::<dyn FnMut(web_sys::ErrorEvent)>::new(move |e: web_sys::ErrorEvent| failed(e.message()));
+        let err = Closure::<dyn FnMut(web_sys::ErrorEvent)>::new(move |e: web_sys::ErrorEvent| {
+            failed(e.message())
+        });
         w.set_onerror(Some(err.as_ref().unchecked_ref()));
         let _ = w.post_message(&obj(&[("module", wasm_bindgen::module())]));
-        WebWorker { w, ready, held, _on: on, _err: err, _m: std::marker::PhantomData }
+        WebWorker {
+            w,
+            ready,
+            held,
+            _on: on,
+            _err: err,
+            _m: std::marker::PhantomData,
+        }
     }
 }
 
@@ -607,7 +820,15 @@ impl Hub {
                         if let Some(h) = b.upgrade() {
                             let mut hub = h.borrow_mut();
                             let Hub { sched, llm, .. } = &mut *hub;
-                            llm.on_message(sched, now(), FromLlm::Error { id: None, message: e, restart: false });
+                            llm.on_message(
+                                sched,
+                                now(),
+                                FromLlm::Error {
+                                    id: None,
+                                    message: e,
+                                    restart: false,
+                                },
+                            );
                             hub.pump();
                         }
                     },
@@ -629,20 +850,38 @@ impl Hub {
                         if let Some(h) = b.upgrade() {
                             let mut hub = h.borrow_mut();
                             let Hub { sched, voice, .. } = &mut *hub;
-                            voice.on_message(sched, now(), FromVoice::Error { id: None, message: e, restart: false });
+                            voice.on_message(
+                                sched,
+                                now(),
+                                FromVoice::Error {
+                                    id: None,
+                                    message: e,
+                                    restart: false,
+                                },
+                            );
                             hub.pump();
                         }
                     },
                 )
             });
-            RefCell::new(Hub { sched: Schedule::new(), llm, voice, wakers: vec![], llm_out: vec![], voice_out: vec![] })
+            RefCell::new(Hub {
+                sched: Schedule::new(),
+                llm,
+                voice,
+                wakers: vec![],
+                llm_out: vec![],
+                voice_out: vec![],
+            })
         })
     }
 
     /// Moves everything that waits (holds forgotten, starts, turns, deadlines) and wakes what waits on a change.
     pub fn pump(&mut self) {
         for reason in self.sched.tick(now()) {
-            web_sys::console::warn_1(&format!("[ml] inference was held off ({reason}) and never let go: letting go").into());
+            web_sys::console::warn_1(
+                &format!("[ml] inference was held off ({reason}) and never let go: letting go")
+                    .into(),
+            );
         }
         self.llm.poll(&mut self.sched, wall());
         self.voice.poll(&mut self.sched);
@@ -676,11 +915,24 @@ impl<T, F: FnMut(&mut Hub) -> Option<T> + Unpin> Future for Until<T, F> {
 }
 
 fn until<T, F: FnMut(&mut Hub) -> Option<T> + Unpin>(hub: &HubRef, f: F) -> Until<T, F> {
-    Until { hub: hub.clone(), f }
+    Until {
+        hub: hub.clone(),
+        f,
+    }
 }
 
-/// Pumps the hub every 25 ms (deadlines and forgotten holds have no message to wake them).
-fn ticker(hub: &HubRef) -> Closure<dyn FnMut()> {
+/// Pumps the hub every 25 ms (deadlines and forgotten holds have no message to wake them) until dropped.
+struct Ticker(i32, #[allow(dead_code)] Closure<dyn FnMut()>);
+
+impl Drop for Ticker {
+    fn drop(&mut self) {
+        if let Some(w) = web_sys::window() {
+            w.clear_interval_with_handle(self.0);
+        }
+    }
+}
+
+fn ticker(hub: &HubRef) -> Ticker {
     let weak = Rc::downgrade(hub);
     let c = Closure::<dyn FnMut()>::new(move || {
         if let Some(h) = weak.upgrade()
@@ -689,13 +941,20 @@ fn ticker(hub: &HubRef) -> Closure<dyn FnMut()> {
             h.pump();
         }
     });
-    let _ = web_sys::window().map(|w| w.set_interval_with_callback_and_timeout_and_arguments_0(c.as_ref().unchecked_ref(), 25));
-    c
+    let id = web_sys::window()
+        .and_then(|w| {
+            w.set_interval_with_callback_and_timeout_and_arguments_0(c.as_ref().unchecked_ref(), 25)
+                .ok()
+        })
+        .unwrap_or(0);
+    Ticker(id, c)
 }
 
 async fn sleep_ms(ms: f64) {
     let p = Promise::new(&mut |resolve, _| {
-        let _ = web_sys::window().unwrap().set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms as i32);
+        let _ = web_sys::window()
+            .unwrap()
+            .set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms as i32);
     });
     let _ = JsFuture::from(p).await;
 }
@@ -704,7 +963,11 @@ struct LocalStore;
 
 impl Store for LocalStore {
     fn get(&self, key: &str) -> Option<String> {
-        web_sys::window()?.local_storage().ok()??.get_item(key).ok()?
+        web_sys::window()?
+            .local_storage()
+            .ok()??
+            .get_item(key)
+            .ok()?
     }
     fn set(&mut self, key: &str, value: String) {
         if let Some(Ok(Some(s))) = web_sys::window().map(|w| w.local_storage()) {
@@ -738,26 +1001,44 @@ fn frame_loop(frames: Rc<RefCell<(bool, Vec<f64>)>>) {
         }
         last.set(Some(t));
         if let Some(c) = f2.borrow().as_ref() {
-            let _ = web_sys::window().unwrap().request_animation_frame(c.as_ref().unchecked_ref());
+            let _ = web_sys::window()
+                .unwrap()
+                .request_animation_frame(c.as_ref().unchecked_ref());
         }
     }));
     if let Some(c) = f.borrow().as_ref() {
-        let _ = web_sys::window().unwrap().request_animation_frame(c.as_ref().unchecked_ref());
+        let _ = web_sys::window()
+            .unwrap()
+            .request_animation_frame(c.as_ref().unchecked_ref());
     }
 }
 
 impl Env for PageEnv {
     async fn gpu_name(&mut self) -> String {
         let gpu = get(&get(&js_sys::global(), "navigator"), "gpu");
-        let Ok(f) = get(&gpu, "requestAdapter").dyn_into::<js_sys::Function>() else { return "none".into() };
-        let Ok(p) = f.call0(&gpu) else { return "none".into() };
-        let Ok(a) = JsFuture::from(Promise::resolve(&p)).await else { return "none".into() };
+        let Ok(f) = get(&gpu, "requestAdapter").dyn_into::<js_sys::Function>() else {
+            return "none".into();
+        };
+        let Ok(p) = f.call0(&gpu) else {
+            return "none".into();
+        };
+        let Ok(a) = JsFuture::from(Promise::resolve(&p)).await else {
+            return "none".into();
+        };
         let info = get(&a, "info");
         if info.is_undefined() {
             return "none".into();
         }
-        let parts: Vec<String> = ["vendor", "architecture", "device"].iter().filter_map(|k| get(&info, k).as_string()).filter(|s| !s.is_empty()).collect();
-        if parts.is_empty() { "gpu".into() } else { parts.join(" ") }
+        let parts: Vec<String> = ["vendor", "architecture", "device"]
+            .iter()
+            .filter_map(|k| get(&info, k).as_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        if parts.is_empty() {
+            "gpu".into()
+        } else {
+            parts.join(" ")
+        }
     }
     async fn has_webgpu(&mut self) -> bool {
         let gpu = get(&get(&js_sys::global(), "navigator"), "gpu");
@@ -765,7 +1046,10 @@ impl Env for PageEnv {
     }
     async fn when_models_may_start(&mut self) {
         let t = self.hub.borrow_mut().sched.request(Want::ModelStart);
-        until(&self.hub, move |h| h.sched.granted(t).then(|| h.sched.free(t))).await;
+        until(&self.hub, move |h| {
+            h.sched.granted(t).then(|| h.sched.free(t))
+        })
+        .await;
     }
     fn now(&self) -> f64 {
         now()
@@ -845,12 +1129,16 @@ fn js_json<T: serde::Serialize>(v: &T) -> JsValue {
 }
 
 async fn fetch_text(url: &str) -> Result<String, String> {
-    let r = JsFuture::from(web_sys::window().ok_or("no window")?.fetch_with_str(url)).await.map_err(|e| format!("{url}: {e:?}"))?;
+    let r = JsFuture::from(web_sys::window().ok_or("no window")?.fetch_with_str(url))
+        .await
+        .map_err(|e| format!("{url}: {e:?}"))?;
     let r: web_sys::Response = r.unchecked_into();
     if !r.ok() {
         return Err(format!("{url}: HTTP {}", r.status()));
     }
-    let t = JsFuture::from(r.text().map_err(|e| format!("{e:?}"))?).await.map_err(|e| format!("{e:?}"))?;
+    let t = JsFuture::from(r.text().map_err(|e| format!("{e:?}"))?)
+        .await
+        .map_err(|e| format!("{e:?}"))?;
     Ok(t.as_string().unwrap_or_default())
 }
 
@@ -861,7 +1149,11 @@ async fn fetch_text(url: &str) -> Result<String, String> {
 pub fn install(window: &web_sys::Window, worker_url: String) -> Result<(), JsValue> {
     let f = Closure::<dyn FnMut(JsValue) -> Promise>::new(move |options: JsValue| {
         let url = worker_url.clone();
-        wasm_bindgen_futures::future_to_promise(async move { page_run(&url, &options).await.map_err(|e| JsValue::from_str(&e)) })
+        wasm_bindgen_futures::future_to_promise(async move {
+            page_run(&url, &options)
+                .await
+                .map_err(|e| JsValue::from_str(&e))
+        })
     });
     Reflect::set(window, &"__mlService".into(), f.as_ref())?;
     f.forget();
@@ -870,16 +1162,36 @@ pub fn install(window: &web_sys::Window, worker_url: String) -> Result<(), JsVal
 
 pub(crate) async fn page_run(url: &str, options: &JsValue) -> Result<JsValue, String> {
     let device = device_of(&get(options, "device").as_string().unwrap_or_default());
-    let hub = Hub::new(url, VoiceSettings { voices: true, device: if device == Device::Cpu { DeviceMode::Cpu } else { DeviceMode::Gpu }, language: "en".into() });
+    let hub = Hub::new(
+        url,
+        VoiceSettings {
+            voices: true,
+            device: if device == Device::Cpu {
+                DeviceMode::Cpu
+            } else {
+                DeviceMode::Gpu
+            },
+            language: "en".into(),
+        },
+    );
     let _tick = ticker(&hub);
     hub.borrow_mut().sched.start_models();
     let out = Object::new();
-    let mut env = PageEnv { hub: hub.clone(), frames: Rc::new(RefCell::new((false, vec![]))) };
+    let mut env = PageEnv {
+        hub: hub.clone(),
+        frames: Rc::new(RefCell::new((false, vec![]))),
+    };
     let loads = Array::new();
-    for pass in 0..(if get(options, "reload").is_truthy() { 2 } else { 1 }) {
+    for pass in 0..(if get(options, "reload").is_truthy() {
+        2
+    } else {
+        1
+    }) {
         if pass == 1 {
             let mut h = hub.borrow_mut();
-            let Hub { sched, llm, voice, .. } = &mut *h;
+            let Hub {
+                sched, llm, voice, ..
+            } = &mut *h;
             llm.unload(sched);
             voice.unload(sched);
         }
@@ -907,18 +1219,40 @@ pub(crate) async fn page_run(url: &str, options: &JsValue) -> Result<JsValue, St
             }
         };
         let (v, l) = futures_join(voice_ms, llm_ms).await;
-        loads.push(&obj(&[("pass", (pass as u32).into()), ("voiceMs", v.clone().unwrap_or(-1.0).into()), ("llmMs", l.clone().unwrap_or(-1.0).into()), ("voiceError", v.err().unwrap_or_default().into()), ("llmError", l.err().unwrap_or_default().into())]));
+        loads.push(&obj(&[
+            ("pass", (pass as u32).into()),
+            ("voiceMs", v.clone().unwrap_or(-1.0).into()),
+            ("llmMs", l.clone().unwrap_or(-1.0).into()),
+            ("voiceError", v.err().unwrap_or_default().into()),
+            ("llmError", l.err().unwrap_or_default().into()),
+        ]));
     }
     set(&out, "loads", loads);
     set(&out, "client", "rs");
     let cache_names: Array = {
         let c = get(&js_sys::global(), "caches");
-        let r = JsFuture::from(Promise::resolve(&Reflect::apply(&get(&c, "keys").unchecked_into::<js_sys::Function>(), &c, &Array::new()).map_err(|e| format!("{e:?}"))?)).await.map_err(|e| format!("{e:?}"))?;
+        let r = JsFuture::from(Promise::resolve(
+            &Reflect::apply(
+                &get(&c, "keys").unchecked_into::<js_sys::Function>(),
+                &c,
+                &Array::new(),
+            )
+            .map_err(|e| format!("{e:?}"))?,
+        ))
+        .await
+        .map_err(|e| format!("{e:?}"))?;
         Array::from(&r)
     };
     set(&out, "caches", cache_names);
     if get(options, "test").as_bool() != Some(false) {
-        let text: TalkText = serde_json::from_str(&fetch_text(&format!("{}content/talk/en.json", crate::spike::web::site_root(&location_href()))).await?).map_err(|e| e.to_string())?;
+        let text: TalkText = serde_json::from_str(
+            &fetch_text(&format!(
+                "{}content/talk/en.json",
+                crate::spike::web::site_root(&location_href())
+            ))
+            .await?,
+        )
+        .map_err(|e| e.to_string())?;
         let t = RefCell::new(DeviceTest::default());
         let mut store = LocalStore;
         t.borrow_mut().reports = devices::read_reports(&mut store);
@@ -926,8 +1260,16 @@ pub(crate) async fn page_run(url: &str, options: &JsValue) -> Result<JsValue, St
         set(&out, "report", js_json(&report));
     }
     let h = hub.borrow();
-    set(&out, "llmStats", js_json(&format!("{:?}", h.llm.stats(now()))));
-    set(&out, "voiceStats", js_json(&format!("{:?}", h.voice.stats(now()))));
+    set(
+        &out,
+        "llmStats",
+        js_json(&format!("{:?}", h.llm.stats(now()))),
+    );
+    set(
+        &out,
+        "voiceStats",
+        js_json(&format!("{:?}", h.voice.stats(now()))),
+    );
     Ok(out.into())
 }
 
@@ -960,7 +1302,11 @@ async fn futures_join<A: Future, B: Future>(a: A, b: B) -> (A::Output, B::Output
         {
             rb = Some(v);
         }
-        if ra.is_some() && rb.is_some() { Poll::Ready(()) } else { Poll::Pending }
+        if ra.is_some() && rb.is_some() {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
     })
     .await;
     (ra.unwrap(), rb.unwrap())

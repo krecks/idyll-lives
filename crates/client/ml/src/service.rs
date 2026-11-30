@@ -36,28 +36,46 @@ pub enum State {
 /// the tokenizer's rank table, and the cache they are kept in. The cache's prefix is the Rust client's own, so it
 /// never prunes the TS client's `littlelives-llm-*` beside it.
 pub const LLM_CACHE_PREFIX: &str = "littlelives-rs-llm-";
-pub const LLM_PACK_SHA256: &str = "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3ac6d5f99e99";
+pub const LLM_PACK_SHA256: &str =
+    "bfcee98ddd7bc6e95f3008c0fb08592d592cdcdf12842d6f0c9e3ac6d5f99e99";
 pub fn llm_cache() -> String {
     format!("{LLM_CACHE_PREFIX}{}", &LLM_PACK_SHA256[..8])
 }
 pub fn llm_files(root: &str) -> Vec<ModelFile> {
     let dir = format!("{root}llm/lfm2.5-350m/");
     vec![
-        ModelFile::new(&format!("{dir}model.llpkz"), 196_186_712, Some(LLM_PACK_SHA256)),
-        ModelFile::new(&format!("{dir}tokenizer.lltk"), 414_391, Some("4f6a5147b9351cb4c07020b0b1d90497116712073da19643e9ffbed4df69897b")),
+        ModelFile::new(
+            &format!("{dir}model.llpkz"),
+            196_186_712,
+            Some(LLM_PACK_SHA256),
+        ),
+        ModelFile::new(
+            &format!("{dir}tokenizer.lltk"),
+            414_391,
+            Some("4f6a5147b9351cb4c07020b0b1d90497116712073da19643e9ffbed4df69897b"),
+        ),
     ]
 }
 
 /// The voice engine's files: the pack (weights, styles, tables) and the dictionary.
 pub const VOICE_CACHE_PREFIX: &str = "littlelives-rs-voice-";
-pub const VOICE_PACK_SHA256: &str = "43acb8006ede504028c5c8918a8d242d85982b79c804c7397bc97024d2ece5eb";
+pub const VOICE_PACK_SHA256: &str =
+    "43acb8006ede504028c5c8918a8d242d85982b79c804c7397bc97024d2ece5eb";
 pub fn voice_cache() -> String {
     format!("{VOICE_CACHE_PREFIX}{}", &VOICE_PACK_SHA256[..8])
 }
 pub fn voice_files(root: &str) -> Vec<ModelFile> {
     vec![
-        ModelFile::new(&format!("{root}voice/supertonic-3/tts.llpkz"), 101_606_148, Some(VOICE_PACK_SHA256)),
-        ModelFile::new(&format!("{root}voice/en-us.lexz"), 1_310_821, Some("7d33f53aed4e1d6946ab726cda27cef897bbeb17911cbf70e01b63d5b581206b")),
+        ModelFile::new(
+            &format!("{root}voice/supertonic-3/tts.llpkz"),
+            101_606_148,
+            Some(VOICE_PACK_SHA256),
+        ),
+        ModelFile::new(
+            &format!("{root}voice/en-us.lexz"),
+            1_310_821,
+            Some("7d33f53aed4e1d6946ab726cda27cef897bbeb17911cbf70e01b63d5b581206b"),
+        ),
     ]
 }
 
@@ -92,13 +110,27 @@ pub type GenResult = crate::llm::generate::GenResult;
 
 #[derive(Clone, Debug)]
 pub enum FromLlm {
-    Progress { loaded: f64, total: f64 },
-    Ready { ms: f64 },
-    Done { id: u32, result: GenResult },
+    Progress {
+        loaded: f64,
+        total: f64,
+    },
+    Ready {
+        ms: f64,
+    },
+    Done {
+        id: u32,
+        result: GenResult,
+    },
     /// A reply not written: its deadline passed before it started, or it was aborted.
-    Skipped { id: u32 },
+    Skipped {
+        id: u32,
+    },
     /// A reply that failed (`id`), or the model could not load. `restart`: the graphics device was lost.
-    Error { id: Option<u32>, message: String, restart: bool },
+    Error {
+        id: Option<u32>,
+        message: String,
+        restart: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -187,7 +219,12 @@ impl<W: Worker<Message = ToLlm>> LlmService<W> {
         LlmService {
             spawn: Box::new(spawn),
             worker: None,
-            status: LlmStatus { state: State::Off, progress: 0.0, error: String::new(), device: Device::Gpu },
+            status: LlmStatus {
+                state: State::Off,
+                progress: 0.0,
+                error: String::new(),
+                device: Device::Gpu,
+            },
             counters: LlmCounters::default(),
             next: 1,
             queue: vec![],
@@ -224,7 +261,12 @@ impl<W: Worker<Message = ToLlm>> LlmService<W> {
     pub fn generate(&mut self, sched: &mut Schedule, now: f64, ask: Ask) -> u32 {
         let id = self.next;
         self.next += 1;
-        self.queue.push(Job { ask, id, ticket: None, aborted: false });
+        self.queue.push(Job {
+            ask,
+            id,
+            ticket: None,
+            aborted: false,
+        });
         self.ensure(sched, now, None);
         id
     }
@@ -276,13 +318,16 @@ impl<W: Worker<Message = ToLlm>> LlmService<W> {
             }
             if self.status.state == State::Error && self.worker.is_none() {
                 let j = self.queue.remove(i);
-                self.outcomes.push((j.id, Outcome::Failed(self.status.error.clone())));
+                self.outcomes
+                    .push((j.id, Outcome::Failed(self.status.error.clone())));
                 continue;
             }
             if self.ready() {
                 let dev = self.status.device;
                 let j = &mut self.queue[i];
-                let t = *j.ticket.get_or_insert_with(|| sched.request(Want::Slot(dev)));
+                let t = *j
+                    .ticket
+                    .get_or_insert_with(|| sched.request(Want::Slot(dev)));
                 if sched.granted(t) {
                     let j = self.queue.remove(i);
                     self.pending.insert(j.id, t);
@@ -325,8 +370,16 @@ impl<W: Worker<Message = ToLlm>> LlmService<W> {
                 let c = &mut self.counters;
                 c.replies += 1;
                 c.last_prefill_ms = r.prefill_ms;
-                c.last_cached_share = if r.prompt_tokens > 0 { r.cached_tokens as f64 / r.prompt_tokens as f64 } else { 0.0 };
-                c.last_tok_per_s = if r.decode_ms > 0.0 { r.ids.len() as f64 / (r.decode_ms / 1000.0) } else { 0.0 };
+                c.last_cached_share = if r.prompt_tokens > 0 {
+                    r.cached_tokens as f64 / r.prompt_tokens as f64
+                } else {
+                    0.0
+                };
+                c.last_tok_per_s = if r.decode_ms > 0.0 {
+                    r.ids.len() as f64 / (r.decode_ms / 1000.0)
+                } else {
+                    0.0
+                };
                 c.tokens += r.ids.len();
                 c.decode_ms += r.decode_ms;
                 c.recent.push_back((now, r.prefill_ms + r.decode_ms));
@@ -339,8 +392,16 @@ impl<W: Worker<Message = ToLlm>> LlmService<W> {
                 self.counters.skipped += 1;
                 self.settle(sched, id, Outcome::Skipped);
             }
-            FromLlm::Error { id: Some(id), message, .. } => self.settle(sched, id, Outcome::Failed(message)),
-            FromLlm::Error { id: None, message, restart } => {
+            FromLlm::Error {
+                id: Some(id),
+                message,
+                ..
+            } => self.settle(sched, id, Outcome::Failed(message)),
+            FromLlm::Error {
+                id: None,
+                message,
+                restart,
+            } => {
                 self.status.error = message.clone();
                 self.stop(sched);
                 self.status.state = State::Error;
@@ -375,8 +436,19 @@ impl<W: Worker<Message = ToLlm>> LlmService<W> {
             last_prefill_ms: c.last_prefill_ms,
             last_cached_share: c.last_cached_share,
             last_tok_per_s: c.last_tok_per_s,
-            avg_tok_per_s: if c.decode_ms > 0.0 { c.tokens as f64 / (c.decode_ms / 1000.0) } else { 0.0 },
-            busy: (c.recent.iter().filter(|r| r.0 >= now - BUSY_WINDOW_MS).map(|r| r.1).sum::<f64>() / BUSY_WINDOW_MS).min(1.0),
+            avg_tok_per_s: if c.decode_ms > 0.0 {
+                c.tokens as f64 / (c.decode_ms / 1000.0)
+            } else {
+                0.0
+            },
+            busy: (c
+                .recent
+                .iter()
+                .filter(|r| r.0 >= now - BUSY_WINDOW_MS)
+                .map(|r| r.1)
+                .fold(0.0, |a, b| a + b)
+                / BUSY_WINDOW_MS)
+                .min(1.0),
         }
     }
 
@@ -395,14 +467,16 @@ impl<W: Worker<Message = ToLlm>> LlmService<W> {
         self.counters = LlmCounters::default();
         for (id, t) in std::mem::take(&mut self.pending) {
             sched.free(t);
-            self.outcomes.push((id, Outcome::Failed("language model unloaded".into())));
+            self.outcomes
+                .push((id, Outcome::Failed("language model unloaded".into())));
         }
         for j in std::mem::take(&mut self.queue) {
             if let Some(t) = j.ticket {
                 sched.cancel(t);
                 sched.free(t);
             }
-            self.outcomes.push((j.id, Outcome::Failed("language model unloaded".into())));
+            self.outcomes
+                .push((j.id, Outcome::Failed("language model unloaded".into())));
         }
         if let Some((t, _)) = self.start.take() {
             sched.cancel(t);
@@ -455,8 +529,14 @@ pub struct VoiceSettings {
 
 #[derive(Clone, Debug)]
 pub enum ToVoice {
-    Load { device: Device },
-    Speak { id: u32, text: String, voice: VoiceParams },
+    Load {
+        device: Device,
+    },
+    Speak {
+        id: u32,
+        text: String,
+        voice: VoiceParams,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -467,10 +547,24 @@ pub struct LineTiming {
 
 #[derive(Clone, Debug)]
 pub enum FromVoice {
-    Progress { loaded: f64, total: f64 },
-    Ready { ms: f64 },
-    Audio { id: u32, clip: Clip, ms: f64, timing: LineTiming },
-    Error { id: Option<u32>, message: String, restart: bool },
+    Progress {
+        loaded: f64,
+        total: f64,
+    },
+    Ready {
+        ms: f64,
+    },
+    Audio {
+        id: u32,
+        clip: Clip,
+        ms: f64,
+        timing: LineTiming,
+    },
+    Error {
+        id: Option<u32>,
+        message: String,
+        restart: bool,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -549,7 +643,12 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
         VoiceService {
             spawn: Box::new(spawn),
             worker: None,
-            status: VoiceStatus { state: State::Off, device: None, progress: 0.0, error: String::new() },
+            status: VoiceStatus {
+                state: State::Off,
+                device: None,
+                progress: 0.0,
+                error: String::new(),
+            },
             settings,
             has_webgpu: true,
             counters: VoiceCounters::default(),
@@ -581,8 +680,15 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
     /// Starts the worker and the model's download if needed. `device` overrides the chosen one (Auto's fallback);
     /// otherwise Auto picks the graphics card when WebGPU is there and the processor when it is not.
     pub fn ensure(&mut self, sched: &mut Schedule, device: Option<Device>) {
-        let target = device.or(self.chosen()).unwrap_or(if self.has_webgpu { Device::Gpu } else { Device::Cpu });
-        if self.worker.is_some() && self.status.device == Some(target) && matches!(self.status.state, State::Ready | State::Loading) {
+        let target = device.or(self.chosen()).unwrap_or(if self.has_webgpu {
+            Device::Gpu
+        } else {
+            Device::Cpu
+        });
+        if self.worker.is_some()
+            && self.status.device == Some(target)
+            && matches!(self.status.state, State::Ready | State::Loading)
+        {
             return;
         }
         if self.worker.is_some() {
@@ -604,7 +710,10 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
     }
 
     fn key(&self, text: &str, v: &VoiceParams) -> String {
-        format!("{}|{VOICE_MODEL_ID}|{}|{:.3}|{:.3}|{:.3}|{text}", self.settings.language, v.style, v.pitch, v.depth, v.speed)
+        format!(
+            "{}|{VOICE_MODEL_ID}|{}|{:.3}|{:.3}|{:.3}|{text}",
+            self.settings.language, v.style, v.pitch, v.depth, v.speed
+        )
     }
 
     /// Whether the clip for this line and voice was made before (without counting a hit).
@@ -628,7 +737,12 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
     pub fn synthesize(&mut self, sched: &mut Schedule, text: &str, voice: &VoiceParams) -> u32 {
         let id = self.next;
         self.next += 1;
-        self.queue.push(Line { id, text: text.into(), voice: voice.clone(), ticket: None });
+        self.queue.push(Line {
+            id,
+            text: text.into(),
+            voice: voice.clone(),
+            ticket: None,
+        });
         if self.worker.is_none() {
             self.ensure(sched, None);
         }
@@ -650,18 +764,25 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
         while i < self.queue.len() {
             if self.status.state == State::Error && self.worker.is_none() {
                 let l = self.queue.remove(i);
-                self.outcomes.push((l.id, Outcome::Failed(self.status.error.clone())));
+                self.outcomes
+                    .push((l.id, Outcome::Failed(self.status.error.clone())));
                 continue;
             }
             if self.ready() {
                 let dev = self.status.device.unwrap_or(Device::Gpu);
                 let l = &mut self.queue[i];
-                let t = *l.ticket.get_or_insert_with(|| sched.request(Want::Slot(dev)));
+                let t = *l
+                    .ticket
+                    .get_or_insert_with(|| sched.request(Want::Slot(dev)));
                 if sched.granted(t) {
                     let l = self.queue.remove(i);
                     self.pending.insert(l.id, t);
                     if let Some(w) = &mut self.worker {
-                        w.post(ToVoice::Speak { id: l.id, text: l.text, voice: l.voice });
+                        w.post(ToVoice::Speak {
+                            id: l.id,
+                            text: l.text,
+                            voice: l.voice,
+                        });
                     }
                     continue;
                 }
@@ -672,7 +793,9 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
 
     pub fn on_message(&mut self, sched: &mut Schedule, now: f64, msg: FromVoice) {
         match msg {
-            FromVoice::Progress { loaded, total } => self.status.progress = if total > 0.0 { loaded / total } else { 0.0 },
+            FromVoice::Progress { loaded, total } => {
+                self.status.progress = if total > 0.0 { loaded / total } else { 0.0 }
+            }
             FromVoice::Ready { ms } => {
                 self.counters.load_ms = ms;
                 self.status.progress = 1.0;
@@ -693,13 +816,21 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
                     self.outcomes.push((id, Outcome::Done(clip)));
                 }
             }
-            FromVoice::Error { id: Some(id), message, .. } => {
+            FromVoice::Error {
+                id: Some(id),
+                message,
+                ..
+            } => {
                 if let Some(t) = self.pending.remove(&id) {
                     sched.free(t);
                     self.outcomes.push((id, Outcome::Failed(message)));
                 }
             }
-            FromVoice::Error { id: None, message, restart } => {
+            FromVoice::Error {
+                id: None,
+                message,
+                restart,
+            } => {
                 let failed_on = self.status.device;
                 self.status.error = message;
                 self.unload_engine(sched);
@@ -712,7 +843,8 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
                     self.restarts += 1;
                     self.status.state = State::Off;
                     self.ensure(sched, None);
-                } else if failed_on == Some(Device::Gpu) && self.settings.device == DeviceMode::Auto {
+                } else if failed_on == Some(Device::Gpu) && self.settings.device == DeviceMode::Auto
+                {
                     // Auto: the graphics card could not start the voices, so use the processor instead.
                     self.ensure(sched, Some(Device::Cpu));
                 }
@@ -731,7 +863,9 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
         self.clips.insert(k, (self.clip_tick, clip.clone()));
         self.cache_bytes += bytes;
         while self.cache_bytes > CACHE_BYTES {
-            let Some(old) = self.clips.iter().min_by_key(|e| e.1.0).map(|e| e.0.clone()) else { break };
+            let Some(old) = self.clips.iter().min_by_key(|e| e.1.0).map(|e| e.0.clone()) else {
+                break;
+            };
             if let Some((_, c)) = self.clips.remove(&old) {
                 self.cache_bytes -= c.bytes();
             }
@@ -749,9 +883,24 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
             lines: c.lines,
             queued: self.pending.len() + self.queue.len(),
             last_ms: c.last_ms,
-            avg_ms: if c.lines > 0 { c.total_ms / c.lines as f64 } else { 0.0 },
-            rtf: if c.audio_seconds > 0.0 { c.total_ms / 1000.0 / c.audio_seconds } else { 0.0 },
-            busy: (c.recent.iter().filter(|r| r.0 >= now - BUSY_WINDOW_MS).map(|r| r.1).sum::<f64>() / BUSY_WINDOW_MS).min(1.0),
+            avg_ms: if c.lines > 0 {
+                c.total_ms / c.lines as f64
+            } else {
+                0.0
+            },
+            rtf: if c.audio_seconds > 0.0 {
+                c.total_ms / 1000.0 / c.audio_seconds
+            } else {
+                0.0
+            },
+            busy: (c
+                .recent
+                .iter()
+                .filter(|r| r.0 >= now - BUSY_WINDOW_MS)
+                .map(|r| r.1)
+                .fold(0.0, |a, b| a + b)
+                / BUSY_WINDOW_MS)
+                .min(1.0),
             cached_clips: self.clips.len(),
             cache_bytes: self.cache_bytes,
             cache_hits: self.cache_hits,
@@ -786,14 +935,16 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
         self.counters = VoiceCounters::default();
         for (id, t) in std::mem::take(&mut self.pending) {
             sched.free(t);
-            self.outcomes.push((id, Outcome::Failed("voice unloaded".into())));
+            self.outcomes
+                .push((id, Outcome::Failed("voice unloaded".into())));
         }
         for l in std::mem::take(&mut self.queue) {
             if let Some(t) = l.ticket {
                 sched.cancel(t);
                 sched.free(t);
             }
-            self.outcomes.push((l.id, Outcome::Failed("voice unloaded".into())));
+            self.outcomes
+                .push((l.id, Outcome::Failed("voice unloaded".into())));
         }
     }
 
@@ -822,7 +973,11 @@ impl<W: Worker<Message = ToVoice>> VoiceService<W> {
         }
         if self.settings.device != DeviceMode::Auto {
             self.manual = true;
-            let d = if self.settings.device == DeviceMode::Gpu { Device::Gpu } else { Device::Cpu };
+            let d = if self.settings.device == DeviceMode::Gpu {
+                Device::Gpu
+            } else {
+                Device::Cpu
+            };
             self.auto_start(sched, Some(d));
             return;
         }
@@ -865,7 +1020,11 @@ mod tests {
         }
     }
     fn factory<M: 'static>() -> (Rc<RefCell<Log<M>>>, impl FnMut() -> Fake<M>) {
-        let log = Rc::new(RefCell::new(Log { made: 0, sent: vec![], terminated: vec![] }));
+        let log = Rc::new(RefCell::new(Log {
+            made: 0,
+            sent: vec![],
+            terminated: vec![],
+        }));
         let l = log.clone();
         (log, move || {
             let mut b = l.borrow_mut();
@@ -885,23 +1044,51 @@ mod tests {
         s.start_models();
         llm.ensure(&mut s, 0.0, Some(Device::Gpu));
         assert_eq!(log.borrow().made, 1);
-        assert!(matches!(log.borrow().sent[0][..], [ToLlm::Load { device: Device::Gpu }]));
-        llm.on_message(&mut s, 1.0, FromLlm::Error { id: None, message: "graphics device lost".into(), restart: true });
+        assert!(matches!(
+            log.borrow().sent[0][..],
+            [ToLlm::Load {
+                device: Device::Gpu
+            }]
+        ));
+        llm.on_message(
+            &mut s,
+            1.0,
+            FromLlm::Error {
+                id: None,
+                message: "graphics device lost".into(),
+                restart: true,
+            },
+        );
         assert!(log.borrow().terminated[0]);
         assert_eq!(log.borrow().made, 2);
-        assert!(matches!(log.borrow().sent[1][..], [ToLlm::Load { device: Device::Gpu }]));
+        assert!(matches!(
+            log.borrow().sent[1][..],
+            [ToLlm::Load {
+                device: Device::Gpu
+            }]
+        ));
         assert_eq!(llm.status.state, State::Loading);
         llm.unload(&mut s);
     }
 
     #[test]
     fn the_files_name_their_caches_apart_from_the_ts_clients() {
-        assert!(llm_cache().starts_with("littlelives-rs-llm-") && !llm_cache().starts_with("littlelives-llm-"));
-        assert!(voice_cache().starts_with("littlelives-rs-voice-") && !voice_cache().starts_with("littlelives-voice-"));
+        assert!(
+            llm_cache().starts_with("littlelives-rs-llm-")
+                && !llm_cache().starts_with("littlelives-llm-")
+        );
+        assert!(
+            voice_cache().starts_with("littlelives-rs-voice-")
+                && !voice_cache().starts_with("littlelives-voice-")
+        );
         let f = llm_files("https://x.test/");
         assert_eq!(f[0].url, "https://x.test/llm/lfm2.5-350m/model.llpkz");
         assert!(crate::files::packed(&f[0].url) && !crate::files::packed(&f[1].url));
-        assert!(voice_files("/").iter().all(|f| f.sha256.as_deref().is_some_and(|s| s.len() == 64)));
+        assert!(
+            voice_files("/")
+                .iter()
+                .all(|f| f.sha256.as_deref().is_some_and(|s| s.len() == 64))
+        );
     }
 
     #[test]
@@ -912,10 +1099,26 @@ mod tests {
         s.start_models();
         llm.ensure(&mut s, 0.0, Some(Device::Gpu));
         for _ in 0..MAX_RESTARTS {
-            llm.on_message(&mut s, 0.0, FromLlm::Error { id: None, message: "lost".into(), restart: true });
+            llm.on_message(
+                &mut s,
+                0.0,
+                FromLlm::Error {
+                    id: None,
+                    message: "lost".into(),
+                    restart: true,
+                },
+            );
         }
         assert_eq!(log.borrow().made, 1 + MAX_RESTARTS as usize);
-        llm.on_message(&mut s, 0.0, FromLlm::Error { id: None, message: "lost".into(), restart: true });
+        llm.on_message(
+            &mut s,
+            0.0,
+            FromLlm::Error {
+                id: None,
+                message: "lost".into(),
+                restart: true,
+            },
+        );
         assert_eq!(llm.status.state, State::Error);
         assert_eq!(log.borrow().made, 1 + MAX_RESTARTS as usize);
     }
@@ -925,7 +1128,13 @@ mod tests {
         let (log, spawn) = factory::<ToLlm>();
         let mut s = Schedule::new();
         let mut llm = LlmService::new(spawn);
-        let ask = |deadline| Ask { messages: vec![], params: MODEL.defaults.clone(), reply: String::new(), lead: String::new(), deadline };
+        let ask = |deadline| Ask {
+            messages: vec![],
+            params: MODEL.defaults.clone(),
+            reply: String::new(),
+            lead: String::new(),
+            deadline,
+        };
         let late = llm.generate(&mut s, 0.0, ask(100.0));
         let a = llm.generate(&mut s, 0.0, ask(f64::MAX));
         assert_eq!(log.borrow().made, 0, "models may not start yet");
@@ -936,12 +1145,20 @@ mod tests {
         // A job holds the card: the reply waits for its turn, and the late one is skipped at its deadline.
         let card = s.request(Want::Slot(Device::Gpu));
         llm.poll(&mut s, 50.0);
-        assert!(!log.borrow().sent[0].iter().any(|m| matches!(m, ToLlm::Generate { .. })));
+        assert!(
+            !log.borrow().sent[0]
+                .iter()
+                .any(|m| matches!(m, ToLlm::Generate { .. }))
+        );
         llm.poll(&mut s, 150.0);
         assert!(matches!(llm.take_outcomes()[..], [(id, Outcome::Skipped)] if id == late));
         s.free(card);
         llm.poll(&mut s, 160.0);
-        assert!(log.borrow().sent[0].iter().any(|m| matches!(m, ToLlm::Generate { id, .. } if *id == a)));
+        assert!(
+            log.borrow().sent[0]
+                .iter()
+                .any(|m| matches!(m, ToLlm::Generate { id, .. } if *id == a))
+        );
         // The card is the reply's until it is done.
         let other = s.request(Want::Slot(Device::Gpu));
         assert!(!s.granted(other));
@@ -951,13 +1168,25 @@ mod tests {
     }
 
     fn vs(device: DeviceMode) -> VoiceSettings {
-        VoiceSettings { voices: true, device, language: "en".into() }
+        VoiceSettings {
+            voices: true,
+            device,
+            language: "en".into(),
+        }
     }
     fn voice() -> VoiceParams {
-        VoiceParams { style: "M1".into(), pitch: 1.0, depth: 1.0, speed: 1.0 }
+        VoiceParams {
+            style: "M1".into(),
+            pitch: 1.0,
+            depth: 1.0,
+            speed: 1.0,
+        }
     }
     fn clip(n: usize) -> Clip {
-        Clip { samples: vec![0.5; n], visemes: vec![0.0, 0.0] }
+        Clip {
+            samples: vec![0.5; n],
+            visemes: vec![0.0, 0.0],
+        }
     }
 
     #[test]
@@ -969,16 +1198,42 @@ mod tests {
         assert_eq!(log.borrow().made, 0);
         s.start_models();
         v.poll(&mut s);
-        assert!(matches!(log.borrow().sent[0][..], [ToVoice::Load { device: Device::Gpu }]));
-        v.on_message(&mut s, 0.0, FromVoice::Error { id: None, message: "no device".into(), restart: false });
+        assert!(matches!(
+            log.borrow().sent[0][..],
+            [ToVoice::Load {
+                device: Device::Gpu
+            }]
+        ));
+        v.on_message(
+            &mut s,
+            0.0,
+            FromVoice::Error {
+                id: None,
+                message: "no device".into(),
+                restart: false,
+            },
+        );
         assert!(log.borrow().terminated[0]);
-        assert!(matches!(log.borrow().sent[1][..], [ToVoice::Load { device: Device::Cpu }]));
+        assert!(matches!(
+            log.borrow().sent[1][..],
+            [ToVoice::Load {
+                device: Device::Cpu
+            }]
+        ));
         assert_eq!(v.status.device, Some(Device::Cpu));
         // A manual card is never overridden.
         let (log, spawn) = factory::<ToVoice>();
         let mut v = VoiceService::new(vs(DeviceMode::Gpu), spawn);
         v.apply_settings(&mut s);
-        v.on_message(&mut s, 0.0, FromVoice::Error { id: None, message: "no device".into(), restart: false });
+        v.on_message(
+            &mut s,
+            0.0,
+            FromVoice::Error {
+                id: None,
+                message: "no device".into(),
+                restart: false,
+            },
+        );
         assert_eq!(log.borrow().made, 1);
         assert_eq!(v.status.state, State::Error);
     }
@@ -997,12 +1252,35 @@ mod tests {
         let b = v.synthesize(&mut s, "Again.", &voice());
         v.on_message(&mut s, 0.0, FromVoice::Ready { ms: 1.0 });
         v.poll(&mut s);
-        let speaks = |log: &Rc<RefCell<Log<ToVoice>>>| log.borrow().sent[0].iter().filter(|m| matches!(m, ToVoice::Speak { .. })).count();
+        let speaks = |log: &Rc<RefCell<Log<ToVoice>>>| {
+            log.borrow().sent[0]
+                .iter()
+                .filter(|m| matches!(m, ToVoice::Speak { .. }))
+                .count()
+        };
         assert_eq!(speaks(&log), 1);
-        v.on_message(&mut s, 5.0, FromVoice::Audio { id: a, clip: clip(24_000), ms: 100.0, timing: LineTiming::default() });
+        v.on_message(
+            &mut s,
+            5.0,
+            FromVoice::Audio {
+                id: a,
+                clip: clip(24_000),
+                ms: 100.0,
+                timing: LineTiming::default(),
+            },
+        );
         v.poll(&mut s);
         assert_eq!(speaks(&log), 2);
-        v.on_message(&mut s, 6.0, FromVoice::Audio { id: b, clip: clip(48_000), ms: 200.0, timing: LineTiming::default() });
+        v.on_message(
+            &mut s,
+            6.0,
+            FromVoice::Audio {
+                id: b,
+                clip: clip(48_000),
+                ms: 200.0,
+                timing: LineTiming::default(),
+            },
+        );
         assert_eq!(v.take_outcomes().len(), 2);
         let st = v.stats(6.0);
         assert_eq!((st.lines, st.avg_ms), (2, 150.0));
