@@ -1,8 +1,13 @@
 //! The game's debug hooks that read the world as the simulation's snapshot has it (D-02, `render-plan/hooks.md`):
-//! `__sims`, `__cars`, `__lights`, `__content`, `__places`. Bench builds only. The session's own hooks (`__osw`,
+//! `__sims`, `__cars`, `__lights`, `__content`, `__places`; `__llmBench` (`llm_bench`). Bench builds only, but the
+//! perf spans (`spans`), which a `dev` build's play log has too. The session's own hooks (`__osw`,
 //! `__world`, `__controls`) are the lot view's (`lot_view/play.rs`); the renderer's are in `renderer.rs`.
 
+#[cfg(feature = "bench")]
 pub mod live;
+#[cfg(all(target_arch = "wasm32", feature = "bench"))]
+pub mod llm_bench;
+#[cfg(feature = "bench")]
 pub mod renderer;
 pub mod spans;
 

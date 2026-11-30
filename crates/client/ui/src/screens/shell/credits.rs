@@ -34,7 +34,7 @@ pub(super) fn credits(b: &mut Build) {
     b.with(El::column().key("credits").gap(12.0).class("credits"), |b| {
         b.paragraph(
             "Idyll Lives is a life simulation built for the browser, with performance first.",
-            Style::new(15.0, 550),
+            Style { line: 1.5, ..Style::new(15.0, 550) },
             TEXT,
         );
         for (term, what) in ROWS {

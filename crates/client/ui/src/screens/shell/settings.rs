@@ -106,7 +106,7 @@ fn row(
                 }
             });
             if !hint.is_empty() {
-                b.add(El::text(hint, SMALL, TEXT_MUTED).wrapped());
+                b.add(El::text(hint, SMALL, TEXT_MUTED).wrapped().leading(1.4));
             }
         });
         b.with(El::row().gap(8.0).align(AlignItems::CENTER).fixed().class("control"), control);

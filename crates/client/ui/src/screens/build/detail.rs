@@ -58,7 +58,7 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
         let body = El::column().key("body").gap(6.0).w_full().min_h(0.0);
         b.scroll(body, |b| {
             if let Some(d) = &def.description {
-                b.add(El::text(d, SMALL, TEXT_MUTED).wrapped());
+                b.add(El::text(d, SMALL, TEXT_MUTED).wrapped().leading(1.35));
             }
             if let Some(o) = owned {
                 owned_block(b, ui, v, def, o);

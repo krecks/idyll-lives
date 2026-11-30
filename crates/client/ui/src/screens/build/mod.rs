@@ -495,7 +495,7 @@ fn first_tip(b: &mut Build, ui: &mut BuildUi, id: &str, words: &str, dock: [f32;
         .enter(Move::RISE);
     b.with(el, |b| {
         b.icon("icon.ui.info", 18.0, ACCENT);
-        b.add(El::text(words, SMALL, TEXT).wrapped().grow());
+        b.add(El::text(words, SMALL, TEXT).wrapped().grow().leading(1.45));
         if b.button(Button::new("Got it").tone(Tone::Plain)).clicked {
             ui.tips.push(id.to_string());
             b.ui.invalidate();

@@ -17,6 +17,8 @@ thread_local! {
     /// The calls not answered yet: their Promise's resolve and reject.
     static WAITING: RefCell<BTreeMap<u32, (Function, Function)>> = const { RefCell::new(BTreeMap::new()) };
     static NEXT: Cell<u32> = const { Cell::new(1) };
+    /// Why the client stopped (`fail_all`): a call made after it is refused at once, not left waiting.
+    static STOPPED: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// The hooks put up: `names` as `__x` (a function) or `__x.method` (a method of the object `window.__x`).
@@ -60,6 +62,9 @@ fn call(link: &Link, name: &str, given: [JsValue; MOST_ARGS]) -> Promise {
         Ok(json) => String::from(json),
         Err(err) => return Promise::reject(&err),
     };
+    if let Some(why) = STOPPED.with(|s| s.borrow().clone()) {
+        return Promise::reject(&js_sys::Error::new(&why));
+    }
     let id = NEXT.with(|next| next.replace(next.get().wrapping_add(1)));
     let promise = Promise::new(&mut |resolve, reject| {
         WAITING.with(|waiting| waiting.borrow_mut().insert(id, (resolve, reject)));
@@ -104,8 +109,10 @@ pub fn mirror(name: &str, json: &str) {
     }
 }
 
-/// The client stopped: every call still waiting fails (a tool then reports the crash, not a time-out).
+/// The client stopped: every call still waiting fails, and every later one (a tool then reports the crash, not a
+/// time-out).
 pub fn fail_all(why: &str) {
+    STOPPED.with(|s| *s.borrow_mut() = Some(why.to_string()));
     let waiting = WAITING.with(|waiting| std::mem::take(&mut *waiting.borrow_mut()));
     for (_, (_, reject)) in waiting {
         let _ = reject.call1(&JsValue::NULL, &js_sys::Error::new(why));

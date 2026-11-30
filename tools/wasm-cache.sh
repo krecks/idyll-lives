@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The game's three wasm packages (web/src/<pkg>/wasm-pkg: the simulation's, the sounds' and the voice's), and the
-# Rust client's five (web/.rs/pkg/<pkg>: client, shell, audio, ml, simworker), built once per content and kept:
+# Rust client's six (web/.rs/pkg/<pkg>: client, shell, sw, audio, ml, simworker), built once per content and kept:
 # `bun run wasm`, `bun run sound`, `bun run voice:wasm` and `cargo client-loader` (`bun run rs`, `bun run rs:dev`)
 # call it.
 #
@@ -9,7 +9,8 @@
 #
 # The Rust client's packages build in LL_RS_PROFILE (release, the default, optimised by a native wasm-opt when one
 # is on PATH, else `cargo wasm-opt`; or client-dev, as built), the client with LL_RS_FEATURES (`bench`, `dev`).
-# The audio engine has no wasm-bindgen: its package is the bare module.
+# The audio engine has no wasm-bindgen: its package is the bare module. The service worker's (sw) has wasm-bindgen's
+# classic no-modules glue: `cargo site` inlines both in the classic script `isolation-sw.js` (A-08).
 #
 # The key is a hash of everything the package is built from: the git trees of its crates and of the workspace's
 # Cargo.toml, Cargo.lock, .cargo/ and rust-toolchain.toml, the uncommitted changes to them and the untracked files
@@ -24,7 +25,7 @@ cd "$(dirname "$0")/.."
 
 mode=build
 if [ "${1:-}" = key ]; then mode=key; shift; fi
-pkg=${1:?usage: tools/wasm-cache.sh [key] sim|sound|voice|client|shell|audio|ml|simworker}
+pkg=${1:?usage: tools/wasm-cache.sh [key] sim|sound|voice|client|shell|sw|audio|ml|simworker}
 profile=release features='' bindgen=1 rs=0
 # (Everything the client and the model runtime are built from: the client crates, their path dependencies, the wgpu patch.)
 client_inputs="crates/client crates/sound crates/voice crates/sim-core/src crates/sim-core/Cargo.toml patches"
@@ -34,10 +35,11 @@ case "$pkg" in
   voice) crate=voice-wasm out=web/src/voice/wasm-pkg inputs="crates/voice crates/voice-wasm" ;;
   client) crate=client rs=1 inputs=$client_inputs features=${LL_RS_FEATURES:-} ;;
   shell) crate=client-shell rs=1 inputs="crates/client/shell crates/client/web" ;;
+  sw) crate=client-sw rs=1 inputs="crates/client/sw" ;;
   audio) crate=audio-engine rs=1 bindgen=0 inputs="crates/client/audio-engine crates/sound" ;;
   ml) crate=client-ml rs=1 inputs=$client_inputs ;;
   simworker) crate=sim-worker rs=1 inputs="crates/sim-worker crates/sim-core/src crates/sim-core/Cargo.toml crates/client/base crates/client/web" ;;
-  *) echo "tools/wasm-cache.sh: no package $pkg (sim, sound, voice, client, shell, audio, ml or simworker)" >&2; exit 2 ;;
+  *) echo "tools/wasm-cache.sh: no package $pkg (sim, sound, voice, client, shell, sw, audio, ml or simworker)" >&2; exit 2 ;;
 esac
 if [ "$rs" = 1 ]; then
   out=web/.rs/pkg/$pkg
@@ -72,15 +74,8 @@ build() {
   local wasm=target/wasm32-unknown-unknown/$profile/$lib.wasm
   mkdir -p "$1"
   if [ "$bindgen" = 1 ]; then
-    wasm-bindgen "$wasm" --target web --out-dir "$1"
-    # (The service worker's script is classic: the shell's module again with wasm-bindgen's no-modules glue, A-08;
-    # the module it makes is the same as the web target's, so only the glue is kept, as <lib>_sw.js.)
-    if [ "$pkg" = shell ]; then
-      wasm-bindgen "$wasm" --target no-modules --no-typescript --out-dir "$1/sw"
-      cmp -s "$1/sw/${lib}_bg.wasm" "$1/${lib}_bg.wasm"
-      mv "$1/sw/$lib.js" "$1/${lib}_sw.js"
-      rm -rf "$1/sw"
-    fi
+    # (The service worker's script is classic, so its glue is too.)
+    wasm-bindgen "$wasm" --target "$([ "$pkg" = sw ] && echo no-modules || echo web)" --out-dir "$1"
     wasm=$1/${lib}_bg.wasm
   else
     cp "$wasm" "$1/"

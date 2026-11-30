@@ -223,18 +223,21 @@ fn clock_zone(b: &mut Build, h: &mut Hud, v: &View) {
                 .copied()
                 .unwrap_or("");
             b.add(
+                // (`.day`: `text-transform: uppercase`; the words read as written.)
                 El::text(
-                    &format!("{weekday} · Day {}", g.clock.day),
+                    &format!("{weekday} · Day {}", g.clock.day).to_uppercase(),
                     Style::new(10.5, 600),
                     TEXT_MUTED,
                 )
                 .tabular()
+                .leading(1.1)
                 .access(Kind::Box, &format!("{weekday} · Day {}", g.clock.day))
                 .class("day tabular"),
             );
             b.add(
                 El::text(&v.time(g.clock.minute), Style::new(17.0, 650), TEXT_STRONG)
                     .tabular()
+                    .leading(1.1)
                     .access(Kind::Box, &v.time(g.clock.minute))
                     .class("clock tabular"),
             );

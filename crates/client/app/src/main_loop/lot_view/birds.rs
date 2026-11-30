@@ -304,15 +304,15 @@ pub fn street_plants(street: &Street, assets: &Manifest) -> Vec<PlantPlacement> 
         .collect()
 }
 
-/// Where the birds live round the viewed lot `view` of `world` at `hour`: the garden things outdoors, the street's
-/// plants, the woods within `range` (`GameBirds.settle`).
+/// Where the birds live round the viewed lot `view` of `world` at `hour`: its garden dressing (`garden`), the garden
+/// things outdoors, the street's plants, the woods within `range` (`GameBirds.settle`).
 ///
-/// shortcut: no garden dressing of the viewed lot (the RS lot has none drawn yet) and no roof ridge (its roof is not
-/// drawn, R-05): the doves keep to the plants; add both with the lot's garden and its roof.
+/// shortcut: no roof ridge (its roof is not drawn, R-05): the doves keep to the plants; add it with the lot's roof.
 #[allow(clippy::too_many_arguments)]
 pub fn habitat(
     world: Rc<WorldStructure>,
     view: ViewRect,
+    garden: Vec<PlantPlacement>,
     content: &client_base::content_index::Content,
     assets: &Manifest,
     street: &Street,
@@ -328,7 +328,7 @@ pub fn habitat(
         )
     });
     let plants = vec![
-        Vec::new(),
+        garden,
         outdoor_plants(&world, content, assets),
         street_plants(street, assets),
         woods,
