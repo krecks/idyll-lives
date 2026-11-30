@@ -355,6 +355,127 @@ pub fn vocab(tokenizer_json: &str, n: usize) -> Result<Vec<Packed>, String> {
     ])
 }
 
+/// The tokenizer's binary rank table (`client_ml::llm::tokenizer` reads it; RUST-PLAN.md 5: parsing the 3.3 MB
+/// `tokenizer.json` at run time costs time and memory). Little-endian: `b"LLTK"`, u32 version, u32 ids (at most
+/// 65,536); 256 × u16 the byte-level ids of the bytes; u32 merges, each u16 left, u16 right, u16 merged (the rank is
+/// the index);
+/// u32 tokens whose bytes the merges do not give in order, each u32 id, u32 length, the bytes; u32 added tokens,
+/// each u32 id, u8 special, u32 length, the text; then `\p{L}` and `\p{N}` as u32 counts of (u32 first, u32 last)
+/// code point ranges (the pre-tokenizer's classes, so the wasm carries no Unicode tables).
+pub fn tokenizer(tokenizer_json: &str) -> Result<Vec<u8>, String> {
+    let j: serde_json::Value =
+        serde_json::from_str(tokenizer_json).map_err(|e| format!("tokenizer.json: {e}"))?;
+    let m = &j["model"];
+    if m["type"] != "BPE" || m["byte_fallback"].as_bool() == Some(true) {
+        return Err("tokenizer.json: not a byte-level BPE".into());
+    }
+    let vocab = m["vocab"]
+        .as_object()
+        .ok_or("tokenizer.json: no model.vocab")?;
+    let id_of = |t: &str| -> Result<u32, String> {
+        vocab
+            .get(t)
+            .and_then(|v| v.as_u64())
+            .map(|v| v as u32)
+            .ok_or_else(|| format!("tokenizer.json: {t:?} not in the vocabulary"))
+    };
+    let back = byte_level();
+    let bytes_of = |t: &str| -> Vec<u8> { t.chars().map(|c| back[&c]).collect() };
+    let added = j["added_tokens"].as_array().cloned().unwrap_or_default();
+    let ids = vocab
+        .values()
+        .filter_map(|v| v.as_u64())
+        .chain(added.iter().filter_map(|a| a["id"].as_u64()))
+        .max()
+        .ok_or("tokenizer.json: empty")? as u32
+        + 1;
+    if ids > 1 << 16 {
+        return Err(format!("tokenizer.json: {ids} ids, the table holds 65,536"));
+    }
+    let mut out = b"LLTK".to_vec();
+    let u32s = |out: &mut Vec<u8>, v: u32| out.extend(v.to_le_bytes());
+    u32s(&mut out, 1);
+    u32s(&mut out, ids);
+    let mut known = vec![false; ids as usize];
+    let mut byte_ids = HashMap::new();
+    for (c, b) in &back {
+        byte_ids.insert(*b, id_of(&c.to_string())?);
+    }
+    for b in 0..=255u8 {
+        let id = byte_ids[&b];
+        known[id as usize] = true;
+        out.extend((id as u16).to_le_bytes());
+    }
+    let merges = m["merges"].as_array().ok_or("tokenizer.json: no merges")?;
+    u32s(&mut out, merges.len() as u32);
+    for pair in merges {
+        // `["a", "b"]`, or the older `"a b"`.
+        let (a, b) = match pair {
+            serde_json::Value::Array(p) if p.len() == 2 => (
+                p[0].as_str().unwrap_or_default().to_string(),
+                p[1].as_str().unwrap_or_default().to_string(),
+            ),
+            serde_json::Value::String(s) => {
+                let (a, b) = s
+                    .split_once(' ')
+                    .ok_or("tokenizer.json: a merge without a space")?;
+                (a.to_string(), b.to_string())
+            }
+            _ => return Err("tokenizer.json: a merge that is not a pair".into()),
+        };
+        let (l, r, n) = (id_of(&a)?, id_of(&b)?, id_of(&format!("{a}{b}"))?);
+        if known[l as usize] && known[r as usize] {
+            known[n as usize] = true;
+        }
+        for v in [l, r, n] {
+            out.extend((v as u16).to_le_bytes());
+        }
+    }
+    let extra: Vec<(&String, u32)> = vocab
+        .iter()
+        .filter_map(|(t, v)| Some((t, v.as_u64()? as u32)))
+        .filter(|&(_, id)| !known[id as usize])
+        .collect();
+    u32s(&mut out, extra.len() as u32);
+    for (t, id) in extra {
+        let b = bytes_of(t);
+        u32s(&mut out, id);
+        u32s(&mut out, b.len() as u32);
+        out.extend(b);
+    }
+    u32s(&mut out, added.len() as u32);
+    for a in &added {
+        let (Some(id), Some(t)) = (a["id"].as_u64(), a["content"].as_str()) else {
+            return Err("tokenizer.json: an added token without id or content".into());
+        };
+        u32s(&mut out, id as u32);
+        out.push(a["special"].as_bool().unwrap_or(false) as u8);
+        u32s(&mut out, t.len() as u32);
+        out.extend(t.as_bytes());
+    }
+    for class in [r"\p{L}", r"\p{N}"] {
+        let re = regex::Regex::new(&format!("^{class}$")).map_err(|e| e.to_string())?;
+        let mut ranges: Vec<(u32, u32)> = vec![];
+        let mut buf = [0u8; 4];
+        for c in (0..=0x10ffffu32).filter_map(char::from_u32) {
+            if !re.is_match(c.encode_utf8(&mut buf)) {
+                continue;
+            }
+            let c = c as u32;
+            match ranges.last_mut() {
+                Some(r) if r.1 + 1 == c => r.1 = c,
+                _ => ranges.push((c, c)),
+            }
+        }
+        u32s(&mut out, ranges.len() as u32);
+        for (a, b) in ranges {
+            u32s(&mut out, a);
+            u32s(&mut out, b);
+        }
+    }
+    Ok(out)
+}
+
 /// LFM2.5 350M's pack: the export's 4-bit weights as they are (the embedding once: the output layer reads the same
 /// bytes), norms, convolution taps and rotary tables in float32. Layers are `c` (short convolution) or `a`
 /// (attention), in `meta.layers`.

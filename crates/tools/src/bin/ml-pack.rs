@@ -2,6 +2,7 @@
 //!
 //!   cargo ml-pack list <model.onnx> [<weights, gzipped or not>]   every node and initializer
 //!   cargo ml-pack llm [<out>]     LFM2.5's pack (default web/public/llm/lfm2.5-350m/model.llpk)
+//!   cargo ml-pack tokenizer [<out>]   the tokenizer's rank table (default web/public/llm/lfm2.5-350m/tokenizer.lltk)
 //!   cargo ml-pack voice [<out>]   one Supertonic block and the four graphs' costs (default web/public/voice/supertonic-3/block.llpk)
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -55,6 +56,24 @@ fn main() {
                 );
                 Ok(())
             }
+            Some("tokenizer") => {
+                let root = ll_tools::repo_root().join("web/public/llm/lfm2.5-350m");
+                let to = args
+                    .get(1)
+                    .map(std::path::PathBuf::from)
+                    .unwrap_or_else(|| root.join("tokenizer.lltk"));
+                let tok = std::fs::read_to_string(root.join("tokenizer.json"))
+                    .map_err(|e| e.to_string())?;
+                let table = ll_tools::mlpack::tokenizer(&tok)?;
+                std::fs::write(&to, &table).map_err(|e| format!("{}: {e}", to.display()))?;
+                println!(
+                    "ml-pack: {} ({} bytes), SHA-256 {}",
+                    to.display(),
+                    table.len(),
+                    ll_tools::download::sha256_hex(&table)
+                );
+                Ok(())
+            }
             Some("voice") => {
                 let root = ll_tools::repo_root().join("web/public/voice/supertonic-3");
                 let to = args
@@ -81,7 +100,7 @@ fn main() {
                 println!("ml-pack: {} ({} bytes)", to.display(), pack.len());
                 Ok(())
             }
-            _ => Err("usage: cargo ml-pack list <model> [<weights>] | llm [<out>]".into()),
+            _ => Err("usage: cargo ml-pack list <model> [<weights>] | llm [<out>] | tokenizer [<out>] | voice [<out>]".into()),
         }
     };
     if let Err(e) = run() {

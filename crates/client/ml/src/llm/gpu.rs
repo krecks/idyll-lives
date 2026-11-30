@@ -3,8 +3,8 @@
 //! next step's embed reads it and moves the position on, so `CHAIN` steps go in one submit and their ids come back
 //! in one readback.
 
-use super::cpu::Shape;
-use super::pack::Header;
+use crate::spike::cpu::Shape;
+use crate::spike::pack::Header;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
@@ -17,46 +17,47 @@ pub const CHAIN: usize = 8;
 /// Prompt steps a submit.
 pub const PREFILL_CHAIN: usize = 64;
 
-/// What a line is written with (as `GenParams`; the sentence and start rules are ML-03's).
-#[derive(Clone, Copy, Debug)]
-pub struct Params {
-    pub max_tokens: usize,
+/// How the sampler picks (`GenParams` as the GPU reads it) and `generate.ts`'s rules it keeps on the GPU.
+#[derive(Clone, Debug, Default)]
+pub struct Sample {
     pub temperature: f32,
     pub top_k: u32,
     pub top_p: f32,
     pub penalty: f32,
     pub seed: u32,
+    /// Sentences of plain speech asked for (0: any text).
+    pub sentences: u32,
+    /// Tokens the reply may not start with (at most `MAX_BARS`).
+    pub bars: Vec<u32>,
 }
 
-impl Params {
-    pub fn greedy(max_tokens: usize) -> Params {
-        Params {
-            max_tokens,
-            temperature: 0.0,
-            top_k: 40,
-            top_p: 0.9,
-            penalty: 1.0,
-            seed: 1,
-        }
-    }
-}
+/// `avoidStart` tokens the state holds.
+pub const MAX_BARS: usize = 48;
 
-/// A reply and its times (ms, by the caller's clock).
+/// A chain's tokens, and the step (from the reply's start) whose logits were not all numbers, if any.
 #[derive(Clone, Debug, Default)]
-pub struct Reply {
+pub struct Chain {
     pub ids: Vec<u32>,
-    pub prompt_tokens: usize,
-    pub cached_tokens: usize,
-    pub prefill_ms: f64,
-    /// Tokens written after the first chain, in `decode_ms` (with the wasted ones: the GPU wrote them).
-    pub decode_tokens: usize,
-    pub decode_ms: f64,
-    /// Decode submits, and the time spent waiting on their readbacks after the first.
-    pub submits: usize,
-    pub wait_ms: f64,
-    pub stop: &'static str,
-    /// Tokens the GPU wrote past the stop (wasted).
-    pub wasted: usize,
+    pub non_finite_at: Option<usize>,
+}
+
+/// A prefix `read_prompt` keeps: where it ends, its key, the key of the prefix it extends and where that ends.
+#[derive(Clone, Debug)]
+pub struct Keep {
+    pub end: usize,
+    pub key: String,
+    pub parent: Option<(String, usize)>,
+}
+
+/// A kept prompt prefix (`generate.ts`'s `PrefixCache` entry): its tokens, the conv state after them, and the KV
+/// rows from where its parent prefix ends (all of them without a parent).
+struct Entry {
+    key: String,
+    parent: Option<String>,
+    ids: Vec<u32>,
+    base: usize,
+    conv: wgpu::Buffer,
+    kv: Option<wgpu::Buffer>,
 }
 
 fn storage(device: &wgpu::Device, label: &str, size: u64) -> wgpu::Buffer {
@@ -238,7 +239,10 @@ pub struct GpuLlm {
     ids: wgpu::Buffer,
     params: wgpu::Buffer,
     conv: wgpu::Buffer,
-    saved: Vec<wgpu::Buffer>,
+    /// The KV cache, a buffer an attention layer.
+    kv: Vec<wgpu::Buffer>,
+    rules: wgpu::Buffer,
+    subs: wgpu::Buffer,
     readback: wgpu::Buffer,
     /// A prompt step's dispatches, and the extra ones of a decode step.
     body: Vec<Op>,
@@ -248,8 +252,14 @@ pub struct GpuLlm {
     pub chain: usize,
     /// Bytes the model's buffers hold (weights, cache, scratch).
     pub gpu_bytes: u64,
-    /// The prefix cache: token ids read up to each kept part, and its saved conv state.
-    prefixes: Vec<(Vec<u32>, usize)>,
+    /// Kept prefixes, least recently used first; at most `max_prefixes`.
+    prefixes: Vec<Entry>,
+    pub max_prefixes: usize,
+    /// Tokens whose KV rows are in the cache now (positions 0..live.len()).
+    live: Vec<u32>,
+    /// The prompt being read and the reply's tokens read back so far.
+    prompt_ids: Vec<u32>,
+    written: usize,
 }
 
 const CONV_LAYER: u64 = 8192;
@@ -303,14 +313,13 @@ impl GpuLlm {
         let a = buf("a", sh.ffn as u64 * 4);
         let logits = buf("logits", sh.vocab as u64 * 4);
         let sc = buf("scores", sh.heads as u64 * ctx as u64 * 4);
-        let state = buf("state", 64);
+        let state = buf("state", 256);
         let prompt = buf("prompt", ctx as u64 * 4);
         let ids = buf("ids", ctx as u64 * 4);
         let nconv = sh.layers.iter().filter(|&&a| !a).count() as u64;
         let conv = buf("conv", nconv * CONV_LAYER);
-        let saved = (0..2)
-            .map(|_| buf("conv saved", nconv * CONV_LAYER))
-            .collect();
+        let rules = buf("rules", sh.vocab as u64 * 4);
+        let subs = buf("subs", sh.vocab as u64 * 4);
         let kv: Vec<wgpu::Buffer> = sh
             .layers
             .iter()
@@ -324,7 +333,7 @@ impl GpuLlm {
         });
         let readback = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("readback"),
-            size: 64,
+            size: 128,
             usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -476,7 +485,7 @@ impl GpuLlm {
                 &consts,
                 include_str!("wgsl/sample.wgsl"),
                 "sample",
-                layout(&device, &[false, false, false], Some(3)),
+                layout(&device, &[false, false, false, true, true], Some(5)),
             )
             .await,
             kernel(
@@ -616,6 +625,14 @@ impl GpuLlm {
                         },
                         wgpu::BindGroupEntry {
                             binding: 3,
+                            resource: rules.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 4,
+                            resource: subs.as_entire_binding(),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 5,
                             resource: params.as_entire_binding(),
                         },
                     ],
@@ -636,7 +653,9 @@ impl GpuLlm {
             ids,
             params,
             conv,
-            saved,
+            kv,
+            rules,
+            subs,
             readback,
             body,
             advance,
@@ -644,6 +663,10 @@ impl GpuLlm {
             gpu_bytes,
             chain: CHAIN,
             prefixes: vec![],
+            max_prefixes: 8,
+            live: vec![],
+            prompt_ids: vec![],
+            written: 0,
         })
     }
 
@@ -751,144 +774,237 @@ impl GpuLlm {
         enc
     }
 
-    /// Writes a reply to the prompt `parts` (token ids; the state after every part but the last is kept, and a call
-    /// that starts with the same parts reads only what differs). `stop(ids)`: the reply's length if it ends within
-    /// these ids (checked after each chain). `now`: a clock in ms.
-    pub async fn generate(
-        &mut self,
-        parts: &[Vec<u32>],
-        p: Params,
-        stop: &dyn Fn(&[u32]) -> Option<usize>,
-        now: &dyn Fn() -> f64,
-    ) -> Result<Reply, String> {
-        let t0 = now();
-        let all: Vec<u32> = parts.concat();
-        if all.len() + p.max_tokens > self.ctx || all.is_empty() {
+    /// The sampler's rule tables, one u32 a token each: `rules` the sentence automaton's transitions (a byte per
+    /// start state: finished sentences << 2 | the state after), `subs` PLAIN, BARRED or the plain token instead.
+    pub fn set_rules(&self, rules: &[u32], subs: &[u32]) {
+        self.queue.write_buffer(&self.rules, 0, as_bytes(rules));
+        self.queue.write_buffer(&self.subs, 0, as_bytes(subs));
+    }
+
+    /// Bytes the kept prefixes hold (conv states and KV rows).
+    pub fn cache_bytes(&self) -> u64 {
+        self.prefixes
+            .iter()
+            .map(|e| e.conv.size() + e.kv.as_ref().map_or(0, |b| b.size()))
+            .sum()
+    }
+
+    pub fn cached_keys(&self) -> usize {
+        self.prefixes.len()
+    }
+
+    fn find(&self, key: &str) -> Option<usize> {
+        self.prefixes.iter().position(|e| e.key == key)
+    }
+
+    /// Bytes of a KV row range in one layer's cache: (offset, size) for keys or values (`t`) of a head.
+    fn rows(&self, t: u64, head: u64, from: usize, n: usize) -> (u64, u64) {
+        let (ctx, d) = (self.ctx as u64, self.shape.head_dim as u64);
+        (
+            ((t * self.shape.kv_heads as u64 + head) * ctx + from as u64) * d * 4,
+            n as u64 * d * 4,
+        )
+    }
+
+    /// Copies the KV rows `from..from + n` of every attention layer into `stash` (`to_stash`) or back.
+    fn copy_rows(
+        &self,
+        enc: &mut wgpu::CommandEncoder,
+        stash: &wgpu::Buffer,
+        from: usize,
+        n: usize,
+        to_stash: bool,
+    ) {
+        let mut at = 0;
+        for layer in &self.kv {
+            for t in 0..2 {
+                for head in 0..self.shape.kv_heads as u64 {
+                    let (o, size) = self.rows(t, head, from, n);
+                    if to_stash {
+                        enc.copy_buffer_to_buffer(layer, o, stash, at, Some(size));
+                    } else {
+                        enc.copy_buffer_to_buffer(stash, at, layer, o, Some(size));
+                    }
+                    at += size;
+                }
+            }
+        }
+    }
+
+    /// The state after the prefix `key` back in place (its KV rows and those of the prefixes it extends, unless
+    /// they are there already, and its conv state); its length, or None if it is not kept (or a prefix it extends
+    /// has gone). A hit is used again: it and the prefixes it extends become the most recent.
+    pub fn cached(&mut self, key: &str) -> Option<usize> {
+        let i = self.find(key)?;
+        let mut chain = vec![];
+        let mut at = Some(i);
+        while let Some(k) = at {
+            let e = &self.prefixes[k];
+            if self.live.starts_with(&e.ids) {
+                break;
+            }
+            chain.push(k);
+            if e.base == 0 {
+                break;
+            }
+            let Some(p) = e.parent.as_deref().and_then(|p| self.find(p)) else {
+                // What it extends was dropped: it cannot be read back alone.
+                self.prefixes.remove(i);
+                return None;
+            };
+            at = Some(p);
+        }
+        let mut enc = self.device.create_command_encoder(&Default::default());
+        for &k in chain.iter().rev() {
+            let e = &self.prefixes[k];
+            if let Some(kv) = &e.kv {
+                self.copy_rows(&mut enc, kv, e.base, e.ids.len() - e.base, false);
+            }
+        }
+        enc.copy_buffer_to_buffer(&self.prefixes[i].conv, 0, &self.conv, 0, None);
+        self.queue.submit([enc.finish()]);
+        let len = self.prefixes[i].ids.len();
+        self.live = self.prefixes[i].ids.clone();
+        // Most recent: the hit, then what it extends (so a prefix goes before those that extend it).
+        let mut order = vec![i];
+        let mut p = self.prefixes[i].parent.clone();
+        while let Some(k) = p.as_deref().and_then(|p| self.find(p)) {
+            order.push(k);
+            p = self.prefixes[k].parent.clone();
+        }
+        let mut moved: Vec<Option<Entry>> = std::mem::take(&mut self.prefixes)
+            .into_iter()
+            .map(Some)
+            .collect();
+        let picked: Vec<Entry> = order.iter().map(|&k| moved[k].take().unwrap()).collect();
+        self.prefixes = moved.into_iter().flatten().chain(picked).collect();
+        Some(len)
+    }
+
+    /// Starts a reply to `prompt`, whose first `from` tokens are in place (`cached`; 0: nothing, the conv state
+    /// cleared). The sampler's parameters and rules go with it.
+    pub fn begin(&mut self, prompt: &[u32], from: usize, s: &Sample) -> Result<(), String> {
+        if prompt.is_empty()
+            || prompt.len() > self.ctx
+            || from >= prompt.len()
+            || s.bars.len() > MAX_BARS
+        {
             return Err(format!(
-                "spike: {} prompt tokens and {} to write, the cache holds {}",
-                all.len(),
-                p.max_tokens,
+                "a prompt of {} tokens ({from} read, {} barred starts): the cache holds {}",
+                prompt.len(),
+                s.bars.len(),
                 self.ctx
             ));
         }
-        // The deepest kept part this prompt starts with (the kept parts are one chain: each starts with the last).
-        let mut from = 0;
-        let mut slot = None;
-        for (i, (ids, _)) in self.prefixes.iter().enumerate().rev() {
-            if all.len() > ids.len() && all[..ids.len()] == ids[..] {
-                from = ids.len();
-                slot = Some(i);
-                break;
-            }
-        }
         let mut enc = self.device.create_command_encoder(&Default::default());
-        if let Some(i) = slot {
-            enc.copy_buffer_to_buffer(&self.saved[self.prefixes[i].1], 0, &self.conv, 0, None);
-            self.prefixes.truncate(i + 1);
-        } else {
+        if from == 0 {
             enc.clear_buffer(&self.conv, 0, None);
-            self.prefixes.clear();
         }
         self.queue.submit([enc.finish()]);
-        let mut prompt = vec![0u32; self.ctx];
-        prompt[..all.len()].copy_from_slice(&all);
-        self.queue.write_buffer(&self.prompt, 0, as_bytes(&prompt));
-        self.queue.write_buffer(
-            &self.state,
-            0,
-            as_bytes(&[from as u32, 0, all.len() as u32, 0, p.seed, 0, 0, 0]),
-        );
+        self.live.truncate(from);
+        let mut ids = vec![0u32; self.ctx];
+        ids[..prompt.len()].copy_from_slice(prompt);
+        self.queue.write_buffer(&self.prompt, 0, as_bytes(&ids));
+        let mut st = [0u32; 64];
+        st[0] = from as u32;
+        st[2] = prompt.len() as u32;
+        st[4] = s.seed;
+        st[6] = s.sentences;
+        st[8] = s.bars.len() as u32;
+        st[16..16 + s.bars.len()].copy_from_slice(&s.bars);
+        self.queue.write_buffer(&self.state, 0, as_bytes(&st));
         let mut pr = [0u8; 16];
-        pr[..4].copy_from_slice(&p.temperature.to_le_bytes());
-        pr[4..8].copy_from_slice(&p.top_p.to_le_bytes());
-        pr[8..12].copy_from_slice(&p.penalty.to_le_bytes());
-        pr[12..].copy_from_slice(&p.top_k.to_le_bytes());
+        pr[..4].copy_from_slice(&s.temperature.to_le_bytes());
+        pr[4..8].copy_from_slice(&s.top_p.to_le_bytes());
+        pr[8..12].copy_from_slice(&s.penalty.to_le_bytes());
+        pr[12..].copy_from_slice(&s.top_k.to_le_bytes());
         self.queue.write_buffer(&self.params, 0, &pr);
-        // The prompt, all but its last token, in chains; the state kept at the end of each kept part.
-        let mut at = from;
-        let mut ends: Vec<usize> = parts
-            .iter()
-            .scan(0, |n, x| {
-                *n += x.len();
-                Some(*n)
-            })
-            .collect();
-        ends.pop();
-        while at < all.len() - 1 {
-            let next_end = ends
+        self.prompt_ids = prompt.to_vec();
+        self.written = 0;
+        Ok(())
+    }
+
+    /// Reads the prompt from where `begin` left it to its last token (that one is the first written step's), in
+    /// chains of `PREFILL_CHAIN`; keeps the state at each `keep` end (in order).
+    pub fn read_prompt(&mut self, keep: &[Keep]) {
+        let all = self.prompt_ids.clone();
+        let last = all.len() - 1;
+        let mut at = self.live.len();
+        while at < last {
+            let next_end = keep
                 .iter()
-                .copied()
+                .map(|k| k.end)
                 .find(|&e| e > at)
-                .unwrap_or(all.len() - 1)
-                .min(all.len() - 1);
+                .unwrap_or(last)
+                .min(last);
             let n = (next_end - at).min(PREFILL_CHAIN);
             let mut enc = self.record(n, false);
             at += n;
-            if ends.contains(&at) && self.prefixes.len() < self.saved.len() {
-                let s = self.prefixes.len();
-                enc.copy_buffer_to_buffer(&self.conv, 0, &self.saved[s], 0, None);
-                self.prefixes.push((all[..at].to_vec(), s));
+            if let Some(k) = keep.iter().find(|k| k.end == at) {
+                let from = k.parent.as_ref().map_or(0, |p| p.1);
+                let conv = storage(&self.device, "prefix conv", self.conv.size());
+                enc.copy_buffer_to_buffer(&self.conv, 0, &conv, 0, None);
+                let rows = at - from;
+                let kv = (rows > 0).then(|| {
+                    let b = storage(
+                        &self.device,
+                        "prefix kv",
+                        self.rows(0, 0, 0, rows).1
+                            * 2
+                            * self.shape.kv_heads as u64
+                            * self.kv.len() as u64,
+                    );
+                    self.copy_rows(&mut enc, &b, from, rows, true);
+                    b
+                });
+                if let Some(old) = self.find(&k.key) {
+                    self.prefixes.remove(old);
+                }
+                self.prefixes.push(Entry {
+                    key: k.key.clone(),
+                    parent: k.parent.as_ref().map(|p| p.0.clone()),
+                    ids: all[..at].to_vec(),
+                    base: from,
+                    conv,
+                    kv,
+                });
+                while self.prefixes.len() > self.max_prefixes {
+                    self.prefixes.remove(0);
+                }
             }
             self.queue.submit([enc.finish()]);
         }
-        let mut reply = Reply {
-            prompt_tokens: all.len(),
-            cached_tokens: from,
-            stop: "length",
-            ..Default::default()
-        };
-        let mut t1 = now();
-        let mut first_chain = 0;
-        let mut first_wait = true;
-        let mut done = false;
-        let mut first = true;
-        while !done {
-            let chain = self.chain as u64;
-            let mut enc = self.record(self.chain, true);
-            let have = reply.ids.len() as u64;
-            enc.copy_buffer_to_buffer(&self.ids, have * 4, &self.readback, 0, Some(chain * 4));
-            self.queue.submit([enc.finish()]);
-            let w0 = now();
-            let bytes = read_back(&self.device, &self.readback, chain * 4).await;
-            if first {
-                // Until the first ids are back: the prompt and the first chain (its tokens are not counted in the
-                // decode speed, which runs from here).
-                reply.prefill_ms = now() - t0;
-                t1 = now();
-                first = false;
-                first_chain = self.chain;
-            }
-            if !first_wait {
-                reply.wait_ms += now() - w0;
-            }
-            first_wait = false;
-            reply.submits += 1;
-            if bytes.len() < self.chain * 4 {
-                return Err("spike: readback failed".into());
-            }
-            let before = reply.ids.len();
-            reply.ids.extend(
-                bytes
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|c| u32::from_le_bytes(*c)),
-            );
-            if let Some(keep) = stop(&reply.ids) {
-                reply.wasted = reply.ids.len() - keep;
-                reply.ids.truncate(keep);
-                reply.stop = "stop";
-                done = true;
-            } else if reply.ids.len() >= p.max_tokens {
-                reply.wasted = reply.ids.len() - p.max_tokens;
-                reply.ids.truncate(p.max_tokens);
-                done = true;
-            }
-            let _ = before;
+        self.live = all[..last].to_vec();
+    }
+
+    /// The next `chain` written tokens (one submit, one readback).
+    pub async fn chain(&mut self) -> Result<Chain, String> {
+        let n = self.chain;
+        if self.written + n > self.ctx {
+            return Err("past the cache's positions".into());
         }
-        reply.decode_ms = now() - t1;
-        reply.decode_tokens = (reply.ids.len() + reply.wasted).saturating_sub(first_chain);
-        Ok(reply)
+        let mut enc = self.record(n, true);
+        enc.copy_buffer_to_buffer(
+            &self.ids,
+            self.written as u64 * 4,
+            &self.readback,
+            0,
+            Some(n as u64 * 4),
+        );
+        enc.copy_buffer_to_buffer(&self.state, 20, &self.readback, 64, Some(4));
+        self.queue.submit([enc.finish()]);
+        let bytes = read_back(&self.device, &self.readback, 68).await;
+        if bytes.len() < 68 {
+            return Err("readback failed".into());
+        }
+        let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+        self.written += n;
+        self.live = self.prompt_ids.clone();
+        let odd = word(16);
+        Ok(Chain {
+            ids: (0..n).map(word).collect(),
+            non_finite_at: (odd > 0).then(|| odd as usize - 1),
+        })
     }
 }
 
