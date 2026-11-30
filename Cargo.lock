@@ -1152,6 +1152,8 @@ dependencies = [
  "artkit",
  "basisu_c_sys",
  "bytemuck",
+ "client-base",
+ "client-worldgen",
  "flate2",
  "image",
  "meshopt",

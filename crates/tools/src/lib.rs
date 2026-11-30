@@ -42,3 +42,4 @@ pub mod version;
 pub mod voicefetch;
 pub mod wasmopt;
 pub mod worldmap;
+pub mod worldsample;
