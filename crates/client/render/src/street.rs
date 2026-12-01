@@ -140,7 +140,9 @@ struct Layout {
 }
 
 impl Layout {
-    fn new(world: Rc<WorldStructure>, owned: Source) -> Layout {
+    /// `previous`: the layout before, of another town on the same land, whose plans this one takes over where it
+    /// plans just as it did (`TownStreet::new`'s `previous`).
+    fn new(world: Rc<WorldStructure>, owned: Source, previous: Option<Layout>) -> Layout {
         let key = TownStreet::layout_key(&world, Mode::Game);
         let owned = Box::new(owned);
         // SAFETY: each reference points into a box or an `Rc` this layout holds and never moves or frees before
@@ -161,7 +163,20 @@ impl Layout {
         });
         let s: *const StreetSource<'static> = &*source;
         let s: &'static StreetSource<'static> = unsafe { &*s };
-        let town = TownStreet::new(&o.planner, w, b, s, Mode::Game, None);
+        // (What the town before borrows stays till it has handed on.)
+        let (before, _held) = match previous {
+            Some(Layout {
+                town,
+                _base,
+                _source,
+                _owned,
+                _first,
+                now,
+                ..
+            }) => (Some(town), Some((_base, _source, _owned, _first, now))),
+            None => (None, None),
+        };
+        let town = TownStreet::new(&o.planner, w, b, s, Mode::Game, before);
         Layout {
             town,
             _base: base,
@@ -745,7 +760,8 @@ impl Street {
                     self.drawn.clear();
                     self.dirty.extend(self.groups.keys().copied());
                 }
-                self.layout = Some(Layout::new(world, source()));
+                let previous = if keep { self.layout.take() } else { None };
+                self.layout = Some(Layout::new(world, source(), previous));
             }
         }
         self.focus = focus;

@@ -171,6 +171,13 @@ pub struct GrassField {
     made_for: Option<WorldStructure>,
 }
 
+impl GrassField {
+    /// The world its town mask was last made for (`town_grass`).
+    pub fn made_for(&self) -> Option<&WorldStructure> {
+        self.made_for.as_ref()
+    }
+}
+
 /// 0..1 as a byte.
 fn byte(v: f64) -> u8 {
     0f64.max(255f64.min(js::round(v * 255.0))) as u8

@@ -642,6 +642,8 @@ pub struct LotView {
     /// (`relay`: asked by `stage_restart`; the stage's town remade is up once one more is).
     remade: u32,
     relay: bool,
+    /// The edited town being taken on in place, a part a frame (`overview::Relaying`).
+    relaying: Option<overview::Relaying>,
     setup: play::Setup,
     bench_speed: Option<f64>,
     /// `?bench=…&cam=build`: the game goes into Build mode as it is revealed (`bench.ts`: `controls.setMode('build')`).
@@ -2504,6 +2506,7 @@ impl LotView {
             early: Vec::new(),
             remade: 0,
             relay: false,
+            relaying: None,
             setup: play::Setup {
                 page: url.to_string(),
                 settings: setup.0,
@@ -2957,6 +2960,26 @@ impl LotView {
                 }
                 self.lamps_off = Some(off);
             }
+            // The edited town taken on in place, its next part (all that is left when another world is in).
+            let fresh = self.viewed && delivery.world.as_ref().is_some_and(|w| w.meshes.is_some());
+            while let Some(r) = &mut self.relaying {
+                let done = r.step(
+                    (&mut self.lot, &mut self.ground, &self.street),
+                    (&self.assets, &self.content, &self.looks),
+                    &renderer.gpu,
+                );
+                renderer.gate.scene_changed();
+                if done {
+                    let world = r.world.clone();
+                    self.relaying = None;
+                    self.builds.adopt(seen_of(&world));
+                    self.sims_due = Some(world);
+                    self.remade += 1;
+                }
+                if !fresh {
+                    break;
+                }
+            }
             let more = bridge.alive() && self.lot.is_none();
             // A world from the simulation (they come only for the newest view; the first after `set_view` has the
             // plot's meshes): patched into what is on screen (a door opened, a crop grew: no build), or it waits
@@ -2966,22 +2989,26 @@ impl LotView {
             {
                 let view = self.viewing.map(|[x, z, w, d]| ViewRect { x, z, w, d });
                 let is = Now::default();
-                // (New game's stage's edited town: taken on in place where it can be, else built, U-07H.)
+                // (New game's stage's edited town: taken on in place where it can be, a part a frame, else built,
+                // U-07H, U-07J.)
                 let asked = std::mem::take(&mut self.relay);
                 let relaid = asked
-                    && overview::relay_town(
-                        &world,
-                        view.as_ref(),
-                        self.world.as_deref(),
-                        (&self.builds, self.stream),
-                        (&mut self.lot, &mut self.ground, &self.street),
-                        (&self.assets, &self.content, &self.looks),
-                        &renderer.gpu,
-                    );
-                if relaid {
-                    self.builds.adopt(seen_of(&world));
-                    self.sims_due = Some(world.clone());
-                    self.remade += 1;
+                    .then(|| {
+                        let ready =
+                            self.assets.is_some() && self.content.is_some() && self.looks.is_some();
+                        overview::relay_town(
+                            &world,
+                            view.as_ref(),
+                            self.world.as_deref(),
+                            (&self.builds, self.stream),
+                            (&mut self.lot, &mut self.ground, &self.street),
+                            ready,
+                            &renderer.gpu,
+                        )
+                    })
+                    .flatten();
+                if let Some(r) = relaid {
+                    self.relaying = Some(r);
                     renderer.gate.scene_changed();
                 } else if let Step::Patch(things) = {
                     // (One that could not be taken on in place is built whole.)
