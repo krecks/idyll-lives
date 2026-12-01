@@ -275,6 +275,11 @@ fn lagarde(s: Surface) -> vec3f {
 /// A row with `OWN_LIGHT` (residents, quilts: H-02) gives each light's diffuse share and highlight itself, as today's
 /// per-material `lightDiffuseLambertPS` and `lightSpecularBlinnPS` do: `own_diffuse(s, to)`, `own_shine(s, to, h, c)`.
 fn light_from(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f) {
+    light_add(l, s, to, colour, 1.0);
+}
+
+/// `light_from`, its highlight `highlights` of what it would be (0: a light that gives none).
+fn light_add(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f, highlights: f32) {
 #if OWN_LIGHT
     let c = colour * own_diffuse(s, to);
 #else
@@ -288,13 +293,18 @@ fn light_from(l: ptr<function, Light>, s: Surface, to: vec3f, colour: vec3f) {
 #else
     let shine = blinn(s.gloss, s.n, h);
 #endif
-    (*l).specular += c * shine * (spec + (1.0 - spec) * pow5(1.0 - saturate(dot(s.v, h))));
+    (*l).specular += c * (highlights * shine) * (spec + (1.0 - spec) * pow5(1.0 - saturate(dot(s.v, h))));
 }
 
 /// Adds the sun (or the moon) with its cast shadow, `share` of it (1 out of doors; a room's share of the sky's light
 /// and a basement's are H-03's).
 fn light_sun(l: ptr<function, Light>, s: Surface, share: f32) {
     light_from(l, s, frame.sun_dir.xyz, frame.sun_colour.rgb * (share * sun_shadow(s.world, s.ng) * cloud_shade(s.world)));
+    // A preview studio's other lights (none in the game): no shadows, as today's.
+    for (var i = 0u; i < u32(frame.extra[1].w); i++) {
+        let to = frame.extra[2u * i];
+        light_add(l, s, to.xyz, frame.extra[2u * i + 1u].rgb * share, to.w);
+    }
 }
 
 /// The share of the sun a cloud's shadow leaves at `world` (today's shaders/clouds.ts: the map read where the point

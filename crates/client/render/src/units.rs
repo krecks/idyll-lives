@@ -108,6 +108,8 @@ pub struct FrameBlock {
     pub plants: [f32; 4],
     /// The sky, the land's veil and the water (H-07).
     pub outdoor: OutdoorBlock,
+    /// A preview studio's lights past the sun (R-20; `set_extra`).
+    pub extra: [[f32; 4]; 6],
 }
 
 /// `wgsl/frame.wgsl`'s `Outdoor` (its comments say what each field is).
@@ -254,6 +256,29 @@ impl Default for FrameBlock {
     }
 }
 
+/// The most lights a preview studio has past its key (`FrameBlock::extra`).
+pub const EXTRA_LIGHTS: usize = 3;
+
+/// A directional light of a preview studio's past its key (R-20: `studio.ts` and `itemScene.ts` `lights`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct StudioLight {
+    /// The way the light travels (game space; need not be unit).
+    pub way: [f64; 3],
+    /// In the look's units (as the sun's).
+    pub strength: f64,
+    pub colour: [f64; 3],
+    /// It gives highlights (PlayCanvas's `affectSpecularity`).
+    pub highlights: bool,
+}
+
+/// A preview studio's own look past its stage light: its other lights and the image processing's contrast after the
+/// tone mapping (`pageLook`'s `contrast`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct StudioLights {
+    pub lights: Vec<StudioLight>,
+    pub contrast: f64,
+}
+
 impl FrameBlock {
     /// The hour's light (a lighting step; today's `applyLighting`): the sun, the sky's fill, the environment's
     /// strength, the haze and the daylight. The look's sun and sky colours are used as linear; the haze is the
@@ -278,6 +303,30 @@ impl FrameBlock {
         let twice = |c: f64| to_linear(to_linear(c)) as f32;
         let c = &l.clear_color;
         self.fog = [twice(c.r), twice(c.g), twice(c.b), look.fog as f32];
+    }
+
+    /// A preview studio's lights past its key (`studio`; none: the game's), at most `EXTRA_LIGHTS`: each light's way
+    /// (where it travels, game space), strength in the look's units, colour (linear) and whether it gives highlights.
+    pub fn set_extra(&mut self, studio: Option<&StudioLights>) {
+        self.extra = [[0.0; 4]; 6];
+        for (i, l) in studio
+            .map_or(&[][..], |s| &s.lights)
+            .iter()
+            .take(EXTRA_LIGHTS)
+            .enumerate()
+        {
+            let n = l.way.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-9);
+            let to = l.way.map(|v| (-v / n) as f32);
+            self.extra[2 * i] = [to[0], to[1], to[2], if l.highlights { 1.0 } else { 0.0 }];
+            let k = l.strength * SUN_UNITS;
+            self.extra[2 * i + 1] = [
+                (l.colour[0] * k) as f32,
+                (l.colour[1] * k) as f32,
+                (l.colour[2] * k) as f32,
+                0.0,
+            ];
+        }
+        self.extra[1][3] = studio.map_or(0, |s| s.lights.len().min(EXTRA_LIGHTS)) as f32;
     }
 
     /// The sky file's ambient harmonics (`.pcenv`'s `sh`: PlayCanvas's nine × RGB, in its space, the game's
@@ -469,7 +518,7 @@ mod tests {
         assert_eq!(
             members,
             offsets!(FrameBlock: view_proj, sun_proj, eye, sun_dir, sun_colour, sun_map, sky, ground, hemi, sh, fog, haze, cloud, pixel, look, rooms, plants,
-                outdoor)
+                outdoor, extra)
         );
         assert_eq!(size as usize, size_of::<FrameBlock>());
         let (members, size) = wgsl_struct("frame.wgsl", "Rooms");

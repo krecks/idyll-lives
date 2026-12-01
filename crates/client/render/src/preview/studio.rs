@@ -11,12 +11,14 @@
 //! for it, the owner runs `build` and gives them back with `built`. Meanwhile the studio is not `ready`.
 
 use super::portraits::{Row, Stand};
+use crate::assets::sky::SkyFile;
 use crate::device::Gpu;
 use crate::frame::{Diag, Frame};
 use crate::lot::{Camera, Light, Lot, Scene, Surface};
 use crate::pipelines::{Layouts, Set};
 use crate::residents::{self, Residents, View};
 use crate::sun_shadow::SunShadow;
+use crate::units::{StudioLight, StudioLights};
 use client_base::content_index::Content;
 use client_base::protocol_build::{SimInfo, SimLook};
 use client_base::render_types::{Shading, WallMode};
@@ -48,10 +50,27 @@ const FIELDS: [SimField; 16] = [
 ];
 const HEADER_LEN: usize = 6;
 
+/// The studio's other lights (`studio.ts` `lights`): a cool fill from the right without highlights, two rims from
+/// behind; and its contrast after the tone mapping (`CONTRAST`).
+pub fn studio_lights() -> StudioLights {
+    let light = |way, strength, colour, highlights| StudioLight {
+        way,
+        strength,
+        colour,
+        highlights,
+    };
+    StudioLights {
+        lights: vec![
+            light([0.78, -0.2, -0.6], 0.95, [0.84, 0.9, 1.0], false),
+            light([0.45, -0.4, 0.8], 2.8, [1.0, 0.96, 0.92], true),
+            light([-0.6, -0.3, 0.75], 1.5, [0.86, 0.92, 1.0], true),
+        ],
+        contrast: 1.08,
+    }
+}
+
 /// The studio's light (`studio.ts` `lights`, in the dev pages' units as `page_lighting`): the warm key from the upper
-/// left of the view, the sky's fill, the sky's reflections at 0.7, exposure 1.15.
-/// shortcut: the lit core has one directional light, so the cool fill (0.95) and the two rims (2.8, 1.5) are not
-/// drawn and the image processing's contrast 1.08 is the page's 1; upgrade when the surfaces take more lights.
+/// left of the view, the sky's fill, the sky's reflections at 0.7, exposure 1.15 (the other lights: `studio_lights`).
 pub fn studio_lighting() -> Lighting {
     let rgb = |r, g, b| RGB { r, g, b };
     let d: [f64; 3] = [-0.5, -0.58, -0.64];
@@ -111,6 +130,8 @@ pub struct Studio {
     shadows: Vec<f32>,
     built_key: String,
     pub shading: Shading,
+    /// The sky the lot has (`set_sky`).
+    sky: Option<Rc<SkyFile>>,
 }
 
 impl Studio {
@@ -130,6 +151,7 @@ impl Studio {
         // (The portrait rows stand from x 40 m to 136 m.)
         let mut lot = Lot::new(gpu, layouts, set, &scene, &[], [70.0, 1.0, 0.0], 80.0, sun)?;
         lot.stage = Some(studio_lighting());
+        lot.studio = Some(studio_lights());
         lot.clear = Some([0.0; 3]);
         lot.keep_depth = true;
         lot.residents = Some(Residents::new(gpu, set, &mut lot.core, plain));
@@ -146,7 +168,17 @@ impl Studio {
             shadows: vec![0.0; MAX_CHARACTERS * 16],
             built_key: String::new(),
             shading: Shading::Soft,
+            sky: None,
         })
+    }
+
+    /// The sky's reflections and ambient light (`environment.sky`, as today's `loadEnvironment`; until it comes: the
+    /// lit core's harmonics and no reflections).
+    pub fn set_sky(&mut self, gpu: &Gpu, sky: &Rc<SkyFile>) {
+        if !self.sky.as_ref().is_some_and(|s| Rc::ptr_eq(s, sky)) {
+            self.lot.set_sky(gpu, sky);
+            self.sky = Some(sky.clone());
+        }
     }
 
     /// The residents (not while they are out for a build).

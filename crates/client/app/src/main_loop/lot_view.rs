@@ -587,6 +587,8 @@ pub struct LotView {
     /// The previews a bench build's URL asks for (R-20; `lot_view/previews.rs`).
     #[cfg(feature = "bench")]
     previews: Option<previews::Previews>,
+    /// The sky's file once it came (the lots made later and the preview studios take it).
+    sky: Option<Rc<SkyFile>>,
     /// Build mode's screens' pictures: the catalog's and the item's stage (U-04, `lot_view/pictures.rs`).
     pub pictures: RefCell<pictures::Pictures>,
     /// The residents' faces on the HUD (`lot_view/faces.rs`).
@@ -865,11 +867,17 @@ impl Fetched {
 /// The Rust client's sky file: the manifest's `environment.sky` (the TS client's `.pcenv`) beside it as `.sky`
 /// (`cargo envconv` writes both).
 fn sky_url(assets: &Assets) -> Option<String> {
-    let url = assets.entries.get("environment.sky")?["url"].as_str()?;
-    Some(format!("{}.sky", url.strip_suffix(".pcenv").unwrap_or(url)))
+    Some(sky_file(
+        assets.entries.get("environment.sky")?["url"].as_str()?,
+    ))
 }
 
-async fn sky(url: &str) -> Result<SkyFile, String> {
+/// The sky file beside `environment.sky`'s `.pcenv`.
+pub(super) fn sky_file(url: &str) -> String {
+    format!("{}.sky", url.strip_suffix(".pcenv").unwrap_or(url))
+}
+
+pub(super) async fn sky(url: &str) -> Result<SkyFile, String> {
     let raw = gunzip(&bytes(url).await?)
         .await
         .map_err(|e| e.to_string())?;
@@ -1724,6 +1732,18 @@ async fn dev_page(
             1.0,
             crate::dev::Running::Still(client_render::lot::page_lighting()),
         ),
+        crate::dev::Page::Poses(spec) => {
+            let (lawn, orbit, reach, bench) = poses_page(&mut scene, &spec, &assets).await?;
+            let lawn = spec.ground.then_some(lawn);
+            (
+                lawn,
+                orbit,
+                0.8,
+                0.05,
+                reach,
+                crate::dev::Running::Poses(Box::new(bench)),
+            )
+        }
         crate::dev::Page::Clips(spec) => {
             let (lawn, orbit, square) = clips_page(&mut scene, &spec, &assets).await?;
             let light = crate::dev::clips::Spec::lighting();
@@ -1738,7 +1758,7 @@ async fn dev_page(
         let half = [w as f32 / 2.0, d as f32 / 2.0];
         // (The residents' pages' own green; the others `pcStage.ts`'s.)
         let green = match running {
-            crate::dev::Running::Characters(_) => crate::dev::LAWN,
+            crate::dev::Running::Characters(_) | crate::dev::Running::Poses(_) => crate::dev::LAWN,
             crate::dev::Running::Still(_) => crate::dev::clips::LAWN,
         };
         let lawn = scene.ground([0.0; 3], half, slot, colour(green));
@@ -1761,6 +1781,87 @@ async fn dev_page(
     ))
 }
 
+/// A model as the lot's things build it, for a dev page: its templates (a moving part each) and what is known of it.
+#[cfg(feature = "dev")]
+async fn dev_model(
+    scene: &mut Scene,
+    assets: &Assets,
+    key: &str,
+) -> Result<(Vec<usize>, Rc<client_scene::objects::TemplateInfo>), String> {
+    let material = |key: &str| -> Option<MaterialEntry> {
+        serde_json::from_value(assets.entries.get(key)?.clone()).ok()
+    };
+    let value = assets.entries.get(key).ok_or(format!("no model {key}"))?;
+    let entry: ModelEntryX =
+        serde_json::from_value(value.clone()).map_err(|e| format!("{key}: {e}"))?;
+    let url = entry.entry.url.clone().ok_or(format!("{key}: no file"))?;
+    let copy = assets.copies.get(&url).cloned().unwrap_or(url);
+    let file = bytes(&copy).await.and_then(|b| model::read(&b))?;
+    Ok(contents::model_parts(scene, &entry, &file, &material))
+}
+
+/// The pose bench's scene (`debug/poses.ts`, `?dev=poses`): the content read beside the page, each station's object
+/// placed as it stands (its model at the middle of its footprint, at rest; a kind without a model draws nothing, as
+/// the TS's), and the residents built on them: the lawn's size, the orbit, the sun map's reach and the bench.
+#[cfg(feature = "dev")]
+async fn poses_page(
+    scene: &mut Scene,
+    spec: &crate::dev::poses::Spec,
+    assets: &Assets,
+) -> Result<
+    (
+        (f64, f64),
+        (f64, f64, f64, [f64; 3]),
+        f64,
+        crate::dev::poses::Bench,
+    ),
+    String,
+> {
+    for p in &spec.problems {
+        web_sys::console::warn_1(&format!("poses: {p}").into());
+    }
+    let content = Rc::new(Content::new(&content(&spec.page).await?).map_err(|e| e.to_string())?);
+    let layout = crate::dev::poses::layout(spec, &content);
+    let mut models: HashMap<String, Vec<usize>> = HashMap::new();
+    for o in &layout.objects {
+        let key = content
+            .object(&o.def)
+            .map_or_else(|| format!("model.{}", o.def), |d| d.model.clone());
+        if !models.contains_key(&key) {
+            let made = match assets.entries.contains_key(&key) {
+                true => dev_model(scene, assets, &key).await?.0,
+                false => Vec::new(),
+            };
+            models.insert(key.clone(), made);
+        }
+        let mut place = IDENTITY;
+        (place[12], place[14]) = (o.x + o.w / 2.0, o.z + o.d / 2.0);
+        for &t in &models[&key] {
+            scene.place(t, &place, flags::SHOWN | flags::CASTS_SUN);
+        }
+    }
+    let (registry, view) =
+        residents::registry_and_view(assets).ok_or("no manifest for the characters")?;
+    let hair = client_worldgen::household::Palettes::of(&registry).hair;
+    let chars = client_scene::characters::residents::Characters::new(
+        view,
+        registry,
+        Some(content.clone()),
+        false,
+        true,
+    );
+    let bench = crate::dev::poses::Bench::make(
+        spec,
+        &layout,
+        &content,
+        &hair,
+        chars,
+        &mut residents::Fetch,
+    )
+    .await?;
+    Ok((layout.lawn(), layout.orbit(spec), layout.reach(), bench))
+}
+
 /// The clips page's models (`debug/clips.ts`, D-03), each part posed by its file's clips as `clipBench.ts` plays them
 /// (held at `t`; else as at the page's first moment), placed in rows: the lawn's size, the orbit and the sun map's
 /// reach. shortcut: framed for a 16:9 canvas (the page is built before its canvas is known); a page of another shape
@@ -1774,9 +1875,6 @@ async fn clips_page(
     use client_scene::math::multiply;
     use client_scene::model_clips::{Playing, part_pose};
     use client_scene::object_motion::bench::{Kind, shown_clips, times};
-    let material = |key: &str| -> Option<MaterialEntry> {
-        serde_json::from_value(assets.entries.get(key)?.clone()).ok()
-    };
     let keys: Vec<String> = if spec.keys.is_empty() {
         let mut k: Vec<String> = (assets.entries.iter())
             .filter(|(k, v)| k.starts_with("model.") && v.get("motions").is_some())
@@ -1791,12 +1889,7 @@ async fn clips_page(
     let mut benches = Vec::new();
     for key in &keys {
         let value = assets.entries.get(key).ok_or(format!("no model {key}"))?;
-        let entry: ModelEntryX =
-            serde_json::from_value(value.clone()).map_err(|e| format!("{key}: {e}"))?;
-        let url = entry.entry.url.clone().ok_or(format!("{key}: no file"))?;
-        let copy = assets.copies.get(&url).cloned().unwrap_or(url);
-        let file = bytes(&copy).await.and_then(|b| model::read(&b))?;
-        let (templates, info) = contents::model_parts(scene, &entry, &file, &material);
+        let (templates, info) = dev_model(scene, assets, key).await?;
         let size = info.outline.as_ref().map_or(
             crate::dev::clips::Model {
                 lo: [-0.5, 0.0, -0.5],
@@ -2272,7 +2365,8 @@ impl LotView {
             },
             items: None,
             #[cfg(feature = "bench")]
-            previews: previews::Previews::asked(url),
+            previews: previews::Previews::asked(url, shading),
+            sky: None,
             pictures: RefCell::default(),
             faces: RefCell::default(),
             save_picture: save_picture::SavePicture::default(),
@@ -2414,10 +2508,12 @@ impl LotView {
         if let Some(why) = l.error.take() {
             web_sys::console::error_1(&format!("[client] the lot: {why}").into());
         }
-        if let Some(lot) = &mut self.lot
-            && let Some(sky) = l.sky.take()
-        {
-            lot.set_sky(&renderer.gpu, &sky);
+        // (Kept for the lots made later and the preview studios.)
+        if let Some(sky) = l.sky.take() {
+            if let Some(lot) = &mut self.lot {
+                lot.set_sky(&renderer.gpu, &sky);
+            }
+            self.sky = Some(Rc::new(sky));
         }
         let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
         if self.painter.is_none() && self.gallery.is_none() {
@@ -3003,8 +3099,8 @@ impl LotView {
                         if let Some(picture) = picture {
                             lot.set_picture(&renderer.gpu, picture);
                         }
-                        if let Some(sky) = l.sky.take() {
-                            lot.set_sky(&renderer.gpu, &sky);
+                        if let Some(sky) = &self.sky {
+                            lot.set_sky(&renderer.gpu, sky);
                         }
                         if let Some((view, world, life)) = self.next.take() {
                             self.view = Some(view);
@@ -3215,16 +3311,19 @@ impl LotView {
         {
             self.show_storey(storey, renderer);
         }
-        let mut pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), &self.wake);
+        self.pictures.get_mut().sky.clone_from(&self.sky);
+        self.faces.get_mut().sky.clone_from(&self.sky);
+        let mut pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), self.shading, &self.wake);
         if let Some(g) = &self.game {
             let people = &g.session.game.people;
             let roster = (people.roster.as_slice(), people.generation());
-            pictures |= self.faces.get_mut().tick(renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), roster, &self.wake);
+            pictures |= self.faces.get_mut().tick(renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), roster, self.shading, &self.wake);
         }
         self.save_picture.tick(renderer, now);
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
         #[cfg(feature = "bench")]
         if let Some(p) = &mut self.previews {
+            p.sky.clone_from(&self.sky);
             p.tick(
                 now,
                 renderer,

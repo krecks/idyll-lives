@@ -46,6 +46,10 @@ pub struct Faces {
     pending: HashMap<Ticket, String>,
     /// Faces answered so far (the screens are built again when one comes).
     pub answered: u32,
+    /// The shading the faces are drawn in (the lot's: `tick`; a face's key has it).
+    shading: Shading,
+    /// The sky's file once it came (the studio takes it).
+    pub sky: Option<Rc<client_render::assets::sky::SkyFile>>,
 }
 
 fn slot(info: &SimInfo) -> i64 {
@@ -87,6 +91,7 @@ impl Faces {
     /// Before the renderer's frame: the studio made (its residents' set loaded off the frame) once a face is
     /// wanted, the faces asked, the studio's rows built off the frame, the job planned. Whether another frame is
     /// wanted.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn tick(
         &mut self,
         renderer: &mut Renderer,
@@ -94,6 +99,7 @@ impl Faces {
         assets: Option<&Rc<Assets>>,
         content: Option<&Rc<Content>>,
         (roster, people): (&[SimInfo], u64),
+        shading: Shading,
         wake: &Rc<dyn Fn()>,
     ) -> bool {
         // (A slot someone new took, or someone gone: their face is looked up again.)
@@ -155,6 +161,15 @@ impl Faces {
         let (Some(studio), Some(work)) = (&mut self.studio, &mut self.work) else {
             return false;
         };
+        // (Another shading: every face is asked again under its new key.)
+        if shading != self.shading {
+            self.shading = shading;
+            self.keys.clear();
+        }
+        studio.shading = shading;
+        if let Some(sky) = &self.sky {
+            studio.set_sky(&renderer.gpu, sky);
+        }
         let mut wants = std::mem::take(&mut self.wants);
         wants.sort_by(f64::total_cmp);
         wants.dedup();
@@ -163,7 +178,7 @@ impl Faces {
             let key = self
                 .keys
                 .entry(id as i64)
-                .or_insert_with(|| (slot(info), look_of(info).map(|l| look_key(&l, Shading::Soft))))
+                .or_insert_with(|| (slot(info), look_of(info).map(|l| look_key(&l, shading))))
                 .1
                 .clone();
             if let (Some(key), Some(look)) = (key, look_of(info))

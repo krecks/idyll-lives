@@ -487,7 +487,7 @@ impl Post {
     }
 
     /// The blocks for a frame lit by `lit` in `look` with the bench's `diag`, drawn at `size` by a camera with `near`
-    /// and `far` planes.
+    /// and `far` planes; `page`: the dev pages' stage's look, with this contrast.
     #[allow(clippy::too_many_arguments)]
     pub fn set(
         &mut self,
@@ -498,7 +498,7 @@ impl Post {
         size: (u32, u32),
         near: f32,
         far: f32,
-        page: bool,
+        page: Option<f64>,
     ) {
         self.on = On::new(&self.key, diag);
         let b = &mut self.block;
@@ -511,9 +511,9 @@ impl Post {
         };
         b.set_light(lit, look, if self.on.night { grade } else { 0.0 });
         b.set_diag(diag);
-        if page {
-            // The dev pages' stage: exposure and ACES only (no vignette, contrast or curves).
-            b.tone = [lit.exposure as f32, 1.0, 0.0, b.tone[3]];
+        if let Some(contrast) = page {
+            // The dev pages' stage: exposure and ACES only (no vignette or curves; a preview studio's contrast).
+            b.tone = [lit.exposure as f32, contrast as f32, 0.0, b.tone[3]];
             b.vignette2 = [1.0, 1.0, 1.0, 0.0];
             (b.curve_neutral, b.curve_positive, b.curve_negative) = ([1.0; 4], [0.0; 4], [0.0; 4]);
         }
@@ -1088,7 +1088,7 @@ mod tests {
                 (S as u32, S as u32),
                 0.3,
                 400.0,
-                false,
+                None,
             );
             let canvas = frame.view;
             post.finish(frame, canvas);

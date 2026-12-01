@@ -96,4 +96,7 @@ struct Frame {
     // The plants (H-06, `wind.wgsl`): x the wind's strength (1 as made; 0 still: Reduce motion, `?still`); yzw free.
     plants: vec4f,
     outdoor: Outdoor,
+    // A preview studio's lights past its key, the sun (R-20; none in the game), no shadows: `extra[2i]` xyz towards
+    // light i (unit), w 1 if it gives highlights; `extra[2i + 1]` rgb its light (x SUN_UNITS). `extra[1].w`: how many.
+    extra: array<vec4f, 6>,
 }

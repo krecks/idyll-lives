@@ -237,10 +237,11 @@ pub struct PickResult {
 }
 
 /// How lit surfaces are drawn (`pc/shaders/softLook.ts`): `soft`, the game's painterly shading, or
-/// `classic`, the PBR shading it replaced.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// `classic`, the PBR shading it replaced. The default is the setting's (classic since 0.8.0).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shading {
     Soft,
+    #[default]
     Classic,
 }
 

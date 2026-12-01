@@ -101,6 +101,10 @@ pub struct Previews {
     /// The previews page's creator stage (`stage=`), when its row is set: the stage, whether it draws this frame,
     /// when it first drew.
     stage: Option<(client_render::preview::stage::CreatorStage, bool, Option<f64>)>,
+    /// The shading the pictures are drawn in (the page's: `?look=`, else the setting, as `shadingFromSettings`).
+    shading: Shading,
+    /// The sky's file once it came (the studios take it).
+    pub sky: Option<Rc<client_render::assets::sky::SkyFile>>,
 }
 
 /// Whether the URL asks for previews (a bench build).
@@ -192,7 +196,7 @@ fn look(i: usize) -> Look {
 
 impl Previews {
     /// The previews the URL asks for (a bench build), or None.
-    pub fn asked(url: &str) -> Option<Previews> {
+    pub fn asked(url: &str, shading: Shading) -> Option<Previews> {
         #[cfg(feature = "dev")]
         let ask = ask(url).or_else(|| page_ask(url))?;
         #[cfg(not(feature = "dev"))]
@@ -227,6 +231,8 @@ impl Previews {
             size: (0, 0),
             stage: None,
             registry: None,
+            shading,
+            sky: None,
         })
     }
 
@@ -300,7 +306,10 @@ impl Previews {
                 noshadows,
             );
             match Studio::new(gpu, layouts, set, sun, chars, content) {
-                Ok(studio) => self.studio = Some(studio),
+                Ok(mut studio) => {
+                    studio.shading = self.shading;
+                    self.studio = Some(studio);
+                }
                 Err(why) => web_sys::console::warn_1(&format!("[client] the studio: {why}").into()),
             }
             self.portraits = Some(PortraitWork::new(gpu, &mut renderer.budget));
@@ -310,12 +319,19 @@ impl Previews {
                 &renderer.quality.settings,
                 noshadows,
             );
-            self.items = Some((
-                ItemWork::new(gpu, &mut renderer.budget),
-                ItemStudio::new(gpu, set, sun),
-            ));
+            let mut items = ItemStudio::new(gpu, set, sun);
+            items.shading = self.shading;
+            self.items = Some((ItemWork::new(gpu, &mut renderer.budget), items));
             self.thumbs = Some(Thumbnails::new(&mut renderer.budget));
             self.studio_ms = client_web::worker::now() - t0;
+        }
+        if let Some(sky) = &self.sky {
+            if let Some(s) = &mut self.studio {
+                s.set_sky(&renderer.gpu, sky);
+            }
+            if let Some((_, items)) = &mut self.items {
+                items.set_sky(&renderer.gpu, sky);
+            }
         }
         // The asks, `delay` ms after the first frame (the scene settled).
         let first = *self.first.get_or_insert(now);
@@ -361,13 +377,13 @@ impl Previews {
             };
             for l in looks {
                 work.queue
-                    .request(&look_key(&l, Shading::Soft), &l, Priority::Now, None);
+                    .request(&look_key(&l, self.shading), &l, Priority::Now, None);
             }
             let (items, _) = self.items.as_mut().expect("made");
             for (i, m) in self.ask.items.iter().enumerate() {
                 let footprint = self.ask.things.get(i).map_or([1.0, 1.0], |t| t.1);
                 items.queue.request(
-                    &thumb_key(m, Shading::Soft),
+                    &thumb_key(m, self.shading),
                     m,
                     footprint,
                     Priority::Now,
@@ -587,12 +603,12 @@ impl Previews {
             let rect = [c[0], c[1], c[2], c[2]];
             quad(&mut plain, rect, [0.0; 4], [1.0; 4], 0.0);
             if i < looks {
-                let key = look_key(&self.ask.looks[i], Shading::Soft);
+                let key = look_key(&self.ask.looks[i], self.shading);
                 if let Some(cell) = portraits.atlas.get(&key) {
                     quad(&mut faces, rect, portraits.atlas.uv(cell), [1.0; 4], 1.0);
                 }
             } else {
-                let key = thumb_key(&self.ask.items[i - looks], Shading::Soft);
+                let key = thumb_key(&self.ask.items[i - looks], self.shading);
                 if let Some(cell) = items.atlas.get(&key) {
                     quad(&mut things, rect, items.atlas.uv(cell), [1.0; 4], 1.0);
                 }

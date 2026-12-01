@@ -63,6 +63,10 @@ pub struct Pictures {
     wants: Vec<(String, [f64; 2])>,
     scale: f64,
     ratio: f64,
+    /// The shading the pictures are drawn in (the lot's: `tick`; a picture's key has it).
+    shading: Shading,
+    /// The sky's file once it came (the studios take it).
+    pub sky: Option<Rc<client_render::assets::sky::SkyFile>>,
 }
 
 /// A model's template, painted in `colors` (`template`'s with the paint).
@@ -100,7 +104,7 @@ impl Pictures {
     /// Where model `model`'s picture is in the atlas, once drawn.
     fn uv(&mut self, model: &str) -> Option<[f32; 4]> {
         let (work, _) = self.items.as_mut()?;
-        let cell = work.atlas.get(&thumb_key(model, Shading::Soft))?;
+        let cell = work.atlas.get(&thumb_key(model, self.shading))?;
         Some(work.atlas.uv(cell))
     }
 
@@ -122,8 +126,10 @@ impl Pictures {
         renderer: &mut Renderer,
         pipelines: Option<&(Layouts, Set)>,
         assets: Option<&Rc<Assets>>,
+        shading: Shading,
         wake: &Rc<dyn Fn()>,
     ) -> bool {
+        self.shading = shading;
         let (Some((layouts, set)), Some(assets)) = (pipelines, assets) else {
             return false;
         };
@@ -135,8 +141,12 @@ impl Pictures {
             self.items = Some((ItemWork::new(&renderer.gpu, &mut renderer.budget), studio));
         }
         if let Some((work, studio)) = &mut self.items {
+            studio.shading = shading;
+            if let Some(sky) = &self.sky {
+                studio.set_sky(&renderer.gpu, sky);
+            }
             for (model, footprint) in self.wants.drain(..) {
-                let key = thumb_key(&model, Shading::Soft);
+                let key = thumb_key(&model, self.shading);
                 if self.asked.insert(key.clone()) {
                     work.queue.request(&key, &model, footprint, Priority::Now, None);
                 }
@@ -205,6 +215,10 @@ impl Pictures {
                 }
                 let s = self.staged.as_mut().expect("made");
                 s.want = want;
+                s.studio.shading = shading;
+                if let Some(sky) = &self.sky {
+                    s.studio.set_sky(&renderer.gpu, sky);
+                }
                 if !s.loading && !s.ready {
                     s.loading = true;
                     let (into, wake, assets) = (s.loaded.clone(), wake.clone(), assets.clone());
