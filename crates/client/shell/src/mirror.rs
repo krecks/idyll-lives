@@ -12,7 +12,8 @@
 //!   `disabled`, `inert`, `tabindex`, `type`, `placeholder`, `maxlength`); one left out since the last time is
 //!   removed. `options` is not an attribute: a select's options, a line each.
 //!   Kinds: `BUTTON`; `TEXT` (a size, b weight, c colour 0xRRGGBB, d left padding, e live); `RANGE` (a min, b max,
-//!   c step); `BOX`; `SELECT` (its value is the chosen option's index).
+//!   c step); `BOX`; `SELECT` (its value is the chosen option's index); `IMAGE`; `PATH` (`name`: one path's data
+//!   in an `<svg class="ghost">`, drawn by the interface, not here).
 //! - `[REMOVE, id]`.
 //! - `[FONT, url, family]`: the interface's face, for the text field (`@font-face` on the same file).
 //! - `[ORDER, parent, ids]`: the parent's children in their order (the order Tab walks them in).
@@ -53,6 +54,8 @@ pub const BOX: u32 = 3;
 pub const SELECT: u32 = 4;
 /// A box that is an image (`role="img"`): an `<img>`, as the tools look for one.
 pub const IMAGE: u32 = 5;
+/// A `<div>` of an `<svg class="ghost">` of one unpainted `<path>` (its `d` the node's name), as the tools look for one.
+pub const PATH: u32 = 6;
 
 pub const ACTIVATE: u32 = 0;
 pub const VALUE: u32 = 1;
@@ -93,6 +96,7 @@ struct Entry {
     kind: u32,
     element: HtmlElement,
     attrs: Vec<String>,
+    /// A select's options; a path's data.
     options: String,
 }
 
@@ -443,6 +447,14 @@ impl Mirror {
         entry.attrs = said;
         match kind {
             BUTTON | BOX => self.text(&element, &name)?,
+            // (Parsed only when the path changed: its data is the client's own numbers.)
+            PATH if entry.options != name => {
+                element.set_inner_html(&format!(
+                    "<svg class=ghost><path fill=none d=\"{name}\"/></svg>"
+                ));
+                entry.options = name;
+            }
+            PATH => {}
             _ => element.set_attribute("aria-label", &name)?,
         }
         if kind == SELECT {

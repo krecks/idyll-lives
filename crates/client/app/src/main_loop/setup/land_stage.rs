@@ -213,7 +213,7 @@ impl LandStage {
     pub fn drop_editor(&mut self) {
         self.cancel();
         (self.editor, self.editor_of) = (None, None);
-        self.ghost.clear();
+        self.no_ghost();
         self.view.cursor(None);
         self.tick += 1;
     }
@@ -245,7 +245,7 @@ impl LandStage {
 
     /// The stroke under way dropped, taken back as if it had not been (right-click, Escape, the pointer lost).
     pub fn cancel(&mut self) {
-        self.ghost.clear();
+        self.no_ghost();
         if self.stroke_at.take().is_none() {
             return;
         }
@@ -478,7 +478,7 @@ impl LandStage {
         self.stroke_at = Some((x, y));
         self.step(client_web::worker::now());
         self.stroke_at = None;
-        self.ghost.clear();
+        self.no_ghost();
         let Some(e) = &mut self.editor else { return };
         if let Some(rect) = e.end().and_then(|id| e.patch(id)).map(|p| p.rect) {
             self.changes.push((rect, true));
@@ -501,7 +501,8 @@ impl LandStage {
         self.hover(x, y);
     }
 
-    /// The mountain's ghost while a peak or a range is dragged out (`showGhost`).
+    /// The mountain's ghost while a peak or a range is dragged out (`showGhost`): in the page (`svg.ghost path`) and
+    /// drawn over the land.
     fn show_ghost(&mut self) {
         let (Some(e), (w, h)) = (&self.editor, self.size) else {
             return;
@@ -509,7 +510,7 @@ impl LandStage {
         let Some(ghost) =
             e.ghost((LAND_CELL * 2.0).max((brush_of(&self.brush).radius / 10.0).round()))
         else {
-            self.ghost.clear();
+            self.no_ghost();
             return;
         };
         let (cols, rows) = (e.land.cols, e.land.rows);
@@ -520,13 +521,21 @@ impl LandStage {
                 (z / LAND_CELL).round().clamp(0.0, rows - 1.0),
             )
         };
-        let view = &self.view;
-        self.ghost = client_game::land_mode::ghost_path(
+        let lines = client_game::land_mode::ghost_lines(
             &ghost,
             &|x, z| client_worldgen::land::height_at(&e.land, x, z),
-            &|x, y, z| view.project([x, y, z], w, h),
             &free,
         );
+        let view = &self.view;
+        self.ghost =
+            client_game::land_mode::ghost_path(&lines, &|x, y, z| view.project([x, y, z], w, h));
+        self.view.mountain(lines, h);
+    }
+
+    /// No mountain's ghost.
+    fn no_ghost(&mut self) {
+        self.ghost.clear();
+        self.view.mountain(Vec::new(), 1.0);
     }
 
     /// Turned across by `dx` and tilted by `dy` CSS px of a drag.

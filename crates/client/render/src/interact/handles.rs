@@ -154,6 +154,55 @@ pub fn land_cursor(out: &mut Mesh, c: &LandCursor, height: impl Fn(f64, f64) -> 
     }
 }
 
+/// A mountain's ghost (`TownStage`'s `svg.ghost path`): `lines` (m) drawn over everything as the TS's SVG strokes
+/// them, a line 1.4 CSS px wide in white at 0.85 over its drop shadow (`drop-shadow(0 0 1.5px rgba(40, 46, 90,
+/// 0.7))`, a soft band about 3 px each side). Each segment a band facing the camera at `eye` looking along `ahead`
+/// (a unit vector), `px` m a CSS pixel at 1 m ahead.
+pub fn ghost_lines(
+    out: &mut Mesh,
+    lines: &[Vec<[f64; 3]>],
+    eye: [f64; 3],
+    ahead: [f64; 3],
+    px: f64,
+) {
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let shadow = rgba([40.0 / 255.0, 46.0 / 255.0, 90.0 / 255.0], 0.7);
+    let white = rgba([1.0; 3], 0.85);
+    // (The shadows first: the lines go over every one.)
+    for (width, colour, kind) in [(7.4, shadow, shape::GLOW), (1.4, white, shape::PLAIN)] {
+        for line in lines {
+            for pair in line.windows(2) {
+                let (a, b) = (pair[0], pair[1]);
+                let d = sub(b, a);
+                let corner = |p: [f64; 3], s: f64| {
+                    let v = sub(p, eye);
+                    let side = [
+                        d[1] * v[2] - d[2] * v[1],
+                        d[2] * v[0] - d[0] * v[2],
+                        d[0] * v[1] - d[1] * v[0],
+                    ];
+                    let k = s * width / 2.0 * px * dot(v, ahead).max(0.0)
+                        / dot(side, side).sqrt().max(1e-9);
+                    [p[0] + side[0] * k, p[1] + side[1] * k, p[2] + side[2] * k]
+                };
+                // (Across the band v runs 0 to 1: the shadow's glow is strongest on its middle.)
+                out.quad_uv(
+                    [
+                        corner(a, -1.0),
+                        corner(b, -1.0),
+                        corner(b, 1.0),
+                        corner(a, 1.0),
+                    ],
+                    [[0.5, 0.0], [0.5, 0.0], [0.5, 1.0], [0.5, 1.0]],
+                    colour,
+                    kind | shape::NO_FOG,
+                );
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,5 +284,19 @@ mod tests {
         m.clear();
         land_cursor(&mut m, &LandCursor { inner: 9.9, ..c }, |_, _| 0.0);
         assert_eq!(m.vertices.len(), 130);
+    }
+
+    #[test]
+    fn a_ghosts_line_is_its_width_on_screen_and_faces_the_camera() {
+        let mut m = Mesh::default();
+        // A line across, 10 m ahead of an eye looking along +z, 0.001 m a pixel at 1 m: its shadow, then the line.
+        let lines = vec![vec![[-1.0, 0.0, 10.0], [1.0, 0.0, 10.0]]];
+        ghost_lines(&mut m, &lines, [0.0; 3], [0.0, 0.0, 1.0], 0.001);
+        assert_eq!(m.vertices.len(), 8);
+        let across = |k: usize| (m.vertices[k + 3].position[1] - m.vertices[k].position[1]).abs();
+        assert!((across(4) - 0.014).abs() < 1e-6, "{}", across(4));
+        assert!((across(0) - 0.074).abs() < 1e-6, "{}", across(0));
+        assert!(m.vertices.iter().all(|v| v.position[2] == 10.0));
+        assert_eq!(m.vertices[4].colour, [255, 255, 255, 217]);
     }
 }

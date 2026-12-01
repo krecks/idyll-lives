@@ -186,15 +186,14 @@ const STAMPS_AHEAD: f64 = 4.0;
 /// Lift (m) under which the ghost's lines don't go: its foot.
 const GHOST_FOOT: f64 = 0.4;
 
-/// A mountain's ghost as SVG path data (screen pixels): its surface as it would rise, lines along its rows and
-/// columns over the land (`ground`), each from where it lifts off to where it comes down again, about 28 of each
-/// across it. `free(x, z)`: how far the land there may rise (0 on built land: the ghost lies flat there).
-pub fn ghost_path(
+/// A mountain's ghost as lines over the land (m): its surface as it would rise, along its rows and columns over the
+/// land (`ground`), each from where it lifts off to where it comes down again, about 28 of each across it.
+/// `free(x, z)`: how far the land there may rise (0 on built land: the ghost lies flat there).
+pub fn ghost_lines(
     ghost: &MountainGhost,
     ground: &dyn Fn(f64, f64) -> f64,
-    project: &dyn Fn(f64, f64, f64) -> Option<[f64; 2]>,
     free: &dyn Fn(f64, f64) -> f64,
-) -> String {
+) -> Vec<Vec<[f64; 3]>> {
     let MountainGhost {
         x0,
         z0,
@@ -205,27 +204,20 @@ pub fn ghost_path(
     } = *ghost;
     let (cols, rows) = (cols as usize, rows as usize);
     let every = (js::round(cols.max(rows) as f64 / 28.0) as usize).max(1);
-    let mut parts = String::new();
+    let mut lines = Vec::new();
     let mut line = |n: usize, at: &dyn Fn(usize) -> (f64, f64, f64)| {
-        let mut open = false;
+        let mut open: Vec<[f64; 3]> = Vec::new();
         for k in 0..n {
             let (x, z, lift) = at(k);
             let up = lift * free(x, z);
-            match (up >= GHOST_FOOT)
-                .then(|| project(x, ground(x, z) + up, z))
-                .flatten()
-            {
-                Some([px, py]) => {
-                    parts.push_str(&format!(
-                        "{}{} {}",
-                        if open { 'L' } else { 'M' },
-                        js::to_fixed(px, 1),
-                        js::to_fixed(py, 1)
-                    ));
-                    open = true;
-                }
-                None => open = false,
+            if up >= GHOST_FOOT {
+                open.push([x, ground(x, z) + up, z]);
+            } else if !open.is_empty() {
+                lines.push(std::mem::take(&mut open));
             }
+        }
+        if !open.is_empty() {
+            lines.push(open);
         }
     };
     let lift = |r: usize, c: usize| f64::from(ghost.lift[r * cols + c]);
@@ -238,6 +230,32 @@ pub fn ghost_path(
         line(rows, &|r| {
             (x0 + c as f64 * step, z0 + r as f64 * step, lift(r, c))
         });
+    }
+    lines
+}
+
+/// `ghost_lines` as SVG path data in screen pixels (`project`; a point off the screen breaks its line).
+pub fn ghost_path(
+    lines: &[Vec<[f64; 3]>],
+    project: &dyn Fn(f64, f64, f64) -> Option<[f64; 2]>,
+) -> String {
+    let mut parts = String::new();
+    for line in lines {
+        let mut open = false;
+        for &[x, y, z] in line {
+            match project(x, y, z) {
+                Some([px, py]) => {
+                    parts.push_str(&format!(
+                        "{}{} {}",
+                        if open { 'L' } else { 'M' },
+                        js::to_fixed(px, 1),
+                        js::to_fixed(py, 1)
+                    ));
+                    open = true;
+                }
+                None => open = false,
+            }
+        }
     }
     parts
 }
@@ -567,7 +585,7 @@ impl LandMode {
                 };
                 let ground = |x: f64, z: f64| height_at(&e.land, x, z);
                 let project = |x: f64, y: f64, z: f64| host.project(x, y, z);
-                ghost_path(&g, &ground, &project, &free)
+                ghost_path(&ghost_lines(&g, &ground, &free), &project)
             }
             None => String::new(),
         };

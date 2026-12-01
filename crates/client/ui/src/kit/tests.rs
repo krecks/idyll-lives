@@ -191,7 +191,7 @@ impl Page {
                 Kind::Text { .. } => "textbox",
                 Kind::Range { .. } => "slider",
                 Kind::Select => "combobox",
-                Kind::Box => "",
+                Kind::Box | Kind::Path => "",
             });
             is == role && (attr("aria-label").unwrap_or(&n.name) == name)
         })
