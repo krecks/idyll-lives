@@ -194,6 +194,13 @@ pub struct NewGame {
     /// What the stage shows for the tools (`__shell.setup.stage`, bench builds).
     #[cfg(feature = "bench")]
     stage_said: serde_json::Value,
+    /// Counts each time `ui` changed (filled again, the tags moved): the shell builds the screens again then.
+    pub shown: u64,
+    /// The faces answered and their shading as last filled: another face drawn (or the shading changed) fills again.
+    faces_filled: (u32, client_base::render_types::Shading),
+    /// How often `fill` ran and how long it took in all (ms; `__shell.setup.fills`, bench builds).
+    #[cfg(feature = "bench")]
+    fills: (u32, f64),
 }
 
 /// `fut`, unless a newer job is asked meanwhile: then it is dropped (the town worker's ask cancelled) and None.
@@ -285,6 +292,10 @@ impl NewGame {
             labels: Vec::new(),
             #[cfg(feature = "bench")]
             stage_said: serde_json::Value::Null,
+            shown: 0,
+            faces_filled: Default::default(),
+            #[cfg(feature = "bench")]
+            fills: (0, 0.0),
         };
         me.ui.making = Some(Making {
             title: "A new land".into(),
@@ -586,8 +597,8 @@ impl NewGame {
 
     /// The stage's share of the frame: its town's game made and framed (the household looked at in step 4 in the
     /// shot, else the whole land), into the view beside the side panel; a lot clicked in step 4 looks at its
-    /// household's card. The canvas (CSS px and the interface's scale) and the picture's size. Whether another frame is
-    /// wanted.
+    /// household's card. The canvas (CSS px and the interface's scale) and the picture's size; reduced motion, and the
+    /// interface's text (the tags measured). Whether another frame is wanted.
     pub fn stage_frame(
         &mut self,
         now: f64,
@@ -595,15 +606,17 @@ impl NewGame {
         pipelines: Option<&(Layouts, Set)>,
         link: &client_web::worker::Link,
         ((width, height, scale), render): ((f64, f64, f32), (u32, u32)),
-        reduced: bool,
+        (reduced, text): (bool, &mut client_ui::text::Text),
     ) -> bool {
         if self.stage.failed() {
             web_sys::console::error_1(&"[setup] the stage's town could not start".into());
             self.stage.clear();
         }
         let s = f64::from(scale);
-        let [l, t, r, b] =
-            client_ui::screens::setup::stage_box([(width / s) as f32, (height / s) as f32]);
+        let [l, t, r, b] = client_ui::screens::setup::stage_box(
+            [(width / s) as f32, (height / s) as f32],
+            self.ui.step,
+        );
         // (In the picture's pixels, as the menus' rig frames its shots: the canvas may be drawn smaller, `Resolution`.)
         let k = f64::from(render.0) / width.max(1.0);
         let frame = client_base::render_types::ShotFrame {
@@ -645,10 +658,13 @@ impl NewGame {
         // The tags laid out over the town as now framed (in interface px for the screens).
         let tags = if self.stage_up() {
             let order = |kind: &str| TAG_ORDER.iter().position(|k| *k == kind).unwrap_or(3) as f64;
-            let labels: Vec<(usize, f64, bool)> = self
+            let labels: Vec<(usize, f64, bool, &str, &str)> = self
                 .labels
                 .iter()
-                .map(|l| (l.plot, order(l.kind), l.kind == "home"))
+                .map(|l| {
+                    let (title, sub) = (l.title.as_str(), l.sub.as_str());
+                    (l.plot, order(l.kind), l.kind == "home", title, sub)
+                })
                 .collect();
             let blocks: Vec<[f64; 4]> = self
                 .ui
@@ -660,8 +676,12 @@ impl NewGame {
                 .play
                 .filter(|_| self.ui.step == Step::Home)
                 .map(|h| h.slot));
+            // (Measured in interface px; the scene lays out in CSS px times `k`.)
+            let mut measure = |title: &str, sub: &str| {
+                client_ui::screens::setup::tag_size(text, title, sub).map(|v| f64::from(v) * s)
+            };
             self.stage
-                .tags(&labels, selected, &blocks, k)
+                .tags(&labels, selected, &blocks, k, &mut measure)
                 .into_iter()
                 .filter_map(|(plot, at)| {
                     let l = self.labels.iter().find(|l| l.plot == plot)?;
@@ -680,6 +700,7 @@ impl NewGame {
         };
         if tags != self.ui.tags {
             self.ui.tags = tags;
+            self.shown += 1;
             more = true;
         }
         if let Some(clicked) = self.stage.clicked.take() {
@@ -709,7 +730,11 @@ impl NewGame {
     /// What the player asked for, done.
     pub fn act(&mut self, now: f64, link: &client_web::worker::Link) -> Option<NewGameRequest> {
         let mut request = None;
-        for ask in std::mem::take(&mut self.ui.asks) {
+        let asks = std::mem::take(&mut self.ui.asks);
+        if asks.is_empty() {
+            return None;
+        }
+        for ask in asks {
             #[cfg(feature = "bench")]
             self.heard.push(format!("{ask:?}"));
             match ask {
@@ -993,6 +1018,9 @@ impl NewGame {
         assets: &str,
     ) -> bool {
         let made = std::mem::take(&mut *self.made.borrow_mut());
+        // (Filled again only when something it shows changed: a step's world made, the making panel, a face drawn.)
+        let mut changed =
+            !made.is_empty() || self.faces_filled != (self.faces.answered, self.faces.shading);
         for m in made {
             match m {
                 Made::Data(Ok(data)) => {
@@ -1034,11 +1062,14 @@ impl NewGame {
             if let Some(m) = &mut self.ui.making {
                 m.done.push("town");
             }
+            changed = true;
         }
         if self.made_all && self.making_from.is_none_or(|from| now >= from + MAKING_MS) {
             (self.ui.making, self.making_from, self.made_all) = (None, None, false);
+            changed = true;
         }
         if self.remake_at.is_some_and(|at| now >= at) {
+            changed = true;
             match self.ui.step {
                 Step::Land => self.make_land(),
                 Step::Streets => self.propose(),
@@ -1051,7 +1082,9 @@ impl NewGame {
                 .tick(renderer, pipelines, assets, content, &self.wake),
             None => false,
         };
-        self.fill();
+        if changed || self.faces_filled != (self.faces.answered, self.faces.shading) {
+            self.fill();
+        }
         more || self.remake_at.is_some() || self.made_all
     }
 
@@ -1063,6 +1096,7 @@ impl NewGame {
             "step": format!("{:?}", self.ui.step), "focus": self.ui.focus, "ready": self.ui.ready,
             "making": self.ui.making.as_ref().map(|m| m.title.clone()), "heard": self.heard,
             "offers": self.ui.offers.len(), "faces": self.faces.answered, "stage": self.stage_said,
+            "fills": { "count": self.fills.0, "ms": self.fills.1 },
         })
     }
 
@@ -1175,8 +1209,22 @@ impl NewGame {
         }
     }
 
-    /// The screens' state from the steps': what each shows, in words.
+    /// The screens' state from the steps': what each shows, in words. (Called when something it reads changed, not
+    /// every frame: step 5 reads every home's offer.)
     fn fill(&mut self) {
+        #[cfg(feature = "bench")]
+        let began = client_web::worker::now();
+        self.fill_now();
+        self.shown += 1;
+        self.faces_filled = (self.faces.answered, self.faces.shading);
+        #[cfg(feature = "bench")]
+        {
+            self.fills.0 += 1;
+            self.fills.1 += client_web::worker::now() - began;
+        }
+    }
+
+    fn fill_now(&mut self) {
         let u = &mut self.ui;
         let c = self.code;
         u.code = write_code(&c.code());

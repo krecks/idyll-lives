@@ -1803,7 +1803,7 @@ impl ShellUi {
                     if let Some(ng) = &mut self.setup {
                         match made {
                             Ok(made) => {
-                                let view = LotView::start_with(
+                                let view = Box::new(LotView::start_with(
                                     &self.url,
                                     sim,
                                     self.wake.clone(),
@@ -1816,7 +1816,7 @@ impl ShellUi {
                                         },
                                         None,
                                     )),
-                                );
+                                ));
                                 ng.stage.start(&key, view, now);
                             }
                             Err(why) => ng.stage_failed(&key, &why),
@@ -1975,7 +1975,7 @@ impl ShellUi {
         self.take(now, &renderer.gpu, lot, sim);
         self.act(now, lot, renderer, prefs);
         // `?debugReport=<name>` of a New game step's report: the steps just opened set as it had them (in place: a
-        // `NewGame` is ~150 kB, and the client's stack is close to its 1 MB in this frame).
+        // `NewGame` is ~37 kB with its stage's `LotView` boxed, ~157 kB before; this frame's stack is the client's).
         if let (Some(text), Some(ng)) = (self.restore_due.as_deref(), self.setup.as_mut()) {
             if let Err(why) = ng.restore(text) {
                 self.setup = None;
@@ -1990,7 +1990,7 @@ impl ShellUi {
             self.setup = None;
         }
         if let Some(ng) = &mut self.setup {
-            let before = ng.ui.clone();
+            let before = ng.shown;
             let menu = ng.ui.asks.contains(&client_ui::screens::setup::Ask::Menu);
             let request = ng.act(now, &self.link);
             ng.faces.shading = self.shell.settings.shading;
@@ -2003,7 +2003,7 @@ impl ShellUi {
                 pipelines,
                 &self.link,
                 (canvas, render),
-                self.shell.settings.reduced_motion,
+                (self.shell.settings.reduced_motion, &mut self.ui.text),
             );
             if let (false, Some(view)) = (
                 ng.faces_shown,
@@ -2014,7 +2014,7 @@ impl ShellUi {
                 ng.faces_shown = true;
                 self.faces_seen.0 = false;
             }
-            if ng.ui != before || ng.faces.answered != self.faces_seen.1 {
+            if ng.shown != before || ng.faces.answered != self.faces_seen.1 {
                 self.faces_seen.1 = ng.faces.answered;
                 self.ui.invalidate();
             }

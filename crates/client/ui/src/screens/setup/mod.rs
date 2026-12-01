@@ -13,13 +13,14 @@
 mod tests;
 
 use crate::a11y::Kind;
+use crate::kit::path::{self, Drawing, Ink, Shape};
 use crate::kit::theme::*;
 use crate::kit::widgets::FOCUSABLE;
 use crate::kit::{Build, Button, El, Field, Move, Tone};
 use crate::layout::taffy::{AlignItems, AlignSelf, Dimension, JustifyContent};
-use crate::layout::{Look, sense};
+use crate::layout::{Look, Paint, sense};
 use crate::paint::{Color, rgb};
-use crate::text::Style;
+use crate::text::{Flow, Style, Text};
 
 /// The step on screen (`app.screen`'s five New game screens).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -231,15 +232,33 @@ fn side_width(width: f32) -> f32 {
 }
 
 /// The view beside the side panel (left, top, right, bottom; interface px) on a canvas of `canvas`: what the stage's
-/// shots frame the town into (`TownStage`'s `.stage`, which fills `.view`).
-pub fn stage_box(canvas: [f32; 2]) -> [f32; 4] {
+/// shots frame the town into (`TownStage`'s `.stage`, which fills `.view`; in step 4 its column beside the cards,
+/// `ChooseHousehold`'s `.split`, unless the window is narrow).
+pub fn stage_box(canvas: [f32; 2], step: Step) -> [f32; 4] {
     let [l, t, r, b] = FRAME_PAD;
+    let beside = if step == Step::Household && canvas[0] >= NARROW {
+        offer_width(canvas[0], false) + 20.0
+    } else {
+        0.0
+    };
     [
         l + side_width(canvas[0]) + FRAME_GAP,
         t,
-        canvas[0] - r,
+        canvas[0] - r - beside,
         canvas[1] - b,
     ]
+}
+
+/// Step 4's cards' width on a canvas `canvas` wide (`clamp(340px, 38%, 700px)` of the view beside the side panel; a
+/// narrow window keeps the column it had).
+fn offer_width(canvas: f32, narrow: bool) -> f32 {
+    let [l, _, r, _] = FRAME_PAD;
+    let view = canvas - l - r - side_width(canvas) - FRAME_GAP;
+    if narrow {
+        (canvas * 0.3).clamp(300.0, 400.0)
+    } else {
+        (view * 0.38).clamp(340.0, 700.0)
+    }
 }
 
 /// The New game screens for this frame (over the menu's backdrop or the stage's town, which the caller draws).
@@ -258,6 +277,31 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
         side(b, s, side_w);
         view(b, s);
     });
+}
+
+/// A tag's pill: its padding (left, top, right, bottom), its dot and the gap after it, its title's and line's styles
+/// and the gap between them.
+const TAG_PAD: [f32; 4] = [9.0, 6.0, 12.0, 6.0];
+const TAG_DOT: f32 = 8.0;
+const TAG_GAP: f32 = 8.0;
+const TAG_TITLE: Style = Style::new(12.0, 650);
+const TAG_SUB: Style = Style::new(11.0, 500);
+const TAG_LINES: f32 = 1.0;
+
+/// The size (interface px, its stem not in it) of the tag saying `title` over `sub`, as `tags` lays it out: what the
+/// stage's tags are laid out at (`menuScene`'s `ResizeObserver` measures the TS's).
+pub fn tag_size(text: &mut Text, title: &str, sub: &str) -> [f32; 2] {
+    let [l, t, r, bottom] = TAG_PAD;
+    let line = |text: &mut Text, words: &str, style: Style| {
+        let shaped = text.shape(words, style, None, Flow::Line);
+        (shaped.width, shaped.height)
+    };
+    let (mut w, mut h) = line(text, title, TAG_TITLE);
+    if !sub.is_empty() {
+        let (sw, sh) = line(text, sub, TAG_SUB);
+        (w, h) = (w.max(sw), h + TAG_LINES + sh);
+    }
+    [l + TAG_DOT + TAG_GAP + w + r, t + h.max(TAG_DOT) + bottom]
 }
 
 /// The stage's tags (`TownStage`'s `.tags`): each a pill standing on its stem's foot, centred across it, under the
@@ -290,9 +334,9 @@ fn tags(b: &mut Build, s: &mut Setup) {
                 let tag = El::row()
                     .key("tag")
                     .fixed()
-                    .gap(8.0)
+                    .gap(TAG_GAP)
                     .align(AlignItems::CENTER)
-                    .pad_ltrb(9.0, 6.0, 12.0, 6.0)
+                    .pad_ltrb(TAG_PAD[0], TAG_PAD[1], TAG_PAD[2], TAG_PAD[3])
                     .look(
                         Look::fill(
                             rgb(0xffffff, if t.selected { 0.98 } else { 0.88 }),
@@ -316,11 +360,17 @@ fn tags(b: &mut Build, s: &mut Setup) {
                     ))
                     .sense(FOCUSABLE);
                 let r = b.with(tag, |b| {
-                    b.add(El::new().key("dot").size(8.0, 8.0).fixed().bg(dot, 4.0));
-                    b.with(El::column().key("text").gap(1.0), |b| {
-                        b.add(El::text(&t.title, Style::new(12.0, 650), TEXT_STRONG).key("title"));
+                    b.add(
+                        El::new()
+                            .key("dot")
+                            .size(TAG_DOT, TAG_DOT)
+                            .fixed()
+                            .bg(dot, TAG_DOT / 2.0),
+                    );
+                    b.with(El::column().key("text").gap(TAG_LINES), |b| {
+                        b.add(El::text(&t.title, TAG_TITLE, TEXT_STRONG).key("title"));
                         if !t.sub.is_empty() {
-                            b.add(El::text(&t.sub, Style::new(11.0, 500), TEXT_MUTED).key("sub"));
+                            b.add(El::text(&t.sub, TAG_SUB, TEXT_MUTED).key("sub"));
                         }
                     });
                 });
@@ -375,7 +425,8 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
             }
             let step = client_logic::new_game::step_label(s.step.number());
             b.add(
-                El::text(&step, EYEBROW, EYEBROW_INK)
+                // (`.eyebrow`'s `text-transform: uppercase`; the mirror keeps the words as written, as the tools read them.)
+                El::text(&step.to_uppercase(), EYEBROW, EYEBROW_INK)
                     .key("eyebrow")
                     .access(Kind::Box, &step)
                     .class("eyebrow"),
@@ -456,7 +507,7 @@ fn hint(b: &mut Build, words: &str) {
 /// A label over a choice (`.eyebrow.sub`).
 fn sub(b: &mut Build, words: &str) {
     b.add(
-        El::text(words, SUB, TEXT_MUTED)
+        El::text(&words.to_uppercase(), SUB, TEXT_MUTED)
             .key(("sub", words))
             .class("eyebrow sub"),
     );
@@ -482,7 +533,7 @@ fn group(b: &mut Build, title: &str, first: bool, inside: impl FnOnce(&mut Build
         .named(title);
     b.with(el, |b| {
         b.add(
-            El::text(title, EYEBROW, EYEBROW_INK)
+            El::text(&title.to_uppercase(), EYEBROW, EYEBROW_INK)
                 .key("eyebrow")
                 .class("eyebrow"),
         );
@@ -1205,27 +1256,39 @@ fn actions(b: &mut Build, s: &mut Setup) {
                 Ask::MoveIn,
             ),
         };
-        if way_on(b, &words, "", class, live, true) && live {
+        if way_on(b, &words, "", class, live, true, false) && live {
             s.asks.push(ask);
         }
     });
 }
 
 /// A button on (`.btn.primary`, or a card's small `.go`): its words, the arrow they end in drawn (the shipped face has
-/// no "→"; the mirror's text keeps it, as the tools read it). Whether it was pressed.
-fn way_on(b: &mut Build, words: &str, name: &str, class: &str, live: bool, primary: bool) -> bool {
+/// no "→"; the mirror's text keeps it, as the tools read it). `lit`: a `.go` in the accent (its card chosen; under the
+/// pointer too), else in the accent's tint. Whether it was pressed.
+fn way_on(
+    b: &mut Build,
+    words: &str,
+    name: &str,
+    class: &str,
+    live: bool,
+    primary: bool,
+    lit: bool,
+) -> bool {
     let label = words.strip_suffix(" →").unwrap_or(words);
     let arrow = (label.len() != words.len())
         .then(|| b.ui.drawings.named("setup.arrow"))
         .flatten();
+    let lit = lit || b.held(b.id_of(("way-on", words))).0;
     let (ink, look, height) = if primary {
         (
             TEXT_INVERSE,
             Look::fill(ACCENT, RADIUS_MD).shadow(SHADOW_SM),
             40.0,
         )
+    } else if lit {
+        (TEXT_INVERSE, Look::fill(ACCENT, RADIUS_MD), 30.0)
     } else {
-        (TEXT, surface(), 30.0)
+        (ACCENT, Look::fill(ACCENT_SOFT, RADIUS_MD), 30.0)
     };
     let mut el = El::row()
         .key(("way-on", words))
@@ -1248,7 +1311,7 @@ fn way_on(b: &mut Build, words: &str, name: &str, class: &str, live: bool, prima
     let style = if primary {
         STRONG
     } else {
-        Style::new(12.5, 600)
+        Style::new(12.5, 700)
     };
     b.with(el, |b| {
         b.add(El::text(label, style, ink).key("label"));
@@ -1261,15 +1324,8 @@ fn way_on(b: &mut Build, words: &str, name: &str, class: &str, live: bool, prima
 
 /// Step 4's households to play, down the view's right.
 fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
-    // (`clamp(340px, 38%, 700px)` of the view beside the side panel, the cards `repeat(auto-fill, minmax(240px, 1fr))`;
-    // a narrow window keeps the column it had.)
-    let canvas = b.canvas()[0];
-    let view = canvas - 56.0 - (canvas * 0.24).clamp(300.0, 340.0) - 24.0;
-    let width = if narrow {
-        (canvas * 0.3).clamp(300.0, 400.0)
-    } else {
-        (view * 0.38).clamp(340.0, 700.0)
-    };
+    // (The cards `repeat(auto-fill, minmax(240px, 1fr))`.)
+    let width = offer_width(b.canvas()[0], narrow);
     let columns = (((width - 20.0 + 8.0) / 248.0).floor() as u16).max(1);
     let el = El::column()
         .key("offer")
@@ -1289,7 +1345,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
             .class("offer-head");
         b.with(head, |b| {
             b.add(
-                El::text("Who you could play", EYEBROW, EYEBROW_INK)
+                El::text("WHO YOU COULD PLAY", EYEBROW, EYEBROW_INK)
                     .key("eyebrow")
                     .class("eyebrow"),
             );
@@ -1317,17 +1373,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
             .pad_ltrb(10.0, 0.0, 10.0, 10.0)
             .class("cards");
         b.scroll(cards, |b| {
-            let own = El::column()
-                .key("own")
-                .pad(12.0)
-                .gap(4.0)
-                .look(Look::fill(rgb(0xffffff, 0.5), RADIUS_MD).border(1.0, HAIRLINE))
-                .class("card own");
-            b.with(own, |b| {
-                b.add(El::text("Create your own", STRONG, TEXT_MUTED).key("b"));
-                let words = "Making your own household in Creation is not in this client yet.";
-                b.add(El::text(words, SMALL, TEXT_MUTED).key("w").wrapped());
-            });
+            own_card(b);
             if s.offers.is_empty() {
                 let words = "Nobody lives here yet: you will be the first to move in.";
                 b.add(
@@ -1348,6 +1394,70 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
     if let Some([x, y, w, h]) = b.rect(offer.id) {
         s.blocks.push([x, y, x + w, y + h]);
     }
+}
+
+/// "Create your own" (`.card.own`, as today's draws it before a household is made: first and across the columns, a
+/// dashed accent border round the accent's tint, a plus in an accent disc). Creation is not built, so it is not
+/// pressable: the mirror says it is disabled.
+fn own_card(b: &mut Build) {
+    // (The dashed border: a drawing the card's size, laid out last time; made again when that changes.)
+    let id = b.id_of("own");
+    let dashes = b.rect(id).map(|[_, _, w, h]| {
+        let view = [0.0, 0.0, w, h];
+        match b.ui.drawings.named("setup.own") {
+            Some(d) if b.ui.drawings.get(d).is_some_and(|d| d.view == view) => d,
+            _ => {
+                let mut d = Drawing::new(view);
+                d.shapes.push(Shape {
+                    d: path::rect(0.5, 0.5, w - 1.0, h - 1.0, RADIUS_MD - 0.5),
+                    ink: Ink::Stroke {
+                        width: 1.0,
+                        dash: [3.0, 3.0],
+                        round: false,
+                    },
+                    color: [1.0; 4],
+                });
+                b.ui.drawings.name("setup.own", d)
+            }
+        }
+    });
+    let card = El::row()
+        .key("own")
+        .pad(12.0)
+        .gap(14.0)
+        .align(AlignItems::CENTER)
+        .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD)
+        .access(Kind::Button, "")
+        .named("Create your own")
+        .attr("disabled", "")
+        .class("card own");
+    b.with(card, |b| {
+        if let Some(id) = dashes {
+            b.add(El::new().key("dashes").cover().look(Look {
+                paint: Paint::Mask(id),
+                color: rgb(0x5b7cfa, 0.45),
+                ..Look::NONE
+            }));
+        }
+        let plus = El::new()
+            .key("plus")
+            .size(40.0, 40.0)
+            .fixed()
+            .center()
+            .bg(ACCENT, 20.0)
+            .class("plus");
+        b.with(plus, |b| b.icon("icon.ui.plus", 22.0, TEXT_INVERSE));
+        b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
+            b.add(El::text("Create your own", STRONG, TEXT_STRONG).key("b"));
+            let words = "Make a household in Creation, then choose its home.";
+            b.add(
+                El::text(words, Style::new(12.0, 550), TEXT_MUTED)
+                    .key("w")
+                    .wrapped()
+                    .class("where"),
+            );
+        });
+    });
 }
 
 /// Household `i`'s card: its faces, price band, where and who; a look at their home, and Play.
@@ -1399,19 +1509,25 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                     }
                 });
                 if let Some((band, words)) = &o.band {
-                    b.with(
-                        El::row().key("band").gap(1.0).named(words).class("band"),
-                        |b| {
-                            for n in 1..=3u8 {
-                                let ink = if n <= *band {
-                                    rgb(0x2f8a5b, 1.0)
-                                } else {
-                                    rgb(0x1d2230, 0.2)
-                                };
-                                b.add(El::text("$", Style::new(12.0, 750), ink).key(n));
-                            }
-                        },
-                    );
+                    // (Today's: a grey pill, the band's coins gold, the rest the muted ink at 28 %.)
+                    let pill = El::row()
+                        .key("band")
+                        .gap(1.0)
+                        .pad_xy(8.0, 3.0)
+                        .bg(rgb(0x1d2230, 0.06), RADIUS_PILL)
+                        .fixed()
+                        .named(words)
+                        .class("band");
+                    b.with(pill, |b| {
+                        for n in 1..=3u8 {
+                            let ink = if n <= *band {
+                                rgb(0x8a6a1f, 1.0)
+                            } else {
+                                rgb(0x5a6274, 0.28)
+                            };
+                            b.add(El::text("$", Style::new(12.0, 750), ink).key(n));
+                        }
+                    });
                 }
             });
             b.add(El::text(&format!("The {}s", o.name), STRONG, TEXT_STRONG).key("name"));
@@ -1472,6 +1588,7 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                     "btn small go",
                     true,
                     false,
+                    focus,
                 ) {
                     asked = Some(Ask::Play(o.key.clone()));
                 }
@@ -1510,7 +1627,7 @@ fn making(b: &mut Build, m: &Making) {
             .enter(Move::FADE.over(FAST));
         b.with(el, |b| {
             b.add(
-                El::text(&m.title, EYEBROW, EYEBROW_INK)
+                El::text(&m.title.to_uppercase(), EYEBROW, EYEBROW_INK)
                     .key(("title", m.title.as_str()))
                     .class("eyebrow"),
             );

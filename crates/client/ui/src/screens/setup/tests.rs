@@ -213,6 +213,9 @@ fn step_four_offers_cards_with_faces_and_plays_the_one_chosen() {
         .filter(|n| Page::attr(n, "role") == Some("img"))
         .count();
     assert_eq!(images, 1);
+    // "Create your own" is shown, not to be pressed (Creation is not in).
+    let own = page.named("Create your own");
+    assert!(Page::attr(&own, "disabled").is_some());
     // No card chosen: the way on waits (Creation is not in); a card looked at names its household.
     let way = page.classed("primary").pop().expect("the way on");
     assert!(Page::attr(&way, "disabled").is_some());
@@ -320,15 +323,30 @@ fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
         at: [x, 600.0],
         selected: plot == 7,
     };
+    let mut bare = tag(5, 300.0, "sale");
+    bare.sub.clear();
     let setup = Setup {
         step: Step::Town,
         ready: true,
-        tags: vec![tag(3, 700.0, "park"), tag(7, 1100.0, "home")],
+        tags: vec![tag(3, 700.0, "park"), tag(7, 1100.0, "home"), bare],
         ..Setup::default()
     };
     let mut page = Page::new(setup);
     let tags = page.classed("tag");
-    assert_eq!(tags.len(), 2);
+    assert_eq!(tags.len(), 3);
+    // (Each as large as `tag_size` says: the stage lays the tags out at that size.)
+    let scale = page.ui.scale();
+    for (t, sub) in tags.iter().zip(["Mill Lane", "Mill Lane", ""]) {
+        let title = Page::attr(t, "aria-label")
+            .and_then(|n| n.split(" · ").next())
+            .unwrap_or_default();
+        let [w, h] = tag_size(&mut page.ui.text, title, sub);
+        let [_, _, tw, th] = t.rect.map(|v| v / scale);
+        assert!(
+            (tw - w).abs() < 1.0 && (th - h).abs() < 1.0,
+            "{title}: laid out {tw} × {th}, measured {w} × {h}"
+        );
+    }
     // (Centred across the stem's foot, standing 10 px over it.)
     let [x, y, w, h] = tags[0].rect;
     assert!(
