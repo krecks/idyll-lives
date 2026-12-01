@@ -553,7 +553,7 @@ impl LandView {
             .sum::<f64>()
             .sqrt();
         if d.ground
-            .frame(lot, &renderer.gpu, at, (f.blend, radius), f.blend.min(1.0))
+            .frame(lot, &renderer.gpu, at, (f.blend, radius), 0.0)
         {
             renderer.gate.scene_changed();
         }
@@ -912,7 +912,12 @@ async fn lay(
             templates.insert((key, lod), t);
         }
     }
-    roads_into(&mut scene, land, &or_white("material.road"), layers);
+    roads_into(
+        &mut scene,
+        land,
+        [&or_white("material.road"), &or_white("material.sidewalk")],
+        layers,
+    );
     let maps = lot_view::maps(&scene, &assets, None).await;
     Ok(Laid {
         ground,
@@ -1012,7 +1017,7 @@ fn changed_streets(old: &WorldStructure, new: &WorldStructure, margin: f64) -> O
 fn roads_into(
     scene: &mut Scene,
     land: &WorldStructure,
-    road: &client_base::assets_types::MaterialEntry,
+    [road, walk]: [&client_base::assets_types::MaterialEntry; 2],
     layers: bool,
 ) {
     use client_render::gpu::instances::flags;
@@ -1027,6 +1032,7 @@ fn roads_into(
     }
     let made = client_scene::roads::road_meshes::town_road_mesh(land);
     let surface = scene.surface(Surface::of(road, layers));
+    let pavement = scene.surface(Surface::of(walk, layers));
     let plain = scene.surface({
         let mut s = Surface::plain(1.0, 0.0);
         s.flags = mat::PLAIN | mat::FINISH_IN_ALPHA;
@@ -1037,6 +1043,7 @@ fn roads_into(
     for (data, kind, slot) in [
         (Some(made.surface), Kind::Opaque, surface),
         (made.marks, Kind::Decal, plain),
+        (made.walk, Kind::Opaque, pavement),
     ] {
         let Some(data) = data else { continue };
         let snorm = |x: f32| (x.clamp(-1.0, 1.0) * 32767.0).round() as i16;
