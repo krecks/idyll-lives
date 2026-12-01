@@ -146,3 +146,10 @@ Other:
 - a21d11669 (p4/stage-look) committed 1,492 files of crates/target, removed again in 862a3cbf3 but still in history: rewrite before pushing. `/crates/target` now ignored.
 - create.mjs step 4's "Look at …" click on RS: fixed by U-07K (cards scrolled by the wheel); `a_narrow_canvas_stacks…` passes again.
 - Workspace nextest on the M1: 7 voice tests need `web/public/voice` in the M1 copy (not a code fault).
+
+## After U-07J (2026-12-01, partial, merged)
+- Edited town shown, release medians (worker / main vs TS): remove a lot 1.20 / 1.18 vs 1.11 s, swap a park 1.03 vs 0.68 s, move a lot 1.52 vs 1.34 s, remove a street 2.03 vs 2.48 s (RS faster), build-up 1.73–2.05 vs 1.85 s. Was 2.5–3.1 s (move a lot 6.7 s).
+- Left: the sim's new game in wasm (~0.5 s), `Ground::relay` in one frame (0.13–0.45 s), the street's static parts replanned in full on any road change, ~0.2 s of chunk streaming after.
+- 3 of 6 final-round sessions measured the old numbers (2.6–2.9 s, move 6.7–7.4 s) while another agent ran beside it; seven later ones never did; cause not found: re-time on a quiet machine (T-06).
+- sim-core `World::new` 1,128 → 410 ms, save read 1,071 → 432 ms native (bit-exact).
+- Release (no-bench) client.wasm size not measured after this merge (bench 8.09 MB gzip): run ci-wasm-size.sh.
