@@ -46,3 +46,13 @@
 - Pages site 716 MiB with both clients (limit 900 MB); about 425 MB once the TS client is removed (X-02).
 - pages.yml fixed: it now runs `cargo ml-pack` (the Rust client would have shipped without its models) and no longer builds the wasm twice.
 - Open: the GitHub runner's run time for the whole Pages job is unmeasured (a cold build took ~28 min on the loaded M1).
+
+## After D-02C (accepted, merged 2026-12-01, 353808f3c)
+- client-shell.wasm 84,000 B gzip: CI's 2 % check fails above 84,053 (53 B left; the 90 KB budget is fine). Run `tools/ci-wasm-size.sh --update` with the next shell change.
+- The client thread's stack is close to its 1 MB limit in `ShellUi::frame`: a `NewGame` is ~157 kB because its stage holds a whole `LotView` inline. Box the stage's LotView (New game screens' owner).
+- newgame.json is Rust's own form (serde drafts), so TS and RS cannot open each other's step reports; `site`/`shown` stay null until step 1 shapes land. `?thread=main` not run for rs-reports.
+
+## After FIX-DEV (partial, merged 2026-12-01)
+- All 37 dev sets made and compared; poses-close 6.19 % over 8: the quilt over a sleeper (`blanket.wgsl`) has no quilting texture.
+- Creator stage still outside the line (male 4.33 / 9.8 %, female 3.96 / 8.5 %): head turn, eye direction, beard fringe, collar (outline, not colour).
+- Studio colour cause fixed (Soft instead of the setting, no sky file, missing fill/rim lights): previews now inside the line. A portrait drawn before the sky file arrives keeps no reflections until asked again. In-game portraits and catalog pictures not compared.
