@@ -367,23 +367,34 @@ pub(super) fn bad_item_ids_are_refused() {
     assert!(World::from_save_json(CONTENT, &json).is_ok());
 }
 
-/// Numbers out of range in a save (here written as 1e39, which reads as infinity) are brought
-/// back in: a facing, friendship and romance (±100), a nap or a visit's end.
+/// Numbers out of range in a save are brought back in: friendship and romance (±100); written as 1e39 (infinity where
+/// serde_json reads f32 the default way), a facing, a nap or a visit's end.
 #[test]
 pub(super) fn numbers_out_of_range_load_in_range() {
+    let bonds = |s: &mut serde_json::Value| {
+        for r in s["relationships"].as_array_mut().unwrap() {
+            r["friendship"] = serde_json::json!(1e30);
+            r["romance"] = serde_json::json!(-1e30);
+        }
+    };
+    let w = World::from_save_json(CONTENT, &edited(bonds)).unwrap();
+    let r = w.relationships.get(0, 1);
+    assert_eq!((r.friendship, r.romance), (100.0, -100.0));
+
     let json = edited(|s| {
         s["sims"][0]["yaw"] = serde_json::json!(1e39);
         s["sims"][0]["napMinutes"] = serde_json::json!(1e39);
         s["sims"][0]["visiting"] = serde_json::json!([0, 1e39]);
-        for r in s["relationships"].as_array_mut().unwrap() {
-            r["friendship"] = serde_json::json!(1e39);
-            r["romance"] = serde_json::json!(-1e39);
-        }
     });
+    // serde_json's `float_roundtrip` (on in a whole-workspace build: client-game, client-worldgen, sim-worker) refuses
+    // a number past f32's range at the parse: no infinity reaches the loader, the save is refused.
+    if serde_json::from_str::<f32>("1e39").is_err() {
+        let err = World::from_save_json(CONTENT, &json).err().map(|e| e.to_string());
+        assert!(err.is_some_and(|e| e.contains("number out of range")));
+        return;
+    }
     let w = World::from_save_json(CONTENT, &json).unwrap();
     assert_eq!(w.sims[0].yaw, 0.0);
-    let r = w.relationships.get(0, 1);
-    assert_eq!((r.friendship, r.romance), (100.0, -100.0));
     assert_eq!(w.sims[0].nap_until, w.tick + 1, "no nap for ever");
 }
 

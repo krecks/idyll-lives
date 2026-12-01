@@ -1132,6 +1132,7 @@ async fn build(
     // storey's when it comes into view: `show_storey`).
     let view = plot_view(&world, plot, (world.storeys.unwrap_or(1.0) - 1.0).max(0.0));
     scene.rooms = Some(lot_rooms(&world, plot, 0.0));
+    scene.dark = house::dark(&world, plot, 0.0);
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
@@ -2129,7 +2130,12 @@ impl LotView {
             if let Some(plants) = &mut self.plants {
                 plants.dig(lot, dug);
             }
-            lot.set_rooms(&renderer.gpu, Some(&lot_rooms(&world, view.plot, storey)));
+            let dark = house::dark(&world, view.plot, storey);
+            lot.set_rooms(
+                &renderer.gpu,
+                Some(&lot_rooms(&world, view.plot, storey)),
+                dark,
+            );
             if let (Some(state), Some(content)) = (&mut self.lamps, &self.content) {
                 state.placed = lot_lamps(&world, view.plot, storey, content);
                 state.order.clear();

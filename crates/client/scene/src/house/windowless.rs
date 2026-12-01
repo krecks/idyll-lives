@@ -5,8 +5,9 @@
 use std::collections::{HashMap, HashSet};
 
 use client_base::lens::WALL_HEIGHT;
-use client_base::protocol_build::{Axis, DiagonalAxis, DoorOrWindow, OpeningKind};
-use client_base::protocol_world::WorldStructure;
+use client_base::protocol_build::{
+    Axis, DiagonalAxis, DiagonalWall, DoorOrWindow, Opening, OpeningKind,
+};
 use client_base::render_types::ViewRect;
 
 /// The bits of a tile in the windowless rooms' mask (the materials' `WINDOWLESS_BITS`).
@@ -27,31 +28,26 @@ pub struct DarkTiles {
     pub tiles: Vec<u8>,
 }
 
-/// The rooms without windows of a town, and the lot version they were found from (`windowless_rooms`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Windowless {
-    pub rooms: HashSet<u16>,
-    /// shortcut: the TS keeps the result while its three arrays are the same objects; here, while the lot version is
-    /// (it changes with walls, openings and rooms). Upgrade if a caller edits a structure in place.
-    pub of: Option<f64>,
-}
-
-/// The rooms of `world` without windows: a window lets daylight into the rooms on both its sides (sim-core
-/// `rooms.rs`). Kept from `was` while the walls are the same (`lot_version`).
-pub fn windowless_rooms(world: &WorldStructure, was: &Windowless) -> Windowless {
-    if was.of == Some(world.lot_version) {
-        return was.clone();
-    }
-    let w = world.width as i64;
+/// The rooms of a lot `width` by `depth` (`rooms` row by row) without windows: a window lets daylight into the rooms on
+/// both its sides (sim-core `rooms.rs`). shortcut: worked out again each time (the TS keeps it while the walls are the
+/// same); a pass over the rooms, on a lot made or a storey shown.
+pub fn windowless_rooms(
+    width: f64,
+    depth: f64,
+    rooms: &[u16],
+    openings: &[Opening],
+    diagonals: &[DiagonalWall],
+) -> HashSet<u16> {
+    let w = width as i64;
     let room = |x: i64, z: i64| -> u16 {
-        if x >= 0 && z >= 0 && x < w && (z as f64) < world.depth {
-            world.rooms.get((z * w + x) as usize).copied().unwrap_or(0)
+        if x >= 0 && z >= 0 && x < w && (z as f64) < depth {
+            rooms.get((z * w + x) as usize).copied().unwrap_or(0)
         } else {
             0
         }
     };
     let mut lit: HashSet<u16> = HashSet::new();
-    for o in &world.openings {
+    for o in openings {
         if o.kind != DoorOrWindow::Window {
             continue;
         }
@@ -63,7 +59,6 @@ pub fn windowless_rooms(world: &WorldStructure, was: &Windowless) -> Windowless 
             room(x - 1, z)
         });
     }
-    let diagonals = world.diagonals.as_deref().unwrap_or(&[]);
     for d in diagonals {
         if d.kind == OpeningKind::Window {
             for r in d.rooms {
@@ -71,36 +66,27 @@ pub fn windowless_rooms(world: &WorldStructure, was: &Windowless) -> Windowless 
             }
         }
     }
-    let mut rooms = HashSet::new();
-    for &r in &world.rooms {
-        if r != 0 && !lit.contains(&r) {
-            rooms.insert(r);
-        }
-    }
-    for d in diagonals {
-        for r in d.rooms {
-            let r = r as u16;
-            if r != 0 && !lit.contains(&r) {
-                rooms.insert(r);
-            }
-        }
-    }
-    Windowless {
-        rooms,
-        of: Some(world.lot_version),
-    }
+    let diagonal_rooms = diagonals.iter().flat_map(|d| d.rooms.map(|r| r as u16));
+    rooms
+        .iter()
+        .copied()
+        .chain(diagonal_rooms)
+        .filter(|r| *r != 0 && !lit.contains(r))
+        .collect()
 }
 
 /// The windowless rooms (`dark`) of storey `storey` (its first lot row `row`) in `view`: the rooms (`dimmed`), and
 /// every one of their tiles in view (`dimming`, None when none), in the box round them.
 pub fn dark_tiles(
-    world: &WorldStructure,
+    width: f64,
+    rooms: &[u16],
+    diagonals: &[DiagonalWall],
     view: Option<&ViewRect>,
     storey: f64,
     row: f64,
     dark: &HashSet<u16>,
 ) -> (HashSet<u16>, Option<DarkTiles>) {
-    let w = world.width as i64;
+    let w = width as i64;
     let mut dimmed = HashSet::new();
     let mut dimming = None;
     let Some(view) = view else {
@@ -112,10 +98,7 @@ pub fn dark_tiles(
     let (vw, vd) = (view.w as usize, view.d as usize);
     let mut tiles = vec![0u8; vw * vd];
     let mut bx = [vw, vd, 0, 0];
-    let diagonals: HashMap<i64, _> = world
-        .diagonals
-        .as_deref()
-        .unwrap_or(&[])
+    let diagonals: HashMap<i64, _> = diagonals
         .iter()
         .map(|d| ((d.z as i64) * w + d.x as i64, d))
         .collect();
@@ -131,7 +114,7 @@ pub fn dark_tiles(
     for z in 0..vd {
         for x in 0..vw {
             let i = (z as i64 + view.z as i64 + row as i64) * w + x as i64 + view.x as i64;
-            let at = world.rooms.get(i as usize).copied().unwrap_or(0);
+            let at = rooms.get(i as usize).copied().unwrap_or(0);
             match diagonals.get(&i) {
                 None => {
                     if !dark.contains(&at) {
@@ -180,4 +163,43 @@ pub fn dark_tiles(
         });
     }
     (dimmed, dimming)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use client_base::protocol_build::WallEdge;
+
+    /// Two rooms side by side, a window only in the first's wall: the second is kept out of daylight, its tiles in
+    /// view marked on the storey's band.
+    #[test]
+    fn a_room_without_a_window_is_dark() {
+        let rooms = [1, 1, 2, 2, 1, 1, 2, 2];
+        let window = Opening {
+            edge: WallEdge {
+                axis: Axis::H,
+                x: 0.0,
+                z: 0.0,
+                faces: None,
+                form: None,
+            },
+            kind: DoorOrWindow::Window,
+            style: None,
+            sill: None,
+            head: None,
+        };
+        let dark = windowless_rooms(4.0, 2.0, &rooms, &[window], &[]);
+        assert_eq!(dark, HashSet::from([2]));
+        let view = ViewRect {
+            x: 0.0,
+            z: 0.0,
+            w: 4.0,
+            d: 2.0,
+        };
+        let (dimmed, tiles) = dark_tiles(4.0, &rooms, &[], Some(&view), 0.0, 0.0, &dark);
+        assert_eq!(dimmed, HashSet::from([2]));
+        let t = tiles.unwrap();
+        assert_eq!((t.x0, t.z0, t.w, t.d), (2.0, 0.0, 2, 2));
+        assert_eq!(t.tiles, vec![TILE; 4]);
+    }
 }

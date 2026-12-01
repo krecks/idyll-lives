@@ -1280,8 +1280,8 @@ pub struct Lot {
     now: f64,
     targets: Option<Targets>,
     pub(crate) block: FrameBlock,
-    /// The room mask as shown and the scene's windowless tiles (`set_rooms` shows another storey's rooms).
-    room_map: (RoomMaskMap, Option<DarkTiles>),
+    /// The room mask as shown (`set_rooms` shows another storey's rooms and windowless tiles).
+    room_map: RoomMaskMap,
     /// What was last drawn: an equal frame needs no drawing.
     drawn: Option<(Camera, Light, (u32, u32))>,
     /// GPU bytes: geometry, maps, the rest.
@@ -1612,15 +1612,14 @@ impl Lot {
             ..Default::default()
         });
         let mut block = FrameBlock::default();
-        let mut room_mask = RoomMaskMap::new(gpu);
-        room_mask.show(
+        let mut room_map = RoomMaskMap::new(gpu);
+        room_map.show(
             gpu,
             scene.rooms.as_ref(),
             scene.dark.as_ref(),
             &mut block.rooms,
         );
-        let room_map = (room_mask, scene.dark.clone());
-        let room_mask = room_map.0.view.clone();
+        let room_mask = room_map.view.clone();
         let smp = crate::assets::textures::sampler(&gpu.device, set.key.anisotropy);
         // The sun map's compare as `lit.wgsl` reads it: reversed-Z, lit where the surface is no farther.
         let cmp = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
@@ -2051,11 +2050,13 @@ impl Lot {
         self.drawn = None;
     }
 
-    /// The rooms of the storeys shown from now on (`Scene::rooms`: another storey in view); the windowless tiles
-    /// stay the scene's.
-    pub fn set_rooms(&mut self, gpu: &Gpu, rooms: Option<&RoomMask>) {
-        let (map, dark) = (&mut self.room_map.0, self.room_map.1.as_ref());
-        if map.show(gpu, rooms, dark, &mut self.block.rooms) {
+    /// The rooms of the storeys shown from now on (`Scene::rooms`: another storey in view) and their windowless tiles
+    /// (`Scene::dark`: those of the storey in view).
+    pub fn set_rooms(&mut self, gpu: &Gpu, rooms: Option<&RoomMask>, dark: Option<DarkTiles>) {
+        if self
+            .room_map
+            .show(gpu, rooms, dark.as_ref(), &mut self.block.rooms)
+        {
             self.drawn = None;
         }
     }
