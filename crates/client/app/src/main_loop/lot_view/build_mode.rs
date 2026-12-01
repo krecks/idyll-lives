@@ -105,6 +105,8 @@ pub struct BuildMode {
     pub picked: Option<f64>,
     /// New game's town editor's ghosts over the stage's town (U-07D), added to the overlays' veil.
     pub stage_ghosts: Option<client_render::interact::mesh::Mesh>,
+    /// New game's stage's lots lit (R-18), added to the overlays' veil too.
+    pub stage_lit: Option<client_render::interact::mesh::Mesh>,
 }
 
 fn rect(plot: [f64; 4]) -> ViewRect {
@@ -271,7 +273,7 @@ impl BuildMode {
             .meshes(camera.eye, camera.target, &lit, now, &|x, z| {
                 self.cursor_ground.as_ref().map_or(0.0, |f| f(x, z))
             });
-        if let Some(g) = &self.stage_ghosts {
+        for g in [&self.stage_lit, &self.stage_ghosts].into_iter().flatten() {
             let base = lists[1].vertices.len() as u32;
             lists[1].vertices.extend_from_slice(&g.vertices);
             lists[1].indices.extend(g.indices.iter().map(|i| i + base));

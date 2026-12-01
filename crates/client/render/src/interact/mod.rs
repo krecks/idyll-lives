@@ -14,6 +14,7 @@
 pub mod fx;
 pub mod ghost;
 pub mod handles;
+pub mod lot_lit;
 pub mod marker;
 pub mod mesh;
 pub mod pick;

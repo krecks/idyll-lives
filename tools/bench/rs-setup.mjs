@@ -147,7 +147,28 @@ try {
         return { key: o.getAttribute('data-home'), on: o.getAttribute('aria-selected'), cls: o.className, seen: r.height > 0 && r.bottom <= innerHeight && r.top >= 0 };
       }),
     );
-  const listed = await rows();
+  // (Closed beside the world, as the TS's: its header opens it.)
+  const closed = page.locator('.list .toggle[aria-expanded="false"]');
+  if (await closed.count()) {
+    // (Last in the side panel: brought into its view by the wheel over it, the mirror giving a clipped element no size.)
+    const panel = await page.locator('.side').first().boundingBox();
+    for (let k = 0; k < 12 && !(await closed.boundingBox())?.height; k++) {
+      if (panel) await page.mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(150);
+    }
+    await closed.click();
+    await page.waitForFunction(() => document.querySelectorAll('.homes [role="option"]').length > 0, null, { timeout: 10_000, polling: 50 });
+  }
+  let listed = await rows();
+  // (Opened at the panel's end: wheeled on till a home for sale is in view.)
+  const side = await page.locator('.side').first().boundingBox();
+  for (let k = 0; k < 12 && !listed.some((r) => r.seen && !/\b(own|dear)\b/.test(r.cls)); k++) {
+    if (side) await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2);
+    await page.mouse.wheel(0, 300);
+    await page.waitForTimeout(150);
+    listed = await rows();
+  }
   check(`step 5 lists the homes to choose from (${listed.length}), their own first and chosen`, listed.length > 1 && listed[0].on === 'true' && /\bown\b/.test(listed[0].cls), listed.slice(0, 3));
   // (A house if one is in view, else a flat.)
   const free = listed.filter((r) => r.seen && !/\b(own|dear)\b/.test(r.cls));
