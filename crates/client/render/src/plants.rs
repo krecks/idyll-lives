@@ -261,7 +261,12 @@ impl Plants {
         let old_squares = std::mem::take(&mut self.squares);
         let mut squares: HashMap<(String, u8), u32> = HashMap::new();
         let off = |part: Part| {
-            diag.has("nonature") || diag.has(if part == Part::Woods { "nowoods" } else { "nofarwoods" })
+            diag.has("nonature")
+                || diag.has(if part == Part::Woods {
+                    "nowoods"
+                } else {
+                    "nofarwoods"
+                })
         };
         self.add_woods(&layout.woods_again(bx).0, &off, &mut squares);
         for b in &mut self.batches {

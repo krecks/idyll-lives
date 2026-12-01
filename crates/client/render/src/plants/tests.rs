@@ -417,7 +417,11 @@ fn placed_in_a_lot_and_hidden_by_square() {
     plants.attach_in(&mut lot, &renderer.gpu, kept);
     assert_eq!(plants.region, region);
     assert_eq!(plants.instances, all * 2 + trees);
-    assert_eq!(lot.core.instances.table.rows.len(), rows, "the freed rows used again");
+    assert_eq!(
+        lot.core.instances.table.rows.len(),
+        rows,
+        "the freed rows used again"
+    );
 }
 
 /// The committed oak's far version (`web/public/assets/models/trees/oak.far.glb`) as the woods' template, with its

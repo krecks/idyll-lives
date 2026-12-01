@@ -154,8 +154,14 @@ mod tests {
         let wide = bridges_or_why(&[road()], &[], &river(40, 120), W, D).unwrap_err();
         assert!(wide.contains("Water can't cross Mill Road there"), "{wide}");
         // A lot where the deck would stand: refused.
-        let lot = bridges_or_why(&[road()], &[[92.0, 104.0, 10.0, 10.0]], &river(90, 102), W, D)
-            .unwrap_err();
+        let lot = bridges_or_why(
+            &[road()],
+            &[[92.0, 104.0, 10.0, 10.0]],
+            &river(90, 102),
+            W,
+            D,
+        )
+        .unwrap_err();
         assert!(lot.contains("lot"), "{lot}");
     }
 

@@ -133,10 +133,7 @@ fn find_free(
             'out: for b in (-r..=r).step_by(2) {
                 for a in (-r..=r).step_by(2) {
                     let (ii, jj) = ((i + a) as f64, (j + b) as f64);
-                    if a * a + b * b <= r * r
-                        && (e.free(ii, jj) < 1.0
-                            || wet_at(&e.land, ii, jj))
-                    {
+                    if a * a + b * b <= r * r && (e.free(ii, jj) < 1.0 || wet_at(&e.land, ii, jj)) {
                         ok = false;
                         break 'out;
                     }

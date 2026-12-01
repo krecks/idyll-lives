@@ -7,6 +7,7 @@
 
 use super::LotView;
 use super::play::Play;
+use client_base::protocol_world::WorldStructure;
 use client_base::render_types::LandCursor;
 use client_game::bridge::WaterMask;
 use client_game::land_mode::{LandHost, LandMode};
@@ -15,11 +16,10 @@ use client_logic::land_tools::{LandState, brush_of};
 use client_render::frame::Renderer;
 use client_scene::camera::game::GameCamera;
 use client_scene::nature::LandscapeLayout;
-use client_worldgen::land::{Land, LandRect};
-use client_worldgen::land_brush::Brush;
-use client_base::protocol_world::WorldStructure;
 use client_scene::roads::land_surface::surface_of;
 use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES};
+use client_worldgen::land::{Land, LandRect};
+use client_worldgen::land_brush::Brush;
 use client_worldgen::land_edit::{BuiltLand, LandPrices, SettleFn};
 use std::cell::RefCell;
 use std::rc::Rc;

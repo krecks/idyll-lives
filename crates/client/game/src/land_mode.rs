@@ -11,7 +11,9 @@
 //! `surveyed` (the land and the water mask in), `answered` (the simulation took the command or refused it). The
 //! stroke's frames (the TS's `requestAnimationFrame`) are `frame`.
 
+use crate::land_bridges::{BridgeChange, bridges_meta, bridges_or_why, with_bridges};
 use client_base::js;
+use client_base::protocol_command::ShapeLandRoad;
 use client_base::protocol_command::{ShapeLandCommand, ShapeLandLand, ShapeLandMeta};
 use client_base::protocol_town::{Rle, WorldZone};
 use client_base::render_types::{LandCursor, LandCursorTone};
@@ -20,8 +22,6 @@ use client_worldgen::land::{
     LAND_CELL, Land, LandPatch, LandRect, NONE, encode_land, encode_tiles, height_at, tiles_of,
 };
 use client_worldgen::land_brush::{Brush, LandTool, MountainGhost, aim_of};
-use crate::land_bridges::{BridgeChange, bridges_meta, bridges_or_why, with_bridges};
-use client_base::protocol_command::ShapeLandRoad;
 use client_worldgen::land_edit::{BuiltLand, Generated, LandEditor, LandPrices, SettleFn};
 use client_worldgen::land_masks::{rle, unrle};
 use std::collections::{BTreeMap, HashMap};
