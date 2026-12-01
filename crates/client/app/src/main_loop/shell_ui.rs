@@ -1832,6 +1832,10 @@ impl ShellUi {
                     // game would take the simulation from the one asked for, U-07D.)
                     if let Some(ng) = self.setup.as_mut().filter(|ng| ng.stage.is(&key)) {
                         match made {
+                            // (An edited town: its game started in the place of the one on screen, U-07H.)
+                            Ok(made) if ng.stage.in_place(&key) => {
+                                ng.stage.restart(&key, sim, made.lot, made.seed);
+                            }
                             Ok(made) => {
                                 let view = Box::new(LotView::start_with(
                                     &self.url,

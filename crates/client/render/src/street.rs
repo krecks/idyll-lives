@@ -722,14 +722,29 @@ impl Street {
         focus: f64,
         source: impl FnOnce() -> Source,
     ) {
+        self.set_world_keeping(world, focus, source, false);
+    }
+
+    /// `set_world`; with `keep`, another layout of the same land (New game's stage's edited town, U-07H) keeps the
+    /// chunks planned and drawn: their keys are their contents', so only the chunks the edit changed are planned and
+    /// uploaded again.
+    pub fn set_world_keeping(
+        &mut self,
+        world: Rc<WorldStructure>,
+        focus: f64,
+        source: impl FnOnce() -> Source,
+        keep: bool,
+    ) {
         let key = TownStreet::layout_key(&world, Mode::Game);
         match &mut self.layout {
             Some(l) if l.key == key => l.set_world(world),
             _ => {
-                // (Another layout: every plan was of the old one.)
-                self.planned.clear();
-                self.drawn.clear();
-                self.dirty.extend(self.groups.keys().copied());
+                // (Another layout: every plan was of the old one, unless kept.)
+                if !keep {
+                    self.planned.clear();
+                    self.drawn.clear();
+                    self.dirty.extend(self.groups.keys().copied());
+                }
                 self.layout = Some(Layout::new(world, source()));
             }
         }

@@ -212,3 +212,25 @@ pub(super) async fn build(
     crate::debug::span("street: models", models, || None);
     Some(())
 }
+
+/// The street takes `world` on in place (New game's stage's edited town, U-07H), lot `plot` in view: laid out again
+/// only for another layout; the chunks the edit changed are planned and uploaded by the frames' streaming.
+pub(super) fn retake(
+    street: &RefCell<Street>,
+    world: &World,
+    plot: Option<[f64; 4]>,
+    (assets, content, looks): (&Rc<Assets>, &Rc<Content>, &HouseLooks),
+) {
+    let focus = world
+        .plots
+        .iter()
+        .find(|p| Some([p.x, p.z, p.w, p.d]) == plot)
+        .map_or(client_scene::street::NO_FOCUS, |p| p.id);
+    let (a, c, l) = (assets.clone(), content.clone(), looks.clone());
+    street.borrow_mut().set_world_keeping(
+        Rc::new(street_world(world)),
+        focus,
+        move || source(a, c, l),
+        true,
+    );
+}

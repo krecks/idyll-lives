@@ -343,7 +343,7 @@ pub fn settle_pads(
 }
 
 /// The patches (indices, inclusive) whose corner lies within a box (m) or a patch from it.
-fn patch_span(field: &GrassField, x0: f64, z0: f64, x1: f64, z1: f64) -> [i64; 4] {
+pub fn patch_span(field: &GrassField, x0: f64, z0: f64, x1: f64, z1: f64) -> [i64; 4] {
     let p = GRASS.patch;
     [
         0.max(((x0 - field.x0) / p).floor() as i64 - 1),

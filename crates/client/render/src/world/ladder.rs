@@ -487,6 +487,11 @@ impl<W> Builds<W> {
         }
     }
 
+    /// `seen` put on screen without a build (New game's stage's edited town taken on in place, U-07H): built now.
+    pub fn adopt(&mut self, seen: Seen) {
+        self.built = Some(seen);
+    }
+
     /// The session ended (`clear`): nothing is built, nothing waits.
     pub fn clear(&mut self) {
         *self = Builds {

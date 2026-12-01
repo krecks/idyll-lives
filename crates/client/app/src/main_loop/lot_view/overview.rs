@@ -2,10 +2,12 @@
 //! the main town's lots as the main menu frames it, its land kept in bounds with the landscape round it.
 
 use client_base::render_types::{TownShot, ViewRect};
-use client_game::bridge::World;
+use client_game::bridge::{SimBridge, Source, World};
 use client_scene::overview_camera::{
     OverviewBounds, OverviewCamera, OverviewCameraTarget, Xy, Xyz,
 };
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// `bench.ts` `TOWN`: the main menu's angle and zoom.
 const TOWN: (f64, f64, f64) = (0.55, 1.32, 1.55);
@@ -147,11 +149,45 @@ impl super::LotView {
         self.build.interact.changed = true;
     }
 
-    /// Another stage's game took the simulation over (U-07D): this one, still drawn, is let go without ending it.
-    pub fn stage_let_go(&self) {
-        if let Some(b) = self.loading.borrow().bridge.as_ref() {
+    /// New game's stage: an edited town's game started in this view's place (`menuScene.show`'s overview built again
+    /// in place, U-07H): its simulation on the content this one started with; the town on screen stays drawn, with its
+    /// camera, street, sky and manifests, till the new world's lot takes its place, and the street plans again only
+    /// the chunks the edit changed. False (nothing done) while a lot is being built, or before the content came.
+    pub fn stage_restart(&mut self, port: &web_sys::MessagePort, lot: &str, seed: f64) -> bool {
+        if self.builds.busy() || self.next.is_some() {
+            return false;
+        }
+        let mut l = self.loading.borrow_mut();
+        if l.scene.is_some() || l.made.is_some() {
+            return false;
+        }
+        let Some(content) = l.content_text.clone() else {
+            return false;
+        };
+        // (The game before lets the simulation go without ending it: the new one's `init` replaces it.)
+        if let Some(b) = l.bridge.take() {
             b.let_go();
         }
+        l.bridge = Some(SimBridge::start(
+            port.clone(),
+            &content,
+            Source::Lot { lot, seed },
+            Some(0.0),
+            self.wake.clone(),
+        ));
+        drop(l);
+        // (Its first world is taken on in place where it can be: `relay_town`.)
+        self.relay = true;
+        (self.viewed, self.game, self.sims_due, self.sims_running) = (false, None, None, false);
+        self.early.clear();
+        self.story = super::Story::default();
+        (self.town_lots, self.cars_of, self.signals_of) = (None, None, None);
+        true
+    }
+
+    /// The towns put on screen so far (a lot made, or the stage's edited town taken on in place).
+    pub fn remade(&self) -> u32 {
+        self.remade
     }
 
     /// The town on screen, as the simulation sent it.
@@ -230,5 +266,222 @@ impl super::LotView {
         }
         let t = reach.min((level - self.drawn_lower() - o[1]) / d[1]);
         (t > 0.0).then(|| [o[0] + d[0] * t, o[2] + d[2] * t])
+    }
+}
+
+/// New game's stage's edited town taken on in place of the one on screen (U-07H; `TownOverview.build`'s partial
+/// rebuild and the landscape's `refreshLawn` in the TS): the street laid out again where its layout changed and the
+/// chunks the edit changed planned again (the frames' streaming uploads them), the ground's roads and pads drawn
+/// again where lots came, went or moved, the lawn's town mask again and its patches settled on the pads there. The
+/// lot in view, the woods, the water and the sky stay (the TS keeps its nature too). False (nothing done) where it
+/// cannot be: the lot in view changed (its house, things or size), no ground or street to take it on, another land,
+/// or the street is not streamed; then the lot is built as any world is.
+#[allow(clippy::type_complexity)]
+pub(super) fn relay_town(
+    world: &World,
+    view: Option<&ViewRect>,
+    was: Option<&World>,
+    (builds, stream): (&client_render::world::ladder::Builds<Rc<World>>, bool),
+    (lot, ground, street): (
+        &mut Option<client_render::lot::Lot>,
+        &mut Option<client_render::ground::Ground<'static>>,
+        &Option<Rc<RefCell<client_render::street::Street>>>,
+    ),
+    (assets, content, looks): (
+        &Option<Rc<super::Assets>>,
+        &Option<Rc<client_base::content_index::Content>>,
+        &Option<client_scene::house::HouseLooks>,
+    ),
+    gpu: &client_render::device::Gpu,
+) -> bool {
+    use client_scene::nature::grass::{patch_span, reground_grass, settle_pads};
+    let (Some(lot), Some(ground), Some(street), Some(assets), Some(content), Some(looks)) = (
+        lot.as_mut(),
+        ground.as_mut(),
+        street,
+        assets,
+        content,
+        looks,
+    ) else {
+        return false;
+    };
+    let (Some(was), Some(v)) = (was, view) else {
+        return false;
+    };
+    let plot = [v.x, v.z, v.w, v.d];
+    if !stream || builds.view() != Some(v) || !same_lot(was, world, plot) {
+        return false;
+    }
+    let land = super::land_structure(world);
+    if !ground.layout.can_relay(&land) {
+        return false;
+    }
+    let plot = Some(plot);
+    // (The lawn's patches were lowered by the lot in view's pad when made: `lawn_parts`.)
+    let datum = plot
+        .and_then(|[x, z, w, d]| ground.layout.pad_at(x + w / 2.0, z + d / 2.0))
+        .unwrap_or(0.0) as f32;
+    // shortcut: the land's world is leaked, as `land_ground` leaks one a build (the layout borrows it).
+    let land: &'static client_base::protocol_world::WorldStructure = Box::leak(Box::new(land));
+    let changed = ground.relay(lot, gpu, land);
+    super::street::retake(street, world, plot, (assets, content, looks));
+    if let Some(lawn) = &mut lot.lawn {
+        let sent = lawn.refresh(gpu, &super::lawn_structure(world), None, None, None);
+        if let Some([x0, z0, x1, z1]) = changed {
+            let field = &mut lawn.field;
+            let lift = |field: &mut client_scene::nature::grass::GrassField, by: f32| {
+                for k in (0..field.ground.len()).step_by(3) {
+                    field.ground[k] += by;
+                }
+            };
+            lift(field, datum);
+            let painter = ground.layout.painter();
+            reground_grass(field, &painter, x0, z0, x1, z1);
+            let [i0, j0, i1, j1] = patch_span(field, x0, z0, x1, z1);
+            settle_pads(field, &painter, i0, j0, i1, j1);
+            lift(field, -datum);
+            lawn.land_changed(gpu, false);
+        }
+        if sent.remade {
+            ground.regroup(lot, gpu);
+        }
+    }
+    true
+}
+
+/// Whether lot `plot` (x, z, w, d) is the same in both worlds: the world's size, the lot, its walls, its things (but
+/// their ids: a lot gone before it in a new game shifts them), its porches and garage. (`ladder::unpatchable` reads the
+/// whole town's porches, garages and ids, which another lot's edit changes.)
+fn same_lot(a: &World, b: &World, plot: [f64; 4]) -> bool {
+    use client_render::world::ladder::same_object;
+    let [x, z, w, d] = plot;
+    let inside = |px: f64, pz: f64| px >= x && px < x + w && pz >= z && pz < z + d;
+    let index = |t: &World| t.plots.iter().position(|p| [p.x, p.z, p.w, p.d] == plot);
+    let (Some(ia), Some(ib)) = (index(a), index(b)) else {
+        return false;
+    };
+    let (pa, pb) = (&a.plots[ia], &b.plots[ib]);
+    if (a.width, a.depth, a.storeys, a.storey_depth, a.basement)
+        != (b.width, b.depth, b.storeys, b.storey_depth, b.basement)
+        || (pa.house, pa.roof, pa.storeys, pa.kind) != (pb.house, pb.roof, pb.storeys, pb.kind)
+    {
+        return false;
+    }
+    let walls = |t: &World| -> Vec<client_base::protocol_build::WallEdge> {
+        t.walls
+            .iter()
+            .filter(|e| inside(e.x, e.z))
+            .cloned()
+            .collect()
+    };
+    if walls(a) != walls(b) {
+        return false;
+    }
+    let things = |t: &World| -> Vec<_> {
+        t.objects
+            .iter()
+            .filter(|o| inside(o.x, o.z))
+            .cloned()
+            .collect()
+    };
+    let (ta, tb) = (things(a), things(b));
+    let same = |p: &client_base::protocol_build::ObjectPlacement,
+                q: &client_base::protocol_build::ObjectPlacement| {
+        let mut q = q.clone();
+        q.id = p.id;
+        same_object(p, &q)
+    };
+    if ta.len() != tb.len() || ta.iter().zip(&tb).any(|(p, q)| !same(p, q)) {
+        return false;
+    }
+    // (Each by its lot's index, which may differ.)
+    let (fa, fb) = (ia as f64, ib as f64);
+    let porches = |t: &World, i: f64| -> Vec<_> {
+        t.porches
+            .iter()
+            .flat_map(|l| l.iter())
+            .filter(|p| p.plot == i)
+            .map(|p| (p.axis, p.x, p.z, p.out))
+            .collect()
+    };
+    let pieces = |t: &World, i: f64| -> Vec<_> {
+        t.porch_pieces
+            .iter()
+            .flat_map(|l| l.iter())
+            .filter(|p| p.plot == i)
+            .map(|p| (p.kind, p.x, p.z, p.w, p.d, p.rot))
+            .collect()
+    };
+    let garages = |t: &World, i: f64| -> Vec<_> {
+        t.garages
+            .iter()
+            .flat_map(|l| l.iter())
+            .filter(|g| g.plot == i)
+            .map(|g| (g.x0, g.z0, g.x1, g.z1, g.rot))
+            .collect()
+    };
+    porches(a, fa) == porches(b, fb)
+        && pieces(a, fa) == pieces(b, fb)
+        && garages(a, fa) == garages(b, fb)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn world(plots: &[[f64; 4]], things: &[(u32, f64)], porch_on: f64) -> World {
+        let plots = plots
+            .iter()
+            .enumerate()
+            .map(|(i, [x, z, w, d])| {
+                serde_json::from_value(json!({ "id": i, "name": "", "x": x, "z": z, "w": w, "d": d,
+                    "public": false, "entry": null, "house": null }))
+                .expect("a plot")
+            })
+            .collect();
+        let objects = things
+            .iter()
+            .map(|&(id, x)| {
+                Rc::new(
+                    serde_json::from_value(
+                        json!({ "id": id, "def": "sofa", "x": x, "z": 2, "rot": 0, "w": 1,
+                        "d": 1, "quality": 0, "sellValue": 10 }),
+                    )
+                    .expect("a thing"),
+                )
+            })
+            .collect();
+        let porch = json!([{ "plot": porch_on, "axis": "h", "x": 1, "z": 1, "out": 1 }]);
+        World {
+            width: 100.0,
+            depth: 100.0,
+            plots: Rc::new(plots),
+            objects: Rc::new(objects),
+            porches: Some(Rc::new(serde_json::from_value(porch).expect("porches"))),
+            ..World::default()
+        }
+    }
+
+    #[test]
+    fn a_lot_is_the_same_whatever_else_the_town_did() {
+        let home = [0.0, 0.0, 10.0, 10.0];
+        let a = world(
+            &[home, [20.0, 0.0, 10.0, 10.0]],
+            &[(1, 3.0), (2, 25.0)],
+            0.0,
+        );
+        // A lot gone after it, its things' ids moved on, another lot's porch: the same lot.
+        let b = world(&[home], &[(7, 3.0)], 0.0);
+        assert!(same_lot(&a, &b, home));
+        // A thing of its own moved, or its porch gone: not.
+        assert!(!same_lot(&a, &world(&[home], &[(1, 4.0)], 0.0), home));
+        assert!(!same_lot(&a, &world(&[home], &[(1, 3.0)], 5.0), home));
+        // The lot itself gone: not.
+        assert!(!same_lot(
+            &a,
+            &world(&[[20.0, 0.0, 10.0, 10.0]], &[], 0.0),
+            home
+        ));
     }
 }
