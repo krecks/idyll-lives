@@ -1048,6 +1048,18 @@ impl ShellUi {
             self.ui.invalidate();
         }
         if input(&mut self.ui, event) {
+            // (The canvas left for the interface's mirror over it: the stage is told too, as the TS's `pointerleave`
+            // fires whatever it went onto; a tag it went onto keeps its lot hovered, `Stage::tag_hover`.)
+            if let (
+                Input::Pointer {
+                    kind: PointerKind::Leave,
+                    ..
+                },
+                Some(ng),
+            ) = (event, self.setup.as_mut())
+            {
+                ng.event(event);
+            }
             return true;
         }
         if let Some(ng) = self.setup.as_mut()

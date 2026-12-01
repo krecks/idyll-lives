@@ -155,7 +155,9 @@ try {
     await page.waitForTimeout(300);
     await page.mouse.move(cx, y + h + 14, { steps: 4 });
     await page.waitForTimeout(300);
-    if ((await hover()) === lot) back++;
+    const below = await hover();
+    if (below === lot) back++;
+    else console.log(`${name}: back below its tag ${below} (was ${lot})`);
   }
   console.log(
     `RESULT ${thread}: ${runs} tags; hover kept on the tag ${kept}/${runs}; cleared off it to the panel ${cleared}/${runs}; the town's lot again back below it ${back}/${runs}; tag moved from under the pointer ${flick}`,
