@@ -583,7 +583,7 @@ impl NewGame {
         }
         let s = f64::from(scale);
         let [l, t, r, b] =
-            client_ui::screens::setup::stage_box([(width / s) as f32, (height / s) as f32]);
+            client_ui::screens::setup::stage_box([(width / s) as f32, (height / s) as f32], self.ui.step);
         // (In the picture's pixels, as the menus' rig frames its shots: the canvas may be drawn smaller, `Resolution`.)
         let k = f64::from(render.0) / width.max(1.0);
         let frame = client_base::render_types::ShotFrame {

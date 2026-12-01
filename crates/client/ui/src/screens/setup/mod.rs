@@ -232,15 +232,33 @@ fn side_width(width: f32) -> f32 {
 }
 
 /// The view beside the side panel (left, top, right, bottom; interface px) on a canvas of `canvas`: what the stage's
-/// shots frame the town into (`TownStage`'s `.stage`, which fills `.view`).
-pub fn stage_box(canvas: [f32; 2]) -> [f32; 4] {
+/// shots frame the town into (`TownStage`'s `.stage`, which fills `.view`; in step 4 its column beside the cards,
+/// `ChooseHousehold`'s `.split`, unless the window is narrow).
+pub fn stage_box(canvas: [f32; 2], step: Step) -> [f32; 4] {
     let [l, t, r, b] = FRAME_PAD;
+    let beside = if step == Step::Household && canvas[0] >= NARROW {
+        offer_width(canvas[0], false) + 20.0
+    } else {
+        0.0
+    };
     [
         l + side_width(canvas[0]) + FRAME_GAP,
         t,
-        canvas[0] - r,
+        canvas[0] - r - beside,
         canvas[1] - b,
     ]
+}
+
+/// Step 4's cards' width on a canvas `canvas` wide (`clamp(340px, 38%, 700px)` of the view beside the side panel; a
+/// narrow window keeps the column it had).
+fn offer_width(canvas: f32, narrow: bool) -> f32 {
+    let [l, _, r, _] = FRAME_PAD;
+    let view = canvas - l - r - side_width(canvas) - FRAME_GAP;
+    if narrow {
+        (canvas * 0.3).clamp(300.0, 400.0)
+    } else {
+        (view * 0.38).clamp(340.0, 700.0)
+    }
 }
 
 /// The New game screens for this frame (over the menu's backdrop or the stage's town, which the caller draws).
@@ -1306,15 +1324,8 @@ fn way_on(
 
 /// Step 4's households to play, down the view's right.
 fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
-    // (`clamp(340px, 38%, 700px)` of the view beside the side panel, the cards `repeat(auto-fill, minmax(240px, 1fr))`;
-    // a narrow window keeps the column it had.)
-    let canvas = b.canvas()[0];
-    let view = canvas - 56.0 - (canvas * 0.24).clamp(300.0, 340.0) - 24.0;
-    let width = if narrow {
-        (canvas * 0.3).clamp(300.0, 400.0)
-    } else {
-        (view * 0.38).clamp(340.0, 700.0)
-    };
+    // (The cards `repeat(auto-fill, minmax(240px, 1fr))`.)
+    let width = offer_width(b.canvas()[0], narrow);
     let columns = (((width - 20.0 + 8.0) / 248.0).floor() as u16).max(1);
     let el = El::column()
         .key("offer")

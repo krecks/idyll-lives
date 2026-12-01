@@ -56,7 +56,7 @@
  *                                            client's New game dice by `?random=`, drawn the same way)
  *     --world country --options town=city    step 1's place and options (the URL's `?world=`, `?options=`)
  *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed)
- *     --shots 1,2,3,4                        the steps shot (the others only gone through); `layout`: step 2's layout
+ *     --shots 1,2,3,4                        the steps shot (`5`: step 5 after the third card's Play, once) (the others only gone through); `layout`: step 2's layout
  *                                            session; `edit`: step 3's edit session
  *     --stay                                 step 1's place kept as given (no arrow key down the place grid: a place's
  *                                            own options would replace `--options`; the village edits want a large land)
@@ -1658,6 +1658,27 @@ try {
       console.log(`create: ${renderer} step 4: Show others offers ${others.length}, ${again} of them shown before`);
       if (offer.households > offer.cards.length + 10 && again) fault(`${renderer}: Show others offered ${again} households again`);
       await shoot(`${sizes[0].width}x${sizes[0].height}-others`);
+    }
+    if (shots.has('5')) {
+      // Step 5: the third card's household played (after step 4's Show others when it was shot): their home on the
+      // stage and the homes to choose from, shot once its faces are drawn and the camera has come to the home.
+      await page.setViewportSize(sizes[0]);
+      if (!shots.has('4')) {
+        await page.getByRole('button', { name: /Choose a household/ }).click();
+        await page.waitForFunction(() => document.querySelectorAll('.offer .card[data-home]').length > 2, null, { timeout: 60_000, polling: 50 });
+      }
+      stepName = 'step5';
+      const go = page.locator('.offer .card[data-home] .go').nth(2);
+      const who = (await go.getAttribute('aria-label')) ?? '';
+      await go.click();
+      await page.waitForFunction(() => /Step 5 of 5/.test(document.querySelector('.side .head .eyebrow')?.textContent ?? ''), null, { timeout: 60_000, polling: 100 });
+      await page.locator('.btn.move-in').waitFor({ timeout: 60_000 });
+      await page
+        .waitForFunction(() => [...document.querySelectorAll('.side .face')].every((f) => f.querySelector('img')), null, { timeout: 60_000, polling: 100 })
+        .catch(() => fault(`${renderer}: step 5's faces not drawn within 60 s`));
+      await page.waitForTimeout(3500);
+      console.log(`create: ${renderer} step 5: ${who}`);
+      await shoot(`${sizes[0].width}x${sizes[0].height}`);
     }
     await context.close();
   }
