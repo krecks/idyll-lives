@@ -116,6 +116,8 @@ pub struct LandView {
     scale: f64,
     uses_changed: bool,
     ghosts_changed: bool,
+    /// Step 2's zones and ghosts kept but not drawn (step 3's town being made over the layout's land).
+    editor_hidden: bool,
 }
 
 impl Default for LandView {
@@ -186,6 +188,15 @@ impl LandView {
             scale: 0.0,
             uses_changed: false,
             ghosts_changed: false,
+            editor_hidden: false,
+        }
+    }
+
+    /// Step 2's zones and ghosts left out of the picture (`hidden`) or drawn again; kept either way.
+    pub fn hide_editor(&mut self, hidden: bool) {
+        if self.editor_hidden != hidden {
+            self.editor_hidden = hidden;
+            self.uses_changed = true;
         }
     }
 
@@ -762,7 +773,8 @@ impl LandView {
     ) -> bool {
         match (&mut self.drawn, &self.now) {
             (Some(d), Some((camera, light, size))) => {
-                let lists = [&d.uses, &d.ghosts, &d.overlay];
+                let editor = !self.editor_hidden;
+                let lists = [(&d.uses, editor), (&d.ghosts, editor), (&d.overlay, true)];
                 d.lot.draw_top(
                     frame,
                     camera,
@@ -771,7 +783,8 @@ impl LandView {
                     |pass| {
                         lists
                             .iter()
-                            .flat_map(|o| o.as_ref())
+                            .filter(|(_, on)| *on)
+                            .flat_map(|(o, _)| o.as_ref())
                             .map(|o| o.draw(pass))
                             .sum()
                     },
