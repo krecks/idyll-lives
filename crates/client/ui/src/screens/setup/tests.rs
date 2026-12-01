@@ -213,6 +213,9 @@ fn step_four_offers_cards_with_faces_and_plays_the_one_chosen() {
         .filter(|n| Page::attr(n, "role") == Some("img"))
         .count();
     assert_eq!(images, 1);
+    // "Create your own" is shown, not to be pressed (Creation is not in).
+    let own = page.named("Create your own");
+    assert!(Page::attr(&own, "disabled").is_some());
     // No card chosen: the way on waits (Creation is not in); a card looked at names its household.
     let way = page.classed("primary").pop().expect("the way on");
     assert!(Page::attr(&way, "disabled").is_some());

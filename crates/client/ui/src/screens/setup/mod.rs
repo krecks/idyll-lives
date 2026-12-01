@@ -13,11 +13,12 @@
 mod tests;
 
 use crate::a11y::Kind;
+use crate::kit::path::{self, Drawing, Ink, Shape};
 use crate::kit::theme::*;
 use crate::kit::widgets::FOCUSABLE;
 use crate::kit::{Build, Button, El, Field, Move, Tone};
 use crate::layout::taffy::{AlignItems, AlignSelf, Dimension, JustifyContent};
-use crate::layout::{Look, sense};
+use crate::layout::{Look, Paint, sense};
 use crate::paint::{Color, rgb};
 use crate::text::{Flow, Style, Text};
 
@@ -406,7 +407,8 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
             }
             let step = client_logic::new_game::step_label(s.step.number());
             b.add(
-                El::text(&step, EYEBROW, EYEBROW_INK)
+                // (`.eyebrow`'s `text-transform: uppercase`; the mirror keeps the words as written, as the tools read them.)
+                El::text(&step.to_uppercase(), EYEBROW, EYEBROW_INK)
                     .key("eyebrow")
                     .access(Kind::Box, &step)
                     .class("eyebrow"),
@@ -487,7 +489,7 @@ fn hint(b: &mut Build, words: &str) {
 /// A label over a choice (`.eyebrow.sub`).
 fn sub(b: &mut Build, words: &str) {
     b.add(
-        El::text(words, SUB, TEXT_MUTED)
+        El::text(&words.to_uppercase(), SUB, TEXT_MUTED)
             .key(("sub", words))
             .class("eyebrow sub"),
     );
@@ -513,7 +515,7 @@ fn group(b: &mut Build, title: &str, first: bool, inside: impl FnOnce(&mut Build
         .named(title);
     b.with(el, |b| {
         b.add(
-            El::text(title, EYEBROW, EYEBROW_INK)
+            El::text(&title.to_uppercase(), EYEBROW, EYEBROW_INK)
                 .key("eyebrow")
                 .class("eyebrow"),
         );
@@ -1236,27 +1238,39 @@ fn actions(b: &mut Build, s: &mut Setup) {
                 Ask::MoveIn,
             ),
         };
-        if way_on(b, &words, "", class, live, true) && live {
+        if way_on(b, &words, "", class, live, true, false) && live {
             s.asks.push(ask);
         }
     });
 }
 
 /// A button on (`.btn.primary`, or a card's small `.go`): its words, the arrow they end in drawn (the shipped face has
-/// no "→"; the mirror's text keeps it, as the tools read it). Whether it was pressed.
-fn way_on(b: &mut Build, words: &str, name: &str, class: &str, live: bool, primary: bool) -> bool {
+/// no "→"; the mirror's text keeps it, as the tools read it). `lit`: a `.go` in the accent (its card chosen; under the
+/// pointer too), else in the accent's tint. Whether it was pressed.
+fn way_on(
+    b: &mut Build,
+    words: &str,
+    name: &str,
+    class: &str,
+    live: bool,
+    primary: bool,
+    lit: bool,
+) -> bool {
     let label = words.strip_suffix(" →").unwrap_or(words);
     let arrow = (label.len() != words.len())
         .then(|| b.ui.drawings.named("setup.arrow"))
         .flatten();
+    let lit = lit || b.held(b.id_of(("way-on", words))).0;
     let (ink, look, height) = if primary {
         (
             TEXT_INVERSE,
             Look::fill(ACCENT, RADIUS_MD).shadow(SHADOW_SM),
             40.0,
         )
+    } else if lit {
+        (TEXT_INVERSE, Look::fill(ACCENT, RADIUS_MD), 30.0)
     } else {
-        (TEXT, surface(), 30.0)
+        (ACCENT, Look::fill(ACCENT_SOFT, RADIUS_MD), 30.0)
     };
     let mut el = El::row()
         .key(("way-on", words))
@@ -1279,7 +1293,7 @@ fn way_on(b: &mut Build, words: &str, name: &str, class: &str, live: bool, prima
     let style = if primary {
         STRONG
     } else {
-        Style::new(12.5, 600)
+        Style::new(12.5, 700)
     };
     b.with(el, |b| {
         b.add(El::text(label, style, ink).key("label"));
@@ -1320,7 +1334,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
             .class("offer-head");
         b.with(head, |b| {
             b.add(
-                El::text("Who you could play", EYEBROW, EYEBROW_INK)
+                El::text("WHO YOU COULD PLAY", EYEBROW, EYEBROW_INK)
                     .key("eyebrow")
                     .class("eyebrow"),
             );
@@ -1348,17 +1362,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
             .pad_ltrb(10.0, 0.0, 10.0, 10.0)
             .class("cards");
         b.scroll(cards, |b| {
-            let own = El::column()
-                .key("own")
-                .pad(12.0)
-                .gap(4.0)
-                .look(Look::fill(rgb(0xffffff, 0.5), RADIUS_MD).border(1.0, HAIRLINE))
-                .class("card own");
-            b.with(own, |b| {
-                b.add(El::text("Create your own", STRONG, TEXT_MUTED).key("b"));
-                let words = "Making your own household in Creation is not in this client yet.";
-                b.add(El::text(words, SMALL, TEXT_MUTED).key("w").wrapped());
-            });
+            own_card(b);
             if s.offers.is_empty() {
                 let words = "Nobody lives here yet: you will be the first to move in.";
                 b.add(
@@ -1379,6 +1383,70 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
     if let Some([x, y, w, h]) = b.rect(offer.id) {
         s.blocks.push([x, y, x + w, y + h]);
     }
+}
+
+/// "Create your own" (`.card.own`, as today's draws it before a household is made: first and across the columns, a
+/// dashed accent border round the accent's tint, a plus in an accent disc). Creation is not built, so it is not
+/// pressable: the mirror says it is disabled.
+fn own_card(b: &mut Build) {
+    // (The dashed border: a drawing the card's size, laid out last time; made again when that changes.)
+    let id = b.id_of("own");
+    let dashes = b.rect(id).map(|[_, _, w, h]| {
+        let view = [0.0, 0.0, w, h];
+        match b.ui.drawings.named("setup.own") {
+            Some(d) if b.ui.drawings.get(d).is_some_and(|d| d.view == view) => d,
+            _ => {
+                let mut d = Drawing::new(view);
+                d.shapes.push(Shape {
+                    d: path::rect(0.5, 0.5, w - 1.0, h - 1.0, RADIUS_MD - 0.5),
+                    ink: Ink::Stroke {
+                        width: 1.0,
+                        dash: [3.0, 3.0],
+                        round: false,
+                    },
+                    color: [1.0; 4],
+                });
+                b.ui.drawings.name("setup.own", d)
+            }
+        }
+    });
+    let card = El::row()
+        .key("own")
+        .pad(12.0)
+        .gap(14.0)
+        .align(AlignItems::CENTER)
+        .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD)
+        .access(Kind::Button, "")
+        .named("Create your own")
+        .attr("disabled", "")
+        .class("card own");
+    b.with(card, |b| {
+        if let Some(id) = dashes {
+            b.add(El::new().key("dashes").cover().look(Look {
+                paint: Paint::Mask(id),
+                color: rgb(0x5b7cfa, 0.45),
+                ..Look::NONE
+            }));
+        }
+        let plus = El::new()
+            .key("plus")
+            .size(40.0, 40.0)
+            .fixed()
+            .center()
+            .bg(ACCENT, 20.0)
+            .class("plus");
+        b.with(plus, |b| b.icon("icon.ui.plus", 22.0, TEXT_INVERSE));
+        b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
+            b.add(El::text("Create your own", STRONG, TEXT_STRONG).key("b"));
+            let words = "Make a household in Creation, then choose its home.";
+            b.add(
+                El::text(words, Style::new(12.0, 550), TEXT_MUTED)
+                    .key("w")
+                    .wrapped()
+                    .class("where"),
+            );
+        });
+    });
 }
 
 /// Household `i`'s card: its faces, price band, where and who; a look at their home, and Play.
@@ -1430,19 +1498,25 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                     }
                 });
                 if let Some((band, words)) = &o.band {
-                    b.with(
-                        El::row().key("band").gap(1.0).named(words).class("band"),
-                        |b| {
-                            for n in 1..=3u8 {
-                                let ink = if n <= *band {
-                                    rgb(0x2f8a5b, 1.0)
-                                } else {
-                                    rgb(0x1d2230, 0.2)
-                                };
-                                b.add(El::text("$", Style::new(12.0, 750), ink).key(n));
-                            }
-                        },
-                    );
+                    // (Today's: a grey pill, the band's coins gold, the rest the muted ink at 28 %.)
+                    let pill = El::row()
+                        .key("band")
+                        .gap(1.0)
+                        .pad_xy(8.0, 3.0)
+                        .bg(rgb(0x1d2230, 0.06), RADIUS_PILL)
+                        .fixed()
+                        .named(words)
+                        .class("band");
+                    b.with(pill, |b| {
+                        for n in 1..=3u8 {
+                            let ink = if n <= *band {
+                                rgb(0x8a6a1f, 1.0)
+                            } else {
+                                rgb(0x5a6274, 0.28)
+                            };
+                            b.add(El::text("$", Style::new(12.0, 750), ink).key(n));
+                        }
+                    });
                 }
             });
             b.add(El::text(&format!("The {}s", o.name), STRONG, TEXT_STRONG).key("name"));
@@ -1503,6 +1577,7 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                     "btn small go",
                     true,
                     false,
+                    focus,
                 ) {
                     asked = Some(Ask::Play(o.key.clone()));
                 }
@@ -1541,7 +1616,7 @@ fn making(b: &mut Build, m: &Making) {
             .enter(Move::FADE.over(FAST));
         b.with(el, |b| {
             b.add(
-                El::text(&m.title, EYEBROW, EYEBROW_INK)
+                El::text(&m.title.to_uppercase(), EYEBROW, EYEBROW_INK)
                     .key(("title", m.title.as_str()))
                     .class("eyebrow"),
             );
