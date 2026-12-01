@@ -1513,7 +1513,7 @@ fn household_panel(b: &mut Build, s: &mut Setup) {
     };
     group(b, "Your game", true, |b| {
         let options = if two {
-            El::row().gap(16.0)
+            El::row().gap(16.0).align(AlignItems::FLEX_START)
         } else {
             El::column().gap(8.0)
         };
