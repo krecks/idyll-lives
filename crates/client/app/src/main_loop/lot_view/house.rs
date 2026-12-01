@@ -21,17 +21,19 @@ use client_scene::house::{
 };
 use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::nature::{Decor, PETALS, View as DecorView, nature_decor};
+use std::collections::HashSet;
 
 const IDENTITY: [f64; 16] = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 ];
 
-/// The tiles of the windowless rooms of storey `storey` in `plot`, kept out of daylight (`markWindowless`; None: none).
+/// The windowless rooms of storey `storey` with tiles in `plot` (their lamps lit by day: `Lamps::set_dimmed`), and
+/// those tiles, kept out of daylight (`markWindowless`; None: none).
 pub(super) fn dark(
     world: &World,
     plot: [f64; 4],
     storey: f64,
-) -> Option<client_render::rooms::DarkTiles> {
+) -> (HashSet<u32>, Option<client_render::rooms::DarkTiles>) {
     use client_scene::house::windowless::{dark_tiles, windowless_rooms};
     let diagonals = world.diagonals.as_deref().map_or(&[][..], Vec::as_slice);
     let rooms = windowless_rooms(
@@ -44,7 +46,7 @@ pub(super) fn dark(
     let [x, z, w, d] = plot;
     let row = storey_row(&super::plot_view(world, plot, storey).layout, storey);
     let view = ViewRect { x, z, w, d };
-    dark_tiles(
+    let dark = dark_tiles(
         world.width,
         &world.rooms,
         diagonals,
@@ -52,9 +54,11 @@ pub(super) fn dark(
         storey,
         row,
         &rooms,
+    );
+    (
+        dark.0.into_iter().map(u32::from).collect(),
+        dark.1.map(Into::into),
     )
-    .1
-    .map(Into::into)
 }
 
 /// The world as the house reads it. shortcut: a copy of its walls, rooms and lists (the planner takes a

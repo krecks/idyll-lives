@@ -73,6 +73,9 @@
  *                                            the Street tool there too)
  *     --keep-place                           no arrow key in step 1's place grid: the place asked for (`--code`) kept
  *     --thread main                          `--client rs`: the client on the page's main thread (default its worker)
+ *     --wind 12                              the wind's clock held at 12 s on either client (`?wind=`, a dev page or a bench
+ *                                            build): the grass's gusts and the plants' sway in the same places in both
+ *                                            clients' pictures (default: each page's own clock)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
@@ -108,7 +111,9 @@ const editSizes = flag('edit-sizes', '1920x1080,740x1000')
   .map(([width, height]) => ({ width, height }));
 const editParts = new Set(flag('edit', 'lots,buildup,villages').split(','));
 const layoutParts = new Set(flag('layout', 'zones,streets').split(','));
-const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : ''];
+// (`--wind <s>`: the wind's clock held on either client, `?wind=`: the gusts in the same places on both pictures.)
+const wind = flag('wind', null);
+const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', wind !== null ? `wind=${Number(wind)}` : ''];
 const port = Number(flag('port', '5184'));
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
 const out = flag('out', join(ROOT, 'bench-results', `create-${stamp}`));
@@ -712,16 +717,35 @@ async function closeToRs(page, at, metres, tilt) {
       }
       return [x, y];
     }, at);
+  // (The pointer on a lot hovers it, and the hovered lot's tag comes first: it may come up under the pointer a frame or
+  // two later, and take the press or the wheel (as the TS's tags do). So the pointer is put on a bare point, given
+  // those frames, and moved to the nearest bare point again while a tag has come up under it.)
+  const rest = async (at) => {
+    let p = await bare(at);
+    for (let k = 0; k < 8; k++) {
+      await page.mouse.move(p[0], p[1]);
+      await page.waitForTimeout(250);
+      const over = await page.evaluate(([x, y]) => {
+        const e = document.elementFromPoint(x, y);
+        return e?.tagName === 'CANVAS' ? null : (e?.textContent ?? '').trim().slice(0, 40) || e?.tagName || '?';
+      }, p);
+      if (!over) return p;
+      console.log(`create: a tag came up under the pointer at ${p.map(Math.round)} ("${over}"): moved off it`);
+      p = await bare(p);
+    }
+    return p;
+  };
   const [l, t, r, b] = s.box;
   const mid = [(l + r) / 2, (t + b) / 2];
-  const from = await bare(s.centre);
+  const from = await rest(s.centre);
   await dragBy(page, from, [mid[0] + from[0] - s.centre[0], mid[1] + from[1] - s.centre[1]], 'right');
-  const turn = await bare(mid);
-  if (tilt) await dragBy(page, turn, [turn[0], turn[1] - tilt / 0.005], 'middle');
+  if (tilt) {
+    const turn = await rest(mid);
+    await dragBy(page, turn, [turn[0], turn[1] - tilt / 0.005], 'middle');
+  }
   await page.waitForTimeout(400);
   const now = await stage();
-  const m = await bare(now?.centre ?? mid);
-  await page.mouse.move(m[0], m[1]);
+  const m = await rest(now?.centre ?? mid);
   await page.mouse.wheel(0, -Math.log(now.distance / metres) / 0.0015);
   // (The camera glides there.)
   await page.waitForTimeout(3000);

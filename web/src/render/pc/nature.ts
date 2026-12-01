@@ -2058,6 +2058,9 @@ export function installNature(app: pc.AppBase): void {
     material.setParameter('game_windKind', new Float32Array(kind));
     material.setParameter('game_windFlutter', 1);
   });
+  // (`?wind=<s>` on the dev pages: the wind's clock held there, so the grass's gusts and the plants' sway stand in the
+  // same places on every page, the Rust client's too: the picture tools' pairs.)
+  const held = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('wind') ?? NaN) : NaN;
   const id = app.graphicsDevice.scope.resolve('game_wind');
   const value = new Float32Array([0, 1, WIND.dir[0], WIND.dir[1]]);
   const waterId = app.graphicsDevice.scope.resolve('game_waterClock');
@@ -2067,7 +2070,7 @@ export function installNature(app: pc.AppBase): void {
     state.water += Math.min(0.1, dt) * state.waterRate;
   });
   app.on('prerender', () => {
-    value[0] = state.time;
+    value[0] = Number.isFinite(held) ? held : state.time;
     value[1] = state.strength;
     id.setValue(value);
     water[0] = state.water;

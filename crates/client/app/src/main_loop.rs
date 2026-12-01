@@ -833,6 +833,14 @@ async fn start_renderer(looped: Rc<Loop>) {
     let quality = quality_of(&url, &settings);
     let diag = Diag::from_names(client_logic::bench_flags::bench_diag(query));
     let mut renderer = Renderer::new(gpu, quality, settings.resolution, settings.fps_cap, diag);
+    // (A bench build's `?wind=<s>`: the wind's clock held, for the picture tools' pairs against the TS's.)
+    #[cfg(feature = "bench")]
+    {
+        renderer.held_wind = query
+            .split('&')
+            .find_map(|p| p.strip_prefix("wind="))
+            .and_then(|v| v.parse().ok());
+    }
     crate::debug::report::standing("gpu", crate::debug::report::renderer_json(&renderer).0);
     let names: Vec<_> = diag.names().collect();
     web_sys::console::log_1(

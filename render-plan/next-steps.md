@@ -85,7 +85,7 @@ Medium:
 - Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).
 - RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).
 Small:
-- Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.
+- ~~Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.~~ (U-07N: the tool's; the hovered lot's tag came up under the pointer between its move and its wheel and took the wheel; `closeToRs` waits for it and moves off: 6 of 6 clean in both thread modes, was 8 of 9 failing.)
 - ~~Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.~~ (U-07I: neither step 2 rolls differently; `create.mjs`'s arrow key in step 1 left `--code`'s world for a new place whose land seed is each client's own dice. The code is typed back now: Silverfield, ≈ 397 homes, 57 roads on both.)
 - ~~One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam~~ (U-07M: the windowless room kept out of daylight, as the TS; the wisps drawn as the TS draws them: whole, lit one-sided); ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); rs-setup.mjs's buildAgain lap reads 25 ms (tool).
 
@@ -101,7 +101,7 @@ Needed for P4:
 - ~~Step 2's layout session: the town editor's tools on U-07E's land stage, the zones overlay, road meshes and zone outlines; then create.mjs's layout session on RS.~~ Done (U-07G, `p4/layout-session`): `create.mjs --shots 2,layout` runs clean on RS in both thread modes; step 2's pairs 6.7 / 12 % at 1920 × 1080 (was 23.5 / 59), ~~the narrow layout (740 × 1000) not the TS's~~ (U-07I: 6.2 / 14 %); left in render-plan/notes/U-07G.md (Move the town, the roads' light edges).
 - land.mjs's 4 faults: the range's ghost (`svg.ghost path`: a shell mirror kind) and 3 "street isn't on the landscape's surface" (R-13's shared surface).
 Look (pairs outside the line):
-- Step 1 4.5–6.3 mean / 10–20 %, step 2 ~~23.5 / 59 %~~ 6.7 / 12 % (U-07G: land 4.3, panel 12.9; ~~740 × 1000 61–71: no narrow layout~~ U-07I: 740 × 1000 6.2 / 14 %, the narrow layout as the TS's), editor pairs 7.2–11.8 / 15–27 % (4 outliers, the camera far out after a remake), Creation 7.8–9.5 / 19–27 %: mostly the stage's town renderer (grass and leaf pixels, softer picture), the stage's resident (R-20). **U-07L (partial, `p4/stage-look`)**: the stage's causes fixed (no town ground map in the menus' town: the pale paving gone; the streets' sidewalks on step 2's land: the roads' light edges; the way on's glow; the tags' dot colours; step 3's making panel over the layout's land, not an empty sky): step 1 4.5 / 7 %, step 2 6.6 / 12 → 5.5 / 10, step 3 10.2 / 18 → 9.9 / 16 (its making panel 48.9 → 15.5), editor 7.5–8.3 / 15–17 %. Left: step 3's towns name other places (the generator), the grass's gusts at each client's own wind time, the land 1.4–2 of 255 lighter (not found), the panel's text; render-plan/notes/U-07L.md.
+- Step 1 4.5–6.3 mean / 10–20 %, step 2 ~~23.5 / 59 %~~ 6.7 / 12 % (U-07G: land 4.3, panel 12.9; ~~740 × 1000 61–71: no narrow layout~~ U-07I: 740 × 1000 6.2 / 14 %, the narrow layout as the TS's), editor pairs 7.2–11.8 / 15–27 % (4 outliers, the camera far out after a remake), Creation 7.8–9.5 / 19–27 %: mostly the stage's town renderer (grass and leaf pixels, softer picture), the stage's resident (R-20). **U-07L (partial, `p4/stage-look`)**: the stage's causes fixed (no town ground map in the menus' town: the pale paving gone; the streets' sidewalks on step 2's land: the roads' light edges; the way on's glow; the tags' dot colours; step 3's making panel over the layout's land, not an empty sky): step 1 4.5 / 7 %, step 2 6.6 / 12 → 5.5 / 10, step 3 10.2 / 18 → 9.9 / 16 (its making panel 48.9 → 15.5), editor 7.5–8.3 / 15–17 %. Left: step 3's towns name other places (the generator), ~~the grass's gusts at each client's own wind time~~ (U-07N: `create.mjs --wind`; held, the pairs move ≤ 0.3 of the mean: not the gap), the land 1.4–2 of 255 lighter (not found), the panel's text; render-plan/notes/U-07L.md.
 Game:
 - ~~Earth on built land refused in the game's Land tab (raise across the road 0 m, TS 0.57); woods not regrown after an in-game stroke.~~ (U-07I: settled under the town and bridged as the TS; `land.mjs --client rs` raise across the road 0.44 m, lower under the home 1.67–1.73 m, TS 0.44 / 1.66 on the same world; the woods grown again in 17–19 ms.) Creation inside a running game not built.
 Sizes:
@@ -123,7 +123,7 @@ Other:
 
 ## After U-07M (2026-12-01, branch p4/small-fixes; render-plan/notes/U-07M.md)
 - Open on the base already: `create.mjs --client rs` stops at step 4's "Look at …" click (`.offer .card[data-home] .pick` never visible to Playwright, both thread modes, also on 8aa3eefc2); `client-ui`'s `a_narrow_canvas_stacks_the_head_the_world_and_the_panel` fails (alone too).
-- Awake/asleep rooms (`findDarkRooms`) still empty on RS, `Lamps::set_dimmed` not called: a windowless room's lamps are not lit by day while someone is awake in it (R-07).
+- ~~Awake/asleep rooms (`findDarkRooms`) still empty on RS, `Lamps::set_dimmed` not called: a windowless room's lamps are not lit by day while someone is awake in it (R-07).~~ (U-07N: ported; `rs-dark-room.mjs` pairs, the bedroom awake by day 15.4 → 4.2 mean, asleep at night 15.0 → 2.0. Left: `Street::set_up`, the neighbours' windows by who is up, still not called.)
 
 
 ## After U-07K (accepted, branch `p4/move-town`; render-plan/notes/U-07K.md)
@@ -141,8 +141,8 @@ Other:
 - Sizes: client.wasm 7,271,148 B gzip (+24.6 KB); client-shell 83,834 B (unchanged).
 
 ## After p4-abc (2026-12-01: U-07K accepted, U-07L partial, U-07M accepted; all merged, 8b350420b)
-- Stage pairs still over the line after U-07L (step 1 4.5, step 2 5.5, step 3 9.9, editor 7.5–8.3 mean; step 4 12.7, step 5 26.8): step 3's towns name lots differently (worldgen), grass gusts at each client's wind time (tool needs a held clock), land +1.4–2 of 255 lighter (cause not found), text kit glyphs, step 5's panel (not yet the TS's).
-- Windowless rooms: awake/asleep room sets empty on RS and `Lamps::set_dimmed` never called, so a windowless room stays dim by day with someone awake in it (R-07).
+- Stage pairs still over the line after U-07L (step 1 4.5, step 2 5.5, step 3 9.9, editor 7.5–8.3 mean; step 4 12.7, step 5 26.8): step 3's towns name lots differently (worldgen), ~~grass gusts at each client's wind time (tool needs a held clock)~~ (U-07N: held with `--wind`, 0.03–0.3 of each step's mean, 0.2–2 points of its share over 8), land +1.4–2 of 255 lighter (cause not found), text kit glyphs, step 5's panel (not yet the TS's).
+- ~~Windowless rooms: awake/asleep room sets empty on RS and `Lamps::set_dimmed` never called, so a windowless room stays dim by day with someone awake in it (R-07).~~ (U-07N.)
 - a21d11669 (p4/stage-look) committed 1,492 files of crates/target, removed again in 862a3cbf3 but still in history: rewrite before pushing. `/crates/target` now ignored.
 - create.mjs step 4's "Look at …" click on RS: fixed by U-07K (cards scrolled by the wheel); `a_narrow_canvas_stacks…` passes again.
 - Workspace nextest on the M1: 7 voice tests need `web/public/voice` in the M1 copy (not a code fault).

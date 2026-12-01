@@ -2563,7 +2563,7 @@ impl Lot {
         );
         b.view_proj = mul(&proj, &view);
         let [x, y, z] = camera.eye;
-        b.eye = [x, y, z, (frame.shown_ms / 1000.0) as f32];
+        b.eye = [x, y, z, frame.wind_s as f32];
         b.set_light(&lit, &LOOK, None);
         b.set_extra(self.studio.as_ref().filter(|_| light.page));
         b.plants[0] = self.wind;

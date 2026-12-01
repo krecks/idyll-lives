@@ -521,7 +521,7 @@ impl Lawn {
         );
         let block = &mut self.maps.block;
         block.eye = [eye[0], eye[1], eye[2], self.quality.radius as f32];
-        block.wind[0] = (frame.shown_ms / 1000.0) as f32;
+        block.wind[0] = frame.wind_s as f32;
         [block.look[2], block.look[3]] = corner;
         block.ground[2] = self.blades.side();
         frame.write(&self.maps.buffer, 0, bytemuck::bytes_of(block));
