@@ -1722,7 +1722,7 @@ impl ShellUi {
         self.take(now, &renderer.gpu, lot, sim);
         self.act(now, lot, renderer, prefs);
         // `?debugReport=<name>` of a New game step's report: the steps just opened set as it had them (in place: a
-        // `NewGame` is ~150 kB, and the client's stack is close to its 1 MB in this frame).
+        // `NewGame` is ~37 kB with its stage's `LotView` boxed, ~157 kB before; this frame's stack is the client's).
         if let (Some(text), Some(ng)) = (self.restore_due.as_deref(), self.setup.as_mut()) {
             if let Err(why) = ng.restore(text) {
                 self.setup = None;
