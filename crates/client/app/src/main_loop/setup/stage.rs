@@ -58,8 +58,14 @@ pub struct Stage {
     /// (Boxed: a `LotView` is ~120 kB, and a `NewGame` holding it inline brought the client thread's 1 MB stack close
     /// to its end in `ShellUi::frame`, D-02C.)
     view: Option<Box<LotView>>,
-    /// The town before, drawn while the one edited from it is made (`remaking`, U-07D).
-    old: Option<Box<LotView>>,
+    /// The town of `key` is an edit of the one on screen, made in its game's place (`remaking`, U-07H): the town file
+    /// to start it with once the view can take it, and how many towns the view had put on screen when it did (it is up
+    /// once one more is: `LotView::remade`).
+    in_place: bool,
+    pending: Option<(web_sys::MessagePort, String, f64)>,
+    restarted: Option<u32>,
+    /// The tags to take the remade town's lots, without the shot it frames again (the camera stays put).
+    retake: bool,
     key: Option<String>,
     /// The town is drawn whole (or has had `SETTLE_MAX_MS` to be), and when its first picture was.
     pub shown: bool,
@@ -82,8 +88,6 @@ pub struct Stage {
     pub clicked: Option<Option<usize>>,
     /// The lots tagged, by plot, and the words each tag was measured for.
     pinned: std::collections::BTreeMap<usize, u64>,
-    /// The camera of the town before taken (`remaking`).
-    keeping: bool,
     /// Behind Creation: the closer, slower shot (U-07F).
     pub create: bool,
 }
@@ -102,7 +106,7 @@ impl Stage {
     /// The town of `key` is being made: what is on screen goes.
     pub fn making(&mut self, key: &str) {
         self.view = None;
-        (self.old, self.keeping) = (None, false);
+        (self.in_place, self.pending, self.restarted, self.retake) = (false, None, None, false);
         self.key = Some(key.to_string());
         self.shown = false;
         self.first = None;
@@ -111,26 +115,46 @@ impl Stage {
         self.shot = None;
     }
 
-    /// The town of `key`, edited from the one on screen, is being made: the one on screen stays drawn (not moved) till it
-    /// is up, which then takes the camera as it was (U-07D).
+    /// The town of `key`, edited from the one on screen, is being made in its game's place (`restart`): the one on
+    /// screen stays drawn, its camera as it is, till the edited one is up (U-07D, U-07H). With none on screen, a new
+    /// game of it (`making`).
     pub fn remaking(&mut self, key: &str) {
-        let old = self
-            .view
-            .take()
-            .filter(|_| self.shown)
-            .or_else(|| self.old.take());
-        let (framed, shot) = (self.framed, self.shot.clone());
-        self.making(key);
-        self.old = old;
-        (self.framed, self.shot) = (framed, shot);
+        if self.view.is_none() || !(self.shown || self.in_place) {
+            self.making(key);
+            return;
+        }
+        self.key = Some(key.to_string());
+        (self.shown, self.first) = (false, None);
+        (self.in_place, self.pending, self.restarted) = (true, None, None);
     }
 
-    /// The game drawing the town on screen: the one shown, else the one before it while an edited one is made.
+    /// Whether the town of `key` is made in the place of the one on screen (`remaking`; else a new game of it is made,
+    /// `start`).
+    pub fn in_place(&self, key: &str) -> bool {
+        self.is(key) && self.in_place
+    }
+
+    /// The town file of the town remade in place (`in_place`): its game started in the view's place as soon as the
+    /// view can take it (it is not building a lot).
+    pub fn restart(&mut self, key: &str, port: &web_sys::MessagePort, lot: String, seed: f64) {
+        if self.in_place(key) {
+            self.pending = Some((port.clone(), lot, seed));
+            self.restart_due();
+        }
+    }
+
+    fn restart_due(&mut self) {
+        if let (Some((port, lot, seed)), Some(view)) = (&self.pending, &mut self.view)
+            && view.stage_restart(port, lot, *seed)
+        {
+            self.restarted = Some(view.remade());
+            self.pending = None;
+        }
+    }
+
+    /// The game drawing the town on screen: the one shown, or the one an edited town is made in the place of.
     pub fn drawn(&self) -> Option<&LotView> {
-        self.view
-            .as_deref()
-            .filter(|_| self.shown)
-            .or(self.old.as_deref())
+        self.view.as_deref().filter(|_| self.shown || self.in_place)
     }
 
     /// The game of the town being made (`key`), started: shown from its first picture. (An older town's is dropped.)
@@ -140,10 +164,6 @@ impl Stage {
         }
         view.stage = Some(client_game::menu::OVERVIEW_MINUTE);
         view.event(&self.resize());
-        // (The town before stays drawn, but the simulation is the new game's: it is let go without ending it.)
-        if let Some(old) = &self.old {
-            old.stage_let_go();
-        }
         self.view = Some(view);
         self.last = now;
         true
@@ -158,13 +178,10 @@ impl Stage {
         };
     }
 
-    /// The game drawing the town, while it is on screen (the one before, while an edited one is made).
+    /// The game drawing the town, while it is on screen (`drawn`).
     pub fn view(&mut self) -> Option<&mut LotView> {
-        if self.shown {
-            self.view.as_deref_mut()
-        } else {
-            self.old.as_deref_mut()
-        }
+        let on = self.shown || self.in_place;
+        self.view.as_deref_mut().filter(|_| on)
     }
 
     fn resize(&self) -> Input {
@@ -369,8 +386,8 @@ impl Stage {
         measure: &mut dyn FnMut(&str, &str) -> [f64; 2],
     ) -> Vec<(usize, [f64; 2])> {
         use client_logic::tag_layout::Box;
-        let drawn = if self.shown { &self.view } else { &self.old };
-        let Some(view) = drawn.as_deref() else {
+        let on = self.shown || self.in_place;
+        let Some(view) = self.view.as_deref().filter(|_| on) else {
             return Vec::new();
         };
         let Some(world) = view.stage_world().cloned() else {
@@ -460,6 +477,7 @@ impl Stage {
             self.size = canvas;
             self.resize()
         });
+        self.restart_due();
         let Some(view) = self.view.as_mut() else {
             return false;
         };
@@ -472,11 +490,17 @@ impl Stage {
         } else {
             client_game::menu::OVERVIEW_MINUTE
         });
-        if !self.shown && view.shown() {
+        // (A town remade in place is up once the view has made the new world's lot, U-07H.)
+        let up = match (self.in_place, self.restarted) {
+            (false, _) => view.shown(),
+            (true, Some(n)) => view.remade() > n,
+            (true, None) => false,
+        };
+        if !self.shown && up {
             let first = *self.first.get_or_insert(now);
             self.shown = !view.busy() || now - first >= SETTLE_MAX_MS;
-            if self.shown {
-                self.old = None;
+            if self.shown && self.in_place {
+                (self.in_place, self.restarted, self.retake) = (false, None, true);
             }
         }
         let shot = match focus {
@@ -512,13 +536,8 @@ impl Stage {
             self.scene.attach(&TownLook::of_world(&world));
             rig.set_nearest(OVERVIEW_CLOSE);
         }
-        // (A town edited: its game takes the camera as the one before had it, once, and the tags their new lots.)
-        if let Some(was) = self.old.as_mut().filter(|_| !self.keeping)
-            && let Some(old_rig) = was.stage_rig()
-        {
-            self.keeping = true;
-            rig.keep_pose(old_rig);
-            // (The tags' lots are the new town's; the shot it framed again is not taken: the camera stays put.)
+        // (A town edited: the tags take its lots; the shot it frames again is not taken: the camera stays put.)
+        if std::mem::take(&mut self.retake) {
             let look = TownLook::of_world(&world);
             self.scene.attach(&look);
             let _ = self.scene.apply(&look, size, now, reduced);

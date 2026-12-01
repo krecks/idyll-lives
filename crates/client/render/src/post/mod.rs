@@ -474,6 +474,8 @@ impl Post {
             let g = pass_group(&view, &view);
             (view, g)
         });
+        // (A new contact map starts black, fully shaded: drawn once more even if faded out, so it is cleared.)
+        self.contact_drawn = 1.0;
         self.targets = Some(Targets {
             size,
             compose: pass_group(picture, &levels[0]),

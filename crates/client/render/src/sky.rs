@@ -317,6 +317,9 @@ pub fn cloud_block(shown_ms: f64, lit: &Lighting, on: bool) -> [f32; 4] {
 pub struct Outdoor {
     band: Option<wgpu::RenderPipeline>,
     pub shadows: bool,
+    /// The clouds' shadows hold still where they start (the menus' town, whose picture is held while nothing in it
+    /// moves: `lotContents.frame`'s `held`).
+    pub held: bool,
     pub flowing: bool,
     /// The curtain's pipeline, vertices, indices and index count (`haze::LandHaze::upload`), and whether it is drawn.
     pub(crate) curtain: Option<(wgpu::RenderPipeline, wgpu::Buffer, wgpu::Buffer, u32)>,
@@ -328,6 +331,7 @@ impl Outdoor {
         Outdoor {
             band,
             shadows: true,
+            held: false,
             flowing: true,
             curtain: None,
             curtain_on: false,
@@ -341,7 +345,8 @@ impl Outdoor {
             band && self.band.is_some() && !page,
             (shown_ms * SPIN) as f32,
         );
-        b.cloud = cloud_block(shown_ms, lit, self.shadows && !page);
+        let drift = if self.held { 0.0 } else { shown_ms };
+        b.cloud = cloud_block(drift, lit, self.shadows && !page);
         b.outdoor.water_clock[0] = if self.flowing {
             (shown_ms / 1000.0) as f32
         } else {

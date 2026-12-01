@@ -452,6 +452,34 @@ fn a_focus_moving_next_door_plans_only_its_chunks_and_streaming_swaps_groups_who
     assert_eq!(crate::pipelines::made_in_play(), 0);
 }
 
+/// Another layout of the same land taken on with its plans kept (New game's stage's edited town, U-07H): a lot gone
+/// plans only the chunks round it again; without keeping, every chunk.
+#[test]
+fn an_edited_town_taken_on_keeping_plans_plans_only_what_the_edit_changed() {
+    let world = Rc::new(town());
+    let mut edited = town();
+    // (The last lot gone, its id with it: another layout.)
+    edited.plots.pop();
+    let edited = Rc::new(edited);
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, NO_FOCUS);
+    let all = street.stats().chunks;
+    street.new_build();
+    street.set_world_keeping(edited.clone(), NO_FOCUS, source, true);
+    while street.plan(&|_| None, &|| 0.0, &mut || true) {}
+    let kept = street.stats().planned;
+    assert!((1..all).contains(&kept), "{kept} of {all} planned again");
+    street.new_build();
+    planned(&mut street, &world, NO_FOCUS);
+    street.new_build();
+    planned(&mut street, &edited, NO_FOCUS);
+    assert_eq!(
+        street.stats().planned,
+        street.stats().chunks,
+        "not kept: all of them"
+    );
+}
+
 /// What the street adds to a frame on this GPU (`--ignored --nocapture`): the town drawn with and without it, frames
 /// back to back at the full clock (as `gpu-budget.md` asks), median of 5 runs of 200.
 #[test]

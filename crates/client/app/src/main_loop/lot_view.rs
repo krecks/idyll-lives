@@ -409,6 +409,9 @@ type MadeOf = (
 struct Loading {
     bridge: Option<SimBridge>,
     content: Option<Content>,
+    /// The content as the simulation was started with it: New game's stage starts another game of an edited town on
+    /// it in place (`stage_restart`).
+    content_text: Option<Rc<str>>,
     /// The stored save the game was opened from (`?save=`, `?continue`); None: a bench save.
     opened: Option<play::Opened>,
     /// The content's window styles (the index has none).
@@ -635,6 +638,10 @@ pub struct LotView {
     /// with; the deliveries that came before it; a bench page's own speed at the reveal (`BENCH.speed`).
     game: Option<play::Play>,
     early: Vec<client_game::bridge::Delivery>,
+    /// The towns put on screen so far: a lot made on the GPU, or New game's stage's edited town taken on in place
+    /// (`relay`: asked by `stage_restart`; the stage's town remade is up once one more is).
+    remade: u32,
+    relay: bool,
     setup: play::Setup,
     bench_speed: Option<f64>,
     /// `?bench=…&cam=build`: the game goes into Build mode as it is revealed (`bench.ts`: `controls.setMode('build')`).
@@ -1307,6 +1314,16 @@ async fn build(
     )))
 }
 
+/// The world as a big world's ground lays it out (`land_world` of the house's copy with the roads' junctions and the
+/// parking).
+fn land_structure(world: &World) -> client_base::protocol_world::WorldStructure {
+    let mut s = house::structure(world);
+    s.junctions = world.junctions.as_deref().cloned();
+    s.parking = world.parking.as_deref().cloned();
+    s.car_parks = world.car_parks.as_deref().cloned();
+    client_scene::nature::render_data::land_world(&s)
+}
+
 /// A big world's ground (R-13): its land laid out (the world's size, lots, meta and junctions: `land_world`), every
 /// tile shaded, the pads drawn; `home`: the viewed plot's middle, whose pad is the datum. shortcut: the land's world is
 /// leaked (the layout borrows it for as long as the lot lives; one a load here), until the session (G-10) keeps the
@@ -1319,12 +1336,8 @@ fn land_ground(
     reach: [f64; 2],
     quality: &QualitySettings,
 ) -> Land {
-    let mut s = house::structure(world);
-    s.junctions = world.junctions.as_deref().cloned();
-    s.parking = world.parking.as_deref().cloned();
-    s.car_parks = world.car_parks.as_deref().cloned();
     let land: &'static client_base::protocol_world::WorldStructure =
-        Box::leak(Box::new(client_scene::nature::render_data::land_world(&s)));
+        Box::leak(Box::new(land_structure(world)));
     // (The preset's growth: the lawn's share, the woods' squares; R-15's plants grow from this layout.)
     let growth = client_scene::nature::Growth {
         lawn_density: quality.lawn_density,
@@ -1348,6 +1361,23 @@ fn land_ground(
     (ground, water, client_render::sky::clouds_rgba())
 }
 
+/// The world as the lawn reads it: the house's copy with what it leaves out (fences' damp feet and shade, the roads'
+/// junctions, the poles).
+fn lawn_structure(world: &World) -> client_base::protocol_world::WorldStructure {
+    client_base::protocol_world::WorldStructure {
+        fences: world.fences.as_deref().cloned(),
+        junctions: world.junctions.as_deref().cloned(),
+        parking: world.parking.as_deref().cloned(),
+        car_parks: world.car_parks.as_deref().cloned(),
+        light_poles: world.light_poles.as_deref().cloned(),
+        taxi_bays: world.taxi_bays.as_deref().cloned(),
+        pull_over_streets: world.pull_over_streets.as_deref().cloned(),
+        flats: world.flats.as_deref().cloned(),
+        exits: (*world.exits).clone(),
+        ..house::structure(world)
+    }
+}
+
 /// The ground's mesh this far round the lot's middle (m).
 const LAWN_REACH: f32 = 256.0;
 /// The ground's finest squares (2 m) this far round it.
@@ -1360,19 +1390,7 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
     use client_scene::nature::grass::grass_field;
     use client_scene::nature::{Growth, LandscapeLayout};
     let t0 = js_sys::Date::now();
-    // (The house's copy leaves out what the lawn reads: fences' damp feet and shade, the roads' junctions, the poles.)
-    let structure = client_base::protocol_world::WorldStructure {
-        fences: world.fences.as_deref().cloned(),
-        junctions: world.junctions.as_deref().cloned(),
-        parking: world.parking.as_deref().cloned(),
-        car_parks: world.car_parks.as_deref().cloned(),
-        light_poles: world.light_poles.as_deref().cloned(),
-        taxi_bays: world.taxi_bays.as_deref().cloned(),
-        pull_over_streets: world.pull_over_streets.as_deref().cloned(),
-        flats: world.flats.as_deref().cloned(),
-        exits: (*world.exits).clone(),
-        ..house::structure(world)
-    };
+    let structure = lawn_structure(world);
     let layout = LandscapeLayout::new(&structure, Growth::default());
     let painter = layout.painter();
     let mut field = grass_field(&structure, &painter, layout.ring);
@@ -2348,6 +2366,7 @@ impl LotView {
                             Begin::Save(save) => Source::Save(save),
                             Begin::Lot { lot, seed } => Source::Lot { lot, seed: *seed },
                         };
+                        l.content_text = Some(content.as_str().into());
                         l.bridge = Some(SimBridge::start(
                             port,
                             &content,
@@ -2483,6 +2502,8 @@ impl LotView {
             build: build_mode::BuildMode::new(url),
             game: None,
             early: Vec::new(),
+            remade: 0,
+            relay: false,
             setup: play::Setup {
                 page: url.to_string(),
                 settings: setup.0,
@@ -2763,19 +2784,22 @@ impl LotView {
                 // The street streams its chunks round the camera in a big world; chunks within 300 m of where the
                 // camera's target may go.
                 self.stream = big || self.stream_flag;
-                // The street (R-17): the preset's detail, shadows and far cut.
+                // The street (R-17): the preset's detail, shadows and far cut. (A stage's town remade in place keeps
+                // its street: what the edit left alike is not planned again, `stage_restart`.)
                 let q = &renderer.quality.settings;
-                self.street = (!self.no_street).then(|| {
-                    let mut street =
-                        client_render::street::Street::new(client_render::street::Options {
-                            lod: q.street_lod,
-                            shadows: q.street_shadows,
-                            far_cull: q.open_world.far_cull,
-                            layers,
-                        });
-                    street.set_clock(renderer.gpu.hooks.now);
-                    Rc::new(RefCell::new(street))
-                });
+                if self.street.is_none() {
+                    self.street = (!self.no_street).then(|| {
+                        let mut street =
+                            client_render::street::Street::new(client_render::street::Options {
+                                lod: q.street_lod,
+                                shadows: q.street_shadows,
+                                far_cull: q.open_world.far_cull,
+                                layers,
+                            });
+                        street.set_clock(renderer.gpu.hooks.now);
+                        Rc::new(RefCell::new(street))
+                    });
+                }
                 let b = pan_bounds(&pan);
                 self.roam.set_bounds(Some(client_scene::focus::Bounds {
                     x0: b.x0 - 300.0,
@@ -2942,9 +2966,30 @@ impl LotView {
             {
                 let view = self.viewing.map(|[x, z, w, d]| ViewRect { x, z, w, d });
                 let is = Now::default();
-                if let Step::Patch(things) =
+                // (New game's stage's edited town: taken on in place where it can be, else built, U-07H.)
+                let asked = std::mem::take(&mut self.relay);
+                let relaid = asked
+                    && overview::relay_town(
+                        &world,
+                        view.as_ref(),
+                        self.world.as_deref(),
+                        (&self.builds, self.stream),
+                        (&mut self.lot, &mut self.ground, &self.street),
+                        (&self.assets, &self.content, &self.looks),
+                        &renderer.gpu,
+                    );
+                if relaid {
+                    self.builds.adopt(seen_of(&world));
+                    self.sims_due = Some(world.clone());
+                    self.remade += 1;
+                    renderer.gate.scene_changed();
+                } else if let Step::Patch(things) = {
+                    // (One that could not be taken on in place is built whole.)
+                    if asked {
+                        self.builds.clear();
+                    }
                     self.builds.place(world.clone(), seen_of(&world), view, &is)
-                    && patch(&mut self.contents, &self.content, &self.view, &things)
+                } && patch(&mut self.contents, &self.content, &self.view, &things)
                 {
                     self.patched_things += things.len() as u32;
                     renderer.gate.scene_changed();
@@ -3094,7 +3139,13 @@ impl LotView {
                     || !self.focus_switches.is_empty(),
                 ..Running::default()
             };
-            let slice = running.slice().unwrap_or(0.0);
+            // (New game's stage built again over itself, an edited town: the menus' longer slices, `AGAIN_SLICE_MS`.)
+            let slice = match running.slice() {
+                Some(_) if self.stage.is_some() && self.lot.is_some() => {
+                    client_render::world::jobs::AGAIN_SLICE_MS
+                }
+                s => s.unwrap_or(0.0),
+            };
             self.pacing.slice.set(slice);
             if self.builds.superseded(slice) {
                 self.pacing.stop.set(true);
@@ -3384,6 +3435,7 @@ impl LotView {
                         self.street_cut = None;
                         self.cut = None;
                         self.lot = Some(lot);
+                        self.remade += 1;
                         self.contents = contents;
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
                         (self.storeys, self.storey_shown) = (storeys, None);
@@ -4003,6 +4055,8 @@ impl LotView {
                 self.haze.upload(lot, &renderer.gpu, set, datum);
             }
         }
+        // (The menus' town holds its clouds' shadows still, as the TS's overview does.)
+        lot.outdoor_draws.held = self.menus.as_ref().is_some_and(|m| m.on);
         // The plants' squares by the camera's target, all the woods in the town view (R-15).
         if let Some(plants) = &mut self.plants {
             // (The cards' bake, a step a frame until every one is in.)

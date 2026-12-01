@@ -150,6 +150,9 @@ pub struct Kept {
     /// screen: while an edited town is made, the edits since the one on screen are drawn over it as ghosts.
     pub asked: Vec<(String, Arc<NeighbourhoodDraft>)>,
     pub on_stage: Option<Arc<NeighbourhoodDraft>>,
+    /// The lot (x, z, w, d) of the household the stage's town was last made with (U-07H): an edited town is made with
+    /// the household offered there, if any, so the lot in view stays and the town is taken on in place.
+    pub stage_home: Option<[f64; 4]>,
 }
 
 /// The editor of the step on screen.
@@ -684,18 +687,36 @@ impl NewGame {
                 l.1 = client_logic::new_game::people_key(&key, seed);
             }
         }
-        let mut request = self
-            .offer
-            .first()
-            .copied()
-            .and_then(|h| self.request_for(h))?;
+        // (A household living on the lot in view, if one does still, so that lot stays and the town is taken on in
+        // place: `LotView::stage_restart`; else the first offered.)
+        let was = self.te.kept.stage_home;
+        let home = (was.zip(self.lived.as_ref()))
+            .and_then(|(r, (town, _))| {
+                (town.households.iter())
+                    .map(|h| client_logic::homes::HomeRef {
+                        slot: h.slot as usize,
+                        flat: h.flat.map(|f| f as usize),
+                    })
+                    .find(|h| self.home_rect(*h) == Some(r))
+            })
+            .or_else(|| self.offer.first().copied())?;
+        let mut request = self.request_for(home)?;
         request.fill = false;
+        self.te.kept.stage_home = self.home_rect(home);
         if let Some((d, _)) = &self.world {
             self.te.kept.asked.push((key.clone(), Arc::new(d.clone())));
         }
         self.stage.remaking(&key);
         self.stage_ask = Some((key.clone(), request));
         Some(key)
+    }
+
+    /// The lot (x, z, w, d) of home `h` in the built town.
+    pub(super) fn home_rect(&self, h: client_logic::homes::HomeRef) -> Option<[f64; 4]> {
+        let (draft, _) = self.world.as_ref()?;
+        let t = &self.data.as_ref()?.0.templates;
+        let r = client_game::editor::ghosts::lot_box(t, draft.slots.get(h.slot)?);
+        Some([r.x, r.z, r.w, r.d])
     }
 
     /// The stage's box in CSS px.
