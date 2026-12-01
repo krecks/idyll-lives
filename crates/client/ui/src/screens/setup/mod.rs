@@ -470,7 +470,11 @@ fn tags(b: &mut Build, s: &mut Setup) {
                         .center()
                         .bg(rgb(dot, ring), TAG_DOT / 2.0 + w);
                     b.with(ringed, |b| {
-                        b.add(El::new().size(TAG_DOT, TAG_DOT).bg(rgb(dot, 1.0), TAG_DOT / 2.0));
+                        b.add(
+                            El::new()
+                                .size(TAG_DOT, TAG_DOT)
+                                .bg(rgb(dot, 1.0), TAG_DOT / 2.0),
+                        );
                     });
                     b.with(El::column().key("text").gap(TAG_LINES), |b| {
                         b.add(El::text(&t.title, TAG_TITLE, TEXT_STRONG).key("title"));
