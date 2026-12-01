@@ -664,7 +664,7 @@ fn grass_again(d: &mut Drawn, renderer: &Renderer, bx: [f64; 4], colour: bool) {
 
 /// The brushes' field's samples in `rect` copied into the field `ground` draws (false: it draws none, or another
 /// size: take the field whole, `set_land`).
-fn copy_rect(ground: &mut Ground, land: &HeightField, rect: &SampleRect) -> bool {
+pub fn copy_rect(ground: &mut Ground, land: &HeightField, rect: &SampleRect) -> bool {
     let Some(to) = ground.layout.height_field_mut() else {
         return false;
     };

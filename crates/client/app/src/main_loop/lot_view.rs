@@ -68,6 +68,7 @@ type BirdLife = client_scene::birds::Birds<birds::BirdDraw, birds::Manifest>;
 mod build_mode;
 mod faces;
 mod house;
+mod land;
 mod overview;
 mod pictures;
 mod play;

@@ -104,7 +104,9 @@ pub struct Play {
     inbox: Rc<RefCell<Vec<Done>>>,
     wake: Rc<dyn Fn()>,
     saves: Saves,
-    link: Link,
+    pub link: Link,
+    /// Build mode's Land tab (U-07E): the land mode, what the session asked of it.
+    pub land: super::land::Tab,
     /// The walls and the storey the session has in view, the resident under the marker, the thing in hand.
     pub walls: WallMode,
     pub storey: f64,
@@ -382,12 +384,20 @@ pub(super) fn deliver(
         director.set_pace(settings.director_pace, settings.reduced_motion);
         session.director = Box::new(director);
         session.walk = Box::new(WalkMode::new(snap.clone()));
+        let land = super::land::Tab::default();
+        session.land = Box::new(super::land::Adapter(land.queue.clone()));
         for d in early.drain(..) {
             session.deliver(&d);
         }
         #[cfg(feature = "bench")]
         link.to_shell(&worker::ToShell::Hooks(HOOKS.map(String::from).to_vec()));
+        // (The Land tab's `__land` and the street's reads, `land.rs`.)
+        #[cfg(feature = "bench")]
+        link.to_shell(&worker::ToShell::Hooks(
+            super::land::HOOKS.map(String::from).to_vec(),
+        ));
         *game = Some(Play {
+            land,
             walls: session.game.place.wall_mode,
             storey: session.game.place.storey,
             session,
@@ -718,6 +728,7 @@ impl LotView {
             }
         }
         self.hear(&mut g, now);
+        let land = self.land_frame(&mut g, now, renderer);
         self.lay_overlays(&mut g, now);
         self.build_preview(&mut g, renderer);
         let speaking = self.speak(&mut g, now);
@@ -736,7 +747,7 @@ impl LotView {
         let took = worker::now() - began;
         g.ms = [g.ms[0] + (took - g.ms[0]) * 0.05, g.ms[1].max(took)];
         self.game = Some(g);
-        more || speaking
+        more || speaking || land
     }
 
     /// The residents' voices for the frame (ML-05): whether a line is being made, written or played.
@@ -1220,6 +1231,22 @@ impl LotView {
     pub fn hook(&mut self, id: u32, name: &str, args: &str) -> bool {
         use client_game::state::{BuildTab, GameControls, GameMode};
         use serde_json::{Value, json};
+        #[cfg(feature = "bench")]
+        if super::land::HOOKS.contains(&name) && !self.hidden {
+            let Some(mut g) = self.game.take() else {
+                return false;
+            };
+            let args: Vec<serde_json::Value> = serde_json::from_str(args).unwrap_or_default();
+            if let Some(r) = self.land_hook(&mut g, id, name, &args) {
+                let (ok, json) = match r {
+                    Ok(v) => (true, v.to_string()),
+                    Err(why) => (false, why),
+                };
+                g.link.to_shell(&worker::ToShell::Answer { id, ok, json });
+            }
+            self.game = Some(g);
+            return true;
+        }
         if !HOOKS.contains(&name) || self.hidden {
             return false;
         }

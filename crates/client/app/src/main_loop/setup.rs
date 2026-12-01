@@ -7,6 +7,8 @@
 //! again with nothing changed keeps it; a changed step before makes it again.
 
 mod faces;
+#[cfg(feature = "bench")]
+pub(crate) mod land_hooks;
 mod land_stage;
 mod land_view;
 mod stage;
@@ -48,6 +50,9 @@ pub use faces::Faces;
 #[cfg(feature = "bench")]
 pub use land_stage::HOOKS as LAND_HOOKS;
 pub use land_stage::LandStage;
+#[cfg(feature = "bench")]
+pub use land_stage::tool_named as land_tool_named;
+pub use land_view::copy_rect;
 pub use stage::Stage;
 
 /// What New game's towns are made with and the town worker they are made in.
