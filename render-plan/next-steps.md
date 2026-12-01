@@ -79,7 +79,7 @@
 Large (needed for P4):
 - Town editor: layout and town editing, ghosts, cards, Problems list, `__townEditor`; then create.mjs's layout/edit sessions on RS.
 - ~~Steps 1–2 stage + "Shape the land": land palette and brushes, `__land`, LandHost in the lot view; then land.mjs on RS.~~ Done but the pairs (U-07E, partial: see below).
-- Creation (CreateHousehold) and its "Create your own" card.
+- ~~Creation (CreateHousehold) and its "Create your own" card.~~ Done (U-07F, `p4/creator`): plays through Move in on RS, `rs-creator.mjs`; pairs not inside the line (the town behind, the stage's resident), listed in its notes.
 Medium:
 - Step 5 as the TS's: chips, neighbours, rates, area chips, Within savings; tag only the lots the TS tags (RS tags ~60). Lot highlights (R-18).
 - Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).

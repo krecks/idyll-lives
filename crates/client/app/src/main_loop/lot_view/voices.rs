@@ -996,6 +996,56 @@ pub fn hear_sample(s: &Settings, wake: Rc<dyn Fn()>) {
     });
 }
 
+/// Creation's "Hear": `text` in `voice` (U-07F; `speak` then `playClip`). Whether a sample is being made, and the voice's
+/// state as its note says it (`loading`, `ready`, `error`, else not loaded), its progress and error.
+pub fn say(s: &Settings, text: String, voice: VoiceParams, wake: Rc<dyn Fn()>) {
+    if TRYOUT.with(|t| std::mem::replace(&mut t.borrow_mut().sampling, true)) {
+        return;
+    }
+    let s = s.clone();
+    wasm_bindgen_futures::spawn_local(async move {
+        if let Some(hub) = hub_for(&s, wake.clone()).await {
+            match client_ml::service::web::synthesize_on(&hub, &text, &ml_voice(&voice)).await {
+                Ok(clip) => {
+                    sound::with(|h| h.clip_play(clip.samples, Place::default()));
+                }
+                Err(e) => web_sys::console::warn_1(&format!("[voices] the sample: {e}").into()),
+            }
+        }
+        TRYOUT.with(|t| t.borrow_mut().sampling = false);
+        wake();
+    });
+}
+
+/// Whether `say` is making a sample, and the voice's state (`loading`, `ready`, `error` or empty), progress, error.
+pub fn saying() -> (bool, &'static str, f64, String) {
+    let status = HUB.with(|h| h.borrow().as_ref().map(|h| h.borrow().voice.status.clone()));
+    let sampling = TRYOUT.with(|t| t.borrow().sampling);
+    match status {
+        Some(st) => (
+            sampling,
+            match st.state {
+                State::Loading => "loading",
+                State::Ready => "ready",
+                State::Error => "error",
+                _ => "",
+            },
+            st.progress,
+            st.error,
+        ),
+        None => (sampling, "", 0.0, String::new()),
+    }
+}
+
+/// The voice's download in MB (`DOWNLOAD_MB`).
+pub fn download_mb() -> f64 {
+    ml::voice_files("")
+        .iter()
+        .map(|f| f.size as f64)
+        .sum::<f64>()
+        / 1e6
+}
+
 /// "Speed test" (`runBenchmark`): three typical lines made while the frames go on; how fast, and the worst frame.
 pub fn speed_test(s: &Settings, wake: Rc<dyn Fn()>) {
     if TRYOUT.with(|t| t.borrow().testing.is_some()) {

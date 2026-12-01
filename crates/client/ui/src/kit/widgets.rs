@@ -154,6 +154,9 @@ pub struct Field<'a> {
     pub style: Option<Style>,
     /// No box of its own (the screen's is round it).
     pub bare: bool,
+    /// A heading one can type in (Creation's household name, `.family`): 22 px bold, 44 high, its surface shown only
+    /// under the pointer or while typed in.
+    pub heading: bool,
 }
 
 impl<'a> Field<'a> {
@@ -196,6 +199,11 @@ impl<'a> Field<'a> {
 
     pub fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    pub fn heading(mut self) -> Self {
+        self.heading = true;
         self
     }
 }
@@ -759,16 +767,21 @@ impl Build<'_> {
     /// A one-line text field (`.input`): a real `<input>` in the mirror, which is the field while it has the
     /// focus (caret, selection, composition, paste). `value` follows what is typed.
     pub fn field(&mut self, field: Field, value: &mut String) -> Typed {
-        let body = field.style.unwrap_or(BODY);
-        // (A bare field is the text alone, in a box of the screen's own: `.name-field input`.)
-        let (height, pad) = if field.bare {
-            (42.0, 0.0)
+        let body = field.style.unwrap_or(if field.heading { Style::new(22.0, 700) } else { BODY });
+        let height = if field.heading {
+            44.0
+        } else if field.bare {
+            42.0
         } else {
-            (40.0, 12.0)
+            40.0
         };
         let own = key(("field", field.name));
         let id = self.id_of(own);
         let live = self.ui.focus == Some(id);
+        // (A bare field is the text alone, in a box of the screen's own; a heading's surface and padding show only
+        // under the pointer or while typed in.)
+        let bare = field.bare || (field.heading && !live && !self.held(id).0);
+        let pad = if bare { 0.0 } else { 12.0 };
         let (ascent, descent) = self.ui.text.ascent_descent(body.size);
         // (Where the browser puts the line of a field this high, so the text does not move at the hand-over.)
         let top = ((height - ascent - descent) / 2.0).round()
@@ -780,9 +793,9 @@ impl Build<'_> {
         };
         let mut el = self
             .across(El::text(words, body, ink).key(own).h(height).min_w(80.0))
-            .pad_ltrb(pad, top, pad, 0.0)
+            .pad_ltrb(pad, top, if field.bare { pad } else { 12.0 }, 0.0)
             .clip()
-            .look(if field.bare {
+            .look(if bare {
                 Look::NONE
             } else {
                 Look::fill(SURFACE, RADIUS_MD).border(
@@ -800,7 +813,7 @@ impl Build<'_> {
                 },
                 field.name,
             )
-            .sense(sense::FOCUS);
+            .sense(sense::FOCUS | if field.heading { sense::HOVER } else { 0 });
         if let Some(label) = &mut el.label {
             label.hidden = live;
         }

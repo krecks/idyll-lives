@@ -9,8 +9,11 @@
 //! already in words, and does what the player asked (`Setup::asks`). The mirror's classes are today's, so the tools'
 //! selectors (`create.mjs`, `land.mjs`) find the same elements.
 
+mod create;
 #[cfg(test)]
 mod tests;
+
+pub use create::{CREATOR_IMAGE, Creator};
 
 use crate::a11y::Kind;
 use crate::kit::path::{self, Drawing, Ink, Shape};
@@ -201,6 +204,16 @@ pub enum Ask {
     LandUndo,
     LandRedo,
     LandReset,
+    /// Step 4: Creation opened (or the household made there changed), the household made there played. In Creation
+    /// (U-07F): a change to the household, the way back and on, the stage's framing (0 the body, 1 the face), a sample
+    /// of the member's voice.
+    Create,
+    ChooseOwn,
+    Edit(client_logic::creator::Edit),
+    CreatorBack,
+    CreatorNext,
+    Zoom(f64),
+    Hear,
 }
 
 /// What the five steps show.
@@ -251,6 +264,9 @@ pub struct Setup {
     pub tags: Vec<StageTag>,
     pub blocks: Vec<[f32; 4]>,
     pub asks: Vec<Ask>,
+    /// Creation, while open (over the steps); the household made there, once made (step 4's own card).
+    pub creator: Option<Creator>,
+    pub own: Option<Offer>,
 }
 
 /// The panel's padding (`--pad`).
@@ -303,6 +319,10 @@ fn offer_width(canvas: f32, narrow: bool) -> f32 {
 /// The New game screens for this frame (over the menu's backdrop or the stage's town, which the caller draws).
 pub fn screen(b: &mut Build, s: &mut Setup) {
     s.blocks.clear();
+    if s.creator.is_some() {
+        create::screen(b, s);
+        return;
+    }
     let side_w = side_width(b.canvas()[0]);
     let [l, t, r, bottom] = FRAME_PAD;
     let frame = El::row()
@@ -1063,10 +1083,13 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
                 }
             },
         );
-        hint(
-            b,
-            "Settled residents: most already have a job and know a few of the neighbours. They can stay, or move to a home for sale.",
-        );
+        // (A household of the town's, not one made in Creation.)
+        if h.rows.iter().any(|r| r.own) {
+            hint(
+                b,
+                "Settled residents: most already have a job and know a few of the neighbours. They can stay, or move to a home for sale.",
+            );
+        }
     });
     let title = if h.staying { "Their home" } else { "A home" };
     group(b, title, false, |b| {
@@ -1328,19 +1351,30 @@ fn actions(b: &mut Build, s: &mut Setup) {
                     true,
                     Ask::Play(o.key.clone()),
                 ),
-                // shortcut: Creation (`CreateHousehold`) is not in this client yet: without a card chosen the way on
-                // is shown, not to be taken; add Creation, then this opens it.
-                None => (
-                    "Create your own →".to_string(),
-                    "btn primary",
-                    false,
-                    Ask::Next,
-                ),
+                None => match &s.own {
+                    Some(own) => (
+                        format!("The {}s: choose a home →", own.name),
+                        "btn primary",
+                        true,
+                        Ask::ChooseOwn,
+                    ),
+                    None => (
+                        "Create your own →".to_string(),
+                        "btn primary",
+                        s.ready,
+                        Ask::Create,
+                    ),
+                },
             },
+            // (A home chosen and within their savings; "Move in" unless they stay in their own.)
             Step::Home => (
-                format!("Play the {}s →", s.home.family),
+                if s.home.staying {
+                    format!("Play the {}s →", s.home.family)
+                } else {
+                    "Move in →".to_string()
+                },
                 "btn primary move-in",
-                s.ready,
+                s.ready && !s.home.chosen.is_empty() && s.home.warn.is_empty(),
                 Ask::MoveIn,
             ),
         };
@@ -1461,7 +1495,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
             .pad_ltrb(10.0, 0.0, 10.0, 10.0)
             .class("cards");
         b.scroll(cards, |b| {
-            own_card(b);
+            own_card(b, s.own.as_ref(), &mut s.asks);
             if s.offers.is_empty() {
                 let words = "Nobody lives here yet: you will be the first to move in.";
                 b.add(
@@ -1484,13 +1518,13 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
     }
 }
 
-/// "Create your own" (`.card.own`, as today's draws it before a household is made: first and across the columns, a
-/// dashed accent border round the accent's tint, a plus in an accent disc). Creation is not built, so it is not
-/// pressable: the mirror says it is disabled.
-fn own_card(b: &mut Build) {
+/// The player's own household (`.card.own`): "Create your own" (first and across the columns, a dashed accent border
+/// round the accent's tint, a plus in an accent disc) until one is made in Creation, then the household made, to change
+/// or to choose (`.made`).
+fn own_card(b: &mut Build, own: Option<&Offer>, asks: &mut Vec<Ask>) {
     // (The dashed border: a drawing the card's size, laid out last time; made again when that changes.)
     let id = b.id_of("own");
-    let dashes = b.rect(id).map(|[_, _, w, h]| {
+    let dashes = b.rect(id).filter(|_| own.is_none()).map(|[_, _, w, h]| {
         let view = [0.0, 0.0, w, h];
         match b.ui.drawings.named("setup.own") {
             Some(d) if b.ui.drawings.get(d).is_some_and(|d| d.view == view) => d,
@@ -1509,17 +1543,23 @@ fn own_card(b: &mut Build) {
             }
         }
     });
-    let card = El::row()
+    let mut card = El::row()
         .key("own")
-        .pad(12.0)
         .gap(14.0)
         .align(AlignItems::CENTER)
-        .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD)
-        .access(Kind::Button, "")
-        .named("Create your own")
-        .attr("disabled", "")
-        .class("card own");
-    b.with(card, |b| {
+        .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD);
+    card = match own {
+        Some(_) => card
+            .look(Look::fill(rgb(0x5b7cfa, 0.084), RADIUS_MD).border(1.0, rgb(0x5b7cfa, 0.45)))
+            .class("card own made"),
+        None => card
+            .pad(12.0)
+            .access(Kind::Button, "")
+            .named("Create your own")
+            .class("card own pick create")
+            .sense(FOCUSABLE),
+    };
+    let r = b.with(card, |b| {
         if let Some(id) = dashes {
             b.add(El::new().key("dashes").cover().look(Look {
                 paint: Paint::Mask(id),
@@ -1527,25 +1567,89 @@ fn own_card(b: &mut Build) {
                 ..Look::NONE
             }));
         }
-        let plus = El::new()
-            .key("plus")
-            .size(40.0, 40.0)
-            .fixed()
-            .center()
-            .bg(ACCENT, 20.0)
-            .class("plus");
-        b.with(plus, |b| b.icon("icon.ui.plus", 22.0, TEXT_INVERSE));
-        b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
-            b.add(El::text("Create your own", STRONG, TEXT_STRONG).key("b"));
-            let words = "Make a household in Creation, then choose its home.";
-            b.add(
-                El::text(words, Style::new(12.0, 550), TEXT_MUTED)
-                    .key("w")
-                    .wrapped()
-                    .class("where"),
-            );
+        let Some(o) = own else {
+            let plus = El::new()
+                .key("plus")
+                .size(40.0, 40.0)
+                .fixed()
+                .center()
+                .bg(ACCENT, 20.0)
+                .class("plus");
+            b.with(plus, |b| b.icon("icon.ui.plus", 22.0, TEXT_INVERSE));
+            b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
+                b.add(El::text("Create your own", STRONG, TEXT_STRONG).key("b"));
+                let words = "Make a household in Creation, then choose its home.";
+                b.add(
+                    El::text(words, Style::new(12.0, 550), TEXT_MUTED)
+                        .key("w")
+                        .wrapped()
+                        .class("where"),
+                );
+            });
+            return;
+        };
+        let name = format!("Choose your own household, the {}s", o.name);
+        let pick = El::row()
+            .key("pick")
+            .grow()
+            .min_w(0.0)
+            .gap(14.0)
+            .pad(12.0)
+            .align(AlignItems::CENTER)
+            .access(Kind::Button, "")
+            .named(&name)
+            .class("pick")
+            .sense(FOCUSABLE);
+        let chose = b.with(pick, |b| {
+            b.with(El::row().key("faces").class("faces"), |b| {
+                for (k, m) in o.members.iter().enumerate() {
+                    let over =
+                        El::new()
+                            .key(k)
+                            .margin(if k == 0 { 0.0 } else { -12.0 }, 0.0, 0.0, 0.0);
+                    b.with(over, |b| face(b, m, 36.0));
+                }
+            });
+            b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
+                b.add(El::text(&format!("The {}s", o.name), STRONG, TEXT_STRONG).key("b"));
+                b.add(
+                    El::text("Your own household", Style::new(12.0, 550), TEXT_MUTED)
+                        .key("w")
+                        .class("where"),
+                );
+                let names: Vec<&str> = o.members.iter().map(|m| m.name.as_str()).collect();
+                b.add(
+                    El::text(&names.join(", "), Style::new(12.0, 550), TEXT_MUTED)
+                        .key("m")
+                        .cut()
+                        .class("members"),
+                );
+            });
+        });
+        if chose.clicked {
+            asks.push(Ask::ChooseOwn);
+        }
+        let acts = El::row()
+            .key("card-actions")
+            .gap(6.0)
+            .pad_ltrb(0.0, 0.0, 10.0, 0.0)
+            .align(AlignItems::CENTER)
+            .class("card-actions");
+        b.with(acts, |b| {
+            let change = Button::new("Change")
+                .tone(Tone::Ghost)
+                .class("btn ghost small");
+            if b.button(change).clicked {
+                asks.push(Ask::Create);
+            }
+            if way_on(b, "Choose →", "", "btn small go", true, false, false) {
+                asks.push(Ask::ChooseOwn);
+            }
         });
     });
+    if own.is_none() && r.clicked {
+        asks.push(Ask::Create);
+    }
 }
 
 /// Household `i`'s card: its faces, price band, where and who; a look at their home, and Play.
