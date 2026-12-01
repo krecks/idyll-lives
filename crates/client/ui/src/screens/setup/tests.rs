@@ -156,12 +156,12 @@ fn step_one_says_its_step_offers_the_places_and_takes_the_way_on() {
 
 #[test]
 fn arrows_in_the_place_grid_go_by_one_across_and_by_a_row_down() {
-    assert_eq!(place_key("ArrowDown", 0, 9), Some(3));
-    assert_eq!(place_key("ArrowDown", 7, 9), None);
-    assert_eq!(place_key("ArrowRight", 8, 9), Some(0));
-    assert_eq!(place_key("ArrowLeft", 0, 9), Some(8));
-    assert_eq!(place_key("ArrowUp", 4, 9), Some(1));
-    assert_eq!(place_key("Enter", 4, 9), None);
+    assert_eq!(place_key("ArrowDown", 0, 9, 3), Some(3));
+    assert_eq!(place_key("ArrowDown", 7, 9, 3), None);
+    assert_eq!(place_key("ArrowRight", 8, 9, 3), Some(0));
+    assert_eq!(place_key("ArrowLeft", 0, 9, 3), Some(8));
+    assert_eq!(place_key("ArrowUp", 4, 9, 3), Some(1));
+    assert_eq!(place_key("Enter", 4, 9, 3), None);
 }
 
 #[test]
@@ -563,7 +563,10 @@ fn a_narrow_canvas_stacks_the_head_the_world_and_the_panel() {
         (panel[1] - (view[1] + view[3] + 12.0)).abs() < 0.5,
         "{view:?} {panel:?}"
     );
-    assert!((panel[3] - view[3]).abs() < 0.5 && (panel[1] + panel[3] - 904.0).abs() < 0.5);
+    assert!(
+        (panel[3] - view[3]).abs() < 0.5 && (panel[1] + panel[3] - 904.0).abs() < 0.5,
+        "{head:?} {view:?} {panel:?}"
+    );
     assert!(
         nodes
             .iter()
@@ -576,6 +579,130 @@ fn a_narrow_canvas_stacks_the_head_the_world_and_the_panel() {
         t > view[1] + 40.0 && (b - (view[1] + view[3])).abs() < 0.5,
         "{t} {b} {view:?}"
     );
-    // Wider, or step 4: the side panel and the view beside it.
-    assert!(!stacked(761.0, Step::Streets) && !stacked(740.0, Step::Household));
+    // Wider: the side panel and the view beside it.
+    assert!(!stacked(761.0, Step::Streets) && stacked(740.0, Step::Household));
+}
+
+/// Builds `setup` at a canvas `width` × `height` a few frames; its nodes.
+fn nodes_at(setup: &mut Setup, width: f32, height: f32) -> Vec<Node> {
+    let canvas = Canvas {
+        width,
+        height,
+        ratio: 1.0,
+    };
+    let mut ui = Ui::new(text());
+    for k in 1..4 {
+        ui.invalidate();
+        ui.frame(500.0 * f64::from(k), canvas, || 0.0, &mut |b| {
+            screen(b, setup)
+        });
+    }
+    ui.tree.nodes(ui.scale())
+}
+
+fn class_rect(nodes: &[Node], class: &str) -> [f32; 4] {
+    nodes
+        .iter()
+        .find(|n| Page::attr(n, "class").is_some_and(|v| v.split(' ').any(|c| c == class)))
+        .unwrap_or_else(|| panic!("no .{class}"))
+        .rect
+}
+
+#[test]
+fn narrow_layouts_put_nine_places_in_a_row_stack_step_four_and_hide_the_figures() {
+    // Step 1 at 740 px: the nine places in one row (`minmax(68px, 1fr)`), three beside the world.
+    let mut land = Setup {
+        places: vec![("Place", ""); 9],
+        figures: vec![("12".into(), "roads".into())],
+        ..Setup::default()
+    };
+    let columns = |nodes: &[Node]| {
+        nodes
+            .iter()
+            .find(|n| Page::attr(n, "class") == Some("places"))
+            .and_then(|n| Page::attr(n, "data-columns"))
+            .map(str::to_string)
+    };
+    assert_eq!(
+        columns(&nodes_at(&mut land, 740.0, 1000.0)).as_deref(),
+        Some("9")
+    );
+    assert_eq!(
+        columns(&nodes_at(&mut land, 1920.0, 1080.0)).as_deref(),
+        Some("3")
+    );
+    // The figures shown beside the world only over 1120 px.
+    let figures = |nodes: &[Node]| {
+        nodes
+            .iter()
+            .any(|n| Page::attr(n, "class") == Some("stats"))
+    };
+    assert!(figures(&nodes_at(&mut land, 1121.0, 900.0)));
+    assert!(!figures(&nodes_at(&mut land, 1120.0, 900.0)));
+    // Step 4 at 740 px: the head, then the world over the cards (1.8 shares), then the choices (1).
+    let mut household = Setup {
+        step: Step::Household,
+        name: "Silverfield".into(),
+        ready: true,
+        ..Setup::default()
+    };
+    let nodes = nodes_at(&mut household, 740.0, 1000.0);
+    let (view, panel, offer) = (
+        class_rect(&nodes, "view"),
+        class_rect(&nodes, "panel"),
+        class_rect(&nodes, "offer"),
+    );
+    assert!(
+        (view[3] / panel[3] - 1.8).abs() < 0.05,
+        "{view:?} {panel:?}"
+    );
+    assert_eq!((offer[0], offer[2]), (20.0, 700.0));
+    assert!(offer[1] > view[1] + 110.0 && (offer[1] + offer[3] - (view[1] + view[3])).abs() < 0.5);
+    let [_, t, _, b] = stage_box([740.0, 1000.0], Step::Household);
+    assert!(
+        t < offer[1] && (b - (offer[1] - 10.0)).abs() < 0.5,
+        "{t} {b} {offer:?}"
+    );
+}
+
+#[test]
+fn move_the_town_is_taken_up_and_a_question_asked_first_is_answered() {
+    let mut page = Page::new(Setup {
+        step: Step::Streets,
+        name: "Silverfield".into(),
+        ready: true,
+        figures: vec![("12".into(), "roads".into())],
+        ..Setup::default()
+    });
+    let mover = page.named("Move the town");
+    assert_eq!(Page::attr(&mover, "aria-pressed"), Some("false"));
+    page.click(&mover);
+    assert_eq!(page.asks(), vec![Ask::MoveTown]);
+    page.setup.moving = true;
+    page.frame();
+    assert_eq!(
+        Page::attr(&page.named("Move the town"), "aria-pressed"),
+        Some("true")
+    );
+    assert!(page.classed("hint").iter().any(|n| {
+        n.name
+            .starts_with("Click the land where the town should go.")
+    }));
+    page.setup.asked = Some(Asked {
+        text: "Moving the town lays out the streets again: your streets and zones go.".into(),
+        yes: "Move the town".into(),
+        no: "Keep my layout".into(),
+    });
+    page.frame();
+    assert_eq!(page.classed("confirm").len(), 1);
+    let keep = page.named("Keep my layout");
+    page.click(&keep);
+    assert_eq!(page.asks(), vec![Ask::Answer(false)]);
+    let yes = page
+        .classed("danger")
+        .into_iter()
+        .next()
+        .expect("the question's yes");
+    page.click(&yes);
+    assert_eq!(page.asks(), vec![Ask::Answer(true)]);
 }

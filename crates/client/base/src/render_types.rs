@@ -551,11 +551,13 @@ pub struct GhostLot {
     pub tone: GhostLotTone,
 }
 
-/// The tone of a ghost box: `new` or `bad`.
+/// The tone of a ghost box: `new` or `bad`; `Outline` its edge alone, a thin white line (step 2's "Move the town",
+/// `TownStage`'s `.ghost path`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GhostBoxTone {
     New,
     Bad,
+    Outline,
 }
 
 /// A village's box shown over the town (`TownGhosts.boxes`), world metres.

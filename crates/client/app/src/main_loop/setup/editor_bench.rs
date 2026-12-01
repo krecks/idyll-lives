@@ -892,6 +892,7 @@ impl NewGame {
             "roads": d.roads.len(), "areas": areas, "shownAreas": shown, "edited": edited,
             "worldKey": self.world.as_ref().map(|w| w.1.clone()),
             "ghosts": ed.host.drawn.as_ref().map(|g| json!({ "roads": g.roads.len(), "lots": g.lots.len(), "boxes": g.boxes.len() })),
+            "moving": self.ui.moving, "moveGhost": self.mv.ghost,
         })
     }
 
