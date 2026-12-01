@@ -423,8 +423,9 @@ struct Loading {
     plants: Option<Plants>,
     /// What the lot was made of, for Build mode (R-11): the world, its plot, the looks, the manifests, the things.
     made: Option<MadeOf>,
-    /// The sky file (T-04), until the lot takes it.
+    /// The sky file (T-04), until the lot takes it, and whether it is still being fetched.
     sky: Option<SkyFile>,
+    sky_due: bool,
     error: Option<String>,
     /// The running build ended without a scene: given up for a newer lot (`Some(true)`), or failed.
     ended: Option<bool>,
@@ -2289,8 +2290,10 @@ impl LotView {
             woken();
             // (After the manifests: the lot's own fetches go first; it draws without reflections until this.)
             if let Some(url) = sky_url {
+                into.borrow_mut().sky_due = true;
                 let got = sky(&url).await;
                 let mut l = into.borrow_mut();
+                l.sky_due = false;
                 match got {
                     Ok(file) => l.sky = Some(file),
                     Err(why) => l.error = Some(format!("{url}: {why}")),
@@ -4224,11 +4227,18 @@ impl LotView {
     }
 
     /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera, the town
-    /// view's far houses not given for them yet): the bench's `settle` waits for it, and New game's stage before it
-    /// shows its town.
+    /// view's far houses not given for them yet, the sky file's light not in yet): the bench's `settle` waits for it,
+    /// and New game's stage before it shows its town.
     pub fn busy(&self) -> bool {
         let street = self.street.as_ref();
+        // (Without the sky file's ambient light the faces turned from the sun are lit by the sky's fill alone: nearly
+        // black in the menus' light.)
+        let sky = {
+            let l = self.loading.borrow();
+            l.sky_due || l.sky.is_some()
+        };
         self.lot.is_none()
+            || sky
             || self.builds.busy()
             || street.is_some_and(|s| !s.borrow().settled())
             || self.plants.as_ref().is_some_and(|p| p.baking() > 0)
