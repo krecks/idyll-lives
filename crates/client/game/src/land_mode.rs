@@ -11,7 +11,9 @@
 //! `surveyed` (the land and the water mask in), `answered` (the simulation took the command or refused it). The
 //! stroke's frames (the TS's `requestAnimationFrame`) are `frame`.
 
+use crate::land_bridges::{BridgeChange, bridges_meta, bridges_or_why, with_bridges};
 use client_base::js;
+use client_base::protocol_command::ShapeLandRoad;
 use client_base::protocol_command::{ShapeLandCommand, ShapeLandLand, ShapeLandMeta};
 use client_base::protocol_town::{Rle, WorldZone};
 use client_base::render_types::{LandCursor, LandCursorTone};
@@ -20,9 +22,9 @@ use client_worldgen::land::{
     LAND_CELL, Land, LandPatch, LandRect, NONE, encode_land, encode_tiles, height_at, tiles_of,
 };
 use client_worldgen::land_brush::{Brush, LandTool, MountainGhost, aim_of};
-use client_worldgen::land_edit::{BuiltLand, Generated, LandEditor, LandPrices};
-use client_worldgen::land_masks::rle;
-use std::collections::BTreeMap;
+use client_worldgen::land_edit::{BuiltLand, Generated, LandEditor, LandPrices, SettleFn};
+use client_worldgen::land_masks::{rle, unrle};
+use std::collections::{BTreeMap, HashMap};
 
 /// What the Land tab needs of the game, the renderer and the simulation (`LandModeHost`, `LandSurface`).
 pub trait LandHost {
@@ -265,8 +267,12 @@ pub struct LandMode {
     last: f64,
     /// The world's `meta.land` holds the whole land (sent once, with the first stroke, in a world that had none).
     whole: bool,
-    /// The command on its way: what puts it back if refused, and whether it carries the whole land.
-    sending: Option<(Back, bool)>,
+    /// The command on its way: what puts it back if refused, whether it carries the whole land, and its patch.
+    sending: Option<(Back, bool, u64)>,
+    /// On a land the town follows: its lots (what a bridge may not stand on) and the water mask's size.
+    bridging: Option<(Vec<[f64; 4]>, f64, f64)>,
+    /// Each stroke's bridges (`land_bridges`), by its patch, for undo and redo.
+    bridged: HashMap<u64, Vec<BridgeChange>>,
     waiting: Vec<Then>,
     state: LandState,
     /// Why a stroke stopped short here (the funds), until the next one.
@@ -286,6 +292,8 @@ impl Default for LandMode {
             last: 0.0,
             whole: false,
             sending: None,
+            bridging: None,
+            bridged: HashMap::new(),
             waiting: Vec::new(),
             state: NO_LAND,
             note: None,
@@ -316,6 +324,8 @@ impl LandMode {
 
     /// The land in view (`landOf`) and the simulation's water mask came: the editor over them. `built`: the world's
     /// ground storey's built land (`built_of`), `zones` its meta's, `has_land`: its meta holds the land already.
+    /// `settle`: the renderer's `settleLand` (the land settled under what is built at an earth stroke's end).
+    #[allow(clippy::too_many_arguments)]
     pub fn surveyed(
         &mut self,
         land: Land,
@@ -323,6 +333,7 @@ impl LandMode {
         built: BuiltLand,
         zones: Vec<WorldZone>,
         has_land: bool,
+        settle: Option<SettleFn>,
         host: &mut dyn LandHost,
     ) {
         let (mask, width, depth) = water;
@@ -336,9 +347,10 @@ impl LandMode {
                 .into(),
             );
         }
-        // shortcut: a land the town follows is shaped as any other here (the brushes keep off its built land, water
-        // keeps off its roads): its earth-on-built settling and its bridges need the renderer's `settleLand` and
-        // `landBridges.ts` (G-04's `land_bridges.rs`, unwritten); with those, pass them as the TS does.
+        // (On a land the town follows, the earth tools shape built land too: the roads and lots move with it, the land
+        // settled under them at the stroke's end; water across a road bridges it.)
+        let follow = land.seeded == "follow";
+        self.bridging = follow.then(|| (built.plots.clone(), width, depth));
         let editor = LandEditor::for_world(
             land,
             BuiltLand {
@@ -350,9 +362,9 @@ impl LandMode {
                 water: Some(mask),
                 zones: Some(zones),
             },
-            false,
-            None,
-            false,
+            follow,
+            settle.filter(|_| follow),
+            follow,
         );
         self.whole = has_land;
         host.set_land(&editor.land);
@@ -575,7 +587,8 @@ impl LandMode {
         if let Some(rect) = e.patch(id).map(|p| p.rect) {
             host.land_changed(&rect, true);
         }
-        self.send(id, Back::Redo, host);
+        let roads = self.bridges_to(id, false);
+        self.send(id, Back::Redo, roads, host);
     }
 
     pub fn redo(&mut self, host: &mut dyn LandHost) {
@@ -589,7 +602,17 @@ impl LandMode {
         if let Some(rect) = e.patch(id).map(|p| p.rect) {
             host.land_changed(&rect, true);
         }
-        self.send(id, Back::Undo, host);
+        let roads = self.bridges_to(id, true);
+        self.send(id, Back::Undo, roads, host);
+    }
+
+    /// The editor's roads with patch `id`'s bridges as it made them (`after`) or as they were; the command's
+    /// `meta.roads` for it (None if it made none).
+    fn bridges_to(&mut self, id: u64, after: bool) -> Option<BTreeMap<u32, ShapeLandRoad>> {
+        let changes = self.bridged.get(&id)?;
+        let e = self.editor.as_mut()?;
+        e.set_roads(with_bridges(e.roads(), changes, after));
+        Some(bridges_meta(changes, after))
     }
 
     /// The land put back as it was surveyed (one more stroke: undone as one).
@@ -610,7 +633,7 @@ impl LandMode {
         if let Some(rect) = e.patch(id).map(|p| p.rect) {
             host.land_changed(&rect, true);
         }
-        self.send(id, Back::Drop, host);
+        self.send(id, Back::Drop, None, host);
     }
 
     // ---- Strokes ----------------------------------------------------------------------------------
@@ -645,21 +668,58 @@ impl LandMode {
     /// Sends a stroke the editor has ended (`id`: what `end` gave); refused, it is taken back once answered.
     pub fn commit(&mut self, id: u64, host: &mut dyn LandHost) {
         self.last_refusal = None;
-        self.send(id, Back::Drop, host);
+        // Water across a road: the road bridged there, or the stroke refused (`land_bridges`).
+        let e = self.editor.as_mut().expect("surveyed");
+        let made = match &self.bridging {
+            Some((plots, w, d)) if e.patch(id).is_some_and(|p| wet_changed(&e.land, p)) => {
+                let wet = unrle(&e.water(None), (w * d) as usize);
+                Some(bridges_or_why(e.roads(), plots, &wet, *w, *d))
+            }
+            _ => None,
+        };
+        if let Some(made) = made {
+            match made {
+                Err(why) => {
+                    if let Some(rect) = e.undo().and_then(|b| e.patch(b)).map(|p| p.rect) {
+                        host.land_changed(&rect, true);
+                    }
+                    e.drop_redo();
+                    self.last_refusal = Some(why.clone());
+                    host.refused(&why);
+                    self.refresh(host);
+                    return;
+                }
+                Ok((roads, changes)) if !changes.is_empty() => {
+                    let meta = bridges_meta(&changes, true);
+                    self.bridged.insert(id, changes);
+                    e.set_roads(roads);
+                    return self.send(id, Back::Drop, Some(meta), host);
+                }
+                Ok(_) => {}
+            }
+        }
+        self.send(id, Back::Drop, None, host);
     }
 
     /// Sends the change patch `id` holds the old values of (a stroke, an undo, a redo) at its price; `answered`
     /// takes the simulation's answer.
-    fn send(&mut self, id: u64, back: Back, host: &mut dyn LandHost) {
+    fn send(
+        &mut self,
+        id: u64,
+        back: Back,
+        roads: Option<BTreeMap<u32, ShapeLandRoad>>,
+        host: &mut dyn LandHost,
+    ) {
         let e = self.editor.as_ref().expect("surveyed");
         let Some(patch) = e.patch(id) else { return };
         let cost = match host.prices() {
             Some(p) if !host.creative() => e.cost(id, &p),
             _ => 0.0,
         };
-        let water = wet_changed(&e.land, patch);
+        // (A stroke that bridged a road sends the water with its decks dry, whether or not the rest changed.)
+        let water = wet_changed(&e.land, patch) || roads.is_some();
         let whole = !self.whole;
-        let command = land_command(Change {
+        let mut command = land_command(Change {
             land: &e.land,
             patch,
             whole,
@@ -668,7 +728,8 @@ impl LandMode {
             zones: (patch.cover.is_some() || water).then(|| e.zones_of(None)),
             water: water.then(|| e.water(None)),
         });
-        self.sending = Some((back, whole));
+        command.meta.roads = roads;
+        self.sending = Some((back, whole, id));
         self.sent += 1;
         self.set(host, |s| s.busy = true);
         self.refresh(host);
@@ -677,12 +738,14 @@ impl LandMode {
 
     /// The simulation's answer to the command on its way: taken (`Ok`), or refused with why (taken back here).
     pub fn answered(&mut self, answer: Result<(), String>, host: &mut dyn LandHost) {
-        let Some((back, whole)) = self.sending.take() else {
+        let Some((back, whole, id)) = self.sending.take() else {
             return;
         };
         match answer {
             Ok(()) => self.whole |= whole,
             Err(why) => {
+                // (The roads' bridges put back with the land: as they were before a stroke or a redo, after an undo.)
+                self.bridges_to(id, back == Back::Redo);
                 let e = self.editor.as_mut().expect("surveyed");
                 let put = match back {
                     Back::Redo => e.redo(),
@@ -864,6 +927,7 @@ mod tests {
             built,
             Vec::new(),
             has_land,
+            None,
             &mut host,
         );
         (mode, host)

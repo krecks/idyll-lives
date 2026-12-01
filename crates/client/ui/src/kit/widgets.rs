@@ -52,6 +52,8 @@ pub struct Button<'a> {
     pub tone: Tone,
     /// 52 pixels high with 16 pixel words (else 40 and 14).
     pub large: bool,
+    /// 36 pixels high with 13 pixel words and a 16 pixel icon (a panel's row of buttons, `.row .btn`).
+    pub compact: bool,
     /// A round button of this size with the icon alone.
     pub round: Option<f32>,
     pub disabled: bool,
@@ -103,6 +105,11 @@ impl<'a> Button<'a> {
 
     pub fn large(mut self) -> Self {
         self.large = true;
+        self
+    }
+
+    pub fn compact(mut self) -> Self {
+        self.compact = true;
         self
     }
 
@@ -348,6 +355,8 @@ impl Build<'_> {
         let lift = if held { 0.0 } else { -over };
         let (height, style) = if button.large {
             (52.0, Style::new(16.0, 600))
+        } else if button.compact {
+            (36.0, Style::new(13.0, STRONG.weight))
         } else {
             (40.0, STRONG)
         };
@@ -394,8 +403,16 @@ impl Build<'_> {
             }
             if let Some(icon) = button.icon {
                 b.add(
-                    El::icon(icon, if button.round.is_some() { 16.0 } else { 18.0 }, ink)
-                        .key("icon"),
+                    El::icon(
+                        icon,
+                        if button.round.is_some() || button.compact {
+                            16.0
+                        } else {
+                            18.0
+                        },
+                        ink,
+                    )
+                    .key("icon"),
                 );
             }
             if !button.label.is_empty() {

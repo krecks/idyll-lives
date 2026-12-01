@@ -473,6 +473,17 @@ impl Draws {
         }
     }
 
+    /// Every instance taken out of `region` at once (`unplace` each, without a search a member).
+    pub fn empty(&mut self, region: u32) {
+        let r = &mut self.regions[region as usize];
+        for (_, i) in r.members.drain(..) {
+            if let Some(home) = self.home.get_mut(i as usize) {
+                *home = NONE;
+            }
+        }
+        r.dirty = true;
+    }
+
     /// `instance` was hidden or shown: `rebuild` looks at its region's batches again. A batch whose members were all
     /// hidden when it was made is in no bundle (`record`): one of them shown makes the region's batches anew. Any
     /// other hiding or showing costs nothing but the instance's row (a batch hidden since draws nothing until then).

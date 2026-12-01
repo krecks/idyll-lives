@@ -409,6 +409,19 @@ fn placed_in_a_lot_and_hidden_by_square() {
     renderer.gate.scene_changed();
     renderer.frame(16.0, 0.0, |frame| lot.draw(frame, &far, &light, (320, 180)));
     assert!(lot.draws.0 > 0);
+    // Taken off and placed again (the woods grown again): every instance freed and made again, in the same region.
+    let (rows, region) = (lot.core.instances.table.rows.len(), plants.region);
+    let kept = plants.take_off(&mut lot);
+    assert_eq!(kept, region);
+    plants.instances = 0;
+    plants.attach_in(&mut lot, &renderer.gpu, kept);
+    assert_eq!(plants.region, region);
+    assert_eq!(plants.instances, all * 2 + trees);
+    assert_eq!(
+        lot.core.instances.table.rows.len(),
+        rows,
+        "the freed rows used again"
+    );
 }
 
 /// The committed oak's far version (`web/public/assets/models/trees/oak.far.glb`) as the woods' template, with its
@@ -683,6 +696,7 @@ fn two_oaks(scene: &Scene) -> Plants {
         baker: None,
         instances: 0,
         dug: Vec::new(),
+        lawn_hidden: Vec::new(),
         whole: false,
     }
 }

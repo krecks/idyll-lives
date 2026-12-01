@@ -55,7 +55,10 @@
  *     --seed 7                               the page's Math.random seed (the same world in every run; the Rust
  *                                            client's New game dice by `?random=`, drawn the same way)
  *     --world country --options town=city    step 1's place and options (the URL's `?world=`, `?options=`)
- *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed)
+ *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed);
+ *                                            after step 1's arrow key it is typed back into the code field, so step 2
+ *                                            lays out the same world on either client (the new place's seed is each
+ *                                            client's own dice: the TS's its page's Math.random)
  *     --shots 1,2,3,4                        the steps shot (`5`: step 5 after the third card's Play, once) (the others only gone through); `layout`: step 2's layout
  *                                            session; `edit`: step 3's edit session
  *     --stay                                 step 1's place kept as given (no arrow key down the place grid: a place's
@@ -1496,6 +1499,18 @@ async function anotherPlace(page, renderer, shoot) {
   await ready(page);
   await page.waitForTimeout(2500);
   if (shots.has('1')) await shoot(`${sizes[0].width}x${sizes[0].height}-place`);
+  if (!code) return;
+  // (`--code`: the world asked for taken back, typed into the code field as a player pastes one.)
+  const back = page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
+  back.catch(() => {});
+  await page.locator('input.code').fill(code);
+  await page.locator('input.code').press('Enter');
+  await back.catch(() => fault(`${renderer}: no making panel after the code typed back`));
+  await ready(page);
+  await page.waitForTimeout(1500);
+  const now = await page.evaluate(() => document.querySelector('input.code')?.value ?? '?');
+  console.log(`create: ${renderer} world ${now} (typed back after the place's)`);
+  if (now !== code) fault(`${renderer}: the code typed back reads ${now}, not ${code}`);
 }
 
 const { browser } = await launch({ headless: !has('headed') });
@@ -1557,12 +1572,18 @@ try {
       const narrow = sizes.reduce((a, b) => (b.width < a.width ? b : a));
       await page.setViewportSize(narrow);
       await page.waitForTimeout(800);
-      const scrolls = await page.evaluate((selector) => {
+      // (The Rust client's mirror holds no scroll: its panel is scrolled by the wheel over it, as a player does.)
+      const box = rs ? await page.locator(scroller).first().boundingBox().catch(() => null) : null;
+      if (box) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 4000);
+      }
+      const scrolls = !!box || (await page.evaluate((selector) => {
         const panel = document.querySelector(selector);
         if (!panel) return false;
         panel.scrollTop = panel.scrollHeight;
         return panel.scrollHeight > panel.clientHeight + 1;
-      }, scroller);
+      }, scroller));
       await settled();
       await page.waitForTimeout(400);
       await shoot(`${narrow.width}x${narrow.height}-scrolled`);

@@ -523,3 +523,59 @@ fn step_four_s_own_card_opens_creation_then_plays_the_household_made() {
     page.click(&pick);
     assert_eq!(page.asks(), vec![Ask::ChooseOwn]);
 }
+
+#[test]
+fn a_narrow_canvas_stacks_the_head_the_world_and_the_panel() {
+    let narrow = Canvas {
+        width: 740.0,
+        height: 1000.0,
+        ratio: 1.0,
+    };
+    let mut ui = Ui::new(text());
+    let mut setup = Setup {
+        step: Step::Streets,
+        name: "Silverfield".into(),
+        ready: true,
+        ..Setup::default()
+    };
+    for k in 1..4 {
+        ui.invalidate();
+        ui.frame(500.0 * f64::from(k), narrow, || 0.0, &mut |b| {
+            screen(b, &mut setup)
+        });
+    }
+    let nodes = ui.tree.nodes(ui.scale());
+    let rect = |class: &str| {
+        nodes
+            .iter()
+            .find(|n| Page::attr(n, "class").is_some_and(|v| v.split(' ').any(|c| c == class)))
+            .unwrap_or_else(|| panic!("no .{class}"))
+            .rect
+    };
+    let (head, view, panel) = (rect("head"), rect("view"), rect("panel"));
+    // The head on top, then the world, then the panel as tall as the world, all across the frame; no figures.
+    assert_eq!((head[0], head[1], head[2]), (20.0, 16.0, 700.0));
+    assert!(
+        (view[1] - (head[1] + head[3] + 12.0)).abs() < 0.5,
+        "{head:?} {view:?}"
+    );
+    assert!(
+        (panel[1] - (view[1] + view[3] + 12.0)).abs() < 0.5,
+        "{view:?} {panel:?}"
+    );
+    assert!((panel[3] - view[3]).abs() < 0.5 && (panel[1] + panel[3] - 904.0).abs() < 0.5);
+    assert!(
+        nodes
+            .iter()
+            .all(|n| Page::attr(n, "class") != Some("stats"))
+    );
+    // The stage frames the world under the way on.
+    let [l, t, r, b] = stage_box([740.0, 1000.0], Step::Streets);
+    assert_eq!((l, r), (20.0, 720.0));
+    assert!(
+        t > view[1] + 40.0 && (b - (view[1] + view[3])).abs() < 0.5,
+        "{t} {b} {view:?}"
+    );
+    // Wider, or step 4: the side panel and the view beside it.
+    assert!(!stacked(761.0, Step::Streets) && !stacked(740.0, Step::Household));
+}

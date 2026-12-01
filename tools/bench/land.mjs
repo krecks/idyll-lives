@@ -24,6 +24,7 @@
  *     --client rs                  the Rust client (`/rs/`, a bench build: `cargo client-loader --dev --bench`; its models
  *                                  from `cargo assets`' output, web/.assets/out); WebGPU only; its New game's dice from
  *                                  `?random=` (the TS's land seed is its page's 2,854th draw: use `--code` for the same world)
+ *     --thread main                `--client rs`: the client on the page's main thread (default its worker)
  *     --no-play                    step 1 only
  *     --plain                      no shaping in step 1: the game's world has no land of its own until its first stroke
  *     --mode living|creative       the game's mode (step 4's choice)
@@ -612,7 +613,8 @@ try {
     page.on('pageerror', (e) => fault(`${renderer} page error: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && console.warn(`  console: ${m.text().slice(0, 300)}`));
     const query = ['debug', renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    await page.goto(rs ? `${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].join('&')}` : `${base}/?${query}`);
+    const thread = rs && flag('thread', 'worker') === 'main' ? 'thread=main' : '';
+    await page.goto(rs ? `${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();

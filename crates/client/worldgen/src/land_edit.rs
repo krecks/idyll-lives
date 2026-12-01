@@ -628,6 +628,11 @@ impl LandEditor {
         self.earth_on_built && matches!(tool_kind(tool), ToolKind::Earth | ToolKind::Water)
     }
 
+    /// How far sample (i, j) is clear of what is built (0 on built land, whatever the tools may shape: `free`).
+    pub fn free(&self, i: f64, j: f64) -> f64 {
+        (self.free)(i, j)
+    }
+
     /// How far sample (i, j) may change under `tool`.
     pub fn free_for(&self, tool: LandTool, i: f64, j: f64) -> f64 {
         if self.all_free(tool) {
