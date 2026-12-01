@@ -139,7 +139,7 @@ the switch: `isolation-sw.js`, Vite and the TS client.
 | `client.wasm` | PlayCanvas ~2 MB JS + app JS chunks | ≤ 10 MB gzip, ≤ 30 MB raw (owner, 2026-11-30, raised from 6.0 / 18 once G-09 linked the whole world generator in: 24.5 MB raw, about 6.2 MB gzip; after P3 it was 4.97 MB gzip, 14.5 MB raw; all Rust code with the voices 7.2 MB against the TS's 10.8) | One module per thread role, never lazy chunks. Dev pages and bench hooks are cargo features left out of the release. The CI `sizes` step holds the budget; a PR that grows it more than 2 % carries a `twiggy top` diff. |
 | `client-shell.wasm` | - | ≤ 120 KB gzip (owner, 2026-12-01, raised from 90 KB; 84.0 KB after D-02C) | Must show the loading bar and the crash screen alone. |
 | `client-sw.wasm` | - | ≤ 25 KB gzip (SW-CRATE: 19.4 KB) | Inlined in the generated service-worker script (32 KB gzip). |
-| `sim-worker.wasm` | 1.17 MB brotli (4.43 MB raw) | same | - |
+| `sim-worker.wasm` | 1.17 MB brotli (4.43 MB raw) | ≤ 6 MB raw, ≤ 2.3 MB gzip (owner, 2026-12-01, raised from 4.43 MB raw) | - |
 | `audio-engine.wasm` | sound 380 KB raw | ≤ 150 KB gzip | - |
 | `client-ml.wasm` | ORT wasm 28.7 MB; voice worker about 221 MB of memory | ≤ 700 KB gzip; worker memory ≤ 40 MB + the KV cache | Loaded only when voices or the model are on. Weights stream to the GPU (section 5). |
 | Font | `@fontsource-variable/inter` woff2 subsets | one Inter Variable TTF, gzip size measured by U-01 | The same file feeds the glyph atlas and, through `@font-face`, the shell's text field. Coverage as today (latin, latin-ext, cyrillic, greek, vietnamese); italic only if U-01 finds a use. |
