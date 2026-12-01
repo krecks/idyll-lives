@@ -128,7 +128,7 @@ impl super::LotView {
     }
 
     /// How much lower than the town's own heights the street, the land and the camera are drawn (the focus lot's pad).
-    fn drawn_lower(&self) -> f64 {
+    pub(super) fn drawn_lower(&self) -> f64 {
         self.street
             .as_ref()
             .and_then(|s| s.borrow().pad())

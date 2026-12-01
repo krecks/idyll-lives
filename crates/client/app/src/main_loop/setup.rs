@@ -7,6 +7,10 @@
 //! again with nothing changed keeps it; a changed step before makes it again.
 
 mod faces;
+#[cfg(feature = "bench")]
+pub(crate) mod land_hooks;
+mod land_stage;
+mod land_view;
 mod stage;
 
 use client_base::content_index::Content;
@@ -43,6 +47,12 @@ use std::sync::Arc;
 use std::task::{Poll, Waker};
 
 pub use faces::Faces;
+#[cfg(feature = "bench")]
+pub use land_stage::HOOKS as LAND_HOOKS;
+pub use land_stage::LandStage;
+#[cfg(feature = "bench")]
+pub use land_stage::tool_named as land_tool_named;
+pub use land_view::copy_rect;
 pub use stage::Stage;
 
 /// What New game's towns are made with and the town worker they are made in.
@@ -55,12 +65,14 @@ enum Made {
     Job(u32, Box<Result<TownResult, String>>),
 }
 
-/// Step 2's layout: its town (the proposal's streets, settled), the proposal, its key, its plan.
+/// Step 2's layout: its town (the proposal's streets, settled), the proposal, its key, its plan, the world it is
+/// drawn as (the town worker's preview: the land stage's).
 struct Layout {
     draft: NeighbourhoodDraft,
     proposal: Proposal,
     key: String,
     plan: Option<NeighbourhoodDraft>,
+    preview: Option<client_base::protocol_world::WorldStructure>,
 }
 
 impl Layout {
@@ -75,7 +87,14 @@ impl Layout {
 }
 
 /// The parts of a step's making the panel lists: in the town worker, as its notes tick them off.
-const LAND_STEPS: [(&str, &str); 1] = [("land", "Shaping the land")];
+const LAND_STEPS: [(&str, &str); 4] = [
+    ("land", "Shaping the land"),
+    ("hills", "Raising the hills"),
+    ("woods", "Planting the woods"),
+    ("grass", "Sowing the grass"),
+];
+/// The parts of step 1's and 2's making ticked off once its land is on the stage.
+const DRAWN_STEPS: [&str; 3] = ["hills", "woods", "grass"];
 const TOWN_STEPS: [(&str, &str); 3] = [
     ("roads", "Laying the roads"),
     ("homes", "Placing the homes"),
@@ -151,6 +170,8 @@ pub struct NewGame {
     pub ui: Setup,
     code: Chosen,
     land: Option<(NeighbourhoodDraft, String)>,
+    /// Step 1's land as the town worker drew it (the land stage's world).
+    land_preview: Option<client_base::protocol_world::WorldStructure>,
     layout: Option<Layout>,
     world: Option<(NeighbourhoodDraft, String)>,
     build_seed: f64,
@@ -189,6 +210,11 @@ pub struct NewGame {
     pub stage: Stage,
     pub stage_ask: Option<(String, NewGameRequest)>,
     stage_due: bool,
+    /// Steps 1 and 2's stage (the land, and step 2's layout on it), and whether the making panel waits for it.
+    pub land_stage: LandStage,
+    land_due: bool,
+    /// The land stage's changes counted when last filled.
+    land_tick: u64,
     /// The tags the step puts over the stage's town.
     labels: Vec<Label>,
     /// What the stage shows for the tools (`__shell.setup.stage`, bench builds).
@@ -261,6 +287,7 @@ impl NewGame {
             },
             code,
             land: None,
+            land_preview: None,
             layout: None,
             world: None,
             build_seed: 0.0,
@@ -281,7 +308,7 @@ impl NewGame {
             #[cfg(feature = "bench")]
             heard: Vec::new(),
             made,
-            wake,
+            wake: wake.clone(),
             data: None,
             content: None,
             faces: Faces::default(),
@@ -289,6 +316,9 @@ impl NewGame {
             stage: Stage::default(),
             stage_ask: None,
             stage_due: false,
+            land_stage: LandStage::new(url, wake.clone()),
+            land_due: false,
+            land_tick: 0,
             labels: Vec::new(),
             #[cfg(feature = "bench")]
             stage_said: serde_json::Value::Null,
@@ -379,6 +409,7 @@ impl NewGame {
                     proposal: read(v["proposal"].take())?,
                     plan: read(v["plan"].take())?,
                     key: p.key,
+                    preview: None,
                 })
             }
             None => None,
@@ -467,23 +498,24 @@ impl NewGame {
             options: PartialWorldOptions::from(&options_of(&self.code)),
         };
         self.land = None;
+        self.land_stage.drop_editor();
         self.ask(job, title, &LAND_STEPS);
     }
 
     /// Step 2's layout proposed on the land for the code as it is now.
     fn propose(&mut self) {
-        let Some((land, land_key)) = &self.land else {
+        let Some((land, land_key, water_kept)) = self.taken() else {
             return;
         };
         let job = TownJob::Layout(LayAsk {
-            land: land.clone(),
+            land,
             seed: self.code.town_seed.unwrap_or(self.code.seed),
             name: self.town_name.clone(),
             options: PartialWorldOptions::from(&options_of(&self.code)),
             site: None,
-            water_kept: true,
+            water_kept,
         });
-        let key = town_key(land_key, &self.code, None);
+        let key = town_key(&land_key, &self.code, None);
         let title = if self.layout.is_some() {
             "Another layout"
         } else {
@@ -581,14 +613,109 @@ impl NewGame {
         }
     }
 
-    /// The stage is drawn: a town on it, in steps 3 to 5.
+    /// The stage is drawn: a town on it, in steps 3 to 5; the land, in steps 1 and 2.
     pub fn stage_up(&self) -> bool {
+        self.town_up() || self.land_up()
+    }
+
+    fn town_up(&self) -> bool {
         self.stage.shown && matches!(self.ui.step, Step::Town | Step::Household | Step::Home)
+    }
+
+    fn land_up(&self) -> bool {
+        matches!(self.ui.step, Step::Land | Step::Streets) && self.land_stage.up()
+    }
+
+    /// Input the screens did not take, to the stage up. Whether it took it.
+    pub fn stage_event(&mut self, event: &client_web::events::Input) -> bool {
+        if self.land_up() {
+            self.land_stage.event(event)
+        } else {
+            self.town_up() && self.stage.event(event)
+        }
+    }
+
+    /// The stage up drawn under the interface (`top`); false when none is.
+    pub fn draw_stage(
+        &mut self,
+        frame: &mut Frame,
+        top: Option<&mut dyn client_render::post::Top>,
+    ) -> bool {
+        if self.land_up() {
+            return self.land_stage.draw_top(frame, top);
+        }
+        self.stage_view().is_some_and(|v| v.draw_top(frame, top))
+    }
+
+    /// A `__land` hook called (bench builds): answered by the land stage. Whether it was one.
+    #[cfg(feature = "bench")]
+    pub fn land_hook(
+        &mut self,
+        id: u32,
+        name: &str,
+        args: &str,
+        link: &client_web::worker::Link,
+    ) -> bool {
+        self.land_stage.hook(id, name, args, link)
+    }
+
+    /// The land stage's share of the frame (steps 1 and 2): the step's land asked for (step 1's, else step 2's layout
+    /// on it), Shape's editor surveyed, framed whole into the view beside the side panel.
+    #[allow(clippy::too_many_arguments)]
+    fn land_frame(
+        &mut self,
+        now: f64,
+        renderer: &mut Renderer,
+        pipelines: Option<&(Layouts, Set)>,
+        canvas: (f64, f64),
+        frame: client_base::render_types::ShotFrame,
+        reduced: bool,
+        link: &client_web::worker::Link,
+    ) -> bool {
+        let shown = match self.ui.step {
+            Step::Land => self
+                .land
+                .as_ref()
+                .zip(self.land_preview.as_ref())
+                .map(|((_, k), w)| (k, w)),
+            _ => self
+                .layout
+                .as_ref()
+                .and_then(|l| Some((&l.key, l.preview.as_ref()?))),
+        };
+        if let Some((key, world)) = shown {
+            self.land_stage.view.show(key, world);
+        }
+        let shaping = self.ui.step == Step::Land && self.ui.shape.on;
+        if !shaping {
+            // (The brush put down: its cursor goes with it.)
+            self.land_stage.view.cursor(None);
+        }
+        self.land_stage.shaping = shaping;
+        if shaping
+            && self.ui.making.is_none()
+            && let Some((draft, key)) = &self.land
+        {
+            self.land_stage.survey(key, draft);
+        }
+        let shading = self.faces.shading;
+        let more = self
+            .land_stage
+            .frame(now, renderer, pipelines, canvas, frame, reduced, shading);
+        #[cfg(feature = "bench")]
+        {
+            self.land_stage.answer_waiting(link);
+            self.stage_said = serde_json::json!({ "up": self.land_up(), "land": self.land_stage.view.shown(),
+                "distance": self.land_stage.distance(), "busy": self.land_stage.view.busy() });
+        }
+        #[cfg(not(feature = "bench"))]
+        let _ = link;
+        more
     }
 
     /// The stage's game, while it is drawn.
     pub fn stage_view(&mut self) -> Option<&mut super::lot_view::LotView> {
-        if self.stage_up() {
+        if self.town_up() {
             self.stage.view()
         } else {
             None
@@ -636,6 +763,21 @@ impl NewGame {
             Step::Home => self.chosen.map(|h| h.slot),
             _ => None,
         };
+        if matches!(self.ui.step, Step::Land | Step::Streets) {
+            if !self.ui.tags.is_empty() {
+                self.ui.tags.clear();
+                self.shown += 1;
+            }
+            return self.land_frame(
+                now,
+                renderer,
+                pipelines,
+                (width, height),
+                frame,
+                reduced,
+                link,
+            );
+        }
         #[cfg(feature = "bench")]
         let shot_box = [frame.left, frame.top, frame.right, frame.bottom].map(|v| v / k);
         let mut more = self
@@ -834,6 +976,17 @@ impl NewGame {
                     ][i.min(3)];
                 }
                 Ask::MoveIn => request = self.request(),
+                Ask::Shape(on) => {
+                    self.ui.shape.on = on;
+                    if !on {
+                        self.land_stage.cancel();
+                        self.land_stage.view.cursor(None);
+                    }
+                }
+                Ask::Brush(brush) => self.land_stage.brush = brush,
+                Ask::LandUndo => self.land_stage.undo(),
+                Ask::LandRedo => self.land_stage.redo(),
+                Ask::LandReset => self.land_stage.reset(),
             }
         }
         self.fill();
@@ -883,11 +1036,9 @@ impl NewGame {
     fn next(&mut self) {
         match self.ui.step {
             Step::Land => {
+                self.land_stage.cancel();
                 self.ui.step = Step::Streets;
-                let key = self
-                    .land
-                    .as_ref()
-                    .map(|(_, k)| town_key(k, &self.code, None));
+                let key = self.taken().map(|(_, k, _)| town_key(&k, &self.code, None));
                 if self.layout.as_ref().map(|l| &l.key) != key.as_ref() {
                     self.propose();
                 }
@@ -1008,6 +1159,30 @@ impl NewGame {
         }))
     }
 
+    /// Step 1's land as Next takes it on (`taken`): as shaped (`apply_land`: in its town file, the water walked round,
+    /// the zones) with its key, and whether the water is as generated (else the town laid on it finds its own bridges).
+    fn taken(&self) -> Option<(NeighbourhoodDraft, String, bool)> {
+        let (draft, key) = self.land.as_ref()?;
+        let shaping = &self.land_stage;
+        let Some(e) = shaping
+            .editor
+            .as_ref()
+            .filter(|e| e.land.edited && shaping.editor_of.as_deref() == Some(key))
+        else {
+            return Some((draft.clone(), key.clone(), true));
+        };
+        let chosen = client_worldgen::land_edit::apply_land(draft, e);
+        let key = land_key(
+            &self.code.code(),
+            chosen
+                .open
+                .as_ref()
+                .and_then(|o| o.land.as_ref())
+                .filter(|l| l.edited),
+        );
+        Some((chosen, key, !e.changed().water))
+    }
+
     /// The town worker's answers and notes taken in; an option settled; the faces drawn. Whether another frame is
     /// wanted.
     pub fn tick(
@@ -1052,6 +1227,23 @@ impl NewGame {
         }
         if self.ui.making.is_some() && self.making_from.is_none() {
             self.making_from = Some(now);
+        }
+        // (Steps 1 and 2's panel stays until the land is on the stage.)
+        let wanted = match self.ui.step {
+            Step::Land => self.land.as_ref().map(|l| l.1.as_str()),
+            Step::Streets => self.layout.as_ref().map(|l| l.key.as_str()),
+            _ => None,
+        };
+        if self.land_due && (wanted.is_none() || self.land_stage.view.shown() == wanted) {
+            self.land_due = false;
+            self.made_all = true;
+            if let Some(m) = &mut self.ui.making {
+                m.done.extend(DRAWN_STEPS);
+            }
+            changed = true;
+        }
+        if self.land_stage.tick != self.land_tick {
+            changed = true;
         }
         // (Step 3's panel stays until the town is on the stage, or it could not be.)
         if self.stage_due
@@ -1156,11 +1348,21 @@ impl NewGame {
     fn answered(&mut self, answer: Result<TownResult, String>) {
         self.made_all = true;
         if let Some(m) = &mut self.ui.making {
-            m.done = m.steps.iter().map(|(k, _)| *k).collect();
+            // (The land's own parts tick off once it is on the stage.)
+            m.done = m
+                .steps
+                .iter()
+                .map(|(k, _)| *k)
+                .filter(|k| !DRAWN_STEPS.contains(k))
+                .collect();
         }
         let key = std::mem::take(&mut self.pending_key);
         match answer {
-            Ok(TownResult::Land { draft, .. }) => {
+            Ok(TownResult::Land { draft, preview }) => {
+                // (Another land: surveyed again for the brushes; the panel stays until it is on the stage.)
+                self.land_stage.drop_editor();
+                self.land_preview = Some(preview);
+                (self.land_due, self.made_all) = (true, false);
                 let k = land_key(
                     &self.code.code(),
                     draft
@@ -1180,7 +1382,9 @@ impl NewGame {
                     proposal,
                     key,
                     plan: town.plan,
+                    preview: Some(town.preview),
                 });
+                (self.land_due, self.made_all) = (true, false);
                 self.build_seed = 0.0;
             }
             Ok(TownResult::Build(town)) => {
@@ -1343,8 +1547,23 @@ impl NewGame {
                     .as_ref()
                     .map(|(d, _)| tagline(d))
                     .unwrap_or_default();
+                let shaping = &self.land_stage;
+                let editor = shaping
+                    .editor
+                    .as_ref()
+                    .filter(|_| self.land.as_ref().map(|l| &l.1) == shaping.editor_of.as_ref());
+                let sh = &mut u.shape;
+                sh.ready = editor.is_some() && u.making.is_none();
+                sh.brush = shaping.brush;
+                if let Some(e) = editor {
+                    let c = e.changed();
+                    (sh.can_undo, sh.can_redo) = (e.can_undo(), e.can_redo());
+                    sh.can_reset = c.heights || c.water || c.cover;
+                    sh.hint.clone_from(&e.hint);
+                }
+                self.land_tick = shaping.tick;
                 if let Some((d, _)) = &self.land {
-                    let s = land_stats(d, None);
+                    let s = land_stats(d, editor.map(|e| &e.land));
                     let pct = |share: f64| {
                         if share > 0.0 && share < 0.005 {
                             "<1%".to_string()

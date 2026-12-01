@@ -358,3 +358,64 @@ fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
     page.click(&tags[1].clone());
     assert_eq!(page.asks(), vec![Ask::Tag(7)]);
 }
+
+#[test]
+fn shape_the_land_shows_the_brushes_and_asks_for_tools_undo_and_reset() {
+    let mut page = Page::new(land());
+    // The switch over the land's choices: Shape the land asked for.
+    let shape = page.named("Shape the land");
+    assert_eq!(Page::attr(&shape, "role"), Some("radio"));
+    page.click(&shape);
+    assert_eq!(page.asks(), vec![Ask::Shape(true)]);
+    // Up but not surveyed yet: no palette, a status line.
+    page.setup.shape.on = true;
+    page.frame();
+    assert!(page.classed("palette").is_empty());
+    assert_eq!(page.classed("surveying").len(), 1);
+    // Surveyed: the four groups' fourteen tools, the tool in hand checked, the sliders, the hint, the keys.
+    page.setup.shape.ready = true;
+    page.setup.shape.can_undo = true;
+    page.frame();
+    assert_eq!(page.classed("palette").len(), 1);
+    let tools = page.classed("tool");
+    assert_eq!(tools.len(), 14);
+    let on: Vec<_> = tools
+        .iter()
+        .filter(|n| Page::attr(n, "aria-checked") == Some("true"))
+        .collect();
+    assert_eq!(on.len(), 1);
+    assert_eq!(on[0].name, "Raise");
+    assert_eq!(page.classed("slider").len(), 4, "two rows and their inputs");
+    let size = page
+        .classed("value")
+        .into_iter()
+        .map(|n| n.name)
+        .collect::<Vec<_>>();
+    assert_eq!(size, vec!["30 m".to_string(), "50%".to_string()]);
+    assert!(
+        page.classed("hint")
+            .iter()
+            .any(|n| n.name.starts_with("Raise Hold and drag"))
+    );
+    // A tool picked: the brush asked for with it.
+    let range = page.named("Range");
+    page.click(&range);
+    let asked = page.asks();
+    assert!(
+        matches!(asked.as_slice(), [Ask::Brush(b)] if b.tool == client_logic::land_tools::LandTool::Range),
+        "{asked:?}"
+    );
+    // Undo; Redo shut with nothing to redo; Reset asks first.
+    let undo = page.named("Undo");
+    page.click(&undo);
+    assert_eq!(page.asks(), vec![Ask::LandUndo]);
+    assert!(Page::attr(&page.named("Redo"), "disabled").is_some());
+    page.setup.shape.can_reset = true;
+    page.frame();
+    let reset = page.named("Reset the land");
+    page.click(&reset);
+    assert!(page.asks().is_empty());
+    let all = page.named("Reset all");
+    page.click(&all);
+    assert_eq!(page.asks(), vec![Ask::LandReset]);
+}

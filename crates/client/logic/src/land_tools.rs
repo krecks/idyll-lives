@@ -4,10 +4,10 @@ use client_base::js;
 use client_base::pmath;
 use client_base::render_types::{LandCursor, LandCursorTone};
 use client_worldgen::land_brush::{
-    Brush, LandTool, MOUNTAIN_HEIGHT, ToolKind, aim_of, is_point, point_grid, tool_kind,
+    Brush, MOUNTAIN_HEIGHT, ToolKind, aim_of, is_point, point_grid, tool_kind,
 };
 
-pub use client_worldgen::land_brush::POINT;
+pub use client_worldgen::land_brush::{LandTool, POINT};
 
 /// The palette's groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

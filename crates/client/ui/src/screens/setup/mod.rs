@@ -129,6 +129,36 @@ pub struct StageTag {
     pub selected: bool,
 }
 
+/// Step 1's "Shape the land" (`CreateLand`'s Shape panel, `LandPalette`): whether it is up, the land surveyed for
+/// the brushes yet, the brush in hand, the editor's stacks and whether the land differs from the land surveyed, why the
+/// last stroke stopped (None: the tool's own line), "Reset the land" asked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shaping {
+    pub on: bool,
+    pub ready: bool,
+    pub brush: client_logic::land_tools::BrushState,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub can_reset: bool,
+    pub hint: Option<String>,
+    pub confirming: bool,
+}
+
+impl Default for Shaping {
+    fn default() -> Shaping {
+        Shaping {
+            on: false,
+            ready: false,
+            brush: client_logic::land_tools::start_brush(client_logic::land_tools::LandTool::Raise),
+            can_undo: false,
+            can_redo: false,
+            can_reset: false,
+            hint: None,
+            confirming: false,
+        }
+    }
+}
+
 /// What the player asked for that the app does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -164,6 +194,13 @@ pub enum Ask {
     /// Step 5: a home chosen (its key), Move in.
     Home(String),
     MoveIn,
+    /// Step 1: the land's choices or the brushes (Shape the land); the brush as the palette set it; undo, redo, the
+    /// land put back as surveyed.
+    Shape(bool),
+    Brush(client_logic::land_tools::BrushState),
+    LandUndo,
+    LandRedo,
+    LandReset,
 }
 
 /// What the five steps show.
@@ -205,6 +242,8 @@ pub struct Setup {
     pub lifespan_hint: String,
     pub households: (usize, usize),
     pub residents: usize,
+    /// Step 1's "Shape the land".
+    pub shape: Shaping,
     /// Step 5.
     pub home: Home,
     /// The stage's tags laid out, and the boxes over the town they keep clear of (interface px: left, top, right,
@@ -411,12 +450,26 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
             .align(AlignItems::FLEX_START)
             .class("head");
         b.with(head, |b| {
+            // (`.back`: 32 px high, 10 either side, pulled 10 left so its arrow lines up with the panel's words.)
             let icon = b.ui.drawings.named("icon.ui.back");
-            let back = Button::new(back)
-                .tone(Tone::Ghost)
-                .with_icon(icon)
-                .class("btn ghost back");
-            if b.button(back).clicked {
+            let el = El::row()
+                .key(("back", back))
+                .gap(6.0)
+                .h(32.0)
+                .pad_xy(10.0, 0.0)
+                .margin(-10.0, 0.0, 0.0, 2.0)
+                .fixed()
+                .align(AlignItems::CENTER)
+                .access(Kind::Button, back)
+                .class("btn ghost back")
+                .sense(FOCUSABLE);
+            let pressed = b.with(el, |b| {
+                if let Some(icon) = icon {
+                    b.add(El::icon(icon, 16.0, TEXT_STRONG).key("icon"));
+                }
+                b.add(El::text(back, Style::new(13.0, 600), TEXT_STRONG).key("label"));
+            });
+            if pressed.clicked {
                 s.asks.push(if s.step == Step::Land {
                     Ask::Menu
                 } else {
@@ -481,7 +534,7 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
 
 fn lede(b: &mut Build, words: &str) {
     if !words.is_empty() {
-        let el = El::text(words, Style::new(13.0, 550), LEDE_INK)
+        let el = El::text(words, Style::new(13.0, 550).italic(), LEDE_INK)
             .key(("lede", words))
             .wrapped()
             .leading(1.4)
@@ -579,10 +632,18 @@ fn land_head(b: &mut Build, s: &mut Setup) {
     } else {
         "name-field code-field"
     };
-    b.with(name_field("code-field", s.bad, class), |b| {
+    // (Today's `.name-field`: a surface at 62 % and a hairline, the field bare in it, its buttons at its end.)
+    let field = name_field("code-field", s.bad, class).pad_ltrb(12.0, 0.0, 4.0, 0.0);
+    b.with(field, |b| {
         let mut value = s.typed.clone().unwrap_or_else(|| s.code.clone());
         b.with(El::new().key("code").grow().min_w(0.0), |b| {
-            let typed = b.field(Field::new("World code").class("code"), &mut value);
+            let typed = b.field(
+                Field::new("World code")
+                    .class("code")
+                    .style(Style::new(16.0, 650).mono())
+                    .bare(),
+                &mut value,
+            );
             if typed.changed {
                 s.typed = Some(value.clone());
                 s.bad = false;
@@ -597,14 +658,21 @@ fn land_head(b: &mut Build, s: &mut Setup) {
                 s.asks.push(Ask::Code(text));
             }
         });
-        if b.button(
-            Button::new("Copy")
-                .tone(Tone::Ghost)
-                .tip("Copy the code")
-                .class("btn ghost copy"),
-        )
-        .clicked
-        {
+        // (`.copy`: 34 px high, 8 px either side, 12.5 px words.)
+        let copy = El::row()
+            .key("copy")
+            .h(34.0)
+            .pad_xy(8.0, 0.0)
+            .fixed()
+            .align(AlignItems::CENTER)
+            .access(Kind::Button, "Copy")
+            .tip("Copy the code")
+            .class("btn ghost copy")
+            .sense(FOCUSABLE);
+        let copied = b.with(copy, |b| {
+            b.add(El::text("Copy", Style::new(12.5, 650), EYEBROW_INK).key("words"));
+        });
+        if copied.clicked {
             s.asks.push(Ask::Copy);
         }
         let dice = b.ui.drawings.named("icon.ui.dice").unwrap_or(0);
@@ -677,8 +745,28 @@ pub fn place_key(key: &str, at: usize, n: usize) -> Option<usize> {
     usize::try_from(at as i64 + step).ok().filter(|t| *t < n)
 }
 
-/// Step 1's choices: the place, the land's size, hills and woods.
+/// Step 1's choices: the place, the land's size, hills and woods; or (Shape the land) the brushes. A switch between
+/// the two first.
 fn land_panel(b: &mut Build, s: &mut Setup) {
+    let switch = El::column()
+        .key("switch")
+        .pad_ltrb(PAD, 12.0, PAD, 10.0)
+        .class("switch");
+    b.with(switch, |b| {
+        let mut chosen = usize::from(s.shape.on);
+        let shapeless = s.figures.is_empty();
+        if b.segmented(
+            "Panel",
+            &[("Land", false), ("Shape the land", shapeless)],
+            &mut chosen,
+            true,
+        ) {
+            s.asks.push(Ask::Shape(chosen == 1));
+        }
+    });
+    if s.shape.on {
+        return shape_panel(b, s);
+    }
     group(b, "Place", true, |b| {
         let grid = El::new()
             .key("places")
@@ -1684,6 +1772,107 @@ fn making(b: &mut Build, m: &Making) {
                     });
                 }
             });
+        });
+    });
+}
+
+/// Step 1's Shape panel: the brushes (`LandPalette`, `screens::editor::land`) and the keys' line; "Surveying the land…"
+/// until the land is.
+fn shape_panel(b: &mut Build, s: &mut Setup) {
+    use crate::screens::editor::land::{Palette, PaletteAsk, palette};
+    let el = El::column()
+        .key("shape")
+        .gap(12.0)
+        .pad_ltrb(PAD, 4.0, PAD, 16.0)
+        .class("shape");
+    b.with(el, |b| {
+        if !s.shape.ready {
+            let status = El::row()
+                .key("surveying")
+                .gap(10.0)
+                .margin(0.0, 18.0, 0.0, 18.0)
+                .align(AlignItems::CENTER)
+                .role("status")
+                .class("surveying");
+            b.with(status, |b| {
+                b.spinner(16.0);
+                let words = if s.making.is_some() {
+                    "Making the land…"
+                } else {
+                    "Surveying the land…"
+                };
+                b.add(El::text(words, Style::new(13.0, 600), TEXT_STRONG).key("words"));
+            });
+            return;
+        }
+        let mut p = Palette {
+            brush: s.shape.brush,
+            can_undo: s.shape.can_undo,
+            can_redo: s.shape.can_redo,
+            can_reset: s.shape.can_reset,
+            hint: s.shape.hint.as_deref(),
+            confirming: s.shape.confirming,
+            row: false,
+            undo_redo: true,
+        };
+        let asked = palette(b, &mut p);
+        s.shape.confirming = p.confirming;
+        s.asks.extend(asked.into_iter().map(|a| match a {
+            PaletteAsk::Brush(brush) => {
+                s.shape.brush = brush;
+                Ask::Brush(brush)
+            }
+            PaletteAsk::Undo => Ask::LandUndo,
+            PaletteAsk::Redo => Ask::LandRedo,
+            PaletteAsk::Reset => Ask::LandReset,
+        }));
+        // The keys' line (`.keys`).
+        let keys = El::row()
+            .key("keys")
+            .wrap()
+            .align(AlignItems::CENTER)
+            .class("keys");
+        b.with(keys, |b| {
+            let style = Style::new(11.5, 500);
+            let strong = Style::new(11.5, 650);
+            // (Word by word, so the line wraps between words as today's paragraph does.)
+            let words = [
+                ("Left", true),
+                ("paints", false),
+                ("·", false),
+                ("right", true),
+                ("turns", false),
+                ("·", false),
+                ("middle", true),
+                ("or", false),
+                ("Space", false),
+                ("pans", false),
+                ("·", false),
+                ("wheel", false),
+                ("zooms", false),
+            ];
+            let space = b.ui.text.shape(" ", style, None, Flow::Line).width;
+            for (k, (word, bold)) in words.into_iter().enumerate() {
+                let gap = if k + 1 < words.len() { space } else { 0.0 };
+                if word == "Space" {
+                    let kbd = El::row()
+                        .key(k)
+                        .pad_xy(5.0, 0.0)
+                        .margin(0.0, 0.0, gap, 0.0)
+                        .bg(HAIRLINE, 4.0)
+                        .class("kbd");
+                    b.with(kbd, |b| {
+                        b.add(El::text(word, Style::new(11.0, 500), TEXT_MUTED).leading(1.5));
+                    });
+                    continue;
+                }
+                let el = if bold {
+                    El::text(word, strong, TEXT)
+                } else {
+                    El::text(word, style, TEXT_MUTED)
+                };
+                b.add(el.key(k).leading(1.5).margin(0.0, 0.0, gap, 0.0));
+            }
         });
     });
 }

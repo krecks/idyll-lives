@@ -6,7 +6,8 @@
 //! them on a Mac, and a line's baseline is where Chrome puts it there.
 //!
 //! Not here: the optical-size axis above 14 px (cosmic-text sets the weight axis only; at 14 px and under the
-//! face's default is the right cut), a slanted cut for the 8 italic hints.
+//! face's default is the right cut), an italic cut (italic is the upright face slanted 14°, as Chrome slants a face
+//! with none), a monospaced face (`mono` sets the face's glyphs in even cells, as wide as SF Mono's).
 
 use cosmic_text::{
     Attrs, Buffer, CacheKey, CacheKeyFlags, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag,
@@ -28,7 +29,14 @@ pub struct Style {
     /// The line's height as a multiple of the size; 0 is CSS's `normal` (the face's ascent and descent, rounded as
     /// Chrome lays lines out on a Mac), which is what the TS's text has unless a rule says otherwise.
     pub line: f32,
+    /// `font-style: italic`.
+    pub italic: bool,
+    /// `font-family: ui-monospace`: each glyph centred in a cell `MONO_CELL` of the size wide.
+    pub mono: bool,
 }
+
+/// A monospaced cell's width as a share of the size (SF Mono's advance).
+pub const MONO_CELL: f32 = 0.6;
 
 impl Style {
     pub const fn new(size: f32, weight: u16) -> Style {
@@ -37,7 +45,19 @@ impl Style {
             weight,
             tabular: false,
             line: 0.0,
+            italic: false,
+            mono: false,
         }
+    }
+
+    pub const fn italic(mut self) -> Style {
+        self.italic = true;
+        self
+    }
+
+    pub const fn mono(mut self) -> Style {
+        self.mono = true;
+        self
     }
 
     pub const fn tabular(mut self) -> Style {
@@ -75,7 +95,7 @@ pub struct Mask {
     pub data: Vec<u8>,
 }
 
-type Key = (String, u32, u16, bool, u32, Option<u32>, Flow);
+type Key = (String, u32, u16, bool, u32, (bool, bool), Option<u32>, Flow);
 
 /// More kept shapings than this and all are let go (a screen holds a few hundred).
 const KEPT: usize = 4096;
@@ -153,6 +173,7 @@ impl Text {
             style.weight,
             style.tabular,
             style.line.to_bits(),
+            (style.italic, style.mono),
             width.map(f32::to_bits),
             flow,
         );
@@ -167,6 +188,11 @@ impl Text {
         let attrs = Attrs::new()
             .family(Family::Name(&self.family))
             .weight(Weight(style.weight))
+            .style(if style.italic {
+                cosmic_text::Style::Italic
+            } else {
+                cosmic_text::Style::Normal
+            })
             .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
             .font_features(features);
         let line = self.line_height(style);
@@ -198,6 +224,13 @@ impl Text {
                     .iter()
                     .map(|g| (g.clone(), run.line_top + baseline)),
             );
+        }
+        if style.mono {
+            let cell = MONO_CELL * style.size;
+            for (k, (g, _)) in shaped.glyphs.iter_mut().enumerate() {
+                g.x = k as f32 * cell + (cell - g.w) / 2.0;
+            }
+            shaped.width = shaped.glyphs.len() as f32 * cell;
         }
         if text.is_empty() {
             shaped.height = line;
@@ -279,6 +312,26 @@ pub(crate) mod tests {
             mask.data.iter().map(|&a| u32::from(a)).sum::<u32>()
         };
         assert!(ink(&mut t, 550) < ink(&mut t, 750));
+    }
+
+    #[test]
+    fn italic_is_the_face_slanted_and_mono_sets_glyphs_in_even_cells() {
+        let mut t = text();
+        let upright = t.shape("fountain", Style::new(13.0, 550), None, Flow::Line);
+        let slanted = t.shape("fountain", Style::new(13.0, 550).italic(), None, Flow::Line);
+        // (The same advances; the glyphs rasterised slanted: their own cache keys.)
+        assert_eq!(upright.width, slanted.width);
+        let key = |s: &Shaped| s.glyphs[0].0.physical((0.0, 0.0), 1.0).cache_key;
+        assert_ne!(key(&upright), key(&slanted));
+        // Monospaced: every glyph in a cell 0.6 of the size wide, whatever its own width.
+        let mono = t.shape("il-mw", Style::new(16.0, 650).mono(), None, Flow::Line);
+        assert_eq!(mono.width, 5.0 * MONO_CELL * 16.0);
+        // (Each glyph centred in its own cell.)
+        let cell = MONO_CELL * 16.0;
+        let xs: Vec<f32> = mono.glyphs.iter().map(|(g, _)| g.x + g.w / 2.0).collect();
+        for (k, x) in xs.iter().enumerate() {
+            assert!((x - (k as f32 + 0.5) * cell).abs() < 1e-3, "{xs:?}");
+        }
     }
 
     #[test]
