@@ -41,3 +41,8 @@
 - The stream pill has no progress bar under the percent.
 - client.wasm read 7.3 MB gzip / 21.5 MB raw in this run (6.47 / 18.9 after U-07B): check which build that was and what grew.
 - Safari not opened; the 20 s stall checked in Chromium only.
+
+## After T-05B (accepted, merged 2026-12-01, 2b517701d)
+- Pages site 716 MiB with both clients (limit 900 MB); about 425 MB once the TS client is removed (X-02).
+- pages.yml fixed: it now runs `cargo ml-pack` (the Rust client would have shipped without its models) and no longer builds the wasm twice.
+- Open: the GitHub runner's run time for the whole Pages job is unmeasured (a cold build took ~28 min on the loaded M1).
