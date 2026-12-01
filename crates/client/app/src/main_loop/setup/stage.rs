@@ -27,6 +27,9 @@ const TILT_RATE: f64 = 0.9;
 const ZOOM_PX: f64 = 0.0015;
 /// A press that moves further than this (CSS px, across plus down) is a drag, not a click.
 const CLICK_PX: f64 = 5.0;
+/// How long the town's hover outlives the pointer leaving the canvas, for a tag to say it took the pointer (its mirror
+/// element lies on the canvas: the TS's `relatedTarget` in the tags), ms.
+const LEAVE_MS: f64 = 150.0;
 /// The town is shown once its game has drawn it whole (every lot dressed, the woods baked), or this long (ms) after its
 /// first picture, whichever comes first.
 const SETTLE_MAX_MS: f64 = 20_000.0;
@@ -86,6 +89,11 @@ pub struct Stage {
     /// The lot under the pointer, and a lot clicked since last asked (None inside: empty ground).
     pub hover: Option<usize>,
     pub clicked: Option<Option<usize>>,
+    /// The pointer's moves over the town so far, and how many there had been when it came onto a tag (`tag_hover`).
+    moves: u64,
+    on_tag: Option<u64>,
+    /// When the pointer left the canvas (the hover goes `LEAVE_MS` later unless a tag or the town took it again).
+    left: Option<f64>,
     /// The lots tagged, by plot, and the words each tag was measured for.
     pinned: std::collections::BTreeMap<usize, u64>,
     /// Behind Creation: the closer, slower shot (U-07F).
@@ -310,6 +318,8 @@ impl Stage {
                     return true;
                 }
                 self.hover = self.plot(x, y);
+                self.moves += 1;
+                self.left = None;
                 false
             }
             PointerKind::Up | PointerKind::Cancel => {
@@ -323,10 +333,29 @@ impl Stage {
                 click
             }
             PointerKind::Leave => {
-                self.hover = None;
+                self.left = Some(self.last);
                 false
             }
             PointerKind::Click => false,
+        }
+    }
+
+    /// The pointer came onto a lot's tag (its plot: that lot hovered, as the tag's `mouseenter`) or went off it (None).
+    /// Moving from the town onto a tag is not leaving the lot (the canvas left for the tag's mirror element: the
+    /// interface takes that); off a tag the hover goes (`mouseleave`) unless the pointer is back over the town, which
+    /// has hovered what is under it since (told a frame after that move).
+    pub fn tag_hover(&mut self, plot: Option<usize>) {
+        match plot {
+            Some(_) => {
+                self.hover = plot;
+                self.on_tag = Some(self.moves);
+                self.left = None;
+            }
+            None => {
+                if self.on_tag.take() == Some(self.moves) {
+                    self.hover = None;
+                }
+            }
         }
     }
 
@@ -473,6 +502,9 @@ impl Stage {
     ) -> bool {
         let dt = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
         self.last = now;
+        if self.left.is_some_and(|at| now - at >= LEAVE_MS) {
+            (self.hover, self.left) = (None, None);
+        }
         let resize = (canvas != self.size).then(|| {
             self.size = canvas;
             self.resize()
@@ -565,6 +597,7 @@ impl Stage {
                 f64::signum(tilt) * f64::from(tilt != 0.0) * TILT_RATE * dt,
             );
         }
-        !self.keys.is_empty() || !self.scene.settled(now)
+        // (A canvas left waits a frame or two for its hover to go.)
+        !self.keys.is_empty() || self.left.is_some() || !self.scene.settled(now)
     }
 }
