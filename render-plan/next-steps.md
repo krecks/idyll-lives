@@ -93,3 +93,17 @@ Small:
 - Done: steps 1–2 on a land stage (the landscape alone, with the whole land's grass), Shape the land (palette, brushes 1–120 m, undo/redo/reset), the land as shaped taken to step 2 and into the game, Build mode's Land tab in the game (LandHost in the lot view: survey, strokes sent and paid, undo refunds), `__land`/`__landDebug.settled` in step 1 and in the game; code in monospace, ledes italic. `land.mjs --client rs` runs to its end with 4 faults; strokes faster than the TS's.
 - Open: the range's ghost (canvas and `svg.ghost path`: a shell mirror kind); the street on a surface shared with the landscape (R-13: land.mjs's 3 street faults); earth on built land in the game (settleLand, land bridges: G-12/G-04's shortcut) and woods grown again after a stroke in the game; step 1 pairs 4.5–6.3 mean / 10–20 % (grass and leaves' pixels, softer picture, mono glyphs, the way on's glow); step 2's road meshes and zone outlines (with the town editor's package).
 - client.wasm +97 KB gzip (6,835,281; under CI's 2 %); client-shell −167 B gzip (hooks take five arguments; a duplicate log line gone).
+
+## After p4-large (2026-12-01: U-07D partial, U-07E partial, U-07F accepted; all merged, c9c206f3e)
+Needed for P4:
+- Step 2's layout session: the town editor's tools on U-07E's land stage, the zones overlay, road meshes and zone outlines; then create.mjs's layout session on RS.
+- Showing an edited town at step 3 makes a new game each time: RS 7.3–9.1 s vs TS 0.7–2.4 s. Update the stage's town in place instead.
+- create.mjs edit session's 2 RS-only faults: the flats not put down after the close-up; back to step 2 lists "Two roads called Birch Street" (find which client is right). Edit session on the main thread not run.
+- land.mjs's 4 faults: the range's ghost (`svg.ghost path`: a shell mirror kind) and 3 "street isn't on the landscape's surface" (R-13's shared surface).
+Look (pairs outside the line):
+- Step 1 4.5–6.3 mean / 10–20 %, step 2 23.5 / 59 %, editor pairs 7.2–11.8 / 15–27 % (4 outliers, the camera far out after a remake), Creation 7.8–9.5 / 19–27 %: mostly the stage's town renderer (grass and leaf pixels, softer picture), the stage's resident (R-20).
+Game:
+- Earth on built land refused in the game's Land tab (raise across the road 0 m, TS 0.57); woods not regrown after an in-game stroke. Creation inside a running game not built.
+Sizes:
+- client.wasm 7.21 MB gzip (+4.7 %, editor rules linked in; baseline moved), budget 10 MB. client-shell 83,834 B.
+Older open points above (step 5 as the TS's, step 3 speed, town-day GPU, the small ones, P2 leftovers) unchanged.
