@@ -61,6 +61,13 @@ real GPU, the release bench build (built on the M1); the TS's production bench b
 `rs-light.mjs` (built on the M1 too). Rows, times, sizes and every pair: `bench-results/rs-p4b/compare.md` (not in git;
 `run.sh`, `m1.sh` beside it). The same world on both by `--code country-lrstm-j4r8ws` (FIX-P4-A).
 
+**Two builds.** U-07C (39b8a5989) was merged into this tree at 03:11 while the check ran, and another session put its
+bench build in `web/.rs` at 03:24. The RS runs up to then (fits, `rs-setup`, `rs-newgame`, the first `create.mjs`,
+loading, generation, `steps`, the pages, the previews, `render.mjs` orbit-day/build/town-day) are of c3fafa87b's
+build; those after (`render.mjs` 400 m and 783 m, the town and garden pictures, `rs-light`, the `create.mjs` re-runs
+and the stage probes) of U-07C's. U-07C changes the New game screens' looks and `busy()` only; the verdicts below do
+not depend on which. The sizes are c3fafa87b's release build (U-07C's notes give the same 6.74 MB).
+
 | Area | Met? | What changed since the first check, what holds back |
 |---|---|---|
 | Menus | **Yes** | `rs-newgame.mjs` 12/12: game up 9.5 s, back 181 ms, Continue 214 ms, New game again 9.0 s |
@@ -92,11 +99,11 @@ steps 1–2's stage and step 5 as the TS shows it. Everything else holds or is b
    and edit sessions on RS.
 2. **Creation** (`CreateHousehold`, R-20's creator stage).
 3. **Steps 1–2's stage** (a land-only view), "Shape the land"; **step 5** as the TS's (chips, neighbours, rates, area
-   chips, Within savings, not every house for sale tagged at once); step 1's code not monospace, flavour not italic,
-   heads not upper-case.
+   chips, Within savings, not every house for sale tagged at once); step 1's code not monospace, flavour not italic
+   (the upper-case heads came with U-07C).
 4. **Step 3 takes 8.7–9.9 s on RS** against the TS's 5.5–6.9 (the stage's game: town file, simulation start, every
-   lot dressed); and `rs-setup.mjs` books the Build again time under "cards" (`buildAgain` 25 ms: its wait returns
-   before the making panel is up).
+   lot dressed); and `rs-setup.mjs` books the Build again time under "cards" (`buildAgain` 25 ms; also in U-07C's
+   notes, not found out).
 5. `create.mjs --client rs` at 2380 × 1546: the second close-up (after Build again) failed in the one worker run and
    2 of 4 main-thread runs: the wheel at a point with no mirrored element under it left the camera at 1,203 m (the
    Rust tree took it, or nothing was hit; not found). At 1920 × 1080 and in `probe/wheel2.mjs` it works.
@@ -104,5 +111,5 @@ steps 1–2's stage and step 5 as the TS shows it. Everything else holds or is b
    at P2-GPU's merge and the menus' town's residents.
 7. The same `--code` gave the same households in loading.mjs, but another town at step 2 in create.mjs (TS "Mere
    Lake" ≈ 243 homes, RS "Still Lake" ~ 305): the town's dice still differ between the clients in that tool's path.
-8. After Move in one bedroom's floor and bed differ (TS dark, RS light); the lake near black on step 3's first
-   overview; the creator stage's beard seam.
+8. After Move in one bedroom's floor and bed differ (TS dark, RS light); the creator stage's beard seam. (The lake
+   near black on step 3's first overview, c3fafa87b's build, is U-07C's late sky file, fixed there.)
