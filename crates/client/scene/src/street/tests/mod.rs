@@ -3,8 +3,8 @@
 mod building_dress;
 mod fences;
 mod fixtures;
-mod real_town;
 mod golden;
+mod real_town;
 mod signals;
 mod street_chunks;
 mod street_tests;
@@ -13,7 +13,7 @@ mod window_pools;
 
 use crate::geometry::Geo;
 use client_base::protocol_world::WorldStructure;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::OnceLock;
 
 static GOLDEN: &str = include_str!("golden.json");
@@ -30,14 +30,20 @@ pub fn de<T: serde::de::DeserializeOwned>(v: &Value) -> T {
 /// `stat` of golden.ts: counts, and each array's sum weighted by `(i % 7) + 1`.
 pub fn stat(g: &Geo) -> Value {
     fn sum<T: Copy + Into<f64>>(a: &[T]) -> f64 {
-        a.iter().enumerate().map(|(i, v)| (*v).into() * ((i % 7) + 1) as f64).sum()
+        a.iter()
+            .enumerate()
+            .map(|(i, v)| (*v).into() * ((i % 7) + 1) as f64)
+            .sum()
     }
     let idx: Vec<f64> = g.idx().iter().map(|v| *v as f64).collect();
     json!({ "v": g.vertex_count(), "t": g.idx().len() / 3, "pos": sum(g.pos()), "nor": sum(g.nor()), "uv": sum(g.uv()), "col": sum(g.col()), "cut": sum(g.cut()), "idx": sum(&idx) })
 }
 
 pub fn wsum(a: &[f64]) -> f64 {
-    a.iter().enumerate().map(|(i, v)| v * ((i % 7) + 1) as f64).sum()
+    a.iter()
+        .enumerate()
+        .map(|(i, v)| v * ((i % 7) + 1) as f64)
+        .sum()
 }
 
 /// Whether `a` (ours) is `b` (the TS's): numbers within a millionth (relative), all else equal.
@@ -75,7 +81,12 @@ pub fn same(a: &Value, b: &Value, at: &str, wrong: &mut Vec<String>) {
 pub fn check(ours: Value, theirs: &Value) {
     let mut wrong = Vec::new();
     same(&ours, theirs, "", &mut wrong);
-    assert!(wrong.is_empty(), "{} differences, the first: {:#?}", wrong.len(), &wrong[..wrong.len().min(12)]);
+    assert!(
+        wrong.is_empty(),
+        "{} differences, the first: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(12)]
+    );
 }
 
 /// A world from a TS fixture's JSON: the fields the TS tests leave out filled in.

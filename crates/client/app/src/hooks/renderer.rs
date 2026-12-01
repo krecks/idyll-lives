@@ -19,29 +19,41 @@ pub fn object_clips(objects: &LotObjects, id: f64) -> Value {
 
 /// `objectMotions(id)`: the clips that play without a use (null: its model has none).
 pub fn object_motions(objects: &LotObjects, id: f64) -> Value {
-    objects.motion.motions_of(id).and_then(motions).unwrap_or(Value::Null)
+    objects
+        .motion
+        .motions_of(id)
+        .and_then(motions)
+        .unwrap_or(Value::Null)
 }
 
 fn motions(m: &Motions) -> Option<Value> {
     let mut v = serde_json::Map::new();
-    for (key, clip) in [("idle", &m.idle), ("growth", &m.growth), ("night", &m.night), ("open", &m.open), ("running", &m.running)] {
+    for (key, clip) in [
+        ("idle", &m.idle),
+        ("growth", &m.growth),
+        ("night", &m.night),
+        ("open", &m.open),
+        ("running", &m.running),
+    ] {
         if let Some(c) = clip {
             v.insert(key.into(), json!(c));
         }
     }
     if let Some(c) = &m.clock {
-        v.insert("clock".into(), json!({ "hour": c.hour, "minute": c.minute }));
+        v.insert(
+            "clock".into(),
+            json!({ "hour": c.hour, "minute": c.minute }),
+        );
     }
     (!v.is_empty()).then_some(Value::Object(v))
 }
 
 /// `objectBox(id)`: `{height, bottom}` of a placed thing as drawn (null: not placed).
 pub fn object_box(objects: &LotObjects, id: f64) -> Value {
-    objects
-        .placed
-        .iter()
-        .find(|p| p.id == id)
-        .map_or(Value::Null, |p| json!({ "height": p.height, "bottom": p.bottom }))
+    objects.placed.iter().find(|p| p.id == id).map_or(
+        Value::Null,
+        |p| json!({ "height": p.height, "bottom": p.bottom }),
+    )
 }
 
 /// `cameraInfo()`: the game camera's lens and limits.

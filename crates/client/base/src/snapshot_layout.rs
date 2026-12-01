@@ -395,8 +395,14 @@ mod tests {
                 drive_scale: 4.0
             }
         );
-        assert_eq!(TICK_RATES.ticks_per_second, f64::from(sim_core::TICKS_PER_SECOND));
-        assert_eq!(TICK_RATES.ticks_per_minute, sim_core::TICKS_PER_MINUTE as f64);
+        assert_eq!(
+            TICK_RATES.ticks_per_second,
+            f64::from(sim_core::TICKS_PER_SECOND)
+        );
+        assert_eq!(
+            TICK_RATES.ticks_per_minute,
+            sim_core::TICKS_PER_MINUTE as f64
+        );
         assert_eq!(TICK_RATES.drive_scale, f64::from(sim_core::DRIVE_SCALE));
     }
 

@@ -18,13 +18,19 @@ pub struct BoxGrid {
 impl BoxGrid {
     /// `cell`: the grid's square (m). The TS default is 32.
     pub fn new(boxes: &[Box], cell: f64) -> Self {
-        let mut grid = BoxGrid { cells: HashMap::new(), cell };
+        let mut grid = BoxGrid {
+            cells: HashMap::new(),
+            cell,
+        };
         for (i, b) in boxes.iter().enumerate() {
             let mut cx = (b[0] / cell).floor();
             while cx <= (b[2] / cell).floor() {
                 let mut cz = (b[1] / cell).floor();
                 while cz <= (b[3] / cell).floor() {
-                    grid.cells.entry(Self::key(cx, cz).to_bits()).or_default().push(i);
+                    grid.cells
+                        .entry(Self::key(cx, cz).to_bits())
+                        .or_default()
+                        .push(i);
                     cz += 1.0;
                 }
                 cx += 1.0;
@@ -36,7 +42,9 @@ impl BoxGrid {
     /// The first box in the list's order that holds (`x`, `z`), edges in (as testing them all in order finds), or -1.
     pub fn find(&self, boxes: &[Box], x: f64, z: f64) -> i32 {
         let key = Self::key((x / self.cell).floor(), (z / self.cell).floor());
-        let Some(list) = self.cells.get(&key.to_bits()) else { return -1 };
+        let Some(list) = self.cells.get(&key.to_bits()) else {
+            return -1;
+        };
         for &i in list {
             let b = &boxes[i];
             if x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3] {
@@ -57,7 +65,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_first_box_in_order_holding_a_point_edges_in_as_testing_them_all_finds_none_where_none_holds_it() {
+    fn the_first_box_in_order_holding_a_point_edges_in_as_testing_them_all_finds_none_where_none_holds_it()
+     {
         let boxes: Vec<Box> = vec![
             [0.0, 0.0, 10.0, 8.0],
             [5.0, 5.0, 70.0, 40.0],
@@ -73,7 +82,13 @@ mod tests {
             (seed / 2147483647.0) * 180.0 - 30.0
         };
         let mut points: Vec<(f64, f64)> = vec![
-            (10.0, 8.0), (64.0, 64.0), (64.0, 10.0), (-1.0, -1.0), (32.0, 32.0), (140.0, 101.0), (5.0, 5.0),
+            (10.0, 8.0),
+            (64.0, 64.0),
+            (64.0, 10.0),
+            (-1.0, -1.0),
+            (32.0, 32.0),
+            (140.0, 101.0),
+            (5.0, 5.0),
         ];
         for _ in 0..2000 {
             let x = rand();

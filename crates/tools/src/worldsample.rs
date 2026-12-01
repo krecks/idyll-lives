@@ -16,7 +16,9 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use client_base::noise::mulberry32;
-use client_base::protocol_town::{CarPark, ParkingBay, RoadKind, RoadPlan, TownArea, TownPlace, WorldZone};
+use client_base::protocol_town::{
+    CarPark, ParkingBay, RoadKind, RoadPlan, TownArea, TownPlace, WorldZone,
+};
 use client_base::protocol_town::{PlotInfo, WorldMeta};
 use client_base::protocol_world::JunctionInfo;
 use client_worldgen::centre::DENSEST;
@@ -27,14 +29,20 @@ use client_worldgen::land::decode_land;
 use client_worldgen::land_follow::{FollowWorld, Slopes, measure_land, settle_land};
 use client_worldgen::macro_::{LayOptions, land_draft, lay_on};
 use client_worldgen::open_draft::CentreOutline;
-use client_worldgen::people::{FillOptions, FillTier, People, fill_plan, fill_town, people_streams, populate};
+use client_worldgen::people::{
+    FillOptions, FillTier, People, fill_plan, fill_town, people_streams, populate,
+};
 use client_worldgen::price::{flat_price, home_price};
 use client_worldgen::roads_basics::inside;
 use client_worldgen::shipped::{content, palettes, templates};
-use client_worldgen::town::{AssembleOptions, assemble_town, flats_id_of, house_template, vacant_slots};
-use client_worldgen::town_check::{Box4, CheckedArea, CheckedMeta, CheckedPlot, CheckedTown, centre_built, fill_of, town_problems};
+use client_worldgen::town::{
+    AssembleOptions, assemble_town, flats_id_of, house_template, vacant_slots,
+};
+use client_worldgen::town_check::{
+    Box4, CheckedArea, CheckedMeta, CheckedPlot, CheckedTown, centre_built, fill_of, town_problems,
+};
 use client_worldgen::town_preview::preview_world;
-use client_worldgen::town_types::{SlotKind};
+use client_worldgen::town_types::SlotKind;
 use client_worldgen::wealth::{Member, savings_of};
 use client_worldgen::world::{WORLD_KINDS, WorldKind, expectations};
 use client_worldgen::world_options::{PartialWorldOptions, parse_options};
@@ -67,7 +75,10 @@ const EXTREMES: [(&str, &str); 11] = [
     ("heath", "town=hamlet,villages=few,hills=hilly,woods=open"),
     ("seaside", "town=town,villages=many,hills=mountains"),
     ("farm", "town=city,villages=few,hills=flat,woods=open"),
-    ("lakeside", "town=hamlet,villages=many,hills=hilly,woods=wooded"),
+    (
+        "lakeside",
+        "town=hamlet,villages=many,hills=hilly,woods=wooded",
+    ),
 ];
 
 /// The buildings each place's first world had before every building was a lot (seed base 0), for the density table.
@@ -149,7 +160,9 @@ fn ms_since(t: Instant) -> f64 {
 pub fn fixed(v: f64, digits: usize) -> String {
     let exact = format!("{:.60}", v.abs());
     let (whole, frac) = exact.split_once('.').unwrap_or((&exact, ""));
-    let tie = frac.len() > digits && frac.as_bytes()[digits] == b'5' && frac[digits + 1..].bytes().all(|b| b == b'0');
+    let tie = frac.len() > digits
+        && frac.as_bytes()[digits] == b'5'
+        && frac[digits + 1..].bytes().all(|b| b == b'0');
     if !tie {
         return format!("{v:.digits$}");
     }
@@ -170,7 +183,9 @@ pub fn fixed(v: f64, digits: usize) -> String {
         }
     }
     let cut = kept.len() - digits;
-    let text = String::from_utf8_lossy(&kept[..cut]).to_string() + if digits > 0 { "." } else { "" } + &String::from_utf8_lossy(&kept[cut..]);
+    let text = String::from_utf8_lossy(&kept[..cut]).to_string()
+        + if digits > 0 { "." } else { "" }
+        + &String::from_utf8_lossy(&kept[cut..]);
     if v < 0.0 { format!("-{text}") } else { text }
 }
 
@@ -184,53 +199,100 @@ fn pad_end(s: &str, n: usize) -> String {
 
 /// A town file as the checks read it (`CheckedTown`: the TS hands `townProblems` the parsed file itself).
 fn checked_of_file(f: &Value) -> CheckedTown<'static> {
-    let of = |v: &Value| -> Option<Vec<f64>> { v.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()) };
+    let of = |v: &Value| -> Option<Vec<f64>> {
+        v.as_array()
+            .map(|a| a.iter().filter_map(Value::as_f64).collect())
+    };
     let de = |v: &Value| v.clone();
-    let rect = |r: &Value| Box4 { x: r["x"].as_f64().unwrap_or(0.0), z: r["z"].as_f64().unwrap_or(0.0), w: r["w"].as_f64().unwrap_or(0.0), d: r["d"].as_f64().unwrap_or(0.0) };
+    let rect = |r: &Value| Box4 {
+        x: r["x"].as_f64().unwrap_or(0.0),
+        z: r["z"].as_f64().unwrap_or(0.0),
+        w: r["w"].as_f64().unwrap_or(0.0),
+        d: r["d"].as_f64().unwrap_or(0.0),
+    };
     CheckedTown {
         width: f["width"].as_f64().unwrap_or(0.0),
         depth: f["depth"].as_f64().unwrap_or(0.0),
-        plots: f["plots"]
-            .as_array()
-            .map_or(vec![], |a| {
-                a.iter()
-                    .map(|p| CheckedPlot {
-                        x: p["x"].as_f64().unwrap_or(0.0),
-                        z: p["z"].as_f64().unwrap_or(0.0),
-                        w: p["w"].as_f64().unwrap_or(0.0),
-                        d: p["d"].as_f64().unwrap_or(0.0),
-                        public: p["public"].as_bool().unwrap_or(false),
-                        area: p["area"].as_f64(),
-                        kind: p["kind"].as_str().map(String::from),
+        plots: f["plots"].as_array().map_or(vec![], |a| {
+            a.iter()
+                .map(|p| CheckedPlot {
+                    x: p["x"].as_f64().unwrap_or(0.0),
+                    z: p["z"].as_f64().unwrap_or(0.0),
+                    w: p["w"].as_f64().unwrap_or(0.0),
+                    d: p["d"].as_f64().unwrap_or(0.0),
+                    public: p["public"].as_bool().unwrap_or(false),
+                    area: p["area"].as_f64(),
+                    kind: p["kind"].as_str().map(String::from),
+                })
+                .collect()
+        }),
+        walls: f["walls"].as_array().map_or(vec![], |a| {
+            a.iter()
+                .map(|w| [0, 1, 2, 3].map(|i| w[i].as_f64().unwrap_or(0.0)))
+                .collect()
+        }),
+        exits: f["exits"].as_array().map_or(vec![], |a| {
+            a.iter()
+                .map(|e| {
+                    if e.is_array() {
+                        [e[0].as_f64().unwrap_or(0.0), e[1].as_f64().unwrap_or(0.0)]
+                    } else {
+                        [
+                            e["x"].as_f64().unwrap_or(0.0),
+                            e["z"].as_f64().unwrap_or(0.0),
+                        ]
+                    }
+                })
+                .collect()
+        }),
+        sims: f["sims"].as_array().map_or(vec![], |a| {
+            a.iter()
+                .map(|s| s["household"].as_f64().unwrap_or(0.0))
+                .collect()
+        }),
+        households: f["households"].as_array().map_or(vec![], |a| {
+            a.iter()
+                .map(|h| h["player"].as_bool().unwrap_or(false))
+                .collect()
+        }),
+        roads: serde_json::from_value::<Option<Vec<RoadPlan>>>(de(&f["roads"])).unwrap_or(None),
+        areas: serde_json::from_value::<Option<Vec<TownArea>>>(de(&f["areas"]))
+            .unwrap_or(None)
+            .map(|a| {
+                a.into_iter()
+                    .map(|a| CheckedArea {
+                        name: a.name,
+                        x: a.x,
+                        z: a.z,
+                        w: a.w,
+                        d: a.d,
                     })
                     .collect()
             }),
-        walls: f["walls"].as_array().map_or(vec![], |a| a.iter().map(|w| [0, 1, 2, 3].map(|i| w[i].as_f64().unwrap_or(0.0))).collect()),
-        exits: f["exits"].as_array().map_or(vec![], |a| {
-            a.iter()
-                .map(|e| if e.is_array() { [e[0].as_f64().unwrap_or(0.0), e[1].as_f64().unwrap_or(0.0)] } else { [e["x"].as_f64().unwrap_or(0.0), e["z"].as_f64().unwrap_or(0.0)] })
-                .collect()
-        }),
-        sims: f["sims"].as_array().map_or(vec![], |a| a.iter().map(|s| s["household"].as_f64().unwrap_or(0.0)).collect()),
-        households: f["households"].as_array().map_or(vec![], |a| a.iter().map(|h| h["player"].as_bool().unwrap_or(false)).collect()),
-        roads: serde_json::from_value::<Option<Vec<RoadPlan>>>(de(&f["roads"])).unwrap_or(None),
-        areas: serde_json::from_value::<Option<Vec<TownArea>>>(de(&f["areas"])).unwrap_or(None).map(|a| {
-            a.into_iter().map(|a| CheckedArea { name: a.name, x: a.x, z: a.z, w: a.w, d: a.d }).collect()
-        }),
         water: of(&f["terrain"]["water"]),
         land_wet: None,
         meta: CheckedMeta {
             roads: serde_json::from_value(de(&f["meta"]["roads"])).unwrap_or(None),
-            paths: f["meta"]["paths"].as_array().map(|a| a.iter().map(&rect).collect()),
+            paths: f["meta"]["paths"]
+                .as_array()
+                .map(|a| a.iter().map(&rect).collect()),
             facing: of(&f["meta"]["facing"]),
-            zones: serde_json::from_value::<Option<Vec<WorldZone>>>(de(&f["meta"]["zones"])).unwrap_or(None).map(|z| z.into_iter().map(|z| (z.kind, z.poly)).collect()),
+            zones: serde_json::from_value::<Option<Vec<WorldZone>>>(de(&f["meta"]["zones"]))
+                .unwrap_or(None)
+                .map(|z| z.into_iter().map(|z| (z.kind, z.poly)).collect()),
             greens: serde_json::from_value(de(&f["meta"]["greens"])).unwrap_or(None),
-            places: serde_json::from_value::<Option<Vec<TownPlace>>>(de(&f["meta"]["places"])).unwrap_or(None),
-            centre: serde_json::from_value::<Option<Vec<CentreOutline>>>(de(&f["meta"]["centre"])).unwrap_or(None),
-            lot_looks: f["meta"]["lotLooks"].as_object().map(|m| m.keys().filter_map(|k| k.parse().ok()).collect()),
+            places: serde_json::from_value::<Option<Vec<TownPlace>>>(de(&f["meta"]["places"]))
+                .unwrap_or(None),
+            centre: serde_json::from_value::<Option<Vec<CentreOutline>>>(de(&f["meta"]["centre"]))
+                .unwrap_or(None),
+            lot_looks: f["meta"]["lotLooks"]
+                .as_object()
+                .map(|m| m.keys().filter_map(|k| k.parse().ok()).collect()),
         },
-        parking: serde_json::from_value::<Option<Vec<ParkingBay>>>(de(&f["parking"])).unwrap_or(None),
-        car_parks: serde_json::from_value::<Option<Vec<CarPark>>>(de(&f["carParks"])).unwrap_or(None),
+        parking: serde_json::from_value::<Option<Vec<ParkingBay>>>(de(&f["parking"]))
+            .unwrap_or(None),
+        car_parks: serde_json::from_value::<Option<Vec<CarPark>>>(de(&f["carParks"]))
+            .unwrap_or(None),
     }
 }
 
@@ -255,7 +317,9 @@ fn options_of(text: &str) -> Result<PartialWorldOptions, String> {
     let mut bad = vec![];
     let o = parse_options(Some(text), Some(&mut |p: &str| bad.push(p.to_string())));
     for pair in text.split(',').filter(|p| !p.is_empty()) {
-        if !OPTION_KEYS.contains(&pair.split('=').next().unwrap_or("")) && !bad.iter().any(|b| b == pair) {
+        if !OPTION_KEYS.contains(&pair.split('=').next().unwrap_or(""))
+            && !bad.iter().any(|b| b == pair)
+        {
             bad.push(pair.to_string());
         }
     }
@@ -266,7 +330,11 @@ fn options_of(text: &str) -> Result<PartialWorldOptions, String> {
 }
 
 fn kind_of(name: &str) -> Result<WorldKind, String> {
-    WORLD_KINDS.iter().find(|k| k.as_str() == name).copied().ok_or(format!("no kind {name}"))
+    WORLD_KINDS
+        .iter()
+        .find(|k| k.as_str() == name)
+        .copied()
+        .ok_or(format!("no kind {name}"))
 }
 
 fn number(v: &Value) -> f64 {
@@ -275,9 +343,17 @@ fn number(v: &Value) -> f64 {
 
 /// Whether lot `plot` of a town file stands in one of its centres (the middle of its rectangle).
 fn in_a_centre(file: &Value, plot: usize) -> bool {
-    let Some(p) = file["plots"].get(plot) else { return false };
-    let (x, z) = (number(&p["x"]) + number(&p["w"]) / 2.0, number(&p["z"]) + number(&p["d"]) / 2.0);
-    serde_json::from_value::<Option<Vec<CentreOutline>>>(file["meta"]["centre"].clone()).ok().flatten().is_some_and(|c| c.iter().any(|c| inside(&c.poly, x, z)))
+    let Some(p) = file["plots"].get(plot) else {
+        return false;
+    };
+    let (x, z) = (
+        number(&p["x"]) + number(&p["w"]) / 2.0,
+        number(&p["z"]) + number(&p["d"]) / 2.0,
+    );
+    serde_json::from_value::<Option<Vec<CentreOutline>>>(file["meta"]["centre"].clone())
+        .ok()
+        .flatten()
+        .is_some_and(|c| c.iter().any(|c| inside(&c.poly, x, z)))
 }
 
 pub fn main_with(args: &[String]) -> i32 {
@@ -291,7 +367,11 @@ pub fn main_with(args: &[String]) -> i32 {
 }
 
 fn run(mut args: Vec<String>) -> Result<i32, String> {
-    let seed_base: f64 = flag(&mut args, "--seed-base").or_else(|| std::env::var("WORLDS_SEED_BASE").ok()).map_or(Ok(0.0), |v| v.parse().map_err(|_| format!("no seed base {v}")))?;
+    let seed_base: f64 = flag(&mut args, "--seed-base")
+        .or_else(|| std::env::var("WORLDS_SEED_BASE").ok())
+        .map_or(Ok(0.0), |v| {
+            v.parse().map_err(|_| format!("no seed base {v}"))
+        })?;
     if seed_base.fract() != 0.0 || seed_base < 0.0 {
         return Err(format!("no seed base {seed_base}"));
     }
@@ -306,33 +386,54 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         Some(list) => list.split(',').map(kind_of).collect::<Result<_, _>>()?,
         None => WORLD_KINDS.to_vec(),
     };
-    let forced = flag(&mut args, "--options").map(|t| options_of(&t).map(|o| (t, o))).transpose()?;
+    let forced = flag(&mut args, "--options")
+        .map(|t| options_of(&t).map(|o| (t, o)))
+        .transpose()?;
     let no_extremes = switch(&mut args, "--no-extremes");
     let extremes = !no_extremes && forced.is_none();
     if let Some(a) = args.iter().find(|a| a.starts_with("--")) {
         return Err(format!("no flag {a}"));
     }
-    let out = args.first().cloned().unwrap_or_else(|| "worlds.json".into());
-    let per_kind: usize = args.get(1).map_or(Ok(3), |v| v.parse().map_err(|_| format!("no count {v}")))?;
+    let out = args
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "worlds.json".into());
+    let per_kind: usize = args
+        .get(1)
+        .map_or(Ok(3), |v| v.parse().map_err(|_| format!("no count {v}")))?;
 
     let (c, t, pal) = (content(), templates(), palettes());
     let mut problems: Vec<String> = vec![];
     let mut runs: Vec<Run> = vec![];
     for kind in WORLD_KINDS.iter().filter(|k| kinds.contains(k)) {
         for i in 0..per_kind {
-            runs.push(Run { kind: *kind, seed: (i + 1) as f64 * 104729.0 + kind.as_str().len() as f64 + seed_base * SEED_STEP, pairs: forced.as_ref().map(|f| f.0.clone()) });
+            runs.push(Run {
+                kind: *kind,
+                seed: (i + 1) as f64 * 104729.0
+                    + kind.as_str().len() as f64
+                    + seed_base * SEED_STEP,
+                pairs: forced.as_ref().map(|f| f.0.clone()),
+            });
         }
     }
     if extremes {
         for (k, (kind, text)) in EXTREMES.iter().enumerate() {
             let kind = kind_of(kind)?;
             if kinds.contains(&kind) {
-                runs.push(Run { kind, seed: (100 + k) as f64 * 104729.0 + kind.as_str().len() as f64 + seed_base * SEED_STEP, pairs: Some((*text).into()) });
+                runs.push(Run {
+                    kind,
+                    seed: (100 + k) as f64 * 104729.0
+                        + kind.as_str().len() as f64
+                        + seed_base * SEED_STEP,
+                    pairs: Some((*text).into()),
+                });
             }
         }
     }
 
-    let classes: Vec<String> = t.r#gen.as_ref().map_or(vec![], |g| g.classes.entries().map(|(_, c)| c.label.clone()).collect());
+    let classes: Vec<String> = t.r#gen.as_ref().map_or(vec![], |g| {
+        g.classes.entries().map(|(_, c)| c.label.clone()).collect()
+    });
     let mut worlds: Vec<String> = vec![];
     // The slowest world (ms): the layout (houses included), the houses, the file, the land.
     let mut slowest = [0f64; 4];
@@ -350,8 +451,18 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         let options = run.pairs.as_deref().map(options_of).transpose()?;
         let opts = options.unwrap_or_default();
         let seed = run.seed;
-        let values = run.pairs.as_deref().map(|p| p.split(',').filter_map(|e| e.split('=').nth(1)).collect::<Vec<_>>().join(", "));
-        let tag = format!("{} {}{}", kind.as_str(), seed, values.map_or(String::new(), |v| format!(" ({v})")));
+        let values = run.pairs.as_deref().map(|p| {
+            p.split(',')
+                .filter_map(|e| e.split('=').nth(1))
+                .collect::<Vec<_>>()
+                .join(", ")
+        });
+        let tag = format!(
+            "{} {}{}",
+            kind.as_str(),
+            seed,
+            values.map_or(String::new(), |v| format!(" ({v})"))
+        );
         let mut expect = expectations(kind, &opts);
         // (The households of the player drawn from the world's seed: the same seeds make the same files.)
         let mut dice = mulberry32(seed);
@@ -361,7 +472,18 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         preview_world(c, t, &bare, None);
         let land_job = ms_since(t0);
         let t0 = Instant::now();
-        let laid = match lay_on(c, t, &bare, &PartialWorldOptions::default(), &LayOptions { water_kept: true, ..Default::default() }, None, &mut |_| {}) {
+        let laid = match lay_on(
+            c,
+            t,
+            &bare,
+            &PartialWorldOptions::default(),
+            &LayOptions {
+                water_kept: true,
+                ..Default::default()
+            },
+            None,
+            &mut |_| {},
+        ) {
             Ok(l) => l,
             Err(why) => {
                 problems.push(format!("{tag}: {why}"));
@@ -373,13 +495,21 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         let layout = ms_since(t0);
         let mut seeded = None;
         let t0 = Instant::now();
-        let world = settle_land(&laid, |d| preview_world(c, t, d, None), Some(&mut |l| seeded = Some(l)), &c.career_categories, false).draft;
+        let world = settle_land(
+            &laid,
+            |d| preview_world(c, t, d, None),
+            Some(&mut |l| seeded = Some(l)),
+            &c.career_categories,
+            false,
+        )
+        .draft;
         let land_ms = ms_since(t0);
         let left = world.diagnostics.as_ref().and_then(|d| d.villages.as_ref());
         let given = world.diagnostics.as_ref().and_then(|d| d.slopes);
         if left.is_some() || given.is_some() {
             expect.quarters = (expect.quarters - left.map_or(0.0, |l| l.left)).max(0.0);
-            expect.homes = expect.homes - left.map_or(0.0, |l| l.homes) - given.map_or(0.0, |g| g.lots);
+            expect.homes =
+                expect.homes - left.map_or(0.0, |l| l.homes) - given.map_or(0.0, |g| g.lots);
         }
         let people = people_streams(seed);
         let first = populate(c, pal, t, &world, None, People::Streams(&people));
@@ -388,26 +518,60 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         };
         // Their houses furnished ahead first, as step 4 has the town worker do it.
         let t0 = Instant::now();
-        let ahead = fill_plan(c, pal, t, &first, None, &people, &FillOptions { tier, ..Default::default() });
+        let ahead = fill_plan(
+            c,
+            pal,
+            t,
+            &first,
+            None,
+            &people,
+            &FillOptions {
+                tier,
+                ..Default::default()
+            },
+        );
         let mut furnished = 0;
         for h in first.households.iter().chain(ahead.iter()) {
             let residents = Furnishing::Residents(residents_of(c, &h.household));
-            let Some(s) = first.slots.get(h.slot as usize) else { continue };
+            let Some(s) = first.slots.get(h.slot as usize) else {
+                continue;
+            };
             if let Some(f) = h.flat {
                 let _ = f;
                 if flats_template(t, flats_id_of(s), &[Some(residents)]).is_some() {
                     furnished += 1;
                 }
-            } else if s.kind == SlotKind::House && house_template(t, &s.template, Some(&residents)).is_some() {
+            } else if s.kind == SlotKind::House
+                && house_template(t, &s.template, Some(&residents)).is_some()
+            {
                 furnished += 1;
             }
         }
         let furnished_ms = ms_since(t0);
-        let town = fill_town(c, pal, t, &first, home, &people, &FillOptions { tier, ..Default::default() });
+        let town = fill_town(
+            c,
+            pal,
+            t,
+            &first,
+            home,
+            &people,
+            &FillOptions {
+                tier,
+                ..Default::default()
+            },
+        );
         let player = random_household(c, pal, Some(2), &[], false, &mut || dice.next());
         let t0 = Instant::now();
         let mut bonds = mulberry32(people.bonds as f64);
-        let text = match assemble_town(c, t, &town, &player, home, &AssembleOptions::default(), &mut || bonds.next()) {
+        let text = match assemble_town(
+            c,
+            t,
+            &town,
+            &player,
+            home,
+            &AssembleOptions::default(),
+            &mut || bonds.next(),
+        ) {
             Ok(text) => text,
             Err(why) => {
                 problems.push(format!("{tag}: {why}"));
@@ -416,55 +580,97 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         };
         let assemble = ms_since(t0);
         let file: Value = serde_json::from_str(&text).map_err(|e| format!("{tag}: {e}"))?;
-        slowest = [slowest[0].max(layout), slowest[1].max(houses_ms), slowest[2].max(assemble), slowest[3].max(land_job)];
+        slowest = [
+            slowest[0].max(layout),
+            slowest[1].max(houses_ms),
+            slowest[2].max(assemble),
+            slowest[3].max(land_job),
+        ];
         let checked = checked_of_file(&file);
         let careers: Vec<String> = c.career_categories.iter().map(|k| k.id.clone()).collect();
-        let found = town_problems(&checked, Some(&expect), kind == WorldKind::River, &careers, true);
-        for p in found.hard.iter().chain(found.soft.iter()).chain(world.diagnostics.as_ref().and_then(|d| d.roads.as_ref()).into_iter().flatten()) {
+        let found = town_problems(
+            &checked,
+            Some(&expect),
+            kind == WorldKind::River,
+            &careers,
+            true,
+        );
+        for p in found.hard.iter().chain(found.soft.iter()).chain(
+            world
+                .diagnostics
+                .as_ref()
+                .and_then(|d| d.roads.as_ref())
+                .into_iter()
+                .flatten(),
+        ) {
             problems.push(format!("{tag}: {p}"));
         }
         // (A terrace lot's house is a generated terraced house, its lot cut to it.)
         for s in &town.slots {
-            if s.lot == Some(client_worldgen::town_types::LotSize::Terrace) && house_template(t, &s.template, None).and_then(|h| h.class.clone()).as_deref() != Some("terraced house") {
-                problems.push(format!("{tag}: terrace lot {} has a {}", s.index, s.template));
+            if s.lot == Some(client_worldgen::town_types::LotSize::Terrace)
+                && house_template(t, &s.template, None)
+                    .and_then(|h| h.class.clone())
+                    .as_deref()
+                    != Some("terraced house")
+            {
+                problems.push(format!(
+                    "{tag}: terrace lot {} has a {}",
+                    s.index, s.template
+                ));
             }
         }
         if text.len() > MAX_FILE {
-            problems.push(format!("{tag}: the town file is {} MB", fixed(text.len() as f64 / 1e6, 1)));
+            problems.push(format!(
+                "{tag}: the town file is {} MB",
+                fixed(text.len() as f64 / 1e6, 1)
+            ));
         }
         if timing && land_job > LAND_JOB_BUDGET * 2.0 {
-            problems.push(format!("{tag}: its land made in {} ms (budget {LAND_JOB_BUDGET})", fixed(land_job, 0)));
+            problems.push(format!(
+                "{tag}: its land made in {} ms (budget {LAND_JOB_BUDGET})",
+                fixed(land_job, 0)
+            ));
         }
         if timing && layout > LAYOUT_BUDGET * 2.0 {
-            problems.push(format!("{tag}: laid out in {} ms (budget {LAYOUT_BUDGET})", fixed(layout, 0)));
+            problems.push(format!(
+                "{tag}: laid out in {} ms (budget {LAYOUT_BUDGET})",
+                fixed(layout, 0)
+            ));
         }
         if timing && assemble > ASSEMBLE_BUDGET * 2.0 {
-            problems.push(format!("{tag}: assembled in {} ms (budget {ASSEMBLE_BUDGET})", fixed(assemble, 0)));
+            problems.push(format!(
+                "{tag}: assembled in {} ms (budget {ASSEMBLE_BUDGET})",
+                fixed(assemble, 0)
+            ));
         }
         if timing && seeded.is_some() && land_ms > LAND_BUDGET * 2.0 {
-            problems.push(format!("{tag}: its land graded in {} ms (budget {LAND_BUDGET})", fixed(land_ms, 0)));
+            problems.push(format!(
+                "{tag}: its land graded in {} ms (budget {LAND_BUDGET})",
+                fixed(land_ms, 0)
+            ));
         }
         if file["meta"]["land"].is_null() {
             problems.push(format!("{tag}: it carries no land"));
         }
         if let (Some(seeded), false) = (seeded.as_ref(), file["meta"]["land"].is_null()) {
             let measure = {
-                    // (The simulation gives each lot its id, its place in the list, when it loads the file.)
-                    let mut w = file.clone();
-                    for (i, p) in w["plots"].as_array_mut().into_iter().flatten().enumerate() {
-                        p["id"] = i.into();
-                        // (A flat is a plot of the file; the surface reads only its rectangle.)
-                        if p["kind"] == "flat" {
-                            p["kind"] = Value::Null;
-                        }
+                // (The simulation gives each lot its id, its place in the list, when it loads the file.)
+                let mut w = file.clone();
+                for (i, p) in w["plots"].as_array_mut().into_iter().flatten().enumerate() {
+                    p["id"] = i.into();
+                    // (A flat is a plot of the file; the surface reads only its rectangle.)
+                    if p["kind"] == "flat" {
+                        p["kind"] = Value::Null;
                     }
-                    serde_json::from_value::<FileWorld>(w)
                 }
-                .map_err(|e| format!("{tag}: the file is no world: {e}"))
-                .and_then(|w| {
-                    let land = serde_json::from_value(file["meta"]["land"].clone()).map_err(|e| format!("{tag}: {e}"))?;
-                    Ok(measure_land(&w, &decode_land(&land), seeded, 0.0, true))
-                })?;
+                serde_json::from_value::<FileWorld>(w)
+            }
+            .map_err(|e| format!("{tag}: the file is no world: {e}"))
+            .and_then(|w| {
+                let land = serde_json::from_value(file["meta"]["land"].clone())
+                    .map_err(|e| format!("{tag}: {e}"))?;
+                Ok(measure_land(&w, &decode_land(&land), seeded, 0.0, true))
+            })?;
             for p in &measure.problems {
                 problems.push(format!("{tag}: {p}"));
             }
@@ -482,20 +688,42 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
                 None => home_price(c, t, s, false),
                 Some(f) => flat_price(c, t, flats_id_of(s), f as usize),
             };
-            let members: Vec<Member> = h.household.members.iter().map(|m| Member { age: m.age, job: m.job.as_ref() }).collect();
+            let members: Vec<Member> = h
+                .household
+                .members
+                .iter()
+                .map(|m| Member {
+                    age: m.age,
+                    job: m.job.as_ref(),
+                })
+                .collect();
             let savings = savings_of(c, &members);
             if savings < price {
-                problems.push(format!("{tag}: the {}s saved ${savings} for {}, which costs ${price}", h.household.name, s.name));
+                problems.push(format!(
+                    "{tag}: the {}s saved ${savings} for {}, which costs ${price}",
+                    h.household.name, s.name
+                ));
             }
             let house = house_template(t, &s.template, None);
-            let cls = house.as_ref().map(|h| h.class.clone().unwrap_or(h.name.clone())).unwrap_or(s.template.clone());
-            let adults: Vec<_> = h.household.members.iter().filter(|m| c.is_adult(m.age)).collect();
+            let cls = house
+                .as_ref()
+                .map(|h| h.class.clone().unwrap_or(h.name.clone()))
+                .unwrap_or(s.template.clone());
+            let adults: Vec<_> = h
+                .household
+                .members
+                .iter()
+                .filter(|m| c.is_adult(m.age))
+                .collect();
             if !owned.contains_key(&cls) {
                 owned_order.push(cls.clone());
             }
             let owners = owned.entry(cls).or_default();
             let eldest = adults.iter().map(|m| m.age).fold(0.0, f64::max);
-            let level = adults.iter().map(|m| m.job.as_ref().map_or(-1.0, |j| j.level)).fold(-1.0, f64::max);
+            let level = adults
+                .iter()
+                .map(|m| m.job.as_ref().map_or(-1.0, |j| j.level))
+                .fold(-1.0, f64::max);
             owners.homes += 1.0;
             owners.age += eldest;
             owners.level += level;
@@ -507,56 +735,150 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         }
         for s in vacant_slots(&town) {
             let house = house_template(t, &s.template, None);
-            let cls = house.as_ref().map(|h| h.class.clone().unwrap_or(h.name.clone())).unwrap_or(s.template.clone());
+            let cls = house
+                .as_ref()
+                .map(|h| h.class.clone().unwrap_or(h.name.clone()))
+                .unwrap_or(s.template.clone());
             *for_sale.entry(cls).or_default() += 1.0;
         }
-        let entry = format!("{{\"kind\":{},\"seed\":{}{},\"name\":{},\"town\":{}}}", Value::from(kind.as_str()), seed, options.as_ref().map_or(String::new(), |_| format!(",\"options\":{}", options_json(run.pairs.as_deref().unwrap_or("")))), Value::from(town.name.clone()), text);
+        let entry = format!(
+            "{{\"kind\":{},\"seed\":{}{},\"name\":{},\"town\":{}}}",
+            Value::from(kind.as_str()),
+            seed,
+            options.as_ref().map_or(String::new(), |_| format!(
+                ",\"options\":{}",
+                options_json(run.pairs.as_deref().unwrap_or(""))
+            )),
+            Value::from(town.name.clone()),
+            text
+        );
         worlds.push(entry);
 
         let centre_d = centre_built(&checked);
         let slots = &town.slots;
         let house_slots = slots.iter().filter(|s| s.kind == SlotKind::House).count();
-        let flats = file["plots"].as_array().map_or(0, |a| a.iter().filter(|p| p["kind"] == "flat").count());
+        let flats = file["plots"]
+            .as_array()
+            .map_or(0, |a| a.iter().filter(|p| p["kind"] == "flat").count());
         let buildings_of_flats = slots.iter().filter(|s| s.kind == SlotKind::Flats).count();
-        let centre_flats = slots.iter().filter(|s| s.kind == SlotKind::Flats && in_a_centre(&file, s.index as usize)).count();
-        let places = slots.iter().filter(|s| s.kind == SlotKind::Shop && s.dress.is_some()).count();
+        let centre_flats = slots
+            .iter()
+            .filter(|s| s.kind == SlotKind::Flats && in_a_centre(&file, s.index as usize))
+            .count();
+        let places = slots
+            .iter()
+            .filter(|s| s.kind == SlotKind::Shop && s.dress.is_some())
+            .count();
         let bays = file["parking"].as_array().map_or(0, Vec::len);
         let parks = file["carParks"].as_array().map_or(0, Vec::len);
         let shells = town.shells.as_ref().map_or(0, Vec::len);
-        let buildings = slots.iter().filter(|s| s.kind == SlotKind::House || s.kind == SlotKind::Flats || (s.kind == SlotKind::Shop && s.dress.is_some())).count() + slots.iter().filter(|s| s.farm.as_ref().is_some_and(|f| f.barn.is_some())).count();
-        let centre = centre_d.map_or("none".to_string(), |(cen, rest)| format!("{}% built, the rest {}% ({}×)", fixed(cen * 100.0, 0), fixed(rest * 100.0, 0), fixed(cen / rest.max(1e-6), 2)));
+        let buildings = slots
+            .iter()
+            .filter(|s| {
+                s.kind == SlotKind::House
+                    || s.kind == SlotKind::Flats
+                    || (s.kind == SlotKind::Shop && s.dress.is_some())
+            })
+            .count()
+            + slots
+                .iter()
+                .filter(|s| s.farm.as_ref().is_some_and(|f| f.barn.is_some()))
+                .count();
+        let centre = centre_d.map_or("none".to_string(), |(cen, rest)| {
+            format!(
+                "{}% built, the rest {}% ({}×)",
+                fixed(cen * 100.0, 0),
+                fixed(rest * 100.0, 0),
+                fixed(cen / rest.max(1e-6), 2)
+            )
+        });
         if seed_base == 0.0 && options.is_none() && seed == 104729.0 + kind.as_str().len() as f64 {
-            density.push((tag.clone(), buildings as f64, baseline(kind.as_str()), centre_d.map_or(0.0, |(cen, rest)| cen / rest.max(1e-6))));
+            density.push((
+                tag.clone(),
+                buildings as f64,
+                baseline(kind.as_str()),
+                centre_d.map_or(0.0, |(cen, rest)| cen / rest.max(1e-6)),
+            ));
         }
-        let farms = slots.iter().filter(|s| s.lot == Some(client_worldgen::town_types::LotSize::Farm)).count();
-        let basements = slots.iter().filter(|s| s.kind == SlotKind::House && house_template(t, &s.template, None).is_some_and(|h| h.basement.is_some())).count();
+        let farms = slots
+            .iter()
+            .filter(|s| s.lot == Some(client_worldgen::town_types::LotSize::Farm))
+            .count();
+        let basements = slots
+            .iter()
+            .filter(|s| {
+                s.kind == SlotKind::House
+                    && house_template(t, &s.template, None).is_some_and(|h| h.basement.is_some())
+            })
+            .count();
         let spots = slots.iter().filter(|s| s.kind == SlotKind::Outdoor).count();
         let dropped = world.diagnostics.as_ref().map_or(0, |d| d.dropped.len());
-        let places_out = world.diagnostics.as_ref().map_or(0, |d| d.dropped.iter().filter(|d| d.place.is_some()).count());
-        let public: Vec<&Value> = file["plots"].as_array().map_or(vec![], |a| a.iter().filter(|p| p["public"] == true).collect());
-        let servers = file["objects"]
-            .as_array()
-            .map_or(0, |a| {
-                a.iter()
-                    .filter(|o| {
-                        o["def"].as_str().and_then(|d| c.object(d)).is_some_and(|d| d.staff.is_some())
-                            && public.iter().any(|p| number(&o["x"]) >= number(&p["x"]) && number(&o["z"]) >= number(&p["z"]) && number(&o["x"]) < number(&p["x"]) + number(&p["w"]) && number(&o["z"]) < number(&p["z"]) + number(&p["d"]))
-                    })
-                    .count()
-            });
+        let places_out = world.diagnostics.as_ref().map_or(0, |d| {
+            d.dropped.iter().filter(|d| d.place.is_some()).count()
+        });
+        let public: Vec<&Value> = file["plots"].as_array().map_or(vec![], |a| {
+            a.iter().filter(|p| p["public"] == true).collect()
+        });
+        let servers = file["objects"].as_array().map_or(0, |a| {
+            a.iter()
+                .filter(|o| {
+                    o["def"]
+                        .as_str()
+                        .and_then(|d| c.object(d))
+                        .is_some_and(|d| d.staff.is_some())
+                        && public.iter().any(|p| {
+                            number(&o["x"]) >= number(&p["x"])
+                                && number(&o["z"]) >= number(&p["z"])
+                                && number(&o["x"]) < number(&p["x"]) + number(&p["w"])
+                                && number(&o["z"]) < number(&p["z"]) + number(&p["d"])
+                        })
+                })
+                .count()
+        });
         if servers > most_servers.0 {
             most_servers = (servers, tag.clone());
         }
-        let courts: f64 = town.roads.iter().filter(|r| r.kind != Some(RoadKind::Trail)).map(|r| r.ends.iter().filter(|e| **e == client_base::protocol_town::RoadEnd::Dead).count() as f64).sum();
-        courts_of = (courts_of.0 + 1.0, courts_of.1 + courts, courts_of.2.max(courts));
+        let courts: f64 = town
+            .roads
+            .iter()
+            .filter(|r| r.kind != Some(RoadKind::Trail))
+            .map(|r| {
+                r.ends
+                    .iter()
+                    .filter(|e| **e == client_base::protocol_town::RoadEnd::Dead)
+                    .count() as f64
+            })
+            .sum();
+        courts_of = (
+            courts_of.0 + 1.0,
+            courts_of.1 + courts,
+            courts_of.2.max(courts),
+        );
         let fill = fill_of(&checked, expect.meadow);
         let open_line = match &town.open {
-            Some(o) => format!("{} areas, {spots} outdoor places, {}% built and farmed, {}% squares empty, ", o.areas.len(), fixed(fill.0 * 100.0, 0), fixed(fill.1 * 100.0, 0)),
+            Some(o) => format!(
+                "{} areas, {spots} outdoor places, {}% built and farmed, {}% squares empty, ",
+                o.areas.len(),
+                fixed(fill.0 * 100.0, 0),
+                fixed(fill.1 * 100.0, 0)
+            ),
             None => String::new(),
         };
-        let terraced = slots.iter().filter(|s| s.lot == Some(client_worldgen::town_types::LotSize::Terrace)).count();
-        let main_places = slots.iter().filter(|s| s.kind == SlotKind::Shop && s.dress.is_some() && s.area.is_none_or(|a| a == 0.0)).count();
-        let n_places = town.open.as_ref().and_then(|o| o.places.as_ref()).map_or(0, Vec::len);
+        let terraced = slots
+            .iter()
+            .filter(|s| s.lot == Some(client_worldgen::town_types::LotSize::Terrace))
+            .count();
+        let main_places = slots
+            .iter()
+            .filter(|s| {
+                s.kind == SlotKind::Shop && s.dress.is_some() && s.area.is_none_or(|a| a == 0.0)
+            })
+            .count();
+        let n_places = town
+            .open
+            .as_ref()
+            .and_then(|o| o.places.as_ref())
+            .map_or(0, Vec::len);
         let sims = file["sims"].as_array().map_or(0, Vec::len);
         println!(
             "{tag}: {} ({}) {}×{}, {} road(s) ({} courts), {open_line}{} houses{} ({terraced} terraced){}, {basements} with a basement, {} households, {house_slots} homes, {flats} flats ({buildings_of_flats} buildings, {centre_flats} in the centre), {places} place lots ({main_places} in the main town), {n_places} places, {bays} bays in {parks} car parks, {shells} shells, {buildings} buildings, centre {centre}, {servers} servers, {sims} residents, residentsMost {}, {} relationships, {} things, {} MB; land {} ms, town {} ms ({} layout + {} houses + {} settled), {furnished} furnished ahead in {} ms, file {} ms",
@@ -567,10 +889,27 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
             town.roads.len(),
             courts,
             house_slots,
-            if farms > 0 { format!(" ({farms} farms)") } else { String::new() },
-            if dropped > 0 { format!(", {dropped} lots left out{}", if places_out > 0 { format!(" ({places_out} named places')") } else { String::new() }) } else { String::new() },
+            if farms > 0 {
+                format!(" ({farms} farms)")
+            } else {
+                String::new()
+            },
+            if dropped > 0 {
+                format!(
+                    ", {dropped} lots left out{}",
+                    if places_out > 0 {
+                        format!(" ({places_out} named places')")
+                    } else {
+                        String::new()
+                    }
+                )
+            } else {
+                String::new()
+            },
             town.households.len(),
-            file["residentsMost"].as_f64().map_or("undefined".into(), |v| v.to_string()),
+            file["residentsMost"]
+                .as_f64()
+                .map_or("undefined".into(), |v| v.to_string()),
             file["relationships"].as_array().map_or(0, Vec::len),
             file["objects"].as_array().map_or(0, Vec::len),
             fixed(text.len() as f64 / 1e6, 2),
@@ -583,20 +922,32 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
             fixed(assemble, 0),
         );
         // What a full town would hold: every home but the few kept for sale, each household as `householdFor` sizes it.
-        let homes: Vec<&client_worldgen::town_types::PlotSlot> = slots.iter().filter(|s| s.kind == SlotKind::House).collect();
-        let bedrooms_of = |s: &client_worldgen::town_types::PlotSlot| house_template(t, &s.template, None).map_or(1.0, |h| h.bedrooms);
+        let homes: Vec<&client_worldgen::town_types::PlotSlot> =
+            slots.iter().filter(|s| s.kind == SlotKind::House).collect();
+        let bedrooms_of = |s: &client_worldgen::town_types::PlotSlot| {
+            house_template(t, &s.template, None).map_or(1.0, |h| h.bedrooms)
+        };
         let sized = |b: f64| (b + 0.5).min(4.0);
         let bedrooms: f64 = homes.iter().map(|s| bedrooms_of(s)).sum();
         let lived_in = town.households.len();
         let residents = sims as f64 - player.members.len() as f64;
-        let rule: f64 = town.households.iter().map(|h| sized(bedrooms_of(&slots[h.slot as usize]))).sum();
+        let rule: f64 = town
+            .households
+            .iter()
+            .map(|h| sized(bedrooms_of(&slots[h.slot as usize])))
+            .sum();
         let kept = 2f64.max((homes.len() as f64 * 0.05).ceil());
         let mut sorted: Vec<f64> = homes.iter().map(|s| bedrooms_of(s)).collect();
         sorted.sort_by(|a, b| b.total_cmp(a));
-        let full_rule: f64 = sorted.iter().take((homes.len() as f64 - kept).max(0.0) as usize).map(|b| sized(*b)).sum();
+        let full_rule: f64 = sorted
+            .iter()
+            .take((homes.len() as f64 - kept).max(0.0) as usize)
+            .map(|b| sized(*b))
+            .sum();
         let full = (full_rule * residents / rule.max(1.0)).round();
         let cars = file["cars"].as_array().map_or(0, Vec::len) as f64;
-        let full_cars = ((homes.len() as f64 - kept) * cars / (lived_in as f64 + 1.0).max(1.0)).round();
+        let full_cars =
+            ((homes.len() as f64 - kept) * cars / (lived_in as f64 + 1.0).max(1.0)).round();
         room.push((tag.clone(), homes.len(), full, full_cars));
         println!(
             "  homes {} ({bedrooms} bedrooms, {} a home), {lived_in} lived in by {residents} neighbours ({} a home, {} of the size rule's), {cars} cars; all but {kept} homes lived in: about {full} neighbours, {full_cars} cars",
@@ -607,10 +958,32 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         );
     }
 
-    if let (Some(most), Some(homes)) = (room.iter().fold(None, |a: Option<&(String, usize, f64, f64)>, r| if a.is_none_or(|a| r.2 > a.2) { Some(r) } else { a }), room.iter().fold(None, |a: Option<&(String, usize, f64, f64)>, r| if a.is_none_or(|a| r.1 > a.1) { Some(r) } else { a })) {
-        println!("Room: most homes {} ({}); most neighbours when full about {}, with {} cars ({})", homes.1, homes.0, most.2, most.3, most.0);
+    if let (Some(most), Some(homes)) = (
+        room.iter()
+            .fold(None, |a: Option<&(String, usize, f64, f64)>, r| {
+                if a.is_none_or(|a| r.2 > a.2) {
+                    Some(r)
+                } else {
+                    a
+                }
+            }),
+        room.iter()
+            .fold(None, |a: Option<&(String, usize, f64, f64)>, r| {
+                if a.is_none_or(|a| r.1 > a.1) {
+                    Some(r)
+                } else {
+                    a
+                }
+            }),
+    ) {
+        println!(
+            "Room: most homes {} ({}); most neighbours when full about {}, with {} cars ({})",
+            homes.1, homes.0, most.2, most.3, most.0
+        );
     }
-    println!("Owners per kind of house (the eldest grown-up, the highest job grade, A = 0; settled: {SETTLED_AGE}+ or grade F up):");
+    println!(
+        "Owners per kind of house (the eldest grown-up, the highest job grade, A = 0; settled: {SETTLED_AGE}+ or grade F up):"
+    );
     let mut order: Vec<String> = classes.clone();
     order.extend(owned_order.iter().filter(|k| !classes.contains(k)).cloned());
     for cls in &order {
@@ -621,7 +994,13 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         }
         let n = o.map_or(0.0, |o| o.homes);
         let mean = |v: f64| if n > 0.0 { fixed(v / n, 1) } else { "-".into() };
-        let dollars = |v: f64| if n > 0.0 { format!("${}k", js_round(v / n / 1000.0)) } else { "-".into() };
+        let dollars = |v: f64| {
+            if n > 0.0 {
+                format!("${}k", js_round(v / n / 1000.0))
+            } else {
+                "-".into()
+            }
+        };
         println!(
             "  {} {} lived in, {} for sale: age {}, grade {}, {}% settled, price {}, saved {}",
             pad_end(cls, 13),
@@ -629,16 +1008,23 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
             pad_start(&sale.to_string(), 3),
             mean(o.map_or(0.0, |o| o.age)),
             mean(o.map_or(0.0, |o| o.level)),
-            if n > 0.0 { js_round(100.0 * o.map_or(0.0, |o| o.settled) / n).to_string() } else { "-".into() },
+            if n > 0.0 {
+                js_round(100.0 * o.map_or(0.0, |o| o.settled) / n).to_string()
+            } else {
+                "-".into()
+            },
             dollars(o.map_or(0.0, |o| o.price)),
             dollars(o.map_or(0.0, |o| o.savings)),
         );
     }
     if !land_table.is_empty() {
         let kind_grade = |s: &Slopes, k: RoadKind| s.grade.iter().find(|g| g.0 == k).map(|g| g.1);
-        let pc = |v: Option<f64>| v.map_or("    -".to_string(), |v| pad_start(&fixed(v * 100.0, 1), 5));
+        let pc =
+            |v: Option<f64>| v.map_or("    -".to_string(), |v| pad_start(&fixed(v * 100.0, 1), 5));
         let m = |v: f64| pad_start(&fixed(v, 2), 5);
-        println!("Land (grades %: street, lane, country, trail (a measure only); lot edges m: over the land, another pad, a road; cuts m: roads, lots; bridge clearance m; drift m; given up: lots, roads out, courts cut back; ms; KB):");
+        println!(
+            "Land (grades %: street, lane, country, trail (a measure only); lot edges m: over the land, another pad, a road; cuts m: roads, lots; bridge clearance m; drift m; given up: lots, roads out, courts cut back; ms; KB):"
+        );
         for r in &land_table {
             let s = &r.slopes;
             println!(
@@ -653,29 +1039,64 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
                 m(s.retain_road),
                 m(s.cut_road),
                 m(s.cut_lot),
-                if s.clear.is_finite() { m(s.clear) } else { "    -".into() },
+                if s.clear.is_finite() {
+                    m(s.clear)
+                } else {
+                    "    -".into()
+                },
                 m(s.drift),
-                r.given.iter().map(|v| pad_start(&v.to_string(), 2)).collect::<Vec<_>>().join(" "),
+                r.given
+                    .iter()
+                    .map(|v| pad_start(&v.to_string(), 2))
+                    .collect::<Vec<_>>()
+                    .join(" "),
                 pad_start(&fixed(r.ms, 0), 4),
                 pad_start(&fixed(r.kb, 0), 4),
             );
         }
-        println!("Slowest land: {} ms (budget {LAND_BUDGET})", fixed(land_table.iter().map(|l| l.ms).fold(0.0, f64::max), 0));
+        println!(
+            "Slowest land: {} ms (budget {LAND_BUDGET})",
+            fixed(land_table.iter().map(|l| l.ms).fold(0.0, f64::max), 0)
+        );
     }
     if !density.is_empty() {
-        println!("Density (buildings: now, before the real town, share; the centre against the rest of the main town):");
+        println!(
+            "Density (buildings: now, before the real town, share; the centre against the rest of the main town):"
+        );
         for (tag, b, was, ratio) in &density {
-            println!("  {} {} {} {}%  centre {}×", pad_end(tag, 24), pad_start(&b.to_string(), 4), pad_start(&was.to_string(), 4), pad_start(&fixed(100.0 * b / was, 0), 4), fixed(*ratio, 2));
+            println!(
+                "  {} {} {} {}%  centre {}×",
+                pad_end(tag, 24),
+                pad_start(&b.to_string(), 4),
+                pad_start(&was.to_string(), 4),
+                pad_start(&fixed(100.0 * b / was, 0), 4),
+                fixed(*ratio, 2)
+            );
         }
         let mean = density.iter().map(|d| d.1 / d.2).sum::<f64>() / density.len() as f64;
-        let least = density.iter().fold(&density[0], |a, d| if d.1 / d.2 < a.1 / a.2 { d } else { a });
-        println!("  mean {}%, least {}% ({})", fixed(100.0 * mean, 0), fixed(100.0 * least.1 / least.2, 0), least.0);
+        let least = density.iter().fold(
+            &density[0],
+            |a, d| if d.1 / d.2 < a.1 / a.2 { d } else { a },
+        );
+        println!(
+            "  mean {}%, least {}% ({})",
+            fixed(100.0 * mean, 0),
+            fixed(100.0 * least.1 / least.2, 0),
+            least.0
+        );
         if mean < 0.9 {
-            problems.push(format!("the worlds have {}% of their buildings on average (90% or more)", fixed(100.0 * mean, 0)));
+            problems.push(format!(
+                "the worlds have {}% of their buildings on average (90% or more)",
+                fixed(100.0 * mean, 0)
+            ));
         }
         for d in &density {
             if d.1 / d.2 < 0.8 {
-                problems.push(format!("{}: {}% of its buildings (80% or more)", d.0, fixed(100.0 * d.1 / d.2, 0)));
+                problems.push(format!(
+                    "{}: {}% of its buildings (80% or more)",
+                    d.0,
+                    fixed(100.0 * d.1 / d.2, 0)
+                ));
             }
         }
         for d in &density {
@@ -685,8 +1106,20 @@ fn run(mut args: Vec<String>) -> Result<i32, String> {
         }
     }
     println!("Most servers: {} ({})", most_servers.0, most_servers.1);
-    println!("Courts: {} in {} worlds ({} a world, {} at most)", courts_of.1, courts_of.0, fixed(courts_of.1 / courts_of.0, 1), courts_of.2);
-    println!("Slowest: land {} ms, layout {} ms, houses {} ms, file {} ms", fixed(slowest[3], 0), fixed(slowest[0], 0), fixed(slowest[1], 0), fixed(slowest[2], 0));
+    println!(
+        "Courts: {} in {} worlds ({} a world, {} at most)",
+        courts_of.1,
+        courts_of.0,
+        fixed(courts_of.1 / courts_of.0, 1),
+        courts_of.2
+    );
+    println!(
+        "Slowest: land {} ms, layout {} ms, houses {} ms, file {} ms",
+        fixed(slowest[3], 0),
+        fixed(slowest[0], 0),
+        fixed(slowest[1], 0),
+        fixed(slowest[2], 0)
+    );
     std::fs::write(&out, format!("[{}]", worlds.join(","))).map_err(|e| format!("{out}: {e}"))?;
     println!("{} worlds → {out}", worlds.len());
     if !problems.is_empty() {
@@ -706,7 +1139,12 @@ fn js_round(v: f64) -> f64 {
 
 /// `{"town":"city","villages":"many"}` for the option pairs, in the order written.
 fn options_json(pairs: &str) -> String {
-    let body: Vec<String> = pairs.split(',').filter(|p| !p.is_empty()).filter_map(|p| p.split_once('=')).map(|(k, v)| format!("{}:{}", Value::from(k), Value::from(v))).collect();
+    let body: Vec<String> = pairs
+        .split(',')
+        .filter(|p| !p.is_empty())
+        .filter_map(|p| p.split_once('='))
+        .map(|(k, v)| format!("{}:{}", Value::from(k), Value::from(v)))
+        .collect();
     format!("{{{}}}", body.join(","))
 }
 
@@ -719,7 +1157,10 @@ mod tests {
         assert!(options_of("town=city,villages=many").is_ok());
         assert!(options_of("town=metropolis").is_err());
         assert!(options_of("colour=red").is_err());
-        assert_eq!(options_json("town=city,villages=many"), r#"{"town":"city","villages":"many"}"#);
+        assert_eq!(
+            options_json("town=city,villages=many"),
+            r#"{"town":"city","villages":"many"}"#
+        );
     }
 
     #[test]
@@ -736,7 +1177,17 @@ mod tests {
     #[test]
     fn the_smallest_world_is_made_and_written() {
         let out = std::env::temp_dir().join("world-sample-test.json");
-        let args: Vec<String> = [out.to_str().unwrap(), "1", "--kinds", "heath", "--options", "town=hamlet,villages=none", "--no-timing"].map(String::from).to_vec();
+        let args: Vec<String> = [
+            out.to_str().unwrap(),
+            "1",
+            "--kinds",
+            "heath",
+            "--options",
+            "town=hamlet,villages=none",
+            "--no-timing",
+        ]
+        .map(String::from)
+        .to_vec();
         let code = run(args).unwrap();
         let file: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
         assert_eq!(file.as_array().unwrap().len(), 1);

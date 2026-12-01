@@ -13,7 +13,11 @@ use client_logic::format::clock;
 
 pub(super) fn load(b: &mut Build, s: &mut Shell) {
     if s.screen == Screen::Game {
-        notice(b, "Loading replaces the current game. Unsaved progress will be lost.", false);
+        notice(
+            b,
+            "Loading replaces the current game. Unsaved progress will be lost.",
+            false,
+        );
     }
     if !s.load_error.is_empty() {
         let error = s.load_error.clone();
@@ -138,7 +142,9 @@ fn row(b: &mut Build, s: &mut Shell, save: &client_base::saves_rules::SaveMeta) 
         });
         b.with(El::row().gap(6.0).align(AlignItems::CENTER), |b| {
             if s.confirm_delete.as_deref() == Some(save.id.as_str()) {
-                if b.button(Button::new("Delete").tone(Tone::DangerSolid)).clicked {
+                if b.button(Button::new("Delete").tone(Tone::DangerSolid))
+                    .clicked
+                {
                     s.confirm_delete = None;
                     s.asks.push(Ask::Delete(save.id.clone()));
                 }
@@ -148,7 +154,9 @@ fn row(b: &mut Build, s: &mut Shell, save: &client_base::saves_rules::SaveMeta) 
             } else {
                 let trash = b.ui.drawings.named("icon.ui.trash").unwrap_or(0);
                 let name = format!("Delete {}", save.name);
-                if b.button(Button::icon(trash, &name).tone(Tone::Ghost)).clicked {
+                if b.button(Button::icon(trash, &name).tone(Tone::Ghost))
+                    .clicked
+                {
                     s.confirm_delete = Some(save.id.clone());
                 }
                 let export = Button::new("Export")
@@ -158,7 +166,10 @@ fn row(b: &mut Build, s: &mut Shell, save: &client_base::saves_rules::SaveMeta) 
                     s.load_error.clear();
                     s.asks.push(Ask::Export(save.id.clone()));
                 }
-                if b.button(Button::new("Load").primary().disabled(refused)).clicked && !refused {
+                if b.button(Button::new("Load").primary().disabled(refused))
+                    .clicked
+                    && !refused
+                {
                     s.asks.push(Ask::Open(save.id.clone()));
                 }
             }

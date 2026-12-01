@@ -384,7 +384,10 @@ mod tests {
         let mut fresh = || "new-uuid".to_string();
         assert_eq!(game_on_loading(&saves[2], &saves, &mut fresh), "g");
         let old = meta("old", 1.0, None);
-        assert_eq!(game_on_loading(&old, std::slice::from_ref(&old), &mut fresh), "old");
+        assert_eq!(
+            game_on_loading(&old, std::slice::from_ref(&old), &mut fresh),
+            "old"
+        );
         assert_ne!(game_on_loading(&day5, &saves, &mut fresh), "g");
         assert_ne!(game_on_loading(&saves[1], &saves, &mut fresh), "g");
     }

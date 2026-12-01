@@ -24,7 +24,13 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// A model built for a picture, off the frame: its key, scene, template, maps and footprint.
-type Loaded = (String, Scene, Option<usize>, Vec<(String, Rc<ktx2::Ktx2>)>, [f64; 2]);
+type Loaded = (
+    String,
+    Scene,
+    Option<usize>,
+    Vec<(String, Rc<ktx2::Ktx2>)>,
+    [f64; 2],
+);
 
 /// The item on its stage: what the screen asked, its controller, its own studio (one model at a time).
 struct Staged {
@@ -70,7 +76,12 @@ pub struct Pictures {
 }
 
 /// A model's template, painted in `colors` (`template`'s with the paint).
-async fn painted_template(scene: &mut Scene, assets: &Assets, key: &str, colors: Option<&PartColors>) -> Option<usize> {
+async fn painted_template(
+    scene: &mut Scene,
+    assets: &Assets,
+    key: &str,
+    colors: Option<&PartColors>,
+) -> Option<usize> {
     let material = |key: &str| serde_json::from_value(assets.entries.get(key)?.clone()).ok();
     let entry: ModelEntryX = serde_json::from_value(assets.entries.get(key)?.clone()).ok()?;
     let entry = painted(Some(&entry), colors)?;
@@ -86,7 +97,12 @@ async fn painted_template(scene: &mut Scene, assets: &Assets, key: &str, colors:
 }
 
 fn sun(renderer: &mut Renderer) -> SunShadow {
-    SunShadow::new(&renderer.gpu, &mut renderer.budget, &renderer.quality.settings, Diag::from_names(["noshadows"]))
+    SunShadow::new(
+        &renderer.gpu,
+        &mut renderer.budget,
+        &renderer.quality.settings,
+        Diag::from_names(["noshadows"]),
+    )
 }
 
 impl Pictures {
@@ -95,7 +111,8 @@ impl Pictures {
         if let Some(p) = self.paints.get(model) {
             return p.clone();
         }
-        let entry: Option<ModelEntry> = assets.and_then(|a| serde_json::from_value(a.entries.get(model)?.clone()).ok());
+        let entry: Option<ModelEntry> =
+            assets.and_then(|a| serde_json::from_value(a.entries.get(model)?.clone()).ok());
         let slots = paint_slots(entry.as_ref());
         self.paints.insert(model.to_string(), slots.clone());
         slots
@@ -115,7 +132,11 @@ impl Pictures {
 
     /// The stage's picture (the painter's `STAGE_IMAGE`), once drawn.
     pub fn stage_view(&self) -> Option<&client_render::device::wgpu::TextureView> {
-        self.staged.as_ref().filter(|s| s.drawn).and_then(|s| s.stage.picture.as_ref()).map(|t| &t.view)
+        self.staged
+            .as_ref()
+            .filter(|s| s.drawn)
+            .and_then(|s| s.stage.picture.as_ref())
+            .map(|t| &t.view)
     }
 
     /// Before the renderer's frame: the studios made (once the pipelines are in), the next model built off the
@@ -148,13 +169,16 @@ impl Pictures {
             for (model, footprint) in self.wants.drain(..) {
                 let key = thumb_key(&model, self.shading);
                 if self.asked.insert(key.clone()) {
-                    work.queue.request(&key, &model, footprint, Priority::Now, None);
+                    work.queue
+                        .request(&key, &model, footprint, Priority::Now, None);
                 }
             }
             if let Some((key, scene, t, maps, footprint)) = self.loaded.borrow_mut().take() {
                 let ok = studio
                     .load(&renderer.gpu, layouts, set, scene, t, &maps, footprint)
-                    .inspect_err(|why| web_sys::console::warn_1(&format!("[client] {key}: {why}").into()))
+                    .inspect_err(|why| {
+                        web_sys::console::warn_1(&format!("[client] {key}: {why}").into())
+                    })
                     .is_ok();
                 work.loaded(&key, ok);
                 self.out = false;
@@ -182,7 +206,9 @@ impl Pictures {
             None => self.staged = None,
             Some(want) => {
                 let key = format!("{}|{:?}", want.model, want.colors);
-                let same_model = self.staged.as_ref().is_some_and(|s| s.want.model == want.model && s.want.turntable == want.turntable);
+                let same_model = self.staged.as_ref().is_some_and(|s| {
+                    s.want.model == want.model && s.want.turntable == want.turntable
+                });
                 if same_model {
                     // New colours: the model built again, the stage (its turn, its picture) kept meanwhile.
                     let s = self.staged.as_mut().expect("kept");
@@ -222,17 +248,25 @@ impl Pictures {
                 if !s.loading && !s.ready {
                     s.loading = true;
                     let (into, wake, assets) = (s.loaded.clone(), wake.clone(), assets.clone());
-                    let (model, colors, footprint) = (s.want.model.clone(), s.want.colors.clone(), s.want.footprint);
+                    let (model, colors, footprint) = (
+                        s.want.model.clone(),
+                        s.want.colors.clone(),
+                        s.want.footprint,
+                    );
                     wasm_bindgen_futures::spawn_local(async move {
                         let mut scene = Scene::default();
-                        let t = painted_template(&mut scene, &assets, &model, colors.as_ref()).await;
+                        let t =
+                            painted_template(&mut scene, &assets, &model, colors.as_ref()).await;
                         let maps = maps(&scene, &assets, None).await;
                         *into.borrow_mut() = Some((model, scene, t, maps, footprint));
                         wake();
                     });
                 }
                 if let Some((_, scene, t, maps, footprint)) = s.loaded.borrow_mut().take() {
-                    s.ready = s.studio.load(&renderer.gpu, layouts, set, scene, t, &maps, footprint).is_ok();
+                    s.ready = s
+                        .studio
+                        .load(&renderer.gpu, layouts, set, scene, t, &maps, footprint)
+                        .is_ok();
                     s.stage.frame_model(s.studio.corners());
                     s.stage.touch();
                 }
@@ -243,13 +277,19 @@ impl Pictures {
                         s.stage.pointer_down(1, 0.0, 0.0, t);
                         s.stage.pointer_move(1, f64::from(d[0]), f64::from(d[1]), t);
                     }
-                    (Some(_), Some(d)) => s.stage.pointer_move(1, f64::from(d[0]), f64::from(d[1]), t),
+                    (Some(_), Some(d)) => {
+                        s.stage.pointer_move(1, f64::from(d[0]), f64::from(d[1]), t)
+                    }
                     (Some(_), None) => s.stage.pointer_up(1, t),
                     (None, None) => {}
                 }
                 s.dragging = s.want.drag;
                 let [_, _, w, h] = s.want.rect;
-                s.stage.resize(f64::from(w) * self.scale, f64::from(h) * self.scale, self.ratio);
+                s.stage.resize(
+                    f64::from(w) * self.scale,
+                    f64::from(h) * self.scale,
+                    self.ratio,
+                );
                 if s.ready {
                     s.draws = s.stage.step(now);
                     if s.draws {
@@ -315,7 +355,11 @@ impl LotView {
             || b.buy_selection.is_some()
             || b.build_start.is_some()
             || b.eyedropper;
-        Some((g.live.mode == client_logic::game_state::GameMode::Build, escape, key))
+        Some((
+            g.live.mode == client_logic::game_state::GameMode::Build,
+            escape,
+            key,
+        ))
     }
 
     /// Build mode's pictures as the bench reads them (`__shell.build`).
@@ -362,8 +406,17 @@ impl LotView {
 
     /// After the interface's build: what the screens asked done on the game, the pictures they want, the stage, the
     /// blueprints kept and built. Whether something waits (another frame).
-    pub fn build_after(&mut self, ui: &mut BuildUi, prefs: &mut Prefs, now: f64, scale: f64, ratio: f64) -> bool {
-        let Some(g) = self.game.as_mut() else { return false };
+    pub fn build_after(
+        &mut self,
+        ui: &mut BuildUi,
+        prefs: &mut Prefs,
+        now: f64,
+        scale: f64,
+        ratio: f64,
+    ) -> bool {
+        let Some(g) = self.game.as_mut() else {
+            return false;
+        };
         g.session.at(g.clock);
         ui.run(&mut g.session);
         // The blueprints the session asked for (`saveBlueprint`, `buildBlueprint`).
@@ -377,10 +430,12 @@ impl LotView {
                     Err(why) => g.session.blueprint_saved(&name, Err(why)),
                 },
                 BlueprintAsk::Saved(name, Err(why)) => g.session.blueprint_saved(&name, Err(why)),
-                BlueprintAsk::Build(id) => match prefs.blueprints().into_iter().find(|b| b.id == id) {
-                    Some(b) => g.session.blueprint(&b.data),
-                    None => g.session.toast("That blueprint is gone"),
-                },
+                BlueprintAsk::Build(id) => {
+                    match prefs.blueprints().into_iter().find(|b| b.id == id) {
+                        Some(b) => g.session.blueprint(&b.data),
+                        None => g.session.toast("That blueprint is gone"),
+                    }
+                }
             }
         }
         for id in ui.removed() {

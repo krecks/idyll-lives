@@ -160,7 +160,10 @@ mod tests {
     // tickRates "the playback rate is the ticks a step runs at each speed, super speed sim-core's"
     #[test]
     fn the_playback_rate_is_sim_cores_ticks_per_step() {
-        assert_eq!(PLAYBACK_RATE, sim_core::clock::TICKS_PER_STEP.map(f64::from));
+        assert_eq!(
+            PLAYBACK_RATE,
+            sim_core::clock::TICKS_PER_STEP.map(f64::from)
+        );
         assert_eq!(SUPER_SPEED, f64::from(sim_core::clock::SUPER_SPEED));
         assert_eq!(SUPER_SPEED, f64::from(sim_core::clock::MAX_SPEED));
     }

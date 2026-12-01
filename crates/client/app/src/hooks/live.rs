@@ -9,9 +9,19 @@ use serde_json::{Value, json};
 const POSES: [&str; 3] = ["stand", "sit", "lie"];
 
 /// `liveSims`: every resident in the snapshot.
-pub fn sims(snap: &[f32], layout: &SnapshotLayout, content: &Content, views: &[std::sync::Arc<SimView>]) -> Value {
+pub fn sims(
+    snap: &[f32],
+    layout: &SnapshotLayout,
+    content: &Content,
+    views: &[std::sync::Arc<SimView>],
+) -> Value {
     let k = &layout.sim;
-    let n = rows(snap, layout.header.sim_count, layout.header_len, layout.sim_stride);
+    let n = rows(
+        snap,
+        layout.header.sim_count,
+        layout.header_len,
+        layout.sim_stride,
+    );
     let mut out = Vec::with_capacity(n);
     for i in 0..n {
         let o = (layout.header_len + i as f64 * layout.sim_stride) as usize;
@@ -20,7 +30,9 @@ pub fn sims(snap: &[f32], layout: &SnapshotLayout, content: &Content, views: &[s
         let id = at(k.id);
         let view = views.iter().find(|v| v.id == id);
         let object_id = at(k.object) as i32;
-        let def = content.object_list.get(field(k.object_def, -1.0) as i32 as usize);
+        let def = content
+            .object_list
+            .get(field(k.object_def, -1.0) as i32 as usize);
         let interaction = field(k.interaction, -1.0) as i32;
         let action = at(k.action) as i32;
         let held = field(k.held, 0.0) as i32;
@@ -32,7 +44,10 @@ pub fn sims(snap: &[f32], layout: &SnapshotLayout, content: &Content, views: &[s
             json!({ "id": -2.0 - ride, "x": field(k.park_x, 0.0), "z": field(k.park_z, 0.0), "yaw": field(k.park_yaw, 0.0) })
         });
         let needs = view.filter(|v| v.detail).map(|v| {
-            content.needs.iter().enumerate()
+            content
+                .needs
+                .iter()
+                .enumerate()
                 .map(|(j, n)| (n.id.clone(), json!(v.needs.get(j).copied().unwrap_or(0.0))))
                 .collect::<serde_json::Map<_, _>>()
         });
@@ -66,14 +81,21 @@ pub fn sims(snap: &[f32], layout: &SnapshotLayout, content: &Content, views: &[s
 /// The rows a count in the header says, as many as lie inside the snapshot (the TS read past it as NaN).
 fn rows(snap: &[f32], count: f64, base: f64, stride: f64) -> usize {
     let said = snap.get(count as usize).map_or(0, |&n| n as usize);
-    said.min((snap.len() as f64 - base).max(0.0).div_euclid(stride.max(1.0)) as usize)
+    said.min(
+        (snap.len() as f64 - base)
+            .max(0.0)
+            .div_euclid(stride.max(1.0)) as usize,
+    )
 }
 
 /// `__cars()`: `[{car, x, z, yaw, shown, kind}]` (kind 1: a work taxi).
 pub fn cars(snap: &[f32], layout: &SnapshotLayout) -> Value {
-    let (Some(f), Some(base), Some(stride), Some(count)) =
-        (&layout.car, layout.car_base, layout.car_stride, layout.header.car_count)
-    else {
+    let (Some(f), Some(base), Some(stride), Some(count)) = (
+        &layout.car,
+        layout.car_base,
+        layout.car_stride,
+        layout.header.car_count,
+    ) else {
         return json!([]);
     };
     (0..rows(snap, count, base, stride))
@@ -88,9 +110,12 @@ pub fn cars(snap: &[f32], layout: &SnapshotLayout) -> Value {
 
 /// `__lights()`: `[{head, x, z, yaw, shown, state}]`, state `red`, `amber`, `green` or `walk`.
 pub fn lights(snap: &[f32], layout: &SnapshotLayout) -> Value {
-    let (Some(f), Some(base), Some(stride), Some(count)) =
-        (&layout.light, layout.light_base, layout.light_stride, layout.header.light_count)
-    else {
+    let (Some(f), Some(base), Some(stride), Some(count)) = (
+        &layout.light,
+        layout.light_base,
+        layout.light_stride,
+        layout.header.light_count,
+    ) else {
         return json!([]);
     };
     let s = &f.states;
@@ -117,8 +142,12 @@ mod tests {
     fn same(a: &Value, b: &Value) -> bool {
         match (a, b) {
             (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
-            (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(x, y)),
-            (Value::Object(x), Value::Object(y)) => x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w))),
+            (Value::Array(x), Value::Array(y)) => {
+                x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same(x, y))
+            }
+            (Value::Object(x), Value::Object(y)) => {
+                x.len() == y.len() && x.iter().all(|(k, v)| y.get(k).is_some_and(|w| same(v, w)))
+            }
             _ => a == b,
         }
     }
@@ -128,7 +157,12 @@ mod tests {
     fn sims_cars_and_lights_equal_the_tss() {
         let g: Value = serde_json::from_str(include_str!("../../goldens/live.json")).unwrap();
         let layout = read_layout(&g["layout"].to_string()).unwrap();
-        let snap: Vec<f32> = g["snap"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap() as f32).collect();
+        let snap: Vec<f32> = g["snap"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap() as f32)
+            .collect();
         let content = Content::new(merged_content()).unwrap();
         let views: Vec<std::sync::Arc<SimView>> = g["views"]
             .as_array()
@@ -136,9 +170,17 @@ mod tests {
             .iter()
             .map(|v| {
                 let mut v = v.clone();
-                for (k, d) in [("traits", json!([])), ("perks", json!([])), ("mood", json!(0)), ("emotion", Value::Null),
-                    ("feelings", json!([])), ("skills", json!([])), ("awayUntil", Value::Null), ("visiting", Value::Null),
-                    ("job", Value::Null)] {
+                for (k, d) in [
+                    ("traits", json!([])),
+                    ("perks", json!([])),
+                    ("mood", json!(0)),
+                    ("emotion", Value::Null),
+                    ("feelings", json!([])),
+                    ("skills", json!([])),
+                    ("awayUntil", Value::Null),
+                    ("visiting", Value::Null),
+                    ("job", Value::Null),
+                ] {
                     v[k] = d;
                 }
                 for a in v["actions"].as_array_mut().unwrap() {
@@ -156,7 +198,10 @@ mod tests {
         assert!(same(&cars(&snap, &layout), &g["cars"]));
         assert!(same(&lights(&snap, &layout), &g["lights"]));
         // (The golden's things are the ones the content has at those places.)
-        let defs: Vec<&str> = [2, 4, 3].iter().map(|&i| content.object_list[i].id.as_str()).collect();
+        let defs: Vec<&str> = [2, 4, 3]
+            .iter()
+            .map(|&i| content.object_list[i].id.as_str())
+            .collect();
         assert_eq!(json!(defs), g["defs"]);
     }
 }

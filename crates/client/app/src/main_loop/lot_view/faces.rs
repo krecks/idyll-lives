@@ -58,8 +58,14 @@ fn slot(info: &SimInfo) -> i64 {
 
 /// Resident `info`'s look as the studio draws it (None: a look drawn from a seed, not theirs yet: G-06).
 fn look_of(info: &SimInfo) -> Option<Look> {
-    let SimLook::Look(a) = &info.appearance else { return None };
-    Some(Look { gender: info.gender.clone(), appearance: (**a).clone(), id: Some(info.id) })
+    let SimLook::Look(a) = &info.appearance else {
+        return None;
+    };
+    Some(Look {
+        gender: info.gender.clone(),
+        appearance: (**a).clone(),
+        id: Some(info.id),
+    })
 }
 
 impl Faces {
@@ -105,9 +111,14 @@ impl Faces {
         // (A slot someone new took, or someone gone: their face is looked up again.)
         if people != self.seen {
             self.seen = people;
-            self.keys.retain(|id, (generation, _)| roster.iter().any(|s| s.id as i64 == *id && slot(s) == *generation));
+            self.keys.retain(|id, (generation, _)| {
+                roster
+                    .iter()
+                    .any(|s| s.id as i64 == *id && slot(s) == *generation)
+            });
         }
-        let (Some((layouts, set)), Some(assets), Some(content)) = (pipelines, assets, content) else {
+        let (Some((layouts, set)), Some(assets), Some(content)) = (pipelines, assets, content)
+        else {
             return false;
         };
         if self.failed {
@@ -123,7 +134,12 @@ impl Faces {
             let manifests: Vec<_> = assets
                 .manifests
                 .iter()
-                .filter_map(|(url, m)| Some((client_base::url::Url::parse(url, None)?, serde_json::from_value(m.clone()).ok()?)))
+                .filter_map(|(url, m)| {
+                    Some((
+                        client_base::url::Url::parse(url, None)?,
+                        serde_json::from_value(m.clone()).ok()?,
+                    ))
+                })
                 .collect();
             let Some((page, _)) = manifests.first() else {
                 self.failed = true;
@@ -135,7 +151,8 @@ impl Faces {
             ));
             let (into, content, wake) = (self.chars.clone(), content.clone(), wake.clone());
             wasm_bindgen_futures::spawn_local(async move {
-                let mut chars = Characters::new(View::default(), registry, Some(content), false, false);
+                let mut chars =
+                    Characters::new(View::default(), registry, Some(content), false, false);
                 if chars.init(&mut Fetch).await {
                     *into.borrow_mut() = Some(chars);
                 }
@@ -147,11 +164,18 @@ impl Faces {
             let Some(chars) = self.chars.borrow_mut().take() else {
                 return true;
             };
-            let sun = SunShadow::new(gpu, &mut renderer.budget, &renderer.quality.settings, Diag::from_names(["noshadows"]));
+            let sun = SunShadow::new(
+                gpu,
+                &mut renderer.budget,
+                &renderer.quality.settings,
+                Diag::from_names(["noshadows"]),
+            );
             match Studio::new(gpu, layouts, set, sun, chars, content) {
                 Ok(studio) => self.studio = Some(studio),
                 Err(why) => {
-                    web_sys::console::warn_1(&format!("[client] the portraits' studio: {why}").into());
+                    web_sys::console::warn_1(
+                        &format!("[client] the portraits' studio: {why}").into(),
+                    );
                     self.failed = true;
                     return false;
                 }
@@ -174,7 +198,9 @@ impl Faces {
         wants.sort_by(f64::total_cmp);
         wants.dedup();
         for id in wants {
-            let Some(info) = roster.iter().find(|s| s.id == id) else { continue };
+            let Some(info) = roster.iter().find(|s| s.id == id) else {
+                continue;
+            };
             let key = self
                 .keys
                 .entry(id as i64)

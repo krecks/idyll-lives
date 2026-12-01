@@ -100,7 +100,11 @@ pub struct Previews {
     registry: Option<Rc<client_base::assets_registry::AssetRegistry>>,
     /// The previews page's creator stage (`stage=`), when its row is set: the stage, whether it draws this frame,
     /// when it first drew.
-    stage: Option<(client_render::preview::stage::CreatorStage, bool, Option<f64>)>,
+    stage: Option<(
+        client_render::preview::stage::CreatorStage,
+        bool,
+        Option<f64>,
+    )>,
     /// The shading the pictures are drawn in (the page's: `?look=`, else the setting, as `shadingFromSettings`).
     shading: Shading,
     /// The sky's file once it came (the studios take it).
@@ -341,13 +345,21 @@ impl Previews {
         {
             self.asked_at = Some(now);
             #[cfg(feature = "dev")]
-            if let (Some(spec), Some(registry)) = (self.ask.page.as_ref().filter(|p| p.stage.is_none()), &self.registry) {
+            if let (Some(spec), Some(registry)) = (
+                self.ask.page.as_ref().filter(|p| p.stage.is_none()),
+                &self.registry,
+            ) {
                 // The TS page's: looks from fixed seeds, the shop's things in id order with a model.
                 let palettes = client_worldgen::household::Palettes::of(registry);
                 self.ask.looks = (crate::dev::previews::Spec::looks().into_iter())
                     .map(|(gender, seed)| Look {
                         gender: gender.into(),
-                        appearance: client_worldgen::household::look_from_seed(&palettes, gender, seed, &[]),
+                        appearance: client_worldgen::household::look_from_seed(
+                            &palettes,
+                            gender,
+                            seed,
+                            &[],
+                        ),
                         id: None,
                     })
                     .collect();
@@ -359,7 +371,12 @@ impl Previews {
                 things.truncate(spec.ids.as_ref().map_or(spec.count, Vec::len));
                 self.ask.things = things
                     .iter()
-                    .map(|o| (o.model.clone(), o.footprint.map_or([1.0, 1.0], |(w, d)| [w, d])))
+                    .map(|o| {
+                        (
+                            o.model.clone(),
+                            o.footprint.map_or([1.0, 1.0], |(w, d)| [w, d]),
+                        )
+                    })
                     .collect();
                 self.ask.portraits = self.ask.looks.len();
                 self.ask.items = self.ask.things.iter().map(|t| t.0.clone()).collect();
@@ -418,18 +435,32 @@ impl Previews {
             });
         }
         #[cfg(feature = "dev")]
-        if let (Some(spec), Some(registry)) = (self.ask.page.as_ref().filter(|p| p.stage.is_some()), self.registry.as_ref()) {
+        if let (Some(spec), Some(registry)) = (
+            self.ask.page.as_ref().filter(|p| p.stage.is_some()),
+            self.registry.as_ref(),
+        ) {
             use client_render::preview::portraits::{Row, Stand};
             use client_render::preview::stage::CreatorStage;
             let (stage, draws, first) = self.stage.get_or_insert_with(|| {
                 let gender = spec.stage.unwrap_or("male");
                 let palettes = client_worldgen::household::Palettes::of(registry);
-                let mut appearance = client_worldgen::household::look_from_seed(&palettes, gender, 7919.0, &[]);
+                let mut appearance =
+                    client_worldgen::household::look_from_seed(&palettes, gender, 7919.0, &[]);
                 if spec.bald {
                     appearance.hair_style = client_base::household_types::HairStyle::None;
                 }
-                let look = Look { gender: gender.into(), appearance, id: None };
-                studio.set_rows(vec![(CreatorStage::ROW, Some(Row { close_up: spec.close_up, ..Row::standing(look, 0.0) }))]);
+                let look = Look {
+                    gender: gender.into(),
+                    appearance,
+                    id: None,
+                };
+                studio.set_rows(vec![(
+                    CreatorStage::ROW,
+                    Some(Row {
+                        close_up: spec.close_up,
+                        ..Row::standing(look, 0.0)
+                    }),
+                )]);
                 let mut stage = CreatorStage::default();
                 stage.resize(f64::from(self.size.0), f64::from(self.size.1), 1.0);
                 stage.zoom_to(spec.zoom);
@@ -573,8 +604,25 @@ impl Previews {
             // The creator's stage over the whole page, on its host's blue.
             let rgb = crate::dev::previews::STAGE.map(|c| f32::from(c) / 255.0);
             let mut quads = Vec::new();
-            for (x, y) in [(-1.0f32, 1.0f32), (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
-                quads.extend_from_slice(&[x, y, (x + 1.0) / 2.0, (1.0 - y) / 2.0, rgb[0], rgb[1], rgb[2], 1.0, 1.0]);
+            for (x, y) in [
+                (-1.0f32, 1.0f32),
+                (1.0, 1.0),
+                (1.0, -1.0),
+                (-1.0, 1.0),
+                (1.0, -1.0),
+                (-1.0, -1.0),
+            ] {
+                quads.extend_from_slice(&[
+                    x,
+                    y,
+                    (x + 1.0) / 2.0,
+                    (1.0 - y) / 2.0,
+                    rgb[0],
+                    rgb[1],
+                    rgb[2],
+                    1.0,
+                    1.0,
+                ]);
             }
             let show = self.show.get_or_insert_with(|| Show::new(frame.gpu));
             show.draw_quads(frame, &[(&quads, &picture.view)]);
@@ -589,16 +637,31 @@ impl Previews {
         let looks = self.ask.looks.len();
         let cells = crate::dev::previews::cells(looks, self.ask.items.len(), w as f32);
         let ndc = |x: f32, y: f32| [x / w as f32 * 2.0 - 1.0, 1.0 - y / h as f32 * 2.0];
-        let quad = |out: &mut Vec<f32>, [x, y, s, t]: [f32; 4], uv: [f32; 4], colour: [f32; 4], textured: f32| {
+        let quad = |out: &mut Vec<f32>,
+                    [x, y, s, t]: [f32; 4],
+                    uv: [f32; 4],
+                    colour: [f32; 4],
+                    textured: f32| {
             for (i, j) in [(0, 0), (1, 0), (1, 1), (0, 0), (1, 1), (0, 1)] {
                 let p = ndc(x + s * i as f32, y + t * j as f32);
-                let u = [uv[if i == 0 { 0 } else { 2 }], uv[if j == 0 { 1 } else { 3 }]];
-                out.extend_from_slice(&[p[0], p[1], u[0], u[1], colour[0], colour[1], colour[2], colour[3], textured]);
+                let u = [
+                    uv[if i == 0 { 0 } else { 2 }],
+                    uv[if j == 0 { 1 } else { 3 }],
+                ];
+                out.extend_from_slice(&[
+                    p[0], p[1], u[0], u[1], colour[0], colour[1], colour[2], colour[3], textured,
+                ]);
             }
         };
         let rgb = crate::dev::previews::PAGE.map(|c| f32::from(c) / 255.0);
         let (mut plain, mut faces, mut things) = (Vec::new(), Vec::new(), Vec::new());
-        quad(&mut plain, [0.0, 0.0, w as f32, h as f32], [0.0; 4], [rgb[0], rgb[1], rgb[2], 1.0], 0.0);
+        quad(
+            &mut plain,
+            [0.0, 0.0, w as f32, h as f32],
+            [0.0; 4],
+            [rgb[0], rgb[1], rgb[2], 1.0],
+            0.0,
+        );
         for (i, c) in cells.iter().enumerate() {
             let rect = [c[0], c[1], c[2], c[2]];
             quad(&mut plain, rect, [0.0; 4], [1.0; 4], 0.0);
@@ -617,7 +680,11 @@ impl Previews {
         let show = self.show.get_or_insert_with(|| Show::new(frame.gpu));
         show.draw_quads(
             frame,
-            &[(&plain, &portraits.atlas.view), (&faces, &portraits.atlas.view), (&things, &items.atlas.view)],
+            &[
+                (&plain, &portraits.atlas.view),
+                (&faces, &portraits.atlas.view),
+                (&things, &items.atlas.view),
+            ],
         );
     }
 
@@ -746,7 +813,8 @@ impl Show {
             label: Some("previews page"),
             source: wgpu::ShaderSource::Wgsl(QUADS.into()),
         });
-        let attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32];
+        let attributes =
+            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2, 2 => Float32x4, 3 => Float32];
         let quads = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("previews page"),
             layout: Some(&pl),
@@ -799,8 +867,14 @@ impl Show {
                     label: None,
                     layout: &self.layout,
                     entries: &[
-                        wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(texture) },
-                        wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&self.sampler) },
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(texture),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&self.sampler),
+                        },
                     ],
                 });
                 (buffer, group, (v.len() / 9) as u32)
@@ -814,7 +888,10 @@ impl Show {
                     view,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
                 })],
                 ..Default::default()
             },

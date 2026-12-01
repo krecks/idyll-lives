@@ -3,7 +3,9 @@
 use crate::land::Land;
 use crate::roads_basics::Pt;
 use crate::world_code::WorldKind;
-use client_base::protocol_town::{CarPark, LandSize, ParkingBay, Relief, Rle, TownArea, TownPlace, WorldZone};
+use client_base::protocol_town::{
+    CarPark, LandSize, ParkingBay, Relief, Rle, TownArea, TownPlace, WorldZone,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -208,10 +210,20 @@ mod tests {
             site: [10.0, 20.0],
             level: 1.5,
             massif: 0.0,
-            river: Some(PlanRiver { c: 1.0, tilt: 0.1, amp: 2.0, k: 3.0, reach: [4.0, 5.0] }),
+            river: Some(PlanRiver {
+                c: 1.0,
+                tilt: 0.1,
+                amp: 2.0,
+                k: 3.0,
+                reach: [4.0, 5.0],
+            }),
             lake: None,
             coast: None,
-            ponds: Some(vec![PlanPond { x: 1.0, z: 2.0, r: 3.0 }]),
+            ponds: Some(vec![PlanPond {
+                x: 1.0,
+                z: 2.0,
+                r: 3.0,
+            }]),
         }
     }
 
@@ -234,11 +246,22 @@ mod tests {
             s0: 0.0,
             s1: 9.0,
             band: 12.0,
-            at: Some(CentreAt { s: 1.0, w: 2.0, d: 3.0, side: -1, front: 4.0 }),
+            at: Some(CentreAt {
+                s: 1.0,
+                w: 2.0,
+                d: 3.0,
+                side: -1,
+                front: 4.0,
+            }),
         };
         let back: Centre = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back, c);
-        let u = UseLayer { v: 1, cols: 2.0, rows: 1.0, cells: vec![2.0, 0.0] };
+        let u = UseLayer {
+            v: 1,
+            cols: 2.0,
+            rows: 1.0,
+            cells: vec![2.0, 0.0],
+        };
         let back: UseLayer = serde_json::from_str(&serde_json::to_string(&u).unwrap()).unwrap();
         assert_eq!(back, u);
     }
@@ -255,17 +278,36 @@ mod tests {
             parking: vec![],
             car_parks: None,
             places: None,
-            centre: Some(vec![CentreOutline { area: 0.0, poly: vec![[0.0, 0.0]], square: None }]),
+            centre: Some(vec![CentreOutline {
+                area: 0.0,
+                poly: vec![[0.0, 0.0]],
+                square: None,
+            }]),
             high_streets: None,
             squares: None,
             relief: None,
-            heights: Some(DraftHeights { cell: 8.0, cols: 1.0, rows: 1.0, h: vec![0.25] }),
+            heights: Some(DraftHeights {
+                cell: 8.0,
+                cols: 1.0,
+                rows: 1.0,
+                h: vec![0.25],
+            }),
             land: None,
             plan: Some(plan()),
             site: Some([1.0, 2.0]),
             gentle: Some(vec![GentlePlane {
-                area: GentleArea { x: 0.0, z: 0.0, w: 10.0, d: 10.0 },
-                bbox: GentleBox { x0: 0.0, z0: 0.0, x1: 10.0, z1: 10.0 },
+                area: GentleArea {
+                    x: 0.0,
+                    z: 0.0,
+                    w: 10.0,
+                    d: 10.0,
+                },
+                bbox: GentleBox {
+                    x0: 0.0,
+                    z0: 0.0,
+                    x1: 10.0,
+                    z1: 10.0,
+                },
                 a: 1.0,
                 bx: 0.0,
                 bz: 0.0,

@@ -1766,7 +1766,13 @@ mod tests {
                 o.target = MotionTarget {
                     matrices: body,
                     index: 0,
-                    moving: Some(MovingTarget { parts: vec![MovingPart { meshes: vec![part], matrices: part }], poses: rest_poses(1) }),
+                    moving: Some(MovingTarget {
+                        parts: vec![MovingPart {
+                            meshes: vec![part],
+                            matrices: part,
+                        }],
+                        poses: rest_poses(1),
+                    }),
                 };
                 o
             })

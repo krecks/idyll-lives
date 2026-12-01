@@ -325,7 +325,9 @@ impl Hud {
         let live = g.live.mode == GameMode::Live;
         let mut changed = false;
         // (A change of the funds floats off in Live, not in a Creative game.)
-        let amount = self.floats.note(g.people.funds, live && !g.place.creative, None, now);
+        let amount = self
+            .floats
+            .note(g.people.funds, live && !g.place.creative, None, now);
         if amount != 0.0 {
             self.coin = Some(amount > 0.0);
             changed = true;
@@ -561,12 +563,21 @@ pub(crate) fn face(b: &mut Build, v: &View, id: f64, name: &str, ring: Option<Co
 }
 
 /// A face: the portrait at `uv` in `PORTRAITS_IMAGE`, else the initials of `name`.
-pub(crate) fn portrait(b: &mut Build, portrait: Option<[f32; 4]>, name: &str, ring: Option<Color>, size: f32) {
-    let mut el = El::new()
-        .size(size, size)
-        .fixed()
-        .center()
-        .bg(if portrait.is_some() { SURFACE_MUTED } else { rgb(0x8b95ad, 1.0) }, size / 2.0);
+pub(crate) fn portrait(
+    b: &mut Build,
+    portrait: Option<[f32; 4]>,
+    name: &str,
+    ring: Option<Color>,
+    size: f32,
+) {
+    let mut el = El::new().size(size, size).fixed().center().bg(
+        if portrait.is_some() {
+            SURFACE_MUTED
+        } else {
+            rgb(0x8b95ad, 1.0)
+        },
+        size / 2.0,
+    );
     if let Some(ring) = ring {
         el = el.border(2.0, ring);
     }
@@ -576,7 +587,10 @@ pub(crate) fn portrait(b: &mut Build, portrait: Option<[f32; 4]>, name: &str, ri
             let side = if ring.is_some() { size - 4.0 } else { size };
             let mut img = El::new().size(side, side).fixed();
             img.look = crate::layout::Look {
-                paint: crate::layout::Paint::Image { id: PORTRAITS_IMAGE, uv },
+                paint: crate::layout::Paint::Image {
+                    id: PORTRAITS_IMAGE,
+                    uv,
+                },
                 color: [1.0; 4],
                 radius: side / 2.0,
                 ..crate::layout::Look::NONE
@@ -584,8 +598,16 @@ pub(crate) fn portrait(b: &mut Build, portrait: Option<[f32; 4]>, name: &str, ri
             b.add(img.enter(crate::kit::Move::FADE.over(260.0)));
         }
         None => {
-            let initials: String = name.split_whitespace().filter_map(|w| w.chars().next()).take(2).collect();
-            b.add(El::text(&initials, Style::new((size * 0.36).round(), 700), TEXT_INVERSE));
+            let initials: String = name
+                .split_whitespace()
+                .filter_map(|w| w.chars().next())
+                .take(2)
+                .collect();
+            b.add(El::text(
+                &initials,
+                Style::new((size * 0.36).round(), 700),
+                TEXT_INVERSE,
+            ));
         }
     });
 }

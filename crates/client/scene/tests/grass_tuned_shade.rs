@@ -2,10 +2,10 @@
 //! afresh. Its own test binary: the tune (`?tune=shade.wall:0.65,3.5`, as the bench's look sheets ask) is read once per
 //! process, before anything reads the ground's shade.
 
-use client_scene::environment::RGB;
-use client_scene::nature::grass::{grass_field, town_grass, GrassLand, GRASS};
-use client_scene::nature::{lawn_changes, lawn_mask, BareTiles, LawnChange};
 use client_base::protocol_world::WorldStructure;
+use client_scene::environment::RGB;
+use client_scene::nature::grass::{GRASS, GrassLand, grass_field, town_grass};
+use client_scene::nature::{BareTiles, LawnChange, lawn_changes, lawn_mask};
 use serde_json::json;
 
 struct Flat;
@@ -15,7 +15,11 @@ impl GrassLand for Flat {
         0.0
     }
     fn terrain_colour(&self, _: f64, _: f64, _: f64, out: &mut RGB) -> f64 {
-        *out = RGB { r: 0.5, g: 0.7, b: 0.3 };
+        *out = RGB {
+            r: 0.5,
+            g: 0.7,
+            b: 0.3,
+        };
         1.0
     }
     fn distance_to_town(&self, x: f64, z: f64) -> f64 {
@@ -62,9 +66,13 @@ fn a_wall_whose_shade_is_tuned_to_reach_further_made_again_as_far_as_grown_afres
     let mut cache = BareTiles::new();
     cache.keep(&world, &mask, None);
     let mut next = world.clone();
-    next.walls.push(serde_json::from_value(json!({ "axis": "h", "x": 25, "z": 8 })).unwrap());
+    next.walls
+        .push(serde_json::from_value(json!({ "axis": "h", "x": 25, "z": 8 })).unwrap());
     let rects = lawn_changes(&world, &next).expect("some");
-    let change = LawnChange { was: &world, rects: &rects };
+    let change = LawnChange {
+        was: &world,
+        rects: &rects,
+    };
     let now = lawn_mask(&next, Some(mask), Some(&rects));
     let bare = cache.keep(&next, &now, Some(&change));
     town_grass(&mut field, &next, Some(&now), Some(&bare), Some(&change));

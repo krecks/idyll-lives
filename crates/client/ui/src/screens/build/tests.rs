@@ -70,7 +70,8 @@ impl GameControls for Rec {
         self.calls.push(format!("adopt {:?}", (child,)));
     }
     fn set_player_moves(&mut self, enabled: bool) {
-        self.calls.push(format!("set_player_moves {:?}", (enabled,)));
+        self.calls
+            .push(format!("set_player_moves {:?}", (enabled,)));
     }
     fn show_event(&mut self, event: &SocialEvent) {
         self.calls.push(format!("show_event {:?}", (event,)));
@@ -79,10 +80,12 @@ impl GameControls for Rec {
         self.calls.push(format!("open_planner {:?}", (who,)));
     }
     fn set_routines(&mut self, sim: Option<f64>, routines: Vec<RoutineIn>) {
-        self.calls.push(format!("set_routines {:?}", (sim, routines)));
+        self.calls
+            .push(format!("set_routines {:?}", (sim, routines)));
     }
     fn skip_household_routine(&mut self, sim: f64, routine: f64, skip: bool) {
-        self.calls.push(format!("skip_household_routine {:?}", (sim, routine, skip)));
+        self.calls
+            .push(format!("skip_household_routine {:?}", (sim, routine, skip)));
     }
     fn add_goal(&mut self, sim: f64, goal: GoalIn) {
         self.calls.push(format!("add_goal {:?}", (sim, goal)));
@@ -94,10 +97,12 @@ impl GameControls for Rec {
         self.calls.push(format!("move_goal {:?}", (sim, index, to)));
     }
     fn accept_suggestion(&mut self, sim: f64, index: f64) {
-        self.calls.push(format!("accept_suggestion {:?}", (sim, index)));
+        self.calls
+            .push(format!("accept_suggestion {:?}", (sim, index)));
     }
     fn dismiss_suggestion(&mut self, sim: f64, index: f64) {
-        self.calls.push(format!("dismiss_suggestion {:?}", (sim, index)));
+        self.calls
+            .push(format!("dismiss_suggestion {:?}", (sim, index)));
     }
     fn accept_purchase(&mut self, sim: f64) {
         self.calls.push(format!("accept_purchase {:?}", (sim,)));
@@ -109,7 +114,8 @@ impl GameControls for Rec {
         self.calls.push(format!("open_catalog {:?}", (filter,)));
     }
     fn join_career(&mut self, career: f64, level: f64) {
-        self.calls.push(format!("join_career {:?}", (career, level)));
+        self.calls
+            .push(format!("join_career {:?}", (career, level)));
     }
     fn quit_career(&mut self) {
         self.calls.push("quit_career".into());
@@ -133,7 +139,8 @@ impl GameControls for Rec {
         self.calls.push(format!("phone {:?}", (action, contact)));
     }
     fn use_object(&mut self, object_id: f64, interaction: f64) {
-        self.calls.push(format!("use_object {:?}", (object_id, interaction)));
+        self.calls
+            .push(format!("use_object {:?}", (object_id, interaction)));
     }
     fn use_item(&mut self, item_id: f64, action: ItemAction) {
         self.calls.push(format!("use_item {:?}", (item_id, action)));
@@ -196,7 +203,8 @@ impl GameControls for Rec {
         self.calls.push("land_reset".into());
     }
     fn recolor(&mut self, object_id: f64, colors: Option<&PartColors>) {
-        self.calls.push(format!("recolor {:?}", (object_id, colors)));
+        self.calls
+            .push(format!("recolor {:?}", (object_id, colors)));
     }
     fn color_placing(&mut self, colors: Option<PartColors>) {
         self.calls.push(format!("color_placing {:?}", (colors,)));
@@ -220,7 +228,8 @@ impl GameControls for Rec {
         self.calls.push("remove_porch_here".into());
     }
     fn set_porch_mode(&mut self, mode: PorchMode, size: Option<[f64; 2]>) {
-        self.calls.push(format!("set_porch_mode {:?}", (mode, size)));
+        self.calls
+            .push(format!("set_porch_mode {:?}", (mode, size)));
     }
     fn set_roof(&mut self, style: f64, color: f64) {
         self.calls.push(format!("set_roof {:?}", (style, color)));
@@ -288,11 +297,24 @@ impl Page {
 
     fn step(&mut self, ms: f64) {
         self.now += ms;
-        let Page { ui, build, content, rec, now, .. } = self;
+        let Page {
+            ui,
+            build,
+            content,
+            rec,
+            now,
+            ..
+        } = self;
         let paint = |_: &str| {
             vec![
-                PaintSlot { material: "body".into(), label: "Body".into() },
-                PaintSlot { material: "legs".into(), label: "Legs".into() },
+                PaintSlot {
+                    material: "body".into(),
+                    label: "Body".into(),
+                },
+                PaintSlot {
+                    material: "legs".into(),
+                    label: "Legs".into(),
+                },
             ]
         };
         let picture = |_: &str| None;
@@ -309,7 +331,9 @@ impl Page {
         };
         ui.invalidate();
         build.before(ui);
-        ui.frame(*now, CANVAS, || 0.0, &mut |b| build_mode(b, build, &view, *now));
+        ui.frame(*now, CANVAS, || 0.0, &mut |b| {
+            build_mode(b, build, &view, *now)
+        });
         build.run(rec);
     }
 
@@ -318,19 +342,29 @@ impl Page {
     }
 
     fn find(&self, name: &str) -> Option<Node> {
-        self.nodes()
-            .into_iter()
-            .find(|n| n.name == name || n.attrs.iter().any(|(k, v)| *k == "aria-label" && v == name))
+        self.nodes().into_iter().find(|n| {
+            n.name == name || n.attrs.iter().any(|(k, v)| *k == "aria-label" && v == name)
+        })
     }
 
     fn node(&self, name: &str) -> Node {
         self.find(name).unwrap_or_else(|| {
-            panic!("no node named {name}: {:?}", self.nodes().iter().map(|n| n.name.clone()).collect::<Vec<_>>())
+            panic!(
+                "no node named {name}: {:?}",
+                self.nodes()
+                    .iter()
+                    .map(|n| n.name.clone())
+                    .collect::<Vec<_>>()
+            )
         })
     }
 
     fn attr(&self, name: &str, attr: &str) -> Option<String> {
-        self.node(name).attrs.iter().find(|(k, _)| *k == attr).map(|(_, v)| v.clone())
+        self.node(name)
+            .attrs
+            .iter()
+            .find(|(k, _)| *k == attr)
+            .map(|(_, v)| v.clone())
     }
 
     /// The tab named `name`: whether it is selected.
@@ -338,7 +372,9 @@ impl Page {
         self.nodes().iter().any(|n| {
             n.name == name
                 && n.attrs.iter().any(|(k, v)| *k == "role" && v == "tab")
-                && n.attrs.iter().any(|(k, v)| *k == "aria-selected" && v == "true")
+                && n.attrs
+                    .iter()
+                    .any(|(k, v)| *k == "aria-selected" && v == "true")
         })
     }
 
@@ -347,7 +383,12 @@ impl Page {
         self.nodes()
             .into_iter()
             .filter(|n| n.attrs.iter().any(|(k, v)| *k == "class" && v == "card"))
-            .filter_map(|n| n.attrs.iter().find(|(k, _)| *k == "aria-label").map(|(_, v)| v.clone()))
+            .filter_map(|n| {
+                n.attrs
+                    .iter()
+                    .find(|(k, _)| *k == "aria-label")
+                    .map(|(_, v)| v.clone())
+            })
             .collect()
     }
 
@@ -359,7 +400,10 @@ impl Page {
     /// The node named `name` inside the group named `group`, clicked.
     fn click_in(&mut self, group: &str, name: &str) {
         let parent = self.node(group).id;
-        let n = self.nodes().into_iter().find(|n| n.parent == parent && (n.name == name || n.attrs.iter().any(|(k, v)| *k == "aria-label" && v == name)));
+        let n = self.nodes().into_iter().find(|n| {
+            n.parent == parent
+                && (n.name == name || n.attrs.iter().any(|(k, v)| *k == "aria-label" && v == name))
+        });
         self.press(n.unwrap_or_else(|| panic!("no {name} in {group}")).rect);
     }
 
@@ -380,16 +424,42 @@ impl Page {
 #[test]
 fn the_catalog_is_in_the_mirror_and_a_tile_picks_its_item() {
     let mut page = Page::new();
-    for name in ["Furnish", "Build mode", "Construct", "Home", "Land", "Undo", "Redo", "Eyedropper", "Search furniture", "Furniture category", "Everything"] {
+    for name in [
+        "Furnish",
+        "Build mode",
+        "Construct",
+        "Home",
+        "Land",
+        "Undo",
+        "Redo",
+        "Eyedropper",
+        "Search furniture",
+        "Furniture category",
+        "Everything",
+    ] {
         page.node(name);
     }
     assert!(page.selected("Furnish"));
     assert_eq!(page.attr("Undo", "disabled").as_deref(), Some(""));
     // A tile: its name and price in the mirror; a press starts placing it.
-    let def = page.content.shop.iter().find(|d| d.stairs != Some(true) && d.price.is_some_and(|p| p > 0.0 && p < 5000.0)).unwrap().clone();
-    let label = format!("{}, {}", def.name, money(def.price.unwrap(), &page.content.economy.currency));
+    let def = page
+        .content
+        .shop
+        .iter()
+        .find(|d| d.stairs != Some(true) && d.price.is_some_and(|p| p > 0.0 && p < 5000.0))
+        .unwrap()
+        .clone();
+    let label = format!(
+        "{}, {}",
+        def.name,
+        money(def.price.unwrap(), &page.content.economy.currency)
+    );
     page.click(&label);
-    assert!(page.called(&format!("start_placing ({:?},)", def.id)), "{:?}", page.rec.calls);
+    assert!(
+        page.called(&format!("start_placing ({:?},)", def.id)),
+        "{:?}",
+        page.rec.calls
+    );
     assert!(page.called("sound pick"));
     // In hand: its card above the dock, and "Put it back".
     page.rec.game.build.placing = Some(Placing {
@@ -412,12 +482,25 @@ fn a_category_and_the_search_narrow_the_catalog() {
     let mut page = Page::new();
     let first = page.content.buy_categories[0].label.clone();
     let id = page.content.buy_categories[0].id.clone();
-    let of = |p: &Page, name: &str| p.content.shop.iter().find(|d| name.starts_with(&format!("{}, ", d.name))).and_then(|d| d.category.clone());
-    assert!(page.tiles().iter().any(|t| of(&page, t) != Some(id.clone())));
+    let of = |p: &Page, name: &str| {
+        p.content
+            .shop
+            .iter()
+            .find(|d| name.starts_with(&format!("{}, ", d.name)))
+            .and_then(|d| d.category.clone())
+    };
+    assert!(
+        page.tiles()
+            .iter()
+            .any(|t| of(&page, t) != Some(id.clone()))
+    );
     page.click(&first);
     assert!(page.selected(&first));
     let shown = page.tiles();
-    assert!(!shown.is_empty() && shown.iter().all(|t| of(&page, t) == Some(id.clone())), "{shown:?}");
+    assert!(
+        !shown.is_empty() && shown.iter().all(|t| of(&page, t) == Some(id.clone())),
+        "{shown:?}"
+    );
     // A wish narrows it to what it names, and its chip clears it.
     page.click("Everything");
     page.rec.game.live.buy_filter = Some(BuyFilter {
@@ -458,18 +541,40 @@ fn the_construct_tab_picks_tools_and_looks() {
     page.rec.game.build.porch_mode = PorchMode::Canopy;
     page.step(50.0);
     page.click("Wider");
-    assert!(page.called(&format!("set_porch_mode ({:?}, {:?})", PorchMode::Canopy, Some([3.0, 2.0]))), "{:?}", page.rec.calls);
+    assert!(
+        page.called(&format!(
+            "set_porch_mode ({:?}, {:?})",
+            PorchMode::Canopy,
+            Some([3.0, 2.0])
+        )),
+        "{:?}",
+        page.rec.calls
+    );
     // Blueprints: a name and Save.
     page.rec.game.build.build_tool = BuildTool::Blueprint;
     page.step(50.0);
     page.click("Save this house");
-    assert!(page.rec.calls.iter().any(|c| c.starts_with("save_blueprint")), "{:?}", page.rec.calls);
+    assert!(
+        page.rec
+            .calls
+            .iter()
+            .any(|c| c.starts_with("save_blueprint")),
+        "{:?}",
+        page.rec.calls
+    );
 }
 
 #[test]
 fn the_colour_studio_colours_the_thing_in_hand_on_done() {
     let mut page = Page::new();
-    let def = page.content.shop.iter().find(|d| d.stairs != Some(true)).unwrap().id.clone();
+    let def = page
+        .content
+        .shop
+        .iter()
+        .find(|d| d.stairs != Some(true))
+        .unwrap()
+        .id
+        .clone();
     page.rec.game.build.placing = Some(Placing {
         def: def.clone(),
         rot: 0.0,
@@ -479,7 +584,10 @@ fn the_colour_studio_colours_the_thing_in_hand_on_done() {
         size: None,
         tall: None,
     });
-    page.rec.game.build.customising = Some(Customising { def, object_id: None });
+    page.rec.game.build.customising = Some(Customising {
+        def,
+        object_id: None,
+    });
     page.step(50.0);
     let name = page.content.object_colors[0].label.clone();
     page.node("Parts");
@@ -488,7 +596,14 @@ fn the_colour_studio_colours_the_thing_in_hand_on_done() {
     page.click_in("Colour of the legs", &name);
     page.click("Done");
     let color = page.content.object_colors[0].color.to_lowercase();
-    assert!(page.rec.calls.iter().any(|c| c.starts_with("color_placing") && c.contains("legs") && c.contains(&color)), "{:?}", page.rec.calls);
+    assert!(
+        page.rec
+            .calls
+            .iter()
+            .any(|c| c.starts_with("color_placing") && c.contains("legs") && c.contains(&color)),
+        "{:?}",
+        page.rec.calls
+    );
     assert!(page.rec.game.build.customising.is_none());
 }
 
@@ -514,5 +629,8 @@ fn time() {
         page.step(16.0);
     }
     let ms = t.elapsed().as_secs_f64() * 1000.0 / 50.0;
-    println!("a frame with the catalog built: {ms:.3} ms; work {:?}", page.ui.work);
+    println!(
+        "a frame with the catalog built: {ms:.3} ms; work {:?}",
+        page.ui.work
+    );
 }

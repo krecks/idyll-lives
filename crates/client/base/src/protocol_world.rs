@@ -1,13 +1,16 @@
 //! Wire types: world structure, junctions, garages, porches, cars: a port of web/src/core/protocol.ts:872-1094 (W0-005).
 
 use crate::protocol_build::{
-    Axis, DiagonalWall, FenceEdge, FormerResident, MeshArrays, ObjectPlacement, Opening, SimInfo, WallEdge,
+    Axis, DiagonalWall, FenceEdge, FormerResident, MeshArrays, ObjectPlacement, Opening, SimInfo,
+    WallEdge,
 };
 use crate::protocol_town::{CarPark, FlatInfo, HouseholdInfo, ParkingBay, PlotInfo, WorldMeta};
 use serde::{Deserialize, Deserializer, Serialize};
 
 /// `Option<Option<T>>` for a field that may be missing, `null` or a value.
-fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
 }
 
@@ -83,7 +86,11 @@ pub struct WorldUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub floors: Option<Vec<[f64; 3]>>,
     /// Presentation data carried by the simulation unchanged (see `game/town.ts`).
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub meta: Option<Option<WorldMeta>>,
     /// The town's vendors and shopkeepers (sim-core `staff.rs`), in their snapshot rows' order (after the
     /// residents'): what each looks like (`seed`) and the posts they serve at (stable object ids). Absent: none.
@@ -405,7 +412,10 @@ mod tests {
         assert!(w.meta.is_none());
         assert_eq!(w.junctions.as_ref().unwrap()[0].arms[0].light, None);
         assert_eq!(w.porches.as_ref().unwrap()[0].axis, Axis::H);
-        assert_eq!(serde_json::from_str::<serde_json::Value>(&crate::js::stringify(&w)).unwrap()["porchPieces"], json["porchPieces"]);
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&crate::js::stringify(&w)).unwrap()["porchPieces"],
+            json["porchPieces"]
+        );
     }
 
     #[test]

@@ -7,8 +7,8 @@
 //! (`with_town_grass`). The TS's worker plumbing (`LazyWorker`, `OffThreadLand`, the message types) is the job
 //! worker's (A-04); the town's road mesh it also made is `roads::road_meshes::town_road_mesh`.
 
-use super::grass::{land_grass, town_grass, GrassField};
-use super::{ground_depth, Growth, LandscapeLayout};
+use super::grass::{GrassField, land_grass, town_grass};
+use super::{Growth, LandscapeLayout, ground_depth};
 use crate::land_bake::bake_land;
 use client_base::protocol_world::WorldStructure;
 use client_worldgen::land::Land as HeightField;
@@ -48,7 +48,9 @@ pub struct Land<'w> {
 
 impl<'w> Land<'w> {
     pub fn new(world: &'w WorldStructure) -> Self {
-        Land { layout: LandscapeLayout::new(world, Growth::default()) }
+        Land {
+            layout: LandscapeLayout::new(world, Growth::default()),
+        }
     }
 
     /// The grass field's land part (`land_grass`; its town mask is left to the client).

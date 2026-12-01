@@ -11,8 +11,12 @@ use crate::char_layout::SHIRT;
 use client_base::household_types::{Appearance, HairStyle};
 use client_base::noise::hash_int;
 // The garments a random outfit draws from and the outfit drawing itself are the household's (client-worldgen, G-06).
-use client_worldgen::household::{SKIRTS, TROUSERS, garment_bottoms as bottoms, garment_tops as tops, pick_shoes};
-pub use client_worldgen::household::{PickedOutfit, garment_bottoms, garment_shoes, garment_tops, pick_outfit};
+pub use client_worldgen::household::{
+    PickedOutfit, garment_bottoms, garment_shoes, garment_tops, pick_outfit,
+};
+use client_worldgen::household::{
+    SKIRTS, TROUSERS, garment_bottoms as bottoms, garment_tops as tops, pick_shoes,
+};
 
 const SLEEP_TOP: [&str; 4] = ["#9DB4D9", "#D9A5B4", "#B9D2B0", "#E6D2A6"];
 

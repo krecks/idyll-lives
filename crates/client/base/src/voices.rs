@@ -388,21 +388,126 @@ mod tests {
     #[test]
     fn golden_from_ts() {
         let cases = [
-            (1.0, Some("male"), Some("adult"), "M1", 1.05050987187773, 0.998937194832135, 0.9697170993126929),
-            (2.0, Some("female"), Some("adult"), "F5", 0.9564479778241366, 0.9859299599661026, 1.0803345569968223),
-            (3.0, None, None, "F2", 1.0245007464289666, 1.0100066810813733, 0.9740750614926219),
-            (17.0, Some("male"), Some("child"), "F1", 1.3053006161762244, 1.077759755440755, 0.9326361460834742),
-            (42.0, Some("female"), Some("teen"), "F4", 1.0758510009199382, 1.0426444529709407, 1.059032626505941),
-            (99.0, Some("male"), Some("elder"), "M1", 1.0489515576913953, 1.0336574332739739, 0.9160689885497093),
-            (1234.0, Some("female"), Some("elder"), "F5", 0.9326786108826288, 0.9748855688050715, 0.886187119666487),
-            (7.0, Some("male"), Some("baby"), "F2", 1.2312866053630218, 1.101139142644941, 1.1538728457644583),
-            (500.0, None, Some("adult"), "F1", 1.0207733951695264, 1.00317064443836, 1.09136324563995),
-            (65535.0, Some("female"), Some("child"), "F1", 1.3421834512004391, 1.0714032584879316, 0.9303919150143862),
-            (8.0, Some("male"), Some("teen"), "M3", 1.0667315822280945, 1.047979233135935, 0.9802381735853851),
-            (31337.0, Some("female"), None, "F3", 1.0358145355060697, 1.018394200735027, 0.9385380152054131),
+            (
+                1.0,
+                Some("male"),
+                Some("adult"),
+                "M1",
+                1.05050987187773,
+                0.998937194832135,
+                0.9697170993126929,
+            ),
+            (
+                2.0,
+                Some("female"),
+                Some("adult"),
+                "F5",
+                0.9564479778241366,
+                0.9859299599661026,
+                1.0803345569968223,
+            ),
+            (
+                3.0,
+                None,
+                None,
+                "F2",
+                1.0245007464289666,
+                1.0100066810813733,
+                0.9740750614926219,
+            ),
+            (
+                17.0,
+                Some("male"),
+                Some("child"),
+                "F1",
+                1.3053006161762244,
+                1.077759755440755,
+                0.9326361460834742,
+            ),
+            (
+                42.0,
+                Some("female"),
+                Some("teen"),
+                "F4",
+                1.0758510009199382,
+                1.0426444529709407,
+                1.059032626505941,
+            ),
+            (
+                99.0,
+                Some("male"),
+                Some("elder"),
+                "M1",
+                1.0489515576913953,
+                1.0336574332739739,
+                0.9160689885497093,
+            ),
+            (
+                1234.0,
+                Some("female"),
+                Some("elder"),
+                "F5",
+                0.9326786108826288,
+                0.9748855688050715,
+                0.886187119666487,
+            ),
+            (
+                7.0,
+                Some("male"),
+                Some("baby"),
+                "F2",
+                1.2312866053630218,
+                1.101139142644941,
+                1.1538728457644583,
+            ),
+            (
+                500.0,
+                None,
+                Some("adult"),
+                "F1",
+                1.0207733951695264,
+                1.00317064443836,
+                1.09136324563995,
+            ),
+            (
+                65535.0,
+                Some("female"),
+                Some("child"),
+                "F1",
+                1.3421834512004391,
+                1.0714032584879316,
+                0.9303919150143862,
+            ),
+            (
+                8.0,
+                Some("male"),
+                Some("teen"),
+                "M3",
+                1.0667315822280945,
+                1.047979233135935,
+                0.9802381735853851,
+            ),
+            (
+                31337.0,
+                Some("female"),
+                None,
+                "F3",
+                1.0358145355060697,
+                1.018394200735027,
+                0.9385380152054131,
+            ),
         ];
         for (id, g, s, style, pitch, depth, speed) in cases {
-            assert_eq!(voice_for(id, g, s, None), VoiceParams { style: style.into(), pitch, depth, speed }, "{id}");
+            assert_eq!(
+                voice_for(id, g, s, None),
+                VoiceParams {
+                    style: style.into(),
+                    pitch,
+                    depth,
+                    speed
+                },
+                "{id}"
+            );
         }
         let v = voice_for(42.0, Some("female"), Some("adult"), None);
         let tones = [
@@ -412,10 +517,31 @@ mod tests {
             ("flirty", 0.9639632063385098, 0.9954906689155846),
         ];
         for (t, pitch, speed) in tones {
-            assert_eq!(with_tone(&v, Some(t)), VoiceParams { style: "F4".into(), pitch, depth: 0.9889666794564109, speed }, "{t}");
+            assert_eq!(
+                with_tone(&v, Some(t)),
+                VoiceParams {
+                    style: "F4".into(),
+                    pitch,
+                    depth: 0.9889666794564109,
+                    speed
+                },
+                "{t}"
+            );
         }
-        let c = VoiceChoice { preset: Some("Ben".into()), pitch: Some(1.3), speed: Some(0.8), depth: Some(1.05), seed: Some(9.0), ..Default::default() };
-        let want = VoiceParams { style: "M2".into(), pitch: 1.165336210912466, depth: 1.0423297880604747, speed: 0.8996529921248555 };
+        let c = VoiceChoice {
+            preset: Some("Ben".into()),
+            pitch: Some(1.3),
+            speed: Some(0.8),
+            depth: Some(1.05),
+            seed: Some(9.0),
+            ..Default::default()
+        };
+        let want = VoiceParams {
+            style: "M2".into(),
+            pitch: 1.165336210912466,
+            depth: 1.0423297880604747,
+            speed: 0.8996529921248555,
+        };
         assert_eq!(voice_for(5.0, Some("male"), Some("adult"), Some(&c)), want);
         assert_eq!(hash_unit(12345.0, 3.0), 0.3426757249981165);
         assert_eq!(hash_unit(7.0, 1.0), 0.4657312612980604);

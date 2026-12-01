@@ -146,7 +146,12 @@ impl Build<'_> {
                 response.dismissed = std::mem::take(&mut kept.dismissed);
                 if revived {
                     // (It was on its way out: it comes back from where it is.)
-                    ui.come(node, id, el.enter.unwrap_or(Move::FADE), el.opacity.unwrap_or(1.0));
+                    ui.come(
+                        node,
+                        id,
+                        el.enter.unwrap_or(Move::FADE),
+                        el.opacity.unwrap_or(1.0),
+                    );
                 }
                 let old = ui.tree.element(node);
                 element.scroll = old.scroll;
@@ -154,7 +159,9 @@ impl Build<'_> {
                 // (a disabled button enabled again) is drawn whole, not at the one it had.
                 let moving = ui.runs.iter().any(|r| r.id == id);
                 element.opacity = el.opacity.unwrap_or(if moving { old.opacity } else { 1.0 });
-                element.shift = el.shift.unwrap_or(if moving { old.shift } else { [0.0; 2] });
+                element.shift = el
+                    .shift
+                    .unwrap_or(if moving { old.shift } else { [0.0; 2] });
                 if *old != element {
                     let measure = old.label.as_ref().map(|l| (&l.text, l.style, l.flow))
                         != element.label.as_ref().map(|l| (&l.text, l.style, l.flow));

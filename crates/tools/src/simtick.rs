@@ -16,7 +16,8 @@ use std::time::Instant;
 use serde_json::Value;
 use sim_core::{Command, World, snapshot};
 
-pub const USAGE: &str = "usage: cargo simtick <worlds.json> [--world n] [--hours n] [--watch side] [--runs n]";
+pub const USAGE: &str =
+    "usage: cargo simtick <worlds.json> [--world n] [--hours n] [--watch side] [--runs n]";
 const TICKS_PER_HOUR: f64 = 60.0 * 75.0;
 
 /// The process's CPU time so far (user and system, s).
@@ -57,14 +58,25 @@ fn run(mut args: Vec<String>) -> std::result::Result<(), String> {
         args.drain(i..(i + 2).min(args.len()));
         v
     };
-    let num = |v: Option<String>, d: f64, what: &str| v.map_or(Ok(d), |v| v.parse::<f64>().map_err(|_| format!("simtick: {what} {v}")));
+    let num = |v: Option<String>, d: f64, what: &str| {
+        v.map_or(Ok(d), |v| {
+            v.parse::<f64>().map_err(|_| format!("simtick: {what} {v}"))
+        })
+    };
     let world = num(flag("--world"), 0.0, "--world")? as usize;
     let hours = num(flag("--hours"), 24.0, "--hours")? as usize;
-    let watch_side = flag("--watch").map(|v| v.parse::<f64>().map_err(|_| format!("simtick: --watch {v}"))).transpose()?;
+    let watch_side = flag("--watch")
+        .map(|v| {
+            v.parse::<f64>()
+                .map_err(|_| format!("simtick: --watch {v}"))
+        })
+        .transpose()?;
     let runs = num(flag("--runs"), 1.0, "--runs")? as usize;
     let file = args.first().ok_or("simtick: which worlds file?")?;
     let content = client_base::testing::merged_content();
-    let worlds: Value = serde_json::from_str(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?).map_err(|e| e.to_string())?;
+    let worlds: Value =
+        serde_json::from_str(&std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?)
+            .map_err(|e| e.to_string())?;
     let made = &worlds[world];
     let town = &made["town"];
     if town.is_null() {
@@ -72,16 +84,42 @@ fn run(mut args: Vec<String>) -> std::result::Result<(), String> {
     }
     let lot = town.to_string();
     // The player's lot, and (`--watch`) the camera's square round it, inside the town.
-    let home = town["households"].as_array().and_then(|h| h.iter().find(|h| h["player"] == true)).and_then(|h| h["plot"].as_u64());
-    let plot = home.and_then(|h| town["plots"].get(h as usize)).filter(|p| p.is_object()).ok_or("simtick: no player household with a home")?;
+    let home = town["households"]
+        .as_array()
+        .and_then(|h| h.iter().find(|h| h["player"] == true))
+        .and_then(|h| h["plot"].as_u64());
+    let plot = home
+        .and_then(|h| town["plots"].get(h as usize))
+        .filter(|p| p.is_object())
+        .ok_or("simtick: no player household with a home")?;
     let n = |k: &str| plot[k].as_f64().unwrap_or(0.0);
-    let view = [n("x") as i32, n("z") as i32, (n("x") + n("w")) as i32, (n("z") + n("d")) as i32];
-    let (width, depth) = (town["width"].as_f64().unwrap_or(0.0), town["depth"].as_f64().unwrap_or(0.0));
+    let view = [
+        n("x") as i32,
+        n("z") as i32,
+        (n("x") + n("w")) as i32,
+        (n("z") + n("d")) as i32,
+    ];
+    let (width, depth) = (
+        town["width"].as_f64().unwrap_or(0.0),
+        town["depth"].as_f64().unwrap_or(0.0),
+    );
     let watch = watch_side.map(|side| {
-        let (cx, cz) = ((f64::from(view[0] + view[2]) / 2.0).trunc(), (f64::from(view[1] + view[3]) / 2.0).trunc());
-        let x0 = (cx - (side / 2.0).trunc()).max(0.0).min((width - side).max(0.0));
-        let z0 = (cz - (side / 2.0).trunc()).max(0.0).min((depth - side).max(0.0));
-        [x0 as i32, z0 as i32, width.min(x0 + side) as i32, depth.min(z0 + side) as i32]
+        let (cx, cz) = (
+            (f64::from(view[0] + view[2]) / 2.0).trunc(),
+            (f64::from(view[1] + view[3]) / 2.0).trunc(),
+        );
+        let x0 = (cx - (side / 2.0).trunc())
+            .max(0.0)
+            .min((width - side).max(0.0));
+        let z0 = (cz - (side / 2.0).trunc())
+            .max(0.0)
+            .min((depth - side).max(0.0));
+        [
+            x0 as i32,
+            z0 as i32,
+            width.min(x0 + side) as i32,
+            depth.min(z0 + side) as i32,
+        ]
     });
     let wanted = hours as f64 * TICKS_PER_HOUR;
     let mut best: Option<Result> = None;
@@ -94,7 +132,8 @@ fn run(mut args: Vec<String>) -> std::result::Result<(), String> {
             game.set_view(Some(w));
             game.set_watch(Some(w));
         }
-        game.apply(Command::from_json(r#"{"type":"setSpeed","speed":3}"#).map_err(|e| e.message)?).map_err(|e| e.message)?;
+        game.apply(Command::from_json(r#"{"type":"setSpeed","speed":3}"#).map_err(|e| e.message)?)
+            .map_err(|e| e.message)?;
         // (The first step finds the rooms and the walkable regions from scratch: starting the game.)
         game.advance();
         snapshot::write_with(&game, &mut buf, &mut hidden);
@@ -121,14 +160,33 @@ fn run(mut args: Vec<String>) -> std::result::Result<(), String> {
         }
         let cpu = cpu_seconds() - cpu0;
         steps.sort_by(f64::total_cmp);
-        let worst_at = hourly.iter().enumerate().fold(0, |a, (i, v)| if *v > hourly[a] { i } else { a });
-        let result = Result { rate: ticks / total * 1000.0, worst: TICKS_PER_HOUR / hourly[worst_at] * 1000.0, at: (first_hour + worst_at) % 24, p99: steps[(steps.len() - 1).min(steps.len() * 99 / 100)], ticks, cpu_rate: ticks / cpu };
+        let worst_at = hourly
+            .iter()
+            .enumerate()
+            .fold(0, |a, (i, v)| if *v > hourly[a] { i } else { a });
+        let result = Result {
+            rate: ticks / total * 1000.0,
+            worst: TICKS_PER_HOUR / hourly[worst_at] * 1000.0,
+            at: (first_hour + worst_at) % 24,
+            p99: steps[(steps.len() - 1).min(steps.len() * 99 / 100)],
+            ticks,
+            cpu_rate: ticks / cpu,
+        };
         if best.as_ref().is_none_or(|b| result.rate > b.rate) {
             best = Some(result);
         }
     }
     let best = best.ok_or("simtick: no runs")?;
-    eprintln!("{} {}: {} residents, {}, {hours} game hours under rust", made["kind"].as_str().unwrap_or(""), made["seed"], town["sims"].as_array().map_or(0, Vec::len), watch.map_or(format!("view {view:?}"), |w| format!("watch {w:?}")));
-    println!("simtick: engine rust rate {:.0} worst_hour {:.0} at {:02} step_p99 {:.2} ticks {} cpu_rate {:.0}", best.rate, best.worst, best.at, best.p99, best.ticks, best.cpu_rate);
+    eprintln!(
+        "{} {}: {} residents, {}, {hours} game hours under rust",
+        made["kind"].as_str().unwrap_or(""),
+        made["seed"],
+        town["sims"].as_array().map_or(0, Vec::len),
+        watch.map_or(format!("view {view:?}"), |w| format!("watch {w:?}"))
+    );
+    println!(
+        "simtick: engine rust rate {:.0} worst_hour {:.0} at {:02} step_p99 {:.2} ticks {} cpu_rate {:.0}",
+        best.rate, best.worst, best.at, best.p99, best.ticks, best.cpu_rate
+    );
     Ok(())
 }

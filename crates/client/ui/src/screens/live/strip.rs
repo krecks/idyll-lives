@@ -119,17 +119,26 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                         b.with(El::column(), |b| {
                             b.add(El::text(
                                 "Nobody lives here yet",
-                                Style { line: 1.25, ..Style::new(13.0, 650) },
+                                Style {
+                                    line: 1.25,
+                                    ..Style::new(13.0, 650)
+                                },
                                 TEXT_STRONG,
                             ));
                             b.add(El::text(
                                 "Creation: move a family in",
-                                Style { line: 1.25, ..Style::new(11.5, 500) },
+                                Style {
+                                    line: 1.25,
+                                    ..Style::new(11.5, 500)
+                                },
                                 TEXT_MUTED,
                             ));
                             b.add(El::text(
                                 "The home stands empty",
-                                Style { line: 1.25, ..Style::new(11.5, 500) },
+                                Style {
+                                    line: 1.25,
+                                    ..Style::new(11.5, 500)
+                                },
                                 TEXT_MUTED,
                             ));
                         });
@@ -170,22 +179,43 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                         face(b, v, s.id, &s.name, Some(need_ink(s.mood)), 38.0);
                         b.with(El::column().min_w(0.0).max_w(150.0), |b| {
                             b.add(
-                                El::text(&s.name, Style { line: 1.25, ..Style::new(13.0, 650) }, TEXT_STRONG)
-                                    .cut()
-                                    .access(Kind::Box, &s.name)
-                                    .class("name"),
+                                El::text(
+                                    &s.name,
+                                    Style {
+                                        line: 1.25,
+                                        ..Style::new(13.0, 650)
+                                    },
+                                    TEXT_STRONG,
+                                )
+                                .cut()
+                                .access(Kind::Box, &s.name)
+                                .class("name"),
                             );
                             b.add(
-                                El::text(&now, Style { line: 1.25, ..Style::new(11.5, 500) }, TEXT)
-                                    .cut()
-                                    .access(Kind::Box, &now)
-                                    .class("doing"),
+                                El::text(
+                                    &now,
+                                    Style {
+                                        line: 1.25,
+                                        ..Style::new(11.5, 500)
+                                    },
+                                    TEXT,
+                                )
+                                .cut()
+                                .access(Kind::Box, &now)
+                                .class("doing"),
                             );
                             b.add(
-                                El::text(&place, Style { line: 1.25, ..Style::new(11.5, 500) }, TEXT_MUTED)
-                                    .cut()
-                                    .access(Kind::Box, &place)
-                                    .class("where"),
+                                El::text(
+                                    &place,
+                                    Style {
+                                        line: 1.25,
+                                        ..Style::new(11.5, 500)
+                                    },
+                                    TEXT_MUTED,
+                                )
+                                .cut()
+                                .access(Kind::Box, &place)
+                                .class("where"),
                             );
                         });
                         if let Some((label, icon)) = need {

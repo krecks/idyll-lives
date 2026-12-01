@@ -207,9 +207,10 @@ impl DryPieces {
                 best.as_ref().map_or(f64::INFINITY, |b| b.0.d),
             );
             if let Some(f) = found
-                && best.as_ref().is_none_or(|b| f.d < b.0.d) {
-                    best = Some((f, id));
-                }
+                && best.as_ref().is_none_or(|b| f.d < b.0.d)
+            {
+                best = Some((f, id));
+            }
         }
         best.map(|(f, id)| (f.at, id))
     }

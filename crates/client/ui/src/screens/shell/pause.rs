@@ -59,7 +59,11 @@ pub(super) fn pause(b: &mut Build, s: &mut Shell) {
 const LIGHT: crate::paint::Color = rgb(0xf6f2ea, 1.0);
 
 fn head(b: &mut Build, eyebrow: &str, title: &str, when: Option<&str>) {
-    b.add(El::text(&eyebrow.to_uppercase(), EYEBROW, rgb(0xf6f2ea, 0.6)));
+    b.add(El::text(
+        &eyebrow.to_uppercase(),
+        EYEBROW,
+        rgb(0xf6f2ea, 0.6),
+    ));
     b.add(
         El::text(title, Style::new(26.0, 750), LIGHT)
             .wrapped()
@@ -68,12 +72,18 @@ fn head(b: &mut Build, eyebrow: &str, title: &str, when: Option<&str>) {
             .attr("aria-level", "2"),
     );
     if let Some(when) = when {
-        b.add(El::text(when, Style::new(14.0, 500), rgb(0xf6f2ea, 0.72)).margin(0.0, 0.0, 0.0, 14.0));
+        b.add(
+            El::text(when, Style::new(14.0, 500), rgb(0xf6f2ea, 0.72)).margin(0.0, 0.0, 0.0, 14.0),
+        );
     }
 }
 
 fn main(b: &mut Build, s: &mut Shell) {
-    let when = format!("Day {} · {}", s.game.day, clock(s.game.minute, s.settings.clock24h));
+    let when = format!(
+        "Day {} · {}",
+        s.game.day,
+        clock(s.game.minute, s.settings.clock24h)
+    );
     head(b, "Paused", &s.game.household.clone(), Some(&when));
     let icon = |b: &Build, name: &str| b.ui.drawings.named(name);
     b.with(El::column().key("nav").gap(4.0).role("navigation"), |b| {
@@ -136,40 +146,49 @@ fn main(b: &mut Build, s: &mut Shell) {
 
 fn save(b: &mut Build, s: &mut Shell) {
     head(b, "Save game", "Name this save", None);
-    b.with(El::column().key("form").gap(6.0).margin(0.0, 14.0, 0.0, 0.0), |b| {
-        let typed = b.field(
-            Field::new("Save name").class("name").max(40).autofocus(),
-            &mut s.save_name,
-        );
-        if typed.cancelled {
-            s.pause = Some(Pause::Main);
-            return;
-        }
-        let r = b.menu_item(MenuItem {
-            label: if s.busy { "Saving…" } else { "Save" },
-            icon: b.ui.drawings.named("icon.ui.save"),
-            variant: 1,
-            disabled: s.busy,
-            ..MenuItem::default()
-        });
-        if (r.clicked || typed.submitted) && !s.busy {
-            let name = s.save_name.trim();
-            let name = if name.is_empty() { s.game.household.clone() } else { name.to_string() };
-            s.busy = true;
-            s.asks.push(Ask::Save { name, quit: false });
-        }
-        if b
-            .menu_item(MenuItem {
+    b.with(
+        El::column()
+            .key("form")
+            .gap(6.0)
+            .margin(0.0, 14.0, 0.0, 0.0),
+        |b| {
+            let typed = b.field(
+                Field::new("Save name").class("name").max(40).autofocus(),
+                &mut s.save_name,
+            );
+            if typed.cancelled {
+                s.pause = Some(Pause::Main);
+                return;
+            }
+            let r = b.menu_item(MenuItem {
+                label: if s.busy { "Saving…" } else { "Save" },
+                icon: b.ui.drawings.named("icon.ui.save"),
+                variant: 1,
+                disabled: s.busy,
+                ..MenuItem::default()
+            });
+            if (r.clicked || typed.submitted) && !s.busy {
+                let name = s.save_name.trim();
+                let name = if name.is_empty() {
+                    s.game.household.clone()
+                } else {
+                    name.to_string()
+                };
+                s.busy = true;
+                s.asks.push(Ask::Save { name, quit: false });
+            }
+            if b.menu_item(MenuItem {
                 label: "Back",
                 variant: 2,
                 index: 1,
                 ..MenuItem::default()
             })
             .clicked
-        {
-            s.pause = Some(Pause::Main);
-        }
-    });
+            {
+                s.pause = Some(Pause::Main);
+            }
+        },
+    );
 }
 
 fn quit(b: &mut Build, s: &mut Shell) {
@@ -180,47 +199,54 @@ fn quit(b: &mut Build, s: &mut Shell) {
         Some("Progress since your last save will be lost."),
     );
     let icon = |b: &Build, name: &str| b.ui.drawings.named(name);
-    b.with(El::column().key("nav").gap(4.0).role("navigation").align(AlignItems::STRETCH), |b| {
-        let mut entries = Vec::new();
-        let r = b.menu_item(MenuItem {
-            label: "Save and quit",
-            icon: icon(b, "icon.ui.save"),
-            variant: 1,
-            disabled: s.busy,
-            ..MenuItem::default()
-        });
-        if r.clicked && !s.busy {
-            if s.save_name.is_empty() {
-                s.save_name = format!("{} · Day {}", s.game.household, s.game.day);
-            }
-            s.busy = true;
-            s.asks.push(Ask::Save {
-                name: s.save_name.clone(),
-                quit: true,
+    b.with(
+        El::column()
+            .key("nav")
+            .gap(4.0)
+            .role("navigation")
+            .align(AlignItems::STRETCH),
+        |b| {
+            let mut entries = Vec::new();
+            let r = b.menu_item(MenuItem {
+                label: "Save and quit",
+                icon: icon(b, "icon.ui.save"),
+                variant: 1,
+                disabled: s.busy,
+                ..MenuItem::default()
             });
-        }
-        entries.push((r, !s.busy));
-        let r = b.menu_item(MenuItem {
-            label: "Quit without saving",
-            icon: icon(b, "icon.ui.close"),
-            variant: 3,
-            index: 1,
-            ..MenuItem::default()
-        });
-        if r.clicked {
-            s.asks.push(Ask::Quit);
-        }
-        entries.push((r, true));
-        let r = b.menu_item(MenuItem {
-            label: "Cancel",
-            variant: 2,
-            index: 2,
-            ..MenuItem::default()
-        });
-        if r.clicked {
-            s.pause = Some(Pause::Main);
-        }
-        entries.push((r, true));
-        b.menu_keys(&entries);
-    });
+            if r.clicked && !s.busy {
+                if s.save_name.is_empty() {
+                    s.save_name = format!("{} · Day {}", s.game.household, s.game.day);
+                }
+                s.busy = true;
+                s.asks.push(Ask::Save {
+                    name: s.save_name.clone(),
+                    quit: true,
+                });
+            }
+            entries.push((r, !s.busy));
+            let r = b.menu_item(MenuItem {
+                label: "Quit without saving",
+                icon: icon(b, "icon.ui.close"),
+                variant: 3,
+                index: 1,
+                ..MenuItem::default()
+            });
+            if r.clicked {
+                s.asks.push(Ask::Quit);
+            }
+            entries.push((r, true));
+            let r = b.menu_item(MenuItem {
+                label: "Cancel",
+                variant: 2,
+                index: 2,
+                ..MenuItem::default()
+            });
+            if r.clicked {
+                s.pause = Some(Pause::Main);
+            }
+            entries.push((r, true));
+            b.menu_keys(&entries);
+        },
+    );
 }

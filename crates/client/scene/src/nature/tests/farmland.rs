@@ -13,7 +13,14 @@ fn no_crop_or_hedge_shade_on_what_is_built_or_a_roads_verge() {
     // (The fixture's town with a country road along the edge of its fields, a band z 320 to 380 m.)
     let mut world = plain();
     let road: RoadPlan = serde_json::from_value(json!({ "points": [[250, 326], [530, 326]], "width": 7, "ends": ["join", "out"], "kind": "country" })).unwrap();
-    world.meta.as_mut().unwrap().roads.as_mut().unwrap().push(road);
+    world
+        .meta
+        .as_mut()
+        .unwrap()
+        .roads
+        .as_mut()
+        .unwrap()
+        .push(road);
     let land = LandscapeLayout::new(&world, Growth::default());
     let painter = land.painter();
     // (The same land with no fields at all: its painter without a patchwork.)
@@ -28,12 +35,19 @@ fn no_crop_or_hedge_shade_on_what_is_built_or_a_roads_verge() {
             let at = pw.at(x, z);
             if pw.included(at.row, at.col) {
                 let h = land.height_at(x, z);
-                let lawn = [painter.terrain_colour(x, z, h, &mut a), bare.terrain_colour(x, z, h, &mut b)];
+                let lawn = [
+                    painter.terrain_colour(x, z, h, &mut a),
+                    bare.terrain_colour(x, z, h, &mut b),
+                ];
                 if (z - 326.0).abs() < 3.5 + 2.5 {
                     verge += 1;
                     assert!((lawn[0] - lawn[1]).abs() < 5e-7);
                     assert_eq!(a, b);
-                } else if at.farmed && at.crop != Crop::Pasture && at.edge > MARGIN + 4.0 && land.distance_to_town(x, z) > 3.0 {
+                } else if at.farmed
+                    && at.crop != Crop::Pasture
+                    && at.edge > MARGIN + 4.0
+                    && land.distance_to_town(x, z) > 3.0
+                {
                     crop += 1;
                     assert!((a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs() > 0.01);
                 }

@@ -8,11 +8,11 @@
 
 pub mod way;
 
-pub use client_worldgen::garage::{GARAGE_DEPTH, GARAGE_WIDTH};
 pub use crate::street::painter::Painter;
+pub use client_worldgen::garage::{GARAGE_DEPTH, GARAGE_WIDTH};
 
 use crate::characters::rig::wrap_angle;
-use crate::geometry::{facing, EASE, V3};
+use crate::geometry::{EASE, V3, facing};
 use client_base::snapshot_layout::SnapshotLayout;
 use client_base::{js, noise, pmath};
 use client_worldgen::garage::Rect;
@@ -594,11 +594,7 @@ impl Greenhouse {
 
 /// `x`, or 1 where it is 0 or NaN (`Math.hypot(...) || 1`).
 fn or1(x: f64) -> f64 {
-    if x == 0.0 || x.is_nan() {
-        1.0
-    } else {
-        x
-    }
+    if x == 0.0 || x.is_nan() { 1.0 } else { x }
 }
 
 /// A quad `q` facing `out` in the paint, a glass sub-rectangle (`u0, u1, v0, v1`) inset into it, and a pillar's strip.
@@ -1684,11 +1680,7 @@ fn tyre(
                     cu + pmath::cos(t) * (r - inward),
                     cv + pmath::sin(t) * (r - inward),
                 );
-                if axis == 'x' {
-                    [a, u, v]
-                } else {
-                    [u, v, a]
-                }
+                if axis == 'x' { [a, u, v] } else { [u, v, a] }
             })
             .collect();
         p.poly(

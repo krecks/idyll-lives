@@ -19,7 +19,11 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
     }
     let percent = (f64::from(st.done) / f64::from(st.total.max(1)) * 100.0).round();
     let words = if st.active {
-        if st.label.is_empty() { "Loading…".to_string() } else { st.label.clone() }
+        if st.label.is_empty() {
+            "Loading…".to_string()
+        } else {
+            st.label.clone()
+        }
     } else {
         "Ready, and kept for next time".to_string()
     };
@@ -31,7 +35,12 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
         .gap(8.0)
         .pad_ltrb(12.0, 7.0, 12.0, 8.0)
         .align(AlignItems::CENTER)
-        .absolute(Some((canvas[0] - width) / 2.0), None, None, Some(EDGE + 42.0))
+        .absolute(
+            Some((canvas[0] - width) / 2.0),
+            None,
+            None,
+            Some(EDGE + 42.0),
+        )
         .bg(rgb(0x1d2230, 0.72), RADIUS_PILL)
         .shadow(SHADOW_SM)
         .through()
@@ -54,7 +63,14 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
         };
         b.add(dot);
         b.add(El::text(&words, Style::new(11.0, 550), TEXT_INVERSE));
-        b.add(El::text(&format!("{percent}%"), Style::new(11.0, 550), rgb(0xffffff, 0.85)).tabular());
+        b.add(
+            El::text(
+                &format!("{percent}%"),
+                Style::new(11.0, 550),
+                rgb(0xffffff, 0.85),
+            )
+            .tabular(),
+        );
         // A hairline under the pill: how much of the plan is cached (the TS's `.bar`; drawn at once, not eased).
         b.with(
             El::new()
@@ -89,13 +105,23 @@ pub(super) fn perf(b: &mut Build, rows: &[(String, String)]) {
     b.with(panel, |b| {
         for (i, (label, value)) in rows.iter().enumerate() {
             if value.is_empty() {
-                b.add(El::text(&label.to_uppercase(), EYEBROW, TEXT_MUTED).key(i).margin(0.0, 6.0, 0.0, 2.0));
+                b.add(
+                    El::text(&label.to_uppercase(), EYEBROW, TEXT_MUTED)
+                        .key(i)
+                        .margin(0.0, 6.0, 0.0, 2.0),
+                );
                 continue;
             }
-            b.with(El::row().key(i).justify(JustifyContent::SPACE_BETWEEN).gap(8.0), |b| {
-                b.add(El::text(label, Style::new(11.5, 500), TEXT_MUTED));
-                b.add(El::text(value, Style::new(11.5, 650), TEXT).tabular().cut());
-            });
+            b.with(
+                El::row()
+                    .key(i)
+                    .justify(JustifyContent::SPACE_BETWEEN)
+                    .gap(8.0),
+                |b| {
+                    b.add(El::text(label, Style::new(11.5, 500), TEXT_MUTED));
+                    b.add(El::text(value, Style::new(11.5, 650), TEXT).tabular().cut());
+                },
+            );
         }
     });
 }

@@ -74,9 +74,9 @@ pub(super) fn registry_and_view(assets: &Assets) -> Option<(Rc<AssetRegistry>, V
         .collect();
     let view = View::with_colours(Box::new(move |key: &str, name: &str| {
         let (url, name) = (files.get(key).cloned(), name.to_string());
-        Box::pin(async move {
-            client_render::residents::file_colour(&bytes(&url?).await.ok()?, &name)
-        })
+        Box::pin(
+            async move { client_render::residents::file_colour(&bytes(&url?).await.ok()?, &name) },
+        )
     }));
     Some((registry, view))
 }

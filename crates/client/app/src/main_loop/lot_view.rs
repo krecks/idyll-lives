@@ -52,8 +52,8 @@ use client_scene::focus::{PanWorld, Roam, StreamCamera, pan_bounds};
 use client_scene::look::LOOK;
 use client_scene::model_entry::ModelEntryX;
 use client_scene::objects::LotWorld;
-use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::bundle;
+use client_web::events::{ALT, CTRL, Input, META, PointerKind};
 use client_web::fetch::gunzip;
 use client_web::stream::Stream;
 use serde_json::Value;
@@ -82,9 +82,11 @@ mod voices;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "lot_view/voices_native.rs"]
 mod voices;
-pub use voices::{Site as VoiceSite, hear_sample, set_site as set_voice_site, speed_test, tryout as voice_tryout};
 #[cfg(feature = "bench")]
 pub use voices::thread_stats as voice_threads;
+pub use voices::{
+    Site as VoiceSite, hear_sample, set_site as set_voice_site, speed_test, tryout as voice_tryout,
+};
 #[cfg(all(target_arch = "wasm32", feature = "bench"))]
 pub(crate) use voices::{hub_for, set_testing as voice_testing};
 
@@ -696,7 +698,11 @@ pub(super) fn stream() -> Stream {
 /// A data file's bytes, fetched with the build's query (its content hash where the bundle knows it); a foreground
 /// load, which holds the streamed data back while it runs (`models.ts`' `foreground`).
 async fn bytes(url: &str) -> Result<Vec<u8>, String> {
-    stream().scheduler.foreground(bundle::bytes(url)).await.map_err(|e| format!("{url}: {e}"))
+    stream()
+        .scheduler
+        .foreground(bundle::bytes(url))
+        .await
+        .map_err(|e| format!("{url}: {e}"))
 }
 
 /// The content, merged as the sim's own merge does, and the save's text.
@@ -861,7 +867,11 @@ impl Fetched {
     /// The file the lot downloads for a source asset URL (without the build's query): its compressed copy or
     /// GPU-ready map, else the file itself.
     pub(super) fn file<'a>(&'a self, url: &'a str) -> &'a str {
-        self.0.copies.get(url).or_else(|| self.0.maps.get(url)).map_or(url, String::as_str)
+        self.0
+            .copies
+            .get(url)
+            .or_else(|| self.0.maps.get(url))
+            .map_or(url, String::as_str)
     }
 }
 
@@ -1087,7 +1097,8 @@ async fn build(
     }
     // The house (S-01) on every storey: floors and walls, its wall parts cut by the wall mode in view (H-03); they
     // cast whole. (The storeys above the one in view are kept out of sight on the made lot: `show_storey`.)
-    let (mut storeys, decor) = house::add(&mut scene, &world, plot, &content, looks, &material, layers);
+    let (mut storeys, decor) =
+        house::add(&mut scene, &world, plot, &content, looks, &material, layers);
     if pace().await {
         return Ok(None);
     }
@@ -1103,7 +1114,9 @@ async fn build(
             return Ok(None);
         }
     }
-    storeys.extend(house::garden(&mut scene, &decor, &|k| species.get(k).copied()));
+    storeys.extend(house::garden(&mut scene, &decor, &|k| {
+        species.get(k).copied()
+    }));
     let garden = client_scene::nature::decor_plants(&decor);
     let [x, z, w, d] = plot;
     // The things on every storey (the basement's too), the rooms and the lights of the ground storey's view (another
@@ -1595,12 +1608,22 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
     // (No `keys`: the plants, `gallery.ts` `NATURE`; `filter=` keeps those with it in their key.)
     let mut g = g;
     if g.keys.is_empty() {
-        const NATURE: [&str; 8] = ["tree", "pine", "bush", "hedge", "garden", "flowers", "flowerbed", "plant"];
+        const NATURE: [&str; 8] = [
+            "tree",
+            "pine",
+            "bush",
+            "hedge",
+            "garden",
+            "flowers",
+            "flowerbed",
+            "plant",
+        ];
         g.keys = assets
             .entries
             .keys()
             .filter(|k| {
-                k.strip_prefix("model.").is_some_and(|r| NATURE.iter().any(|n| r.starts_with(n)))
+                k.strip_prefix("model.")
+                    .is_some_and(|r| NATURE.iter().any(|n| r.starts_with(n)))
                     && !k.ends_with(".far")
                     && g.filter.as_ref().is_none_or(|f| k.contains(f.as_str()))
             })
@@ -1709,12 +1732,13 @@ async fn dev_page(
     let mut scene = Scene::default();
     let (lawn, orbit, fov, near, reach, running) = match page {
         crate::dev::Page::Characters(spec) => {
-            let (registry, view) = residents::registry_and_view(&assets)
-                .ok_or("no manifest for the characters")?;
+            let (registry, view) =
+                residents::registry_and_view(&assets).ok_or("no manifest for the characters")?;
             let chars = client_scene::characters::residents::Characters::new(
                 view, registry, None, false, true,
             );
-            let sheet = crate::dev::characters::Sheet::make(&spec, chars, &mut residents::Fetch).await?;
+            let sheet =
+                crate::dev::characters::Sheet::make(&spec, chars, &mut residents::Fetch).await?;
             (
                 spec.ground.then_some(spec.lawn),
                 spec.orbit,
@@ -1748,7 +1772,14 @@ async fn dev_page(
         crate::dev::Page::Clips(spec) => {
             let (lawn, orbit, square) = clips_page(&mut scene, &spec, &assets).await?;
             let light = crate::dev::clips::Spec::lighting();
-            (Some(lawn), orbit, 0.8, 0.02, square, crate::dev::Running::Still(light))
+            (
+                Some(lawn),
+                orbit,
+                0.8,
+                0.02,
+                square,
+                crate::dev::Running::Still(light),
+            )
         }
     };
     if let Some((w, d)) = lawn {
@@ -1919,7 +1950,11 @@ async fn clips_page(
         let shown = shown_clips(&motion.clips, motions);
         let playing: Vec<Playing> = if open {
             (shown.iter())
-                .map(|c| Playing { clip: c.clip, time: c.clip.duration, kind: None })
+                .map(|c| Playing {
+                    clip: c.clip,
+                    time: c.clip.duration,
+                    kind: None,
+                })
                 .collect()
         } else {
             let at = times(&shown, 0.0, spec.clip.as_deref(), spec.hold).at;
@@ -1927,7 +1962,11 @@ async fn clips_page(
                 .filter_map(|c| {
                     let time = at.iter().find(|(n, _)| n == c.name)?.1;
                     let kind = (c.playing.kind == Kind::Growth).then_some("growth");
-                    Some(Playing { clip: c.clip, time, kind })
+                    Some(Playing {
+                        clip: c.clip,
+                        time,
+                        kind,
+                    })
                 })
                 .collect()
         };
@@ -1951,9 +1990,11 @@ async fn clips_page(
             }
             for m in [place, open] {
                 for c in 0..8 {
-                    let p = [0, 1, 2].map(|i| f64::from(if c >> i & 1 == 0 { lo[i] } else { hi[i] }));
+                    let p =
+                        [0, 1, 2].map(|i| f64::from(if c >> i & 1 == 0 { lo[i] } else { hi[i] }));
                     corners.push(
-                        [0, 1, 2].map(|j| p[0] * m[j] + p[1] * m[4 + j] + p[2] * m[8 + j] + m[12 + j]),
+                        [0, 1, 2]
+                            .map(|j| p[0] * m[j] + p[1] * m[4 + j] + p[2] * m[8 + j] + m[12 + j]),
                     );
                 }
             }
@@ -2011,14 +2052,21 @@ impl Story {
 /// The chunks the town view leaves to the street: those streamed in round the camera (`streamed`), else none (every
 /// chunk drawn whole: the menus' town).
 fn town_chunks(streamed: bool, roam: &Roam) -> Vec<f64> {
-    if streamed { roam.chunks.clone() } else { Vec::new() }
+    if streamed {
+        roam.chunks.clone()
+    } else {
+        Vec::new()
+    }
 }
 
 impl LotView {
     /// The previews dev page (`?dev=previews`) is shown.
     fn previews_page(&self) -> bool {
         #[cfg(feature = "dev")]
-        return self.gallery.as_ref().is_some_and(|g| matches!(g.page, Some(crate::dev::Page::Previews(_))));
+        return self
+            .gallery
+            .as_ref()
+            .is_some_and(|g| matches!(g.page, Some(crate::dev::Page::Previews(_))));
         #[cfg(not(feature = "dev"))]
         false
     }
@@ -2082,13 +2130,24 @@ impl LotView {
     /// The game's save, taken between two steps (None: no game).
     /// A picture of the game's view for a save (`captureThumbnail`): a promise of its JPEG data URL, or of null when
     /// none could be taken; None before the lot is drawn.
-    pub fn request_picture(&mut self, renderer: &mut Renderer, now: f64) -> Option<js_sys::Promise> {
-        self.shown().then(|| self.save_picture.request(renderer, now))
+    pub fn request_picture(
+        &mut self,
+        renderer: &mut Renderer,
+        now: f64,
+    ) -> Option<js_sys::Promise> {
+        self.shown()
+            .then(|| self.save_picture.request(renderer, now))
     }
 
     /// `request_picture` `size` px (a debug report's off the game: New game's stage).
-    pub fn request_picture_sized(&mut self, renderer: &mut Renderer, size: (u32, u32), now: f64) -> Option<js_sys::Promise> {
-        self.shown().then(|| self.save_picture.request_sized(renderer, size, now))
+    pub fn request_picture_sized(
+        &mut self,
+        renderer: &mut Renderer,
+        size: (u32, u32),
+        now: f64,
+    ) -> Option<js_sys::Promise> {
+        self.shown()
+            .then(|| self.save_picture.request_sized(renderer, size, now))
     }
 
     /// The game's camera posed (a debug report's, `?debugReport=`).
@@ -2133,7 +2192,10 @@ impl LotView {
 
     /// The lot's draw commands and what the cull left of them, for the bench (`Lot::census`).
     #[cfg(feature = "bench")]
-    pub fn census(&self, gpu: &client_render::device::Gpu) -> Option<(Vec<client_render::gpu::Readback>, Vec<[u32; 7]>)> {
+    pub fn census(
+        &self,
+        gpu: &client_render::device::Gpu,
+    ) -> Option<(Vec<client_render::gpu::Readback>, Vec<[u32; 7]>)> {
         self.lot.as_ref().map(|lot| lot.census(gpu))
     }
 
@@ -2147,11 +2209,22 @@ impl LotView {
     /// is drawn as the menus show it (the menu's shot, the whole town dressed, no one about, golden hour) and a picture
     /// `still_size` of the screen (`screen` CSS px, `ratio`) is taken: a promise of its JPEG data URL, or of null. None
     /// before the world and the lot are there. `end_still` gives the game its own view back.
-    pub fn begin_still(&mut self, renderer: &mut Renderer, screen: (f64, f64), ratio: f64, now: f64) -> Option<js_sys::Promise> {
+    pub fn begin_still(
+        &mut self,
+        renderer: &mut Renderer,
+        screen: (f64, f64),
+        ratio: f64,
+        now: f64,
+    ) -> Option<js_sys::Promise> {
         let world = self.world.as_ref().filter(|_| self.lot.is_some())?;
         let (w, h, _) = renderer.render_size();
         let look = client_game::menu::TownLook::of_world(world);
-        let shot = client_game::menu::base_shot(&client_game::menu::Shot::Menu, &look, (f64::from(w), f64::from(h)), 0.0);
+        let shot = client_game::menu::base_shot(
+            &client_game::menu::Shot::Menu,
+            &look,
+            (f64::from(w), f64::from(h)),
+            0.0,
+        );
         self.menus = Some(overview::rig_on(world, LENS.fov, shot));
         self.still = true;
         let size = client_game::menu::still_size(screen, ratio);
@@ -2168,7 +2241,12 @@ impl LotView {
 
     /// The first picture of the lot is drawn.
     /// The bubbles and room tags to lay over the picture (G-12), once a game plays.
-    pub fn overlays(&self) -> Option<(&client_game::overlays::Bubbles, &client_game::overlays::RoomTags)> {
+    pub fn overlays(
+        &self,
+    ) -> Option<(
+        &client_game::overlays::Bubbles,
+        &client_game::overlays::RoomTags,
+    )> {
         self.game.as_ref().map(|g| (&g.bubbles, &g.rooms))
     }
 
@@ -2237,7 +2315,11 @@ impl LotView {
                     let got = content(&page).await;
                     let mut l = into.borrow_mut();
                     match got {
-                        Ok(c) => l.content = Content::new(&c).map_err(|e| l.error = Some(e.to_string())).ok(),
+                        Ok(c) => {
+                            l.content = Content::new(&c)
+                                .map_err(|e| l.error = Some(e.to_string()))
+                                .ok()
+                        }
                         Err(why) => l.error = Some(why),
                     }
                     Err(String::new())
@@ -2415,7 +2497,9 @@ impl LotView {
             .map(|b| b.speed),
             #[cfg(not(feature = "bench"))]
             bench_speed: None,
-            bench_build: cfg!(feature = "bench") && param(url, "bench").is_some() && param(url, "cam") == Some("build"),
+            bench_build: cfg!(feature = "bench")
+                && param(url, "bench").is_some()
+                && param(url, "cam") == Some("build"),
             glided: false,
             cut: None,
             mix: if cfg!(feature = "bench") {
@@ -2451,7 +2535,12 @@ impl LotView {
     /// The player's input to the orbit (`OrbitControls.attach`'s listeners): drags turn and pan, the wheel and keys
     /// zoom, turn and pan, a blur lets go.
     pub fn event(&mut self, event: &Input) {
-        if self.hidden && matches!(event, Input::Pointer { .. } | Input::Wheel { .. } | Input::Key { .. }) {
+        if self.hidden
+            && matches!(
+                event,
+                Input::Pointer { .. } | Input::Wheel { .. } | Input::Key { .. }
+            )
+        {
             return;
         }
         if let Input::Visible(false) = event {
@@ -3046,7 +3135,9 @@ impl LotView {
                             // (The previews page shades nothing: no sun map, whose redraws would take the heavy
                             // slot the pictures' jobs wait for.)
                             if self.previews_page() {
-                                client_render::frame::Diag::from_names(renderer.diag.names().chain(["noshadows"]))
+                                client_render::frame::Diag::from_names(
+                                    renderer.diag.names().chain(["noshadows"]),
+                                )
                             } else {
                                 renderer.diag
                             },
@@ -3322,11 +3413,26 @@ impl LotView {
         }
         self.pictures.get_mut().sky.clone_from(&self.sky);
         self.faces.get_mut().sky.clone_from(&self.sky);
-        let mut pictures = self.pictures.get_mut().tick(now, renderer, pipelines, self.assets.as_ref(), self.shading, &self.wake);
+        let mut pictures = self.pictures.get_mut().tick(
+            now,
+            renderer,
+            pipelines,
+            self.assets.as_ref(),
+            self.shading,
+            &self.wake,
+        );
         if let Some(g) = &self.game {
             let people = &g.session.game.people;
             let roster = (people.roster.as_slice(), people.generation());
-            pictures |= self.faces.get_mut().tick(renderer, pipelines, self.assets.as_ref(), self.content.as_ref(), roster, self.shading, &self.wake);
+            pictures |= self.faces.get_mut().tick(
+                renderer,
+                pipelines,
+                self.assets.as_ref(),
+                self.content.as_ref(),
+                roster,
+                self.shading,
+                &self.wake,
+            );
         }
         self.save_picture.tick(renderer, now);
         // The previews (R-20) the URL asks for (a bench build): built off the frame, drawn before the game's view.
@@ -3908,6 +4014,7 @@ impl LotView {
                 renderer.gate.scene_changed();
             }
             let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
+            plants.whole = self.menus.as_ref().is_some_and(|m| m.on);
             if plants.frame(lot, target, camera.eye.map(f64::from), self.town.0 > 0.0) {
                 renderer.gate.scene_changed();
             }
@@ -4045,13 +4152,21 @@ impl LotView {
             let [x, z, w, d] = v.plot;
             ViewRect { x, z, w, d }
         });
-        let square = self.shadow.follow(
-            view.as_ref(),
-            (cam.x, cam.z),
-            cam.radius,
-            self.datum.drawn(),
-            None,
-        );
+        let square = if self.menus.as_ref().is_some_and(|m| m.on) {
+            // (The menus' town: the map round what the camera sees, as PlayCanvas fits it there.)
+            let c = &self.play.camera;
+            let (eye, target) = c.drawn();
+            self.shadow
+                .overview(eye, target, (c.near(), c.far()), c.lens().fov, aspect)
+        } else {
+            self.shadow.follow(
+                view.as_ref(),
+                (cam.x, cam.z),
+                cam.radius,
+                self.datum.drawn(),
+                None,
+            )
+        };
         match (&mut self.lot, square) {
             (Some(lot), Some(square)) => {
                 lot.sun.set_square(square);
@@ -4167,7 +4282,11 @@ impl LotView {
                         o["tz"].as_f64().unwrap_or(0.0),
                     );
                     // (`townCentre=1`: round the main town's centre, the town view's.)
-                    let c = if o["town"] == true { self.town_centre } else { c };
+                    let c = if o["town"] == true {
+                        self.town_centre
+                    } else {
+                        c
+                    };
                     (
                         START_ALPHA + 2.0 * PI * t / period,
                         b,

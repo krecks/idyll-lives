@@ -10,31 +10,37 @@
 //! patchwork of fields, which the TS kept per land version, is made by a `Painter` for as long as it is borrowed (its
 //! fields' tests read the layout); the `R` engine subclass of the country roads is gone (`CountryRoads` itself).
 
-use super::{ground_depth, Matrix};
+use super::{Matrix, ground_depth};
 use crate::environment::RGB;
 use crate::farmland::{
-    crop_colour, paint_fields, Crop, FieldClip, FieldGrid, FieldPainter, FieldPoint, FieldTest, FieldVerdict, Patchwork, HEDGE_LOOK, HEDGE_STEP,
-    HEDGE_TREE_EVERY, HEDGE_WIDTH, MARGIN,
+    Crop, FieldClip, FieldGrid, FieldPainter, FieldPoint, FieldTest, FieldVerdict, HEDGE_LOOK,
+    HEDGE_STEP, HEDGE_TREE_EVERY, HEDGE_WIDTH, MARGIN, Patchwork, crop_colour, paint_fields,
 };
 use crate::land_bake::{
-    carried_wet_edge_at, cover_at, edge_water, edge_water_at, land_exits, land_top, land_water, rounded_water, sea_rims, sea_ways, valley_cap,
-    water_grid_at, water_metres, wet_distance, wet_edge_at, BakeSource, CapWet, LandExit, LandWater, WaterGrid, EDGE_POND, EXIT_MOST, ROUND_CELL,
-    VALLEY_BANK, VALLEY_IN,
+    BakeSource, CapWet, EDGE_POND, EXIT_MOST, LandExit, LandWater, ROUND_CELL, VALLEY_BANK,
+    VALLEY_IN, WaterGrid, carried_wet_edge_at, cover_at, edge_water, edge_water_at, land_exits,
+    land_top, land_water, rounded_water, sea_rims, sea_ways, valley_cap, water_grid_at,
+    water_metres, wet_distance, wet_edge_at,
 };
 use crate::math::{compose, quat_axis_angle};
-use crate::roads::country_roads::{CountryRoads, RoadLand, ROAD_VERGE};
+use crate::roads::country_roads::{CountryRoads, ROAD_VERGE, RoadLand};
 use crate::roads::land_surface::{junction_key, surface_of};
-use crate::roads::road_meshes::{town_exits, TownExit};
+use crate::roads::road_meshes::{TownExit, town_exits};
 use crate::roads::street_ground::lots_filled;
 use crate::tune::tuned;
-use crate::zones::{ZoneField, ZONE_CELL};
+use crate::zones::{ZONE_CELL, ZoneField};
 use client_base::js;
-use client_base::noise::{fbm, hash, mulberry32, ridged, smoothstep, value_noise, Mulberry32};
-use client_base::protocol_town::{LandscapeParams, LandscapeWater, RoadPlan, WaterSide, WorldSize, WorldZone, ZoneKind};
+use client_base::noise::{Mulberry32, fbm, hash, mulberry32, ridged, smoothstep, value_noise};
+use client_base::protocol_town::{
+    LandscapeParams, LandscapeWater, RoadPlan, WaterSide, WorldSize, WorldZone, ZoneKind,
+};
 use client_base::protocol_world::WorldStructure;
-use client_worldgen::built_surface::{BuiltSurface, SurfaceChange, SETTLE_PASSES};
-use client_worldgen::land::{decode_land, height_at as land_height, Land, LandRect, COVER, COVER_CELL, LAND_CELL, NONE, SEA_CM};
-use serde_json::{json, Value};
+use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES, SurfaceChange};
+use client_worldgen::land::{
+    COVER, COVER_CELL, LAND_CELL, Land, LandRect, NONE, SEA_CM, decode_land,
+    height_at as land_height,
+};
+use serde_json::{Value, json};
 use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashSet};
 use std::f64::consts::PI;
@@ -46,7 +52,11 @@ pub const RING: f64 = 150.0;
 const WORLD_RING: f64 = 260.0;
 /// How far (m) `world`'s landscape reaches past its land's edge (the layout's own ring, known before one is made).
 pub fn landscape_ring(world: &WorldStructure) -> f64 {
-    if world.meta.as_ref().is_some_and(|m| m.world.is_some()) { WORLD_RING } else { RING }
+    if world.meta.as_ref().is_some_and(|m| m.world.is_some()) {
+        WORLD_RING
+    } else {
+        RING
+    }
 }
 /// Flat apron around the town before the hills start.
 pub const APRON: f64 = 6.0;
@@ -83,7 +93,11 @@ pub const LAND_BLOCK: f64 = 32.0;
 /// A square's woods on a grid of this many points across.
 const BLOCK_GRID: usize = 8;
 /// The cover's kinds as zones (`COVER`).
-const COVER_ZONES: [(ZoneKind, u8); 3] = [(ZoneKind::Woods, COVER.woods), (ZoneKind::Meadow, COVER.meadow), (ZoneKind::Fields, COVER.fields)];
+const COVER_ZONES: [(ZoneKind, u8); 3] = [
+    (ZoneKind::Woods, COVER.woods),
+    (ZoneKind::Meadow, COVER.meadow),
+    (ZoneKind::Fields, COVER.fields),
+];
 /// Mountains: no trees above about this height (m).
 const TREELINE: f64 = 12.0;
 /// Mountains: bare rock and then snow from these shares of their height up to these.
@@ -137,7 +151,11 @@ fn between(values: &[f32], cols: f64, rows: f64, x: f64, z: f64) -> f64 {
     let (u, v) = (fx - i, 1.0 - (fz - j));
     let at = |j: f64, i: f64| f64::from(values[(j * cols + i) as usize]);
     let (h00, h10, h01, h11) = (at(j1, i), at(j1, i1), at(j, i), at(j, i1));
-    if u >= v { h00 + u * (h10 - h00) + v * (h11 - h10) } else { h00 + v * (h01 - h00) + u * (h11 - h01) }
+    if u >= v {
+        h00 + u * (h10 - h00) + v * (h11 - h10)
+    } else {
+        h00 + v * (h01 - h00) + u * (h11 - h01)
+    }
 }
 
 /// A tree, bush or hedge as placed (the garden's, the street's, the woods'): its model, where it stands, its scale
@@ -165,7 +183,11 @@ fn smooth_min(a: f64, b: f64, k: f64) -> f64 {
 /// An sRGB hex colour (`#rrggbb`) as 0..1 channels.
 fn hex(c: &str) -> RGB {
     let p = |a: usize| f64::from(u8::from_str_radix(&c[a..a + 2], 16).unwrap_or(0)) / 255.0;
-    RGB { r: p(1), g: p(3), b: p(5) }
+    RGB {
+        r: p(1),
+        g: p(3),
+        b: p(5),
+    }
 }
 
 /// The colour `t` of the way from `a` to `b`, per channel, into `out`.
@@ -205,7 +227,16 @@ fn crop_index(c: Crop) -> usize {
 }
 
 fn terrain_palette(greens: &[String; 4]) -> TerrainPalette {
-    let crops = [Crop::Wheat, Crop::Rows, Crop::Plough, Crop::Stubble, Crop::Hay, Crop::Rape, Crop::Pasture].map(|c| crop_colour(c).map(|[r, g, b]| RGB { r, g, b }));
+    let crops = [
+        Crop::Wheat,
+        Crop::Rows,
+        Crop::Plough,
+        Crop::Stubble,
+        Crop::Hay,
+        Crop::Rape,
+        Crop::Pasture,
+    ]
+    .map(|c| crop_colour(c).map(|[r, g, b]| RGB { r, g, b }));
     TerrainPalette {
         lush: hex(&greens[0]),
         grass: hex(&greens[1]),
@@ -225,7 +256,16 @@ fn terrain_palette(greens: &[String; 4]) -> TerrainPalette {
 /// A placement's matrix: scaled, turned `yaw` about up, at (x, y, z).
 fn placed(sx: f64, sy: f64, sz: f64, yaw: f64, x: f64, y: f64, z: f64) -> Matrix {
     let mut m = [0f64; 16];
-    compose(sx, sy, sz, &quat_axis_angle(0.0, 1.0, 0.0, yaw), x, y, z, &mut m);
+    compose(
+        sx,
+        sy,
+        sz,
+        &quat_axis_angle(0.0, 1.0, 0.0, yaw),
+        x,
+        y,
+        z,
+        &mut m,
+    );
     m.map(|v| v as f32)
 }
 
@@ -233,12 +273,36 @@ fn placed(sx: f64, sy: f64, sz: f64, yaw: f64, x: f64, y: f64, z: f64) -> Matrix
 pub type Placements = BTreeMap<String, Vec<Matrix>>;
 
 /// A plant into `near` (`close`: a full model, and its placement in `plants`) or `far`, by its kind.
-fn put_plant(kind: &str, x: f64, y: f64, z: f64, scale: f64, up: f64, yaw: f64, close: bool, near: &mut Placements, far: &mut Placements, plants: &mut Vec<PlantPlacement>) {
+fn put_plant(
+    kind: &str,
+    x: f64,
+    y: f64,
+    z: f64,
+    scale: f64,
+    up: f64,
+    yaw: f64,
+    close: bool,
+    near: &mut Placements,
+    far: &mut Placements,
+    plants: &mut Vec<PlantPlacement>,
+) {
     if close {
-        plants.push(PlantPlacement { key: kind.to_string(), x, y, z, sx: scale, sy: up, sz: scale, yaw });
+        plants.push(PlantPlacement {
+            key: kind.to_string(),
+            x,
+            y,
+            z,
+            sx: scale,
+            sy: up,
+            sz: scale,
+            yaw,
+        });
     }
     let bucket = if close { near } else { far };
-    bucket.entry(kind.to_string()).or_default().push(placed(scale, up, scale, yaw, x, y, z));
+    bucket
+        .entry(kind.to_string())
+        .or_default()
+        .push(placed(scale, up, scale, yaw, x, y, z));
 }
 
 fn scatter(x: f64, z: f64, rand: &mut Mulberry32, scale: f64) -> Matrix {
@@ -259,9 +323,14 @@ pub enum Sectors {
 impl Sectors {
     pub fn sector(&self, x: f64, z: f64) -> String {
         match *self {
-            Sectors::Squares(cell) => format!("{}:{}", js::number_to_string((x / cell).floor()), js::number_to_string((z / cell).floor())),
+            Sectors::Squares(cell) => format!(
+                "{}:{}",
+                js::number_to_string((x / cell).floor()),
+                js::number_to_string((z / cell).floor())
+            ),
             Sectors::Round { cx, cz } => {
-                let s = ((libm::atan2(z - cz, x - cx) / (PI * 2.0) + 1.0) * FOREST_SECTORS).floor() % FOREST_SECTORS;
+                let s = ((libm::atan2(z - cz, x - cx) / (PI * 2.0) + 1.0) * FOREST_SECTORS).floor()
+                    % FOREST_SECTORS;
                 js::number_to_string(s)
             }
         }
@@ -291,7 +360,13 @@ pub struct LawnPlacement {
 impl LawnPlacement {
     /// Which group an instance at (x, z) is drawn in (`cell`).
     pub fn cell_of(&self, x: f64, z: f64) -> Option<String> {
-        self.cell.map(|c| format!("{}:{}", js::number_to_string((x / c).floor()), js::number_to_string((z / c).floor())))
+        self.cell.map(|c| {
+            format!(
+                "{}:{}",
+                js::number_to_string((x / c).floor()),
+                js::number_to_string((z / c).floor())
+            )
+        })
     }
 }
 
@@ -307,7 +382,13 @@ static FLOWER_DRIFTS: LazyLock<FlowerDrifts> = LazyLock::new(|| {
     let base = json!({ "span": 6, "from": 0.6, "full": 0.76, "dense": 0.22, "single": 0.006 });
     let v = tuned("flowers", &base);
     let n = |k: &str| v[k].as_f64().unwrap_or(f64::NAN);
-    FlowerDrifts { span: n("span"), from: n("from"), full: n("full"), dense: n("dense"), single: n("single") }
+    FlowerDrifts {
+        span: n("span"),
+        from: n("from"),
+        full: n("full"),
+        dense: n("dense"),
+        single: n("single"),
+    }
 });
 
 /// The patches of small flowers where the lawn's flowers gather (see the TS).
@@ -335,7 +416,10 @@ static FLOWER_PATCHES: LazyLock<FlowerPatches> = LazyLock::new(|| {
         dense: n("dense"),
         kinds: [s(0), s(1), s(2)],
         kind_span: n("kindSpan"),
-        split: [v["split"][0].as_f64().unwrap_or(f64::NAN), v["split"][1].as_f64().unwrap_or(f64::NAN)],
+        split: [
+            v["split"][0].as_f64().unwrap_or(f64::NAN),
+            v["split"][1].as_f64().unwrap_or(f64::NAN),
+        ],
         cell: n("cell"),
     }
 });
@@ -344,11 +428,20 @@ static FLOWER_PATCHES: LazyLock<FlowerPatches> = LazyLock::new(|| {
 /// made in another order keep the same landscape.
 fn canonical_json(v: &Value) -> String {
     match v {
-        Value::Array(a) => format!("[{}]", a.iter().map(canonical_json).collect::<Vec<_>>().join(",")),
+        Value::Array(a) => format!(
+            "[{}]",
+            a.iter().map(canonical_json).collect::<Vec<_>>().join(",")
+        ),
         Value::Object(o) => {
             let mut keys: Vec<&String> = o.keys().filter(|k| !o[*k].is_null()).collect();
             keys.sort();
-            format!("{{{}}}", keys.iter().map(|k| format!("{}:{}", js::stringify(k), canonical_json(&o[*k]))).collect::<Vec<_>>().join(","))
+            format!(
+                "{{{}}}",
+                keys.iter()
+                    .map(|k| format!("{}:{}", js::stringify(k), canonical_json(&o[*k])))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            )
         }
         other => js::stringify(other),
     }
@@ -356,7 +449,12 @@ fn canonical_json(v: &Value) -> String {
 
 /// The same road laid out again (not just another object of it): its middle, width, kind, ends and decks.
 fn same_road(a: &RoadPlan, b: &RoadPlan) -> bool {
-    a.width == b.width && a.kind == b.kind && a.ends == b.ends && a.points == b.points && a.bridge == b.bridge && a.bridges.as_deref().unwrap_or(&[]) == b.bridges.as_deref().unwrap_or(&[])
+    a.width == b.width
+        && a.kind == b.kind
+        && a.ends == b.ends
+        && a.points == b.points
+        && a.bridge == b.bridge
+        && a.bridges.as_deref().unwrap_or(&[]) == b.bridges.as_deref().unwrap_or(&[])
 }
 
 /// A relief grid's checksum (for `LandscapeLayout::key`).
@@ -365,7 +463,12 @@ fn relief_sum(cols: f64, rows: f64, h: &[f64]) -> String {
     for &v in h {
         s = js::imul(s as i32 ^ js::to_int32(v), 0x01000193) as u32;
     }
-    format!("{}x{}:{}", js::number_to_string(cols), js::number_to_string(rows), js::to_radix(u64::from(s), 36))
+    format!(
+        "{}x{}:{}",
+        js::number_to_string(cols),
+        js::number_to_string(rows),
+        js::to_radix(u64::from(s), 36)
+    )
 }
 
 /// A big world's relief grid in metres over the built level, and how steeply the land may rise from what is built.
@@ -423,7 +526,12 @@ pub struct Growth {
 
 impl Default for Growth {
     fn default() -> Self {
-        Growth { lawn_density: 1.0, lawn_lod: 0, woods_cell: 0.0, big_woods_cell: BIG_WOODS_CELL }
+        Growth {
+            lawn_density: 1.0,
+            lawn_lod: 0,
+            woods_cell: 0.0,
+            big_woods_cell: BIG_WOODS_CELL,
+        }
     }
 }
 
@@ -493,19 +601,45 @@ impl<'w> LandscapeLayout<'w> {
     pub fn new(world: &'w WorldStructure, growth: Growth) -> Self {
         let meta = world.meta.as_ref();
         let (w, d) = (world.width, ground_depth(world));
-        let land = meta.and_then(|m| m.world.as_ref()).map(|l| l.landscape.clone()).unwrap_or_else(client_base::protocol_town::default_landscape);
-        let big = meta.and_then(|m| m.world.as_ref()).is_some_and(|l| l.size == Some(WorldSize::Big));
+        let land = meta
+            .and_then(|m| m.world.as_ref())
+            .map(|l| l.landscape.clone())
+            .unwrap_or_else(client_base::protocol_town::default_landscape);
+        let big = meta
+            .and_then(|m| m.world.as_ref())
+            .is_some_and(|l| l.size == Some(WorldSize::Big));
         let built = big.then(|| Self::built_field(world, w, d));
         let relief = match (built.is_some(), meta.and_then(|m| m.relief.as_ref())) {
-            (true, Some(r)) if r.cell > 0.0 && r.cols > 0.0 && r.rows > 0.0 && r.h.len() as f64 >= r.cols * r.rows => {
-                Some(ReliefGrid { cell: r.cell, cols: r.cols, rows: r.rows, h: r.h.iter().map(|v| (v / 10.0) as f32).collect(), slope: land.slope.unwrap_or(RELIEF_SLOPE) })
+            (true, Some(r))
+                if r.cell > 0.0
+                    && r.cols > 0.0
+                    && r.rows > 0.0
+                    && r.h.len() as f64 >= r.cols * r.rows =>
+            {
+                Some(ReliefGrid {
+                    cell: r.cell,
+                    cols: r.cols,
+                    rows: r.rows,
+                    h: r.h.iter().map(|v| (v / 10.0) as f32).collect(),
+                    slope: land.slope.unwrap_or(RELIEF_SLOPE),
+                })
             }
             _ => None,
         };
         let zone_list: &[WorldZone] = meta.and_then(|m| m.zones.as_deref()).unwrap_or(&[]);
-        let zones_today = (built.is_some() && !zone_list.is_empty()).then(|| ZoneField::new(zone_list, w, d, None));
-        let drawn_watered = land.water.is_some() || zones_today.as_ref().is_some_and(|z| z.has(ZoneKind::Water));
-        let orchards = if built.is_some() { zone_list.iter().filter(|z| z.kind == ZoneKind::Orchard).cloned().collect() } else { Vec::new() };
+        let zones_today = (built.is_some() && !zone_list.is_empty())
+            .then(|| ZoneField::new(zone_list, w, d, None));
+        let drawn_watered =
+            land.water.is_some() || zones_today.as_ref().is_some_and(|z| z.has(ZoneKind::Water));
+        let orchards = if built.is_some() {
+            zone_list
+                .iter()
+                .filter(|z| z.kind == ZoneKind::Orchard)
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
         let beach = land.beach.unwrap_or(BEACH);
         let palette = terrain_palette(&land.grass);
         let mut me = LandscapeLayout {
@@ -534,7 +668,10 @@ impl<'w> LandscapeLayout<'w> {
             wet_sd: None,
             edge_wet: None,
             edge_rims: None,
-            field_water: LandWater { any: false, sea: false },
+            field_water: LandWater {
+                any: false,
+                sea: false,
+            },
             field_top: 0.0,
             cover_seen: None,
             land_version: 0,
@@ -597,15 +734,33 @@ impl<'w> LandscapeLayout<'w> {
             distance_to_town: &distance,
             follows: self.surface.is_some(),
             water: Some(WATER_Y),
-            surface: if self.surface.is_some() { Some(&surface) } else { None },
+            surface: if self.surface.is_some() {
+                Some(&surface)
+            } else {
+                None
+            },
         };
-        CountryRoads::new(&land, world, world.meta.as_ref().and_then(|m| m.name.as_deref()).unwrap_or(""))
+        CountryRoads::new(
+            &land,
+            world,
+            world
+                .meta
+                .as_ref()
+                .and_then(|m| m.name.as_deref())
+                .unwrap_or(""),
+        )
     }
 
     /// Whether `world` is another town on the land this landscape was laid out for, which it can take on in place
     /// (`relayout`).
     pub fn can_relay(&self, world: &WorldStructure) -> bool {
-        self.surface.is_some() && world.meta.as_ref().and_then(|m| m.land.as_ref()).is_some_and(|l| l.seeded == "follow") && Self::relay_key(world) == Self::relay_key(self.laid_out)
+        self.surface.is_some()
+            && world
+                .meta
+                .as_ref()
+                .and_then(|m| m.land.as_ref())
+                .is_some_and(|l| l.seeded == "follow")
+            && Self::relay_key(world) == Self::relay_key(self.laid_out)
     }
 
     /// Whether `world` lays out the same town as the one laid out (the same land, roads and lots).
@@ -616,8 +771,18 @@ impl<'w> LandscapeLayout<'w> {
         if la != lb {
             return false;
         }
-        let rects = |w: &WorldStructure| w.plots.iter().map(|p| [p.x, p.z, p.w, p.d]).collect::<Vec<_>>();
-        let roads = |w: &WorldStructure| w.meta.as_ref().and_then(|m| m.roads.clone()).unwrap_or_default();
+        let rects = |w: &WorldStructure| {
+            w.plots
+                .iter()
+                .map(|p| [p.x, p.z, p.w, p.d])
+                .collect::<Vec<_>>()
+        };
+        let roads = |w: &WorldStructure| {
+            w.meta
+                .as_ref()
+                .and_then(|m| m.roads.clone())
+                .unwrap_or_default()
+        };
         a.plots.len() == world.plots.len() && rects(a) == rects(world) && roads(a) == roads(world)
     }
 
@@ -625,9 +790,28 @@ impl<'w> LandscapeLayout<'w> {
     pub fn relay_key(world: &WorldStructure) -> String {
         let meta = world.meta.as_ref();
         let look = meta.and_then(|m| m.world.as_ref());
-        let options = look.and_then(|l| l.options.as_ref()).map(|o| format!(":o{}", canonical_json(&serde_json::to_value(o).unwrap_or(Value::Null)))).unwrap_or_default();
-        let relief = meta.and_then(|m| m.relief.as_ref()).map(|r| format!(":r{}", relief_sum(r.cols, r.rows, &r.h))).unwrap_or_default();
-        let look = look.map(|l| format!(":{}:{}", l.kind, canonical_json(&serde_json::to_value(&l.landscape).unwrap_or(Value::Null)))).unwrap_or_default();
+        let options = look
+            .and_then(|l| l.options.as_ref())
+            .map(|o| {
+                format!(
+                    ":o{}",
+                    canonical_json(&serde_json::to_value(o).unwrap_or(Value::Null))
+                )
+            })
+            .unwrap_or_default();
+        let relief = meta
+            .and_then(|m| m.relief.as_ref())
+            .map(|r| format!(":r{}", relief_sum(r.cols, r.rows, &r.h)))
+            .unwrap_or_default();
+        let look = look
+            .map(|l| {
+                format!(
+                    ":{}:{}",
+                    l.kind,
+                    canonical_json(&serde_json::to_value(&l.landscape).unwrap_or(Value::Null))
+                )
+            })
+            .unwrap_or_default();
         format!(
             "{}:{}x{}:{}{look}{options}{relief}",
             js::number_to_string(meta.and_then(|m| m.seed).unwrap_or(1.0)),
@@ -644,7 +828,10 @@ impl<'w> LandscapeLayout<'w> {
         if meta.is_some_and(|m| m.land.is_some()) {
             return format!("{}:L", Self::base_key(world));
         }
-        let zones = meta.and_then(|m| m.zones.as_ref()).map(|z| format!(":z{}", z.len())).unwrap_or_default();
+        let zones = meta
+            .and_then(|m| m.zones.as_ref())
+            .map(|z| format!(":z{}", z.len()))
+            .unwrap_or_default();
         format!("{}{zones}", Self::base_key(world))
     }
 
@@ -652,14 +839,53 @@ impl<'w> LandscapeLayout<'w> {
     pub fn base_key(world: &WorldStructure) -> String {
         let meta = world.meta.as_ref();
         let look = meta.and_then(|m| m.world.as_ref());
-        let mut streets: Vec<String> = meta.and_then(|m| m.streets.as_ref()).into_iter().flatten().map(|s| js::number_to_string(s.z)).collect();
-        streets.extend(meta.and_then(|m| m.roads.as_ref()).into_iter().flatten().map(|r| {
-            let p = r.points.first().map(|p| format!("{},{}", js::number_to_string(p[0]), js::number_to_string(p[1]))).unwrap_or_default();
-            format!("{p}:{}", r.points.len())
-        }));
-        let options = look.and_then(|l| l.options.as_ref()).map(|o| format!(":o{}", canonical_json(&serde_json::to_value(o).unwrap_or(Value::Null)))).unwrap_or_default();
-        let relief = meta.and_then(|m| m.relief.as_ref()).map(|r| format!(":r{}", relief_sum(r.cols, r.rows, &r.h))).unwrap_or_default();
-        let look = look.map(|l| format!(":{}:{}", l.kind, canonical_json(&serde_json::to_value(&l.landscape).unwrap_or(Value::Null)))).unwrap_or_default();
+        let mut streets: Vec<String> = meta
+            .and_then(|m| m.streets.as_ref())
+            .into_iter()
+            .flatten()
+            .map(|s| js::number_to_string(s.z))
+            .collect();
+        streets.extend(
+            meta.and_then(|m| m.roads.as_ref())
+                .into_iter()
+                .flatten()
+                .map(|r| {
+                    let p = r
+                        .points
+                        .first()
+                        .map(|p| {
+                            format!(
+                                "{},{}",
+                                js::number_to_string(p[0]),
+                                js::number_to_string(p[1])
+                            )
+                        })
+                        .unwrap_or_default();
+                    format!("{p}:{}", r.points.len())
+                }),
+        );
+        let options = look
+            .and_then(|l| l.options.as_ref())
+            .map(|o| {
+                format!(
+                    ":o{}",
+                    canonical_json(&serde_json::to_value(o).unwrap_or(Value::Null))
+                )
+            })
+            .unwrap_or_default();
+        let relief = meta
+            .and_then(|m| m.relief.as_ref())
+            .map(|r| format!(":r{}", relief_sum(r.cols, r.rows, &r.h)))
+            .unwrap_or_default();
+        let look = look
+            .map(|l| {
+                format!(
+                    ":{}:{}",
+                    l.kind,
+                    canonical_json(&serde_json::to_value(&l.landscape).unwrap_or(Value::Null))
+                )
+            })
+            .unwrap_or_default();
         format!(
             "{}:{}x{}:{}:{}{look}{options}{relief}",
             js::number_to_string(meta.and_then(|m| m.seed).unwrap_or(1.0)),
@@ -678,50 +904,84 @@ impl<'w> LandscapeLayout<'w> {
         let field = self.height_field().cloned();
         let drawn = self.terrain_field.clone();
         self.laid_out = world;
-        let big = world.meta.as_ref().and_then(|m| m.world.as_ref()).is_some_and(|l| l.size == Some(WorldSize::Big));
+        let big = world
+            .meta
+            .as_ref()
+            .and_then(|m| m.world.as_ref())
+            .is_some_and(|l| l.size == Some(WorldSize::Big));
         self.built = big.then(|| Self::built_field(world, self.w, self.d));
         self.passes = town_exits(world);
         self.set_land(None);
         self.roads = self.lay_roads(world);
         let now = self.height_field()?;
         let (cols, rows) = (now.cols, now.rows);
-        let (mut i0, mut j0, mut i1, mut j1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut i0, mut j0, mut i1, mut j1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         let mut take = |i: f64, j: f64| {
             i0 = i0.min(i);
             j0 = j0.min(j);
             i1 = i1.max(i + 1.0);
             j1 = j1.max(j + 1.0);
         };
-        let same = field.as_ref().is_some_and(|f| f.cols == cols && f.rows == rows);
+        let same = field
+            .as_ref()
+            .is_some_and(|f| f.cols == cols && f.rows == rows);
         let terrain = self.terrain_field.as_ref();
         for k in 0..(cols * rows) as usize {
             let moved = match (&field, &drawn, terrain) {
-                (Some(f), Some(dr), Some(t)) if same => (f64::from(dr[k]) - f64::from(t[k])).abs() > 1e-3 || f.h[k] != now.h[k] || f.wl[k] != now.wl[k],
+                (Some(f), Some(dr), Some(t)) if same => {
+                    (f64::from(dr[k]) - f64::from(t[k])).abs() > 1e-3
+                        || f.h[k] != now.h[k]
+                        || f.wl[k] != now.wl[k]
+                }
                 _ => true,
             };
             if moved {
                 take((k as f64) % cols, (k as f64 / cols).floor());
             }
         }
-        if let Some(f) = field.as_ref().filter(|f| same && f.cover.len() == now.cover.len()) {
+        if let Some(f) = field
+            .as_ref()
+            .filter(|f| same && f.cover.len() == now.cover.len())
+        {
             let cw = ((cols * LAND_CELL) / COVER_CELL).ceil();
             for k in 0..now.cover.len() {
                 if f.cover[k] == now.cover[k] {
                     continue;
                 }
-                let (x, z) = ((k as f64 % cw) * COVER_CELL, (k as f64 / cw).floor() * COVER_CELL);
+                let (x, z) = (
+                    (k as f64 % cw) * COVER_CELL,
+                    (k as f64 / cw).floor() * COVER_CELL,
+                );
                 take((x / LAND_CELL).floor(), (z / LAND_CELL).floor());
-                take((cols - 1.0).min(((x + COVER_CELL) / LAND_CELL).ceil()), (rows - 1.0).min(((z + COVER_CELL) / LAND_CELL).ceil()));
+                take(
+                    (cols - 1.0).min(((x + COVER_CELL) / LAND_CELL).ceil()),
+                    (rows - 1.0).min(((z + COVER_CELL) / LAND_CELL).ceil()),
+                );
             }
         }
-        let mut bx = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        let mut bx = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
         let mut add = |x0: f64, z0: f64, x1: f64, z1: f64| {
             bx[0] = bx[0].min(x0);
             bx[1] = bx[1].min(z0);
             bx[2] = bx[2].max(x1);
             bx[3] = bx[3].max(z1);
         };
-        let roads_of = |w: &WorldStructure| w.meta.as_ref().and_then(|m| m.roads.clone()).unwrap_or_default();
+        let roads_of = |w: &WorldStructure| {
+            w.meta
+                .as_ref()
+                .and_then(|m| m.roads.clone())
+                .unwrap_or_default()
+        };
         for (a, b) in [(before, world), (world, before)] {
             let others = roads_of(b);
             for r in roads_of(a) {
@@ -734,28 +994,57 @@ impl<'w> LandscapeLayout<'w> {
                 }
             }
             for p in &a.plots {
-                if !b.plots.iter().any(|q| q.x == p.x && q.z == p.z && q.w == p.w && q.d == p.d) {
-                    add(p.x - RELAY_REACH, p.z - RELAY_REACH, p.x + p.w + RELAY_REACH, p.z + p.d + RELAY_REACH);
+                if !b
+                    .plots
+                    .iter()
+                    .any(|q| q.x == p.x && q.z == p.z && q.w == p.w && q.d == p.d)
+                {
+                    add(
+                        p.x - RELAY_REACH,
+                        p.z - RELAY_REACH,
+                        p.x + p.w + RELAY_REACH,
+                        p.z + p.d + RELAY_REACH,
+                    );
                 }
             }
         }
         if bx[0] <= bx[2] {
-            take(0f64.max((bx[0] / LAND_CELL).floor()), 0f64.max((bx[1] / LAND_CELL).floor()));
-            take((cols - 1.0).min((bx[2] / LAND_CELL).ceil()), (rows - 1.0).min((bx[3] / LAND_CELL).ceil()));
+            take(
+                0f64.max((bx[0] / LAND_CELL).floor()),
+                0f64.max((bx[1] / LAND_CELL).floor()),
+            );
+            take(
+                (cols - 1.0).min((bx[2] / LAND_CELL).ceil()),
+                (rows - 1.0).min((bx[3] / LAND_CELL).ceil()),
+            );
         }
         if i0 > i1 {
             return None;
         }
-        let rect = LandRect { i0: i0.max(0.0), j0: j0.max(0.0), i1: i1.min(cols), j1: j1.min(rows) };
+        let rect = LandRect {
+            i0: i0.max(0.0),
+            j0: j0.max(0.0),
+            i1: i1.min(cols),
+            j1: j1.min(rows),
+        };
         Some(Relaid {
             rect,
-            bx: [rect.i0 * LAND_CELL - RELAY_REACH, rect.j0 * LAND_CELL - RELAY_REACH, rect.i1 * LAND_CELL + RELAY_REACH, rect.j1 * LAND_CELL + RELAY_REACH],
+            bx: [
+                rect.i0 * LAND_CELL - RELAY_REACH,
+                rect.j0 * LAND_CELL - RELAY_REACH,
+                rect.i1 * LAND_CELL + RELAY_REACH,
+                rect.j1 * LAND_CELL + RELAY_REACH,
+            ],
         })
     }
 
     /// The woods' trees and bushes within `range` m of a point (those near the town only), for the birds.
     pub fn woods_near(&self, x: f64, z: f64, range: f64) -> Vec<PlantPlacement> {
-        self.near_woods.iter().filter(|p| libm::hypot(p.x - x, p.z - z) < range).cloned().collect()
+        self.near_woods
+            .iter()
+            .filter(|p| libm::hypot(p.x - x, p.z - z) < range)
+            .cloned()
+            .collect()
     }
 
     /// Whether mountains rise round the town (the haze is thinner, so they're seen).
@@ -784,7 +1073,13 @@ impl<'w> LandscapeLayout<'w> {
         self.edge_rims = None;
         self.cover_seen = None;
         self.field_zones = None;
-        if land.is_some() || self.laid_out.meta.as_ref().is_some_and(|m| m.land.is_some()) {
+        if land.is_some()
+            || self
+                .laid_out
+                .meta
+                .as_ref()
+                .is_some_and(|m| m.land.is_some())
+        {
             self.adopt_land(land);
         }
         self.land_version += 1;
@@ -807,7 +1102,12 @@ impl<'w> LandscapeLayout<'w> {
                 self.stale = None;
                 self.terrain_field = Some(lots_filled(surface, plots));
                 if let Some(m) = change.rect {
-                    out = LandRect { i0: rect.i0.min(m.i0), j0: rect.j0.min(m.j0), i1: rect.i1.max(m.i1), j1: rect.j1.max(m.j1) };
+                    out = LandRect {
+                        i0: rect.i0.min(m.i0),
+                        j0: rect.j0.min(m.j0),
+                        i1: rect.i1.max(m.i1),
+                        j1: rect.j1.max(m.j1),
+                    };
                 }
             }
         }
@@ -827,18 +1127,34 @@ impl<'w> LandscapeLayout<'w> {
             return Vec::new();
         }
         let none = Vec::new();
-        let old = before.meta.as_ref().and_then(|m| m.roads.as_ref()).unwrap_or(&none);
-        let now = world.meta.as_ref().and_then(|m| m.roads.as_ref()).unwrap_or(&none);
-        if now == old && junction_key(world.junctions.as_deref()) == junction_key(before.junctions.as_deref()) {
+        let old = before
+            .meta
+            .as_ref()
+            .and_then(|m| m.roads.as_ref())
+            .unwrap_or(&none);
+        let now = world
+            .meta
+            .as_ref()
+            .and_then(|m| m.roads.as_ref())
+            .unwrap_or(&none);
+        if now == old
+            && junction_key(world.junctions.as_deref()) == junction_key(before.junctions.as_deref())
+        {
             return Vec::new();
         }
         let drawn = self.terrain_field.clone();
         self.laid_out = world;
-        let land = self.surface.take().map(|s| s.land).or(self.field_own.take());
+        let land = self
+            .surface
+            .take()
+            .map(|s| s.land)
+            .or(self.field_own.take());
         self.adopt_land(land);
         self.built_moved = true;
         self.land_version += 1;
-        let Some(field) = self.height_field() else { return Vec::new() };
+        let Some(field) = self.height_field() else {
+            return Vec::new();
+        };
         let (cols, rows) = (field.cols, field.rows);
         let mut blocks: Vec<(f64, [f64; 4])> = Vec::new();
         let mut take = |i0: f64, j0: f64, i1: f64, j1: f64| {
@@ -847,10 +1163,22 @@ impl<'w> LandscapeLayout<'w> {
             while bj * TAKEN_BLOCK < j1 {
                 let mut bi = (i0 / TAKEN_BLOCK).floor();
                 while bi * TAKEN_BLOCK < i1 {
-                    let r = [i0.max(bi * TAKEN_BLOCK), j0.max(bj * TAKEN_BLOCK), i1.min((bi + 1.0) * TAKEN_BLOCK), j1.min((bj + 1.0) * TAKEN_BLOCK)];
+                    let r = [
+                        i0.max(bi * TAKEN_BLOCK),
+                        j0.max(bj * TAKEN_BLOCK),
+                        i1.min((bi + 1.0) * TAKEN_BLOCK),
+                        j1.min((bj + 1.0) * TAKEN_BLOCK),
+                    ];
                     let key = bj * 65536.0 + bi;
                     match blocks.iter_mut().find(|(k, _)| *k == key) {
-                        Some((_, b)) => *b = [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])],
+                        Some((_, b)) => {
+                            *b = [
+                                b[0].min(r[0]),
+                                b[1].min(r[1]),
+                                b[2].max(r[2]),
+                                b[3].max(r[3]),
+                            ]
+                        }
                         None => blocks.push((key, r)),
                     }
                     bi += 1.0;
@@ -876,11 +1204,23 @@ impl<'w> LandscapeLayout<'w> {
             }
             let xs = r.points.iter().map(|p| p[0]);
             let zs = r.points.iter().map(|p| p[1]);
-            let (x0, x1) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
-            let (z0, z1) = zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
-            take((x0 / LAND_CELL).floor() - pad, (z0 / LAND_CELL).floor() - pad, (x1 / LAND_CELL).ceil() + pad, (z1 / LAND_CELL).ceil() + pad);
+            let (x0, x1) = xs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+                (a.min(v), b.max(v))
+            });
+            let (z0, z1) = zs.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+                (a.min(v), b.max(v))
+            });
+            take(
+                (x0 / LAND_CELL).floor() - pad,
+                (z0 / LAND_CELL).floor() - pad,
+                (x1 / LAND_CELL).ceil() + pad,
+                (z1 / LAND_CELL).ceil() + pad,
+            );
         }
-        blocks.into_iter().map(|(_, [i0, j0, i1, j1])| LandRect { i0, j0, i1, j1 }).collect()
+        blocks
+            .into_iter()
+            .map(|(_, [i0, j0, i1, j1])| LandRect { i0, j0, i1, j1 })
+            .collect()
     }
 
     /// An earth stroke done over the samples in `rect`, on a land its town follows: the land settled under what is
@@ -900,7 +1240,12 @@ impl<'w> LandscapeLayout<'w> {
             return;
         }
         self.stale = Some(match self.stale {
-            Some(s) => LandRect { i0: s.i0.min(rect.i0), j0: s.j0.min(rect.j0), i1: s.i1.max(rect.i1), j1: s.j1.max(rect.j1) },
+            Some(s) => LandRect {
+                i0: s.i0.min(rect.i0),
+                j0: s.j0.min(rect.j0),
+                i1: s.i1.max(rect.i1),
+                j1: s.j1.max(rect.j1),
+            },
             None => rect,
         });
     }
@@ -920,14 +1265,20 @@ impl<'w> LandscapeLayout<'w> {
             }
             None => {
                 self.surface = surface_of(world, None);
-                self.field_own = match (&self.surface, world.meta.as_ref().and_then(|m| m.land.as_ref())) {
+                self.field_own = match (
+                    &self.surface,
+                    world.meta.as_ref().and_then(|m| m.land.as_ref()),
+                ) {
                     (None, Some(file)) => Some(decode_land(file)),
                     _ => None,
                 };
             }
         }
         self.stale = None;
-        self.terrain_field = self.surface.as_ref().map(|s| lots_filled(s, world.plots.len()));
+        self.terrain_field = self
+            .surface
+            .as_ref()
+            .map(|s| lots_filled(s, world.plots.len()));
         self.cover_seen = None;
         self.measure_land(None);
     }
@@ -939,7 +1290,12 @@ impl<'w> LandscapeLayout<'w> {
         if let Some(t) = &self.terrain_field {
             let fresh = match self.stale {
                 None => true,
-                Some(r) => x < (r.i0 - 1.0) * LAND_CELL || z < (r.j0 - 1.0) * LAND_CELL || x > r.i1 * LAND_CELL || z > r.j1 * LAND_CELL,
+                Some(r) => {
+                    x < (r.i0 - 1.0) * LAND_CELL
+                        || z < (r.j0 - 1.0) * LAND_CELL
+                        || x > r.i1 * LAND_CELL
+                        || z > r.j1 * LAND_CELL
+                }
             };
             if fresh {
                 return between(t, field.cols, field.rows, x, z);
@@ -1002,7 +1358,12 @@ impl<'w> LandscapeLayout<'w> {
                     let mut mask = vec![0u8; (gw * gd) as usize];
                     for j in 0..gd as usize {
                         for i in 0..gw as usize {
-                            if cover_at(land, (i as f64 + 0.5) * ZONE_CELL, (j as f64 + 0.5) * ZONE_CELL) == value {
+                            if cover_at(
+                                land,
+                                (i as f64 + 0.5) * ZONE_CELL,
+                                (j as f64 + 0.5) * ZONE_CELL,
+                            ) == value
+                            {
                                 mask[j * gw as usize + i] = 1;
                             }
                         }
@@ -1028,8 +1389,10 @@ impl<'w> LandscapeLayout<'w> {
                     }
                 }
                 None => {
-                    let refs: Vec<(ZoneKind, &[u8])> = masks.iter().map(|(k, m)| (*k, m.as_slice())).collect();
-                    self.field_zones = Some(ZoneField::new(self.zone_list, self.w, self.d, Some(&refs)));
+                    let refs: Vec<(ZoneKind, &[u8])> =
+                        masks.iter().map(|(k, m)| (*k, m.as_slice())).collect();
+                    self.field_zones =
+                        Some(ZoneField::new(self.zone_list, self.w, self.d, Some(&refs)));
                 }
             }
         }
@@ -1041,7 +1404,9 @@ impl<'w> LandscapeLayout<'w> {
         if let Some(f) = self.height_field() {
             return cover_at(f, x, z);
         }
-        let Some(zones) = &self.zones_today else { return COVER.open };
+        let Some(zones) = &self.zones_today else {
+            return COVER.open;
+        };
         if zones.edge(ZoneKind::Fields, x, z) > 0.0 {
             COVER.fields
         } else if zones.edge(ZoneKind::Woods, x, z) > 0.0 {
@@ -1056,23 +1421,48 @@ impl<'w> LandscapeLayout<'w> {
     /// The height the rock, the snow and the treeline go by.
     fn peaks(&self) -> f64 {
         let top = self.land.mountains.unwrap_or(0.0);
-        if self.height_field().is_some() && self.field_top > LAND_PEAKS { top.max(self.field_top) } else { top }
+        if self.height_field().is_some() && self.field_top > LAND_PEAKS {
+            top.max(self.field_top)
+        } else {
+            top
+        }
     }
 
     /// Metres past the shoreline of the sea or the lake (above 0 in the water, below 0 on land); -Infinity without water.
     pub fn water_edge(&self, x: f64, z: f64) -> f64 {
-        let Some(field) = self.height_field() else { return self.drawn_water_edge(x, z) };
-        let mut e = wet_edge_at(field, self.wet_sd.as_deref(), x, z, self.edge_wet.as_deref());
+        let Some(field) = self.height_field() else {
+            return self.drawn_water_edge(x, z);
+        };
+        let mut e = wet_edge_at(
+            field,
+            self.wet_sd.as_deref(),
+            x,
+            z,
+            self.edge_wet.as_deref(),
+        );
         if x >= 0.0 && z >= 0.0 && x <= self.w && z <= self.d {
             return self.shore_in(x, z, e);
         }
         let (cx, cz) = (self.w.min(x.max(0.0)), self.d.min(z.max(0.0)));
         let out = libm::hypot(x - cx, z - cz);
         let k = smoothstep(0.0, ROUND_IN, out);
-        let grid = if k > 0.0 && edge_water_at(field, self.edge_wet.as_deref(), x, z) != EDGE_POND { self.past_water() } else { None };
+        let grid = if k > 0.0 && edge_water_at(field, self.edge_wet.as_deref(), x, z) != EDGE_POND {
+            self.past_water()
+        } else {
+            None
+        };
         if let Some((grid, metres)) = grid {
             let g = water_grid_at(grid, x, z);
-            let own = if g > e { e + (g - e) * self.sea_past(grid, cx + ((x - cx) / out) * ROUND_IN, cz + ((z - cz) / out) * ROUND_IN) } else { e };
+            let own = if g > e {
+                e + (g - e)
+                    * self.sea_past(
+                        grid,
+                        cx + ((x - cx) / out) * ROUND_IN,
+                        cz + ((z - cz) / out) * ROUND_IN,
+                    )
+            } else {
+                e
+            };
             e = own + (water_grid_at(metres, x, z) - own) * k;
         }
         self.down_valleys(x, z, e)
@@ -1104,7 +1494,9 @@ impl<'w> LandscapeLayout<'w> {
         if g <= e {
             return e;
         }
-        e + (g - e) * (1.0 - smoothstep(0.0, BLEND_IN, d)) * self.sea_past(&grid.expect("a grid").0, px, pz)
+        e + (g - e)
+            * (1.0 - smoothstep(0.0, BLEND_IN, d))
+            * self.sea_past(&grid.expect("a grid").0, px, pz)
     }
 
     fn sea_past(&self, grid: &WaterGrid, px: f64, pz: f64) -> f64 {
@@ -1117,9 +1509,19 @@ impl<'w> LandscapeLayout<'w> {
             return h;
         }
         let field = self.height_field().expect("a height field");
-        let e = wet_edge_at(field, self.wet_sd.as_deref(), x, z, self.edge_wet.as_deref());
+        let e = wet_edge_at(
+            field,
+            self.wet_sd.as_deref(),
+            x,
+            z,
+            self.edge_wet.as_deref(),
+        );
         let moved = self.shore_in(x, z, e) - e;
-        if moved > 0.0 { h + (self.bank(h, e + moved) - h) * smoothstep(0.0, 1.0, moved) } else { h }
+        if moved > 0.0 {
+            h + (self.bank(h, e + moved) - h) * smoothstep(0.0, 1.0, moved)
+        } else {
+            h
+        }
     }
 
     /// The field's water rounded past its edge and its shore as metres from it: made when first asked after the
@@ -1132,7 +1534,16 @@ impl<'w> LandscapeLayout<'w> {
                 let pad = ((self.ring + 16.0) / ROUND_CELL).ceil() * ROUND_CELL;
                 let (w, d) = (self.w, self.d);
                 let (x0, z0, x1, z1) = (BLEND_IN, BLEND_IN, w - BLEND_IN, d - BLEND_IN);
-                let edge = |x: f64, z: f64| carried_wet_edge_at(field, Some(wet_sd), x, z, self.edge_wet.as_deref(), self.edge_rims.as_deref());
+                let edge = |x: f64, z: f64| {
+                    carried_wet_edge_at(
+                        field,
+                        Some(wet_sd),
+                        x,
+                        z,
+                        self.edge_wet.as_deref(),
+                        self.edge_rims.as_deref(),
+                    )
+                };
                 let held = |x: f64, z: f64| x >= x0 && z >= z0 && x <= x1 && z <= z1;
                 let grid = rounded_water(-pad, -pad, w + pad, d + pad, &edge, Some(&held));
                 let metres = water_metres(&grid);
@@ -1161,17 +1572,38 @@ impl<'w> LandscapeLayout<'w> {
     fn drawn_water_edge(&self, x: f64, z: f64) -> f64 {
         match &self.land.water {
             None => match &self.zones_today {
-                Some(zones) => zones.edge(ZoneKind::Water, x, z) - (fbm(x * 0.03, z * 0.03, self.seed + 61.0, 3, 0.0) - 0.45) * 6.0,
+                Some(zones) => {
+                    zones.edge(ZoneKind::Water, x, z)
+                        - (fbm(x * 0.03, z * 0.03, self.seed + 61.0, 3, 0.0) - 0.45) * 6.0
+                }
                 None => f64::NEG_INFINITY,
             },
             Some(LandscapeWater::Sea { side, shore }) => {
-                let past = if *side == WaterSide::Zmin { -z } else { z - self.d };
+                let past = if *side == WaterSide::Zmin {
+                    -z
+                } else {
+                    z - self.d
+                };
                 past - shore - fbm(x * 0.02, 3.7, self.seed + 61.0, 3, 0.0) * 8.0
             }
-            Some(LandscapeWater::Lake { x: wx, z: wz, rx, rz }) => {
+            Some(LandscapeWater::Lake {
+                x: wx,
+                z: wz,
+                rx,
+                rz,
+            }) => {
                 let dx = (x - wx) / rx;
                 let dz = (z - wz) / rz;
-                let r = libm::hypot(dx, dz) * (1.0 + (fbm(libm::atan2(dz, dx) * 1.3 + 9.0, 0.5, self.seed + 67.0, 2, 0.0) - 0.5) * 0.25);
+                let r = libm::hypot(dx, dz)
+                    * (1.0
+                        + (fbm(
+                            libm::atan2(dz, dx) * 1.3 + 9.0,
+                            0.5,
+                            self.seed + 67.0,
+                            2,
+                            0.0,
+                        ) - 0.5)
+                            * 0.25);
                 (1.0 - r) * rx.min(*rz)
             }
         }
@@ -1181,9 +1613,13 @@ impl<'w> LandscapeLayout<'w> {
     pub fn distance_to_town(&self, x: f64, z: f64) -> f64 {
         let dx = (-x).max(0.0).max(x - self.w);
         let dz = (-z).max(0.0).max(z - self.d);
-        let Some(b) = &self.built else { return libm::hypot(dx, dz) };
-        let cx = 0f64.max(((b.gw - 1) as f64).min((self.w.min(x.max(0.0)) / BUILT_CELL).floor())) as usize;
-        let cz = 0f64.max(((b.gd - 1) as f64).min((self.d.min(z.max(0.0)) / BUILT_CELL).floor())) as usize;
+        let Some(b) = &self.built else {
+            return libm::hypot(dx, dz);
+        };
+        let cx = 0f64.max(((b.gw - 1) as f64).min((self.w.min(x.max(0.0)) / BUILT_CELL).floor()))
+            as usize;
+        let cz = 0f64.max(((b.gd - 1) as f64).min((self.d.min(z.max(0.0)) / BUILT_CELL).floor()))
+            as usize;
         libm::hypot(dx, dz) + f64::from(b.dist[cz * b.gw + cx])
     }
 
@@ -1205,7 +1641,13 @@ impl<'w> LandscapeLayout<'w> {
         for p in &world.plots {
             mark(p.x, p.z, p.x + p.w, p.z + p.d);
         }
-        for r in world.meta.as_ref().and_then(|m| m.roads.as_ref()).into_iter().flatten() {
+        for r in world
+            .meta
+            .as_ref()
+            .and_then(|m| m.roads.as_ref())
+            .into_iter()
+            .flatten()
+        {
             let half = r.width / 2.0 + 2.0;
             for i in 0..r.points.len().saturating_sub(1) {
                 let ([ax, az], [bx, bz]) = (r.points[i], r.points[i + 1]);
@@ -1267,12 +1709,23 @@ impl<'w> LandscapeLayout<'w> {
     /// surface anything stands on: a lot's pad, a road's height, else the graded land.
     pub fn height_at(&self, x: f64, z: f64) -> f64 {
         if self.surface.is_some() && x >= 0.0 && z >= 0.0 && x <= self.w && z <= self.d {
-            return if self.stale.is_some() { self.stale_at(x, z) } else { self.built_at(x, z) };
+            return if self.stale.is_some() {
+                self.stale_at(x, z)
+            } else {
+                self.built_at(x, z)
+            };
         }
         let h = self.ground(x, z);
-        let Some(road) = self.roads.near(x, z) else { return h };
+        let Some(road) = self.roads.near(x, z) else {
+            return h;
+        };
         // Level with the road across it, then graded back into the land beside it.
-        let t = 1.0 - smoothstep(road.width / 2.0 + 0.4, road.width / 2.0 + ROAD_VERGE, road.dist);
+        let t = 1.0
+            - smoothstep(
+                road.width / 2.0 + 0.4,
+                road.width / 2.0 + ROAD_VERGE,
+                road.dist,
+            );
         h + (road.h - 0.02 - h) * t
     }
 
@@ -1288,7 +1741,11 @@ impl<'w> LandscapeLayout<'w> {
 
     fn stale_at(&self, x: f64, z: f64) -> f64 {
         let r = self.stale.expect("a stroke going");
-        if x < (r.i0 - 1.0) * LAND_CELL || z < (r.j0 - 1.0) * LAND_CELL || x > r.i1 * LAND_CELL || z > r.j1 * LAND_CELL {
+        if x < (r.i0 - 1.0) * LAND_CELL
+            || z < (r.j0 - 1.0) * LAND_CELL
+            || x > r.i1 * LAND_CELL
+            || z > r.j1 * LAND_CELL
+        {
             return self.built_at(x, z);
         }
         land_height(self.height_field().expect("a height field"), x, z)
@@ -1326,7 +1783,11 @@ impl<'w> LandscapeLayout<'w> {
             return 0.0;
         }
         let ramp = if self.relief.is_some() {
-            smoothstep(EDGE_MOUNTAINS[0], EDGE_MOUNTAINS[1], libm::hypot((-x).max(0.0).max(x - self.w), (-z).max(0.0).max(z - self.d)))
+            smoothstep(
+                EDGE_MOUNTAINS[0],
+                EDGE_MOUNTAINS[1],
+                libm::hypot((-x).max(0.0).max(x - self.w), (-z).max(0.0).max(z - self.d)),
+            )
         } else {
             smoothstep(APRON + 10.0, APRON + 130.0, dist)
         };
@@ -1341,7 +1802,9 @@ impl<'w> LandscapeLayout<'w> {
                 continue;
             }
             let aside = ((x - e.x) * e.dz - (z - e.z) * e.dx).abs();
-            pass = pass.min(1.0 - smoothstep(0.0, 50.0, past) * (1.0 - smoothstep(14.0, 70.0, aside)) * 0.8);
+            pass = pass.min(
+                1.0 - smoothstep(0.0, 50.0, past) * (1.0 - smoothstep(14.0, 70.0, aside)) * 0.8,
+            );
         }
         let crest = ridged(x * 0.0075, z * 0.0075, self.seed + 211.0, 5);
         top * ramp * open * pass * (0.25 + 0.75 * crest)
@@ -1349,29 +1812,64 @@ impl<'w> LandscapeLayout<'w> {
 
     /// Height of the land before the roads are cut in (see the TS).
     pub fn ground(&self, x: f64, z: f64) -> f64 {
-        let Some(field) = self.height_field() else { return self.drawn_ground(x, z, true) };
+        let Some(field) = self.height_field() else {
+            return self.drawn_ground(x, z, true);
+        };
         let edge_wet = self.edge_wet.as_deref();
         if x >= 0.0 && z >= 0.0 && x <= self.w && z <= self.d {
             let h = self.land_in(x, z, self.field_at(x, z));
-            return if (x > (field.cols - 1.0) * LAND_CELL || z > (field.rows - 1.0) * LAND_CELL) && edge_water_at(field, edge_wet, x, z) == EDGE_POND { self.end_bank(field, x, z, h) } else { h };
+            return if (x > (field.cols - 1.0) * LAND_CELL || z > (field.rows - 1.0) * LAND_CELL)
+                && edge_water_at(field, edge_wet, x, z) == EDGE_POND
+            {
+                self.end_bank(field, x, z, h)
+            } else {
+                h
+            };
         }
         let cx = self.w.min(x.max(0.0));
         let cz = self.d.min(z.max(0.0));
         let pond = edge_water_at(field, edge_wet, x, z) == EDGE_POND;
-        let e = if pond { None } else { Some(self.water_edge(x, z)) };
+        let e = if pond {
+            None
+        } else {
+            Some(self.water_edge(x, z))
+        };
         let today = self.past_ground(x, z, e);
         let fade = 1.0 - smoothstep(0.0, LAND_EDGE_FADE, libm::hypot(x - cx, z - cz));
         if fade <= 0.0 {
             return self.valley(x, z, today);
         }
-        let edge = if pond { self.end_bank(field, cx, cz, self.field_at(cx, cz)) } else { self.land_in(cx, cz, self.field_at(cx, cz)) };
-        let base = self.past_ground(cx, cz, if pond { None } else { Some(self.water_edge(cx, cz)) });
+        let edge = if pond {
+            self.end_bank(field, cx, cz, self.field_at(cx, cz))
+        } else {
+            self.land_in(cx, cz, self.field_at(cx, cz))
+        };
+        let base = self.past_ground(
+            cx,
+            cz,
+            if pond {
+                None
+            } else {
+                Some(self.water_edge(cx, cz))
+            },
+        );
         let carry = match e {
             None => edge - base,
-            Some(e) => (edge.max(BANK_TOP) - base.max(BANK_TOP)) * (1.0 - smoothstep(-self.beach * 1.5, 0.0, e)),
+            Some(e) => {
+                (edge.max(BANK_TOP) - base.max(BANK_TOP))
+                    * (1.0 - smoothstep(-self.beach * 1.5, 0.0, e))
+            }
         };
         let h = today + carry * fade;
-        self.valley(x, z, if pond { h.max(WATER_Y + END_BANK * fade) } else { h })
+        self.valley(
+            x,
+            z,
+            if pond {
+                h.max(WATER_Y + END_BANK * fade)
+            } else {
+                h
+            },
+        )
     }
 
     /// The ground `h` past the land's edge at (x, z), opened into a valley where a river leaves the land. Only ever lowered.
@@ -1414,9 +1912,19 @@ impl<'w> LandscapeLayout<'w> {
 
     /// The box (m) of the land past the edge on each side whose ways out are not the same as `before`'s. None: none did.
     pub fn valleys_moved(&self, before: &[LandExit]) -> Option<[f64; 4]> {
-        let side_list = |list: &[LandExit], side: u8| list.iter().filter(|e| e.side == side).cloned().collect::<Vec<_>>();
+        let side_list = |list: &[LandExit], side: u8| {
+            list.iter()
+                .filter(|e| e.side == side)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
         let (size, _) = self.terrain_grid();
-        let (x0, z0, x1, z1) = (self.w / 2.0 - size / 2.0, self.d / 2.0 - size / 2.0, self.w / 2.0 + size / 2.0, self.d / 2.0 + size / 2.0);
+        let (x0, z0, x1, z1) = (
+            self.w / 2.0 - size / 2.0,
+            self.d / 2.0 - size / 2.0,
+            self.w / 2.0 + size / 2.0,
+            self.d / 2.0 + size / 2.0,
+        );
         let mut bx: Option<[f64; 4]> = None;
         for side in 0..4u8 {
             if side_list(before, side) == side_list(&self.exits, side) {
@@ -1429,7 +1937,12 @@ impl<'w> LandscapeLayout<'w> {
                 _ => [x0, z0, 0.0, z1],
             };
             bx = Some(match bx {
-                Some(b) => [b[0].min(ring[0]), b[1].min(ring[1]), b[2].max(ring[2]), b[3].max(ring[3])],
+                Some(b) => [
+                    b[0].min(ring[0]),
+                    b[1].min(ring[1]),
+                    b[2].max(ring[2]),
+                    b[3].max(ring[3]),
+                ],
                 None => ring,
             });
         }
@@ -1438,9 +1951,14 @@ impl<'w> LandscapeLayout<'w> {
 
     /// The ground `h` at (x, z), by the field's edge where a pond or a river reaches it, raised to the bank it ends behind.
     fn end_bank(&self, field: &Land, x: f64, z: f64, h: f64) -> f64 {
-        let k = ((field.rows - 1.0).min(0f64.max(js::round(z / LAND_CELL))) * field.cols + (field.cols - 1.0).min(0f64.max(js::round(x / LAND_CELL)))) as usize;
+        let k = ((field.rows - 1.0).min(0f64.max(js::round(z / LAND_CELL))) * field.cols
+            + (field.cols - 1.0).min(0f64.max(js::round(x / LAND_CELL)))) as usize;
         let level = field.wl[k];
-        if level != NONE && level != SEA_CM && level > field.h[k] { h.max((f64::from(level) / 100.0).max(WATER_Y) + END_BANK) } else { h }
+        if level != NONE && level != SEA_CM && level > field.h[k] {
+            h.max((f64::from(level) / 100.0).max(WATER_Y) + END_BANK)
+        } else {
+            h
+        }
     }
 
     /// `ground` as the landscape lays it out (without a height field); `dig`: its water's bed and banks too.
@@ -1451,9 +1969,19 @@ impl<'w> LandscapeLayout<'w> {
         let mut h = 0.0;
         if dist > APRON {
             let rise = smoothstep(APRON, APRON + l.rise, dist);
-            let open = if self.mountainous() { self.openness(z) } else { 1.0 };
-            let hills = (fbm(x * 0.018, z * 0.018, self.seed, 4, 0.0) * l.hills - (l.hills * 4.0) / 14.0) * (0.15 + 0.85 * open);
-            let rim_from = if self.zones_today.is_some() { libm::hypot((-x).max(0.0).max(x - self.w), (-z).max(0.0).max(z - self.d)) } else { dist - l.rim_from };
+            let open = if self.mountainous() {
+                self.openness(z)
+            } else {
+                1.0
+            };
+            let hills = (fbm(x * 0.018, z * 0.018, self.seed, 4, 0.0) * l.hills
+                - (l.hills * 4.0) / 14.0)
+                * (0.15 + 0.85 * open);
+            let rim_from = if self.zones_today.is_some() {
+                libm::hypot((-x).max(0.0).max(x - self.w), (-z).max(0.0).max(z - self.d))
+            } else {
+                dist - l.rim_from
+            };
             let rim = libm::pow(rim_from.max(0.0) / RING, 2.0) * l.rim * open;
             let low: f64 = if water { 0.0 } else { -0.4 };
             if self.relief.is_some() {
@@ -1461,7 +1989,12 @@ impl<'w> LandscapeLayout<'w> {
                 h = low.max(rise * hills + rim + r) + 0f64.max(self.mountain(x, z, dist) - 0.5 * r);
             } else {
                 let zoned = match &self.zones_today {
-                    Some(zones) => zones.share(ZoneKind::Hill, x, z, 40.0) * BIG_HILLS * (0.55 + 0.9 * fbm(x * 0.008 + 5.0, z * 0.008, self.seed + 303.0, 3, 0.0)),
+                    Some(zones) => {
+                        zones.share(ZoneKind::Hill, x, z, 40.0)
+                            * BIG_HILLS
+                            * (0.55
+                                + 0.9 * fbm(x * 0.008 + 5.0, z * 0.008, self.seed + 303.0, 3, 0.0))
+                    }
                     None => 0.0,
                 };
                 h = low.max(rise * (hills + zoned) + rim) + self.mountain(x, z, dist);
@@ -1521,15 +2054,27 @@ impl<'w> LandscapeLayout<'w> {
         }
         let mut g = r * (0.85 + 0.3 * fbm(x * 0.012, z * 0.012, self.seed + 517.0, 3, 0.0));
         if self.mountainous() && g > 15.0 {
-            g += g * 0.35 * (ridged(x * 0.0075, z * 0.0075, self.seed + 211.0, 5) - 0.5) * smoothstep(15.0, 25.0, g) * (0.4 + 0.6 * open);
+            g += g
+                * 0.35
+                * (ridged(x * 0.0075, z * 0.0075, self.seed + 211.0, 5) - 0.5)
+                * smoothstep(15.0, 25.0, g)
+                * (0.4 + 0.6 * open);
         }
-        smooth_min(g, self.relief.as_ref().expect("a relief").slope * 0f64.max(dist - APRON), RELIEF_BLEND)
+        smooth_min(
+            g,
+            self.relief.as_ref().expect("a relief").slope * 0f64.max(dist - APRON),
+            RELIEF_BLEND,
+        )
     }
 
     /// No trees above this (m) among mountains, give or take, and the alpine meadow from about here.
     fn tree_top(&self) -> f64 {
         let top = self.peaks();
-        if self.relief.is_some() && top != 0.0 { top * RELIEF_TREELINE } else { TREELINE }
+        if self.relief.is_some() && top != 0.0 {
+            top * RELIEF_TREELINE
+        } else {
+            TREELINE
+        }
     }
 
     /// The terrain's square (m across, centred on the town) and its quads across.
@@ -1545,7 +2090,10 @@ impl<'w> LandscapeLayout<'w> {
 
     /// The layout as it paints and grows: with the farmland's patchwork made for as long as it is borrowed.
     pub fn painter(&self) -> Painter<'_, 'w> {
-        Painter { l: self, pw: self.patchwork() }
+        Painter {
+            l: self,
+            pw: self.patchwork(),
+        }
     }
 
     /// The farmland's patchwork: a big world's fields where its field zones are (a height field's cover), an older
@@ -1555,12 +2103,24 @@ impl<'w> LandscapeLayout<'w> {
         let grid = match zones {
             Some(z) => {
                 if z.has(ZoneKind::Fields) {
-                    Some(self.land.fields.as_ref().map_or(FieldGrid { size: 34.0, angle: hash(3.0, 5.0, self.seed) * PI }, |g| FieldGrid { size: g.size, angle: g.angle }))
+                    Some(self.land.fields.as_ref().map_or(
+                        FieldGrid {
+                            size: 34.0,
+                            angle: hash(3.0, 5.0, self.seed) * PI,
+                        },
+                        |g| FieldGrid {
+                            size: g.size,
+                            angle: g.angle,
+                        },
+                    ))
                 } else {
                     None
                 }
             }
-            None => self.land.fields.as_ref().map(|g| FieldGrid { size: g.size, angle: g.angle }),
+            None => self.land.fields.as_ref().map(|g| FieldGrid {
+                size: g.size,
+                angle: g.angle,
+            }),
         }?;
         let top = self.peaks();
         let clip: FieldClip<'_> = Box::new(move |x, z| self.field_clip(x, z));
@@ -1573,8 +2133,16 @@ impl<'w> LandscapeLayout<'w> {
             if dry <= 0.0 || self.distance_to_town(x, z) < APRON + 3.0 {
                 return FieldVerdict::Out;
             }
-            let inside = if self.zones().is_some() { edge > 0.0 } else { self.distance_to_town(x, z) < self.ring * 0.72 };
-            if inside { FieldVerdict::In } else { FieldVerdict::Out }
+            let inside = if self.zones().is_some() {
+                edge > 0.0
+            } else {
+                self.distance_to_town(x, z) < self.ring * 0.72
+            };
+            if inside {
+                FieldVerdict::In
+            } else {
+                FieldVerdict::Out
+            }
         });
         Some(Patchwork::new(grid, self.seed, test, Some(clip)))
     }
@@ -1582,11 +2150,18 @@ impl<'w> LandscapeLayout<'w> {
     /// Where the fields stop: the farmland's own edge (a big world's field zones), and the dry land's.
     fn field_clip(&self, x: f64, z: f64) -> [f64; 2] {
         let zones = self.zones();
-        let mut dry = if self.watered() { -self.water_edge(x, z) - self.beach } else { f64::INFINITY };
+        let mut dry = if self.watered() {
+            -self.water_edge(x, z) - self.beach
+        } else {
+            f64::INFINITY
+        };
         if zones.is_some() {
             dry = dry.min(x).min(z).min(self.w - x).min(self.d - z);
         }
-        [zones.map_or(f64::INFINITY, |z0| z0.edge(ZoneKind::Fields, x, z)), dry]
+        [
+            zones.map_or(f64::INFINITY, |z0| z0.edge(ZoneKind::Fields, x, z)),
+            dry,
+        ]
     }
 
     /// The woods' numbers as the landscape has them.
@@ -1596,13 +2171,31 @@ impl<'w> LandscapeLayout<'w> {
             None => (0.2, 0.26),
             Some(s) => (0.08 + (s * 2.0) / 3.0, 0.08 + s),
         };
-        WoodsRules { beach: self.beach, treeline: self.tree_top(), scatter: self.land.scatter.unwrap_or(1.0), bush_to, small_to, top: self.peaks() }
+        WoodsRules {
+            beach: self.beach,
+            treeline: self.tree_top(),
+            scatter: self.land.scatter.unwrap_or(1.0),
+            bush_to,
+            small_to,
+            top: self.peaks(),
+        }
     }
 
     /// How the woods' squares are named.
     pub fn woods_sectors(&self) -> Sectors {
-        let cell = if self.built.is_some() { self.growth.big_woods_cell } else { self.growth.woods_cell };
-        if cell > 0.0 { Sectors::Squares(cell) } else { Sectors::Round { cx: self.w / 2.0, cz: self.d / 2.0 } }
+        let cell = if self.built.is_some() {
+            self.growth.big_woods_cell
+        } else {
+            self.growth.woods_cell
+        };
+        if cell > 0.0 {
+            Sectors::Squares(cell)
+        } else {
+            Sectors::Round {
+                cx: self.w / 2.0,
+                cz: self.d / 2.0,
+            }
+        }
     }
 
     /// The landscape's square and its `LAND_BLOCK` squares: the first's indices and how many across.
@@ -1612,7 +2205,9 @@ impl<'w> LandscapeLayout<'w> {
         let z0 = self.d / 2.0 - size / 2.0;
         let bx0 = (x0 / LAND_BLOCK).floor();
         let bz0 = (z0 / LAND_BLOCK).floor();
-        let n = (((x0 + size) / LAND_BLOCK).floor() - bx0).max(((z0 + size) / LAND_BLOCK).floor() - bz0) + 1.0;
+        let n = (((x0 + size) / LAND_BLOCK).floor() - bx0)
+            .max(((z0 + size) / LAND_BLOCK).floor() - bz0)
+            + 1.0;
         (bx0, bz0, n as usize)
     }
 
@@ -1621,7 +2216,12 @@ impl<'w> LandscapeLayout<'w> {
         let (bx0, bz0, n) = self.block_grid();
         let nf = n as f64;
         let [i0, j0, i1, j1] = match bx {
-            Some(b) => [(b[0] / LAND_BLOCK).floor() - bx0, (b[1] / LAND_BLOCK).floor() - bz0, (b[2] / LAND_BLOCK).floor() - bx0, (b[3] / LAND_BLOCK).floor() - bz0],
+            Some(b) => [
+                (b[0] / LAND_BLOCK).floor() - bx0,
+                (b[1] / LAND_BLOCK).floor() - bz0,
+                (b[2] / LAND_BLOCK).floor() - bx0,
+                (b[3] / LAND_BLOCK).floor() - bz0,
+            ],
             None => [0.0, 0.0, nf - 1.0, nf - 1.0],
         };
         let mut out = Vec::new();
@@ -1666,18 +2266,36 @@ impl<'w> LandscapeLayout<'w> {
                 while gz * spacing < size {
                     let x = x0 + (gx + rand.next()) * spacing;
                     let z = z0 + (gz + rand.next()) * spacing;
-                    p.plant(x, z, &mut rand, &rules, 1.0, &mut near, &mut far, &mut plants);
+                    p.plant(
+                        x,
+                        z,
+                        &mut rand,
+                        &rules,
+                        1.0,
+                        &mut near,
+                        &mut far,
+                        &mut plants,
+                    );
                     gz += 1.0;
                 }
                 gx += 1.0;
             }
-            p.farm_plants([x0, z0, x0 + size, z0 + size], &mut near, &mut far, &mut plants);
+            p.farm_plants(
+                [x0, z0, x0 + size, z0 + size],
+                &mut near,
+                &mut far,
+                &mut plants,
+            );
             p.plant_orchards(&mut rand, &mut far);
             None
         };
         self.wood_blocks = blocks;
         self.near_woods = plants;
-        Woods { near, far, sectors: self.woods_sectors() }
+        Woods {
+            near,
+            far,
+            sectors: self.woods_sectors(),
+        }
     }
 
     /// A height field's woods grown again where a box (m) reaches (a stroke's, done): the squares there from their own
@@ -1692,7 +2310,10 @@ impl<'w> LandscapeLayout<'w> {
             let p = self.painter();
             let mut changed = p.woods_blocks(&mut blocks, bx);
             p.gather_woods(&blocks, &mut near, &mut far, &mut plants);
-            p.plant_orchards(&mut mulberry32(f64::from(js::to_int32(self.seed) ^ 0x0c4a2d)), &mut far);
+            p.plant_orchards(
+                &mut mulberry32(f64::from(js::to_int32(self.seed) ^ 0x0c4a2d)),
+                &mut far,
+            );
             if !self.orchards.is_empty() {
                 changed.insert("model.tree.fruit".to_string());
             }
@@ -1700,7 +2321,14 @@ impl<'w> LandscapeLayout<'w> {
         };
         self.wood_blocks = Some(blocks);
         self.near_woods = plants;
-        (Woods { near, far, sectors: self.woods_sectors() }, changed)
+        (
+            Woods {
+                near,
+                far,
+                sectors: self.woods_sectors(),
+            },
+            changed,
+        )
     }
 
     /// Wildflowers on the town's tiles and round it (the grass itself is drawn on the GPU). The draws are the ones the
@@ -1731,8 +2359,15 @@ impl<'w> LandscapeLayout<'w> {
                     rand.next();
                 }
                 let (xf, zf) = (x as f64, z as f64);
-                let drift = smoothstep(fd.from, fd.full, value_noise(xf / fd.span, zf / fd.span, self.seed + 421.0, 0.0));
-                if rand.next() < fd.single + fd.dense * drift && !(self.zones().is_some() && self.water_edge(xf + 0.5, zf + 0.5) > -self.beach * 0.6) {
+                let drift = smoothstep(
+                    fd.from,
+                    fd.full,
+                    value_noise(xf / fd.span, zf / fd.span, self.seed + 421.0, 0.0),
+                );
+                if rand.next() < fd.single + fd.dense * drift
+                    && !(self.zones().is_some()
+                        && self.water_edge(xf + 0.5, zf + 0.5) > -self.beach * 0.6)
+                {
                     let s = 0.8 + rand.next() * 0.5;
                     flowers.push(scatter(xf, zf, &mut rand, s));
                     flower_tiles.push(i as i32);
@@ -1744,7 +2379,8 @@ impl<'w> LandscapeLayout<'w> {
             let x = -APRON - 30.0 + rand.next() * (ww + APRON * 2.0 + 60.0);
             let z = -APRON - 30.0 + rand.next() * (dd + APRON * 2.0 + 60.0);
             let dist = self.distance_to_town(x, z);
-            if dist == 0.0 || rand.next() < dist / 40.0 || self.water_edge(x, z) > -self.beach * 0.6 {
+            if dist == 0.0 || rand.next() < dist / 40.0 || self.water_edge(x, z) > -self.beach * 0.6
+            {
                 continue;
             }
             if let Some(road) = self.roads.near(x, z) {
@@ -1759,7 +2395,15 @@ impl<'w> LandscapeLayout<'w> {
             if rand.next() >= 0.1 || self.roads.on_link(px, pz, 0.0) {
                 continue;
             }
-            flowers.push(placed(scale, scale, scale, yaw, px, self.height_at(x, z), pz));
+            flowers.push(placed(
+                scale,
+                scale,
+                scale,
+                yaw,
+                px,
+                self.height_at(x, z),
+                pz,
+            ));
             flower_tiles.push(-1);
         }
         // Where they gather, patches of one kind of small flower (draws of their own).
@@ -1770,7 +2414,12 @@ impl<'w> LandscapeLayout<'w> {
             for dz in -1i64..=1 {
                 for dx in -1i64..=1 {
                     let (nx, nz) = (x as i64 + dx, z as i64 + dz);
-                    if nx >= 0 && nx < wu as i64 && nz >= 0 && nz < du as i64 && paved_near[nz as usize * wu + nx as usize] != 0 {
+                    if nx >= 0
+                        && nx < wu as i64
+                        && nz >= 0
+                        && nz < du as i64
+                        && paved_near[nz as usize * wu + nx as usize] != 0
+                    {
                         return false;
                     }
                 }
@@ -1779,7 +2428,11 @@ impl<'w> LandscapeLayout<'w> {
         };
         let mown = mown_tiles(world, wu, du);
         // (None on a lighter lawn, Low's.)
-        let rows = if self.growth.lawn_density >= 1.0 { du } else { 0 };
+        let rows = if self.growth.lawn_density >= 1.0 {
+            du
+        } else {
+            0
+        };
         for z in 0..rows {
             for x in 0..wu {
                 let i = z * wu + x;
@@ -1787,12 +2440,26 @@ impl<'w> LandscapeLayout<'w> {
                     continue;
                 }
                 let (xf, zf) = (x as f64, z as f64);
-                let drift = smoothstep(fp.from, fp.full, value_noise(xf / fd.span, zf / fd.span, self.seed + 421.0, 0.0));
-                if drift <= 0.0 || (self.zones().is_some() && self.water_edge(xf + 0.5, zf + 0.5) > -self.beach * 0.6) {
+                let drift = smoothstep(
+                    fp.from,
+                    fp.full,
+                    value_noise(xf / fd.span, zf / fd.span, self.seed + 421.0, 0.0),
+                );
+                if drift <= 0.0
+                    || (self.zones().is_some()
+                        && self.water_edge(xf + 0.5, zf + 0.5) > -self.beach * 0.6)
+                {
                     continue;
                 }
-                let which = value_noise(xf / fp.kind_span, zf / fp.kind_span, self.seed + 433.0, 0.0);
-                let into = &mut patches[if which < fp.split[0] { 0 } else if which < fp.split[1] { 1 } else { 2 }];
+                let which =
+                    value_noise(xf / fp.kind_span, zf / fp.kind_span, self.seed + 433.0, 0.0);
+                let into = &mut patches[if which < fp.split[0] {
+                    0
+                } else if which < fp.split[1] {
+                    1
+                } else {
+                    2
+                }];
                 let n = (drift * fp.dense + patch_rand.next()).floor() as usize;
                 for _ in 0..n {
                     let s = 0.85 + patch_rand.next() * 0.5;
@@ -1804,37 +2471,73 @@ impl<'w> LandscapeLayout<'w> {
         let d = self.growth.lawn_density;
         let cell = self.built.is_some().then_some(BIG_FLOWERS_CELL);
         let patch_cell = cell.unwrap_or(fp.cell);
-        let mut out = vec![LawnPlacement { key: "model.flowers".into(), matrices: thin(flowers, d), tiles: thin(flower_tiles, d), cell, clear: false }];
+        let mut out = vec![LawnPlacement {
+            key: "model.flowers".into(),
+            matrices: thin(flowers, d),
+            tiles: thin(flower_tiles, d),
+            cell,
+            clear: false,
+        }];
         for (k, (m, t)) in patches.into_iter().enumerate() {
             if m.is_empty() {
                 continue;
             }
-            out.push(LawnPlacement { key: fp.kinds[k].clone(), matrices: thin(m, d), tiles: thin(t, d), cell: Some(patch_cell), clear: true });
+            out.push(LawnPlacement {
+                key: fp.kinds[k].clone(),
+                matrices: thin(m, d),
+                tiles: thin(t, d),
+                cell: Some(patch_cell),
+                clear: true,
+            });
         }
         out
     }
 
     /// A height field's lawn flowers grown again where a box (m) reaches (all: None), square by square from each one's
     /// own streams, standing on the land: all of them as placed, and which models' changed.
-    pub fn lawns_again(&mut self, world: &WorldStructure, bx: Option<[f64; 4]>) -> (Vec<LawnPlacement>, HashSet<String>) {
+    pub fn lawns_again(
+        &mut self,
+        world: &WorldStructure,
+        bx: Option<[f64; 4]>,
+    ) -> (Vec<LawnPlacement>, HashSet<String>) {
         let (_, _, n) = self.block_grid();
-        let mut blocks = self.flower_blocks.take().unwrap_or_else(|| vec![None; n * n]);
+        let mut blocks = self
+            .flower_blocks
+            .take()
+            .unwrap_or_else(|| vec![None; n * n]);
         let changed = self.painter().lawn_blocks(world, &mut blocks, bx);
         let fp = &*FLOWER_PATCHES;
-        let mut all: Vec<(String, Vec<Matrix>, Vec<i32>)> = std::iter::once("model.flowers".to_string()).chain(fp.kinds.iter().cloned()).map(|k| (k, Vec::new(), Vec::new())).collect();
+        let mut all: Vec<(String, Vec<Matrix>, Vec<i32>)> =
+            std::iter::once("model.flowers".to_string())
+                .chain(fp.kinds.iter().cloned())
+                .map(|k| (k, Vec::new(), Vec::new()))
+                .collect();
         for block in blocks.iter().flatten() {
             for (key, m, t) in block {
-                let into = all.iter_mut().find(|(k, _, _)| k == key).expect("a flower kind");
+                let into = all
+                    .iter_mut()
+                    .find(|(k, _, _)| k == key)
+                    .expect("a flower kind");
                 into.1.extend_from_slice(m);
                 into.2.extend_from_slice(t);
             }
         }
         self.flower_blocks = Some(blocks);
-        let cell = if self.built.is_some() { BIG_FLOWERS_CELL } else { fp.cell };
+        let cell = if self.built.is_some() {
+            BIG_FLOWERS_CELL
+        } else {
+            fp.cell
+        };
         let lawns = all
             .into_iter()
             .filter(|(_, m, _)| !m.is_empty())
-            .map(|(key, matrices, tiles)| LawnPlacement { clear: key != "model.flowers", key, matrices, tiles, cell: Some(cell) })
+            .map(|(key, matrices, tiles)| LawnPlacement {
+                clear: key != "model.flowers",
+                key,
+                matrices,
+                tiles,
+                cell: Some(cell),
+            })
             .collect();
         (lawns, changed)
     }
@@ -1846,7 +2549,10 @@ fn mown_tiles(world: &WorldStructure, wu: usize, du: usize) -> Vec<u8> {
     for p in &world.plots {
         let mut z = p.z.max(0.0);
         while z < (du as f64).min(p.z + p.d) {
-            let (a, b) = (z as usize * wu + p.x.max(0.0) as usize, z as usize * wu + (wu as f64).min(p.x + p.w) as usize);
+            let (a, b) = (
+                z as usize * wu + p.x.max(0.0) as usize,
+                z as usize * wu + (wu as f64).min(p.x + p.w) as usize,
+            );
             if a < b {
                 mown[a..b].fill(1);
             }
@@ -1861,7 +2567,11 @@ fn thin<T>(list: Vec<T>, d: f64) -> Vec<T> {
     if d >= 1.0 {
         return list;
     }
-    list.into_iter().enumerate().filter(|(k, _)| ((*k as f64 + 1.0) * d).floor() > (*k as f64 * d).floor()).map(|(_, v)| v).collect()
+    list.into_iter()
+        .enumerate()
+        .filter(|(k, _)| ((*k as f64 + 1.0) * d).floor() > (*k as f64 * d).floor())
+        .map(|(_, v)| v)
+        .collect()
 }
 
 impl BakeSource for LandscapeLayout<'_> {
@@ -1905,7 +2615,10 @@ impl<'l, 'w> Painter<'l, 'w> {
 
     /// The same layout painted with no farmland at all (the tests' "bare" land).
     pub fn without_fields(&self) -> Painter<'l, 'w> {
-        Painter { l: self.l, pw: None }
+        Painter {
+            l: self.l,
+            pw: None,
+        }
     }
 
     /// The farmland's patchwork (None: no farmland).
@@ -1922,7 +2635,12 @@ impl<'l, 'w> Painter<'l, 'w> {
     /// colour (RGBA, sRGB) into `colors`, in alpha how much of it is lawn.
     pub fn shade_terrain(&self, positions: &mut [f32], colors: &mut [f32]) {
         let mut tmp = RGB::default();
-        for (p, c) in positions.as_chunks_mut::<3>().0.iter_mut().zip(colors.as_chunks_mut::<4>().0.iter_mut()) {
+        for (p, c) in positions
+            .as_chunks_mut::<3>()
+            .0
+            .iter_mut()
+            .zip(colors.as_chunks_mut::<4>().0.iter_mut())
+        {
             let (x, z) = (f64::from(p[0]), f64::from(p[2]));
             let h = self.l.terrain_at(x, z);
             p[1] = h as f32;
@@ -1949,24 +2667,54 @@ impl<'l, 'w> Painter<'l, 'w> {
         lerp(*out, p.hill, smoothstep(1.0, 10.0, h), out);
         // A big world's meadows paler and flowery, its woods' floor the hills' deeper green.
         if let Some(zones) = l.zones() {
-            lerp(*out, p.meadow, zones.share(ZoneKind::Meadow, x, z, 8.0) * 0.75, out);
-            lerp(*out, p.hill, zones.share(ZoneKind::Woods, x, z, 10.0) * 0.6, out);
+            lerp(
+                *out,
+                p.meadow,
+                zones.share(ZoneKind::Meadow, x, z, 8.0) * 0.75,
+                out,
+            );
+            lerp(
+                *out,
+                p.hill,
+                zones.share(ZoneKind::Woods, x, z, 10.0) * 0.6,
+                out,
+            );
         }
         // Worn, earthy patches: sparse, and more common on the flat ground near the town.
-        let bare = smoothstep(0.66, 0.8, fbm(x * 0.09 + 13.0, z * 0.09 - 7.0, seed + 5.0, 3, 0.0)) * (1.0 - smoothstep(2.0, 8.0, h));
+        let bare = smoothstep(
+            0.66,
+            0.8,
+            fbm(x * 0.09 + 13.0, z * 0.09 - 7.0, seed + 5.0, 3, 0.0),
+        ) * (1.0 - smoothstep(2.0, 8.0, h));
         lerp(*out, p.dirt, bare * 0.85, out);
         lawn *= 1.0 - bare;
         // Farmland: each field its crop's colour as seen from afar, only well inside a field.
         if let Some(field) = self.field_point(x, z) {
             let clear = smoothstep(FIELD_CLEAR, FIELD_CLEAR + 2.0, l.distance_to_town(x, z))
-                * road.map_or(1.0, |r| smoothstep(r.width / 2.0 + FIELD_CLEAR + 1.0, r.width / 2.0 + FIELD_CLEAR + 3.0, r.dist));
-            let crop = if field.farmed { p.crops[crop_index(field.crop)] } else { None };
+                * road.map_or(1.0, |r| {
+                    smoothstep(
+                        r.width / 2.0 + FIELD_CLEAR + 1.0,
+                        r.width / 2.0 + FIELD_CLEAR + 3.0,
+                        r.dist,
+                    )
+                });
+            let crop = if field.farmed {
+                p.crops[crop_index(field.crop)]
+            } else {
+                None
+            };
             if let Some(crop) = crop {
-                lerp(*out, crop, smoothstep(MARGIN + 2.0, MARGIN + 4.0, field.edge) * 0.95 * clear, out);
+                lerp(
+                    *out,
+                    crop,
+                    smoothstep(MARGIN + 2.0, MARGIN + 4.0, field.edge) * 0.95 * clear,
+                    out,
+                );
                 lawn *= 1.0 - smoothstep(MARGIN - 0.5, MARGIN + 0.5, field.edge) * clear;
             }
             // No lawn in a hedge, its ground the hedge's shade.
-            let hedge = (1.0 - smoothstep(HEDGE_WIDTH / 2.0, HEDGE_WIDTH / 2.0 + 2.0, field.hedge)) * clear;
+            let hedge =
+                (1.0 - smoothstep(HEDGE_WIDTH / 2.0, HEDGE_WIDTH / 2.0 + 2.0, field.hedge)) * clear;
             lerp(*out, p.hedge, hedge * 0.5, out);
             lawn *= 1.0 - hedge;
         }
@@ -1975,11 +2723,23 @@ impl<'l, 'w> Painter<'l, 'w> {
         if top != 0.0 {
             let steep = libm::hypot(l.height_at(x + 1.5, z) - h, l.height_at(x, z + 1.5) - h) / 1.5;
             let line = l.tree_top();
-            lerp(*out, p.alpine, smoothstep(line * 0.8, line * 1.25, h + fine * 6.0) * 0.8, out);
-            let [rock, snow] = if l.relief.is_some() { RELIEF_ROCK_SNOW } else { ROCK_SNOW };
-            let rocky = smoothstep(top * rock[0], top * rock[1], h + fine * 12.0).max(smoothstep(0.7, 1.2, steep) * smoothstep(8.0, 18.0, h)) * 0.92;
+            lerp(
+                *out,
+                p.alpine,
+                smoothstep(line * 0.8, line * 1.25, h + fine * 6.0) * 0.8,
+                out,
+            );
+            let [rock, snow] = if l.relief.is_some() {
+                RELIEF_ROCK_SNOW
+            } else {
+                ROCK_SNOW
+            };
+            let rocky = smoothstep(top * rock[0], top * rock[1], h + fine * 12.0)
+                .max(smoothstep(0.7, 1.2, steep) * smoothstep(8.0, 18.0, h))
+                * 0.92;
             lerp(*out, p.rock, rocky, out);
-            let snowy = smoothstep(top * snow[0], top * snow[1], h + patch * 20.0) * (1.0 - smoothstep(1.5, 2.6, steep) * 0.5);
+            let snowy = smoothstep(top * snow[0], top * snow[1], h + patch * 20.0)
+                * (1.0 - smoothstep(1.5, 2.6, steep) * 0.5);
             lerp(*out, p.snow, snowy, out);
             lawn *= (1.0 - rocky) * (1.0 - snowy);
         }
@@ -2022,13 +2782,29 @@ impl<'l, 'w> Painter<'l, 'w> {
         let mut h: i32 = 0x811c9dc5u32 as i32;
         for f in &fields {
             let cut = pw.cut(f).map_or(0, |c| c.key);
-            h = js::imul(js::imul(js::imul(h ^ f.row as i32, 16_777_619) ^ f.col as i32, 16_777_619) ^ cut as i32, 16_777_619);
+            h = js::imul(
+                js::imul(
+                    js::imul(h ^ f.row as i32, 16_777_619) ^ f.col as i32,
+                    16_777_619,
+                ) ^ cut as i32,
+                16_777_619,
+            );
         }
-        Some(Farmland { bx: reach, key: format!("{}:{}", fields.len(), h as u32), pw })
+        Some(Farmland {
+            bx: reach,
+            key: format!("{}:{}", fields.len(), h as u32),
+            pw,
+        })
     }
 
     /// The farmland's hedgerows and hay in a box (m), into `near` or `far` as the woods'.
-    fn farm_plants(&self, bx: [f64; 4], near: &mut Placements, far: &mut Placements, plants: &mut Vec<PlantPlacement>) {
+    fn farm_plants(
+        &self,
+        bx: [f64; 4],
+        near: &mut Placements,
+        far: &mut Placements,
+        plants: &mut Vec<PlantPlacement>,
+    ) {
         let Some(pw) = &self.pw else { return };
         let l = self.l;
         let seed = l.seed;
@@ -2040,10 +2816,24 @@ impl<'l, 'w> Painter<'l, 'w> {
             if l.watered() && l.water_edge(x, z) > -l.beach * 0.8 {
                 return false;
             }
-            l.roads.near(x, z).is_none_or(|r| r.dist >= r.width / 2.0 + 2.5)
+            l.roads
+                .near(x, z)
+                .is_none_or(|r| r.dist >= r.width / 2.0 + 2.5)
         };
         let mut put = |kind: &str, x: f64, z: f64, scale: f64, up: f64, yaw: f64| {
-            put_plant(kind, x, l.height_at(x, z) - 0.05, z, scale, up, yaw, l.built.is_none() && l.distance_to_town(x, z) < SHADOW_RANGE, near, far, plants)
+            put_plant(
+                kind,
+                x,
+                l.height_at(x, z) - 0.05,
+                z,
+                scale,
+                up,
+                yaw,
+                l.built.is_none() && l.distance_to_town(x, z) < SHADOW_RANGE,
+                near,
+                far,
+                plants,
+            )
         };
         for e in pw.edges(&bx) {
             if !e.hedge {
@@ -2052,7 +2842,11 @@ impl<'l, 'w> Painter<'l, 'w> {
             let len = libm::hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]);
             if e.contour {
                 let key = js::round(e.a[0] * 4.0) * 7919.0 + js::round(e.a[1] * 4.0);
-                let h = hash(key, js::round(e.b[0] * 4.0) + js::round(e.b[1] * 4.0) * 131.0, seed + 721.0);
+                let h = hash(
+                    key,
+                    js::round(e.b[0] * 4.0) + js::round(e.b[1] * 4.0) * 131.0,
+                    seed + 721.0,
+                );
                 if h * HEDGE_STEP >= len {
                     continue;
                 }
@@ -2062,9 +2856,31 @@ impl<'l, 'w> Painter<'l, 'w> {
                 }
                 let s = 1.55 + 0.5 * hash(key, 3.0, seed + 715.0);
                 if hash(key, 5.0, seed + 709.0) < (0.55 * HEDGE_STEP) / HEDGE_TREE_EVERY {
-                    put(if h < 0.25 { "model.tree.maple" } else { "model.tree" }, x, z, 0.85 + 0.4 * h, 0.9 + 0.3 * h, h * PI * 2.0);
+                    put(
+                        if h < 0.25 {
+                            "model.tree.maple"
+                        } else {
+                            "model.tree"
+                        },
+                        x,
+                        z,
+                        0.85 + 0.4 * h,
+                        0.9 + 0.3 * h,
+                        h * PI * 2.0,
+                    );
                 } else {
-                    put(if h < 0.9 { "model.bush" } else { "model.bush.small" }, x, z, s, s * (0.8 + 0.25 * h), h * PI * 2.0);
+                    put(
+                        if h < 0.9 {
+                            "model.bush"
+                        } else {
+                            "model.bush.small"
+                        },
+                        x,
+                        z,
+                        s,
+                        s * (0.8 + 0.25 * h),
+                        h * PI * 2.0,
+                    );
                 }
                 continue;
             }
@@ -2076,7 +2892,13 @@ impl<'l, 'w> Painter<'l, 'w> {
             let mut k = 0.0;
             while (k + 0.5) * HEDGE_TREE_EVERY < len {
                 if hash(key + k, lane, seed + 709.0) < 0.55 {
-                    tree_at.insert((n - 1.0).min((((k + 0.2 + 0.6 * hash(k, key, seed + 711.0)) * HEDGE_TREE_EVERY) / (len / n)).floor()) as i64);
+                    tree_at.insert(
+                        (n - 1.0).min(
+                            (((k + 0.2 + 0.6 * hash(k, key, seed + 711.0)) * HEDGE_TREE_EVERY)
+                                / (len / n))
+                                .floor(),
+                        ) as i64,
+                    );
                 }
                 k += 1.0;
             }
@@ -2086,15 +2908,42 @@ impl<'l, 'w> Painter<'l, 'w> {
                 let t = (i + 0.5 + (h - 0.5) * 0.4) / n;
                 let off = (hash(i, key + lane, seed + 705.0) - 0.5) * 0.6;
                 let (ux, uz) = ((e.b[0] - e.a[0]) / len, (e.b[1] - e.a[1]) / len);
-                let [x, z] = pw.xz(e.a[0] + (e.b[0] - e.a[0]) * t - uz * off, e.a[1] + (e.b[1] - e.a[1]) * t + ux * off);
+                let [x, z] = pw.xz(
+                    e.a[0] + (e.b[0] - e.a[0]) * t - uz * off,
+                    e.a[1] + (e.b[1] - e.a[1]) * t + ux * off,
+                );
                 if in_box(x, z) && clear(x, z) {
                     let yaw = h * PI * 2.0;
                     if tree_at.contains(&(i as i64)) {
                         let s = 0.85 + 0.4 * hash(i, key, seed + 713.0);
-                        put(if h < 0.5 { "model.tree" } else if h < 0.85 { "model.tree.maple" } else { "model.tree.birch" }, x, z, s, s * (0.95 + 0.15 * h), yaw);
+                        put(
+                            if h < 0.5 {
+                                "model.tree"
+                            } else if h < 0.85 {
+                                "model.tree.maple"
+                            } else {
+                                "model.tree.birch"
+                            },
+                            x,
+                            z,
+                            s,
+                            s * (0.95 + 0.15 * h),
+                            yaw,
+                        );
                     } else {
                         let s = 1.55 + 0.5 * hash(i, key, seed + 715.0);
-                        put(if h < 0.9 { "model.bush" } else { "model.bush.small" }, x, z, s, s * (0.8 + 0.25 * h), yaw);
+                        put(
+                            if h < 0.9 {
+                                "model.bush"
+                            } else {
+                                "model.bush.small"
+                            },
+                            x,
+                            z,
+                            s,
+                            s * (0.8 + 0.25 * h),
+                            yaw,
+                        );
                     }
                 }
                 i += 1.0;
@@ -2115,22 +2964,42 @@ impl<'l, 'w> Painter<'l, 'w> {
 
     /// Whether a tree, bush or rock of the woods grows at (x, z) and which, by the draws of `rand` (always in the same
     /// order), into `near` or `far` (and `plants`, those near the town). `thin`: the share of the roll kept.
-    fn plant(&self, x: f64, z: f64, rand: &mut Mulberry32, rules: &WoodsRules, thin: f64, near: &mut Placements, far: &mut Placements, plants: &mut Vec<PlantPlacement>) {
+    fn plant(
+        &self,
+        x: f64,
+        z: f64,
+        rand: &mut Mulberry32,
+        rules: &WoodsRules,
+        thin: f64,
+        near: &mut Placements,
+        far: &mut Placements,
+        plants: &mut Vec<PlantPlacement>,
+    ) {
         let l = self.l;
-        let WoodsRules { beach, treeline, scatter, bush_to, small_to, top } = *rules;
+        let WoodsRules {
+            beach,
+            treeline,
+            scatter,
+            bush_to,
+            small_to,
+            top,
+        } = *rules;
         let dist = l.distance_to_town(x, z);
         let ll = &l.land;
         if dist < APRON + ll.treeline {
             return;
         }
         let forest = fbm(x * 0.025, z * 0.025, l.seed + 7.0, 3, 0.0);
-        let mut density = smoothstep(0.42 - ll.forest, 0.62 - ll.forest, forest) * 0.85 + 0.06 + ll.forest * 0.25 - if dist < 14.0 { 0.05 } else { 0.0 };
+        let mut density =
+            smoothstep(0.42 - ll.forest, 0.62 - ll.forest, forest) * 0.85 + 0.06 + ll.forest * 0.25
+                - if dist < 14.0 { 0.05 } else { 0.0 };
         if let Some(zones) = l.zones() {
             if zones.edge(ZoneKind::Orchard, x, z) > -3.0 {
                 return;
             }
             let wood = zones.share(ZoneKind::Woods, x, z, 8.0);
-            density = wood * (0.6 + 0.3 * smoothstep(0.3, 0.6, forest)) + (1.0 - wood) * (0.12 + 0.08 * smoothstep(0.42, 0.7, forest)) * scatter;
+            density = wood * (0.6 + 0.3 * smoothstep(0.3, 0.6, forest))
+                + (1.0 - wood) * (0.12 + 0.08 * smoothstep(0.42, 0.7, forest)) * scatter;
             density *= 1.0 - 0.6 * zones.share(ZoneKind::Meadow, x, z, 6.0);
         }
         if let Some(field) = self.field_point(x, z) {
@@ -2169,9 +3038,17 @@ impl<'l, 'w> Painter<'l, 'w> {
             "model.bush"
         } else if roll < small_to {
             "model.bush.small"
-        } else if (forest > 0.56 && rand.next() < 1f64.min((0.62 * ll.conifers) / 0.5)) || (ll.conifers > 0.5 && rand.next() < (ll.conifers - 0.5) * 1.6) {
-            if rand.next() < 0.4 { "model.spruce" } else { "model.pine" }
-        } else if grove > 0.55 - 0f64.max(ll.birches - 0.5) * 0.3 && rand.next() < 1f64.min((0.7 * ll.birches) / 0.5) {
+        } else if (forest > 0.56 && rand.next() < 1f64.min((0.62 * ll.conifers) / 0.5))
+            || (ll.conifers > 0.5 && rand.next() < (ll.conifers - 0.5) * 1.6)
+        {
+            if rand.next() < 0.4 {
+                "model.spruce"
+            } else {
+                "model.pine"
+            }
+        } else if grove > 0.55 - 0f64.max(ll.birches - 0.5) * 0.3
+            && rand.next() < 1f64.min((0.7 * ll.birches) / 0.5)
+        {
             "model.tree.birch"
         } else if rand.next() < 0.35 {
             "model.tree.maple"
@@ -2179,10 +3056,28 @@ impl<'l, 'w> Painter<'l, 'w> {
             "model.tree"
         };
         let tree = kind.starts_with("model.tree") || kind == "model.pine" || kind == "model.spruce";
-        let scale = if kind == "model.rock" { 0.6 + rand.next() * 0.7 } else if tree { 0.75 + rand.next() * 0.6 } else { 0.8 + rand.next() * 0.6 };
+        let scale = if kind == "model.rock" {
+            0.6 + rand.next() * 0.7
+        } else if tree {
+            0.75 + rand.next() * 0.6
+        } else {
+            0.8 + rand.next() * 0.6
+        };
         let up = scale * (0.9 + rand.next() * 0.25);
         let yaw = rand.next() * PI * 2.0;
-        put_plant(kind, x, l.height_at(x, z) - 0.05, z, scale, up, yaw, l.built.is_none() && dist < SHADOW_RANGE && kind != "model.rock", near, far, plants);
+        put_plant(
+            kind,
+            x,
+            l.height_at(x, z) - 0.05,
+            z,
+            scale,
+            up,
+            yaw,
+            l.built.is_none() && dist < SHADOW_RANGE && kind != "model.rock",
+            near,
+            far,
+            plants,
+        );
     }
 
     /// A big world's orchards into `far`: fruit trees in rows across each, by the draws of `draw`.
@@ -2192,7 +3087,12 @@ impl<'l, 'w> Painter<'l, 'w> {
             return;
         }
         for zone in &l.orchards {
-            let (mut x0o, mut x1o, mut z0o, mut z1o) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+            let (mut x0o, mut x1o, mut z0o, mut z1o) = (
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+            );
             for p in &zone.poly {
                 x0o = x0o.min(p[0]);
                 x1o = x1o.max(p[0]);
@@ -2200,20 +3100,42 @@ impl<'l, 'w> Painter<'l, 'w> {
                 z1o = z1o.max(p[1]);
             }
             let along = x1o - x0o >= z1o - z0o;
-            let (len, across) = if along { (x1o - x0o, z1o - z0o) } else { (z1o - z0o, x1o - x0o) };
+            let (len, across) = if along {
+                (x1o - x0o, z1o - z0o)
+            } else {
+                (z1o - z0o, x1o - x0o)
+            };
             let rows = 1f64.max(((across - 2.0) / ORCHARD_ROWS).floor());
             let per = 1f64.max(((len - 2.0) / ORCHARD_STEP).floor());
             let mut r = 0.0;
             while r < rows {
                 let mut k = 0.0;
                 while k < per {
-                    let u = (len - (per - 1.0) * ORCHARD_STEP) / 2.0 + k * ORCHARD_STEP + (draw.next() - 0.5) * 0.6;
-                    let v = (across - (rows - 1.0) * ORCHARD_ROWS) / 2.0 + r * ORCHARD_ROWS + (draw.next() - 0.5) * 0.6;
-                    let (x, z) = if along { (x0o + u, z0o + v) } else { (x0o + v, z0o + u) };
+                    let u = (len - (per - 1.0) * ORCHARD_STEP) / 2.0
+                        + k * ORCHARD_STEP
+                        + (draw.next() - 0.5) * 0.6;
+                    let v = (across - (rows - 1.0) * ORCHARD_ROWS) / 2.0
+                        + r * ORCHARD_ROWS
+                        + (draw.next() - 0.5) * 0.6;
+                    let (x, z) = if along {
+                        (x0o + u, z0o + v)
+                    } else {
+                        (x0o + v, z0o + u)
+                    };
                     let scale = 0.85 + draw.next() * 0.3;
                     let sy = scale * (0.95 + draw.next() * 0.1);
                     let yaw = draw.next() * PI * 2.0;
-                    far.entry("model.tree.fruit".into()).or_default().push(placed(scale, sy, scale, yaw, x, l.height_at(x, z) - 0.05, z));
+                    far.entry("model.tree.fruit".into())
+                        .or_default()
+                        .push(placed(
+                            scale,
+                            sy,
+                            scale,
+                            yaw,
+                            x,
+                            l.height_at(x, z) - 0.05,
+                            z,
+                        ));
                     k += 1.0;
                 }
                 r += 1.0;
@@ -2223,7 +3145,11 @@ impl<'l, 'w> Painter<'l, 'w> {
 
     /// Grows the woods of the squares a box (m) reaches again (all: None) from each square's own stream. Says which
     /// models' trees changed.
-    fn woods_blocks(&self, blocks: &mut [Option<WoodBlock>], bx: Option<[f64; 4]>) -> HashSet<String> {
+    fn woods_blocks(
+        &self,
+        blocks: &mut [Option<WoodBlock>],
+        bx: Option<[f64; 4]>,
+    ) -> HashSet<String> {
         let l = self.l;
         let (bx0, bz0, n) = l.block_grid();
         let rules = l.woods_rules();
@@ -2234,7 +3160,9 @@ impl<'l, 'w> Painter<'l, 'w> {
         let (x0, z0) = (l.w / 2.0 - size / 2.0, l.d / 2.0 - size / 2.0);
         for b in l.blocks_in(bx) {
             let (bxi, bzi) = (bx0 + (b % n) as f64, bz0 + (b / n) as f64);
-            let mut rand = mulberry32((hash(bxi, bzi, f64::from(js::to_int32(l.seed) ^ 0x5eed)) * 4294967296.0).floor());
+            let mut rand = mulberry32(
+                (hash(bxi, bzi, f64::from(js::to_int32(l.seed) ^ 0x5eed)) * 4294967296.0).floor(),
+            );
             let mut block = WoodBlock::default();
             for gz in 0..BLOCK_GRID {
                 for gx in 0..BLOCK_GRID {
@@ -2243,11 +3171,25 @@ impl<'l, 'w> Painter<'l, 'w> {
                     if x < x0 || z < z0 || x >= x0 + size || z >= z0 + size {
                         continue;
                     }
-                    self.plant(x, z, &mut rand, &rules, thin, &mut block.near, &mut block.far, &mut block.plants);
+                    self.plant(
+                        x,
+                        z,
+                        &mut rand,
+                        &rules,
+                        thin,
+                        &mut block.near,
+                        &mut block.far,
+                        &mut block.plants,
+                    );
                 }
             }
             self.farm_plants(
-                [x0.max(bxi * LAND_BLOCK), z0.max(bzi * LAND_BLOCK), (x0 + size).min((bxi + 1.0) * LAND_BLOCK), (z0 + size).min((bzi + 1.0) * LAND_BLOCK)],
+                [
+                    x0.max(bxi * LAND_BLOCK),
+                    z0.max(bzi * LAND_BLOCK),
+                    (x0 + size).min((bxi + 1.0) * LAND_BLOCK),
+                    (z0 + size).min((bzi + 1.0) * LAND_BLOCK),
+                ],
                 &mut block.near,
                 &mut block.far,
                 &mut block.plants,
@@ -2264,7 +3206,13 @@ impl<'l, 'w> Painter<'l, 'w> {
     }
 
     /// The squares' woods gathered into `near` and `far` (square by square, in order), and those near the town.
-    fn gather_woods(&self, blocks: &[Option<WoodBlock>], near: &mut Placements, far: &mut Placements, plants: &mut Vec<PlantPlacement>) {
+    fn gather_woods(
+        &self,
+        blocks: &[Option<WoodBlock>],
+        near: &mut Placements,
+        far: &mut Placements,
+        plants: &mut Vec<PlantPlacement>,
+    ) {
         for block in blocks.iter().flatten() {
             for (from, into) in [(&block.near, &mut *near), (&block.far, &mut *far)] {
                 for (key, list) in from {
@@ -2276,7 +3224,12 @@ impl<'l, 'w> Painter<'l, 'w> {
     }
 
     /// A height field's lawn flowers of the squares a box reaches grown again into `blocks`; which models' changed.
-    fn lawn_blocks(&self, world: &WorldStructure, blocks: &mut [Option<FlowerBlock>], bx: Option<[f64; 4]>) -> HashSet<String> {
+    fn lawn_blocks(
+        &self,
+        world: &WorldStructure,
+        blocks: &mut [Option<FlowerBlock>],
+        bx: Option<[f64; 4]>,
+    ) -> HashSet<String> {
         let l = self.l;
         let fd = &*FLOWER_DRIFTS;
         let fp = &*FLOWER_PATCHES;
@@ -2290,7 +3243,12 @@ impl<'l, 'w> Painter<'l, 'w> {
             for dz in -1i64..=1 {
                 for dx in -1i64..=1 {
                     let (nx, nz) = (x as i64 + dx, z as i64 + dz);
-                    if nx >= 0 && nx < wu as i64 && nz >= 0 && nz < du as i64 && paved_near[nz as usize * wu + nx as usize] != 0 {
+                    if nx >= 0
+                        && nx < wu as i64
+                        && nz >= 0
+                        && nz < du as i64
+                        && paved_near[nz as usize * wu + nx as usize] != 0
+                    {
                         return false;
                     }
                 }
@@ -2299,8 +3257,15 @@ impl<'l, 'w> Painter<'l, 'w> {
         };
         let wet = |x: f64, z: f64| l.watered() && l.water_edge(x, z) > -l.beach * 0.6;
         // (Round the town as one stream's 5000 tries over the town and its apron, as many a square.)
-        let (ax0, az0, ax1, az1) = (-APRON - 30.0, -APRON - 30.0, ww + APRON + 30.0, dd + APRON + 30.0);
-        let tries = js::round((5000.0 * LAND_BLOCK * LAND_BLOCK) / ((ax1 - ax0) * (az1 - az0)) * 10.0) / 10.0;
+        let (ax0, az0, ax1, az1) = (
+            -APRON - 30.0,
+            -APRON - 30.0,
+            ww + APRON + 30.0,
+            dd + APRON + 30.0,
+        );
+        let tries =
+            js::round((5000.0 * LAND_BLOCK * LAND_BLOCK) / ((ax1 - ax0) * (az1 - az0)) * 10.0)
+                / 10.0;
         let d = l.growth.lawn_density;
         let mut changed = HashSet::new();
         let standing = |x: f64, z: f64, r: &mut Mulberry32, scale: f64| -> Matrix {
@@ -2310,10 +3275,17 @@ impl<'l, 'w> Painter<'l, 'w> {
         };
         for b in l.blocks_in(bx) {
             let (bxi, bzi) = (bx0 + (b % n) as f64, bz0 + (b / n) as f64);
-            let mut rand = mulberry32((hash(bxi, bzi, f64::from(js::to_int32(l.seed) ^ 0x1a3d)) * 4294967296.0).floor());
-            let mut patch_rand = mulberry32((hash(bxi, bzi, f64::from(js::to_int32(l.seed) ^ 0x5d21f)) * 4294967296.0).floor());
+            let mut rand = mulberry32(
+                (hash(bxi, bzi, f64::from(js::to_int32(l.seed) ^ 0x1a3d)) * 4294967296.0).floor(),
+            );
+            let mut patch_rand = mulberry32(
+                (hash(bxi, bzi, f64::from(js::to_int32(l.seed) ^ 0x5d21f)) * 4294967296.0).floor(),
+            );
             let mut out: FlowerBlock = Vec::new();
-            let put = |out: &mut FlowerBlock, key: &str, m: Matrix, tile: i32| match out.iter_mut().find(|(k, _, _)| k == key) {
+            let put = |out: &mut FlowerBlock, key: &str, m: Matrix, tile: i32| match out
+                .iter_mut()
+                .find(|(k, _, _)| k == key)
+            {
                 Some((_, ms, ts)) => {
                     ms.push(m);
                     ts.push(tile);
@@ -2321,24 +3293,46 @@ impl<'l, 'w> Painter<'l, 'w> {
                 None => out.push((key.to_string(), vec![m], vec![tile])),
             };
             let (tx0, tz0) = (0f64.max(bxi * LAND_BLOCK), 0f64.max(bzi * LAND_BLOCK));
-            let (tx1, tz1) = (ww.min((bxi + 1.0) * LAND_BLOCK), dd.min((bzi + 1.0) * LAND_BLOCK));
+            let (tx1, tz1) = (
+                ww.min((bxi + 1.0) * LAND_BLOCK),
+                dd.min((bzi + 1.0) * LAND_BLOCK),
+            );
             let mut z = tz0;
             while z < tz1 {
                 let mut x = tx0;
                 while x < tx1 {
                     let i = (z * ww + x) as usize;
                     if paved[i] == 0 {
-                        let drift = smoothstep(fd.from, fd.full, value_noise(x / fd.span, z / fd.span, l.seed + 421.0, 0.0));
+                        let drift = smoothstep(
+                            fd.from,
+                            fd.full,
+                            value_noise(x / fd.span, z / fd.span, l.seed + 421.0, 0.0),
+                        );
                         if rand.next() < fd.single + fd.dense * drift && !wet(x + 0.5, z + 0.5) {
                             let s = 0.8 + rand.next() * 0.5;
                             let m = standing(x, z, &mut rand, s);
                             put(&mut out, "model.flowers", m, i as i32);
                         }
                         if !(d < 1.0 || mown[i] == 0 || !clear_of_paving(x as usize, z as usize)) {
-                            let many = smoothstep(fp.from, fp.full, value_noise(x / fd.span, z / fd.span, l.seed + 421.0, 0.0));
+                            let many = smoothstep(
+                                fp.from,
+                                fp.full,
+                                value_noise(x / fd.span, z / fd.span, l.seed + 421.0, 0.0),
+                            );
                             if !(many <= 0.0 || wet(x + 0.5, z + 0.5)) {
-                                let which = value_noise(x / fp.kind_span, z / fp.kind_span, l.seed + 433.0, 0.0);
-                                let kind = &fp.kinds[if which < fp.split[0] { 0 } else if which < fp.split[1] { 1 } else { 2 }];
+                                let which = value_noise(
+                                    x / fp.kind_span,
+                                    z / fp.kind_span,
+                                    l.seed + 433.0,
+                                    0.0,
+                                );
+                                let kind = &fp.kinds[if which < fp.split[0] {
+                                    0
+                                } else if which < fp.split[1] {
+                                    1
+                                } else {
+                                    2
+                                }];
                                 let copies = (many * fp.dense + patch_rand.next()).floor() as usize;
                                 for _ in 0..copies {
                                     let s = 0.85 + patch_rand.next() * 0.5;

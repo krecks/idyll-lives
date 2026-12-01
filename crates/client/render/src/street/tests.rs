@@ -414,6 +414,22 @@ fn a_focus_moving_next_door_plans_only_its_chunks_and_streaming_swaps_groups_who
         assert!(frames < 10);
         // (Meanwhile the old groups are what is shown.)
         assert_eq!(street.stats().groups, 1);
+        // The hour turns while they wait: the new plans' pane sets go into the meshes made of them, never into the
+        // old group's, which is smaller (`Lot::side_rewrite` holds a set within its mesh).
+        let minute = if frames % 2 == 1 {
+            22.0 * 60.0
+        } else {
+            13.0 * 60.0
+        };
+        street.set_light(
+            &mut lot,
+            &s.renderer.gpu,
+            lamps_at(minute),
+            [1.0, 0.8, 0.5],
+            minute,
+            2.0,
+            f64::from(frames) * 2000.0,
+        );
         draw(
             &mut s,
             &mut lot,
@@ -526,7 +542,10 @@ fn pools_hidden_by_day_are_drawn_by_night() {
 fn the_lots_pools_stay_hidden_with_the_basement_in_view_when_night_falls() {
     // (The viewed lot's front door with a porch: its lamp and the pool under it are the lot's share.)
     let mut world = town();
-    world.porches = Some(serde_json::from_value(json!([{ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 }])).expect("a porch"));
+    world.porches = Some(
+        serde_json::from_value(json!([{ "plot": 0, "axis": "h", "x": 8, "z": 14, "out": 1 }]))
+            .expect("a porch"),
+    );
     let world = Rc::new(world);
     let mut street = Street::new(Options::default());
     planned(&mut street, &world, 0.0);
@@ -534,19 +553,41 @@ fn the_lots_pools_stay_hidden_with_the_basement_in_view_when_night_falls() {
         return;
     };
     let mut lot = lot_with(&mut s, &mut street);
-    let pools = street.lot_share.as_ref().map(|l| l.pools.clone()).unwrap_or_default();
-    assert!(!pools.is_empty(), "the viewed lot's porch has a pool of lamplight");
+    let pools = street
+        .lot_share
+        .as_ref()
+        .map(|l| l.pools.clone())
+        .unwrap_or_default();
+    assert!(
+        !pools.is_empty(),
+        "the viewed lot's porch has a pool of lamplight"
+    );
     let hidden = |lot: &Lot| {
         let side = lot.side.as_ref().expect("the street's core");
-        pools.iter().filter(|&&i| side.instances.get(i).flags & flags::HIDDEN != 0).count()
+        pools
+            .iter()
+            .filter(|&&i| side.instances.get(i).flags & flags::HIDDEN != 0)
+            .count()
     };
     street.set_light(&mut lot, &s.renderer.gpu, 0.0, [1.0; 3], 780.0, 2.0, 0.0);
     street.show_lot(&mut lot, false);
     let night = 22.0 * 60.0;
-    street.set_light(&mut lot, &s.renderer.gpu, lamps_at(night), [1.0; 3], night, 2.0, 2000.0);
+    street.set_light(
+        &mut lot,
+        &s.renderer.gpu,
+        lamps_at(night),
+        [1.0; 3],
+        night,
+        2.0,
+        2000.0,
+    );
     assert_eq!(hidden(&lot), pools.len(), "none over the pit at night");
     street.show_lot(&mut lot, true);
-    assert_eq!(hidden(&lot), 0, "all back with the ground storey (no wall cut)");
+    assert_eq!(
+        hidden(&lot),
+        0,
+        "all back with the ground storey (no wall cut)"
+    );
 }
 
 /// A big mesh is cut into one a 32 m square, every triangle kept with its corners and its wall cuts; a small one

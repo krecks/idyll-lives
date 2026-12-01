@@ -18,23 +18,28 @@ use std::path::Path;
 
 use client_base::content_index::Content;
 use client_base::js::number_to_string as num;
+use client_base::lens::WALL_HEIGHT;
 use client_base::pmath;
 use client_base::protocol_build::FenceEdge;
 use client_base::protocol_town::{BuildingUse, LotLook, RoofShape as LookRoof};
 use client_base::protocol_world::WorldStructure;
+use client_base::render_types::ViewRect;
 use client_base::storeys::StoreyLayout;
 use client_scene::cars::{CAR_PAINT, CARS, paint_car};
 use client_scene::geometry::Geo;
 use client_scene::house::HousePlanner;
-use client_scene::house::{FarPlot, GarageSpec, HouseLooks, HousePart, HouseSurface, Scheme, StoreyBuild, SurfacePattern, WALL_STUB, house_scheme, materials as hm};
+use client_scene::house::{
+    FarPlot, GarageSpec, HouseLooks, HousePart, HouseSurface, Scheme, StoreyBuild, SurfacePattern,
+    WALL_STUB, house_scheme, materials as hm,
+};
+use client_scene::street::StreetSource;
 use client_scene::street::building_dress::dress_building;
 use client_scene::street::fences::{FenceOut, write_fences};
 use client_scene::street::painter::Painter;
 use client_scene::street::plan::{Mode, NO_FOCUS, StreetBase, TownStreet, plan_street};
-use client_scene::street::town_buildings::{RoofKind, TownBuilding, TownLotHouse, lot_building, lot_look_building, tower_of, unit_meshes};
-use client_scene::street::StreetSource;
-use client_base::lens::WALL_HEIGHT;
-use client_base::render_types::ViewRect;
+use client_scene::street::town_buildings::{
+    RoofKind, TownBuilding, TownLotHouse, lot_building, lot_look_building, tower_of, unit_meshes,
+};
 use client_worldgen::housegen::generate_house;
 use client_worldgen::housegen_types::GardenSize;
 use client_worldgen::junctions_derive::derive_junctions;
@@ -42,7 +47,8 @@ use client_worldgen::shipped::{content, templates};
 use client_worldgen::town_types::{Axis as TAxis, Door};
 use serde_json::{Value, json};
 
-pub const USAGE: &str = "usage: cargo built-dump <out dir>   (then cargo check-glb --built <out dir>)";
+pub const USAGE: &str =
+    "usage: cargo built-dump <out dir>   (then cargo check-glb --built <out dir>)";
 
 // ---- the glb writer (was glb.ts) ------------------------------------------------------------------------
 
@@ -121,13 +127,27 @@ pub fn glb_of(meshes: &[Mesh]) -> Vec<u8> {
     let mut chunks: Vec<u8> = vec![];
     let (mut views, mut accessors): (Vec<String>, Vec<String>) = (vec![], vec![]);
     // An accessor over `data` (`width` numbers an element), its bytes on a 4-byte boundary.
-    let mut accessor = |data: Vec<u8>, count: usize, component: u32, width: usize, target: u32, extra: &str| -> usize {
-        views.push(format!("{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":{target}}}", chunks.len(), data.len()));
+    let mut accessor = |data: Vec<u8>,
+                        count: usize,
+                        component: u32,
+                        width: usize,
+                        target: u32,
+                        extra: &str|
+     -> usize {
+        views.push(format!(
+            "{{\"buffer\":0,\"byteOffset\":{},\"byteLength\":{},\"target\":{target}}}",
+            chunks.len(),
+            data.len()
+        ));
         chunks.extend(data);
         while !chunks.len().is_multiple_of(4) {
             chunks.push(0);
         }
-        let kind = if width == 1 { "SCALAR".to_string() } else { format!("VEC{width}") };
+        let kind = if width == 1 {
+            "SCALAR".to_string()
+        } else {
+            format!("VEC{width}")
+        };
         accessors.push(format!("{{\"bufferView\":{},\"componentType\":{component},\"count\":{count},\"type\":\"{kind}\"{extra}}}", views.len() - 1));
         accessors.len() - 1
     };
@@ -137,10 +157,13 @@ pub fn glb_of(meshes: &[Mesh]) -> Vec<u8> {
         if m.indices.is_empty() {
             continue;
         }
-        let at = materials.iter().position(|x| *x == m.material).unwrap_or_else(|| {
-            materials.push(&m.material);
-            materials.len() - 1
-        });
+        let at = materials
+            .iter()
+            .position(|x| *x == m.material)
+            .unwrap_or_else(|| {
+                materials.push(&m.material);
+                materials.len() - 1
+            });
         let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
         for (i, p) in m.positions.iter().enumerate() {
             lo[i % 3] = lo[i % 3].min(f64::from(*p));
@@ -148,26 +171,83 @@ pub fn glb_of(meshes: &[Mesh]) -> Vec<u8> {
         }
         let list = |v: [f64; 3]| format!("[{}]", v.map(num).join(","));
         let mut attrs = vec![
-            format!("\"POSITION\":{}", accessor(bytes_of(&m.positions), m.positions.len() / 3, 5126, 3, 34962, &format!(",\"min\":{},\"max\":{}", list(lo), list(hi)))),
-            format!("\"NORMAL\":{}", accessor(bytes_of(&m.normals), m.normals.len() / 3, 5126, 3, 34962, "")),
-            format!("\"TEXCOORD_0\":{}", accessor(bytes_of(&m.uvs), m.uvs.len() / 2, 5126, 2, 34962, "")),
-            format!("\"COLOR_0\":{}", accessor(m.colors.clone(), m.colors.len() / 4, 5121, 4, 34962, ",\"normalized\":true")),
+            format!(
+                "\"POSITION\":{}",
+                accessor(
+                    bytes_of(&m.positions),
+                    m.positions.len() / 3,
+                    5126,
+                    3,
+                    34962,
+                    &format!(",\"min\":{},\"max\":{}", list(lo), list(hi))
+                )
+            ),
+            format!(
+                "\"NORMAL\":{}",
+                accessor(
+                    bytes_of(&m.normals),
+                    m.normals.len() / 3,
+                    5126,
+                    3,
+                    34962,
+                    ""
+                )
+            ),
+            format!(
+                "\"TEXCOORD_0\":{}",
+                accessor(bytes_of(&m.uvs), m.uvs.len() / 2, 5126, 2, 34962, "")
+            ),
+            format!(
+                "\"COLOR_0\":{}",
+                accessor(
+                    m.colors.clone(),
+                    m.colors.len() / 4,
+                    5121,
+                    4,
+                    34962,
+                    ",\"normalized\":true"
+                )
+            ),
         ];
         if let Some(cut) = &m.cut {
-            attrs.push(format!("\"_CUT\":{}", accessor(cut.clone(), cut.len() / 4, 5121, 4, 34962, "")));
+            attrs.push(format!(
+                "\"_CUT\":{}",
+                accessor(cut.clone(), cut.len() / 4, 5121, 4, 34962, "")
+            ));
         }
         let indices = accessor(bytes_of(&m.indices), m.indices.len(), 5125, 1, 34963, "");
         prims.push(format!("{{\"primitives\":[{{\"attributes\":{{{}}},\"indices\":{indices},\"material\":{at}}}]}}", attrs.join(",")));
         let extras = if m.extras.is_empty() {
             String::new()
         } else {
-            let e: Vec<String> = m.extras.iter().map(|(k, v)| format!("{}:{}", quote(k), match v { Extra::Num(n) => num(*n), Extra::Bool(b) => b.to_string(), Extra::Str(s) => quote(s) })).collect();
+            let e: Vec<String> = m
+                .extras
+                .iter()
+                .map(|(k, v)| {
+                    format!(
+                        "{}:{}",
+                        quote(k),
+                        match v {
+                            Extra::Num(n) => num(*n),
+                            Extra::Bool(b) => b.to_string(),
+                            Extra::Str(s) => quote(s),
+                        }
+                    )
+                })
+                .collect();
             format!(",\"extras\":{{{}}}", e.join(","))
         };
-        nodes.push(format!("{{\"name\":{},\"mesh\":{}{extras}}}", quote(&m.name), prims.len() - 1));
+        nodes.push(format!(
+            "{{\"name\":{},\"mesh\":{}{extras}}}",
+            quote(&m.name),
+            prims.len() - 1
+        ));
     }
     let ids: Vec<String> = (0..nodes.len()).map(|i| i.to_string()).collect();
-    let mats: Vec<String> = materials.iter().map(|n| format!("{{\"name\":{}}}", quote(n))).collect();
+    let mats: Vec<String> = materials
+        .iter()
+        .map(|n| format!("{{\"name\":{}}}", quote(n)))
+        .collect();
     let json = format!(
         "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"cargo built-dump\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{}]}}],\"nodes\":[{}],\"meshes\":[{}],\"materials\":[{}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[{{\"byteLength\":{}}}]}}",
         ids.join(","),
@@ -228,7 +308,17 @@ fn mesh_of(name: &str, material: &str, geo: &Geo, extras: Extras, cut: bool, at:
         normals[i + 1] = ny as f32;
         normals[i + 2] = (-(nz * c - nx * s)) as f32;
     }
-    Mesh { name: name.into(), material: material.into(), positions, normals, uvs: geo.uv().iter().map(|v| *v as f32).collect(), colors: geo.col().to_vec(), cut: cut.then(|| geo.cut().to_vec()), indices: geo.idx().to_vec(), extras }
+    Mesh {
+        name: name.into(),
+        material: material.into(),
+        positions,
+        normals,
+        uvs: geo.uv().iter().map(|v| *v as f32).collect(),
+        colors: geo.col().to_vec(),
+        cut: cut.then(|| geo.cut().to_vec()),
+        indices: geo.idx().to_vec(),
+        extras,
+    }
 }
 
 /// What a house part is drawn with, as a material's name.
@@ -251,10 +341,29 @@ fn part_mesh(part: &HousePart, mut extras: Extras, at: Placed) -> Mesh {
     flag(part.roof, "roof", &mut extras);
     flag(part.shadow_only, "shadowOnly", &mut extras);
     flag(part.cast, "cast", &mut extras);
-    if let HouseSurface::Surface { pattern: Some(p), .. } = &part.surface {
-        extras.push(("pattern".into(), Extra::Str(match p { SurfacePattern::Stripes => "stripes", SurfacePattern::Whitewash => "whitewash" }.into())));
+    if let HouseSurface::Surface {
+        pattern: Some(p), ..
+    } = &part.surface
+    {
+        extras.push((
+            "pattern".into(),
+            Extra::Str(
+                match p {
+                    SurfacePattern::Stripes => "stripes",
+                    SurfacePattern::Whitewash => "whitewash",
+                }
+                .into(),
+            ),
+        ));
     }
-    mesh_of(&part.name, &material_of(part), &part.geo, extras, part.cut, at)
+    mesh_of(
+        &part.name,
+        &material_of(part),
+        &part.geo,
+        extras,
+        part.cut,
+        at,
+    )
 }
 
 /// Meshes of the same name, material and extras as one, as the street draws its chunks' shares of a layer.
@@ -264,7 +373,24 @@ fn merged(meshes: Vec<Mesh>) -> Vec<Mesh> {
         if m.indices.is_empty() {
             continue;
         }
-        let key = format!("{}|{}|{}|{}", m.name, m.material, m.extras.iter().map(|(k, v)| format!("{k}={}", match v { Extra::Num(n) => num(*n), Extra::Bool(b) => b.to_string(), Extra::Str(s) => s.clone() })).collect::<Vec<_>>().join(","), m.cut.is_some());
+        let key = format!(
+            "{}|{}|{}|{}",
+            m.name,
+            m.material,
+            m.extras
+                .iter()
+                .map(|(k, v)| format!(
+                    "{k}={}",
+                    match v {
+                        Extra::Num(n) => num(*n),
+                        Extra::Bool(b) => b.to_string(),
+                        Extra::Str(s) => s.clone(),
+                    }
+                ))
+                .collect::<Vec<_>>()
+                .join(","),
+            m.cut.is_some()
+        );
         match by.iter_mut().find(|(k, _)| *k == key) {
             Some((_, l)) => l.push(m),
             None => by.push((key, vec![m])),
@@ -344,10 +470,24 @@ struct Plan {
 }
 
 fn boxed(x0: f64, z0: f64, x1: f64, z1: f64) -> Vec<Seg> {
-    vec![[x0, z0, x1, z0], [x0, z1, x1, z1], [x0, z0, x0, z1], [x1, z0, x1, z1]]
+    vec![
+        [x0, z0, x1, z0],
+        [x0, z1, x1, z1],
+        [x0, z0, x0, z1],
+        [x1, z0, x1, z1],
+    ]
 }
 fn along(axis: Ax, at: f64, places: &[f64]) -> Vec<Gap> {
-    places.iter().map(|p| if axis == Ax::X { Gap { x: *p, z: at, axis } } else { Gap { x: at, z: *p, axis } }).collect()
+    places
+        .iter()
+        .map(|p| {
+            if axis == Ax::X {
+                Gap { x: *p, z: at, axis }
+            } else {
+                Gap { x: at, z: *p, axis }
+            }
+        })
+        .collect()
 }
 fn cat<T>(parts: Vec<Vec<T>>) -> Vec<T> {
     parts.into_iter().flatten().collect()
@@ -356,18 +496,45 @@ fn thing(def: &str, x: f64, z: f64) -> Thing {
     (def.into(), x, z, 0.0)
 }
 fn gaps(list: &[Door]) -> Vec<Gap> {
-    list.iter().map(|d| Gap { x: d.x, z: d.z, axis: if d.axis == TAxis::X { Ax::X } else { Ax::Z } }).collect()
+    list.iter()
+        .map(|d| Gap {
+            x: d.x,
+            z: d.z,
+            axis: if d.axis == TAxis::X { Ax::X } else { Ax::Z },
+        })
+        .collect()
 }
 fn things(list: &[client_worldgen::town_types::Placement]) -> Vec<Thing> {
-    list.iter().map(|p| (p.def.clone(), p.x, p.z, p.rot)).collect()
+    list.iter()
+        .map(|p| (p.def.clone(), p.x, p.z, p.rot))
+        .collect()
 }
 
 fn plan(name: &str, about: &str, lot: (f64, f64), floor: Floor, look: fn(&Scheme) -> bool) -> Plan {
-    Plan { name: name.into(), about: about.into(), lot, floor, upper: None, diagonals: vec![], look, roof: None, each: false, painted: None, porch: false, garage: false }
+    Plan {
+        name: name.into(),
+        about: about.into(),
+        lot,
+        floor,
+        upper: None,
+        diagonals: vec![],
+        look,
+        roof: None,
+        each: false,
+        painted: None,
+        porch: false,
+        garage: false,
+    }
 }
 
 /// The generator's house for a lot size (`housegen.json`): the first of its seeds whose house has as many storeys as asked.
-fn generated(name: &str, about: &str, size: &str, storeys: usize, look: fn(&Scheme) -> bool) -> Result<Plan, String> {
+fn generated(
+    name: &str,
+    about: &str,
+    size: &str,
+    storeys: usize,
+    look: fn(&Scheme) -> bool,
+) -> Result<Plan, String> {
     let (t, c) = (templates(), content());
     let sizes = t.lot_sizes.as_ref().ok_or("lotSizes")?;
     let lot = *sizes.get(size).ok_or("lot size")?;
@@ -375,30 +542,76 @@ fn generated(name: &str, about: &str, size: &str, storeys: usize, look: fn(&Sche
     let info = t.info.as_ref().ok_or("infos")?;
     let mut seed = 7919.0;
     while seed < 7919.0 * 200.0 {
-        let found = generate_house(cfg, info, lot, t.plot.width, size, seed, c.lamp_tiles, c.window_tiles, None, Some(GardenSize::Roomy));
+        let found = generate_house(
+            cfg,
+            info,
+            lot,
+            t.plot.width,
+            size,
+            seed,
+            c.lamp_tiles,
+            c.window_tiles,
+            None,
+            Some(GardenSize::Roomy),
+        );
         seed += 7919.0;
         let Some(h) = found else { continue };
         if h.upper.is_some() != (storeys == 2) {
             continue;
         }
         let at = seed - 7919.0;
-        let floor = |walls: &[[f64; 4]], doors: &[Door], windows: Option<&Vec<Door>>, objects: &[client_worldgen::town_types::Placement]| Floor { walls: walls.to_vec(), doors: gaps(doors), windows: windows.map(|w| gaps(w)).unwrap_or_default(), objects: things(objects) };
+        let floor =
+            |walls: &[[f64; 4]],
+             doors: &[Door],
+             windows: Option<&Vec<Door>>,
+             objects: &[client_worldgen::town_types::Placement]| Floor {
+                walls: walls.to_vec(),
+                doors: gaps(doors),
+                windows: windows.map(|w| gaps(w)).unwrap_or_default(),
+                objects: things(objects),
+            };
         let lot = h.lot.unwrap_or(lot);
-        let mut p = plan(name, &format!("{about} (seed {}: {})", num(at), h.name), (lot.width, lot.depth), floor(&h.walls, &h.doors, h.windows.as_ref(), &h.objects), look);
-        p.upper = h.upper.as_ref().map(|u| floor(&u.walls, &u.doors, u.windows.as_ref(), &u.objects));
+        let mut p = plan(
+            name,
+            &format!("{about} (seed {}: {})", num(at), h.name),
+            (lot.width, lot.depth),
+            floor(&h.walls, &h.doors, h.windows.as_ref(), &h.objects),
+            look,
+        );
+        p.upper = h
+            .upper
+            .as_ref()
+            .map(|u| floor(&u.walls, &u.doors, u.windows.as_ref(), &u.objects));
         p.porch = true;
         return Ok(p);
     }
-    Err(format!("no house of {storeys} storeys generated for a {size} lot"))
+    Err(format!(
+        "no house of {storeys} storeys generated for a {size} lot"
+    ))
 }
 
 /// The plans, in the order they are dumped.
 fn plans() -> Result<Vec<Plan>, String> {
     let t = templates();
-    let maple = t.houses.iter().find(|h| h.id == "maple").ok_or("no maple house")?;
+    let maple = t
+        .houses
+        .iter()
+        .find(|h| h.id == "maple")
+        .ok_or("no maple house")?;
     let (ax, az) = (Ax::X, Ax::Z);
     let mut out = vec![];
-    let mut p = plan("cottage", "houses.json's Maple Cottage: one storey, a plain box, siding under a gable roof of its own look, a porch", (t.plot.width, t.plot.depth), Floor { walls: maple.walls.clone(), doors: gaps(&maple.doors), windows: gaps(maple.windows.as_deref().unwrap_or(&[])), objects: things(&maple.objects) }, |s| !s.brick && !s.hip && s.shutters);
+    let mut p = plan(
+        "cottage",
+        "houses.json's Maple Cottage: one storey, a plain box, siding under a gable roof of its own look, a porch",
+        (t.plot.width, t.plot.depth),
+        Floor {
+            walls: maple.walls.clone(),
+            doors: gaps(&maple.doors),
+            windows: gaps(maple.windows.as_deref().unwrap_or(&[])),
+            objects: things(&maple.objects),
+        },
+        |s| !s.brick && !s.hip && s.shutters,
+    );
     p.porch = true;
     out.push(p);
     let mut p = plan(
@@ -406,10 +619,27 @@ fn plans() -> Result<Vec<Plan>, String> {
         "one storey, a plain box in brick under a hip roof of its own look, a garage beside it",
         (22.0, 18.0),
         Floor {
-            walls: cat(vec![boxed(3.0, 4.0, 12.0, 11.0), vec![[8.0, 4.0, 8.0, 11.0], [3.0, 8.0, 8.0, 8.0]]]),
-            doors: cat(vec![along(ax, 4.0, &[5.0]), along(az, 8.0, &[5.0, 9.0]), along(ax, 8.0, &[6.0])]),
-            windows: cat(vec![along(ax, 4.0, &[3.0, 9.0, 10.0]), along(ax, 11.0, &[4.0, 6.0, 9.0, 10.0]), along(az, 3.0, &[5.0, 9.0]), along(az, 12.0, &[5.0, 6.0, 9.0])]),
-            objects: vec![thing("sofa", 4.0, 9.0), thing("fridge", 9.0, 5.0), thing("bed", 4.0, 5.0), thing("toilet", 10.0, 9.0)],
+            walls: cat(vec![
+                boxed(3.0, 4.0, 12.0, 11.0),
+                vec![[8.0, 4.0, 8.0, 11.0], [3.0, 8.0, 8.0, 8.0]],
+            ]),
+            doors: cat(vec![
+                along(ax, 4.0, &[5.0]),
+                along(az, 8.0, &[5.0, 9.0]),
+                along(ax, 8.0, &[6.0]),
+            ]),
+            windows: cat(vec![
+                along(ax, 4.0, &[3.0, 9.0, 10.0]),
+                along(ax, 11.0, &[4.0, 6.0, 9.0, 10.0]),
+                along(az, 3.0, &[5.0, 9.0]),
+                along(az, 12.0, &[5.0, 6.0, 9.0]),
+            ]),
+            objects: vec![
+                thing("sofa", 4.0, 9.0),
+                thing("fridge", 9.0, 5.0),
+                thing("bed", 4.0, 5.0),
+                thing("toilet", 10.0, 9.0),
+            ],
         },
         |s| s.brick && s.hip && s.shutters,
     );
@@ -420,9 +650,17 @@ fn plans() -> Result<Vec<Plan>, String> {
         "one storey, a plain box whose outside the player painted (brick.red) under the roof they chose (flat, navy)",
         (18.0, 16.0),
         Floor {
-            walls: cat(vec![boxed(3.0, 4.0, 11.0, 10.0), vec![[7.0, 4.0, 7.0, 10.0]]]),
+            walls: cat(vec![
+                boxed(3.0, 4.0, 11.0, 10.0),
+                vec![[7.0, 4.0, 7.0, 10.0]],
+            ]),
             doors: cat(vec![along(ax, 4.0, &[5.0]), along(az, 7.0, &[6.0])]),
-            windows: cat(vec![along(ax, 4.0, &[3.0, 8.0, 9.0]), along(ax, 10.0, &[4.0, 5.0, 8.0, 9.0]), along(az, 3.0, &[5.0, 8.0]), along(az, 11.0, &[5.0, 8.0])]),
+            windows: cat(vec![
+                along(ax, 4.0, &[3.0, 8.0, 9.0]),
+                along(ax, 10.0, &[4.0, 5.0, 8.0, 9.0]),
+                along(az, 3.0, &[5.0, 8.0]),
+                along(az, 11.0, &[5.0, 8.0]),
+            ]),
             objects: vec![thing("sofa", 4.0, 5.0), thing("bed", 8.0, 5.0)],
         },
         |s| !s.brick && !s.hip,
@@ -434,19 +672,67 @@ fn plans() -> Result<Vec<Plan>, String> {
         "one storey, an L with diagonal walls: every wall covering inside, a floor of each finish, every door and window style; the roof chosen (steep gable, terracotta)",
         (26.0, 22.0),
         Floor {
-            walls: vec![[3.0, 3.0, 14.0, 3.0], [3.0, 3.0, 3.0, 15.0], [3.0, 15.0, 9.0, 15.0], [9.0, 15.0, 9.0, 9.0], [9.0, 9.0, 14.0, 9.0], [15.0, 4.0, 15.0, 8.0], [3.0, 6.0, 9.0, 6.0], [3.0, 9.0, 9.0, 9.0], [3.0, 12.0, 9.0, 12.0], [6.0, 3.0, 6.0, 6.0], [9.0, 3.0, 9.0, 9.0], [12.0, 3.0, 12.0, 9.0], [6.0, 9.0, 6.0, 12.0]],
-            doors: cat(vec![along(ax, 3.0, &[4.0]), along(ax, 12.0, &[4.0, 7.0]), along(ax, 9.0, &[4.0, 7.0]), along(ax, 6.0, &[4.0, 7.0]), along(az, 9.0, &[4.0, 7.0]), along(az, 12.0, &[5.0]), along(ax, 15.0, &[5.0])]),
-            windows: cat(vec![along(ax, 3.0, &[7.0, 10.0, 13.0]), along(az, 3.0, &[4.0, 7.0, 10.0, 13.0]), along(az, 15.0, &[5.0, 7.0]), along(ax, 9.0, &[10.0, 12.0]), along(ax, 15.0, &[7.0]), along(az, 9.0, &[13.0])]),
-            objects: vec![thing("toilet", 4.0, 4.0), thing("fridge", 7.0, 4.0), thing("sofa", 10.0, 4.0), thing("bed", 13.0, 5.0), thing("bed", 4.0, 7.0), thing("sofa", 7.0, 7.0), thing("shower", 4.0, 10.0), thing("stove", 7.0, 10.0), thing("bed", 4.0, 13.0)],
+            walls: vec![
+                [3.0, 3.0, 14.0, 3.0],
+                [3.0, 3.0, 3.0, 15.0],
+                [3.0, 15.0, 9.0, 15.0],
+                [9.0, 15.0, 9.0, 9.0],
+                [9.0, 9.0, 14.0, 9.0],
+                [15.0, 4.0, 15.0, 8.0],
+                [3.0, 6.0, 9.0, 6.0],
+                [3.0, 9.0, 9.0, 9.0],
+                [3.0, 12.0, 9.0, 12.0],
+                [6.0, 3.0, 6.0, 6.0],
+                [9.0, 3.0, 9.0, 9.0],
+                [12.0, 3.0, 12.0, 9.0],
+                [6.0, 9.0, 6.0, 12.0],
+            ],
+            doors: cat(vec![
+                along(ax, 3.0, &[4.0]),
+                along(ax, 12.0, &[4.0, 7.0]),
+                along(ax, 9.0, &[4.0, 7.0]),
+                along(ax, 6.0, &[4.0, 7.0]),
+                along(az, 9.0, &[4.0, 7.0]),
+                along(az, 12.0, &[5.0]),
+                along(ax, 15.0, &[5.0]),
+            ]),
+            windows: cat(vec![
+                along(ax, 3.0, &[7.0, 10.0, 13.0]),
+                along(az, 3.0, &[4.0, 7.0, 10.0, 13.0]),
+                along(az, 15.0, &[5.0, 7.0]),
+                along(ax, 9.0, &[10.0, 12.0]),
+                along(ax, 15.0, &[7.0]),
+                along(az, 9.0, &[13.0]),
+            ]),
+            objects: vec![
+                thing("toilet", 4.0, 4.0),
+                thing("fridge", 7.0, 4.0),
+                thing("sofa", 10.0, 4.0),
+                thing("bed", 13.0, 5.0),
+                thing("bed", 4.0, 7.0),
+                thing("sofa", 7.0, 7.0),
+                thing("shower", 4.0, 10.0),
+                thing("stove", 7.0, 10.0),
+                thing("bed", 4.0, 13.0),
+            ],
         },
         |s| !s.brick && s.shutters,
     );
     // (Two corners of the wing cut off, one with a window in it; a door across a corner of a room.)
-    p.diagonals = vec![("dp", 14.0, 3.0, "window"), ("dn", 14.0, 8.0, "wall"), ("dp", 10.0, 6.0, "door")];
+    p.diagonals = vec![
+        ("dp", 14.0, 3.0, "window"),
+        ("dn", 14.0, 8.0, "wall"),
+        ("dp", 10.0, 6.0, "door"),
+    ];
     (p.roof, p.each) = (Some(("steepGable", "terracotta")), true);
     out.push(p);
     // The two storeys' common plain box.
-    let box2 = || cat(vec![boxed(3.0, 3.0, 11.0, 10.0), vec![[7.0, 3.0, 7.0, 10.0]]]);
+    let box2 = || {
+        cat(vec![
+            boxed(3.0, 3.0, 11.0, 10.0),
+            vec![[7.0, 3.0, 7.0, 10.0]],
+        ])
+    };
     let mut p = plan(
         "two-storey",
         "two storeys, a plain box under the roof chosen (hip, slate)",
@@ -454,7 +740,12 @@ fn plans() -> Result<Vec<Plan>, String> {
         Floor {
             walls: box2(),
             doors: cat(vec![along(ax, 3.0, &[5.0]), along(az, 7.0, &[6.0])]),
-            windows: cat(vec![along(ax, 3.0, &[4.0, 8.0, 9.0]), along(ax, 10.0, &[4.0, 5.0, 8.0, 9.0]), along(az, 3.0, &[5.0, 8.0]), along(az, 11.0, &[5.0, 8.0])]),
+            windows: cat(vec![
+                along(ax, 3.0, &[4.0, 8.0, 9.0]),
+                along(ax, 10.0, &[4.0, 5.0, 8.0, 9.0]),
+                along(az, 3.0, &[5.0, 8.0]),
+                along(az, 11.0, &[5.0, 8.0]),
+            ]),
             objects: vec![thing("sofa", 4.0, 5.0), thing("fridge", 8.0, 5.0)],
         },
         |s| !s.brick,
@@ -462,31 +753,104 @@ fn plans() -> Result<Vec<Plan>, String> {
     p.upper = Some(Floor {
         walls: box2(),
         doors: along(az, 7.0, &[6.0]),
-        windows: cat(vec![along(ax, 3.0, &[4.0, 5.0, 8.0, 9.0]), along(ax, 10.0, &[4.0, 5.0, 8.0, 9.0]), along(az, 3.0, &[5.0, 8.0]), along(az, 11.0, &[5.0, 8.0])]),
+        windows: cat(vec![
+            along(ax, 3.0, &[4.0, 5.0, 8.0, 9.0]),
+            along(ax, 10.0, &[4.0, 5.0, 8.0, 9.0]),
+            along(az, 3.0, &[5.0, 8.0]),
+            along(az, 11.0, &[5.0, 8.0]),
+        ]),
         objects: vec![thing("bed", 4.0, 5.0), thing("toilet", 8.0, 5.0)],
     });
     (p.roof, p.porch) = (Some(("hip", "slate")), true);
     out.push(p);
     // The three roofs below a smaller upper storey share the lower one.
     let lower = || Floor {
-        walls: cat(vec![boxed(3.0, 3.0, 13.0, 12.0), vec![[8.0, 3.0, 8.0, 12.0]]]),
+        walls: cat(vec![
+            boxed(3.0, 3.0, 13.0, 12.0),
+            vec![[8.0, 3.0, 8.0, 12.0]],
+        ]),
         doors: cat(vec![along(ax, 3.0, &[5.0]), along(az, 8.0, &[7.0])]),
-        windows: cat(vec![along(ax, 3.0, &[4.0, 9.0, 11.0]), along(ax, 12.0, &[4.0, 6.0, 9.0, 11.0]), along(az, 3.0, &[5.0, 9.0]), along(az, 13.0, &[5.0, 9.0])]),
+        windows: cat(vec![
+            along(ax, 3.0, &[4.0, 9.0, 11.0]),
+            along(ax, 12.0, &[4.0, 6.0, 9.0, 11.0]),
+            along(az, 3.0, &[5.0, 9.0]),
+            along(az, 13.0, &[5.0, 9.0]),
+        ]),
         objects: vec![thing("sofa", 4.0, 5.0), thing("fridge", 9.0, 5.0)],
     };
-    let mut p = plan("ring", "two storeys, the upper on the middle of the lower: the roof below a ring round it, of its own look", (20.0, 18.0), lower(), |s| !s.brick && s.hip);
-    p.upper = Some(Floor { walls: boxed(5.0, 5.0, 11.0, 10.0), doors: vec![], windows: cat(vec![along(ax, 5.0, &[6.0, 9.0]), along(ax, 10.0, &[6.0, 9.0]), along(az, 5.0, &[7.0]), along(az, 11.0, &[7.0])]), objects: vec![thing("bed", 6.0, 6.0)] });
+    let mut p = plan(
+        "ring",
+        "two storeys, the upper on the middle of the lower: the roof below a ring round it, of its own look",
+        (20.0, 18.0),
+        lower(),
+        |s| !s.brick && s.hip,
+    );
+    p.upper = Some(Floor {
+        walls: boxed(5.0, 5.0, 11.0, 10.0),
+        doors: vec![],
+        windows: cat(vec![
+            along(ax, 5.0, &[6.0, 9.0]),
+            along(ax, 10.0, &[6.0, 9.0]),
+            along(az, 5.0, &[7.0]),
+            along(az, 11.0, &[7.0]),
+        ]),
+        objects: vec![thing("bed", 6.0, 6.0)],
+    });
     out.push(p);
-    let mut p = plan("wing", "two storeys, the upper along the back of the lower and in from its ends: the roof below a U round it; the roof chosen (low hip, moss)", (20.0, 18.0), lower(), |s| s.brick);
-    p.upper = Some(Floor { walls: boxed(5.0, 7.0, 11.0, 12.0), doors: vec![], windows: cat(vec![along(ax, 7.0, &[6.0, 9.0]), along(ax, 12.0, &[6.0, 9.0]), along(az, 5.0, &[9.0]), along(az, 11.0, &[9.0])]), objects: vec![thing("bed", 6.0, 8.0)] });
+    let mut p = plan(
+        "wing",
+        "two storeys, the upper along the back of the lower and in from its ends: the roof below a U round it; the roof chosen (low hip, moss)",
+        (20.0, 18.0),
+        lower(),
+        |s| s.brick,
+    );
+    p.upper = Some(Floor {
+        walls: boxed(5.0, 7.0, 11.0, 12.0),
+        doors: vec![],
+        windows: cat(vec![
+            along(ax, 7.0, &[6.0, 9.0]),
+            along(ax, 12.0, &[6.0, 9.0]),
+            along(az, 5.0, &[9.0]),
+            along(az, 11.0, &[9.0]),
+        ]),
+        objects: vec![thing("bed", 6.0, 8.0)],
+    });
     p.roof = Some(("lowHip", "moss"));
     out.push(p);
-    let mut p = plan("corner", "two storeys, the upper on a corner of the lower: the roof below an L round it; the roof chosen (gable, charcoal)", (20.0, 18.0), lower(), |s| !s.brick);
-    p.upper = Some(Floor { walls: boxed(3.0, 3.0, 8.0, 8.0), doors: vec![], windows: cat(vec![along(ax, 3.0, &[4.0, 6.0]), along(ax, 8.0, &[4.0, 6.0]), along(az, 3.0, &[5.0]), along(az, 8.0, &[5.0])]), objects: vec![thing("bed", 4.0, 4.0)] });
+    let mut p = plan(
+        "corner",
+        "two storeys, the upper on a corner of the lower: the roof below an L round it; the roof chosen (gable, charcoal)",
+        (20.0, 18.0),
+        lower(),
+        |s| !s.brick,
+    );
+    p.upper = Some(Floor {
+        walls: boxed(3.0, 3.0, 8.0, 8.0),
+        doors: vec![],
+        windows: cat(vec![
+            along(ax, 3.0, &[4.0, 6.0]),
+            along(ax, 8.0, &[4.0, 6.0]),
+            along(az, 3.0, &[5.0]),
+            along(az, 8.0, &[5.0]),
+        ]),
+        objects: vec![thing("bed", 4.0, 4.0)],
+    });
     p.roof = Some(("gable", "charcoal"));
     out.push(p);
-    out.push(generated("generated-small", "housegen.json's house of one storey for a small lot, of its own look", "small", 1, |s| !s.brick)?);
-    out.push(generated("generated-tall", "housegen.json's house of two storeys for a medium lot, of its own look", "medium", 2, |_| true)?);
+    out.push(generated(
+        "generated-small",
+        "housegen.json's house of one storey for a small lot, of its own look",
+        "small",
+        1,
+        |s| !s.brick,
+    )?);
+    out.push(generated(
+        "generated-tall",
+        "housegen.json's house of two storeys for a medium lot, of its own look",
+        "medium",
+        2,
+        |_| true,
+    )?);
     Ok(out)
 }
 
@@ -508,7 +872,9 @@ fn world(v: Value) -> Result<WorldStructure, String> {
 }
 
 fn index_of(list: &[String], id: &str) -> Result<usize, String> {
-    list.iter().position(|e| e == id).ok_or(format!("no {id} in the content"))
+    list.iter()
+        .position(|e| e == id)
+        .ok_or(format!("no {id} in the content"))
 }
 
 /// A plan as the world the renderer is given: its lot at (`ox`, `STREET`) with the street along its -z side and an empty
@@ -517,7 +883,9 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
     let (w, d) = plan.lot;
     let big_w = (ox + w + NEXT) as usize;
     let sd = (d + STREET) as usize;
-    let floors: Vec<&Floor> = std::iter::once(&plan.floor).chain(plan.upper.as_ref()).collect();
+    let floors: Vec<&Floor> = std::iter::once(&plan.floor)
+        .chain(plan.upper.as_ref())
+        .collect();
     let big_d = sd * floors.len();
     let rows = |k: usize| STREET as usize + k * sd;
     let ox_u = ox as usize;
@@ -542,9 +910,19 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
         for (list, kind) in [(&f.doors, 2u8), (&f.windows, 3u8)] {
             for g in list {
                 let (gx, gz) = (g.x as usize, g.z as usize);
-                let (at, edges) = if g.axis == Ax::X { ((gz + rows(k)) * big_w + ox_u + gx, &mut h) } else { ((gz + rows(k)) * (big_w + 1) + ox_u + gx, &mut v) };
+                let (at, edges) = if g.axis == Ax::X {
+                    ((gz + rows(k)) * big_w + ox_u + gx, &mut h)
+                } else {
+                    ((gz + rows(k)) * (big_w + 1) + ox_u + gx, &mut v)
+                };
                 if edges[at] != 1 {
-                    return Err(format!("{}: a {} at {}, {} on storey {k} is in no wall, or in another's place", plan.name, if kind == 2 { "door" } else { "window" }, g.x, g.z));
+                    return Err(format!(
+                        "{}: a {} at {}, {} on storey {k} is in no wall, or in another's place",
+                        plan.name,
+                        if kind == 2 { "door" } else { "window" },
+                        g.x,
+                        g.z
+                    ));
                 }
                 edges[at] = kind;
             }
@@ -624,8 +1002,16 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
             next += 1;
         }
     }
-    let rooms: Vec<i32> = (0..big_w * big_d).map(|t| label[t * 2].max(label[t * 2 + 1])).collect();
-    let room = |x: i64, z: i64| -> i64 { if x >= 0 && z >= 0 && x < big_w as i64 && z < big_d as i64 { i64::from(rooms[z as usize * big_w + x as usize]) } else { 0 } };
+    let rooms: Vec<i32> = (0..big_w * big_d)
+        .map(|t| label[t * 2].max(label[t * 2 + 1]))
+        .collect();
+    let room = |x: i64, z: i64| -> i64 {
+        if x >= 0 && z >= 0 && x < big_w as i64 && z < big_d as i64 {
+            i64::from(rooms[z as usize * big_w + x as usize])
+        } else {
+            0
+        }
+    };
 
     // The walls as the simulation lists them, with their coverings: a plan with `each` has every wall covering in turn on
     // its inside faces; one `painted`, that covering on its outside faces.
@@ -653,7 +1039,11 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
             return;
         }
         // (Face 0 looks towards -z or -x: the tile before the edge sees it.)
-        let (before, after) = if axis == "h" { (room(x as i64, z as i64 - 1), room(x as i64, z as i64)) } else { (room(x as i64 - 1, z as i64), room(x as i64, z as i64)) };
+        let (before, after) = if axis == "h" {
+            (room(x as i64, z as i64 - 1), room(x as i64, z as i64))
+        } else {
+            (room(x as i64 - 1, z as i64), room(x as i64, z as i64))
+        };
         let look = [cover(before != 0), cover(after != 0)];
         let mut wall = json!({ "axis": axis, "x": x, "z": z });
         if look[0] != 0.0 || look[1] != 0.0 {
@@ -665,9 +1055,17 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
                 let mut o = wall.clone();
                 o["kind"] = json!(kind);
                 if plan.each {
-                    let n = if kind == "door" { (doors, c.door_styles.len()) } else { (windows, c.window_styles.len()) };
+                    let n = if kind == "door" {
+                        (doors, c.door_styles.len())
+                    } else {
+                        (windows, c.window_styles.len())
+                    };
                     o["style"] = json!(n.0 % n.1);
-                    if kind == "door" { doors += 1 } else { windows += 1 }
+                    if kind == "door" {
+                        doors += 1
+                    } else {
+                        windows += 1
+                    }
                 }
                 openings.push(o);
             }
@@ -693,7 +1091,14 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
             o["faces"] = json!(look);
         }
         if plan.each && g.3 != "wall" {
-            o["style"] = json!((i + 3) % if g.3 == "door" { c.door_styles.len() } else { c.window_styles.len() });
+            o["style"] = json!(
+                (i + 3)
+                    % if g.3 == "door" {
+                        c.door_styles.len()
+                    } else {
+                        c.window_styles.len()
+                    }
+            );
         }
         diagonals.push(o);
     }
@@ -708,7 +1113,15 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
                 finishes.push(name);
             }
         }
-        let firsts: Vec<usize> = finishes.iter().map(|f| c.floor_coverings.iter().position(|c| c.finish.as_str() == *f).unwrap_or(0)).collect();
+        let firsts: Vec<usize> = finishes
+            .iter()
+            .map(|f| {
+                c.floor_coverings
+                    .iter()
+                    .position(|c| c.finish.as_str() == *f)
+                    .unwrap_or(0)
+            })
+            .collect();
         let mut k = 0;
         for z in 0..big_d {
             for x in 0..big_w {
@@ -722,17 +1135,38 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
     let mut placed = vec![];
     for (k, f) in floors.iter().enumerate() {
         for (i, o) in f.objects.iter().enumerate() {
-            let (fw, fd) = c.object(&o.0).and_then(|d| d.footprint).unwrap_or((1.0, 1.0));
+            let (fw, fd) = c
+                .object(&o.0)
+                .and_then(|d| d.footprint)
+                .unwrap_or((1.0, 1.0));
             let (pw, pd) = if o.3 % 2.0 == 0.0 { (fw, fd) } else { (fd, fw) };
             placed.push(json!({ "id": k * 1000 + i, "def": o.0, "x": ox + o.1, "z": o.2 + rows(k) as f64, "rot": o.3, "w": pw, "d": pd, "quality": 0, "sellValue": null }));
         }
     }
     // The house's box of walls (the ground storey's), its front door (the plan's first) and the path from it to the street.
-    let (mut x0, mut z0, mut x1, mut z1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let (mut x0, mut z0, mut x1, mut z1) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
     for [ax, az, bx, bz] in &plan.floor.walls {
-        (x0, z0, x1, z1) = (x0.min(*ax).min(*bx), z0.min(*az).min(*bz), x1.max(*ax).max(*bx), z1.max(*az).max(*bz));
+        (x0, z0, x1, z1) = (
+            x0.min(*ax).min(*bx),
+            z0.min(*az).min(*bz),
+            x1.max(*ax).max(*bx),
+            z1.max(*az).max(*bz),
+        );
     }
-    let front = plan.floor.doors.first().filter(|f| f.axis == Ax::X && f.z == z0).ok_or(format!("{}: its first door is its front door, in the wall along the street", plan.name))?;
+    let front = plan
+        .floor
+        .doors
+        .first()
+        .filter(|f| f.axis == Ax::X && f.z == z0)
+        .ok_or(format!(
+            "{}: its first door is its front door, in the wall along the street",
+            plan.name
+        ))?;
     let roof = match plan.roof {
         Some((style, colour)) => {
             let styles: Vec<String> = c.roof_styles.iter().map(|r| r.id.clone()).collect();
@@ -770,16 +1204,41 @@ fn world_of(plan: &Plan, ox: f64, c: &Content) -> Result<WorldStructure, String>
 /// A planner with the content's looks, as the renderer gives them.
 fn planner_of(c: &Content) -> HousePlanner {
     let mut planner = HousePlanner::new();
-    planner.set_looks(HouseLooks { coverings: c.wall_coverings.clone(), floors: c.floor_coverings.clone(), doors: c.door_styles.clone(), windows: c.window_styles.clone(), roofs: Some(c.roof_styles.clone()), roof_colors: Some(c.roof_colors.clone()) });
+    planner.set_looks(HouseLooks {
+        coverings: c.wall_coverings.clone(),
+        floors: c.floor_coverings.clone(),
+        doors: c.door_styles.clone(),
+        windows: c.window_styles.clone(),
+        roofs: Some(c.roof_styles.clone()),
+        roof_colors: Some(c.roof_colors.clone()),
+    });
     planner
 }
 
-fn street_options<'a>(has: &'a dyn Fn(&str) -> bool, vary: &'a dyn Fn(&str) -> f64, lived: bool, ground: bool, fence_styles: &'a [client_base::content_types_b::FenceStyleDef]) -> StreetSource<'a> {
-    StreetSource { has, vary, lived, look: None, ground, fence_styles }
+fn street_options<'a>(
+    has: &'a dyn Fn(&str) -> bool,
+    vary: &'a dyn Fn(&str) -> f64,
+    lived: bool,
+    ground: bool,
+    fence_styles: &'a [client_base::content_types_b::FenceStyleDef],
+) -> StreetSource<'a> {
+    StreetSource {
+        has,
+        vary,
+        lived,
+        look: None,
+        ground,
+        fence_styles,
+    }
 }
 
 fn layout_of(w: &WorldStructure) -> StoreyLayout {
-    StoreyLayout { depth: w.depth, storey_depth: w.storey_depth, storeys: w.storeys, basement: w.basement }
+    StoreyLayout {
+        depth: w.depth,
+        storey_depth: w.storey_depth,
+        storeys: w.storeys,
+        basement: w.basement,
+    }
 }
 
 fn bool_extra(k: &str) -> (String, Extra) {
@@ -808,11 +1267,36 @@ fn house_samples(plan: &Plan, c: &Content) -> Result<Vec<Sample>, String> {
     // door leaves shut; then the lot's own share of the street, its garage and porch.
     let mut near = vec![];
     for k in 0..count {
-        let covered = |x: f64, z: f64| k + 1 < count && world.rooms.get(((z + sd) * w + x) as usize).copied().unwrap_or(0) != 0;
-        let view = ViewRect { x: home.x, z: home.z + k as f64 * sd, w: home.w, d: home.d };
-        let build = StoreyBuild { upper: k > 0, covered: Some(&covered), holes: Some(&[]), landings: Some(&[]), ..StoreyBuild::default() };
-        let built = planner.build(&world, Some(&view), &build).ok_or(format!("{}: no house on storey {k}", plan.name))?;
-        let at = Placed { dy: k as f64 * WALL_HEIGHT, dz: -(k as f64) * sd, ..Placed::default() };
+        let covered = |x: f64, z: f64| {
+            k + 1 < count
+                && world
+                    .rooms
+                    .get(((z + sd) * w + x) as usize)
+                    .copied()
+                    .unwrap_or(0)
+                    != 0
+        };
+        let view = ViewRect {
+            x: home.x,
+            z: home.z + k as f64 * sd,
+            w: home.w,
+            d: home.d,
+        };
+        let build = StoreyBuild {
+            upper: k > 0,
+            covered: Some(&covered),
+            holes: Some(&[]),
+            landings: Some(&[]),
+            ..StoreyBuild::default()
+        };
+        let built = planner
+            .build(&world, Some(&view), &build)
+            .ok_or(format!("{}: no house on storey {k}", plan.name))?;
+        let at = Placed {
+            dy: k as f64 * WALL_HEIGHT,
+            dz: -(k as f64) * sd,
+            ..Placed::default()
+        };
         let storey = ("storey".to_string(), Extra::Num(k as f64));
         for part in &built.parts {
             near.push(part_mesh(part, vec![storey.clone()], at));
@@ -820,24 +1304,57 @@ fn house_samples(plan: &Plan, c: &Content) -> Result<Vec<Sample>, String> {
         // (The TS lists each door leaf's parts in `parts` after the others: here they are the doors'.)
         for door in &built.doors {
             for part in &door.parts {
-                near.push(part_mesh(part, vec![storey.clone(), bool_extra("door")], Placed { turn: door.close, pivot: door.pivot, ..at }));
+                near.push(part_mesh(
+                    part,
+                    vec![storey.clone(), bool_extra("door")],
+                    Placed {
+                        turn: door.close,
+                        pivot: door.pivot,
+                        ..at
+                    },
+                ));
             }
         }
     }
-    let (has, vary) = (&(|_: &str| true) as &dyn Fn(&str) -> bool, &(|_: &str| 0.0) as &dyn Fn(&str) -> f64);
+    let (has, vary) = (
+        &(|_: &str| true) as &dyn Fn(&str) -> bool,
+        &(|_: &str| 0.0) as &dyn Fn(&str) -> f64,
+    );
     let opts = street_options(has, vary, false, false, &[]);
-    let viewed = plan_street(&planner, &world, Some([home.x, home.z, home.w, home.d]), &opts);
+    let viewed = plan_street(
+        &planner,
+        &world,
+        Some([home.x, home.z, home.w, home.d]),
+        &opts,
+    );
     if let Some(lot) = &viewed.lot {
         for part in &lot.silhouettes.parts {
-            near.push(part_mesh(part, vec![("storey".into(), Extra::Num(0.0)), bool_extra("lot")], Placed::default()));
+            near.push(part_mesh(
+                part,
+                vec![("storey".into(), Extra::Num(0.0)), bool_extra("lot")],
+                Placed::default(),
+            ));
         }
     }
     // From next door: the street's silhouette of it.
-    let seen = plan_street(&planner, &world, Some([next.x, next.z, next.w, next.d]), &opts);
-    let neighbour: Vec<Mesh> = seen.silhouettes.parts.iter().map(|p| part_mesh(p, vec![], Placed::default())).collect();
+    let seen = plan_street(
+        &planner,
+        &world,
+        Some([next.x, next.z, next.w, next.d]),
+        &opts,
+    );
+    let neighbour: Vec<Mesh> = seen
+        .silhouettes
+        .parts
+        .iter()
+        .map(|p| part_mesh(p, vec![], Placed::default()))
+        .collect();
 
     // Far off: the street's far house, and the town view's box.
-    let garage = world.garages.as_ref().and_then(|g| g.iter().find(|g| g.plot == home.id));
+    let garage = world
+        .garages
+        .as_ref()
+        .and_then(|g| g.iter().find(|g| g.plot == home.id));
     let house = home.house.ok_or("a house")?;
     let layout = layout_of(&world);
     let storeys = home.storeys.unwrap_or(1.0);
@@ -849,7 +1366,13 @@ fn house_samples(plan: &Plan, c: &Content) -> Result<Vec<Sample>, String> {
         storeys: home.storeys,
         cover: Some(planner.exterior_cover(&world.walls, &layout, house, storeys)),
         boxes: Some(planner.storey_boxes(&world.rooms, world.width, &layout, house, storeys)),
-        garage: garage.map(|g| GarageSpec { x0: g.x0, z0: g.z0, x1: g.x1, z1: g.z1, door: None }),
+        garage: garage.map(|g| GarageSpec {
+            x0: g.x0,
+            z0: g.z0,
+            x1: g.x1,
+            z1: g.z1,
+            door: None,
+        }),
     };
     let mut far = Geo::new();
     planner.far_house(&mut far, &plot);
@@ -877,13 +1400,47 @@ fn house_samples(plan: &Plan, c: &Content) -> Result<Vec<Sample>, String> {
         false,
     );
     let key = format!("house.{}", plan.name);
-    let s = |key: String, kind: &'static str, of: Option<String>, meshes: Vec<Mesh>| Sample { key, kind, of, about: about.clone(), storeys: Some(count as f64), meshes };
+    let s = |key: String, kind: &'static str, of: Option<String>, meshes: Vec<Mesh>| Sample {
+        key,
+        kind,
+        of,
+        about: about.clone(),
+        storeys: Some(count as f64),
+        meshes,
+    };
     Ok(vec![
         // (Each part of the viewed house is a draw of its own: a room's glass, a door's leaf.)
-        s(key.clone(), "house", None, near.into_iter().filter(|m| !m.indices.is_empty()).collect()),
-        s(format!("neighbour.{}", plan.name), "neighbour", Some(key.clone()), merged(neighbour)),
-        s(format!("far.{}", plan.name), "far", Some(key.clone()), vec![mesh_of("farHouses", PLAIN, &far, vec![], false, Placed::default())]),
-        s(format!("town.{}", plan.name), "town", Some(key), merged(town.iter().flat_map(unit_meshes_of).collect())),
+        s(
+            key.clone(),
+            "house",
+            None,
+            near.into_iter().filter(|m| !m.indices.is_empty()).collect(),
+        ),
+        s(
+            format!("neighbour.{}", plan.name),
+            "neighbour",
+            Some(key.clone()),
+            merged(neighbour),
+        ),
+        s(
+            format!("far.{}", plan.name),
+            "far",
+            Some(key.clone()),
+            vec![mesh_of(
+                "farHouses",
+                PLAIN,
+                &far,
+                vec![],
+                false,
+                Placed::default(),
+            )],
+        ),
+        s(
+            format!("town.{}", plan.name),
+            "town",
+            Some(key),
+            merged(town.iter().flat_map(unit_meshes_of).collect()),
+        ),
     ])
 }
 
@@ -908,13 +1465,38 @@ fn unit_meshes_of(b: &TownBuilding) -> Vec<Mesh> {
         for i in 0..unit.vertex_count() {
             let (x, h, z) = (f(pos[i * 3]), f(pos[i * 3 + 1]), f(pos[i * 3 + 2]));
             // (A normal goes through the matrix's inverse transpose: each axis by the other two's scale.)
-            let (nx, ny, nz) = (f(nor[i * 3]) / b.w, f(nor[i * 3 + 1]) / up, f(nor[i * 3 + 2]) / b.d);
+            let (nx, ny, nz) = (
+                f(nor[i * 3]) / b.w,
+                f(nor[i * 3 + 1]) / up,
+                f(nor[i * 3 + 2]) / b.d,
+            );
             let (wx, wz) = (nx * b.ux - nz * b.uz, nx * b.uz + nz * b.ux);
-            let l = { let l = wx.hypot(ny).hypot(wz); if l == 0.0 { 1.0 } else { l } };
-            let of = if col[i * 4] > 127 { b.wall } else { b.roof_color };
+            let l = {
+                let l = wx.hypot(ny).hypot(wz);
+                if l == 0.0 { 1.0 } else { l }
+            };
+            let of = if col[i * 4] > 127 {
+                b.wall
+            } else {
+                b.roof_color
+            };
             let tone = f64::from(col[i * 4 + 1]) / 255.0;
-            (geo.r, geo.g, geo.b, geo.a) = (of[0] * tone, of[1] * tone, of[2] * tone, f64::from(col[i * 4 + 3]) / 255.0);
-            geo.point([b.cx + x * b.ux * b.w - z * b.uz * b.d, y + h * up, b.cz + x * b.uz * b.w + z * b.ux * b.d], [wx / l, ny / l, wz / l], f(uv[i * 2]), f(uv[i * 2 + 1]));
+            (geo.r, geo.g, geo.b, geo.a) = (
+                of[0] * tone,
+                of[1] * tone,
+                of[2] * tone,
+                f64::from(col[i * 4 + 3]) / 255.0,
+            );
+            geo.point(
+                [
+                    b.cx + x * b.ux * b.w - z * b.uz * b.d,
+                    y + h * up,
+                    b.cz + x * b.uz * b.w + z * b.ux * b.d,
+                ],
+                [wx / l, ny / l, wz / l],
+                f(uv[i * 2]),
+                f(uv[i * 2 + 1]),
+            );
         }
         for t in idx.chunks(3) {
             geo.face(t[0] as usize, t[1] as usize, t[2] as usize);
@@ -928,40 +1510,179 @@ fn unit_meshes_of(b: &TownBuilding) -> Vec<Mesh> {
         RoofKind::Mansard => &units.mansard,
         RoofKind::Spire => &units.spire,
     };
-    vec![copy("town.walls".into(), &units.walls, b.top - b.base, b.base), copy(format!("town.{}", roof_name(b.roof)), roof, b.rise, b.top)]
+    vec![
+        copy("town.walls".into(), &units.walls, b.top - b.base, b.base),
+        copy(format!("town.{}", roof_name(b.roof)), roof, b.rise, b.top),
+    ]
 }
 
 // ---- the lots' buildings closed -------------------------------------------------------------------------
 
 /// A building of each use a lot's look has: its size (m along its ridge and across), its roof, its storeys, its look.
 const BUILDINGS: [(BuildingUse, &str, f64, f64, LookRoof, f64, f64); 10] = [
-    (BuildingUse::Flats, "flats", 16.0, 11.0, LookRoof::Flat, 3.0, 2.0),
-    (BuildingUse::Shop, "shop", 10.0, 8.0, LookRoof::Flat, 2.0, 3.0),
-    (BuildingUse::Cafe, "cafe", 12.0, 9.0, LookRoof::Hip, 2.0, 4.0),
-    (BuildingUse::Restaurant, "restaurant", 14.0, 10.0, LookRoof::Mansard, 2.0, 5.0),
-    (BuildingUse::Office, "office", 18.0, 12.0, LookRoof::Flat, 3.0, 6.0),
-    (BuildingUse::School, "school", 24.0, 12.0, LookRoof::Hip, 2.0, 7.0),
-    (BuildingUse::Church, "church", 18.0, 10.0, LookRoof::Gable, 3.0, 8.0),
-    (BuildingUse::Hall, "hall", 16.0, 11.0, LookRoof::Mansard, 2.0, 9.0),
-    (BuildingUse::Workshop, "workshop", 12.0, 9.0, LookRoof::Gable, 1.0, 10.0),
-    (BuildingUse::Farm, "farm", 13.0, 9.0, LookRoof::Hip, 2.0, 11.0),
+    (
+        BuildingUse::Flats,
+        "flats",
+        16.0,
+        11.0,
+        LookRoof::Flat,
+        3.0,
+        2.0,
+    ),
+    (
+        BuildingUse::Shop,
+        "shop",
+        10.0,
+        8.0,
+        LookRoof::Flat,
+        2.0,
+        3.0,
+    ),
+    (
+        BuildingUse::Cafe,
+        "cafe",
+        12.0,
+        9.0,
+        LookRoof::Hip,
+        2.0,
+        4.0,
+    ),
+    (
+        BuildingUse::Restaurant,
+        "restaurant",
+        14.0,
+        10.0,
+        LookRoof::Mansard,
+        2.0,
+        5.0,
+    ),
+    (
+        BuildingUse::Office,
+        "office",
+        18.0,
+        12.0,
+        LookRoof::Flat,
+        3.0,
+        6.0,
+    ),
+    (
+        BuildingUse::School,
+        "school",
+        24.0,
+        12.0,
+        LookRoof::Hip,
+        2.0,
+        7.0,
+    ),
+    (
+        BuildingUse::Church,
+        "church",
+        18.0,
+        10.0,
+        LookRoof::Gable,
+        3.0,
+        8.0,
+    ),
+    (
+        BuildingUse::Hall,
+        "hall",
+        16.0,
+        11.0,
+        LookRoof::Mansard,
+        2.0,
+        9.0,
+    ),
+    (
+        BuildingUse::Workshop,
+        "workshop",
+        12.0,
+        9.0,
+        LookRoof::Gable,
+        1.0,
+        10.0,
+    ),
+    (
+        BuildingUse::Farm,
+        "farm",
+        13.0,
+        9.0,
+        LookRoof::Hip,
+        2.0,
+        11.0,
+    ),
 ];
 
 fn building_samples(b: &(BuildingUse, &str, f64, f64, LookRoof, f64, f64)) -> Vec<Sample> {
     let &(use_, name, w, d, roof, storeys, look) = b;
     // (Its road to the south.)
     let (cx, cz) = (100.0, 50.0);
-    let t = lot_look_building([cx - w / 2.0, cz - d / 2.0, cx + w / 2.0, cz + d / 2.0], &LotLook { use_, storeys, roof, look }, storeys, 0.0, &|_, _| 0.0, None, false);
+    let t = lot_look_building(
+        [cx - w / 2.0, cz - d / 2.0, cx + w / 2.0, cz + d / 2.0],
+        &LotLook {
+            use_,
+            storeys,
+            roof,
+            look,
+        },
+        storeys,
+        0.0,
+        &|_, _| 0.0,
+        None,
+        false,
+    );
     let dress = dress_building(&t, use_, Some([cx, cz + 30.0]), None, None);
-    let roof_name = match roof { LookRoof::Gable => "gable", LookRoof::Hip => "hip", LookRoof::Flat => "flat", LookRoof::Mansard => "mansard" };
-    let about = format!("a {name}, {} m by {} m, {} storey{} under a {roof_name} roof, look {}", num(w), num(d), num(storeys), if storeys == 1.0 { "" } else { "s" }, num(look));
-    let mut near: Vec<Mesh> = dress.parts.iter().map(|p| part_mesh(p, vec![], Placed::default())).collect();
-    near.extend(dress.panes.iter().enumerate().map(|(k, g)| mesh_of("buildingPanes", hm::GLASS, g, vec![("set".into(), Extra::Num(k as f64))], false, Placed::default())));
+    let roof_name = match roof {
+        LookRoof::Gable => "gable",
+        LookRoof::Hip => "hip",
+        LookRoof::Flat => "flat",
+        LookRoof::Mansard => "mansard",
+    };
+    let about = format!(
+        "a {name}, {} m by {} m, {} storey{} under a {roof_name} roof, look {}",
+        num(w),
+        num(d),
+        num(storeys),
+        if storeys == 1.0 { "" } else { "s" },
+        num(look)
+    );
+    let mut near: Vec<Mesh> = dress
+        .parts
+        .iter()
+        .map(|p| part_mesh(p, vec![], Placed::default()))
+        .collect();
+    near.extend(dress.panes.iter().enumerate().map(|(k, g)| {
+        mesh_of(
+            "buildingPanes",
+            hm::GLASS,
+            g,
+            vec![("set".into(), Extra::Num(k as f64))],
+            false,
+            Placed::default(),
+        )
+    }));
     let key = format!("building.{name}");
-    let far: Vec<TownBuilding> = if t.church { vec![t.clone(), tower_of(&t)] } else { vec![t.clone()] };
+    let far: Vec<TownBuilding> = if t.church {
+        vec![t.clone(), tower_of(&t)]
+    } else {
+        vec![t.clone()]
+    };
     vec![
-        Sample { key: key.clone(), kind: "building", of: None, about: about.clone(), storeys: Some(storeys), meshes: merged(near) },
-        Sample { key: format!("buildingFar.{name}"), kind: "buildingFar", of: Some(key), about, storeys: Some(storeys), meshes: merged(far.iter().flat_map(unit_meshes_of).collect()) },
+        Sample {
+            key: key.clone(),
+            kind: "building",
+            of: None,
+            about: about.clone(),
+            storeys: Some(storeys),
+            meshes: merged(near),
+        },
+        Sample {
+            key: format!("buildingFar.{name}"),
+            kind: "buildingFar",
+            of: Some(key),
+            about,
+            storeys: Some(storeys),
+            meshes: merged(far.iter().flat_map(unit_meshes_of).collect()),
+        },
     ]
 }
 
@@ -991,10 +1712,24 @@ fn fence_round(x0: f64, z0: f64, x1: f64, z1: f64, style: usize) -> Vec<Value> {
 /// another fence style, a car parked on each.
 fn street_world(c: &Content) -> Result<WorldStructure, String> {
     let (w, d) = (240usize, 200usize);
-    let line = |x0: f64, z0: f64, x1: f64, z1: f64, n: usize| -> Vec<[f64; 2]> { (0..=n).map(|i| [x0 + ((x1 - x0) * i as f64) / n as f64, z0 + ((z1 - z0) * i as f64) / n as f64]).collect() };
+    let line = |x0: f64, z0: f64, x1: f64, z1: f64, n: usize| -> Vec<[f64; 2]> {
+        (0..=n)
+            .map(|i| {
+                [
+                    x0 + ((x1 - x0) * i as f64) / n as f64,
+                    z0 + ((z1 - z0) * i as f64) / n as f64,
+                ]
+            })
+            .collect()
+    };
     let pi = std::f64::consts::PI;
     let mut bend = line(60.0, 105.0, 60.0, 150.0, 9);
-    bend.extend((0..8).map(|i| [60.0 + 20.0 * (1.0 - pmath::cos(((i + 1) as f64 * pi) / 16.0)), 150.0 + 20.0 * pmath::sin(((i + 1) as f64 * pi) / 16.0)]));
+    bend.extend((0..8).map(|i| {
+        [
+            60.0 + 20.0 * (1.0 - pmath::cos(((i + 1) as f64 * pi) / 16.0)),
+            150.0 + 20.0 * pmath::sin(((i + 1) as f64 * pi) / 16.0),
+        ]
+    }));
     bend.extend(line(80.0, 170.0, 120.0, 170.0, 8).into_iter().skip(1));
     let roads = json!([
         { "points": line(0.0, 100.0, w as f64, 100.0, 24), "width": 10, "ends": ["out", "out"], "name": "High Street" },
@@ -1002,7 +1737,8 @@ fn street_world(c: &Content) -> Result<WorldStructure, String> {
         { "points": bend, "width": 8, "ends": ["join", "dead"], "kind": "lane", "name": "Bend Lane" },
         { "points": line(165.0, 40.0, 240.0, 40.0, 15), "width": 7, "ends": ["join", "out"], "kind": "country", "bridge": [30, 60] },
     ]);
-    let (mut walls, mut openings, mut plots, mut paths, mut fences, mut porches, mut cars) = (vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
+    let (mut walls, mut openings, mut plots, mut paths, mut fences, mut porches, mut cars) =
+        (vec![], vec![], vec![], vec![], vec![], vec![], vec![]);
     let mut rooms = vec![0usize; w * d];
     for i in 0..c.fence_styles.len() {
         // Lots 22 m wide north of the street (z 73..95), the house's front door in its +z wall.
@@ -1031,7 +1767,13 @@ fn street_world(c: &Content) -> Result<WorldStructure, String> {
         }
         plots.push(p);
         paths.push(json!({ "x": x0 + 4, "z": z1, "w": 1, "d": z + ld - z1 }));
-        fences.extend(fence_round((x + 1) as f64, (z + 1) as f64, (x + lw - 1) as f64, (z + ld - 1) as f64, i));
+        fences.extend(fence_round(
+            (x + 1) as f64,
+            (z + 1) as f64,
+            (x + lw - 1) as f64,
+            (z + ld - 1) as f64,
+            i,
+        ));
         porches.push(json!({ "plot": i, "axis": "h", "x": x0 + 4, "z": z1, "out": 1 }));
         cars.push(json!({ "plot": i, "x": x as f64 + 18.5, "z": (z + 16) as f64, "yaw": 0, "body": i % CARS.len(), "paint": i % CAR_PAINT.len() }));
     }
@@ -1041,7 +1783,11 @@ fn street_world(c: &Content) -> Result<WorldStructure, String> {
         "meta": { "kind": "town", "name": "Sample", "roads": roads, "paths": paths, "facing": facing, "seed": 1, "gardenFences": true },
         "porches": porches, "cars": cars,
     }))?;
-    let roads = world.meta.as_ref().and_then(|m| m.roads.clone()).ok_or("roads")?;
+    let roads = world
+        .meta
+        .as_ref()
+        .and_then(|m| m.roads.clone())
+        .ok_or("roads")?;
     world.junctions = Some(derive_junctions(&roads));
     Ok(world)
 }
@@ -1050,7 +1796,10 @@ fn street_world(c: &Content) -> Result<WorldStructure, String> {
 fn street_sample(c: &Content) -> Result<Sample, String> {
     let world = street_world(c)?;
     let planner = planner_of(c);
-    let (has, vary) = (&(|_: &str| true) as &dyn Fn(&str) -> bool, &(|_: &str| 0.0) as &dyn Fn(&str) -> f64);
+    let (has, vary) = (
+        &(|_: &str| true) as &dyn Fn(&str) -> bool,
+        &(|_: &str| 0.0) as &dyn Fn(&str) -> f64,
+    );
     let opts = street_options(has, vary, true, true, &c.fence_styles);
     let base = StreetBase::new(&world);
     let mut street = TownStreet::new(&planner, &world, &base, &opts, Mode::Game, None);
@@ -1062,15 +1811,47 @@ fn street_sample(c: &Content) -> Result<Sample, String> {
             meshes.push(part_mesh(part, vec![], none));
         }
         for (_, panes) in &ch.silhouettes.homes {
-            meshes.push(mesh_of("silhouetteWindowsLit", hm::GLASS, panes, vec![], false, none));
+            meshes.push(mesh_of(
+                "silhouetteWindowsLit",
+                hm::GLASS,
+                panes,
+                vec![],
+                false,
+                none,
+            ));
         }
-        meshes.push(mesh_of("sidewalks", "material.sidewalk", &ch.walk, vec![], false, none));
+        meshes.push(mesh_of(
+            "sidewalks",
+            "material.sidewalk",
+            &ch.walk,
+            vec![],
+            false,
+            none,
+        ));
         meshes.push(mesh_of("props", PLAIN, &ch.props, vec![], false, none));
         meshes.push(mesh_of("glow", GLOW, &ch.glow, vec![], false, none));
         meshes.push(mesh_of("lightPools", POOLS, &ch.pools, vec![], false, none));
-        meshes.push(mesh_of("contactShadows", SHADOW, &ch.shadows, vec![], false, none));
+        meshes.push(mesh_of(
+            "contactShadows",
+            SHADOW,
+            &ch.shadows,
+            vec![],
+            false,
+            none,
+        ));
         for g in &ch.ground {
-            meshes.push(mesh_of(&g.name, if g.paint { PAINT } else { &g.material }, &g.geo, if g.toned { vec![bool_extra("toned")] } else { vec![] }, false, none));
+            meshes.push(mesh_of(
+                &g.name,
+                if g.paint { PAINT } else { &g.material },
+                &g.geo,
+                if g.toned {
+                    vec![bool_extra("toned")]
+                } else {
+                    vec![]
+                },
+                false,
+                none,
+            ));
         }
     }
     Ok(Sample { key: "street.block".into(), kind: "street", of: None, about: "two streets crossing, a lane that bends to a dead end, a country road over a bridge, six lots with a house, a fenced garden and a parked car each".into(), storeys: None, meshes: merged(meshes) })
@@ -1081,25 +1862,76 @@ fn fence_sample(c: &Content, style: usize) -> Result<Option<Sample>, String> {
     let def = &c.fence_styles[style];
     // (A hedge is the hedge model's copies, not built here; its gate is a wooden one.)
     let mut p = Painter::new(Geo::new());
-    let edges: Vec<FenceEdge> = fence_round(2.0, 2.0, 8.0, 6.0, style).into_iter().map(|v| serde_json::from_value(v).map_err(|e| e.to_string())).collect::<Result<_, _>>()?;
+    let edges: Vec<FenceEdge> = fence_round(2.0, 2.0, 8.0, 6.0, style)
+        .into_iter()
+        .map(|v| serde_json::from_value(v).map_err(|e| e.to_string()))
+        .collect::<Result<_, _>>()?;
     let mut hedges = vec![];
-    write_fences(&mut p, &edges, &c.fence_styles, FenceOut { gates: None, hedges: Some(&mut hedges), ..Default::default() });
+    write_fences(
+        &mut p,
+        &edges,
+        &c.fence_styles,
+        FenceOut {
+            gates: None,
+            hedges: Some(&mut hedges),
+            ..Default::default()
+        },
+    );
     if p.geo.empty() {
         if format!("{:?}", def.kind) == "Hedge" {
             return Ok(None);
         }
         return Err(format!("fence style {} draws nothing", def.id));
     }
-    Ok(Some(Sample { key: format!("fence.{}", def.id), kind: "fence", of: None, about: format!("{}: round 6 m by 4 m, a gate in it", def.label), storeys: None, meshes: vec![mesh_of("fences", PLAIN, &p.geo, vec![], false, Placed::default())] }))
+    Ok(Some(Sample {
+        key: format!("fence.{}", def.id),
+        kind: "fence",
+        of: None,
+        about: format!("{}: round 6 m by 4 m, a gate in it", def.label),
+        storeys: None,
+        meshes: vec![mesh_of(
+            "fences",
+            PLAIN,
+            &p.geo,
+            vec![],
+            false,
+            Placed::default(),
+        )],
+    }))
 }
 
 /// A car body parked, in the street's paint: the family cars used, the others' ages by turns (used, new, old).
 fn car_sample(body: usize) -> Sample {
     let mut p = Painter::new(Geo::new());
     let age = if body < 4 { 1 } else { (body % 3) as u8 };
-    paint_car(p.at(0.0, 0.0, 0.0, 0.0), &CARS[body], CAR_PAINT[body], false, true, age);
+    paint_car(
+        p.at(0.0, 0.0, 0.0, 0.0),
+        &CARS[body],
+        CAR_PAINT[body],
+        false,
+        true,
+        age,
+    );
     let name = CARS[body].id;
-    Sample { key: format!("car.{name}"), kind: "car", of: None, about: format!("the {name} parked, paint {}, {}", CAR_PAINT[body], ["old", "used", "new"][age as usize]), storeys: None, meshes: vec![mesh_of("car", PLAIN, &p.geo, vec![], false, Placed::default())] }
+    Sample {
+        key: format!("car.{name}"),
+        kind: "car",
+        of: None,
+        about: format!(
+            "the {name} parked, paint {}, {}",
+            CAR_PAINT[body],
+            ["old", "used", "new"][age as usize]
+        ),
+        storeys: None,
+        meshes: vec![mesh_of(
+            "car",
+            PLAIN,
+            &p.geo,
+            vec![],
+            false,
+            Placed::default(),
+        )],
+    }
 }
 
 /// Every sample, in the order it is dumped.
@@ -1127,7 +1959,10 @@ pub fn index(list: &[Sample]) -> String {
     let rows: Vec<String> = list
         .iter()
         .map(|s| {
-            let mut f = vec![format!("      \"key\": {}", quote(&s.key)), format!("      \"kind\": {}", quote(s.kind))];
+            let mut f = vec![
+                format!("      \"key\": {}", quote(&s.key)),
+                format!("      \"kind\": {}", quote(s.kind)),
+            ];
             if let Some(of) = &s.of {
                 f.push(format!("      \"of\": {}", quote(of)));
             }
@@ -1140,7 +1975,9 @@ pub fn index(list: &[Sample]) -> String {
         .collect();
     format!(
         "{{\n  \"about\": {},\n  \"storey\": {},\n  \"stub\": {},\n  \"samples\": [\n{}\n  ]\n}}\n",
-        quote("The built world's samples (cargo built-dump): metres, y up, the game's z mirrored as PlayCanvas draws it."),
+        quote(
+            "The built world's samples (cargo built-dump): metres, y up, the game's z mirrored as PlayCanvas draws it."
+        ),
         num(WALL_HEIGHT),
         num(WALL_STUB),
         rows.join(",\n")
@@ -1185,7 +2022,12 @@ fn dump(out: &Path) -> Result<String, String> {
         triangles += s.meshes.iter().map(|m| m.indices.len() / 3).sum::<usize>();
     }
     std::fs::write(out.join("built.json"), index(&list)).map_err(|e| e.to_string())?;
-    Ok(format!("{} samples, {triangles} triangles, {} MB -> {}", list.len(), crate::worldsample::fixed(bytes as f64 / 1e6, 1), out.display()))
+    Ok(format!(
+        "{} samples, {triangles} triangles, {} MB -> {}",
+        list.len(),
+        crate::worldsample::fixed(bytes as f64 / 1e6, 1),
+        out.display()
+    ))
 }
 
 #[cfg(test)]
@@ -1194,10 +2036,29 @@ mod tests {
 
     #[test]
     fn a_glb_has_its_header_length_and_its_nodes() {
-        let m = Mesh { name: "tri".into(), material: PLAIN.into(), positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0], normals: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0], uvs: vec![0.0; 6], colors: vec![255; 12], cut: Some(vec![0; 12]), indices: vec![0, 1, 2], extras: vec![("roof".into(), Extra::Bool(true))] };
-        let glb = glb_of(&[m.clone(), Mesh { indices: vec![], ..m }]);
+        let m = Mesh {
+            name: "tri".into(),
+            material: PLAIN.into(),
+            positions: vec![0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+            normals: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+            uvs: vec![0.0; 6],
+            colors: vec![255; 12],
+            cut: Some(vec![0; 12]),
+            indices: vec![0, 1, 2],
+            extras: vec![("roof".into(), Extra::Bool(true))],
+        };
+        let glb = glb_of(&[
+            m.clone(),
+            Mesh {
+                indices: vec![],
+                ..m
+            },
+        ]);
         assert_eq!(&glb[..4], b"glTF");
-        assert_eq!(u32::from_le_bytes(glb[8..12].try_into().unwrap()) as usize, glb.len());
+        assert_eq!(
+            u32::from_le_bytes(glb[8..12].try_into().unwrap()) as usize,
+            glb.len()
+        );
         let n = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
         let json: Value = serde_json::from_slice(&glb[20..20 + n]).unwrap();
         assert_eq!(json["nodes"].as_array().unwrap().len(), 1);

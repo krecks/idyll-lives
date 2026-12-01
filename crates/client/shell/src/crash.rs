@@ -109,14 +109,26 @@ fn build(document: &Document, sim: &Worker, why: &str) -> Result<(), JsValue> {
     let start = why.starts_with("WebGPU is required");
     let can_save = !start && PLAYING.with(|p| !p.borrow().is_empty());
     let (title, text) = match () {
-        _ if start => ("This browser can't draw the game", "The game needs WebGPU, and this browser has none here."),
+        _ if start => (
+            "This browser can't draw the game",
+            "The game needs WebGPU, and this browser has none here.",
+        ),
         _ if gpu && can_save => (
             "Graphics were reset",
             "Your graphics card was reset, so the picture can't go on. Your game still runs: save it and reload to carry on.",
         ),
-        _ if gpu => ("Graphics were reset", "Your graphics card was reset, so the picture can't go on. Reload to carry on."),
-        _ if can_save => ("The picture stopped because of an error", "Your game still runs: save it and reload to carry on."),
-        _ => ("The game stopped because of an error", "Your last save is safe."),
+        _ if gpu => (
+            "Graphics were reset",
+            "Your graphics card was reset, so the picture can't go on. Reload to carry on.",
+        ),
+        _ if can_save => (
+            "The picture stopped because of an error",
+            "Your game still runs: save it and reload to carry on.",
+        ),
+        _ => (
+            "The game stopped because of an error",
+            "Your last save is safe.",
+        ),
     };
     let root = el(document, "div", "crash", "")?;
     let scrim = el(document, "div", "scrim", "")?;
@@ -134,7 +146,10 @@ fn build(document: &Document, sim: &Worker, why: &str) -> Result<(), JsValue> {
     panel.append_child(&p)?;
     if !why.is_empty() {
         let details = el(document, "details", "", "")?;
-        let (summary, detail) = (el(document, "summary", "", "What happened")?, el(document, "p", "detail", why)?);
+        let (summary, detail) = (
+            el(document, "summary", "", "What happened")?,
+            el(document, "p", "detail", why)?,
+        );
         details.append_child(&summary)?;
         details.append_child(&detail)?;
         panel.append_child(&details)?;
@@ -144,7 +159,12 @@ fn build(document: &Document, sim: &Worker, why: &str) -> Result<(), JsValue> {
     panel.append_child(&error)?;
     let nav = el(document, "nav", "", "")?;
     let button = |label: &str, primary: bool, act: Box<dyn Fn()>| -> Result<Element, JsValue> {
-        let b = el(document, "button", if primary { "primary" } else { "" }, label)?;
+        let b = el(
+            document,
+            "button",
+            if primary { "primary" } else { "" },
+            label,
+        )?;
         let on = Closure::<dyn Fn()>::new(act);
         b.add_event_listener_with_callback("click", on.as_ref().unchecked_ref())?;
         // (The screen lives as long as the page.)
@@ -173,7 +193,10 @@ fn build(document: &Document, sim: &Worker, why: &str) -> Result<(), JsValue> {
                 }
             });
             if let Some(window) = web_sys::window() {
-                let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(late.unchecked_ref(), SAVE_WAIT_MS);
+                let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(
+                    late.unchecked_ref(),
+                    SAVE_WAIT_MS,
+                );
             }
         });
         save.add_event_listener_with_callback("click", on.as_ref().unchecked_ref())?;
@@ -209,7 +232,9 @@ pub fn saved(message: &JsValue) {
     if !SAVING.replace(false) {
         return;
     }
-    let error = Reflect::get(message, &"error".into()).ok().and_then(|d| d.as_string());
+    let error = Reflect::get(message, &"error".into())
+        .ok()
+        .and_then(|d| d.as_string());
     let Some(why) = error else {
         return reload();
     };
@@ -217,9 +242,11 @@ pub fn saved(message: &JsValue) {
         return;
     };
     let find = |q: &str| document.query_selector(q).ok().flatten();
-    if let (Some(label), Some(other), Some(said)) =
-        (find(".crash button.primary"), find(".crash nav button:not(.primary)"), find(".crash .error"))
-    {
+    if let (Some(label), Some(other), Some(said)) = (
+        find(".crash button.primary"),
+        find(".crash nav button:not(.primary)"),
+        find(".crash .error"),
+    ) {
         failed(&label, &other, &said, &why);
     }
 }
@@ -228,7 +255,11 @@ pub fn saved(message: &JsValue) {
 /// said on the screen.
 pub fn report() {
     let body = REPORT.with(|r| r.borrow().clone());
-    let Some(said) = web_sys::window().and_then(|w| w.document()?.query_selector(".crash .error").ok()?) else { return };
+    let Some(said) =
+        web_sys::window().and_then(|w| w.document()?.query_selector(".crash .error").ok()?)
+    else {
+        return;
+    };
     wasm_bindgen_futures::spawn_local(async move {
         let kept = async {
             let init = js_sys::Object::new();
@@ -236,7 +267,9 @@ pub fn report() {
             Reflect::set(&init, &"body".into(), &body.into())?;
             let global = js_sys::global();
             let fetch: js_sys::Function = Reflect::get(&global, &"fetch".into())?.dyn_into()?;
-            let sent: js_sys::Promise = fetch.call2(&global, &"/__debug/report".into(), &init)?.dyn_into()?;
+            let sent: js_sys::Promise = fetch
+                .call2(&global, &"/__debug/report".into(), &init)?
+                .dyn_into()?;
             // (No dev server: no JSON, or no `path` in it.)
             let r: web_sys::Response = JsFuture::from(sent).await?.dyn_into()?;
             Reflect::get(&JsFuture::from(r.json()?).await?, &"path".into())

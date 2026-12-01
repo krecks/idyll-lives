@@ -121,74 +121,74 @@ impl Drawing {
     }
 
     /// `d` with each arc of a run that repeats `a`/`A` without its letter given its own letter: the rasteriser stops
-/// at an arc that follows another without one (the settings icon's gear lost all but its first teeth).
-fn arcs_apart(d: &str) -> String {
-    let bytes = d.as_bytes();
-    let mut out = String::with_capacity(d.len() + 16);
-    let mut i = 0;
-    // One number at `i` (an arc's flag is a single digit), after spaces and commas: its text, and where it ends.
-    let number = |mut i: usize, flag: bool| -> Option<(usize, usize)> {
-        while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
-            i += 1;
-        }
-        let start = i;
-        if flag {
-            return matches!(bytes.get(i), Some(b'0' | b'1')).then_some((start, i + 1));
-        }
-        if matches!(bytes.get(i), Some(b'+' | b'-')) {
-            i += 1;
-        }
-        let (mut digits, mut dot) = (false, false);
-        while let Some(&c) = bytes.get(i) {
-            match c {
-                b'0'..=b'9' => digits = true,
-                b'.' if !dot => dot = true,
-                b'e' | b'E' if digits => {
-                    i += 1;
-                    if matches!(bytes.get(i), Some(b'+' | b'-')) {
+    /// at an arc that follows another without one (the settings icon's gear lost all but its first teeth).
+    fn arcs_apart(d: &str) -> String {
+        let bytes = d.as_bytes();
+        let mut out = String::with_capacity(d.len() + 16);
+        let mut i = 0;
+        // One number at `i` (an arc's flag is a single digit), after spaces and commas: its text, and where it ends.
+        let number = |mut i: usize, flag: bool| -> Option<(usize, usize)> {
+            while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b',') {
+                i += 1;
+            }
+            let start = i;
+            if flag {
+                return matches!(bytes.get(i), Some(b'0' | b'1')).then_some((start, i + 1));
+            }
+            if matches!(bytes.get(i), Some(b'+' | b'-')) {
+                i += 1;
+            }
+            let (mut digits, mut dot) = (false, false);
+            while let Some(&c) = bytes.get(i) {
+                match c {
+                    b'0'..=b'9' => digits = true,
+                    b'.' if !dot => dot = true,
+                    b'e' | b'E' if digits => {
                         i += 1;
+                        if matches!(bytes.get(i), Some(b'+' | b'-')) {
+                            i += 1;
+                        }
+                        continue;
                     }
-                    continue;
+                    _ => break,
                 }
-                _ => break,
+                i += 1;
+            }
+            digits.then_some((start, i))
+        };
+        while i < bytes.len() {
+            let c = bytes[i];
+            if c != b'a' && c != b'A' {
+                out.push(c as char);
+                i += 1;
+                continue;
             }
             i += 1;
-        }
-        digits.then_some((start, i))
-    };
-    while i < bytes.len() {
-        let c = bytes[i];
-        if c != b'a' && c != b'A' {
-            out.push(c as char);
-            i += 1;
-            continue;
-        }
-        i += 1;
-        // Arcs of seven numbers each, as long as they come.
-        loop {
-            let mut at = i;
-            let mut parts = Vec::with_capacity(7);
-            for k in 0..7 {
-                match number(at, k == 3 || k == 4) {
-                    Some((from, to)) => {
-                        parts.push(&d[from..to]);
-                        at = to;
+            // Arcs of seven numbers each, as long as they come.
+            loop {
+                let mut at = i;
+                let mut parts = Vec::with_capacity(7);
+                for k in 0..7 {
+                    match number(at, k == 3 || k == 4) {
+                        Some((from, to)) => {
+                            parts.push(&d[from..to]);
+                            at = to;
+                        }
+                        None => break,
                     }
-                    None => break,
                 }
+                if parts.len() < 7 {
+                    break;
+                }
+                out.push(c as char);
+                out.push_str(&parts.join(" "));
+                i = at;
             }
-            if parts.len() < 7 {
-                break;
-            }
-            out.push(c as char);
-            out.push_str(&parts.join(" "));
-            i = at;
         }
+        out
     }
-    out
-}
 
-/// An SVG file of the icons' kind: `<path d>`, `<circle cx cy r>` and `<rect x y width height rx>` elements,
+    /// An SVG file of the icons' kind: `<path d>`, `<circle cx cy r>` and `<rect x y width height rx>` elements,
     /// each filled or stroked as its own or the root's `fill`, `stroke` and `stroke-width` say (round ends as the
     /// root says). None when there is no `viewBox`.
     pub fn svg(source: &str) -> Option<Drawing> {

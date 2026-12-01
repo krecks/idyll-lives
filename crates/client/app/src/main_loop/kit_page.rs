@@ -20,9 +20,7 @@ use client_render::frame::{Frame, Renderer};
 use client_ui::a11y::Kind;
 use client_ui::kit::path::{self, Drawing};
 use client_ui::kit::theme::{self, *};
-use client_ui::kit::{
-    Build, Button, Canvas, El, Field, Id, MenuItem, Side, Tone, Ui, id_under,
-};
+use client_ui::kit::{Build, Button, Canvas, El, Field, Id, MenuItem, Side, Tone, Ui, id_under};
 use client_ui::layout::taffy::{AlignContent, AlignItems, JustifyContent};
 use client_ui::layout::{Look, Paint};
 use client_ui::paint::{Color, GLASS_BLUR, Painter, rgb};
@@ -127,14 +125,15 @@ impl PlannerPage {
     /// What the sim would do with a command, for the ones that change what the screen shows.
     fn apply(&mut self, cmd: &planner::Cmd) {
         use planner::Cmd;
-        let as_routine = |r: &client_base::protocol_ui::RoutineIn, id: f64| client_base::protocol_ui::Routine {
-            id: r.id.unwrap_or(id),
-            activity: r.activity.clone(),
-            skill: r.skill.clone(),
-            days: r.days,
-            start: r.start,
-            minutes: r.minutes,
-        };
+        let as_routine =
+            |r: &client_base::protocol_ui::RoutineIn, id: f64| client_base::protocol_ui::Routine {
+                id: r.id.unwrap_or(id),
+                activity: r.activity.clone(),
+                skill: r.skill.clone(),
+                days: r.days,
+                start: r.start,
+                minutes: r.minutes,
+            };
         match cmd {
             Cmd::SetRoutines(whose, list) => {
                 let mut next = 1000.0 + self.cmds.len() as f64;
@@ -1117,8 +1116,10 @@ impl Page {
             "ask": st.ask, "answer": st.answer, "more": st.more, "picked": st.picked, "popup": st.popup,
             "goals": st.goals, "menuPick": st.menu_pick, "submitted": st.submitted, "icons": st.icons.len(),
             "modal": self.ui.modal(), "tip": self.ui.tip_shown() });
-        let planner = st.planner.as_ref().map(|p| json!({ "open": p.planner.open, "cmds": p.cmds,
-            "pending": p.planner.pending() }));
+        let planner = st.planner.as_ref().map(|p| {
+            json!({ "open": p.planner.open, "cmds": p.cmds,
+            "pending": p.planner.pending() })
+        });
         let work = json!({ "frames": self.work[0], "build": self.work[1] / frames, "layout": self.work[2] / frames,
             "paint": self.work[3] / frames, "mirror": self.work[4] / frames, "last": self.last });
         let rects = json!({ "button": rect(st.ids[BUTTON]), "field": rect(st.ids[FIELD]),

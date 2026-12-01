@@ -193,10 +193,9 @@ pub fn parse_options(
             Some(value) => set_named(&mut out, key, value),
             None => false,
         };
-        if !ok
-            && let Some(f) = bad.as_mut() {
-                f(entry);
-            }
+        if !ok && let Some(f) = bad.as_mut() {
+            f(entry);
+        }
     }
     out
 }

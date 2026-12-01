@@ -13,10 +13,16 @@ mod roads;
 
 use client_base::protocol_town::{CarPark, ParkingBay, PlotInfo, WorldMeta};
 use client_base::protocol_world::WorldStructure;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 /// A world with the lots, meta, bays and car parks and the size `golden.ts` gives `streetGround`.
-pub fn world_of(plots: &[PlotInfo], meta: &WorldMeta, parking: Option<&[ParkingBay]>, car_parks: Option<&[CarPark]>, size: &Value) -> WorldStructure {
+pub fn world_of(
+    plots: &[PlotInfo],
+    meta: &WorldMeta,
+    parking: Option<&[ParkingBay]>,
+    car_parks: Option<&[CarPark]>,
+    size: &Value,
+) -> WorldStructure {
     let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
     let mut w: WorldStructure = serde_json::from_value(json!({
         "version": 0, "lotVersion": 0, "mode": "living", "width": size["width"], "depth": size["depth"], "storeyDepth": size.get("storeyDepth"),

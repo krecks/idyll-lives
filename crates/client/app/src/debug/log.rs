@@ -36,8 +36,15 @@ thread_local! {
 
 /// An entry kept (the oldest dropped past `MAX_ENTRIES`) and told to the watchers.
 pub fn push(level: &'static str, text: &str) {
-    let cut = text.char_indices().nth(MAX_TEXT).map_or(text.len(), |(i, _)| i);
-    let entry = Entry { t: worker::now() - worker::time_origin(), level, text: text[..cut].to_string() };
+    let cut = text
+        .char_indices()
+        .nth(MAX_TEXT)
+        .map_or(text.len(), |(i, _)| i);
+    let entry = Entry {
+        t: worker::now() - worker::time_origin(),
+        level,
+        text: text[..cut].to_string(),
+    };
     ENTRIES.with_borrow_mut(|e| {
         e.push(entry.clone());
         if e.len() > MAX_ENTRIES {
@@ -64,8 +71,15 @@ fn describe(v: &JsValue) -> String {
         return s;
     }
     if let Some(e) = v.dyn_ref::<js_sys::Error>() {
-        let stack = worker::get(e, "stack").as_string().map(|s| format!("\n{s}")).unwrap_or_default();
-        return format!("{}: {}{stack}", String::from(e.name()), String::from(e.message()));
+        let stack = worker::get(e, "stack")
+            .as_string()
+            .map(|s| format!("\n{s}"))
+            .unwrap_or_default();
+        return format!(
+            "{}: {}{stack}",
+            String::from(e.name()),
+            String::from(e.message())
+        );
     }
     js_sys::JSON::stringify(v)
         .ok()
@@ -82,25 +96,36 @@ pub fn install() {
     let global = js_sys::global();
     let console = worker::get(&global, "console");
     for level in ["warn", "error"] {
-        let Ok(original) = worker::get(&console, level).dyn_into::<Function>() else { continue };
+        let Ok(original) = worker::get(&console, level).dyn_into::<Function>() else {
+            continue;
+        };
         let this = console.clone();
         // (The client logs one to three values a call; a closure has a fixed arity, the missing ones undefined.)
-        let wrapped = Closure::<dyn Fn(JsValue, JsValue, JsValue)>::new(move |a: JsValue, b: JsValue, c: JsValue| {
-            let mut parts = vec![a, b, c];
-            while parts.len() > 1 && parts.last().is_some_and(JsValue::is_undefined) {
-                parts.pop();
-            }
-            let text: Vec<String> = parts.iter().map(describe).collect();
-            push(level, &text.join(" "));
-            let _ = original.apply(&this, &parts.into_iter().collect::<Array>());
-        });
+        let wrapped = Closure::<dyn Fn(JsValue, JsValue, JsValue)>::new(
+            move |a: JsValue, b: JsValue, c: JsValue| {
+                let mut parts = vec![a, b, c];
+                while parts.len() > 1 && parts.last().is_some_and(JsValue::is_undefined) {
+                    parts.pop();
+                }
+                let text: Vec<String> = parts.iter().map(describe).collect();
+                push(level, &text.join(" "));
+                let _ = original.apply(&this, &parts.into_iter().collect::<Array>());
+            },
+        );
         let _ = Reflect::set(&console, &level.into(), wrapped.as_ref());
         wrapped.forget();
     }
-    for (event, level, field) in [("error", "uncaught", "error"), ("unhandledrejection", "rejection", "reason")] {
+    for (event, level, field) in [
+        ("error", "uncaught", "error"),
+        ("unhandledrejection", "rejection", "reason"),
+    ] {
         let heard = Closure::<dyn Fn(JsValue)>::new(move |e: JsValue| {
             let v = worker::get(&e, field);
-            let v = if v.is_undefined() || v.is_null() { worker::get(&e, "message") } else { v };
+            let v = if v.is_undefined() || v.is_null() {
+                worker::get(&e, "message")
+            } else {
+                v
+            };
             push(level, &describe(&v));
         });
         if let Ok(add) = worker::get(&global, "addEventListener").dyn_into::<Function>() {

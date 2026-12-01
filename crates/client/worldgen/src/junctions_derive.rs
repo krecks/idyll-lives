@@ -5,9 +5,9 @@ use crate::roads_basics::*;
 use crate::roads_query::nearest;
 use client_base::protocol_town::{RoadEnd, RoadPlan};
 
-use std::collections::HashMap;
 use client_base::protocol_town::RoadKind;
 use client_base::protocol_world::JunctionArmInfo;
+use std::collections::HashMap;
 
 const BOX_LEAST: f64 = 6.0;
 const BOX_MOST: f64 = 14.0;
@@ -27,16 +27,33 @@ fn ring(r: &RoadPlan) -> bool {
     r.ends[0] == RoadEnd::Loop
 }
 fn passes(a: &RoadPlan, i: usize, b: &RoadPlan, j: usize) -> bool {
-    let has = |r: &RoadPlan, k: usize| r.crosses.as_ref().is_some_and(|c| c.iter().any(|c| c.road == k as f64));
+    let has = |r: &RoadPlan, k: usize| {
+        r.crosses
+            .as_ref()
+            .is_some_and(|c| c.iter().any(|c| c.road == k as f64))
+    };
     has(a, j) || has(b, i)
 }
 fn bounds_of(pts: &[Pt]) -> [f64; 4] {
-    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    let mut b = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
     for &[x, z] in pts {
-        if x < b[0] { b[0] = x; }
-        if x > b[2] { b[2] = x; }
-        if z < b[1] { b[1] = z; }
-        if z > b[3] { b[3] = z; }
+        if x < b[0] {
+            b[0] = x;
+        }
+        if x > b[2] {
+            b[2] = x;
+        }
+        if z < b[1] {
+            b[1] = z;
+        }
+        if z > b[3] {
+            b[3] = z;
+        }
     }
     b
 }
@@ -117,17 +134,29 @@ fn crossings(roads: &[RoadPlan], lens: &[Vec<f64>]) -> Vec<Touch> {
                 if !seen.insert(key) {
                     continue;
                 }
-                let (a0, a1, b0, b1) = (roads[i].points[k], roads[i].points[k + 1], roads[j].points[l], roads[j].points[l + 1]);
-                let Some(hit) = cross(a0, a1, b0, b1) else { continue };
+                let (a0, a1, b0, b1) = (
+                    roads[i].points[k],
+                    roads[i].points[k + 1],
+                    roads[j].points[l],
+                    roads[j].points[l + 1],
+                );
+                let Some(hit) = cross(a0, a1, b0, b1) else {
+                    continue;
+                };
                 let sa = lens[i][k] + (lens[i][k + 1] - lens[i][k]) * hit[0];
                 let sb = lens[j][l] + (lens[j][l + 1] - lens[j][l]) * hit[1];
                 let snap = roads[i].width.max(roads[j].width) / 2.0 + 1.0;
-                let inside = |r: usize, s: f64| ring(&roads[r]) || (s >= snap && s <= lens[r][lens[r].len() - 1] - snap);
+                let inside = |r: usize, s: f64| {
+                    ring(&roads[r]) || (s >= snap && s <= lens[r][lens[r].len() - 1] - snap)
+                };
                 if !inside(i, sa) || !inside(j, sb) {
                     continue;
                 }
                 out.push(Touch {
-                    p: [a0[0] + (a1[0] - a0[0]) * hit[0], a0[1] + (a1[1] - a0[1]) * hit[0]],
+                    p: [
+                        a0[0] + (a1[0] - a0[0]) * hit[0],
+                        a0[1] + (a1[1] - a0[1]) * hit[0],
+                    ],
                     on: [(i, sa), (j, sb)],
                 });
             }
@@ -177,8 +206,16 @@ pub fn derive_junctions(roads: &[RoadPlan]) -> Vec<Junction> {
             if r.ends[e] == RoadEnd::Merge {
                 continue;
             }
-            let p = if e == 0 { r.points[0] } else { r.points[r.points.len() - 1] };
-            let se = if e == 0 { 0.0 } else { lens[i][lens[i].len() - 1] };
+            let p = if e == 0 {
+                r.points[0]
+            } else {
+                r.points[r.points.len() - 1]
+            };
+            let se = if e == 0 {
+                0.0
+            } else {
+                lens[i][lens[i].len() - 1]
+            };
             for (q, o) in roads.iter().enumerate() {
                 if q == i || !drivable(o) || passes(r, i, o, q) {
                     continue;
@@ -193,15 +230,27 @@ pub fn derive_junctions(roads: &[RoadPlan]) -> Vec<Junction> {
                 }
                 let len = lens[q][lens[q].len() - 1];
                 let s = n.s;
-                let sq = if !ring(o) && s < snap { 0.0 } else if !ring(o) && s > len - snap { len } else { s };
-                touches.push(Touch { p: point_at(&o.points, sq, &lens[q]).p, on: [(i, se), (q, sq)] });
+                let sq = if !ring(o) && s < snap {
+                    0.0
+                } else if !ring(o) && s > len - snap {
+                    len
+                } else {
+                    s
+                };
+                touches.push(Touch {
+                    p: point_at(&o.points, sq, &lens[q]).p,
+                    on: [(i, se), (q, sq)],
+                });
             }
         }
     }
     touches.extend(crossings(roads, &lens));
     let mut groups: Vec<Vec<Touch>> = Vec::new();
     for t in touches {
-        match groups.iter_mut().find(|g| g.iter().any(|u| (u.p[0] - t.p[0]).hypot(u.p[1] - t.p[1]) < SAME_JUNCTION)) {
+        match groups.iter_mut().find(|g| {
+            g.iter()
+                .any(|u| (u.p[0] - t.p[0]).hypot(u.p[1] - t.p[1]) < SAME_JUNCTION)
+        }) {
             Some(g) => g.push(t),
             None => groups.push(vec![t]),
         }
@@ -240,7 +289,10 @@ pub fn derive_junctions(roads: &[RoadPlan]) -> Vec<Junction> {
                     continue;
                 }
                 let dir: Pt = [(q[0] - x) / l, (q[1] - z) / l];
-                if ways.iter().any(|w| w.dir[0] * dir[0] + w.dir[1] * dir[1] > 0.995) {
+                if ways
+                    .iter()
+                    .any(|w| w.dir[0] * dir[0] + w.dir[1] * dir[1] > 0.995)
+                {
                     continue;
                 }
                 ways.push(Way { road, dir, k, s });
@@ -249,13 +301,41 @@ pub fn derive_junctions(roads: &[RoadPlan]) -> Vec<Junction> {
         if ways.len() < 3 {
             continue;
         }
-        let roundabout = ways.iter().any(|w| roads[w.road].island.as_deref().is_some_and(|i| !i.is_empty()));
-        ways.sort_by(|a, b| (a.dir[1].atan2(a.dir[0]) - b.dir[1].atan2(b.dir[0])).partial_cmp(&0.0).unwrap());
-        let streets = ways.iter().filter(|w| kind(roads, w.road) == RoadKind::Street).count();
-        let country = if streets > 0 { ways.iter().filter(|w| kind(roads, w.road) == RoadKind::Country).count() } else { 0 };
-        let all_country = ways.iter().all(|w| kind(roads, w.road) == RoadKind::Country);
-        let lit = roundabout || (ways.len() >= LIT_ARMS && !all_country) || streets + country >= LIT_MAIN_ARMS;
-        found.push(Found { x, z, roundabout, lit, ways });
+        let roundabout = ways.iter().any(|w| {
+            roads[w.road]
+                .island
+                .as_deref()
+                .is_some_and(|i| !i.is_empty())
+        });
+        ways.sort_by(|a, b| {
+            (a.dir[1].atan2(a.dir[0]) - b.dir[1].atan2(b.dir[0]))
+                .partial_cmp(&0.0)
+                .unwrap()
+        });
+        let streets = ways
+            .iter()
+            .filter(|w| kind(roads, w.road) == RoadKind::Street)
+            .count();
+        let country = if streets > 0 {
+            ways.iter()
+                .filter(|w| kind(roads, w.road) == RoadKind::Country)
+                .count()
+        } else {
+            0
+        };
+        let all_country = ways
+            .iter()
+            .all(|w| kind(roads, w.road) == RoadKind::Country);
+        let lit = roundabout
+            || (ways.len() >= LIT_ARMS && !all_country)
+            || streets + country >= LIT_MAIN_ARMS;
+        found.push(Found {
+            x,
+            z,
+            roundabout,
+            lit,
+            ways,
+        });
     }
     let next = |j: usize, road: usize, s: f64, k: f64| -> Option<(usize, f64)> {
         let mut best: Option<(usize, f64)> = None;
@@ -299,7 +379,13 @@ pub fn derive_junctions(roads: &[RoadPlan]) -> Vec<Junction> {
                 }
                 match next(j, w.road, w.s, w.k) {
                     Some((nj, d)) if d <= ZEBRA_APART => (
-                        if found[nj].lit { Near::Lit } else if w.k < 0.0 { Near::Before } else { Near::After },
+                        if found[nj].lit {
+                            Near::Lit
+                        } else if w.k < 0.0 {
+                            Near::Before
+                        } else {
+                            Near::After
+                        },
                         d,
                     ),
                     _ => (Near::Far, f64::INFINITY),
@@ -308,11 +394,21 @@ pub fn derive_junctions(roads: &[RoadPlan]) -> Vec<Junction> {
             .collect();
         let shared = near.iter().any(|n| n.0 == Near::Lit || n.0 == Near::Before);
         let mut order: Vec<usize> = (0..ways.len()).collect();
-        order.sort_by(|&a, &b| (round(ways[a].dir) - round(ways[b].dir)).partial_cmp(&0.0).unwrap());
+        order.sort_by(|&a, &b| {
+            (round(ways[a].dir) - round(ways[b].dir))
+                .partial_cmp(&0.0)
+                .unwrap()
+        });
         let fits = |i: usize| reach[i] + CROSSWALK + STOP_PAST <= near[i].1 / 2.0 + ZEBRA_SQUEEZE;
-        let mut toward = order.iter().copied().find(|&i| near[i].0 == Near::After && fits(i));
+        let mut toward = order
+            .iter()
+            .copied()
+            .find(|&i| near[i].0 == Near::After && fits(i));
         if toward.is_none() && near.iter().any(|n| n.0 == Near::After) {
-            toward = order.iter().copied().find(|&i| kind(roads, ways[i].road) == RoadKind::Street && near[i].0 == Near::Far);
+            toward = order
+                .iter()
+                .copied()
+                .find(|&i| kind(roads, ways[i].road) == RoadKind::Street && near[i].0 == Near::Far);
         }
         let street = |i: usize| !shared && toward.map_or(!across(i), |t| t == i);
         let zebra = |i: usize| {
@@ -346,7 +442,12 @@ pub fn derive_junctions(roads: &[RoadPlan]) -> Vec<Junction> {
                 }
             })
             .collect();
-        out.push(Junction { x: f.x, z: f.z, roundabout: roundabout.then_some(true), arms });
+        out.push(Junction {
+            x: f.x,
+            z: f.z,
+            roundabout: roundabout.then_some(true),
+            arms,
+        });
     }
     out
 }

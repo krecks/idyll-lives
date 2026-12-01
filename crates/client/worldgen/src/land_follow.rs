@@ -2166,12 +2166,12 @@ mod tests {
     //! ground, the land graded and eased, the limits measured, the last resort (lots and a dead end given up, a road
     //! eased), step 2's settle and its refusals, and the lots removed.
     use super::*;
-    use std::collections::BTreeMap;
     use crate::built_surface::tests::{nums, same_all};
     use crate::open_draft::OpenWorldDraft;
     use crate::town_types::{Diagnostics, Shell, WorldInfo};
     use client_base::protocol_town::{CarPark, TownArea, WorldLook};
     use serde_json::{Value, json};
+    use std::collections::BTreeMap;
 
     fn from<T: serde::de::DeserializeOwned>(v: &Value) -> T {
         serde_json::from_value(v.clone()).unwrap()

@@ -80,15 +80,23 @@ fn a_game_flies_in_from_its_own_town_and_fades_in_from_another() {
     assert_eq!(host.arrive(false), Arrival::Veil);
     host.start(&load("a", 1.0), true);
     host.show_town(Some(own));
-    assert_eq!(host.arrive(false), Arrival::Veil, "a save is never the menus' town");
+    assert_eq!(
+        host.arrive(false),
+        Arrival::Veil,
+        "a save is never the menus' town"
+    );
 }
 
 #[test]
 fn a_manifests_palettes_are_the_shipped_ones() {
     let m: serde_json::Value =
-        serde_json::from_str(&client_base::testing::public_file("assets/manifest.json")).expect("the manifest");
+        serde_json::from_str(&client_base::testing::public_file("assets/manifest.json"))
+            .expect("the manifest");
     assert_eq!(&palettes_of(&m), palettes());
-    assert_eq!(palettes_of(&serde_json::json!({})).skin, vec!["#CCCCCC".to_string()]);
+    assert_eq!(
+        palettes_of(&serde_json::json!({})).skin,
+        vec!["#CCCCCC".to_string()]
+    );
 }
 
 fn data() -> GameData {
@@ -137,10 +145,16 @@ fn a_new_game_as_the_steps_open_assembles_a_town_file() {
     assert!(filled.households.len() > request.town.households.len());
     let bonds = f64::from(people_streams(f64::from(request.people_seed.unwrap())).bonds);
     let job = assemble_job(&request, (*filled).clone(), bonds);
-    let TownJob::Assemble { options, slot: s, .. } = &job else {
+    let TownJob::Assemble {
+        options, slot: s, ..
+    } = &job
+    else {
         panic!("not an assemble job")
     };
-    assert_eq!((options.mode.as_str(), options.lifespan.as_str()), ("living", "normal"));
+    assert_eq!(
+        (options.mode.as_str(), options.lifespan.as_str()),
+        ("living", "normal")
+    );
     assert!(options.existing);
     assert_eq!(*s, slot);
     let made = run_town_job(content(), templates(), &job, &mut |_| true).expect("a town file");
@@ -148,6 +162,9 @@ fn a_new_game_as_the_steps_open_assembles_a_town_file() {
         panic!("not a town file")
     };
     let file: serde_json::Value = serde_json::from_str(&lot).expect("JSON");
-    assert!(lot.contains(request.household.name.trim()), "the player's household is in it");
+    assert!(
+        lot.contains(request.household.name.trim()),
+        "the player's household is in it"
+    );
     assert!(file.is_object());
 }

@@ -127,7 +127,11 @@ fn saved_by(content: &Content, member: &Member) -> f64 {
     } else {
         IDLE_YEARS.min(worked)
     };
-    let idle = content.career_grades.first().map_or(0.0, |g| g.pay_per_hour) * IDLE_HOURS;
+    let idle = content
+        .career_grades
+        .first()
+        .map_or(0.0, |g| g.pay_per_hour)
+        * IDLE_HOURS;
     let mut earned = 0.0;
     let mut y = 0.0;
     while y < years {

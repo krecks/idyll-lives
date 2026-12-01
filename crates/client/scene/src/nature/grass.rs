@@ -6,9 +6,11 @@
 //! lawn mask `GRASS.town_texels` a metre, which 2 m patches have any grass, each one's height and slope), `gust_noise`
 //! and its CPU twin `gust_at`. All of it is deterministic: the same town grows the same lawn and the same gusts.
 
-use super::{bare_tiles_of_mask, ground_depth, lawn_mask, split_half, LawnChange, LawnMask, Painter, WIND};
+use super::{
+    LawnChange, LawnMask, Painter, WIND, bare_tiles_of_mask, ground_depth, lawn_mask, split_half,
+};
 use crate::environment::RGB;
-use crate::ground_shade::{rect_bounds, tile_texels, update_ground_shade, TexelRect};
+use crate::ground_shade::{TexelRect, rect_bounds, tile_texels, update_ground_shade};
 use crate::lawn::lawn_map;
 use client_base::js;
 use client_base::noise::{fbm, smoothstep};
@@ -70,14 +72,26 @@ pub const GRASS: GrassLook = GrassLook {
     wall_clear: 0.22,
     per_patch: PER_PATCH,
     near: 20.0,
-    gust: GustLook { size: 64, span: 56.0, span2: 19.0, weight2: 0.35, turn: 0.6, speed: 4.5, calm: 0.3, strong: 0.75 },
+    gust: GustLook {
+        size: 64,
+        span: 56.0,
+        span2: 19.0,
+        weight2: 0.35,
+        turn: 0.6,
+        speed: 4.5,
+        calm: 0.3,
+        strong: 0.75,
+    },
     ground_albedo: 0.7,
 };
 
 /// The draws (`GRASS.lods`): each with a share of `per_patch` (√2 apart) and its blades' segments: curved (3) up close,
 /// then 2, then a single triangle.
 pub fn grass_lods() -> [GrassLod; LOD_COUNT] {
-    std::array::from_fn(|k| GrassLod { blades: js::round(PER_PATCH / libm::pow(std::f64::consts::SQRT_2, k as f64)), segments: 1.max(3 - k as i32) as u32 })
+    std::array::from_fn(|k| GrassLod {
+        blades: js::round(PER_PATCH / libm::pow(std::f64::consts::SQRT_2, k as f64)),
+        segments: 1.max(3 - k as i32) as u32,
+    })
 }
 
 /// How the grass is drawn (`QualitySettings.grass`).
@@ -163,7 +177,18 @@ fn byte(v: f64) -> u8 {
 }
 
 /// The land's colour and grassiness at texel (i, j) of a field `w` wide at (x0, z0), `m` m round the town, into `colour`.
-fn colour_texel(land: &dyn GrassLand, colour: &mut [u8], x0: f64, z0: f64, w: usize, m: f64, i: usize, j: usize, tmp: &mut RGB, clear: bool) {
+fn colour_texel(
+    land: &dyn GrassLand,
+    colour: &mut [u8],
+    x0: f64,
+    z0: f64,
+    w: usize,
+    m: f64,
+    i: usize,
+    j: usize,
+    tmp: &mut RGB,
+    clear: bool,
+) {
     // (Texel centres: the GPU filters between them.)
     let x = x0 + i as f64 + 0.5;
     let z = z0 + j as f64 + 0.5;
@@ -190,15 +215,20 @@ fn patch_ground(land: &dyn GrassLand, x0: f64, z0: f64, pw: usize, pd: usize) ->
     let mut mid = vec![0f32; pw * pd];
     for j in 0..pd {
         for i in 0..pw {
-            mid[j * pw + i] = land.height_at(x0 + (i as f64 + 0.5) * p, z0 + (j as f64 + 0.5) * p) as f32;
+            mid[j * pw + i] =
+                land.height_at(x0 + (i as f64 + 0.5) * p, z0 + (j as f64 + 0.5) * p) as f32;
         }
     }
     let mut ground = vec![0f32; pw * pd * 3];
-    let at = |a: i64, b: i64| f64::from(mid[b.clamp(0, pd as i64 - 1) as usize * pw + a.clamp(0, pw as i64 - 1) as usize]);
+    let at = |a: i64, b: i64| {
+        f64::from(mid[b.clamp(0, pd as i64 - 1) as usize * pw + a.clamp(0, pw as i64 - 1) as usize])
+    };
     for j in 0..pd as i64 {
         for i in 0..pw as i64 {
-            let sx = (at(i + 1, j) - at(i - 1, j)) / (p * ((pw as i64 - 1).min(i + 1) - 0.max(i - 1)) as f64);
-            let sz = (at(i, j + 1) - at(i, j - 1)) / (p * ((pd as i64 - 1).min(j + 1) - 0.max(j - 1)) as f64);
+            let sx = (at(i + 1, j) - at(i - 1, j))
+                / (p * ((pw as i64 - 1).min(i + 1) - 0.max(i - 1)) as f64);
+            let sz = (at(i, j + 1) - at(i, j - 1))
+                / (p * ((pd as i64 - 1).min(j + 1) - 0.max(j - 1)) as f64);
             let k = (j as usize * pw + i as usize) * 3;
             ground[k] = (at(i, j) - (sx + sz) * (p / 2.0)) as f32;
             ground[k + 1] = sx as f32;
@@ -264,7 +294,14 @@ pub const UNEVEN: f64 = 0.06;
 /// On a land the town follows, the patches (i0..i1, j0..j1, inclusive): one whose middle is on a lot's pad level at the
 /// pad; one reaching over a lot's edge marked uneven where its plane lies more than `UNEVEN` off the ground at any of
 /// nine points over it.
-pub fn settle_pads(field: &mut GrassField, land: &dyn GrassLand, i0: i64, j0: i64, i1: i64, j1: i64) {
+pub fn settle_pads(
+    field: &mut GrassField,
+    land: &dyn GrassLand,
+    i0: i64,
+    j0: i64,
+    i1: i64,
+    j1: i64,
+) {
     if !land.has_pads() {
         return;
     }
@@ -288,7 +325,11 @@ pub fn settle_pads(field: &mut GrassField, land: &dyn GrassLand, i0: i64, j0: i6
             if same(px, pz) && same(px + p, pz) && same(px, pz + p) && same(px + p, pz + p) {
                 continue;
             }
-            let (y0, sx, sz) = (f64::from(ground[k * 3]), f64::from(ground[k * 3 + 1]), f64::from(ground[k * 3 + 2]));
+            let (y0, sx, sz) = (
+                f64::from(ground[k * 3]),
+                f64::from(ground[k * 3 + 1]),
+                f64::from(ground[k * 3 + 2]),
+            );
             'spots: for u in spots {
                 for v in spots {
                     if (land.height_at(px + u, pz + v) - (y0 + sx * u + sz * v)).abs() > UNEVEN {
@@ -314,7 +355,14 @@ fn patch_span(field: &GrassField, x0: f64, z0: f64, x1: f64, z1: f64) -> [i64; 4
 
 /// The land's height changed within a box (m; the brushes): the patches' heights and slopes there again, and their
 /// neighbours' slopes, which lean on them.
-pub fn reground_grass(field: &mut GrassField, land: &dyn GrassLand, x0: f64, z0: f64, x1: f64, z1: f64) {
+pub fn reground_grass(
+    field: &mut GrassField,
+    land: &dyn GrassLand,
+    x0: f64,
+    z0: f64,
+    x1: f64,
+    z1: f64,
+) {
     let p = GRASS.patch;
     let (pw, pd) = (field.pw as i64, field.pd as i64);
     let [i0, j0, i1, j1] = patch_span(field, x0, z0, x1, z1);
@@ -322,12 +370,20 @@ pub fn reground_grass(field: &mut GrassField, land: &dyn GrassLand, x0: f64, z0:
         return;
     }
     // (The middles of the patches round the box too: each slope reads its two neighbours.)
-    let (a0, b0, a1, b1) = (0.max(i0 - 1), 0.max(j0 - 1), (pw - 1).min(i1 + 1), (pd - 1).min(j1 + 1));
+    let (a0, b0, a1, b1) = (
+        0.max(i0 - 1),
+        0.max(j0 - 1),
+        (pw - 1).min(i1 + 1),
+        (pd - 1).min(j1 + 1),
+    );
     let w = (a1 - a0 + 1) as usize;
     let mut mid = vec![0f32; w * (b1 - b0 + 1) as usize];
     for j in b0..=b1 {
         for i in a0..=a1 {
-            mid[(j - b0) as usize * w + (i - a0) as usize] = land.height_at(field.x0 + (i as f64 + 0.5) * p, field.z0 + (j as f64 + 0.5) * p) as f32;
+            mid[(j - b0) as usize * w + (i - a0) as usize] = land.height_at(
+                field.x0 + (i as f64 + 0.5) * p,
+                field.z0 + (j as f64 + 0.5) * p,
+            ) as f32;
         }
     }
     let mut out: Vec<(usize, [f32; 3])> = Vec::new();
@@ -344,9 +400,18 @@ pub fn reground_grass(field: &mut GrassField, land: &dyn GrassLand, x0: f64, z0:
         };
         for j in j0..=j1 {
             for i in i0..=i1 {
-                let sx = (at(i + 1, j) - at(i - 1, j)) / (p * ((pw - 1).min(i + 1) - 0.max(i - 1)) as f64);
-                let sz = (at(i, j + 1) - at(i, j - 1)) / (p * ((pd - 1).min(j + 1) - 0.max(j - 1)) as f64);
-                out.push(((j * pw + i) as usize * 3, [(at(i, j) - (sx + sz) * (p / 2.0)) as f32, sx as f32, sz as f32]));
+                let sx = (at(i + 1, j) - at(i - 1, j))
+                    / (p * ((pw - 1).min(i + 1) - 0.max(i - 1)) as f64);
+                let sz = (at(i, j + 1) - at(i, j - 1))
+                    / (p * ((pd - 1).min(j + 1) - 0.max(j - 1)) as f64);
+                out.push((
+                    (j * pw + i) as usize * 3,
+                    [
+                        (at(i, j) - (sx + sz) * (p / 2.0)) as f32,
+                        sx as f32,
+                        sz as f32,
+                    ],
+                ));
             }
         }
     }
@@ -360,16 +425,39 @@ pub fn reground_grass(field: &mut GrassField, land: &dyn GrassLand, x0: f64, z0:
 
 /// The land's colours and grassiness changed within a box (m; a stroke done): the colour texels there again and which
 /// patches have any grass. Says the texels (inclusive), or None if none.
-pub fn recolour_grass(field: &mut GrassField, land: &dyn GrassLand, x0: f64, z0: f64, x1: f64, z1: f64) -> Option<[usize; 4]> {
+pub fn recolour_grass(
+    field: &mut GrassField,
+    land: &dyn GrassLand,
+    x0: f64,
+    z0: f64,
+    x1: f64,
+    z1: f64,
+) -> Option<[usize; 4]> {
     let (w, d, m) = (field.w as f64, field.d as f64, field.margin);
-    let (t0, s0, t1, s1) = (0f64.max((x0 - field.x0).floor()), 0f64.max((z0 - field.z0).floor()), (w - 1.0).min((x1 - field.x0).ceil()), (d - 1.0).min((z1 - field.z0).ceil()));
+    let (t0, s0, t1, s1) = (
+        0f64.max((x0 - field.x0).floor()),
+        0f64.max((z0 - field.z0).floor()),
+        (w - 1.0).min((x1 - field.x0).ceil()),
+        (d - 1.0).min((z1 - field.z0).ceil()),
+    );
     if t1 < t0 || s1 < s0 {
         return None;
     }
     let mut tmp = RGB::default();
     for j in s0 as usize..=s1 as usize {
         for i in t0 as usize..=t1 as usize {
-            colour_texel(land, &mut field.colour, field.x0, field.z0, field.w, m, i, j, &mut tmp, true);
+            colour_texel(
+                land,
+                &mut field.colour,
+                field.x0,
+                field.z0,
+                field.w,
+                m,
+                i,
+                j,
+                &mut tmp,
+                true,
+            );
         }
     }
     let [i0, j0, i1, j1] = patch_span(field, x0, z0, x1, z1);
@@ -393,7 +481,13 @@ pub struct TownGrassChange {
 /// `GRASS.wall_clear` of a wall. And the lawn's map and the ground's shade. `mask`, `bare`: the world's `lawn_mask` and
 /// bare tiles, if the caller has them. `change`: what changed since the world the field was last made for: only its
 /// tiles are made again; else all of them. Says what it changed.
-pub fn town_grass(field: &mut GrassField, world: &WorldStructure, mask: Option<&LawnMask>, bare: Option<&[u8]>, change: Option<&LawnChange>) -> TownGrassChange {
+pub fn town_grass(
+    field: &mut GrassField,
+    world: &WorldStructure,
+    mask: Option<&LawnMask>,
+    bare: Option<&[u8]>,
+    change: Option<&LawnChange>,
+) -> TownGrassChange {
     let own_mask;
     let mask = match mask {
         Some(m) => m,
@@ -420,7 +514,13 @@ pub fn town_grass(field: &mut GrassField, world: &WorldStructure, mask: Option<&
     }
     // (The ground's rows of the change's rectangles.)
     let rects: Option<Vec<TexelRect>> = match change {
-        Some(c) if sized && field.made_for.as_ref() == Some(c.was) => Some(c.rects.iter().filter(|r| r[1] < td).map(|r| [r[0], r[1], r[2], (td - 1.0).min(r[3])]).collect()),
+        Some(c) if sized && field.made_for.as_ref() == Some(c.was) => Some(
+            c.rects
+                .iter()
+                .filter(|r| r[1] < td)
+                .map(|r| [r[0], r[1], r[2], (td - 1.0).min(r[3])])
+                .collect(),
+        ),
         _ => None,
     };
     field.made_for = Some(world.clone());
@@ -429,10 +529,15 @@ pub fn town_grass(field: &mut GrassField, world: &WorldStructure, mask: Option<&
     // What the grass is like, tile by tile (its tone, worn earth, mown or rough).
     field.lawn = lawn_map(world, bare, Some(std::mem::take(&mut field.lawn)));
     // The shade on the ground round what stands on it.
-    let texels = rects.as_ref().map(|r| r.iter().map(|&t| tile_texels(t, n)).collect::<Vec<_>>());
+    let texels = rects
+        .as_ref()
+        .map(|r| r.iter().map(|&t| tile_texels(t, n)).collect::<Vec<_>>());
     let shade = update_ground_shade(world, n, &mut field.shade, texels.as_deref());
     if rects.as_ref().is_some_and(|r| r.is_empty()) {
-        return TownGrassChange { tiles: Some(Vec::new()), shade };
+        return TownGrassChange {
+            tiles: Some(Vec::new()),
+            shade,
+        };
     }
     let all = [[0.0, 0.0, tw - 1.0, td - 1.0]];
     let tiles: &[TexelRect] = rects.as_deref().unwrap_or(&all);
@@ -451,7 +556,11 @@ pub fn town_grass(field: &mut GrassField, world: &WorldStructure, mask: Option<&
                         let mut grows = bare[t] == 0;
                         if bare[t] > 1 {
                             // A split tile: grass on its outdoor half only.
-                            grows = split_half(mask.split_axis.get(&t).copied().unwrap_or(DiagonalAxis::Dp), fx - tx as f64, fz - tz as f64) != bare[t] - 2;
+                            grows = split_half(
+                                mask.split_axis.get(&t).copied().unwrap_or(DiagonalAxis::Dp),
+                                fx - tx as f64,
+                                fz - tz as f64,
+                            ) != bare[t] - 2;
                         }
                         if grows && near_wall(segs, fx, fz) {
                             grows = false;
@@ -463,13 +572,21 @@ pub fn town_grass(field: &mut GrassField, world: &WorldStructure, mask: Option<&
         }
     }
     mark_patches(field, rects.as_deref());
-    TownGrassChange { tiles: rects, shade }
+    TownGrassChange {
+        tiles: rects,
+        shade,
+    }
 }
 
 type Segment = [f64; 4];
 
 /// Wall edges and diagonals as segments, by the town tiles they pass through or touch; only those of the tiles in `rects`.
-fn wall_segments(world: &WorldStructure, tw: f64, td: f64, rects: &[TexelRect]) -> HashMap<usize, Vec<Segment>> {
+fn wall_segments(
+    world: &WorldStructure,
+    tw: f64,
+    td: f64,
+    rects: &[TexelRect],
+) -> HashMap<usize, Vec<Segment>> {
     let mut by_tile: HashMap<usize, Vec<Segment>> = HashMap::new();
     let mut add = |ax: f64, az: f64, bx: f64, bz: f64| {
         let seg = [ax, az, bx, bz];
@@ -557,8 +674,14 @@ fn mark_patches(field: &mut GrassField, rects: Option<&[TexelRect]>) {
     };
     // (A patch reads the mask a texel past its edges: those a tile's change could reach, and one more each way.)
     for &[x0, z0, x1, z1] in rects {
-        let (i0, j0) = (0.max(((x0 - field.x0) / p).floor() as i64 - 1), 0.max(((z0 - field.z0) / p).floor() as i64 - 1));
-        let (i1, j1) = ((field.pw as i64 - 1).min(((x1 + 1.0 - field.x0) / p).floor() as i64 + 1), (field.pd as i64 - 1).min(((z1 + 1.0 - field.z0) / p).floor() as i64 + 1));
+        let (i0, j0) = (
+            0.max(((x0 - field.x0) / p).floor() as i64 - 1),
+            0.max(((z0 - field.z0) / p).floor() as i64 - 1),
+        );
+        let (i1, j1) = (
+            (field.pw as i64 - 1).min(((x1 + 1.0 - field.x0) / p).floor() as i64 + 1),
+            (field.pd as i64 - 1).min(((z1 + 1.0 - field.z0) / p).floor() as i64 + 1),
+        );
         for j in j0..=j1 {
             for i in i0..=i1 {
                 mark_patch(field, i as usize, j as usize);
@@ -575,7 +698,10 @@ fn mark_patch(field: &mut GrassField, i: usize, j: usize) {
     let pz = field.z0 + j as f64 * p;
     let mut any = false;
     // The land's grassiness over the patch (its texels, and the filter's reach past them).
-    let (bx, bz) = ((px - field.x0).floor() as i64, (pz - field.z0).floor() as i64);
+    let (bx, bz) = (
+        (px - field.x0).floor() as i64,
+        (pz - field.z0).floor() as i64,
+    );
     'land: for z in bz - 1..=bz + p as i64 {
         for x in bx - 1..=bx + p as i64 {
             if x < 0 || z < 0 || x >= field.w as i64 || z >= field.d as i64 {
@@ -607,7 +733,11 @@ fn mark_patch(field: &mut GrassField, i: usize, j: usize) {
         }
     }
     // (On a land the town follows, none over a lot's step: `settle_pads`.)
-    if field.uneven.as_ref().is_some_and(|u| u[j * field.pw + i] != 0) {
+    if field
+        .uneven
+        .as_ref()
+        .is_some_and(|u| u[j * field.pw + i] != 0)
+    {
         any = false;
     }
     field.patches[j * field.pw + i] = u8::from(any);
@@ -641,7 +771,15 @@ pub fn gust_noise() -> Vec<u8> {
     // (Three octaves sum to at most 0.875.)
     for j in 0..n {
         for i in 0..n {
-            out[j * n + i] = byte(fbm((i as f64 / n as f64) * 4.0, (j as f64 / n as f64) * 4.0, 101.0, 3, 4.0) / 0.875);
+            out[j * n + i] = byte(
+                fbm(
+                    (i as f64 / n as f64) * 4.0,
+                    (j as f64 / n as f64) * 4.0,
+                    101.0,
+                    3,
+                    4.0,
+                ) / 0.875,
+            );
         }
     }
     out
@@ -655,7 +793,8 @@ pub fn sample_gust(noise: &[u8], u: f64, v: f64) -> f64 {
     let (xi, zi) = (x.floor(), z.floor());
     let (fx, fz) = (x - xi, z - zi);
     let (xi, zi) = (xi as i64, zi as i64);
-    let at = |a: i64, b: i64| f64::from(noise[(b.rem_euclid(n) * n + a.rem_euclid(n)) as usize]) / 255.0;
+    let at =
+        |a: i64, b: i64| f64::from(noise[(b.rem_euclid(n) * n + a.rem_euclid(n)) as usize]) / 255.0;
     let top = at(xi, zi) + (at(xi + 1, zi) - at(xi, zi)) * fx;
     let bottom = at(xi, zi + 1) + (at(xi + 1, zi + 1) - at(xi, zi + 1)) * fx;
     top + (bottom - top) * fz
@@ -668,7 +807,15 @@ pub fn gust_rotation() -> [f64; 2] {
 
 /// The gust at (x, z) at wind time `t` (s), 0 (calm) .. 1 (a strong gust), as the grass shader reads it.
 pub fn gust_at(noise: &[u8], t: f64, x: f64, z: f64) -> f64 {
-    let GustLook { span, span2, weight2, speed, calm, strong, .. } = GRASS.gust;
+    let GustLook {
+        span,
+        span2,
+        weight2,
+        speed,
+        calm,
+        strong,
+        ..
+    } = GRASS.gust;
     let px = x - WIND.dir[0] * speed * t;
     let pz = z - WIND.dir[1] * speed * t;
     let [c, s] = gust_rotation();
@@ -736,7 +883,14 @@ impl GrassPush {
                     p.z = r.z;
                     p.strength = 1f64.min(p.strength + step);
                 }
-                None => self.strength.push((r.id, GrassPusher { x: r.x, z: r.z, strength: 1f64.min(step) })),
+                None => self.strength.push((
+                    r.id,
+                    GrassPusher {
+                        x: r.x,
+                        z: r.z,
+                        strength: 1f64.min(step),
+                    },
+                )),
             }
         }
         for (id, p) in self.strength.iter_mut() {

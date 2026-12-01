@@ -512,8 +512,8 @@ mod tests {
         assert!(!cuts.cut(20.0, 20.0));
     }
 
-    use crate::roads_shapes::trim_joins;
     use crate::junctions_derive::{derive_junctions, plans_of};
+    use crate::roads_shapes::trim_joins;
 
     fn kinded(points: Vec<Pt>, ends: [&str; 2], kind: Option<&str>) -> RoadPlan {
         let mut v = serde_json::json!({ "points": points, "width": 7, "ends": ends });
@@ -523,16 +523,34 @@ mod tests {
         serde_json::from_value(v).unwrap()
     }
     fn t_roads() -> Vec<RoadPlan> {
-        trim_joins(&[street(), kinded(line(50.0, 50.0, 50.0, 90.0, 40), ["join", "dead"], Some("lane"))])
+        trim_joins(&[
+            street(),
+            kinded(
+                line(50.0, 50.0, 50.0, 90.0, 40),
+                ["join", "dead"],
+                Some("lane"),
+            ),
+        ])
     }
     fn cross_roads() -> Vec<RoadPlan> {
         vec![street(), road(line(50.0, 0.0, 50.0, 100.0, 100))]
     }
     fn country_roads() -> Vec<RoadPlan> {
-        vec![street(), kinded(line(50.0, 50.0, 50.0, 100.0, 50), ["join", "out"], Some("country"))]
+        vec![
+            street(),
+            kinded(
+                line(50.0, 50.0, 50.0, 100.0, 50),
+                ["join", "out"],
+                Some("country"),
+            ),
+        ]
     }
     fn lane_off(x: f64, south: bool) -> RoadPlan {
-        let pts = if south { line(x, 50.0, x, 90.0, 40) } else { line(x, 50.0, x, 10.0, 40) };
+        let pts = if south {
+            line(x, 50.0, x, 90.0, 40)
+        } else {
+            line(x, 50.0, x, 10.0, 40)
+        };
         kinded(pts, ["join", "dead"], Some("lane"))
     }
     fn near(a: f64, b: f64) -> bool {
@@ -547,7 +565,17 @@ mod tests {
         let j = &js[0];
         assert!(close(j.x, 50.0, 1) && close(j.z, 50.0, 1));
         assert_eq!(j.roundabout, None);
-        let ways: Vec<[i64; 3]> = j.arms.iter().map(|a| [a.dir[0].round() as i64, a.dir[1].round() as i64, a.road as i64]).collect();
+        let ways: Vec<[i64; 3]> = j
+            .arms
+            .iter()
+            .map(|a| {
+                [
+                    a.dir[0].round() as i64,
+                    a.dir[1].round() as i64,
+                    a.road as i64,
+                ]
+            })
+            .collect();
         for w in [[1, 0, 0], [-1, 0, 0], [0, 1, 1]] {
             assert!(ways.contains(&w), "{ways:?}");
         }
@@ -569,13 +597,21 @@ mod tests {
     }
 
     #[test]
-    fn a_crossroads_is_lit_every_arm_with_a_zebra_a_country_t_lit_but_for_the_country_road_its_arms() {
+    fn a_crossroads_is_lit_every_arm_with_a_zebra_a_country_t_lit_but_for_the_country_road_its_arms()
+     {
         let x = &derive_junctions(&cross_roads())[0];
-        assert!(x.arms.iter().all(|a| a.light.is_some() && a.crosswalk == Some(true)));
+        assert!(
+            x.arms
+                .iter()
+                .all(|a| a.light.is_some() && a.crosswalk == Some(true))
+        );
         let c = &derive_junctions(&country_roads())[0];
         assert!(c.arms.iter().all(|a| a.light.is_some()));
         assert_eq!(
-            c.arms.iter().map(|a| a.crosswalk == Some(true)).collect::<Vec<_>>(),
+            c.arms
+                .iter()
+                .map(|a| a.crosswalk == Some(true))
+                .collect::<Vec<_>>(),
             c.arms.iter().map(|a| a.road == 0.0).collect::<Vec<_>>()
         );
     }
@@ -583,7 +619,11 @@ mod tests {
     #[test]
     fn two_quiet_ts_close_together_along_a_street_share_one_zebra_far_apart_one_each() {
         for south in [true, false] {
-            let js = derive_junctions(&trim_joins(&[street(), lane_off(40.0, true), lane_off(57.0, south)]));
+            let js = derive_junctions(&trim_joins(&[
+                street(),
+                lane_off(40.0, true),
+                lane_off(57.0, south),
+            ]));
             assert_eq!(js.len(), 2);
             let zebras: Vec<f64> = js
                 .iter()
@@ -598,9 +638,15 @@ mod tests {
             assert_eq!(zebras.len(), 1);
             assert!(zebras[0] > 40.0 && zebras[0] < 57.0);
         }
-        let far = derive_junctions(&trim_joins(&[street(), lane_off(20.0, true), lane_off(80.0, false)]));
+        let far = derive_junctions(&trim_joins(&[
+            street(),
+            lane_off(20.0, true),
+            lane_off(80.0, false),
+        ]));
         assert_eq!(
-            far.iter().map(|j| j.arms.iter().filter(|a| a.crosswalk == Some(true)).count()).collect::<Vec<_>>(),
+            far.iter()
+                .map(|j| j.arms.iter().filter(|a| a.crosswalk == Some(true)).count())
+                .collect::<Vec<_>>(),
             vec![1, 1]
         );
     }
@@ -613,7 +659,11 @@ mod tests {
             country(line(50.0, 50.0, 50.0, 100.0, 50), ["join", "out"]),
         ])[0];
         assert_eq!(t.arms.len(), 3);
-        assert!(t.arms.iter().all(|a| a.light.is_none() && a.crosswalk != Some(true)));
+        assert!(
+            t.arms
+                .iter()
+                .all(|a| a.light.is_none() && a.crosswalk != Some(true))
+        );
         let x = &derive_junctions(&[
             country(line(0.0, 50.0, 100.0, 50.0, 100), ["out", "out"]),
             country(line(50.0, 0.0, 50.0, 100.0, 100), ["out", "out"]),

@@ -15,8 +15,9 @@ use client_base::saves_rules::{SaveMeta, SaveRecord, import_problem_text};
 use client_game::bridge::Status;
 use client_game::host::{self, Begin, GameData, Host, NewLot, StartRequest};
 use client_game::jobs::TownJobs;
-use client_logic::new_game::NewGameRequest;
+use client_game::persist::TAG_KINDS;
 use client_game::persist::{self, Opened, Saves};
+use client_logic::new_game::NewGameRequest;
 use client_render::device::{Gpu, wgpu};
 use client_render::frame::{Frame, Renderer};
 use client_render::post::{Post, Top};
@@ -24,14 +25,13 @@ use client_ui::a11y::{Heard, Kind, Op};
 use client_ui::kit::path::Drawing;
 use client_ui::kit::{Canvas, Pointer, Ui};
 use client_ui::paint::{GLASS_BLUR, Painter};
-use client_game::persist::TAG_KINDS;
-use client_ui::screens::live::{self, Hud};
 use client_ui::screens::build::{self as build_screens, BuildUi, PICTURES_IMAGE, STAGE_IMAGE};
+use client_ui::screens::live::{self, Hud};
 use client_ui::screens::planner::{self, Planner};
 use client_ui::screens::shell::{self as screens, Ask, Screen, Shell, TOAST_MS};
 use client_ui::text::Text;
-use client_web::events::{Input, PointerKind};
 use client_web::bundle;
+use client_web::events::{Input, PointerKind};
 use client_web::stream::Stream;
 use client_web::worker::{self, Link, ToShell};
 use js_sys::{Array, Function, Object, Promise, Reflect};
@@ -140,7 +140,9 @@ fn short_date(iso: &str) -> String {
     let options = Object::new();
     let _ = js_sys::Reflect::set(&options, &"day".into(), &"numeric".into());
     let _ = js_sys::Reflect::set(&options, &"month".into(), &"short".into());
-    js_sys::Date::new(&iso.into()).to_locale_date_string("default", &options).into()
+    js_sys::Date::new(&iso.into())
+        .to_locale_date_string("default", &options)
+        .into()
 }
 
 /// The planner over the game (`Planner.svelte`): the player's household's residents who plan their days (no
@@ -157,13 +159,22 @@ fn planner_view(
     let content = session.content();
     let baby = |stage: &Option<Option<String>>| {
         let stage = stage.as_ref().and_then(|s| s.as_deref());
-        content.life_stages.iter().any(|st| Some(st.id.as_str()) == stage && st.baby == Some(true))
+        content
+            .life_stages
+            .iter()
+            .any(|st| Some(st.id.as_str()) == stage && st.baby == Some(true))
     };
     let sims: Vec<_> = g
         .people
         .sims
         .iter()
-        .filter(|s| g.people.households.get(s.household as usize).is_some_and(|h| h.player) && !baby(&s.stage))
+        .filter(|s| {
+            g.people
+                .households
+                .get(s.household as usize)
+                .is_some_and(|h| h.player)
+                && !baby(&s.stage)
+        })
         .map(|s| (**s).clone())
         .collect();
     let broken: Vec<_> = g
@@ -195,8 +206,18 @@ fn planner_view(
         .activities
         .iter()
         .map(|a| a.icon.clone())
-        .chain(plans.clone().flat_map(|p| p.goals.iter().chain(&p.suggestions)).map(|g| g.icon.clone()))
-        .chain(plans.clone().flat_map(|p| &p.home_wishes).map(|w| planner::describe_home_wish(content, w).icon))
+        .chain(
+            plans
+                .clone()
+                .flat_map(|p| p.goals.iter().chain(&p.suggestions))
+                .map(|g| g.icon.clone()),
+        )
+        .chain(
+            plans
+                .clone()
+                .flat_map(|p| &p.home_wishes)
+                .map(|w| planner::describe_home_wish(content, w).icon),
+        )
         .chain(plans.filter_map(|p| content.object(&p.purchase.as_ref()?.object)?.icon.clone()));
     missing.extend(icons.filter(|i| !i.is_empty() && b.ui.drawings.named(i).is_none()));
     planner.view(
@@ -220,7 +241,9 @@ fn planner_do(session: &mut client_game::session::Session, cmd: planner::Cmd) {
     use planner::Cmd;
     match cmd {
         Cmd::SetRoutines(who, list) => session.set_routines(who, list),
-        Cmd::SkipHousehold { sim, routine, skip } => session.skip_household_routine(sim, routine, skip),
+        Cmd::SkipHousehold { sim, routine, skip } => {
+            session.skip_household_routine(sim, routine, skip)
+        }
         Cmd::AddGoal(sim, goal) => session.add_goal(sim, goal),
         Cmd::RemoveGoal(sim, at) => session.remove_goal(sim, at as f64),
         Cmd::MoveGoal(sim, from, to) => session.move_goal(sim, from as f64, to as f64),
@@ -228,7 +251,11 @@ fn planner_do(session: &mut client_game::session::Session, cmd: planner::Cmd) {
         Cmd::DismissSuggestion(sim, at) => session.dismiss_suggestion(sim, at as f64),
         Cmd::AcceptPurchase(sim) => session.accept_purchase(sim),
         Cmd::DeclinePurchase(sim) => session.decline_purchase(sim),
-        Cmd::OpenCatalog { label, activity, defs } => {
+        Cmd::OpenCatalog {
+            label,
+            activity,
+            defs,
+        } => {
             let (activity, skill) = match activity {
                 Some((activity, skill)) => (Some(activity), Some(skill)),
                 None => (None, None),
@@ -319,7 +346,9 @@ pub fn encode(ops: &[Op]) -> Array {
                         ],
                     ),
                     // (An image is an `<img>`: the tools look for one in a face.)
-                    Kind::Box if node.attrs.iter().any(|(k, v)| *k == "role" && v == "img") => (5, Default::default()),
+                    Kind::Box if node.attrs.iter().any(|(k, v)| *k == "role" && v == "img") => {
+                        (5, Default::default())
+                    }
                     Kind::Box => (3, Default::default()),
                     Kind::Select => (4, Default::default()),
                 };
@@ -363,7 +392,11 @@ enum Done {
     /// The autosave slot of the game opened: its id and name.
     Slot(String, String),
     Refused(String),
-    Saved { ok: Result<(), String>, quit: bool, auto: bool },
+    Saved {
+        ok: Result<(), String>,
+        quit: bool,
+        auto: bool,
+    },
     Failed(String),
     Imported(Result<String, String>),
     Image(String, JsValue),
@@ -394,12 +427,16 @@ const STREAM_HIDE_MS: f64 = 4000.0;
 /// `streamGameData(gameDataUrls(content, assets))`: every game's files, as the lot downloads them (a model's compressed
 /// copy, a map's GPU-ready one: `lot_view::Fetched`), streamed in the background.
 async fn stream_game_data(stream: &Stream, url: &str, assets: &str) -> Result<(), String> {
-    let content = client_base::content_index::Content::new(&lot_view::content(url).await?).map_err(|e| e.to_string())?;
+    let content = client_base::content_index::Content::new(&lot_view::content(url).await?)
+        .map_err(|e| e.to_string())?;
     let (registry, _) = bundle::load_registry(&format!("{assets}/manifest.json"), &[]).await?;
     let fetched = lot_view::Fetched::load(url).await?;
     let build = bundle::build();
     let none = client_base::assets_registry::Optimized::default();
-    let files = client_logic::stream_plan::Files { build: &build, optimized: &none };
+    let files = client_logic::stream_plan::Files {
+        build: &build,
+        optimized: &none,
+    };
     let urls: Vec<String> = client_logic::stream_plan::game_data_urls(files, &content, &registry)
         .iter()
         .map(|u| fetched.file(&build.without_build(u)).to_string())
@@ -409,7 +446,12 @@ async fn stream_game_data(stream: &Stream, url: &str, assets: &str) -> Result<()
 }
 
 /// `new_game_data`, loaded once into `kept`.
-pub(super) async fn kept_data(kept: &NewData, url: &str, files: &Object, assets: &str) -> Result<Rc<(GameData, TownJobs)>, String> {
+pub(super) async fn kept_data(
+    kept: &NewData,
+    url: &str,
+    files: &Object,
+    assets: &str,
+) -> Result<Rc<(GameData, TownJobs)>, String> {
     if let Some(d) = kept.borrow().clone() {
         return Ok(d);
     }
@@ -418,7 +460,11 @@ pub(super) async fn kept_data(kept: &NewData, url: &str, files: &Object, assets:
 }
 
 /// What a New game's town is made with (`loadGameData`, `loadTemplates`), and the town worker it is made in.
-async fn new_game_data(url: &str, files: &Object, assets: &str) -> Result<(GameData, TownJobs), String> {
+async fn new_game_data(
+    url: &str,
+    files: &Object,
+    assets: &str,
+) -> Result<(GameData, TownJobs), String> {
     let json = lot_view::content(url).await?;
     let content = client_base::content_index::Content::new(&json).map_err(|e| e.to_string())?;
     let houses = lot_view::text(&lot_view::at(url, "../content/houses.json")?).await?;
@@ -426,7 +472,9 @@ async fn new_game_data(url: &str, files: &Object, assets: &str) -> Result<(GameD
     let templates = client_game::jobs::templates_of(&content, &houses, &housegen)?;
     let manifest = lot_view::text(&format!("{assets}/manifest.json")).await?;
     let manifest: serde_json::Value = serde_json::from_str(&manifest).map_err(|e| e.to_string())?;
-    let script = worker::get(files, "job-worker.js").as_string().ok_or("no town worker")?;
+    let script = worker::get(files, "job-worker.js")
+        .as_string()
+        .ok_or("no town worker")?;
     let jobs = client_web::jobs::Jobs::web(&script, Some(&json), client_web::jobs::IDLE_MS);
     let data = GameData {
         content,
@@ -474,8 +522,16 @@ fn locale_date(at: f64) -> String {
 
 /// Whether `content` opens `save`, asked of a sim worker of its own as the TS's `checkSave` does (the page's one
 /// may be playing): the problem it finds, or None.
-async fn check_save(files: &Object, content: &str, save: &str) -> Result<Option<SaveProblem>, String> {
-    let file = |name: &str| worker::get(files, name).as_string().ok_or(format!("no file {name}"));
+async fn check_save(
+    files: &Object,
+    content: &str,
+    save: &str,
+) -> Result<Option<SaveProblem>, String> {
+    let file = |name: &str| {
+        worker::get(files, name)
+            .as_string()
+            .ok_or(format!("no file {name}"))
+    };
     let module = JsFuture::from(worker::compile(&file("sim.wasm")?))
         .await
         .map_err(|e| format!("{e:?}"))?;
@@ -483,8 +539,12 @@ async fn check_save(files: &Object, content: &str, save: &str) -> Result<Option<
     let start = Object::new();
     worker::set(&start, "module", &module);
     worker::set(&start, "client", &channel.port1());
-    let sim = worker::spawn(&file("sim-worker.js")?, &start, &Array::of1(&channel.port1()))
-        .map_err(|e| format!("{e:?}"))?;
+    let sim = worker::spawn(
+        &file("sim-worker.js")?,
+        &start,
+        &Array::of1(&channel.port1()),
+    )
+    .map_err(|e| format!("{e:?}"))?;
     let port = channel.port2();
     let answer = Promise::new(&mut |resolve, _| {
         let on = Closure::once_into_js(move |event: web_sys::MessageEvent| {
@@ -497,8 +557,12 @@ async fn check_save(files: &Object, content: &str, save: &str) -> Result<Option<
         client_web::sab::bytes(content.as_bytes()).into(),
         client_web::sab::bytes(save.as_bytes()).into(),
     ];
-    client_web::sab::post(&port, client_base::js::stringify(&message).as_bytes(), &parts)
-        .map_err(|e| format!("{e:?}"))?;
+    client_web::sab::post(
+        &port,
+        client_base::js::stringify(&message).as_bytes(),
+        &parts,
+    )
+    .map_err(|e| format!("{e:?}"))?;
     let data = JsFuture::from(answer).await.map_err(|e| format!("{e:?}"));
     sim.terminate();
     let (json, _) = client_web::sab::open(&data?).ok_or("an answer of another kind")?;
@@ -521,10 +585,12 @@ struct Over<'a> {
 impl Top for Over<'_> {
     fn before(&mut self, frame: &mut Frame, post: &Post) {
         let wanted = self.ui.list.glass;
-        self.painter.glass(frame, self.render, self.blur, wanted, |frame, target| {
-            post.compose_into(frame, target);
-        });
-        self.painter.upload(frame, &self.ui.list, &mut self.ui.atlas);
+        self.painter
+            .glass(frame, self.render, self.blur, wanted, |frame, target| {
+                post.compose_into(frame, target);
+            });
+        self.painter
+            .upload(frame, &self.ui.list, &mut self.ui.atlas);
     }
 
     fn draw(&mut self, pass: &mut wgpu::RenderPass<'_>, canvas: (u32, u32)) -> u32 {
@@ -684,7 +750,12 @@ impl ShellUi {
         ))));
         let mut ui = Ui::new(text);
         // (The top bar's storey arrows: today's turn a back arrow, which a drawing cannot.)
-        for (name, d) in [("hud.up", "M6 15l6-6 6 6"), ("hud.down", "M6 9l6 6 6-6"), ("setup.arrow", "M5 12h14M13 6l6 6-6 6"), ("setup.tick", "M5 12.5l4.5 4.5L19 7.5")] {
+        for (name, d) in [
+            ("hud.up", "M6 15l6-6 6 6"),
+            ("hud.down", "M6 9l6 6 6-6"),
+            ("setup.arrow", "M5 12h14M13 6l6 6-6 6"),
+            ("setup.tick", "M5 12.5l4.5 4.5L19 7.5"),
+        ] {
             let mut drawing = Drawing::new([0.0, 0.0, 24.0, 24.0]);
             drawing.stroke(d, [0.0, 0.0, 0.0, 1.0], 2.0);
             ui.drawings.name(name, drawing);
@@ -769,14 +840,20 @@ impl ShellUi {
             let (stream, url, assets) = (me.stream.clone(), me.url.clone(), me.assets.clone());
             wasm_bindgen_futures::spawn_local(async move {
                 if let Err(why) = stream_game_data(&stream, &url, &assets).await {
-                    web_sys::console::warn_1(&format!("[stream] the game's data not streamed: {why}").into());
+                    web_sys::console::warn_1(
+                        &format!("[stream] the game's data not streamed: {why}").into(),
+                    );
                 }
             });
         }
         // `?debugReport=<name>` (the dev server): New game at the report's step, or the report's game.
-        if let Some(name) = param(url, "debugReport").map(|n| String::from(js_sys::decode_uri_component(n).unwrap_or_else(|_| n.into()))) {
+        if let Some(name) = param(url, "debugReport")
+            .map(|n| String::from(js_sys::decode_uri_component(n).unwrap_or_else(|_| n.into())))
+        {
             let saves = me.saves.clone();
-            me.errand(async move { Done::Reopened(crate::debug::report::reopen(&name, &saves).await) });
+            me.errand(
+                async move { Done::Reopened(crate::debug::report::reopen(&name, &saves).await) },
+            );
         }
         Ok(me)
     }
@@ -800,13 +877,18 @@ impl ShellUi {
             let entries = match known {
                 Some(entries) => entries,
                 None => {
-                    let Ok(manifest) = bundle::text(&format!("{assets}/manifest.json")).await else {
+                    let Ok(manifest) = bundle::text(&format!("{assets}/manifest.json")).await
+                    else {
                         return;
                     };
                     let Ok(manifest) = serde_json::from_str::<serde_json::Value>(&manifest) else {
                         return;
                     };
-                    let entries = manifest["entries"].as_object().or(manifest.as_object()).cloned().unwrap_or_default();
+                    let entries = manifest["entries"]
+                        .as_object()
+                        .or(manifest.as_object())
+                        .cloned()
+                        .unwrap_or_default();
                     let entries = Rc::new(entries);
                     *cache.borrow_mut() = Some(entries.clone());
                     entries
@@ -816,7 +898,8 @@ impl ShellUi {
                 let Some(file) = entries.get(&name).and_then(|e| e["url"].as_str()) else {
                     continue;
                 };
-                let (assets, file, done, wake) = (assets.clone(), file.to_string(), done.clone(), wake.clone());
+                let (assets, file, done, wake) =
+                    (assets.clone(), file.to_string(), done.clone(), wake.clone());
                 // (All at once: the menu's icons come in together.)
                 wasm_bindgen_futures::spawn_local(async move {
                     if let Ok(svg) = bundle::text(&format!("{assets}/{file}")).await
@@ -842,7 +925,10 @@ impl ShellUi {
                     let page = url.split(['?', '#']).next().unwrap_or(&url);
                     let dir = page[..page.rfind('/').map_or(0, |i| i + 1)].trim_end_matches('/');
                     let first = format!("{}/menu/still.jpg", &dir[..dir.rfind('/').unwrap_or(0)]);
-                    client_web::fetch::fetch_bytes(&first).await.ok().map(|b| (b, "Elmview".to_string()))
+                    client_web::fetch::fetch_bytes(&first)
+                        .await
+                        .ok()
+                        .map(|b| (b, "Elmview".to_string()))
                 }
             };
             let Some((bytes, name)) = kept else {
@@ -867,15 +953,25 @@ impl ShellUi {
         self.errand(async move {
             let began = worker::now();
             let list = saves.list().await;
-            crate::debug::span("menu: saves", began, || list.as_ref().ok().map(|l| format!("{} saves", l.len())));
+            crate::debug::span("menu: saves", began, || {
+                list.as_ref().ok().map(|l| format!("{} saves", l.len()))
+            });
             Done::Saves(list)
         });
     }
 
     /// A browser-decoded picture as painter image `id`: its size.
     fn upload(&mut self, gpu: &Gpu, id: u32, bitmap: &JsValue) -> (f32, f32) {
-        let side = |name: &str| Reflect::get(bitmap, &name.into()).ok().and_then(|v| v.as_f64()).unwrap_or(1.0);
-        let (w, h) = ((side("width") as u32).max(1), (side("height") as u32).max(1));
+        let side = |name: &str| {
+            Reflect::get(bitmap, &name.into())
+                .ok()
+                .and_then(|v| v.as_f64())
+                .unwrap_or(1.0)
+        };
+        let (w, h) = (
+            (side("width") as u32).max(1),
+            (side("height") as u32).max(1),
+        );
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("ui picture"),
             size: wgpu::Extent3d {
@@ -913,7 +1009,9 @@ impl ShellUi {
                 depth_or_array_layers: 1,
             },
         );
-        if let Ok(close) = Reflect::get(bitmap, &"close".into()).and_then(|c| c.dyn_into::<Function>()) {
+        if let Ok(close) =
+            Reflect::get(bitmap, &"close".into()).and_then(|c| c.dyn_into::<Function>())
+        {
             let _ = close.call0(bitmap);
         }
         let view = texture.create_view(&Default::default());
@@ -925,7 +1023,15 @@ impl ShellUi {
     /// holds it).
     pub fn event(&mut self, event: &Input) -> bool {
         // (In Build mode the pointer's tag and the dock's folding follow the pointer.)
-        if self.build_seen.0 && matches!(event, Input::Pointer { kind: PointerKind::Move, .. }) {
+        if self.build_seen.0
+            && matches!(
+                event,
+                Input::Pointer {
+                    kind: PointerKind::Move,
+                    ..
+                }
+            )
+        {
             self.ui.invalidate();
         }
         if input(&mut self.ui, event) {
@@ -948,7 +1054,9 @@ impl ShellUi {
         };
         match code.as_str() {
             "Escape"
-                if !(self.shell.screen == Screen::Game && self.shell.pause.is_none() && self.shell.overlay.is_none())
+                if !(self.shell.screen == Screen::Game
+                    && self.shell.pause.is_none()
+                    && self.shell.overlay.is_none())
                     && self.shell.escape() =>
             {
                 self.ui.invalidate();
@@ -999,8 +1107,15 @@ impl ShellUi {
                 Err(e) => return Done::Imported(Err(format!("Importing failed: {e}"))),
             };
             match check_save(&files, &content, &record.data).await {
-                Ok(Some(problem)) => Done::Imported(Err(import_problem_text(problem, Some(&record.meta.name)))),
-                Ok(None) => Done::Imported(saves.write(&record).await.map(|()| record.meta.name.clone())),
+                Ok(Some(problem)) => {
+                    Done::Imported(Err(import_problem_text(problem, Some(&record.meta.name))))
+                }
+                Ok(None) => Done::Imported(
+                    saves
+                        .write(&record)
+                        .await
+                        .map(|()| record.meta.name.clone()),
+                ),
                 Err(e) => Done::Imported(Err(format!("Importing failed: {e}"))),
             }
         });
@@ -1009,7 +1124,14 @@ impl ShellUi {
     /// The save of the game in play, as `name` (an autosave into the game's slot when `auto`).
     /// The game saved: into a new slot under `name`, or (`auto`) into its autosave slot. `picture`: the game's view as
     /// the save is written (`LotView::request_picture`); without one it keeps the picture it had.
-    fn save(&mut self, lot: &LotView, picture: Option<Promise>, name: String, quit: bool, auto: bool) {
+    fn save(
+        &mut self,
+        lot: &LotView,
+        picture: Option<Promise>,
+        name: String,
+        quit: bool,
+        auto: bool,
+    ) {
         let (Some(playing), Some(asked)) = (&self.playing, lot.request_save()) else {
             return;
         };
@@ -1022,7 +1144,11 @@ impl ShellUi {
             (Some((id, slot)), true) => (id.clone(), slot.clone()),
             _ => (persist::uuid(), name),
         };
-        let household = if story.household.is_empty() { opened.record.meta.household.clone() } else { story.household.clone() };
+        let household = if story.household.is_empty() {
+            opened.record.meta.household.clone()
+        } else {
+            story.household.clone()
+        };
         let meta = SaveMeta {
             id,
             name,
@@ -1074,12 +1200,22 @@ impl ShellUi {
     /// The crash save's details told to the shell: the game's autosave slot, as of now.
     fn tell_playing(&self, lot: Option<&LotView>) {
         let meta = match (&self.playing, lot) {
-            (Some(Playing { opened, slot: Some((id, name)) }), Some(lot)) => {
+            (
+                Some(Playing {
+                    opened,
+                    slot: Some((id, name)),
+                }),
+                Some(lot),
+            ) => {
                 let story = &lot.story;
                 let meta = SaveMeta {
                     id: id.clone(),
                     name: name.clone(),
-                    household: if story.household.is_empty() { opened.record.meta.household.clone() } else { story.household.clone() },
+                    household: if story.household.is_empty() {
+                        opened.record.meta.household.clone()
+                    } else {
+                        story.household.clone()
+                    },
                     members: story.members(),
                     day: story.day,
                     minute: story.minute,
@@ -1123,7 +1259,13 @@ impl ShellUi {
     /// The bench's `load(state)`: `state` started as Continue starts a save (the loading screen, then the game), not
     /// one of the player's.
     #[cfg(feature = "bench")]
-    pub fn start_state(&mut self, now: f64, lot: &mut Option<LotView>, sim: &web_sys::MessagePort, state: String) {
+    pub fn start_state(
+        &mut self,
+        now: f64,
+        lot: &mut Option<LotView>,
+        sim: &web_sys::MessagePort,
+        state: String,
+    ) {
         self.host.release();
         self.prepared = None;
         self.playing = None;
@@ -1165,8 +1307,11 @@ impl ShellUi {
 
     /// The game of `opened` is the one played: its autosave slot asked for.
     fn playing_from(&mut self, opened: Opened) {
-        let (saves, game, household) =
-            (self.saves.clone(), opened.game.clone(), opened.record.meta.household.clone());
+        let (saves, game, household) = (
+            self.saves.clone(),
+            opened.game.clone(),
+            opened.record.meta.household.clone(),
+        );
         self.errand(async move {
             match saves.autosave_slot(&game, &household).await {
                 Ok((id, name)) => Done::Slot(id, name),
@@ -1182,7 +1327,10 @@ impl ShellUi {
     /// The game prepared behind the menus let go (its save changed, went, or the settings did).
     fn unprepare(&mut self, lot: &mut Option<LotView>) {
         self.prepared = None;
-        if self.host.prepared().is_some() && self.host.release() && lot.as_ref().is_some_and(|l| l.hidden) {
+        if self.host.prepared().is_some()
+            && self.host.release()
+            && lot.as_ref().is_some_and(|l| l.hidden)
+        {
             *lot = None;
         }
     }
@@ -1205,25 +1353,41 @@ impl ShellUi {
         if self.menu_since == f64::INFINITY {
             self.menu_since = now;
         }
-        let latest = self.shell.latest.as_ref().map(|m| (m.id.clone(), m.saved_at));
+        let latest = self
+            .shell
+            .latest
+            .as_ref()
+            .map(|m| (m.id.clone(), m.saved_at));
         if let Some(prepared) = self.prepared_save()
             && latest.as_ref() != Some(&prepared)
         {
             self.unprepare(lot);
         }
         // A prepared game that failed to start is let go: Continue opens it afresh and says why.
-        if lot.as_ref().is_some_and(|l| l.hidden && matches!(l.status(), Some(Status::Refused { .. } | Status::Gone(_)))) {
+        if lot.as_ref().is_some_and(|l| {
+            l.hidden && matches!(l.status(), Some(Status::Refused { .. } | Status::Gone(_)))
+        }) {
             self.prepare_failed = self.prepared_save();
             self.host.release();
             self.prepared = None;
             *lot = None;
         }
         let Some(latest) = latest else { return };
-        if self.host.prepared().is_some() || lot.is_some() || now - self.menu_since < PREPARE_AFTER_MS || self.prepare_failed.as_ref() == Some(&latest) {
+        if self.host.prepared().is_some()
+            || lot.is_some()
+            || now - self.menu_since < PREPARE_AFTER_MS
+            || self.prepare_failed.as_ref() == Some(&latest)
+        {
             return;
         }
         let id = latest.0.clone();
-        self.host.prepare(&StartRequest::Load { save_id: latest.0, saved_at: latest.1 }, true);
+        self.host.prepare(
+            &StartRequest::Load {
+                save_id: latest.0,
+                saved_at: latest.1,
+            },
+            true,
+        );
         let saves = self.saves.clone();
         self.errand(async move { Done::Prepared(saves.open(&id).await.map(Box::new)) });
     }
@@ -1252,7 +1416,12 @@ impl ShellUi {
         let seed = param(&self.url, "newgame")
             .and_then(|s| s.parse::<f64>().ok())
             .unwrap_or_else(|| (js_sys::Math::random() * 2147483648.0).floor());
-        let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+        let (url, files, assets, kept) = (
+            self.url.clone(),
+            self.files.clone(),
+            self.assets.clone(),
+            self.new_data.clone(),
+        );
         let (done, wake) = (self.done.clone(), self.wake.clone());
         wasm_bindgen_futures::spawn_local(async move {
             let say = |d: Done| {
@@ -1269,7 +1438,8 @@ impl ShellUi {
                     _ => return Err("the town worker made something else".to_string()),
                 };
                 say(Done::NewStep("Choosing a household", 0.04));
-                host::default_request(data, &code, &town).ok_or_else(|| "no household to play".to_string())
+                host::default_request(data, &code, &town)
+                    .ok_or_else(|| "no household to play".to_string())
             };
             say(Done::NewRequest(made.await.map(Box::new)));
         });
@@ -1285,7 +1455,12 @@ impl ShellUi {
         let request = Box::new(request);
         self.host.start(&StartRequest::New(request.clone()), false);
         let seed = param(&self.url, "seed").and_then(|s| s.parse::<f64>().ok());
-        let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+        let (url, files, assets, kept) = (
+            self.url.clone(),
+            self.files.clone(),
+            self.assets.clone(),
+            self.new_data.clone(),
+        );
         let (done, wake) = (self.done.clone(), self.wake.clone());
         wasm_bindgen_futures::spawn_local(async move {
             let say = |d: Done| {
@@ -1296,7 +1471,8 @@ impl ShellUi {
                 let kept = kept_data(&kept, &url, &files, &assets).await?;
                 let (data, jobs) = (&kept.0, &kept.1);
                 let mut random = js_sys::Math::random;
-                let mut step = |label: &'static str, value: f64| say(Done::NewStep(label, value as f32));
+                let mut step =
+                    |label: &'static str, value: f64| say(Done::NewStep(label, value as f32));
                 // (The machine's graphics preset picks the tier in the TS; every preset is the full town today.)
                 let tier = client_worldgen::people::tier_for(None);
                 host::new_lot(jobs, data, &request, tier, seed, &mut random, &mut step).await
@@ -1308,14 +1484,28 @@ impl ShellUi {
 
     /// New game's stage: the town file of its town (`key`) assembled for `request` (no homes filled), as Move in's.
     fn stage_lot(&mut self, key: String, request: NewGameRequest) {
-        let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+        let (url, files, assets, kept) = (
+            self.url.clone(),
+            self.files.clone(),
+            self.assets.clone(),
+            self.new_data.clone(),
+        );
         self.errand(async move {
             let made = async {
                 let kept = kept_data(&kept, &url, &files, &assets).await?;
                 let (data, jobs) = (&kept.0, &kept.1);
                 let mut random = js_sys::Math::random;
                 let tier = client_worldgen::people::tier_for(None);
-                host::new_lot(jobs, data, &request, tier, None, &mut random, &mut |_, _| {}).await
+                host::new_lot(
+                    jobs,
+                    data,
+                    &request,
+                    tier,
+                    None,
+                    &mut random,
+                    &mut |_, _| {},
+                )
+                .await
             };
             Done::StageLot(key, made.await)
         });
@@ -1373,7 +1563,13 @@ impl ShellUi {
             self.wake.clone(),
             (settings, self.saves.clone()),
             &self.link,
-            Some((Begin::Lot { lot: made.lot, seed: made.seed }, Some(from))),
+            Some((
+                Begin::Lot {
+                    lot: made.lot,
+                    seed: made.seed,
+                },
+                Some(from),
+            )),
         );
         self.playing_from(opened);
         view
@@ -1395,12 +1591,22 @@ impl ShellUi {
                     self.shell.start_loading(now);
                     // The game prepared behind the menus, if it is this save's: shown as it is.
                     let ready = match (self.prepared_save(), self.prepared.take()) {
-                        (Some((p, at)), Some(opened)) if p == id && lot.as_ref().is_some_and(|l| l.hidden) => Some((opened, at)),
+                        (Some((p, at)), Some(opened))
+                            if p == id && lot.as_ref().is_some_and(|l| l.hidden) =>
+                        {
+                            Some((opened, at))
+                        }
                         _ => None,
                     };
                     match ready {
                         Some((opened, at)) => {
-                            self.host.start(&StartRequest::Load { save_id: id, saved_at: at }, true);
+                            self.host.start(
+                                &StartRequest::Load {
+                                    save_id: id,
+                                    saved_at: at,
+                                },
+                                true,
+                            );
                             if let Some(l) = lot.as_mut() {
                                 l.hidden = false;
                             }
@@ -1410,7 +1616,9 @@ impl ShellUi {
                             self.host.release();
                             *lot = None;
                             let saves = self.saves.clone();
-                            self.errand(async move { Done::Opened(saves.open(&id).await.map(Box::new)) });
+                            self.errand(async move {
+                                Done::Opened(saves.open(&id).await.map(Box::new))
+                            });
                         }
                     }
                 }
@@ -1454,13 +1662,24 @@ impl ShellUi {
                 Ask::NewGame => {
                     // (The stage's town plays on the one simulation: the game prepared behind the menu goes.)
                     self.unprepare(lot);
-                    let (url, files, assets, kept) = (self.url.clone(), self.files.clone(), self.assets.clone(), self.new_data.clone());
+                    let (url, files, assets, kept) = (
+                        self.url.clone(),
+                        self.files.clone(),
+                        self.assets.clone(),
+                        self.new_data.clone(),
+                    );
                     let data = async move { kept_data(&kept, &url, &files, &assets).await };
-                    self.setup = Some(super::setup::NewGame::open(&self.url, data, self.wake.clone()));
+                    self.setup = Some(super::setup::NewGame::open(
+                        &self.url,
+                        data,
+                        self.wake.clone(),
+                    ));
                     self.ui.invalidate();
                 }
                 Ask::VoiceSample => lot_view::hear_sample(&self.shell.settings, self.wake.clone()),
-                Ask::VoiceSpeedTest => lot_view::speed_test(&self.shell.settings, self.wake.clone()),
+                Ask::VoiceSpeedTest => {
+                    lot_view::speed_test(&self.shell.settings, self.wake.clone())
+                }
                 Ask::Settings => {
                     // (A game prepared with the settings before is prepared again with these.)
                     self.unprepare(lot);
@@ -1534,7 +1753,8 @@ impl ShellUi {
                 }
                 Done::Prepared(Ok(opened)) => {
                     let id = &opened.record.meta.id;
-                    let wanted = self.prepared.is_none() && self.prepared_save().is_some_and(|(p, _)| p == *id);
+                    let wanted = self.prepared.is_none()
+                        && self.prepared_save().is_some_and(|(p, _)| p == *id);
                     if wanted && lot.is_none() && self.shell.screen == Screen::Menu {
                         let mut prepared = self.lot_of(&opened, sim);
                         prepared.hidden = true;
@@ -1555,7 +1775,10 @@ impl ShellUi {
                 Done::NewRequest(Ok(request)) => {
                     self.new_marks.push(("world and household", now));
                     // (Not if the player went back meanwhile, or another game was started.)
-                    if self.shell.screen == Screen::Loading && self.host.live().is_none() && lot.is_none() {
+                    if self.shell.screen == Screen::Loading
+                        && self.host.live().is_none()
+                        && lot.is_none()
+                    {
                         self.start_new(now, lot, *request);
                     }
                 }
@@ -1568,7 +1791,10 @@ impl ShellUi {
                     let town = request.town.name.clone();
                     let asked = StartRequest::New(request);
                     self.new_marks.push(("town file", now));
-                    if self.host.live() == Some(&asked) && lot.is_none() && self.shell.screen == Screen::Loading {
+                    if self.host.live() == Some(&asked)
+                        && lot.is_none()
+                        && self.shell.screen == Screen::Loading
+                    {
                         self.still_wanted = Some(town);
                         *lot = Some(self.new_lot_view(made, sim));
                     }
@@ -1583,7 +1809,13 @@ impl ShellUi {
                                     self.wake.clone(),
                                     (self.shell.settings.clone(), self.saves.clone()),
                                     &self.link,
-                                    Some((Begin::Lot { lot: made.lot, seed: made.seed }, None)),
+                                    Some((
+                                        Begin::Lot {
+                                            lot: made.lot,
+                                            seed: made.seed,
+                                        },
+                                        None,
+                                    )),
                                 ));
                                 ng.stage.start(&key, view, now);
                             }
@@ -1608,7 +1840,11 @@ impl ShellUi {
                     match ok {
                         Ok(()) if auto => {
                             // (The slot's picture is a new one: the list reads it again.)
-                            if let Some(Playing { slot: Some((id, _)), .. }) = &self.playing {
+                            if let Some(Playing {
+                                slot: Some((id, _)),
+                                ..
+                            }) = &self.playing
+                            {
                                 self.shell.thumbs.remove(id);
                             }
                         }
@@ -1620,7 +1856,9 @@ impl ShellUi {
                                 self.shell.pause = Some(screens::Pause::Main);
                             }
                         }
-                        Err(e) => self.shell.toast(&format!("Saving failed: {e}"), now, TOAST_MS),
+                        Err(e) => self
+                            .shell
+                            .toast(&format!("Saving failed: {e}"), now, TOAST_MS),
                     }
                     self.list();
                 }
@@ -1633,7 +1871,11 @@ impl ShellUi {
                     self.shell.importing = false;
                     match got {
                         Ok(name) => {
-                            self.shell.toast(&format!("Imported \u{201c}{name}\u{201d}"), now, TOAST_MS);
+                            self.shell.toast(
+                                &format!("Imported \u{201c}{name}\u{201d}"),
+                                now,
+                                TOAST_MS,
+                            );
                             self.list();
                         }
                         Err(e) => self.shell.load_error = e,
@@ -1671,7 +1913,9 @@ impl ShellUi {
                     let said = match done {
                         Ok(path) => format!("Debug report saved: {path}"),
                         Err(why) => {
-                            web_sys::console::error_1(&format!("[debug] report failed: {why}").into());
+                            web_sys::console::error_1(
+                                &format!("[debug] report failed: {why}").into(),
+                            );
                             format!("Couldn't save the debug report: {why}")
                         }
                     };
@@ -1685,8 +1929,14 @@ impl ShellUi {
                 Done::Reopened(Ok(crate::debug::report::Reopen::Save(id, camera))) => {
                     let f = |k: &str| camera[k].as_f64();
                     let t = |i: usize| camera["target"][i].as_f64();
-                    self.pose_due = (|| Some(client_base::render_types::CameraPose { alpha: f("alpha")?, beta: f("beta")?,
-                        radius: f("radius")?, target: [t(0)?, t(1)?, t(2)?] }))();
+                    self.pose_due = (|| {
+                        Some(client_base::render_types::CameraPose {
+                            alpha: f("alpha")?,
+                            beta: f("beta")?,
+                            radius: f("radius")?,
+                            target: [t(0)?, t(1)?, t(2)?],
+                        })
+                    })();
                     self.shell.asks.push(Ask::Open(id));
                 }
                 Done::Reopened(Err(why)) => {
@@ -1708,7 +1958,10 @@ impl ShellUi {
         lot: &mut Option<LotView>,
         sim: &web_sys::MessagePort,
         prefs: &mut client_game::persist::Prefs,
-        pipelines: Option<&(client_render::pipelines::Layouts, client_render::pipelines::Set)>,
+        pipelines: Option<&(
+            client_render::pipelines::Layouts,
+            client_render::pipelines::Set,
+        )>,
     ) -> bool {
         let mut more = false;
         let (rw, rh, _) = renderer.render_size();
@@ -1726,7 +1979,8 @@ impl ShellUi {
         if let (Some(text), Some(ng)) = (self.restore_due.as_deref(), self.setup.as_mut()) {
             if let Err(why) = ng.restore(text) {
                 self.setup = None;
-                self.shell.toast(&format!("That debug report's New game: {why}"), now, 6000.0);
+                self.shell
+                    .toast(&format!("That debug report's New game: {why}"), now, 6000.0);
             }
             self.restore_due = None;
         }
@@ -1743,9 +1997,20 @@ impl ShellUi {
             more |= ng.tick(now, renderer, pipelines, &self.assets);
             let canvas = (size.width, size.height, self.ui.scale());
             let render = self.render_ratio.0;
-            more |= ng.stage_frame(now, renderer, pipelines, &self.link, (canvas, render), (self.shell.settings.reduced_motion, &mut self.ui.text));
-            if let (false, Some(view)) = (ng.faces_shown, ng.faces.work.as_ref().map(|w| &w.atlas.view)) {
-                self.painter.set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
+            more |= ng.stage_frame(
+                now,
+                renderer,
+                pipelines,
+                &self.link,
+                (canvas, render),
+                (self.shell.settings.reduced_motion, &mut self.ui.text),
+            );
+            if let (false, Some(view)) = (
+                ng.faces_shown,
+                ng.faces.work.as_ref().map(|w| &w.atlas.view),
+            ) {
+                self.painter
+                    .set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
                 ng.faces_shown = true;
                 self.faces_seen.0 = false;
             }
@@ -1765,7 +2030,10 @@ impl ShellUi {
         if let Some((key, request)) = self.setup.as_mut().and_then(|ng| ng.stage_ask.take()) {
             self.stage_lot(key, request);
         }
-        if std::mem::take(&mut self.report_asked) && !self.reporting && self.shell.screen != Screen::Game {
+        if std::mem::take(&mut self.report_asked)
+            && !self.reporting
+            && self.shell.screen != Screen::Game
+        {
             self.basic_report(now, size, renderer);
         }
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
@@ -1786,10 +2054,14 @@ impl ShellUi {
                     self.shell.failed = Some(("Couldn't open this save".into(), message.clone()));
                     if let (Some(problem), Some(p)) = (problem, &self.playing) {
                         let (saves, meta) = (self.saves.clone(), p.opened.record.meta.clone());
-                        self.errand(async move { Done::Refused(saves.refuse(&meta, problem).await) });
+                        self.errand(
+                            async move { Done::Refused(saves.refuse(&meta, problem).await) },
+                        );
                     }
                 }
-                Some(Status::Gone(why)) if self.shell.screen == Screen::Loading && self.shell.failed.is_none() => {
+                Some(Status::Gone(why))
+                    if self.shell.screen == Screen::Loading && self.shell.failed.is_none() =>
+                {
                     self.shell.failed = Some(("Couldn't start the game".into(), why));
                 }
                 _ => {}
@@ -1806,18 +2078,25 @@ impl ShellUi {
                 if l.shown()
                     && self.still_wanted.is_some()
                     && !self.new_marks.is_empty()
-                    && self.new_marks.last().is_some_and(|m| m.0 != "first picture")
+                    && self
+                        .new_marks
+                        .last()
+                        .is_some_and(|m| m.0 != "first picture")
                 {
                     self.new_marks.push(("first picture", now));
                 }
                 if l.shown()
                     && let Some(name) = self.still_wanted.take()
-                    && let Some(picture) = l.begin_still(renderer, (size.width, size.height), size.pixel_ratio, now)
+                    && let Some(picture) =
+                        l.begin_still(renderer, (size.width, size.height), size.pixel_ratio, now)
                 {
                     self.still_taking = true;
                     let url = self.url.clone();
                     self.errand(async move {
-                        let taken = JsFuture::from(picture).await.ok().and_then(|u| u.as_string());
+                        let taken = JsFuture::from(picture)
+                            .await
+                            .ok()
+                            .and_then(|u| u.as_string());
                         if let Some(bytes) = match taken {
                             Some(u) => client_web::fetch::fetch_bytes(&u).await.ok(),
                             None => None,
@@ -1837,15 +2116,27 @@ impl ShellUi {
                         }
                         self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
                         self.autosaved_at = js_sys::Date::now();
-                        if let Some(p) = self.playing.as_ref().filter(|p| !p.opened.record.meta.id.is_empty()) {
+                        if let Some(p) = self
+                            .playing
+                            .as_ref()
+                            .filter(|p| !p.opened.record.meta.id.is_empty())
+                        {
                             let (saves, meta) = (self.saves.clone(), p.opened.record.meta.clone());
-                            wasm_bindgen_futures::spawn_local(async move { saves.opened(&meta).await });
+                            wasm_bindgen_futures::spawn_local(
+                                async move { saves.opened(&meta).await },
+                            );
                         }
                         self.host.ready();
                         if let Some(&(_, from)) = self.new_marks.first() {
                             self.new_marks.push(("game up", now));
-                            let told: Vec<String> = self.new_marks[1..].iter().map(|(k, at)| format!("{k} {:.0}", at - from)).collect();
-                            web_sys::console::info_1(&format!("[host] new game (ms from the ask): {}", told.join(", ")).into());
+                            let told: Vec<String> = self.new_marks[1..]
+                                .iter()
+                                .map(|(k, at)| format!("{k} {:.0}", at - from))
+                                .collect();
+                            web_sys::console::info_1(
+                                &format!("[host] new game (ms from the ask): {}", told.join(", "))
+                                    .into(),
+                            );
                             self.new_marks.clear();
                         }
                         self.ui.invalidate();
@@ -1901,7 +2192,9 @@ impl ShellUi {
                 for (id, w, h, pixels) in screens::backdrop_images(device.0, device.1) {
                     self.painter.set_pixels(&renderer.gpu, id, w, h, &pixels);
                 }
-                crate::debug::span("menu: backdrop", began, || Some(format!("{}x{}", device.0, device.1)));
+                crate::debug::span("menu: backdrop", began, || {
+                    Some(format!("{}x{}", device.0, device.1))
+                });
                 self.shell.backdrop = true;
                 self.ui.invalidate();
             } else {
@@ -1912,7 +2205,9 @@ impl ShellUi {
         let st = self.stream.snapshot();
         let pill = &mut self.shell.stream;
         let (done, total) = (st.done as u32, st.total as u32);
-        if (done, total, st.active, st.label.as_str()) != (pill.done, pill.total, pill.active, pill.label.as_str()) {
+        if (done, total, st.active, st.label.as_str())
+            != (pill.done, pill.total, pill.active, pill.label.as_str())
+        {
             if pill.active && !st.active {
                 pill.hide_at = Some(now + STREAM_HIDE_MS);
             }
@@ -1948,9 +2243,11 @@ impl ShellUi {
             }
         }
         self.shell.wall = js_sys::Date::now();
-        self.ui.set_reduced_motion(self.shell.settings.reduced_motion);
+        self.ui
+            .set_reduced_motion(self.shell.settings.reduced_motion);
         // Glass over the game's picture; on the menu its tint alone (no picture is composed under it).
-        self.ui.set_glass(lot.as_ref().is_some_and(LotView::shown) && !renderer.diag.has("noglass"));
+        self.ui
+            .set_glass(lot.as_ref().is_some_and(LotView::shown) && !renderer.diag.has("noglass"));
         let canvas = Canvas {
             width: size.width as f32,
             height: size.height as f32,
@@ -1982,14 +2279,18 @@ impl ShellUi {
             }
         }
         // Build mode's screens (U-04): their icons once, a build when what they show changed.
-        let playing = lot.as_ref().filter(|l| self.shell.screen == Screen::Game && l.shown());
+        let playing = lot
+            .as_ref()
+            .filter(|l| self.shell.screen == Screen::Game && l.shown());
         if let Some(l) = playing {
             if !self.build_icons
                 && let Some(content) = l.content()
             {
                 self.build_icons = true;
-                let missing: Vec<String> =
-                    BuildUi::icons(content).into_iter().filter(|k| self.icons_asked.insert(k.clone())).collect();
+                let missing: Vec<String> = BuildUi::icons(content)
+                    .into_iter()
+                    .filter(|k| self.icons_asked.insert(k.clone()))
+                    .collect();
                 self.icons(missing);
             }
             if let Some(seen) = l.build_state()
@@ -2015,8 +2316,11 @@ impl ShellUi {
             _ => Vec::new(),
         };
         self.build.before(&self.ui);
-        let (tips, clock24h, reduced) =
-            (self.shell.settings.tips_seen.clone(), self.shell.settings.clock24h, self.shell.settings.reduced_motion);
+        let (tips, clock24h, reduced) = (
+            self.shell.settings.tips_seen.clone(),
+            self.shell.settings.clock24h,
+            self.shell.settings.reduced_motion,
+        );
         let build = &mut self.build;
         let shell = &mut self.shell;
         let icon = |key: &str| icon_ids.get(key).copied();
@@ -2038,86 +2342,77 @@ impl ShellUi {
         let scale = ui.scale();
         // (`?hud=0`: the game without its HUD, as the TS's `hud=0`: the measures' baseline.)
         let hud_on = param(&self.url, "hud") != Some("0");
-        let played = lot.as_mut().filter(|_| in_game && shown && hud_on).and_then(|l| {
-            l.hud(size, scale, |session, picture, seen, over, host| {
-                // The session's pause menu is the shell's: opened by the Escape ladder or the bar's button, closed by
-                // the shell's screens.
-                let asked = session.game.live.pause_menu;
-                if asked != pause_seen {
-                    pause_seen = asked;
-                    shell.pause = asked.then_some(screens::Pause::Main);
-                } else if shell.pause.is_some() != asked {
-                    session.game.live.pause_menu = shell.pause.is_some();
-                    pause_seen = shell.pause.is_some();
-                }
-                // The session's toasts (what the simulation refused, a blueprint kept, the voices stepping down) are
-                // the screens': each shown once, the same words afresh rather than twice.
-                for t in session.game.toasts.list.iter().filter(|t| t.id > toast_seen && t.actions.is_empty()) {
-                    shell.toasts.retain(|shown| shown.text != t.text);
-                    shell.toast(&t.text, now, (t.until - now).max(0.0));
-                    ui.invalidate();
-                }
-                toast_seen = session.game.toasts.list.iter().map(|t| t.id).fold(toast_seen, u32::max);
-                if !self.hud_icons {
-                    want_icons = Some(live::icons(session.content()));
-                }
-                if hud.dots_due(now, &session.game) {
-                    let dots = session.map_dots(seen).into_iter().map(|d| live::Dot { x: d.x, z: d.z, mine: d.mine }).collect();
-                    hud.set_dots(now, dots);
-                }
-                hud.run(session);
-                // The planner: the session opens it (the bar, a card, P) and shuts it (Escape's ladder, Build mode).
-                let live_now = &session.game.live;
-                let want = (
-                    live_now.planner_open && live_now.mode == client_game::state::GameMode::Live,
-                    live_now.planner_for,
-                );
-                if want != planner_seen {
-                    planner_seen = want;
-                    if want.0 {
-                        planner.show(want.1);
-                    } else if planner.open {
-                        // (An edit not yet sent goes first, as the TS's `close`.)
-                        planner.close(now);
+        let played = lot
+            .as_mut()
+            .filter(|_| in_game && shown && hud_on)
+            .and_then(|l| {
+                l.hud(size, scale, |session, picture, seen, over, host| {
+                    // The session's pause menu is the shell's: opened by the Escape ladder or the bar's button, closed by
+                    // the shell's screens.
+                    let asked = session.game.live.pause_menu;
+                    if asked != pause_seen {
+                        pause_seen = asked;
+                        shell.pause = asked.then_some(screens::Pause::Main);
+                    } else if shell.pause.is_some() != asked {
+                        session.game.live.pause_menu = shell.pause.is_some();
+                        pause_seen = shell.pause.is_some();
                     }
-                    ui.invalidate();
-                }
-                if planner.due(now) {
-                    ui.invalidate();
-                }
-                let view = live::View {
-                    game: &session.game,
-                    content: session.content(),
-                    town_hud: &session.town_hud,
-                    town_map: &session.town_map,
-                    settings: &session.settings,
-                    picture,
-                    filters,
-                };
-                let mut measure = |text: &str, size: f32, weight: u16| {
-                    ui.text.shape(text, client_ui::text::Style::new(size, weight), None, client_ui::text::Flow::Line).width
-                };
-                let ticked = hud.tick(now, &view, &mut measure);
-                // (A coin's sound for money in, a falling one for money out.)
-                if let Some(gain) = hud.take_coin() {
-                    build_screens::Host::sound(session, if gain { "moneyIn" } else { "moneyOut" });
-                }
-                // (Built again when the game's state it reads changed: a group's generation, the town's choice.)
-                let g = &session.game;
-                let from = [g.clock.generation(), g.people.generation(), g.place.generation(), g.live.generation(), g.build.generation(), g.debug.generation(), g.toasts.generation()]
-                    .iter()
-                    .fold(0u64, |h, x| h.wrapping_mul(31).wrapping_add(*x))
-                    .wrapping_add(session.town_hud.chosen.as_ref().map_or(0, |c| c.title.len() as u64 + 1))
-                    .wrapping_add(session.town_map.pick.map_or(0, |p| p as u64 + 7) << 20)
-                    .wrapping_add(u64::from(filters.iter().fold(0u8, |m, f| m * 2 + u8::from(*f))) << 40);
-                if ticked || from != hud_from {
-                    hud_from = from;
-                    ui.invalidate();
-                }
-                let out = ui.frame(now, canvas, worker::now, &mut |b| {
-                    // (What a press of the last build asked is done on the game before this one is built.)
-                    client_game::overlays::build(b, over.0, over.1, icon_ids.len() as u64, &icon);
+                    // The session's toasts (what the simulation refused, a blueprint kept, the voices stepping down) are
+                    // the screens': each shown once, the same words afresh rather than twice.
+                    for t in session
+                        .game
+                        .toasts
+                        .list
+                        .iter()
+                        .filter(|t| t.id > toast_seen && t.actions.is_empty())
+                    {
+                        shell.toasts.retain(|shown| shown.text != t.text);
+                        shell.toast(&t.text, now, (t.until - now).max(0.0));
+                        ui.invalidate();
+                    }
+                    toast_seen = session
+                        .game
+                        .toasts
+                        .list
+                        .iter()
+                        .map(|t| t.id)
+                        .fold(toast_seen, u32::max);
+                    if !self.hud_icons {
+                        want_icons = Some(live::icons(session.content()));
+                    }
+                    if hud.dots_due(now, &session.game) {
+                        let dots = session
+                            .map_dots(seen)
+                            .into_iter()
+                            .map(|d| live::Dot {
+                                x: d.x,
+                                z: d.z,
+                                mine: d.mine,
+                            })
+                            .collect();
+                        hud.set_dots(now, dots);
+                    }
                     hud.run(session);
+                    // The planner: the session opens it (the bar, a card, P) and shuts it (Escape's ladder, Build mode).
+                    let live_now = &session.game.live;
+                    let want = (
+                        live_now.planner_open
+                            && live_now.mode == client_game::state::GameMode::Live,
+                        live_now.planner_for,
+                    );
+                    if want != planner_seen {
+                        planner_seen = want;
+                        if want.0 {
+                            planner.show(want.1);
+                        } else if planner.open {
+                            // (An edit not yet sent goes first, as the TS's `close`.)
+                            planner.close(now);
+                        }
+                        ui.invalidate();
+                    }
+                    if planner.due(now) {
+                        ui.invalidate();
+                    }
                     let view = live::View {
                         game: &session.game,
                         content: session.content(),
@@ -2127,23 +2422,103 @@ impl ShellUi {
                         picture,
                         filters,
                     };
-                    live::hud(b, hud, &view);
-                    if planner.open {
-                        planner_view(b, planner, session, clock24h, &mut planner_icons, &|id| host.faces.borrow_mut().uv(id));
+                    let mut measure = |text: &str, size: f32, weight: u16| {
+                        ui.text
+                            .shape(
+                                text,
+                                client_ui::text::Style::new(size, weight),
+                                None,
+                                client_ui::text::Flow::Line,
+                            )
+                            .width
+                    };
+                    let ticked = hud.tick(now, &view, &mut measure);
+                    // (A coin's sound for money in, a falling one for money out.)
+                    if let Some(gain) = hud.take_coin() {
+                        build_screens::Host::sound(
+                            session,
+                            if gain { "moneyIn" } else { "moneyOut" },
+                        );
                     }
-                    if build_on {
-                        host.build_view(&session.game, &tips, clock24h, reduced, &blueprints, |v| build_screens::build_mode(b, build, v, now));
+                    // (Built again when the game's state it reads changed: a group's generation, the town's choice.)
+                    let g = &session.game;
+                    let from = [
+                        g.clock.generation(),
+                        g.people.generation(),
+                        g.place.generation(),
+                        g.live.generation(),
+                        g.build.generation(),
+                        g.debug.generation(),
+                        g.toasts.generation(),
+                    ]
+                    .iter()
+                    .fold(0u64, |h, x| h.wrapping_mul(31).wrapping_add(*x))
+                    .wrapping_add(
+                        session
+                            .town_hud
+                            .chosen
+                            .as_ref()
+                            .map_or(0, |c| c.title.len() as u64 + 1),
+                    )
+                    .wrapping_add(session.town_map.pick.map_or(0, |p| p as u64 + 7) << 20)
+                    .wrapping_add(
+                        u64::from(filters.iter().fold(0u8, |m, f| m * 2 + u8::from(*f))) << 40,
+                    );
+                    if ticked || from != hud_from {
+                        hud_from = from;
+                        ui.invalidate();
                     }
-                    screens::screen(b, shell);
-                });
-                hud.run(session);
-                for cmd in planner.take() {
-                    planner_do(session, cmd);
-                }
-                hud_more = hud.pending() || hud.map.settling() || planner.pending() || session.asked();
-                out
-            })
-        });
+                    let out = ui.frame(now, canvas, worker::now, &mut |b| {
+                        // (What a press of the last build asked is done on the game before this one is built.)
+                        client_game::overlays::build(
+                            b,
+                            over.0,
+                            over.1,
+                            icon_ids.len() as u64,
+                            &icon,
+                        );
+                        hud.run(session);
+                        let view = live::View {
+                            game: &session.game,
+                            content: session.content(),
+                            town_hud: &session.town_hud,
+                            town_map: &session.town_map,
+                            settings: &session.settings,
+                            picture,
+                            filters,
+                        };
+                        live::hud(b, hud, &view);
+                        if planner.open {
+                            planner_view(
+                                b,
+                                planner,
+                                session,
+                                clock24h,
+                                &mut planner_icons,
+                                &|id| host.faces.borrow_mut().uv(id),
+                            );
+                        }
+                        if build_on {
+                            host.build_view(
+                                &session.game,
+                                &tips,
+                                clock24h,
+                                reduced,
+                                &blueprints,
+                                |v| build_screens::build_mode(b, build, v, now),
+                            );
+                        }
+                        screens::screen(b, shell);
+                    });
+                    hud.run(session);
+                    for cmd in planner.take() {
+                        planner_do(session, cmd);
+                    }
+                    hud_more =
+                        hud.pending() || hud.map.settling() || planner.pending() || session.asked();
+                    out
+                })
+            });
         self.hud_from = hud_from;
         self.pause_seen = pause_seen;
         self.toast_seen = toast_seen;
@@ -2163,7 +2538,8 @@ impl ShellUi {
         // The town map's land, drawn for the view it settled on.
         if let Some((drawing, w, h, view)) = self.hud.map.land() {
             let pixels = drawing.pixels(w, h);
-            self.painter.set_pixels(&renderer.gpu, live::MAP_IMAGE, w, h, &pixels);
+            self.painter
+                .set_pixels(&renderer.gpu, live::MAP_IMAGE, w, h, &pixels);
             self.hud.map.shown(view);
             self.ui.invalidate();
             hud_more = true;
@@ -2173,7 +2549,9 @@ impl ShellUi {
         let out = match played {
             Some(out) => out,
             None => self.ui.frame(now, canvas, worker::now, &mut |b| {
-                if let Some((bubbles, tags)) = lot.as_ref().and_then(LotView::overlays).filter(|_| in_game) {
+                if let Some((bubbles, tags)) =
+                    lot.as_ref().and_then(LotView::overlays).filter(|_| in_game)
+                {
                     client_game::overlays::build(b, bubbles, tags, icon_ids.len() as u64, &icon);
                 }
                 match setup.as_mut() {
@@ -2194,14 +2572,21 @@ impl ShellUi {
         more |= hud_more;
         // What Build mode's screens asked: done on the game; tips seen kept; the pictures' textures to the painter.
         if let Some(l) = lot.as_mut().filter(|_| self.shell.screen == Screen::Game) {
-            more |= l.build_after(&mut self.build, prefs, now, f64::from(self.ui.scale()), f64::from(canvas.ratio));
+            more |= l.build_after(
+                &mut self.build,
+                prefs,
+                now,
+                f64::from(self.ui.scale()),
+                f64::from(canvas.ratio),
+            );
             let p = l.pictures.borrow();
             if let (false, Some(view)) = (self.build_images.0, p.atlas()) {
                 self.painter.set_image(&renderer.gpu, PICTURES_IMAGE, view);
                 self.build_images.0 = true;
             }
             if let (false, Some(view)) = (self.faces_seen.0, l.faces.borrow().atlas()) {
-                self.painter.set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
+                self.painter
+                    .set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
                 self.faces_seen.0 = true;
             }
             if p.stage_made != self.build_images.1
@@ -2254,7 +2639,10 @@ impl ShellUi {
             }
             if let Some(m) = &mut self.measure {
                 let s = &self.shell;
-                let key = format!("{:?} {:?} {:?} {}", s.screen, s.pause, s.overlay, s.settings.show_fps);
+                let key = format!(
+                    "{:?} {:?} {:?} {}",
+                    s.screen, s.pause, s.overlay, s.settings.show_fps
+                );
                 if key != m.key {
                     renderer.timing.restart();
                     *m = Measure {
@@ -2288,7 +2676,8 @@ impl ShellUi {
         // Asks of this build are done in the next frame.
         // (New game's asks too: what a press asked is done in the next frame, which nothing else may ask for.)
         let setup_asked = self.setup.as_ref().is_some_and(|ng| !ng.ui.asks.is_empty());
-        more | out.more | setup_asked | !self.shell.asks.is_empty() || !self.done.borrow().is_empty()
+        more | out.more | setup_asked | !self.shell.asks.is_empty()
+            || !self.done.borrow().is_empty()
     }
 
     /// Pass 14 over the game's picture.
@@ -2321,7 +2710,8 @@ impl ShellUi {
             }
         }
         self.painter.fit(frame.gpu, canvas, GLASS_BLUR);
-        self.painter.upload(frame, &self.ui.list, &mut self.ui.atlas);
+        self.painter
+            .upload(frame, &self.ui.list, &mut self.ui.atlas);
         let view = frame.view;
         let mut pass = frame.pass(
             "present",
@@ -2374,16 +2764,29 @@ impl ShellUi {
     fn basic_report(&mut self, now: f64, size: &Size, renderer: &mut Renderer) {
         self.reporting = true;
         let scale = size.pixel_ratio.min(2.0);
-        let shot = ((size.width * scale).round().max(1.0) as u32, (size.height * scale).round().max(1.0) as u32);
+        let shot = (
+            (size.width * scale).round().max(1.0) as u32,
+            (size.height * scale).round().max(1.0) as u32,
+        );
         let ng = self.setup.as_mut();
-        let step = ng.as_ref().map(|ng| format!("{:?}", ng.ui.step).to_lowercase());
+        let step = ng
+            .as_ref()
+            .map(|ng| format!("{:?}", ng.ui.step).to_lowercase());
         let new_game = ng.as_ref().and_then(|ng| ng.report_part());
-        let picture = ng.and_then(|ng| ng.stage_view()).and_then(|l| l.request_picture_sized(renderer, shot, now));
+        let picture = ng
+            .and_then(|ng| ng.stage_view())
+            .and_then(|l| l.request_picture_sized(renderer, shot, now));
         let ui = serde_json::json!({ "screen": step.unwrap_or_else(|| format!("{:?}", self.shell.screen).to_lowercase()),
             "overlay": self.shell.overlay.map(|o| format!("{o:?}")), "crash": null, "fatal": null });
-        let report = crate::debug::report::basic(self.url.clone(), (size.width, size.height, size.pixel_ratio),
-            crate::debug::report::renderer_json(renderer), serde_json::to_value(&self.shell.settings).unwrap_or_default(),
-            ui, picture, new_game);
+        let report = crate::debug::report::basic(
+            self.url.clone(),
+            (size.width, size.height, size.pixel_ratio),
+            crate::debug::report::renderer_json(renderer),
+            serde_json::to_value(&self.shell.settings).unwrap_or_default(),
+            ui,
+            picture,
+            new_game,
+        );
         self.errand(async move { Done::Reported(report.await) });
     }
 
@@ -2411,17 +2814,32 @@ fn perf_rows(renderer: &Renderer, ui: &Ui) -> Vec<(String, String)> {
         row("Client thread", String::new()),
         row("Backend", s.backend.to_string()),
         row("Preset", s.preset.to_string()),
-        row("Resolution", format!("{}×{} · {:.0}%", s.render_width, s.render_height, s.render_scale * 100.0)),
+        row(
+            "Resolution",
+            format!(
+                "{}×{} · {:.0}%",
+                s.render_width,
+                s.render_height,
+                s.render_scale * 100.0
+            ),
+        ),
         row("Display", format!("{:.0} Hz", s.refresh_hz)),
         row("FPS", format!("{:.0}", s.fps)),
         row("Frame", format!("{:.1} ms", s.frame_ms)),
         row("Frame work", format!("{:.1} ms", s.cpu_ms)),
-        row("GPU", s.gpu_ms.map_or("n/a".into(), |ms| format!("{ms:.1} ms"))),
+        row(
+            "GPU",
+            s.gpu_ms.map_or("n/a".into(), |ms| format!("{ms:.1} ms")),
+        ),
         row("Draw calls", renderer.stats.last.draws.to_string()),
         row("Held frames", renderer.stats.held.to_string()),
         row(
             "Interface",
-            format!("{} quads · {:.2} ms", ui.list.len(), ui.work[0] + ui.work[1] + ui.work[2]),
+            format!(
+                "{} quads · {:.2} ms",
+                ui.list.len(),
+                ui.work[0] + ui.work[1] + ui.work[2]
+            ),
         ),
     ]
 }

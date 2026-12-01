@@ -44,8 +44,8 @@ GPU (Medium, `--throughput`, `thread=main`, release, median of 2, GPU otherwise 
 | Birds | **yes** (was no: drawn, `birds-day` inside) |
 | Streaming | **yes** (roam 119.5 fps, GPU 4.32 / 3.96 ms against the TS's 4.59 / 4.58) |
 | Town view 783 m | **yes** for the picture (day, dusk, night inside) and the time (8.67 ms); **no** for the batches (2,829 against 250) |
-| Overview | **no** (built, but 5.96 / 20.1 % against the line) |
-| GPU budget | **no** (2.94 / 3.12 / 4.14 against 2.4 / 2.7 / 2.6) |
+| Overview | **no** (built, but 5.96 / 20.1 % against the line; P2-GPU: 3.59 / 9.9 %, the rest is mostly the lots' paving the TS overview lays under its land, notes/P2-GPU.md) |
+| GPU budget | **no** (2.94 / 3.12 / 4.14 against 2.4 / 2.7 / 2.6; P2-GPU: about 0.05 to 0.1 ms less, where the time goes in notes/P2-GPU.md) |
 
 **P2 is not met**: the overview's picture, the GPU budget and the town view's batch count. Everything else is.
 
@@ -193,7 +193,7 @@ for the `town-*` poses (without it they wait for scenes that are not in the tree
 | **Woods' cards** | A full model's leaf cards (cut-out) are baked as whole quads: a card of a near-woods tree (none in the village) would be a blob | R-15 |
 | **Woods** | A model whose heaviest mesh is under 36,000 triangles over its copies has no cards in the TS; counted here by material row (the TS: by mesh): could differ for a model near the line (none seen) | P2-PARITY |
 | **Town view** | The viewed lot's house is the cutaway's ground storey; the TS shows it whole, roof on, past 120 m (`townWhole`): 0.3 % of the 400 m pictures | R-05 / R-18 |
-| **Town view** | A dark line along road edges where the TS has a blue-grey one (1 px, both kerbs, every road: by an estimate 1.5 % of the 400 m pictures; in the albedo view black against blue-grey). Not the contact shadows' fog (fixed, no change there); not found | open |
+| **Town view** | ~~A dark line along road edges where the TS has a blue-grey one (1 px, both kerbs, every road: by an estimate 1.5 % of the 400 m pictures; in the albedo view black against blue-grey).~~ **Fixed (P2-GPU, 2026-11-30):** it was the contact shadows' haze after all. The TS's `contactShadow` material has `GAME_LOOK` off, so it keeps PlayCanvas's own `fogPS` (by the depth along the view, from the eye, the factor as it is) where the Rust shader used the game's haze, which starts far out in the town view; `overlay.wgsl` now has PlayCanvas's. `town-centre-400-day` 0.98, 2.9 % → 0.88, 2.1 %; `-150-day` 0.85, 2.0 % → 0.79, 1.6 % | — |
 | **Town view** | The residents' figures are grey where the look is drawn from a seed (the town's own residents) or is a vendor's: `Seeded` looks are not ported | P3 |
 | **Town view** | Faint mowing stripes on paved squares and parking stripes in the TS (the town ground map), not in the Rust picture | R-13 |
 | **Street** | Siding's grooves and roofs' shingles show less relief close up (`sky-day`, `day-east-13`): thin dark lines in the TS, fainter here; same maps, sizes, anisotropy. Not found (two rounds) | open |

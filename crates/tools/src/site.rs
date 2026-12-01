@@ -394,7 +394,8 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
     let sw = out.join("isolation-sw.js");
     std::fs::write(&sw, stamp(&text(&sw)?, &id)?).map_err(|e| format!("isolation-sw.js: {e}"))?;
     let page = out.join("rs/index.html");
-    std::fs::write(&page, stamp_page(&text(&page)?, &id)?).map_err(|e| format!("rs/index.html: {e}"))?;
+    std::fs::write(&page, stamp_page(&text(&page)?, &id)?)
+        .map_err(|e| format!("rs/index.html: {e}"))?;
 
     if !opts.bench {
         let header = format!(
@@ -867,7 +868,11 @@ mod tests {
         assert!(out.contains(
             "shell_main({ 'client.wasm': '../assets/client-0a1b2c3d.wasm', 'client-worker.js': '../assets/client-worker-00ff00ff.js', 'bundle.json': '../bundle.json?v=dev' })"
         ));
-        assert!(stamp_page(&out, "abc1234").unwrap().contains("'bundle.json': '../bundle.json?v=abc1234' })"));
+        assert!(
+            stamp_page(&out, "abc1234")
+                .unwrap()
+                .contains("'bundle.json': '../bundle.json?v=abc1234' })")
+        );
         assert!(stamp_page("<body></body>", "abc1234").is_err());
         assert!(page("<body></body>", "s.js", "s.wasm", &files).is_err());
     }

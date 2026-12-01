@@ -126,19 +126,40 @@ pub struct CountryRoads {
 impl CountryRoads {
     /// The roads of `world` laid on `land` (read only while they are laid).
     pub fn new(land: &RoadLand, world: &WorldStructure, name: &str) -> Self {
-        let mut me = CountryRoads { roads: Vec::new(), links: Vec::new(), motorways: BTreeSet::new(), barriers: Vec::new(), pairs: HashMap::new(), decks: HashMap::new(), name: name.to_string(), grid: OnceCell::new() };
+        let mut me = CountryRoads {
+            roads: Vec::new(),
+            links: Vec::new(),
+            motorways: BTreeSet::new(),
+            barriers: Vec::new(),
+            pairs: HashMap::new(),
+            decks: HashMap::new(),
+            name: name.to_string(),
+            grid: OnceCell::new(),
+        };
         let exits = town_exits(world);
         // An older town of several streets: side roads joining their ends, the country roads beyond them.
         let mut streets: Vec<_> = match world.meta.as_ref() {
-            Some(m) if m.roads.is_none() => m.streets.iter().flatten().filter(|s| s.w >= s.d).collect(),
+            Some(m) if m.roads.is_none() => {
+                m.streets.iter().flatten().filter(|s| s.w >= s.d).collect()
+            }
             _ => Vec::new(),
         };
         streets.sort_by(|a, b| a.z.partial_cmp(&b.z).unwrap_or(std::cmp::Ordering::Equal));
         let several = streets.len() > 1;
         if several {
             let (first, last) = (streets[0], streets[streets.len() - 1]);
-            me.links.push(Rect { x: -TOWN_WIDTH, z: first.z, w: TOWN_WIDTH, d: last.z + last.d - first.z });
-            me.links.push(Rect { x: land.w, z: first.z, w: TOWN_WIDTH, d: last.z + last.d - first.z });
+            me.links.push(Rect {
+                x: -TOWN_WIDTH,
+                z: first.z,
+                w: TOWN_WIDTH,
+                d: last.z + last.d - first.z,
+            });
+            me.links.push(Rect {
+                x: land.w,
+                z: first.z,
+                w: TOWN_WIDTH,
+                d: last.z + last.d - first.z,
+            });
         }
         // (A motorway's ends: its carriageways' 'out' ends, within a carriageway's reach of each other at each edge.)
         let motor_ends: Vec<[f64; 2]> = world
@@ -150,18 +171,44 @@ impl CountryRoads {
             .filter(|r| r.kind == Some(RoadKind::Motorway) && r.points.len() >= 2)
             .flat_map(|r| [r.points[0], r.points[r.points.len() - 1]])
             .collect();
-        let is_motor = |x: f64, z: f64| motor_ends.iter().any(|[mx, mz]| (mx - x).abs() < 0.01 && (mz - z).abs() < 0.01);
+        let is_motor = |x: f64, z: f64| {
+            motor_ends
+                .iter()
+                .any(|[mx, mz]| (mx - x).abs() < 0.01 && (mz - z).abs() < 0.01)
+        };
         for (k, e) in exits.iter().enumerate() {
             if is_motor(e.x, e.z) {
                 continue;
             }
-            let road = Self::lay(land, e.x + if several { e.dx * TOWN_WIDTH } else { 0.0 }, e.z, e.dx, e.dz, k);
+            let road = Self::lay(
+                land,
+                e.x + if several { e.dx * TOWN_WIDTH } else { 0.0 },
+                e.z,
+                e.dx,
+                e.dz,
+                k,
+            );
             me.roads.push(road);
         }
         let ends: Vec<_> = exits.iter().filter(|e| is_motor(e.x, e.z)).collect();
         for (k, e) in ends.iter().enumerate() {
-            let Some(pair) = ends.iter().enumerate().position(|(j, o)| j > k && pmath::hypot(o.x - e.x, o.z - e.z) < MOTORWAY_PAIR) else { continue };
-            let (a, b) = (Self::straight(land, e.x, e.z, e.dx, e.dz), Self::straight(land, ends[pair].x, ends[pair].z, ends[pair].dx, ends[pair].dz));
+            let Some(pair) = ends
+                .iter()
+                .enumerate()
+                .position(|(j, o)| j > k && pmath::hypot(o.x - e.x, o.z - e.z) < MOTORWAY_PAIR)
+            else {
+                continue;
+            };
+            let (a, b) = (
+                Self::straight(land, e.x, e.z, e.dx, e.dz),
+                Self::straight(
+                    land,
+                    ends[pair].x,
+                    ends[pair].z,
+                    ends[pair].dx,
+                    ends[pair].dz,
+                ),
+            );
             let n = a.road.len().min(b.road.len());
             if n < 2 {
                 continue;
@@ -176,7 +223,13 @@ impl CountryRoads {
                 me.motorways.insert(r);
                 me.pairs.insert(r, other);
                 if on.iter().any(|w| *w) {
-                    me.decks.insert(r, Deck { on: on.clone(), bed: c.bed[..n].to_vec() });
+                    me.decks.insert(
+                        r,
+                        Deck {
+                            on: on.clone(),
+                            bed: c.bed[..n].to_vec(),
+                        },
+                    );
                 }
             }
             for (i, w) in on.iter().enumerate() {
@@ -188,7 +241,18 @@ impl CountryRoads {
                 me.roads[ib][i][2] = h;
             }
             let (ra, rb) = (&me.roads[ia], &me.roads[ib]);
-            let line: Vec<Point> = ra.iter().enumerate().map(|(i, p)| [(p[0] + rb[i][0]) / 2.0, (p[1] + rb[i][1]) / 2.0, (p[2] + rb[i][2]) / 2.0, BARRIER_FOOT]).collect();
+            let line: Vec<Point> = ra
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    [
+                        (p[0] + rb[i][0]) / 2.0,
+                        (p[1] + rb[i][1]) / 2.0,
+                        (p[2] + rb[i][2]) / 2.0,
+                        BARRIER_FOOT,
+                    ]
+                })
+                .collect();
             me.barriers.push(line);
         }
         me
@@ -201,16 +265,30 @@ impl CountryRoads {
     fn straight(land: &RoadLand, x: f64, z: f64, ux: f64, uz: f64) -> Straight {
         let mut flat: Vec<[f64; 2]> = Vec::new();
         let mut i = 0;
-        while i < 400 && (land.distance_to_town)(x + ux * STEP * i as f64, z + uz * STEP * i as f64) < land.ring + 25.0 {
+        while i < 400
+            && (land.distance_to_town)(x + ux * STEP * i as f64, z + uz * STEP * i as f64)
+                < land.ring + 25.0
+        {
             flat.push([x + ux * STEP * i as f64, z + uz * STEP * i as f64]);
             i += 1;
         }
         let bed: Vec<f64> = flat.iter().map(|p| (land.ground)(p[0], p[1])).collect();
-        let on: Vec<bool> = flat.iter().map(|p| (land.water_edge)(p[0], p[1]) > -DECK_SHORE).collect();
+        let on: Vec<bool> = flat
+            .iter()
+            .map(|p| (land.water_edge)(p[0], p[1]) > -DECK_SHORE)
+            .collect();
         let deck = land.water.unwrap_or(-0.35) + DECK_OVER;
-        let raw: Vec<f64> = bed.iter().enumerate().map(|(i, g)| if on[i] { deck } else { *g }).collect();
+        let raw: Vec<f64> = bed
+            .iter()
+            .enumerate()
+            .map(|(i, g)| if on[i] { deck } else { *g })
+            .collect();
         // (Leaving town on its bridge: from the bridge's height there.)
-        let from = if on.first().copied().unwrap_or(false) { land.surface.map(|f| f(x, z)) } else { None };
+        let from = if on.first().copied().unwrap_or(false) {
+            land.surface.map(|f| f(x, z))
+        } else {
+            None
+        };
         let road = flat
             .iter()
             .enumerate()
@@ -220,7 +298,11 @@ impl CountryRoads {
                     sum += raw[k];
                     n += 1.0;
                 }
-                let mut h = if i < 2 { if land.follows { raw[i] } else { 0.0 } } else { f64::max(if land.follows { -0.05 } else { 0.1 }, sum / n) };
+                let mut h = if i < 2 {
+                    if land.follows { raw[i] } else { 0.0 }
+                } else {
+                    f64::max(if land.follows { -0.05 } else { 0.1 }, sum / n)
+                };
                 if let Some(from) = from {
                     let t = f64::min(1.0, (i as f64 * STEP) / DECK_EASE);
                     h = from + (f64::max(h, deck) - from) * t * t * (3.0 - 2.0 * t);
@@ -239,12 +321,27 @@ impl CountryRoads {
     fn lay(land: &RoadLand, x0: f64, z0: f64, ux: f64, uz: f64, k: usize) -> Vec<Point> {
         let (mut x, mut z) = (x0, z0);
         // An older town's two roads, west and east, wander as they always have.
-        let tag: f64 = if ux == -1.0 && k == 0 { f64::from(0x7a0d1) } else if ux == 1.0 && k == 1 { f64::from(0x7a0d2) } else { f64::from(0x7a0d3) + k as f64 * 977.0 };
+        let tag: f64 = if ux == -1.0 && k == 0 {
+            f64::from(0x7a0d1)
+        } else if ux == 1.0 && k == 1 {
+            f64::from(0x7a0d2)
+        } else {
+            f64::from(0x7a0d3) + k as f64 * 977.0
+        };
         let mut rng = mulberry32(f64::from(js::to_int32(land.seed) ^ js::to_int32(tag)));
         let mut rand = || rng.next();
         // Wandering to the side of the way out: `a` turns towards `v`.
-        let (vx, vz) = if ux > 0.0 || (ux == 0.0 && uz < 0.0) { (-uz, ux) } else { (uz, -ux) };
-        let step = |h: f64, len: f64, x: f64, z: f64| -> (f64, f64) { (x + (ux * pmath::cos(h) + vx * pmath::sin(h)) * len, z + (uz * pmath::cos(h) + vz * pmath::sin(h)) * len) };
+        let (vx, vz) = if ux > 0.0 || (ux == 0.0 && uz < 0.0) {
+            (-uz, ux)
+        } else {
+            (uz, -ux)
+        };
+        let step = |h: f64, len: f64, x: f64, z: f64| -> (f64, f64) {
+            (
+                x + (ux * pmath::cos(h) + vx * pmath::sin(h)) * len,
+                z + (uz * pmath::cos(h) + vz * pmath::sin(h)) * len,
+            )
+        };
         let mut flat: Vec<[f64; 2]> = Vec::new();
         let mut a = 0.0_f64;
         let mut bend = (rand() - 0.5) * 0.04;
@@ -258,7 +355,10 @@ impl CountryRoads {
                 if rand() < 0.12 {
                     bend = (rand() - 0.5) * 0.1;
                 }
-                a = f64::max(-0.6, f64::min(0.6, (a + bend + (rand() - 0.5) * 0.04) * 0.985));
+                a = f64::max(
+                    -0.6,
+                    f64::min(0.6, (a + bend + (rand() - 0.5) * 0.04) * 0.985),
+                );
                 // Where the land climbs, the road keeps to the lower ground (valleys, passes).
                 let ahead = |h: f64| {
                     let (sx, sz) = step(h, 16.0, x, z);
@@ -280,7 +380,11 @@ impl CountryRoads {
                 if causeway {
                     a = 0.0;
                 } else if wet(a) > -10.0 {
-                    a += (if wet(a + 0.4) < wet(a - 0.4) { 1.0 } else { -1.0 }) * 0.22;
+                    a += (if wet(a + 0.4) < wet(a - 0.4) {
+                        1.0
+                    } else {
+                        -1.0
+                    }) * 0.22;
                 }
             }
             (x, z) = step(a, STEP, x, z);
@@ -296,8 +400,13 @@ impl CountryRoads {
                     sum += raw[k];
                     n += 1.0;
                 }
-                let h = if i < 2 { if land.follows { raw[i] } else { 0.0 } } else { f64::max(if land.follows { -0.05 } else { 0.1 }, sum / n) };
-                let width = TOWN_WIDTH + (COUNTRY_WIDTH - TOWN_WIDTH) * f64::min(1.0, i as f64 / 6.0);
+                let h = if i < 2 {
+                    if land.follows { raw[i] } else { 0.0 }
+                } else {
+                    f64::max(if land.follows { -0.05 } else { 0.1 }, sum / n)
+                };
+                let width =
+                    TOWN_WIDTH + (COUNTRY_WIDTH - TOWN_WIDTH) * f64::min(1.0, i as f64 / 6.0);
                 [p[0], p[1], h, width]
             })
             .collect()
@@ -305,12 +414,17 @@ impl CountryRoads {
 
     /// Whether (x, z) is on a side road (`links`), or within `margin` m of one.
     pub fn on_link(&self, x: f64, z: f64, margin: f64) -> bool {
-        self.links.iter().any(|r| x > r.x - margin && x < r.x + r.w + margin && z > r.z - margin && z < r.z + r.d + margin)
+        self.links.iter().any(|r| {
+            x > r.x - margin && x < r.x + r.w + margin && z > r.z - margin && z < r.z + r.d + margin
+        })
     }
 
     /// The road nearest a point within its width and verge (None: none that close; a motorway's deck over the water: not one).
     pub fn near(&self, x: f64, z: f64) -> Option<NearRoad> {
-        let list = self.cells().get(&cell_key((x / GRID).floor() as i64, (z / GRID).floor() as i64))?;
+        let list = self.cells().get(&cell_key(
+            (x / GRID).floor() as i64,
+            (z / GRID).floor() as i64,
+        ))?;
         let mut best: Option<NearRoad> = None;
         for &s in list {
             let road = &self.roads[s / SEGMENTS];
@@ -318,10 +432,17 @@ impl CountryRoads {
             let [ax, az, ah, aw] = road[i];
             let [bx, bz, bh, bw] = road[i + 1];
             let (dx, dz) = (bx - ax, bz - az);
-            let t = f64::max(0.0, f64::min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+            let t = f64::max(
+                0.0,
+                f64::min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)),
+            );
             let dist = pmath::hypot(x - (ax + dx * t), z - (az + dz * t));
             if dist < best.map_or(aw / 2.0 + ROAD_VERGE, |b| b.dist) {
-                best = Some(NearRoad { dist, h: ah + (bh - ah) * t, width: aw + (bw - aw) * t });
+                best = Some(NearRoad {
+                    dist,
+                    h: ah + (bh - ah) * t,
+                    width: aw + (bw - aw) * t,
+                });
             }
         }
         best
@@ -342,11 +463,19 @@ impl CountryRoads {
                     let [ax, az, _, aw] = road[i];
                     let [bx, bz, _, bw] = road[i + 1];
                     let m = f64::max(aw, bw) / 2.0 + ROAD_VERGE;
-                    let (c0, c1) = (((ax.min(bx) - m) / GRID).floor() as i64, ((ax.max(bx) + m) / GRID).floor() as i64);
-                    let (z0, z1) = (((az.min(bz) - m) / GRID).floor() as i64, ((az.max(bz) + m) / GRID).floor() as i64);
+                    let (c0, c1) = (
+                        ((ax.min(bx) - m) / GRID).floor() as i64,
+                        ((ax.max(bx) + m) / GRID).floor() as i64,
+                    );
+                    let (z0, z1) = (
+                        ((az.min(bz) - m) / GRID).floor() as i64,
+                        ((az.max(bz) + m) / GRID).floor() as i64,
+                    );
                     for cx in c0..=c1 {
                         for cz in z0..=z1 {
-                            grid.entry(cell_key(cx, cz)).or_default().push(r * SEGMENTS + i);
+                            grid.entry(cell_key(cx, cz))
+                                .or_default()
+                                .push(r * SEGMENTS + i);
                         }
                     }
                 }

@@ -2,9 +2,11 @@
 // pools, and the planned highlight, use overlay and land cursor rows.
 //
 // A contact shadow is black, its opacity the vertex colour's alpha: each shape a grid of vertices at its tile's texel
-// centres (`contents.rs`), so the rasteriser's interpolation is the atlas's bilinear read; in the haze, as today's
-// unlit black is (from the town view a kerb's shadow is the haze's blue, not a black line), and pulled towards the
-// eye by its slope (`materials.ts` `contactShadow`: `slopeDepthBias` -2). A light pool (R-17: the
+// centres (`contents.rs`), so the rasteriser's interpolation is the atlas's bilinear read; in PlayCanvas's own haze,
+// as today's unlit black is (`materials.ts` `contactShadow` has `GAME_LOOK` off, so `shaders/fog.ts` leaves its
+// `fogPS` alone: by the depth along the view, counted from the eye whatever `frame.haze.x`, the factor as it is, no
+// veil; from the town view, where the game's haze starts far out, a kerb's shadow is the haze's blue, not a black
+// line), and pulled towards the eye by its slope (`contactShadow`: `slopeDepthBias` -2). A light pool (R-17: the
 // street's lamps') is today's `streetLightPools` material: its colour (the instance's, sRGB as PlayCanvas took the
 // emissive) times a radial falloff from the middle of its UVs (today's 128² gradient texture, stops 255, 150, 40, 0
 // at 0, 0.35, 0.7, 1 of the radius), added, unlit and out of the haze. The other rows draw their colour as it comes
@@ -47,7 +49,9 @@ fn vs(v: VertexIn) -> VsOut {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4f {
 #if CONTACT
-    return vec4f(shown(fogged(vec3f(0.0), in.world)) * in.colour.a, in.colour.a);
+    // (`in.clip.w` is 1 / the clip position's w: the depth along the view.)
+    let x = frame.fog.w / in.clip.w;
+    return vec4f(shown(frame.fog.rgb * (1.0 - exp(-x * x))) * in.colour.a, in.colour.a);
 #elif POOL
     return vec4f(shown(decode_colour(in.colour.rgb) * pool_falloff(length(in.uv * 2.0 - 1.0))), 0.0);
 #else

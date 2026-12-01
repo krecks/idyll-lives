@@ -332,15 +332,30 @@ mod tests {
         let g: G = serde_json::from_str(include_str!("../goldens/footprints.json")).unwrap();
         assert_eq!(rect_from([20.3, 14.1], g.t, g.n, 9.4, 6.2), g.rect);
         let cw: Vec<Pt> = g.penta.iter().rev().copied().collect();
-        assert_eq!([signed_area2(&g.rect), signed_area2(&g.penta), signed_area2(&cw)], g.area);
+        assert_eq!(
+            [
+                signed_area2(&g.rect),
+                signed_area2(&g.penta),
+                signed_area2(&cw)
+            ],
+            g.area
+        );
         assert_eq!(*ccw(&mut cw.clone()), g.ccw);
         let sq = rect_from([13.0, 5.0], [1.0, 0.0], [0.0, 1.0], 4.0, 4.0);
         assert_eq!(
-            [overlaps(&g.rect, &g.penta, 0.05), overlaps(&g.penta, &sq, 0.05), overlaps(&g.penta, &sq, 3.0)],
+            [
+                overlaps(&g.rect, &g.penta, 0.05),
+                overlaps(&g.penta, &sq, 0.05),
+                overlaps(&g.penta, &sq, 3.0)
+            ],
             g.overlaps
         );
         assert_eq!(
-            [to_outline(&g.rect, 21.0, 15.0), to_outline(&g.penta, 30.0, -2.0), to_outline(&g.penta, 7.0, 7.0)],
+            [
+                to_outline(&g.rect, 21.0, 15.0),
+                to_outline(&g.penta, 30.0, -2.0),
+                to_outline(&g.penta, 7.0, 7.0)
+            ],
             g.to_outline
         );
         let tiles = |p: &[Pt], grow: f64| {
@@ -367,8 +382,9 @@ mod tests {
         .unwrap();
         let index = crate::roads_index::road_index(&roads);
         let slack = [0.0, 0.0, 3.0, 0.0];
-        let faces: Vec<bool> = (0..4).map(|k| faces_road(&g.lots[k], &roads, &index, slack[k])).collect();
+        let faces: Vec<bool> = (0..4)
+            .map(|k| faces_road(&g.lots[k], &roads, &index, slack[k]))
+            .collect();
         assert_eq!(faces, g.faces);
     }
 }
-

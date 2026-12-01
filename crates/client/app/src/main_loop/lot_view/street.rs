@@ -138,7 +138,9 @@ pub(super) async fn build(
     };
     // The models' files the street has not made yet (a far version beside the full one where it draws one), each
     // fetched once; their parts made in this scene (its first slots the street's), then taken out of it.
-    crate::debug::span("street: plan", began, || Some(format!("{} models to make", keys.len())));
+    crate::debug::span("street: plan", began, || {
+        Some(format!("{} models to make", keys.len()))
+    });
     let models = client_web::worker::now();
     let templates = scene.templates.len();
     let mirrors = scene.mirrors.len();

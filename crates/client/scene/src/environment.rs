@@ -234,7 +234,11 @@ mod tests {
 
     fn way(deg: f64) -> XYZ {
         let r = (deg * std::f64::consts::PI) / 180.0;
-        XYZ { x: libm::sin(r), y: -libm::cos(r), z: 0.0 }
+        XYZ {
+            x: libm::sin(r),
+            y: -libm::cos(r),
+            z: 0.0,
+        }
     }
 
     #[test]
@@ -242,7 +246,11 @@ mod tests {
         assert!(!sun_turned(&way(40.2), &way(40.0)));
         assert!(sun_turned(&way(40.3), &way(40.0)));
         assert!(!sun_turned(&way(40.0), &way(40.0)));
-        let nan = XYZ { x: f64::NAN, y: f64::NAN, z: f64::NAN };
+        let nan = XYZ {
+            x: f64::NAN,
+            y: f64::NAN,
+            z: f64::NAN,
+        };
         assert!(sun_turned(&way(40.0), &nan));
     }
 }

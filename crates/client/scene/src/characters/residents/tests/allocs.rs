@@ -260,7 +260,11 @@ fn no_allocation_in_a_steady_scene() {
 #[ignore]
 fn residents_frame_time() {
     let t = Rc::new(Cell::new(0.0));
-    let view = RecView { part_tops: true, cam: Some([0.0, 6.0, 12.0, 720.0, 0.8]), ..RecView::default() };
+    let view = RecView {
+        part_tops: true,
+        cam: Some([0.0, 6.0, 12.0, 720.0, 0.8]),
+        ..RecView::default()
+    };
     let (mut c, lot, layout) = scripted(view, t.clone());
     let cap = layout.capacity as usize;
     let (mut prev, mut curr) = (vec![0f32; cap], vec![0f32; cap]);
@@ -277,12 +281,38 @@ fn residents_frame_time() {
             prev.copy_from_slice(&curr);
             write_snapshot(&lot, &layout, &mut curr, (tick + 1) as f64 * 0.05);
         }
-        step(&mut c, &prev, &curr, (tt - tick as f64 * 0.05) / 0.05, &layout, 1000.0 + tt * 1000.0, &mut shadows, &all);
+        step(
+            &mut c,
+            &prev,
+            &curr,
+            (tt - tick as f64 * 0.05) / 0.05,
+            &layout,
+            1000.0 + tt * 1000.0,
+            &mut shadows,
+            &all,
+        );
     }
-    eprintln!("scripted lot (19): {:.3} ms a frame", started.elapsed().as_secs_f64() * 1000.0 / 720.0);
+    eprintln!(
+        "scripted lot (19): {:.3} ms a frame",
+        started.elapsed().as_secs_f64() * 1000.0 / 720.0
+    );
     let n = 300;
-    let mut c = characters(RecView { cam: Some([0.0, 1.6, 6.0, 720.0, 0.8]), ..RecView::default() }, true);
-    let sims: Vec<SimInfo> = (0..n).map(|i| sim(i, if i % 2 == 1 { "female" } else { "male" }, serde_json::json!({}))).collect();
+    let mut c = characters(
+        RecView {
+            cam: Some([0.0, 1.6, 6.0, 720.0, 0.8]),
+            ..RecView::default()
+        },
+        true,
+    );
+    let sims: Vec<SimInfo> = (0..n)
+        .map(|i| {
+            sim(
+                i,
+                if i % 2 == 1 { "female" } else { "male" },
+                serde_json::json!({}),
+            )
+        })
+        .collect();
     build(&mut c, &sims, &[], Keep::None);
     let (tps, tpm, ds) = tick_rates();
     let layout = super::layout(&FIELDS, tps, tpm, ds);
@@ -295,7 +325,34 @@ fn residents_frame_time() {
             let walker = i % 3 == 0;
             let u = (t * 0.2 + i as f64) % 2.0;
             let (x, z) = ((i % 20) as f64 * 1.5, (i / 20) as f64 * 3.0);
-            for (f, v) in [(k.id, i as f64), (k.x, x), (k.z, z + if walker { 2.0 * if u > 1.0 { 2.0 - u } else { u } } else { 0.0 }), (k.yaw, if walker && u > 1.0 { std::f64::consts::PI } else { 0.0 }), (k.pose, 0.0), (k.moving, if walker { 1.0 } else { 0.0 }), (k.partner, -1.0), (k.emotion, 1.0), (k.object, -1.0), (k.action, -1.0), (k.mood.unwrap(), 0.5), (k.away, 0.0)] {
+            for (f, v) in [
+                (k.id, i as f64),
+                (k.x, x),
+                (
+                    k.z,
+                    z + if walker {
+                        2.0 * if u > 1.0 { 2.0 - u } else { u }
+                    } else {
+                        0.0
+                    },
+                ),
+                (
+                    k.yaw,
+                    if walker && u > 1.0 {
+                        std::f64::consts::PI
+                    } else {
+                        0.0
+                    },
+                ),
+                (k.pose, 0.0),
+                (k.moving, if walker { 1.0 } else { 0.0 }),
+                (k.partner, -1.0),
+                (k.emotion, 1.0),
+                (k.object, -1.0),
+                (k.action, -1.0),
+                (k.mood.unwrap(), 0.5),
+                (k.away, 0.0),
+            ] {
                 snap[(o + f) as usize] = v as f32;
             }
         }
@@ -305,7 +362,13 @@ fn residents_frame_time() {
     write(&mut prev, 0.0);
     write(&mut curr, 0.0);
     let mut tick = 0;
-    for (k, label) in ["300, each posed in full every frame", "300 seen from 20 m (those far off every few frames)"].into_iter().enumerate() {
+    for (k, label) in [
+        "300, each posed in full every frame",
+        "300 seen from 20 m (those far off every few frames)",
+    ]
+    .into_iter()
+    .enumerate()
+    {
         let near = k == 0;
         c.every_frame = near;
         c.view_mut().cam = Some([15.0, 1.6, 20.0, 720.0, 0.8]);
@@ -319,11 +382,23 @@ fn residents_frame_time() {
                 write(&mut curr, tick as f64 / tps);
             }
             let s = std::time::Instant::now();
-            step(&mut c, &prev, &curr, (tt * tps - tick as f64).min(1.0), &layout, tt * 1000.0, &mut shadows, &all);
+            step(
+                &mut c,
+                &prev,
+                &curr,
+                (tt * tps - tick as f64).min(1.0),
+                &layout,
+                tt * 1000.0,
+                &mut shadows,
+                &all,
+            );
             if f >= 60 {
                 spent += s.elapsed().as_secs_f64();
             }
         }
-        eprintln!("{label}: {:.3} ms a frame", spent * 1000.0 / (frames - 60) as f64);
+        eprintln!(
+            "{label}: {:.3} ms a frame",
+            spent * 1000.0 / (frames - 60) as f64
+        );
     }
 }

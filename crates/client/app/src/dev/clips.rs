@@ -54,7 +54,11 @@ impl Spec {
         let rgb = |r, g, b| RGB { r, g, b };
         let n = (0.45f64 * 0.45 + 1.0 + 0.35 * 0.35).sqrt();
         Lighting {
-            sun_direction: XYZ { x: -0.45 / n, y: -1.0 / n, z: -0.35 / n },
+            sun_direction: XYZ {
+                x: -0.45 / n,
+                y: -1.0 / n,
+                z: -0.35 / n,
+            },
             sun_intensity: 3.2,
             sun_color: rgb(1.0, 0.96, 0.88),
             sky_intensity: 0.6,
@@ -90,19 +94,32 @@ pub struct Layout {
 /// model on the left as the camera sees it; each model's outline's middle on its spot.
 pub fn layout(models: &[Model], cols: Option<usize>) -> Layout {
     let n = models.len();
-    let cols = cols.unwrap_or(if n <= 7 { n } else { ((n as f64 * 1.5).sqrt()).ceil() as usize }).max(1);
+    let cols = cols
+        .unwrap_or(if n <= 7 {
+            n
+        } else {
+            ((n as f64 * 1.5).sqrt()).ceil() as usize
+        })
+        .max(1);
     let size = |m: &Model| [m.hi[0] - m.lo[0], m.hi[2] - m.lo[2]];
     let mut at = vec![[0.0; 2]; n];
     let (mut depth, mut widest) = (0.0f64, 0.0f64);
     for row in 0..n.div_ceil(cols) {
         let line = row * cols..(row * cols + cols).min(n);
-        let width = models[line.clone()].iter().map(|m| size(m)[0]).sum::<f64>() + GAP * (line.len() as f64 - 1.0);
-        let deep = models[line.clone()].iter().map(|m| size(m)[1]).fold(f64::NEG_INFINITY, f64::max);
+        let width = models[line.clone()].iter().map(|m| size(m)[0]).sum::<f64>()
+            + GAP * (line.len() as f64 - 1.0);
+        let deep = models[line.clone()]
+            .iter()
+            .map(|m| size(m)[1])
+            .fold(f64::NEG_INFINITY, f64::max);
         let mut x = width / 2.0;
         for i in line {
             let m = &models[i];
             let [w, _] = size(m);
-            at[i] = [x - w / 2.0 - (m.lo[0] + m.hi[0]) / 2.0, -depth - deep / 2.0 - (m.lo[2] + m.hi[2]) / 2.0];
+            at[i] = [
+                x - w / 2.0 - (m.lo[0] + m.hi[0]) / 2.0,
+                -depth - deep / 2.0 - (m.lo[2] + m.hi[2]) / 2.0,
+            ];
             x -= w + GAP;
         }
         depth += deep + GAP * 2.0;
@@ -112,17 +129,40 @@ pub fn layout(models: &[Model], cols: Option<usize>) -> Layout {
     for a in &mut at {
         a[1] += depth / 2.0;
     }
-    Layout { at, widest, depth, cols }
+    Layout {
+        at,
+        widest,
+        depth,
+        cols,
+    }
 }
 
 /// The camera's target and radius (`clips.ts`): from the front a little above, at most 0.75 m up for things on the
 /// floor, the middle of things that all hang higher, or `target`; then, without `radius`, out until `corners` (every
 /// part's box as placed, at rest and open) are on screen clear of the buttons along the top (`aspect`: the canvas's).
-pub fn frame(spec: &Spec, models: &[Model], layout: &Layout, corners: &[[f64; 3]], aspect: f64, fov: f64) -> ([f64; 3], f64) {
+pub fn frame(
+    spec: &Spec,
+    models: &[Model],
+    layout: &Layout,
+    corners: &[[f64; 3]],
+    aspect: f64,
+    fov: f64,
+) -> ([f64; 3], f64) {
     let tallest = models.iter().map(|m| m.hi[1]).fold(1.0, f64::max);
-    let top = models.iter().map(|m| m.hi[1]).fold(f64::NEG_INFINITY, f64::max);
+    let top = models
+        .iter()
+        .map(|m| m.hi[1])
+        .fold(f64::NEG_INFINITY, f64::max);
     let lowest = models.iter().map(|m| m.lo[1]).fold(f64::INFINITY, f64::min);
-    let mut aim = [0.0, if lowest > 0.3 { (lowest + top) / 2.0 } else { 0.75f64.min(tallest / 2.0) }, 0.0];
+    let mut aim = [
+        0.0,
+        if lowest > 0.3 {
+            (lowest + top) / 2.0
+        } else {
+            0.75f64.min(tallest / 2.0)
+        },
+        0.0,
+    ];
     match spec.target[..] {
         [y] => aim[1] = y,
         [x, y, z] => aim = [x, y, z],
@@ -132,10 +172,18 @@ pub fn frame(spec: &Spec, models: &[Model], layout: &Layout, corners: &[[f64; 3]
         .radius
         .unwrap_or_else(|| 2.6f64.max(layout.widest * 0.75 + layout.depth * 0.8 + tallest * 0.4));
     if spec.radius.is_none() && !corners.is_empty() {
-        let seen = |aim: [f64; 3], radius: f64| corners.iter().all(|&p| in_view(p, aim, radius, spec.alpha, spec.beta, aspect, fov));
+        let seen = |aim: [f64; 3], radius: f64| {
+            corners
+                .iter()
+                .all(|&p| in_view(p, aim, radius, spec.alpha, spec.beta, aspect, fov))
+        };
         if !seen(aim, radius) {
             if spec.target.is_empty() {
-                let (lo, hi) = corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[1]), b.max(p[1])));
+                let (lo, hi) = corners
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+                        (a.min(p[1]), b.max(p[1]))
+                    });
                 aim[1] = (lo + hi) / 2.0;
             }
             for _ in 0..80 {
@@ -151,7 +199,15 @@ pub fn frame(spec: &Spec, models: &[Model], layout: &Layout, corners: &[[f64; 3]
 
 /// Whether `p` is on screen for an orbit (`lot_view`'s pages' camera: the eye at the target plus `radius` along alpha
 /// and beta), its screen x within 0.95 and y from -0.95 to 0.86.
-fn in_view(p: [f64; 3], target: [f64; 3], radius: f64, alpha: f64, beta: f64, aspect: f64, fov: f64) -> bool {
+fn in_view(
+    p: [f64; 3],
+    target: [f64; 3],
+    radius: f64,
+    alpha: f64,
+    beta: f64,
+    aspect: f64,
+    fov: f64,
+) -> bool {
     let eye = [
         target[0] + radius * alpha.cos() * beta.sin(),
         target[1] + radius * beta.cos(),
@@ -159,7 +215,13 @@ fn in_view(p: [f64; 3], target: [f64; 3], radius: f64, alpha: f64, beta: f64, as
     ];
     let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
     let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let cross = |a: [f64; 3], b: [f64; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
     let unit = |a: [f64; 3]| {
         let l = dot(a, a).sqrt();
         [a[0] / l, a[1] / l, a[2] / l]
@@ -173,7 +235,10 @@ fn in_view(p: [f64; 3], target: [f64; 3], radius: f64, alpha: f64, beta: f64, as
         return false;
     }
     let t = (fov / 2.0).tan();
-    let (qx, qy) = (dot(d, right) / (depth * t * aspect), dot(d, up) / (depth * t));
+    let (qx, qy) = (
+        dot(d, right) / (depth * t * aspect),
+        dot(d, up) / (depth * t),
+    );
     qx.abs() <= 0.95 && (-0.95..=0.86).contains(&qy)
 }
 
@@ -182,14 +247,28 @@ mod tests {
     use super::*;
 
     fn boxed(w: f64, h: f64, d: f64) -> Model {
-        Model { lo: [-w / 2.0, 0.0, -d / 2.0], hi: [w / 2.0, h, d / 2.0] }
+        Model {
+            lo: [-w / 2.0, 0.0, -d / 2.0],
+            hi: [w / 2.0, h, d / 2.0],
+        }
     }
 
     #[test]
     fn the_shot_set_stands_in_one_row_and_fits_the_screen() {
-        let spec = Spec::of(&Query::of("http://x/rs/?dev=clips&keys=model.fridge,model.sofa,model.wardrobe,model.shower&t=0.6")).expect("flags");
-        assert_eq!((spec.keys.len(), spec.hold, spec.alpha), (4, Some(0.6), PI / 2.0));
-        let models = [boxed(0.8, 1.8, 0.7), boxed(2.0, 0.9, 0.9), boxed(1.0, 2.0, 0.6), boxed(1.0, 2.1, 1.0)];
+        let spec = Spec::of(&Query::of(
+            "http://x/rs/?dev=clips&keys=model.fridge,model.sofa,model.wardrobe,model.shower&t=0.6",
+        ))
+        .expect("flags");
+        assert_eq!(
+            (spec.keys.len(), spec.hold, spec.alpha),
+            (4, Some(0.6), PI / 2.0)
+        );
+        let models = [
+            boxed(0.8, 1.8, 0.7),
+            boxed(2.0, 0.9, 0.9),
+            boxed(1.0, 2.0, 0.6),
+            boxed(1.0, 2.1, 1.0),
+        ];
         let l = layout(&models, spec.cols);
         assert_eq!(l.cols, 4);
         // One row, left to right as seen from the front (+z): x falls along it, all at z 0, 0.6 m apart.
@@ -199,10 +278,26 @@ mod tests {
         let corners: Vec<[f64; 3]> = models
             .iter()
             .zip(&l.at)
-            .flat_map(|(m, a)| (0..8).map(move |k| [a[0] + if k & 1 == 0 { m.lo[0] } else { m.hi[0] }, if k & 2 == 0 { m.lo[1] } else { m.hi[1] }, a[1] + if k & 4 == 0 { m.lo[2] } else { m.hi[2] }]))
+            .flat_map(|(m, a)| {
+                (0..8).map(move |k| {
+                    [
+                        a[0] + if k & 1 == 0 { m.lo[0] } else { m.hi[0] },
+                        if k & 2 == 0 { m.lo[1] } else { m.hi[1] },
+                        a[1] + if k & 4 == 0 { m.lo[2] } else { m.hi[2] },
+                    ]
+                })
+            })
             .collect();
         let (aim, radius) = frame(&spec, &models, &l, &corners, 16.0 / 9.0, 0.8);
-        assert!(corners.iter().all(|&p| in_view(p, aim, radius, spec.alpha, spec.beta, 16.0 / 9.0, 0.8)));
+        assert!(corners.iter().all(|&p| in_view(
+            p,
+            aim,
+            radius,
+            spec.alpha,
+            spec.beta,
+            16.0 / 9.0,
+            0.8
+        )));
         assert!(radius >= 2.6);
     }
 

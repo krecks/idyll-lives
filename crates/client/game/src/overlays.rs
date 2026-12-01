@@ -41,27 +41,42 @@ fn by<T>(list: &[T], i: f64) -> Option<&T> {
 }
 
 fn or(icon: Option<&str>, fallback: &str) -> String {
-    icon.filter(|i| !i.is_empty()).unwrap_or(fallback).to_string()
+    icon.filter(|i| !i.is_empty())
+        .unwrap_or(fallback)
+        .to_string()
 }
 
 /// A thought's icon: the activity (skipped, wanted, kept), the goal reached, the room (loved, disliked), the broken
 /// thing, the need behind the accident, a baby's need or the thing they'd like to buy.
 pub fn thought_icon(content: &Content, kind: f64, subject: f64) -> String {
     match kind as i64 {
-        4 => or(by(&content.goals, subject).map(|g| g.icon.as_str()), "icon.bubble.good"),
+        4 => or(
+            by(&content.goals, subject).map(|g| g.icon.as_str()),
+            "icon.bubble.good",
+        ),
         5 | 6 => room_icon(content, subject),
-        7 => or(by(&content.object_list, subject).and_then(|o| o.icon.as_deref()), "icon.bubble.bad"),
+        7 => or(
+            by(&content.object_list, subject).and_then(|o| o.icon.as_deref()),
+            "icon.bubble.bad",
+        ),
         // Something they'd like to buy.
-        11 => or(by(&content.object_list, subject).and_then(|o| o.icon.as_deref()), "icon.ui.funds"),
+        11 => or(
+            by(&content.object_list, subject).and_then(|o| o.icon.as_deref()),
+            "icon.ui.funds",
+        ),
         8 => {
             let need = by(&content.accidents, subject).map(|a| a.need.as_str());
             let icon = content.needs.iter().find(|n| Some(n.id.as_str()) == need);
             or(icon.map(|n| n.icon.as_str()), "icon.bubble.bad")
         }
         // A baby crying for what they need most.
-        9 => or(by(&content.needs, subject).map(|n| n.icon.as_str()), "icon.bubble.bad"),
+        9 => or(
+            by(&content.needs, subject).map(|n| n.icon.as_str()),
+            "icon.bubble.bad",
+        ),
         // (`??`: an activity's empty icon stays empty.)
-        _ => by(&content.activities, subject).map_or_else(|| "icon.bubble.good".into(), |a| a.icon.clone()),
+        _ => by(&content.activities, subject)
+            .map_or_else(|| "icon.bubble.good".into(), |a| a.icon.clone()),
     }
 }
 
@@ -152,9 +167,14 @@ impl Bubbles {
         project: &dyn Fn(f64, f64, f64) -> Option<[f64; 2]>,
     ) -> bool {
         let k = &layout.sim;
-        let read = |o: f64, f: f64| snap.get((o + f) as usize).map_or(f64::NAN, |v| f64::from(*v));
+        let read = |o: f64, f: f64| {
+            snap.get((o + f) as usize)
+                .map_or(f64::NAN, |v| f64::from(*v))
+        };
         // (Every resident the snapshot holds: a big world's 768.)
-        let count = read(layout.header.sim_count, 0.0).min(layout.max_sims).max(0.0) as usize;
+        let count = read(layout.header.sim_count, 0.0)
+            .min(layout.max_sims)
+            .max(0.0) as usize;
         self.said.retain(|_, s| s.until >= now);
         let mut changed = false;
         for i in 0..count {
@@ -327,7 +347,12 @@ impl RoomTags {
                 .iter()
                 .map(|r| {
                     let scores: Vec<String> = r.scores.iter().map(|s| n(*s)).collect();
-                    format!("{}:{}:{}", n(r.id), r.kind.map_or("undefined".into(), n), scores.join(","))
+                    format!(
+                        "{}:{}:{}",
+                        n(r.id),
+                        r.kind.map_or("undefined".into(), n),
+                        scores.join(",")
+                    )
                 })
                 .collect::<Vec<_>>()
                 .join(";")
@@ -343,9 +368,18 @@ impl RoomTags {
             .map(|r| {
                 let weak = weakest(r);
                 RoomTag {
-                    head: format!("{} · {}", room_name(content, r), js::round(r.scores[5] * 100.0)),
+                    head: format!(
+                        "{} · {}",
+                        room_name(content, r),
+                        js::round(r.scores[5] * 100.0)
+                    ),
                     line: weak.map(|w| {
-                        if r.mixed && w == "function" { "two rooms in one" } else { needs(w) }.into()
+                        if r.mixed && w == "function" {
+                            "two rooms in one"
+                        } else {
+                            needs(w)
+                        }
+                        .into()
                     }),
                     color: score_color(r.scores[5]),
                     world: [r.centre[0], storey * STOREY_HEIGHT, r.centre[1] - lift],
@@ -373,7 +407,12 @@ impl RoomTags {
 }
 
 /// Tiles of the storey's rooms, in its lot rows (the renderer lifts them to that storey).
-fn tiles(world: &World, rows: &StoreyLayout, rooms: &[&RoomView], storey: f64) -> Vec<RoomOverlayTile> {
+fn tiles(
+    world: &World,
+    rows: &StoreyLayout,
+    rooms: &[&RoomView],
+    storey: f64,
+) -> Vec<RoomOverlayTile> {
     let colors: HashMap<i64, [f64; 3]> = rooms
         .iter()
         .map(|r| (r.id as i64, score_color(r.scores[5])))
@@ -393,7 +432,9 @@ fn tiles(world: &World, rows: &StoreyLayout, rooms: &[&RoomView], storey: f64) -
         for x in 0..width as i64 {
             let i = z as i64 * width as i64 + x;
             let id = match world.rooms.get(i as usize).copied().unwrap_or(0) {
-                0 => split.get(&i).map_or(0.0, |h| if h[0] != 0.0 { h[0] } else { h[1] }),
+                0 => split
+                    .get(&i)
+                    .map_or(0.0, |h| if h[0] != 0.0 { h[0] } else { h[1] }),
                 r => f64::from(r),
             };
             if id != 0.0
@@ -452,79 +493,122 @@ pub fn build(
     let generation = (bubbles.generation.wrapping_mul(0x9e37_79b9) ^ tags.generation)
         .wrapping_mul(0x9e37_79b9)
         ^ icons;
-    b.memo(generation, El::new().cover().through().key("world-overlays"), |b| {
-        for t in &tags.tags {
-            let Some(at) = t.at else { continue };
-            let [r, g, bl] = t.color.map(|c| c as f32);
-            b.with(anchor(at, client_ui::kit::el::key(&t.head)).justify(JustifyContent::CENTER), |b| {
-                let tag = El::column()
-                    .fixed()
-                    .align(AlignItems::CENTER)
-                    .pad_ltrb(9.0, 4.0, 9.0, 4.0)
-                    .bg(client_ui::paint::rgb(0xffffff, 0.92), RADIUS_SM)
-                    .border(4.0, [r, g, bl, 1.0])
-                    .shadow(SHADOW_SM);
-                b.with(tag, |b| {
-                    b.add(El::text(&t.head, Style { line: 1.25, ..Style::new(12.0, 650) }, TEXT));
-                    if let Some(line) = &t.line {
-                        b.add(El::text(line, Style { line: 1.25, ..Style::new(11.0, 500) }, TEXT_MUTED));
-                    }
-                });
-            });
-        }
-        let (tail, puffs) = bubble_tails(b);
-        let [width, height] = b.canvas();
-        for (row, bubble) in bubbles.list.iter().enumerate() {
-            if !bubble.visible {
-                continue;
+    b.memo(
+        generation,
+        El::new().cover().through().key("world-overlays"),
+        |b| {
+            for t in &tags.tags {
+                let Some(at) = t.at else { continue };
+                let [r, g, bl] = t.color.map(|c| c as f32);
+                b.with(
+                    anchor(at, client_ui::kit::el::key(&t.head)).justify(JustifyContent::CENTER),
+                    |b| {
+                        let tag = El::column()
+                            .fixed()
+                            .align(AlignItems::CENTER)
+                            .pad_ltrb(9.0, 4.0, 9.0, 4.0)
+                            .bg(client_ui::paint::rgb(0xffffff, 0.92), RADIUS_SM)
+                            .border(4.0, [r, g, bl, 1.0])
+                            .shadow(SHADOW_SM);
+                        b.with(tag, |b| {
+                            b.add(El::text(
+                                &t.head,
+                                Style {
+                                    line: 1.25,
+                                    ..Style::new(12.0, 650)
+                                },
+                                TEXT,
+                            ));
+                            if let Some(line) = &t.line {
+                                b.add(El::text(
+                                    line,
+                                    Style {
+                                        line: 1.25,
+                                        ..Style::new(11.0, 500)
+                                    },
+                                    TEXT_MUTED,
+                                ));
+                            }
+                        });
+                    },
+                );
             }
-            let tone = tone_color(&bubble.tone);
-            let icon = (!bubble.key.is_empty()).then(|| icon(&bubble.key)).flatten();
-            let words = !bubble.text.is_empty();
-            let Some(at) = clamp(bubble.at, words, [width, height]) else { continue };
-            b.with(anchor(at, row as u64), |b| {
-                // (Keyed by its icon: a new icon pops in again, its tail with it.)
-                // (Fixed: the anchor has no room, it must not shrink into it.)
-                let mut whole = El::column()
-                    .fixed()
-                    .key(&bubble.key)
-                    .align(AlignItems::CENTER)
-                    .enter(Move::RISE.over(360.0));
-                if bubble.thought {
-                    whole = whole.opacity(0.95);
+            let (tail, puffs) = bubble_tails(b);
+            let [width, height] = b.canvas();
+            for (row, bubble) in bubbles.list.iter().enumerate() {
+                if !bubble.visible {
+                    continue;
                 }
-                b.with(whole, |b| {
-                    let mut el = El::row()
+                let tone = tone_color(&bubble.tone);
+                let icon = (!bubble.key.is_empty())
+                    .then(|| icon(&bubble.key))
+                    .flatten();
+                let words = !bubble.text.is_empty();
+                let Some(at) = clamp(bubble.at, words, [width, height]) else {
+                    continue;
+                };
+                b.with(anchor(at, row as u64), |b| {
+                    // (Keyed by its icon: a new icon pops in again, its tail with it.)
+                    // (Fixed: the anchor has no room, it must not shrink into it.)
+                    let mut whole = El::column()
                         .fixed()
+                        .key(&bubble.key)
                         .align(AlignItems::CENTER)
-                        .bg(body, if bubble.thought { RADIUS_LG } else { RADIUS_MD })
-                        .shadow(SHADOW_MD);
-                    el = if words {
-                        el.min_h(38.0).max_w(240.0).gap(6.0).pad_ltrb(12.0, 7.0, 12.0, 7.0)
-                    } else {
-                        el.size(42.0, 38.0).justify(JustifyContent::CENTER)
-                    };
-                    b.with(el, |b| {
-                        if let Some(id) = icon {
-                            b.add(El::icon(id, if words { 18.0 } else { 22.0 }, tone));
-                        }
-                        if words {
-                            // (Its own most width, the bubble's 240 less the padding and the icon: a line wraps there.)
-                            let room = if icon.is_some() { 192.0 } else { 216.0 };
-                            b.add(El::text(&bubble.text, Style { line: 1.3, ..Style::new(13.0, 500) }, TEXT).wrapped().max_w(room));
+                        .enter(Move::RISE.over(360.0));
+                    if bubble.thought {
+                        whole = whole.opacity(0.95);
+                    }
+                    b.with(whole, |b| {
+                        let mut el = El::row()
+                            .fixed()
+                            .align(AlignItems::CENTER)
+                            .bg(body, if bubble.thought { RADIUS_LG } else { RADIUS_MD })
+                            .shadow(SHADOW_MD);
+                        el = if words {
+                            el.min_h(38.0)
+                                .max_w(240.0)
+                                .gap(6.0)
+                                .pad_ltrb(12.0, 7.0, 12.0, 7.0)
+                        } else {
+                            el.size(42.0, 38.0).justify(JustifyContent::CENTER)
+                        };
+                        b.with(el, |b| {
+                            if let Some(id) = icon {
+                                b.add(El::icon(id, if words { 18.0 } else { 22.0 }, tone));
+                            }
+                            if words {
+                                // (Its own most width, the bubble's 240 less the padding and the icon: a line wraps there.)
+                                let room = if icon.is_some() { 192.0 } else { 216.0 };
+                                b.add(
+                                    El::text(
+                                        &bubble.text,
+                                        Style {
+                                            line: 1.3,
+                                            ..Style::new(13.0, 500)
+                                        },
+                                        TEXT,
+                                    )
+                                    .wrapped()
+                                    .max_w(room),
+                                );
+                            }
+                        });
+                        // The body stands 10 px over the head: a speech bubble's tail points down to 4 px over it, a
+                        // thought's two puffs trail down and left (`.bubble-body::after`).
+                        if bubble.thought {
+                            b.add(El::icon(puffs, 16.0, body).margin(-20.0, 0.0, 0.0, -6.0));
+                        } else {
+                            b.add(
+                                El::icon(tail, 14.0, body)
+                                    .size(14.0, 7.0)
+                                    .margin(0.0, -1.0, 0.0, 4.0),
+                            );
                         }
                     });
-                    // The body stands 10 px over the head: a speech bubble's tail points down to 4 px over it, a
-                    // thought's two puffs trail down and left (`.bubble-body::after`).
-                    if bubble.thought {
-                        b.add(El::icon(puffs, 16.0, body).margin(-20.0, 0.0, 0.0, -6.0));
-                    } else {
-                        b.add(El::icon(tail, 14.0, body).size(14.0, 7.0).margin(0.0, -1.0, 0.0, 4.0));
-                    }
                 });
-            });
-        }
-    });
+            }
+        },
+    );
 }
 
 /// The tails' drawings, made once: a speech bubble's (its rotated square's lower half, 14 × 7) and a thought's
@@ -539,7 +623,11 @@ fn bubble_tails(b: &mut client_ui::kit::Build) -> (u32, u32) {
     });
     let puffs = d.named("bubble.puffs").unwrap_or_else(|| {
         let mut p = Drawing::new([0.0, 0.0, 16.0, 16.0]);
-        p.fill(circle(10.5, 4.5, 4.5) + &circle(4.5, 11.5, 2.5), [0.0, 0.0, 0.0, 1.0], false);
+        p.fill(
+            circle(10.5, 4.5, 4.5) + &circle(4.5, 11.5, 2.5),
+            [0.0, 0.0, 0.0, 1.0],
+            false,
+        );
         d.name("bubble.puffs", p)
     });
     (tail, puffs)
@@ -556,7 +644,10 @@ fn clamp(at: [f64; 2], words: bool, canvas: [f32; 2]) -> Option<[f64; 2]> {
     }
     // (Half the widest body, and the body's most height with the 10 px it stands over the head.)
     let (half, tall) = if words { (120.0, 75.0) } else { (21.0, 48.0) };
-    let x = at[0].clamp((half + MARGIN).min(w / 2.0), (w - half - MARGIN).max(w / 2.0));
+    let x = at[0].clamp(
+        (half + MARGIN).min(w / 2.0),
+        (w - half - MARGIN).max(w / 2.0),
+    );
     Some([x, at[1].max((tall + MARGIN).min(h))])
 }
 
@@ -615,7 +706,13 @@ mod tests {
             room_name(&c, &r)
         };
         assert_eq!(
-            [named(true, None), named(false, Some(0.0)), named(false, Some(1.0)), named(false, None), named(false, Some(7.0))],
+            [
+                named(true, None),
+                named(false, Some(0.0)),
+                named(false, Some(1.0)),
+                named(false, None),
+                named(false, Some(7.0))
+            ],
             ["Garden", "Kitchen", "den", "Spare room", "Spare room"]
         );
         let icons: Vec<String> = [0.0, 3.0, 8.0, 9.0, 12.0, 16.0, 17.0, 23.0, 24.0, 40.0]
@@ -659,7 +756,8 @@ mod tests {
     }
 
     #[test]
-    fn a_bubble_shows_the_topic_the_reaction_a_thought_a_line_said_and_a_name_called_only_when_it_changes() {
+    fn a_bubble_shows_the_topic_the_reaction_a_thought_a_line_said_and_a_name_called_only_when_it_changes()
+     {
         let mut c = content();
         c.socials = serde_json::from_str(
             r#"[{"id":"chat","label":"Chat","category":"friendly","icon":"icon.social.chat"},{"id":"fight","label":"Fight","category":"mean","icon":"icon.social.fight"}]"#,
@@ -670,7 +768,12 @@ mod tests {
         let l = layout();
         // Row 0 starts a fight; row 1 hasn't reacted yet; row 2 thinks of a loved kitchen; row 3 off screen.
         let mut snap = vec![4.0f32];
-        for row in [[0, 2, 1, 0, 0, 0, 0], [1, 2, 2, 0, 0, 0, 0], [2, 0, 0, 0, 5, 9, 0], [3, 1, 1, 0, 0, 0, 0]] {
+        for row in [
+            [0, 2, 1, 0, 0, 0, 0],
+            [1, 2, 2, 0, 0, 0, 0],
+            [2, 0, 0, 0, 5, 9, 0],
+            [3, 1, 1, 0, 0, 0, 0],
+        ] {
             snap.extend(row.map(|v| v as f32));
             snap.push(0.0);
         }
@@ -678,11 +781,16 @@ mod tests {
         let project = |x: f64, y: f64, _: f64| Some([x * 100.0, y * 10.0]);
         let mut b = Bubbles::default();
         assert!(b.update(0.0, (&snap, &l), &c, &roster, &head, &project));
-        let shown: Vec<(&str, &str, bool)> =
-            b.shown().map(|b| (b.key.as_str(), b.tone.as_str(), b.thought)).collect();
+        let shown: Vec<(&str, &str, bool)> = b
+            .shown()
+            .map(|b| (b.key.as_str(), b.tone.as_str(), b.thought))
+            .collect();
         assert_eq!(
             shown,
-            [("icon.social.fight", "topic", false), ("icon.room.kitchen", "good", true)]
+            [
+                ("icon.social.fight", "topic", false),
+                ("icon.room.kitchen", "good", true)
+            ]
         );
         // Nothing moved: nothing changed.
         let g = b.generation;
@@ -715,47 +823,94 @@ mod tests {
     #[test]
     fn a_line_said_wraps_in_its_bubble() {
         use client_ui::kit::{Canvas, Ui};
-        let font = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/assets/fonts/Inter.ttf");
-        let text = client_ui::text::Text::new(std::fs::read(font).expect("the font file")).expect("a font");
+        let font = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../web/public/assets/fonts/Inter.ttf"
+        );
+        let text = client_ui::text::Text::new(std::fs::read(font).expect("the font file"))
+            .expect("a font");
         let mut ui = Ui::new(text);
-        let canvas = Canvas { width: 1280.0, height: 720.0, ratio: 1.0 };
+        let canvas = Canvas {
+            width: 1280.0,
+            height: 720.0,
+            ratio: 1.0,
+        };
         let line = "Oh look, Finn, the apples by the fence are ripe at last.";
         let tags = RoomTags::default();
         let mut boxes = |said: &str| {
             let bubbles = Bubbles {
-                list: vec![Bubble { text: said.into(), tone: "topic".into(), visible: true, at: [640.0, 300.0], ..Bubble::default() }],
+                list: vec![Bubble {
+                    text: said.into(),
+                    tone: "topic".into(),
+                    visible: true,
+                    at: [640.0, 300.0],
+                    ..Bubble::default()
+                }],
                 generation: said.len() as u64,
                 ..Bubbles::default()
             };
             ui.invalidate();
-            ui.frame(0.0, canvas, || 0.0, &mut |b| build(b, &bubbles, &tags, 0, &|_| None));
-            let words = ui.tree.placed().find(|(_, e)| e.label.is_some()).map(|(p, _)| p.rect).expect("the line");
-            let body = ui.tree.placed().filter(|(p, _)| p.rect[2] > 0.0 && p.rect[0] <= words[0] && p.rect[2] <= 240.5).map(|(p, _)| p.rect).fold([0.0f32; 4], |a, r| if r[2] > a[2] { r } else { a });
+            ui.frame(0.0, canvas, || 0.0, &mut |b| {
+                build(b, &bubbles, &tags, 0, &|_| None)
+            });
+            let words = ui
+                .tree
+                .placed()
+                .find(|(_, e)| e.label.is_some())
+                .map(|(p, _)| p.rect)
+                .expect("the line");
+            let body = ui
+                .tree
+                .placed()
+                .filter(|(p, _)| p.rect[2] > 0.0 && p.rect[0] <= words[0] && p.rect[2] <= 240.5)
+                .map(|(p, _)| p.rect)
+                .fold([0.0f32; 4], |a, r| if r[2] > a[2] { r } else { a });
             (words, body)
         };
         let (words, body) = boxes(line);
         assert!(words[2] <= 216.5, "the words keep to the bubble: {words:?}");
         assert!(words[3] > 30.0, "two lines or more: {words:?}");
-        assert!(body[2] <= 240.5 && body[3] >= words[3] + 14.0 - 0.5, "the bubble holds them: {body:?} {words:?}");
+        assert!(
+            body[2] <= 240.5 && body[3] >= words[3] + 14.0 - 0.5,
+            "the bubble holds them: {body:?} {words:?}"
+        );
         // (Centred over the head.)
         assert!((body[0] + body[2] / 2.0 - 640.0).abs() < 1.0, "{body:?}");
         let (short, _) = boxes("Hello");
-        assert!(short[2] < 60.0 && short[3] < 22.0, "one short line: {short:?}");
+        assert!(
+            short[2] < 60.0 && short[3] < 22.0,
+            "one short line: {short:?}"
+        );
     }
 
     #[test]
     fn a_bubble_has_its_tail_and_stays_whole_on_the_canvas() {
         use client_ui::kit::{Canvas, Ui};
         use client_ui::layout::Paint;
-        let font = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/assets/fonts/Inter.ttf");
-        let text = client_ui::text::Text::new(std::fs::read(font).expect("the font file")).expect("a font");
+        let font = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../web/public/assets/fonts/Inter.ttf"
+        );
+        let text = client_ui::text::Text::new(std::fs::read(font).expect("the font file"))
+            .expect("a font");
         let mut ui = Ui::new(text);
-        let canvas = Canvas { width: 1280.0, height: 720.0, ratio: 1.0 };
+        let canvas = Canvas {
+            width: 1280.0,
+            height: 720.0,
+            ratio: 1.0,
+        };
         let tags = RoomTags::default();
         let mut now = 0.0;
         let mut frame = |at: [f64; 2], thought: bool| {
             let bubbles = Bubbles {
-                list: vec![Bubble { text: "Oh look, the apples are ripe.".into(), tone: "topic".into(), thought, visible: true, at, ..Bubble::default() }],
+                list: vec![Bubble {
+                    text: "Oh look, the apples are ripe.".into(),
+                    tone: "topic".into(),
+                    thought,
+                    visible: true,
+                    at,
+                    ..Bubble::default()
+                }],
                 generation: (at[0] + at[1] * 7.0) as u64 + u64::from(thought),
                 ..Bubbles::default()
             };
@@ -763,23 +918,43 @@ mod tests {
             now += 1000.0;
             for t in [now, now + 500.0] {
                 ui.invalidate();
-                ui.frame(t, canvas, || 0.0, &mut |b| build(b, &bubbles, &tags, 0, &|_| None));
+                ui.frame(t, canvas, || 0.0, &mut |b| {
+                    build(b, &bubbles, &tags, 0, &|_| None)
+                });
             }
-            let body = ui.tree.placed().filter(|(p, e)| p.rect[2] > 100.0 && e.look.radius > 0.0).map(|(p, _)| p.rect).next();
-            let tail = ui.tree.placed().filter(|(_, e)| matches!(e.look.paint, Paint::Mask(_))).map(|(p, _)| p.rect).next();
+            let body = ui
+                .tree
+                .placed()
+                .filter(|(p, e)| p.rect[2] > 100.0 && e.look.radius > 0.0)
+                .map(|(p, _)| p.rect)
+                .next();
+            let tail = ui
+                .tree
+                .placed()
+                .filter(|(_, e)| matches!(e.look.paint, Paint::Mask(_)))
+                .map(|(p, _)| p.rect)
+                .next();
             (body, tail)
         };
         // Over a head in the middle: the body 10 px over it, the tail under the body pointing at the head.
         let (body, tail) = frame([640.0, 400.0], false);
         let (body, tail) = (body.expect("the body"), tail.expect("the tail"));
         assert!((body[1] + body[3] - 390.0).abs() < 0.5, "{body:?}");
-        assert!((tail[0] + tail[2] / 2.0 - 640.0).abs() < 0.5 && tail[1] < 390.0 && tail[1] + tail[3] > 395.0, "{tail:?}");
+        assert!(
+            (tail[0] + tail[2] / 2.0 - 640.0).abs() < 0.5
+                && tail[1] < 390.0
+                && tail[1] + tail[3] > 395.0,
+            "{tail:?}"
+        );
         // A thought trails its puffs instead.
         assert!(frame([640.0, 400.0], true).1.expect("the puffs")[2] > 15.0);
         // A head at the top and at the side of the canvas: the bubble is all on it.
         for at in [[640.0, 4.0], [3.0, 300.0], [1278.0, 30.0]] {
             let body = frame(at, false).0.expect("the body");
-            assert!(body[0] >= 0.0 && body[1] >= 0.0 && body[0] + body[2] <= 1280.0, "{at:?}: {body:?}");
+            assert!(
+                body[0] >= 0.0 && body[1] >= 0.0 && body[0] + body[2] <= 1280.0,
+                "{at:?}: {body:?}"
+            );
         }
         // A head off the canvas: no bubble.
         assert_eq!(frame([640.0, -20.0], false), (None, None));

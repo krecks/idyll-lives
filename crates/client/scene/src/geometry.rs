@@ -147,7 +147,13 @@ impl Routed {
         g.kind = self.kind;
         g.mask_a = self.mask_a;
         g.mask_b = self.mask_b;
-        g.poly(&self.points, self.n, self.uvs.as_deref(), self.alphas.as_deref(), self.tints.as_deref());
+        g.poly(
+            &self.points,
+            self.n,
+            self.uvs.as_deref(),
+            self.alphas.as_deref(),
+            self.tints.as_deref(),
+        );
     }
 }
 

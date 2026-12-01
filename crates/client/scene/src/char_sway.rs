@@ -47,8 +47,22 @@ pub struct SwayConsts {
 }
 
 pub const SWAY: SwayConsts = SwayConsts {
-    hair: SwaySpring { hz: 1.9, damping: 0.3, drag: 0.02, max: 0.13, lift: 0.6, down: 0.012 },
-    hem: SwaySpring { hz: 2.4, damping: 0.42, drag: 0.012, max: 0.07, lift: 0.3, down: 0.004 },
+    hair: SwaySpring {
+        hz: 1.9,
+        damping: 0.3,
+        drag: 0.02,
+        max: 0.13,
+        lift: 0.6,
+        down: 0.012,
+    },
+    hem: SwaySpring {
+        hz: 2.4,
+        damping: 0.42,
+        drag: 0.012,
+        max: 0.07,
+        lift: 0.3,
+        down: 0.004,
+    },
     snap: 15.0,
     dead: [0.0015, 0.005],
     rest: [0.0002, 0.002],
@@ -111,7 +125,13 @@ pub fn sway_step(
             let cos = libm::cos(wd * dt);
             let sin = libm::sin(wd * dt);
             for c in 0..3 {
-                let v = if c == 0 { vx } else if c == 1 { vy } else { vz };
+                let v = if c == 0 {
+                    vx
+                } else if c == 1 {
+                    vy
+                } else {
+                    vz
+                };
                 // The towing point's change of velocity, as an impulse; then the free swing about where the air holds it.
                 let e0 = -s.drag * v;
                 let u0 = g(state, c) - e0;
@@ -122,8 +142,12 @@ pub fn sway_step(
                 state[o + 9 + c] = v as f32;
             }
             if vx == 0.0 && vy == 0.0 && vz == 0.0 {
-                let e2 = g(state, 0) * g(state, 0) + g(state, 1) * g(state, 1) + g(state, 2) * g(state, 2);
-                let v2 = g(state, 3) * g(state, 3) + g(state, 4) * g(state, 4) + g(state, 5) * g(state, 5);
+                let e2 = g(state, 0) * g(state, 0)
+                    + g(state, 1) * g(state, 1)
+                    + g(state, 2) * g(state, 2);
+                let v2 = g(state, 3) * g(state, 3)
+                    + g(state, 4) * g(state, 4)
+                    + g(state, 5) * g(state, 5);
                 if e2 < SWAY.rest[0] * SWAY.rest[0] && v2 < SWAY.rest[1] * SWAY.rest[1] {
                     state[o..o + 6].fill(0.0);
                 }
@@ -138,8 +162,14 @@ pub fn sway_step(
     let y = (g(state, 1) * s.lift).max(-s.down);
     let z = g(state, 2);
     let len = libm::hypot(libm::hypot(x, y), z);
-    let t = ((len - SWAY.dead[0]) / (SWAY.dead[1] - SWAY.dead[0])).max(0.0).min(1.0);
-    let f = if len > 0.0 { (k * t * t * (3.0 - 2.0 * t) * len.min(s.max)) / len } else { 0.0 };
+    let t = ((len - SWAY.dead[0]) / (SWAY.dead[1] - SWAY.dead[0]))
+        .max(0.0)
+        .min(1.0);
+    let f = if len > 0.0 {
+        (k * t * t * (3.0 - 2.0 * t) * len.min(s.max)) / len
+    } else {
+        0.0
+    };
     out[at] = if f > 0.0 { (x * f) as f32 } else { 0.0 };
     out[at + 1] = if f > 0.0 { (y * f) as f32 } else { 0.0 };
     out[at + 2] = if f > 0.0 { (z * f) as f32 } else { 0.0 };
@@ -184,7 +214,9 @@ mod tests {
         let (mut most, mut far) = (0f64, 0f64);
         for k in 5..a.len() {
             for n in 0..3 {
-                most = most.max((a[k][n] - c[k][n]).abs()).max((b[k][n] - c[k][n]).abs());
+                most = most
+                    .max((a[k][n] - c[k][n]).abs())
+                    .max((b[k][n] - c[k][n]).abs());
                 far = far.max(c[k][n].abs());
             }
         }
@@ -198,7 +230,13 @@ mod tests {
         for k in 10..20 {
             assert!(seen[k][2] < -0.005);
         }
-        assert!(seen[20..25].iter().map(|s| s[2]).fold(f64::NEG_INFINITY, f64::max) > 0.02);
+        assert!(
+            seen[20..25]
+                .iter()
+                .map(|s| s[2])
+                .fold(f64::NEG_INFINITY, f64::max)
+                > 0.02
+        );
         assert_eq!(seen[60], [0.0, 0.0, 0.0]);
     }
 
@@ -231,15 +269,59 @@ mod tests {
         let mut out = [0f32; 3];
         for f in 0..=90 {
             let dt = if f > 0 { 1.0 / 60.0 } else { 0.0 };
-            sway_step(&mut state, 0, 0.0, 1.5, 1.3 * (f as f64 / 60.0), dt, &SWAY.hair, 1.0, &mut out, 0);
+            sway_step(
+                &mut state,
+                0,
+                0.0,
+                1.5,
+                1.3 * (f as f64 / 60.0),
+                dt,
+                &SWAY.hair,
+                1.0,
+                &mut out,
+                0,
+            );
         }
         let held = out;
         assert!(held[2] < -0.005);
-        sway_step(&mut state, 0, 0.0, 1.5, 1.3 * 1.5, 0.0, &SWAY.hair, 1.0, &mut out, 0);
+        sway_step(
+            &mut state,
+            0,
+            0.0,
+            1.5,
+            1.3 * 1.5,
+            0.0,
+            &SWAY.hair,
+            1.0,
+            &mut out,
+            0,
+        );
         assert_eq!(out, held);
-        sway_step(&mut state, 0, 5.0, 1.5, 0.0, 1.0 / 60.0, &SWAY.hair, 1.0, &mut out, 0);
+        sway_step(
+            &mut state,
+            0,
+            5.0,
+            1.5,
+            0.0,
+            1.0 / 60.0,
+            &SWAY.hair,
+            1.0,
+            &mut out,
+            0,
+        );
         assert_eq!(out, [0.0, 0.0, 0.0]);
-        sway_step(&mut state, 0, 5.0, 1.5, 0.0, 1.0 / 60.0, &SWAY.hair, 1.0, &mut out, 0);
+        sway_step(
+            &mut state,
+            0,
+            5.0,
+            1.5,
+            0.0,
+            1.0 / 60.0,
+            &SWAY.hair,
+            1.0,
+            &mut out,
+            0,
+        );
         assert_eq!(out, [0.0, 0.0, 0.0]);
     }
 
@@ -249,10 +331,32 @@ mod tests {
         let mut out = [0f32; 3];
         for f in 0..=60 {
             let dt = if f > 0 { 1.0 / 60.0 } else { 0.0 };
-            sway_step(&mut state, 0, 0.0, 1.5, 10.0 * (f as f64 / 60.0), dt, &SWAY.hair, 1.0, &mut out, 0);
+            sway_step(
+                &mut state,
+                0,
+                0.0,
+                1.5,
+                10.0 * (f as f64 / 60.0),
+                dt,
+                &SWAY.hair,
+                1.0,
+                &mut out,
+                0,
+            );
         }
         for _ in 0..30 {
-            sway_step(&mut state, 0, 0.0, 1.5, 10.0, 1.0 / 60.0, &SWAY.hair, 1.0, &mut out, 0);
+            sway_step(
+                &mut state,
+                0,
+                0.0,
+                1.5,
+                10.0,
+                1.0 / 60.0,
+                &SWAY.hair,
+                1.0,
+                &mut out,
+                0,
+            );
             let len = libm::hypot(libm::hypot(out[0] as f64, out[1] as f64), out[2] as f64);
             assert!(len <= SWAY.hair.max + 1e-6);
         }

@@ -4,7 +4,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
 
 /// `Option<Option<T>>` for a field that may be missing, `null` or a value (`home?: number | null`).
-fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(d: D) -> Result<Option<Option<T>>, D::Error> {
+fn nullable<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
 }
 
@@ -310,7 +312,11 @@ pub struct WorldMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub world: Option<WorldLook>,
     /// The menus' town preview only: the plot drawn as the player's house, as the game shows it. `Some(None)`: `null`.
-    #[serde(default, deserialize_with = "nullable", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "nullable",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub home: Option<Option<f64>>,
     /// The town put its garden fences, hedges and farm field fences up as real fences: the street draws none of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -632,7 +638,12 @@ pub fn default_landscape() -> LandscapeParams {
         treeline: 2.0,
         conifers: 0.5,
         birches: 0.5,
-        grass: ["#6F9A3E".into(), "#86A84A".into(), "#A2AE5A".into(), "#638A3E".into()],
+        grass: [
+            "#6F9A3E".into(),
+            "#86A84A".into(),
+            "#A2AE5A".into(),
+            "#638A3E".into(),
+        ],
         water: None,
         fields: None,
         mountains: None,
@@ -695,7 +706,11 @@ pub fn flat_of<'a>(world: &LotsAndFlats<'a>, plot: f64) -> Option<&'a FlatInfo> 
     }
     let flats = world.flats.unwrap_or(&[]);
     let i = plot - n;
-    let at = if i >= 0.0 && i.fract() == 0.0 { flats.get(i as usize) } else { None };
+    let at = if i >= 0.0 && i.fract() == 0.0 {
+        flats.get(i as usize)
+    } else {
+        None
+    };
     match at {
         Some(f) if f.id == plot => Some(f),
         _ => flats.iter().find(|f| f.id == plot),
@@ -711,7 +726,9 @@ pub fn lot_of(world: &LotsAndFlats, plot: f64) -> f64 {
 mod tests {
     use super::*;
 
-    fn round_trip<T: Serialize + for<'a> Deserialize<'a> + PartialEq + std::fmt::Debug>(json: &str) -> T {
+    fn round_trip<T: Serialize + for<'a> Deserialize<'a> + PartialEq + std::fmt::Debug>(
+        json: &str,
+    ) -> T {
         let value: T = serde_json::from_str(json).unwrap();
         let back = serde_json::to_string(&value).unwrap();
         let again: T = serde_json::from_str(&back).unwrap();
@@ -721,40 +738,87 @@ mod tests {
 
     #[test]
     fn road_and_options_round_trip() {
-        let r: RoadPlan = round_trip(r#"{"points":[[0,0],[1,0]],"width":8,"ends":["out","dead"],"lots":-1,"kind":"avenue","crosses":[{"road":2,"s":3.5}]}"#);
+        let r: RoadPlan = round_trip(
+            r#"{"points":[[0,0],[1,0]],"width":8,"ends":["out","dead"],"lots":-1,"kind":"avenue","crosses":[{"road":2,"s":3.5}]}"#,
+        );
         assert_eq!(r.kind, Some(RoadKind::Avenue));
-        let _: WorldOptions = round_trip(r#"{"town":"city","villages":"few","hills":"flat","woods":"open","size":"large"}"#);
+        let _: WorldOptions = round_trip(
+            r#"{"town":"city","villages":"few","hills":"flat","woods":"open","size":"large"}"#,
+        );
         let e: Vec<TownExit> = round_trip(r#"[[1,2],{"x":1,"z":2,"kind":"road"}]"#);
         assert!(matches!(e[1], TownExit::Road(_)));
     }
 
     #[test]
     fn meta_round_trips() {
-        let m: WorldMeta = round_trip(r#"{"home":null,"pads":{"3":1.5},"lotLooks":{"2":{"use":"shop","storeys":2,"roof":"hip","look":1}},"world":{"kind":"x","landscape":{"hills":14,"rise":45,"rim":30,"rimFrom":60,"forest":0,"treeline":2,"conifers":0.5,"birches":0.5,"grass":["a","b","c","d"],"water":{"kind":"sea","side":"zmin","shore":9}}}}"#);
+        let m: WorldMeta = round_trip(
+            r#"{"home":null,"pads":{"3":1.5},"lotLooks":{"2":{"use":"shop","storeys":2,"roof":"hip","look":1}},"world":{"kind":"x","landscape":{"hills":14,"rise":45,"rim":30,"rimFrom":60,"forest":0,"treeline":2,"conifers":0.5,"birches":0.5,"grass":["a","b","c","d"],"water":{"kind":"sea","side":"zmin","shore":9}}}}"#,
+        );
         assert_eq!(m.home, Some(None));
-        let _: PlotInfo = round_trip(r#"{"id":1,"name":"a","x":0,"z":0,"w":1,"d":1,"public":false,"entry":null,"house":[0,0,1,1]}"#);
+        let _: PlotInfo = round_trip(
+            r#"{"id":1,"name":"a","x":0,"z":0,"w":1,"d":1,"public":false,"entry":null,"house":[0,0,1,1]}"#,
+        );
     }
 
     #[test]
     fn default_landscape_values() {
         let l = default_landscape();
-        assert_eq!((l.hills, l.rise, l.rim, l.rim_from, l.forest, l.treeline), (14.0, 45.0, 30.0, 60.0, 0.0, 2.0));
+        assert_eq!(
+            (l.hills, l.rise, l.rim, l.rim_from, l.forest, l.treeline),
+            (14.0, 45.0, 30.0, 60.0, 0.0, 2.0)
+        );
         assert_eq!((l.conifers, l.birches), (0.5, 0.5));
         assert_eq!(l.grass, ["#6F9A3E", "#86A84A", "#A2AE5A", "#638A3E"]);
     }
 
     #[test]
     fn flat_and_lot() {
-        let plot = |id: f64| PlotInfo { id, name: String::new(), x: 0.0, z: 0.0, w: 1.0, d: 1.0, public: false, entry: None, house: None, roof: None, storeys: None, hours: None, kind: None };
-        let flat = |id: f64, of: f64| FlatInfo { id, of, storey: 1.0, x: 0.0, z: 0.0, w: 1.0, d: 1.0, name: String::new(), door: [0.0, 0.0] };
+        let plot = |id: f64| PlotInfo {
+            id,
+            name: String::new(),
+            x: 0.0,
+            z: 0.0,
+            w: 1.0,
+            d: 1.0,
+            public: false,
+            entry: None,
+            house: None,
+            roof: None,
+            storeys: None,
+            hours: None,
+            kind: None,
+        };
+        let flat = |id: f64, of: f64| FlatInfo {
+            id,
+            of,
+            storey: 1.0,
+            x: 0.0,
+            z: 0.0,
+            w: 1.0,
+            d: 1.0,
+            name: String::new(),
+            door: [0.0, 0.0],
+        };
         let plots = [plot(0.0), plot(1.0)];
         let flats = [flat(2.0, 1.0), flat(4.0, 0.0)];
-        let w = LotsAndFlats { plots: &plots, flats: Some(&flats) };
+        let w = LotsAndFlats {
+            plots: &plots,
+            flats: Some(&flats),
+        };
         assert!(flat_of(&w, 1.0).is_none());
         assert_eq!(flat_of(&w, 2.0).unwrap().of, 1.0);
         assert_eq!(flat_of(&w, 4.0).unwrap().of, 0.0);
         assert_eq!(lot_of(&w, 4.0), 0.0);
         assert_eq!(lot_of(&w, 1.0), 1.0);
-        assert!(flat_of(&LotsAndFlats { plots: &plots, flats: None }, 5.0).is_none());
+        assert!(
+            flat_of(
+                &LotsAndFlats {
+                    plots: &plots,
+                    flats: None
+                },
+                5.0
+            )
+            .is_none()
+        );
     }
 }

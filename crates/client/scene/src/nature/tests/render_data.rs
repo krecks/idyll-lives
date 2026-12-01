@@ -8,7 +8,7 @@
 
 use super::fixtures::{island_world, plain, relief_world};
 use crate::nature::grass::grass_field;
-use crate::nature::render_data::{land_world, with_town_grass, Land};
+use crate::nature::render_data::{Land, land_world, with_town_grass};
 use crate::nature::{Growth, LandscapeLayout};
 use client_base::protocol_world::WorldStructure;
 use serde_json::json;
@@ -45,8 +45,17 @@ fn same_terrain(page: &LandscapeLayout, worker: &Land, at: &[(f64, f64)]) -> Vec
             page.painter().shade_terrain(&mut positions, &mut colors);
             let mut shaded = grid(x0, z0);
             let shaded_colors = worker.shade(&mut shaded);
-            assert_eq!(shaded.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), positions.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
-            assert_eq!(shaded_colors.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), colors.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+            assert_eq!(
+                shaded.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                positions.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+            );
+            assert_eq!(
+                shaded_colors
+                    .iter()
+                    .map(|v| v.to_bits())
+                    .collect::<Vec<_>>(),
+                colors.iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+            );
             positions
         })
         .collect()
@@ -62,26 +71,58 @@ fn the_workers_grass_field_and_terrain_are_the_pages() {
         let direct = grass_field(&world, &page.painter(), page.ring);
         assert!(field.colour.iter().any(|&b| b > 0));
         assert_eq!(field, direct);
-        same_terrain(&page, &worker, &[(-150.0, -150.0), (world.width / 2.0 - 64.0, world.depth / 2.0 - 64.0), (world.width + 20.0, -40.0)]);
+        same_terrain(
+            &page,
+            &worker,
+            &[
+                (-150.0, -150.0),
+                (world.width / 2.0 - 64.0, world.depth / 2.0 - 64.0),
+                (world.width + 20.0, -40.0),
+            ],
+        );
     }
 }
 
 #[test]
 fn a_world_with_a_relief_grid_the_workers_terrain_is_the_pages() {
-    let world = relief_world(140.0, json!({ "slope": 0.75, "mountains": 140 }), "mountain");
+    let world = relief_world(
+        140.0,
+        json!({ "slope": 0.75, "mountains": 140 }),
+        "mountain",
+    );
     let page = page(&world);
     let wire = sent(&world);
     let worker = Land::new(&wire);
-    let grids = same_terrain(&page, &worker, &[(-200.0, -200.0), (200.0, 380.0), (world.width + 20.0, world.depth - 60.0)]);
+    let grids = same_terrain(
+        &page,
+        &worker,
+        &[
+            (-200.0, -200.0),
+            (200.0, 380.0),
+            (world.width + 20.0, world.depth - 60.0),
+        ],
+    );
     // (And the grid's land is there: well above the classic valley's.)
-    assert!(grids[1].iter().skip(1).step_by(3).copied().fold(f32::NEG_INFINITY, f32::max) > 40.0);
+    assert!(
+        grids[1]
+            .iter()
+            .skip(1)
+            .step_by(3)
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max)
+            > 40.0
+    );
 }
 
 /// What the job's work costs (native; `cargo test --release -- --ignored nature_timing --nocapture`).
 #[test]
 #[ignore]
 fn nature_timing() {
-    let world = relief_world(140.0, json!({ "slope": 0.75, "mountains": 140 }), "mountain");
+    let world = relief_world(
+        140.0,
+        json!({ "slope": 0.75, "mountains": 140 }),
+        "mountain",
+    );
     let t = std::time::Instant::now();
     let mut land = LandscapeLayout::new(&world, Growth::default());
     let laid = t.elapsed();
@@ -101,5 +142,8 @@ fn nature_timing() {
         land.painter().shade_terrain(&mut p, &mut c);
     }
     let shade = t.elapsed() / 4;
-    println!("layout {laid:?} woods {woods:?} lawns {lawns:?} grass {grass:?} ({}x{}) shade a tile {shade:?}", field.w, field.d);
+    println!(
+        "layout {laid:?} woods {woods:?} lawns {lawns:?} grass {grass:?} ({}x{}) shade a tile {shade:?}",
+        field.w, field.d
+    );
 }

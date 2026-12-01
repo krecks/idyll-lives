@@ -65,7 +65,10 @@ pub enum Ask {
     /// The file picker for a save to import.
     Import,
     /// Save the game under this name; then back to the menu when `quit`.
-    Save { name: String, quit: bool },
+    Save {
+        name: String,
+        quit: bool,
+    },
     /// Leave the game without saving.
     Quit,
     /// The loading screen's way back.

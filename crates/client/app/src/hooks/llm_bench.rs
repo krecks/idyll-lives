@@ -80,7 +80,10 @@ impl Env for GameEnv {
     }
     async fn when_models_may_start(&mut self) {
         let t = self.hub.borrow_mut().sched.request(Want::ModelStart);
-        until(&self.hub, move |h| h.sched.granted(t).then(|| h.sched.free(t))).await;
+        until(&self.hub, move |h| {
+            h.sched.granted(t).then(|| h.sched.free(t))
+        })
+        .await;
     }
     fn now(&self) -> f64 {
         now()
@@ -158,12 +161,22 @@ impl Store for Reports {
 }
 
 /// Runs the test on `hub` with the talk text at `talk_url`; the report as JSON (null: stopped).
-pub async fn run(hub: HubRef, settings: Settings, talk_url: String, mut store: Reports) -> Result<Value, String> {
+pub async fn run(
+    hub: HubRef,
+    settings: Settings,
+    talk_url: String,
+    mut store: Reports,
+) -> Result<Value, String> {
     let text: TalkText = serde_json::from_str(
-        &client_web::fetch::fetch_text(&talk_url).await.map_err(|e| format!("{talk_url}: {e:?}"))?,
+        &client_web::fetch::fetch_text(&talk_url)
+            .await
+            .map_err(|e| format!("{talk_url}: {e:?}"))?,
     )
     .map_err(|e| e.to_string())?;
-    let t = RefCell::new(DeviceTest { reports: devices::read_reports(&mut store), ..DeviceTest::default() });
+    let t = RefCell::new(DeviceTest {
+        reports: devices::read_reports(&mut store),
+        ..DeviceTest::default()
+    });
     let setting = match settings.llm_device {
         client_base::settings::Device::Gpu => Some(Device::Gpu),
         client_base::settings::Device::Cpu => Some(Device::Cpu),
@@ -171,7 +184,10 @@ pub async fn run(hub: HubRef, settings: Settings, talk_url: String, mut store: R
     };
     let device = t.borrow().llm_device(setting);
     hub.borrow_mut().sched.start_models();
-    let mut env = GameEnv { hub, frames: Rc::default() };
+    let mut env = GameEnv {
+        hub,
+        frames: Rc::default(),
+    };
     let report = devices::run_device_test(&mut env, &t, &mut store, &text, device).await?;
     serde_json::to_value(report).map_err(|e| e.to_string())
 }

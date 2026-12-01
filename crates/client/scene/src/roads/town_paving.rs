@@ -9,14 +9,16 @@
 //! The TS keeps the paving of a meta in a `WeakMap` and the answers per ground size in `Map`s; here the caller keeps the
 //! `TownPaving` it made, and the answers are memoised in it.
 
-use client_base::protocol_town::{CarPark, ParkingBay, PavedKind, PlotInfo, RoadPlan, WorldMeta, ZoneKind};
-use client_base::protocol_world::WorldStructure;
 use client_base::pmath;
+use client_base::protocol_town::{
+    CarPark, ParkingBay, PavedKind, PlotInfo, RoadPlan, WorldMeta, ZoneKind,
+};
+use client_base::protocol_world::WorldStructure;
 use client_worldgen::footprints::{ccw, signed_area2, to_outline};
+use client_worldgen::junctions::carriageway;
 use client_worldgen::land::LAND_CELL;
 use client_worldgen::roads_basics::centroid;
 use client_worldgen::roads_shapes::raster_roads;
-use client_worldgen::junctions::carriageway;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -44,7 +46,12 @@ pub struct PavingWorld<'a> {
 
 impl<'a> From<&'a WorldStructure> for PavingWorld<'a> {
     fn from(w: &'a WorldStructure) -> Self {
-        PavingWorld { plots: &w.plots, meta: w.meta.as_ref(), parking: w.parking.as_deref(), car_parks: w.car_parks.as_deref() }
+        PavingWorld {
+            plots: &w.plots,
+            meta: w.meta.as_ref(),
+            parking: w.parking.as_deref(),
+            car_parks: w.car_parks.as_deref(),
+        }
     }
 }
 
@@ -111,7 +118,13 @@ pub struct PavingLook {
     pub asphalt: &'static str,
     pub line: &'static str,
 }
-pub const PAVING_LOOK: PavingLook = PavingLook { stone: "#B3A58E", joint: "#A4967F", yard: "#9A8C74", asphalt: "#55544F", line: "#D6D6D0" };
+pub const PAVING_LOOK: PavingLook = PavingLook {
+    stone: "#B3A58E",
+    joint: "#A4967F",
+    yard: "#9A8C74",
+    asphalt: "#55544F",
+    line: "#D6D6D0",
+};
 
 /// The centre's courses (m apart), and how wide a joint between two is (m).
 pub const COURSE: f64 = 5.0;
@@ -123,7 +136,11 @@ pub struct Bay {
     pub d: f64,
     pub lines: [f64; 2],
 }
-pub const BAY: Bay = Bay { w: 3.0, d: 6.0, lines: [2.8, 5.6] };
+pub const BAY: Bay = Bay {
+    w: 3.0,
+    d: 6.0,
+    lines: [2.8, 5.6],
+};
 pub const LINE: f64 = 0.1;
 const SIDE: f64 = BAY.lines[0] / 2.0;
 const HALF: f64 = BAY.lines[1] / 2.0;
@@ -155,12 +172,23 @@ pub struct TownPaving {
 
 impl TownPaving {
     fn none() -> TownPaving {
-        TownPaving { pieces: Vec::new(), bays: Vec::new(), signs: Vec::new(), roads: Vec::new(), laid: RefCell::default(), masks: RefCell::default() }
+        TownPaving {
+            pieces: Vec::new(),
+            bays: Vec::new(),
+            signs: Vec::new(),
+            roads: Vec::new(),
+            laid: RefCell::default(),
+            masks: RefCell::default(),
+        }
     }
 
     /// The tiles laid and the parts laid in part, over `w` x `d`.
     pub fn laid(&self, w: usize, d: usize) -> Rc<Laid> {
-        self.laid.borrow_mut().entry((w, d)).or_insert_with(|| Rc::new(lay_tiles(&self.pieces, &self.roads, w, d))).clone()
+        self.laid
+            .borrow_mut()
+            .entry((w, d))
+            .or_insert_with(|| Rc::new(lay_tiles(&self.pieces, &self.roads, w, d)))
+            .clone()
     }
 
     /// What each tile laid by tiles is paved with, over `w` x `d`, whole or in part: `Tile::STONE`, `Tile::YARD`, else 0.
@@ -182,7 +210,13 @@ impl TownPaving {
                 continue;
             }
             let polys = laid.parts.get(&i);
-            if polys.is_none() || any || polys.is_some_and(|ps| ps.iter().any(|q| in_convex(q, (i % w) as f64 + 0.5, (i / w) as f64 + 0.5))) {
+            if polys.is_none()
+                || any
+                || polys.is_some_and(|ps| {
+                    ps.iter()
+                        .any(|q| in_convex(q, (i % w) as f64 + 0.5, (i / w) as f64 + 0.5))
+                })
+            {
                 *o = 1;
             }
         }
@@ -199,18 +233,38 @@ impl TownPaving {
 
 /// The town's paved ground (see the top of this file).
 pub fn town_paving(world: &PavingWorld) -> TownPaving {
-    let Some(meta) = world.meta else { return TownPaving::none() };
+    let Some(meta) = world.meta else {
+        return TownPaving::none();
+    };
     draw_paving(world, meta)
 }
 
 fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
-    let lots: Vec<Rect> = world.plots.iter().map(|p| Rect { x: p.x, z: p.z, w: p.w, d: p.d }).collect();
+    let lots: Vec<Rect> = world
+        .plots
+        .iter()
+        .map(|p| Rect {
+            x: p.x,
+            z: p.z,
+            w: p.w,
+            d: p.d,
+        })
+        .collect();
     let holes_in = |poly: &[[f64; 2]]| -> Vec<Rect> {
         let [x0, z0, x1, z1] = box_of(poly);
-        lots.iter().filter(|r| r.x < x1 && r.x + r.w > x0 && r.z < z1 && r.z + r.d > z0).copied().collect()
+        lots.iter()
+            .filter(|r| r.x < x1 && r.x + r.w > x0 && r.z < z1 && r.z + r.d > z0)
+            .copied()
+            .collect()
     };
     let mut unpaved: Vec<Poly> = meta.greens.clone().unwrap_or_default();
-    unpaved.extend(meta.zones.iter().flatten().filter(|z| z.kind == ZoneKind::Water).map(|z| z.poly.clone()));
+    unpaved.extend(
+        meta.zones
+            .iter()
+            .flatten()
+            .filter(|z| z.kind == ZoneKind::Water)
+            .map(|z| z.poly.clone()),
+    );
     let cuts_in = |poly: &[[f64; 2]]| -> Vec<Poly> {
         let [x0, z0, x1, z1] = box_of(poly);
         unpaved
@@ -228,11 +282,29 @@ fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
     // The centres and their squares as the town file has them, where its paving does not say them itself.
     for c in meta.centre.iter().flatten() {
         if !has(PavedKind::Centre) && c.poly.len() >= 3 {
-            pieces.push(PavingDraw { kind: PieceKind::Centre, poly: c.poly.clone(), holes: holes_in(&c.poly), cuts: Some(cuts_in(&c.poly)), course: COURSE, surface: PavingSurface::Stone, edge: Edge::Tiles, plot: None });
+            pieces.push(PavingDraw {
+                kind: PieceKind::Centre,
+                poly: c.poly.clone(),
+                holes: holes_in(&c.poly),
+                cuts: Some(cuts_in(&c.poly)),
+                course: COURSE,
+                surface: PavingSurface::Stone,
+                edge: Edge::Tiles,
+                plot: None,
+            });
         }
         if let Some(sq) = &c.square {
             if !has(PavedKind::Square) && sq.len() >= 3 {
-                pieces.push(PavingDraw { kind: PieceKind::Square, poly: sq.clone(), holes: holes_in(sq), cuts: Some(cuts_in(sq)), course: COURSE, surface: PavingSurface::Stone, edge: Edge::Tiles, plot: None });
+                pieces.push(PavingDraw {
+                    kind: PieceKind::Square,
+                    poly: sq.clone(),
+                    holes: holes_in(sq),
+                    cuts: Some(cuts_in(sq)),
+                    course: COURSE,
+                    surface: PavingSurface::Stone,
+                    edge: Edge::Tiles,
+                    plot: None,
+                });
             }
         }
     }
@@ -254,7 +326,11 @@ fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
             holes: if open { holes_in(&p.poly) } else { Vec::new() },
             cuts: open.then(|| cuts_in(&p.poly)),
             course,
-            surface: if p.kind == PavedKind::Yard { PavingSurface::Yard } else { PavingSurface::Stone },
+            surface: if p.kind == PavedKind::Yard {
+                PavingSurface::Yard
+            } else {
+                PavingSurface::Stone
+            },
             edge: Edge::Tiles,
             plot: p.plot,
         });
@@ -263,7 +339,16 @@ fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
     let parks = world.car_parks.unwrap_or(&[]);
     for c in parks {
         if c.poly.len() >= 3 {
-            pieces.push(PavingDraw { kind: PieceKind::CarPark, poly: c.poly.clone(), holes: Vec::new(), course: 0.0, surface: PavingSurface::Asphalt, edge: Edge::Exact, cuts: None, plot: None });
+            pieces.push(PavingDraw {
+                kind: PieceKind::CarPark,
+                poly: c.poly.clone(),
+                holes: Vec::new(),
+                course: 0.0,
+                surface: PavingSurface::Asphalt,
+                edge: Edge::Exact,
+                cuts: None,
+                plot: None,
+            });
         }
     }
     let mut bays: Vec<BayDraw> = Vec::new();
@@ -278,15 +363,43 @@ fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
             None => true,
             Some(p) => parks.get(p as usize).is_none() || p < 0.0 || p.fract() != 0.0,
         };
-        let park = if lone { -1 - i as i64 } else { bay.park.unwrap_or(0.0) as i64 };
+        let park = if lone {
+            -1 - i as i64
+        } else {
+            bay.park.unwrap_or(0.0) as i64
+        };
         let at = BayFrame::new(bay.x, bay.z, bay.yaw);
         if lone {
-            pieces.push(PavingDraw { kind: PieceKind::CarPark, poly: at.rect(LONE_W, LONE_D), holes: Vec::new(), course: 0.0, surface: PavingSurface::Asphalt, edge: Edge::Exact, cuts: None, plot: None });
+            pieces.push(PavingDraw {
+                kind: PieceKind::CarPark,
+                poly: at.rect(LONE_W, LONE_D),
+                holes: Vec::new(),
+                course: 0.0,
+                surface: PavingSurface::Asphalt,
+                edge: Edge::Exact,
+                cuts: None,
+                plot: None,
+            });
         }
-        let lines = vec![at.seg(-SIDE, -HALF, -SIDE, HALF), at.seg(SIDE, -HALF, SIDE, HALF), at.seg(-BAY.w / 2.0, END, BAY.w / 2.0, END)];
-        bays.push(BayDraw { corners: at.rect(BAY.w, BAY.d), lines: lines.clone() });
-        sides.push(Side { park, a: lines[0][0], b: lines[0][1] });
-        sides.push(Side { park, a: lines[1][0], b: lines[1][1] });
+        let lines = vec![
+            at.seg(-SIDE, -HALF, -SIDE, HALF),
+            at.seg(SIDE, -HALF, SIDE, HALF),
+            at.seg(-BAY.w / 2.0, END, BAY.w / 2.0, END),
+        ];
+        bays.push(BayDraw {
+            corners: at.rect(BAY.w, BAY.d),
+            lines: lines.clone(),
+        });
+        sides.push(Side {
+            park,
+            a: lines[0][0],
+            b: lines[0][1],
+        });
+        sides.push(Side {
+            park,
+            a: lines[1][0],
+            b: lines[1][1],
+        });
     }
     // Two bays side by side share the line between them: the two sides' lines as one, between where they were.
     // (Only a car park's own: a lone bay is a park of its own.)
@@ -298,11 +411,19 @@ fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
         }
     }
     for park in order {
-        let row: Vec<usize> = (0..sides.len()).filter(|&k| sides[k].park == park).collect();
+        let row: Vec<usize> = (0..sides.len())
+            .filter(|&k| sides[k].park == park)
+            .collect();
         for i in 0..row.len() {
             for j in i + 1..row.len() {
                 let (s, t) = (row[i], row[j]);
-                let far = pmath::hypot(sides[s].a[0] - sides[t].a[0], sides[s].a[1] - sides[t].a[1]) > 0.3 || pmath::hypot(sides[s].b[0] - sides[t].b[0], sides[s].b[1] - sides[t].b[1]) > 0.3;
+                let far =
+                    pmath::hypot(sides[s].a[0] - sides[t].a[0], sides[s].a[1] - sides[t].a[1])
+                        > 0.3
+                        || pmath::hypot(
+                            sides[s].b[0] - sides[t].b[0],
+                            sides[s].b[1] - sides[t].b[1],
+                        ) > 0.3;
                 if far {
                     continue;
                 }
@@ -321,7 +442,9 @@ fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
     }
     // (A shared line once: the second bay's copy of it goes.)
     let mut seen: std::collections::HashSet<[i64; 4]> = std::collections::HashSet::new();
-    let key = |a: [f64; 2], c: [f64; 2]| [a[0], a[1], c[0], c[1]].map(|v| client_base::js::round(v * 100.0) as i64);
+    let key = |a: [f64; 2], c: [f64; 2]| {
+        [a[0], a[1], c[0], c[1]].map(|v| client_base::js::round(v * 100.0) as i64)
+    };
     for b in bays.iter_mut() {
         b.lines.retain(|[a, c]| {
             let (k, back) = (key(*a, *c), key(*c, *a));
@@ -332,8 +455,18 @@ fn draw_paving(world: &PavingWorld, meta: &WorldMeta) -> TownPaving {
             true
         });
     }
-    let signs = parks.iter().map(|c| [c.sign[0], c.sign[1], c.sign[2]]).collect();
-    TownPaving { pieces, bays, signs, roads: meta.roads.clone().unwrap_or_default(), laid: RefCell::default(), masks: RefCell::default() }
+    let signs = parks
+        .iter()
+        .map(|c| [c.sign[0], c.sign[1], c.sign[2]])
+        .collect();
+    TownPaving {
+        pieces,
+        bays,
+        signs,
+        roads: meta.roads.clone().unwrap_or_default(),
+        laid: RefCell::default(),
+        masks: RefCell::default(),
+    }
 }
 
 /// A bay's frame: a point `u` across it and `v` along the way its car faces (from its middle), as segments and rectangles.
@@ -346,17 +479,30 @@ struct BayFrame {
 
 impl BayFrame {
     fn new(x: f64, z: f64, yaw: f64) -> Self {
-        BayFrame { x, z, fx: pmath::sin(yaw), fz: pmath::cos(yaw) }
+        BayFrame {
+            x,
+            z,
+            fx: pmath::sin(yaw),
+            fz: pmath::cos(yaw),
+        }
     }
     fn p(&self, u: f64, v: f64) -> [f64; 2] {
-        [self.x + self.fz * u + self.fx * v, self.z - self.fx * u + self.fz * v]
+        [
+            self.x + self.fz * u + self.fx * v,
+            self.z - self.fx * u + self.fz * v,
+        ]
     }
     fn seg(&self, u0: f64, v0: f64, u1: f64, v1: f64) -> [[f64; 2]; 2] {
         [self.p(u0, v0), self.p(u1, v1)]
     }
     /// Its rectangle `w` across by `d` along, counter-clockwise seen from above.
     fn rect(&self, w: f64, d: f64) -> Poly {
-        let mut v = vec![self.p(-w / 2.0, -d / 2.0), self.p(w / 2.0, -d / 2.0), self.p(w / 2.0, d / 2.0), self.p(-w / 2.0, d / 2.0)];
+        let mut v = vec![
+            self.p(-w / 2.0, -d / 2.0),
+            self.p(w / 2.0, -d / 2.0),
+            self.p(w / 2.0, d / 2.0),
+            self.p(-w / 2.0, d / 2.0),
+        ];
         ccw(&mut v);
         v
     }
@@ -364,7 +510,12 @@ impl BayFrame {
 
 /// A polygon's box: x0, z0, x1, z1.
 pub fn box_of(poly: &[[f64; 2]]) -> [f64; 4] {
-    let (mut x0, mut z0, mut x1, mut z1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let (mut x0, mut z0, mut x1, mut z1) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
     for &[x, z] in poly {
         (x0, z0, x1, z1) = (x0.min(x), z0.min(z), x1.max(x), z1.max(z));
     }
@@ -382,7 +533,11 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
         if p.edge != Edge::Tiles {
             continue;
         }
-        let code = if p.surface == PavingSurface::Yard { Tile::YARD } else { Tile::STONE };
+        let code = if p.surface == PavingSurface::Yard {
+            Tile::YARD
+        } else {
+            Tile::STONE
+        };
         let [bx0, bz0, bx1, bz1] = box_of(&p.poly);
         let (x0, z0) = (f64::max(0.0, bx0.floor()), f64::max(0.0, bz0.floor()));
         let (x1, z1) = (f64::min(wf, bx1.ceil()), f64::min(df, bz1.ceil()));
@@ -396,9 +551,13 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
         let mut corner = vec![0u8; cw * (z1 - z0 + 1) as usize];
         for z in z0..=z1 {
             let row = (z - z0) as usize * cw;
-            spans(&p.poly, z as f64, x0, x1, &mut |x| corner[row + (x - x0) as usize] = 1);
+            spans(&p.poly, z as f64, x0, x1, &mut |x| {
+                corner[row + (x - x0) as usize] = 1
+            });
             for c in cuts {
-                spans(c, z as f64, x0, x1, &mut |x| corner[row + (x - x0) as usize] = 0);
+                spans(c, z as f64, x0, x1, &mut |x| {
+                    corner[row + (x - x0) as usize] = 0
+                });
             }
         }
         // (The signed distance at a corner, worked out only where a tile's corners differ: in the piece, positive.)
@@ -423,8 +582,14 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
         let bw = (x1 - x0) as usize;
         let mut holes = vec![0u8; bw * (z1 - z0) as usize];
         for r in &p.holes {
-            let (zs, ze) = (z0.max(pmath_ceil(r.z - 0.5)), z1.min(pmath_ceil(r.z + r.d - 0.5)));
-            let (xs, xe) = (x0.max(pmath_ceil(r.x - 0.5)), x1.min(pmath_ceil(r.x + r.w - 0.5)));
+            let (zs, ze) = (
+                z0.max(pmath_ceil(r.z - 0.5)),
+                z1.min(pmath_ceil(r.z + r.d - 0.5)),
+            );
+            let (xs, xe) = (
+                x0.max(pmath_ceil(r.x - 0.5)),
+                x1.min(pmath_ceil(r.x + r.w - 0.5)),
+            );
             for z in zs..ze {
                 for x in xs..xe {
                     holes[(z - z0) as usize * bw + (x - x0) as usize] = 1;
@@ -437,7 +602,11 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
                 let n = corner[k] + corner[k + 1] + corner[k + cw] + corner[k + cw + 1];
                 let i = z as usize * w + x as usize;
                 let holed = holes[(z - z0) as usize * bw + (x - x0) as usize] == 1;
-                if n == 0 || whole[i] == Tile::STONE || (whole[i] != 0 && code == Tile::YARD) || holed {
+                if n == 0
+                    || whole[i] == Tile::STONE
+                    || (whole[i] != 0 && code == Tile::YARD)
+                    || holed
+                {
                     continue;
                 }
                 if n == 4 {
@@ -449,7 +618,11 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
                 if whole[i] != 0 {
                     continue;
                 }
-                let poly = cross_tile(x as f64, z as f64, [at(x, z), at(x + 1, z), at(x + 1, z + 1), at(x, z + 1)]);
+                let poly = cross_tile(
+                    x as f64,
+                    z as f64,
+                    [at(x, z), at(x + 1, z), at(x + 1, z + 1), at(x, z + 1)],
+                );
                 let Some(poly) = poly else { continue };
                 // (Cut along a tile's own sides, it is whole after all.)
                 if area(&poly) > 1.0 - SLIVER {
@@ -459,7 +632,12 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
                     continue;
                 }
                 let list = parts.entry(i).or_default();
-                if !list.iter().any(|q| q.len() == poly.len() && q.iter().zip(&poly).all(|(c, o)| c[0] == o[0] && c[1] == o[1])) {
+                if !list.iter().any(|q| {
+                    q.len() == poly.len()
+                        && q.iter()
+                            .zip(&poly)
+                            .all(|(c, o)| c[0] == o[0] && c[1] == o[1])
+                }) {
                     list.push(poly);
                 }
                 if codes[i] != Tile::STONE {
@@ -469,7 +647,15 @@ fn lay_tiles(pieces: &[PavingDraw], roads: &[RoadPlan], w: usize, d: usize) -> L
         }
     }
     if !roads.is_empty() {
-        let under = raster_roads(roads.iter(), w, d, &|r| carriageway(r) / 2.0 - UNDER_ROAD, 0.0, None, None);
+        let under = raster_roads(
+            roads.iter(),
+            w,
+            d,
+            &|r| carriageway(r) / 2.0 - UNDER_ROAD,
+            0.0,
+            None,
+            None,
+        );
         for i in 0..codes.len() {
             if under[i] == 0 {
                 continue;
@@ -579,7 +765,12 @@ pub fn terrain_pieces(poly: &[[f64; 2]]) -> Vec<Poly> {
     while j * c < z1 {
         let mut i = (x0 / c).floor();
         while i * c < x1 {
-            let (a, b, d, e) = ([i * c, j * c], [(i + 1.0) * c, j * c], [(i + 1.0) * c, (j + 1.0) * c], [i * c, (j + 1.0) * c]);
+            let (a, b, d, e) = (
+                [i * c, j * c],
+                [(i + 1.0) * c, j * c],
+                [(i + 1.0) * c, (j + 1.0) * c],
+                [i * c, (j + 1.0) * c],
+            );
             // (The square's two triangles, each wound the same way: what is left of each of its sides is in it.)
             for tri in [[a, b, e], [b, d, e]] {
                 let mut part = clip_by(poly, tri[0], tri[1]);
@@ -648,7 +839,11 @@ pub fn course_cells(x0: f64, z0: f64, x1: f64, z1: f64, course: f64) -> Vec<Cour
     let mut out = Vec::new();
     for j in 0..zs.len() - 1 {
         for i in 0..xs.len() - 1 {
-            out.push(CourseCell { cell: [xs[i], zs[j], xs[i + 1], zs[j + 1]], joint: in_joint((xs[i] + xs[i + 1]) / 2.0, course) || in_joint((zs[j] + zs[j + 1]) / 2.0, course) });
+            out.push(CourseCell {
+                cell: [xs[i], zs[j], xs[i + 1], zs[j + 1]],
+                joint: in_joint((xs[i] + xs[i + 1]) / 2.0, course)
+                    || in_joint((zs[j] + zs[j + 1]) / 2.0, course),
+            });
         }
     }
     out
@@ -657,12 +852,26 @@ pub fn course_cells(x0: f64, z0: f64, x1: f64, z1: f64, course: f64) -> Vec<Cour
 /// Marks (1) the tiles of a `w` x `d` grid a convex outline `q` covers the middle of, less `holes` (`any`: those it reaches
 /// into at all, near enough: a tile's middle within half its diagonal of it).
 pub fn fill_convex(out: &mut [u8], w: usize, d: usize, q: &[[f64; 2]], holes: &[Rect], any: bool) {
-    let grow = if any { std::f64::consts::FRAC_1_SQRT_2 } else { 0.0 };
+    let grow = if any {
+        std::f64::consts::FRAC_1_SQRT_2
+    } else {
+        0.0
+    };
     let [bx0, bz0, bx1, bz1] = box_of(q);
-    let (x0, x1) = (f64::max(0.0, (bx0 - grow).floor()) as usize, f64::min(w as f64 - 1.0, (bx1 + grow).ceil()));
-    let (z0, z1) = (f64::max(0.0, (bz0 - grow).floor()) as usize, f64::min(d as f64 - 1.0, (bz1 + grow).ceil()));
+    let (x0, x1) = (
+        f64::max(0.0, (bx0 - grow).floor()) as usize,
+        f64::min(w as f64 - 1.0, (bx1 + grow).ceil()),
+    );
+    let (z0, z1) = (
+        f64::max(0.0, (bz0 - grow).floor()) as usize,
+        f64::min(d as f64 - 1.0, (bz1 + grow).ceil()),
+    );
     let [cx, cz] = centroid(q);
-    let holed = |x: f64, z: f64| holes.iter().any(|r| x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.d);
+    let holed = |x: f64, z: f64| {
+        holes
+            .iter()
+            .any(|r| x >= r.x && x < r.x + r.w && z >= r.z && z < r.z + r.d)
+    };
     let mut z = z0;
     while (z as f64) <= z1 {
         let mut x = x0;
@@ -673,7 +882,10 @@ pub fn fill_convex(out: &mut [u8], w: usize, d: usize, q: &[[f64; 2]], holes: &[
                 if grow != 0.0 {
                     let l = pmath::hypot(cx - px, cz - pz);
                     if l > 0.0 {
-                        (px, pz) = (px + ((cx - px) / l) * grow.min(l), pz + ((cz - pz) / l) * grow.min(l));
+                        (px, pz) = (
+                            px + ((cx - px) / l) * grow.min(l),
+                            pz + ((cz - pz) / l) * grow.min(l),
+                        );
                     }
                 }
                 if in_convex(q, px, pz) {

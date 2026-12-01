@@ -253,7 +253,10 @@ pub(crate) mod tests {
         assert!(s.glyphs.iter().all(|(g, _)| g.glyph_id != 0), "{s:?}");
         // "≈" is drawn as "~", which the face has.
         let about = t.shape("≈ 271", Style::new(12.0, 400), None, Flow::Line);
-        assert!(about.glyphs.iter().all(|(g, _)| g.glyph_id != 0), "{about:?}");
+        assert!(
+            about.glyphs.iter().all(|(g, _)| g.glyph_id != 0),
+            "{about:?}"
+        );
         // Outside the coverage (CJK) there is no glyph: the text field shows it, the drawn text cannot.
         let cjk = t.shape("日本", Style::new(12.0, 400), None, Flow::Line);
         assert!(cjk.glyphs.iter().all(|(g, _)| g.glyph_id == 0));

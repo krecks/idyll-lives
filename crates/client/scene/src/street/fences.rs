@@ -4,22 +4,36 @@
 //! meshes with `write_fences`; `plan_fences` writes a lot's with its gates' leaves (`GateLeaf`), which swing
 //! (`swung_gate`).
 
-use super::painter::Painter;
 use super::Inst;
+use super::painter::Painter;
 use crate::cars::hash;
-use crate::geometry::{Geo, EASE};
+use crate::geometry::{EASE, Geo};
 use client_base::content_types_b::{FenceKind as Style, FenceStyleDef};
 use client_base::js;
-use client_base::protocol_build::{Axis, FenceEdge, FenceKind};
 use client_base::pmath;
+use client_base::protocol_build::{Axis, FenceEdge, FenceKind};
 use std::collections::{HashMap, HashSet};
 
 fn fallback() -> FenceStyleDef {
-    FenceStyleDef { id: "picket".into(), label: "Picket".into(), kind: Style::Picket, color: "#F2F0EA".into(), height: Some(1.0), price: None }
+    FenceStyleDef {
+        id: "picket".into(),
+        label: "Picket".into(),
+        kind: Style::Picket,
+        color: "#F2F0EA".into(),
+        height: Some(1.0),
+        price: None,
+    }
 }
 const IRON: &str = "#2B2D30";
 fn hedge_gate() -> FenceStyleDef {
-    FenceStyleDef { id: "hedgeGate".into(), label: "Gate".into(), kind: Style::Rails, color: "#7C6146".into(), height: Some(1.05), price: None }
+    FenceStyleDef {
+        id: "hedgeGate".into(),
+        label: "Gate".into(),
+        kind: Style::Rails,
+        color: "#7C6146".into(),
+        height: Some(1.05),
+        price: None,
+    }
 }
 /// The hedge model's length along its run at scale 1.
 const HEDGE_LENGTH: f64 = 1.05;
@@ -71,19 +85,46 @@ pub struct FenceOut<'a> {
 }
 
 /// Writes all fences and gates (None when there are none).
-pub fn plan_fences(fences: &[FenceEdge], styles: &[FenceStyleDef], hedge_boxes: bool, wall_at: Option<&dyn Fn(f64, f64) -> bool>, ground: Option<&dyn Fn(f64, f64) -> f64>) -> Option<FencePlan> {
+pub fn plan_fences(
+    fences: &[FenceEdge],
+    styles: &[FenceStyleDef],
+    hedge_boxes: bool,
+    wall_at: Option<&dyn Fn(f64, f64) -> bool>,
+    ground: Option<&dyn Fn(f64, f64) -> f64>,
+) -> Option<FencePlan> {
     if fences.is_empty() {
         return None;
     }
     let mut p = Painter::new(Geo::new());
     let mut gates = Vec::new();
     let mut hedges = Vec::new();
-    write_fences(&mut p, fences, styles, FenceOut { gates: Some(&mut gates), hedges: Some(&mut hedges), hedge_boxes, wall_at, ground, ..Default::default() });
-    Some(FencePlan { geo: p.geo, gates, hedges })
+    write_fences(
+        &mut p,
+        fences,
+        styles,
+        FenceOut {
+            gates: Some(&mut gates),
+            hedges: Some(&mut hedges),
+            hedge_boxes,
+            wall_at,
+            ground,
+            ..Default::default()
+        },
+    );
+    Some(FencePlan {
+        geo: p.geo,
+        gates,
+        hedges,
+    })
 }
 
 /// Writes fences and gates into `p` (posts where they meet or end, once per grid corner); see `FenceOut`.
-pub fn write_fences(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], out: FenceOut) {
+pub fn write_fences(
+    p: &mut Painter,
+    fences: &[FenceEdge],
+    styles: &[FenceStyleDef],
+    out: FenceOut,
+) {
     let was = p.geo.ease;
     p.geo.easing(EASE);
     write_all(p, fences, styles, out);
@@ -107,9 +148,23 @@ fn height(s: &FenceStyleDef) -> f64 {
 }
 
 fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], out: FenceOut) {
-    let FenceOut { mut gates, mut hedges, hedge_boxes, posts_from, post_here, wall_at, ground } = out;
+    let FenceOut {
+        mut gates,
+        mut hedges,
+        hedge_boxes,
+        posts_from,
+        post_here,
+        wall_at,
+        ground,
+    } = out;
     let fb = fallback();
-    let style_of = |f: &FenceEdge| -> FenceStyleDef { styles.get(f.style.unwrap_or(0.0) as usize).or(styles.first()).unwrap_or(&fb).clone() };
+    let style_of = |f: &FenceEdge| -> FenceStyleDef {
+        styles
+            .get(f.style.unwrap_or(0.0) as usize)
+            .or(styles.first())
+            .unwrap_or(&fb)
+            .clone()
+    };
     struct Post {
         x: f64,
         z: f64,
@@ -127,7 +182,12 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
             match posts.get_mut(&k) {
                 Some(had) if height(&style) > height(&had.style) => {
                     let gate = f.kind == FenceKind::Gate || had.gate;
-                    *had = Post { x, z, style: style.clone(), gate };
+                    *had = Post {
+                        x,
+                        z,
+                        style: style.clone(),
+                        gate,
+                    };
                 }
                 Some(had) => {
                     if f.kind == FenceKind::Gate {
@@ -136,7 +196,15 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
                 }
                 None => {
                     order.push(k);
-                    posts.insert(k, Post { x, z, style: style.clone(), gate: f.kind == FenceKind::Gate });
+                    posts.insert(
+                        k,
+                        Post {
+                            x,
+                            z,
+                            style: style.clone(),
+                            gate: f.kind == FenceKind::Gate,
+                        },
+                    );
                 }
             }
         }
@@ -145,8 +213,23 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
     let hg = hedge_gate();
     for f in fences {
         let style = style_of(f);
-        let y = ground.map_or(0.0, |g| if f.axis == Axis::H { g(f.x + 0.5, f.z) } else { g(f.x, f.z + 0.5) });
-        p.at(f.x, f.z, if f.axis == Axis::H { 0.0 } else { -std::f64::consts::PI / 2.0 }, y);
+        let y = ground.map_or(0.0, |g| {
+            if f.axis == Axis::H {
+                g(f.x + 0.5, f.z)
+            } else {
+                g(f.x, f.z + 0.5)
+            }
+        });
+        p.at(
+            f.x,
+            f.z,
+            if f.axis == Axis::H {
+                0.0
+            } else {
+                -std::f64::consts::PI / 2.0
+            },
+            y,
+        );
         if f.kind != FenceKind::Gate {
             if style.kind != Style::Hedge {
                 panel(p, &style);
@@ -156,20 +239,45 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
                     list.push(if y != 0.0 { h.with_y(y) } else { h });
                 }
                 if hedge_boxes {
-                    p.paint(&style.color, 0.9, 0.0).r#box(0.0, 0.0, -0.38, 1.0, height(&style), 0.38, "ny");
+                    p.paint(&style.color, 0.9, 0.0).r#box(
+                        0.0,
+                        0.0,
+                        -0.38,
+                        1.0,
+                        height(&style),
+                        0.38,
+                        "ny",
+                    );
                 }
             }
             continue;
         }
         let first = p.geo.vertex_count();
-        gate(p, if style.kind == Style::Hedge { &hg } else { &style });
-        let Some(list) = gates.as_deref_mut() else { continue };
+        gate(
+            p,
+            if style.kind == Style::Hedge {
+                &hg
+            } else {
+                &style
+            },
+        );
+        let Some(list) = gates.as_deref_mut() else {
+            continue;
+        };
         let [hx, _, hz] = p.p(GATE_HINGE, 0.0, 0.0);
         list.push(GateLeaf {
             axis: f.axis,
-            centre: if f.axis == Axis::H { [f.x + 0.5, f.z] } else { [f.x, f.z + 0.5] },
+            centre: if f.axis == Axis::H {
+                [f.x + 0.5, f.z]
+            } else {
+                [f.x, f.z + 0.5]
+            },
             hinge: [hx, hz],
-            along: if f.axis == Axis::H { [1.0, 0.0] } else { [0.0, 1.0] },
+            along: if f.axis == Axis::H {
+                [1.0, 0.0]
+            } else {
+                [0.0, 1.0]
+            },
             first,
             rest: p.geo.pos()[first * 3..].iter().map(|v| *v as f32).collect(),
             rest_normals: p.geo.nor()[first * 3..].iter().map(|v| *v as f32).collect(),
@@ -179,14 +287,26 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
     }
     // Each gate's posts, by corner.
     let mut leaves_at: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
-    for (i, leaf) in gates.as_deref().map_or(&[][..], |v| &v[..]).iter().enumerate() {
+    for (i, leaf) in gates
+        .as_deref()
+        .map_or(&[][..], |v| &v[..])
+        .iter()
+        .enumerate()
+    {
         let [cx, cz] = leaf.centre;
-        let ks = if leaf.axis == Axis::H { [key(cx - 0.5, cz), key(cx + 0.5, cz)] } else { [key(cx, cz - 0.5), key(cx, cz + 0.5)] };
+        let ks = if leaf.axis == Axis::H {
+            [key(cx - 0.5, cz), key(cx + 0.5, cz)]
+        } else {
+            [key(cx, cz - 0.5), key(cx, cz + 0.5)]
+        };
         for k in ks {
             leaves_at.entry(k).or_default().push(i);
         }
     }
-    let ends: HashSet<(i64, i64)> = fences.iter().flat_map(|f| ends_of(f).map(|(x, z)| key(x, z))).collect();
+    let ends: HashSet<(i64, i64)> = fences
+        .iter()
+        .flat_map(|f| ends_of(f).map(|(x, z)| key(x, z)))
+        .collect();
     for k in order {
         let post = &posts[&k];
         if !ends.contains(&k) {
@@ -204,9 +324,25 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
         let y = ground.map_or(0.0, |g| g(post.x, post.z));
         let first = p.geo.vertex_count();
         p.at(post.x, post.z, 0.0, y);
-        post_at(p, if post.style.kind == Style::Hedge { &hg } else { &post.style }, post.gate);
-        let Some(leaves) = leaves_at.get(&k) else { continue };
-        let gate_post = GatePost { x: post.x, z: post.z, y, first, count: p.geo.vertex_count() - first };
+        post_at(
+            p,
+            if post.style.kind == Style::Hedge {
+                &hg
+            } else {
+                &post.style
+            },
+            post.gate,
+        );
+        let Some(leaves) = leaves_at.get(&k) else {
+            continue;
+        };
+        let gate_post = GatePost {
+            x: post.x,
+            z: post.z,
+            y,
+            first,
+            count: p.geo.vertex_count() - first,
+        };
         if let Some(list) = gates.as_deref_mut() {
             for &i in leaves {
                 list[i].posts.push(gate_post.clone());
@@ -220,7 +356,13 @@ pub fn fence_hedges(fences: &[FenceEdge], styles: &[FenceStyleDef]) -> Vec<Inst>
     let gate_corners = gate_corners_of(fences);
     fences
         .iter()
-        .filter(|f| f.kind == FenceKind::Fence && styles.get(f.style.unwrap_or(0.0) as usize).or(styles.first()).is_some_and(|s| s.kind == Style::Hedge))
+        .filter(|f| {
+            f.kind == FenceKind::Fence
+                && styles
+                    .get(f.style.unwrap_or(0.0) as usize)
+                    .or(styles.first())
+                    .is_some_and(|s| s.kind == Style::Hedge)
+        })
         .map(|f| hedge_of(f, &gate_corners))
         .collect()
 }
@@ -242,7 +384,11 @@ const HEDGE_GATE_GAP: f64 = 0.12;
 
 /// A hedge edge's stretch (`hedge_at`), but clear of a gate's post at either end.
 fn hedge_of(f: &FenceEdge, gate_corners: &HashSet<(i64, i64)>) -> Inst {
-    let (x, z) = if f.axis == Axis::H { (f.x + 0.5, f.z) } else { (f.x, f.z + 0.5) };
+    let (x, z) = if f.axis == Axis::H {
+        (f.x + 0.5, f.z)
+    } else {
+        (f.x, f.z + 0.5)
+    };
     let plain = hedge_at(x, z, f.axis);
     let [(sx, sz), (ex, ez)] = ends_of(f);
     let at_start = gate_corners.contains(&key(sx, sz));
@@ -259,16 +405,32 @@ fn hedge_of(f: &FenceEdge, gate_corners: &HashSet<(i64, i64)>) -> Inst {
         (1.0 - HEDGE_GATE_GAP - length, plain.s)
     };
     let mid = from + (scale * HEDGE_LENGTH) / 2.0 - 0.5;
-    let (cx, cz) = if f.axis == Axis::H { (x + mid, z) } else { (x, z + mid) };
-    Inst::new(cx, cz, scale, if at_start && at_end { scale } else { plain.sy }, plain.yaw)
+    let (cx, cz) = if f.axis == Axis::H {
+        (x + mid, z)
+    } else {
+        (x, z + mid)
+    };
+    Inst::new(
+        cx,
+        cz,
+        scale,
+        if at_start && at_end { scale } else { plain.sy },
+        plain.yaw,
+    )
 }
 
 /// The grid corners where a wall ends or turns (`x:z`).
-pub fn wall_corners<'a>(walls: impl IntoIterator<Item = (Axis, f64, f64)> + 'a) -> HashSet<(i64, i64)> {
+pub fn wall_corners<'a>(
+    walls: impl IntoIterator<Item = (Axis, f64, f64)> + 'a,
+) -> HashSet<(i64, i64)> {
     let mut corners = HashSet::new();
     for (axis, x, z) in walls {
         corners.insert(key(x, z));
-        corners.insert(if axis == Axis::H { key(x + 1.0, z) } else { key(x, z + 1.0) });
+        corners.insert(if axis == Axis::H {
+            key(x + 1.0, z)
+        } else {
+            key(x, z + 1.0)
+        });
     }
     corners
 }
@@ -281,14 +443,37 @@ pub fn has_corner(corners: &HashSet<(i64, i64)>, x: f64, z: f64) -> bool {
 /// One edge's stretch of clipped hedge, centred on (x, z) along its edge.
 pub fn hedge_at(x: f64, z: f64, axis: Axis) -> Inst {
     let s = (1.0 / HEDGE_LENGTH) * (1.04 + hash(x, z, 60.0) * 0.05);
-    Inst::new(x, z, s, s, (if axis == Axis::H { 0.0 } else { std::f64::consts::PI / 2.0 }) + (if hash(x, z, 62.0) < 0.5 { 0.0 } else { std::f64::consts::PI }))
+    Inst::new(
+        x,
+        z,
+        s,
+        s,
+        (if axis == Axis::H {
+            0.0
+        } else {
+            std::f64::consts::PI / 2.0
+        }) + (if hash(x, z, 62.0) < 0.5 {
+            0.0
+        } else {
+            std::f64::consts::PI
+        }),
+    )
 }
 
 /// A gate's leaf `open` of the way about its hinge, its latch end towards `towards`: its positions and normals.
 pub fn swung_gate(gate: &GateLeaf, open: f64, towards: f64) -> (Vec<f32>, Vec<f32>) {
     let (rest, nrest, hinge, along) = (&gate.rest, &gate.rest_normals, gate.hinge, gate.along);
-    let across = if gate.axis == Axis::H { [0.0, towards] } else { [towards, 0.0] };
-    let turn = (if along[1] * across[0] - along[0] * across[1] >= 0.0 { 1.0 } else { -1.0 }) * (std::f64::consts::PI / 2.0) * open;
+    let across = if gate.axis == Axis::H {
+        [0.0, towards]
+    } else {
+        [towards, 0.0]
+    };
+    let turn = (if along[1] * across[0] - along[0] * across[1] >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    }) * (std::f64::consts::PI / 2.0)
+        * open;
     let (c, s) = (pmath::cos(turn), pmath::sin(turn));
     let mut pos = vec![0f32; rest.len()];
     let mut nor = vec![0f32; rest.len()];
@@ -340,10 +525,22 @@ fn post_at(p: &mut Painter, s: &FenceStyleDef, gate: bool) {
         }
     };
     let colour = &s.color;
-    p.paint(colour, rough(s.kind), if s.kind == Style::Iron { 0.4 } else { 0.0 });
+    p.paint(
+        colour,
+        rough(s.kind),
+        if s.kind == Style::Iron { 0.4 } else { 0.0 },
+    );
     p.r#box(-r, 0.0, -r, r, h, r, "ny");
     if matches!(s.kind, Style::Picket | Style::Rails) {
-        p.paint(&shade(colour, 0.92), rough(s.kind), 0.0).r#box(-r - 0.015, h, -r - 0.015, r + 0.015, h + 0.035, r + 0.015, "ny");
+        p.paint(&shade(colour, 0.92), rough(s.kind), 0.0).r#box(
+            -r - 0.015,
+            h,
+            -r - 0.015,
+            r + 0.015,
+            h + 0.035,
+            r + 0.015,
+            "ny",
+        );
     }
     if s.kind == Style::Iron {
         p.r#box(-0.03, h, -0.03, 0.03, h + 0.07, 0.03, "ny");
@@ -355,7 +552,11 @@ const ENDS: &str = "nx px";
 /// One metre of fence between two posts.
 fn panel(p: &mut Painter, s: &FenceStyleDef) {
     let h = height(s);
-    p.paint(&s.color, rough(s.kind), if s.kind == Style::Iron { 0.4 } else { 0.0 });
+    p.paint(
+        &s.color,
+        rough(s.kind),
+        if s.kind == Style::Iron { 0.4 } else { 0.0 },
+    );
     match s.kind {
         Style::Picket => {
             for y in [0.25 * h, 0.7 * h] {
@@ -364,14 +565,31 @@ fn panel(p: &mut Painter, s: &FenceStyleDef) {
             let mut x = 0.12;
             while x < 0.95 {
                 for (z, n) in [(0.01, 1.0), (-0.01, -1.0)] {
-                    p.poly(&[[x - 0.036, 0.05, z], [x + 0.036, 0.05, z], [x + 0.036, h * 0.86, z], [x, h * 0.94, z], [x - 0.036, h * 0.86, z]], [0.0, 0.0, n]);
+                    p.poly(
+                        &[
+                            [x - 0.036, 0.05, z],
+                            [x + 0.036, 0.05, z],
+                            [x + 0.036, h * 0.86, z],
+                            [x, h * 0.94, z],
+                            [x - 0.036, h * 0.86, z],
+                        ],
+                        [0.0, 0.0, n],
+                    );
                 }
                 x += 0.15;
             }
         }
         Style::Rails => {
             for y in [0.22, 0.52, 0.82] {
-                p.r#box(0.0, y * h, -0.025, 1.0, y * h + 0.09, 0.025, &format!("ny {ENDS}"));
+                p.r#box(
+                    0.0,
+                    y * h,
+                    -0.025,
+                    1.0,
+                    y * h + 0.09,
+                    0.025,
+                    &format!("ny {ENDS}"),
+                );
             }
         }
         Style::Slats => {
@@ -393,7 +611,15 @@ fn panel(p: &mut Painter, s: &FenceStyleDef) {
         }
         Style::Stone => {
             p.r#box(-0.16, 0.0, -0.16, 1.16, h - 0.06, 0.16, "ny");
-            p.paint(&shade(&s.color, 1.12), 0.9, 0.0).r#box(-0.19, h - 0.06, -0.19, 1.19, h, 0.19, "ny");
+            p.paint(&shade(&s.color, 1.12), 0.9, 0.0).r#box(
+                -0.19,
+                h - 0.06,
+                -0.19,
+                1.19,
+                h,
+                0.19,
+                "ny",
+            );
         }
         Style::Hedge => {}
     }
@@ -405,8 +631,16 @@ fn gate(p: &mut Painter, s: &FenceStyleDef) {
     let h = if stone { 1.0 } else { height(s) };
     let colour = if stone { IRON } else { s.color.as_str() };
     let (x0, x1, y0, y1) = (0.09, 0.91, 0.06, h * 0.92);
-    let t = if s.kind == Style::Iron || stone { 0.012 } else { 0.03 };
-    let metal = if stone || s.kind == Style::Iron { 0.4 } else { 0.0 };
+    let t = if s.kind == Style::Iron || stone {
+        0.012
+    } else {
+        0.03
+    };
+    let metal = if stone || s.kind == Style::Iron {
+        0.4
+    } else {
+        0.0
+    };
     let rk = rough(if stone { Style::Iron } else { s.kind });
     p.paint(&shade(colour, 0.9), rk, metal);
     p.r#box(x0, y0, -t, x1, y0 + 0.07, t, "");
@@ -425,7 +659,17 @@ fn gate(p: &mut Painter, s: &FenceStyleDef) {
     let (bx0, by0, bx1, by1) = (x0 + 0.06, y0 + 0.07, x1 - 0.06, y1 - 0.07);
     let w = 0.04;
     for (z, n) in [(t + 0.01, 1.0), (-t - 0.01, -1.0)] {
-        p.poly(&[[bx0, by0, z], [bx0 + w, by0, z], [bx1, by1 - w, z], [bx1, by1, z], [bx1 - w, by1, z], [bx0, by0 + w, z]], [0.0, 0.0, n]);
+        p.poly(
+            &[
+                [bx0, by0, z],
+                [bx0 + w, by0, z],
+                [bx1, by1 - w, z],
+                [bx1, by1, z],
+                [bx1 - w, by1, z],
+                [bx0, by0 + w, z],
+            ],
+            [0.0, 0.0, n],
+        );
     }
     if s.kind == Style::Picket {
         let mut x = x0 + 0.11;
@@ -440,13 +684,22 @@ fn gate(p: &mut Painter, s: &FenceStyleDef) {
             y += 0.12;
         }
     } else {
-        p.r#box(x0, (y0 + y1) / 2.0 - 0.04, -t, x1, (y0 + y1) / 2.0 + 0.04, t, "");
+        p.r#box(
+            x0,
+            (y0 + y1) / 2.0 - 0.04,
+            -t,
+            x1,
+            (y0 + y1) / 2.0 + 0.04,
+            t,
+            "",
+        );
     }
 }
 
 /// A colour lightened (>1) or darkened (<1).
 fn shade(hex: &str, k: f64) -> String {
     let n = js::to_int32(js::parse_int(hex.get(1..).unwrap_or(""), 16));
-    let c = [n >> 16, (n >> 8) & 255, n & 255].map(|v| f64::max(0.0, f64::min(255.0, js::round(v as f64 * k))) as u32);
+    let c = [n >> 16, (n >> 8) & 255, n & 255]
+        .map(|v| f64::max(0.0, f64::min(255.0, js::round(v as f64 * k))) as u32);
     format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
 }

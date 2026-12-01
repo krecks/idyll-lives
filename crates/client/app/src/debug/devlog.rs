@@ -56,7 +56,12 @@ thread_local! {
 
 /// Whether a page at `url` keeps a log (a `dev` build: not a measure, not `?devlog=0`).
 pub fn wanted(url: &str) -> bool {
-    let q = url.split_once('?').map_or("", |(_, q)| q).split('#').next().unwrap_or("");
+    let q = url
+        .split_once('?')
+        .map_or("", |(_, q)| q)
+        .split('#')
+        .next()
+        .unwrap_or("");
     let mut on = true;
     for pair in q.split('&') {
         let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
@@ -89,7 +94,10 @@ pub fn start(url: &str, in_worker: bool) {
         return;
     }
     let id = id();
-    LOG.set(Some(State { id: id.clone(), ..State::default() }));
+    LOG.set(Some(State {
+        id: id.clone(),
+        ..State::default()
+    }));
     let (user_agent, cores) = super::navigator();
     let webgpu = !worker::get(&worker::get(&js_sys::global(), "navigator"), "gpu").is_undefined();
     line(
@@ -133,7 +141,11 @@ pub fn flush(leaving: bool) {
     });
     let Some(body) = body else { return };
     // (A request kept alive past the page carries 64 kB at most, all of them together: a bigger one is refused.)
-    if let Some(sent) = super::post("/__debug/devlog", &body, leaving || body.len() < KEEPALIVE_MAX) {
+    if let Some(sent) = super::post(
+        "/__debug/devlog",
+        &body,
+        leaving || body.len() < KEEPALIVE_MAX,
+    ) {
         // (No dev server: the lines are lost, as the TS's.)
         wasm_bindgen_futures::spawn_local(async move {
             let _ = wasm_bindgen_futures::JsFuture::from(sent).await;
@@ -263,7 +275,10 @@ pub fn frame(now: f64, f: &Seen) {
 }
 
 /// The shell's screen and the dialog over it (`app.screen`, `app.overlay`).
-pub type Screen = (client_ui::screens::shell::Screen, Option<client_ui::screens::shell::Overlay>);
+pub type Screen = (
+    client_ui::screens::shell::Screen,
+    Option<client_ui::screens::shell::Overlay>,
+);
 
 fn screen_json(s: Option<Screen>) -> Value {
     let name = |x: &dyn std::fmt::Debug| format!("{x:?}").to_lowercase();
@@ -281,7 +296,11 @@ fn window((w, h, dpr): (f64, f64, f64)) -> Value {
 }
 
 /// The renderer's part of a sample (`renderSample`), and a `resolution` line when the size drawn changed.
-fn render_sample(r: &client_render::frame::Renderer, drawn: &mut String, size: (f64, f64, f64)) -> (Value, Option<Value>) {
+fn render_sample(
+    r: &client_render::frame::Renderer,
+    drawn: &mut String,
+    size: (f64, f64, f64),
+) -> (Value, Option<Value>) {
     let s = r.stats();
     let at = format!("{}x{}", s.render_width, s.render_height);
     let changed = (at != *drawn).then(|| {
@@ -309,7 +328,10 @@ pub fn changes(before: &Value, after: &Value) -> Value {
     let b = after.as_object().unwrap_or(&empty_b);
     let mut out = serde_json::Map::new();
     for key in a.keys().chain(b.keys()) {
-        let (x, y) = (a.get(key).unwrap_or(&Value::Null), b.get(key).unwrap_or(&Value::Null));
+        let (x, y) = (
+            a.get(key).unwrap_or(&Value::Null),
+            b.get(key).unwrap_or(&Value::Null),
+        );
         if x != y && !out.contains_key(key) {
             out.insert(key.clone(), json!([x, y]));
         }
@@ -333,7 +355,10 @@ mod tests {
 
     #[test]
     fn changes_lists_each_key_once_with_before_and_after() {
-        let c = changes(&json!({ "a": 1, "b": 2, "c": 3 }), &json!({ "a": 1, "b": 5, "d": 4 }));
+        let c = changes(
+            &json!({ "a": 1, "b": 2, "c": 3 }),
+            &json!({ "a": 1, "b": 5, "d": 4 }),
+        );
         assert_eq!(c, json!({ "b": [2, 5], "c": [3, null], "d": [null, 4] }));
     }
 }

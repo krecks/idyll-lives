@@ -223,6 +223,8 @@ pub struct ShadowFollow {
     on_lot: bool,
     /// The roaming square's middle and half side, in 8 m steps, as last set.
     roam: [f64; 3],
+    /// The menus' town's square (`overview`): its middle's height and its half side, as last set.
+    over: [f64; 2],
 }
 
 impl Default for ShadowFollow {
@@ -230,6 +232,7 @@ impl Default for ShadowFollow {
         ShadowFollow {
             on_lot: true,
             roam: [0.0; 3],
+            over: [0.0; 2],
         }
     }
 }
@@ -246,7 +249,7 @@ impl ShadowFollow {
         lot_y: f64,
         ground: Ground,
     ) -> Square {
-        self.on_lot = true;
+        (self.on_lot, self.over) = (true, [f64::NAN; 2]);
         let (cx, cz, w, d) = view.map_or((width / 2.0, depth / 2.0, width, depth), |v| {
             (v.x + v.w / 2.0, v.z + v.d / 2.0, v.w, v.d)
         });
@@ -277,7 +280,7 @@ impl ShadowFollow {
         if !self.on_lot && self.roam == at {
             return None;
         }
-        (self.on_lot, self.roam) = (false, at);
+        (self.on_lot, self.roam, self.over) = (false, at, [f64::NAN; 2]);
         // (On a land with relief, round the ground there, deep enough for the land's rise and fall in the square.)
         let y = ground.map_or(0.0, |g| g(sx, sz));
         Some(square(
@@ -288,7 +291,46 @@ impl ShadowFollow {
             relief_round(ground, sx, sz, half, y),
         ))
     }
+
+    /// The menus' town (`sunShadows.ts` `setOverview`: PlayCanvas fits the map round the view itself, one cascade,
+    /// `ShadowRendererDirectional.cull`): the square round the sphere that holds the camera's view from its `near`
+    /// plane to `SHADOW_DISTANCE` (or its `far` plane), about the middle of that stretch. The camera at `eye`
+    /// looks at `target` (as drawn), `fov` rad up and down, `aspect` wide. In `OVERVIEW_STEP`s, so a drifting
+    /// camera draws the map again a step at a time; the new square when it changed. `follow` sets its own again
+    /// afterwards.
+    pub fn overview(
+        &mut self,
+        eye: [f64; 3],
+        target: [f64; 3],
+        (near, far): (f64, f64),
+        fov: f64,
+        aspect: f64,
+    ) -> Option<Square> {
+        let far = far.min(SHADOW_DISTANCE);
+        let to: [f64; 3] = std::array::from_fn(|k| target[k] - eye[k]);
+        let len = to.iter().map(|x| x * x).sum::<f64>().sqrt().max(1e-9);
+        let mid = (near + far) / 2.0;
+        let c: [f64; 3] = std::array::from_fn(|k| eye[k] + to[k] / len * mid);
+        // (The far corners are the furthest from the middle.)
+        let up = (fov / 2.0).tan() * far;
+        let radius = ((far - mid).powi(2) + up * up * (1.0 + aspect * aspect)).sqrt();
+        let step = |x: f64| js::round(x / OVERVIEW_STEP) * OVERVIEW_STEP;
+        // (A step's room for the middle's own steps along the three axes.)
+        let (c, radius) = (
+            c.map(step),
+            (radius / OVERVIEW_STEP).ceil() * OVERVIEW_STEP + OVERVIEW_STEP,
+        );
+        let same = !self.on_lot && self.roam[..2] == [c[0], c[2]] && self.over == [c[1], radius];
+        // (No roaming square is this one: `follow` sets its own again.)
+        (self.on_lot, self.roam, self.over) = (false, [c[0], c[2], f64::NAN], [c[1], radius]);
+        (!same).then(|| square(c[0], c[2], radius, c[1], 0.0))
+    }
 }
+
+/// How far the menus' town's sun map reaches from the camera (m; `PlayCanvasRenderer.ts`: `shadowDistance`).
+pub const SHADOW_DISTANCE: f64 = 400.0;
+/// The menus' town's sun map moves and grows in steps of this (m).
+const OVERVIEW_STEP: f64 = 8.0;
 
 fn square(x: f64, z: f64, half: f64, y: f64, relief: f64) -> Square {
     Square {
@@ -442,6 +484,84 @@ mod tests {
         assert_eq!(s.follow(Some(&view), (110.0, 210.0), 24.0, 1.5, None), None);
         // No lot in view: nothing follows.
         assert_eq!(s.follow(None, (0.0, 0.0), 24.0, 0.0, None), None);
+    }
+
+    #[test]
+    fn the_menus_towns_square_holds_the_view_out_to_the_shadow_distance() {
+        let view = ViewRect {
+            x: 100.0,
+            z: 200.0,
+            w: 30.0,
+            d: 40.0,
+        };
+        let mut s = ShadowFollow::default();
+        s.built(Some(&view), 512.0, 512.0, 0.0, None);
+        // A camera 100 m up looking level along +z, its planes 10 and 1600 m out: the view from 10 to 400 m.
+        let (fov, aspect) = (0.7f64, 16.0 / 9.0);
+        let pose = ([0.0, 100.0, 0.0], [0.0, 100.0, 50.0]);
+        let q = s
+            .overview(pose.0, pose.1, (10.0, 1600.0), fov, aspect)
+            .expect("set");
+        // Round the middle of that stretch (205 m out), in 8 m steps.
+        assert_eq!(
+            (q.centre, q.radius, q.relief),
+            ([0.0, 104.0, 208.0], 368.0, 0.0)
+        );
+        // Every corner of the stretch is in the sphere.
+        let up = (fov / 2.0).tan();
+        for (d, x, y) in [
+            (10.0, 1.0, 1.0),
+            (400.0, 1.0, 1.0),
+            (400.0, -1.0, -1.0),
+            (400.0, 1.0, -1.0),
+        ] {
+            let corner = [x * up * aspect * d, 100.0 + y * up * d, d];
+            let from = (0..3)
+                .map(|k| (corner[k] - f64::from(q.centre[k])).powi(2))
+                .sum::<f64>()
+                .sqrt();
+            assert!(from <= f64::from(q.radius), "{corner:?} {from}");
+        }
+        // A far plane nearer than the shadow distance bounds it.
+        let near = ShadowFollow::default()
+            .overview(pose.0, pose.1, (10.0, 90.0), fov, aspect)
+            .expect("set");
+        assert_eq!(near.centre, [0.0, 104.0, 48.0]);
+        // The same view, and one within the same step: as it is.
+        assert_eq!(
+            s.overview(pose.0, pose.1, (10.0, 1600.0), fov, aspect),
+            None
+        );
+        assert_eq!(
+            s.overview(
+                [1.0, 100.0, 1.0],
+                [1.0, 100.0, 50.0],
+                (10.0, 1600.0),
+                fov,
+                aspect
+            ),
+            None
+        );
+        // Back in the game: the lot's square again, once; and the menus' again after it.
+        assert_eq!(
+            s.follow(Some(&view), (110.0, 210.0), 24.0, 0.0, None)
+                .map(|q| q.radius),
+            Some(35.0)
+        );
+        assert_eq!(s.follow(Some(&view), (110.0, 210.0), 24.0, 0.0, None), None);
+        assert!(
+            s.overview(pose.0, pose.1, (10.0, 1600.0), fov, aspect)
+                .is_some()
+        );
+        // And after a roaming square.
+        assert!(
+            s.follow(Some(&view), (0.0, 208.0), 24.0, 0.0, None)
+                .is_some()
+        );
+        assert!(
+            s.overview(pose.0, pose.1, (10.0, 1600.0), fov, aspect)
+                .is_some()
+        );
     }
 
     #[test]

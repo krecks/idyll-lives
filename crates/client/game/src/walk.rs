@@ -189,7 +189,9 @@ impl crate::session::Walk for WalkMode {
         out: &mut Vec<Effect>,
     ) -> bool {
         let Some(sim) = self.sim else { return false };
-        let dt = self.last.map_or(0.0, |last| ((now - last) / 1000.0).min(0.1));
+        let dt = self
+            .last
+            .map_or(0.0, |last| ((now - last) / 1000.0).min(0.1));
         self.last = Some(now);
         let Some((_, x, z)) = self.where_is(sim) else {
             return true;
@@ -350,7 +352,9 @@ impl Session {
                 return self.open_menu(o.id, x, y);
             }
         }
-        self.game.toasts.say("Nothing to use here.", self.now, 1500.0);
+        self.game
+            .toasts
+            .say("Nothing to use here.", self.now, 1500.0);
     }
 }
 
@@ -419,7 +423,10 @@ mod tests {
         assert_eq!(w.facing(REACH), Some(7.0));
         // A menu opens: the held keys let go, the walker stops where they stand.
         w.tick(200.0, true, &fits, &mut out);
-        assert_eq!(sent(&out[2..]), ["Send(Steer { sim: 4.0, x: 5.0, z: 5.0 })"]);
+        assert_eq!(
+            sent(&out[2..]),
+            ["Send(Steer { sim: 4.0, x: 5.0, z: 5.0 })"]
+        );
         // F uses; a key typed while blocked is not taken.
         assert!(w.key("f", true, false));
         assert!(!w.key("w", true, true));

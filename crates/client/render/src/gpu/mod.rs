@@ -63,6 +63,7 @@ fn inputs<'a>(meshes: &'a Meshes, instances: &'a Instances, draws: &'a Draws) ->
     let (batch_count, slot_count) = draws.counts();
     Inputs {
         instances: &instances.table.buffer,
+        flags: &instances.flags.buffer,
         meshes: &meshes.table.buffer,
         clusters: &meshes.clusters.buffer,
         slots: &draws.slots.buffer,
@@ -72,7 +73,10 @@ fn inputs<'a>(meshes: &'a Meshes, instances: &'a Instances, draws: &'a Draws) ->
         slot_capacity: draws.slots.capacity(),
         batch_count,
         batch_capacity: draws.batches.capacity(),
-        generation: meshes.generation() + instances.table.generation + draws.generation(),
+        generation: meshes.generation()
+            + instances.table.generation
+            + instances.flags.generation
+            + draws.generation(),
     }
 }
 
@@ -122,6 +126,7 @@ impl Core {
             self.meshes.table.bytes()
                 + self.meshes.clusters.bytes()
                 + self.instances.table.bytes()
+                + self.instances.flags.bytes()
                 + self.draws.bytes()
                 + self.cull.bytes(),
         )
@@ -146,6 +151,8 @@ impl Core {
         self.draws.rebuild(&self.meshes, &self.instances);
         self.meshes.table.flush(device, &mut write);
         self.meshes.clusters.flush(device, &mut write);
+        self.instances.mirror();
+        self.instances.flags.flush(device, &mut write);
         self.instances.table.flush(device, &mut write);
         self.draws.flush(device, &mut write);
         self.views.clear();

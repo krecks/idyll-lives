@@ -16,8 +16,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use client_media::audio_catalog::{GUARD, Group, Plays, STEPS, every_sound};
-use client_media::audio_kinds::{BLIPS, FOOTWEAR, MONO, MUSIC, OUTDOORS, ROOM_SIZES, ROOMS, SPECIES, STEP_VERSIONS, SURFACES, made};
 use client_media::audio_events::random;
+use client_media::audio_kinds::{
+    BLIPS, FOOTWEAR, MONO, MUSIC, OUTDOORS, ROOM_SIZES, ROOMS, SPECIES, STEP_VERSIONS, SURFACES,
+    made,
+};
 use client_media::loudness::loudness;
 use client_media::offline::{Hearing, fft, spaced};
 use client_media::outside_rules::{car_sound, leaves_level, nearness};
@@ -34,12 +37,19 @@ fn root() -> PathBuf {
 }
 
 fn arg(args: &[String], name: &str) -> Option<String> {
-    args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned()
+    args.iter()
+        .position(|a| a == name)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
 }
 
 fn from_root(p: &str) -> PathBuf {
     let p = Path::new(p);
-    if p.is_absolute() { p.to_path_buf() } else { root().join(p) }
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        root().join(p)
+    }
 }
 
 /// A 16-bit stereo WAV of two channels of samples.
@@ -49,7 +59,9 @@ fn wav(left: &[f32], right: &[f32]) -> Vec<u8> {
     for i in 0..n {
         for v in [left[i], right[i]] {
             // Clamped, and rounded away from the sample's own quantisation noise.
-            let s = (f64::from(v) * 32767.0 + 0.5).floor().clamp(-32768.0, 32767.0) as i16;
+            let s = (f64::from(v) * 32767.0 + 0.5)
+                .floor()
+                .clamp(-32768.0, 32767.0) as i16;
             data.extend_from_slice(&s.to_le_bytes());
         }
     }
@@ -71,11 +83,19 @@ fn wav(left: &[f32], right: &[f32]) -> Vec<u8> {
 }
 
 fn db(x: f64) -> f64 {
-    if x > 0.0 { 20.0 * x.log10() } else { f64::NEG_INFINITY }
+    if x > 0.0 {
+        20.0 * x.log10()
+    } else {
+        f64::NEG_INFINITY
+    }
 }
 
 fn num(x: f64, digits: usize) -> String {
-    if x.is_finite() { fixed(x, digits) } else { "silent".into() }
+    if x.is_finite() {
+        fixed(x, digits)
+    } else {
+        "silent".into()
+    }
 }
 
 fn pad_start(s: &str, n: usize) -> String {
@@ -110,7 +130,8 @@ fn centroid(l: &[f32], r: &[f32]) -> f64 {
         re.fill(0.0);
         im.fill(0.0);
         for i in 0..N.min(len - start) {
-            re[i] = ((f64::from(l[start + i]) + f64::from(r[start + i])) / 2.0) * (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / (N - 1) as f64).cos());
+            re[i] = ((f64::from(l[start + i]) + f64::from(r[start + i])) / 2.0)
+                * (0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / (N - 1) as f64).cos());
         }
         fft(&mut re, &mut im, false);
         for k in 1..N / 2 {
@@ -167,7 +188,9 @@ fn users() -> BTreeMap<String, Vec<String>> {
         }
     }
     fn files(dir: &Path, into: &mut Vec<PathBuf>) {
-        let Ok(read) = std::fs::read_dir(dir) else { return };
+        let Ok(read) = std::fs::read_dir(dir) else {
+            return;
+        };
         let mut entries: Vec<_> = read.flatten().map(|e| e.path()).collect();
         entries.sort();
         for p in entries {
@@ -181,7 +204,10 @@ fn users() -> BTreeMap<String, Vec<String>> {
     let mut all = vec![];
     files(&root().join("web/public/content"), &mut all);
     for f in all {
-        if let Some(json) = std::fs::read_to_string(&f).ok().and_then(|t| serde_json::from_str::<Node>(&t).ok()) {
+        if let Some(json) = std::fs::read_to_string(&f)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Node>(&t).ok())
+        {
             walk(&mut found, &json, "");
         }
     }
@@ -202,12 +228,18 @@ fn indexed(file: &Path) -> Result<BTreeMap<String, (f64, f64)>, String> {
     let text = std::fs::read_to_string(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let lines: Vec<&str> = text.split('\n').collect();
     let mut found = BTreeMap::new();
-    let first = lines.iter().position(|l| l.starts_with("| sound |")).map_or(0, |i| i + 2);
+    let first = lines
+        .iter()
+        .position(|l| l.starts_with("| sound |"))
+        .map_or(0, |i| i + 2);
     let mut i = first;
     while i > 1 && i < lines.len() && lines[i].starts_with('|') {
         let cells: Vec<&str> = lines[i].split('|').map(str::trim).collect();
         let loud = cells[8].parse::<f64>().unwrap_or(f64::NAN);
-        found.insert(cells[1].replace('`', ""), (loud, cells[9].parse::<f64>().unwrap_or(f64::NAN)));
+        found.insert(
+            cells[1].replace('`', ""),
+            (loud, cells[9].parse::<f64>().unwrap_or(f64::NAN)),
+        );
         i += 1;
     }
     Ok(found)
@@ -220,9 +252,18 @@ fn walk(surface: &str, wear: &str, cycle: f64, gear: usize, seconds: f64) -> Vec
     let mut d = vec![0f32; (seconds * RATE).round() as usize];
     let mut n = 0u32;
     while 0.2 + f64::from(n) * (cycle / 2.0) < seconds - 0.4 {
-        let step = sound::steps::make(surface, wear, (r() * f64::from(STEP_VERSIONS)).floor() as u32, RATE).unwrap_or_default();
+        let step = sound::steps::make(
+            surface,
+            wear,
+            (r() * f64::from(STEP_VERSIONS)).floor() as u32,
+            RATE,
+        )
+        .unwrap_or_default();
         let speed = (if n % 2 == 1 { 1.02 } else { 0.98 }) * (0.95 + 0.1 * r());
-        let gain = STEPS.level_of(surface, wear) * STEPS.gear[gear] * (0.8 + 0.2 * r()) * std::f64::consts::FRAC_1_SQRT_2;
+        let gain = STEPS.level_of(surface, wear)
+            * STEPS.gear[gear]
+            * (0.8 + 0.2 * r())
+            * std::f64::consts::FRAC_1_SQRT_2;
         let at = ((0.2 + f64::from(n) * (cycle / 2.0)) * RATE).round() as usize;
         // (Played a little faster or slower: read between its samples.)
         let mut i = 0usize;
@@ -230,7 +271,10 @@ fn walk(surface: &str, wear: &str, cycle: f64, gear: usize, seconds: f64) -> Vec
             let p = i as f64 * speed;
             let k = p.floor() as usize;
             if k + 1 < step.len() {
-                d[at + i] += (gain * (f64::from(step[k]) + (f64::from(step[k + 1]) - f64::from(step[k])) * (p - k as f64))) as f32;
+                d[at + i] += (gain
+                    * (f64::from(step[k])
+                        + (f64::from(step[k + 1]) - f64::from(step[k])) * (p - k as f64)))
+                    as f32;
             }
             i += 1;
         }
@@ -273,7 +317,9 @@ fn car_pass(speed: f64, aside: f64, seconds: f64) -> (Vec<f32>, Vec<f32>) {
 
 /// The wind in the leaves for `seconds` as gusts roll by, from the game's own zoom, outdoors.
 fn windy(seconds: f64) -> (Vec<f32>, Vec<f32>) {
-    let Some(sound::Made::Stereo(lp)) = sound::make("leaves", RATE) else { panic!("no sound leaves") };
+    let Some(sound::Made::Stereo(lp)) = sound::make("leaves", RATE) else {
+        panic!("no sound leaves")
+    };
     let n = (seconds * RATE).round() as usize;
     let (mut left, mut right) = (vec![0f32; n], vec![0f32; n]);
     for i in 0..n {
@@ -315,16 +361,28 @@ struct Heard {
 }
 
 fn listen(args: &[String]) -> Result<i32, String> {
-    let out = arg(args, "--out").map_or_else(|| root().join("bench-results/sounds"), |o| from_root(&o));
+    let out =
+        arg(args, "--out").map_or_else(|| root().join("bench-results/sounds"), |o| from_root(&o));
     let against = arg(args, "--against");
     let against_dir = against.as_deref().map(from_root);
-    if against_dir.as_ref().is_some_and(|a| a.canonicalize().ok() == out.canonicalize().ok() && out.exists()) {
-        return Err(format!("--against {} is where this render is written (--out): it would be held to itself", against.unwrap_or_default()));
+    if against_dir
+        .as_ref()
+        .is_some_and(|a| a.canonicalize().ok() == out.canonicalize().ok() && out.exists())
+    {
+        return Err(format!(
+            "--against {} is where this render is written (--out): it would be held to itself",
+            against.unwrap_or_default()
+        ));
     }
     // The other render's sounds, read before this one writes anything.
-    let old = against_dir.as_ref().map(|d| indexed(&d.join("index.md"))).transpose()?;
+    let old = against_dir
+        .as_ref()
+        .map(|d| indexed(&d.join("index.md")))
+        .transpose()?;
     std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
-    let put = |name: &str, bytes: Vec<u8>| std::fs::write(out.join(name), bytes).map_err(|e| format!("{name}: {e}"));
+    let put = |name: &str, bytes: Vec<u8>| {
+        std::fs::write(out.join(name), bytes).map_err(|e| format!("{name}: {e}"))
+    };
     let sounds = every_sound();
     let where_ = users();
     let mut rows: Vec<String> = vec![];
@@ -338,31 +396,110 @@ fn listen(args: &[String]) -> Result<i32, String> {
         let c = centroid(&h.left, &h.right);
         let secs = h.left.len() as f64 / RATE;
         put(&format!("{}.wav", s.name), wav(&h.left, &h.right))?;
-        let used = if s.group == Group::Things { where_.get(&s.name).cloned().unwrap_or_default() } else { vec![] };
-        let who = if used.is_empty() { format!("{}{}", s.who.unwrap_or(who_of(s.group)), s.note.as_ref().map_or(String::new(), |n| format!(" ({n})"))) } else { used.join(", ") };
+        let used = if s.group == Group::Things {
+            where_.get(&s.name).cloned().unwrap_or_default()
+        } else {
+            vec![]
+        };
+        let who = if used.is_empty() {
+            format!(
+                "{}{}",
+                s.who.unwrap_or(who_of(s.group)),
+                s.note.as_ref().map_or(String::new(), |n| format!(" ({n})"))
+            )
+        } else {
+            used.join(", ")
+        };
         let shown = client_base::js::number_to_string((s.level * 1e4).round() / 1e4);
-        let plays = if s.plays == Plays::Loop { "loop" } else { "once" };
-        rows.push(format!("| `{}` | {} | {} | {plays} | {shown} | {} | {} | {} | {} | {who} |", s.name, s.group.as_str(), num(secs, 2), num(peak, 1), num(rms, 1), num(loud, 1), num(c, 0)));
-        heard.push(Heard { name: s.name.clone(), group: s.group, plays, loud, centroid: c });
-        println!("{} {} {} s  {}  level {}  peak {}  rms {} dBFS  {} LUFS  centroid {} Hz  {who}", pad_end(&s.name, 15), pad_end(s.group.as_str(), 9), pad_start(&num(secs, 2), 5), pad_end(plays, 4), pad_end(&shown, 6), pad_start(&num(peak, 1), 6), pad_start(&num(rms, 1), 6), pad_start(&num(loud, 1), 6), pad_start(&num(c, 0), 6));
+        let plays = if s.plays == Plays::Loop {
+            "loop"
+        } else {
+            "once"
+        };
+        rows.push(format!(
+            "| `{}` | {} | {} | {plays} | {shown} | {} | {} | {} | {} | {who} |",
+            s.name,
+            s.group.as_str(),
+            num(secs, 2),
+            num(peak, 1),
+            num(rms, 1),
+            num(loud, 1),
+            num(c, 0)
+        ));
+        heard.push(Heard {
+            name: s.name.clone(),
+            group: s.group,
+            plays,
+            loud,
+            centroid: c,
+        });
+        println!(
+            "{} {} {} s  {}  level {}  peak {}  rms {} dBFS  {} LUFS  centroid {} Hz  {who}",
+            pad_end(&s.name, 15),
+            pad_end(s.group.as_str(), 9),
+            pad_start(&num(secs, 2), 5),
+            pad_end(plays, 4),
+            pad_end(&shown, 6),
+            pad_start(&num(peak, 1), 6),
+            pad_start(&num(rms, 1), 6),
+            pad_start(&num(loud, 1), 6),
+            pad_start(&num(c, 0), 6)
+        );
     }
     // The same sounds heard from somewhere: in a room, through a wall, from far off.
     let from: Vec<(String, Hearing, String)> = ROOM_SIZES
         .iter()
         .map(|size| {
-            let send = ROOMS.iter().find(|r| r.0 == *size).map_or(0.0, |r| r.1.send);
-            ((format!("room-{size}")), Hearing { room: Some(size), ..Default::default() }, format!("in a {size} room (its reverb {} dB under the sound)", num(db(send), 1)))
+            let send = ROOMS
+                .iter()
+                .find(|r| r.0 == *size)
+                .map_or(0.0, |r| r.1.send);
+            (
+                (format!("room-{size}")),
+                Hearing {
+                    room: Some(size),
+                    ..Default::default()
+                },
+                format!(
+                    "in a {size} room (its reverb {} dB under the sound)",
+                    num(db(send), 1)
+                ),
+            )
         })
         .chain([
-            ("wall".to_string(), Hearing { muffle: Some(1.0), ..Default::default() }, "from another room, the camera close in on this one".to_string()),
-            ("far".to_string(), Hearing { radius: Some(95.0), ..Default::default() }, "from the play camera's farthest, 95 m".to_string()),
-            ("town".to_string(), Hearing { radius: Some(400.0), ..Default::default() }, "from the town view, 400 m".to_string()),
+            (
+                "wall".to_string(),
+                Hearing {
+                    muffle: Some(1.0),
+                    ..Default::default()
+                },
+                "from another room, the camera close in on this one".to_string(),
+            ),
+            (
+                "far".to_string(),
+                Hearing {
+                    radius: Some(95.0),
+                    ..Default::default()
+                },
+                "from the play camera's farthest, 95 m".to_string(),
+            ),
+            (
+                "town".to_string(),
+                Hearing {
+                    radius: Some(400.0),
+                    ..Default::default()
+                },
+                "from the town view, 400 m".to_string(),
+            ),
         ])
         .collect();
     let mut spaced_rows: Vec<String> = vec![];
     println!("\nheard from somewhere");
     for name in ["tv", "shower", "knock"] {
-        let sound = sounds.iter().find(|s| s.name == name).ok_or(format!("no sound {name}"))?;
+        let sound = sounds
+            .iter()
+            .find(|s| s.name == name)
+            .ok_or(format!("no sound {name}"))?;
         let dry = (sound.heard)(RATE);
         let plain = loudness(&dry.left, &dry.right, RATE);
         for (tag, hearing, words) in &from {
@@ -371,8 +508,19 @@ fn listen(args: &[String]) -> Result<i32, String> {
             let c = centroid(&h.left, &h.right);
             let file = format!("space-{name}-{tag}.wav");
             put(&file, wav(&h.left, &h.right))?;
-            spaced_rows.push(format!("| `{file}` | `{name}` {words} | {} | {} | {} |", num(loud, 1), num(loud - plain, 1), num(c, 0)));
-            println!("{} {} LUFS  {} LU  centroid {} Hz  {words}", pad_end(&file, 30), pad_start(&num(loud, 1), 6), pad_start(&num(loud - plain, 1), 6), pad_start(&num(c, 0), 6));
+            spaced_rows.push(format!(
+                "| `{file}` | `{name}` {words} | {} | {} | {} |",
+                num(loud, 1),
+                num(loud - plain, 1),
+                num(c, 0)
+            ));
+            println!(
+                "{} {} LUFS  {} LU  centroid {} Hz  {words}",
+                pad_end(&file, 30),
+                pad_start(&num(loud, 1), 6),
+                pad_start(&num(loud - plain, 1), 6),
+                pad_start(&num(c, 0), 6)
+            );
         }
     }
     for size in ROOM_SIZES {
@@ -384,7 +532,20 @@ fn listen(args: &[String]) -> Result<i32, String> {
     let mut walks: Vec<(&str, &str, f64, usize, String)> = vec![];
     for wear in ["shoe", "bare"] {
         for s in SURFACES {
-            walks.push((s, wear, 1.1, 0, format!("a walk {} on {s}", if wear == "shoe" { "in shoes" } else { "barefoot" })));
+            walks.push((
+                s,
+                wear,
+                1.1,
+                0,
+                format!(
+                    "a walk {} on {s}",
+                    if wear == "shoe" {
+                        "in shoes"
+                    } else {
+                        "barefoot"
+                    }
+                ),
+            ));
         }
     }
     walks.push(("paving", "shoe", 0.7, 1, "a jog on paving".into()));
@@ -392,35 +553,98 @@ fn listen(args: &[String]) -> Result<i32, String> {
     for (surface, wear, cycle, gear, words) in &walks {
         let d = walk(surface, wear, *cycle, *gear, 6.0);
         let loud = loudness(&d, &d, RATE);
-        let file = format!("walk-{surface}-{wear}{}.wav", match gear { 0 => "", 1 => "-jog", _ => "-run" });
+        let file = format!(
+            "walk-{surface}-{wear}{}.wav",
+            match gear {
+                0 => "",
+                1 => "-jog",
+                _ => "-run",
+            }
+        );
         put(&file, wav(&d, &d))?;
-        walk_rows.push(format!("| `{file}` | {words}, 6 s | {} | {} |", num(loud, 1), num(centroid(&d, &d), 0)));
-        println!("{} {} LUFS  centroid {} Hz  {words}", pad_end(&file, 30), pad_start(&num(loud, 1), 6), pad_start(&num(centroid(&d, &d), 0), 6));
+        walk_rows.push(format!(
+            "| `{file}` | {words}, 6 s | {} | {} |",
+            num(loud, 1),
+            num(centroid(&d, &d), 0)
+        ));
+        println!(
+            "{} {} LUFS  centroid {} Hz  {words}",
+            pad_end(&file, 30),
+            pad_start(&num(loud, 1), 6),
+            pad_start(&num(centroid(&d, &d), 0), 6)
+        );
     }
     let mut outside_rows: Vec<String> = vec![];
     println!("\nthe street and the weather");
     for (file, (left, right), words) in [
-        ("car-pass-street.wav", car_pass(30.0, 10.0, 6.0), "a car driving by at a street's speed (30 m/s on screen), 10 m from where the camera looks, left to right"),
-        ("car-pass-slow.wav", car_pass(8.0, 10.0, 10.0), "a car driving by slowly (8 m/s on screen), 10 m from where the camera looks"),
-        ("car-pass-far.wav", car_pass(30.0, 40.0, 6.0), "the same car at a street's speed, 40 m off"),
-        ("wind-gusts.wav", windy(20.0), "the wind in the leaves over 20 s of gusts"),
+        (
+            "car-pass-street.wav",
+            car_pass(30.0, 10.0, 6.0),
+            "a car driving by at a street's speed (30 m/s on screen), 10 m from where the camera looks, left to right",
+        ),
+        (
+            "car-pass-slow.wav",
+            car_pass(8.0, 10.0, 10.0),
+            "a car driving by slowly (8 m/s on screen), 10 m from where the camera looks",
+        ),
+        (
+            "car-pass-far.wav",
+            car_pass(30.0, 40.0, 6.0),
+            "the same car at a street's speed, 40 m off",
+        ),
+        (
+            "wind-gusts.wav",
+            windy(20.0),
+            "the wind in the leaves over 20 s of gusts",
+        ),
     ] {
         let loud = loudness(&left, &right, RATE);
         let (peak, _) = level(&left, &right);
         put(file, wav(&left, &right))?;
-        outside_rows.push(format!("| `{file}` | {words} | {} | {} | {} |", num(loud, 1), num(peak, 1), num(centroid(&left, &right), 0)));
-        println!("{} {} LUFS  peak {}  centroid {} Hz  {words}", pad_end(file, 30), pad_start(&num(loud, 1), 6), pad_start(&num(peak, 1), 6), pad_start(&num(centroid(&left, &right), 0), 6));
+        outside_rows.push(format!(
+            "| `{file}` | {words} | {} | {} | {} |",
+            num(loud, 1),
+            num(peak, 1),
+            num(centroid(&left, &right), 0)
+        ));
+        println!(
+            "{} {} LUFS  peak {}  centroid {} Hz  {words}",
+            pad_end(file, 30),
+            pad_start(&num(loud, 1), 6),
+            pad_start(&num(peak, 1), 6),
+            pad_start(&num(centroid(&left, &right), 0), 6)
+        );
     }
 
     // How far apart the sounds are in loudness, by what they belong to, loops and sounds played once apart.
-    let mut spread = vec!["| of | plays | sounds | quietest | median | loudest | spread | held within |".to_string(), "|---|---|---|---|---|---|---|---|".to_string()];
+    let mut spread = vec![
+        "| of | plays | sounds | quietest | median | loudest | spread | held within |".to_string(),
+        "|---|---|---|---|---|---|---|---|".to_string(),
+    ];
     for (group, range) in GUARD {
         for plays in ["loop", "once"] {
-            let mut list: Vec<&Heard> = heard.iter().filter(|h| h.group == group && h.plays == plays && h.loud.is_finite()).collect();
+            let mut list: Vec<&Heard> = heard
+                .iter()
+                .filter(|h| h.group == group && h.plays == plays && h.loud.is_finite())
+                .collect();
             list.sort_by(|a, b| a.loud.total_cmp(&b.loud));
-            let (Some(first), Some(last)) = (list.first(), list.last()) else { continue };
+            let (Some(first), Some(last)) = (list.first(), list.last()) else {
+                continue;
+            };
             let mid = list[list.len() / 2];
-            spread.push(format!("| {} | {plays} | {} | `{}` {} | {} | `{}` {} | {} LU | {} to {} |", group.as_str(), list.len(), first.name, num(first.loud, 1), num(mid.loud, 1), last.name, num(last.loud, 1), num(last.loud - first.loud, 1), client_base::js::number_to_string(range[0]), client_base::js::number_to_string(range[1])));
+            spread.push(format!(
+                "| {} | {plays} | {} | `{}` {} | {} | `{}` {} | {} LU | {} to {} |",
+                group.as_str(),
+                list.len(),
+                first.name,
+                num(first.loud, 1),
+                num(mid.loud, 1),
+                last.name,
+                num(last.loud, 1),
+                num(last.loud - first.loud, 1),
+                client_base::js::number_to_string(range[0]),
+                client_base::js::number_to_string(range[1])
+            ));
         }
     }
     let index = [
@@ -439,7 +663,11 @@ fn listen(args: &[String]) -> Result<i32, String> {
     .concat()
     .join("\n");
     put("index.md", index.into_bytes())?;
-    println!("\nwrote {} WAVs and index.md to {}", sounds.len(), out.display());
+    println!(
+        "\nwrote {} WAVs and index.md to {}",
+        sounds.len(),
+        out.display()
+    );
 
     if let Some(old) = old {
         let (mut moved, mut added, mut worst) = (vec![], vec![], 0f64);
@@ -449,15 +677,44 @@ fn listen(args: &[String]) -> Result<i32, String> {
                 continue;
             };
             let silent = !h.loud.is_finite();
-            let lu = if !silent && was_loud.is_finite() { h.loud - was_loud } else if silent == !was_loud.is_finite() { 0.0 } else { f64::INFINITY };
-            let shift = if was_centroid > 0.0 { h.centroid / was_centroid - 1.0 } else { 0.0 };
+            let lu = if !silent && was_loud.is_finite() {
+                h.loud - was_loud
+            } else if silent == !was_loud.is_finite() {
+                0.0
+            } else {
+                f64::INFINITY
+            };
+            let shift = if was_centroid > 0.0 {
+                h.centroid / was_centroid - 1.0
+            } else {
+                0.0
+            };
             worst = worst.max(lu.abs());
             if lu.abs() > 0.25 || shift.abs() > 0.02 {
-                moved.push(format!("{} {} → {} LUFS ({}{})  centroid {} → {} Hz ({}{} %){}", pad_end(&h.name, 15), pad_start(&num(was_loud, 1), 6), pad_start(&num(h.loud, 2), 6), if lu >= 0.0 { "+" } else { "" }, num(lu, 2), pad_start(&client_base::js::number_to_string(was_centroid), 6), pad_start(&num(h.centroid, 0), 6), if shift >= 0.0 { "+" } else { "" }, fixed(shift * 100.0, 1), if lu.abs() > 1.0 { "  OVER 1 LU" } else { "" }));
+                moved.push(format!(
+                    "{} {} → {} LUFS ({}{})  centroid {} → {} Hz ({}{} %){}",
+                    pad_end(&h.name, 15),
+                    pad_start(&num(was_loud, 1), 6),
+                    pad_start(&num(h.loud, 2), 6),
+                    if lu >= 0.0 { "+" } else { "" },
+                    num(lu, 2),
+                    pad_start(&client_base::js::number_to_string(was_centroid), 6),
+                    pad_start(&num(h.centroid, 0), 6),
+                    if shift >= 0.0 { "+" } else { "" },
+                    fixed(shift * 100.0, 1),
+                    if lu.abs() > 1.0 { "  OVER 1 LU" } else { "" }
+                ));
             }
         }
-        let missing: Vec<&String> = old.keys().filter(|n| !heard.iter().any(|h| &h.name == *n)).collect();
-        println!("\nagainst {}: {} moved by more than 0.25 LU or 2 % of their centroid", against.unwrap_or_default(), moved.len());
+        let missing: Vec<&String> = old
+            .keys()
+            .filter(|n| !heard.iter().any(|h| &h.name == *n))
+            .collect();
+        println!(
+            "\nagainst {}: {} moved by more than 0.25 LU or 2 % of their centroid",
+            against.unwrap_or_default(),
+            moved.len()
+        );
         for line in &moved {
             println!("{line}");
         }
@@ -465,7 +722,14 @@ fn listen(args: &[String]) -> Result<i32, String> {
             println!("new (not in the old index): {}", added.join(", "));
         }
         if !missing.is_empty() {
-            println!("missing (in the old index, not made here): {}", missing.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", "));
+            println!(
+                "missing (in the old index, not made here): {}",
+                missing
+                    .iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
         }
         if worst > 1.0 {
             eprintln!("a sound moved by {} LU, more than 1.0", num(worst, 2));
@@ -481,9 +745,22 @@ struct Timing {
 }
 
 fn time(args: &[String]) -> Result<i32, String> {
-    let runs: usize = arg(args, "--runs").map_or(Ok(3), |v| v.parse::<f64>().map(|v| (v as usize).max(1)).map_err(|_| format!("--runs {v}")))?;
-    let max_music = arg(args, "--max-music").map(|v| v.parse::<f64>().ok().filter(|m| *m > 0.0).ok_or(format!("--max-music {v}: not a time in ms"))).transpose()?;
-    const FAMILIES: [&str; 8] = ["music", "made", "outdoors", "mono", "blips", "steps", "birds", "rooms"];
+    let runs: usize = arg(args, "--runs").map_or(Ok(3), |v| {
+        v.parse::<f64>()
+            .map(|v| (v as usize).max(1))
+            .map_err(|_| format!("--runs {v}"))
+    })?;
+    let max_music = arg(args, "--max-music")
+        .map(|v| {
+            v.parse::<f64>()
+                .ok()
+                .filter(|m| *m > 0.0)
+                .ok_or(format!("--max-music {v}: not a time in ms"))
+        })
+        .transpose()?;
+    const FAMILIES: [&str; 8] = [
+        "music", "made", "outdoors", "mono", "blips", "steps", "birds", "rooms",
+    ];
     type Make = Box<dyn Fn()>;
     let mut jobs: Vec<(String, &'static str, Make)> = vec![];
     let mk = |kind: &'static str| -> Make { Box::new(move || drop(sound::make(kind, RATE))) };
@@ -497,23 +774,49 @@ fn time(args: &[String]) -> Result<i32, String> {
         jobs.push((name.into(), "outdoors", mk(name)));
     }
     for name in MONO {
-        jobs.push((name.into(), "mono", Box::new(move || drop(sound::mono::make(name, RATE)))));
+        jobs.push((
+            name.into(),
+            "mono",
+            Box::new(move || drop(sound::mono::make(name, RATE))),
+        ));
     }
     for name in BLIPS {
-        jobs.push((format!("ui-{name}"), "blips", Box::new(move || drop(sound::blips::make(name, RATE)))));
+        jobs.push((
+            format!("ui-{name}"),
+            "blips",
+            Box::new(move || drop(sound::blips::make(name, RATE))),
+        ));
     }
     for surface in SURFACES {
         for wear in FOOTWEAR {
-            jobs.push((format!("step-{surface}-{wear}"), "steps", Box::new(move || drop(sound::steps::make(surface, wear, 0, RATE)))));
+            jobs.push((
+                format!("step-{surface}-{wear}"),
+                "steps",
+                Box::new(move || drop(sound::steps::make(surface, wear, 0, RATE))),
+            ));
         }
     }
     for (i, sp) in SPECIES.iter().enumerate() {
         // (A typical bird of its species, as the catalogue lists it: the middle of its range.)
-        let voice = sound::birdsong::Voice { species: sp.name.to_string(), seed: i as f64, pitch: (sp.pitch[0] + sp.pitch[1]) / 2.0, pace: 1.0, near: 0.575 };
-        jobs.push((format!("bird-{}", sp.name), "birds", Box::new(move || drop(sound::birdsong::song(&voice, 0, RATE)))));
+        let voice = sound::birdsong::Voice {
+            species: sp.name.to_string(),
+            seed: i as f64,
+            pitch: (sp.pitch[0] + sp.pitch[1]) / 2.0,
+            pace: 1.0,
+            near: 0.575,
+        };
+        jobs.push((
+            format!("bird-{}", sp.name),
+            "birds",
+            Box::new(move || drop(sound::birdsong::song(&voice, 0, RATE))),
+        ));
     }
     for size in ROOM_SIZES {
-        jobs.push((format!("room-{size}"), "rooms", Box::new(move || drop(sound::rooms::response(size, RATE)))));
+        jobs.push((
+            format!("room-{size}"),
+            "rooms",
+            Box::new(move || drop(sound::rooms::response(size, RATE))),
+        ));
     }
     let mut timing = Timing { sounds: vec![] };
     for (name, family, make) in &jobs {
@@ -525,21 +828,91 @@ fn time(args: &[String]) -> Result<i32, String> {
         }
         timing.sounds.push((name.clone(), family, best));
     }
-    let families: Vec<(&str, f64)> = FAMILIES.iter().map(|f| (*f, timing.sounds.iter().filter(|s| s.1 == *f).map(|s| s.2).sum())).collect();
+    let families: Vec<(&str, f64)> = FAMILIES
+        .iter()
+        .map(|f| {
+            (
+                *f,
+                timing
+                    .sounds
+                    .iter()
+                    .filter(|s| s.1 == *f)
+                    .map(|s| s.2)
+                    .sum(),
+            )
+        })
+        .collect();
     let compared = arg(args, "--compare");
-    let before: Option<Value> = compared.as_deref().map(|c| std::fs::read_to_string(from_root(c)).map_err(|e| e.to_string()).and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))).transpose()?;
-    let was: BTreeMap<String, f64> = before.as_ref().and_then(|b| b["sounds"].as_array()).map(|a| a.iter().filter_map(|s| Some((s["name"].as_str()?.to_string(), s["ms"].as_f64()?))).collect()).unwrap_or_default();
+    let before: Option<Value> = compared
+        .as_deref()
+        .map(|c| {
+            std::fs::read_to_string(from_root(c))
+                .map_err(|e| e.to_string())
+                .and_then(|t| serde_json::from_str(&t).map_err(|e| e.to_string()))
+        })
+        .transpose()?;
+    let was: BTreeMap<String, f64> = before
+        .as_ref()
+        .and_then(|b| b["sounds"].as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|s| Some((s["name"].as_str()?.to_string(), s["ms"].as_f64()?)))
+                .collect()
+        })
+        .unwrap_or_default();
     let ms = |x: Option<f64>| pad_start(&x.map_or("-".into(), |x| fixed(x, 1)), 8);
-    let ratio = |a: Option<f64>, b: f64| a.filter(|a| *a > 0.0).map_or(String::new(), |a| pad_start(&format!("{}×", fixed(b / a, 2)), 7));
-    println!("{} sounds at {} Hz, the least of {runs} run{} each{}\n", timing.sounds.len(), RATE, if runs > 1 { "s" } else { "" }, compared.as_ref().map_or(String::new(), |c| format!(" (before: {c})")));
-    println!("{}", if before.is_some() { format!("{} {} {} {}  ratio", pad_end("sound", 18), pad_end("family", 9), pad_start("before", 8), pad_start("ms", 8)) } else { format!("{} {} {}", pad_end("sound", 18), pad_end("family", 9), pad_start("ms", 8)) });
+    let ratio = |a: Option<f64>, b: f64| {
+        a.filter(|a| *a > 0.0).map_or(String::new(), |a| {
+            pad_start(&format!("{}×", fixed(b / a, 2)), 7)
+        })
+    };
+    println!(
+        "{} sounds at {} Hz, the least of {runs} run{} each{}\n",
+        timing.sounds.len(),
+        RATE,
+        if runs > 1 { "s" } else { "" },
+        compared
+            .as_ref()
+            .map_or(String::new(), |c| format!(" (before: {c})"))
+    );
+    println!(
+        "{}",
+        if before.is_some() {
+            format!(
+                "{} {} {} {}  ratio",
+                pad_end("sound", 18),
+                pad_end("family", 9),
+                pad_start("before", 8),
+                pad_start("ms", 8)
+            )
+        } else {
+            format!(
+                "{} {} {}",
+                pad_end("sound", 18),
+                pad_end("family", 9),
+                pad_start("ms", 8)
+            )
+        }
+    );
     let mut by_time: Vec<&(String, &str, f64)> = timing.sounds.iter().collect();
     by_time.sort_by(|a, b| b.2.total_cmp(&a.2));
     for (name, family, t) in by_time {
         if before.is_some() {
-            println!("{} {} {} {}  {}", pad_end(name, 18), pad_end(family, 9), ms(was.get(name).copied()), ms(Some(*t)), ratio(was.get(name).copied(), *t));
+            println!(
+                "{} {} {} {}  {}",
+                pad_end(name, 18),
+                pad_end(family, 9),
+                ms(was.get(name).copied()),
+                ms(Some(*t)),
+                ratio(was.get(name).copied(), *t)
+            );
         } else {
-            println!("{} {} {}", pad_end(name, 18), pad_end(family, 9), ms(Some(*t)));
+            println!(
+                "{} {} {}",
+                pad_end(name, 18),
+                pad_end(family, 9),
+                ms(Some(*t))
+            );
         }
     }
     println!();
@@ -549,13 +922,25 @@ fn time(args: &[String]) -> Result<i32, String> {
         let b = before.as_ref().and_then(|b| b["families"][*f].as_f64());
         total_before += b.unwrap_or(0.0);
         if before.is_some() {
-            println!("{} {} {}  {}", pad_end(f, 28), ms(b), ms(Some(*t)), ratio(b, *t));
+            println!(
+                "{} {} {}  {}",
+                pad_end(f, 28),
+                ms(b),
+                ms(Some(*t)),
+                ratio(b, *t)
+            );
         } else {
             println!("{} {}", pad_end(f, 28), ms(Some(*t)));
         }
     }
     if before.is_some() {
-        println!("{} {} {}  {}", pad_end("all", 28), ms(Some(total_before)), ms(Some(total)), ratio(Some(total_before), total));
+        println!(
+            "{} {} {}  {}",
+            pad_end("all", 28),
+            ms(Some(total_before)),
+            ms(Some(total)),
+            ratio(Some(total_before), total)
+        );
     } else {
         println!("{} {}", pad_end("all", 28), ms(Some(total)));
     }
@@ -565,10 +950,20 @@ fn time(args: &[String]) -> Result<i32, String> {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let doc = json!({"rate": RATE, "runs": runs, "sounds": timing.sounds.iter().map(|s| json!({"name": s.0, "family": s.1, "ms": s.2})).collect::<Vec<_>>(), "families": families.iter().map(|f| (f.0.to_string(), json!(f.1))).collect::<serde_json::Map<_, _>>()});
-        std::fs::write(&path, format!("{}\n", serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?)).map_err(|e| e.to_string())?;
+        std::fs::write(
+            &path,
+            format!(
+                "{}\n",
+                serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+            ),
+        )
+        .map_err(|e| e.to_string())?;
         println!("\nwrote {}", path.display());
     }
-    let music = families.iter().find(|f| f.0 == "music").map_or(0.0, |f| f.1);
+    let music = families
+        .iter()
+        .find(|f| f.0 == "music")
+        .map_or(0.0, |f| f.1);
     if let Some(max) = max_music
         && music > max
     {
@@ -593,7 +988,9 @@ mod tests {
 
     #[test]
     fn the_centroid_of_a_tone_is_its_pitch() {
-        let tone: Vec<f32> = (0..48_000).map(|i| (2.0 * std::f64::consts::PI * 1000.0 * f64::from(i) / RATE).sin() as f32).collect();
+        let tone: Vec<f32> = (0..48_000)
+            .map(|i| (2.0 * std::f64::consts::PI * 1000.0 * f64::from(i) / RATE).sin() as f32)
+            .collect();
         assert!((centroid(&tone, &tone) - 1000.0).abs() < 50.0);
     }
 

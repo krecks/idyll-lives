@@ -4,7 +4,11 @@
 //! chunk for a focus lot (`ChunkPlan`); the renderer (R-17) draws the plans. No GPU code.
 
 // The TS's own literals (`6.28`, not TAU: the turns it gives), its nested ifs and its tuple-shaped caches, kept.
-#![allow(clippy::approx_constant, clippy::collapsible_if, clippy::type_complexity)]
+#![allow(
+    clippy::approx_constant,
+    clippy::collapsible_if,
+    clippy::type_complexity
+)]
 
 pub mod building_dress;
 pub mod decks;
@@ -22,16 +26,16 @@ pub mod town_buildings;
 #[cfg(test)]
 mod tests;
 
-use crate::geometry::{Geo, EASE};
+use crate::geometry::{EASE, Geo};
 use crate::house::{SilhouettePlan, SilhouetteSpec};
 use crate::model_entry::StandIn;
-use client_base::chunks::{hash_numbers, hash_string, FNV_OFFSET};
+use client_base::chunks::{FNV_OFFSET, hash_numbers, hash_string};
 use client_base::protocol_world::WorldStructure;
 use client_base::storeys::StoreyLayout;
 use painter::Painter;
 
 pub use crate::roads::street_ground::GroundLayer;
-pub use plan::{lot_dresses, StreetBase, TownStreet, NO_FOCUS};
+pub use plan::{NO_FOCUS, StreetBase, TownStreet, lot_dresses};
 pub use town_buildings::TownBuilding;
 
 /// A thin instance: x, z, scale across, scale up, yaw, and how high it stands (a thing on a top; None: left out, as the
@@ -48,7 +52,14 @@ pub struct Inst {
 
 impl Inst {
     pub fn new(x: f64, z: f64, s: f64, sy: f64, yaw: f64) -> Inst {
-        Inst { x, z, s, sy, yaw, y: None }
+        Inst {
+            x,
+            z,
+            s,
+            sy,
+            yaw,
+            y: None,
+        }
     }
     pub fn with_y(self, y: f64) -> Inst {
         Inst { y: Some(y), ..self }
@@ -154,12 +165,31 @@ impl Parts {
         props.easing(EASE);
         let mut shadows = Geo::new();
         shadows.color("#000000", 1.0);
-        Parts { props: Painter::new(props), glow: Painter::new(Geo::new()), pools: Geo::new(), shadows, walk: Geo::new(), plants: [Vec::new(), Vec::new(), Vec::new()], things: Vec::new() }
+        Parts {
+            props: Painter::new(props),
+            glow: Painter::new(Geo::new()),
+            pools: Geo::new(),
+            shadows,
+            walk: Geo::new(),
+            plants: [Vec::new(), Vec::new(), Vec::new()],
+            things: Vec::new(),
+        }
     }
 
     /// Model `key` at (x, z) (on `ground` there, if given), if the manifests have it.
     #[allow(clippy::too_many_arguments)]
-    pub fn put(&mut self, has: &dyn Fn(&str) -> bool, ground: Option<&dyn Fn(f64, f64) -> f64>, key: &str, x: f64, z: f64, yaw: f64, s: f64, sy: f64, y: f64) {
+    pub fn put(
+        &mut self,
+        has: &dyn Fn(&str) -> bool,
+        ground: Option<&dyn Fn(f64, f64) -> f64>,
+        key: &str,
+        x: f64,
+        z: f64,
+        yaw: f64,
+        s: f64,
+        sy: f64,
+        y: f64,
+    ) {
         if !has(key) {
             return;
         }
@@ -250,7 +280,12 @@ pub struct StreetPlan {
 
 /// The world's structure as the storeys read it.
 pub(crate) fn layout_of(world: &WorldStructure) -> StoreyLayout {
-    StoreyLayout { depth: world.depth, storey_depth: world.storey_depth, storeys: world.storeys, basement: world.basement }
+    StoreyLayout {
+        depth: world.depth,
+        storey_depth: world.storey_depth,
+        storeys: world.storeys,
+        basement: world.basement,
+    }
 }
 
 /// An instance's matrix (as `math.rs` composes it) into `out`: at (x, y, z), turned by `yaw`, scaled `s` across and `sy`
@@ -258,7 +293,16 @@ pub(crate) fn layout_of(world: &WorldStructure) -> StoreyLayout {
 pub fn instance_matrix(item: &Inst, flat: bool, out: &mut [f32]) {
     let q = crate::math::quat_yaw_pitch_roll(item.yaw, 0.0, 0.0);
     let mut m = [0.0; 16];
-    crate::math::compose(item.s, item.sy, if flat { 1.0 } else { item.s }, &q, item.x, item.height(), item.z, &mut m);
+    crate::math::compose(
+        item.s,
+        item.sy,
+        if flat { 1.0 } else { item.s },
+        &q,
+        item.x,
+        item.height(),
+        item.z,
+        &mut m,
+    );
     for (o, v) in out.iter_mut().zip(m.iter()) {
         *o = *v as f32;
     }

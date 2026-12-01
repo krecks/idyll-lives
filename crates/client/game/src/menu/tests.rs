@@ -6,7 +6,15 @@ use serde_json::json;
 
 const SCREEN: (f64, f64) = (1600.0, 900.0);
 
-fn plot(id: usize, x: f64, z: f64, w: f64, d: f64, entry: Option<[f64; 2]>, house: bool) -> PlotInfo {
+fn plot(
+    id: usize,
+    x: f64,
+    z: f64,
+    w: f64,
+    d: f64,
+    entry: Option<[f64; 2]>,
+    house: bool,
+) -> PlotInfo {
     serde_json::from_value(json!({
         "id": id, "name": format!("lot {id}"), "x": x, "z": z, "w": w, "d": d, "public": false,
         "entry": entry, "house": house.then_some([x + 2.0, z + 2.0, x + w - 2.0, z + d - 2.0]),
@@ -82,21 +90,59 @@ fn the_menus_shots_frame_the_built_up_main_town() {
         }
     );
     let create = base_shot(&Shot::Create, &l, SCREEN, 2.0);
-    assert_eq!((create.alpha, create.beta, create.zoom, create.sway), (Some(0.9), Some(1.3), Some(1.8), Some(0.25)));
+    assert_eq!(
+        (create.alpha, create.beta, create.zoom, create.sway),
+        (Some(0.9), Some(1.3), Some(1.8), Some(0.25))
+    );
     assert_eq!(create.minute, Some(CREATE_MINUTE));
     let over = base_shot(&Shot::Overview(frame()), &l, SCREEN, 1.6);
     assert_eq!(over.focus, built);
-    assert_eq!((over.beta, over.zoom, over.drift, over.sway), (Some(0.8), Some(1.04), Some(0.0), None));
+    assert_eq!(
+        (over.beta, over.zoom, over.drift, over.sway),
+        (Some(0.8), Some(1.04), Some(0.0), None)
+    );
     assert_eq!(over.alpha, Some(-PI / 2.0 + 0.32));
     assert_eq!(over.minute, Some(OVERVIEW_MINUTE));
     let world = base_shot(&Shot::World(frame()), &l, SCREEN, 1.6);
-    assert_eq!(world.focus, ViewRect { x: 0.0, z: 0.0, w: 600.0, d: 500.0 });
+    assert_eq!(
+        world.focus,
+        ViewRect {
+            x: 0.0,
+            z: 0.0,
+            w: 600.0,
+            d: 500.0
+        }
+    );
     assert_eq!((world.alpha, world.beta), (Some(-PI / 2.0), Some(0.62)));
     // An area: its lots and a 16 m margin; an area the world doesn't have: the whole land.
-    let far = base_shot(&Shot::Area { area: 1, frame: frame() }, &l, SCREEN, 1.6);
-    assert_eq!(far.focus, ViewRect { x: 384.0, z: 384.0, w: 52.0, d: 52.0 });
+    let far = base_shot(
+        &Shot::Area {
+            area: 1,
+            frame: frame(),
+        },
+        &l,
+        SCREEN,
+        1.6,
+    );
+    assert_eq!(
+        far.focus,
+        ViewRect {
+            x: 384.0,
+            z: 384.0,
+            w: 52.0,
+            d: 52.0
+        }
+    );
     assert_eq!(far.beta, Some(0.74));
-    let none = base_shot(&Shot::Area { area: 5, frame: frame() }, &l, SCREEN, 1.6);
+    let none = base_shot(
+        &Shot::Area {
+            area: 5,
+            frame: frame(),
+        },
+        &l,
+        SCREEN,
+        1.6,
+    );
     assert_eq!(none.focus, world.focus);
 }
 
@@ -104,8 +150,24 @@ fn the_menus_shots_frame_the_built_up_main_town() {
 fn a_lots_shot_looks_from_its_entry_side_and_mountains_lower_the_overview() {
     let (plots, mut meta) = town();
     let l = look(&plots, &meta);
-    let lot = base_shot(&Shot::Lot { plot: 0, frame: frame() }, &l, SCREEN, 1.6);
-    assert_eq!(lot.focus, ViewRect { x: 1.0, z: 10.0, w: 38.0, d: 60.0 });
+    let lot = base_shot(
+        &Shot::Lot {
+            plot: 0,
+            frame: frame(),
+        },
+        &l,
+        SCREEN,
+        1.6,
+    );
+    assert_eq!(
+        lot.focus,
+        ViewRect {
+            x: 1.0,
+            z: 10.0,
+            w: 38.0,
+            d: 60.0
+        }
+    );
     // (The entry straight down +z from the lot's middle: atan2(20, 0) = PI/2.)
     assert!((lot.alpha.unwrap() - (PI / 2.0 - PI * 0.12)).abs() < 1e-12);
     assert_eq!(lot.beta, Some(0.86));
@@ -114,15 +176,27 @@ fn a_lots_shot_looks_from_its_entry_side_and_mountains_lower_the_overview() {
     let mut land = default_landscape();
     land.mountains = Some(300.0);
     meta.world = Some(
-        serde_json::from_value(json!({ "kind": "mountain", "landscape": land })).expect("a world look"),
+        serde_json::from_value(json!({ "kind": "mountain", "landscape": land }))
+            .expect("a world look"),
     );
     let l = look(&plots, &meta);
     let over = base_shot(&Shot::Overview(frame()), &l, SCREEN, 1.6);
-    assert_eq!(over.focus, ViewRect { x: 10.0, z: 10.0, w: 80.0, d: 270.0 });
+    assert_eq!(
+        over.focus,
+        ViewRect {
+            x: 10.0,
+            z: 10.0,
+            w: 80.0,
+            d: 270.0
+        }
+    );
     assert_eq!((over.beta, over.zoom), (Some(1.42), Some(1.0)));
     // Less motion: no sway or drift, a quarter second's glide at most.
     let calm = town_shot(&Shot::Menu, &l, SCREEN, 2.4, true);
-    assert_eq!((calm.sway, calm.drift, calm.duration), (Some(0.0), Some(0.0), Some(0.25)));
+    assert_eq!(
+        (calm.sway, calm.drift, calm.duration),
+        (Some(0.0), Some(0.0), Some(0.25))
+    );
 }
 
 #[test]
@@ -130,30 +204,56 @@ fn a_shot_is_given_once_cut_first_and_again_when_its_town_or_screen_changes() {
     let (plots, meta) = town();
     let l = look(&plots, &meta);
     let mut scene = MenuScene::default();
-    assert_eq!(scene.apply(&l, SCREEN, 0.0, false), None, "nothing asked for");
+    assert_eq!(
+        scene.apply(&l, SCREEN, 0.0, false),
+        None,
+        "nothing asked for"
+    );
     scene.shoot(Shot::Overview(frame()), 1.6, false);
-    let (_, first) = scene.apply(&l, SCREEN, 1000.0, false).expect("the first shot");
+    let (_, first) = scene
+        .apply(&l, SCREEN, 1000.0, false)
+        .expect("the first shot");
     assert!(first, "the first shot cuts");
     assert!(scene.settled(1000.0));
-    assert_eq!(scene.apply(&l, SCREEN, 1100.0, false), None, "the same shot again");
+    assert_eq!(
+        scene.apply(&l, SCREEN, 1100.0, false),
+        None,
+        "the same shot again"
+    );
     scene.shoot(Shot::World(frame()), 1.6, false);
-    let (t, cut) = scene.apply(&l, SCREEN, 2000.0, false).expect("another shot");
+    let (t, cut) = scene
+        .apply(&l, SCREEN, 2000.0, false)
+        .expect("another shot");
     assert!(!cut);
     assert_eq!(t.duration, Some(1.6));
     assert!(!scene.settled(3599.0) && scene.settled(3600.0));
-    assert!(scene.apply(&l, (1280.0, 720.0), 4000.0, false).is_some(), "another screen size");
+    assert!(
+        scene.apply(&l, (1280.0, 720.0), 4000.0, false).is_some(),
+        "another screen size"
+    );
     // A cut is once: the same shot applied again later (a new town of another size) glides.
     scene.shoot(Shot::Menu, 0.0, true);
     assert!(scene.apply(&l, SCREEN, 5000.0, false).unwrap().1);
     let bigger = TownLook { width: 700.0, ..l };
     assert!(!scene.apply(&bigger, SCREEN, 6000.0, false).unwrap().1);
     // An area's shot is framed again when its box moves.
-    scene.shoot(Shot::Area { area: 1, frame: frame() }, 1.6, false);
+    scene.shoot(
+        Shot::Area {
+            area: 1,
+            frame: frame(),
+        },
+        1.6,
+        false,
+    );
     assert!(scene.apply(&l, SCREEN, 7000.0, false).is_some());
     assert!(scene.apply(&l, SCREEN, 7100.0, false).is_none());
     let mut moved = meta.clone();
     moved.areas.as_mut().unwrap()[1].x = 390.0;
-    assert!(scene.apply(&look(&plots, &moved), SCREEN, 7200.0, false).is_some());
+    assert!(
+        scene
+            .apply(&look(&plots, &moved), SCREEN, 7200.0, false)
+            .is_some()
+    );
     // A new town on screen: the next shot cuts.
     scene.attach(&l);
     assert!(scene.apply(&l, SCREEN, 8000.0, false).unwrap().1);
@@ -170,14 +270,27 @@ fn the_menus_picture_cuts_there_and_back_or_glides_and_stays() {
     scene.shoot(Shot::Overview(frame()), 1.6, false);
     let before = scene.begin_still(false);
     assert_eq!(scene.lit(), &no_highlight());
-    assert_eq!(scene.wanted.as_ref().map(|w| (&w.shot, w.duration, w.cut)), Some((&Shot::Menu, 0.0, true)));
+    assert_eq!(
+        scene.wanted.as_ref().map(|w| (&w.shot, w.duration, w.cut)),
+        Some((&Shot::Menu, 0.0, true))
+    );
     scene.end_still(before);
     assert_eq!(scene.lit(), &lit);
-    assert_eq!(scene.wanted.as_ref().map(|w| (&w.shot, w.cut)), Some((&Shot::Overview(frame()), true)));
+    assert_eq!(
+        scene.wanted.as_ref().map(|w| (&w.shot, w.cut)),
+        Some((&Shot::Overview(frame()), true))
+    );
     let before = scene.begin_still(true);
-    assert_eq!(scene.wanted.as_ref().map(|w| (w.duration, w.cut)), Some((2.4, false)));
+    assert_eq!(
+        scene.wanted.as_ref().map(|w| (w.duration, w.cut)),
+        Some((2.4, false))
+    );
     scene.end_still(before);
-    assert_eq!(scene.wanted.as_ref().map(|w| &w.shot), Some(&Shot::Menu), "a glide stays");
+    assert_eq!(
+        scene.wanted.as_ref().map(|w| &w.shot),
+        Some(&Shot::Menu),
+        "a glide stays"
+    );
     // The picture: as the screen is, at most 1920 wide.
     assert_eq!(still_size((1600.0, 900.0), 2.0), (1920, 1080));
     assert_eq!(still_size((800.0, 600.0), 1.0), (800, 600));
@@ -227,7 +340,11 @@ fn what_is_under_a_point() {
     let (plots, meta) = town();
     let l = look(&plots, &meta);
     assert_eq!(plot_at(&l, 15.0, 30.0), Some(0));
-    assert_eq!(plot_at(&l, 30.0, 30.0), None, "a lot's far edge is not in it");
+    assert_eq!(
+        plot_at(&l, 30.0, 30.0),
+        None,
+        "a lot's far edge is not in it"
+    );
     assert_eq!(plot_at(&l, 5.0, 5.0), None);
     let (road, s) = road_at(&l, 30.0, 52.0).expect("on the street");
     assert_eq!(road, 0);
@@ -237,5 +354,8 @@ fn what_is_under_a_point() {
     assert_eq!(scene.scale(None, Some([0.0; 3])), 1.0);
     assert!((scene.scale(Some([0.0, 0.0, 0.0]), Some([8.0, 0.0, 0.0])) - 1.0).abs() < 1e-12);
     assert!((scene.scale(Some([0.0, 0.0, 0.0]), Some([4.0, 0.0, 0.0])) - 0.5).abs() < 1e-12);
-    assert!((scene.scale(None, None) - 0.5).abs() < 1e-12, "the last scale found");
+    assert!(
+        (scene.scale(None, None) - 0.5).abs() < 1e-12,
+        "the last scale found"
+    );
 }

@@ -42,12 +42,33 @@ const POOL_RADIUS_MIN: f64 = 1.5;
 /// Where a garden lamp's light lands on the lawn. `row`: the ground storey's first lot row.
 pub fn garden_pool(l: &RoomLight, row: f64) -> GardenPool {
     let h = f64::max(l.y, 0.5);
-    let out = l.dir.is_some_and(|d| d[1] < 0.0 && pmath::hypot(d[0], d[2]) > 0.1);
-    let radius = f64::min(f64::max((if out { 1.2 } else { 2.0 }) * h, POOL_RADIUS_MIN), l.range.unwrap_or(4.5));
-    let along = if out { let d = l.dir.unwrap(); (radius * 0.9) / pmath::hypot(d[0], d[2]) } else { 0.0 };
+    let out = l
+        .dir
+        .is_some_and(|d| d[1] < 0.0 && pmath::hypot(d[0], d[2]) > 0.1);
+    let radius = f64::min(
+        f64::max((if out { 1.2 } else { 2.0 }) * h, POOL_RADIUS_MIN),
+        l.range.unwrap_or(4.5),
+    );
+    let along = if out {
+        let d = l.dir.unwrap();
+        (radius * 0.9) / pmath::hypot(d[0], d[2])
+    } else {
+        0.0
+    };
     let strength = f64::min((l.power.unwrap_or(1.0) * POOL_GAIN) / (h * h), POOL_MAX);
     let d = l.dir.unwrap_or([0.0; 3]);
-    GardenPool { x: l.x + d[0] * along, y: 0.0, z: l.z - row + d[2] * along, radius, depth: None, half: None, strength, lamp: l.lamp, room: None, covers: None }
+    GardenPool {
+        x: l.x + d[0] * along,
+        y: 0.0,
+        z: l.z - row + d[2] * along,
+        radius,
+        depth: None,
+        half: None,
+        strength,
+        lamp: l.lamp,
+        room: None,
+        covers: None,
+    }
 }
 
 /// A lit room's window pool's measures (`tuned('windowPool', ...)`).
@@ -59,9 +80,18 @@ pub struct WindowPool {
 }
 
 pub static WINDOW_POOL: LazyLock<WindowPool> = LazyLock::new(|| {
-    let v = tuned("windowPool", &json!({ "near": 0.1, "far": 3.4, "spread": 0.7, "strength": 0.32 })).into_owned();
+    let v = tuned(
+        "windowPool",
+        &json!({ "near": 0.1, "far": 3.4, "spread": 0.7, "strength": 0.32 }),
+    )
+    .into_owned();
     let n = |k: &str| v[k].as_f64().unwrap_or(f64::NAN);
-    WindowPool { near: n("near"), far: n("far"), spread: n("spread"), strength: n("strength") }
+    WindowPool {
+        near: n("near"),
+        far: n("far"),
+        spread: n("spread"),
+        strength: n("strength"),
+    }
 });
 
 /// What `window_pools` reads of the world.
@@ -73,9 +103,21 @@ pub struct PoolWorld<'a> {
 }
 
 /// The pools of light the viewed house's lit rooms throw on the garden through their ground-floor windows.
-pub fn window_pools(world: &PoolWorld, ground: &dyn Fn(f64) -> bool, row: f64, in_view: &dyn Fn(f64, f64) -> bool, curtain_at: Option<&dyn Fn(&str) -> Option<f64>>) -> Vec<GardenPool> {
+pub fn window_pools(
+    world: &PoolWorld,
+    ground: &dyn Fn(f64) -> bool,
+    row: f64,
+    in_view: &dyn Fn(f64, f64) -> bool,
+    curtain_at: Option<&dyn Fn(&str) -> Option<f64>>,
+) -> Vec<GardenPool> {
     let w = world.width;
-    let room_at = |x: f64, z: f64| if x >= 0.0 && z >= 0.0 && x < w && z < world.depth && ground(z) { world.rooms.get((z * w + x) as usize).copied().unwrap_or(0) as f64 } else { 0.0 };
+    let room_at = |x: f64, z: f64| {
+        if x >= 0.0 && z >= 0.0 && x < w && z < world.depth && ground(z) {
+            world.rooms.get((z * w + x) as usize).copied().unwrap_or(0) as f64
+        } else {
+            0.0
+        }
+    };
     struct Run {
         axis: Axis,
         line: f64,
@@ -91,7 +133,11 @@ pub fn window_pools(world: &PoolWorld, ground: &dyn Fn(f64) -> bool, row: f64, i
         if o.kind != DoorOrWindow::Window || !ground(e.z) || !in_view(e.x, e.z) {
             continue;
         }
-        let a = if e.axis == Axis::H { room_at(e.x, e.z - 1.0) } else { room_at(e.x - 1.0, e.z) };
+        let a = if e.axis == Axis::H {
+            room_at(e.x, e.z - 1.0)
+        } else {
+            room_at(e.x - 1.0, e.z)
+        };
         let b = room_at(e.x, e.z);
         if (a == 0.0) == (b == 0.0) {
             continue;
@@ -99,10 +145,22 @@ pub fn window_pools(world: &PoolWorld, ground: &dyn Fn(f64) -> bool, row: f64, i
         let out = if a == 0.0 { -1.0 } else { 1.0 };
         let room = if a == 0.0 { b } else { a };
         let line = if e.axis == Axis::H { e.z } else { e.x };
-        let key = (if e.axis == Axis::H { 0 } else { 1 }, line as i64, out as i64, room as i64);
+        let key = (
+            if e.axis == Axis::H { 0 } else { 1 },
+            line as i64,
+            out as i64,
+            room as i64,
+        );
         let run = runs.entry(key).or_insert_with(|| {
             keys.push(key);
-            Run { axis: e.axis, line, out, room, at: Vec::new(), covers: HashMap::new() }
+            Run {
+                axis: e.axis,
+                line,
+                out,
+                room,
+                at: Vec::new(),
+                covers: HashMap::new(),
+            }
         });
         let along = if e.axis == Axis::H { e.x } else { e.z };
         run.at.push(along);
@@ -111,11 +169,17 @@ pub fn window_pools(world: &PoolWorld, ground: &dyn Fn(f64) -> bool, row: f64, i
             run.covers.insert(along as i64, c);
         }
     }
-    let WindowPool { near, far, spread, strength } = *WINDOW_POOL;
+    let WindowPool {
+        near,
+        far,
+        spread,
+        strength,
+    } = *WINDOW_POOL;
     let mut pools = Vec::new();
     for k in keys {
         let run = runs.get_mut(&k).unwrap();
-        run.at.sort_by(|p, q| p.partial_cmp(q).unwrap_or(std::cmp::Ordering::Equal));
+        run.at
+            .sort_by(|p, q| p.partial_cmp(q).unwrap_or(std::cmp::Ordering::Equal));
         let mut i = 0;
         while i < run.at.len() {
             let mut j = i;
@@ -126,11 +190,38 @@ pub fn window_pools(world: &PoolWorld, ground: &dyn Fn(f64) -> bool, row: f64, i
             let wide = (run.at[j] + 1.0 - run.at[i]) / 2.0 + spread;
             let foot = run.line + run.out * near;
             let plus = run.out > 0.0;
-            let covers = (!run.covers.is_empty()).then(|| run.at[i..=j].iter().map(|a| run.covers.get(&(*a as i64)).copied().unwrap_or(-1.0)).collect());
+            let covers = (!run.covers.is_empty()).then(|| {
+                run.at[i..=j]
+                    .iter()
+                    .map(|a| run.covers.get(&(*a as i64)).copied().unwrap_or(-1.0))
+                    .collect()
+            });
             let pool = if run.axis == Axis::H {
-                GardenPool { x: along, y: 0.0, z: foot - row, radius: wide, depth: Some(far), half: Some(if plus { Half::ZPlus } else { Half::ZMinus }), strength, lamp: None, room: Some(run.room), covers }
+                GardenPool {
+                    x: along,
+                    y: 0.0,
+                    z: foot - row,
+                    radius: wide,
+                    depth: Some(far),
+                    half: Some(if plus { Half::ZPlus } else { Half::ZMinus }),
+                    strength,
+                    lamp: None,
+                    room: Some(run.room),
+                    covers,
+                }
             } else {
-                GardenPool { x: foot, y: 0.0, z: along - row, radius: far, depth: Some(wide), half: Some(if plus { Half::XPlus } else { Half::XMinus }), strength, lamp: None, room: Some(run.room), covers }
+                GardenPool {
+                    x: foot,
+                    y: 0.0,
+                    z: along - row,
+                    radius: far,
+                    depth: Some(wide),
+                    half: Some(if plus { Half::XPlus } else { Half::XMinus }),
+                    strength,
+                    lamp: None,
+                    room: Some(run.room),
+                    covers,
+                }
             };
             pools.push(pool);
             i = j + 1;
@@ -168,10 +259,15 @@ pub fn back_edges_of(x: f64, z: f64, w: f64, d: f64, rot: f64) -> Vec<String> {
 
 /// How much of a window pool's light comes through (0..1): all of it but on the edges with curtains drawn shut over them.
 pub fn curtains_let_through(pool: &GardenPool, shut: &HashSet<i64>) -> f64 {
-    let Some(covers) = &pool.covers else { return 1.0 };
+    let Some(covers) = &pool.covers else {
+        return 1.0;
+    };
     if shut.is_empty() {
         return 1.0;
     }
-    let drawn = covers.iter().filter(|&&id| id >= 0.0 && shut.contains(&(id as i64))).count() as f64;
+    let drawn = covers
+        .iter()
+        .filter(|&&id| id >= 0.0 && shut.contains(&(id as i64)))
+        .count() as f64;
     1.0 - (drawn / covers.len() as f64) * (1.0 - CURTAIN_LEAK)
 }

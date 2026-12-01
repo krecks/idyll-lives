@@ -8,12 +8,12 @@
 //! The TS keeps per-array `WeakMap` caches (pairs, runs, decks, sign places); here each call works its answer out again.
 
 use super::road_meshes::RoadLevels;
-use crate::geometry::{encode_finish, Geo, V3};
+use crate::geometry::{Geo, V3, encode_finish};
 use client_base::pmath;
 use client_base::protocol_town::{RoadKind, RoadPlan};
 use client_base::road_kinds::{is_separated, kind_info, oneway_of};
-use client_worldgen::roads_basics::{left_of, lengths, point_at, Pt};
-use client_worldgen::roads_index::{raised_spans, RoadIndex};
+use client_worldgen::roads_basics::{Pt, left_of, lengths, point_at};
+use client_worldgen::roads_index::{RoadIndex, raised_spans};
 use client_worldgen::roads_query::nearest;
 use std::collections::BTreeMap;
 
@@ -32,7 +32,17 @@ pub struct Motorway {
     pub apart: f64,
     pub clear: f64,
 }
-pub const MOTORWAY: Motorway = Motorway { inner: 0.55, lane: 3.5, base: 0.6, top: 0.2, high: 0.85, foot: 0.08, kink: 0.28, apart: 24.0, clear: 6.4 };
+pub const MOTORWAY: Motorway = Motorway {
+    inner: 0.55,
+    lane: 3.5,
+    base: 0.6,
+    top: 0.2,
+    high: 0.85,
+    foot: 0.08,
+    kink: 0.28,
+    apart: 24.0,
+    clear: 6.4,
+};
 /// The barrier's concrete (a vertex colour in the plain finish: no material of its own).
 pub const BARRIER_CONCRETE: &str = "#A8A59D";
 pub fn barrier_finish() -> f64 {
@@ -93,7 +103,12 @@ pub struct MotorwayPair {
 /// `MOTORWAY.apart` of its edge at its own middle and runs the other way (or, one-way either way, alongside).
 pub fn motorway_pairs(roads: &[RoadPlan]) -> BTreeMap<usize, MotorwayPair> {
     let mut out = BTreeMap::new();
-    let ways: Vec<usize> = roads.iter().enumerate().filter(|(_, r)| r.kind == Some(RoadKind::Motorway) && r.points.len() >= 2).map(|(i, _)| i).collect();
+    let ways: Vec<usize> = roads
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.kind == Some(RoadKind::Motorway) && r.points.len() >= 2)
+        .map(|(i, _)| i)
+        .collect();
     for &i in &ways {
         let a = &roads[i];
         let ls = lengths(&a.points);
@@ -106,7 +121,9 @@ pub fn motorway_pairs(roads: &[RoadPlan]) -> BTreeMap<usize, MotorwayPair> {
             }
             let b = &roads[j];
             let near = nearest(&b.points, p[0], p[1], None);
-            if near.dist > (a.width + b.width) / 2.0 + MOTORWAY.apart || best.is_some_and(|(_, d)| near.dist >= d) {
+            if near.dist > (a.width + b.width) / 2.0 + MOTORWAY.apart
+                || best.is_some_and(|(_, d)| near.dist >= d)
+            {
                 continue;
             }
             let lb = lengths(&b.points);
@@ -114,8 +131,19 @@ pub fn motorway_pairs(roads: &[RoadPlan]) -> BTreeMap<usize, MotorwayPair> {
             if (q.t[0] * t[0] + q.t[1] * t[1]).abs() < 0.9 {
                 continue;
             }
-            let side = if (q.p[0] - p[0]) * t[1] - (q.p[1] - p[1]) * t[0] >= 0.0 { 1 } else { -1 };
-            best = Some((MotorwayPair { other: j, side, verge: f64::max(0.0, near.dist - (a.width + b.width) / 2.0) }, near.dist));
+            let side = if (q.p[0] - p[0]) * t[1] - (q.p[1] - p[1]) * t[0] >= 0.0 {
+                1
+            } else {
+                -1
+            };
+            best = Some((
+                MotorwayPair {
+                    other: j,
+                    side,
+                    verge: f64::max(0.0, near.dist - (a.width + b.width) / 2.0),
+                },
+                near.dist,
+            ));
         }
         if let Some((pair, _)) = best {
             out.insert(i, pair);
@@ -135,7 +163,11 @@ pub fn inside_with(pairs: &BTreeMap<usize, MotorwayPair>, roads: &[RoadPlan], ri
     if let Some(p) = pairs.get(&ri) {
         return p.side;
     }
-    if oneway_of(roads[ri].kind, roads[ri].oneway) < 0 { 1 } else { -1 }
+    if oneway_of(roads[ri].kind, roads[ri].oneway) < 0 {
+        1
+    } else {
+        -1
+    }
 }
 
 /// A point on the line between two carriageways: where, how far along each (m), and the verge between their edges (m).
@@ -167,10 +199,23 @@ pub fn barrier_runs(a: &RoadPlan, b: &RoadPlan) -> Vec<Vec<BarrierPoint>> {
         let here = point_at(&a.points, sa, &ls_a);
         let (p, t) = (here.p, here.t);
         let d = index.distance(0, p[0], p[1], Some(touch + MOTORWAY.apart));
-        let sb = if d < f64::INFINITY { index.along(0, p[0], p[1]) } else { 0.0 };
-        let q = if d < f64::INFINITY { Some(point_at(&b.points, sb, &ls_b)) } else { None };
+        let sb = if d < f64::INFINITY {
+            index.along(0, p[0], p[1])
+        } else {
+            0.0
+        };
+        let q = if d < f64::INFINITY {
+            Some(point_at(&b.points, sb, &ls_b))
+        } else {
+            None
+        };
         // (Beside it: alongside, not where its end turns away, nor past its end.)
-        let beside = q.filter(|q| d >= touch - 1.0 && (q.t[0] * t[0] + q.t[1] * t[1]).abs() > 0.9 && sb > 0.01 && sb < ls_b[ls_b.len() - 1] - 0.01);
+        let beside = q.filter(|q| {
+            d >= touch - 1.0
+                && (q.t[0] * t[0] + q.t[1] * t[1]).abs() > 0.9
+                && sb > 0.01
+                && sb < ls_b[ls_b.len() - 1] - 0.01
+        });
         let Some(q) = beside else {
             if run.len() > 1 {
                 runs.push(std::mem::take(&mut run));
@@ -178,7 +223,13 @@ pub fn barrier_runs(a: &RoadPlan, b: &RoadPlan) -> Vec<Vec<BarrierPoint>> {
             run.clear();
             continue;
         };
-        run.push(BarrierPoint { x: (p[0] + q.p[0]) / 2.0, z: (p[1] + q.p[1]) / 2.0, sa, sb, verge: f64::max(0.0, d - touch) });
+        run.push(BarrierPoint {
+            x: (p[0] + q.p[0]) / 2.0,
+            z: (p[1] + q.p[1]) / 2.0,
+            sa,
+            sb,
+            verge: f64::max(0.0, d - touch),
+        });
     }
     if run.len() > 1 {
         runs.push(run);
@@ -208,7 +259,11 @@ pub fn all_barriers(roads: &[RoadPlan]) -> Vec<PairRuns> {
         if a > b && pairs.get(&b).is_some_and(|p| p.other == a) {
             continue;
         }
-        out.push(PairRuns { a, b, runs: barrier_runs(&roads[a], &roads[b]) });
+        out.push(PairRuns {
+            a,
+            b,
+            runs: barrier_runs(&roads[a], &roads[b]),
+        });
     }
     out
 }
@@ -221,7 +276,16 @@ fn profile(plain: bool) -> Vec<[f64; 2]> {
     if plain {
         return vec![[-b, 0.0], [-t, m.high], [t, m.high], [b, 0.0]];
     }
-    vec![[-b, 0.0], [-b, m.foot], [-b + 0.11, m.kink], [-t, m.high], [t, m.high], [b - 0.11, m.kink], [b, m.foot], [b, 0.0]]
+    vec![
+        [-b, 0.0],
+        [-b, m.foot],
+        [-b + 0.11, m.kink],
+        [-t, m.high],
+        [t, m.high],
+        [b - 0.11, m.kink],
+        [b, m.foot],
+        [b, 0.0],
+    ]
 }
 
 /// The barrier along `run` into `g` (its concrete as a vertex colour in the plain finish), standing at `y(p)` (the
@@ -242,7 +306,13 @@ pub fn barrier(g: &mut Geo, run: &[BarrierPoint], y: &dyn Fn(&BarrierPoint) -> f
             [(b.z - a.z) / l, -(b.x - a.x) / l]
         })
         .collect();
-    let at = |i: usize, [u, v]: [f64; 2]| -> V3 { [run[i].x + left[i][0] * u, ys[i] + v, run[i].z + left[i][1] * u] };
+    let at = |i: usize, [u, v]: [f64; 2]| -> V3 {
+        [
+            run[i].x + left[i][0] * u,
+            ys[i] + v,
+            run[i].z + left[i][1] * u,
+        ]
+    };
     for i in 0..run.len() - 1 {
         for k in 0..prof.len() - 1 {
             let (p, q) = (prof[k], prof[k + 1]);
@@ -252,7 +322,13 @@ pub fn barrier(g: &mut Geo, run: &[BarrierPoint], y: &dyn Fn(&BarrierPoint) -> f
             let l = if l == 0.0 { 1.0 } else { l };
             let (nu, nv) = (-dv / l, du / l);
             let l2 = left[i];
-            g.poly(&[at(i, p), at(i + 1, p), at(i + 1, q), at(i, q)], [l2[0] * nu, nv, l2[1] * nu], None, None, None);
+            g.poly(
+                &[at(i, p), at(i + 1, p), at(i + 1, q), at(i, q)],
+                [l2[0] * nu, nv, l2[1] * nu],
+                None,
+                None,
+                None,
+            );
         }
     }
     // Its two ends.
@@ -292,7 +368,13 @@ impl DeckLevels<'_> {
         let reach = MOTORWAY.clear / f64::max(0.02, kind_info(self.roads[i].kind).grade);
         let mut y = 0.0_f64;
         for &[a, b] in spans {
-            let off = if s < a { a - s } else if s > b { s - b } else { 0.0 };
+            let off = if s < a {
+                a - s
+            } else if s > b {
+                s - b
+            } else {
+                0.0
+            };
             let t = f64::max(0.0, 1.0 - off / reach);
             y = y.max(MOTORWAY.clear * t * t * (3.0 - 2.0 * t));
         }
@@ -302,9 +384,21 @@ impl DeckLevels<'_> {
 
 impl RoadLevels for DeckLevels<'_> {
     fn road(&self, road: &RoadPlan, s: f64) -> f64 {
-        let Some(i) = self.index(road) else { return 0.0 };
+        let Some(i) = self.index(road) else {
+            return 0.0;
+        };
         if let Some(ramp) = self.ramps[i] {
-            let t = f64::max(0.0, f64::min(1.0, if ramp.from == 0 { 1.0 - s / ramp.length } else { s / ramp.length }));
+            let t = f64::max(
+                0.0,
+                f64::min(
+                    1.0,
+                    if ramp.from == 0 {
+                        1.0 - s / ramp.length
+                    } else {
+                        s / ramp.length
+                    },
+                ),
+            );
             return ramp.y * t * t * (3.0 - 2.0 * t);
         }
         self.deck(i, s)
@@ -323,7 +417,11 @@ pub fn deck_levels(roads: &[RoadPlan]) -> Option<DeckLevels<'_>> {
     if raised.iter().all(|s| s.is_empty()) {
         return None;
     }
-    let mut levels = DeckLevels { roads, raised, ramps: vec![None; roads.len()] };
+    let mut levels = DeckLevels {
+        roads,
+        raised,
+        ramps: vec![None; roads.len()],
+    };
     // A ramp's height from its merging end's (the carriageway's there) down to its other.
     for (ri, r) in roads.iter().enumerate() {
         let e = if r.ends[0] == client_base::protocol_town::RoadEnd::Merge {
@@ -336,7 +434,11 @@ pub fn deck_levels(roads: &[RoadPlan]) -> Option<DeckLevels<'_>> {
         if r.points.len() < 2 {
             continue;
         }
-        let p = if e == 0 { r.points[0] } else { r.points[r.points.len() - 1] };
+        let p = if e == 0 {
+            r.points[0]
+        } else {
+            r.points[r.points.len() - 1]
+        };
         let mut y = 0.0_f64;
         for (ci, c) in roads.iter().enumerate() {
             if levels.raised[ci].is_empty() {
@@ -349,7 +451,11 @@ pub fn deck_levels(roads: &[RoadPlan]) -> Option<DeckLevels<'_>> {
         }
         let ls = lengths(&r.points);
         if y > 0.0 {
-            levels.ramps[ri] = Some(Ramp { from: e, y, length: ls[ls.len() - 1] });
+            levels.ramps[ri] = Some(Ramp {
+                from: e,
+                y,
+                length: ls[ls.len() - 1],
+            });
         }
     }
     Some(levels)
@@ -456,7 +562,13 @@ const LOW_DECK_STEP: f64 = 4.0;
 /// the motorways' carriageways, plainly, into `g`: a deck's two sides from its parapet's top down to under its slab, its
 /// parapets' faces to the road and its underside; on a world with no built surface (`levels` from `deck_levels`, `solid`),
 /// a ramp up to one walled down to the ground.
-pub fn low_decks(g: &mut Geo, roads: &[RoadPlan], levels: Option<&dyn RoadLevels>, solid: bool, spans_of: &dyn Fn(&RoadPlan) -> Vec<[f64; 2]>) {
+pub fn low_decks(
+    g: &mut Geo,
+    roads: &[RoadPlan],
+    levels: Option<&dyn RoadLevels>,
+    solid: bool,
+    spans_of: &dyn Fn(&RoadPlan) -> Vec<[f64; 2]>,
+) {
     g.color(OVERPASS_CONCRETE, barrier_finish());
     let pairs = motorway_pairs(roads);
     for (ri, road) in roads.iter().enumerate() {
@@ -485,7 +597,10 @@ pub fn low_decks(g: &mut Geo, roads: &[RoadPlan], levels: Option<&dyn RoadLevels
             for &[s0, s1] in list {
                 let n = f64::max(1.0, ((s1 - s0) / LOW_DECK_STEP).ceil()) as usize;
                 for k in 0..n {
-                    let (a, b) = (s0 + ((s1 - s0) * k as f64) / n as f64, s0 + ((s1 - s0) * (k + 1) as f64) / n as f64);
+                    let (a, b) = (
+                        s0 + ((s1 - s0) * k as f64) / n as f64,
+                        s0 + ((s1 - s0) * (k + 1) as f64) / n as f64,
+                    );
                     let (pa, pb) = (walk.at(a), walk.at(b));
                     let (ya, yb) = (y_at(a), y_at(b));
                     let pt = |q: &(Pt, Pt), off: f64, y: f64| -> V3 {
@@ -499,12 +614,49 @@ pub fn low_decks(g: &mut Geo, roads: &[RoadPlan], levels: Option<&dyn RoadLevels
                         let sf = f64::from(side);
                         let o = sf * half;
                         let out: V3 = [pa.1[1] * sf, 0.0, -pa.1[0] * sf];
-                        let (ba, bb) = if down { (0.0, 0.0) } else { (ya - OVERPASS.slab, yb - OVERPASS.slab) };
-                        g.poly(&[pt(&pa, o, ba), pt(&pb, o, bb), pt(&pb, o, yb + OVERPASS.parapet), pt(&pa, o, ya + OVERPASS.parapet)], out, None, None, None);
-                        g.poly(&[pt(&pa, o, ya + OVERPASS.parapet), pt(&pb, o, yb + OVERPASS.parapet), pt(&pb, o, yb), pt(&pa, o, ya)], [-out[0], 0.0, -out[2]], None, None, None);
+                        let (ba, bb) = if down {
+                            (0.0, 0.0)
+                        } else {
+                            (ya - OVERPASS.slab, yb - OVERPASS.slab)
+                        };
+                        g.poly(
+                            &[
+                                pt(&pa, o, ba),
+                                pt(&pb, o, bb),
+                                pt(&pb, o, yb + OVERPASS.parapet),
+                                pt(&pa, o, ya + OVERPASS.parapet),
+                            ],
+                            out,
+                            None,
+                            None,
+                            None,
+                        );
+                        g.poly(
+                            &[
+                                pt(&pa, o, ya + OVERPASS.parapet),
+                                pt(&pb, o, yb + OVERPASS.parapet),
+                                pt(&pb, o, yb),
+                                pt(&pa, o, ya),
+                            ],
+                            [-out[0], 0.0, -out[2]],
+                            None,
+                            None,
+                            None,
+                        );
                     }
                     if !down {
-                        g.poly(&[pt(&pa, half, ya - OVERPASS.slab), pt(&pa, -half, ya - OVERPASS.slab), pt(&pb, -half, yb - OVERPASS.slab), pt(&pb, half, yb - OVERPASS.slab)], [0.0, -1.0, 0.0], None, None, None);
+                        g.poly(
+                            &[
+                                pt(&pa, half, ya - OVERPASS.slab),
+                                pt(&pa, -half, ya - OVERPASS.slab),
+                                pt(&pb, -half, yb - OVERPASS.slab),
+                                pt(&pb, half, yb - OVERPASS.slab),
+                            ],
+                            [0.0, -1.0, 0.0],
+                            None,
+                            None,
+                            None,
+                        );
                     }
                 }
             }
@@ -512,7 +664,16 @@ pub fn low_decks(g: &mut Geo, roads: &[RoadPlan], levels: Option<&dyn RoadLevels
     }
     for PairRuns { a, b, runs } in all_barriers(roads) {
         for run in &runs {
-            barrier(g, run, &|q| levels.map_or(0.0, |l| (l.road(&roads[a], q.sa) + l.road(&roads[b], q.sb)) / 2.0), true);
+            barrier(
+                g,
+                run,
+                &|q| {
+                    levels.map_or(0.0, |l| {
+                        (l.road(&roads[a], q.sa) + l.road(&roads[b], q.sb)) / 2.0
+                    })
+                },
+                true,
+            );
         }
     }
 }
@@ -551,7 +712,16 @@ pub fn sign_spots(roads: &[RoadPlan], levels: Option<&dyn RoadLevels>) -> Vec<Si
     let y_of = |(r, s): &(usize, f64)| levels.map_or(0.0, |l| l.road(&roads[*r], *s));
     sign_places(roads)
         .iter()
-        .map(|p| SignSpot { x: p.x, z: p.z, yaw: p.yaw, y: if p.on.len() > 1 { (y_of(&p.on[0]) + y_of(&p.on[1])) / 2.0 } else { y_of(&p.on[0]) } })
+        .map(|p| SignSpot {
+            x: p.x,
+            z: p.z,
+            yaw: p.yaw,
+            y: if p.on.len() > 1 {
+                (y_of(&p.on[0]) + y_of(&p.on[1])) / 2.0
+            } else {
+                y_of(&p.on[0])
+            },
+        })
         .collect()
 }
 
@@ -564,19 +734,41 @@ fn sign_places(roads: &[RoadPlan]) -> Vec<SignPlace> {
         if ramp.kind != Some(RoadKind::Ramp) || ramp.points.len() < 2 {
             continue;
         }
-        let e = if ramp.ends[0] == RoadEnd::Merge { 0 } else if ramp.ends[1] == RoadEnd::Merge { 1 } else { continue };
-        let way = if oneway_of(ramp.kind, ramp.oneway) < 0 { -1.0 } else { 1.0 };
+        let e = if ramp.ends[0] == RoadEnd::Merge {
+            0
+        } else if ramp.ends[1] == RoadEnd::Merge {
+            1
+        } else {
+            continue;
+        };
+        let way = if oneway_of(ramp.kind, ramp.oneway) < 0 {
+            -1.0
+        } else {
+            1.0
+        };
         let ls = lengths(&ramp.points);
         let total = ls[ls.len() - 1];
         // (Leaving: its cars go from its merging end; joining: towards it.)
         let leaves = (e == 0) == (way > 0.0);
-        let mp = if e == 0 { ramp.points[0] } else { ramp.points[ramp.points.len() - 1] };
-        let ci = roads.iter().position(|c| c.kind == Some(RoadKind::Motorway) && c.points.len() >= 2 && nearest(&c.points, mp[0], mp[1], None).dist <= c.width / 2.0);
+        let mp = if e == 0 {
+            ramp.points[0]
+        } else {
+            ramp.points[ramp.points.len() - 1]
+        };
+        let ci = roads.iter().position(|c| {
+            c.kind == Some(RoadKind::Motorway)
+                && c.points.len() >= 2
+                && nearest(&c.points, mp[0], mp[1], None).dist <= c.width / 2.0
+        });
         if leaves {
             if let Some(ci) = ci {
                 let c = &roads[ci];
                 let cls = lengths(&c.points);
-                let c_way = if oneway_of(c.kind, c.oneway) < 0 { -1.0 } else { 1.0 };
+                let c_way = if oneway_of(c.kind, c.oneway) < 0 {
+                    -1.0
+                } else {
+                    1.0
+                };
                 let at = nearest(&c.points, mp[0], mp[1], Some(&cls)).s;
                 let outside = -f64::from(inside_with(&pairs, roads, ci));
                 for before in SIGN_BEFORE {
@@ -586,7 +778,12 @@ fn sign_places(roads: &[RoadPlan]) -> Vec<SignPlace> {
                     }
                     let here = point_at(&c.points, s, &cls);
                     let [x, z] = aside(here.p, here.t, outside * (c.width / 2.0 + SIGN_OUT));
-                    out.push(SignPlace { x, z, yaw: facing(here.t, c_way), on: vec![(ci, s)] });
+                    out.push(SignPlace {
+                        x,
+                        z,
+                        yaw: facing(here.t, c_way),
+                        on: vec![(ci, s)],
+                    });
                 }
                 // In the gore: the first place along the ramp it has parted from the carriageway far enough, midway between.
                 let index = RoadIndex::new(std::slice::from_ref(c));
@@ -608,21 +805,36 @@ fn sign_places(roads: &[RoadPlan]) -> Vec<SignPlace> {
                     }
                     let q = point_at(&c.points, near.s, &cls).p;
                     // (Midway across the gap, out from both roads' middles: their edges half the gap away each.)
-                    let f = (ramp.width / 2.0 + gap / 2.0) / (if near.dist == 0.0 { 1.0 } else { near.dist });
-                    out.push(SignPlace { x: p[0] + (q[0] - p[0]) * f, z: p[1] + (q[1] - p[1]) * f, yaw: facing(t, way), on: vec![(rk, s), (ci, near.s)] });
+                    let f = (ramp.width / 2.0 + gap / 2.0)
+                        / (if near.dist == 0.0 { 1.0 } else { near.dist });
+                    out.push(SignPlace {
+                        x: p[0] + (q[0] - p[0]) * f,
+                        z: p[1] + (q[1] - p[1]) * f,
+                        yaw: facing(t, way),
+                        on: vec![(rk, s), (ci, near.s)],
+                    });
                     break;
                 }
             }
         }
         if !leaves {
             // By the street where it begins: on its right as the game shows it, a little way in.
-            let s = if e == 0 { total - SIGN_RAMP_IN } else { SIGN_RAMP_IN };
+            let s = if e == 0 {
+                total - SIGN_RAMP_IN
+            } else {
+                SIGN_RAMP_IN
+            };
             if s <= 0.0 || s >= total {
                 continue;
             }
             let here = point_at(&ramp.points, s, &ls);
             let [x, z] = aside(here.p, here.t, way * (ramp.width / 2.0 + SIGN_OUT));
-            out.push(SignPlace { x, z, yaw: facing(here.t, way), on: vec![(rk, s)] });
+            out.push(SignPlace {
+                x,
+                z,
+                yaw: facing(here.t, way),
+                on: vec![(rk, s)],
+            });
         }
     }
     out
