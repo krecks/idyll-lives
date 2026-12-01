@@ -683,12 +683,17 @@ async function dragBy(page, a, b, button) {
  * `closeTo` on the Rust client (`--client rs`), by the player's own moves on its stage (U-07B): the stage says where the
  * main town's centre is on screen, how far the camera is, and the box its shots frame (`__shell.setup.stage`); the
  * right button drags the centre to the middle of that box, the middle button tilts it (`TILT_PX` 0.005 a px) and the
- * wheel zooms in at it (`exp(-deltaY · 0.0015)`). Only `'centre'`.
+ * wheel zooms in at it (`exp(-deltaY · 0.0015)`). `'centre'`, or a ground point (where the town editor says it is).
  */
 async function closeToRs(page, at, metres, tilt) {
-  const stage = () => page.evaluate(() => window.__shell?.setup?.stage ?? null);
+  // (A ground point `[x, z]` is where the town editor says it is on screen, U-07D; else the main town's centre.)
+  const where = (s) => (Array.isArray(at) ? page.evaluate((p) => window.__townEditor?.bench?.('screen', p).then((v) => v && [v.x, v.y]), at).catch(() => null) : s?.centre);
+  const stage = async () => {
+    const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
+    return s && { ...s, centre: await where(s) };
+  };
   const s = await stage();
-  if (at !== 'centre' || !s?.up || !s.centre || !s.distance) return false;
+  if ((at !== 'centre' && !Array.isArray(at)) || !s?.up || !s.centre || !s.distance) return false;
   // (A tag takes the pointer and the wheel, as on the TS: each gesture starts at the nearest point with no tag on it.)
   const bare = (at) =>
     page.evaluate(([x, y]) => {
@@ -732,9 +737,18 @@ function revealOnClick(page) {
   proto.__revealing = true;
   const click = proto.click;
   proto.click = async function (options) {
-    for (let k = 0; k < 16; k++) {
+    for (let k = 0, moved = false; k < 16; k++) {
       const box = await this.boundingBox().catch(() => null);
-      if (!box || (box.width > 0 && box.height > 0)) break;
+      if (!box) break;
+      if (box.width > 0 && box.height > 0) {
+        // (Scrolled: the mirror follows the drawn panel within a frame or two; clicked once it stands still.)
+        if (!moved) break;
+        await this.page().waitForTimeout(200);
+        const again = await this.boundingBox().catch(() => null);
+        if (again && again.y === box.y) break;
+        continue;
+      }
+      moved = true;
       const panel = await this.page().locator('.side .panel').boundingBox().catch(() => null);
       if (!panel) break;
       await this.page().mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);

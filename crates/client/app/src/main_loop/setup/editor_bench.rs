@@ -691,6 +691,8 @@ impl NewGame {
                         num(2).unwrap_or(0.0),
                     ),
                     "built" => look.built(),
+                    // (Where a ground point is on screen, if the stage is under it.)
+                    "screen" => look.screen(num(0).unwrap_or(0.0), num(1).unwrap_or(0.0)).unwrap_or(Value::Null),
                     // (What a press at a screen point would pick: the ground there and the thing.)
                     "pick" => {
                         let (x, y) = (num(0).unwrap_or(0.0), num(1).unwrap_or(0.0));
