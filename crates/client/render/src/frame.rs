@@ -208,6 +208,8 @@ pub struct Frame<'r> {
     pub step: f64,
     /// The shown clock (ms): it runs only on drawn scene frames, so wind and clouds stop while held.
     pub shown_ms: f64,
+    /// The wind's clock (s): the shown clock's, or `Renderer::held_wind`.
+    pub wind_s: f64,
     /// The frame time (ms, the frame callback's clock).
     pub now: f64,
     /// The budgeted jobs that run in this frame.
@@ -308,6 +310,9 @@ pub struct Renderer {
     /// The last drawn frame's time (ms).
     last: Option<f64>,
     shown_ms: f64,
+    /// The bench's `?wind=<s>`: the wind's clock held there (the grass's gusts and the plants' sway stand in the same
+    /// places on every page, the TS's too: the picture tools' pairs). None: the shown clock's.
+    pub held_wind: Option<f64>,
 }
 
 impl Renderer {
@@ -335,6 +340,7 @@ impl Renderer {
             resolution,
             last: None,
             shown_ms: 0.0,
+            held_wind: None,
             timing,
             gpu,
         };
@@ -479,6 +485,7 @@ impl Renderer {
             kind,
             step,
             shown_ms: self.shown_ms,
+            wind_s: self.held_wind.unwrap_or(self.shown_ms / 1000.0),
             now,
             jobs,
             diag: self.diag,

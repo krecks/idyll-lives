@@ -2,7 +2,7 @@
 // and the woods' trunks, foliage and leaf cards, drawn as `surface.wgsl` draws a placed thing, with:
 // - the wind: a height²-weighted bend in gusts (a two-sine sway along `WIND_DIR`, phased by where the copy stands),
 //   and on leaves a flutter in world metres (the copy's scale divided out; none with `FLAG_WIND_STILL`, a part grown
-//   from nothing), by the shown clock (`frame.eye.w`) times the wind's strength (`frame.plants.x`);
+//   from nothing), by the wind's clock (`frame.eye.w`: `Frame::wind_s`) times the wind's strength (`frame.plants.x`);
 // - the leaves' tint (`LEAVES`): a hue and value a plant from the hash of where it stands, tops lighter and warmer and
 //   undersides darker, less on a conifer's blue-green, the tops a grey by night; petals keep their colour but go most
 //   of the way to grey by night;

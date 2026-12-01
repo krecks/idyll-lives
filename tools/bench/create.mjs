@@ -73,6 +73,9 @@
  *                                            the Street tool there too)
  *     --keep-place                           no arrow key in step 1's place grid: the place asked for (`--code`) kept
  *     --thread main                          `--client rs`: the client on the page's main thread (default its worker)
+ *     --wind 12                              the wind's clock held at 12 s on either client (`?wind=`, a dev page or a bench
+ *                                            build): the grass's gusts and the plants' sway in the same places in both
+ *                                            clients' pictures (default: each page's own clock)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
@@ -108,7 +111,9 @@ const editSizes = flag('edit-sizes', '1920x1080,740x1000')
   .map(([width, height]) => ({ width, height }));
 const editParts = new Set(flag('edit', 'lots,buildup,villages').split(','));
 const layoutParts = new Set(flag('layout', 'zones,streets').split(','));
-const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : ''];
+// (`--wind <s>`: the wind's clock held on either client, `?wind=`: the gusts in the same places on both pictures.)
+const wind = flag('wind', null);
+const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', wind !== null ? `wind=${Number(wind)}` : ''];
 const port = Number(flag('port', '5184'));
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
 const out = flag('out', join(ROOT, 'bench-results', `create-${stamp}`));
