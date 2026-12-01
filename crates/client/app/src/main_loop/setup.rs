@@ -79,9 +79,34 @@ struct Layout {
     key: String,
     plan: Option<NeighbourhoodDraft>,
     preview: Option<client_base::protocol_world::WorldStructure>,
+    /// How many times an edited layout was settled and its preview shown (U-07G).
+    shown: u32,
+    /// What its plan would build (`uses_summary`), worked out once a plan: `set_plan` forgets it.
+    summary: std::cell::OnceCell<client_worldgen::proposal::UsesSummary>,
 }
 
 impl Layout {
+    /// What the plan would build, as the panel says it (worked out once a plan: a pointer move must not).
+    fn summary(&self) -> client_worldgen::proposal::UsesSummary {
+        *self
+            .summary
+            .get_or_init(|| uses_summary(layout_plan(&self.like()), Some(&self.proposal)))
+    }
+
+    fn set_plan(&mut self, plan: Option<NeighbourhoodDraft>) {
+        self.plan = plan;
+        self.summary = std::cell::OnceCell::new();
+    }
+
+    /// The key the land stage shows its preview under: another for each edited layout shown.
+    fn stage_key(&self) -> String {
+        if self.shown == 0 {
+            self.key.clone()
+        } else {
+            format!("{}#{}", self.key, self.shown)
+        }
+    }
+
     fn like(&self) -> LayoutLike<'_> {
         LayoutLike {
             key: &self.key,
@@ -457,6 +482,8 @@ impl NewGame {
                     plan: read(v["plan"].take())?,
                     key: p.key,
                     preview: None,
+                    shown: 0,
+                    summary: Default::default(),
                 })
             }
             None => None,
@@ -677,6 +704,10 @@ impl NewGame {
     /// Input the screens did not take, to the stage up. Whether it took it.
     pub fn stage_event(&mut self, event: &client_web::events::Input) -> bool {
         if self.land_up() {
+            // (Step 2's: the town editor's tool in hand first, U-07G.)
+            if self.ui.step == Step::Streets {
+                return self.stage_input(event);
+            }
             self.land_stage.event(event)
         } else {
             // (The town editor's tool in hand first, U-07D.)
@@ -726,19 +757,22 @@ impl NewGame {
                 .land
                 .as_ref()
                 .zip(self.land_preview.as_ref())
-                .map(|((_, k), w)| (k, w)),
+                .map(|((_, k), w)| (k.clone(), w)),
             _ => self
                 .layout
                 .as_ref()
-                .and_then(|l| Some((&l.key, l.preview.as_ref()?))),
+                .and_then(|l| Some((l.stage_key(), l.preview.as_ref()?))),
         };
         if let Some((key, world)) = shown {
-            self.land_stage.view.show(key, world);
+            self.land_stage.view.show(&key, world);
         }
         let shaping = self.ui.step == Step::Land && self.ui.shape.on;
-        if !shaping {
-            // (The brush put down: its cursor goes with it.)
-            self.land_stage.view.cursor(None);
+        if self.ui.step == Step::Land {
+            // (The brush put down: its cursor goes with it. No town editor's zones on step 1's land.)
+            if !shaping {
+                self.land_stage.view.cursor(None);
+            }
+            self.land_stage.view.clear_editor();
         }
         self.land_stage.shaping = shaping;
         if shaping
@@ -1477,11 +1511,12 @@ impl NewGame {
         }
         // (Steps 1 and 2's panel stays until the land is on the stage.)
         let wanted = match self.ui.step {
-            Step::Land => self.land.as_ref().map(|l| l.1.as_str()),
-            Step::Streets => self.layout.as_ref().map(|l| l.key.as_str()),
+            Step::Land => self.land.as_ref().map(|l| l.1.clone()),
+            Step::Streets => self.layout.as_ref().map(|l| l.stage_key()),
             _ => None,
         };
-        if self.land_due && (wanted.is_none() || self.land_stage.view.shown() == wanted) {
+        if self.land_due && (wanted.is_none() || self.land_stage.view.shown() == wanted.as_deref())
+        {
             self.land_due = false;
             self.made_all = true;
             if let Some(m) = &mut self.ui.making {
@@ -1867,6 +1902,8 @@ impl NewGame {
                     key,
                     plan: town.plan,
                     preview: Some(town.preview),
+                    shown: 0,
+                    summary: Default::default(),
                 });
                 (self.land_due, self.made_all) = (true, false);
                 self.build_seed = 0.0;
@@ -2069,7 +2106,7 @@ impl NewGame {
                 u.ready = self.layout.is_some() && u.making.is_none();
                 if let Some(l) = &self.layout {
                     let plan = layout_plan(&l.like());
-                    let z = uses_summary(plan, Some(&l.proposal));
+                    let z = l.summary();
                     u.summary = client_game::editor::layout_api::summary_line(&z);
                     u.tagline = tagline(&l.draft);
                     u.figures = vec![

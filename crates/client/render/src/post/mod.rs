@@ -354,6 +354,9 @@ impl Post {
             4
         };
         let mut bytes = 0;
+        // (A new contact map is all zero, all shaded: drawn once at least, even once faded out. Found with New game's
+        // land stage resized at its whole land's shot, U-07G: the roads and the water black.)
+        self.contact_drawn = 1.0;
         let contact = self.ao.as_ref().map(|[ao, blur]| {
             // (Copied out by the tests.)
             let depth_texture = made(

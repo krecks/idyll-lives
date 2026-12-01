@@ -417,7 +417,8 @@ fn road_sig(r: &RoadPlan) -> String {
 /// Step 3's streets put into the layout too, so they don't make the town be built again: the roads `after` (the built
 /// town's plan after an edit) has that `before` hadn't, added to `layout`'s roads (each once), and those `before` had that
 /// `after` hasn't (a road split or bent by the new one's junction, a street undone or removed) taken out where the layout
-/// has them. The layout itself when that changes none of its roads.
+/// has them. A road renamed is renamed where the layout has it (else a street drawn later could take its old name, which
+/// the layout still gave it: "Two roads called …" in step 2, U-07G). The layout itself when that changes none of its roads.
 pub fn added_streets(
     layout: &NeighbourhoodDraft,
     before: &NeighbourhoodDraft,
@@ -445,8 +446,20 @@ pub fn added_streets(
         .copied()
         .filter(|g| had.contains(&road_sig(g)))
         .collect();
-    // (Nothing the layout has went, and nothing drawn: the layout as it was.)
-    if fresh.is_empty() && in_layout.is_empty() {
+    let named: std::collections::BTreeMap<String, &Option<String>> =
+        before.roads.iter().map(|r| (road_sig(r), &r.name)).collect();
+    let renamed: std::collections::BTreeMap<String, Option<String>> = after
+        .roads
+        .iter()
+        .map(|r| (road_sig(r), r))
+        .filter(|(sig, r)| named.get(sig).is_some_and(|n| **n != r.name))
+        .map(|(sig, r)| (sig, r.name.clone()))
+        .collect();
+    // (Nothing the layout has went or was renamed, and nothing drawn: the layout as it was.)
+    if fresh.is_empty()
+        && in_layout.is_empty()
+        && !layout.roads.iter().any(|r| renamed.contains_key(&road_sig(r)))
+    {
         return layout.clone();
     }
     let piece_of = |r: &RoadPlan| {
@@ -468,7 +481,13 @@ pub fn added_streets(
         .roads
         .iter()
         .filter(|r| !out.contains(&road_sig(r)))
-        .cloned()
+        .map(|r| match renamed.get(&road_sig(r)) {
+            Some(name) => RoadPlan {
+                name: name.clone(),
+                ..r.clone()
+            },
+            None => r.clone(),
+        })
         .collect();
     roads.extend(added);
     NeighbourhoodDraft {
@@ -794,4 +813,42 @@ pub fn households_ahead(
         },
     ));
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::added_streets;
+    use client_worldgen::town_types::NeighbourhoodDraft;
+    use serde_json::json;
+
+    fn plan(roads: serde_json::Value) -> NeighbourhoodDraft {
+        serde_json::from_value(json!({ "name": "Ashby", "width": 400.0, "depth": 400.0, "slots": [], "roads": roads,
+            "greens": [], "households": [] }))
+        .expect("a plan")
+    }
+
+    fn road(x0: f64, z0: f64, x1: f64, z1: f64, name: &str) -> serde_json::Value {
+        json!({ "points": [[x0, z0], [x1, z1]], "width": 10.0, "ends": ["out", "out"], "kind": "street", "name": name })
+    }
+
+    fn names(d: &NeighbourhoodDraft) -> Vec<&str> {
+        d.roads.iter().map(|r| r.name.as_deref().unwrap_or("")).collect()
+    }
+
+    #[test]
+    fn a_road_renamed_in_step_3_is_renamed_in_the_layout() {
+        let built = plan(json!([road(0.0, 100.0, 400.0, 100.0, "High Street")]));
+        let renamed = plan(json!([road(0.0, 100.0, 400.0, 100.0, "Bench Street")]));
+        let layout = added_streets(&built, &built, &renamed);
+        assert_eq!(names(&layout), ["Bench Street"]);
+        // (A street drawn later takes the old name: one road of that name in the layout.)
+        let later = plan(json!([
+            road(0.0, 100.0, 400.0, 100.0, "Bench Street"),
+            road(200.0, 100.0, 200.0, 300.0, "High Street")
+        ]));
+        assert_eq!(names(&added_streets(&layout, &renamed, &later)), ["Bench Street", "High Street"]);
+        // (A road the layout hasn't got renamed: the layout as it was.)
+        let other = plan(json!([road(0.0, 50.0, 400.0, 50.0, "Back Lane")]));
+        assert_eq!(added_streets(&other, &built, &renamed), other);
+    }
 }

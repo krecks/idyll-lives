@@ -96,12 +96,12 @@ Small:
 
 ## After p4-large (2026-12-01: U-07D partial, U-07E partial, U-07F accepted; all merged, c9c206f3e)
 Needed for P4:
-- Step 2's layout session: the town editor's tools on U-07E's land stage, the zones overlay, road meshes and zone outlines; then create.mjs's layout session on RS.
+- ~~Step 2's layout session: the town editor's tools on U-07E's land stage, the zones overlay, road meshes and zone outlines; then create.mjs's layout session on RS.~~ Done (U-07G, `p4/layout-session`): `create.mjs --shots 2,layout` runs clean on RS in both thread modes; step 2's pairs 6.7 / 12 % at 1920 × 1080 (was 23.5 / 59), the narrow layout (740 × 1000) not the TS's; left in render-plan/notes/U-07G.md (narrow layout, Move the town, the roads' light edges).
 - Showing an edited town at step 3 makes a new game each time: RS 7.3–9.1 s vs TS 0.7–2.4 s. Update the stage's town in place instead.
-- create.mjs edit session's 2 RS-only faults: the flats not put down after the close-up; back to step 2 lists "Two roads called Birch Street" (find which client is right). Edit session on the main thread not run.
+- create.mjs edit session's 2 RS-only faults: the flats not put down after the close-up; ~~back to step 2 lists "Two roads called Birch Street" (find which client is right)~~ (U-07G: both clients' rule had the hole, a step-3 rename not carried into the layout; fixed in both). Edit session on the main thread not run.
 - land.mjs's 4 faults: the range's ghost (`svg.ghost path`: a shell mirror kind) and 3 "street isn't on the landscape's surface" (R-13's shared surface).
 Look (pairs outside the line):
-- Step 1 4.5–6.3 mean / 10–20 %, step 2 23.5 / 59 %, editor pairs 7.2–11.8 / 15–27 % (4 outliers, the camera far out after a remake), Creation 7.8–9.5 / 19–27 %: mostly the stage's town renderer (grass and leaf pixels, softer picture), the stage's resident (R-20).
+- Step 1 4.5–6.3 mean / 10–20 %, step 2 ~~23.5 / 59 %~~ 6.7 / 12 % (U-07G: land 4.3, panel 12.9; 740 × 1000 61–71: no narrow layout), editor pairs 7.2–11.8 / 15–27 % (4 outliers, the camera far out after a remake), Creation 7.8–9.5 / 19–27 %: mostly the stage's town renderer (grass and leaf pixels, softer picture), the stage's resident (R-20).
 Game:
 - Earth on built land refused in the game's Land tab (raise across the road 0 m, TS 0.57); woods not regrown after an in-game stroke. Creation inside a running game not built.
 Sizes:
