@@ -6,6 +6,7 @@
 //! A step keeps what it made with the key of what it was made from (`client_logic::new_game`): going back and on
 //! again with nothing changed keeps it; a changed step before makes it again.
 
+mod editor;
 mod faces;
 mod stage;
 
@@ -201,6 +202,8 @@ pub struct NewGame {
     /// How often `fill` ran and how long it took in all (ms; `__shell.setup.fills`, bench builds).
     #[cfg(feature = "bench")]
     fills: (u32, f64),
+    /// The town editor of steps 2 and 3 (U-07D).
+    pub te: editor::Part,
 }
 
 /// `fut`, unless a newer job is asked meanwhile: then it is dropped (the town worker's ask cancelled) and None.
@@ -296,6 +299,7 @@ impl NewGame {
             faces_filled: Default::default(),
             #[cfg(feature = "bench")]
             fills: (0, 0.0),
+            te: editor::Part::default(),
         };
         me.ui.making = Some(Making {
             title: "A new land".into(),
@@ -546,11 +550,10 @@ impl NewGame {
     /// neighbours come in now, as the town file plays a household: the first offered, staying in its home, no homes
     /// filled (only the houses are seen).
     fn stage_town(&mut self) {
-        let Some((_, key)) = &self.world else { return };
-        if self.stage.is(key) {
+        let Some(key) = self.stage_key() else { return };
+        if self.stage.is(&key) {
             return;
         }
-        let key = key.clone();
         let seed = people_seed_of(&self.code.code());
         if self.lived.as_ref().map(|l| &l.1) != Some(&people_key(&key, seed)) {
             self.populate(None);
@@ -583,7 +586,9 @@ impl NewGame {
 
     /// The stage is drawn: a town on it, in steps 3 to 5.
     pub fn stage_up(&self) -> bool {
-        self.stage.shown && matches!(self.ui.step, Step::Town | Step::Household | Step::Home)
+        // (While an edited town is made, the one before stays drawn: U-07D.)
+        self.stage.drawn().is_some()
+            && matches!(self.ui.step, Step::Town | Step::Household | Step::Home)
     }
 
     /// The stage's game, while it is drawn.
@@ -613,6 +618,7 @@ impl NewGame {
             self.stage.clear();
         }
         let s = f64::from(scale);
+        (self.te.canvas, self.te.scale) = ((width, height), scale);
         let [l, t, r, b] = client_ui::screens::setup::stage_box(
             [(width / s) as f32, (height / s) as f32],
             self.ui.step,
@@ -634,6 +640,8 @@ impl NewGame {
                 .map(|h| h.slot),
             // (A home chosen to move to: the camera goes to it.)
             Step::Home => self.chosen.map(|h| h.slot),
+            // (A problem pressed in the editor's list: its lot.)
+            Step::Town => self.te.glide,
             _ => None,
         };
         #[cfg(feature = "bench")]
@@ -658,9 +666,12 @@ impl NewGame {
         // The tags laid out over the town as now framed (in interface px for the screens).
         let tags = if self.stage_up() {
             let order = |kind: &str| TAG_ORDER.iter().position(|k| *k == kind).unwrap_or(3) as f64;
+            // (None while a tool of the editor's is in hand, as `TownStage`'s.)
+            let hand = self.te.tool_in_hand();
             let labels: Vec<(usize, f64, bool, &str, &str)> = self
                 .labels
                 .iter()
+                .filter(|_| !hand)
                 .map(|l| {
                     let (title, sub) = (l.title.as_str(), l.sub.as_str());
                     (l.plot, order(l.kind), l.kind == "home", title, sub)
@@ -719,6 +730,10 @@ impl NewGame {
                         self.click_home(slot);
                     }
                 }
+                Step::Town => {
+                    self.te.glide = None;
+                    self.editor_clicked(clicked);
+                }
                 _ => {}
             }
             self.fill();
@@ -729,6 +744,24 @@ impl NewGame {
 
     /// What the player asked for, done.
     pub fn act(&mut self, now: f64, link: &client_web::worker::Link) -> Option<NewGameRequest> {
+        // (Bench builds: `window.__townEditor`, answered by `editor_hook`.)
+        #[cfg(feature = "bench")]
+        if !std::mem::replace(&mut self.te.hooked, true) {
+            link.to_shell(&client_web::worker::ToShell::Hooks(
+                [
+                    "draft",
+                    "settling",
+                    "state",
+                    "bench",
+                    "hover",
+                    "startFrames",
+                    "stopFrames",
+                ]
+                .map(|m| format!("__townEditor.{m}"))
+                .to_vec(),
+            ));
+        }
+        self.editor_act();
         let mut request = None;
         let asks = std::mem::take(&mut self.ui.asks);
         if asks.is_empty() {
@@ -787,7 +820,13 @@ impl NewGame {
                     self.build_seed = roll();
                     self.build();
                 }
-                Ask::Next => self.next(),
+                Ask::Next => {
+                    if !matches!(self.ui.step, Step::Streets | Step::Town)
+                        || self.editor_may_go_on()
+                    {
+                        self.next();
+                    }
+                }
                 Ask::Back => self.back(),
                 Ask::ShowOthers => {
                     if let Some((town, _)) = &self.lived {
@@ -1085,7 +1124,8 @@ impl NewGame {
         if changed || self.faces_filled != (self.faces.answered, self.faces.shading) {
             self.fill();
         }
-        more || self.remake_at.is_some() || self.made_all
+        let editing = self.editor_tick(now);
+        more || editing || self.remake_at.is_some() || self.made_all
     }
 
     /// The steps as `window.__shell.setup` says them (bench builds): the step, the card looked at, the making panel's
@@ -1184,6 +1224,8 @@ impl NewGame {
                 self.build_seed = 0.0;
             }
             Ok(TownResult::Build(town)) => {
+                (self.te.kept.built, self.te.kept.shown) =
+                    (Some((key.clone(), town.plan, town.marks)), 0);
                 self.world = Some((town.draft, key));
                 self.stage_town();
             }

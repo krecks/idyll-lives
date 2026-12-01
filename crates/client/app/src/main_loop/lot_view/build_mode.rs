@@ -101,6 +101,8 @@ pub struct BuildMode {
     pub calls: Vec<Value>,
     /// The thing under the pointer (bench builds say it).
     pub picked: Option<f64>,
+    /// New game's town editor's ghosts over the stage's town (U-07D), added to the overlays' veil.
+    pub stage_ghosts: Option<client_render::interact::mesh::Mesh>,
 }
 
 fn rect(plot: [f64; 4]) -> ViewRect {
@@ -262,9 +264,14 @@ impl BuildMode {
         }
         let mut lit = Lighting::default();
         lighting_at(minute, &LOOK, &mut lit);
-        let lists = self
+        let mut lists = self
             .interact
             .meshes(camera.eye, camera.target, &lit, now, &|_, _| 0.0);
+        if let Some(g) = &self.stage_ghosts {
+            let base = lists[1].vertices.len() as u32;
+            lists[1].vertices.extend_from_slice(&g.vertices);
+            lists[1].indices.extend(g.indices.iter().map(|i| i + base));
+        }
         overlay.upload(gpu, &lists);
         lot.touch();
         animating

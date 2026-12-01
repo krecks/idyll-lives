@@ -219,6 +219,21 @@ impl<W: Clone + 'static, H: EditorHost<W>> TownEditorState<W, H> {
         self.changed();
     }
 
+    /// The edits made, as the session keeps them (none: no town to edit).
+    pub fn history(&self) -> Option<&TownHistory> {
+        self.session.as_ref().map(|s| &s.history)
+    }
+
+    /// When a timer of the session's is next due (the host's clock, ms): frames are wanted till then.
+    pub fn next_due(&self) -> Option<f64> {
+        self.session.as_ref().and_then(|s| s.next_due())
+    }
+
+    /// What the cards set (read).
+    pub fn choices_ref(&self) -> &Choices {
+        &self.choices
+    }
+
     /// The tools of the step, in its palette's order.
     pub fn tools(&self) -> &[ToolInfo] {
         &self.tools

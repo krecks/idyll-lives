@@ -115,6 +115,38 @@ impl super::LotView {
         self.menus.as_mut().map(|m| &mut m.rig)
     }
 
+    /// New game's town editor's ghosts drawn over the stage's town (U-07D: `menuScene.ghosts`), no thinner on screen than
+    /// their least widths at `metres_per_px`; None: none.
+    pub fn set_stage_ghosts(
+        &mut self,
+        ghosts: Option<&client_base::render_types::TownGhosts>,
+        metres_per_px: f64,
+    ) {
+        use client_render::interact::town_ghosts::{Drape, stepped, town_ghosts};
+        let lower = self.drawn_lower();
+        let mesh = ghosts.map(|g| {
+            let mut m = client_render::interact::mesh::Mesh::default();
+            let plots = self.world.as_ref().map(|w| w.plots.clone());
+            let house = |x: f64, z: f64| {
+                let p = plots
+                    .as_ref()?
+                    .iter()
+                    .find(|p| x >= p.x && x < p.x + p.w && z >= p.z && z < p.z + p.d)?;
+                Some((p.house?, p.storeys.unwrap_or(1.0)))
+            };
+            let height = |x: f64, z: f64| self.land_height(x, z) - lower;
+            let drape = Drape {
+                height: &height,
+                house: &house,
+                scale: stepped(metres_per_px),
+            };
+            town_ghosts(&mut m, g, &drape);
+            m
+        });
+        self.build.stage_ghosts = mesh;
+        self.build.interact.changed = true;
+    }
+
     /// The town on screen, as the simulation sent it.
     pub fn stage_world(&self) -> Option<&std::rc::Rc<World>> {
         self.world.as_ref()

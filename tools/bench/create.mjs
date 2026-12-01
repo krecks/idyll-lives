@@ -571,6 +571,42 @@ function benchHelpers() {
 }
 
 /**
+ * `benchHelpers` on the Rust client (`--client rs`): the same `window.__bench`, each helper worked out in the client
+ * over the editor's plan (`__townEditor.bench(name, args)`, U-07D), the frames the client's own (`startFrames`,
+ * `stopFrames`).
+ */
+function benchHelpersRs() {
+  const ed = window.__townEditor;
+  const call = (name) => (...args) => ed.bench(name, args);
+  window.__bench = Object.fromEntries(['lot', 'road', 'spots', 'stroke', 'buildable', 'civicSpots', 'villageSpots', 'village', 'villageMoves', 'zoneStroke', 'zones', 'built'].map((n) => [n, call(n)]));
+  Object.assign(window.__bench, { startFrames: () => ed.startFrames(), stopFrames: () => ed.stopFrames(), state: () => ed.state() });
+  return true;
+}
+
+/**
+ * The editor's own work per pointer move over `points` (the tool in hand's `hover`, timed in the page; the Rust client
+ * times its own: `__townEditor.hover`).
+ */
+const hoverWork = (page, points) =>
+  page.evaluate(
+    async ([pts, rs]) => {
+      if (rs) return window.__townEditor.hover(pts);
+      const tool = window.__townEditor.stageTool;
+      const times = [];
+      for (let k = 0; k < 5; k++)
+        for (const p of pts) {
+          const t0 = performance.now();
+          tool.hover(p.x + k, p.y);
+          times.push(performance.now() - t0);
+        }
+      times.sort((a, b) => a - b);
+      const q = (k) => times[Math.min(times.length - 1, Math.floor(times.length * k))] ?? 0;
+      return { each: times.reduce((a, b) => a + b, 0) / (times.length || 1), median: q(0.5), p95: q(0.95), max: times[times.length - 1] ?? 0 };
+    },
+    [points, rs],
+  );
+
+/**
  * A scripted session in the step's editor (see the top of this file): step 2's layout (`step` 'layout': the zone
  * brush and the Street tool) or step 3's built town ('edit': lots, build-up, villages). Each step shot at every edit
  * size, each edit's way to the town settled again measured, the frames while a tool's ghost follows the pointer.
@@ -670,13 +706,37 @@ async function closeToRs(page, at, metres, tilt) {
 /** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
 const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
 
+/**
+ * `--client rs`: an element of the side panel scrolled out of its view is brought into it before a click, by the wheel
+ * over the panel. (The TS panel is a DOM scroll area Playwright scrolls itself; the Rust client's mirror gives a clipped
+ * element no size, `layout::clipped`: so the tool scrolls the drawn panel as a player would.) Selectors unchanged.
+ */
+function revealOnClick(page) {
+  const proto = Object.getPrototypeOf(page.locator('body'));
+  if (proto.__revealing) return;
+  proto.__revealing = true;
+  const click = proto.click;
+  proto.click = async function (options) {
+    for (let k = 0; k < 16; k++) {
+      const box = await this.boundingBox().catch(() => null);
+      if (!box || (box.width > 0 && box.height > 0)) break;
+      const panel = await this.page().locator('.side .panel').boundingBox().catch(() => null);
+      if (!panel) break;
+      await this.page().mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+      await this.page().mouse.wheel(0, box.y <= panel.y + 2 ? -240 : 240);
+      await this.page().waitForTimeout(150);
+    }
+    return click.call(this, options);
+  };
+}
+
 async function editSession(page, renderer, shootAs, setStep, step, parts) {
-  if (rs) return fault(`${renderer} ${step}: the town editor's session is not in the Rust client (U-07's open point)`);
   setStep(step);
+  if (rs) revealOnClick(page);
   const [first] = editSizes;
   await page.setViewportSize(first);
   await page.waitForTimeout(2500);
-  await page.evaluate(benchHelpers);
+  await page.evaluate(rs ? benchHelpersRs : benchHelpers);
   const bench = (fn, arg) => page.evaluate(fn, arg);
   const state = () => bench(() => window.__bench.state());
   let n = 0;
@@ -762,12 +822,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       await tool('lot');
       const f = await along();
       // The editor's own work per pointer move (the lot fitted, its ghost made and handed to the renderer), apart from the frame.
-      const each = await bench((pts) => {
-        const tool = window.__townEditor.stageTool;
-        const t0 = performance.now();
-        for (let k = 0; k < 5; k++) for (const p of pts) tool.hover(p.x + k, p.y);
-        return (performance.now() - t0) / (pts.length * 5);
-      }, spots);
+      const each = (await hoverWork(page, spots)).each;
       console.log(`create: ${renderer} edit: frames while the lot's ghost follows the pointer: ${line(f)} (with no tool in hand: ${line(bare)}); the editor's own work ${each.toFixed(2)} ms a pointer move`);
     }
     let placed = false;
@@ -906,22 +961,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       return bench(() => window.__bench.stopFrames());
     };
     /** The editor's own work per pointer move along `a` to `b` (the street worked out, its ghost made and handed to the renderer). */
-    const perMove = (a, b) =>
-      bench(
-        ([a, b]) => {
-          const tool = window.__townEditor.stageTool;
-          const n = 60;
-          const times = [];
-          for (let k = 0; k <= n; k++) {
-            const t0 = performance.now();
-            tool.hover(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n);
-            times.push(performance.now() - t0);
-          }
-          times.sort((x, y) => x - y);
-          return { median: times[n >> 1], p95: times[Math.floor(n * 0.95)], max: times[n] };
-        },
-        [a, b],
-      );
+    const perMove = (a, b) => hoverWork(page, Array.from({ length: 61 }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / 60, y: a.y + ((b.y - a.y) * k) / 60 })));
     /** The Street tool taken again: a street half drawn dropped. */
     const anew = async () => {
       await tool('select');

@@ -212,6 +212,11 @@ pub struct Setup {
     pub tags: Vec<StageTag>,
     pub blocks: Vec<[f32; 4]>,
     pub asks: Vec<Ask>,
+    /// Steps 2 and 3: the town editor (U-07D), what keeps the way on shut (said by it), the way on waiting for the
+    /// town to be brought up to date.
+    pub editor: Option<super::editor::Editor>,
+    pub blocked: String,
+    pub leaving: bool,
 }
 
 /// The panel's padding (`--pad`).
@@ -838,7 +843,49 @@ fn streets_panel(b: &mut Build, s: &mut Setup) {
                 s.asks.push(Ask::ProposeAgain);
             }
         });
+        // (Clear all and Clear zones are the editor's edits.)
+        if let Some(e) = &mut s.editor {
+            let off = e.off || s.making.is_some();
+            let trash = b.ui.drawings.named("icon.ui.trash");
+            let eraser = b.ui.drawings.named("icon.ui.eraser");
+            b.with(El::row().key("clear").gap(8.0).class("row"), |b| {
+                let all = Button::new("Clear all")
+                    .with_icon(trash)
+                    .disabled(off)
+                    .tip("Every road, village and zone gone: bare land")
+                    .class("btn");
+                if b.button(all).clicked {
+                    e.asks.push(super::editor::EditAsk::ClearAll);
+                }
+                let zones = Button::new("Clear zones")
+                    .with_icon(eraser)
+                    .disabled(off || !e.zoned)
+                    .tip("Every zone gone, the streets kept")
+                    .class("btn");
+                if b.button(zones).clicked {
+                    e.asks.push(super::editor::EditAsk::ClearZones);
+                }
+            });
+        }
     });
+    editor_slot(b, s);
+}
+
+/// The town editor's slot (`.editor-slot`): its tools, the card of the tool in hand, undo and the Problems list.
+fn editor_slot(b: &mut Build, s: &mut Setup) {
+    if let Some(e) = &mut s.editor {
+        let rule = |b: &mut Build, key: &str| {
+            b.add(
+                El::new()
+                    .key(("rule", key))
+                    .h(1.0)
+                    .w_full()
+                    .fixed()
+                    .bg(HAIRLINE, 0.0),
+            );
+        };
+        super::editor::panel(b, e, rule);
+    }
 }
 
 /// Step 3's choices: the town built again.
@@ -861,6 +908,7 @@ fn town_panel(b: &mut Build, s: &mut Setup) {
             "Built from your streets and zones. Change the layout in step 2; tweak the town here.",
         );
     });
+    editor_slot(b, s);
 }
 
 /// Step 4's choices: the game's mode and lifespan, how many neighbours live here.
@@ -1231,7 +1279,17 @@ fn actions(b: &mut Build, s: &mut Setup) {
                 let next = client_logic::new_game::STEPS[s.step as usize]
                     .next
                     .unwrap_or("");
-                (next.to_string(), "btn primary", !busy, Ask::Next)
+                let next = match (s.leaving, s.step) {
+                    (true, Step::Streets) => "Bringing the streets up to date…",
+                    (true, _) => "Bringing the town up to date…",
+                    _ => next,
+                };
+                (
+                    next.to_string(),
+                    "btn primary",
+                    !busy && !s.leaving && s.blocked.is_empty(),
+                    Ask::Next,
+                )
             }
             Step::Household => match chosen {
                 Some(o) => (
@@ -1256,6 +1314,18 @@ fn actions(b: &mut Build, s: &mut Setup) {
                 Ask::MoveIn,
             ),
         };
+        if !s.blocked.is_empty() && matches!(s.step, Step::Streets | Step::Town) {
+            let words = s.blocked.clone();
+            b.add(
+                El::text(&words, Style::new(12.5, 600), rgb(0xa3552c, 1.0))
+                    .key("blocked")
+                    .pad_xy(12.0, 6.0)
+                    .bg(rgb(0xffffff, 0.8), RADIUS_PILL)
+                    .access(Kind::Box, &words)
+                    .role("status")
+                    .class("blocked"),
+            );
+        }
         if way_on(b, &words, "", class, live, true, false) && live {
             s.asks.push(ask);
         }

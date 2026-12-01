@@ -58,6 +58,8 @@ pub struct Stage {
     /// (Boxed: a `LotView` is ~120 kB, and a `NewGame` holding it inline brought the client thread's 1 MB stack close
     /// to its end in `ShellUi::frame`, D-02C.)
     view: Option<Box<LotView>>,
+    /// The town before, drawn while the one edited from it is made (`remaking`, U-07D).
+    old: Option<Box<LotView>>,
     key: Option<String>,
     /// The town is drawn whole (or has had `SETTLE_MAX_MS` to be), and when its first picture was.
     pub shown: bool,
@@ -80,9 +82,21 @@ pub struct Stage {
     pub clicked: Option<Option<usize>>,
     /// The lots tagged, by plot, and the words each tag was measured for.
     pinned: std::collections::BTreeMap<usize, u64>,
+    /// The camera of the town before taken (`remaking`).
+    keeping: bool,
 }
 
 impl Stage {
+    /// The town of the key on screen, and whether it is up (the one before is drawn till then).
+    pub fn showing(&self) -> (Option<&str>, bool) {
+        (self.key.as_deref(), self.shown)
+    }
+
+    /// The game of the town being made is started (its town file in).
+    pub fn started(&self) -> bool {
+        self.view.is_some()
+    }
+
     /// The town shown, or being made, is the one of `key`.
     pub fn is(&self, key: &str) -> bool {
         self.key.as_deref() == Some(key)
@@ -91,12 +105,35 @@ impl Stage {
     /// The town of `key` is being made: what is on screen goes.
     pub fn making(&mut self, key: &str) {
         self.view = None;
+        (self.old, self.keeping) = (None, false);
         self.key = Some(key.to_string());
         self.shown = false;
         self.first = None;
         self.pinned.clear();
         self.framed = false;
         self.shot = None;
+    }
+
+    /// The town of `key`, edited from the one on screen, is being made: the one on screen stays drawn (not moved) till it
+    /// is up, which then takes the camera as it was (U-07D).
+    pub fn remaking(&mut self, key: &str) {
+        let old = self
+            .view
+            .take()
+            .filter(|_| self.shown)
+            .or_else(|| self.old.take());
+        let (framed, shot) = (self.framed, self.shot.clone());
+        self.making(key);
+        self.old = old;
+        (self.framed, self.shot) = (framed, shot);
+    }
+
+    /// The game drawing the town on screen: the one shown, else the one before it while an edited one is made.
+    pub fn drawn(&self) -> Option<&LotView> {
+        self.view
+            .as_deref()
+            .filter(|_| self.shown)
+            .or(self.old.as_deref())
     }
 
     /// The game of the town being made (`key`), started: shown from its first picture. (An older town's is dropped.)
@@ -120,9 +157,13 @@ impl Stage {
         };
     }
 
-    /// The game drawing the town, while it is on screen.
+    /// The game drawing the town, while it is on screen (the one before, while an edited one is made).
     pub fn view(&mut self) -> Option<&mut LotView> {
-        self.view.as_deref_mut().filter(|_| self.shown)
+        if self.shown {
+            self.view.as_deref_mut()
+        } else {
+            self.old.as_deref_mut()
+        }
     }
 
     fn resize(&self) -> Input {
@@ -310,7 +351,7 @@ impl Stage {
     /// The land under canvas point (`x`, `y`) (CSS px).
     pub fn pick(&self, x: f64, y: f64) -> Option<[f64; 3]> {
         let (w, h) = self.size;
-        self.view.as_ref()?.stage_pick(x, y, w, h)
+        self.drawn()?.stage_pick(x, y, w, h)
     }
 
     /// The tags of `labels` (plot, rank: its kind's place when tags compete, capped: a household's, its title and line)
@@ -327,7 +368,8 @@ impl Stage {
         measure: &mut dyn FnMut(&str, &str) -> [f64; 2],
     ) -> Vec<(usize, [f64; 2])> {
         use client_logic::tag_layout::Box;
-        let Some(view) = self.view.as_ref().filter(|_| self.shown) else {
+        let drawn = if self.shown { &self.view } else { &self.old };
+        let Some(view) = drawn.as_deref() else {
             return Vec::new();
         };
         let Some(world) = view.stage_world().cloned() else {
@@ -385,13 +427,13 @@ impl Stage {
     #[cfg(feature = "bench")]
     pub fn project(&self, p: [f64; 3]) -> Option<[f64; 2]> {
         let (w, h) = self.size;
-        self.view.as_ref()?.stage_project(p, w, h)
+        self.drawn()?.stage_project(p, w, h)
     }
 
     /// The lot under canvas point (`x`, `y`).
     fn plot(&self, x: f64, y: f64) -> Option<usize> {
         let [gx, _, gz] = self.pick(x, y)?;
-        let world = self.view.as_ref()?.stage_world()?;
+        let world = self.drawn()?.stage_world()?;
         plot_at(&TownLook::of_world(world), gx, gz)
     }
 
@@ -426,6 +468,9 @@ impl Stage {
         if !self.shown && view.shown() {
             let first = *self.first.get_or_insert(now);
             self.shown = !view.busy() || now - first >= SETTLE_MAX_MS;
+            if self.shown {
+                self.old = None;
+            }
         }
         let shot = match focus {
             Some(plot) => Shot::Lot {
@@ -458,6 +503,14 @@ impl Stage {
             self.framed = true;
             self.scene.attach(&TownLook::of_world(&world));
             rig.set_nearest(OVERVIEW_CLOSE);
+        }
+        // (A town edited: its game takes the camera as the one before had it, once, and the tags their new lots.)
+        if let Some(was) = self.old.as_mut().filter(|_| !self.keeping)
+            && let Some(old_rig) = was.stage_rig()
+        {
+            self.keeping = true;
+            rig.keep_pose(old_rig);
+            self.scene.attach(&TownLook::of_world(&world));
         }
         if let Some((shot, cut)) = self
             .scene

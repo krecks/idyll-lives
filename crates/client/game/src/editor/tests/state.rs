@@ -147,3 +147,51 @@ fn a_street_drawn_with_the_tool_in_hand_is_settled_once_edits_pause_and_put_on_s
     assert_eq!(ed.tool_id(), None);
     let _ = RoadKind::Street;
 }
+
+#[test]
+fn the_panel_says_the_tool_in_hand_and_a_road_picked_and_its_presses_edit() {
+    use super::super::cards::Cards;
+    use super::super::pick::Picked;
+    use client_ui::screens::editor::{EditAsk, Picked as Card, ToolCard};
+    let seen = Rc::new(RefCell::new(Seen::default()));
+    let mut ed = TownEditorState::new(Screen(seen.clone()), cc(), EditStep::Build, 7);
+    ed.templates_loaded(tt());
+    ed.attach(Some((Arc::new(town(30.0, None)), None, None, None)));
+    let mut cards = Cards::default();
+    // The palette's Street: its card, the kind by where it runs.
+    ed.act(&mut cards, EditAsk::Take(1));
+    let p = ed.panel(&cards, false, "Bramley");
+    assert_eq!(p.tool, Some(1));
+    assert_eq!(p.tools[1].id, "street");
+    let ToolCard::Street(s) = &p.card else {
+        panic!("the Street tool's card")
+    };
+    assert_eq!(s.kind, 0);
+    assert!(s.kind_hint.contains("Bramley"));
+    // The card's one-way taken: the tool draws one-way streets.
+    ed.act(&mut cards, EditAsk::OneWay(true));
+    assert!(ed.choices_ref().street.oneway);
+    // A road picked: its card, and removing it from there is an edit.
+    let roads = ed.plan().unwrap().roads.len();
+    let r = (0..roads)
+        .find(|r| {
+            ed.select(Some(Picked::Road(*r)));
+            matches!(ed.panel(&cards, false, "").picked, Card::Road(ref c) if !c.removal.refused)
+        })
+        .expect("a road that may go");
+    let Card::Road(c) = ed.panel(&cards, false, "").picked else {
+        panic!("a road's card")
+    };
+    assert!(c.removal.button.starts_with("Remove"));
+    ed.act(&mut cards, EditAsk::RemoveRoad);
+    assert!(ed.plan().unwrap().roads.len() < roads, "road {r} removed");
+    assert_eq!(ed.edits(), 1);
+    assert!(ed.panel(&cards, false, "").can_undo);
+    // Reset is asked first.
+    ed.act(&mut cards, EditAsk::Reset);
+    assert!(ed.panel(&cards, false, "").resetting);
+    ed.act(&mut cards, EditAsk::ResetAnswer(true));
+    assert_eq!(ed.plan().unwrap().roads.len(), roads);
+    // Off while the step's town is made: no card.
+    assert_eq!(ed.panel(&cards, true, "").card, ToolCard::None);
+}

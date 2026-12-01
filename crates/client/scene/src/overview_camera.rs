@@ -432,6 +432,19 @@ impl OverviewCamera {
         self.pan_z = self.pan_z.max(0f64.min(b.z0 - tz)).min(0f64.max(b.z1 - tz));
     }
 
+    /// The shot and the player's orbit, zoom, tilt and pan taken from `other` (a town shown again in another game, U-07D):
+    /// the camera stays where it was.
+    pub fn keep_pose(&mut self, other: &OverviewCamera) {
+        (self.cur, self.from, self.goal) = (other.cur, other.from, other.goal);
+        self.shot.clone_from(&other.shot);
+        (self.t, self.duration) = (other.t, other.duration);
+        (self.drift, self.sway, self.sway_time, self.sway_base) =
+            (other.drift, other.sway, other.sway_time, other.sway_base);
+        (self.user_alpha, self.user_zoom, self.tilt) =
+            (other.user_alpha, other.user_zoom, other.tilt);
+        (self.pan_x, self.pan_z, self.nearest) = (other.pan_x, other.pan_z, other.nearest);
+    }
+
     /// Where the camera's target is now (m), and its distance from it: for a drag over the land (`PlayCanvasRenderer.dragTown`).
     pub fn pose(&self) -> OverviewPose {
         OverviewPose {
