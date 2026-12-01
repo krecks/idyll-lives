@@ -24,6 +24,7 @@
  */
 
 import { daylightByDefault } from './daylight';
+import { DEBUG_HOOKS } from '../../debug/hooks';
 import * as pc from './engine';
 import { withoutContact } from './post';
 import { Grass, grassGround, type GrassPusher } from './grass';
@@ -2058,9 +2059,10 @@ export function installNature(app: pc.AppBase): void {
     material.setParameter('game_windKind', new Float32Array(kind));
     material.setParameter('game_windFlutter', 1);
   });
-  // (`?wind=<s>` on the dev pages: the wind's clock held there, so the grass's gusts and the plants' sway stand in the
-  // same places on every page, the Rust client's too: the picture tools' pairs.)
-  const held = import.meta.env.DEV ? Number(new URLSearchParams(location.search).get('wind') ?? NaN) : NaN;
+  // (`?wind=<s>` on the dev pages and in a bench build: the wind's clock held there, so the grass's gusts and the plants'
+  // sway stand in the same places on every page, the Rust client's too: the picture tools' pairs, judged against the
+  // production build's textures.)
+  const held = DEBUG_HOOKS ? Number(new URLSearchParams(location.search).get('wind') ?? NaN) : NaN;
   const id = app.graphicsDevice.scope.resolve('game_wind');
   const value = new Float32Array([0, 1, WIND.dir[0], WIND.dir[1]]);
   const waterId = app.graphicsDevice.scope.resolve('game_waterClock');

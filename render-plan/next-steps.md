@@ -157,6 +157,11 @@ Other:
 ## After U-07N (2026-12-01, accepted, merged)
 - Build-again close-up fixed (tool: a tag came up under the pointer and took the wheel); 10/10 clean.
 - Windowless rooms lit as the TS's (`rooms_seen`, `set_dimmed`): bedroom awake by day 4.23 / 10.8 %, asleep at night 1.98 / 3.5 %.
-- `?wind=<s>` holds the wind clock (bench/dev only): the gusts are at most 0.3 of each step's mean, so not the gap. Left in the stage pairs: the land 1.4–2 of 255 lighter, the panel's text, step 3's other places.
+- `?wind=<s>` holds the wind clock (bench/dev only): the gusts are at most 0.3 of each step's mean, so not the gap. Left in the stage pairs: ~~the land 1.4–2 of 255 lighter~~ (U-07O: the dev TS's source textures, mips averaged in gamma space; against the TS production build the land is within 0.5 of 255 a channel, step 1's land 1.82 / 1.68 %: judge the stage pairs against it, `create.mjs --url <its vite preview>`), the panel's text, step 3's other places.
 - Open: ~~`Street::set_up` never called on RS (neighbours' windows don't light by who is up at night)~~ (U-07O: ported, kept by house; `rs-light.mjs --poses street` 22:00 1.92 → 1.75 mean); ~~RS drops the stage hover when the pointer moves onto the hovered lot's tag (TS keeps it)~~ (U-07O: kept as the TS's, `rs-tag-hover.mjs` 2/8 → 6–8/8; the hovered tag's own look not built).
 - Release sizes on bccacd80a: client 7.29 MB gzip / 20.9 raw; simworker 4,394,511 raw of its 4,430,000 budget (99 %): the next sim-core growth breaks CI.
+
+## After U-07O (2026-12-01, branch p4/small-4; render-plan/notes/U-07O.md)
+- Neighbours' windows lit by who is up at night (`Street::set_up` ported, kept by house); the stage keeps a lot hovered while the pointer is on its tag.
+- The land's +1.4 R / +2.0 G was the TS reference's (dev server: source textures, GPU mips in gamma space): against the TS production build the RS land is within 0.5 a channel. Take stage and game pairs against a production bench build (`create.mjs --url`, `rs-light.mjs --prod`); `?wind=` now held in TS bench builds too (needs a new bench build to use).
+- Open: the hovered tag's own look (`.tag.hover`); RS streams fewer homes than the TS at the street camera (one house's windows by the far LOD); create.mjs's step 3 close-ups need the dev server; render.mjs `--client rs --shots` timed out here (not looked into).

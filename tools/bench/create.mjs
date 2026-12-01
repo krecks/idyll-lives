@@ -76,6 +76,7 @@
  *     --wind 12                              the wind's clock held at 12 s on either client (`?wind=`, a dev page or a bench
  *                                            build): the grass's gusts and the plants' sway in the same places in both
  *                                            clients' pictures (default: each page's own clock)
+ *     --query 'diag=albedo'                  more URL flags for the page, either client (a pass left out to compare)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
@@ -113,7 +114,7 @@ const editParts = new Set(flag('edit', 'lots,buildup,villages').split(','));
 const layoutParts = new Set(flag('layout', 'zones,streets').split(','));
 // (`--wind <s>`: the wind's clock held on either client, `?wind=`: the gusts in the same places on both pictures.)
 const wind = flag('wind', null);
-const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', wind !== null ? `wind=${Number(wind)}` : ''];
+const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', wind !== null ? `wind=${Number(wind)}` : '', flag('query', '')];
 const port = Number(flag('port', '5184'));
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
 const out = flag('out', join(ROOT, 'bench-results', `create-${stamp}`));
@@ -1666,7 +1667,7 @@ try {
         streamState.apply(on ? { total: 400, done: 260, label: 'Loading the town nearby…', active: true } : own.active ? own : { ...own, total: 0 });
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         return `stream ${own.done}/${own.total}${own.active ? `, still coming: ${own.label}` : ''}`;
-      }, on);
+      }, on).catch(() => 'stream: not put up on a build (`--url`: its modules are bundled)');
 
     let stepName = 'step1';
     const shoot = async (name) => {
