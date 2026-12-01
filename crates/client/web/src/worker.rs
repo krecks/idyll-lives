@@ -211,8 +211,9 @@ pub enum ToShell {
         id: u32,
         accept: String,
     },
-    /// The client cannot go on (a panic's message): the shell says so and has the game saved.
-    Fatal(String),
+    /// The client cannot go on (a panic's message, and the crash screen's debug report as the dev server takes it): the
+    /// shell says so and has the game saved.
+    Fatal(String, String),
     /// Bench builds: the `window.__*` hooks to put up, each returning a Promise (`__bench.pose`: a method of
     /// `window.__bench`; `__gameStats`: a function). Calls come as `ToClient::Hook`.
     Hooks(Vec<String>),
@@ -339,7 +340,7 @@ impl ToShell {
             ToShell::PickFile { id, accept } => {
                 Array::of3(&9.into(), &(*id).into(), &accept.into())
             }
-            ToShell::Fatal(why) => Array::of2(&10.into(), &why.into()),
+            ToShell::Fatal(why, log) => Array::of3(&10.into(), &why.into(), &log.into()),
             ToShell::Hooks(names) => {
                 let list: Array = names.iter().map(JsValue::from).collect();
                 Array::of2(&11.into(), &list)
@@ -385,7 +386,7 @@ impl ToShell {
                 id: number(m, 1)?,
                 accept: string(2)?,
             },
-            10 => ToShell::Fatal(string(1)?),
+            10 => ToShell::Fatal(string(1)?, string(2).unwrap_or_default()),
             11 => ToShell::Hooks(
                 Array::from(&m.get(1))
                     .iter()

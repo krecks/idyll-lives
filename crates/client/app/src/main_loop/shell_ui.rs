@@ -379,6 +379,9 @@ enum Done {
     StillKept,
     /// The town file of New game's stage (its town's key; U-07B).
     StageLot(String, Result<NewLot, String>),
+    /// A debug report off the game kept (where), or why not; `?debugReport=<name>` ready to open.
+    Reported(Result<String, String>),
+    Reopened(Result<crate::debug::report::Reopen, String>),
 }
 
 /// What New games' towns are made with and the town worker they are made in, once loaded: kept for the page (a
@@ -623,6 +626,12 @@ pub struct ShellUi {
     faces_seen: (bool, u32),
     #[cfg(feature = "bench")]
     reported: (String, f64),
+    /// F8 off the game: a report asked for (taken in the frame, with the renderer), and one being kept; the camera a
+    /// reopened report's game opens with.
+    report_asked: bool,
+    reporting: bool,
+    pose_due: Option<client_base::render_types::CameraPose>,
+    restore_due: Option<String>,
     /// `&measure=1` (bench builds): the GPU's passes, frames and the interface's work since the screens last
     /// changed, in `__shell.measure`.
     #[cfg(feature = "bench")]
@@ -746,6 +755,10 @@ impl ShellUi {
             faces_seen: (false, 0),
             #[cfg(feature = "bench")]
             reported: (String::new(), 0.0),
+            report_asked: false,
+            reporting: false,
+            pose_due: None,
+            restore_due: None,
             #[cfg(feature = "bench")]
             measure: param(url, "measure").is_some().then(Measure::default),
         };
@@ -759,6 +772,11 @@ impl ShellUi {
                     web_sys::console::warn_1(&format!("[stream] the game's data not streamed: {why}").into());
                 }
             });
+        }
+        // `?debugReport=<name>` (the dev server): New game at the report's step, or the report's game.
+        if let Some(name) = param(url, "debugReport").map(|n| String::from(js_sys::decode_uri_component(n).unwrap_or_else(|_| n.into()))) {
+            let saves = me.saves.clone();
+            me.errand(async move { Done::Reopened(crate::debug::report::reopen(&name, &saves).await) });
         }
         Ok(me)
     }
@@ -934,6 +952,12 @@ impl ShellUi {
                     && self.shell.escape() =>
             {
                 self.ui.invalidate();
+                true
+            }
+            // (In the game the session's keys have it.)
+            "F8" if self.shell.screen != Screen::Game => {
+                self.report_asked = true;
+                (self.wake)();
                 true
             }
             "F3" => {
@@ -1468,6 +1492,7 @@ impl ShellUi {
         self.ui.set_scale(s.ui_scale as f32);
         renderer.set_resolution(s.resolution);
         renderer.set_fps_cap(s.fps_cap);
+        crate::debug::report::standing("settings", serde_json::to_value(&s).unwrap_or_default());
         prefs.set_settings(s);
         self.ui.invalidate();
     }
@@ -1641,6 +1666,33 @@ impl ShellUi {
                 Done::Icon(name, drawing) => {
                     self.ui.drawings.name(&name, drawing);
                 }
+                Done::Reported(done) => {
+                    self.reporting = false;
+                    let said = match done {
+                        Ok(path) => format!("Debug report saved: {path}"),
+                        Err(why) => {
+                            web_sys::console::error_1(&format!("[debug] report failed: {why}").into());
+                            format!("Couldn't save the debug report: {why}")
+                        }
+                    };
+                    self.shell.toast(&said, now, 6000.0);
+                }
+                // (Opened as New game opens, then set as the report had it: `act`, `restore_due`.)
+                Done::Reopened(Ok(crate::debug::report::Reopen::NewGame(text))) => {
+                    self.restore_due = Some(text);
+                    self.shell.asks.push(Ask::NewGame);
+                }
+                Done::Reopened(Ok(crate::debug::report::Reopen::Save(id, camera))) => {
+                    let f = |k: &str| camera[k].as_f64();
+                    let t = |i: usize| camera["target"][i].as_f64();
+                    self.pose_due = (|| Some(client_base::render_types::CameraPose { alpha: f("alpha")?, beta: f("beta")?,
+                        radius: f("radius")?, target: [t(0)?, t(1)?, t(2)?] }))();
+                    self.shell.asks.push(Ask::Open(id));
+                }
+                Done::Reopened(Err(why)) => {
+                    web_sys::console::error_1(&format!("[debug] {why}").into());
+                    self.shell.toast(&why, now, 6000.0);
+                }
             }
         }
     }
@@ -1669,6 +1721,15 @@ impl ShellUi {
         }
         self.take(now, &renderer.gpu, lot, sim);
         self.act(now, lot, renderer, prefs);
+        // `?debugReport=<name>` of a New game step's report: the steps just opened set as it had them (in place: a
+        // `NewGame` is ~150 kB, and the client's stack is close to its 1 MB in this frame).
+        if let (Some(text), Some(ng)) = (self.restore_due.as_deref(), self.setup.as_mut()) {
+            if let Err(why) = ng.restore(text) {
+                self.setup = None;
+                self.shell.toast(&format!("That debug report's New game: {why}"), now, 6000.0);
+            }
+            self.restore_due = None;
+        }
         self.prepare(now, lot);
         // New game's steps: what they asked done (Move in starts the game), the town worker's answers taken in.
         if self.shell.screen != Screen::Menu {
@@ -1702,6 +1763,9 @@ impl ShellUi {
         // (The stage's town file the steps asked for.)
         if let Some((key, request)) = self.setup.as_mut().and_then(|ng| ng.stage_ask.take()) {
             self.stage_lot(key, request);
+        }
+        if std::mem::take(&mut self.report_asked) && !self.reporting && self.shell.screen != Screen::Game {
+            self.basic_report(now, size, renderer);
         }
         // The game: its loading, the screen's step and the bar, then its state as the screens say it.
         if let (Some(l), false) = (lot.as_mut(), self.lot_sized) {
@@ -1767,6 +1831,9 @@ impl ShellUi {
                     // (A couple of frames of the lot under the screen before it goes: nothing seen half-built.)
                     if self.since_shown > 2 {
                         self.shell.screen = Screen::Game;
+                        if let Some(pose) = self.pose_due.take() {
+                            l.set_pose(&pose);
+                        }
                         self.autosave_at = now + self.shell.settings.autosave_minutes * 60_000.0;
                         self.autosaved_at = js_sys::Date::now();
                         if let Some(p) = self.playing.as_ref().filter(|p| !p.opened.record.meta.id.is_empty()) {
@@ -2298,6 +2365,25 @@ impl ShellUi {
             "tagMeasures": c.tag_measures, "builds": c.builds, "quietBuilds": c.quiet_builds,
             "tags": self.hud.tags.shown().0, "tagsShown": self.hud.tags.shown().1, "tagsNear": self.hud.tags.near,
         })
+    }
+
+    /// A debug report off the game (F8 on the menu, New game's steps, the loading screen: `host.basicReport`): a
+    /// picture of New game's stage when it is drawn, at the canvas' CSS size times the pixel ratio (at most 2).
+    #[inline(never)]
+    fn basic_report(&mut self, now: f64, size: &Size, renderer: &mut Renderer) {
+        self.reporting = true;
+        let scale = size.pixel_ratio.min(2.0);
+        let shot = ((size.width * scale).round().max(1.0) as u32, (size.height * scale).round().max(1.0) as u32);
+        let ng = self.setup.as_mut();
+        let step = ng.as_ref().map(|ng| format!("{:?}", ng.ui.step).to_lowercase());
+        let new_game = ng.as_ref().and_then(|ng| ng.report_part());
+        let picture = ng.and_then(|ng| ng.stage_view()).and_then(|l| l.request_picture_sized(renderer, shot, now));
+        let ui = serde_json::json!({ "screen": step.unwrap_or_else(|| format!("{:?}", self.shell.screen).to_lowercase()),
+            "overlay": self.shell.overlay.map(|o| format!("{o:?}")), "crash": null, "fatal": null });
+        let report = crate::debug::report::basic(self.url.clone(), (size.width, size.height, size.pixel_ratio),
+            crate::debug::report::renderer_json(renderer), serde_json::to_value(&self.shell.settings).unwrap_or_default(),
+            ui, picture, new_game);
+        self.errand(async move { Done::Reported(report.await) });
     }
 
     /// The bench's report (the screen, the saves, the game), for the tools.

@@ -309,6 +309,10 @@ pub fn listen(
             }
             if down {
                 gesture(&activated, &link);
+                // (F8 on the crash screen: the client is gone, the screen keeps its report.)
+                if key == "F8" && !e.repeat() && crate::crash::shown() {
+                    crate::crash::report();
+                }
             }
             link.input(&Input::Key {
                 down,

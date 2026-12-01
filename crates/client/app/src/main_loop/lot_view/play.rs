@@ -1662,12 +1662,7 @@ impl Report<'_> {
         let size = ((css_w * scale).round().max(1.0) as u32, (css_h * scale).round().max(1.0) as u32);
         let picture = self.shown.then(|| self.picture.request_sized(renderer, size, g.clock));
         let s = renderer.stats();
-        let i = &renderer.gpu.info;
-        let gpu = serde_json::json!({ "vendor": i.vendor.to_string(), "device": i.device.to_string(),
-            "description": i.name, "driver": i.driver });
-        let stats = serde_json::json!({ "backend": s.backend, "preset": s.preset, "fps": s.fps,
-            "frameMs": s.frame_ms, "cpuMs": s.cpu_ms, "gpuMs": s.gpu_ms, "drawCalls": s.draw_calls,
-            "renderWidth": s.render_width, "renderHeight": s.render_height, "renderScale": s.render_scale });
+        let (gpu, stats) = crate::debug::report::renderer_json(renderer);
         let (voice, llm) = super::voices::thread_stats(worker::now() - worker::time_origin());
         let threads = crate::debug::threads::json(
             &crate::debug::threads::Client {
@@ -1702,7 +1697,7 @@ impl Report<'_> {
         let save = bridge.alive().then(|| bridge.request_save());
         let (inbox, wake) = (g.inbox.clone(), g.wake.clone());
         wasm_bindgen_futures::spawn_local(async move {
-            let done = crate::debug::report::deliver(parts, save, picture).await;
+            let done = crate::debug::report::deliver(parts, save, picture, None).await;
             inbox.borrow_mut().push(Done::Report(done));
             wake();
         });

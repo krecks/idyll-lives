@@ -316,6 +316,7 @@ impl Client {
                         device_height,
                         pixel_ratio,
                     };
+                    crate::debug::report::standing("screen", serde_json::json!([width, height, pixel_ratio]));
                     // (The canvas stays at native pixels; the renderer draws the scene at the resolution setting.)
                     self.canvas
                         .set_size(device_width.max(1), device_height.max(1));
@@ -718,7 +719,7 @@ fn fatal(why: &str) {
             crate::debug::log::push("fatal", why);
             #[cfg(feature = "dev")]
             crate::debug::devlog::crash(why);
-            link.to_shell(&ToShell::Fatal(why.to_string()));
+            link.to_shell(&ToShell::Fatal(why.to_string(), crate::debug::report::crash_body(why)));
         }
     });
 }
@@ -777,6 +778,7 @@ async fn start_renderer(looped: Rc<Loop>) {
     let quality = quality_of(&url, &settings);
     let diag = Diag::from_names(client_logic::bench_flags::bench_diag(query));
     let mut renderer = Renderer::new(gpu, quality, settings.resolution, settings.fps_cap, diag);
+    crate::debug::report::standing("gpu", crate::debug::report::renderer_json(&renderer).0);
     let names: Vec<_> = diag.names().collect();
     web_sys::console::log_1(
         &format!(
@@ -935,6 +937,8 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     std::panic::set_hook(Box::new(|info| fatal(&info.to_string())));
 
     let client = Client::new(start);
+    crate::debug::report::standing("url", client.url.clone().into());
+    crate::debug::report::standing("settings", serde_json::to_value(&client.prefs.settings).unwrap_or_default());
     // The client's warnings and errors kept for debug reports; a dev build's play log.
     crate::debug::log::install();
     #[cfg(feature = "dev")]

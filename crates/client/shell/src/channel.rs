@@ -231,7 +231,8 @@ fn hear(
                 web_sys::console::warn_2(&"[shell] no file picker".into(), &err);
             }
         }
-        ToShell::Fatal(why) => {
+        ToShell::Fatal(why, report) => {
+            crash::report_body(report);
             web_sys::console::error_1(&format!("[shell] client stopped: {why}").into());
             fatal(document, sim, &why);
         }
