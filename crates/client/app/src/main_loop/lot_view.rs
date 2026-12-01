@@ -2007,6 +2007,12 @@ impl Story {
     }
 }
 
+/// The chunks the town view leaves to the street: those streamed in round the camera (`streamed`), else none (every
+/// chunk drawn whole: the menus' town).
+fn town_chunks(streamed: bool, roam: &Roam) -> Vec<f64> {
+    if streamed { roam.chunks.clone() } else { Vec::new() }
+}
+
 impl LotView {
     /// The previews dev page (`?dev=previews`) is shown.
     fn previews_page(&self) -> bool {
@@ -3657,11 +3663,7 @@ impl LotView {
                     if blend > 0.0 {
                         town.set_time(light.minute, self.weekday);
                         let houses = s.town_houses();
-                        let chunks = if self.stream && !menus {
-                            self.roam.chunks.clone()
-                        } else {
-                            Vec::new()
-                        };
+                        let chunks = town_chunks(self.stream && !menus, &self.roam);
                         if self
                             .town_lots
                             .as_ref()
@@ -4221,14 +4223,33 @@ impl LotView {
         (camera, [f.fog as f32, f.fog_from as f32])
     }
 
-    /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera): the
-    /// bench's `settle` waits for it, and New game's stage before it shows its town.
+    /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera, the town
+    /// view's far houses not given for them yet): the bench's `settle` waits for it, and New game's stage before it
+    /// shows its town.
     pub fn busy(&self) -> bool {
         let street = self.street.as_ref();
         self.lot.is_none()
             || self.builds.busy()
             || street.is_some_and(|s| !s.borrow().settled())
             || self.plants.as_ref().is_some_and(|p| p.baking() > 0)
+            || self.town_due()
+    }
+
+    /// The town view is in (R-18) but its far houses are not the street's as they are now (a new layout, focus or
+    /// chunks since the last frame): until the next frame gives them, those lots show their footprints alone.
+    fn town_due(&self) -> bool {
+        let (Some(street), Some(lot)) = (&self.street, &self.lot) else {
+            return false;
+        };
+        if self.town.0 <= 0.0 || lot.town.is_none() {
+            return false;
+        }
+        let houses = street.borrow_mut().town_houses();
+        let menus = self.menus.as_ref().is_some_and(|m| m.on);
+        let chunks = town_chunks(self.stream && !menus, &self.roam);
+        self.town_lots
+            .as_ref()
+            .is_none_or(|(h, c)| !Rc::ptr_eq(h, &houses) || *c != chunks)
     }
 
     /// Draws the lot into `frame`; false when there is nothing to draw yet.
