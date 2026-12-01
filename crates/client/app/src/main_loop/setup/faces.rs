@@ -4,9 +4,11 @@
 //! studio and its residents' set are made the first time a face is wanted.
 
 use client_base::assets_registry::AssetRegistry;
+use client_base::assets_types::{AssetEntry, AssetType};
 use client_base::content_index::Content;
 use client_base::render_types::Shading;
 use client_base::url::Url;
+use client_render::assets::sky::SkyFile;
 use client_render::frame::{Diag, Frame, Renderer};
 use client_render::pipelines::{Layouts, Set};
 use client_render::preview::PortraitWork;
@@ -61,12 +63,16 @@ pub struct Faces {
     pending: HashMap<Ticket, String>,
     /// Faces answered so far (the screens are built again when one comes).
     pub answered: u32,
+    /// The Shading setting the faces are drawn in (the shell's; a face's key has it).
+    pub shading: Shading,
+    /// The sky's reflections and ambient light, read before the residents (as today's portraits wait for it).
+    sky: Rc<RefCell<Option<Rc<SkyFile>>>>,
 }
 
 impl Faces {
     /// Where `look`'s face is in the atlas once drawn; otherwise it is wanted.
     pub fn uv(&mut self, look: Look) -> Option<[f32; 4]> {
-        let key = look_key(&look, Shading::Soft);
+        let key = look_key(&look, self.shading);
         if let Some(uv) = self
             .work
             .as_mut()
@@ -101,11 +107,12 @@ impl Faces {
         }
         if !self.loading {
             self.loading = true;
-            let (into, content, wake, url) = (
+            let (into, content, wake, url, sky) = (
                 self.chars.clone(),
                 content.clone(),
                 wake.clone(),
                 format!("{assets}/manifest.json"),
+                self.sky.clone(),
             );
             wasm_bindgen_futures::spawn_local(async move {
                 if let Some(list) = manifests(url).await
@@ -113,6 +120,18 @@ impl Faces {
                 {
                     let query = client_base::assets_build::BuildQuery::new(None, page.clone());
                     let registry = Rc::new(AssetRegistry::from_manifests(&query, &list));
+                    if let Some(AssetEntry::Image(e)) =
+                        registry.get("environment.sky", AssetType::Image)
+                    {
+                        match super::super::lot_view::sky(&super::super::lot_view::sky_file(&e.url))
+                            .await
+                        {
+                            Ok(file) => *sky.borrow_mut() = Some(Rc::new(file)),
+                            Err(why) => {
+                                web_sys::console::warn_1(&format!("[setup] the sky: {why}").into())
+                            }
+                        }
+                    }
                     let mut chars =
                         Characters::new(View::default(), registry, Some(content), false, false);
                     if chars.init(&mut Fetch).await {
@@ -148,6 +167,10 @@ impl Faces {
         let (Some(studio), Some(work)) = (&mut self.studio, &mut self.work) else {
             return false;
         };
+        studio.shading = self.shading;
+        if let Some(sky) = self.sky.borrow().as_ref() {
+            studio.set_sky(&renderer.gpu, sky);
+        }
         for (key, look) in std::mem::take(&mut self.wants) {
             let ticket = work.queue.request(&key, &look, Priority::Now, None);
             self.pending.insert(ticket, key);

@@ -1239,6 +1239,8 @@ pub struct Lot {
     pub sky_reach: f32,
     /// A preview's own light in place of the dev pages' stage (`Light::page`; R-20's studios).
     pub stage: Option<Lighting>,
+    /// A preview studio's lights past `stage`'s sun and its contrast (R-20; with `Light::page`).
+    pub studio: Option<crate::units::StudioLights>,
     /// A preview's clear colour in place of the sky's (R-20: black, its coverage taken from the depth it keeps).
     pub clear: Option<[f64; 3]>,
     /// The main pass's depth is kept for `depth` (R-20's previews read their coverage from it).
@@ -1768,6 +1770,7 @@ impl Lot {
             daylight: None,
             sky_reach: crate::units::SKY_RADIUS,
             stage: None,
+            studio: None,
             clear: None,
             keep_depth: false,
             sky_sh: SKY_SH,
@@ -2512,6 +2515,7 @@ impl Lot {
         let [x, y, z] = camera.eye;
         b.eye = [x, y, z, (frame.shown_ms / 1000.0) as f32];
         b.set_light(&lit, &LOOK, None);
+        b.set_extra(self.studio.as_ref().filter(|_| light.page));
         b.plants[0] = self.wind;
         if let Some(d) = self.daylight {
             b.sky[3] = d;
@@ -2583,7 +2587,9 @@ impl Lot {
             size,
             camera.near,
             camera.far,
-            light.page,
+            light
+                .page
+                .then(|| self.studio.as_ref().map_or(1.0, |s| s.contrast)),
         );
 
         if let Some(lawn) = &mut self.lawn {

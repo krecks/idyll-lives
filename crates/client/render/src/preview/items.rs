@@ -11,6 +11,7 @@
 use super::atlas::{Atlas, Cell};
 use super::coverage::{Coverage, Shade};
 use super::portraits::{Priority, Signal, Ticket};
+use crate::assets::sky::SkyFile;
 use crate::budget::{Budget, JobId};
 use crate::device::Gpu;
 use crate::frame::{Diag, Frame};
@@ -19,6 +20,7 @@ use crate::gpu::meshes::Vertex;
 use crate::lot::{Camera, Kind, Light, Lot, Picture, Scene, Surface, look_at, mul, perspective};
 use crate::pipelines::{Layouts, Set};
 use crate::sun_shadow::SunShadow;
+use crate::units::{StudioLight, StudioLights};
 use client_base::render_types::{Shading, WallMode};
 use client_scene::environment::{Lighting, RGB, XYZ};
 use std::rc::Rc;
@@ -36,10 +38,26 @@ const MIN_HALF: f64 = 0.3;
 /// The orthographic view as a far, narrow one: the eye this many half-heights out.
 const FAR: f64 = 200.0;
 
+/// Product-shot lighting's other lights (`itemScene.ts` `lights`): a cool fill from the left and a rim from behind;
+/// and its contrast after the tone mapping (`CONTRAST`).
+pub fn item_lights() -> StudioLights {
+    let light = |way, strength, colour| StudioLight {
+        way,
+        strength,
+        colour,
+        highlights: true,
+    };
+    StudioLights {
+        lights: vec![
+            light([-0.8, -0.3, -0.4], 0.9, [0.86, 0.91, 1.0]),
+            light([-0.2, -0.4, 0.9], 1.6, [1.0, 1.0, 1.0]),
+        ],
+        contrast: 1.1,
+    }
+}
+
 /// Product-shot lighting (`itemScene.ts` `lights`): the warm key from the upper front, the sky's fill white from
-/// above and a warm grey from below, the sky's reflections at 0.75, exposure 1.2.
-/// shortcut: one directional light in the lit core: the cool fill (0.9) and the rim (1.6) are not drawn and the
-/// contrast 1.1 is the page's 1; upgrade when the surfaces take more lights.
+/// above and a warm grey from below, the sky's reflections at 0.75, exposure 1.2 (the other lights: `item_lights`).
 pub fn item_lighting() -> Lighting {
     let d: [f64; 3] = [0.45, -0.75, -0.5];
     let n = d.iter().map(|v| v * v).sum::<f64>().sqrt();
@@ -324,6 +342,8 @@ pub struct ItemStudio {
     keep: Option<(SunShadow, Option<Picture>)>,
     model: Option<Model>,
     pub shading: Shading,
+    /// The sky's reflections and ambient light every model's lot takes (`set_sky`).
+    sky: Option<Rc<SkyFile>>,
 }
 
 /// A soft round shade under the model (`contactShadow`): 0.42 at the middle, 0.2 at 55 %, none at the edge.
@@ -337,6 +357,19 @@ impl ItemStudio {
             keep: Some((sun, None)),
             model: None,
             shading: Shading::Soft,
+            sky: None,
+        }
+    }
+
+    /// The sky's reflections and ambient light (`environment.sky`, as today's `loadEnvironment`): the model's lot
+    /// takes it, and every lot after it. (Until it comes: the lit core's harmonics and no reflections.)
+    pub fn set_sky(&mut self, gpu: &Gpu, sky: &Rc<SkyFile>) {
+        if self.sky.as_ref().is_some_and(|s| Rc::ptr_eq(s, sky)) {
+            return;
+        }
+        self.sky = Some(sky.clone());
+        if let Some(m) = &mut self.model {
+            m.lot.set_sky(gpu, sky);
         }
     }
 
@@ -367,10 +400,14 @@ impl ItemStudio {
         let reach = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt() / 2.0 + 1.0;
         let centre = [0, 1, 2].map(|k| ((lo[k] + hi[k]) / 2.0) as f32);
         let mut lot = Lot::new(gpu, layouts, set, &scene, maps, centre, reach as f32, sun)?;
+        if let Some(sky) = &self.sky {
+            lot.set_sky(gpu, sky);
+        }
         if let Some(p) = picture {
             lot.set_picture(gpu, p);
         }
         lot.stage = Some(item_lighting());
+        lot.studio = Some(item_lights());
         lot.clear = Some([0.0; 3]);
         lot.keep_depth = true;
         // (Still: foliage cards face the camera without swaying, as today's `windStill`.)

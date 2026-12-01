@@ -1642,6 +1642,7 @@ impl ShellUi {
             let before = ng.ui.clone();
             let menu = ng.ui.asks.contains(&client_ui::screens::setup::Ask::Menu);
             let request = ng.act(now, &self.link);
+            ng.faces.shading = self.shell.settings.shading;
             more |= ng.tick(now, renderer, pipelines, &self.assets);
             let canvas = (size.width, size.height, self.ui.scale());
             let render = self.render_ratio.0;
