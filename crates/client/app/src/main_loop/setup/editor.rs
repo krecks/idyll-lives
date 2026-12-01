@@ -173,6 +173,8 @@ pub struct Kept {
     /// The lot (x, z, w, d) of the household the stage's town was last made with (U-07H): an edited town is made with
     /// the household offered there, if any, so the lot in view stays and the town is taken on in place.
     pub stage_home: Option<[f64; 4]>,
+    /// The household it was made with, put back on that lot when the people drawn again live elsewhere.
+    pub stage_household: Option<client_base::household_types::HouseholdDraft>,
 }
 
 /// The editor of the step on screen.
@@ -780,27 +782,87 @@ impl NewGame {
             }
         }
         // (A household living on the lot in view, if one does still, so that lot stays and the town is taken on in
-        // place: `LotView::stage_restart`; else the first offered.)
+        // place: `LotView::stage_restart`. The people drawn again living elsewhere (a lot moved): the household that
+        // lived there put back while it is still a home nobody lives in, so its things are as they were. Else the
+        // first offered.)
         let was = self.te.kept.stage_home;
-        let home = (was.zip(self.lived.as_ref()))
-            .and_then(|(r, (town, _))| {
-                (town.households.iter())
-                    .map(|h| client_logic::homes::HomeRef {
-                        slot: h.slot as usize,
-                        flat: h.flat.map(|f| f as usize),
-                    })
-                    .find(|h| self.home_rect(*h) == Some(r))
+        let (town, _) = self.lived.as_ref()?;
+        let lived = was.and_then(|r| {
+            (town.households.iter())
+                .map(|h| client_logic::homes::HomeRef {
+                    slot: h.slot as usize,
+                    flat: h.flat.map(|f| f as usize),
+                })
+                .find(|h| self.home_rect(*h) == Some(r))
+        });
+        let back = lived
+            .is_none()
+            .then(|| {
+                self.te
+                    .kept
+                    .stage_household
+                    .clone()
+                    .zip(self.empty_home_on(was))
             })
-            .or_else(|| self.offer.first().copied())?;
-        let mut request = self.request_for(home)?;
+            .flatten();
+        let (mut request, home) = match (lived, back) {
+            (Some(h), _) => (self.request_for(h)?, h),
+            (None, Some((household, h))) => (self.request_back(household, h)?, h),
+            _ => {
+                let h = self.offer.first().copied()?;
+                (self.request_for(h)?, h)
+            }
+        };
         request.fill = false;
         self.te.kept.stage_home = self.home_rect(home);
+        self.te.kept.stage_household = Some(request.household.clone());
         if let Some((d, _)) = &self.world {
             self.te.kept.asked.push((key.clone(), Arc::new(d.clone())));
         }
         self.stage.remaking(&key);
         self.stage_ask = Some((key.clone(), request));
         Some(key)
+    }
+
+    /// The stage's game with `household` living in `home`, as if drawn there (`request_for`: staying).
+    fn request_back(
+        &self,
+        household: client_base::household_types::HouseholdDraft,
+        home: client_logic::homes::HomeRef,
+    ) -> Option<client_logic::new_game::NewGameRequest> {
+        let (town, _) = self.lived.as_ref()?;
+        let mut town = (**town).clone();
+        town.households
+            .push(client_worldgen::town_types::DraftHousehold {
+                household: household.clone(),
+                slot: home.slot as f64,
+                flat: home.flat.map(|f| f as f64),
+            });
+        Some(client_logic::new_game::move_in_request(
+            &client_logic::new_game::MoveIn {
+                town: Arc::new(town),
+                home,
+                household,
+                from: Some(home),
+                empty_lot: false,
+                mode: self.mode,
+                lifespan: self.lifespan,
+                people_seed: Some(people_seed_of(&self.code.code())),
+            },
+        ))
+    }
+
+    /// A home nobody lives in on lot `rect` (x, z, w, d) of the town's people.
+    fn empty_home_on(&self, rect: Option<[f64; 4]>) -> Option<client_logic::homes::HomeRef> {
+        let ((town, _), data) = (self.lived.as_ref()?, self.data.as_ref()?);
+        client_logic::homes::home_offers(&data.0.content, &data.0.templates, town)
+            .into_iter()
+            .map(|o| o.home)
+            .find(|&h| {
+                rect.is_some()
+                    && self.home_rect(h) == rect
+                    && !client_logic::homes::lived_in(town, h)
+            })
     }
 
     /// The lot (x, z, w, d) of home `h` in the built town.
