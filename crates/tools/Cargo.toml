@@ -16,7 +16,7 @@ client-base = { path = "../client/base", features = ["test-support"] }
 client-worldgen = { path = "../client/worldgen", features = ["test-support"] }
 # `cargo state` runs the new game's town jobs (`client_game::jobs`): the game layer is built only with the `game` feature.
 client-game = { path = "../client/game", optional = true }
-client-logic = { path = "../client/logic" }
+client-logic = { path = "../client/logic", optional = true }
 # `cargo sounds`: the sounds as the game makes them (`sound`), its catalogue, loudness and room rules (`client-media`).
 client-media = { path = "../client/media" }
 # `cargo check-clips`: the residents' clips and the runtime that poses them (`client_scene::characters`).
@@ -41,7 +41,7 @@ zstd = { version = "0.13", default-features = false }
 
 [features]
 # `cargo state` (the bench state maker): the new game as the screens run it, then the simulation to an exact tick.
-game = ["dep:client-game"]
+game = ["dep:client-game", "dep:client-logic"]
 
 [[bin]]
 name = "state"
