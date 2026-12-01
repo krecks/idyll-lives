@@ -74,3 +74,17 @@
 - Step pairs with `--code` still outside the line (step 4 14.5 mean, lot shot 18.1): lot highlights, the stage's home drawn cut away instead of whole, step 5 tags every house for sale (TS: three lots), tag looks, the menus' town drawn as a game lot view.
 - rs-setup.mjs's Build again lap reads under 50 ms on every build: the tool or a live way on during the rebuild; not found out.
 - client.wasm release 6.74 MB gzip (baseline moved to 6,738,041).
+
+## After check:P4b (2026-12-01, render-plan/p4-check.md, bench-results/rs-p4b) — P4 not met
+Large (needed for P4):
+- Town editor: layout and town editing, ghosts, cards, Problems list, `__townEditor`; then create.mjs's layout/edit sessions on RS.
+- Steps 1–2 stage + "Shape the land": land palette and brushes, `__land`, LandHost in the lot view; then land.mjs on RS.
+- Creation (CreateHousehold) and its "Create your own" card.
+Medium:
+- Step 5 as the TS's: chips, neighbours, rates, area chips, Within savings; tag only the lots the TS tags (RS tags ~60). Lot highlights (R-18).
+- Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).
+- RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).
+Small:
+- Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.
+- Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.
+- One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam; step 1 world code not monospace, flavour line not italic; rs-setup.mjs's buildAgain lap reads 25 ms (tool).
