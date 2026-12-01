@@ -54,7 +54,9 @@ step() {
       ;;
     # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests, which read the
     # TypeScript client's fixtures in web/tests and the content in web/public.
-    clients) cargo test --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
+    # cargo-nextest when installed: the 16 test binaries in parallel, 38 s where `cargo test` took 75 s (2026-12-01).
+    # (It runs no doctests: these crates have none.)
+    clients) $(command -v cargo-nextest >/dev/null && echo 'cargo nextest run' || echo 'cargo test') --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
     # The ignored generated_* tests need sample files made first. In the simulation tests' own build
     # (already optimised): a release build of the whole test binary would cost more than it saves.
     generated)
