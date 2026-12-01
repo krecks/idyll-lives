@@ -361,6 +361,7 @@ pub fn encode(ops: &[Op]) -> Array {
                     }
                     Kind::Box => (3, Default::default()),
                     Kind::Select => (4, Default::default()),
+                    Kind::Path => (6, Default::default()),
                 };
                 let set = Array::of5(
                     &0.into(),

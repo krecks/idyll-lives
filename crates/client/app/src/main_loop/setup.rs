@@ -1576,6 +1576,11 @@ impl NewGame {
         if self.land_stage.tick != self.land_tick {
             changed = true;
         }
+        // (The mountain's ghost moves each step of a drag: taken alone, not with a whole fill.)
+        if self.ui.shape.ghost != self.land_stage.ghost {
+            self.ui.shape.ghost.clone_from(&self.land_stage.ghost);
+            self.shown += 1;
+        }
         // (Step 3's panel stays until the town is on the stage, or it could not be.)
         if self.stage_due
             && (self.stage.shown || self.stage_ask.is_none() && !self.stage.making_any())

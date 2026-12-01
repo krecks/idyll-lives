@@ -46,6 +46,10 @@ pub enum Kind {
     Box,
     /// A real `<select>`: its options are the lines of the `options` attribute, its value the chosen one's index.
     Select,
+    /// A `<div>` holding an `<svg class="ghost">` of one `<path>` whose data is the node's name (CSS px from the
+    /// node's corner), unfilled and unstroked: a drawing the tools look for (a mountain's ghost); the interface
+    /// draws it.
+    Path,
 }
 
 impl Kind {

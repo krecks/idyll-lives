@@ -145,6 +145,8 @@ pub struct Shaping {
     pub can_reset: bool,
     pub hint: Option<String>,
     pub confirming: bool,
+    /// A mountain's ghost while it is dragged out (SVG path data, CSS px; empty: none).
+    pub ghost: String,
 }
 
 impl Default for Shaping {
@@ -158,6 +160,7 @@ impl Default for Shaping {
             can_reset: false,
             hint: None,
             confirming: false,
+            ghost: String::new(),
         }
     }
 }
@@ -376,6 +379,7 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
         create::screen(b, s);
         return;
     }
+    ghost(b, s);
     if stacked(b.canvas()[0], s.step) {
         tags(b, s);
         stacked_screen(b, s);
@@ -394,6 +398,21 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
         side(b, s, side_w);
         view(b, s);
     });
+}
+
+/// A mountain's ghost while it is dragged out: drawn over the land (`LandView::mountain`), and in the page as the TS's
+/// `svg.ghost path` (`Kind::Path`: the tools wait for it).
+fn ghost(b: &mut Build, s: &Setup) {
+    if !s.shape.ghost.is_empty() {
+        b.add(
+            El::new()
+                .key("ghost")
+                .cover()
+                .through()
+                .access(Kind::Path, &s.shape.ghost)
+                .attr("aria-hidden", "true"),
+        );
+    }
 }
 
 /// A tag's pill: its padding (left, top, right, bottom), its dot and the gap after it, its title's and line's styles
