@@ -150,6 +150,13 @@ try {
   // (Closed beside the world, as the TS's: its header opens it.)
   const closed = page.locator('.list .toggle[aria-expanded="false"]');
   if (await closed.count()) {
+    // (Last in the side panel: brought into its view by the wheel over it, the mirror giving a clipped element no size.)
+    const side = await page.locator('.side').first().boundingBox();
+    for (let k = 0; k < 12 && !(await closed.boundingBox())?.height; k++) {
+      if (side) await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2);
+      await page.mouse.wheel(0, 300);
+      await page.waitForTimeout(150);
+    }
     await closed.click();
     await page.waitForFunction(() => document.querySelectorAll('.homes [role="option"]').length > 0, null, { timeout: 10_000, polling: 50 });
   }

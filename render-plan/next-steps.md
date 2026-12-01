@@ -81,7 +81,7 @@ Large (needed for P4):
 - ~~Steps 1–2 stage + "Shape the land": land palette and brushes, `__land`, LandHost in the lot view; then land.mjs on RS.~~ Done but the pairs (U-07E, partial: see below).
 - ~~Creation (CreateHousehold) and its "Create your own" card.~~ Done (U-07F, `p4/creator`): plays through Move in on RS, `rs-creator.mjs`; pairs not inside the line (the town behind, the stage's resident), listed in its notes.
 Medium:
-- Step 5 as the TS's: chips, neighbours, rates, area chips, Within savings; tag only the lots the TS tags (RS tags ~60). Lot highlights (R-18).
+- ~~Step 5 as the TS's: chips, neighbours, rates, area chips, Within savings; tag only the lots the TS tags (RS tags ~60). Lot highlights (R-18).~~ (U-07Q, partial: built as the TS's; the pairs not inside the line, render-plan/notes/U-07Q.md.)
 - Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).
 - RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).
 Small:
@@ -175,4 +175,9 @@ Other:
 - Land +1.4–2 lighter was the pair tools comparing against the TS dev server (source textures, mips averaged in gamma); against the TS production build the RS land is within 0.3–0.5 of 255. Stage and game pairs should be taken against a TS production build (`create.mjs --url`), with a fresh TS bench build so `?wind=` holds there too.
 - land.mjs --client rs: 3 faults left, all R-13 (street on the landscape's surface). The range ghost lines are softer than the TS's (drawn before the render scale/post chain; a screen-space line pipeline would match). The game's Land tab has no ghost on RS (`GameState::land_ghost` never set).
 - Shell 84,136 B gzip (+302 B for the `Path` mirror kind; baseline moved).
-- Open: the hovered tag's own look (`.tag.hover`); RS streams fewer homes at the street camera (93–101 vs 111–116); garden-at-night pose not paired (`render.mjs --client rs --shots` timed out); rs-creator `--thread main` flaky (2 of 4 stopped at `.cards .card.selected` not visible).
+- Open: ~~the hovered tag's own look (`.tag.hover`)~~ (U-07Q); RS streams fewer homes at the street camera (93–101 vs 111–116); garden-at-night pose not paired (`render.mjs --client rs --shots` timed out); rs-creator `--thread main` flaky (2 of 4 stopped at `.cards .card.selected` not visible).
+
+## After U-07Q (partial, branch `p4/step5`; render-plan/notes/U-07Q.md)
+- Done: step 5 as `ChooseHome` (who moves with bonds and chips, Start with, Garden, the card with rates and price parts, Closest neighbours, the list closed under its header beside the world and first when narrow, the area chips, Within savings / All for sale, the legend, the figures, "Not enough beds"); the stage tags only the home chosen, their home now and the lot hovered (`.tag.hover`), in today's tag look; the lot highlights (R-18: ring, glow, curtain, far wash) on steps 4 and 5; step 4's cards, titles, figures and options as the TS's; `Style::spacing` (letter spacing) in the text kit.
+- Pairs against the TS production build: step 5 5.2 / 8.6 % (was 26.8 / 31), 740 × 1000 9.2 / 17.3 (was 29.6 / 42); step 4 9.2 / 14.2 (was 12.7 / 30.7), 740 × 1000 13.2 / 24.1 (was 16.4 / 33.7). Not inside the line: the stage's town (places from the generator, front paths, impostors, tag choice), the kit's glyphs, the portraits.
+- Open: an empty lot and a garden size not shown on the stage (the TS shows the town again); highlights snap (no 0.12 s ease, no beat); the selected tag not scaled 1.06; the kit rounds explicit line heights up (lists drift 1 px a row).
