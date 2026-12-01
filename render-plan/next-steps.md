@@ -87,7 +87,7 @@ Medium:
 Small:
 - Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.
 - ~~Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.~~ (U-07I: neither step 2 rolls differently; `create.mjs`'s arrow key in step 1 left `--code`'s world for a new place whose land seed is each client's own dice. The code is typed back now: Silverfield, ≈ 397 homes, 57 roads on both.)
-- One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam; ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); rs-setup.mjs's buildAgain lap reads 25 ms (tool).
+- ~~One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam~~ (U-07M: the windowless room kept out of daylight, as the TS; the wisps drawn as the TS draws them: whole, lit one-sided); ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); rs-setup.mjs's buildAgain lap reads 25 ms (tool).
 
 ## After U-07E (partial, branch p4/land-shape, not merged yet; render-plan/notes/U-07E.md)
 - Done: steps 1–2 on a land stage (the landscape alone, with the whole land's grass), Shape the land (palette, brushes 1–120 m, undo/redo/reset), the land as shaped taken to step 2 and into the game, Build mode's Land tab in the game (LandHost in the lot view: survey, strokes sent and paid, undo refunds), `__land`/`__landDebug.settled` in step 1 and in the game; code in monospace, ledes italic. `land.mjs --client rs` runs to its end with 4 faults; strokes faster than the TS's.
@@ -119,4 +119,8 @@ Other:
 - RS "Beside streets only" is `[role="checkbox"]` (no checkbox input in the shell mirror without growing the shell).
 - The lot in view's things keep the old game's ids after an in-place update (harmless on the paused stage).
 - Fixed on the way: contact map black after a resize (roads, water, houses dark in the game's town view too); clouds' shadows still in the menus' town.
-- Full workspace nextest (78fb462bb): 3,709 / 3,711; sim-core `content::load::refuses_content_that_would_break_the_game` and `save::numbers_out_of_range_load_in_range` fail only in the whole-workspace run (pass alone and in sim-core runs): find the shared state. Clippy: `ll-tools` unused dependency `client-logic`.
+- ~~Full workspace nextest (78fb462bb): 3,709 / 3,711; sim-core `content::load::refuses_content_that_would_break_the_game` and `save::numbers_out_of_range_load_in_range` fail only in the whole-workspace run (pass alone and in sim-core runs): find the shared state. Clippy: `ll-tools` unused dependency `client-logic`.~~ (U-07M: serde_json's `float_roundtrip`, unified into sim-core by a workspace build; the tests hold under both parses, three full M1 runs clean for them; `client-logic` only with `ll-tools`' `game`.)
+
+## After U-07M (2026-12-01, branch p4/small-fixes; render-plan/notes/U-07M.md)
+- Open on the base already: `create.mjs --client rs` stops at step 4's "Look at …" click (`.offer .card[data-home] .pick` never visible to Playwright, both thread modes, also on 8aa3eefc2); `client-ui`'s `a_narrow_canvas_stacks_the_head_the_world_and_the_panel` fails (alone too).
+- Awake/asleep rooms (`findDarkRooms`) still empty on RS, `Lamps::set_dimmed` not called: a windowless room's lamps are not lit by day while someone is awake in it (R-07).
