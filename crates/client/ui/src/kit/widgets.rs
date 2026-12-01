@@ -150,6 +150,10 @@ pub struct Field<'a> {
     pub class: &'a str,
     /// Takes the focus when it appears (a rename, a save's name).
     pub autofocus: bool,
+    /// Its words' style (None: the body's).
+    pub style: Option<Style>,
+    /// No box of its own (the screen's is round it).
+    pub bare: bool,
 }
 
 impl<'a> Field<'a> {
@@ -182,6 +186,16 @@ impl<'a> Field<'a> {
 
     pub fn autofocus(mut self) -> Self {
         self.autofocus = true;
+        self
+    }
+
+    pub fn style(mut self, style: Style) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    pub fn bare(mut self) -> Self {
+        self.bare = true;
         self
     }
 }
@@ -663,6 +677,17 @@ impl Build<'_> {
 
     /// A slider from `min` to `max` in steps of `step`: a real range in the mirror. Whether the value changed.
     pub fn slider(&mut self, label: &str, value: &mut f64, min: f64, max: f64, step: f64) -> bool {
+        self.slider_in(label, value, [min, max, step], ACCENT)
+    }
+
+    /// `slider` filled in `fill` (`accent-color`).
+    pub fn slider_in(
+        &mut self,
+        label: &str,
+        value: &mut f64,
+        [min, max, step]: [f64; 3],
+        fill: Color,
+    ) -> bool {
         const THUMB: f32 = 16.0;
         let own = key(("slider", label));
         let mut el = self
@@ -683,17 +708,12 @@ impl Build<'_> {
                 El::new().absolute(Some(THUMB / 2.0), Some(0.0), Some(THUMB / 2.0), Some(0.0));
             b.with(travel, |b| {
                 b.add(
-                    line(ACCENT)
+                    line(fill)
                         .absolute(Some(-THUMB / 2.0), Some(9.0), None, None)
                         .w(THUMB / 2.0 + 3.0),
                 );
                 let along = |el: El| el.style(|s| s.size.width = Dimension::percent(share));
-                b.add(along(line(ACCENT).absolute(
-                    Some(0.0),
-                    Some(9.0),
-                    None,
-                    None,
-                )));
+                b.add(along(line(fill).absolute(Some(0.0), Some(9.0), None, None)));
                 let thumb = El::new()
                     .absolute(None, Some(4.0), None, None)
                     .style(|s| s.inset.left = LengthPercentageAuto::percent(share))
@@ -739,34 +759,43 @@ impl Build<'_> {
     /// A one-line text field (`.input`): a real `<input>` in the mirror, which is the field while it has the
     /// focus (caret, selection, composition, paste). `value` follows what is typed.
     pub fn field(&mut self, field: Field, value: &mut String) -> Typed {
-        const HEIGHT: f32 = 40.0;
-        const PAD: f32 = 12.0;
+        let body = field.style.unwrap_or(BODY);
+        // (A bare field is the text alone, in a box of the screen's own: `.name-field input`.)
+        let (height, pad) = if field.bare {
+            (42.0, 0.0)
+        } else {
+            (40.0, 12.0)
+        };
         let own = key(("field", field.name));
         let id = self.id_of(own);
         let live = self.ui.focus == Some(id);
-        let (ascent, descent) = self.ui.text.ascent_descent(BODY.size);
+        let (ascent, descent) = self.ui.text.ascent_descent(body.size);
         // (Where the browser puts the line of a field this high, so the text does not move at the hand-over.)
-        let top = ((HEIGHT - ascent - descent) / 2.0).round()
-            - ((self.ui.text.line_height(BODY) - ascent - descent) / 2.0).floor();
+        let top = ((height - ascent - descent) / 2.0).round()
+            - ((self.ui.text.line_height(body) - ascent - descent) / 2.0).floor();
         let (words, ink) = if value.is_empty() {
             (field.placeholder, TEXT_MUTED)
         } else {
             (value.as_str(), TEXT)
         };
         let mut el = self
-            .across(El::text(words, BODY, ink).key(own).h(HEIGHT).min_w(80.0))
-            .pad_ltrb(PAD, top, PAD, 0.0)
+            .across(El::text(words, body, ink).key(own).h(height).min_w(80.0))
+            .pad_ltrb(pad, top, pad, 0.0)
             .clip()
-            .look(Look::fill(SURFACE, RADIUS_MD).border(
-                if live { 2.0 } else { 1.0 },
-                if live { ACCENT } else { HAIRLINE },
-            ))
+            .look(if field.bare {
+                Look::NONE
+            } else {
+                Look::fill(SURFACE, RADIUS_MD).border(
+                    if live { 2.0 } else { 1.0 },
+                    if live { ACCENT } else { HAIRLINE },
+                )
+            })
             .access(
                 Kind::Text {
-                    size: BODY.size,
-                    weight: BODY.weight,
+                    size: body.size,
+                    weight: body.weight,
                     color: 0x1d2230,
-                    pad: PAD,
+                    pad,
                     live,
                 },
                 field.name,

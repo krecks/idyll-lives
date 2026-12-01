@@ -1038,7 +1038,7 @@ impl ShellUi {
             return true;
         }
         if let Some(ng) = self.setup.as_mut().filter(|ng| ng.stage_up())
-            && ng.stage.event(event)
+            && ng.stage_event(event)
         {
             return true;
         }
@@ -1673,6 +1673,11 @@ impl ShellUi {
                         &self.url,
                         data,
                         self.wake.clone(),
+                    ));
+                    // (Step 1's `__land`: the game's Land tab puts up its own.)
+                    #[cfg(feature = "bench")]
+                    self.link.to_shell(&ToShell::Hooks(
+                        super::setup::LAND_HOOKS.map(String::from).to_vec(),
                     ));
                     self.ui.invalidate();
                 }
@@ -2697,16 +2702,14 @@ impl ShellUi {
             ng.draw(frame);
             // (New game's stage: its town under the screens, as the game's picture under the HUD.)
             let (render, ratio) = self.render_ratio;
-            if let Some(view) = ng.stage_view() {
-                let mut top = Over {
-                    painter: &mut self.painter,
-                    ui: &mut self.ui,
-                    render,
-                    blur: GLASS_BLUR * ratio as f32,
-                };
-                if view.draw_top(frame, Some(&mut top)) {
-                    return;
-                }
+            let mut top = Over {
+                painter: &mut self.painter,
+                ui: &mut self.ui,
+                render,
+                blur: GLASS_BLUR * ratio as f32,
+            };
+            if ng.draw_stage(frame, Some(&mut top)) {
+                return;
             }
         }
         self.painter.fit(frame.gpu, canvas, GLASS_BLUR);
@@ -2744,6 +2747,15 @@ impl ShellUi {
             self.shown = true;
             self.link.to_shell(&ToShell::Shown);
         }
+    }
+
+    /// A `__land` hook (bench builds): New game's land stage answers it while the steps are up. Whether it did.
+    #[cfg(feature = "bench")]
+    pub fn land_hook(&mut self, id: u32, name: &str, args: &str) -> bool {
+        let link = self.link.clone();
+        self.setup
+            .as_mut()
+            .is_some_and(|ng| ng.land_hook(id, name, args, &link))
     }
 
     /// The HUD's cost rules, counted (`__gameStats().session.hud`).

@@ -144,10 +144,10 @@ pub fn asked(url: &str) -> bool {
 /// The manifests' entries by key (later packs over earlier ones), every file named in them absolute; the compressed
 /// copies' index (source URL -> copy URL; source URL -> GPU-ready map URL).
 #[derive(Default)]
-struct Assets {
+pub(super) struct Assets {
     /// The manifests as fetched (address, JSON): the residents' registry is made of them (R-06).
     manifests: Vec<(String, Value)>,
-    entries: HashMap<String, Value>,
+    pub(super) entries: HashMap<String, Value>,
     copies: HashMap<String, String>,
     maps: HashMap<String, String>,
     /// The model files read so far, by model key: a lot built again (another lot in view) reads only what is new.
@@ -833,7 +833,7 @@ async fn manifests(url: String, assets: &mut Assets) -> Result<(), String> {
 }
 
 /// The manifests and the compressed copies' index.
-async fn assets(page: &str) -> Result<Assets, String> {
+pub(super) async fn assets(page: &str) -> Result<Assets, String> {
     let root = at(page, "../assets/")?;
     let mut out = Assets::default();
     manifests(format!("{root}manifest.json"), &mut out).await?;
@@ -877,7 +877,7 @@ impl Fetched {
 
 /// The Rust client's sky file: the manifest's `environment.sky` (the TS client's `.pcenv`) beside it as `.sky`
 /// (`cargo envconv` writes both).
-fn sky_url(assets: &Assets) -> Option<String> {
+pub(super) fn sky_url(assets: &Assets) -> Option<String> {
     Some(sky_file(
         assets.entries.get("environment.sky")?["url"].as_str()?,
     ))
@@ -1437,7 +1437,7 @@ type Land = (Ground<'static>, Water, Vec<u8>);
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
 /// A plant's template (R-15): model `key`'s far version (`far`, where it has one) or its full one, made once a file
 /// (`made`, by URL).
-async fn plant_template(
+pub(super) async fn plant_template(
     scene: &mut Scene,
     assets: &Assets,
     key: &str,
@@ -1494,7 +1494,7 @@ async fn template(scene: &mut Scene, assets: &Assets, key: &str) -> Option<usize
 const MAPS_KEPT: usize = 64 << 20;
 
 /// The GPU-ready copies of the maps `scene` names; `turns`: the build they are read in (`world::jobs`).
-async fn maps(
+pub(super) async fn maps(
     scene: &Scene,
     assets: &Assets,
     turns: Option<&Turns>,

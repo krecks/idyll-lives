@@ -209,6 +209,14 @@ impl Client {
                         if self.debug_hook(id, &name) {
                             return;
                         }
+                        if name.starts_with("__land")
+                            && self
+                                .shell
+                                .as_mut()
+                                .is_some_and(|s| s.land_hook(id, &name, &args))
+                        {
+                            return;
+                        }
                         let lot = self.lot.as_mut();
                         if !lot.is_some_and(|l| l.hook(id, &name, &args)) {
                             if name == "__gameStats" || name == "__osw.stats" {
