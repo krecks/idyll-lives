@@ -13,12 +13,13 @@
 //! recorded again only when its region's batch list changes (or a buffer it holds is replaced), or when what it draws
 //! of the region is no longer what the view can see of it.
 //!
-//! A bundle holds only the batches whose **bounds** (the box and the sphere round their shown instances and the
-//! distances at which their mesh is the level drawn, kept on the CPU) lie in the view or within `MARGIN` of it: the
-//! cull on the GPU can empty a batch but not take its command away, a region as wide as a street's group or the
-//! land has most of its batches outside any one view, and of a mesh's levels (a batch each) an instance is drawn by
-//! one. The bundle is recorded again when a batch outside it comes into the view, or once enough of its batches have
-//! left (`outgrown`).
+//! A bundle holds only the batches whose **bounds** (the box and the sphere round their shown instances, kept on the
+//! CPU) lie in the view or within `MARGIN` of it: the cull on the GPU can empty a batch but not take its command
+//! away, and a region as wide as a street's group or the land has most of its batches outside any one view. The
+//! bundle is recorded again when a batch outside it comes into the view, or once enough of its batches have left
+//! (`Bundle::look`); it is looked at only once the view's planes have moved as far over its region as the nearest
+//! batch left out lay outside them (`shift`). (A mesh's levels are a batch each, with a slot an instance: no mesh of
+//! the game has levels, so their bounds are not told apart; FIX-P3-H's did, and cut nothing.)
 //!
 //! A **phase** is a step of a pass' fixed order (the opaque draws; then each kind of blended draw): a view's pass
 //! draws its phases one after another, every region's bundle of one phase before any of the next.
@@ -26,7 +27,7 @@
 use super::alloc::Alloc;
 use super::cull::{View, view};
 use super::instances::{Instances, flags};
-use super::meshes::{MeshRow, Meshes, NONE};
+use super::meshes::{Meshes, NONE};
 use super::table::Table;
 use bytemuck::{Pod, Zeroable};
 use std::num::NonZeroU64;
@@ -124,59 +125,33 @@ struct Bundle {
     /// Every batch of the region the view and phase could draw (ascending; empty where the batches are not bounded):
     /// `rows` are those of them near the view when it was recorded.
     could: Vec<u32>,
-    /// What it was last found to fit: the view's planes and where it measures its levels from, and the region's
-    /// bounds (`Region::bounded_times`). A still view of a still region is not looked at again.
+    /// What it was last looked at for: the view's planes, and the region's bounds (`Region::bounded_times`). A still
+    /// view of a still region is not looked at again.
     fits: Fits,
+    /// How far (m) outside the view the nearest batch left out lay then (`LOOK` at most): planes that have moved
+    /// less than this over the region since (`shift`) have taken none of them in.
+    slack: f32,
 }
 
-type Fits = ([[f32; 4]; 6], [f32; 4], u32);
+type Fits = ([[f32; 4]; 6], u32);
 
 /// A batch's bounds: the box round its shown instances' spheres (its least and its greatest corner; nothing when the
 /// least is past the greatest), and a sphere round them (one instance's own: the cull's very test). What lies in
-/// both is all the batch can draw; and it draws an instance only at a distance at which its mesh is the level
-/// chosen: the box round the spheres' centres (what the distance is measured to), and the least and the greatest
-/// distance at which one of them is drawn by this batch.
+/// both is all the batch can draw.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
     pub corners: [[f32; 3]; 2],
     pub sphere: [f32; 4],
-    pub centres: [[f32; 3]; 2],
-    pub chosen: [f32; 2],
 }
 
 const NOTHING: Bounds = Bounds {
     corners: [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]],
     sphere: [0.0, 0.0, 0.0, -1.0],
-    centres: [[f32::INFINITY; 3], [f32::NEG_INFINITY; 3]],
-    chosen: [f32::INFINITY, f32::NEG_INFINITY],
 };
 
-/// The distances (from, before) at which the cull draws an instance whose nearest mesh is `near` by `mesh` (the
-/// WGSL's `place`: near, from `far_at` on the far one, from that one's `far_at` on the card).
-fn chosen_at<'a>(mesh: u32, near: u32, row: impl Fn(u32) -> &'a MeshRow) -> [f32; 2] {
-    let first = row(near);
-    if first.far == NONE {
-        return [f32::NEG_INFINITY, f32::INFINITY];
-    }
-    let second = row(first.far);
-    let last = if second.far == NONE {
-        f32::INFINITY
-    } else {
-        second.far_at
-    };
-    if mesh == near {
-        [f32::NEG_INFINITY, first.far_at]
-    } else if mesh == first.far {
-        [first.far_at, last]
-    } else {
-        [first.far_at.max(last), f32::INFINITY]
-    }
-}
-
 impl Bounds {
-    /// With an instance taken in: its sphere `c`, `radius`, drawn by the batch at the distances `chosen`.
-    fn add(&mut self, c: [f32; 3], radius: f32, chosen: [f32; 2]) {
-        self.chosen = [self.chosen[0].min(chosen[0]), self.chosen[1].max(chosen[1])];
+    /// With an instance taken in: its sphere `c`, `radius`.
+    fn add(&mut self, c: [f32; 3], radius: f32) {
         let [sx, sy, sz, sr] = self.sphere;
         if sr < 0.0 {
             self.sphere = [c[0], c[1], c[2], radius];
@@ -197,57 +172,13 @@ impl Bounds {
         for k in 0..3 {
             self.corners[0][k] = self.corners[0][k].min(c[k] - radius);
             self.corners[1][k] = self.corners[1][k].max(c[k] + radius);
-            self.centres[0][k] = self.centres[0][k].min(c[k]);
-            self.centres[1][k] = self.centres[1][k].max(c[k]);
         }
     }
 
-    /// How far inside `view` the bounds reach (m; below 0: that far outside it, or that far from a distance at which
-    /// the batch's mesh is the level drawn; nothing: endlessly far out).
+    /// How far inside `view` the bounds reach (m; below 0: that far outside it; nothing: endlessly far out).
     fn reach(&self, view: &View) -> f32 {
-        let seen = view
-            .reach(&self.corners)
-            .min(view.reach_sphere(self.sphere));
-        if seen == f32::NEG_INFINITY {
-            return seen;
-        }
-        // The least and the greatest distance of a centre from where the view measures its levels.
-        let (mut least, mut most) = (0f32, 0f32);
-        for k in 0..3 {
-            let (lo, hi, p) = (self.centres[0][k], self.centres[1][k], view.lod[k]);
-            least += (lo - p).max(p - hi).max(0.0).powi(2);
-            most += (p - lo).abs().max((hi - p).abs()).powi(2);
-        }
-        let scale = view.lod[3];
-        seen.min(most.sqrt() * scale - self.chosen[0])
-            .min(self.chosen[1] - least.sqrt() * scale)
-    }
-
-    /// Whether the bounds reach `limit` metres or further inside `view` (`reach(view) >= limit`), given up at the
-    /// first test that says no: a view's bundles ask it of every batch of theirs in every frame the view moves.
-    fn within(&self, view: &View, limit: f32) -> bool {
-        if self.sphere[3] < 0.0 {
-            return false;
-        }
-        // (The levels first: of a model's levels all but one are out by this alone.)
-        let (mut least, mut most) = (0f32, 0f32);
-        for k in 0..3 {
-            let (lo, hi, p) = (self.centres[0][k], self.centres[1][k], view.lod[k]);
-            least += (lo - p).max(p - hi).max(0.0).powi(2);
-            most += (p - lo).abs().max((hi - p).abs()).powi(2);
-        }
-        let scale = view.lod[3];
-        if most.sqrt() * scale - self.chosen[0] < limit
-            || self.chosen[1] - least.sqrt() * scale < limit
-        {
-            return false;
-        }
-        let (b, s) = (&self.corners, self.sphere);
-        view.planes.iter().all(|p| {
-            let corner = |k: usize| if p[k] >= 0.0 { b[1][k] } else { b[0][k] };
-            p[0] * corner(0) + p[1] * corner(1) + p[2] * corner(2) + p[3] >= limit
-                && p[0] * s[0] + p[1] * s[1] + p[2] * s[2] + p[3] + s[3] >= limit
-        })
+        view.reach(&self.corners)
+            .min(view.reach_sphere(self.sphere))
     }
 }
 /// How far (m) outside the view a batch's bounds may lie and still be in the view's bundle: a view that turns or
@@ -255,22 +186,42 @@ impl Bounds {
 const MARGIN: f32 = 4.0;
 /// Float slack (m) between this test and the cull's own.
 const EDGE: f32 = 0.05;
+/// A bundle is looked at again once its view's planes have moved this far (m) over its region, however far outside
+/// the batches left out lay: the ones recorded that have left the view since are counted then.
+const LOOK: f32 = 16.0;
+
+/// How far (m) at most the planes `now` have moved since they were `then` against a point of the box round `sphere`
+/// (a region's: its batches' bounds are boxes round spheres in it, their corners up to √3 radii from its centre):
+/// over a plane, what its distance to the centre changed by and its normal's turn times that reach; the most of the
+/// six. A batch's reach into a view (`Bounds::reach`: the least of its distances to the planes) changes by no more.
+fn shift(then: &[[f32; 4]; 6], now: &[[f32; 4]; 6], [x, y, z, radius]: [f32; 4]) -> f32 {
+    let mut most = 0f32;
+    for (a, b) in then.iter().zip(now) {
+        let d: [f32; 4] = std::array::from_fn(|k| b[k] - a[k]);
+        let turn = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        most = most.max((d[0] * x + d[1] * y + d[2] * z + d[3]).abs() + turn * radius * 1.7321);
+    }
+    most
+}
 
 impl Bundle {
-    /// Whether what was recorded no longer fits `view`: a batch left out is in the view now, or more than a quarter
-    /// of the recorded ones (and 8) have left it and its margin.
-    fn outgrown(&self, view: &View, bounds: &[Bounds]) -> bool {
-        let (mut at, mut gone) = (0, 0);
+    /// Whether what was recorded still fits `view`, and then how far outside the view the nearest batch left out
+    /// lies (`slack`). None: a batch left out is in the view now, or more than a quarter of the recorded ones (and 8)
+    /// have left it and its margin.
+    fn look(&self, view: &View, bounds: &[Bounds]) -> Option<f32> {
+        let (mut at, mut gone, mut slack) = (0, 0, LOOK);
         for &i in &self.could {
-            let b = &bounds[i as usize];
+            let reach = bounds[i as usize].reach(view);
             if self.rows.get(at) == Some(&i) {
                 at += 1;
-                gone += usize::from(!b.within(view, -MARGIN));
-            } else if b.within(view, -EDGE) {
-                return true;
+                gone += usize::from(reach < -MARGIN);
+            } else if reach >= -EDGE {
+                return None;
+            } else {
+                slack = slack.min(-EDGE - reach);
             }
         }
-        gone > self.rows.len() / 4 + 8
+        (gone <= self.rows.len() / 4 + 8).then_some(slack)
     }
 }
 
@@ -469,15 +420,14 @@ impl Draws {
         if reshaped.is_empty() {
             return;
         }
-        // (A mesh's row written in place, a land tile shaped again: no instance says so. A slot's own mesh too: a
-        // level's `far_at`.)
+        // (A mesh's row written in place, a land tile shaped again: no instance says so.)
         let hit = |mesh: u32| reshaped.iter().any(|r| r.contains(&mesh));
         for region in self.regions[1..].iter_mut().filter(|r| !r.unbound) {
             let slots =
                 &self.slots.rows[region.slot_rows.first as usize..][..region.slot_count as usize];
-            region.unbound = slots.iter().any(|s| {
-                s.instance != NONE && (hit(s.mesh) || hit(instances.get(s.instance).mesh))
-            });
+            region.unbound = slots
+                .iter()
+                .any(|s| s.instance != NONE && hit(instances.get(s.instance).mesh));
         }
     }
 
@@ -498,8 +448,7 @@ impl Draws {
             }
             let s = meshes.row(row.mesh).sphere;
             let (c, radius) = (row.point([s[0], s[1], s[2]]), s[3] * row.scale2().sqrt());
-            let chosen = chosen_at(slot.mesh, row.mesh, |m| meshes.row(m));
-            region.bounds[(slot.batch - region.batch_rows.first) as usize].add(c, radius, chosen);
+            region.bounds[(slot.batch - region.batch_rows.first) as usize].add(c, radius);
         }
     }
 
@@ -952,15 +901,24 @@ impl Draws {
                 view.skip,
                 view.flags & view::CLUSTERS,
             );
-            let fits: Fits = (view.planes, view.lod, region.bounded_times);
+            let fits: Fits = (view.planes, region.bounded_times);
+            // (Looked at when its view or its region's bounds changed, and the planes have moved far enough over
+            // the region for a batch left out to be in view: `shift`. Else it stands, with what it last fitted.)
+            let mut looked = None;
             let stale = match &region.bundles[at] {
                 Some(b) if b.key == key => {
-                    region.bounded() && b.fits != fits && b.outgrown(view, &region.bounds)
+                    let moved = region.bounded()
+                        && b.fits != fits
+                        && (b.fits.1 != fits.1
+                            || shift(&b.fits.0, &view.planes, region.sphere) >= b.slack);
+                    looked = moved.then(|| b.look(view, &region.bounds));
+                    looked == Some(None)
                 }
                 _ => true,
             };
             if stale {
-                let (bundle, rows, could) = self.record(device, r, v, phase, view, rec, meshes);
+                let (bundle, rows, could, slack) =
+                    self.record(device, r, v, phase, view, rec, meshes);
                 let draws = rows.len() as u32;
                 self.regions[r].bundles[at] = Some(Bundle {
                     bundle,
@@ -969,12 +927,14 @@ impl Draws {
                     rows,
                     could,
                     fits,
+                    slack,
                 });
                 if draws > 0 {
                     issued.rerecorded += 1;
                 }
-            } else if let Some(b) = &mut self.regions[r].bundles[at] {
-                b.fits = fits;
+            } else if let (Some(Some(slack)), Some(b)) = (looked, &mut self.regions[r].bundles[at])
+            {
+                (b.fits, b.slack) = (fits, slack);
             }
             if let Some(bundle) = &self.regions[r].bundles[at]
                 && bundle.bundle.is_some()
@@ -998,7 +958,8 @@ impl Draws {
     }
 
     /// Region `r`'s bundle for `phase` of view `v`: its batches that can be in it and (where they are bounded) are
-    /// near the view, a pipeline at a time; the batches it draws, and all that could be in it.
+    /// near the view, a pipeline at a time; the batches it draws, all that could be in it, and how far outside the
+    /// view the nearest one left out lies (`Bundle::slack`).
     #[allow(clippy::too_many_arguments)]
     fn record<R: Recorder>(
         &self,
@@ -1009,7 +970,7 @@ impl Draws {
         view: &View,
         rec: &R,
         meshes: &Meshes,
-    ) -> (Option<wgpu::RenderBundle>, Vec<u32>, Vec<u32>) {
+    ) -> (Option<wgpu::RenderBundle>, Vec<u32>, Vec<u32>, f32) {
         let region = &self.regions[r];
         let path = if r == 0 {
             Path::Clusters
@@ -1031,13 +992,19 @@ impl Draws {
             .filter(|(_, b)| drawn(b))
             .filter_map(|(i, b)| Some((i as u32, b, rec.pipeline(v, phase, b.pipeline, path)?)))
             .collect();
-        let mut could = Vec::new();
+        let (mut could, mut slack) = (Vec::new(), LOOK);
         if r != 0 && region.bounded() {
             could = batches.iter().map(|b| b.0).collect();
-            batches.retain(|b| region.bounds[b.0 as usize].within(view, -MARGIN));
+            batches.retain(|b| {
+                let reach = region.bounds[b.0 as usize].reach(view);
+                if reach < -MARGIN {
+                    slack = slack.min(-EDGE - reach);
+                }
+                reach >= -MARGIN
+            });
         }
         if batches.is_empty() {
-            return (None, Vec::new(), could);
+            return (None, Vec::new(), could, slack);
         }
         let target = rec.target(v);
         let colours = [target.colour];
@@ -1083,7 +1050,8 @@ impl Draws {
         let bundle = bundle.finish(&wgpu::RenderBundleDescriptor {
             label: Some("region"),
         });
-        (Some(bundle), batches.iter().map(|b| b.0).collect(), could)
+        let rows = batches.iter().map(|b| b.0).collect();
+        (Some(bundle), rows, could, slack)
     }
 
     /// The bench's census: the draw commands view `v` (`view`: its row of the last cull) executes as its bundles were
@@ -1099,7 +1067,10 @@ impl Draws {
             }
             for phase in 0..self.phases {
                 let at = (v as u32 * self.phases + phase) as usize;
-                let Some(bundle) = region.bundles[at].as_ref().filter(|b| b.bundle.is_some())
+                // (A bundle of the batches before the region's last change, its view not drawn since: not counted.)
+                let Some(bundle) = region.bundles[at]
+                    .as_ref()
+                    .filter(|b| b.bundle.is_some() && b.key.0 == region.version)
                 else {
                     continue;
                 };
@@ -1129,9 +1100,6 @@ impl Draws {
 mod tests {
     use super::*;
 
-    /// Drawn by its batch at any distance.
-    const EVER: [f32; 2] = [f32::NEG_INFINITY, f32::INFINITY];
-
     /// A bundle of batches `could` with `rows` recorded.
     fn bundle(could: Vec<u32>, rows: Vec<u32>) -> Bundle {
         Bundle {
@@ -1141,6 +1109,7 @@ mod tests {
             rows,
             could,
             fits: Default::default(),
+            slack: 0.0,
         }
     }
 
@@ -1154,30 +1123,82 @@ mod tests {
             at.iter()
                 .map(|x| {
                     let mut b = NOTHING;
-                    b.add([*x, 0.0, 0.5], 0.1, EVER);
+                    b.add([*x, 0.0, 0.5], 0.1);
                     b
                 })
                 .collect()
         };
-        // Recorded with what is in view; what is far out is left out and stays out.
+        // Recorded with what is in view; what is far out is left out and stays out: by how far, at most `LOOK`.
         let b = bundle(vec![0, 1, 2], vec![0, 1]);
-        assert!(!b.outgrown(&view, &boxes(&[0.0, 0.5, 40.0])));
+        assert_eq!(b.look(&view, &boxes(&[0.0, 0.5, 40.0])), Some(LOOK));
+        let slack = b.look(&view, &boxes(&[0.0, 0.5, 9.1])).expect("fits");
+        assert!((slack - (8.0 - EDGE)).abs() < 1e-4, "{slack}");
         // The one left out comes into view: recorded again. Within the margin only: not yet.
-        assert!(b.outgrown(&view, &boxes(&[0.0, 0.5, 0.9])));
-        assert!(!b.outgrown(&view, &boxes(&[0.0, 0.5, 1.2 + MARGIN / 2.0])));
+        assert_eq!(b.look(&view, &boxes(&[0.0, 0.5, 0.9])), None);
+        assert!(
+            b.look(&view, &boxes(&[0.0, 0.5, 1.2 + MARGIN / 2.0]))
+                .is_some()
+        );
         // A batch with nothing shown is never in view.
         let mut hidden = boxes(&[0.0, 0.5, 0.0]);
         hidden[2] = NOTHING;
-        assert!(!b.outgrown(&view, &hidden));
+        assert_eq!(b.look(&view, &hidden), Some(LOOK));
         // Recorded ones leaving: kept until more than a quarter and 8 are past the margin.
         let all: Vec<u32> = (0..40).collect();
         let b = bundle(all.clone(), all);
         let gone =
             |n: usize| -> Vec<f32> { (0..40).map(|k| if k < n { 100.0 } else { 0.0 }).collect() };
-        assert!(!b.outgrown(&view, &boxes(&gone(18))));
-        assert!(b.outgrown(&view, &boxes(&gone(19))));
+        assert!(b.look(&view, &boxes(&gone(18))).is_some());
+        assert_eq!(b.look(&view, &boxes(&gone(19))), None);
         // (Inside the margin a batch has not left.)
-        assert!(!b.outgrown(&view, &boxes(&[1.0 + MARGIN / 2.0; 40])));
+        assert!(b.look(&view, &boxes(&[1.0 + MARGIN / 2.0; 40])).is_some());
+    }
+
+    /// A camera somewhere over a town, looking at `to`.
+    fn camera(eye: [f32; 3], to: [f32; 3]) -> View {
+        let m = crate::lot::mul(
+            &crate::lot::perspective(0.8, 16.0 / 9.0, 0.1, 600.0),
+            &crate::lot::look_at(eye, to),
+        );
+        View::new(&std::array::from_fn(|i| m[i / 4][i % 4]), eye, 0, 0, 0)
+    }
+
+    #[test]
+    fn bounds_in_a_region_reach_no_further_in_than_the_planes_have_shifted_over_it() {
+        let mut dice = client_base::noise::mulberry32(7.0);
+        let mut next = || dice.next() as f32;
+        let (mut small, mut large) = (0, 0);
+        for round in 0..400 {
+            // A region, bounds somewhere in it, and a camera that moves and turns a little or a lot.
+            let region = [(next() - 0.5) * 400.0, 0.0, (next() - 0.5) * 400.0, 131.0];
+            let mut b = NOTHING;
+            for _ in 0..1 + round % 3 {
+                let r = next() * 6.0 + 0.1;
+                let way = [next() - 0.5, (next() - 0.5) * 0.2, next() - 0.5];
+                let len = (way[0] * way[0] + way[1] * way[1] + way[2] * way[2]).sqrt();
+                let out = next() * (region[3] - r) / len.max(1e-3);
+                b.add(std::array::from_fn(|k| region[k] + way[k] * out), r);
+            }
+            let step = if round % 2 == 0 { 0.3 } else { 30.0 };
+            let eye = [
+                (next() - 0.5) * 300.0,
+                2.0 + next() * 60.0,
+                (next() - 0.5) * 300.0,
+            ];
+            let to = [(next() - 0.5) * 300.0, 0.0, (next() - 0.5) * 300.0];
+            let mut nudge = |p: [f32; 3]| p.map(|c| c + (next() - 0.5) * step);
+            let (then, now) = (camera(eye, to), camera(nudge(eye), nudge(to)));
+            let moved = shift(&then.planes, &now.planes, region);
+            let (was, is) = (b.reach(&then), b.reach(&now));
+            assert!(
+                (is - was).abs() <= moved * 1.0001 + 1e-2,
+                "{was} to {is}, shifted {moved}"
+            );
+            small += usize::from(moved < MARGIN);
+            large += usize::from(moved > LOOK);
+        }
+        // (Both happen: a view that hardly moved over the region, and one that left it.)
+        assert!(small > 40 && large > 40, "{small} small, {large} large");
     }
 
     #[test]
@@ -1192,7 +1213,7 @@ mod tests {
                 })
                 .collect();
             for (c, r) in &spheres {
-                b.add(*c, *r, EVER);
+                b.add(*c, *r);
                 // Every sphere so far lies in the box and in the sphere.
                 let [x, y, z, radius] = b.sphere;
                 for (c, r) in spheres.iter().take_while(|s| s.0 != *c).chain([&(*c, *r)]) {
@@ -1206,7 +1227,7 @@ mod tests {
         }
         // One sphere: its own.
         let mut one = NOTHING;
-        one.add([1.0, 2.0, 3.0], 4.0, EVER);
+        one.add([1.0, 2.0, 3.0], 4.0);
         assert_eq!(one.sphere, [1.0, 2.0, 3.0, 4.0]);
     }
 
@@ -1214,6 +1235,7 @@ mod tests {
     fn a_batch_reaches_in_wherever_the_cull_draws_a_slot_of_it() {
         use crate::gpu::cull::seen;
         use crate::gpu::instances::InstanceRow;
+        use crate::gpu::meshes::MeshRow;
         // Meshes 0 → 1 → 2 (near, far from 30 m, card from 90 m), 3 → 4 (far from 50 m), 5 alone.
         let mesh = |far: u32, far_at: f32| MeshRow {
             sphere: [0.5, 1.0, 0.0, 2.0],
@@ -1262,11 +1284,7 @@ mod tests {
                 0.0,
                 about[2] + (next() - 0.5) * 80.0,
             ];
-            let m = crate::lot::mul(
-                &crate::lot::perspective(0.8, 16.0 / 9.0, 0.1, 600.0),
-                &crate::lot::look_at(eye, to),
-            );
-            let mut view = View::new(&std::array::from_fn(|i| m[i / 4][i % 4]), eye, 0, 0, 0);
+            let mut view = camera(eye, to);
             // (A view that measures its levels from elsewhere, at another scale: a shadow's, a mirror's.)
             if round % 5 == 0 {
                 view.lod = [to[0], 0.0, to[2], 1.0 + next()];
@@ -1281,25 +1299,14 @@ mod tests {
                         batch: level as u32,
                     })
                     .collect();
-                for (slot, row) in slots.iter().zip(&instances) {
+                for row in &instances {
                     let s = meshes[row.mesh as usize].sphere;
-                    bounds.add(
-                        row.point([s[0], s[1], s[2]]),
-                        s[3] * row.scale2().sqrt(),
-                        chosen_at(slot.mesh, row.mesh, |m| &meshes[m as usize]),
-                    );
+                    bounds.add(row.point([s[0], s[1], s[2]]), s[3] * row.scale2().sqrt());
                 }
                 let any = slots
                     .iter()
                     .any(|s| seen(s, &view, &instances, &meshes, &[]).seen);
                 let reach = bounds.reach(&view);
-                for limit in [-MARGIN, -EDGE, 0.0, 3.0] {
-                    assert_eq!(
-                        bounds.within(&view, limit),
-                        reach >= limit,
-                        "{reach} {limit}"
-                    );
-                }
                 assert!(
                     !any || reach >= 0.0,
                     "round {round} level {level}: seen, reach {reach}"
@@ -1309,6 +1316,6 @@ mod tests {
             }
         }
         // (Both happen: batches drawn, and batches left out.)
-        assert!(drawn > 40 && left > 150, "{drawn} drawn, {left} left out");
+        assert!(drawn > 40 && left > 20, "{drawn} drawn, {left} left out");
     }
 }

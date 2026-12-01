@@ -225,6 +225,10 @@ const CAMERA: Camera = Camera {
 };
 
 fn draw(s: &mut Shot, lot: &mut Lot, minute: f64, now: f64) {
+    draw_from(s, lot, &CAMERA, minute, now);
+}
+
+fn draw_from(s: &mut Shot, lot: &mut Lot, camera: &Camera, minute: f64, now: f64) {
     let light = Light {
         minute,
         shading: Shading::Soft,
@@ -236,7 +240,7 @@ fn draw(s: &mut Shot, lot: &mut Lot, minute: f64, now: f64) {
     s.renderer.gate.scene_changed();
     lot.plan(&mut s.renderer.budget, &light);
     s.renderer
-        .frame(now, 0.0, |f| lot.draw(f, &CAMERA, &light, (480, 270)));
+        .frame(now, 0.0, |f| lot.draw(f, camera, &light, (480, 270)));
 }
 
 fn lamps_at(minute: f64) -> f64 {
@@ -572,28 +576,126 @@ fn a_groups_big_mesh_is_cut_by_square_and_a_small_one_is_not() {
         part.indices.extend([t * 3, t * 3 + 1, t * 3 + 2]);
     }
     let whole = part.clone();
-    let cut = split(part);
-    assert_eq!(cut.len(), 3);
-    let mut triangles = 0;
-    for (square, p) in cut.iter().enumerate() {
-        assert_eq!(p.cuts.len(), p.vertices.len());
-        for t in p.indices.as_chunks::<3>().0 {
-            let first = p.vertices[t[0] as usize];
+    let runs = cut(&mut part);
+    assert_eq!(runs.len(), 3);
+    // (The same vertices, their cuts with them; the triangles a square after another, each run a square's.)
+    assert_eq!((&part.vertices, &part.cuts), (&whole.vertices, &whole.cuts));
+    assert_eq!(runs[0].start, 0);
+    assert_eq!(runs[2].end as usize, whole.indices.len());
+    let mut seen = vec![false; n as usize];
+    for (square, run) in runs.iter().enumerate() {
+        for t in part.indices[run.start as usize..run.end as usize]
+            .as_chunks::<3>()
+            .0
+        {
+            let first = part.vertices[t[0] as usize];
             assert_eq!((first.position[0] / CULL_CELL).floor() as usize, square);
-            // (The corner's cut is the one it had: the triangle's number.)
-            let was = (first.position[0] / 96.0 * n as f32).round() as u32;
-            assert_eq!(p.cuts[t[0] as usize][0], was as u8);
-            triangles += 1;
+            assert_eq!(*t, [t[0], t[0] + 1, t[0] + 2]);
+            assert!(!std::mem::replace(&mut seen[t[0] as usize / 3], true));
         }
     }
-    assert_eq!(triangles, whole.indices.len() / 3);
-    let small = Part {
+    assert!(seen.iter().all(|s| *s));
+    let mut small = Part {
         kind: Kind::Opaque,
         vertices: whole.vertices[..300].to_vec(),
         indices: whole.indices[..300].to_vec(),
         cuts: Vec::new(),
     };
-    assert_eq!(split(small).len(), 1);
+    assert!(cut(&mut small).is_empty());
+    assert_eq!(small.indices, whole.indices[..300]);
+}
+
+/// A cut mesh is whole while every square of it (or the share asked) is in the view, and once whole until one is
+/// `JOIN_SLACK` out.
+#[test]
+fn a_cut_mesh_is_whole_while_all_its_squares_are_in_view() {
+    // The cube -1..1 in x and y, 0..1 in z, scaled to 100 m: a view of x and y from -100 to 100.
+    let mut m = [0f32; 16];
+    (m[0], m[5], m[10], m[15]) = (0.01, 0.01, 0.01, 1.0);
+    let planes = crate::gpu::cull::View::new(&m, [0.0; 3], 0, 0, 0).planes;
+    let cut = |x: f32, joined: bool| Cut {
+        spheres: vec![[0.0, 0.0, 50.0, 5.0], [x, 0.0, 50.0, 5.0]],
+        joined,
+        ..Cut::default()
+    };
+    assert!(cut(90.0, false).whole(Some(&planes), 1.0));
+    assert!(
+        cut(104.0, false).whole(Some(&planes), 1.0),
+        "a square across the edge is in view"
+    );
+    assert!(!cut(106.0, false).whole(Some(&planes), 1.0));
+    assert!(
+        cut(106.0, true).whole(Some(&planes), 1.0),
+        "once whole, until it is the slack out"
+    );
+    assert!(!cut(106.0 + JOIN_SLACK, true).whole(Some(&planes), 1.0));
+    // (A share of the squares: one of the two is half.)
+    assert!(cut(300.0, false).whole(Some(&planes), 0.5));
+    assert!(!cut(300.0, false).whole(Some(&planes), 0.6));
+    // (No view yet, or nothing cut: by square.)
+    assert!(!cut(0.0, false).whole(None, 1.0));
+    assert!(!Cut::default().whole(Some(&planes), 0.0));
+}
+
+/// On the GPU: a group's cut meshes are drawn by square from the lot's camera and whole from high over the town,
+/// never both, in fewer draws.
+#[test]
+fn a_group_all_in_view_is_drawn_whole() {
+    let Some(mut s) = shot() else {
+        return;
+    };
+    let world = Rc::new(town());
+    let mut street = Street::new(Options::default());
+    planned(&mut street, &world, 0.0);
+    let mut lot = lot_with(&mut s, &mut street);
+    let cuts = street.on.values().map(|on| &on.cut);
+    let cuts: Vec<(Vec<u32>, Vec<u32>)> = cuts
+        .filter(|c| !c.squares.is_empty())
+        .map(|c| (c.wholes.clone(), c.squares.clone()))
+        .collect();
+    assert!(!cuts.is_empty(), "the test town has a mesh to cut");
+    let mut now = 0.0;
+    // How many groups are whole from `eye`, each one or the other; and the main view's draws.
+    let mut seen = |s: &mut Shot, street: &mut Street, lot: &mut Lot, eye: [f32; 3]| {
+        // (The street is told by the view last drawn: a frame, the choice, a frame of it.)
+        let camera = Camera { eye, ..CAMERA };
+        for _ in 0..2 {
+            now += 16.0;
+            draw_from(s, lot, &camera, 13.0 * 60.0, now);
+            street.join(lot);
+        }
+        let side = lot.side.as_ref().expect("the street's core");
+        let hidden = |ids: &[u32]| {
+            ids.iter()
+                .filter(|&&i| side.instances.get(i).flags & flags::HIDDEN != 0)
+                .count()
+        };
+        let mut whole = 0;
+        for (wholes, squares) in &cuts {
+            let (w, q) = (hidden(wholes), hidden(squares));
+            assert!(
+                (w, q) == (wholes.len(), 0) || (w, q) == (0, squares.len()),
+                "whole or by square, not both: {w} of {}, {q} of {}",
+                wholes.len(),
+                squares.len()
+            );
+            whole += usize::from(w == 0);
+        }
+        assert_eq!(street.stats().joined, whole);
+        (whole, side.census(0).len())
+    };
+    let [x, _, z] = CENTRE;
+    let near = seen(&mut s, &mut street, &mut lot, [x, 12.0, z - 4.0]);
+    assert_eq!(near.0, 0, "12 m over the street no group is all in view");
+    let far = seen(&mut s, &mut street, &mut lot, [x, 600.0, z + 1.0]);
+    assert_eq!(far.0, cuts.len());
+    assert!(
+        far.1 < cuts.iter().map(|c| c.1.len()).sum(),
+        "{} draws whole",
+        far.1
+    );
+    let back = seen(&mut s, &mut street, &mut lot, [x, 12.0, z - 4.0]);
+    assert_eq!(back.0, 0);
 }
 
 /// The town's three benches stand in two groups: a bench light over all its copies is drawn as its full model

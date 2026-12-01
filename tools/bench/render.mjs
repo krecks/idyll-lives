@@ -97,6 +97,8 @@ const SCENARIOS = {
   // The town view's zoom: from the home at the game's opening distance out to 900 m and
   // back in, once in 60 s, in a Big world (`SCENARIO_DEFAULTS`).
   'town-zoom': 'cam=zoom&hour=13',
+  // The menus' town held from the main menu's angle (the `town-day` pose, timed: P2-FAR).
+  'town-day': 'cam=town&hour=16.5',
 };
 /** What a scenario runs with unless the command line says otherwise: its scene and the seconds measured. */
 const SCENARIO_DEFAULTS = { 'town-zoom': { scene: 'bigworld', secs: 60 } };
