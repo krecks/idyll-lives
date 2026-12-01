@@ -209,8 +209,9 @@ struct Planned {
     parts: Option<Vec<(String, Part)>>,
     bytes: usize,
     drawn_at: u64,
-    /// The neighbours' houses' panes (lit while someone is up: `set_up`) and the buildings drawn closed with theirs.
-    homes: Vec<Panes>,
+    /// The neighbours' houses' wall boxes (x0, z0, x1, z1) and panes (lit while someone is up: `set_up`), and the
+    /// buildings drawn closed with theirs.
+    homes: Vec<([f64; 4], Panes)>,
     buildings: Vec<(TownBuilding, Vec<Panes>)>,
     batches: Vec<(String, Vec<Inst>)>,
     lot: Option<LotShare>,
@@ -246,7 +247,8 @@ struct GroupPlan {
     /// The pane mesh: every set after another (homes, then the buildings' sets).
     pane_indices: Vec<u32>,
     sets: Vec<PaneSet>,
-    homes: Vec<usize>,
+    /// The homes' sets and their wall boxes.
+    homes: Vec<(usize, [f64; 4])>,
     lights: Vec<Lights>,
     /// (model key, its copies' matrices, it casts).
     models: Vec<(String, Vec<[f32; 16]>, bool)>,
@@ -406,8 +408,9 @@ pub struct Street {
     lights_key: i64,
     windows_due: bool,
     windows_drawn: f64,
-    /// Who is up in the neighbours' houses (`set_up`), by house in group order.
-    up: Vec<bool>,
+    /// Who is up in the neighbours' houses (`set_up`), by house (its box's corner: a group planned again keeps them,
+    /// as `gatherHomes`' `wasUp`); a house not in it is up.
+    up: HashMap<(u64, u64), bool>,
     cut: (u32, bool),
     /// The viewed lot's share hidden: its basement is in view (`show_lot`).
     lot_hidden: bool,
@@ -662,6 +665,11 @@ fn pane_mesh<'p>(list: impl Iterator<Item = &'p Panes>) -> (Vec<PaneSet>, Vec<u3
     (sets, indices)
 }
 
+/// A neighbours' house by its wall box's corner (`set_up`).
+fn house_key(b: &[f64; 4]) -> (u64, u64) {
+    (b[0].to_bits(), b[1].to_bits())
+}
+
 /// A set of panes as the street draws it: in the glass's one colour (`pc/street.ts` `paneData`), slot `slot`.
 fn panes_of(g: &Geo, slot: u16) -> Panes {
     let v = vertices(g, slot, false, 1.0);
@@ -705,7 +713,7 @@ impl Street {
             lights_key: i64::MIN,
             windows_due: false,
             windows_drawn: f64::NEG_INFINITY,
-            up: Vec::new(),
+            up: HashMap::new(),
             cut: (0, false),
             lot_hidden: false,
             framed: None,
@@ -1059,7 +1067,7 @@ impl Street {
             .silhouettes
             .homes
             .iter()
-            .map(|(_, g)| panes(g))
+            .map(|(s, g)| ([s.x0, s.z0, s.x1, s.z1], panes(g)))
             .collect();
         let buildings = plan
             .buildings
@@ -1147,13 +1155,22 @@ impl Street {
             .map(|(id, p)| (*id, p.key.clone()))
             .collect();
         // The panes: the homes', then each building's sets, each a range of one mesh.
-        let home_sets: Vec<&Panes> = plans.iter().flat_map(|p| &p.homes).collect();
+        let home_sets: Vec<&([f64; 4], Panes)> = plans.iter().flat_map(|p| &p.homes).collect();
         let building_sets: Vec<&Panes> = plans
             .iter()
             .flat_map(|p| p.buildings.iter().flat_map(|(_, l)| l))
             .collect();
-        let (sets, pane_indices) = pane_mesh(home_sets.iter().chain(&building_sets).copied());
-        let homes: Vec<usize> = (0..home_sets.len()).collect();
+        let (sets, pane_indices) = pane_mesh(
+            home_sets
+                .iter()
+                .map(|(_, p)| p)
+                .chain(building_sets.iter().copied()),
+        );
+        let homes: Vec<(usize, [f64; 4])> = home_sets
+            .iter()
+            .enumerate()
+            .map(|(i, (b, _))| (i, *b))
+            .collect();
         let mut next = home_sets.len();
         let mut lights = Vec::new();
         for (t, list) in plans.iter().flat_map(|p| &p.buildings) {
@@ -2202,10 +2219,16 @@ impl Street {
         list
     }
 
-    /// Who is up in the neighbours' houses (`houses()` of them, in group order): only theirs glow at night.
+    /// Who is up in the neighbours' houses (`house_boxes()`' order): only theirs glow at night.
     pub fn set_up(&mut self, up: &[bool]) {
-        if up != self.up.as_slice() {
-            self.up = up.to_vec();
+        let now: HashMap<_, _> = self
+            .house_boxes()
+            .iter()
+            .map(house_key)
+            .zip(up.iter().copied())
+            .collect();
+        if now != self.up {
+            self.up = now;
             self.windows_due = true;
         }
     }
@@ -2215,9 +2238,16 @@ impl Street {
         self.groups.values().map(|g| g.homes.len()).sum()
     }
 
+    /// The neighbours' houses' wall boxes (x0, z0, x1, z1 on the ground's grid lines), in `set_up`'s order.
+    pub fn house_boxes(&self) -> Vec<[f64; 4]> {
+        let mut ids: Vec<i64> = self.groups.keys().copied().collect();
+        ids.sort_unstable();
+        ids.iter()
+            .flat_map(|g| self.groups[g].homes.iter().map(|&(_, b)| b))
+            .collect()
+    }
+
     fn gather_up(&mut self) {
-        let n = self.houses();
-        self.up.resize(n, true);
         self.windows_due = true;
     }
 
@@ -2294,14 +2324,12 @@ impl Street {
         };
         let mut ids: Vec<i64> = self.groups.keys().copied().collect();
         ids.sort_unstable();
-        let mut house = 0;
         for g in ids {
             let plan = self.groups.get_mut(&g).expect("listed");
             let mut want = vec![false; plan.sets.len()];
-            for &h in &plan.homes {
+            for (h, b) in &plan.homes {
                 // (By day every pane is in the lit glass, which has no glow then.)
-                want[h] = !night || self.up.get(house).copied().unwrap_or(true);
-                house += 1;
+                want[*h] = !night || self.up.get(&house_key(b)).copied().unwrap_or(true);
             }
             for l in &plan.lights {
                 let apart = l.sets.len() > PANE_SETS;

@@ -1121,6 +1121,7 @@ impl NewGame {
                 }
                 Ask::Home(key) => self.choose_home(&key),
                 Ask::Tag(plot) => self.stage.clicked = Some(Some(plot)),
+                Ask::TagHover(plot) => self.stage.tag_hover(plot),
                 Ask::Mode(i) => {
                     self.mode = if i == 1 {
                         GameKind::Creative

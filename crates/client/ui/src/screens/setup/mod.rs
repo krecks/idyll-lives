@@ -200,6 +200,9 @@ pub enum Ask {
     Lifespan(usize),
     /// Steps 3 to 5: a lot's tag on the stage pressed (its plot).
     Tag(usize),
+    /// Steps 3 to 5: the pointer came onto a lot's tag (its plot) or went off it (None): the tag's `mouseenter` and
+    /// `mouseleave`, the lot hovered while the pointer is on its tag.
+    TagHover(Option<usize>),
     /// Step 5: a home chosen (its key), Move in.
     Home(String),
     MoveIn,
@@ -269,6 +272,8 @@ pub struct Setup {
     /// bottom; as last laid out).
     pub tags: Vec<StageTag>,
     pub blocks: Vec<[f32; 4]>,
+    /// The tag under the pointer as last told (`Ask::TagHover`).
+    pub tag_hover: Option<usize>,
     pub asks: Vec<Ask>,
     /// Steps 2 and 3: the town editor (U-07D), what keeps the way on shut (said by it), the way on waiting for the
     /// town to be brought up to date.
@@ -444,9 +449,12 @@ pub fn tag_size(text: &mut Text, title: &str, sub: &str) -> [f32; 2] {
 /// panels; a press asks for its lot.
 fn tags(b: &mut Build, s: &mut Setup) {
     if s.tags.is_empty() {
+        if s.tag_hover.take().is_some() {
+            s.asks.push(Ask::TagHover(None));
+        }
         return;
     }
-    let mut asked = None;
+    let (mut asked, mut hovered) = (None, None);
     b.with(El::new().key("tags").cover().class("tags"), |b| {
         for t in &s.tags {
             let anchor = El::column()
@@ -524,9 +532,16 @@ fn tags(b: &mut Build, s: &mut Setup) {
                 if r.clicked {
                     asked = Some(Ask::Tag(t.plot));
                 }
+                if r.hovered {
+                    hovered = Some(t.plot);
+                }
             });
         }
     });
+    if hovered != s.tag_hover {
+        s.tag_hover = hovered;
+        s.asks.push(Ask::TagHover(hovered));
+    }
     s.asks.extend(asked);
 }
 

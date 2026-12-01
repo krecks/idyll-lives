@@ -89,6 +89,27 @@ pub fn rooms_seen(
     dark.retain(|r| !awake.contains(r));
 }
 
+/// Which neighbours' houses (`boxes`, bucketed in `grid`) have someone up in them (`findDarkRooms`' `neighboursUp`): `people`
+/// as `rooms_seen`'s; one asleep or a baby doesn't count. `ground_z`: a lot row back to the ground storey's (upstairs is a
+/// storey's own rows).
+pub fn houses_up(
+    people: &[(f64, f64, bool, bool)],
+    boxes: &[client_scene::box_grid::Box],
+    grid: &client_scene::box_grid::BoxGrid,
+    ground_z: impl Fn(f64) -> f64,
+) -> Vec<bool> {
+    let mut up = vec![false; boxes.len()];
+    for &(px, pz, asleep, baby) in people {
+        if asleep || baby {
+            continue;
+        }
+        if let Ok(h) = usize::try_from(grid.find(boxes, px, ground_z(pz))) {
+            up[h] = true;
+        }
+    }
+    up
+}
+
 /// What a fade changed: the interior lights need setting again (`lights`), and whether a drawn change is to be told.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Told {
@@ -656,5 +677,26 @@ mod tests {
         rooms_seen(people, &rooms, (4.0, 2.0), &mut dark, &mut awake);
         assert_eq!(dark, HashSet::from([2]));
         assert_eq!(awake, HashSet::from([1]));
+    }
+
+    #[test]
+    fn houses_up_counts_the_awake_upstairs_too_and_not_the_asleep() {
+        use client_scene::box_grid::BoxGrid;
+        let boxes = [
+            [0.0, 0.0, 10.0, 10.0],
+            [20.0, 0.0, 30.0, 10.0],
+            [40.0, 0.0, 50.0, 10.0],
+        ];
+        let grid = BoxGrid::new(&boxes, 32.0);
+        let people = [
+            (5.0, 5.0, true, false),     // asleep in the first: it stays dark
+            (25.0, 105.0, false, false), // awake upstairs (rows 100 on) in the second
+            (45.0, 5.0, false, true),    // a baby in the third: dark
+            (70.0, 5.0, false, false),   // in no house
+        ];
+        let up = houses_up(&people, &boxes, &grid, |z| {
+            if z >= 100.0 { z - 100.0 } else { z }
+        });
+        assert_eq!(up, [false, true, false]);
     }
 }

@@ -357,7 +357,12 @@ fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
     );
     assert_eq!(page.classed("selected").len(), 1);
     page.click(&tags[1].clone());
-    assert_eq!(page.asks(), vec![Ask::Tag(7)]);
+    assert_eq!(page.asks(), vec![Ask::TagHover(Some(7)), Ask::Tag(7)]);
+    // (Off the tag onto the town: told once.)
+    page.ui.pointer(Pointer::Move, 5.0, 5.0, -1);
+    page.frame();
+    page.frame();
+    assert_eq!(page.asks(), vec![Ask::TagHover(None)]);
 }
 
 #[test]

@@ -109,6 +109,9 @@ const START_ALPHA: f64 = -PI * 0.62;
 /// A streaming street's planning slice a frame (ms; today's `streamPace`) and its upload budget a frame (bytes).
 const STREAM_SLICE_MS: f64 = 4.0;
 const STREAM_BYTES: usize = 4 << 20;
+/// How often who is up in the neighbours' houses is looked for (ms; the street redraws their windows at most once a
+/// second: `Street::set_up`).
+const NEIGHBOURS_EVERY_MS: f64 = 250.0;
 /// The ground's stand-in reaches this far round the plot (m).
 const GROUND: f32 = 400.0;
 /// The town view's blend over which the town's ground map comes in (`PlayCanvasRenderer.ts` `TOWN_FADE`).
@@ -204,6 +207,12 @@ struct LampState {
     /// The rooms where everyone is asleep, and those with someone awake, as of the newest snapshot (`rooms_seen`).
     dark: HashSet<u32>,
     awake: HashSet<u32>,
+    /// When who is up in the neighbours' houses was last looked for, and their boxes bucketed (`BoxGrid`).
+    neighbours_at: f64,
+    houses: Option<(
+        Vec<client_scene::box_grid::Box>,
+        client_scene::box_grid::BoxGrid,
+    )>,
 }
 
 /// The lot's storeys as the lamps' shadows read them (`LampView`), seen from the play camera (never the town view).
@@ -2894,6 +2903,21 @@ impl LotView {
             );
             let town_on = self.town.0 > 0.0 && !renderer.diag.has("notown");
             let mut people = Vec::new();
+            // Neighbours' houses only matter once their windows can glow (not in the menus' town), a few times a second.
+            let menus = self.menus.as_ref().is_some_and(|m| m.on);
+            let neighbours = self
+                .street
+                .as_ref()
+                .filter(|_| !menus)
+                .filter(|_| {
+                    self.lamps.as_ref().is_some_and(|l| {
+                        l.night.is_some_and(|n| n.0 > 0.0)
+                            && now - l.neighbours_at >= NEIGHBOURS_EVERY_MS
+                    })
+                })
+                .map(|s| (s.clone(), s.borrow().house_boxes()))
+                .filter(|(_, b)| !b.is_empty());
+            let storeys = self.view.map(|v| v.layout);
             let (lamps, world, content) = (
                 &mut self.lamps,
                 self.world.as_deref(),
@@ -2948,6 +2972,22 @@ impl LotView {
                             .any(|st| Some(st.id.as_str()) == stage && st.baby == Some(true));
                         Some((f64::from(at(k.x)), f64::from(at(k.z)), asleep, baby))
                     });
+                    let people: Vec<_> = people.collect();
+                    if let Some((street, boxes)) = &neighbours {
+                        state.neighbours_at = now;
+                        if state.houses.as_ref().is_none_or(|(b, _)| b != boxes) {
+                            let grid = client_scene::box_grid::BoxGrid::new(boxes, 32.0);
+                            state.houses = Some((boxes.clone(), grid));
+                        }
+                        let (boxes, grid) = state.houses.as_ref().expect("just set");
+                        let up =
+                            client_render::policy::lamps::houses_up(&people, boxes, grid, |z| {
+                                storeys
+                                    .as_ref()
+                                    .map_or(z, |l| z - storey_row(l, storey_of_row(l, z.floor())))
+                            });
+                        street.borrow_mut().set_up(&up);
+                    }
                     client_render::policy::lamps::rooms_seen(
                         people,
                         &world.rooms,
@@ -3371,6 +3411,8 @@ impl LotView {
                             last: now,
                             dark: HashSet::new(),
                             awake: HashSet::new(),
+                            neighbours_at: f64::NEG_INFINITY,
+                            houses: None,
                         });
                         web_sys::console::log_1(
                             &format!(
