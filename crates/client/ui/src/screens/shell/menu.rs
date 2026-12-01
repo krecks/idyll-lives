@@ -46,7 +46,14 @@ fn over(under: [f32; 4], c: [f32; 4]) -> [f32; 4] {
 fn rgba(px: &[[f32; 4]]) -> Vec<u8> {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     px.iter()
-        .flat_map(|c| [byte(c[0] * c[3]), byte(c[1] * c[3]), byte(c[2] * c[3]), byte(c[3])])
+        .flat_map(|c| {
+            [
+                byte(c[0] * c[3]),
+                byte(c[1] * c[3]),
+                byte(c[2] * c[3]),
+                byte(c[3]),
+            ]
+        })
         .collect()
 }
 
@@ -87,9 +94,27 @@ pub fn backdrop_images(width: u32, height: u32) -> Vec<(u32, u32, u32, Vec<u8>)>
         ([-0.2 * fw + left * bw + cw2, top * bh + ch2], [cw2, ch2], c)
     };
     let clouds = [
-        cloud(0.10, 0.18, 0.42, 0.07, [1.0, 246.0 / 255.0, 236.0 / 255.0, 0.5]),
-        cloud(0.52, 0.30, 0.30, 0.05, [1.0, 236.0 / 255.0, 214.0 / 255.0, 0.45]),
-        cloud(0.70, 0.10, 0.24, 0.04, [240.0 / 255.0, 244.0 / 255.0, 250.0 / 255.0, 0.4]),
+        cloud(
+            0.10,
+            0.18,
+            0.42,
+            0.07,
+            [1.0, 246.0 / 255.0, 236.0 / 255.0, 0.5],
+        ),
+        cloud(
+            0.52,
+            0.30,
+            0.30,
+            0.05,
+            [1.0, 236.0 / 255.0, 214.0 / 255.0, 0.45],
+        ),
+        cloud(
+            0.70,
+            0.10,
+            0.24,
+            0.04,
+            [240.0 / 255.0, 244.0 / 255.0, 250.0 / 255.0, 0.4],
+        ),
     ];
     let mut sky_px = Vec::with_capacity((w * h) as usize);
     for y in 0..h {
@@ -119,7 +144,10 @@ pub fn backdrop_images(width: u32, height: u32) -> Vec<(u32, u32, u32, Vec<u8>)>
         (0.6, [haze_c[0], haze_c[1], haze_c[2], 0.0]),
         (1.0, [haze_c[0], haze_c[1], haze_c[2], 0.0]),
     ];
-    let (rx, ry) = (0.6 * fw * std::f32::consts::SQRT_2, 0.55 * fh * std::f32::consts::SQRT_2);
+    let (rx, ry) = (
+        0.6 * fw * std::f32::consts::SQRT_2,
+        0.55 * fh * std::f32::consts::SQRT_2,
+    );
     let mut veil = Vec::with_capacity((w * h) as usize);
     for y in 0..h {
         for x in 0..w {
@@ -129,7 +157,10 @@ pub fn backdrop_images(width: u32, height: u32) -> Vec<(u32, u32, u32, Vec<u8>)>
                 c = over(c, at(&haze, (py - 0.4 * fh) / (0.6 * fh)));
             }
             let r = (((px - 0.6 * fw) / rx).powi(2) + ((py - 0.45 * fh) / ry).powi(2)).sqrt();
-            c = over(c, [0.0, 0.0, 0.0, ((r - 0.55) / 0.45).clamp(0.0, 1.0) * 0.35]);
+            c = over(
+                c,
+                [0.0, 0.0, 0.0, ((r - 0.55) / 0.45).clamp(0.0, 1.0) * 0.35],
+            );
             veil.push(c);
         }
     }
@@ -299,12 +330,18 @@ pub(super) fn menu(b: &mut Build, s: &mut Shell) {
                 ));
             });
             nav(b, s);
-            b.with(El::row().gap(10.0).pad_xy(6.0, 0.0).align(AlignItems::CENTER), |b| {
-                let ink = rgb(0xf6f2ea, 0.6);
-                b.add(El::text(&format!("v{}", super::APP_VERSION), SMALL, ink));
-                b.add(El::new().size(4.0, 4.0).bg(ink, 2.0));
-                b.add(El::text(s.api, SMALL, ink));
-            });
+            b.with(
+                El::row()
+                    .gap(10.0)
+                    .pad_xy(6.0, 0.0)
+                    .align(AlignItems::CENTER),
+                |b| {
+                    let ink = rgb(0xf6f2ea, 0.6);
+                    b.add(El::text(&format!("v{}", super::APP_VERSION), SMALL, ink));
+                    b.add(El::new().size(4.0, 4.0).bg(ink, 2.0));
+                    b.add(El::text(s.api, SMALL, ink));
+                },
+            );
         });
     });
     if !s.still_name.is_empty() {
@@ -341,7 +378,11 @@ fn nav(b: &mut Build, s: &mut Shell) {
         }
         entries.push((r, s.new_game));
         let count = s.saves.as_ref().map_or(0, Vec::len);
-        let badge = if count > 0 { count.to_string() } else { String::new() };
+        let badge = if count > 0 {
+            count.to_string()
+        } else {
+            String::new()
+        };
         let r = b.menu_item(MenuItem {
             label: "Load game",
             icon: icon(b, "icon.ui.load"),
@@ -380,7 +421,11 @@ fn nav(b: &mut Build, s: &mut Shell) {
 }
 
 /// Continue: the newest playable save's picture, household, clock and when it was saved.
-fn continue_button(b: &mut Build, s: &Shell, latest: &client_base::saves_rules::SaveMeta) -> crate::kit::Response {
+fn continue_button(
+    b: &mut Build,
+    s: &Shell,
+    latest: &client_base::saves_rules::SaveMeta,
+) -> crate::kit::Response {
     let id = b.id_of("continue");
     let (hovered, _) = b.held(id);
     let lit = hovered || b.ui.focus == Some(id);
@@ -422,10 +467,7 @@ fn continue_button(b: &mut Build, s: &Shell, latest: &client_base::saves_rules::
         latest.day,
         clock(latest.minute, s.settings.clock24h)
     );
-    let when = format!(
-        "Saved {}",
-        super::ago(s, latest.saved_at)
-    );
+    let when = format!("Saved {}", super::ago(s, latest.saved_at));
     let thumb = s.thumbs.get(&latest.id).copied().filter(|t| t.0 != 0);
     b.with(el, |b| {
         let mut picture = El::new().size(92.0, 58.0).fixed();

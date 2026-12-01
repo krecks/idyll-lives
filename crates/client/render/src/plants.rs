@@ -171,10 +171,7 @@ impl Plants {
         let mut plants = Plants {
             batches: Vec::new(),
             squares: Vec::new(),
-            far: [
-                quality.open_world.woods_far,
-                quality.open_world.flowers_far,
-            ],
+            far: [quality.open_world.woods_far, quality.open_world.flowers_far],
             casts: quality.landscape_shadows,
             datum,
             region: None,
@@ -193,8 +190,7 @@ impl Plants {
                 continue;
             }
             for (key, list) in bucket {
-                let square =
-                    |m: &Matrix| woods.sectors.sector(f64::from(m[12]), f64::from(m[14]));
+                let square = |m: &Matrix| woods.sectors.sector(f64::from(m[12]), f64::from(m[14]));
                 let lod = u8::from(part == Part::FarWoods);
                 plants.add(key, lod, part, list.clone(), &mut squares, square);
             }
@@ -252,18 +248,20 @@ impl Plants {
             .map(|m| {
                 let at = self.squares.len() as u32;
                 let name = square(m);
-                *squares.entry((name.clone(), part as u8)).or_insert_with(|| {
-                    self.squares.push(Square {
-                        x: 0.0,
-                        z: 0.0,
-                        part,
-                        shown: true,
-                        ids: Vec::new(),
-                        casts: false,
-                        always: name == ALWAYS,
-                    });
-                    at
-                })
+                *squares
+                    .entry((name.clone(), part as u8))
+                    .or_insert_with(|| {
+                        self.squares.push(Square {
+                            x: 0.0,
+                            z: 0.0,
+                            part,
+                            shown: true,
+                            ids: Vec::new(),
+                            casts: false,
+                            always: name == ALWAYS,
+                        });
+                        at
+                    })
             })
             .collect();
         self.batches.push(Batch {
@@ -414,7 +412,8 @@ impl Plants {
             lot.core.instances.set_veiled(id, false);
         }
         if let Some([x0, z0, x1, z1]) = rect {
-            let ids = (self.squares.iter().flat_map(|s| &s.ids)).chain(self.cells.iter().flat_map(|c| &c.cards));
+            let ids = (self.squares.iter().flat_map(|s| &s.ids))
+                .chain(self.cells.iter().flat_map(|c| &c.cards));
             for &id in ids {
                 let [x, _, z] = lot.core.instances.get(id).point([0.0; 3]);
                 if x > x0 && x < x1 && z > z0 && z < z1 {
@@ -447,7 +446,15 @@ impl Plants {
         };
         // The region holds them all: the box of their meshes' middles, out to the largest reach.
         let (mut lo, mut hi, mut reach) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3], 0f32);
-        let mut boxes = vec![[f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]; self.squares.len()];
+        let mut boxes = vec![
+            [
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY
+            ];
+            self.squares.len()
+        ];
         for &(s, b, i) in &order {
             let batch = &self.batches[b];
             let m = &batch.matrices[i];
@@ -467,9 +474,16 @@ impl Plants {
         }
         // The card, shared by every model (a card's picture is its material row's; no vertices of its own:
         // `impostor.wgsl` makes the quad from the vertex index), its sphere holding every model's.
-        let mid = self.cards.iter().map(|c| c.sphere[1]).sum::<f32>() / self.cards.len().max(1) as f32;
-        let reach = self.cards.iter().fold(0f32, |r, c| r.max((c.sphere[1] - mid).abs() + c.sphere[3]));
-        let card = lot.core.meshes.add_pulled(gpu, &[0, 1, 2, 3, 4, 5], 0, [0.0, mid, 0.0, reach], true);
+        let mid =
+            self.cards.iter().map(|c| c.sphere[1]).sum::<f32>() / self.cards.len().max(1) as f32;
+        let reach = self
+            .cards
+            .iter()
+            .fold(0f32, |r, c| r.max((c.sphere[1] - mid).abs() + c.sphere[3]));
+        let card =
+            lot.core
+                .meshes
+                .add_pulled(gpu, &[0, 1, 2, 3, 4, 5], 0, [0.0, mid, 0.0, reach], true);
         // A model's copies have cards where the TS draws them square by square (`instanced`: more than one square,
         // and a mesh heavy enough over all its copies); its cells by square.
         let mut cell_of: HashMap<(usize, u32), usize> = HashMap::new();
@@ -478,8 +492,13 @@ impl Plants {
             .iter()
             .map(|b| {
                 let at = self.cards.iter().position(|c| c.key == b.key)?;
-                let squares = b.square.iter().collect::<std::collections::HashSet<_>>().len();
-                (card.is_some() && squares > 1 && b.triangles * b.matrices.len() >= SPLIT_TRIANGLES).then_some(at)
+                let squares = b
+                    .square
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len();
+                (card.is_some() && squares > 1 && b.triangles * b.matrices.len() >= SPLIT_TRIANGLES)
+                    .then_some(at)
             })
             .collect();
         self.cells.clear();
@@ -526,7 +545,14 @@ impl Plants {
             let row = rows(&batch.matrices[i]);
             let f = (f & !flags::CASTS_SUN) | flags::HIDDEN;
             let extra = u32::from(self.cards[model].slot) << 16;
-            let cards = lot::place(&mut lot.core, region, &[(card, Kind::Impostor)], row, f, (u32::MAX, extra));
+            let cards = lot::place(
+                &mut lot.core,
+                region,
+                &[(card, Kind::Impostor)],
+                row,
+                f,
+                (u32::MAX, extra),
+            );
             self.instances += cards.len();
             let at = *cell_of.entry((b, s)).or_insert_with(|| {
                 self.cells.push(Cell {
@@ -548,7 +574,9 @@ impl Plants {
             let placed = InstanceRow::new(row, 0, 0);
             let (lo, hi) = batch.bounds;
             for k in 0..8 {
-                let p = placed.point(std::array::from_fn(|c| if k >> c & 1 == 1 { hi[c] } else { lo[c] }));
+                let p = placed.point(std::array::from_fn(|c| {
+                    if k >> c & 1 == 1 { hi[c] } else { lo[c] }
+                }));
                 for c in 0..3 {
                     cell.centre[c] = cell.centre[c].min(f64::from(p[c]));
                     highs[at * 3 + c] = highs[at * 3 + c].max(f64::from(p[c]));
@@ -577,7 +605,8 @@ impl Plants {
             return false;
         }
         let (mut changed, mut casters) = (false, false);
-        let framed = matches!(self.framed, Some((fx, fz, ft)) if ft == town && (fx - x).hypot(fz - z) < 0.5);
+        let framed =
+            matches!(self.framed, Some((fx, fz, ft)) if ft == town && (fx - x).hypot(fz - z) < 0.5);
         if !framed {
             self.framed = Some((x, z, town));
             for sq in self.squares.iter_mut().filter(|s| !s.always) {
@@ -596,7 +625,10 @@ impl Plants {
             }
         }
         for cell in &mut self.cells {
-            let d = (0..3).map(|k| (cell.centre[k] - eye[k]).powi(2)).sum::<f64>().sqrt();
+            let d = (0..3)
+                .map(|k| (cell.centre[k] - eye[k]).powi(2))
+                .sum::<f64>()
+                .sqrt();
             let far = town && !self.whole && self.cards[cell.card].baked && d - cell.reach > SWITCH;
             let sq = &self.squares[cell.square as usize];
             let hidden = (!sq.shown || far, !sq.shown || !far);

@@ -3,14 +3,16 @@
 //! past the edge only the sea runs on, rounded; a river's way out opens into a valley; a stroke grows again only the
 //! woods of the squares it reached.
 
-use super::fixtures::{island_world, plain, SIDE};
+use super::fixtures::{SIDE, island_world, plain};
 use crate::land_bake::{
-    bake_land, carried_wet_edge_at, copy_land, edge_water, land_exits, sea_rims, sea_ways, wet_distance, wet_edge_at, LandExit, EDGE_POND, EXIT_MOST,
-    ROUND_REACH,
+    EDGE_POND, EXIT_MOST, LandExit, ROUND_REACH, bake_land, carried_wet_edge_at, copy_land,
+    edge_water, land_exits, sea_rims, sea_ways, wet_distance, wet_edge_at,
 };
-use crate::nature::{Growth, LandscapeLayout, Woods, LAND_BLOCK, WATER_Y};
+use crate::nature::{Growth, LAND_BLOCK, LandscapeLayout, WATER_Y, Woods};
 use client_base::protocol_world::WorldStructure;
-use client_worldgen::land::{cover_span, encode_land, Land, LandRect, COVER, LAND_CELL, NONE, SEA_CM};
+use client_worldgen::land::{
+    COVER, LAND_CELL, Land, LandRect, NONE, SEA_CM, cover_span, encode_land,
+};
 use client_worldgen::land_edit::land_zones;
 use std::collections::BTreeSet;
 
@@ -35,7 +37,11 @@ fn each_samples_height_is_the_lands_as_drawn_to_the_centimetre() {
     let mut worst = 0f64;
     for j in 0..baked.rows as usize {
         for i in 0..baked.cols as usize {
-            worst = worst.max((f64::from(baked.h[j * baked.cols as usize + i]) / 100.0 - land.ground(i as f64 * LAND_CELL, j as f64 * LAND_CELL)).abs());
+            worst = worst.max(
+                (f64::from(baked.h[j * baked.cols as usize + i]) / 100.0
+                    - land.ground(i as f64 * LAND_CELL, j as f64 * LAND_CELL))
+                .abs(),
+            );
         }
     }
     assert!(worst <= 0.005 + 1e-9, "{worst}");
@@ -60,7 +66,10 @@ fn the_seas_level_past_the_waters_edge_and_the_cover_of_the_zones_at_4_m() {
     assert!(wet > 400);
     let cw = cover_span(baked.cols) as usize;
     let kinds: BTreeSet<u8> = baked.cover.iter().copied().collect();
-    assert_eq!(kinds, BTreeSet::from([COVER.open, COVER.woods, COVER.meadow, COVER.fields]));
+    assert_eq!(
+        kinds,
+        BTreeSet::from([COVER.open, COVER.woods, COVER.meadow, COVER.fields])
+    );
     assert_eq!(baked.cover[(120 / 4) * cw + 400 / 4], COVER.woods);
 }
 
@@ -74,11 +83,18 @@ fn drawn_from_it_the_ground_is_the_fields_inside_the_world_the_landscapes_well_p
     drawn.set_land(Some(copy_land(&baked)));
     for j in (0..baked.rows as usize).step_by(7) {
         for i in (0..cols).step_by(5) {
-            assert_eq!(drawn.ground(i as f64 * LAND_CELL, j as f64 * LAND_CELL), f64::from(baked.h[j * cols + i]) / 100.0);
+            assert_eq!(
+                drawn.ground(i as f64 * LAND_CELL, j as f64 * LAND_CELL),
+                f64::from(baked.h[j * cols + i]) / 100.0
+            );
         }
     }
     let k = 100 * cols + 100;
-    assert!(close(drawn.ground(201.0, 200.0), (f64::from(baked.h[k]) + f64::from(baked.h[k + 1])) / 200.0, 6));
+    assert!(close(
+        drawn.ground(201.0, 200.0),
+        (f64::from(baked.h[k]) + f64::from(baked.h[k + 1])) / 200.0,
+        6
+    ));
     for z in [40.0, 260.0, 470.0] {
         assert_eq!(drawn.ground(-61.0, z), land.ground(-61.0, z));
         assert_eq!(drawn.ground(SIDE + 70.0, z), land.ground(SIDE + 70.0, z));
@@ -117,14 +133,26 @@ fn the_landscapes_key_tells_a_world_with_a_field_apart_its_zones_aside() {
     let baked = baked(&world);
     let mut with_land = world.clone();
     with_land.meta.as_mut().unwrap().land = Some(encode_land(&baked, None));
-    assert_eq!(LandscapeLayout::key(&with_land), format!("{}:L", LandscapeLayout::base_key(&world)));
+    assert_eq!(
+        LandscapeLayout::key(&with_land),
+        format!("{}:L", LandscapeLayout::base_key(&world))
+    );
     let mut no_zones = with_land.clone();
     no_zones.meta.as_mut().unwrap().zones = Some(Vec::new());
-    assert_eq!(LandscapeLayout::key(&no_zones), LandscapeLayout::key(&with_land));
-    assert_ne!(LandscapeLayout::key(&world), LandscapeLayout::key(&with_land));
+    assert_eq!(
+        LandscapeLayout::key(&no_zones),
+        LandscapeLayout::key(&with_land)
+    );
+    assert_ne!(
+        LandscapeLayout::key(&world),
+        LandscapeLayout::key(&with_land)
+    );
     let mut loaded = layout(&with_land);
     assert!(loaded.height_field().is_some());
-    assert_eq!(loaded.ground(300.0, 300.0), f64::from(baked.h[150 * baked.cols as usize + 150]) / 100.0);
+    assert_eq!(
+        loaded.ground(300.0, 300.0),
+        f64::from(baked.h[150 * baked.cols as usize + 150]) / 100.0
+    );
     loaded.set_land(Some(copy_land(&baked)));
     loaded.set_land(None);
     assert!(loaded.height_field().is_some());
@@ -164,7 +192,13 @@ fn a_river_through_the_edge_ends_there_behind_a_bank_no_sand_no_bed_no_water_pas
     let world = plain();
     let mut laid = world.clone();
     let meta = laid.meta.as_mut().unwrap();
-    let mut zones: Vec<_> = meta.zones.take().unwrap().into_iter().filter(|z| z.kind != client_base::protocol_town::ZoneKind::Water).collect();
+    let mut zones: Vec<_> = meta
+        .zones
+        .take()
+        .unwrap()
+        .into_iter()
+        .filter(|z| z.kind != client_base::protocol_town::ZoneKind::Water)
+        .collect();
     zones.extend(land_zones(&field, true, false));
     meta.zones = Some(zones);
     for w in [&world, &laid] {
@@ -206,23 +240,45 @@ fn a_generated_land_reaches_the_edge_only_with_the_sea_drawn_past_it_as_before_i
         drawn.set_land(Some(baked.clone()));
         for a in (0..360).step_by(5) {
             let a = a as f64 * deg;
-            let (x, z) = (SIDE / 2.0 + libm::cos(a) * 400.0, SIDE / 2.0 + libm::sin(a) * 400.0);
+            let (x, z) = (
+                SIDE / 2.0 + libm::cos(a) * 400.0,
+                SIDE / 2.0 + libm::sin(a) * 400.0,
+            );
             let was = wet_edge_at(&baked, sd.as_deref(), x, z, None);
-            let near = [-1.0, 1.0].iter().flat_map(|k| [wet_edge_at(&baked, sd.as_deref(), x + k * ROUND_REACH, z, None), wet_edge_at(&baked, sd.as_deref(), x, z + k * ROUND_REACH, None)]).collect::<Vec<_>>();
+            let near = [-1.0, 1.0]
+                .iter()
+                .flat_map(|k| {
+                    [
+                        wet_edge_at(&baked, sd.as_deref(), x + k * ROUND_REACH, z, None),
+                        wet_edge_at(&baked, sd.as_deref(), x, z + k * ROUND_REACH, None),
+                    ]
+                })
+                .collect::<Vec<_>>();
             if near.iter().all(|v| v.signum() == was.signum()) {
                 assert_eq!(drawn.water_edge(x, z).signum(), was.signum());
             }
         }
         for a in (0..360).step_by(5) {
             let a = a as f64 * deg;
-            let (x, z) = (SIDE / 2.0 + libm::cos(a) * 200.0, SIDE / 2.0 + libm::sin(a) * 200.0);
-            assert_eq!(drawn.water_edge(x, z), wet_edge_at(&baked, sd.as_deref(), x, z, None));
+            let (x, z) = (
+                SIDE / 2.0 + libm::cos(a) * 200.0,
+                SIDE / 2.0 + libm::sin(a) * 200.0,
+            );
+            assert_eq!(
+                drawn.water_edge(x, z),
+                wet_edge_at(&baked, sd.as_deref(), x, z, None)
+            );
         }
     }
     let iw = island_world();
     let mut island = layout(&iw);
     island.set_land(Some(baked(&iw)));
-    for (x, z) in [(-30.0, 256.0), (SIDE + 30.0, 100.0), (256.0, -60.0), (256.0, SIDE + 60.0)] {
+    for (x, z) in [
+        (-30.0, 256.0),
+        (SIDE + 30.0, 100.0),
+        (256.0, -60.0),
+        (256.0, SIDE + 60.0),
+    ] {
         assert!(island.water_edge(x, z) > 0.0);
     }
 }
@@ -234,7 +290,8 @@ fn sea(field: &mut Land, k: usize) {
 }
 
 #[test]
-fn where_the_sea_leaves_the_land_its_shore_past_the_edge_curves_into_the_lands_own_no_square_corner() {
+fn where_the_sea_leaves_the_land_its_shore_past_the_edge_curves_into_the_lands_own_no_square_corner()
+ {
     let world = plain();
     let mut field = baked(&world);
     let cols = field.cols as usize;
@@ -270,7 +327,8 @@ fn where_the_sea_leaves_the_land_its_shore_past_the_edge_curves_into_the_lands_o
 }
 
 #[test]
-fn a_coast_meeting_the_edge_at_a_slant_leaves_no_spit_of_sand_and_the_land_backed_by_land_past_it_is_kept() {
+fn a_coast_meeting_the_edge_at_a_slant_leaves_no_spit_of_sand_and_the_land_backed_by_land_past_it_is_kept()
+ {
     let world = plain();
     let mut field = baked(&world);
     let cols = field.cols as usize;
@@ -299,7 +357,10 @@ fn a_coast_meeting_the_edge_at_a_slant_leaves_no_spit_of_sand_and_the_land_backe
         assert!(drawn.ground(x, z) > WATER_Y);
     }
     for x in [200.0, 290.0, 320.0] {
-        assert_eq!(drawn.water_edge(x, 10.0), wet_edge_at(&field, sd.as_deref(), x, 10.0, edge.as_deref()));
+        assert_eq!(
+            drawn.water_edge(x, 10.0),
+            wet_edge_at(&field, sd.as_deref(), x, 10.0, edge.as_deref())
+        );
     }
 }
 
@@ -310,7 +371,15 @@ fn rimmed(rim: f64, turn: bool) -> Land {
     for j in 0..land.rows as usize {
         for i in 0..100 {
             let z = j as f64 * LAND_CELL;
-            let from = if z <= 100.0 { 0.0 } else if z <= 140.0 { rim } else if turn { rim + (z - 140.0) / LAND_CELL } else { rim + ((z - 140.0) / 28.0).floor() };
+            let from = if z <= 100.0 {
+                0.0
+            } else if z <= 140.0 {
+                rim
+            } else if turn {
+                rim + (z - 140.0) / LAND_CELL
+            } else {
+                rim + ((z - 140.0) / 28.0).floor()
+            };
             if (i as f64) < from || z > if turn { 220.0 } else { 400.0 } {
                 continue;
             }
@@ -321,17 +390,23 @@ fn rimmed(rim: f64, turn: bool) -> Land {
 }
 
 #[test]
-fn past_the_edge_the_sea_runs_on_to_where_its_far_shore_meets_the_edge_rounded_and_the_rim_goes_under_it() {
+fn past_the_edge_the_sea_runs_on_to_where_its_far_shore_meets_the_edge_rounded_and_the_rim_goes_under_it()
+ {
     let land = rimmed(2.0, true);
     let sd = wet_distance(&land);
     let edge = edge_water(&land, 20.0);
     let rims = sea_rims(&land, sd.as_deref()).expect("rims");
     for z in [110.0, 130.0] {
         assert!(wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref()) < 0.0);
-        assert!(carried_wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref(), Some(&rims)) > 0.0);
+        assert!(
+            carried_wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref(), Some(&rims)) > 0.0
+        );
     }
     for z in [60.0, 160.0, 300.0] {
-        assert_eq!(carried_wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref(), Some(&rims)), wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref()));
+        assert_eq!(
+            carried_wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref(), Some(&rims)),
+            wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref())
+        );
     }
     let world = plain();
     let mut drawn = layout(&world);
@@ -344,13 +419,20 @@ fn past_the_edge_the_sea_runs_on_to_where_its_far_shore_meets_the_edge_rounded_a
 }
 
 #[test]
-fn where_its_far_shore_bends_into_the_edge_the_shore_past_the_edge_comes_on_to_where_it_leaves_the_blend() {
+fn where_its_far_shore_bends_into_the_edge_the_shore_past_the_edge_comes_on_to_where_it_leaves_the_blend()
+ {
     let mut land = baked(&plain());
     let cols = land.cols as usize;
     for j in 0..land.rows as usize {
         for i in 0..100 {
             let z = j as f64 * LAND_CELL;
-            let from = if z <= 100.0 { 0.0 } else if z <= 140.0 { 2.0 } else { 3.0 + ((z - 142.0) / 4.0).floor() };
+            let from = if z <= 100.0 {
+                0.0
+            } else if z <= 140.0 {
+                2.0
+            } else {
+                3.0 + ((z - 142.0) / 4.0).floor()
+            };
             if (i as f64) < from || z > 160.0 {
                 continue;
             }
@@ -361,9 +443,23 @@ fn where_its_far_shore_bends_into_the_edge_the_shore_past_the_edge_comes_on_to_w
     let edge = edge_water(&land, 20.0);
     let rims = sea_rims(&land, sd.as_deref()).expect("rims");
     for z in [130.0, 150.0, 156.0] {
-        assert!(close(carried_wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref(), Some(&rims)), 20.0 + (156.0 - z) + LAND_CELL, 6));
+        assert!(close(
+            carried_wet_edge_at(&land, sd.as_deref(), -20.0, z, edge.as_deref(), Some(&rims)),
+            20.0 + (156.0 - z) + LAND_CELL,
+            6
+        ));
     }
-    assert_eq!(carried_wet_edge_at(&land, sd.as_deref(), -20.0, 160.0, edge.as_deref(), Some(&rims)), wet_edge_at(&land, sd.as_deref(), -20.0, 160.0, edge.as_deref()));
+    assert_eq!(
+        carried_wet_edge_at(
+            &land,
+            sd.as_deref(),
+            -20.0,
+            160.0,
+            edge.as_deref(),
+            Some(&rims)
+        ),
+        wet_edge_at(&land, sd.as_deref(), -20.0, 160.0, edge.as_deref())
+    );
     let world = plain();
     let mut drawn = layout(&world);
     drawn.set_land(Some(land));
@@ -412,11 +508,15 @@ fn way(from: f64, to: f64) -> Land {
 }
 
 #[test]
-fn a_seas_way_out_wider_than_a_rivers_land_either_side_of_it_widens_past_the_edge_the_land_beside_it_sloping_down_to_it() {
+fn a_seas_way_out_wider_than_a_rivers_land_either_side_of_it_widens_past_the_edge_the_land_beside_it_sloping_down_to_it()
+ {
     let land = way(150.0, 360.0);
     let ways = sea_ways(&land);
     assert_eq!(ways.len(), 1);
-    assert_eq!((ways[0].side, ways[0].sea, ways[0].wide), (0, true, Some(true)));
+    assert_eq!(
+        (ways[0].side, ways[0].sea, ways[0].wide),
+        (0, true, Some(true))
+    );
     assert!(ways[0].half * 2.0 > 200.0);
     assert_eq!(sea_ways(&way(150.0, 250.0)), Vec::<LandExit>::new());
     assert_eq!(sea_ways(&way(-10.0, 360.0)), Vec::<LandExit>::new());
@@ -462,7 +562,8 @@ fn carved_valley(level: i16) -> Land {
                 field.h[k] = field.h[k].min(level - 200);
                 field.wl[k] = level;
             } else {
-                field.h[k] = f64::from(field.h[k]).min(f64::from(level) - 200.0 + off * 30.0) as i16;
+                field.h[k] =
+                    f64::from(field.h[k]).min(f64::from(level) - 200.0 + off * 30.0) as i16;
             }
         }
     }
@@ -470,7 +571,10 @@ fn carved_valley(level: i16) -> Land {
 }
 
 fn steepness(l: &LandscapeLayout, x: f64, z: f64) -> f64 {
-    libm::hypot(l.ground(x + 0.5, z) - l.ground(x - 0.5, z), l.ground(x, z + 0.5) - l.ground(x, z - 0.5))
+    libm::hypot(
+        l.ground(x + 0.5, z) - l.ground(x - 0.5, z),
+        l.ground(x, z + 0.5) - l.ground(x, z - 0.5),
+    )
 }
 
 fn limit() -> f64 {
@@ -478,10 +582,21 @@ fn limit() -> f64 {
 }
 
 #[test]
-fn a_river_at_the_seas_level_the_channel_widens_out_the_land_beside_it_slopes_back_no_steeper_than_35_degrees() {
+fn a_river_at_the_seas_level_the_channel_widens_out_the_land_beside_it_slopes_back_no_steeper_than_35_degrees()
+ {
     let field = carved_valley(SEA_CM);
     let exits = land_exits(&field, EXIT_MOST);
-    assert_eq!(exits, vec![LandExit { side: 1, at: 119.0, half: 10.0, sea: true, level: f64::from(SEA_CM) / 100.0, wide: None }]);
+    assert_eq!(
+        exits,
+        vec![LandExit {
+            side: 1,
+            at: 119.0,
+            half: 10.0,
+            sea: true,
+            level: f64::from(SEA_CM) / 100.0,
+            wide: None
+        }]
+    );
     let world = plain();
     let mut drawn = layout(&world);
     drawn.set_land(Some(field));
@@ -498,7 +613,11 @@ fn a_river_at_the_seas_level_the_channel_widens_out_the_land_beside_it_slopes_ba
         d += 4.0;
     }
     assert!(steepest < limit(), "{steepest}");
-    let wet = |d: f64| (0..200).filter(|k| drawn.water_edge(SIDE + d, 19.0 + *k as f64) > 0.0).count();
+    let wet = |d: f64| {
+        (0..200)
+            .filter(|k| drawn.water_edge(SIDE + d, 19.0 + *k as f64) > 0.0)
+            .count()
+    };
     assert!(wet(200.0) > wet(20.0) + 30);
     assert!(drawn.ground(SIDE + 150.0, 119.0 + 40.0) > WATER_Y + 0.3);
     assert!(drawn.ground(SIDE + 150.0, 119.0 + 40.0) < 5.0);
@@ -526,7 +645,10 @@ fn a_river_above_it_ends_behind_its_bank_the_valley_dry_past_it() {
 
 #[test]
 fn a_coast_is_no_way_out_the_sea_all_round_an_island_is_left_as_it_was() {
-    assert_eq!(land_exits(&baked(&island_world()), EXIT_MOST), Vec::<LandExit>::new());
+    assert_eq!(
+        land_exits(&baked(&island_world()), EXIT_MOST),
+        Vec::<LandExit>::new()
+    );
 }
 
 #[test]
@@ -544,8 +666,19 @@ fn a_stroke_grows_again_only_the_squares_it_reached() {
             field.cover[j * cw + i] = COVER.woods;
         }
     }
-    land.height_field_mut().unwrap().cover.copy_from_slice(&field.cover);
-    land.land_changed(LandRect { i0: 88.0, j0: 170.0, i1: 168.0, j1: 250.0 }, false);
+    land.height_field_mut()
+        .unwrap()
+        .cover
+        .copy_from_slice(&field.cover);
+    land.land_changed(
+        LandRect {
+            i0: 88.0,
+            j0: 170.0,
+            i1: 168.0,
+            j1: 250.0,
+        },
+        false,
+    );
     let bx = [176.0, 340.0, 336.0, 500.0];
     let (after, changed) = land.woods_again(Some(bx));
     assert!(!changed.is_empty());
@@ -556,12 +689,26 @@ fn a_stroke_grows_again_only_the_squares_it_reached() {
             && z >= (bx[1] / LAND_BLOCK).floor() * LAND_BLOCK - 1.0
             && z < ((bx[3] / LAND_BLOCK).floor() + 1.0) * LAND_BLOCK + 1.0
     };
-    let key = |m: &[f32; 16]| m.iter().map(|v| client_base::js::to_fixed(f64::from(*v), 4)).collect::<Vec<_>>().join(",");
+    let key = |m: &[f32; 16]| {
+        m.iter()
+            .map(|v| client_base::js::to_fixed(f64::from(*v), 4))
+            .collect::<Vec<_>>()
+            .join(",")
+    };
     let outside = |w: &Woods| {
         let fruit = w.far.get("model.tree.fruit").cloned().unwrap_or_default();
-        all(w).iter().filter(|m| !reach(m) && m[11] == 0.0 && !fruit.contains(m)).map(key).collect::<BTreeSet<_>>()
+        all(w)
+            .iter()
+            .filter(|m| !reach(m) && m[11] == 0.0 && !fruit.contains(m))
+            .map(key)
+            .collect::<BTreeSet<_>>()
     };
     assert_eq!(outside(&after), outside(&before));
-    let count = |w: &Woods| all(w).iter().filter(|m| m[12] > 190.0 && m[12] < 320.0 && m[14] > 350.0 && m[14] < 490.0).count();
+    let count = |w: &Woods| {
+        all(w)
+            .iter()
+            .filter(|m| m[12] > 190.0 && m[12] < 320.0 && m[14] > 350.0 && m[14] < 490.0)
+            .count()
+    };
     assert!(count(&after) as f64 > count(&before) as f64 * 1.5);
 }

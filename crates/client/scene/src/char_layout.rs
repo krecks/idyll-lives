@@ -26,7 +26,12 @@ pub struct Shirt {
     pub apron: u32,
 }
 /// The shirt numbers.
-pub const SHIRT: Shirt = Shirt { white: 1, charcoal: 2, grey: 3, apron: 4 };
+pub const SHIRT: Shirt = Shirt {
+    white: 1,
+    charcoal: 2,
+    grey: 3,
+    apron: 4,
+};
 
 /// Face morph weights per Sim: (channel, weight) pairs, two per texel; the expression's, written every frame.
 pub const EXPRESSION_TEXELS: usize = 12;
@@ -49,7 +54,10 @@ mod tests {
         assert_eq!(BONE_FLOATS, 12);
         assert_eq!((MORPH_PAIRS, IDENTITY_PAIRS), (24, 16));
         assert_eq!((SWAY_TEXEL.hair, SWAY_TEXEL.hem), (9, 10));
-        assert_eq!((SHIRT.white, SHIRT.charcoal, SHIRT.grey, SHIRT.apron), (1, 2, 3, 4));
+        assert_eq!(
+            (SHIRT.white, SHIRT.charcoal, SHIRT.grey, SHIRT.apron),
+            (1, 2, 3, 4)
+        );
     }
 
     // not ported: faces.test.ts cases need the face mixer / identity modules (they only import

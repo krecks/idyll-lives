@@ -34,7 +34,9 @@ impl Page {
             "clips" => Some(clips::Spec::of(&q).map(|s| Page::Clips(Box::new(s)))),
             "previews" => Some(previews::Spec::of(&q).map(|s| Page::Previews(Box::new(s)))),
             "poses" => Some(poses::Spec::of(url, &q).map(|s| Page::Poses(Box::new(s)))),
-            other => Some(Err(format!("no dev page {other} (characters, clips, poses, previews)"))),
+            other => Some(Err(format!(
+                "no dev page {other} (characters, clips, poses, previews)"
+            ))),
         }
     }
 }

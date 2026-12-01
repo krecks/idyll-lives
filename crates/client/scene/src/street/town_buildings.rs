@@ -2,9 +2,9 @@
 //! closed (a named place's, a flats building's: `WorldMeta.lotLooks`) or a far lot's house is fitted to the unit meshes (a
 //! rectangle along its longer side, its walls from under its ground to its storeys, its roof's rise), and the unit meshes.
 
-use crate::geometry::{facing, Geo, V3};
+use crate::geometry::{Geo, V3, facing};
 use crate::house::materials as m;
-use crate::house::{as_drawn, FarPart};
+use crate::house::{FarPart, as_drawn};
 use client_base::js;
 use client_base::protocol_town::{BuildingUse, Hours, LotLook, RoofShape};
 
@@ -26,7 +26,13 @@ pub enum RoofKind {
     Mansard,
     Spire,
 }
-pub const ROOFS: [RoofKind; 5] = [RoofKind::Gable, RoofKind::Hip, RoofKind::Flat, RoofKind::Mansard, RoofKind::Spire];
+pub const ROOFS: [RoofKind; 5] = [
+    RoofKind::Gable,
+    RoofKind::Hip,
+    RoofKind::Flat,
+    RoofKind::Mansard,
+    RoofKind::Spire,
+];
 
 impl From<RoofShape> for RoofKind {
     fn from(r: RoofShape) -> Self {
@@ -136,11 +142,22 @@ pub fn lit_at(b: &TownBuilding, minute: f64, weekday: f64, part: Option<LitPart>
         let days = js::to_int32(*days);
         let m = ((minute % 1440.0) + 1440.0) % 1440.0;
         let day = |w: f64| (days >> (js::to_int32(w) & 31)) & 1 != 0;
-        let on = if close > open { m >= open && m < close && day(weekday) } else { (m >= open && day(weekday)) || (m < close && day((weekday + 6.0) % 7.0)) };
+        let on = if close > open {
+            m >= open && m < close && day(weekday)
+        } else {
+            (m >= open && day(weekday)) || (m < close && day((weekday + 6.0) % 7.0))
+        };
         if on {
             return b.lit;
         }
-        return if b.flats && part != Some(LitPart::Place) { f64::max(b.lit * CLOSED, style(BuildingUse::Flats).1 * home_lights(minute)) } else { b.lit * CLOSED };
+        return if b.flats && part != Some(LitPart::Place) {
+            f64::max(
+                b.lit * CLOSED,
+                style(BuildingUse::Flats).1 * home_lights(minute),
+            )
+        } else {
+            b.lit * CLOSED
+        };
     }
     if b.home {
         b.lit * home_lights(minute)
@@ -200,14 +217,21 @@ pub struct TownLotHouse {
 
 fn hex(h: &str) -> [f64; 3] {
     let v = js::to_int32(js::parse_int(h.get(1..).unwrap_or(""), 16));
-    [((v >> 16) & 255) as f64 / 255.0, ((v >> 8) & 255) as f64 / 255.0, (v & 255) as f64 / 255.0]
+    [
+        ((v >> 16) & 255) as f64 / 255.0,
+        ((v >> 8) & 255) as f64 / 255.0,
+        (v & 255) as f64 / 255.0,
+    ]
 }
 
 /// sRGB 0..1 as a hex colour.
 pub(crate) fn hex_of(c: &[f64]) -> String {
     let mut s = String::from("#");
     for v in c {
-        s.push_str(&format!("{:02x}", js::round(f64::min(1.0, f64::max(0.0, *v)) * 255.0) as u32));
+        s.push_str(&format!(
+            "{:02x}",
+            js::round(f64::min(1.0, f64::max(0.0, *v)) * 255.0) as u32
+        ));
     }
     s
 }
@@ -218,7 +242,8 @@ fn imul(a: i32, b: u32) -> i32 {
 
 /// A number from 0 to 1 for integers `a`, `b` (stable: a building's variation).
 fn hash2(a: f64, b: f64) -> f64 {
-    let mut h = imul(js::to_int32(a) ^ 0x9e3779b9u32 as i32, 0x85ebca6b) ^ imul(js::to_int32(b + 0x632be5ab as f64), 0xc2b2ae35);
+    let mut h = imul(js::to_int32(a) ^ 0x9e3779b9u32 as i32, 0x85ebca6b)
+        ^ imul(js::to_int32(b + 0x632be5ab as f64), 0xc2b2ae35);
     h = imul(h ^ ((h as u32) >> 15) as i32, 0x2c1b3c6d);
     h ^= ((h as u32) >> 13) as i32;
     h as u32 as f64 / 4294967296.0
@@ -236,14 +261,20 @@ fn vary(c: [f64; 3], t: f64, s: f64, amount: f64) -> [f64; 3] {
 fn footprint_seed(poly: &[[f64; 2]]) -> f64 {
     let mut h = 0x811c9dc5u32 as i32;
     for [x, z] in poly {
-        h = imul(imul(h ^ js::to_int32(js::round(x * 100.0)), 16777619) ^ js::to_int32(js::round(z * 100.0)), 16777619);
+        h = imul(
+            imul(h ^ js::to_int32(js::round(x * 100.0)), 16777619)
+                ^ js::to_int32(js::round(z * 100.0)),
+            16777619,
+        );
     }
     (h as u32 % 1_000_003) as f64
 }
 
 /// A number from 0 to 1 for `a`, `b`, `c` (stable: a building's dressing).
 pub fn h(a: f64, b: f64, c: f64) -> f64 {
-    let mut x = imul(js::to_int32(a) ^ 0x9e3779b9u32 as i32, 0x85ebca6b) ^ imul(js::to_int32(b).wrapping_add(0x632be5ab), 0xc2b2ae35) ^ imul(js::to_int32(c).wrapping_add(0x27d4eb2f), 0x165667b1);
+    let mut x = imul(js::to_int32(a) ^ 0x9e3779b9u32 as i32, 0x85ebca6b)
+        ^ imul(js::to_int32(b).wrapping_add(0x632be5ab), 0xc2b2ae35)
+        ^ imul(js::to_int32(c).wrapping_add(0x27d4eb2f), 0x165667b1);
     x = imul(x ^ ((x as u32) >> 15) as i32, 0x2c1b3c6d);
     x ^= ((x as u32) >> 13) as i32;
     x as u32 as f64 / 4294967296.0
@@ -285,7 +316,14 @@ pub fn wall_finish(u: BuildingUse, wall: &[f64]) -> (Finish, String) {
     if brickish(wall) {
         return (Finish::Brick, paler(wall, 0.82));
     }
-    (if matches!(u, BuildingUse::Farm | BuildingUse::Workshop) { Finish::Siding } else { Finish::Plaster }, hex_of(wall))
+    (
+        if matches!(u, BuildingUse::Farm | BuildingUse::Workshop) {
+            Finish::Siding
+        } else {
+            Finish::Plaster
+        },
+        hex_of(wall),
+    )
 }
 
 /// A church's tower, in its own frame: from `x0` along it, `tw` square; its top and its spire's tip (m).
@@ -300,22 +338,51 @@ pub fn church_tower(t: &TownBuilding, end: Option<f64>) -> Tower {
     let (w, d) = (t.w / 2.0, t.d / 2.0);
     let tw = f64::min(f64::min(2.0 * d * 0.55, 4.2), 2.0 * w * 0.4);
     let top = t.top + t.rise + 3.5;
-    let e = end.unwrap_or(if h(t.seed, 29.0, 0.0) < 0.5 { -1.0 } else { 1.0 });
-    Tower { x0: if e < 0.0 { -w } else { w - tw }, tw, top, tip: top + tw * 1.6 }
+    let e = end.unwrap_or(if h(t.seed, 29.0, 0.0) < 0.5 {
+        -1.0
+    } else {
+        1.0
+    });
+    Tower {
+        x0: if e < 0.0 { -w } else { w - tw },
+        tw,
+        top,
+        tip: top + tw * 1.6,
+    }
 }
 
 /// Church `t`'s tower far off: a box of its walls on its floor, the spire's unit roof on it.
 pub fn tower_of(t: &TownBuilding) -> TownBuilding {
     let Tower { x0, tw, top, tip } = church_tower(t, None);
     let along = x0 + tw / 2.0;
-    TownBuilding { roof: RoofKind::Spire, cx: t.cx + t.ux * along, cz: t.cz + t.uz * along, w: tw, d: tw, top, rise: tip - top, style: TownStyle::NONE, lit: 0.0, church: false, ..t.clone() }
+    TownBuilding {
+        roof: RoofKind::Spire,
+        cx: t.cx + t.ux * along,
+        cz: t.cz + t.uz * along,
+        w: tw,
+        d: tw,
+        top,
+        rise: tip - top,
+        style: TownStyle::NONE,
+        lit: 0.0,
+        church: false,
+        ..t.clone()
+    }
 }
 
 /// The most storeys a building has: the world's (`build.storeys` in the content).
 pub const MOST_STOREYS: f64 = 3.0;
 
 /// A lot's building closed (see the TS's `lotLookBuilding`).
-pub fn lot_look_building(r#box: [f64; 4], look: &LotLook, storeys: f64, pad: f64, ground: &dyn Fn(f64, f64) -> f64, hours: Option<&Hours>, flats: bool) -> TownBuilding {
+pub fn lot_look_building(
+    r#box: [f64; 4],
+    look: &LotLook,
+    storeys: f64,
+    pad: f64,
+    ground: &dyn Fn(f64, f64) -> f64,
+    hours: Option<&Hours>,
+    flats: bool,
+) -> TownBuilding {
     let [x0, z0, x1, z1] = r#box;
     let poly = [[x0, z0], [x0, z1], [x1, z1], [x1, z0]];
     let index = footprint_seed(&poly);
@@ -349,7 +416,11 @@ pub fn lot_look_building(r#box: [f64; 4], look: &LotLook, storeys: f64, pad: f64
     if roof == RoofKind::Flat {
         let g = hex(FLAT_ROOF);
         let r = hex(roof_hex);
-        roof_color = [g[0] * 0.8 + r[0] * 0.2, g[1] * 0.8 + r[1] * 0.2, g[2] * 0.8 + r[2] * 0.2];
+        roof_color = [
+            g[0] * 0.8 + r[0] * 0.2,
+            g[1] * 0.8 + r[1] * 0.2,
+            g[2] * 0.8 + r[2] * 0.2,
+        ];
     }
     let (style_, lit) = style(look.use_);
     let home = is_home(look.use_);
@@ -390,18 +461,42 @@ pub fn far_building(geo: &mut Geo, t: &TownBuilding) {
     let wall = hex_of(&t.wall);
     let roof = hex_of(&t.roof_color);
     let (top, rise) = (t.top, t.rise);
-    g.color(&wall, FINISH).r#box(-w, t.base, -d, w, top, d, "ny py", false);
+    g.color(&wall, FINISH)
+        .r#box(-w, t.base, -d, w, top, d, "ny py", false);
     match t.roof {
         RoofKind::Flat => {
-            g.color(&wall, FINISH).r#box(-w, top, -d, w, top + rise, d, "ny py", false);
-            g.color(&roof, FINISH).poly(&[[-w, top + rise, -d], [w, top + rise, -d], [w, top + rise, d], [-w, top + rise, d]], [0.0, 1.0, 0.0], None, None, None);
+            g.color(&wall, FINISH)
+                .r#box(-w, top, -d, w, top + rise, d, "ny py", false);
+            g.color(&roof, FINISH).poly(
+                &[
+                    [-w, top + rise, -d],
+                    [w, top + rise, -d],
+                    [w, top + rise, d],
+                    [-w, top + rise, d],
+                ],
+                [0.0, 1.0, 0.0],
+                None,
+                None,
+                None,
+            );
         }
         RoofKind::Spire => {
             let (ex, ez) = (w + EAVE * t.w, d + EAVE * t.d);
             g.color(&roof, FINISH);
-            for (a, b) in [([-ex, -ez], [ex, -ez]), ([ex, -ez], [ex, ez]), ([ex, ez], [-ex, ez]), ([-ex, ez], [-ex, -ez])] {
+            for (a, b) in [
+                ([-ex, -ez], [ex, -ez]),
+                ([ex, -ez], [ex, ez]),
+                ([ex, ez], [-ex, ez]),
+                ([-ex, ez], [-ex, -ez]),
+            ] {
                 let q: [V3; 3] = [[a[0], top, a[1]], [b[0], top, b[1]], [0.0, top + rise, 0.0]];
-                g.poly(&q, facing(q[0], q[1], q[2], [a[0] + b[0], 1.0, a[1] + b[1]]), None, None, None);
+                g.poly(
+                    &q,
+                    facing(q[0], q[1], q[2], [a[0] + b[0], 1.0, a[1] + b[1]]),
+                    None,
+                    None,
+                    None,
+                );
             }
         }
         _ => {
@@ -414,16 +509,39 @@ pub fn far_building(geo: &mut Geo, t: &TownBuilding) {
             let y = top + rise;
             g.color(&roof, FINISH);
             for s in [-1.0, 1.0] {
-                let q: [V3; 4] = [[-ex, top, s * ez], [ex, top, s * ez], [r, y, 0.0], [-r, y, 0.0]];
-                g.poly(&q, facing(q[0], q[1], q[2], [0.0, 1.0, s]), None, None, None);
+                let q: [V3; 4] = [
+                    [-ex, top, s * ez],
+                    [ex, top, s * ez],
+                    [r, y, 0.0],
+                    [-r, y, 0.0],
+                ];
+                g.poly(
+                    &q,
+                    facing(q[0], q[1], q[2], [0.0, 1.0, s]),
+                    None,
+                    None,
+                    None,
+                );
             }
             for s in [-1.0, 1.0] {
                 if t.roof == RoofKind::Gable {
-                    g.color(&wall, FINISH).poly(&[[s * w, top, -d], [s * w, top, d], [s * w, y, 0.0]], [s, 0.0, 0.0], None, None, None);
+                    g.color(&wall, FINISH).poly(
+                        &[[s * w, top, -d], [s * w, top, d], [s * w, y, 0.0]],
+                        [s, 0.0, 0.0],
+                        None,
+                        None,
+                        None,
+                    );
                     continue;
                 }
                 let q: [V3; 3] = [[s * ex, top, -ez], [s * ex, top, ez], [s * r, y, 0.0]];
-                g.color(&roof, FINISH).poly(&q, facing(q[0], q[1], q[2], [s, 1.0, 0.0]), None, None, None);
+                g.color(&roof, FINISH).poly(
+                    &q,
+                    facing(q[0], q[1], q[2], [s, 1.0, 0.0]),
+                    None,
+                    None,
+                    None,
+                );
             }
         }
     }
@@ -437,10 +555,30 @@ pub fn far_building(geo: &mut Geo, t: &TownBuilding) {
 const LOT_LIT: f64 = 0.5;
 
 /// A far lot's house as drawn (see the TS's `lotBuilding`). `up`: someone is up in it.
-pub fn lot_building(house: &TownLotHouse, ground: &dyn Fn(f64, f64) -> f64, up: bool) -> Vec<TownBuilding> {
+pub fn lot_building(
+    house: &TownLotHouse,
+    ground: &dyn Fn(f64, f64) -> f64,
+    up: bool,
+) -> Vec<TownBuilding> {
     if let Some(look) = &house.look {
-        let t = TownBuilding { chunk: Some(house.chunk), ..lot_look_building(house.r#box, look, house.storeys, house.pad, ground, house.hours.as_ref(), house.flats) };
-        return if t.church { let tower = tower_of(&t); vec![t, tower] } else { vec![t] };
+        let t = TownBuilding {
+            chunk: Some(house.chunk),
+            ..lot_look_building(
+                house.r#box,
+                look,
+                house.storeys,
+                house.pad,
+                ground,
+                house.hours.as_ref(),
+                house.flats,
+            )
+        };
+        return if t.church {
+            let tower = tower_of(&t);
+            vec![t, tower]
+        } else {
+            vec![t]
+        };
     }
     house
         .parts
@@ -448,8 +586,15 @@ pub fn lot_building(house: &TownLotHouse, ground: &dyn Fn(f64, f64) -> f64, up: 
         .map(|p| {
             let [x0, z0, x1, z1] = p.r#box;
             let along = x1 - x0 >= z1 - z0;
-            let (w, d) = if along { (x1 - x0, z1 - z0) } else { (z1 - z0, x1 - x0) };
-            let lowest = f64::min(f64::min(ground(x0, z0), ground(x1, z0)), f64::min(ground(x1, z1), ground(x0, z1)));
+            let (w, d) = if along {
+                (x1 - x0, z1 - z0)
+            } else {
+                (z1 - z0, x1 - x0)
+            };
+            let lowest = f64::min(
+                f64::min(ground(x0, z0), ground(x1, z0)),
+                f64::min(ground(x1, z1), ground(x0, z1)),
+            );
             let floor = house.pad + p.from;
             TownBuilding {
                 roof: house.shape,
@@ -459,15 +604,27 @@ pub fn lot_building(house: &TownLotHouse, ground: &dyn Fn(f64, f64) -> f64, up: 
                 uz: if along { 0.0 } else { 1.0 },
                 w,
                 d,
-                base: if p.from > 0.0 { floor } else { f64::min(house.pad, lowest) - SINK },
+                base: if p.from > 0.0 {
+                    floor
+                } else {
+                    f64::min(house.pad, lowest) - SINK
+                },
                 top: house.pad + p.to,
-                rise: if house.shape == RoofKind::Flat { 0.25 } else { p.rise },
+                rise: if house.shape == RoofKind::Flat {
+                    0.25
+                } else {
+                    p.rise
+                },
                 wall: hex(p.wall.as_deref().unwrap_or(&house.wall)),
                 roof_color: hex(&house.roof),
                 paint: None,
                 church: false,
                 floor,
-                style: if p.wall.is_some() { TownStyle::NONE } else { TownStyle::HOUSE },
+                style: if p.wall.is_some() {
+                    TownStyle::NONE
+                } else {
+                    TownStyle::HOUSE
+                },
                 lit: if up && p.wall.is_none() { LOT_LIT } else { 0.0 },
                 now: None,
                 home: false,
@@ -494,7 +651,11 @@ pub fn lot_up(parts: &mut [TownBuilding], up: bool) {
 
 /// Vertex colour of a wall part (red 1) or a roof part (red 0), toned by `tone` (green; sRGB).
 fn part(wall: bool, tone: f64) -> String {
-    format!("#{}{:02x}00", if wall { "FF" } else { "00" }, js::round(tone * 255.0) as u32)
+    format!(
+        "#{}{:02x}00",
+        if wall { "FF" } else { "00" },
+        js::round(tone * 255.0) as u32
+    )
 }
 /// The plain finish's rough, not metal (`farHouse`'s).
 pub const FINISH: f64 = 0.4;
@@ -529,73 +690,243 @@ impl UnitMeshes {
 pub fn unit_meshes() -> UnitMeshes {
     let none = None;
     let mut walls = Geo::new();
-    walls.color(&part(true, 1.0), FINISH).r#box(-0.5, 0.0, -0.5, 0.5, 1.0, 0.5, "ny py", false);
+    walls
+        .color(&part(true, 1.0), FINISH)
+        .r#box(-0.5, 0.0, -0.5, 0.5, 1.0, 0.5, "ny py", false);
     let e = 0.5 + EAVE;
     let mut gable = Geo::new();
     gable.color(&part(false, 1.0), FINISH);
     for s in [-1.0, 1.0] {
-        let q: [V3; 4] = [[-e, 0.0, s * e], [e, 0.0, s * e], [e, 1.0, 0.0], [-e, 1.0, 0.0]];
-        gable.poly(&q, facing(q[0], q[1], q[2], [0.0, 1.0, s]), none, None, None);
+        let q: [V3; 4] = [
+            [-e, 0.0, s * e],
+            [e, 0.0, s * e],
+            [e, 1.0, 0.0],
+            [-e, 1.0, 0.0],
+        ];
+        gable.poly(
+            &q,
+            facing(q[0], q[1], q[2], [0.0, 1.0, s]),
+            none,
+            None,
+            None,
+        );
     }
     gable.color(&part(true, 0.97), FINISH);
     for s in [-1.0, 1.0] {
-        gable.poly(&[[s * 0.5, 0.0, -0.5], [s * 0.5, 0.0, 0.5], [s * 0.5, 1.0, 0.0]], [s, 0.0, 0.0], none, None, None);
+        gable.poly(
+            &[
+                [s * 0.5, 0.0, -0.5],
+                [s * 0.5, 0.0, 0.5],
+                [s * 0.5, 1.0, 0.0],
+            ],
+            [s, 0.0, 0.0],
+            none,
+            None,
+            None,
+        );
     }
     let mut hip = Geo::new();
     hip.color(&part(false, 1.0), FINISH);
     for s in [-1.0, 1.0] {
-        let q: [V3; 4] = [[-e, 0.0, s * e], [e, 0.0, s * e], [HIP_RIDGE, 1.0, 0.0], [-HIP_RIDGE, 1.0, 0.0]];
-        hip.poly(&q, facing(q[0], q[1], q[2], [0.0, 1.0, s]), none, None, None);
+        let q: [V3; 4] = [
+            [-e, 0.0, s * e],
+            [e, 0.0, s * e],
+            [HIP_RIDGE, 1.0, 0.0],
+            [-HIP_RIDGE, 1.0, 0.0],
+        ];
+        hip.poly(
+            &q,
+            facing(q[0], q[1], q[2], [0.0, 1.0, s]),
+            none,
+            None,
+            None,
+        );
     }
     hip.color(&part(false, 0.93), FINISH);
     for s in [-1.0, 1.0] {
         let q: [V3; 3] = [[s * e, 0.0, -e], [s * e, 0.0, e], [s * HIP_RIDGE, 1.0, 0.0]];
-        hip.poly(&q, facing(q[0], q[1], q[2], [s, 1.0, 0.0]), none, None, None);
+        hip.poly(
+            &q,
+            facing(q[0], q[1], q[2], [s, 1.0, 0.0]),
+            none,
+            None,
+            None,
+        );
     }
     let mut flat = Geo::new();
     let t = 0.025;
     let up = [0.0, 1.0, 0.0];
-    flat.color(&part(true, 1.0), FINISH).r#box(-0.5, 0.0, -0.5, 0.5, 1.0, 0.5, "ny py", false);
+    flat.color(&part(true, 1.0), FINISH)
+        .r#box(-0.5, 0.0, -0.5, 0.5, 1.0, 0.5, "ny py", false);
     flat.color(&part(true, 0.9), FINISH);
-    flat.poly(&[[-0.5, 1.0, -0.5], [0.5, 1.0, -0.5], [0.5, 1.0, -0.5 + t], [-0.5, 1.0, -0.5 + t]], up, none, None, None);
-    flat.poly(&[[-0.5, 1.0, 0.5 - t], [0.5, 1.0, 0.5 - t], [0.5, 1.0, 0.5], [-0.5, 1.0, 0.5]], up, none, None, None);
-    flat.poly(&[[-0.5, 1.0, -0.5], [-0.5 + t, 1.0, -0.5], [-0.5 + t, 1.0, 0.5], [-0.5, 1.0, 0.5]], up, none, None, None);
-    flat.poly(&[[0.5 - t, 1.0, -0.5], [0.5, 1.0, -0.5], [0.5, 1.0, 0.5], [0.5 - t, 1.0, 0.5]], up, none, None, None);
+    flat.poly(
+        &[
+            [-0.5, 1.0, -0.5],
+            [0.5, 1.0, -0.5],
+            [0.5, 1.0, -0.5 + t],
+            [-0.5, 1.0, -0.5 + t],
+        ],
+        up,
+        none,
+        None,
+        None,
+    );
+    flat.poly(
+        &[
+            [-0.5, 1.0, 0.5 - t],
+            [0.5, 1.0, 0.5 - t],
+            [0.5, 1.0, 0.5],
+            [-0.5, 1.0, 0.5],
+        ],
+        up,
+        none,
+        None,
+        None,
+    );
+    flat.poly(
+        &[
+            [-0.5, 1.0, -0.5],
+            [-0.5 + t, 1.0, -0.5],
+            [-0.5 + t, 1.0, 0.5],
+            [-0.5, 1.0, 0.5],
+        ],
+        up,
+        none,
+        None,
+        None,
+    );
+    flat.poly(
+        &[
+            [0.5 - t, 1.0, -0.5],
+            [0.5, 1.0, -0.5],
+            [0.5, 1.0, 0.5],
+            [0.5 - t, 1.0, 0.5],
+        ],
+        up,
+        none,
+        None,
+        None,
+    );
     flat.color(&part(true, 0.75), FINISH);
     let i = 0.5 - t;
-    flat.r#box(-i, 0.4, -i, i, 1.0, i, "ny py", false).poly(&[[-i, 0.4, -i], [i, 0.4, -i], [i, 1.0, -i], [-i, 1.0, -i]], [0.0, 0.0, 1.0], none, None, None);
+    flat.r#box(-i, 0.4, -i, i, 1.0, i, "ny py", false).poly(
+        &[[-i, 0.4, -i], [i, 0.4, -i], [i, 1.0, -i], [-i, 1.0, -i]],
+        [0.0, 0.0, 1.0],
+        none,
+        None,
+        None,
+    );
     let faces: [(V3, [V3; 4]); 4] = [
-        ([0.0, 0.0, 1.0], [[-i, 0.4, -i], [i, 0.4, -i], [i, 1.0, -i], [-i, 1.0, -i]]),
-        ([0.0, 0.0, -1.0], [[-i, 0.4, i], [i, 0.4, i], [i, 1.0, i], [-i, 1.0, i]]),
-        ([1.0, 0.0, 0.0], [[-i, 0.4, -i], [-i, 0.4, i], [-i, 1.0, i], [-i, 1.0, -i]]),
-        ([-1.0, 0.0, 0.0], [[i, 0.4, -i], [i, 0.4, i], [i, 1.0, i], [i, 1.0, -i]]),
+        (
+            [0.0, 0.0, 1.0],
+            [[-i, 0.4, -i], [i, 0.4, -i], [i, 1.0, -i], [-i, 1.0, -i]],
+        ),
+        (
+            [0.0, 0.0, -1.0],
+            [[-i, 0.4, i], [i, 0.4, i], [i, 1.0, i], [-i, 1.0, i]],
+        ),
+        (
+            [1.0, 0.0, 0.0],
+            [[-i, 0.4, -i], [-i, 0.4, i], [-i, 1.0, i], [-i, 1.0, -i]],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [[i, 0.4, -i], [i, 0.4, i], [i, 1.0, i], [i, 1.0, -i]],
+        ),
     ];
     for (n, q) in faces {
         flat.poly(&q, n, none, None, None);
     }
-    flat.color(&part(false, 1.0), FINISH).poly(&[[-i, 0.4, -i], [i, 0.4, -i], [i, 0.4, i], [-i, 0.4, i]], up, none, None, None);
+    flat.color(&part(false, 1.0), FINISH).poly(
+        &[[-i, 0.4, -i], [i, 0.4, -i], [i, 0.4, i], [-i, 0.4, i]],
+        up,
+        none,
+        None,
+        None,
+    );
     let mut mansard = Geo::new();
     mansard.color(&part(false, 0.95), FINISH);
     let b = 0.5 - MANSARD_IN;
     let y = MANSARD_BREAK;
     for s in [-1.0, 1.0] {
-        let qz: [V3; 4] = [[-e, 0.0, s * e], [e, 0.0, s * e], [b, y, s * b], [-b, y, s * b]];
-        mansard.poly(&qz, facing(qz[0], qz[1], qz[2], [0.0, 0.4, s]), none, None, None);
-        let qx: [V3; 4] = [[s * e, 0.0, -e], [s * e, 0.0, e], [s * b, y, b], [s * b, y, -b]];
-        mansard.poly(&qx, facing(qx[0], qx[1], qx[2], [s, 0.4, 0.0]), none, None, None);
+        let qz: [V3; 4] = [
+            [-e, 0.0, s * e],
+            [e, 0.0, s * e],
+            [b, y, s * b],
+            [-b, y, s * b],
+        ];
+        mansard.poly(
+            &qz,
+            facing(qz[0], qz[1], qz[2], [0.0, 0.4, s]),
+            none,
+            None,
+            None,
+        );
+        let qx: [V3; 4] = [
+            [s * e, 0.0, -e],
+            [s * e, 0.0, e],
+            [s * b, y, b],
+            [s * b, y, -b],
+        ];
+        mansard.poly(
+            &qx,
+            facing(qx[0], qx[1], qx[2], [s, 0.4, 0.0]),
+            none,
+            None,
+            None,
+        );
     }
     mansard.color(&part(false, 1.0), FINISH);
     for s in [-1.0, 1.0] {
-        let q: [V3; 4] = [[-b, y, s * b], [b, y, s * b], [HIP_RIDGE * 0.6, 1.0, 0.0], [-HIP_RIDGE * 0.6, 1.0, 0.0]];
-        mansard.poly(&q, facing(q[0], q[1], q[2], [0.0, 1.0, s]), none, None, None);
-        let r: [V3; 3] = [[s * b, y, -b], [s * b, y, b], [s * HIP_RIDGE * 0.6, 1.0, 0.0]];
-        mansard.poly(&r, facing(r[0], r[1], r[2], [s, 1.0, 0.0]), none, None, None);
+        let q: [V3; 4] = [
+            [-b, y, s * b],
+            [b, y, s * b],
+            [HIP_RIDGE * 0.6, 1.0, 0.0],
+            [-HIP_RIDGE * 0.6, 1.0, 0.0],
+        ];
+        mansard.poly(
+            &q,
+            facing(q[0], q[1], q[2], [0.0, 1.0, s]),
+            none,
+            None,
+            None,
+        );
+        let r: [V3; 3] = [
+            [s * b, y, -b],
+            [s * b, y, b],
+            [s * HIP_RIDGE * 0.6, 1.0, 0.0],
+        ];
+        mansard.poly(
+            &r,
+            facing(r[0], r[1], r[2], [s, 1.0, 0.0]),
+            none,
+            None,
+            None,
+        );
     }
     let mut spire = Geo::new();
     spire.color(&part(false, 1.0), FINISH);
-    for (a, b) in [([-e, -e], [e, -e]), ([e, -e], [e, e]), ([e, e], [-e, e]), ([-e, e], [-e, -e])] {
+    for (a, b) in [
+        ([-e, -e], [e, -e]),
+        ([e, -e], [e, e]),
+        ([e, e], [-e, e]),
+        ([-e, e], [-e, -e]),
+    ] {
         let q: [V3; 3] = [[a[0], 0.0, a[1]], [b[0], 0.0, b[1]], [0.0, 1.0, 0.0]];
-        spire.poly(&q, facing(q[0], q[1], q[2], [a[0] + b[0], 1.0, a[1] + b[1]]), none, None, None);
+        spire.poly(
+            &q,
+            facing(q[0], q[1], q[2], [a[0] + b[0], 1.0, a[1] + b[1]]),
+            none,
+            None,
+            None,
+        );
     }
-    UnitMeshes { walls, gable, hip, flat, mansard, spire }
+    UnitMeshes {
+        walls,
+        gable,
+        hip,
+        flat,
+        mansard,
+        spire,
+    }
 }

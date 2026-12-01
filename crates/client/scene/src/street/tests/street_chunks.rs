@@ -6,24 +6,33 @@ use super::fixtures::*;
 use super::golden::{bench_look, drawn, fnv, no_vary, yes};
 use super::world;
 use crate::house::HousePlanner;
+use crate::house::as_drawn;
 use crate::roads::land_surface::surface_of;
+use crate::roads::overview_keys::{road_key, town_key};
 use crate::roads::paving::STREET_LOOK;
 use crate::roads::road_meshes::ROAD_Y;
-use crate::roads::overview_keys::{road_key, town_key};
-use crate::street::plan::{Mode, StreetBase, TownStreet, NO_FOCUS, RANK_APART, RANK_GAP, RANK_HALF};
-use crate::street::{batch_of, ChunkPlan, Inst, StreetSource};
-use crate::house::as_drawn;
+use crate::street::plan::{
+    Mode, NO_FOCUS, RANK_APART, RANK_GAP, RANK_HALF, StreetBase, TownStreet,
+};
+use crate::street::{ChunkPlan, Inst, StreetSource, batch_of};
 use client_base::chunks::{chunk_at, chunk_rect};
 use client_base::protocol_world::WorldStructure;
 use client_worldgen::land::LandRect;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 const FLAT_STREET: u32 = 79053710;
 const FLAT_STREET_FOCUS: u32 = 3027582260;
 
 fn opts(ground: bool) -> StreetSource<'static> {
-    StreetSource { has: &yes, vary: &no_vary, lived: true, look: Some(&bench_look), ground, fence_styles: &[] }
+    StreetSource {
+        has: &yes,
+        vary: &no_vary,
+        lived: true,
+        look: Some(&bench_look),
+        ground,
+        fence_styles: &[],
+    }
 }
 
 /// A street of `w` (its base made for it), for `f`.
@@ -38,7 +47,10 @@ fn plot_chunk(w: &WorldStructure, i: usize) -> f64 {
 }
 
 fn count(c: &ChunkPlan) -> usize {
-    c.props.pos().len() + c.walk.pos().len() + c.ground.len() + c.batches.iter().map(|(_, l)| l.len()).sum::<usize>()
+    c.props.pos().len()
+        + c.walk.pos().len()
+        + c.ground.len()
+        + c.batches.iter().map(|(_, l)| l.len()).sum::<usize>()
 }
 
 #[test]
@@ -51,7 +63,12 @@ fn the_town_spans_chunks_and_every_one_has_its_share() {
     for &id in &ids {
         assert!(count(&street.chunk(id, NO_FOCUS)) > 0);
     }
-    assert!(ids.iter().filter(|&&id| !street.chunk(id, NO_FOCUS).specs.is_empty()).count() >= 4);
+    assert!(
+        ids.iter()
+            .filter(|&&id| !street.chunk(id, NO_FOCUS).specs.is_empty())
+            .count()
+            >= 4
+    );
 }
 
 #[test]
@@ -63,9 +80,20 @@ fn a_focus_moving_to_the_next_lot_plans_only_the_chunks_round_the_two_lots_again
     let mut keys: Vec<String> = ids.iter().map(|&id| street.chunk_key(id, 0.0)).collect();
     let mut f = 2;
     while f < w.plots.len() {
-        let now: Vec<String> = ids.iter().map(|&id| street.chunk_key(id, f as f64)).collect();
-        let changed: Vec<f64> = ids.iter().enumerate().filter(|(i, _)| keys[*i] != now[*i]).map(|(_, id)| *id).collect();
-        let mut near: HashSet<i64> = [f - 2, f].iter().map(|&p| plot_chunk(&w, p) as i64).collect();
+        let now: Vec<String> = ids
+            .iter()
+            .map(|&id| street.chunk_key(id, f as f64))
+            .collect();
+        let changed: Vec<f64> = ids
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| keys[*i] != now[*i])
+            .map(|(_, id)| *id)
+            .collect();
+        let mut near: HashSet<i64> = [f - 2, f]
+            .iter()
+            .map(|&p| plot_chunk(&w, p) as i64)
+            .collect();
         for p in [f as i64 - 3, f as i64 - 1, f as i64 + 1, f as i64 + 2] {
             if p >= 0 && (p as usize) < w.plots.len() {
                 near.insert(plot_chunk(&w, p as usize) as i64);
@@ -88,8 +116,19 @@ fn the_focus_lot_is_the_games_own_no_house_of_its_own_in_its_chunk_its_garden_le
     let id = chunk_at(w.plots[4].x + 10.0, 10.0);
     let without = street.chunk(id, 4.0);
     let with_it = street.chunk(id, NO_FOCUS);
-    assert_eq!(without.specs.iter().filter(|s| !s.dressing_only).count(), with_it.specs.len() - 1);
-    assert_eq!(without.specs.iter().filter(|s| s.dressing_only).map(|s| s.lot[0]).collect::<Vec<_>>(), vec![w.plots[4].x]);
+    assert_eq!(
+        without.specs.iter().filter(|s| !s.dressing_only).count(),
+        with_it.specs.len() - 1
+    );
+    assert_eq!(
+        without
+            .specs
+            .iter()
+            .filter(|s| s.dressing_only)
+            .map(|s| s.lot[0])
+            .collect::<Vec<_>>(),
+        vec![w.plots[4].x]
+    );
     assert!(without.props.pos().len() < with_it.props.pos().len());
 }
 
@@ -99,17 +138,28 @@ fn far_off_a_chunks_houses_are_boxes_with_roofs_the_focus_lots_left_out() {
     let (planner, base, o) = (HousePlanner::new(), StreetBase::new(&w), opts(true));
     let mut street = street!(planner, &w, base, o, Mode::Game);
     let id = chunk_at(w.plots[4].x + 10.0, 10.0);
-    let (all_key, all_len, all_idx) = street.far_chunk(id, NO_FOCUS).map(|(k, g)| (k, g.pos().len(), g.idx().len())).unwrap();
-    let without = street.far_chunk(id, 4.0).map(|(_, g)| g.pos().len()).unwrap();
+    let (all_key, all_len, all_idx) = street
+        .far_chunk(id, NO_FOCUS)
+        .map(|(k, g)| (k, g.pos().len(), g.idx().len()))
+        .unwrap();
+    let without = street
+        .far_chunk(id, 4.0)
+        .map(|(_, g)| g.pos().len())
+        .unwrap();
     assert!(all_len > 0);
     assert!(without < all_len);
     assert_eq!(street.far_chunk(id, NO_FOCUS).unwrap().0, all_key);
-    let houses = w.plots.iter().filter(|p| p.house.is_some() && chunk_at(p.x + 10.0, p.z + 10.0) == id).count();
+    let houses = w
+        .plots
+        .iter()
+        .filter(|p| p.house.is_some() && chunk_at(p.x + 10.0, p.z + 10.0) == id)
+        .count();
     assert!((all_idx / 3) as f64 / (houses as f64) < 40.0);
 }
 
 #[test]
-fn far_off_a_chunk_kept_between_builds_follows_a_house_re_roofed_or_grown_a_wall_painted_and_the_focus_lot_moving_in_it() {
+fn far_off_a_chunk_kept_between_builds_follows_a_house_re_roofed_or_grown_a_wall_painted_and_the_focus_lot_moving_in_it()
+ {
     let tj = town_json(&objects());
     let w = world(&tj);
     let id = chunk_at(w.plots[4].x + 10.0, 10.0);
@@ -173,7 +223,10 @@ fn a_chunk_planned_again_never_hands_back_the_lists_of_its_instances_it_gave_bef
         let before = street.chunk(id, NO_FOCUS).batches;
         for (k, list) in street.chunk(id, NO_FOCUS).batches {
             if !list.is_empty() {
-                assert!(!std::ptr::eq(list.as_ptr(), batch_of(&before, &k).unwrap().as_ptr()));
+                assert!(!std::ptr::eq(
+                    list.as_ptr(),
+                    batch_of(&before, &k).unwrap().as_ptr()
+                ));
             }
         }
     }
@@ -189,7 +242,12 @@ fn a_thing_moved_in_a_garden_plans_only_its_lots_chunk_again() {
     let ids = street.chunk_ids();
     let before: Vec<String> = ids.iter().map(|&id| street.chunk_key(id, 0.0)).collect();
     street.set_world(&moved);
-    let changed: Vec<f64> = ids.iter().zip(&before).filter(|(id, k)| street.chunk_key(**id, 0.0) != **k).map(|(id, _)| *id).collect();
+    let changed: Vec<f64> = ids
+        .iter()
+        .zip(&before)
+        .filter(|(id, k)| street.chunk_key(**id, 0.0) != **k)
+        .map(|(id, _)| *id)
+        .collect();
     assert_eq!(changed, vec![chunk_at(50.0, 10.0)]);
 }
 
@@ -203,7 +261,8 @@ fn a_porch_or_a_porch_piece_built_or_taken_down_plans_only_its_lots_chunk_again_
     let w = world(&tj);
     let mut bj = tj.clone();
     bj["porches"] = json!([{ "plot": 2, "axis": "h", "x": 28, "z": 14, "out": 1 }]);
-    bj["porchPieces"] = json!([{ "plot": 2, "kind": "post", "x": 22, "z": 16, "w": 1, "d": 1, "rot": 0 }]);
+    bj["porchPieces"] =
+        json!([{ "plot": 2, "kind": "post", "x": 22, "z": 16, "w": 1, "d": 1, "rot": 0 }]);
     let built = world(&bj);
     let (planner, base, o) = (HousePlanner::new(), StreetBase::new(&w), opts(true));
     let mut street = street!(planner, &w, base, o, Mode::Game);
@@ -212,7 +271,12 @@ fn a_porch_or_a_porch_piece_built_or_taken_down_plans_only_its_lots_chunk_again_
     let before: Vec<String> = ids.iter().map(|&id| street.chunk_key(id, 0.0)).collect();
     let focus = drawn_of(&mut street, chunk_at(30.0, 10.0), 0.0);
     street.set_world(&built);
-    let changed: Vec<f64> = ids.iter().zip(&before).filter(|(id, k)| street.chunk_key(**id, 0.0) != **k).map(|(id, _)| *id).collect();
+    let changed: Vec<f64> = ids
+        .iter()
+        .zip(&before)
+        .filter(|(id, k)| street.chunk_key(**id, 0.0) != **k)
+        .map(|(id, _)| *id)
+        .collect();
     assert_eq!(changed, vec![chunk_at(30.0, 10.0)]);
     let now = drawn_of(&mut street, chunk_at(30.0, 10.0), 0.0);
     assert_ne!(now, focus);
@@ -220,18 +284,30 @@ fn a_porch_or_a_porch_piece_built_or_taken_down_plans_only_its_lots_chunk_again_
     let mut fresh = TownStreet::new(&planner2, &built, &base2, &o, Mode::Game, None);
     assert_eq!(now, drawn_of(&mut fresh, chunk_at(30.0, 10.0), 0.0));
     street.set_world(&w);
-    assert!(ids.iter().zip(&before).all(|(id, k)| street.chunk_key(*id, 0.0) == *k));
+    assert!(
+        ids.iter()
+            .zip(&before)
+            .all(|(id, k)| street.chunk_key(*id, 0.0) == *k)
+    );
     assert_eq!(drawn_of(&mut street, chunk_at(30.0, 10.0), 0.0), focus);
 }
 
 #[test]
 fn planned_after_many_focus_lots_and_edits_a_chunk_is_what_a_fresh_street_plans() {
     let w = town(&objects());
-    let edited = town(&[thing(1.0, 44.0, 2.0), thing(2.0, 63.0, 31.0), thing(3.0, 141.0, 3.0), thing(4.0, 100.0, 17.0)]);
+    let edited = town(&[
+        thing(1.0, 44.0, 2.0),
+        thing(2.0, 63.0, 31.0),
+        thing(3.0, 141.0, 3.0),
+        thing(4.0, 100.0, 17.0),
+    ]);
     let (planner, base, o) = (HousePlanner::new(), StreetBase::new(&w), opts(true));
     let mut street = street!(planner, &w, base, o, Mode::Game);
     let mut now = &w;
-    for (i, f) in [0.0, 9.0, 10.0, 11.0, 23.0, 4.0, NO_FOCUS, 10.0, 5.0].into_iter().enumerate() {
+    for (i, f) in [0.0, 9.0, 10.0, 11.0, 23.0, 4.0, NO_FOCUS, 10.0, 5.0]
+        .into_iter()
+        .enumerate()
+    {
         if i == 4 {
             now = &edited;
             street.set_world(now);
@@ -248,7 +324,8 @@ fn planned_after_many_focus_lots_and_edits_a_chunk_is_what_a_fresh_street_plans(
 }
 
 #[test]
-fn a_street_that_lets_go_of_the_parts_of_chunks_not_drawn_keeps_their_keys_and_plans_them_again_as_a_fresh_street_does() {
+fn a_street_that_lets_go_of_the_parts_of_chunks_not_drawn_keeps_their_keys_and_plans_them_again_as_a_fresh_street_does()
+ {
     let w = town(&objects());
     let o = objects();
     let moved = town(&[thing(1.0, 46.0, 3.0), o[1].clone(), o[2].clone()]);
@@ -285,8 +362,18 @@ fn ranks_of(street: &mut TownStreet) -> (Vec<[f64; 2]>, Vec<Inst>, Vec<[f64; 2]>
     let mut signs = Vec::new();
     for id in street.chunk_ids() {
         let c = street.chunk(id, NO_FOCUS);
-        drawn.extend(batch_of(&c.batches, "model.busStop").into_iter().flatten().map(|i| [i.x, i.z]));
-        signs.extend(batch_of(&c.batches, "model.street.taxiSign").into_iter().flatten().copied());
+        drawn.extend(
+            batch_of(&c.batches, "model.busStop")
+                .into_iter()
+                .flatten()
+                .map(|i| [i.x, i.z]),
+        );
+        signs.extend(
+            batch_of(&c.batches, "model.street.taxiSign")
+                .into_iter()
+                .flatten()
+                .copied(),
+        );
     }
     (drawn, signs, street.rank_spots())
 }
@@ -294,13 +381,19 @@ fn ranks_of(street: &mut TownStreet) -> (Vec<[f64; 2]>, Vec<Inst>, Vec<[f64; 2]>
 fn get(street: &mut TownStreet, key: &str) -> Vec<Inst> {
     let mut out = Vec::new();
     for id in street.chunk_ids() {
-        out.extend(batch_of(&street.chunk(id, NO_FOCUS).batches, key).into_iter().flatten().copied());
+        out.extend(
+            batch_of(&street.chunk(id, NO_FOCUS).batches, key)
+                .into_iter()
+                .flatten()
+                .copied(),
+        );
     }
     out
 }
 
 #[test]
-fn a_street_gets_one_taxi_rank_at_most_past_the_end_of_its_row_behind_the_pavement_its_sign_at_the_kerb() {
+fn a_street_gets_one_taxi_rank_at_most_past_the_end_of_its_row_behind_the_pavement_its_sign_at_the_kerb()
+ {
     let w = town(&[]);
     let (planner, base, o) = (HousePlanner::new(), StreetBase::new(&w), opts(true));
     let mut street = street!(planner, &w, base, o, Mode::Game);
@@ -316,7 +409,9 @@ fn a_street_gets_one_taxi_rank_at_most_past_the_end_of_its_row_behind_the_paveme
 fn apart(list: &[[f64; 2]]) {
     for i in 0..list.len() {
         for j in i + 1..list.len() {
-            assert!(client_base::pmath::hypot(list[i][0] - list[j][0], list[i][1] - list[j][1]) >= 60.0);
+            assert!(
+                client_base::pmath::hypot(list[i][0] - list[j][0], list[i][1] - list[j][1]) >= 60.0
+            );
         }
     }
 }
@@ -331,13 +426,33 @@ fn no_two_taxi_ranks_within_60_m_the_towns_own_on_a_lot_among_them_chosen_the_sa
     let (a_drawn, _, a_spots) = ranks_of(&mut a);
     assert!(a_drawn.len() >= 2 && a_drawn.len() <= 3);
     apart(&a_drawn);
-    let road_of = |[_, z]: [f64; 2]| [23.0, 69.0, 115.0].iter().copied().fold(23.0, |b: f64, r: f64| if (r - z).abs() < (b - z).abs() { r } else { b }) as i64;
-    assert_eq!(a_drawn.iter().map(|p| road_of(*p)).collect::<HashSet<_>>().len(), a_drawn.len());
+    let road_of = |[_, z]: [f64; 2]| {
+        [23.0, 69.0, 115.0]
+            .iter()
+            .copied()
+            .fold(
+                23.0,
+                |b: f64, r: f64| if (r - z).abs() < (b - z).abs() { r } else { b },
+            ) as i64
+    };
+    assert_eq!(
+        a_drawn
+            .iter()
+            .map(|p| road_of(*p))
+            .collect::<HashSet<_>>()
+            .len(),
+        a_drawn.len()
+    );
     let mut b = street!(planner, &w, base, o, Mode::Game);
     assert_eq!(b.rank_spots(), a_spots);
     let mut viewed = Vec::new();
     for id in b.chunk_ids() {
-        viewed.extend(batch_of(&b.chunk(id, 7.0).batches, "model.busStop").into_iter().flatten().map(|i| [i.x, i.z]));
+        viewed.extend(
+            batch_of(&b.chunk(id, 7.0).batches, "model.busStop")
+                .into_iter()
+                .flatten()
+                .map(|i| [i.x, i.z]),
+        );
     }
     assert_eq!(viewed, a_drawn);
     for [x, z] in a_drawn {
@@ -348,21 +463,29 @@ fn no_two_taxi_ranks_within_60_m_the_towns_own_on_a_lot_among_them_chosen_the_sa
         let mut c = TownStreet::new(&p2, &own, &b2, &o, Mode::Game, None);
         let (c_drawn, ..) = ranks_of(&mut c);
         for [rx, rz] in &c_drawn {
-            assert!(client_base::pmath::hypot(rx - (x + 11.5), rz - if z > 50.0 { z + 2.5 } else { z - 1.5 }) >= 60.0);
+            assert!(
+                client_base::pmath::hypot(
+                    rx - (x + 11.5),
+                    rz - if z > 50.0 { z + 2.5 } else { z - 1.5 }
+                ) >= 60.0
+            );
         }
         apart(&c_drawn);
     }
 }
 
 #[test]
-fn round_a_taxi_rank_every_kerbside_thing_keeps_a_clear_gap_from_its_shelter_its_sign_and_each_other() {
+fn round_a_taxi_rank_every_kerbside_thing_keeps_a_clear_gap_from_its_shelter_its_sign_and_each_other()
+ {
     for (w, roads) in [(town(&[]), 1), (streets(&[23.0, 69.0, 115.0]), 3)] {
         let (planner, base, o) = (HousePlanner::new(), StreetBase::new(&w), opts(true));
         let mut street = street!(planner, &w, base, o, Mode::Game);
         let mut seen = 0;
         for r in 0..roads {
             for side in [1i8, -1] {
-                let Some(rank) = street.rank_kerb(r, side) else { continue };
+                let Some(rank) = street.rank_kerb(r, side) else {
+                    continue;
+                };
                 seen += 1;
                 let gap = |s: f64| (s - rank.shelter).abs() - RANK_HALF;
                 if let Some(sign) = rank.sign {
@@ -374,7 +497,12 @@ fn round_a_taxi_rank_every_kerbside_thing_keeps_a_clear_gap_from_its_shelter_its
                         assert!((o - sign).abs() >= RANK_GAP);
                     }
                 }
-                let mut close: Vec<f64> = rank.others.iter().copied().filter(|o| gap(*o) < 3.0 * RANK_GAP).collect();
+                let mut close: Vec<f64> = rank
+                    .others
+                    .iter()
+                    .copied()
+                    .filter(|o| gap(*o) < 3.0 * RANK_GAP)
+                    .collect();
                 close.sort_by(|a, b| a.partial_cmp(b).unwrap());
                 for i in 1..close.len() {
                     assert!(close[i] - close[i - 1] >= RANK_GAP);
@@ -389,9 +517,15 @@ fn round_a_taxi_rank_every_kerbside_thing_keeps_a_clear_gap_from_its_shelter_its
             if s.x > 0.0 {
                 continue;
             }
-            let name = names.iter().find(|n| client_base::pmath::hypot(n.x - s.x, n.z - s.z) < 6.0).expect("a street-name sign by the rank");
+            let name = names
+                .iter()
+                .find(|n| client_base::pmath::hypot(n.x - s.x, n.z - s.z) < 6.0)
+                .expect("a street-name sign by the rank");
             for t in &signs {
-                assert!(client_base::pmath::hypot(t.x - name.x, t.z - name.z) >= RANK_HALF + 2.0 * RANK_GAP);
+                assert!(
+                    client_base::pmath::hypot(t.x - name.x, t.z - name.z)
+                        >= RANK_HALF + 2.0 * RANK_GAP
+                );
             }
         }
     }
@@ -418,13 +552,23 @@ fn a_world_its_town_doesnt_follow_draws_as_it_always_has() {
     assert_eq!(flat, FLAT_STREET);
     let drawn_land = world(&on_land(&town_json(&objects()), "drawn"));
     let b2 = StreetBase::new(&drawn_land);
-    assert_eq!(hash_of(&mut TownStreet::new(&planner, &drawn_land, &b2, &o, Mode::Game, None), NO_FOCUS), flat);
-    assert_eq!(hash_of(&mut street!(planner, &w, base, o, Mode::Game), 4.0), FLAT_STREET_FOCUS);
+    assert_eq!(
+        hash_of(
+            &mut TownStreet::new(&planner, &drawn_land, &b2, &o, Mode::Game, None),
+            NO_FOCUS
+        ),
+        flat
+    );
+    assert_eq!(
+        hash_of(&mut street!(planner, &w, base, o, Mode::Game), 4.0),
+        FLAT_STREET_FOCUS
+    );
     let _ = fnv;
 }
 
 #[test]
-fn on_a_land_the_town_follows_each_lots_share_stands_on_its_pad_the_road_and_its_kerbside_things_on_the_road() {
+fn on_a_land_the_town_follows_each_lots_share_stands_on_its_pad_the_road_and_its_kerbside_things_on_the_road()
+ {
     let o = opts(true);
     let wj = on_land(&town_json(&objects()), "follow");
     let w = world(&wj);
@@ -451,13 +595,32 @@ fn on_a_land_the_town_follows_each_lots_share_stands_on_its_pad_the_road_and_its
     };
     let pl = &w.plots[lot];
     let (a, b) = (flat.chunk(id, NO_FOCUS), street.chunk(id, NO_FOCUS));
-    assert!((min_y(&b, pl.x, pl.x + pl.w, pl.z, pl.z + pl.d) - min_y(&a, pl.x, pl.x + pl.w, pl.z, pl.z + pl.d) - pad).abs() < 5e-5);
-    let bench = |s: &mut TownStreet| *batch_of(&s.chunk(chunk_at(44.0, 2.0), NO_FOCUS).batches, "model.gardenBench").unwrap().iter().find(|i| i.x > 40.0 && i.x < 50.0).unwrap();
-    assert!((bench(&mut street).height() - bench(&mut flat).height() - surface.pad_y(4)).abs() < 5e-5);
+    assert!(
+        (min_y(&b, pl.x, pl.x + pl.w, pl.z, pl.z + pl.d)
+            - min_y(&a, pl.x, pl.x + pl.w, pl.z, pl.z + pl.d)
+            - pad)
+            .abs()
+            < 5e-5
+    );
+    let bench = |s: &mut TownStreet| {
+        *batch_of(
+            &s.chunk(chunk_at(44.0, 2.0), NO_FOCUS).batches,
+            "model.gardenBench",
+        )
+        .unwrap()
+        .iter()
+        .find(|i| i.x > 40.0 && i.x < 50.0)
+        .unwrap()
+    };
+    assert!(
+        (bench(&mut street).height() - bench(&mut flat).height() - surface.pad_y(4)).abs() < 5e-5
+    );
     let road_end = 240.0 + 10.0;
     for cid in street.chunk_ids() {
         let c = street.chunk(cid, NO_FOCUS);
-        let Some(g) = c.ground.iter().find(|l| l.name == "streets") else { continue };
+        let Some(g) = c.ground.iter().find(|l| l.name == "streets") else {
+            continue;
+        };
         for p in g.geo.pos().chunks(3) {
             let s = p[0] + 10.0;
             if !(0.5..=road_end + 9.5).contains(&s) {
@@ -471,12 +634,39 @@ fn on_a_land_the_town_follows_each_lots_share_stands_on_its_pad_the_road_and_its
     for s in &signs {
         assert!((s.height() - surface.at(s.x, s.z)).abs() < 5e-5);
     }
-    let xs = |c: &ChunkPlan| c.silhouettes.parts.iter().map(|q| q.geo.pos().iter().enumerate().filter(|(k, _)| k % 3 != 1).map(|(_, v)| v.to_string()).collect::<Vec<_>>().join(",")).collect::<Vec<_>>();
+    let xs = |c: &ChunkPlan| {
+        c.silhouettes
+            .parts
+            .iter()
+            .map(|q| {
+                q.geo
+                    .pos()
+                    .iter()
+                    .enumerate()
+                    .filter(|(k, _)| k % 3 != 1)
+                    .map(|(_, v)| v.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            })
+            .collect::<Vec<_>>()
+    };
     assert_eq!(xs(&b), xs(&a));
-    let walk_faces: HashSet<String> = [&STREET_LOOK.kerb, &STREET_LOOK.walk].iter().map(|c| as_drawn(c, "material.sidewalk", None)[1..].to_lowercase()).collect();
-    let props = |c: &ChunkPlan| c.props.col().chunks(4).filter(|k| !walk_faces.contains(&format!("{:02x}{:02x}{:02x}", k[0], k[1], k[2]))).count();
+    let walk_faces: HashSet<String> = [&STREET_LOOK.kerb, &STREET_LOOK.walk]
+        .iter()
+        .map(|c| as_drawn(c, "material.sidewalk", None)[1..].to_lowercase())
+        .collect();
+    let props = |c: &ChunkPlan| {
+        c.props
+            .col()
+            .chunks(4)
+            .filter(|k| !walk_faces.contains(&format!("{:02x}{:02x}{:02x}", k[0], k[1], k[2])))
+            .count()
+    };
     for cid in street.chunk_ids() {
-        assert_eq!(props(&street.chunk(cid, NO_FOCUS)), props(&flat.chunk(cid, NO_FOCUS)));
+        assert_eq!(
+            props(&street.chunk(cid, NO_FOCUS)),
+            props(&flat.chunk(cid, NO_FOCUS))
+        );
     }
 }
 
@@ -495,7 +685,12 @@ fn a_chunk_whose_heights_moved_is_planned_again() {
             surface.land.h[j * cols + i] -= 300;
         }
     }
-    surface.update(&LandRect { i0: 70.0, j0: 0.0, i1: 95.0, j1: rows as f64 });
+    surface.update(&LandRect {
+        i0: 70.0,
+        j0: 0.0,
+        i1: 95.0,
+        j1: rows as f64,
+    });
     assert!(surface.version(id) > 0);
     assert_ne!(street.chunk_key(id, NO_FOCUS), key);
 }
@@ -520,7 +715,10 @@ fn another_town_with_a_lot_removed_the_chunks_away_from_it_keep_their_keys_and_d
             assert!(same);
         }
         if same {
-            assert_eq!(drawn_of(&mut b, id, NO_FOCUS), drawn_of(&mut a, id, NO_FOCUS));
+            assert_eq!(
+                drawn_of(&mut b, id, NO_FOCUS),
+                drawn_of(&mut a, id, NO_FOCUS)
+            );
             kept += 1;
         }
     }
@@ -534,13 +732,25 @@ fn a_street_handed_on_from_the_town_before_a_lot_was_removed_plans_as_a_fresh_on
     let planner = HousePlanner::new();
     let gone = 13;
     let tj = town_json(&objects());
-    for (wj, cars, land) in [(tj.clone(), false, false), (on_land(&tj, "follow"), false, true), (parked(&on_land(&tj, "follow"), None), true, true)] {
+    for (wj, cars, land) in [
+        (tj.clone(), false, false),
+        (on_land(&tj, "follow"), false, true),
+        (parked(&on_land(&tj, "follow"), None), true, true),
+    ] {
         for ground in [false, true] {
             let o = opts(ground);
             let before_w = world(&wj);
-            let after_j = if cars { parked(&without(&wj, gone), Some(gone)) } else { without(&wj, gone) };
+            let after_j = if cars {
+                parked(&without(&wj, gone), Some(gone))
+            } else {
+                without(&wj, gone)
+            };
             let after_w = world(&after_j);
-            let (b0, b1, b2) = (StreetBase::new(&before_w), StreetBase::new(&after_w), StreetBase::new(&after_w));
+            let (b0, b1, b2) = (
+                StreetBase::new(&before_w),
+                StreetBase::new(&after_w),
+                StreetBase::new(&after_w),
+            );
             let mut before = TownStreet::new(&planner, &before_w, &b0, &o, Mode::Town, None);
             for id in before.chunk_ids() {
                 before.chunk_key(id, NO_FOCUS);
@@ -557,8 +767,14 @@ fn a_street_handed_on_from_the_town_before_a_lot_was_removed_plans_as_a_fresh_on
             }
             assert_eq!(handed.chunk_ids(), fresh.chunk_ids());
             for id in fresh.chunk_ids() {
-                assert_eq!(handed.chunk_key(id, NO_FOCUS), fresh.chunk_key(id, NO_FOCUS));
-                assert_eq!(drawn_of(&mut handed, id, NO_FOCUS), drawn_of(&mut fresh, id, NO_FOCUS));
+                assert_eq!(
+                    handed.chunk_key(id, NO_FOCUS),
+                    fresh.chunk_key(id, NO_FOCUS)
+                );
+                assert_eq!(
+                    drawn_of(&mut handed, id, NO_FOCUS),
+                    drawn_of(&mut fresh, id, NO_FOCUS)
+                );
             }
         }
     }
@@ -602,8 +818,14 @@ fn areas(street: &mut TownStreet) -> HashMap<String, f64> {
     let mut add = |what: &str, pos: &[f64], idx: &[u32]| {
         for t in idx.chunks(3) {
             let (i, j, k) = (t[0] as usize * 3, t[1] as usize * 3, t[2] as usize * 3);
-            let area = ((pos[j] - pos[i]) * (pos[k + 2] - pos[i + 2]) - (pos[k] - pos[i]) * (pos[j + 2] - pos[i + 2])).abs() / 2.0;
-            let key = format!("{what}|{}", ((pos[i] + pos[j] + pos[k]) / 3.0 / 20.0).floor());
+            let area = ((pos[j] - pos[i]) * (pos[k + 2] - pos[i + 2])
+                - (pos[k] - pos[i]) * (pos[j + 2] - pos[i + 2]))
+                .abs()
+                / 2.0;
+            let key = format!(
+                "{what}|{}",
+                ((pos[i] + pos[j] + pos[k]) / 3.0 / 20.0).floor()
+            );
             *out.entry(key).or_default() += area;
         }
     };
@@ -623,7 +845,8 @@ fn areas(street: &mut TownStreet) -> HashMap<String, f64> {
 fn a_country_road_drawn_out_of_town_has_its_own_chunks_the_chunks_away_from_it_as_they_were() {
     let planner = HousePlanner::new();
     for land in [false, true] {
-        let [was, now]: [Value; 2] = [with_country(false), with_country(true)].map(|w| if land { on_land(&w, "follow") } else { w });
+        let [was, now]: [Value; 2] = [with_country(false), with_country(true)]
+            .map(|w| if land { on_land(&w, "follow") } else { w });
         let (was, now) = (world(&was), world(&now));
         let (sn, sw) = (surface_of(&now, None), surface_of(&was, None));
         let (rn, rw) = (road_key(&now, sn.as_ref()), road_key(&was, sw.as_ref()));
@@ -631,7 +854,11 @@ fn a_country_road_drawn_out_of_town_has_its_own_chunks_the_chunks_away_from_it_a
         assert_ne!(town_key(&now, &rn), town_key(&was, &rw));
         for ground in [false, true] {
             let o = opts(ground);
-            let (b0, b1, b2) = (StreetBase::new(&was), StreetBase::new(&now), StreetBase::new(&now));
+            let (b0, b1, b2) = (
+                StreetBase::new(&was),
+                StreetBase::new(&now),
+                StreetBase::new(&now),
+            );
             let mut before = TownStreet::new(&planner, &was, &b0, &o, Mode::Town, None);
             for id in before.chunk_ids() {
                 before.chunk_key(id, NO_FOCUS);
@@ -642,18 +869,38 @@ fn a_country_road_drawn_out_of_town_has_its_own_chunks_the_chunks_away_from_it_a
             assert!(!handed.handed_on.0);
             assert_eq!(handed.chunk_ids(), fresh.chunk_ids());
             for id in fresh.chunk_ids() {
-                assert_eq!(handed.chunk_key(id, NO_FOCUS), fresh.chunk_key(id, NO_FOCUS));
-                assert_eq!(drawn_of(&mut handed, id, NO_FOCUS), drawn_of(&mut fresh, id, NO_FOCUS));
+                assert_eq!(
+                    handed.chunk_key(id, NO_FOCUS),
+                    fresh.chunk_key(id, NO_FOCUS)
+                );
+                assert_eq!(
+                    drawn_of(&mut handed, id, NO_FOCUS),
+                    drawn_of(&mut fresh, id, NO_FOCUS)
+                );
             }
             if ground {
                 for z in [60.0, 110.0, 170.0] {
                     let id = chunk_at(322.0, z);
                     assert!(fresh.chunk_ids().contains(&id));
-                    assert!(fresh.chunk(id, NO_FOCUS).ground.iter().any(|g| g.name == "streets" && !g.geo.empty()));
+                    assert!(
+                        fresh
+                            .chunk(id, NO_FOCUS)
+                            .ground
+                            .iter()
+                            .any(|g| g.name == "streets" && !g.geo.empty())
+                    );
                 }
                 for x in [100.0, 200.0, 290.0, 360.0] {
                     let id = chunk_at(x, 23.0);
-                    assert!(fresh.chunk(id, NO_FOCUS).ground.iter().find(|g| g.name == "streets").map_or(0, |g| g.geo.pos().len()) > 0);
+                    assert!(
+                        fresh
+                            .chunk(id, NO_FOCUS)
+                            .ground
+                            .iter()
+                            .find(|g| g.name == "streets")
+                            .map_or(0, |g| g.geo.pos().len())
+                            > 0
+                    );
                 }
             }
             let has = areas(&mut fresh);
@@ -677,7 +924,11 @@ fn a_country_road_drawn_out_of_town_has_its_own_chunks_the_chunks_away_from_it_a
 #[test]
 #[ignore]
 fn street_plan_time() {
-    for (name, wj) in [("town", town_json(&objects())), ("streets3", streets_json(&[23.0, 69.0, 115.0])), ("land", on_land(&town_json(&objects()), "follow"))] {
+    for (name, wj) in [
+        ("town", town_json(&objects())),
+        ("streets3", streets_json(&[23.0, 69.0, 115.0])),
+        ("land", on_land(&town_json(&objects()), "follow")),
+    ] {
         let w = world(&wj);
         let planner = HousePlanner::new();
         let o = opts(true);
@@ -689,13 +940,25 @@ fn street_plan_time() {
         let mut verts = 0;
         for &id in &ids {
             let c = street.chunk(id, NO_FOCUS);
-            verts += c.props.vertex_count() + c.walk.vertex_count() + c.silhouettes.parts.iter().map(|p| p.geo.vertex_count()).sum::<usize>();
+            verts += c.props.vertex_count()
+                + c.walk.vertex_count()
+                + c.silhouettes
+                    .parts
+                    .iter()
+                    .map(|p| p.geo.vertex_count())
+                    .sum::<usize>();
         }
         let t2 = t0.elapsed();
         let t3 = std::time::Instant::now();
         for &id in &ids {
             street.chunk_key(id, 4.0);
         }
-        eprintln!("PLAN {name}: {} chunks, {verts} vertices; laid out + ids {:.1} ms, all chunks {:.1} ms, keys for another focus {:.1} ms", ids.len(), t1.as_secs_f64() * 1e3, t2.as_secs_f64() * 1e3, t3.elapsed().as_secs_f64() * 1e3);
+        eprintln!(
+            "PLAN {name}: {} chunks, {verts} vertices; laid out + ids {:.1} ms, all chunks {:.1} ms, keys for another focus {:.1} ms",
+            ids.len(),
+            t1.as_secs_f64() * 1e3,
+            t2.as_secs_f64() * 1e3,
+            t3.elapsed().as_secs_f64() * 1e3
+        );
     }
 }

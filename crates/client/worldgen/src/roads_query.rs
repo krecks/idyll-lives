@@ -22,7 +22,12 @@ pub struct SideBySide {
 /// less than their widths' mean (their lanes overlap: cars on them meet nose to nose). Those
 /// longer than `longest` m, the longest first; `only`: pairs one of which is of that kind.
 /// (TS defaults: `longest` 0, `only` none, `same` 0.1.)
-pub fn side_by_side(roads: &[RoadPlan], longest: f64, only: Option<RoadKind>, same: f64) -> Vec<SideBySide> {
+pub fn side_by_side(
+    roads: &[RoadPlan],
+    longest: f64,
+    only: Option<RoadKind>,
+    same: f64,
+) -> Vec<SideBySide> {
     let mut out: Vec<SideBySide> = Vec::new();
     let boxes: Vec<[f64; 4]> = roads.iter().map(box_of).collect();
     let mut grids: Vec<Option<SegmentGrid>> = (0..roads.len()).map(|_| None).collect();
@@ -32,7 +37,10 @@ pub fn side_by_side(roads: &[RoadPlan], longest: f64, only: Option<RoadKind>, sa
         }
         let a_pts = metres(&ra.points);
         for (j, rb) in roads.iter().enumerate() {
-            if j <= i || rb.kind == Some(RoadKind::Trail) || (only.is_some() && ra.kind != only && rb.kind != only) {
+            if j <= i
+                || rb.kind == Some(RoadKind::Trail)
+                || (only.is_some() && ra.kind != only && rb.kind != only)
+            {
                 continue;
             }
             if apart(&boxes[i], &boxes[j], (ra.width + rb.width) / 2.0) {
@@ -40,7 +48,10 @@ pub fn side_by_side(roads: &[RoadPlan], longest: f64, only: Option<RoadKind>, sa
             }
             let (mut run, mut best, mut at) = (0.0_f64, 0.0_f64, a_pts[0]);
             let grid = grids[j].get_or_insert_with(|| segment_grid(&rb.points));
-            for (k, by) in beside_mask(&a_pts, ra, rb, same, Some(grid)).into_iter().enumerate() {
+            for (k, by) in beside_mask(&a_pts, ra, rb, same, Some(grid))
+                .into_iter()
+                .enumerate()
+            {
                 run = if by { run + 1.0 } else { 0.0 };
                 // (A run of n points a metre apart is n - 1 m long.)
                 if run - 1.0 > best {
@@ -49,11 +60,20 @@ pub fn side_by_side(roads: &[RoadPlan], longest: f64, only: Option<RoadKind>, sa
                 }
             }
             if best > longest {
-                out.push(SideBySide { a: i, b: j, length: best, at });
+                out.push(SideBySide {
+                    a: i,
+                    b: j,
+                    length: best,
+                    at,
+                });
             }
         }
     }
-    out.sort_by(|x, y| (y.length - x.length).partial_cmp(&0.0).unwrap_or(std::cmp::Ordering::Equal));
+    out.sort_by(|x, y| {
+        (y.length - x.length)
+            .partial_cmp(&0.0)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     out
 }
 
@@ -65,10 +85,15 @@ pub fn beside_any(road: &RoadPlan, others: &[RoadPlan], same: f64) -> f64 {
     let bx = box_of(road);
     let mut by = vec![false; a_pts.len()];
     for rb in others {
-        if rb.kind == Some(RoadKind::Trail) || apart(&bx, &box_of(rb), (road.width + rb.width) / 2.0) {
+        if rb.kind == Some(RoadKind::Trail)
+            || apart(&bx, &box_of(rb), (road.width + rb.width) / 2.0)
+        {
             continue;
         }
-        for (k, b) in beside_mask(&a_pts, road, rb, same, None).into_iter().enumerate() {
+        for (k, b) in beside_mask(&a_pts, road, rb, same, None)
+            .into_iter()
+            .enumerate()
+        {
             by[k] = by[k] || b;
         }
     }
@@ -82,9 +107,19 @@ pub fn beside_any(road: &RoadPlan, others: &[RoadPlan], same: f64) -> f64 {
 
 /// A polyline's bounds: least x, least z, most x, most z.
 fn box_of(r: &RoadPlan) -> [f64; 4] {
-    let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    let mut b = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
     for p in &r.points {
-        b = [b[0].min(p[0]), b[1].min(p[1]), b[2].max(p[0]), b[3].max(p[1])];
+        b = [
+            b[0].min(p[0]),
+            b[1].min(p[1]),
+            b[2].max(p[0]),
+            b[3].max(p[1]),
+        ];
     }
     b
 }
@@ -101,7 +136,10 @@ fn metres(pts: &[Pt]) -> Vec<Pt> {
         let (a, b) = (pts[i - 1], pts[i]);
         let n = f64::max(1.0, pmath::hypot(b[0] - a[0], b[1] - a[1]).ceil()) as usize;
         for k in 0..n {
-            at.push([lerp(a[0], b[0], k as f64 / n as f64), lerp(a[1], b[1], k as f64 / n as f64)]);
+            at.push([
+                lerp(a[0], b[0], k as f64 / n as f64),
+                lerp(a[1], b[1], k as f64 / n as f64),
+            ]);
         }
     }
     at.push(pts[pts.len() - 1]);
@@ -136,7 +174,13 @@ pub fn segment_grid(pts: &[Pt]) -> SegmentGrid {
 /// Per point of `a_pts` (`ra`'s `metres`), whether it runs alongside `rb` there (`side_by_side`). `grid`:
 /// `rb`'s segments filed (`segment_grid`): only those within reach of a point are looked at (the
 /// nearest is one of them whenever it is near enough to count), in the same order.
-fn beside_mask(a_pts: &[Pt], ra: &RoadPlan, rb: &RoadPlan, same: f64, grid: Option<&SegmentGrid>) -> Vec<bool> {
+fn beside_mask(
+    a_pts: &[Pt],
+    ra: &RoadPlan,
+    rb: &RoadPlan,
+    same: f64,
+    grid: Option<&SegmentGrid>,
+) -> Vec<bool> {
     let far = (ra.width + rb.width) / 2.0;
     let all: Vec<usize> = (1..rb.points.len()).collect();
     a_pts
@@ -182,7 +226,10 @@ fn beside_mask(a_pts: &[Pt], ra: &RoadPlan, rb: &RoadPlan, same: f64, grid: Opti
                     past = (f == 0.0 && s == 1) || (f == 1.0 && s == rb.points.len() - 1);
                 }
             }
-            let (u, v) = (a_pts[k.saturating_sub(1)], a_pts[(k + 1).min(a_pts.len() - 1)]);
+            let (u, v) = (
+                a_pts[k.saturating_sub(1)],
+                a_pts[(k + 1).min(a_pts.len() - 1)],
+            );
             let l = nz(pmath::hypot(v[0] - u[0], v[1] - u[1]));
             let along = (((v[0] - u[0]) * tx + (v[1] - u[1]) * tz) / l).abs() > 0.9;
             d > same && d < far && along && !past
@@ -271,7 +318,11 @@ pub fn nearest(pts: &[Pt], x: f64, z: f64, ls: Option<&[f64]>) -> Nearest {
             s += pmath::hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
         }
     }
-    Nearest { dist, s: s + along, side }
+    Nearest {
+        dist,
+        s: s + along,
+        side,
+    }
 }
 
 /// A long polyline's segments in runs of `NEAR_RUN`, each with its bounds (`nearest_on`).
@@ -285,7 +336,12 @@ pub fn nearest_on(pts: &[Pt], ls: &[f64], x: f64, z: f64) -> Nearest {
     let runs = n.div_ceil(NEAR_RUN);
     let mut boxes = vec![0.0_f64; runs * 4];
     for r in 0..runs {
-        let (mut x0, mut z0, mut x1, mut z1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+        let (mut x0, mut z0, mut x1, mut z1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
         for p in &pts[r * NEAR_RUN..=n.min((r + 1) * NEAR_RUN)] {
             (x0, z0, x1, z1) = (x0.min(p[0]), z0.min(p[1]), x1.max(p[0]), z1.max(p[1]));
         }
@@ -294,7 +350,10 @@ pub fn nearest_on(pts: &[Pt], ls: &[f64], x: f64, z: f64) -> Nearest {
     let (mut dist, mut at, mut along, mut side) = (f64::INFINITY, 0usize, 0.0, 1i8);
     for r in 0..runs {
         // (A run whose bounds lie further off than the nearest yet has nothing nearer: past it, with a hair to spare.)
-        let off = pmath::hypot((boxes[r * 4] - x).max(0.0).max(x - boxes[r * 4 + 2]), (boxes[r * 4 + 1] - z).max(0.0).max(z - boxes[r * 4 + 3]));
+        let off = pmath::hypot(
+            (boxes[r * 4] - x).max(0.0).max(x - boxes[r * 4 + 2]),
+            (boxes[r * 4 + 1] - z).max(0.0).max(z - boxes[r * 4 + 3]),
+        );
         if off > dist + 1e-6 {
             continue;
         }
@@ -310,7 +369,11 @@ pub fn nearest_on(pts: &[Pt], ls: &[f64], x: f64, z: f64) -> Nearest {
             }
         }
     }
-    Nearest { dist, s: ls[at] + along, side }
+    Nearest {
+        dist,
+        s: ls[at] + along,
+        side,
+    }
 }
 
 /// Where two segments' lines cross: how far along each (`t` on the first, `u` on the second).
@@ -328,13 +391,19 @@ pub fn segment_cross(p: Pt, q: Pt, a: Pt, b: Pt) -> Option<Cross> {
     if den.abs() < 1e-12 {
         return None;
     }
-    Some(Cross { t: ((a[0] - p[0]) * vz - (a[1] - p[1]) * vx) / den, u: ((a[0] - p[0]) * uz - (a[1] - p[1]) * ux) / den })
+    Some(Cross {
+        t: ((a[0] - p[0]) * vz - (a[1] - p[1]) * vx) / den,
+        u: ((a[0] - p[0]) * uz - (a[1] - p[1]) * ux) / den,
+    })
 }
 
 /// How square segments `p`→`q` and `a`→`b` are to each other (radians from along, 0..π/2).
 pub fn segment_angle(p: Pt, q: Pt, a: Pt, b: Pt) -> f64 {
     let (ux, uz, vx, vz) = (q[0] - p[0], q[1] - p[1], b[0] - a[0], b[1] - a[1]);
-    pmath::acos(f64::min(1.0, (ux * vx + uz * vz).abs() / (nz(pmath::hypot(ux, uz)) * nz(pmath::hypot(vx, vz)))))
+    pmath::acos(f64::min(
+        1.0,
+        (ux * vx + uz * vz).abs() / (nz(pmath::hypot(ux, uz)) * nz(pmath::hypot(vx, vz))),
+    ))
 }
 
 // not ported: roads.test.ts "grass down its middle ..." (the one case using `nearest`) needs the road meshes (render/shared/roads).
@@ -343,11 +412,20 @@ mod tests {
     use super::*;
 
     fn line(a: Pt, b: Pt, n: usize) -> Vec<Pt> {
-        (0..=n).map(|i| [a[0] + ((b[0] - a[0]) * i as f64) / n as f64, a[1] + ((b[1] - a[1]) * i as f64) / n as f64]).collect()
+        (0..=n)
+            .map(|i| {
+                [
+                    a[0] + ((b[0] - a[0]) * i as f64) / n as f64,
+                    a[1] + ((b[1] - a[1]) * i as f64) / n as f64,
+                ]
+            })
+            .collect()
     }
     /// A steady bend of radius `r`, `len` m long, a point a metre.
     fn arc(r: f64, len: usize) -> Vec<Pt> {
-        (0..=len).map(|i| [r * libm::sin(i as f64 / r), r - r * libm::cos(i as f64 / r)]).collect()
+        (0..=len)
+            .map(|i| [r * libm::sin(i as f64 / r), r - r * libm::cos(i as f64 / r)])
+            .collect()
     }
     fn close(a: f64, x: f64, d: i32) -> bool {
         (a - x).abs() < 0.5 * 10f64.powi(-d)
@@ -355,7 +433,11 @@ mod tests {
 
     #[test]
     fn a_straight_road_turns_nowhere() {
-        assert!(close(sharpest_turn(&line([0.0, 0.0], [100.0, 30.0], 100), 20.0).angle, 0.0, 2));
+        assert!(close(
+            sharpest_turn(&line([0.0, 0.0], [100.0, 30.0], 100), 20.0).angle,
+            0.0,
+            2
+        ));
     }
 
     #[test]
@@ -384,6 +466,9 @@ mod tests {
 
     #[test]
     fn a_road_shorter_than_two_spans_has_nothing_to_measure() {
-        assert_eq!(sharpest_turn(&line([0.0, 0.0], [30.0, 0.0], 30), 20.0), Turn { angle: 0.0, s: 0.0 });
+        assert_eq!(
+            sharpest_turn(&line([0.0, 0.0], [30.0, 0.0], 30), 20.0),
+            Turn { angle: 0.0, s: 0.0 }
+        );
     }
 }

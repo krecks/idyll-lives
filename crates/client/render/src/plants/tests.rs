@@ -44,9 +44,18 @@ fn the_woods_and_flowers_are_laid_out_by_square() {
             .map(|b| b.matrices.len())
             .sum()
     };
-    assert_eq!(copies(Part::Woods), woods.near.values().map(Vec::len).sum::<usize>());
-    assert_eq!(copies(Part::FarWoods), woods.far.values().map(Vec::len).sum::<usize>());
-    assert_eq!(copies(Part::Flowers), lawns.iter().map(|l| l.matrices.len()).sum::<usize>());
+    assert_eq!(
+        copies(Part::Woods),
+        woods.near.values().map(Vec::len).sum::<usize>()
+    );
+    assert_eq!(
+        copies(Part::FarWoods),
+        woods.far.values().map(Vec::len).sum::<usize>()
+    );
+    assert_eq!(
+        copies(Part::Flowers),
+        lawns.iter().map(|l| l.matrices.len()).sum::<usize>()
+    );
     // (The fixture's woods are all further than `SHADOW_RANGE` from its town: none near.)
     assert!(copies(Part::FarWoods) > 0 && copies(Part::Flowers) > 0);
     for b in &plants.batches {
@@ -72,12 +81,20 @@ fn the_woods_and_flowers_are_laid_out_by_square() {
 #[test]
 fn diag_switches_leave_their_parts_out() {
     let all = laid(Diag::default(), None);
-    for (name, part) in [("nowoods", Part::Woods), ("nofarwoods", Part::FarWoods), ("noflowers", Part::Flowers)] {
+    for (name, part) in [
+        ("nowoods", Part::Woods),
+        ("nofarwoods", Part::FarWoods),
+        ("noflowers", Part::Flowers),
+    ] {
         let p = laid(Diag::from_names([name]), None);
         assert!(p.batches.iter().all(|b| b.part != part), "{name}");
         assert!(p.batches.len() < all.batches.len() || part == Part::Woods);
     }
-    assert!(laid(Diag::from_names(["nonature"]), None).batches.is_empty());
+    assert!(
+        laid(Diag::from_names(["nonature"]), None)
+            .batches
+            .is_empty()
+    );
 }
 
 #[test]
@@ -93,7 +110,11 @@ fn flowers_the_lawn_hides_are_hidden() {
     let plants = laid(Diag::default(), Some(&mask));
     let mut layout = LandscapeLayout::new(&world, Growth::default());
     let lawns = layout.lawns(&world);
-    let flowers: Vec<_> = plants.batches.iter().filter(|b| b.part == Part::Flowers).collect();
+    let flowers: Vec<_> = plants
+        .batches
+        .iter()
+        .filter(|b| b.part == Part::Flowers)
+        .collect();
     assert_eq!(flowers.len(), lawns.len());
     let mut hidden = 0;
     for (b, l) in flowers.iter().zip(&lawns) {
@@ -103,7 +124,12 @@ fn flowers_the_lawn_hides_are_hidden() {
         }
     }
     assert!(hidden > 0);
-    assert!(laid(Diag::default(), None).batches.iter().all(|b| b.hidden.iter().all(|h| !h)));
+    assert!(
+        laid(Diag::default(), None)
+            .batches
+            .iter()
+            .all(|b| b.hidden.iter().all(|h| !h))
+    );
 }
 
 /// A small stand-in model: one triangle of `kind`.
@@ -139,7 +165,10 @@ fn placed_in_a_lot_and_hidden_by_square() {
     let mut scene = Scene::default();
     // Bark and leaves for each model's two levels: two meshes a copy.
     for (key, lod) in plants.models() {
-        let t = stand_in(&mut scene, if lod == 0 { Kind::Foliage } else { Kind::Trunk });
+        let t = stand_in(
+            &mut scene,
+            if lod == 0 { Kind::Foliage } else { Kind::Trunk },
+        );
         let leaves = scene.templates[t][0].clone();
         scene.templates[t].push(leaves);
         scene.templates[t][1].kind = Kind::Leaves;
@@ -157,9 +186,22 @@ fn placed_in_a_lot_and_hidden_by_square() {
     let mut slots: Vec<u16> = plants.cards.iter().map(|c| c.slot).collect();
     slots.dedup();
     assert_eq!(slots.len(), keys.len());
-    assert_ne!(scene.surface(Surface::plain(0.9, 0.0)), plants.cards[0].slot, "a card's slot is its own");
+    assert_ne!(
+        scene.surface(Surface::plain(0.9, 0.0)),
+        plants.cards[0].slot,
+        "a card's slot is its own"
+    );
     let sun = test_sun(&mut renderer, [256.0, 0.0, 256.0], 30.0);
-    let Ok(mut lot) = Lot::new(&renderer.gpu, &layouts, &set, &scene, &[], [256.0, 0.0, 256.0], 30.0, sun) else {
+    let Ok(mut lot) = Lot::new(
+        &renderer.gpu,
+        &layouts,
+        &set,
+        &scene,
+        &[],
+        [256.0, 0.0, 256.0],
+        30.0,
+        sun,
+    ) else {
         panic!("a lot");
     };
     assert!(lot.missing.is_empty(), "{:?}", lot.missing);
@@ -175,20 +217,41 @@ fn placed_in_a_lot_and_hidden_by_square() {
         .map(|b| b.matrices.len())
         .sum();
     assert!(trees > 0);
-    assert_eq!(lot.core.instances.table.rows.len() - before, all * 2 + trees);
+    assert_eq!(
+        lot.core.instances.table.rows.len() - before,
+        all * 2 + trees
+    );
     assert_eq!(plants.instances, all * 2 + trees);
     // A model's copies a square are a cell: its trees shown, its cards hidden, the box round it.
-    assert_eq!(plants.cells.iter().map(|c| c.cards.len()).sum::<usize>(), trees);
-    let is_hidden = |lot: &Lot, ids: &[u32]| ids.iter().filter(|&&id| lot.core.instances.get(id).flags & flags::HIDDEN != 0).count();
+    assert_eq!(
+        plants.cells.iter().map(|c| c.cards.len()).sum::<usize>(),
+        trees
+    );
+    let is_hidden = |lot: &Lot, ids: &[u32]| {
+        ids.iter()
+            .filter(|&&id| lot.core.instances.get(id).flags & flags::HIDDEN != 0)
+            .count()
+    };
     for c in &plants.cells {
-        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (0, c.cards.len()));
-        assert!(c.reach.is_finite() && c.centre.iter().all(|v| v.is_finite()), "{c:?}");
+        assert_eq!(
+            (is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)),
+            (0, c.cards.len())
+        );
+        assert!(
+            c.reach.is_finite() && c.centre.iter().all(|v| v.is_finite()),
+            "{c:?}"
+        );
     }
     // The near woods cast, the far ones and the flowers do not.
     for sq in &plants.squares {
         for &id in &sq.ids {
             let f = lot.core.instances.get(id).flags;
-            assert_eq!(f & flags::CASTS_SUN != 0, sq.part == Part::Woods, "{:?}", sq.part);
+            assert_eq!(
+                f & flags::CASTS_SUN != 0,
+                sq.part == Part::Woods,
+                "{:?}",
+                sq.part
+            );
             assert_eq!(f & flags::HIDDEN, 0);
         }
     }
@@ -204,53 +267,96 @@ fn placed_in_a_lot_and_hidden_by_square() {
     // From far off every woods square is past its reach, but the town view draws them all; flowers past theirs.
     let up = [5000.0, 4000.0, 5000.0];
     assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, false));
-    assert!(hidden(&plants, &lot, Part::FarWoods) > 0 && hidden(&plants, &lot, Part::Flowers) + hidden(&plants, &lot, Part::Woods) > 0);
+    assert!(
+        hidden(&plants, &lot, Part::FarWoods) > 0
+            && hidden(&plants, &lot, Part::Flowers) + hidden(&plants, &lot, Part::Woods) > 0
+    );
     for c in &plants.cells {
-        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (c.trees.len(), c.cards.len()), "past its reach: neither");
+        assert_eq!(
+            (is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)),
+            (c.trees.len(), c.cards.len()),
+            "past its reach: neither"
+        );
     }
-    assert!(!plants.frame(&mut lot, (5000.2, 5000.0), up, false), "half a metre: not chosen again");
+    assert!(
+        !plants.frame(&mut lot, (5000.2, 5000.0), up, false),
+        "half a metre: not chosen again"
+    );
     // In the town view every square is drawn: as its trees while its model's card is not baked, then from far off as
     // its cards, the cell the eye is in as its trees (`frameImpostors`: the cell's middle less its reach `SWITCH` m
     // from the eye).
     assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, true));
     for c in &plants.cells {
-        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (0, c.cards.len()), "not baked: its trees");
+        assert_eq!(
+            (is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)),
+            (0, c.cards.len()),
+            "not baked: its trees"
+        );
     }
     for c in &mut plants.cards {
         c.baked = true;
     }
     assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, true));
-    assert_eq!(hidden(&plants, &lot, Part::Woods) + hidden(&plants, &lot, Part::FarWoods), 0);
+    assert_eq!(
+        hidden(&plants, &lot, Part::Woods) + hidden(&plants, &lot, Part::FarWoods),
+        0
+    );
     for c in &plants.cells {
-        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (c.trees.len(), 0));
+        assert_eq!(
+            (is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)),
+            (c.trees.len(), 0)
+        );
     }
     let inside = plants.cells[0].centre;
     assert!(plants.frame(&mut lot, (5000.0, 5000.0), inside, true));
     let c = &plants.cells[0];
-    assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (0, c.cards.len()));
+    assert_eq!(
+        (is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)),
+        (0, c.cards.len())
+    );
     for c in &plants.cells {
-        let d = (0..3).map(|k| (c.centre[k] - inside[k]).powi(2)).sum::<f64>().sqrt() - c.reach;
+        let d = (0..3)
+            .map(|k| (c.centre[k] - inside[k]).powi(2))
+            .sum::<f64>()
+            .sqrt()
+            - c.reach;
         assert_eq!(is_hidden(&lot, &c.cards) == 0, d > super::SWITCH, "{d}");
     }
     // The menus' town: every square as its trees, from however far.
     plants.whole = true;
     assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, true));
     for c in &plants.cells {
-        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (0, c.cards.len()), "whole");
+        assert_eq!(
+            (is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)),
+            (0, c.cards.len()),
+            "whole"
+        );
     }
     plants.whole = false;
     // Back over the town: the squares within reach shown again, no cards.
     plants.frame(&mut lot, (256.0, 256.0), inside, false);
-    assert!(plants.cells.iter().all(|c| is_hidden(&lot, &c.cards) == c.cards.len()));
+    assert!(
+        plants
+            .cells
+            .iter()
+            .all(|c| is_hidden(&lot, &c.cards) == c.cards.len())
+    );
     for sq in &plants.squares {
         let d = (sq.x - 256.0).hypot(sq.z - 256.0);
-        let reach = if sq.part == Part::Flowers { plants.far[1] } else { plants.far[0] };
+        let reach = if sq.part == Part::Flowers {
+            plants.far[1]
+        } else {
+            plants.far[0]
+        };
         assert_eq!(sq.shown, sq.always || d < reach);
     }
     // Dug away over a basement in view: the copies inside the rectangle out of sight whatever the squares say, and
     // as the squares had them once it is filled in again.
     let all_ids: Vec<u32> = plants.squares.iter().flat_map(|s| s.ids.clone()).collect();
-    let was: Vec<u32> = all_ids.iter().map(|&id| lot.core.instances.get(id).flags & flags::HIDDEN).collect();
+    let was: Vec<u32> = all_ids
+        .iter()
+        .map(|&id| lot.core.instances.get(id).flags & flags::HIDDEN)
+        .collect();
     let rect = [200.0, 200.0, 320.0, 320.0];
     plants.dig(&mut lot, Some(rect));
     let inside = |id: u32| {
@@ -261,9 +367,16 @@ fn placed_in_a_lot_and_hidden_by_square() {
     assert!(!dug.is_empty() && dug.len() < all_ids.len());
     assert_eq!(is_hidden(&lot, &dug), dug.len());
     plants.frame(&mut lot, (256.2, 256.0), [256.0, 160.0, 60.0], false);
-    assert_eq!(is_hidden(&lot, &dug), dug.len(), "shown by its square: still dug");
+    assert_eq!(
+        is_hidden(&lot, &dug),
+        dug.len(),
+        "shown by its square: still dug"
+    );
     plants.dig(&mut lot, None);
-    let now: Vec<u32> = all_ids.iter().map(|&id| lot.core.instances.get(id).flags & flags::HIDDEN).collect();
+    let now: Vec<u32> = all_ids
+        .iter()
+        .map(|&id| lot.core.instances.get(id).flags & flags::HIDDEN)
+        .collect();
     assert_eq!(now, was);
     // And drawn.
     let camera = Camera {
@@ -283,7 +396,9 @@ fn placed_in_a_lot_and_hidden_by_square() {
     };
     lot.plan(&mut renderer.budget, &light);
     renderer.gate.scene_changed();
-    renderer.frame(0.0, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
+    renderer.frame(0.0, 0.0, |frame| {
+        lot.draw(frame, &camera, &light, (320, 180))
+    });
     assert!(lot.draws.0 > 0);
     // In the town view from far up: the far trees as their cards (the impostor's pipeline in the main view).
     plants.frame(&mut lot, (256.0, 256.0), [256.0, 700.0, -300.0], true);
@@ -299,25 +414,39 @@ fn placed_in_a_lot_and_hidden_by_square() {
 /// The committed oak's far version (`web/public/assets/models/trees/oak.far.glb`) as the woods' template, with its
 /// finishes as the manifest has them.
 fn oak() -> Option<Scene> {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/assets/models/trees/oak.far.glb");
+    let root = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../web/public/assets/models/trees/oak.far.glb"
+    );
     let bytes = std::fs::read(root).ok()?;
     let finish = |key: &str| -> Option<client_base::assets_types::MaterialEntry> {
         let v = match key {
-            "material.finish.foliage" => serde_json::json!({"type": "material", "color": "#FFFFFF", "texture": "textures/foliage/albedo.jpg", "uvScale": 0.8, "roughness": 0.9, "metallic": 0}),
-            "material.finish.bark" => serde_json::json!({"type": "material", "color": "#FFFFFF", "texture": "textures/bark/albedo.jpg", "metallic": 0}),
+            "material.finish.foliage" => {
+                serde_json::json!({"type": "material", "color": "#FFFFFF", "texture": "textures/foliage/albedo.jpg", "uvScale": 0.8, "roughness": 0.9, "metallic": 0})
+            }
+            "material.finish.bark" => {
+                serde_json::json!({"type": "material", "color": "#FFFFFF", "texture": "textures/bark/albedo.jpg", "metallic": 0})
+            }
             _ => return None,
         };
         serde_json::from_value(v).ok()
     };
-    let materials: serde_json::Map<String, serde_json::Value> = ["bark", "leaf", "leaf2", "leaf3", "leaf4", "leaf5"]
-        .iter()
-        .map(|m| {
-            let f = if *m == "bark" { "material.finish.bark" } else { "material.finish.foliage" };
-            (m.to_string(), serde_json::json!({ "finish": f }))
-        })
-        .collect();
-    let entry: client_scene::model_entry::ModelEntryX =
-        serde_json::from_value(serde_json::json!({ "type": "model", "url": "oak.glb", "materials": materials })).ok()?;
+    let materials: serde_json::Map<String, serde_json::Value> =
+        ["bark", "leaf", "leaf2", "leaf3", "leaf4", "leaf5"]
+            .iter()
+            .map(|m| {
+                let f = if *m == "bark" {
+                    "material.finish.bark"
+                } else {
+                    "material.finish.foliage"
+                };
+                (m.to_string(), serde_json::json!({ "finish": f }))
+            })
+            .collect();
+    let entry: client_scene::model_entry::ModelEntryX = serde_json::from_value(
+        serde_json::json!({ "type": "model", "url": "oak.glb", "materials": materials }),
+    )
+    .ok()?;
     let file = crate::assets::model::read(&bytes).ok()?;
     let mut scene = Scene::default();
     scene.template(&entry, &file, &finish);
@@ -332,15 +461,25 @@ fn golden_pixels() -> Vec<u8> {
     for y in 0..cards::HEIGHT * cards::BANDS {
         for x in 0..w {
             let tile = (y % cards::HEIGHT) / t * 8 + x / t;
-            let (cx, cy, r) = (40 + (tile * 7) % 48, 50 + (tile * 13) % 30, 20 + (tile * 5) % 25);
+            let (cx, cy, r) = (
+                40 + (tile * 7) % 48,
+                50 + (tile * 13) % 30,
+                20 + (tile * 5) % 25,
+            );
             let (dx, dy) = ((x % t) as i64 - cx as i64, (y % t) as i64 - cy as i64);
             if dx * dx + dy * dy > (r * r) as i64 {
                 continue;
             }
             for c in 0..4u32 {
-                let h = (x as u32).wrapping_mul(73_856_093) ^ (y as u32).wrapping_mul(19_349_663) ^ (c + 1).wrapping_mul(83_492_791);
+                let h = (x as u32).wrapping_mul(73_856_093)
+                    ^ (y as u32).wrapping_mul(19_349_663)
+                    ^ (c + 1).wrapping_mul(83_492_791);
                 let k = h >> 13;
-                px[(y * w + x) * 4 + c as usize] = if c == 3 { 1 + (k % 255) as u8 } else { (k % 256) as u8 };
+                px[(y * w + x) * 4 + c as usize] = if c == 3 {
+                    1 + (k % 255) as u8
+                } else {
+                    (k % 256) as u8
+                };
             }
         }
     }
@@ -348,7 +487,9 @@ fn golden_pixels() -> Vec<u8> {
 }
 
 fn fnv(bytes: &[u8]) -> u32 {
-    bytes.iter().fold(0x811c_9dc5, |h, &b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
+    bytes.iter().fold(0x811c_9dc5, |h, &b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    })
 }
 
 /// `fit`, `compose` and `bleed` against `pc/impostors.ts`'s own (goldens: its functions run by `bun` on
@@ -358,20 +499,78 @@ fn the_pictures_are_made_as_the_ts_makes_them() {
     let px = golden_pixels();
     assert_eq!(fnv(&px), 2_697_777_737, "the input");
     let (drop, half) = cards::fit(&px, 7.5).expect("drawn");
-    assert!((f64::from(drop) - 0.313_712_936_294_235_86).abs() < 1e-6, "{drop}");
+    assert!(
+        (f64::from(drop) - 0.313_712_936_294_235_86).abs() < 1e-6,
+        "{drop}"
+    );
     assert!((f64::from(half) - 7.639_453_125).abs() < 1e-6, "{half}");
     assert!(cards::fit(&vec![0; px.len()], 7.5).is_none());
     type Texels = [[u8; 4]; 5];
     let cases: [(&str, usize, bool, u32, Texels); 4] = [
-        ("day", 0, false, 3_941_454_170, [[162, 151, 103, 0], [64, 64, 192, 0], [0, 0, 0, 0], [217, 137, 121, 255], [238, 190, 78, 0]]),
-        ("night", 1, false, 1_535_773_493, [[169, 139, 110, 0], [53, 37, 213, 0], [0, 0, 0, 0], [212, 132, 116, 255], [233, 185, 73, 0]]),
-        ("normals", 0, true, 494_249_663, [[118, 119, 155, 0], [241, 176, 91, 0], [0, 0, 0, 0], [115, 83, 198, 255], [68, 114, 240, 0]]),
-        ("surface", 3, false, 2_911_066_447, [[151, 134, 118, 0], [47, 47, 207, 0], [0, 0, 0, 0], [238, 190, 78, 255], [224, 176, 64, 0]]),
+        (
+            "day",
+            0,
+            false,
+            3_941_454_170,
+            [
+                [162, 151, 103, 0],
+                [64, 64, 192, 0],
+                [0, 0, 0, 0],
+                [217, 137, 121, 255],
+                [238, 190, 78, 0],
+            ],
+        ),
+        (
+            "night",
+            1,
+            false,
+            1_535_773_493,
+            [
+                [169, 139, 110, 0],
+                [53, 37, 213, 0],
+                [0, 0, 0, 0],
+                [212, 132, 116, 255],
+                [233, 185, 73, 0],
+            ],
+        ),
+        (
+            "normals",
+            0,
+            true,
+            494_249_663,
+            [
+                [118, 119, 155, 0],
+                [241, 176, 91, 0],
+                [0, 0, 0, 0],
+                [115, 83, 198, 255],
+                [68, 114, 240, 0],
+            ],
+        ),
+        (
+            "surface",
+            3,
+            false,
+            2_911_066_447,
+            [
+                [151, 134, 118, 0],
+                [47, 47, 207, 0],
+                [0, 0, 0, 0],
+                [238, 190, 78, 255],
+                [224, 176, 64, 0],
+            ],
+        ),
     ];
     for (name, band, normals, hash, texels) in cases {
         let out = cards::compose(&px, band, normals);
-        for ((x, y), want) in [(60, 64), (200, 70), (900, 200), (38, 50), (17, 60)].into_iter().zip(texels) {
-            assert_eq!(out[(y * cards::WIDTH + x) * 4..][..4], want, "{name} at {x}, {y}");
+        for ((x, y), want) in [(60, 64), (200, 70), (900, 200), (38, 50), (17, 60)]
+            .into_iter()
+            .zip(texels)
+        {
+            assert_eq!(
+                out[(y * cards::WIDTH + x) * 4..][..4],
+                want,
+                "{name} at {x}, {y}"
+            );
         }
         assert_eq!(fnv(&out), hash, "{name}");
     }
@@ -393,7 +592,10 @@ fn the_mipmaps_are_averaged_as_the_gpu_averages_them() {
     let colour = cards::mipmaps(level.clone(), true, &srgb);
     let plain = cards::mipmaps(level, false, &srgb);
     assert_eq!(colour.len(), 11);
-    assert_eq!((colour[1].len(), colour[8].len(), colour[10].len()), (512 * 128 * 4, 4 * 4, 4));
+    assert_eq!(
+        (colour[1].len(), colour[8].len(), colour[10].len()),
+        (512 * 128 * 4, 4 * 4, 4)
+    );
     assert_eq!(colour[1][..4], [188, 188, 188, 128]);
     assert_eq!(plain[1][..4], [128, 128, 128, 128]);
     assert_eq!(colour[10][..4], [188, 188, 188, 128]);
@@ -404,16 +606,39 @@ fn the_mipmaps_are_averaged_as_the_gpu_averages_them() {
     let at = (50 * cards::WIDTH + 38) * 4;
     for c in 0..3 {
         let read = srgb.linear[usize::from(surface[0][at + c])] * 255.0;
-        assert!((read - f32::from(plain[at + c])).abs() < 1.6, "{read} {}", plain[at + c]);
+        assert!(
+            (read - f32::from(plain[at + c])).abs() < 1.6,
+            "{read} {}",
+            plain[at + c]
+        );
     }
-    assert_eq!(cards::picture(&px, 0, &srgb)[0], cards::compose(&px, 0, false), "a colour as drawn");
+    assert_eq!(
+        cards::picture(&px, 0, &srgb)[0],
+        cards::compose(&px, 0, false),
+        "a colour as drawn"
+    );
 }
 
 /// A lot of `scene` and `plants`, its cards reserved, the plants attached.
-fn lot_of(renderer: &mut crate::frame::Renderer, layouts: &Layouts, set: &Set, scene: &mut Scene, plants: &mut Plants) -> Lot {
+fn lot_of(
+    renderer: &mut crate::frame::Renderer,
+    layouts: &Layouts,
+    set: &Set,
+    scene: &mut Scene,
+    plants: &mut Plants,
+) -> Lot {
     plants.reserve_cards(scene);
     let sun = test_sun(renderer, [0.0; 3], 30.0);
-    let Ok(mut lot) = Lot::new(&renderer.gpu, layouts, set, scene, &[], [0.0; 3], 600.0, sun) else {
+    let Ok(mut lot) = Lot::new(
+        &renderer.gpu,
+        layouts,
+        set,
+        scene,
+        &[],
+        [0.0; 3],
+        600.0,
+        sun,
+    ) else {
         panic!("a lot");
     };
     plants.attach(&mut lot, &renderer.gpu);
@@ -426,7 +651,15 @@ fn two_oaks(scene: &Scene) -> Plants {
     (m[0], m[5], m[10], m[15]) = (1.0, 1.0, 1.0, 1.0);
     let mut beside = m;
     beside[12] = 9.0;
-    let square = super::Square { x: 0.0, z: 0.0, part: Part::FarWoods, shown: true, ids: Vec::new(), casts: false, always: false };
+    let square = super::Square {
+        x: 0.0,
+        z: 0.0,
+        part: Part::FarWoods,
+        shown: true,
+        ids: Vec::new(),
+        casts: false,
+        always: false,
+    };
     Plants {
         batches: vec![super::Batch {
             key: "model.tree.oak".into(),
@@ -479,22 +712,36 @@ fn an_oaks_card_is_baked_on_the_gpu() {
         let baker = plants.baker.as_mut().expect("baking");
         let done = baker.step(&renderer.gpu, &mut lot);
         steps += 1;
-        let _ = renderer.gpu.device.poll(crate::device::wgpu::PollType::wait_indefinitely());
+        let _ = renderer
+            .gpu
+            .device
+            .poll(crate::device::wgpu::PollType::wait_indefinitely());
         if done == Some(0) {
             break std::mem::take(&mut baker.kept);
         }
         assert!(steps < 20, "the bake ends");
     };
     let busy = plants.baker.as_ref().expect("baking").busy_ms;
-    eprintln!("the oak's card: {steps} steps, {:.0} ms ({:.1} ms of steps, {:.1} the longest)", started.elapsed().as_secs_f64() * 1e3, busy.0, busy.1);
+    eprintln!(
+        "the oak's card: {steps} steps, {:.0} ms ({:.1} ms of steps, {:.1} the longest)",
+        started.elapsed().as_secs_f64() * 1e3,
+        busy.0,
+        busy.1
+    );
     // Two drawings: the second framed to the crown, within the first.
     assert_eq!(kept.len(), 2);
     let ((m0, h0, _), (middle, half, px)) = (&kept[0], &kept[1]);
     let (lo, hi) = scene.bounds(0);
     assert_eq!((*m0, *h0), cards::loose(lo, hi));
-    assert!(*half < *h0 * cards::FRAMED && *middle > lo[1] && *middle < hi[1], "{middle} {half}");
+    assert!(
+        *half < *h0 * cards::FRAMED && *middle > lo[1] && *middle < hi[1],
+        "{middle} {half}"
+    );
     let fitted = cards::fit(px, *half).expect("drawn");
-    assert!(fitted.0.abs() < 0.05 && (fitted.1 / half - 1.0).abs() < 0.02, "framed: {fitted:?}");
+    assert!(
+        fitted.0.abs() < 0.05 && (fitted.1 / half - 1.0).abs() < 0.02,
+        "framed: {fitted:?}"
+    );
     let at = |x: usize, y: usize| &px[(y * cards::WIDTH + x) * 4..][..4];
     for band in 0..cards::BANDS {
         for row in 0..cards::ROWS {
@@ -503,7 +750,10 @@ fn an_oaks_card_is_baked_on_the_gpu() {
                 let covered = (0..cards::TILE * cards::TILE)
                     .filter(|i| at(x0 + i % cards::TILE, y0 + i / cards::TILE)[3] > 0)
                     .count();
-                assert!(covered > cards::TILE * cards::TILE / 8, "band {band} row {row} side {k}: {covered}");
+                assert!(
+                    covered > cards::TILE * cards::TILE / 8,
+                    "band {band} row {row} side {k}: {covered}"
+                );
                 assert_eq!(at(x0, y0)[3], 0);
                 assert_eq!(at(x0 + cards::TILE / 2, y0 + cards::TILE / 2)[3], 255);
             }
@@ -514,11 +764,17 @@ fn an_oaks_card_is_baked_on_the_gpu() {
     assert!(day[1] > day[0] && day[1] > day[2], "{day:?}");
     assert!(night != day, "{night:?}");
     // (No occlusion map on the far version, the foliage's roughness 0.9, most of the tint taken.)
-    assert!(surface[2] > 100 && surface[0] == 255 && surface[1].abs_diff(26) <= 1, "{surface:?}");
+    assert!(
+        surface[2] > 100 && surface[0] == 255 && surface[1].abs_diff(26) <= 1,
+        "{surface:?}"
+    );
     // (The normal as drawn is in game space: from the first side, x towards the eye.)
     assert!(normal[0] > 128 || normal[1] > 128, "{normal:?}");
     let composed = cards::compose(px, 0, true);
-    assert!(composed[(cards::TILE / 3 * cards::WIDTH + cards::TILE / 2) * 4 + 2] > 128, "towards the eye");
+    assert!(
+        composed[(cards::TILE / 3 * cards::WIDTH + cards::TILE / 2) * 4 + 2] > 128,
+        "towards the eye"
+    );
     // (`a_far_oak_is_drawn_as_its_card` has the pictures in their layers and the cards shown.)
     assert_eq!(plants.baking(), 0);
 }
@@ -547,10 +803,19 @@ fn a_far_oak_is_drawn_as_its_card() {
         if plants.bake(&renderer.gpu, &mut lot).is_some() {
             break;
         }
-        let _ = renderer.gpu.device.poll(crate::device::wgpu::PollType::wait_indefinitely());
+        let _ = renderer
+            .gpu
+            .device
+            .poll(crate::device::wgpu::PollType::wait_indefinitely());
     }
     assert!(plants.cards[0].baked);
-    let camera = Camera { eye: [0.0, 130.0, -230.0], target: [0.0, 4.0, 0.0], fov: 0.12, near: 1.0, far: 2000.0 };
+    let camera = Camera {
+        eye: [0.0, 130.0, -230.0],
+        target: [0.0, 4.0, 0.0],
+        fov: 0.12,
+        near: 1.0,
+        far: 2000.0,
+    };
     let light = Light {
         minute: 600.0,
         shading: Shading::Soft,
@@ -566,7 +831,9 @@ fn a_far_oak_is_drawn_as_its_card() {
         renderer.gate.scene_changed();
         renderer.frame(t, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
         renderer.gate.scene_changed();
-        renderer.frame(t + 16.0, 0.0, |frame| lot.draw(frame, &camera, &light, (320, 180)));
+        renderer.frame(t + 16.0, 0.0, |frame| {
+            lot.draw(frame, &camera, &light, (320, 180))
+        });
         crate::gpu::measure::tests::picture(&renderer)
     };
     // (Nothing: the square past its reach.)
@@ -574,20 +841,34 @@ fn a_far_oak_is_drawn_as_its_card() {
     let empty = shot(&mut plants, &mut lot, false, 0.0);
     plants.far = [10_000.0; 2];
     let covered = |p: &[u8]| {
-        p.as_chunks::<4>().0.iter().zip(empty.as_chunks::<4>().0).filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 8)).count()
+        p.as_chunks::<4>()
+            .0
+            .iter()
+            .zip(empty.as_chunks::<4>().0)
+            .filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 8))
+            .count()
     };
     let tree = shot(&mut plants, &mut lot, false, 100.0);
     let card = shot(&mut plants, &mut lot, true, 200.0);
     let (t, c) = (covered(&tree), covered(&card));
     eprintln!("tree {t} px, card {c} px");
     assert!(t > 300, "the tree drawn: {t}");
-    assert!(c > t / 2 && c < t * 2, "the card covers about the tree: {c} against {t}");
+    assert!(
+        c > t / 2 && c < t * 2,
+        "the card covers about the tree: {c} against {t}"
+    );
 }
 
 /// A template's heaviest mesh is counted a material (the TS's meshes), whatever part its kind merged it into.
 #[test]
 fn a_templates_heaviest_mesh_is_a_materials_triangles() {
-    let v = |slot: u16| Vertex { position: [0.0; 3], normal: [0, 32767, 0], slot, colour: [255; 4], uv: [0.0; 2] };
+    let v = |slot: u16| Vertex {
+        position: [0.0; 3],
+        normal: [0, 32767, 0],
+        slot,
+        colour: [255; 4],
+        uv: [0.0; 2],
+    };
     let part = |slots: &[u16]| LotPart {
         kind: Kind::Leaves,
         vertices: slots.iter().flat_map(|&s| [v(s); 3]).collect(),
@@ -595,6 +876,9 @@ fn a_templates_heaviest_mesh_is_a_materials_triangles() {
         cuts: Vec::new(),
     };
     // Slot 4: two triangles in one part and one in another; slot 7: two.
-    assert_eq!(crate::lot::mesh_triangles(&[part(&[4, 7, 4, 7]), part(&[4])]), 3);
+    assert_eq!(
+        crate::lot::mesh_triangles(&[part(&[4, 7, 4, 7]), part(&[4])]),
+        3
+    );
     assert_eq!(crate::lot::mesh_triangles(&[]), 0);
 }

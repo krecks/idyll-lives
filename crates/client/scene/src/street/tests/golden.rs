@@ -7,20 +7,25 @@ use crate::geometry::Geo;
 use crate::house::{FarPart, HousePlanner};
 use crate::model_entry::StandIn;
 use crate::street::building_dress::{dress_building, front_side};
-use crate::street::decks::{bridge, overpass, pier_stations, DeckHeights, OverpassOptions};
-use crate::street::fences::{hedge_at, plan_fences, swung_gate, wall_corners, write_fences, FenceOut, GateLeaf};
+use crate::street::decks::{DeckHeights, OverpassOptions, bridge, overpass, pier_stations};
+use crate::street::fences::{
+    FenceOut, GateLeaf, hedge_at, plan_fences, swung_gate, wall_corners, write_fences,
+};
 use crate::street::painter::Painter;
 use crate::street::plan::{Mode, StreetBase, TownStreet};
 use crate::street::shown_fences::shown_fences;
 use crate::street::signals::pedestrian_head;
-use crate::street::town_buildings::{far_building, home_lights, lit_at, lot_building, lot_look_building, unit_meshes, LitPart, RoofKind, TownBuilding, TownLotHouse};
+use crate::street::town_buildings::{
+    LitPart, RoofKind, TownBuilding, TownLotHouse, far_building, home_lights, lit_at, lot_building,
+    lot_look_building, unit_meshes,
+};
 use crate::street::{ChunkPlan, Inst, ObjectLook, StreetSource};
 use client_base::chunks::FNV_OFFSET;
 use client_base::content_types_b::FenceStyleDef;
 use client_base::js;
 use client_base::protocol_build::{Axis, FenceEdge};
 use client_base::protocol_town::{BuildingUse, Hours, LotLook};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn roof_name(r: RoofKind) -> &'static str {
     match r {
@@ -70,15 +75,37 @@ fn the_town_views_buildings_are_the_tss() {
     for c in g["looks"].as_array().unwrap() {
         let look: LotLook = de(&c["look"]);
         let hours: Option<Hours> = de(&c["hours"]);
-        let ground: &dyn Fn(f64, f64) -> f64 = if c["slope"].as_bool().unwrap() { &slope } else { &flat };
-        let t = lot_look_building(de(&c["box"]), &look, c["storeys"].as_f64().unwrap(), c["pad"].as_f64().unwrap(), ground, hours.as_ref(), c["flats"].as_bool().unwrap());
+        let ground: &dyn Fn(f64, f64) -> f64 = if c["slope"].as_bool().unwrap() {
+            &slope
+        } else {
+            &flat
+        };
+        let t = lot_look_building(
+            de(&c["box"]),
+            &look,
+            c["storeys"].as_f64().unwrap(),
+            c["pad"].as_f64().unwrap(),
+            ground,
+            hours.as_ref(),
+            c["flats"].as_bool().unwrap(),
+        );
         let mut far = Geo::new();
         far_building(&mut far, &t);
-        let lit: Vec<Value> = [0.0, 300.0, 600.0, 1000.0, 1200.0, 1430.0].iter().map(|&m| {
-            let w = (look.look - 1.0) / 5.0 % 7.0;
-            json!([lit_at(&t, m, w, None), lit_at(&t, m, w, Some(LitPart::Place)), lit_at(&t, m, w, Some(LitPart::Flats))])
-        }).collect();
-        check(json!({ "t": building_json(&t), "far": stat(&far), "lit": lit }), &json!({ "t": c["t"], "far": c["far"], "lit": c["lit"] }));
+        let lit: Vec<Value> = [0.0, 300.0, 600.0, 1000.0, 1200.0, 1430.0]
+            .iter()
+            .map(|&m| {
+                let w = (look.look - 1.0) / 5.0 % 7.0;
+                json!([
+                    lit_at(&t, m, w, None),
+                    lit_at(&t, m, w, Some(LitPart::Place)),
+                    lit_at(&t, m, w, Some(LitPart::Flats))
+                ])
+            })
+            .collect();
+        check(
+            json!({ "t": building_json(&t), "far": stat(&far), "lit": lit }),
+            &json!({ "t": c["t"], "far": c["far"], "lit": c["lit"] }),
+        );
     }
     for c in g["lots"].as_array().unwrap() {
         let h = &c["h"];
@@ -90,20 +117,42 @@ fn the_town_views_buildings_are_the_tss() {
             wall: de(&h["wall"]),
             roof: de(&h["roof"]),
             shape: roof_of(h["shape"].as_str().unwrap()),
-            parts: h["parts"].as_array().unwrap().iter().map(|p| FarPart { r#box: de(&p["box"]), from: de(&p["from"]), to: de(&p["to"]), rise: de(&p["rise"]), wall: de(&p["wall"]) }).collect(),
+            parts: h["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| FarPart {
+                    r#box: de(&p["box"]),
+                    from: de(&p["from"]),
+                    to: de(&p["to"]),
+                    rise: de(&p["rise"]),
+                    wall: de(&p["wall"]),
+                })
+                .collect(),
             pad: de(&h["pad"]),
             look: de(&h["look"]),
             hours: de(&h["hours"]),
             flats: false,
         };
-        let up: Vec<Value> = lot_building(&house, &slope, true).iter().map(building_json).collect();
-        let down: Vec<Value> = lot_building(&house, &slope, false).iter().map(building_json).collect();
-        check(json!({ "up": up, "down": down }), &json!({ "up": c["up"], "down": c["down"] }));
+        let up: Vec<Value> = lot_building(&house, &slope, true)
+            .iter()
+            .map(building_json)
+            .collect();
+        let down: Vec<Value> = lot_building(&house, &slope, false)
+            .iter()
+            .map(building_json)
+            .collect();
+        check(
+            json!({ "up": up, "down": down }),
+            &json!({ "up": c["up"], "down": c["down"] }),
+        );
     }
     let u = unit_meshes();
     let units = json!({ "walls": stat(&u.walls), "gable": stat(&u.gable), "hip": stat(&u.hip), "flat": stat(&u.flat), "mansard": stat(&u.mansard), "spire": stat(&u.spire) });
     check(units, &g["units"]);
-    let home: Vec<f64> = (0..49).map(|i| home_lights(i as f64 * 30.0 - 30.0)).collect();
+    let home: Vec<f64> = (0..49)
+        .map(|i| home_lights(i as f64 * 30.0 - 30.0))
+        .collect();
     check(json!(home), &g["home"]);
 }
 
@@ -115,12 +164,33 @@ fn use_of(s: &str) -> BuildingUse {
 fn buildings_dressed_are_the_tss() {
     for c in golden()["dress"].as_array().unwrap() {
         let look: LotLook = de(&c["look"]);
-        let t = lot_look_building(de(&c["box"]), &look, c["storeys"].as_f64().unwrap(), c["pad"].as_f64().unwrap(), &flat, None, c["flats"].as_bool().unwrap());
+        let t = lot_look_building(
+            de(&c["box"]),
+            &look,
+            c["storeys"].as_f64().unwrap(),
+            c["pad"].as_f64().unwrap(),
+            &flat,
+            None,
+            c["flats"].as_bool().unwrap(),
+        );
         let to: Option<[f64; 2]> = de(&c["to"]);
-        let d = dress_building(&t, use_of(c["look"]["use"].as_str().unwrap()), to, de(&c["door"]), de(&c["flatsDoor"]));
-        let parts: Vec<Value> = d.parts.iter().map(|p| json!([p.name, p.surface.key().unwrap(), p.cast, stat(&p.geo)])).collect();
+        let d = dress_building(
+            &t,
+            use_of(c["look"]["use"].as_str().unwrap()),
+            to,
+            de(&c["door"]),
+            de(&c["flatsDoor"]),
+        );
+        let parts: Vec<Value> = d
+            .parts
+            .iter()
+            .map(|p| json!([p.name, p.surface.key().unwrap(), p.cast, stat(&p.geo)]))
+            .collect();
         let panes: Vec<Value> = d.panes.iter().map(stat).collect();
-        check(json!({ "t": building_json(&t), "front": front_side(&t, to), "parts": parts, "panes": panes }), &json!({ "t": c["t"], "front": c["front"], "parts": c["parts"], "panes": c["panes"] }));
+        check(
+            json!({ "t": building_json(&t), "front": front_side(&t, to), "parts": parts, "panes": panes }),
+            &json!({ "t": c["t"], "front": c["front"], "parts": c["parts"], "panes": c["panes"] }),
+        );
     }
 }
 
@@ -146,22 +216,53 @@ fn fences_are_the_tss() {
         let mut p = Painter::new(Geo::new());
         let post_here = |x: f64, _z: f64| x % 2.0 == 0.0;
         let mut hedges = Vec::new();
-        write_fences(&mut p, &fences[1..], &styles, FenceOut { gates: None, hedges: Some(&mut hedges), posts_from: Some(&fences), post_here: Some(&post_here), ..Default::default() });
+        write_fences(
+            &mut p,
+            &fences[1..],
+            &styles,
+            FenceOut {
+                gates: None,
+                hedges: Some(&mut hedges),
+                posts_from: Some(&fences),
+                post_here: Some(&post_here),
+                ..Default::default()
+            },
+        );
         let ours = json!({ "geo": stat(&plan.geo), "gates": plan.gates.iter().map(gate_json).collect::<Vec<_>>(), "hedges": plan.hedges.iter().map(inst_json).collect::<Vec<_>>(), "part": stat(&p.geo) });
-        check(ours, &json!({ "geo": run["geo"], "gates": run["gates"], "hedges": run["hedges"], "part": run["part"] }));
+        check(
+            ours,
+            &json!({ "geo": run["geo"], "gates": run["gates"], "hedges": run["hedges"], "part": run["part"] }),
+        );
     }
-    let at: Vec<Value> = [(1.5, 2.0, Axis::H), (3.0, 4.5, Axis::V), (10.5, 20.0, Axis::H)].iter().map(|&(x, z, a)| inst_json(&hedge_at(x, z, a))).collect();
+    let at: Vec<Value> = [
+        (1.5, 2.0, Axis::H),
+        (3.0, 4.5, Axis::V),
+        (10.5, 20.0, Axis::H),
+    ]
+    .iter()
+    .map(|&(x, z, a)| inst_json(&hedge_at(x, z, a)))
+    .collect();
     check(json!(at), &g["hedgeAt"]);
 }
 
 #[test]
 fn the_pedestrians_head_is_the_tss() {
     let h = pedestrian_head();
-    check(json!({ "housing": stat(&h.housing), "walk": stat(&h.walk), "dontWalk": stat(&h.dont_walk) }), &golden()["signals"]);
+    check(
+        json!({ "housing": stat(&h.housing), "walk": stat(&h.walk), "dontWalk": stat(&h.dont_walk) }),
+        &golden()["signals"],
+    );
 }
 
 fn line(x0: f64, z0: f64, x1: f64, z1: f64, n: usize) -> Vec<[f64; 2]> {
-    (0..=n).map(|i| [x0 + ((x1 - x0) * i as f64) / n as f64, z0 + ((z1 - z0) * i as f64) / n as f64]).collect()
+    (0..=n)
+        .map(|i| {
+            [
+                x0 + ((x1 - x0) * i as f64) / n as f64,
+                z0 + ((z1 - z0) * i as f64) / n as f64,
+            ]
+        })
+        .collect()
 }
 
 #[test]
@@ -177,14 +278,30 @@ fn decks_are_the_tss() {
     let deck = |u: f64| 1.0 + u * 0.05;
     let ground = |x: f64, z: f64| -2.0 - x * 0.01 + z * 0.02;
     let stops = vec![7.5, 21.0, 33.0];
-    let high = DeckHeights { deck: &deck, ground: &ground, stops: stops.clone() };
+    let high = DeckHeights {
+        deck: &deck,
+        ground: &ground,
+        stops: stops.clone(),
+    };
     let d6 = |u: f64| 6.0 + u * 0.01;
-    let over_high = DeckHeights { deck: &d6, ground: &ground, stops };
+    let over_high = DeckHeights {
+        deck: &d6,
+        ground: &ground,
+        stops,
+    };
     let six = |_: f64| 6.0;
     let zero = |_: f64, _: f64| 0.0;
-    let level = DeckHeights { deck: &six, ground: &zero, stops: Vec::new() };
+    let level = DeckHeights {
+        deck: &six,
+        ground: &zero,
+        stops: Vec::new(),
+    };
     let ramp = |u: f64| u * 0.1;
-    let ramp_h = DeckHeights { deck: &ramp, ground: &zero, stops: Vec::new() };
+    let ramp_h = DeckHeights {
+        deck: &ramp,
+        ground: &zero,
+        stops: Vec::new(),
+    };
     let ours = json!({
         "bridgeFlat": one(&|p| bridge(&line(0.0, 0.0, 37.0, 0.0, 37), 7.0, p, None)),
         "bridgeBent": one(&|p| bridge(&bent, 9.0, p, None)),
@@ -202,14 +319,41 @@ fn decks_are_the_tss() {
 pub fn drawn(c: &ChunkPlan) -> String {
     let r = |v: f64| js::to_fixed(js::round(v * 1000.0) / 1000.0 + 0.0, 3);
     let geo = |pos: &[f64]| pos.iter().map(|v| r(*v)).collect::<Vec<_>>().join(",");
-    let five: Vec<String> = [&c.walk, &c.props, &c.glow, &c.pools, &c.shadows].iter().map(|g| geo(g.pos())).collect();
+    let five: Vec<String> = [&c.walk, &c.props, &c.glow, &c.pools, &c.shadows]
+        .iter()
+        .map(|g| geo(g.pos()))
+        .collect();
     let v = json!([
-        c.silhouettes.parts.iter().map(|p| json!([p.name, geo(p.geo.pos())])).collect::<Vec<_>>(),
-        c.silhouettes.homes.iter().map(|(_, g)| geo(g.pos())).collect::<Vec<_>>(),
+        c.silhouettes
+            .parts
+            .iter()
+            .map(|p| json!([p.name, geo(p.geo.pos())]))
+            .collect::<Vec<_>>(),
+        c.silhouettes
+            .homes
+            .iter()
+            .map(|(_, g)| geo(g.pos()))
+            .collect::<Vec<_>>(),
         five,
         c.lot.as_ref().map(|l| geo(l.props.pos())),
-        c.batches.iter().map(|(k, l)| json!([k, l.iter().map(|i| i.values().iter().map(|v| r(*v)).collect::<Vec<_>>().join(" ")).collect::<Vec<_>>()])).collect::<Vec<_>>(),
-        c.ground.iter().map(|g| json!([g.name, geo(g.geo.pos())])).collect::<Vec<_>>(),
+        c.batches
+            .iter()
+            .map(|(k, l)| json!([
+                k,
+                l.iter()
+                    .map(|i| i
+                        .values()
+                        .iter()
+                        .map(|v| r(*v))
+                        .collect::<Vec<_>>()
+                        .join(" "))
+                    .collect::<Vec<_>>()
+            ]))
+            .collect::<Vec<_>>(),
+        c.ground
+            .iter()
+            .map(|g| json!([g.name, geo(g.geo.pos())]))
+            .collect::<Vec<_>>(),
     ]);
     serde_json::to_string(&v).unwrap()
 }
@@ -220,21 +364,32 @@ pub fn fnv(s: &str) -> u32 {
 }
 
 fn chunk_stat(c: &ChunkPlan) -> Value {
-    let parts = |p: &[crate::house::HousePart]| p.iter().map(|p| json!([p.name, stat(&p.geo)])).collect::<Vec<_>>();
-    let lamps: Vec<Value> = c.silhouettes.lamps.iter().map(|(l, look)| {
-        let mut v: Vec<f64> = l.to_vec();
-        if let Some(k) = look {
-            v.push(*k as f64);
-        }
-        json!(v)
-    }).collect();
-    let garage = |g: &Option<crate::house::GarageSpec>| g.map(|g| {
-        let mut v = json!({ "x0": g.x0, "z0": g.z0, "x1": g.x1, "z1": g.z1 });
-        if let Some(d) = g.door {
-            v["door"] = json!(d);
-        }
-        v
-    });
+    let parts = |p: &[crate::house::HousePart]| {
+        p.iter()
+            .map(|p| json!([p.name, stat(&p.geo)]))
+            .collect::<Vec<_>>()
+    };
+    let lamps: Vec<Value> = c
+        .silhouettes
+        .lamps
+        .iter()
+        .map(|(l, look)| {
+            let mut v: Vec<f64> = l.to_vec();
+            if let Some(k) = look {
+                v.push(*k as f64);
+            }
+            json!(v)
+        })
+        .collect();
+    let garage = |g: &Option<crate::house::GarageSpec>| {
+        g.map(|g| {
+            let mut v = json!({ "x0": g.x0, "z0": g.z0, "x1": g.x1, "z1": g.z1 });
+            if let Some(d) = g.door {
+                v["door"] = json!(d);
+            }
+            v
+        })
+    };
     json!({
         "drawn": fnv(&drawn(c)),
         "parts": parts(&c.silhouettes.parts),
@@ -260,15 +415,43 @@ pub fn no_vary(_: &str) -> f64 {
     0.0
 }
 pub fn bench_look(_: &str) -> Option<ObjectLook> {
-    Some(ObjectLook { model: "model.gardenBench".into(), footprint: [2.0, 1.0], stand_in: StandIn { layer: None, radius: 0.0 } })
+    Some(ObjectLook {
+        model: "model.gardenBench".into(),
+        footprint: [2.0, 1.0],
+        stand_in: StandIn {
+            layer: None,
+            radius: 0.0,
+        },
+    })
 }
 
 /// The TS tests' plan options by name: the game's street, the street tests' plain one, the menus' overview.
 pub fn options(name: &str) -> StreetSource<'static> {
     match name {
-        "game" => StreetSource { has: &yes, vary: &no_vary, lived: true, look: Some(&bench_look), ground: true, fence_styles: &[] },
-        "plain" => StreetSource { has: &yes, vary: &no_vary, lived: false, look: None, ground: false, fence_styles: &[] },
-        _ => StreetSource { has: &yes, vary: &no_vary, lived: true, look: Some(&bench_look), ground: false, fence_styles: &[] },
+        "game" => StreetSource {
+            has: &yes,
+            vary: &no_vary,
+            lived: true,
+            look: Some(&bench_look),
+            ground: true,
+            fence_styles: &[],
+        },
+        "plain" => StreetSource {
+            has: &yes,
+            vary: &no_vary,
+            lived: false,
+            look: None,
+            ground: false,
+            fence_styles: &[],
+        },
+        _ => StreetSource {
+            has: &yes,
+            vary: &no_vary,
+            lived: true,
+            look: Some(&bench_look),
+            ground: false,
+            fence_styles: &[],
+        },
     }
 }
 
@@ -277,7 +460,10 @@ fn the_shown_fences_are_the_tss() {
     let g = &golden()["street"];
     for (name, w) in g["worlds"].as_object().unwrap() {
         let w = world(w);
-        let ours: Vec<Value> = shown_fences(&w, &[]).iter().map(|f| serde_json::to_value(f).unwrap()).collect();
+        let ours: Vec<Value> = shown_fences(&w, &[])
+            .iter()
+            .map(|f| serde_json::to_value(f).unwrap())
+            .collect();
         check(json!(ours), &g["fences"][name]);
     }
 }
@@ -292,18 +478,42 @@ fn the_street_is_the_tss() {
         let w = world(&g["worlds"][name]);
         let base = StreetBase::new(&w);
         let opts = options(run["opts"].as_str().unwrap());
-        let mode = if run["mode"] == "game" { Mode::Game } else { Mode::Town };
+        let mode = if run["mode"] == "game" {
+            Mode::Game
+        } else {
+            Mode::Town
+        };
         let focus = run["focus"].as_f64().unwrap();
         let mut street = TownStreet::new(&planner, &w, &base, &opts, mode, None);
         let ids = street.chunk_ids();
         let at = format!("{name}/{}/{mode:?}/{focus}", run["opts"]);
         super::same(&json!(ids), &run["ids"], &format!("{at}.ids"), &mut wrong);
-        let far: Vec<Value> = ids.iter().map(|&id| street.far_chunk(id, focus).map(|(_, g)| stat(g)).into()).collect();
-        let chunks: Vec<Value> = ids.iter().map(|&id| chunk_stat(&street.chunk(id, focus))).collect();
-        let houses: Vec<Value> = street.town_houses(focus).iter().map(|h| json!([h.0, h.1.id, h.2])).collect();
-        let ours = json!({ "chunks": chunks, "far": far, "ranks": street.rank_spots(), "houses": houses });
-        super::same(&ours, &json!({ "chunks": run["chunks"], "far": run["far"], "ranks": run["ranks"], "houses": run["houses"] }), &at, &mut wrong);
+        let far: Vec<Value> = ids
+            .iter()
+            .map(|&id| street.far_chunk(id, focus).map(|(_, g)| stat(g)).into())
+            .collect();
+        let chunks: Vec<Value> = ids
+            .iter()
+            .map(|&id| chunk_stat(&street.chunk(id, focus)))
+            .collect();
+        let houses: Vec<Value> = street
+            .town_houses(focus)
+            .iter()
+            .map(|h| json!([h.0, h.1.id, h.2]))
+            .collect();
+        let ours =
+            json!({ "chunks": chunks, "far": far, "ranks": street.rank_spots(), "houses": houses });
+        super::same(
+            &ours,
+            &json!({ "chunks": run["chunks"], "far": run["far"], "ranks": run["ranks"], "houses": run["houses"] }),
+            &at,
+            &mut wrong,
+        );
     }
-    assert!(wrong.is_empty(), "{} differences, the first: {:#?}", wrong.len(), &wrong[..wrong.len().min(30)]);
+    assert!(
+        wrong.is_empty(),
+        "{} differences, the first: {:#?}",
+        wrong.len(),
+        &wrong[..wrong.len().min(30)]
+    );
 }
-

@@ -604,8 +604,9 @@ impl Speech for Link<'_> {
     }
     fn take_replies(&mut self) -> Vec<(u32, Option<Reply>)> {
         // (Only the director's: the device test waits on its own.)
-        let (out, others): (Vec<_>, Vec<_>) =
-            std::mem::take(&mut self.hub.llm_out).into_iter().partition(|(job, _)| self.replies.remove(job));
+        let (out, others): (Vec<_>, Vec<_>) = std::mem::take(&mut self.hub.llm_out)
+            .into_iter()
+            .partition(|(job, _)| self.replies.remove(job));
         self.hub.llm_out = others;
         out.into_iter()
             .map(|(job, o)| match o {

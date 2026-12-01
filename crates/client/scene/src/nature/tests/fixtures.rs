@@ -5,7 +5,7 @@
 use client_base::protocol_town::Relief;
 use client_base::protocol_world::WorldStructure;
 use client_worldgen::roads_basics::inside;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::f64::consts::PI;
 
 /// The fixtures' side (m).
@@ -93,7 +93,11 @@ fn look(extra: Value, kind: &str) -> Value {
 
 /// A big world as saves before relief have it: zones, no relief.
 pub fn plain_world(extra: Value, kind: &str) -> WorldStructure {
-    big_world(json!({ "seed": 4242, "name": "Fixton", "roads": town_roads(), "zones": town_zones(), "world": look(extra, kind) }), town_plots(), SIDE)
+    big_world(
+        json!({ "seed": 4242, "name": "Fixton", "roads": town_roads(), "zones": town_zones(), "world": look(extra, kind) }),
+        town_plots(),
+        SIDE,
+    )
 }
 
 /// `plain_world` with nothing over the countryside's land.
@@ -119,10 +123,19 @@ pub fn valley_relief(top: f64, low: f64) -> Relief {
             let off = (z - SIDE / 2.0).abs();
             let t = libm::pow(1f64.min(0f64.max((off - 70.0) / (SIDE / 2.0 - 70.0))), 1.4);
             let m = top * t * if z < SIDE / 2.0 { low } else { 1.0 };
-            h.push(if water.iter().any(|p| inside(p, x, z)) { 0.0 } else { client_base::js::round(m * 10.0) });
+            h.push(if water.iter().any(|p| inside(p, x, z)) {
+                0.0
+            } else {
+                client_base::js::round(m * 10.0)
+            });
         }
     }
-    Relief { cell, cols, rows: cols, h }
+    Relief {
+        cell,
+        cols,
+        rows: cols,
+        h,
+    }
 }
 
 /// The town in a valley: `plain_world` with a relief grid (sides `top` m high), `slope` and the rest given.
@@ -140,18 +153,36 @@ pub fn island_world() -> WorldStructure {
         .map(|k| {
             let a = (k as f64 / n as f64) * PI * 2.0;
             let (c, s) = (libm::cos(a), libm::sin(a));
-            let r = SIDE * 0.44 * libm::pow(libm::pow(c.abs(), 3.0) + libm::pow(s.abs(), 3.0), -1.0 / 3.0);
+            let r = SIDE
+                * 0.44
+                * libm::pow(
+                    libm::pow(c.abs(), 3.0) + libm::pow(s.abs(), 3.0),
+                    -1.0 / 3.0,
+                );
             [SIDE / 2.0 + c * r, SIDE / 2.0 + s * r]
         })
         .collect();
     let coast_x = coast.iter().map(|p| p[0]).fold(f64::NEG_INFINITY, f64::max);
     let meta = world.meta.as_mut().expect("a meta");
-    let mut zones: Vec<Value> = town_zones().into_iter().filter(|z| z["kind"] != "water").collect();
+    let mut zones: Vec<Value> = town_zones()
+        .into_iter()
+        .filter(|z| z["kind"] != "water")
+        .collect();
     zones.push(json!({ "kind": "water", "poly": rect(-40.0, -40.0, SIDE + 40.0, SIDE + 40.0) }));
     zones.push(json!({ "kind": "water", "poly": coast }));
     meta.zones = serde_json::from_value(Value::Array(zones)).expect("zones");
     let from = 330.0;
-    let mut roads: Vec<Value> = town_roads().as_array().expect("roads").iter().filter(|r| !r["ends"].as_array().is_some_and(|e| e.contains(&json!("out")))).cloned().collect();
+    let mut roads: Vec<Value> = town_roads()
+        .as_array()
+        .expect("roads")
+        .iter()
+        .filter(|r| {
+            !r["ends"]
+                .as_array()
+                .is_some_and(|e| e.contains(&json!("out")))
+        })
+        .cloned()
+        .collect();
     roads.push(json!({ "points": [[330, 256], [SIDE, 256]], "width": 7, "ends": ["join", "out"], "kind": "country", "name": "Fix Causeway", "bridge": [coast_x - 2.0 - from, SIDE - from] }));
     meta.roads = serde_json::from_value(Value::Array(roads)).expect("roads");
     world

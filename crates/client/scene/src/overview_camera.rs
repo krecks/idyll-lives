@@ -476,9 +476,10 @@ impl OverviewCamera {
             c.ox = f.ox + ((g.ox * c.radius) / g.radius - f.ox) * k;
             c.oy = f.oy + ((g.oy * c.radius) / g.radius - f.oy) * k;
             if self.t >= self.duration
-                && let Some(done) = self.on_arrive.take() {
-                    done();
-                }
+                && let Some(done) = self.on_arrive.take()
+            {
+                done();
+            }
         } else {
             // Settled: follow drift and nudges smoothly.
             let k = 1.0 - libm::exp(-dt / 0.25);

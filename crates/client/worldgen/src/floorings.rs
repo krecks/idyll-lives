@@ -71,8 +71,16 @@ pub fn path_looks(
     let path = weighted(rand, &of(&spec.path));
     let drives = of(&spec.drive);
     let same = rand() < spec.match_.unwrap_or(0.0)
-        && drives.get(path.as_deref().unwrap_or("")).copied().unwrap_or(0.0) > 0.0;
-    let drive = if same { path.clone() } else { weighted(rand, &drives) };
+        && drives
+            .get(path.as_deref().unwrap_or(""))
+            .copied()
+            .unwrap_or(0.0)
+            > 0.0;
+    let drive = if same {
+        path.clone()
+    } else {
+        weighted(rand, &drives)
+    };
     Some(PathLooks {
         path: is_look(path.as_deref())?,
         drive: is_look(drive.as_deref())?,
@@ -91,14 +99,18 @@ pub fn floor_picker<'a>(
     let mut chosen: HashMap<String, Option<String>> = HashMap::new();
     let mut bedrooms = 0u32;
     let weights_of = move |kind: &str, below: bool| -> Option<&'a Record<f64>> {
-        (if below { spec.below.as_ref().and_then(|b| b.get(kind)) } else { None })
-            .or_else(|| cls.and_then(|c| spec.classes.as_ref()?.get(c)?.get(kind)))
-            .or_else(|| spec.rooms.get(kind))
+        (if below {
+            spec.below.as_ref().and_then(|b| b.get(kind))
+        } else {
+            None
+        })
+        .or_else(|| cls.and_then(|c| spec.classes.as_ref()?.get(c)?.get(kind)))
+        .or_else(|| spec.rooms.get(kind))
     };
     let draw = move |kind: &str,
-                         below: bool,
-                         chosen: &HashMap<String, Option<String>>,
-                         rng: &mut dyn FnMut() -> f64|
+                     below: bool,
+                     chosen: &HashMap<String, Option<String>>,
+                     rng: &mut dyn FnMut() -> f64|
           -> Option<String> {
         let mut weights: Record<f64> = weights_of(kind, below).cloned().unwrap_or_default();
         let ids: Vec<String> = weights.entries().map(|(k, _)| k.to_string()).collect();
@@ -127,7 +139,11 @@ pub fn floor_picker<'a>(
         weighted(&mut || rng(), &weights)
     };
     move |kind, below| {
-        let key = if below { format!("below:{kind}") } else { kind.to_string() };
+        let key = if below {
+            format!("below:{kind}")
+        } else {
+            kind.to_string()
+        };
         if kind == "bedroom" {
             let before = bedrooms;
             bedrooms += 1;
@@ -154,9 +170,19 @@ pub fn laid_floors(
     let mut order: Vec<&PlannedRoom> = rooms.unwrap_or(&[]).iter().collect();
     order.sort_by_key(|r| std::cmp::Reverse(r.kind == "entry"));
     for r in order {
-        let covering = if r.w > 0.0 && r.d > 0.0 { pick(&r.kind, below) } else { None };
+        let covering = if r.w > 0.0 && r.d > 0.0 {
+            pick(&r.kind, below)
+        } else {
+            None
+        };
         if let Some(covering) = covering {
-            out.push(LaidFloor { x: r.x, z: r.z, w: r.w, d: r.d, covering });
+            out.push(LaidFloor {
+                x: r.x,
+                z: r.z,
+                w: r.w,
+                d: r.d,
+                covering,
+            });
         }
     }
     out
@@ -168,8 +194,23 @@ mod tests {
     use client_base::testing;
 
     const FLOOR_FINISHES: [&str; 17] = [
-        "wood", "whitewash", "tile", "carpet", "stone", "parquet", "checker", "hex", "terrazzo", "marble", "cork",
-        "lino", "concrete", "pavers", "encaustic", "sisal", "laminate",
+        "wood",
+        "whitewash",
+        "tile",
+        "carpet",
+        "stone",
+        "parquet",
+        "checker",
+        "hex",
+        "terrazzo",
+        "marble",
+        "cork",
+        "lino",
+        "concrete",
+        "pavers",
+        "encaustic",
+        "sisal",
+        "laminate",
     ];
 
     fn coverings() -> Vec<(String, String)> {
@@ -178,7 +219,12 @@ mod tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|c| (c["id"].as_str().unwrap().to_string(), c["finish"].as_str().unwrap().to_string()))
+            .map(|c| {
+                (
+                    c["id"].as_str().unwrap().to_string(),
+                    c["finish"].as_str().unwrap().to_string(),
+                )
+            })
             .collect()
     }
 
@@ -205,8 +251,11 @@ mod tests {
                 by_kind.extend(kinds.entries().map(|e| e.1));
             }
         }
-        let missing: Vec<&str> =
-            by_kind.iter().flat_map(|w| w.entries().map(|e| e.0)).filter(|id| !ids.contains(*id)).collect();
+        let missing: Vec<&str> = by_kind
+            .iter()
+            .flat_map(|w| w.entries().map(|e| e.0))
+            .filter(|id| !ids.contains(*id))
+            .collect();
         assert!(missing.is_empty(), "{missing:?}");
     }
 
@@ -220,7 +269,13 @@ mod tests {
 
     fn rooms(list: &[(&str, f64, f64, f64, f64)]) -> Vec<PlannedRoom> {
         list.iter()
-            .map(|&(kind, x, z, w, d)| PlannedRoom { kind: kind.into(), x, z, w, d })
+            .map(|&(kind, x, z, w, d)| PlannedRoom {
+                kind: kind.into(),
+                x,
+                z,
+                w,
+                d,
+            })
             .collect()
     }
 
@@ -229,8 +284,9 @@ mod tests {
         let (cfg, ids) = (housegen(), ids());
         let spec = cfg.floorings.as_ref().unwrap();
         let finish: HashMap<String, String> = coverings().into_iter().collect();
-        let classes: Vec<Option<&str>> =
-            std::iter::once(None).chain(cfg.classes.entries().map(|(_, c)| Some(c.label.as_str()))).collect();
+        let classes: Vec<Option<&str>> = std::iter::once(None)
+            .chain(cfg.classes.entries().map(|(_, c)| Some(c.label.as_str())))
+            .collect();
         for cls in classes {
             for seed in 1..=300 {
                 let mut r = client_base::noise::mulberry32(seed as f64);
@@ -245,7 +301,10 @@ mod tests {
                 };
                 let entry = entry.expect("an entry covering");
                 assert_ne!(Some(&entry), living.as_ref());
-                assert!(!["wood", "whitewash", "parquet", "laminate"].contains(&finish[&entry].as_str()));
+                assert!(
+                    !["wood", "whitewash", "parquet", "laminate"]
+                        .contains(&finish[&entry].as_str())
+                );
             }
         }
     }
@@ -254,7 +313,12 @@ mod tests {
     fn a_house_lays_one_covering_a_kind_the_entrance_hall_first() {
         let (cfg, ids) = (housegen(), ids());
         let mut r = client_base::noise::mulberry32(7.0);
-        let mut pick = floor_picker(cfg.floorings.as_ref().unwrap(), Some("villa"), &ids, move || r.next());
+        let mut pick = floor_picker(
+            cfg.floorings.as_ref().unwrap(),
+            Some("villa"),
+            &ids,
+            move || r.next(),
+        );
         let list = rooms(&[
             ("living", 0.0, 0.0, 4.0, 4.0),
             ("bathroom", 4.0, 0.0, 2.0, 2.0),
@@ -263,7 +327,10 @@ mod tests {
             ("stockroom", 6.0, 2.0, 2.0, 2.0),
         ]);
         let laid = laid_floors(Some(&list), &mut pick, false);
-        assert_eq!(laid.iter().map(|f| f.x * 10.0 + f.z).collect::<Vec<_>>(), vec![42.0, 0.0, 40.0, 60.0]);
+        assert_eq!(
+            laid.iter().map(|f| f.x * 10.0 + f.z).collect::<Vec<_>>(),
+            vec![42.0, 0.0, 40.0, 60.0]
+        );
         assert_eq!(laid[2].covering, laid[3].covering);
     }
 
@@ -287,7 +354,10 @@ mod tests {
         assert_eq!(seen.len(), 4);
         assert_eq!(
             path_looks(Some(&spec), Some("villa"), &mut rand),
-            Some(PathLooks { path: PathLook::Concrete, drive: PathLook::Asphalt })
+            Some(PathLooks {
+                path: PathLook::Concrete,
+                drive: PathLook::Asphalt
+            })
         );
         assert_eq!(path_looks(None, Some("villa"), &mut rand), None);
     }
@@ -319,14 +389,24 @@ mod tests {
         let g: G = serde_json::from_str(include_str!("../goldens/floorings.json")).unwrap();
         let (cfg, ids) = (housegen(), ids());
         let spec = cfg.floorings.as_ref().unwrap();
-        let cls_of = |c: &str| if c == "none" { None } else { Some(c.to_string()) };
+        let cls_of = |c: &str| {
+            if c == "none" {
+                None
+            } else {
+                Some(c.to_string())
+            }
+        };
         for (key, want) in g.picker.entries() {
             let (seed, cls) = key.split_once(':').unwrap();
             let cls = cls_of(cls);
             let mut r = client_base::noise::mulberry32(seed.parse().unwrap());
             let mut pick = floor_picker(spec, cls.as_deref(), &ids, move || r.next());
             let mut got: Vec<Option<String>> = g.kinds.iter().map(|k| pick(k, false)).collect();
-            got.extend([pick("hall", true), pick("games", true), pick("living", true)]);
+            got.extend([
+                pick("hall", true),
+                pick("games", true),
+                pick("living", true),
+            ]);
             assert_eq!(&got, want, "{key}");
         }
         for (key, want) in g.laid.entries() {
@@ -342,7 +422,13 @@ mod tests {
             for (got, want) in got.iter().zip(want) {
                 let want: Vec<LaidFloor> = want
                     .iter()
-                    .map(|f| LaidFloor { x: f.x, z: f.z, w: f.w, d: f.d, covering: f.covering.clone() })
+                    .map(|f| LaidFloor {
+                        x: f.x,
+                        z: f.z,
+                        w: f.w,
+                        d: f.d,
+                        covering: f.covering.clone(),
+                    })
                     .collect();
                 assert_eq!(got, &want, "{key}");
             }
@@ -354,8 +440,13 @@ mod tests {
             let mut r = client_base::noise::mulberry32(seed.parse().unwrap());
             let mut rand = || r.next();
             for w in want {
-                let got = path_looks(cfg.paving.as_ref(), cls.as_deref(), &mut rand).map(|l| (name(l.path), name(l.drive)));
-                assert_eq!(got, w.as_ref().map(|l| (l.path.clone(), l.drive.clone())), "{key}");
+                let got = path_looks(cfg.paving.as_ref(), cls.as_deref(), &mut rand)
+                    .map(|l| (name(l.path), name(l.drive)));
+                assert_eq!(
+                    got,
+                    w.as_ref().map(|l| (l.path.clone(), l.drive.clone())),
+                    "{key}"
+                );
             }
         }
     }

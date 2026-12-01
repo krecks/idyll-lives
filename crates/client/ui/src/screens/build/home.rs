@@ -18,7 +18,13 @@ fn score(s: f64) -> Color {
 /// A score as a pill of its colour.
 fn pill(b: &mut Build, s: f64) {
     let words = words::js_num(client_base::js::round(s * 100.0));
-    let el = El::text(&words, Style::new(12.0, 700), TEXT_INVERSE).min_w(30.0).pad_xy(7.0, 2.0).centered().fixed().tabular().bg(score(s), RADIUS_PILL);
+    let el = El::text(&words, Style::new(12.0, 700), TEXT_INVERSE)
+        .min_w(30.0)
+        .pad_xy(7.0, 2.0)
+        .centered()
+        .fixed()
+        .tabular()
+        .bg(score(s), RADIUS_PILL);
     b.add(el);
 }
 
@@ -27,12 +33,23 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
     let content = v.content;
     let rooms: Vec<&RoomView> = {
         let mut r: Vec<&RoomView> = g.place.rooms.iter().map(|r| &**r).collect();
-        r.sort_by(|a, b| (a.garden as u8).cmp(&(b.garden as u8)).then(a.scores[5].total_cmp(&b.scores[5])));
+        r.sort_by(|a, b| {
+            (a.garden as u8)
+                .cmp(&(b.garden as u8))
+                .then(a.scores[5].total_cmp(&b.scores[5]))
+        });
         r
     };
-    let inside: Vec<&RoomView> = g.place.rooms.iter().map(|r| &**r).filter(|r| !r.garden).collect();
+    let inside: Vec<&RoomView> = g
+        .place
+        .rooms
+        .iter()
+        .map(|r| &**r)
+        .filter(|r| !r.garden)
+        .collect();
     let tiles: f64 = inside.iter().map(|r| r.tiles).sum();
-    let overall = (tiles > 0.0).then(|| inside.iter().map(|r| r.scores[5] * r.tiles).sum::<f64>() / tiles);
+    let overall =
+        (tiles > 0.0).then(|| inside.iter().map(|r| r.scores[5] * r.tiles).sum::<f64>() / tiles);
     dock(
         b,
         ui,
@@ -41,20 +58,43 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
         None,
         |b, _| {
             if let Some(o) = overall {
-                b.with(El::row().key("overall").gap(8.0).align(AlignItems::CENTER).fixed(), |b| {
-                    pill(b, o);
-                    b.add(El::text("The house as a whole", Style::new(13.0, 650), TEXT));
-                });
+                b.with(
+                    El::row()
+                        .key("overall")
+                        .gap(8.0)
+                        .align(AlignItems::CENTER)
+                        .fixed(),
+                    |b| {
+                        pill(b, o);
+                        b.add(El::text(
+                            "The house as a whole",
+                            Style::new(13.0, 650),
+                            TEXT,
+                        ));
+                    },
+                );
             }
             b.add(El::spacer());
             let costs = if g.place.creative {
                 Some("Creative · no rates or bills".to_string())
             } else {
                 g.people.rent.map(|rent| {
-                    let when = content.economy.rent.as_ref().map_or("week".to_string(), |r| {
-                        format!("{} at {}", WEEKDAYS.get(r.weekday as usize).unwrap_or(&""), clock(r.hour * 60.0, v.clock24h))
-                    });
-                    format!("Rates {} + bills {} every {when}", cash(v, rent), cash(v, g.people.bills.unwrap_or(0.0)))
+                    let when = content
+                        .economy
+                        .rent
+                        .as_ref()
+                        .map_or("week".to_string(), |r| {
+                            format!(
+                                "{} at {}",
+                                WEEKDAYS.get(r.weekday as usize).unwrap_or(&""),
+                                clock(r.hour * 60.0, v.clock24h)
+                            )
+                        });
+                    format!(
+                        "Rates {} + bills {} every {when}",
+                        cash(v, rent),
+                        cash(v, g.people.bills.unwrap_or(0.0))
+                    )
                 })
             };
             if let Some(c) = costs {
@@ -68,7 +108,18 @@ pub(super) fn panel(b: &mut Build, ui: &mut BuildUi, v: &View) {
 fn body(b: &mut Build, ui: &mut BuildUi, v: &View, rooms: &[&RoomView]) {
     let g = v.game;
     let content = v.content;
-    let residents: Vec<_> = g.people.sims.iter().filter(|s| s.household >= 0.0 && g.people.households.get(s.household as usize).is_some_and(|h| h.player)).collect();
+    let residents: Vec<_> = g
+        .people
+        .sims
+        .iter()
+        .filter(|s| {
+            s.household >= 0.0
+                && g.people
+                    .households
+                    .get(s.household as usize)
+                    .is_some_and(|h| h.player)
+        })
+        .collect();
     // Wishes for another room, with who has them.
     let mut other: Vec<(String, Vec<String>)> = Vec::new();
     for s in &residents {
@@ -87,12 +138,27 @@ fn body(b: &mut Build, ui: &mut BuildUi, v: &View, rooms: &[&RoomView]) {
         .place
         .objects
         .iter()
-        .filter(|o| o.wear.unwrap_or(0.0) >= 1.0 && home.is_some_and(|h| o.x >= h.x && o.z >= h.z && o.x < h.x + h.w && o.z < h.z + h.d))
+        .filter(|o| {
+            o.wear.unwrap_or(0.0) >= 1.0
+                && home
+                    .is_some_and(|h| o.x >= h.x && o.z >= h.z && o.x < h.x + h.w && o.z < h.z + h.d)
+        })
         .collect();
-    let members: Vec<_> = g.people.sims.iter().filter(|s| s.household == g.people.home).collect();
-    let grown = members.iter().any(|s| content.is_adult(s.age.unwrap_or(30.0)));
+    let members: Vec<_> = g
+        .people
+        .sims
+        .iter()
+        .filter(|s| s.household == g.people.home)
+        .collect();
+    let grown = members
+        .iter()
+        .any(|s| content.is_adult(s.age.unwrap_or(30.0)));
     let room_left = (members.len() as f64) < content.rules.max_household;
-    let cost = if g.place.creative { 0.0 } else { content.adoption_cost.unwrap_or(0.0) };
+    let cost = if g.place.creative {
+        0.0
+    } else {
+        content.adoption_cost.unwrap_or(0.0)
+    };
     let adopt = content.adoption_cost.is_some() && grown;
     let row = El::row().key("body").gap(10.0).w_full().h(DOCK_BODY);
     b.with(row, |b| {
@@ -183,14 +249,34 @@ fn body(b: &mut Build, ui: &mut BuildUi, v: &View, rooms: &[&RoomView]) {
 }
 
 fn section(b: &mut Build, key: &str, fill: Color, inside: impl FnOnce(&mut Build)) {
-    let el = El::column().key(key).gap(6.0).pad(10.0).w_full().look(Look::fill(fill, RADIUS_SM).shadow(SHADOW_SM)).role("group").named(key);
+    let el = El::column()
+        .key(key)
+        .gap(6.0)
+        .pad(10.0)
+        .w_full()
+        .look(Look::fill(fill, RADIUS_SM).shadow(SHADOW_SM))
+        .role("group")
+        .named(key);
     b.with(el, inside);
 }
 
-fn room_card(b: &mut Build, v: &View, r: &RoomView, residents: &[&std::sync::Arc<client_base::protocol_ui::SimView>]) {
+fn room_card(
+    b: &mut Build,
+    v: &View,
+    r: &RoomView,
+    residents: &[&std::sync::Arc<client_base::protocol_ui::SimView>],
+) {
     let content = v.content;
-    let kind = r.kind.filter(|k| *k >= 0.0).and_then(|k| content.room_kinds.get(k as usize));
-    let icon = if r.garden { "icon.category.garden".to_string() } else { kind.and_then(|k| k.icon.clone()).unwrap_or_else(|| "icon.ui.room".into()) };
+    let kind = r
+        .kind
+        .filter(|k| *k >= 0.0)
+        .and_then(|k| content.room_kinds.get(k as usize));
+    let icon = if r.garden {
+        "icon.category.garden".to_string()
+    } else {
+        kind.and_then(|k| k.icon.clone())
+            .unwrap_or_else(|| "icon.ui.room".into())
+    };
     let name = room_name(content, r);
     let el = El::column()
         .key((r.garden, r.id.to_bits()))
@@ -202,35 +288,74 @@ fn room_card(b: &mut Build, v: &View, r: &RoomView, residents: &[&std::sync::Arc
         .role("group")
         .named(&name);
     b.with(el, |b| {
-        b.with(El::row().key("head").gap(8.0).w_full().align(AlignItems::CENTER), |b| {
-            b.with(El::row().size(24.0, 24.0).center().fixed().bg(crate::paint::faded(score(r.scores[5]), 0.2), 8.0), |b| {
-                b.icon(&icon, 15.0, score(r.scores[5]))
-            });
-            b.add(El::text(&name, Style::new(13.0, 700), TEXT).grow().cut());
-            b.add(El::text(&format!("{} m²", words::js_num(client_base::js::round(r.tiles))), SMALL, TEXT_MUTED).tabular().fixed());
-            pill(b, r.scores[5]);
-        });
+        b.with(
+            El::row()
+                .key("head")
+                .gap(8.0)
+                .w_full()
+                .align(AlignItems::CENTER),
+            |b| {
+                b.with(
+                    El::row()
+                        .size(24.0, 24.0)
+                        .center()
+                        .fixed()
+                        .bg(crate::paint::faded(score(r.scores[5]), 0.2), 8.0),
+                    |b| b.icon(&icon, 15.0, score(r.scores[5])),
+                );
+                b.add(El::text(&name, Style::new(13.0, 700), TEXT).grow().cut());
+                b.add(
+                    El::text(
+                        &format!("{} m²", words::js_num(client_base::js::round(r.tiles))),
+                        SMALL,
+                        TEXT_MUTED,
+                    )
+                    .tabular()
+                    .fixed(),
+                );
+                pill(b, r.scores[5]);
+            },
+        );
         let weak = weakest(r);
         b.with(El::row().key("factors").gap(6.0).w_full(), |b| {
             for (i, f) in ROOM_FACTORS.iter().enumerate() {
                 let s = r.scores[i];
                 let label = FACTOR_LABELS[i];
-                let tip = format!("{label}: {}", words::js_num(client_base::js::round(s * 100.0)));
+                let tip = format!(
+                    "{label}: {}",
+                    words::js_num(client_base::js::round(s * 100.0))
+                );
                 let ink = if weak == Some(*f) { BAD } else { TEXT_MUTED };
                 b.with(El::column().key(*f).gap(2.0).grow().tip(&tip), |b| {
                     b.add(El::text(label, Style::new(10.5, 650), ink));
                     b.with(El::new().h(5.0).w_full().clip().bg(HAIRLINE, 3.0), |b| {
                         let w = s.clamp(0.0, 1.0) as f32;
-                        b.add(El::new().h_full().style(|st| st.size.width = crate::layout::taffy::Dimension::percent(w)).bg(score(s), 3.0));
+                        b.add(
+                            El::new()
+                                .h_full()
+                                .style(|st| {
+                                    st.size.width = crate::layout::taffy::Dimension::percent(w)
+                                })
+                                .bg(score(s), 3.0),
+                        );
                     });
                 });
             }
         });
         if !r.garden {
-            let plural = |n: f64, one: &str, many: &str| format!("{} {}", words::js_num(n), if n == 1.0 { one } else { many });
-            let mut words = format!("{} · {}", plural(r.windows, "window", "windows"), plural(r.lamps, "lamp", "lamps"));
+            let plural = |n: f64, one: &str, many: &str| {
+                format!("{} {}", words::js_num(n), if n == 1.0 { one } else { many })
+            };
+            let mut words = format!(
+                "{} · {}",
+                plural(r.windows, "window", "windows"),
+                plural(r.lamps, "lamp", "lamps")
+            );
             if r.dirt > 0.05 {
-                words += &format!(" · {}% dirty", words::js_num(client_base::js::round(r.dirt * 100.0)));
+                words += &format!(
+                    " · {}% dirty",
+                    words::js_num(client_base::js::round(r.dirt * 100.0))
+                );
             }
             b.add(El::text(&words, SMALL, TEXT_MUTED));
         }
@@ -239,7 +364,11 @@ fn room_card(b: &mut Build, v: &View, r: &RoomView, residents: &[&std::sync::Arc
             notes.push("Two rooms in one".to_string());
         }
         if let (Some(kind), Some(missing)) = (kind, r.missing) {
-            let need = kind.essentials.as_ref().and_then(|e| e.get(missing as usize)).map_or(String::new(), |e| e.join(" or "));
+            let need = kind
+                .essentials
+                .as_ref()
+                .and_then(|e| e.get(missing as usize))
+                .map_or(String::new(), |e| e.join(" or "));
             notes.push(format!("Missing something for {need}"));
         }
         if !r.garden && r.kind.is_none() {
@@ -252,7 +381,11 @@ fn room_card(b: &mut Build, v: &View, r: &RoomView, residents: &[&std::sync::Arc
             b.add(El::text(&n, Style::new(11.5, 600), WARN).wrapped());
         }
         // Who wishes what for rooms of this kind.
-        let id = if r.garden { Some("garden".to_string()) } else { kind.map(|k| k.id.clone()) };
+        let id = if r.garden {
+            Some("garden".to_string())
+        } else {
+            kind.map(|k| k.id.clone())
+        };
         let mut wishes: Vec<(String, Vec<String>)> = Vec::new();
         for s in residents {
             for w in s.plan.as_ref().map_or(&[][..], |p| &p.home_wishes) {
@@ -266,7 +399,14 @@ fn room_card(b: &mut Build, v: &View, r: &RoomView, residents: &[&std::sync::Arc
             }
         }
         for (text, names) in wishes {
-            b.add(El::text(&format!("{}: {}", names.join(" & "), text.to_lowercase()), Style::new(11.5, 600), ACCENT).wrapped());
+            b.add(
+                El::text(
+                    &format!("{}: {}", names.join(" & "), text.to_lowercase()),
+                    Style::new(11.5, 600),
+                    ACCENT,
+                )
+                .wrapped(),
+            );
         }
     });
 }

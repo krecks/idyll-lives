@@ -8,12 +8,14 @@
 use client_base::pmath;
 use client_base::protocol_town::{RoadKind, RoadPlan};
 use client_base::road_kinds::{is_separated, road_kind};
-use client_worldgen::built_surface::{cut_most_of, grade, BuiltSurface, CROSS_CLEAR, CUT_MAX_MOTORWAY, DECK_UNDER};
-use client_worldgen::land::{blank_land, height_at, Land, LAND_CELL};
+use client_worldgen::built_surface::{
+    BuiltSurface, CROSS_CLEAR, CUT_MAX_MOTORWAY, DECK_UNDER, cut_most_of, grade,
+};
+use client_worldgen::land::{LAND_CELL, Land, blank_land, height_at};
 use client_worldgen::road_hierarchy_fixture::*;
 use client_worldgen::roads_basics::{lengths, point_at};
 use client_worldgen::roads_index::{deck_spans, raised_spans};
-use client_worldgen::roads_shapes::{keep_of, road_mask, walker_blocked, MOTORWAY_KEEP};
+use client_worldgen::roads_shapes::{MOTORWAY_KEEP, keep_of, road_mask, walker_blocked};
 
 fn len(r: &RoadPlan) -> f64 {
     *lengths(&r.points).last().unwrap()
@@ -47,7 +49,13 @@ fn lands() -> Vec<(&'static str, Box<dyn Fn(f64, f64) -> f64>)> {
     vec![
         ("flat", Box::new(|_, _| 0.0)),
         // (Up across the motorway and gently along it, a hollow at the street.)
-        ("sloping", Box::new(|x, z| 0.03 * z + 0.01 * x - 2.0 * pmath::exp(-(((x - STREET_X) / 30.0) * ((x - STREET_X) / 30.0))))),
+        (
+            "sloping",
+            Box::new(|x, z| {
+                0.03 * z + 0.01 * x
+                    - 2.0 * pmath::exp(-(((x - STREET_X) / 30.0) * ((x - STREET_X) / 30.0)))
+            }),
+        ),
     ]
 }
 
@@ -62,19 +70,30 @@ fn the_motorways_surface() {
 
         // Each carriageway at least CROSS_CLEAR over the street it passes over, and no junction there.
         let over = surface.overpasses();
-        assert_eq!(over.iter().map(|o| (o.over, o.under)).collect::<Vec<_>>(), [(east, street), (west, street)], "{name}");
+        assert_eq!(
+            over.iter().map(|o| (o.over, o.under)).collect::<Vec<_>>(),
+            [(east, street), (west, street)],
+            "{name}"
+        );
         for o in &over {
             assert!(o.y_over - o.y_under >= CROSS_CLEAR - 1e-3, "{name}");
             // (All across the street and its sidewalks, a metre past them.)
             let half = roads[street].width / 2.0 + 1.0;
             let mut s = o.s - half;
             while s <= o.s + half {
-                assert!(surface.road_y(o.over, s) - surface.road_y(street, o.s_under) >= CROSS_CLEAR - 1e-3, "{name}");
+                assert!(
+                    surface.road_y(o.over, s) - surface.road_y(street, o.s_under)
+                        >= CROSS_CLEAR - 1e-3,
+                    "{name}"
+                );
                 s += 0.5;
             }
         }
         for j in surface.junction_heights() {
-            assert!(!((j.x - STREET_X).abs() < 6.0 && j.z > EAST_Z - 6.0 && j.z < WEST_Z + 6.0), "{name}");
+            assert!(
+                !((j.x - STREET_X).abs() < 6.0 && j.z > EAST_Z - 6.0 && j.z < WEST_Z + 6.0),
+                "{name}"
+            );
         }
 
         // The two carriageways at one height side by side.
@@ -96,9 +115,15 @@ fn the_motorways_surface() {
                     steepest = steepest.max((f64::from(y[k + 1] - y[k]) / ds).abs());
                 }
             }
-            assert!(steepest <= grade(r.kind.unwrap_or(RoadKind::Street)) + 0.01, "{name}");
+            assert!(
+                steepest <= grade(r.kind.unwrap_or(RoadKind::Street)) + 0.01,
+                "{name}"
+            );
         }
-        assert_eq!(grade(RoadKind::Motorway), road_kind(RoadKind::Motorway).grade);
+        assert_eq!(
+            grade(RoadKind::Motorway),
+            road_kind(RoadKind::Motorway).grade
+        );
         for m in [east, west] {
             let r = &roads[m];
             let decks = deck_spans(r);
@@ -110,7 +135,10 @@ fn the_motorways_surface() {
                     continue;
                 }
                 let p = point_at(&r.points, sk, &ls).p;
-                assert!((f64::from(y[k]) - height_at(&land, p[0], p[1])).abs() <= CUT_MAX_MOTORWAY, "{name}");
+                assert!(
+                    (f64::from(y[k]) - height_at(&land, p[0], p[1])).abs() <= CUT_MAX_MOTORWAY,
+                    "{name}"
+                );
             }
         }
         assert_eq!(cut_most_of(RoadKind::Motorway, false), CUT_MAX_MOTORWAY);
@@ -122,13 +150,25 @@ fn the_motorways_surface() {
             let l = len(r);
             let at = |end: usize| if end == 0 { 0.0 } else { l };
             let [mx, _] = r.points[if merge == 0 { 0 } else { r.points.len() - 1 }];
-            assert!((surface.road_y(ramp, at(merge)) - surface.road_y(carriageway, along(mx))).abs() < 0.02, "{name}");
+            assert!(
+                (surface.road_y(ramp, at(merge)) - surface.road_y(carriageway, along(mx))).abs()
+                    < 0.02,
+                "{name}"
+            );
             let [_, mz] = r.points[if meet == 0 { 0 } else { r.points.len() - 1 }];
-            assert!((surface.road_y(ramp, at(meet)) - surface.road_y(street, mz - AVENUE_Z)).abs() < 0.02, "{name}");
+            assert!(
+                (surface.road_y(ramp, at(meet)) - surface.road_y(street, mz - AVENUE_Z)).abs()
+                    < 0.02,
+                "{name}"
+            );
             // (And no step anywhere along it.)
             let mut s = 0.0;
             while s + 0.5 <= l {
-                assert!((surface.road_y(ramp, s + 0.5) - surface.road_y(ramp, s)).abs() <= grade(RoadKind::Ramp) * 0.5 + 0.01, "{name}");
+                assert!(
+                    (surface.road_y(ramp, s + 0.5) - surface.road_y(ramp, s)).abs()
+                        <= grade(RoadKind::Ramp) * 0.5 + 0.01,
+                    "{name}"
+                );
                 s += 0.5;
             }
         }
@@ -137,9 +177,19 @@ fn the_motorways_surface() {
         let deck_y = surface.road_y(east, along(STREET_X));
         let street_y = surface.road_y(street, EAST_Z - AVENUE_Z);
         // (On the street under it: the street, not the deck, whether asked of the surface or of the ground under it.)
-        assert!((surface.at(STREET_X, EAST_Z) - street_y).abs() < 5e-4, "{name}");
-        assert!((surface.ground_under(STREET_X, EAST_Z) - street_y).abs() < 5e-4, "{name}");
-        assert_eq!(surface.road_at(STREET_X, EAST_Z).map(|r| r.0), Some(street), "{name}");
+        assert!(
+            (surface.at(STREET_X, EAST_Z) - street_y).abs() < 5e-4,
+            "{name}"
+        );
+        assert!(
+            (surface.ground_under(STREET_X, EAST_Z) - street_y).abs() < 5e-4,
+            "{name}"
+        );
+        assert_eq!(
+            surface.road_at(STREET_X, EAST_Z).map(|r| r.0),
+            Some(street),
+            "{name}"
+        );
         assert!(surface.raised_at(east, along(STREET_X)));
         assert!(surface.on_deck(east, along(STREET_X)));
         assert!(!surface.on_deck(east, along(100.0)));
@@ -147,23 +197,40 @@ fn the_motorways_surface() {
         for x in [127.0, 132.0, 148.0, 153.0] {
             for z in [EAST_Z, WEST_Z] {
                 let deck = surface.road_y(if z == EAST_Z { east } else { west }, along(x));
-                assert!(surface.ground_under(x, z) <= deck - DECK_UNDER + 1e-3, "{name}");
+                assert!(
+                    surface.ground_under(x, z) <= deck - DECK_UNDER + 1e-3,
+                    "{name}"
+                );
                 assert_eq!(surface.at(x, z), surface.land_at(x, z), "{name}");
             }
         }
-        assert!(deck_y - surface.land_at(STREET_X, EAST_Z) > CROSS_CLEAR - 0.1, "{name}");
+        assert!(
+            deck_y - surface.land_at(STREET_X, EAST_Z) > CROSS_CLEAR - 0.1,
+            "{name}"
+        );
         // (The graded land stored: under the deck no higher than the deck less DECK_UNDER either.)
         let g = surface.graded();
-        let k = (EAST_Z / LAND_CELL).round() as usize * land.cols as usize + (132.0 / LAND_CELL).round() as usize;
+        let k = (EAST_Z / LAND_CELL).round() as usize * land.cols as usize
+            + (132.0 / LAND_CELL).round() as usize;
         assert!(f64::from(g[k]) / 100.0 <= deck_y, "{name}");
         // (Where it lies on the land, the motorway is what stands there.)
-        assert!((surface.at(100.0, EAST_Z) - surface.road_y(east, along(100.0))).abs() < 5e-4, "{name}");
-        assert!((surface.ground_under(100.0, EAST_Z) - surface.road_y(east, along(100.0))).abs() < 5e-4, "{name}");
+        assert!(
+            (surface.at(100.0, EAST_Z) - surface.road_y(east, along(100.0))).abs() < 5e-4,
+            "{name}"
+        );
+        assert!(
+            (surface.ground_under(100.0, EAST_Z) - surface.road_y(east, along(100.0))).abs() < 5e-4,
+            "{name}"
+        );
         // (Over the river, the bridge's deck clear of its water, the ground under it the river's bed.)
         let bridge = along(RIVER_X + RIVER_W / 2.0);
         assert!(surface.on_deck(east, bridge));
         assert!(!surface.raised_at(east, bridge));
-        assert!(surface.ground_under(RIVER_X + RIVER_W / 2.0, EAST_Z) < surface.road_y(east, bridge) - 1.0, "{name}");
+        assert!(
+            surface.ground_under(RIVER_X + RIVER_W / 2.0, EAST_Z)
+                < surface.road_y(east, bridge) - 1.0,
+            "{name}"
+        );
 
         // Solved again the same.
         let again = BuiltSurface::new(land, roads, Vec::new(), Vec::new(), 0.5);
@@ -181,8 +248,14 @@ fn lots_kept_motorway_keep_m_from_each_carriageway_the_gap_between_them_and_unde
     let roads = &h.roads;
     let (w, d) = (h.width as usize, h.depth as usize);
     let mask = road_mask(roads, w, d, 0.5);
-    assert_eq!(keep_of(roads[MOTORWAY_EAST].kind, roads[MOTORWAY_EAST].width), MOTORWAY_KEEP - 4.5);
-    assert_eq!(keep_of(roads[BRIDGE_STREET].kind, roads[BRIDGE_STREET].width), 0.0);
+    assert_eq!(
+        keep_of(roads[MOTORWAY_EAST].kind, roads[MOTORWAY_EAST].width),
+        MOTORWAY_KEEP - 4.5
+    );
+    assert_eq!(
+        keep_of(roads[BRIDGE_STREET].kind, roads[BRIDGE_STREET].width),
+        0.0
+    );
     for x in [60.0, 100.0, 135.0, 250.0, 400.0] {
         let mut z = EAST_Z - MOTORWAY_KEEP + 1.0;
         while z <= WEST_Z + MOTORWAY_KEEP - 1.0 {
@@ -198,13 +271,24 @@ fn lots_kept_motorway_keep_m_from_each_carriageway_the_gap_between_them_and_unde
 #[test]
 fn a_towns_own_streets_keep_only_their_edge_as_before() {
     let h = road_hierarchy();
-    let streets: Vec<RoadPlan> = h.roads.iter().filter(|r| !is_separated(r.kind)).cloned().collect();
+    let streets: Vec<RoadPlan> = h
+        .roads
+        .iter()
+        .filter(|r| !is_separated(r.kind))
+        .cloned()
+        .collect();
     let (w, d) = (h.width as usize, h.depth as usize);
     let plain = |r: &RoadPlan| r.width / 2.0 + 0.5;
     let keep = road_mask(&streets, w, d, 0.5);
     // (West Cross, x = 90: its edge and the clearance, no more.)
-    assert_eq!(tile(&keep, w, 90.0 + plain(&h.roads[CROSS_WEST]) - 0.2, 100.0), 1);
-    assert_eq!(tile(&keep, w, 90.0 + plain(&h.roads[CROSS_WEST]) + 1.5, 100.0), 0);
+    assert_eq!(
+        tile(&keep, w, 90.0 + plain(&h.roads[CROSS_WEST]) - 0.2, 100.0),
+        1
+    );
+    assert_eq!(
+        tile(&keep, w, 90.0 + plain(&h.roads[CROSS_WEST]) + 1.5, 100.0),
+        0
+    );
 }
 
 #[test]
@@ -214,7 +298,13 @@ fn walkers_kept_off_the_motorway_and_its_ramps_where_they_lie_on_the_land_not_un
     let (w, d) = (h.width as usize, h.depth as usize);
     let blocked = walker_blocked(roads, w, d).expect("walkers are kept off");
     // (On a carriageway, and between the two.)
-    for z in [EAST_Z - 4.0, EAST_Z, (EAST_Z + WEST_Z) / 2.0, WEST_Z, WEST_Z + 4.0] {
+    for z in [
+        EAST_Z - 4.0,
+        EAST_Z,
+        (EAST_Z + WEST_Z) / 2.0,
+        WEST_Z,
+        WEST_Z + 4.0,
+    ] {
         assert_eq!(tile(&blocked, w, 100.0, z), 1);
     }
     // (Under its deck over the street: the street, and the land beside it.)
@@ -236,6 +326,11 @@ fn walkers_kept_off_the_motorway_and_its_ramps_where_they_lie_on_the_land_not_un
 #[test]
 fn no_motorway_nothing_kept_from_walkers() {
     let h = road_hierarchy();
-    let streets: Vec<RoadPlan> = h.roads.iter().filter(|r| !is_separated(r.kind)).cloned().collect();
+    let streets: Vec<RoadPlan> = h
+        .roads
+        .iter()
+        .filter(|r| !is_separated(r.kind))
+        .cloned()
+        .collect();
     assert!(walker_blocked(&streets, h.width as usize, h.depth as usize).is_none());
 }

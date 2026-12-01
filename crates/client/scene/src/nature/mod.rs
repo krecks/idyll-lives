@@ -10,7 +10,11 @@
 //! `GrassField::made_for`, `Painter`).
 
 // The port keeps the TS's shapes: its nested ifs, its long argument lists and its tuples of state.
-#![allow(clippy::collapsible_if, clippy::type_complexity, clippy::collapsible_else_if)]
+#![allow(
+    clippy::collapsible_if,
+    clippy::type_complexity,
+    clippy::collapsible_else_if
+)]
 
 pub mod decor;
 pub mod fixture;

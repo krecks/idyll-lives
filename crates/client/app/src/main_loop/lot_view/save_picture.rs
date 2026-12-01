@@ -27,7 +27,12 @@ impl SavePicture {
     }
 
     /// `request`, `size` pixels (the main menu's picture: as the screen is).
-    pub fn request_sized(&mut self, renderer: &mut Renderer, size: (u32, u32), now: f64) -> Promise {
+    pub fn request_sized(
+        &mut self,
+        renderer: &mut Renderer,
+        size: (u32, u32),
+        now: f64,
+    ) -> Promise {
         let mut resolve = None;
         let promise = Promise::new(&mut |ok, _| resolve = Some(ok));
         if self.thumbs.is_none() {
@@ -53,8 +58,12 @@ impl SavePicture {
             let (_, resolve) = self.waiting.swap_remove(at);
             match shot {
                 Some(shot) => wasm_bindgen_futures::spawn_local(async move {
-                    let url = client_web::image::jpeg_data_url(&shot.rgba, shot.width, shot.height, 0.8).await.ok();
-                    let _ = resolve.call1(&JsValue::NULL, &url.map_or(JsValue::NULL, JsValue::from));
+                    let url =
+                        client_web::image::jpeg_data_url(&shot.rgba, shot.width, shot.height, 0.8)
+                            .await
+                            .ok();
+                    let _ =
+                        resolve.call1(&JsValue::NULL, &url.map_or(JsValue::NULL, JsValue::from));
                 }),
                 None => {
                     let _ = resolve.call1(&JsValue::NULL, &JsValue::NULL);

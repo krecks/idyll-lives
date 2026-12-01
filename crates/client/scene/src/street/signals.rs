@@ -45,26 +45,51 @@ impl Default for SignalRows {
 
 impl SignalRows {
     pub fn new(most: usize) -> SignalRows {
-        SignalRows { count: 0, most, x: vec![0.0; most], z: vec![0.0; most], yaw: vec![0.0; most], lamp: vec![0; most], walk: vec![0; most], row: vec![0; most] }
+        SignalRows {
+            count: 0,
+            most,
+            x: vec![0.0; most],
+            z: vec![0.0; most],
+            yaw: vec![0.0; most],
+            lamp: vec![0; most],
+            walk: vec![0; most],
+            row: vec![0; most],
+        }
     }
 
     /// The heads in `snap` (laid out as `layout`; one without them: none), and what changed since the last read.
     pub fn read(&mut self, snap: &[f32], layout: &SnapshotLayout) -> SignalChange {
         let mut change = SignalChange::default();
         let get = |i: f64| snap.get(i as usize).copied().unwrap_or(0.0) as f64;
-        let room = self.most.min(layout.max_lights.map_or(MOST_SIGNALS, |m| m as usize));
-        let rows = match (&layout.light, layout.light_base, layout.light_stride, layout.header.light_count) {
-            (Some(_), Some(_), Some(_), Some(at)) => (room as i64).min(js::to_int32(get(at)) as i64).max(0) as usize,
+        let room = self
+            .most
+            .min(layout.max_lights.map_or(MOST_SIGNALS, |m| m as usize));
+        let rows = match (
+            &layout.light,
+            layout.light_base,
+            layout.light_stride,
+            layout.header.light_count,
+        ) {
+            (Some(_), Some(_), Some(_), Some(at)) => {
+                (room as i64).min(js::to_int32(get(at)) as i64).max(0) as usize
+            }
             _ => 0,
         };
         let mut n = 0;
-        if let (Some(f), Some(base), Some(stride)) = (&layout.light, layout.light_base, layout.light_stride) {
+        if let (Some(f), Some(base), Some(stride)) =
+            (&layout.light, layout.light_base, layout.light_stride)
+        {
             for k in 0..rows {
                 let o = base + k as f64 * stride;
                 if get(o + f.shown) == 0.0 {
                     continue;
                 }
-                let (x, z, yaw, state) = (get(o + f.x) as f32, get(o + f.z) as f32, get(o + f.yaw) as f32, get(o + f.state));
+                let (x, z, yaw, state) = (
+                    get(o + f.x) as f32,
+                    get(o + f.z) as f32,
+                    get(o + f.yaw) as f32,
+                    get(o + f.state),
+                );
                 let lamp = lamp_of(state, &f.states);
                 let walk = walk_of(state, &f.states) as u8;
                 if n >= self.count || self.x[n] != x || self.z[n] != z || self.yaw[n] != yaw {
@@ -120,7 +145,10 @@ pub fn crosswalk_rows(world: &WorldStructure) -> Option<Vec<u8>> {
         }
         for a in &j.arms {
             if let Some(l) = a.light {
-                if a.crosswalk.unwrap_or_else(|| has_sidewalks(roads.get(a.road as usize))) && a.walk_to - a.walk_from >= 1.0 {
+                if a.crosswalk
+                    .unwrap_or_else(|| has_sidewalks(roads.get(a.road as usize)))
+                    && a.walk_to - a.walk_from >= 1.0
+                {
                     out[l as usize] = 1;
                 }
             }
@@ -169,7 +197,16 @@ pub fn pedestrian_head() -> &'static PedestrianHead {
         housing.r#box(0.03, 1.47, -0.03, 0.08, 1.51, 0.03, "", false);
         housing.r#box(0.08, 1.42, -0.13, PED_FRONT - 0.005, 1.92, 0.13, "", false);
         for y in PED_LENSES {
-            housing.r#box(PED_FRONT - 0.005, y + PED_LENS + 0.005, -0.12, PED_FRONT + 0.09, y + PED_LENS + 0.02, 0.12, "", false);
+            housing.r#box(
+                PED_FRONT - 0.005,
+                y + PED_LENS + 0.005,
+                -0.12,
+                PED_FRONT + 0.09,
+                y + PED_LENS + 0.02,
+                0.12,
+                "",
+                false,
+            );
         }
         housing.color("#171A19", 0.45);
         for y in PED_LENSES {
@@ -181,13 +218,22 @@ pub fn pedestrian_head() -> &'static PedestrianHead {
         let mut walk = Geo::new();
         walk.color(PED_GREEN, 1.0);
         figure(&mut walk, PED_LENSES[1], true);
-        PedestrianHead { housing, dont_walk, walk }
+        PedestrianHead {
+            housing,
+            dont_walk,
+            walk,
+        }
     })
 }
 
 fn lens(y: f64, out: f64) -> [V3; 4] {
     let x = PED_FRONT + out;
-    [[x, y - PED_LENS, -PED_LENS], [x, y - PED_LENS, PED_LENS], [x, y + PED_LENS, PED_LENS], [x, y + PED_LENS, -PED_LENS]]
+    [
+        [x, y - PED_LENS, -PED_LENS],
+        [x, y - PED_LENS, PED_LENS],
+        [x, y + PED_LENS, PED_LENS],
+        [x, y + PED_LENS, -PED_LENS],
+    ]
 }
 
 /// A little figure on the lens at height `y`: standing still, or striding.
@@ -195,7 +241,18 @@ fn figure(g: &mut Geo, y: f64, striding: bool) {
     let x = PED_FRONT + 0.004;
     let n: V3 = [1.0, 0.0, 0.0];
     let mut quad = |z0: f64, z1: f64, y0: f64, z2: f64, z3: f64, y1: f64| {
-        g.poly(&[[x, y + y0, z0], [x, y + y0, z1], [x, y + y1, z3], [x, y + y1, z2]], n, None, None, None);
+        g.poly(
+            &[
+                [x, y + y0, z0],
+                [x, y + y0, z1],
+                [x, y + y1, z3],
+                [x, y + y1, z2],
+            ],
+            n,
+            None,
+            None,
+            None,
+        );
     };
     quad(-0.012, 0.012, 0.05, -0.012, 0.012, 0.074);
     if striding {

@@ -48,7 +48,13 @@ pub fn memory() -> f64 {
     use wasm_bindgen::JsCast;
     wasm_bindgen::memory()
         .dyn_into::<js_sys::WebAssembly::Memory>()
-        .map(|m| f64::from(m.buffer().unchecked_into::<js_sys::ArrayBuffer>().byte_length()))
+        .map(|m| {
+            f64::from(
+                m.buffer()
+                    .unchecked_into::<js_sys::ArrayBuffer>()
+                    .byte_length(),
+            )
+        })
         .unwrap_or(0.0)
 }
 
@@ -58,14 +64,34 @@ mod tests {
 
     #[test]
     fn busy_cores_add_the_threads_and_memory_the_sims() {
-        let c = Client { cores: 10.0, isolated: true, cpu_ms: 5.0, fps: 60.0, long_tasks: Some((2, 70.0)), memory: 1e6 };
-        let t = json(&c, Some(json!({ "busy": 0.25, "memoryBytes": 2e6 })), json!({ "busy": 0.5 }), Value::Null);
+        let c = Client {
+            cores: 10.0,
+            isolated: true,
+            cpu_ms: 5.0,
+            fps: 60.0,
+            long_tasks: Some((2, 70.0)),
+            memory: 1e6,
+        };
+        let t = json(
+            &c,
+            Some(json!({ "busy": 0.25, "memoryBytes": 2e6 })),
+            json!({ "busy": 0.5 }),
+            Value::Null,
+        );
         assert_eq!(t["main"]["frameWork"], 0.3);
         assert_eq!(t["overall"]["busyCores"], 0.3 + 0.25 + 0.5);
         assert_eq!(t["overall"]["memoryBytes"], 3e6);
         assert_eq!(t["main"]["longTasks"], 2);
         assert!(t["llm"].is_null());
-        let idle = json(&Client { long_tasks: None, ..c }, None, Value::Null, Value::Null);
+        let idle = json(
+            &Client {
+                long_tasks: None,
+                ..c
+            },
+            None,
+            Value::Null,
+            Value::Null,
+        );
         assert!(idle["sim"].is_null() && idle["main"]["longTasks"].is_null());
     }
 }

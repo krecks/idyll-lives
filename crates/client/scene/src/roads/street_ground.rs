@@ -13,10 +13,13 @@
 //! (`PlanAdds`); `GroundLayer` (street.ts) is defined here for S-06 to use; `lots_filled` (nature.ts) is here for S-07.
 
 use super::paving::PathGround;
-use super::town_paving::{clip_rect, course_cells, terrain_pieces, town_paving, BayDraw, Edge, PavingDraw, PavingWorld, Poly, Rect, TownPaving, Tile, COURSE, LINE, PAVING_LOOK};
+use super::town_paving::{
+    BayDraw, COURSE, Edge, LINE, PAVING_LOOK, PavingDraw, PavingWorld, Poly, Rect, Tile,
+    TownPaving, clip_rect, course_cells, terrain_pieces, town_paving,
+};
 use crate::geometry::{Geo, V3};
 use crate::math::linear_hex;
-use client_base::chunks::{chunk_at, chunk_rect, hash_numbers, hash_string, CHUNK, FNV_OFFSET};
+use client_base::chunks::{CHUNK, FNV_OFFSET, chunk_at, chunk_rect, hash_numbers, hash_string};
 use client_base::noise::value_noise;
 use client_base::pmath;
 use client_base::protocol_world::WorldStructure;
@@ -83,7 +86,11 @@ impl Toner {
     }
     fn at(&self, k: f64) -> V3 {
         let f = pmath::pow(k, 1.0 / 2.2);
-        [f64::min(1.0, self.0[0] * f), f64::min(1.0, self.0[1] * f), f64::min(1.0, self.0[2] * f)]
+        [
+            f64::min(1.0, self.0[0] * f),
+            f64::min(1.0, self.0[1] * f),
+            f64::min(1.0, self.0[2] * f),
+        ]
     }
 }
 
@@ -97,9 +104,19 @@ struct LayerLook {
 
 fn layer_look(code: u8) -> LayerLook {
     if code == Tile::STONE {
-        LayerLook { name: "townPaving", material: "material.sidewalk", tone: Toner::new(PAVING_LOOK.stone, surface_tone(0)), joint: Toner::new(PAVING_LOOK.joint, surface_tone(0)) }
+        LayerLook {
+            name: "townPaving",
+            material: "material.sidewalk",
+            tone: Toner::new(PAVING_LOOK.stone, surface_tone(0)),
+            joint: Toner::new(PAVING_LOOK.joint, surface_tone(0)),
+        }
     } else {
-        LayerLook { name: "townYards", material: "material.path", tone: Toner::new(PAVING_LOOK.yard, surface_tone(1)), joint: Toner::new(PAVING_LOOK.joint, surface_tone(1)) }
+        LayerLook {
+            name: "townYards",
+            material: "material.path",
+            tone: Toner::new(PAVING_LOOK.yard, surface_tone(1)),
+            joint: Toner::new(PAVING_LOOK.joint, surface_tone(1)),
+        }
     }
 }
 
@@ -132,7 +149,10 @@ fn shares(paving: &TownPaving) -> HashMap<i64, Share> {
 
 /// The ground's tiles across and down (the ground storey's rows).
 fn ground_of(world: &WorldStructure) -> (usize, usize) {
-    (world.width as usize, world.storey_depth.unwrap_or(world.depth) as usize)
+    (
+        world.width as usize,
+        world.storey_depth.unwrap_or(world.depth) as usize,
+    )
 }
 
 /// The ground as the ground tiles draw it on a land the town follows: the graded land with the lots filled under their
@@ -147,12 +167,19 @@ pub struct Terrain {
 
 impl Terrain {
     pub fn of(surface: &BuiltSurface, plots: usize) -> Terrain {
-        Terrain { field: lots_filled(surface, plots), cols: surface.cols, rows: surface.rows }
+        Terrain {
+            field: lots_filled(surface, plots),
+            cols: surface.cols,
+            rows: surface.rows,
+        }
     }
 
     fn h(&self, i: f64, j: f64) -> f64 {
         let (c, r) = (self.cols as f64, self.rows as f64);
-        f64::from(self.field[(f64::min(r - 1.0, f64::max(0.0, j)) * c + f64::min(c - 1.0, f64::max(0.0, i))) as usize])
+        f64::from(
+            self.field[(f64::min(r - 1.0, f64::max(0.0, j)) * c
+                + f64::min(c - 1.0, f64::max(0.0, i))) as usize],
+        )
     }
 
     pub fn at(&self, x: f64, z: f64) -> f64 {
@@ -160,9 +187,13 @@ impl Terrain {
         let (i, j) = (fx.floor(), fz.floor());
         let (u, v) = (fx - i, fz - j);
         if u + v <= 1.0 {
-            return self.h(i, j) + (self.h(i + 1.0, j) - self.h(i, j)) * u + (self.h(i, j + 1.0) - self.h(i, j)) * v;
+            return self.h(i, j)
+                + (self.h(i + 1.0, j) - self.h(i, j)) * u
+                + (self.h(i, j + 1.0) - self.h(i, j)) * v;
         }
-        self.h(i + 1.0, j + 1.0) + (self.h(i, j + 1.0) - self.h(i + 1.0, j + 1.0)) * (1.0 - u) + (self.h(i + 1.0, j) - self.h(i + 1.0, j + 1.0)) * (1.0 - v)
+        self.h(i + 1.0, j + 1.0)
+            + (self.h(i, j + 1.0) - self.h(i + 1.0, j + 1.0)) * (1.0 - u)
+            + (self.h(i + 1.0, j) - self.h(i + 1.0, j + 1.0)) * (1.0 - v)
     }
 }
 
@@ -216,7 +247,11 @@ pub fn lots_filled(surface: &BuiltSurface, count: usize) -> Vec<f32> {
         }
         let pad = surface.pad_y(owner[k] as usize);
         let mut beside = false;
-        around(k, &mut |q| beside = beside || (owner[q] >= 0 && owner[q] != owner[k]) || (owner[q] < 0 && (f64::from(conformed[q]) - pad).abs() <= SKIRT_MOST));
+        around(k, &mut |q| {
+            beside = beside
+                || (owner[q] >= 0 && owner[q] != owner[k])
+                || (owner[q] < 0 && (f64::from(conformed[q]) - pad).abs() <= SKIRT_MOST)
+        });
         if beside {
             continue;
         }
@@ -224,7 +259,8 @@ pub fn lots_filled(surface: &BuiltSurface, count: usize) -> Vec<f32> {
         ring.push(k);
     }
     while !ring.is_empty() {
-        let (mut reached, mut values, mut later): (Vec<usize>, Vec<f64>, Vec<usize>) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut reached, mut values, mut later): (Vec<usize>, Vec<f64>, Vec<usize>) =
+            (Vec::new(), Vec::new(), Vec::new());
         for &k in &ring {
             let (mut sum, mut n) = (0.0, 0.0);
             around(k, &mut |q| {
@@ -271,7 +307,13 @@ impl PathGround for PathGroundOf<'_> {
 
 /// A flat convex piece (`poly`) of the paving into `g`, `y` over the ground, its vertices coloured by `tint`: on the
 /// ground as drawn (`terrain`), cut into the parts in each of its triangles; on a flat town, as it is.
-fn lay(g: &mut Geo, poly: &[[f64; 2]], y: f64, tint: &dyn Fn(f64, f64) -> V3, terrain: Option<&Terrain>) {
+fn lay(
+    g: &mut Geo,
+    poly: &[[f64; 2]],
+    y: f64,
+    tint: &dyn Fn(f64, f64) -> V3,
+    terrain: Option<&Terrain>,
+) {
     if poly.len() < 3 {
         return;
     }
@@ -282,7 +324,10 @@ fn lay(g: &mut Geo, poly: &[[f64; 2]], y: f64, tint: &dyn Fn(f64, f64) -> V3, te
         return;
     };
     for part in terrain_pieces(poly) {
-        let pts: Vec<V3> = part.iter().map(|[x, z]| [*x, terrain.at(*x, *z) + y, *z]).collect();
+        let pts: Vec<V3> = part
+            .iter()
+            .map(|[x, z]| [*x, terrain.at(*x, *z) + y, *z])
+            .collect();
         let tints: Vec<V3> = part.iter().map(|[x, z]| tint(*x, *z)).collect();
         g.poly(&pts, UP, None, None, Some(&tints));
     }
@@ -303,19 +348,41 @@ pub struct LayerOptions<'a> {
 /// The layers of the paved ground in `area` (none: the whole town): its tiles (those in `skip`, the viewed lot's, left to
 /// it), and unless `tiles_only` the car parks' aprons and the bays' lines whose middles are in it (`share`: those, as a
 /// chunk's share), on the ground as the ground tiles draw it where the town follows its land.
-pub fn paving_layers(world: &WorldStructure, paving: &TownPaving, area: Option<Rect>, options: &LayerOptions) -> Vec<GroundLayer> {
+pub fn paving_layers(
+    world: &WorldStructure,
+    paving: &TownPaving,
+    area: Option<Rect>,
+    options: &LayerOptions,
+) -> Vec<GroundLayer> {
     let (w, d) = ground_of(world);
     let laid = paving.laid(w, d);
     let (tiles, parts) = (&laid.codes, &laid.parts);
     let terrain = options.terrain;
-    let a = area.unwrap_or(Rect { x: 0.0, z: 0.0, w: w as f64, d: d as f64 });
-    let (x0, z0) = (f64::max(0.0, a.x.floor()) as i64, f64::max(0.0, a.z.floor()) as i64);
-    let (x1, z1) = (f64::min(w as f64, (a.x + a.w).ceil()) as i64, f64::min(d as f64, (a.z + a.d).ceil()) as i64);
+    let a = area.unwrap_or(Rect {
+        x: 0.0,
+        z: 0.0,
+        w: w as f64,
+        d: d as f64,
+    });
+    let (x0, z0) = (
+        f64::max(0.0, a.x.floor()) as i64,
+        f64::max(0.0, a.z.floor()) as i64,
+    );
+    let (x1, z1) = (
+        f64::min(w as f64, (a.x + a.w).ceil()) as i64,
+        f64::min(d as f64, (a.z + a.d).ceil()) as i64,
+    );
     let skip = options.skip;
     let code = |x: i64, z: i64| -> u8 {
         let out = x < x0 || z < z0 || x >= x1 || z >= z1;
-        let skipped = skip.is_some_and(|s| x as f64 >= s.x && (x as f64) < s.x + s.w && z as f64 >= s.z && (z as f64) < s.z + s.d);
-        if out || skipped { 0 } else { tiles[z as usize * w + x as usize] }
+        let skipped = skip.is_some_and(|s| {
+            x as f64 >= s.x && (x as f64) < s.x + s.w && z as f64 >= s.z && (z as f64) < s.z + s.d
+        });
+        if out || skipped {
+            0
+        } else {
+            tiles[z as usize * w + x as usize]
+        }
     };
     let mut geos: Vec<(u8, Geo)> = Vec::new();
     let mut cell = |x: i64, z: i64, s: i64, t: i64, c: u8| {
@@ -327,8 +394,21 @@ pub fn paving_layers(world: &WorldStructure, paving: &TownPaving, area: Option<R
             }
         };
         // (A tile laid in part: the part of it paved, `TownPaving::parts`.)
-        let part = if s == 1 { parts.get(&(z as usize * w + x as usize)) } else { None };
-        lay_cell(&mut geos[at].1, x as f64, z as f64, s as f64, t as f64, c, terrain, part.map(|p| &p[..]));
+        let part = if s == 1 {
+            parts.get(&(z as usize * w + x as usize))
+        } else {
+            None
+        };
+        lay_cell(
+            &mut geos[at].1,
+            x as f64,
+            z as f64,
+            s as f64,
+            t as f64,
+            c,
+            terrain,
+            part.map(|p| &p[..]),
+        );
     };
     // In 2 m cells where all four of its tiles are paved alike and whole, else a tile at a time.
     let whole = |x: i64, z: i64| !parts.contains_key(&(z as usize * w + x as usize));
@@ -336,9 +416,21 @@ pub fn paving_layers(world: &WorldStructure, paving: &TownPaving, area: Option<R
     while z < z1 {
         let mut x = x0 - (x0 & 1);
         while x < x1 {
-            let cs = [code(x, z), code(x + 1, z), code(x, z + 1), code(x + 1, z + 1)];
+            let cs = [
+                code(x, z),
+                code(x + 1, z),
+                code(x, z + 1),
+                code(x + 1, z + 1),
+            ];
             let inside = x + 1 < w as i64 && z + 1 < d as i64 && x >= 0 && z >= 0;
-            if cs[0] != 0 && cs.iter().all(|c| *c == cs[0]) && inside && whole(x, z) && whole(x + 1, z) && whole(x, z + 1) && whole(x + 1, z + 1) {
+            if cs[0] != 0
+                && cs.iter().all(|c| *c == cs[0])
+                && inside
+                && whole(x, z)
+                && whole(x + 1, z)
+                && whole(x, z + 1)
+                && whole(x + 1, z + 1)
+            {
                 cell(x, z, 2, 2, cs[0]);
             } else {
                 for (k, c) in cs.iter().enumerate() {
@@ -354,7 +446,13 @@ pub fn paving_layers(world: &WorldStructure, paving: &TownPaving, area: Option<R
     let mut out: Vec<GroundLayer> = Vec::new();
     for (c, g) in geos {
         let l = layer_look(c);
-        out.push(GroundLayer { name: l.name.to_string(), material: l.material.to_string(), geo: g, paint: false, toned: true });
+        out.push(GroundLayer {
+            name: l.name.to_string(),
+            material: l.material.to_string(),
+            geo: g,
+            paint: false,
+            toned: true,
+        });
     }
     if options.tiles_only {
         return out;
@@ -365,8 +463,20 @@ pub fn paving_layers(world: &WorldStructure, paving: &TownPaving, area: Option<R
         Some(s) => s,
         None => {
             own = Share {
-                aprons: paving.pieces.iter().filter(|p| p.edge == Edge::Exact && within(centroid(&p.poly)[0], centroid(&p.poly)[1])).cloned().collect(),
-                bays: paving.bays.iter().filter(|b| within(centroid(&b.corners)[0], centroid(&b.corners)[1])).cloned().collect(),
+                aprons: paving
+                    .pieces
+                    .iter()
+                    .filter(|p| {
+                        p.edge == Edge::Exact && within(centroid(&p.poly)[0], centroid(&p.poly)[1])
+                    })
+                    .cloned()
+                    .collect(),
+                bays: paving
+                    .bays
+                    .iter()
+                    .filter(|b| within(centroid(&b.corners)[0], centroid(&b.corners)[1]))
+                    .cloned()
+                    .collect(),
                 signs: Vec::new(),
             };
             &own
@@ -380,7 +490,13 @@ pub fn paving_layers(world: &WorldStructure, paving: &TownPaving, area: Option<R
         }
     }
     if !aprons.empty() {
-        out.push(GroundLayer { name: "carParks".to_string(), material: "material.road".to_string(), geo: aprons, paint: false, toned: true });
+        out.push(GroundLayer {
+            name: "carParks".to_string(),
+            material: "material.road".to_string(),
+            geo: aprons,
+            paint: false,
+            toned: true,
+        });
     }
     let mut lines = Geo::new();
     lines.color(PAVING_LOOK.line, PAINT_FINISH);
@@ -391,26 +507,69 @@ pub fn paving_layers(world: &WorldStructure, paving: &TownPaving, area: Option<R
             if l < 1e-6 {
                 continue;
             }
-            let (nx, nz) = ((-(q[1] - p[1]) / l) * (LINE / 2.0), ((q[0] - p[0]) / l) * (LINE / 2.0));
-            lay(&mut lines, &[[p[0] + nx, p[1] + nz], [q[0] + nx, q[1] + nz], [q[0] - nx, q[1] - nz], [p[0] - nx, p[1] - nz]], LINE_Y, &|_, _| paint, terrain);
+            let (nx, nz) = (
+                (-(q[1] - p[1]) / l) * (LINE / 2.0),
+                ((q[0] - p[0]) / l) * (LINE / 2.0),
+            );
+            lay(
+                &mut lines,
+                &[
+                    [p[0] + nx, p[1] + nz],
+                    [q[0] + nx, q[1] + nz],
+                    [q[0] - nx, q[1] - nz],
+                    [p[0] - nx, p[1] - nz],
+                ],
+                LINE_Y,
+                &|_, _| paint,
+                terrain,
+            );
         }
     }
     if !lines.empty() {
-        out.push(GroundLayer { name: "bayLines".to_string(), material: "paint".to_string(), geo: lines, paint: true, toned: false });
+        out.push(GroundLayer {
+            name: "bayLines".to_string(),
+            material: "paint".to_string(),
+            geo: lines,
+            paint: true,
+            toned: false,
+        });
     }
     out
 }
 
 /// A paved cell (`s` x `t` m from (`x`, `z`)) of tiles paved with `c` into `g`: the stone cut at its joints, each part
 /// toned; a tile laid in part (`part`), only that part of it.
-fn lay_cell(g: &mut Geo, x: f64, z: f64, s: f64, t: f64, c: u8, terrain: Option<&Terrain>, part: Option<&[Poly]>) {
+fn lay_cell(
+    g: &mut Geo,
+    x: f64,
+    z: f64,
+    s: f64,
+    t: f64,
+    c: u8,
+    terrain: Option<&Terrain>,
+    part: Option<&[Poly]>,
+) {
     let l = layer_look(c);
-    for cc in course_cells(x, z, x + s, z + t, if c == Tile::STONE { COURSE } else { 0.0 }) {
+    for cc in course_cells(
+        x,
+        z,
+        x + s,
+        z + t,
+        if c == Tile::STONE { COURSE } else { 0.0 },
+    ) {
         let [a0, b0, a1, b1] = cc.cell;
         let tone = if cc.joint { l.joint } else { l.tone };
-        let tint = move |u: f64, v: f64| tone.at(1.0 + (value_noise(u / 2.3, v / 2.3, 977.0, 0.0) - 0.5) * 2.0 * VARY);
+        let tint = move |u: f64, v: f64| {
+            tone.at(1.0 + (value_noise(u / 2.3, v / 2.3, 977.0, 0.0) - 0.5) * 2.0 * VARY)
+        };
         match part {
-            None => lay(g, &[[a0, b0], [a1, b0], [a1, b1], [a0, b1]], PAVING_Y, &tint, terrain),
+            None => lay(
+                g,
+                &[[a0, b0], [a1, b0], [a1, b1], [a0, b1]],
+                PAVING_Y,
+                &tint,
+                terrain,
+            ),
             Some(parts) => {
                 for q in parts {
                     lay(g, &clip_rect(q, a0, b0, a1, b1), PAVING_Y, &tint, terrain);
@@ -439,7 +598,12 @@ pub struct StreetGround<'a> {
 impl<'a> StreetGround<'a> {
     /// `world`'s paving (`town_paving(&world.into())`, kept by the caller).
     pub fn new(paving: &'a TownPaving) -> Self {
-        StreetGround { paving, shares: shares(paving), keys: RefCell::default(), chunks: RefCell::default() }
+        StreetGround {
+            paving,
+            shares: shares(paving),
+            keys: RefCell::default(),
+            chunks: RefCell::default(),
+        }
     }
 
     /// The chunks the paved ground has a share in (the street plans them at every build).
@@ -482,7 +646,13 @@ impl<'a> StreetGround<'a> {
     /// What chunk `id`'s share of the paved ground is drawn from, as a key ('': none): its tiles, aprons, bays and signs;
     /// with the viewed lot `focus` (whose own paving it draws) where that lot is in it. `layers`: the ground's layers as
     /// well as the signs (the game's street; the menus' town draws its ground whole).
-    pub fn key(&self, world: &WorldStructure, id: f64, focus: Option<usize>, layers: bool) -> String {
+    pub fn key(
+        &self,
+        world: &WorldStructure,
+        id: f64,
+        focus: Option<usize>,
+        layers: bool,
+    ) -> String {
         let cached = self.keys.borrow().get(&(id as i64)).cloned();
         let key = match cached {
             Some(k) => k,
@@ -492,8 +662,14 @@ impl<'a> StreetGround<'a> {
                 let r = chunk_rect(id);
                 let mut codes: Vec<f64> = Vec::new();
                 let mut any = false;
-                let (zs, ze) = (f64::max(0.0, r.z) as usize, f64::min(d as f64, r.z + r.d) as usize);
-                let (xs, xe) = (f64::max(0.0, r.x) as usize, f64::min(w as f64, r.x + r.w) as usize);
+                let (zs, ze) = (
+                    f64::max(0.0, r.z) as usize,
+                    f64::min(d as f64, r.z + r.d) as usize,
+                );
+                let (xs, xe) = (
+                    f64::max(0.0, r.x) as usize,
+                    f64::min(w as f64, r.x + r.w) as usize,
+                );
                 for z in zs..ze {
                     for x in xs..xe {
                         let c = laid.codes[z * w + x];
@@ -507,10 +683,34 @@ impl<'a> StreetGround<'a> {
                     }
                 }
                 let share = self.shares.get(&(id as i64));
-                let aprons: Vec<f64> = share.map(|s| s.aprons.iter().flat_map(|p| p.poly.iter().flat_map(|q| [q[0], q[1]])).collect()).unwrap_or_default();
-                let bays: Vec<f64> = share.map(|s| s.bays.iter().flat_map(|b| b.lines.iter().flat_map(|l| [l[0][0], l[0][1], l[1][0], l[1][1]])).collect()).unwrap_or_default();
-                let signs: Vec<f64> = share.map(|s| s.signs.iter().flatten().copied().collect()).unwrap_or_default();
-                let tiles_key = if any { format!("t{}", hash_numbers(&codes, FNV_OFFSET)) } else { String::new() };
+                let aprons: Vec<f64> = share
+                    .map(|s| {
+                        s.aprons
+                            .iter()
+                            .flat_map(|p| p.poly.iter().flat_map(|q| [q[0], q[1]]))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let bays: Vec<f64> = share
+                    .map(|s| {
+                        s.bays
+                            .iter()
+                            .flat_map(|b| {
+                                b.lines
+                                    .iter()
+                                    .flat_map(|l| [l[0][0], l[0][1], l[1][0], l[1][1]])
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let signs: Vec<f64> = share
+                    .map(|s| s.signs.iter().flatten().copied().collect())
+                    .unwrap_or_default();
+                let tiles_key = if any {
+                    format!("t{}", hash_numbers(&codes, FNV_OFFSET))
+                } else {
+                    String::new()
+                };
                 let rest = if !aprons.is_empty() || !bays.is_empty() {
                     let mut all = aprons;
                     all.push(-1.0);
@@ -520,7 +720,14 @@ impl<'a> StreetGround<'a> {
                     String::new()
                 };
                 let key = if !tiles_key.is_empty() || !rest.is_empty() || !signs.is_empty() {
-                    format!("{tiles_key}|{rest}|{}", if signs.is_empty() { String::new() } else { hash_numbers(&signs, FNV_OFFSET).to_string() })
+                    format!(
+                        "{tiles_key}|{rest}|{}",
+                        if signs.is_empty() {
+                            String::new()
+                        } else {
+                            hash_numbers(&signs, FNV_OFFSET).to_string()
+                        }
+                    )
                 } else {
                     String::new()
                 };
@@ -533,15 +740,34 @@ impl<'a> StreetGround<'a> {
         }
         if !layers {
             let signs = key.split('|').nth(2).unwrap_or("");
-            return if signs.is_empty() { String::new() } else { format!("s{signs}") };
+            return if signs.is_empty() {
+                String::new()
+            } else {
+                format!("s{signs}")
+            };
         }
         let lot = focus.and_then(|f| world.plots.get(f));
-        let Some(lot) = lot.filter(|_| key.starts_with('t')) else { return key };
+        let Some(lot) = lot.filter(|_| key.starts_with('t')) else {
+            return key;
+        };
         let r = chunk_rect(id);
-        let meets = lot.x < r.x + r.w && lot.x + lot.w > r.x && lot.z < r.z + r.d && lot.z + lot.d > r.z;
+        let meets =
+            lot.x < r.x + r.w && lot.x + lot.w > r.x && lot.z < r.z + r.d && lot.z + lot.d > r.z;
         if meets {
             use client_base::js::number_to_string as num;
-            format!("{key}|f{}", hash_string(&format!("{},{},{},{}", num(lot.x), num(lot.z), num(lot.w), num(lot.d)), FNV_OFFSET))
+            format!(
+                "{key}|f{}",
+                hash_string(
+                    &format!(
+                        "{},{},{},{}",
+                        num(lot.x),
+                        num(lot.z),
+                        num(lot.w),
+                        num(lot.d)
+                    ),
+                    FNV_OFFSET
+                )
+            )
         } else {
             key
         }
@@ -550,7 +776,14 @@ impl<'a> StreetGround<'a> {
     /// Chunk `id`'s share of the paved ground: its P signs and, with `layers`, its layers (the viewed lot `focus`'s own
     /// paving left to it), on the ground as the ground tiles draw it where the town follows its land (`terrain`; none: at 0).
     /// Add them to the chunk's plan (`ChunkPlan.batches[PARKING_SIGN]`, `ChunkPlan.ground`).
-    pub fn plan(&self, world: &WorldStructure, id: f64, terrain: Option<&Terrain>, focus: Option<usize>, layers: bool) -> PlanAdds {
+    pub fn plan(
+        &self,
+        world: &WorldStructure,
+        id: f64,
+        terrain: Option<&Terrain>,
+        focus: Option<usize>,
+        layers: bool,
+    ) -> PlanAdds {
         let mut adds = PlanAdds::default();
         if self.key(world, id, focus, layers).is_empty() {
             return adds;
@@ -558,16 +791,40 @@ impl<'a> StreetGround<'a> {
         let share = self.shares.get(&(id as i64));
         for s in share.map(|s| &s.signs[..]).unwrap_or(&[]) {
             let y = terrain.map_or(0.0, |t| t.at(s[0], s[1]));
-            adds.signs.push(if y != 0.0 { vec![s[0], s[1], 1.0, 1.0, s[2], y] } else { vec![s[0], s[1], 1.0, 1.0, s[2]] });
+            adds.signs.push(if y != 0.0 {
+                vec![s[0], s[1], 1.0, 1.0, s[2], y]
+            } else {
+                vec![s[0], s[1], 1.0, 1.0, s[2]]
+            });
         }
         if !layers {
             return adds;
         }
         let lot = focus.and_then(|f| world.plots.get(f));
-        let skip = lot.map(|l| Rect { x: l.x, z: l.z, w: l.w, d: l.d });
+        let skip = lot.map(|l| Rect {
+            x: l.x,
+            z: l.z,
+            w: l.w,
+            d: l.d,
+        });
         let empty = Share::default();
         let r = chunk_rect(id);
-        adds.ground = paving_layers(world, self.paving, Some(Rect { x: r.x, z: r.z, w: r.w, d: r.d }), &LayerOptions { terrain, skip, tiles_only: false, share: Some(share.unwrap_or(&empty)) });
+        adds.ground = paving_layers(
+            world,
+            self.paving,
+            Some(Rect {
+                x: r.x,
+                z: r.z,
+                w: r.w,
+                d: r.d,
+            }),
+            &LayerOptions {
+                terrain,
+                skip,
+                tiles_only: false,
+                share: Some(share.unwrap_or(&empty)),
+            },
+        );
         adds
     }
 }

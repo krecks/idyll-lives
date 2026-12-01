@@ -28,7 +28,10 @@ pub struct View {
 
 /// The distance from (px, pz) to a rectangle (0 inside).
 fn gap(x: f64, z: f64, w: f64, d: f64, px: f64, pz: f64) -> f64 {
-    libm::hypot((x - px).max(0.0).max(px - (x + w)), (z - pz).max(0.0).max(pz - (z + d)))
+    libm::hypot(
+        (x - px).max(0.0).max(px - (x + w)),
+        (z - pz).max(0.0).max(pz - (z + d)),
+    )
 }
 
 /// Moves a lot tree (by up to 2.5 m, staying on the viewed lot) until its trunk is clear of the roads (road,
@@ -37,13 +40,23 @@ fn gap(x: f64, z: f64, w: f64, d: f64, px: f64, pz: f64) -> f64 {
 fn clear_tree_spot(x: f64, z: f64, world: &WorldStructure, view: Option<View>) -> Option<[f64; 2]> {
     let roads = town_roads(world);
     let roads = road_index(&roads);
-    let paths = world.meta.as_ref().and_then(|m| m.paths.as_deref()).unwrap_or(&[]);
+    let paths = world
+        .meta
+        .as_ref()
+        .and_then(|m| m.paths.as_deref())
+        .unwrap_or(&[]);
     let indoor_near = |px: f64, pz: f64, r: f64| -> bool {
         let mut tz = (pz - r).floor();
         while tz <= (pz + r).floor() {
             let mut tx = (px - r).floor();
             while tx <= (px + r).floor() {
-                if !(tx < 0.0 || tz < 0.0 || tx >= world.width || tz >= world.depth || world.rooms[(tz * world.width + tx) as usize] == 0) && gap(tx, tz, 1.0, 1.0, px, pz) < r {
+                if !(tx < 0.0
+                    || tz < 0.0
+                    || tx >= world.width
+                    || tz >= world.depth
+                    || world.rooms[(tz * world.width + tx) as usize] == 0)
+                    && gap(tx, tz, 1.0, 1.0, px, pz) < r
+                {
                     return true;
                 }
                 tx += 1.0;
@@ -53,10 +66,16 @@ fn clear_tree_spot(x: f64, z: f64, world: &WorldStructure, view: Option<View>) -
         false
     };
     let ok = |px: f64, pz: f64| {
-        view.is_none_or(|v| px > v.x + 0.8 && px < v.x + v.w - 0.8 && pz > v.z + 0.8 && pz < v.z + v.d - 0.8)
-            && !roads.on_road(px, pz, TREE_CLEAR_STREET, None)
-            && paths.iter().all(|r| gap(r.x, r.z, r.w, r.d, px, pz) >= TREE_CLEAR_PATH)
-            && world.objects.iter().all(|o| gap(o.x, o.z, o.w, o.d, px, pz) >= TREE_CLEAR_OBJECT)
+        view.is_none_or(|v| {
+            px > v.x + 0.8 && px < v.x + v.w - 0.8 && pz > v.z + 0.8 && pz < v.z + v.d - 0.8
+        }) && !roads.on_road(px, pz, TREE_CLEAR_STREET, None)
+            && paths
+                .iter()
+                .all(|r| gap(r.x, r.z, r.w, r.d, px, pz) >= TREE_CLEAR_PATH)
+            && world
+                .objects
+                .iter()
+                .all(|o| gap(o.x, o.z, o.w, o.d, px, pz) >= TREE_CLEAR_OBJECT)
             && !indoor_near(px, pz, TREE_CLEAR_HOUSE)
     };
     let mut r = 0.0;
@@ -85,7 +104,18 @@ pub fn decor_plants(decor: &[(String, Decor)]) -> Vec<PlantPlacement> {
     decor
         .iter()
         .filter(|(key, _)| key != PETALS)
-        .flat_map(|(key, items)| items.iter().map(move |&[x, z, s, yaw]| PlantPlacement { key: key.clone(), x, y: 0.0, z, sx: s, sy: s, sz: s, yaw }))
+        .flat_map(|(key, items)| {
+            items.iter().map(move |&[x, z, s, yaw]| PlantPlacement {
+                key: key.clone(),
+                x,
+                y: 0.0,
+                z,
+                sx: s,
+                sy: s,
+                sz: s,
+                yaw,
+            })
+        })
         .collect()
 }
 
@@ -94,7 +124,12 @@ pub fn decor_plants(decor: &[(String, Decor)]) -> Vec<PlantPlacement> {
 /// with fallen petals under the two in blossom; each house gets either a clipped hedge along its walls or a mixed
 /// border of shrubs, hydrangeas, roses, lavender, clipped balls and beds of lupins and marigolds. Deterministic per
 /// position. The species in the order they first come.
-pub fn nature_decor(key: &str, items: &[[f64; 4]], world: Option<&WorldStructure>, view: Option<View>) -> Vec<(String, Decor)> {
+pub fn nature_decor(
+    key: &str,
+    items: &[[f64; 4]],
+    world: Option<&WorldStructure>,
+    view: Option<View>,
+) -> Vec<(String, Decor)> {
     let mut out: Vec<(String, Decor)> = Vec::new();
     let mut put = |k: &str, item: [f64; 4]| match out.iter_mut().find(|(o, _)| o == k) {
         Some((_, list)) => list.push(item),
@@ -132,14 +167,26 @@ pub fn nature_decor(key: &str, items: &[[f64; 4]], world: Option<&WorldStructure
         }
     } else if key == "model.bush" && !items.is_empty() {
         // One border style per house (the first shrub's position stands in for the lot).
-        let style = hash((items[0][0] / 8.0).floor(), (items[0][1] / 8.0).floor(), 92.0);
+        let style = hash(
+            (items[0][0] / 8.0).floor(),
+            (items[0][1] / 8.0).floor(),
+            92.0,
+        );
         for item in items {
             let [x, z, s, _] = *item;
             let h = hash((x * 5.0).floor(), (z * 5.0).floor(), 93.0);
             if style < 0.4 {
                 // Hedge segments run along the wall: shrubs sit at x + 0.5 (wall along x) or z + 0.5.
                 let along_x = (x - x.floor() - 0.5).abs() < 0.05;
-                put("model.hedge", [x, z, 0.95 + (s - 0.55) * 0.2, if along_x { 0.0 } else { PI / 2.0 }]);
+                put(
+                    "model.hedge",
+                    [
+                        x,
+                        z,
+                        0.95 + (s - 0.55) * 0.2,
+                        if along_x { 0.0 } else { PI / 2.0 },
+                    ],
+                );
             } else {
                 // A mixed border: green shrubs with hydrangeas, roses, lavender and clipped balls among them, and a
                 // bed of lupins or marigolds here and there.
@@ -162,7 +209,19 @@ pub fn nature_decor(key: &str, items: &[[f64; 4]], world: Option<&WorldStructure
                 } else {
                     "model.garden.marigolds"
                 };
-                put(kind, [x, z, s * if kind.starts_with("model.garden") { 1.25 } else { 1.1 }, item[3]]);
+                put(
+                    kind,
+                    [
+                        x,
+                        z,
+                        s * if kind.starts_with("model.garden") {
+                            1.25
+                        } else {
+                            1.1
+                        },
+                        item[3],
+                    ],
+                );
             }
         }
     } else if !items.is_empty() {
@@ -208,8 +267,24 @@ pub struct Wind {
 pub const WIND: Wind = Wind {
     dir: [0.8, 0.6],
     phase: [0.21, 0.17],
-    gust: Gust { base: 0.6, amp: 0.4, rate: 0.37, phase: 0.5 },
-    sway: [Sway { weight: 0.7, rate: 1.1, phase: 1.0 }, Sway { weight: 0.3, rate: 2.3, phase: 1.7 }],
+    gust: Gust {
+        base: 0.6,
+        amp: 0.4,
+        rate: 0.37,
+        phase: 0.5,
+    },
+    sway: [
+        Sway {
+            weight: 0.7,
+            rate: 1.1,
+            phase: 1.0,
+        },
+        Sway {
+            weight: 0.3,
+            rate: 2.3,
+            phase: 1.7,
+        },
+    ],
     bend: 0.0022,
 };
 
@@ -219,7 +294,9 @@ pub fn wind_kind(material: &str) -> Option<[f64; 4]> {
     match material {
         "material.finish.bark" => Some([WIND.bend, 0.0, 0.0, 0.0]),
         // (A tree's leaf cards, as the leaves they are.)
-        "material.finish.foliage" | "material.finish.leafcards" => Some([WIND.bend, 0.012, 3.1, 1.5]),
+        "material.finish.foliage" | "material.finish.leafcards" => {
+            Some([WIND.bend, 0.012, 3.1, 1.5])
+        }
         _ => None,
     }
 }

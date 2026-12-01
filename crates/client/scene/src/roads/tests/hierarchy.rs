@@ -13,9 +13,41 @@ fn len(r: &RoadPlan) -> f64 {
 #[test]
 fn every_road_in_its_place() {
     let h = road_hierarchy();
-    let kinds: Vec<(String, i8)> = h.roads.iter().map(|r| (format!("{:?}", r.kind.unwrap_or(client_base::protocol_town::RoadKind::Street)), r.oneway.unwrap_or(0))).collect();
-    let want = [("Motorway", 1), ("Motorway", -1), ("Street", 0), ("Ramp", 1), ("Ramp", 1), ("Avenue", 0), ("Street", 0), ("Street", 0), ("Street", 0), ("Street", 1), ("Street", 1), ("Street", 1), ("Street", -1)];
-    assert_eq!(kinds, want.iter().map(|(k, o)| (k.to_string(), *o)).collect::<Vec<_>>());
+    let kinds: Vec<(String, i8)> = h
+        .roads
+        .iter()
+        .map(|r| {
+            (
+                format!(
+                    "{:?}",
+                    r.kind
+                        .unwrap_or(client_base::protocol_town::RoadKind::Street)
+                ),
+                r.oneway.unwrap_or(0),
+            )
+        })
+        .collect();
+    let want = [
+        ("Motorway", 1),
+        ("Motorway", -1),
+        ("Street", 0),
+        ("Ramp", 1),
+        ("Ramp", 1),
+        ("Avenue", 0),
+        ("Street", 0),
+        ("Street", 0),
+        ("Street", 0),
+        ("Street", 1),
+        ("Street", 1),
+        ("Street", 1),
+        ("Street", -1),
+    ];
+    assert_eq!(
+        kinds,
+        want.iter()
+            .map(|(k, o)| (k.to_string(), *o))
+            .collect::<Vec<_>>()
+    );
     for r in &h.roads {
         assert_eq!(r.width, kind_info(r.kind).width);
         for [x, z] in &r.points {
@@ -41,7 +73,10 @@ fn the_motorway_two_carriageways_9_m_apart_over_the_street_and_the_river() {
         assert!(b[0] < RIVER_X - MOTORWAY_X0);
         assert!(b[1] > RIVER_X + RIVER_W - MOTORWAY_X0);
         // (And the street knows it passes under.)
-        assert_eq!(street.crosses.as_ref().unwrap()[i].road, if i == 0 { MOTORWAY_EAST } else { MOTORWAY_WEST } as f64);
+        assert_eq!(
+            street.crosses.as_ref().unwrap()[i].road,
+            if i == 0 { MOTORWAY_EAST } else { MOTORWAY_WEST } as f64
+        );
     }
 }
 
@@ -49,7 +84,10 @@ fn the_motorway_two_carriageways_9_m_apart_over_the_street_and_the_river() {
 fn laid_for_traffic_on_the_right_each_carriageway_the_other_on_the_left_its_ramp_to_its_right() {
     let h = road_hierarchy();
     let middle = |r: &RoadPlan| point_at(&r.points, len(r) / 2.0, &lengths(&r.points));
-    for (ri, other, ramp) in [(MOTORWAY_EAST, MOTORWAY_WEST, OFF_RAMP), (MOTORWAY_WEST, MOTORWAY_EAST, ON_RAMP)] {
+    for (ri, other, ramp) in [
+        (MOTORWAY_EAST, MOTORWAY_WEST, OFF_RAMP),
+        (MOTORWAY_WEST, MOTORWAY_EAST, ON_RAMP),
+    ] {
         let r = &h.roads[ri];
         let m = middle(r);
         let (p, t) = (m.p, m.t);

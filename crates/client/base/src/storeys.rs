@@ -174,7 +174,10 @@ mod tests {
         assert_eq!(storey_row(&w, 0.0), 0.0);
         assert_eq!(storey_row(&w, 1.0), 20.0);
         // Goldens from `bun -e` over core/protocol.ts.
-        assert_eq!([35.0, 39.5, -1.0].map(|z| storey_of_row(&w, z)), [2.0, 2.0, 0.0]);
+        assert_eq!(
+            [35.0, 39.5, -1.0].map(|z| storey_of_row(&w, z)),
+            [2.0, 2.0, 0.0]
+        );
         assert_eq!(storey_row(&w, 2.0), 30.0);
         let flat = StoreyLayout {
             depth: 10.0,
@@ -201,6 +204,9 @@ mod tests {
             (3.5, 4.5)
         );
         assert_eq!(object_centre(2.0, 3.0, 2.0, 4.0, None), (3.0, 5.0));
-        assert_eq!(object_centre(1.0, 1.0, 1.0, 1.0, Some([120.0, -0.3])), (2.7, 1.497));
+        assert_eq!(
+            object_centre(1.0, 1.0, 1.0, 1.0, Some([120.0, -0.3])),
+            (2.7, 1.497)
+        );
     }
 }

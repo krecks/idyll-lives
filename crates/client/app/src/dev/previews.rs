@@ -34,7 +34,9 @@ impl Spec {
         Ok(Spec {
             count: q.num("count").map_or(12, |n| n.max(0.0) as usize),
             ids: q.list("ids"),
-            stage: q.get("stage").map(|g| if g == "female" { "female" } else { "male" }),
+            stage: q
+                .get("stage")
+                .map(|g| if g == "female" { "female" } else { "male" }),
             zoom: q.num("zoom").unwrap_or(0.0),
             bald: q.has("bald"),
             close_up: q.get("hd") != Some("0"),
@@ -45,7 +47,10 @@ impl Spec {
     pub fn looks() -> [(&'static str, f64); 8] {
         std::array::from_fn(|i| {
             let seed = i + 1;
-            (if seed % 2 == 1 { "male" } else { "female" }, (seed * 7919) as f64)
+            (
+                if seed % 2 == 1 { "male" } else { "female" },
+                (seed * 7919) as f64,
+            )
         })
     }
 }
@@ -68,7 +73,11 @@ pub fn cells(portraits: usize, thumbnails: usize, width: f32) -> Vec<[f32; 3]> {
         let first = top + PAD[0] + HEADING;
         for i in 0..n {
             let (row, col) = ((i / per) as f32, (i % per) as f32);
-            out.push([PAD[1] + col * (SIDE + GAP), first + row * (SIDE + CAPTION + GAP), SIDE]);
+            out.push([
+                PAD[1] + col * (SIDE + GAP),
+                first + row * (SIDE + CAPTION + GAP),
+                SIDE,
+            ]);
         }
         let rows = n.div_ceil(per) as f32;
         top = first + rows * (SIDE + CAPTION) + (rows - 1.0).max(0.0) * GAP + PAD[0];
@@ -82,10 +91,19 @@ mod tests {
 
     #[test]
     fn the_catalogue_set_lies_as_the_ts_page_does() {
-        let spec = Spec::of(&Query::of("http://x/rs/?dev=previews&ids=sofa,armchairWingback")).expect("flags");
+        let spec = Spec::of(&Query::of(
+            "http://x/rs/?dev=previews&ids=sofa,armchairWingback",
+        ))
+        .expect("flags");
         assert_eq!(spec.ids.as_ref().map(Vec::len), Some(2));
-        let staged = Spec::of(&Query::of("http://x/rs/?dev=previews&stage=female&zoom=1&bald")).expect("flags");
-        assert_eq!((staged.stage, staged.zoom, staged.bald, staged.close_up), (Some("female"), 1.0, true, true));
+        let staged = Spec::of(&Query::of(
+            "http://x/rs/?dev=previews&stage=female&zoom=1&bald",
+        ))
+        .expect("flags");
+        assert_eq!(
+            (staged.stage, staged.zoom, staged.bald, staged.close_up),
+            (Some("female"), 1.0, true, true)
+        );
         assert_eq!(Spec::looks()[0], ("male", 7919.0));
         assert_eq!(Spec::looks()[1].0, "female");
         // The TS page at 1920 px (its picture, `render.mjs --pages previews-catalogue`): portraits at y 37, 148 px

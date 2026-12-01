@@ -322,7 +322,10 @@ pub fn paint_slots(entry: Option<&ModelEntry>) -> Vec<PaintSlot> {
                             Some(c) => c.to_uppercase().chain(chars).collect(),
                             None => String::new(),
                         };
-                        PaintSlot { material: name.clone(), label }
+                        PaintSlot {
+                            material: name.clone(),
+                            label,
+                        }
                     }
                     PaintItem::Slot(slot) => slot.clone(),
                 })
@@ -340,9 +343,16 @@ mod tests {
     #[test]
     fn paint_slots_names_and_slots() {
         let entry: ModelEntry =
-            serde_json::from_str(r#"{"paint":["body",{"material":"stone","label":"Worktop"}]}"#).unwrap();
+            serde_json::from_str(r#"{"paint":["body",{"material":"stone","label":"Worktop"}]}"#)
+                .unwrap();
         let slots = paint_slots(Some(&entry));
-        assert_eq!(slots[0], PaintSlot { material: "body".into(), label: "Body".into() });
+        assert_eq!(
+            slots[0],
+            PaintSlot {
+                material: "body".into(),
+                label: "Body".into()
+            }
+        );
         assert_eq!(slots[1].label, "Worktop");
         assert!(paint_slots(None).is_empty());
         assert!(paint_slots(Some(&ModelEntry::default())).is_empty());
@@ -354,7 +364,17 @@ mod tests {
             r#"{"version":1,"entries":{"b":{"type":"icon","url":"x.svg","mode":"image"},"a":{"type":"model","url":"a.glb","rotationY":90}}}"#,
         )
         .unwrap();
-        let types: Vec<_> = m.entries.entries().map(|(k, v)| (k.to_string(), v.asset_type())).collect();
-        assert_eq!(types, vec![("b".to_string(), AssetType::Icon), ("a".to_string(), AssetType::Model)]);
+        let types: Vec<_> = m
+            .entries
+            .entries()
+            .map(|(k, v)| (k.to_string(), v.asset_type()))
+            .collect();
+        assert_eq!(
+            types,
+            vec![
+                ("b".to_string(), AssetType::Icon),
+                ("a".to_string(), AssetType::Model)
+            ]
+        );
     }
 }

@@ -12,22 +12,55 @@ use crate::text::Style;
 use client_base::quality::GraphicsPreset;
 use client_base::render_types::Shading;
 use client_base::resolution::RESOLUTIONS;
-use client_base::settings::{DEFAULT_SETTINGS, Device, DirectControl, DirectorPace, Settings, VoiceWriter};
+use client_base::settings::{
+    DEFAULT_SETTINGS, Device, DirectControl, DirectorPace, Settings, VoiceWriter,
+};
 
 /// Each page: its tab and the settings "Reset this page" puts back (their stored names).
 const PAGES: [(&str, &[&str]); 7] = [
-    ("Performance", &["graphics", "shading", "resolution", "fpsCap"]),
+    (
+        "Performance",
+        &["graphics", "shading", "resolution", "fpsCap"],
+    ),
     ("Gameplay", &["autonomy", "autosaveMinutes"]),
     (
         "Camera & time",
-        &["directorDelay", "directorPace", "hideHudWhileWatching", "autoSlow", "skipQuietHours", "pauseOnBlur"],
+        &[
+            "directorDelay",
+            "directorPace",
+            "hideHudWhileWatching",
+            "autoSlow",
+            "skipQuietHours",
+            "pauseOnBlur",
+        ],
     ),
-    ("Interface", &["uiScale", "clock24h", "reducedMotion", "showFps"]),
+    (
+        "Interface",
+        &["uiScale", "clock24h", "reducedMotion", "showFps"],
+    ),
     (
         "Audio",
-        &["masterVolume", "sound", "effectsVolume", "worldSound", "worldVolume", "musicVolume", "muteInBackground"],
+        &[
+            "masterVolume",
+            "sound",
+            "effectsVolume",
+            "worldSound",
+            "worldVolume",
+            "musicVolume",
+            "muteInBackground",
+        ],
     ),
-    ("Voices", &["voices", "voiceDevice", "voiceVolume", "voiceWriter", "llmDevice", "subtitles"]),
+    (
+        "Voices",
+        &[
+            "voices",
+            "voiceDevice",
+            "voiceVolume",
+            "voiceWriter",
+            "llmDevice",
+            "subtitles",
+        ],
+    ),
     ("Controls", &["directControl", "cameraSensitivity"]),
 ];
 
@@ -39,7 +72,10 @@ const NEXT_LOAD: &str = "Next load";
 
 /// `keys` of `s` put back to the defaults (through the stored names).
 pub fn reset(s: &Settings, keys: &[&str]) -> Settings {
-    let (Ok(mut now), Ok(default)) = (serde_json::to_value(s), serde_json::to_value(DEFAULT_SETTINGS)) else {
+    let (Ok(mut now), Ok(default)) = (
+        serde_json::to_value(s),
+        serde_json::to_value(DEFAULT_SETTINGS),
+    ) else {
         return s.clone();
     };
     for key in keys {
@@ -51,7 +87,12 @@ pub fn reset(s: &Settings, keys: &[&str]) -> Settings {
 }
 
 /// A segmented control of `options`, picking `value`. Whether it changed.
-fn pick<T: PartialEq + Copy>(b: &mut Build, label: &str, options: &[(&str, T)], value: &mut T) -> bool {
+fn pick<T: PartialEq + Copy>(
+    b: &mut Build,
+    label: &str,
+    options: &[(&str, T)],
+    value: &mut T,
+) -> bool {
     let mut at = options.iter().position(|(_, v)| v == value).unwrap_or(0);
     let list: Vec<(&str, bool)> = options.iter().map(|(l, _)| (*l, false)).collect();
     if b.segmented(label, &list, &mut at, false) {
@@ -109,7 +150,14 @@ fn row(
                 b.add(El::text(hint, SMALL, TEXT_MUTED).wrapped().leading(1.4));
             }
         });
-        b.with(El::row().gap(8.0).align(AlignItems::CENTER).fixed().class("control"), control);
+        b.with(
+            El::row()
+                .gap(8.0)
+                .align(AlignItems::CENTER)
+                .fixed()
+                .class("control"),
+            control,
+        );
     });
 }
 
@@ -137,70 +185,115 @@ fn volume(b: &mut Build, label: &str, value: &mut f64, disabled: bool) {
             b.slider(label, &mut same, 0.0, 1.0, 0.05);
         }
     });
-    b.add(El::text(&format!("{}%", (*value * 100.0).round()), SMALL, TEXT_MUTED).w(40.0).tabular());
+    b.add(
+        El::text(&format!("{}%", (*value * 100.0).round()), SMALL, TEXT_MUTED)
+            .w(40.0)
+            .tabular(),
+    );
 }
 
 pub(super) fn settings(b: &mut Build, s: &mut Shell) {
-    b.with(El::row().key("settings").gap(24.0).align(AlignItems::START).class("settings"), |b| {
-        b.with(El::column().key("nav").w(200.0).gap(12.0).fixed().named("Settings").role("navigation"), |b| {
-            let tabs: Vec<&str> = PAGES.iter().map(|(t, _)| *t).collect();
-            if b.tabs("Settings pages", &tabs, &mut s.page, true) {
-                s.confirm_reset = false;
-            }
-            let (label, keys) = PAGES[s.page.min(PAGES.len() - 1)];
-            if s.confirm_reset {
-                b.with(El::column().gap(8.0).role("alert"), |b| {
-                    b.add(El::text(&format!("Put {label} back to the defaults?"), SMALL, TEXT).wrapped());
-                    b.with(El::row().gap(6.0), |b| {
-                        if b.button(Button::new("Reset").tone(Tone::Danger)).clicked {
-                            s.settings = reset(&s.settings, keys);
-                            s.fps_custom_on = false;
-                            s.confirm_reset = false;
-                        }
-                        if b.button(Button::new("Keep").tone(Tone::Ghost)).clicked {
-                            s.confirm_reset = false;
-                        }
-                    });
-                });
-            } else if b.button(Button::new("Reset this page").tone(Tone::Ghost).class("reset")).clicked {
-                s.confirm_reset = true;
-            }
-        });
-        b.with(El::column().key("page").grow().min_w(0.0).role("tabpanel"), |b| {
-            let restart = s.screen == Screen::Game && s.graphics_at_open.is_some_and(|g| g != s.settings.graphics);
-            if restart {
-                const NOTICE: &str = "Some changes apply the next time you start or load a game.";
-                b.add(
-                    El::text(NOTICE, SMALL, rgb(0x7a5a12, 1.0))
-                        .access(Kind::Box, NOTICE)
-                        .role("status")
-                        .wrapped()
-                        .pad_xy(12.0, 8.0)
-                        .bg(rgb(0xf0b54a, 0.16), RADIUS_SM)
-                        .class("notice"),
-                );
-            }
-            match s.page {
-                0 => performance(b, s),
-                1 => gameplay(b, s),
-                2 => camera(b, s),
-                3 => interface(b, s),
-                4 => audio(b, s),
-                5 => voices(b, s),
-                _ => controls(b, s),
-            }
-        });
-    });
+    b.with(
+        El::row()
+            .key("settings")
+            .gap(24.0)
+            .align(AlignItems::START)
+            .class("settings"),
+        |b| {
+            b.with(
+                El::column()
+                    .key("nav")
+                    .w(200.0)
+                    .gap(12.0)
+                    .fixed()
+                    .named("Settings")
+                    .role("navigation"),
+                |b| {
+                    let tabs: Vec<&str> = PAGES.iter().map(|(t, _)| *t).collect();
+                    if b.tabs("Settings pages", &tabs, &mut s.page, true) {
+                        s.confirm_reset = false;
+                    }
+                    let (label, keys) = PAGES[s.page.min(PAGES.len() - 1)];
+                    if s.confirm_reset {
+                        b.with(El::column().gap(8.0).role("alert"), |b| {
+                            b.add(
+                                El::text(
+                                    &format!("Put {label} back to the defaults?"),
+                                    SMALL,
+                                    TEXT,
+                                )
+                                .wrapped(),
+                            );
+                            b.with(El::row().gap(6.0), |b| {
+                                if b.button(Button::new("Reset").tone(Tone::Danger)).clicked {
+                                    s.settings = reset(&s.settings, keys);
+                                    s.fps_custom_on = false;
+                                    s.confirm_reset = false;
+                                }
+                                if b.button(Button::new("Keep").tone(Tone::Ghost)).clicked {
+                                    s.confirm_reset = false;
+                                }
+                            });
+                        });
+                    } else if b
+                        .button(
+                            Button::new("Reset this page")
+                                .tone(Tone::Ghost)
+                                .class("reset"),
+                        )
+                        .clicked
+                    {
+                        s.confirm_reset = true;
+                    }
+                },
+            );
+            b.with(
+                El::column().key("page").grow().min_w(0.0).role("tabpanel"),
+                |b| {
+                    let restart = s.screen == Screen::Game
+                        && s.graphics_at_open.is_some_and(|g| g != s.settings.graphics);
+                    if restart {
+                        const NOTICE: &str =
+                            "Some changes apply the next time you start or load a game.";
+                        b.add(
+                            El::text(NOTICE, SMALL, rgb(0x7a5a12, 1.0))
+                                .access(Kind::Box, NOTICE)
+                                .role("status")
+                                .wrapped()
+                                .pad_xy(12.0, 8.0)
+                                .bg(rgb(0xf0b54a, 0.16), RADIUS_SM)
+                                .class("notice"),
+                        );
+                    }
+                    match s.page {
+                        0 => performance(b, s),
+                        1 => gameplay(b, s),
+                        2 => camera(b, s),
+                        3 => interface(b, s),
+                        4 => audio(b, s),
+                        5 => voices(b, s),
+                        _ => controls(b, s),
+                    }
+                },
+            );
+        },
+    );
 }
 
 fn performance(b: &mut Build, s: &mut Shell) {
-    b.paragraph("If the game stutters, pick Low or a lower resolution.", SMALL, TEXT_MUTED);
+    b.paragraph(
+        "If the game stutters, pick Low or a lower resolution.",
+        SMALL,
+        TEXT_MUTED,
+    );
     let st = &mut s.settings;
     section(b, "Quality", |b| {
         let hint = match st.graphics {
             GraphicsPreset::Low => "For older laptops: simpler shadows, edges and lamps.",
             GraphicsPreset::Medium => "For most computers: the full look.",
-            GraphicsPreset::High => "For strong graphics cards: sharper shadows, and two mirrors reflect the room smoothly.",
+            GraphicsPreset::High => {
+                "For strong graphics cards: sharper shadows, and two mirrors reflect the room smoothly."
+            }
         };
         row(
             b,
@@ -213,7 +306,11 @@ fn performance(b: &mut Build, s: &mut Shell) {
                 pick(
                     b,
                     "Graphics",
-                    &[("Low", GraphicsPreset::Low), ("Medium", GraphicsPreset::Medium), ("High", GraphicsPreset::High)],
+                    &[
+                        ("Low", GraphicsPreset::Low),
+                        ("Medium", GraphicsPreset::Medium),
+                        ("High", GraphicsPreset::High),
+                    ],
                     &mut st.graphics,
                 );
             },
@@ -226,7 +323,12 @@ fn performance(b: &mut Build, s: &mut Shell) {
             &[],
             false,
             |b| {
-                pick(b, "Shading", &[("Classic", Shading::Classic), ("Soft", Shading::Soft)], &mut st.shading);
+                pick(
+                    b,
+                    "Shading",
+                    &[("Classic", Shading::Classic), ("Soft", Shading::Soft)],
+                    &mut st.shading,
+                );
             },
         );
         row(
@@ -238,7 +340,8 @@ fn performance(b: &mut Build, s: &mut Shell) {
             false,
             |b| {
                 let labels: Vec<String> = RESOLUTIONS.iter().map(|r| format!("{r}p")).collect();
-                let options: Vec<(&str, f64)> = labels.iter().map(String::as_str).zip(RESOLUTIONS).collect();
+                let options: Vec<(&str, f64)> =
+                    labels.iter().map(String::as_str).zip(RESOLUTIONS).collect();
                 pick(b, "Resolution", &options, &mut st.resolution);
             },
         );
@@ -251,8 +354,21 @@ fn performance(b: &mut Build, s: &mut Shell) {
             false,
             |b| {
                 let custom = s.fps_custom_on || !FPS_PRESETS.contains(&st.fps_cap);
-                let mut at = if custom { 4 } else { FPS_PRESETS.iter().position(|f| *f == st.fps_cap).unwrap_or(1) };
-                let options = [("30", false), ("60", false), ("120", false), ("No cap", false), ("Custom", false)];
+                let mut at = if custom {
+                    4
+                } else {
+                    FPS_PRESETS
+                        .iter()
+                        .position(|f| *f == st.fps_cap)
+                        .unwrap_or(1)
+                };
+                let options = [
+                    ("30", false),
+                    ("60", false),
+                    ("120", false),
+                    ("No cap", false),
+                    ("Custom", false),
+                ];
                 if b.segmented("Frame rate cap", &options, &mut at, false) {
                     s.fps_custom_on = at == 4;
                     if at < 4 {
@@ -261,14 +377,24 @@ fn performance(b: &mut Build, s: &mut Shell) {
                         if s.fps_custom.is_empty() {
                             s.fps_custom = "90".into();
                         }
-                        st.fps_cap = s.fps_custom.parse().unwrap_or(90.0f64).clamp(FPS_MIN, FPS_MAX).round();
+                        st.fps_cap = s
+                            .fps_custom
+                            .parse()
+                            .unwrap_or(90.0f64)
+                            .clamp(FPS_MIN, FPS_MAX)
+                            .round();
                     }
                 }
                 if custom {
                     if s.fps_custom.is_empty() {
                         s.fps_custom = st.fps_cap.to_string();
                     }
-                    let typed = b.field(Field::new("Frames per second").kind("number").class("input fps"), &mut s.fps_custom);
+                    let typed = b.field(
+                        Field::new("Frames per second")
+                            .kind("number")
+                            .class("input fps"),
+                        &mut s.fps_custom,
+                    );
                     if typed.changed
                         && let Ok(n) = s.fps_custom.parse::<f64>()
                         && n.is_finite()
@@ -285,34 +411,105 @@ fn performance(b: &mut Build, s: &mut Shell) {
 fn gameplay(b: &mut Build, s: &mut Shell) {
     let st = &mut s.settings;
     section(b, "Residents", |b| {
-        row(b, "Free will", "Residents look after needs, friends and work themselves.", "Neighbours always do.", &[], false, |b| {
-            b.toggle("Free will", &mut st.autonomy);
-        });
+        row(
+            b,
+            "Free will",
+            "Residents look after needs, friends and work themselves.",
+            "Neighbours always do.",
+            &[],
+            false,
+            |b| {
+                b.toggle("Free will", &mut st.autonomy);
+            },
+        );
     });
     section(b, "Saving", |b| {
-        row(b, "Autosave", "Into a single autosave slot.", "", &[], false, |b| {
-            pick(b, "Autosave", &[("Off", 0.0), ("2 min", 2.0), ("5 min", 5.0), ("10 min", 10.0)], &mut st.autosave_minutes);
-        });
+        row(
+            b,
+            "Autosave",
+            "Into a single autosave slot.",
+            "",
+            &[],
+            false,
+            |b| {
+                pick(
+                    b,
+                    "Autosave",
+                    &[
+                        ("Off", 0.0),
+                        ("2 min", 2.0),
+                        ("5 min", 5.0),
+                        ("10 min", 10.0),
+                    ],
+                    &mut st.autosave_minutes,
+                );
+            },
+        );
     });
 }
 
 fn camera(b: &mut Build, s: &mut Shell) {
     let st = &mut s.settings;
     section(b, "Camera in Live", |b| {
-        row(b, "Back to watching", "With no input this long, the camera follows life at home.", "Any input takes it back.", &[], false, |b| {
-            pick(b, "Back to watching", &[("Off", 0.0), ("20 s", 20.0), ("45 s", 45.0), ("90 s", 90.0)], &mut st.director_delay);
-        });
-        row(b, "Camera pace", "Calm lingers on each moment; lively moves on sooner.", "", &[], false, |b| {
-            pick(b, "Camera pace", &[("Calm", DirectorPace::Calm), ("Lively", DirectorPace::Lively)], &mut st.director_pace);
-        });
-        row(b, "Quiet interface", "The interface fades while the camera watches.", "Move the mouse to bring it back.", &[], false, |b| {
-            b.toggle("Quiet interface", &mut st.hide_hud_while_watching);
-        });
+        row(
+            b,
+            "Back to watching",
+            "With no input this long, the camera follows life at home.",
+            "Any input takes it back.",
+            &[],
+            false,
+            |b| {
+                pick(
+                    b,
+                    "Back to watching",
+                    &[("Off", 0.0), ("20 s", 20.0), ("45 s", 45.0), ("90 s", 90.0)],
+                    &mut st.director_delay,
+                );
+            },
+        );
+        row(
+            b,
+            "Camera pace",
+            "Calm lingers on each moment; lively moves on sooner.",
+            "",
+            &[],
+            false,
+            |b| {
+                pick(
+                    b,
+                    "Camera pace",
+                    &[
+                        ("Calm", DirectorPace::Calm),
+                        ("Lively", DirectorPace::Lively),
+                    ],
+                    &mut st.director_pace,
+                );
+            },
+        );
+        row(
+            b,
+            "Quiet interface",
+            "The interface fades while the camera watches.",
+            "Move the mouse to bring it back.",
+            &[],
+            false,
+            |b| {
+                b.toggle("Quiet interface", &mut st.hide_hud_while_watching);
+            },
+        );
     });
     section(b, "Time", |b| {
-        row(b, "Slow down for big moments", "A first kiss, a new job or a fight at home plays at normal speed.", "", &[], false, |b| {
-            b.toggle("Slow down for big moments", &mut st.auto_slow);
-        });
+        row(
+            b,
+            "Slow down for big moments",
+            "A first kiss, a new job or a fight at home plays at normal speed.",
+            "",
+            &[],
+            false,
+            |b| {
+                b.toggle("Slow down for big moments", &mut st.auto_slow);
+            },
+        );
         row(
             b,
             "Super speed when quiet",
@@ -341,44 +538,119 @@ fn camera(b: &mut Build, s: &mut Shell) {
 fn interface(b: &mut Build, s: &mut Shell) {
     let st = &mut s.settings;
     section(b, "Display", |b| {
-        row(b, "Interface size", "Scales menus and the HUD.", "", &[], false, |b| {
-            pick(b, "Interface size", &[("S", 0.9), ("M", 1.0), ("L", 1.1), ("XL", 1.25)], &mut st.ui_scale);
-        });
-        row(b, "First-use tips", "Show the tips for each panel again.", "", &[], false, |b| {
-            if b.button(Button::new("Show again").tone(Tone::Ghost).disabled(st.tips_seen.is_empty())).clicked {
-                st.tips_seen.clear();
-            }
-        });
-        row(b, "24-hour clock", "Otherwise AM / PM.", "", &[], false, |b| {
-            b.toggle("24-hour clock", &mut st.clock24h);
-        });
-        row(b, "Reduce motion", "Turns off interface animations.", "", &[], false, |b| {
-            b.toggle("Reduce motion", &mut st.reduced_motion);
-        });
+        row(
+            b,
+            "Interface size",
+            "Scales menus and the HUD.",
+            "",
+            &[],
+            false,
+            |b| {
+                pick(
+                    b,
+                    "Interface size",
+                    &[("S", 0.9), ("M", 1.0), ("L", 1.1), ("XL", 1.25)],
+                    &mut st.ui_scale,
+                );
+            },
+        );
+        row(
+            b,
+            "First-use tips",
+            "Show the tips for each panel again.",
+            "",
+            &[],
+            false,
+            |b| {
+                if b.button(
+                    Button::new("Show again")
+                        .tone(Tone::Ghost)
+                        .disabled(st.tips_seen.is_empty()),
+                )
+                .clicked
+                {
+                    st.tips_seen.clear();
+                }
+            },
+        );
+        row(
+            b,
+            "24-hour clock",
+            "Otherwise AM / PM.",
+            "",
+            &[],
+            false,
+            |b| {
+                b.toggle("24-hour clock", &mut st.clock24h);
+            },
+        );
+        row(
+            b,
+            "Reduce motion",
+            "Turns off interface animations.",
+            "",
+            &[],
+            false,
+            |b| {
+                b.toggle("Reduce motion", &mut st.reduced_motion);
+            },
+        );
     });
     section(b, "Diagnostics", |b| {
-        row(b, "Performance overlay", "Frame rate, draw calls and graphics backend (F3).", "", &[], false, |b| {
-            b.toggle("Performance overlay", &mut st.show_fps);
-        });
+        row(
+            b,
+            "Performance overlay",
+            "Frame rate, draw calls and graphics backend (F3).",
+            "",
+            &[],
+            false,
+            |b| {
+                b.toggle("Performance overlay", &mut st.show_fps);
+            },
+        );
     });
 }
 
 fn audio(b: &mut Build, s: &mut Shell) {
     let st = &mut s.settings;
     section(b, "Sound", |b| {
-        row(b, "Master volume", "Every sound in the game.", "", &[], false, |b| {
-            volume(b, "Master volume", &mut st.master_volume, false);
-        });
-        row(b, "Sound effects", "Little sounds for menus, the clock, money, buying and building.", "", &[], false, |b| {
-            b.toggle("Sound effects", &mut st.sound);
-        });
+        row(
+            b,
+            "Master volume",
+            "Every sound in the game.",
+            "",
+            &[],
+            false,
+            |b| {
+                volume(b, "Master volume", &mut st.master_volume, false);
+            },
+        );
+        row(
+            b,
+            "Sound effects",
+            "Little sounds for menus, the clock, money, buying and building.",
+            "",
+            &[],
+            false,
+            |b| {
+                b.toggle("Sound effects", &mut st.sound);
+            },
+        );
         let off = !st.sound;
         row(b, "Effects volume", "", "", &[], off, |b| {
             volume(b, "Effects volume", &mut st.effects_volume, off);
         });
-        row(b, "Sounds of the world", "Birds by day, crickets at night, a pan sizzling, the TV.", "", &[], false, |b| {
-            b.toggle("Sounds of the world", &mut st.world_sound);
-        });
+        row(
+            b,
+            "Sounds of the world",
+            "Birds by day, crickets at night, a pan sizzling, the TV.",
+            "",
+            &[],
+            false,
+            |b| {
+                b.toggle("Sounds of the world", &mut st.world_sound);
+            },
+        );
         let off = !st.world_sound;
         row(b, "World volume", "", "", &[], off, |b| {
             volume(b, "World volume", &mut st.world_volume, off);
@@ -410,7 +682,13 @@ fn audio(b: &mut Build, s: &mut Shell) {
 
 /// The voice model's line (`modelStatus`): downloading, failed, where it runs, or what it would download.
 fn model_status(v: &VoiceTry, device: Device) -> String {
-    let on = |cpu: bool| if cpu { "this computer's processor" } else { "this computer's graphics card" };
+    let on = |cpu: bool| {
+        if cpu {
+            "this computer's processor"
+        } else {
+            "this computer's graphics card"
+        }
+    };
     match v.state {
         VoiceState::Loading => format!("Downloading… {} %", (v.progress * 100.0).round()),
         VoiceState::Error => format!("Couldn't load the voice: {}", v.error),
@@ -441,7 +719,11 @@ pub(super) fn bench_text(v: &VoiceTry) -> String {
     };
     format!(
         "{}: {:.1} s per line, {:.1}× real time, {verdict}",
-        if b.on_cpu { "On the processor" } else { "On the graphics card" },
+        if b.on_cpu {
+            "On the processor"
+        } else {
+            "On the graphics card"
+        },
         b.line_ms / 1000.0,
         1.0 / b.rtf
     )
@@ -463,9 +745,13 @@ fn voices(b: &mut Build, s: &mut Shell) {
         );
         if st.voices {
             let hint = match st.voice_device {
-                Device::Auto => "Auto uses the graphics card, and steps down to the processor if it is missing or too slow.",
+                Device::Auto => {
+                    "Auto uses the graphics card, and steps down to the processor if it is missing or too slow."
+                }
                 Device::Gpu => "The graphics card makes a line in a fraction of a second.",
-                Device::Cpu => "The processor keeps up with speech, but uses more power than the graphics card.",
+                Device::Cpu => {
+                    "The processor keeps up with speech, but uses more power than the graphics card."
+                }
             };
             row(
                 b,
@@ -478,7 +764,11 @@ fn voices(b: &mut Build, s: &mut Shell) {
                     pick(
                         b,
                         "Runs on",
-                        &[("Auto", Device::Auto), ("Graphics card", Device::Gpu), ("Processor", Device::Cpu)],
+                        &[
+                            ("Auto", Device::Auto),
+                            ("Graphics card", Device::Gpu),
+                            ("Processor", Device::Cpu),
+                        ],
                         &mut st.voice_device,
                     );
                 },
@@ -501,16 +791,35 @@ fn voices(b: &mut Build, s: &mut Shell) {
                             VoiceState::Error => "Failed",
                             _ => "Not loaded",
                         };
-                        b.add(El::text(said, Style::new(13.0, 600), TEXT).fixed().access(Kind::Box, said).role("status"));
+                        b.add(
+                            El::text(said, Style::new(13.0, 600), TEXT)
+                                .fixed()
+                                .access(Kind::Box, said)
+                                .role("status"),
+                        );
                     }
                 },
             );
             row(b, "Try the voices", &bench_text(v), "", &[], false, |b| {
                 b.with(El::row().gap(8.0).fixed(), |b| {
-                    if b.button(Button::new("Hear a sample").tone(Tone::Ghost).busy(v.sampling).disabled(v.sampling)).clicked {
+                    if b.button(
+                        Button::new("Hear a sample")
+                            .tone(Tone::Ghost)
+                            .busy(v.sampling)
+                            .disabled(v.sampling),
+                    )
+                    .clicked
+                    {
                         asks.push(Ask::VoiceSample);
                     }
-                    if b.button(Button::new("Speed test").tone(Tone::Ghost).busy(v.testing).disabled(v.testing)).clicked {
+                    if b.button(
+                        Button::new("Speed test")
+                            .tone(Tone::Ghost)
+                            .busy(v.testing)
+                            .disabled(v.testing),
+                    )
+                    .clicked
+                    {
                         asks.push(Ask::VoiceSpeedTest);
                     }
                 });
@@ -521,7 +830,11 @@ fn voices(b: &mut Build, s: &mut Shell) {
         return;
     }
     section(b, "What residents say", |b| {
-        let badges: &[&str] = if st.voice_writer == VoiceWriter::Llm { &["Experimental"] } else { &[] };
+        let badges: &[&str] = if st.voice_writer == VoiceWriter::Llm {
+            &["Experimental"]
+        } else {
+            &[]
+        };
         row(
             b,
             "Lines",
@@ -530,19 +843,39 @@ fn voices(b: &mut Build, s: &mut Shell) {
             badges,
             false,
             |b| {
-                pick(b, "Lines", &[("Hand-written", VoiceWriter::Lines), ("Language model", VoiceWriter::Llm)], &mut st.voice_writer);
+                pick(
+                    b,
+                    "Lines",
+                    &[
+                        ("Hand-written", VoiceWriter::Lines),
+                        ("Language model", VoiceWriter::Llm),
+                    ],
+                    &mut st.voice_writer,
+                );
             },
         );
-        row(b, "Subtitles", "Spoken lines also show in the speech bubble.", "", &[], false, |b| {
-            b.toggle("Subtitles", &mut st.subtitles);
-        });
+        row(
+            b,
+            "Subtitles",
+            "Spoken lines also show in the speech bubble.",
+            "",
+            &[],
+            false,
+            |b| {
+                b.toggle("Subtitles", &mut st.subtitles);
+            },
+        );
     });
     if st.voice_writer == VoiceWriter::Llm {
         section(b, "Language model", |b| {
             let hint = match st.llm_device {
-                Device::Auto => "Auto uses the graphics card, and steps down to the processor if it is missing or too slow.",
+                Device::Auto => {
+                    "Auto uses the graphics card, and steps down to the processor if it is missing or too slow."
+                }
                 Device::Gpu => "The graphics card writes a line in under a second.",
-                Device::Cpu => "The processor takes several seconds a line: on most computers too long for residents to say it.",
+                Device::Cpu => {
+                    "The processor takes several seconds a line: on most computers too long for residents to say it."
+                }
             };
             row(
                 b,
@@ -555,7 +888,11 @@ fn voices(b: &mut Build, s: &mut Shell) {
                     pick(
                         b,
                         "Language model runs on",
-                        &[("Auto", Device::Auto), ("Graphics card", Device::Gpu), ("Processor", Device::Cpu)],
+                        &[
+                            ("Auto", Device::Auto),
+                            ("Graphics card", Device::Gpu),
+                            ("Processor", Device::Cpu),
+                        ],
                         &mut st.llm_device,
                     );
                 },
@@ -581,7 +918,10 @@ const SHORTCUTS: [(&str, &[Shortcut]); 7] = [
     (
         "Residents",
         &[
-            (&["Click"], "Look at a resident, use an object, walk somewhere"),
+            (
+                &["Click"],
+                "Look at a resident, use an object, walk somewhere",
+            ),
             (&["Tab"], "Next resident"),
             (&["F"], "Follow the resident"),
         ],
@@ -630,7 +970,13 @@ const SHORTCUTS: [(&str, &[Shortcut]); 7] = [
             (&["Ctrl", "Y"], "Redo"),
         ],
     ),
-    ("Other", &[(&["F3"], "Performance overlay"), (&["F8"], "Save a debug report")]),
+    (
+        "Other",
+        &[
+            (&["F3"], "Performance overlay"),
+            (&["F8"], "Save a debug report"),
+        ],
+    ),
 ];
 
 fn controls(b: &mut Build, s: &mut Shell) {
@@ -647,42 +993,73 @@ fn controls(b: &mut Build, s: &mut Shell) {
                 pick(
                     b,
                     "Clicking residents",
-                    &[("Look first", DirectControl::Inspect), ("Give orders", DirectControl::Always)],
+                    &[
+                        ("Look first", DirectControl::Inspect),
+                        ("Give orders", DirectControl::Always),
+                    ],
                     &mut st.direct_control,
                 );
             },
         );
-        row(b, "Camera sensitivity", "Rotate, pan and zoom speed.", "", &[], false, |b| {
-            b.slider("Camera sensitivity", &mut st.camera_sensitivity, 0.5, 2.0, 0.1);
-            b.add(El::text(&format!("{:.1}×", st.camera_sensitivity), SMALL, TEXT_MUTED).w(40.0).tabular());
-        });
+        row(
+            b,
+            "Camera sensitivity",
+            "Rotate, pan and zoom speed.",
+            "",
+            &[],
+            false,
+            |b| {
+                b.slider(
+                    "Camera sensitivity",
+                    &mut st.camera_sensitivity,
+                    0.5,
+                    2.0,
+                    0.1,
+                );
+                b.add(
+                    El::text(&format!("{:.1}×", st.camera_sensitivity), SMALL, TEXT_MUTED)
+                        .w(40.0)
+                        .tabular(),
+                );
+            },
+        );
     });
     section(b, "Keyboard", |b| {
-        b.with(El::new().key("shortcuts").grid(2).gap(16.0).class("shortcuts"), |b| {
-            for (title, keys) in SHORTCUTS {
-                b.with(El::column().key(title).gap(4.0), |b| {
-                    b.add(El::text(title, Style::new(12.0, 650), TEXT_STRONG).wrapped());
-                    for (caps, action) in keys {
-                        b.with(El::row().key(*action).gap(8.0).align(AlignItems::CENTER), |b| {
-                            b.with(El::row().gap(3.0).w(92.0).fixed(), |b| {
-                                for cap in *caps {
-                                    if *cap == "–" {
-                                        b.add(El::text("–", SMALL, TEXT_MUTED));
-                                    } else {
-                                        b.add(
-                                            El::text(cap, Style::new(11.0, 650), TEXT)
-                                                .pad_xy(6.0, 2.0)
-                                                .bg(SURFACE_MUTED, 6.0)
-                                                .border(1.0, HAIRLINE),
-                                        );
-                                    }
-                                }
-                            });
-                            b.add(El::text(action, SMALL, TEXT_MUTED).wrapped().grow());
-                        });
-                    }
-                });
-            }
-        });
+        b.with(
+            El::new()
+                .key("shortcuts")
+                .grid(2)
+                .gap(16.0)
+                .class("shortcuts"),
+            |b| {
+                for (title, keys) in SHORTCUTS {
+                    b.with(El::column().key(title).gap(4.0), |b| {
+                        b.add(El::text(title, Style::new(12.0, 650), TEXT_STRONG).wrapped());
+                        for (caps, action) in keys {
+                            b.with(
+                                El::row().key(*action).gap(8.0).align(AlignItems::CENTER),
+                                |b| {
+                                    b.with(El::row().gap(3.0).w(92.0).fixed(), |b| {
+                                        for cap in *caps {
+                                            if *cap == "–" {
+                                                b.add(El::text("–", SMALL, TEXT_MUTED));
+                                            } else {
+                                                b.add(
+                                                    El::text(cap, Style::new(11.0, 650), TEXT)
+                                                        .pad_xy(6.0, 2.0)
+                                                        .bg(SURFACE_MUTED, 6.0)
+                                                        .border(1.0, HAIRLINE),
+                                                );
+                                            }
+                                        }
+                                    });
+                                    b.add(El::text(action, SMALL, TEXT_MUTED).wrapped().grow());
+                                },
+                            );
+                        }
+                    });
+                }
+            },
+        );
     });
 }

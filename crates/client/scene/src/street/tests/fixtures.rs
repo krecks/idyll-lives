@@ -2,8 +2,8 @@
 
 use super::world;
 use client_base::protocol_world::WorldStructure;
-use client_worldgen::land::{blank_land, encode_land, LAND_CELL};
-use serde_json::{json, Value};
+use client_worldgen::land::{LAND_CELL, blank_land, encode_land};
+use serde_json::{Value, json};
 
 pub const LOTS: usize = 12;
 pub const LOT_W: f64 = 20.0;
@@ -15,7 +15,11 @@ pub fn thing(id: f64, x: f64, z: f64) -> Value {
 
 /// The street tests' three benches.
 pub fn objects() -> Vec<Value> {
-    vec![thing(1.0, 44.0, 2.0), thing(2.0, 61.0, 30.0), thing(3.0, 141.0, 3.0)]
+    vec![
+        thing(1.0, 44.0, 2.0),
+        thing(2.0, 61.0, 30.0),
+        thing(3.0, 141.0, 3.0),
+    ]
 }
 
 /// Lots along both sides of a road running along x at z = 23 (lots north z 0..20, south z 26..46).
@@ -26,7 +30,11 @@ pub fn town_json(objects: &[Value]) -> Value {
             let x = i as f64 * LOT_W;
             let z = if north { 0.0 } else { 26.0 };
             let id = plots.len();
-            let house = if north { json!([x + 3.0, 5, x + 13.0, 14]) } else { json!([x + 4.0, 31, x + 14.0, 40]) };
+            let house = if north {
+                json!([x + 3.0, 5, x + 13.0, 14])
+            } else {
+                json!([x + 4.0, 31, x + 14.0, 40])
+            };
             let door = x + 8.0;
             let public = i == 5 && north;
             let mut p = json!({ "id": id, "name": id.to_string(), "x": x, "z": z, "w": LOT_W, "d": 20, "public": public, "entry": [door + 0.5, if north { 18 } else { 28 }] });
@@ -34,8 +42,16 @@ pub fn town_json(objects: &[Value]) -> Value {
                 p["house"] = house;
             }
             plots.push(p);
-            paths.push(if north { json!({ "x": door, "z": 14, "w": 1, "d": 6 }) } else { json!({ "x": door, "z": 26, "w": 1, "d": 5 }) });
-            paths.push(if north { json!({ "x": x + 14.6, "z": 9.6, "w": 3, "d": 10.4 }) } else { json!({ "x": x + 15.6, "z": 26, "w": 3, "d": 10.4 }) });
+            paths.push(if north {
+                json!({ "x": door, "z": 14, "w": 1, "d": 6 })
+            } else {
+                json!({ "x": door, "z": 26, "w": 1, "d": 5 })
+            });
+            paths.push(if north {
+                json!({ "x": x + 14.6, "z": 9.6, "w": 3, "d": 10.4 })
+            } else {
+                json!({ "x": x + 15.6, "z": 26, "w": 3, "d": 10.4 })
+            });
             facing.push(if north { 2 } else { 0 });
         }
     }
@@ -57,10 +73,18 @@ pub fn streets_json(roads: &[f64]) -> Value {
                 let x = i as f64 * LOT_W;
                 let z = if north { rz - 23.0 } else { rz + 3.0 };
                 let id = plots.len();
-                let house = if north { json!([x + 3.0, z + 5.0, x + 13.0, z + 14.0]) } else { json!([x + 4.0, z + 5.0, x + 14.0, z + 14.0]) };
+                let house = if north {
+                    json!([x + 3.0, z + 5.0, x + 13.0, z + 14.0])
+                } else {
+                    json!([x + 4.0, z + 5.0, x + 14.0, z + 14.0])
+                };
                 let door = x + 8.0;
                 plots.push(json!({ "id": id, "name": id.to_string(), "x": x, "z": z, "w": LOT_W, "d": 20, "public": false, "entry": [door + 0.5, if north { z + 18.0 } else { z + 2.0 }], "house": house }));
-                paths.push(if north { json!({ "x": door, "z": z + 14.0, "w": 1, "d": 6 }) } else { json!({ "x": door, "z": z, "w": 1, "d": 5 }) });
+                paths.push(if north {
+                    json!({ "x": door, "z": z + 14.0, "w": 1, "d": 6 })
+                } else {
+                    json!({ "x": door, "z": z, "w": 1, "d": 5 })
+                });
                 facing.push(if north { 2 } else { 0 });
             }
         }
@@ -83,11 +107,17 @@ pub fn streets(roads: &[f64]) -> WorldStructure {
 
 /// `world` on a land rising 6 % along x and 3 % along z, its town following it (or drawn, `seeded`).
 pub fn on_land(world_json: &Value, seeded: &str) -> Value {
-    let mut land = blank_land(world_json["width"].as_f64().unwrap(), world_json["depth"].as_f64().unwrap(), seeded);
+    let mut land = blank_land(
+        world_json["width"].as_f64().unwrap(),
+        world_json["depth"].as_f64().unwrap(),
+        seeded,
+    );
     let cols = land.cols as usize;
     for j in 0..land.rows as usize {
         for i in 0..cols {
-            land.h[j * cols + i] = client_base::js::round((0.06 * i as f64 + 0.03 * j as f64) * LAND_CELL * 100.0) as i16;
+            land.h[j * cols + i] =
+                client_base::js::round((0.06 * i as f64 + 0.03 * j as f64) * LAND_CELL * 100.0)
+                    as i16;
         }
     }
     let mut out = world_json.clone();
@@ -98,14 +128,41 @@ pub fn on_land(world_json: &Value, seeded: &str) -> Value {
 /// `world` without the lot at index `gone`: the lots after it numbered again, their paths and facings with them.
 pub fn without(w: &Value, gone: usize) -> Value {
     let mut out = w.clone();
-    let plots: Vec<Value> = w["plots"].as_array().unwrap().iter().enumerate().filter(|(i, _)| *i != gone).map(|(_, p)| p.clone()).enumerate().map(|(i, mut p)| {
-        p["id"] = json!(i);
-        p["name"] = json!(i.to_string());
-        p
-    }).collect();
+    let plots: Vec<Value> = w["plots"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != gone)
+        .map(|(_, p)| p.clone())
+        .enumerate()
+        .map(|(i, mut p)| {
+            p["id"] = json!(i);
+            p["name"] = json!(i.to_string());
+            p
+        })
+        .collect();
     out["plots"] = json!(plots);
-    out["meta"]["paths"] = json!(w["meta"]["paths"].as_array().unwrap().iter().enumerate().filter(|(k, _)| k / 2 != gone).map(|(_, p)| p.clone()).collect::<Vec<_>>());
-    out["meta"]["facing"] = json!(w["meta"]["facing"].as_array().unwrap().iter().enumerate().filter(|(i, _)| *i != gone).map(|(_, p)| p.clone()).collect::<Vec<_>>());
+    out["meta"]["paths"] = json!(
+        w["meta"]["paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter(|(k, _)| k / 2 != gone)
+            .map(|(_, p)| p.clone())
+            .collect::<Vec<_>>()
+    );
+    out["meta"]["facing"] = json!(
+        w["meta"]["facing"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != gone)
+            .map(|(_, p)| p.clone())
+            .collect::<Vec<_>>()
+    );
     out
 }
 
@@ -126,19 +183,37 @@ pub fn with_country(country: bool) -> Value {
     base["width"] = json!(w);
     base["depth"] = json!(d);
     base["rooms"] = json!(vec![0; (w * d) as usize]);
-    base["meta"]["roads"] = if country { json!([main, away]) } else { json!([main]) };
+    base["meta"]["roads"] = if country {
+        json!([main, away])
+    } else {
+        json!([main])
+    };
     base
 }
 
 /// Two houses each side of a street along x, its middle at z = `mid`, `width` m wide (`support/streetWorld.ts`).
 pub fn street_town(mid: f64, width: f64, extra: Value) -> WorldStructure {
     let (north, south) = (mid - width / 2.0, mid + width / 2.0);
-    let lots = [(0.0, 20.0, 0.0, north, 8.0, 2), (20.0, 18.0, 0.0, north, 28.0, 2), (0.0, 20.0, south, 46.0 - south, 9.0, 0), (20.0, 18.0, south, 46.0 - south, 27.0, 0)];
+    let lots = [
+        (0.0, 20.0, 0.0, north, 8.0, 2),
+        (20.0, 18.0, 0.0, north, 28.0, 2),
+        (0.0, 20.0, south, 46.0 - south, 9.0, 0),
+        (20.0, 18.0, south, 46.0 - south, 27.0, 0),
+    ];
     let plots: Vec<Value> = lots.iter().enumerate().map(|(id, &(x, w, z, d, door, facing))| {
         let house = if facing == 2 { json!([x + 3.0, 5, x + 14.0, 13]) } else { json!([x + 4.0, south + 5.0, x + 15.0, south + 13.0]) };
         json!({ "id": id, "name": id.to_string(), "x": x, "z": z, "w": w, "d": d, "public": false, "entry": [door + 0.5, if facing == 2 { north - 1.0 } else { south + 1.0 }], "house": house })
     }).collect();
-    let paths: Vec<Value> = lots.iter().map(|&(_, _, _, _, door, facing)| if facing == 2 { json!({ "x": door, "z": 13, "w": 1, "d": north - 13.0 }) } else { json!({ "x": door, "z": south, "w": 1, "d": 5 }) }).collect();
+    let paths: Vec<Value> = lots
+        .iter()
+        .map(|&(_, _, _, _, door, facing)| {
+            if facing == 2 {
+                json!({ "x": door, "z": 13, "w": 1, "d": north - 13.0 })
+            } else {
+                json!({ "x": door, "z": south, "w": 1, "d": 5 })
+            }
+        })
+        .collect();
     let mut v = json!({ "width": 38, "depth": 46, "objects": [], "plots": plots, "rooms": vec![0; 38 * 46], "meta": { "kind": "town", "name": "Test", "streets": [], "roads": [{ "points": [[0, mid], [38, mid]], "width": width, "ends": ["out", "out"] }], "paths": paths, "facing": lots.iter().map(|l| l.5).collect::<Vec<_>>(), "seed": 1 } });
     for (k, x) in extra.as_object().unwrap() {
         v[k] = x.clone();

@@ -32,8 +32,24 @@ const SKINS: [&str; 8] = [
 ];
 /// The emotions the faces know (`EXPRESSIONS`' keys), in order: the snapshot's emotion field counts from 1 into them.
 pub const EMOTIONS: [&str; 18] = [
-    "happy", "flirty", "confident", "focused", "inspired", "energized", "playful", "relaxed", "embarrassed", "sad",
-    "tense", "uncomfortable", "bored", "angry", "dazed", "surprised", "tired", "disgusted",
+    "happy",
+    "flirty",
+    "confident",
+    "focused",
+    "inspired",
+    "energized",
+    "playful",
+    "relaxed",
+    "embarrassed",
+    "sad",
+    "tense",
+    "uncomfortable",
+    "bored",
+    "angry",
+    "dazed",
+    "surprised",
+    "tired",
+    "disgusted",
 ];
 const FIELDS: [SimField; 17] = [
     SimField::Id,
@@ -105,12 +121,23 @@ fn appearance(gender: &str, q: &Query) -> Appearance {
         body: if female { "#C9725F" } else { "#5F86C9" }.into(),
         skin: "#C08A64".into(),
         hair: q.get("hairColor").unwrap_or("#4A3020").into(),
-        hair_style: if female { HairStyle::Long } else { HairStyle::Short },
+        hair_style: if female {
+            HairStyle::Long
+        } else {
+            HairStyle::Short
+        },
         eyes: Some("#4E7BA6".into()),
         height: 1.0,
         beard: None,
         top: Some("top.tee".into()),
-        bottom: Some(if female { "bottom.skirt" } else { "bottom.trousers" }.into()),
+        bottom: Some(
+            if female {
+                "bottom.skirt"
+            } else {
+                "bottom.trousers"
+            }
+            .into(),
+        ),
         shoes: Some("shoes.sneakers".into()),
         bottom_color: Some("#33415C".into()),
         shoes_color: None,
@@ -132,7 +159,10 @@ fn hair_style(name: &str) -> Option<HairStyle> {
 }
 
 fn hair_name(h: HairStyle) -> String {
-    serde_json::to_value(h).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default()
+    serde_json::to_value(h)
+        .ok()
+        .and_then(|v| v.as_str().map(String::from))
+        .unwrap_or_default()
 }
 
 /// `randomFace` as a record in the channels' order.
@@ -204,14 +234,16 @@ impl Spec {
         if sheets == 0 || stage_param == Some("all") {
             for g in &families {
                 let stages: Vec<&str> = life_stage.map_or(STAGES.to_vec(), |s| vec![s]);
-                rows.push(Row(
-                    stages
-                        .iter()
-                        .map(|s| {
-                            pending(&format!("{g} {s}"), g, make(g, &|a| a.stage = Some((*s).into())))
-                        })
-                        .collect(),
-                ));
+                rows.push(Row(stages
+                    .iter()
+                    .map(|s| {
+                        pending(
+                            &format!("{g} {s}"),
+                            g,
+                            make(g, &|a| a.stage = Some((*s).into())),
+                        )
+                    })
+                    .collect()));
             }
         }
         for g in &families {
@@ -221,55 +253,74 @@ impl Spec {
                     styles.push("beard".into());
                 }
                 let all = pick.iter().any(|p| p == "all");
-                rows.push(Row(
-                    styles
-                        .iter()
-                        .filter(|h| all || pick.contains(h))
-                        .map(|h| {
-                            if h == "beard" {
-                                pending(h, g, make(g, &|a| {
+                rows.push(Row(styles
+                    .iter()
+                    .filter(|h| all || pick.contains(h))
+                    .map(|h| {
+                        if h == "beard" {
+                            pending(
+                                h,
+                                g,
+                                make(g, &|a| {
                                     a.hair_style = HairStyle::Short;
                                     a.beard = Some(true);
-                                }))
-                            } else {
-                                let style = hair_style(h).unwrap_or(HairStyle::Short);
-                                pending(h, g, make(g, &|a| a.hair_style = style))
-                            }
-                        })
-                        .collect(),
-                ));
+                                }),
+                            )
+                        } else {
+                            let style = hair_style(h).unwrap_or(HairStyle::Short);
+                            pending(h, g, make(g, &|a| a.hair_style = style))
+                        }
+                    })
+                    .collect()));
             }
             if q.has("tops") {
                 let mut ids: Vec<&str> = Vec::new();
-                for id in garment_tops(g).iter().chain(garment_bottoms(g)).chain(garment_shoes()) {
+                for id in garment_tops(g)
+                    .iter()
+                    .chain(garment_bottoms(g))
+                    .chain(garment_shoes())
+                {
                     if !ids.contains(id) {
                         ids.push(id);
                     }
                 }
-                rows.push(Row(
-                    ids.iter()
-                        .map(|id| {
-                            let look = make(g, &|a| {
-                                if id.starts_with("top.") {
-                                    a.top = Some((*id).into());
-                                } else if id.starts_with("bottom.") {
-                                    a.bottom = Some((*id).into());
-                                    // Bottoms under a short top, so the waistband shows.
-                                    a.top = Some(if *g == "female" { "top.tank" } else { "top.tee" }.into());
-                                } else {
-                                    a.shoes = Some((*id).into());
-                                }
-                            });
-                            pending(id, g, look)
-                        })
-                        .collect(),
-                ));
+                rows.push(Row(ids
+                    .iter()
+                    .map(|id| {
+                        let look = make(g, &|a| {
+                            if id.starts_with("top.") {
+                                a.top = Some((*id).into());
+                            } else if id.starts_with("bottom.") {
+                                a.bottom = Some((*id).into());
+                                // Bottoms under a short top, so the waistband shows.
+                                a.top = Some(
+                                    if *g == "female" {
+                                        "top.tank"
+                                    } else {
+                                        "top.tee"
+                                    }
+                                    .into(),
+                                );
+                            } else {
+                                a.shoes = Some((*id).into());
+                            }
+                        });
+                        pending(id, g, look)
+                    })
+                    .collect()));
             }
             if let Some(kind) = q.get("faces") {
-                let only: Option<Vec<String>> = if kind == "random" || kind == "ends" { Some(Vec::new()) } else { q.list("only") };
+                let only: Option<Vec<String>> = if kind == "random" || kind == "ends" {
+                    Some(Vec::new())
+                } else {
+                    q.list("only")
+                };
                 let channels: Vec<_> = FACE_CHANNELS
                     .iter()
-                    .filter(|c| only.as_ref().is_none_or(|o| o.iter().any(|n| n == c.name())))
+                    .filter(|c| {
+                        only.as_ref()
+                            .is_none_or(|o| o.iter().any(|n| n == c.name()))
+                    })
                     .collect();
                 let per = q.num("per").filter(|p| *p >= 1.0).map_or(4, |p| p as usize);
                 for chunk in channels.chunks(per) {
@@ -299,41 +350,58 @@ impl Spec {
                     let mut coin = mulberry32(104729.0 + glen);
                     let mut row = vec![ends("all -1", &mut || -1.0), ends("all +1", &mut || 1.0)];
                     for n in 0..8 {
-                        row.push(ends(&format!("ends {}", n + 1), &mut || if coin.next() < 0.5 { -1.0 } else { 1.0 }));
+                        row.push(ends(&format!("ends {}", n + 1), &mut || {
+                            if coin.next() < 0.5 { -1.0 } else { 1.0 }
+                        }));
                     }
                     rows.push(Row(row));
                 } else if only.as_ref().is_none_or(Vec::is_empty) {
-                    rows.push(Row(
-                        (0..8)
-                            .map(|n| {
-                                let mut rng = mulberry32(7919.0 * f64::from(n + 1) + glen);
-                                let face = face_record(&random_face(&mut || rng.next()));
-                                pending(&format!("random {}", n + 1), g, make(g, &|a| a.face = Some(face.clone())))
-                            })
-                            .collect(),
-                    ));
+                    rows.push(Row((0..8)
+                        .map(|n| {
+                            let mut rng = mulberry32(7919.0 * f64::from(n + 1) + glen);
+                            let face = face_record(&random_face(&mut || rng.next()));
+                            pending(
+                                &format!("random {}", n + 1),
+                                g,
+                                make(g, &|a| a.face = Some(face.clone())),
+                            )
+                        })
+                        .collect()));
                 }
             }
             if q.has("skins") {
-                rows.push(Row(SKINS.iter().map(|s| pending(s, g, make(g, &|a| a.skin = (*s).into()))).collect()));
+                rows.push(Row(SKINS
+                    .iter()
+                    .map(|s| pending(s, g, make(g, &|a| a.skin = (*s).into())))
+                    .collect()));
             }
             if q.has("builds") {
-                rows.push(Row(
-                    [0.85, 1.0, 1.2]
-                        .iter()
-                        .map(|b| pending(&format!("build {b}"), g, make(g, &|a| a.build = Some(*b))))
-                        .collect(),
-                ));
+                rows.push(Row([0.85, 1.0, 1.2]
+                    .iter()
+                    .map(|b| pending(&format!("build {b}"), g, make(g, &|a| a.build = Some(*b))))
+                    .collect()));
             }
             if q.get("face") == Some("moods") {
-                let mut row = vec![Pending { face: Some(PartialFace::default()), ..pending("neutral", g, make(g, &|_| {})) }];
+                let mut row = vec![Pending {
+                    face: Some(PartialFace::default()),
+                    ..pending("neutral", g, make(g, &|_| {}))
+                }];
                 for m in EMOTIONS {
-                    row.push(Pending { face: expression_of(m), ..pending(m, g, make(g, &|_| {})) });
+                    row.push(Pending {
+                        face: expression_of(m),
+                        ..pending(m, g, make(g, &|_| {}))
+                    });
                 }
-                row.push(Pending { face: Some(FRIENDLY), ..pending("friendly", g, make(g, &|_| {})) });
+                row.push(Pending {
+                    face: Some(FRIENDLY),
+                    ..pending("friendly", g, make(g, &|_| {}))
+                });
                 // (The TS also has a half blink, `lidU` 1/0.9: the Rust `PartialFace` has no upper lid.)
                 row.push(Pending {
-                    face: Some(PartialFace { mood: Some("asleep"), ..PartialFace::default() }),
+                    face: Some(PartialFace {
+                        mood: Some("asleep"),
+                        ..PartialFace::default()
+                    }),
                     ..pending("blink", g, make(g, &|_| {}))
                 });
                 rows.push(Row(row));
@@ -341,7 +409,10 @@ impl Spec {
                 let mut row = vec![pending("neutral", g, make(g, &|_| {}))];
                 for m in &shown {
                     let at = EMOTIONS.iter().position(|e| e == m).map_or(0, |i| i + 1);
-                    row.push(Pending { emotion: at, ..pending(m, g, make(g, &|_| {})) });
+                    row.push(Pending {
+                        emotion: at,
+                        ..pending(m, g, make(g, &|_| {}))
+                    });
                 }
                 rows.push(Row(row));
             }
@@ -354,13 +425,26 @@ impl Spec {
         let closeup = q.get("closeup") == Some("1");
         let packed = closeup && q.has("faces");
         let widest = rows.iter().map(|r| r.0.len()).max().unwrap_or(1);
-        let cols = q.num("cols").filter(|c| *c >= 1.0).map_or(widest, |c| c as usize).max(1);
-        let gap = q
-            .num("gap")
-            .filter(|g| *g != 0.0)
-            .unwrap_or(if packed { 0.32 } else if closeup { 0.36 } else { 0.9 });
+        let cols = q
+            .num("cols")
+            .filter(|c| *c >= 1.0)
+            .map_or(widest, |c| c as usize)
+            .max(1);
+        let gap = q.num("gap").filter(|g| *g != 0.0).unwrap_or(if packed {
+            0.32
+        } else if closeup {
+            0.36
+        } else {
+            0.9
+        });
         // Close-ups stack the lines on raised floors (one head height apart), each lower one nearer the camera.
-        let row_gap = if packed { 0.32 } else if closeup { 0.36 } else { 2.1 };
+        let row_gap = if packed {
+            0.32
+        } else if closeup {
+            0.36
+        } else {
+            2.1
+        };
         let mut line_of_row = Vec::new();
         let mut lines = 0;
         for r in &rows {
@@ -375,7 +459,13 @@ impl Spec {
                 -(line as f64 - (lines as f64 - 1.0) / 2.0) * row_gap
             }
         };
-        let lift_of = |line: usize| if closeup { (lines as f64 - 1.0 - line as f64) * row_gap } else { 0.0 };
+        let lift_of = |line: usize| {
+            if closeup {
+                (lines as f64 - 1.0 - line as f64) * row_gap
+            } else {
+                0.0
+            }
+        };
         let mut cells = Vec::new();
         for (r, row) in rows.into_iter().enumerate() {
             let n = row.0.len();
@@ -399,22 +489,30 @@ impl Spec {
         let width = cols as f64 * gap + 4.0;
         let depth = lines as f64 * row_gap + 4.0;
         let lines_f = lines as f64;
-        let face_y = (if packed && families[0] == "female" { 1.5 } else if packed { 1.6 } else { 1.5 })
-            + (lines_f - 1.0) * row_gap * 0.5;
+        let face_y = (if packed && families[0] == "female" {
+            1.5
+        } else if packed {
+            1.6
+        } else {
+            1.5
+        }) + (lines_f - 1.0) * row_gap * 0.5;
         let game_radius = match q.get("camera") {
             Some("game") => DEFAULT_ORBIT.radius,
             Some("near") => RADIUS_LIMITS[0],
             _ => 0.0,
         };
-        let radius = q.num("radius").filter(|r| *r != 0.0).unwrap_or(if game_radius > 0.0 {
-            game_radius
-        } else if packed {
-            (cols as f64 * gap * 2.05).max((lines_f * row_gap + 0.3) * 3.6)
-        } else if closeup {
-            (cols as f64 * gap * 1.5).max(lines_f * row_gap * 2.6)
-        } else {
-            (width * 0.75).max(lines_f * row_gap * 1.3).max(3.0)
-        });
+        let radius = q
+            .num("radius")
+            .filter(|r| *r != 0.0)
+            .unwrap_or(if game_radius > 0.0 {
+                game_radius
+            } else if packed {
+                (cols as f64 * gap * 2.05).max((lines_f * row_gap + 0.3) * 3.6)
+            } else if closeup {
+                (cols as f64 * gap * 1.5).max(lines_f * row_gap * 2.6)
+            } else {
+                (width * 0.75).max(lines_f * row_gap * 1.3).max(3.0)
+            });
         let beta = q.num("beta").unwrap_or(if game_radius > 0.0 {
             DEFAULT_ORBIT.beta
         } else if closeup {
@@ -422,7 +520,11 @@ impl Spec {
         } else {
             1.3
         });
-        let target_y = if closeup { q.num("y").filter(|y| *y != 0.0).unwrap_or(face_y) } else { 0.85 };
+        let target_y = if closeup {
+            q.num("y").filter(|y| *y != 0.0).unwrap_or(face_y)
+        } else {
+            0.85
+        };
         let fov = q.num("fov").map_or(
             if game_radius > 0.0 {
                 LENS.fov as f32
@@ -443,7 +545,12 @@ impl Spec {
             cells,
             lawn: (width, depth),
             ground: q.get("ground") != Some("0"),
-            orbit: (q.num("alpha").unwrap_or(std::f64::consts::FRAC_PI_2), beta, radius, [0.0, target_y, 0.0]),
+            orbit: (
+                q.num("alpha").unwrap_or(std::f64::consts::FRAC_PI_2),
+                beta,
+                radius,
+                [0.0, target_y, 0.0],
+            ),
             fov,
             near: 0.02,
             yaw,
@@ -465,7 +572,11 @@ impl Spec {
         let rgb = |r, g, b| RGB { r, g, b };
         let n = (0.35f64 * 0.35 + 1.0 + 0.6 * 0.6).sqrt();
         Lighting {
-            sun_direction: XYZ { x: -0.35 / n, y: -1.0 / n, z: -0.6 / n },
+            sun_direction: XYZ {
+                x: -0.35 / n,
+                y: -1.0 / n,
+                z: -0.6 / n,
+            },
             sun_intensity: 3.0,
             sun_color: rgb(1.0, 0.96, 0.88),
             sky_intensity: 0.7,
@@ -555,14 +666,24 @@ impl Sheet {
                 outfit: None,
             })
             .collect();
-        let close_up: Vec<f64> = if spec.hd { sims.iter().map(|s| s.id).collect() } else { Vec::new() };
+        let close_up: Vec<f64> = if spec.hd {
+            sims.iter().map(|s| s.id).collect()
+        } else {
+            Vec::new()
+        };
         if spec.hd {
             for c in &spec.cells {
-                chars.close_up(files, c.gender, c.look.stage.as_deref()).await;
+                chars
+                    .close_up(files, c.gender, c.look.stage.as_deref())
+                    .await;
             }
         }
         chars.set_emotions(&EMOTIONS.map(String::from));
-        let world = World { sims: &sims, close_up: &close_up, ..World::default() };
+        let world = World {
+            sims: &sims,
+            close_up: &close_up,
+            ..World::default()
+        };
         chars.build(files, world, Keep::None).await;
         chars.directions = spec
             .cells
@@ -572,7 +693,10 @@ impl Sheet {
                 if spec.body.is_some() {
                     return None;
                 }
-                let mut d = StageDirection { face: c.face.clone(), ..StageDirection::default() };
+                let mut d = StageDirection {
+                    face: c.face.clone(),
+                    ..StageDirection::default()
+                };
                 d.clip.clone_from(&spec.clip);
                 if let Some(t) = spec.held {
                     d.still = true;
@@ -588,7 +712,11 @@ impl Sheet {
             chars,
             snap: vec![0.0; cap],
             shadows: vec![0.0; MAX_CHARACTERS * 16],
-            cells: spec.cells.iter().map(|c| (c.x, c.z, c.lift, c.emotion)).collect(),
+            cells: spec
+                .cells
+                .iter()
+                .map(|c| (c.x, c.z, c.lift, c.emotion))
+                .collect(),
             walk: spec.body.as_deref() == Some("walk"),
             manual: spec.manual,
             go: spec.go,
@@ -615,7 +743,11 @@ impl Sheet {
             put(k.id, i as f64);
             put(k.x, *x);
             // Walking towards the camera (+z faces it), from a step back.
-            let walked = if self.walk { -2.0 + 1.3 * (self.clock.min(self.stop) - self.go).max(0.0) } else { 0.0 };
+            let walked = if self.walk {
+                -2.0 + 1.3 * (self.clock.min(self.stop) - self.go).max(0.0)
+            } else {
+                0.0
+            };
             put(k.z, z + walked);
             put(k.yaw, self.yaw);
             for f in [k.pose, k.social, k.outcome, k.anim, k.role, k.away] {
@@ -626,7 +758,14 @@ impl Sheet {
             }
             put(k.mood.expect("a field"), 0.8);
             put(k.emotion, *emotion as f64);
-            put(k.moving, if self.walk && self.clock >= self.go && self.clock < self.stop { 1.0 } else { 0.0 });
+            put(
+                k.moving,
+                if self.walk && self.clock >= self.go && self.clock < self.stop {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
             put(k.height.expect("a field"), lift / WALL_HEIGHT);
         }
     }
@@ -644,7 +783,13 @@ impl Sheet {
             layout: &self.layout,
             now: self.clock * 1000.0,
         };
-        self.chars.update(&frame, &|_, _, _| true, &mut self.shadows, f64::INFINITY, None);
+        self.chars.update(
+            &frame,
+            &|_, _, _| true,
+            &mut self.shadows,
+            f64::INFINITY,
+            None,
+        );
     }
 
     /// `__dev.advance(seconds)`: that much time in steps of 1/30 s.
@@ -664,8 +809,21 @@ impl Sheet {
     /// A frame: the first one runs the page's first second in steps of 1/30 s; later ones go on in real time unless the
     /// page is `manual`. `camera` and the render `height`: where the residents' detail is chosen from. Whether anything
     /// drawn changed.
-    pub fn tick(&mut self, lot: &mut Lot, gpu: &Gpu, camera: &Camera, height: u32, dt_ms: f64) -> bool {
-        self.chars.view_mut().camera = Some([camera.eye[0], camera.eye[1], camera.eye[2], height as f32, camera.fov]);
+    pub fn tick(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        camera: &Camera,
+        height: u32,
+        dt_ms: f64,
+    ) -> bool {
+        self.chars.view_mut().camera = Some([
+            camera.eye[0],
+            camera.eye[1],
+            camera.eye[2],
+            height as f32,
+            camera.fov,
+        ]);
         if !self.warmed {
             self.warmed = true;
             self.advance(1.0);
@@ -708,7 +866,11 @@ mod tests {
             "manual&faces=ends&closeup=1&t=0&cols=5",
         ] {
             let s = spec(q);
-            assert!(!s.cells.is_empty() && s.cells.len() <= MAX_CHARACTERS, "{q}: {}", s.cells.len());
+            assert!(
+                !s.cells.is_empty() && s.cells.len() <= MAX_CHARACTERS,
+                "{q}: {}",
+                s.cells.len()
+            );
         }
     }
 

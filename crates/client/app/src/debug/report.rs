@@ -60,7 +60,9 @@ async fn within<T>(f: impl Future<Output = T>, ms: f64) -> Option<T> {
 fn sleep(ms: f64) -> JsFuture {
     let global = js_sys::global();
     JsFuture::from(Promise::new(&mut |resolve, _| {
-        if let Ok(set) = client_web::worker::get(&global, "setTimeout").dyn_into::<js_sys::Function>() {
+        if let Ok(set) =
+            client_web::worker::get(&global, "setTimeout").dyn_into::<js_sys::Function>()
+        {
             let _ = set.call2(&global, &resolve, &ms.into());
         }
     }))
@@ -79,7 +81,10 @@ pub async fn deliver(
         None => None,
     };
     let screenshot = match picture {
-        Some(p) => within(JsFuture::from(p), PART_MS).await.and_then(Result::ok).and_then(|v| v.as_string()),
+        Some(p) => within(JsFuture::from(p), PART_MS)
+            .await
+            .and_then(Result::ok)
+            .and_then(|v| v.as_string()),
         None => None,
     };
     let created = String::from(js_sys::Date::new_0().to_iso_string());
@@ -90,13 +95,19 @@ pub async fn deliver(
     }
     let body = body.to_string();
     let sent = super::post("/__debug/report", &body, false).ok_or("no fetch here")?;
-    let response: web_sys::Response =
-        JsFuture::from(sent).await.map_err(|e| format!("the dev server did not answer ({e:?})"))?.unchecked_into();
+    let response: web_sys::Response = JsFuture::from(sent)
+        .await
+        .map_err(|e| format!("the dev server did not answer ({e:?})"))?
+        .unchecked_into();
     if !response.ok() {
         return Err(format!("dev server answered {}", response.status()));
     }
-    let answer = JsFuture::from(response.json().map_err(|e| format!("{e:?}"))?).await.map_err(|e| format!("{e:?}"))?;
-    client_web::worker::get(&answer, "path").as_string().ok_or_else(|| "the dev server said no path".into())
+    let answer = JsFuture::from(response.json().map_err(|e| format!("{e:?}"))?)
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    client_web::worker::get(&answer, "path")
+        .as_string()
+        .ok_or_else(|| "the dev server said no path".into())
 }
 
 /// The adapter (`gpu`) and the renderer's numbers (`renderer`) as a report has them.
@@ -122,9 +133,25 @@ pub async fn basic(
     picture: Option<Promise>,
     new_game: Option<String>,
 ) -> Result<String, String> {
-    let parts = Parts { note: String::new(), url, screen, gpu: renderer.0, renderer: renderer.1,
-        threads: Value::Null, settings, camera: Value::Null, ui, save_meta: basic_meta() };
-    deliver(parts, None::<std::future::Ready<Result<String, String>>>, picture, new_game).await
+    let parts = Parts {
+        note: String::new(),
+        url,
+        screen,
+        gpu: renderer.0,
+        renderer: renderer.1,
+        threads: Value::Null,
+        settings,
+        camera: Value::Null,
+        ui,
+        save_meta: basic_meta(),
+    };
+    deliver(
+        parts,
+        None::<std::future::Ready<Result<String, String>>>,
+        picture,
+        new_game,
+    )
+    .await
 }
 
 /// What `?debugReport=<name>` opens: New game at the report's step (its `newgame.json`), or the report's game, put in a
@@ -140,13 +167,24 @@ pub async fn reopen(name: &str, saves: &client_game::persist::Saves) -> Result<R
         return Ok(Reopen::NewGame(text));
     }
     let missing = || format!("Debug report \u{201c}{name}\u{201d} not found");
-    let (report, data) = (fetch(name, "report.json").await.ok_or_else(missing)?, fetch(name, "save.txt").await.ok_or_else(missing)?);
+    let (report, data) = (
+        fetch(name, "report.json").await.ok_or_else(missing)?,
+        fetch(name, "save.txt").await.ok_or_else(missing)?,
+    );
     let report: Value = serde_json::from_str(&report).map_err(|e| e.to_string())?;
     let mut meta: client_base::saves_rules::SaveMeta =
-        serde_json::from_value(report["saveMeta"].clone()).map_err(|e| format!("its saveMeta: {e}"))?;
-    (meta.id, meta.name, meta.autosave, meta.thumbnail) = (format!("debug-{name}"), format!("Debug: {name}"), false, None);
+        serde_json::from_value(report["saveMeta"].clone())
+            .map_err(|e| format!("its saveMeta: {e}"))?;
+    (meta.id, meta.name, meta.autosave, meta.thumbnail) = (
+        format!("debug-{name}"),
+        format!("Debug: {name}"),
+        false,
+        None,
+    );
     let id = meta.id.clone();
-    saves.write(&client_base::saves_rules::SaveRecord { meta, data }).await?;
+    saves
+        .write(&client_base::saves_rules::SaveRecord { meta, data })
+        .await?;
     Ok(Reopen::Save(id, report["camera"].clone()))
 }
 
@@ -167,11 +205,19 @@ pub fn crash_body(why: &str) -> String {
     let s = STANDING.with_borrow(Value::clone);
     let screen = &s["screen"];
     let start = why.starts_with("WebGPU is required");
-    let kind = if why.contains("graphics device was lost") { "graphics" } else { "render" };
+    let kind = if why.contains("graphics device was lost") {
+        "graphics"
+    } else {
+        "render"
+    };
     let parts = Parts {
         note: String::new(),
         url: s["url"].as_str().unwrap_or_default().into(),
-        screen: (screen[0].as_f64().unwrap_or(0.0), screen[1].as_f64().unwrap_or(0.0), screen[2].as_f64().unwrap_or(1.0)),
+        screen: (
+            screen[0].as_f64().unwrap_or(0.0),
+            screen[1].as_f64().unwrap_or(0.0),
+            screen[2].as_f64().unwrap_or(1.0),
+        ),
         gpu: s["gpu"].clone(),
         renderer: Value::Null,
         threads: Value::Null,
@@ -194,14 +240,19 @@ pub fn basic_meta() -> Value {
 /// File `file` of report `name` on the dev server (`/__debug/reports/<name>/<file>`); None: it has none.
 pub async fn fetch(name: &str, file: &str) -> Option<String> {
     let name = String::from(js_sys::encode_uri_component(name));
-    client_web::fetch::fetch_text(&format!("/__debug/reports/{name}/{file}")).await.ok()
+    client_web::fetch::fetch_text(&format!("/__debug/reports/{name}/{file}"))
+        .await
+        .ok()
 }
 
 /// Every land in `v` (an object with a land's fields, as serde writes `Land`) packed as a block (`pack_land`): the TS's
 /// `pack` keeps height fields as the town file codes them, each once.
 pub fn pack_lands(v: &mut Value, blobs: &mut client_logic::new_game_report::Blobs) {
     let land_like = |o: &serde_json::Map<String, Value>| {
-        ["cols", "rows", "h", "wl", "cover", "seeded", "edited"].iter().all(|k| o.contains_key(*k)) && o["h"].is_array()
+        ["cols", "rows", "h", "wl", "cover", "seeded", "edited"]
+            .iter()
+            .all(|k| o.contains_key(*k))
+            && o["h"].is_array()
     };
     match v {
         Value::Object(o) if land_like(o) => {
@@ -216,7 +267,10 @@ pub fn pack_lands(v: &mut Value, blobs: &mut client_logic::new_game_report::Blob
 }
 
 /// `pack_lands` undone.
-pub fn unpack_lands(v: &mut Value, blobs: &client_logic::new_game_report::Blobs) -> Result<(), String> {
+pub fn unpack_lands(
+    v: &mut Value,
+    blobs: &client_logic::new_game_report::Blobs,
+) -> Result<(), String> {
     match v {
         Value::Object(o) if o.contains_key("$land") => {
             let land = client_logic::new_game_report::unpack_land(v, blobs)?;
@@ -248,9 +302,23 @@ mod tests {
             save_meta: json!({ "id": "debug" }),
         };
         let r = report_json(parts, "2026-11-30T10:00:00.000Z", "UA");
-        for key in ["note", "version", "commit", "createdAt", "url", "userAgent", "screen", "gpu", "renderer", "threads",
-            "settings", "camera", "ui", "log", "saveMeta"]
-        {
+        for key in [
+            "note",
+            "version",
+            "commit",
+            "createdAt",
+            "url",
+            "userAgent",
+            "screen",
+            "gpu",
+            "renderer",
+            "threads",
+            "settings",
+            "camera",
+            "ui",
+            "log",
+            "saveMeta",
+        ] {
             assert!(r.get(key).is_some(), "{key}");
         }
         assert_eq!(r["screen"]["pixelRatio"], 2.0);
@@ -269,7 +337,8 @@ mod tests {
         pack_lands(&mut packed, &mut blobs);
         assert_eq!(blobs.0.len(), 1);
         assert!(packed["open"]["land"]["$land"].is_u64());
-        let blobs: client_logic::new_game_report::Blobs = serde_json::from_str(&serde_json::to_string(&blobs).unwrap()).unwrap();
+        let blobs: client_logic::new_game_report::Blobs =
+            serde_json::from_str(&serde_json::to_string(&blobs).unwrap()).unwrap();
         unpack_lands(&mut packed, &blobs).unwrap();
         // (`flow` comes back None where none was drawn.)
         assert_eq!(packed, draft);

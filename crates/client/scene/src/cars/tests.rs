@@ -2,7 +2,7 @@
 //! the pose of `carRide` (`web/tests`), and the meshes, parked cars, doors, garages and ways held to the TS's own values
 //! (`tests/golden/make_cars.ts` writes `cars.json` from `render/shared/cars.ts`).
 
-use super::way::{pose_on_way, way_of, Way, WayPose};
+use super::way::{Way, WayPose, pose_on_way, way_of};
 use super::*;
 use crate::geometry::{Geo, Indices, MeshOptions};
 use client_base::snapshot_layout::SnapshotLayout;
@@ -104,9 +104,10 @@ fn every_fields_and_tracks_car_is_a_body_from_a_grade_there_is() {
         }
     }
     for g in careers["grades"].as_array().unwrap() {
-        assert!(g
-            .get("carAge")
-            .is_none_or(|a| ["old", "used", "new"].contains(&a.as_str().unwrap())));
+        assert!(
+            g.get("carAge")
+                .is_none_or(|a| ["old", "used", "new"].contains(&a.as_str().unwrap()))
+        );
     }
 }
 
@@ -907,9 +908,11 @@ mod super_speed {
                 .fold(0.0, f64::max)
                 > 5.0
         );
-        assert!(drawn
-            .iter()
-            .any(|two| two.iter().any(|&c| overlap(c, standing()))));
+        assert!(
+            drawn
+                .iter()
+                .any(|two| two.iter().any(|&c| overlap(c, standing())))
+        );
     }
 
     #[test]
@@ -924,9 +927,11 @@ mod super_speed {
                 .fold(0.0, f64::max)
                 < 0.02
         );
-        assert!(!drawn
-            .iter()
-            .any(|&[a, b]| overlap(a, b) || overlap(a, standing()) || overlap(b, standing())));
+        assert!(
+            !drawn
+                .iter()
+                .any(|&[a, b]| overlap(a, b) || overlap(a, standing()) || overlap(b, standing()))
+        );
     }
 
     #[test]
@@ -1196,11 +1201,7 @@ fn parked_cars_stand_as_the_ts_parks_them() {
             house_car(&plot, facing, &drive, true),
             car_of(&c["always"])
         ));
-        if got.is_some() {
-            some += 1
-        } else {
-            none += 1
-        }
+        if got.is_some() { some += 1 } else { none += 1 }
     }
     assert!(some > 0 && none > 0);
     for c in golden()["driveEnds"].as_array().unwrap() {
@@ -1264,11 +1265,7 @@ fn garages_are_the_ts() {
         ));
         let at = garage_at(&plot, &h, &d, front, &blocked);
         assert!(same(at, garage_of(&c["at"])));
-        if at.is_some() {
-            some += 1
-        } else {
-            none += 1
-        }
+        if at.is_some() { some += 1 } else { none += 1 }
     }
     assert!(some > 10 && none > 10, "{some} {none}");
 }

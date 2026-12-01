@@ -24,7 +24,11 @@ pub fn post(path: &str, body: &str, keepalive: bool) -> Option<Promise> {
     worker::set(&init, "body", &body.into());
     worker::set(&init, "headers", &headers);
     worker::set(&init, "keepalive", &keepalive.into());
-    fetch.call2(&global, &path.into(), &init).ok()?.dyn_into().ok()
+    fetch
+        .call2(&global, &path.into(), &init)
+        .ok()?
+        .dyn_into()
+        .ok()
 }
 
 /// A perf span from `start` (`worker::now`'s clock) to now: `__perfReport().entries` and the dev play log's `perf`
@@ -41,6 +45,8 @@ pub fn navigator() -> (String, f64) {
     let n = worker::get(&js_sys::global(), "navigator");
     (
         worker::get(&n, "userAgent").as_string().unwrap_or_default(),
-        worker::get(&n, "hardwareConcurrency").as_f64().unwrap_or(0.0),
+        worker::get(&n, "hardwareConcurrency")
+            .as_f64()
+            .unwrap_or(0.0),
     )
 }

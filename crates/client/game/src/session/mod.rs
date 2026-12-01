@@ -595,7 +595,12 @@ impl client_ui::screens::live::Play for Session {
     }
 
     fn glide(&mut self, x: f64, z: f64, radius: Option<f64>, select: Option<f64>) {
-        self.go_to(world::GoTo { x, z, radius, select });
+        self.go_to(world::GoTo {
+            x,
+            z,
+            radius,
+            select,
+        });
     }
 }
 

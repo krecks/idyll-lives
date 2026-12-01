@@ -12,15 +12,18 @@ pub mod renderer;
 pub mod spans;
 
 use client_base::content_index::Content;
-use client_base::protocol_town::WorldMeta;
 use client_base::protocol_town::PlotInfo;
+use client_base::protocol_town::WorldMeta;
 use serde_json::{Value, json};
 
 /// `__content()`: the content as the checks read it (`needs, skills, socials, phoneActions`, the lists whole), or
 /// `__content('object', id)`: that object's definition (the TS `__content.object(id)`; null when there is none).
 pub fn content(content: &Content, args: &[Value]) -> Value {
     if args.first().and_then(Value::as_str) == Some("object") {
-        let def = args.get(1).and_then(Value::as_str).and_then(|id| content.object(id));
+        let def = args
+            .get(1)
+            .and_then(Value::as_str)
+            .and_then(|id| content.object(id));
         return serde_json::to_value(def).unwrap_or(Value::Null);
     }
     json!({
@@ -48,7 +51,12 @@ pub fn places(meta: Option<&WorldMeta>, plots: &[PlotInfo]) -> Value {
 
 /// `__lookInside(name)`'s plot: the lot of the place called `name`.
 pub fn place_plot(meta: Option<&WorldMeta>, name: &str) -> Option<f64> {
-    meta?.places.as_deref()?.iter().find(|p| p.name == name).map(|p| p.plot)
+    meta?
+        .places
+        .as_deref()?
+        .iter()
+        .find(|p| p.name == name)
+        .map(|p| p.plot)
 }
 
 thread_local! {

@@ -382,13 +382,32 @@ mod tests {
         stack(base(), &mut manifests);
         let r = AssetRegistry::from_manifests(&build(), &manifests);
         for (t, n, first, last) in [
-            (AssetType::Model, 717, "model.tree", "model.fields.fingerpost"),
-            (AssetType::Icon, 184, "icon.need.hunger", "icon.emotion.relaxed"),
-            (AssetType::Material, 58, "material.wall", "material.window.clear"),
+            (
+                AssetType::Model,
+                717,
+                "model.tree",
+                "model.fields.fingerpost",
+            ),
+            (
+                AssetType::Icon,
+                184,
+                "icon.need.hunger",
+                "icon.emotion.relaxed",
+            ),
+            (
+                AssetType::Material,
+                58,
+                "material.wall",
+                "material.window.clear",
+            ),
             (AssetType::Palette, 6, "palette.skin", "palette.shoes"),
         ] {
             let keys = r.keys(t);
-            assert_eq!((keys.len(), keys[0].as_str(), keys[n - 1].as_str()), (n, first, last), "{t:?}");
+            assert_eq!(
+                (keys.len(), keys[0].as_str(), keys[n - 1].as_str()),
+                (n, first, last),
+                "{t:?}"
+            );
         }
         let model = |k: &str| match r.get(k, AssetType::Model) {
             Some(AssetEntry::Model(m)) => m.clone(),
@@ -396,8 +415,14 @@ mod tests {
         };
         let at = "http://localhost/assets/models/";
         let bush = model("model.bush");
-        assert_eq!(bush.url.as_deref(), Some(&*format!("{at}plants/bush.glb?v=b1")));
-        assert_eq!(bush.far.as_deref(), Some(&*format!("{at}plants/bush.far.glb?v=b1")));
+        assert_eq!(
+            bush.url.as_deref(),
+            Some(&*format!("{at}plants/bush.glb?v=b1"))
+        );
+        assert_eq!(
+            bush.far.as_deref(),
+            Some(&*format!("{at}plants/bush.far.glb?v=b1"))
+        );
         assert_eq!(bush.vary, Some(0.12));
         for (k, url) in [
             ("model.fridgeFrenchDoor", "kitchen/fridgeFrenchDoor.glb"),
@@ -409,11 +434,24 @@ mod tests {
             assert_eq!(m.url.as_deref(), Some(&*format!("{at}{url}?v=b1")), "{k}");
             assert_eq!(m.far, None, "{k}");
         }
-        for (k, tex) in [("material.wall", "wall_plaster"), ("material.floor", "floor_laminate")] {
-            let Some(AssetEntry::Material(m)) = r.get(k, AssetType::Material) else { panic!("{k}") };
-            assert_eq!(m.texture.as_deref(), Some(&*format!("http://localhost/assets/textures/{tex}/albedo.jpg?v=b1")));
+        for (k, tex) in [
+            ("material.wall", "wall_plaster"),
+            ("material.floor", "floor_laminate"),
+        ] {
+            let Some(AssetEntry::Material(m)) = r.get(k, AssetType::Material) else {
+                panic!("{k}")
+            };
+            assert_eq!(
+                m.texture.as_deref(),
+                Some(&*format!(
+                    "http://localhost/assets/textures/{tex}/albedo.jpg?v=b1"
+                ))
+            );
             assert_eq!(m.normal.as_deref(), Some("normal.jpg"));
         }
-        assert_eq!(r.icon("icon.need.hunger").url, "http://localhost/assets/icons/hunger.svg?v=b1");
+        assert_eq!(
+            r.icon("icon.need.hunger").url,
+            "http://localhost/assets/icons/hunger.svg?v=b1"
+        );
     }
 }

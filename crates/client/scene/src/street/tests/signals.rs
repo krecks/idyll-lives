@@ -27,7 +27,13 @@ struct Row {
 }
 
 fn row(x: f32, z: f32, yaw: f32, state: f64) -> Row {
-    Row { shown: 1.0, x, z, yaw, state: state as f32 }
+    Row {
+        shown: 1.0,
+        x,
+        z,
+        yaw,
+        state: state as f32,
+    }
 }
 
 fn snapshot(l: &SnapshotLayout, rows: &[Row]) -> Vec<f32> {
@@ -48,7 +54,12 @@ fn snapshot(l: &SnapshotLayout, rows: &[Row]) -> Vec<f32> {
 fn junction(l: &SnapshotLayout) -> Vec<Row> {
     let st = &l.light.as_ref().unwrap().states;
     let pi = std::f32::consts::PI;
-    vec![row(101.2, 47.5, 0.0, st.green), row(108.5, 51.2, pi / 2.0, st.red), row(104.8, 58.5, pi, st.red), row(97.5, 54.8, -pi / 2.0, st.red)]
+    vec![
+        row(101.2, 47.5, 0.0, st.green),
+        row(108.5, 51.2, pi / 2.0, st.red),
+        row(104.8, 58.5, pi, st.red),
+        row(97.5, 54.8, -pi / 2.0, st.red),
+    ]
 }
 
 fn at(l: &SnapshotLayout, k: usize, field: f64) -> usize {
@@ -60,10 +71,23 @@ fn are_laid_out_as_sim_core_writes_them() {
     let l = layout();
     let f = l.light.as_ref().unwrap();
     // (Right after the cars' rows; the fields fit the row; the header's count is in the header.)
-    assert_eq!(s::LIGHT_BASE, s::CAR_BASE + sim_core::cars::MAX_CARS * s::CAR_STRIDE);
-    assert!([f.shown, f.x, f.z, f.yaw, f.state].iter().copied().fold(0.0, f64::max) < l.light_stride.unwrap());
+    assert_eq!(
+        s::LIGHT_BASE,
+        s::CAR_BASE + sim_core::cars::MAX_CARS * s::CAR_STRIDE
+    );
+    assert!(
+        [f.shown, f.x, f.z, f.yaw, f.state]
+            .iter()
+            .copied()
+            .fold(0.0, f64::max)
+            < l.light_stride.unwrap()
+    );
     assert!(l.header.light_count.unwrap() < s::HEADER_LEN as f64);
-    let states: std::collections::HashSet<i64> = [f.states.red, f.states.amber, f.states.green, f.states.walk].iter().map(|v| *v as i64).collect();
+    let states: std::collections::HashSet<i64> =
+        [f.states.red, f.states.amber, f.states.green, f.states.walk]
+            .iter()
+            .map(|v| *v as i64)
+            .collect();
     assert_eq!(states.len(), 4);
     assert_eq!(MOST_SIGNALS, s::MAX_LIGHTS);
 }
@@ -115,18 +139,31 @@ fn reads_the_walk_phase_every_head_red_to_traffic_and_walk_to_those_on_foot_and_
     for k in 0..4 {
         snap[at(&l, k, f.state)] = f.states.walk as f32;
     }
-    assert_eq!(rows.read(&snap, &l), SignalChange { placed: false, lit: true });
+    assert_eq!(
+        rows.read(&snap, &l),
+        SignalChange {
+            placed: false,
+            lit: true
+        }
+    );
     assert_eq!(rows.lamp[..4], [RED, RED, RED, RED]);
     assert_eq!(rows.walk[..4], [1, 1, 1, 1]);
     for k in 0..4 {
         snap[at(&l, k, f.state)] = f.states.red as f32;
     }
-    assert_eq!(rows.read(&snap, &l), SignalChange { placed: false, lit: true });
+    assert_eq!(
+        rows.read(&snap, &l),
+        SignalChange {
+            placed: false,
+            lit: true
+        }
+    );
     assert_eq!(rows.walk[..4], [0, 0, 0, 0]);
 }
 
 #[test]
-fn the_pedestrians_head_hangs_on_the_pole_below_the_traffic_head_its_figures_facing_across_the_road() {
+fn the_pedestrians_head_hangs_on_the_pole_below_the_traffic_head_its_figures_facing_across_the_road()
+ {
     let h = pedestrian_head();
     for g in [&h.housing, &h.walk, &h.dont_walk] {
         assert!(!g.empty());
@@ -141,7 +178,12 @@ fn the_pedestrians_head_hangs_on_the_pole_below_the_traffic_head_its_figures_fac
             assert_eq!(n[0], 1.0);
         }
     }
-    let top = |g: &crate::geometry::Geo| g.pos().chunks(3).map(|p| p[1]).fold(f64::NEG_INFINITY, f64::max);
+    let top = |g: &crate::geometry::Geo| {
+        g.pos()
+            .chunks(3)
+            .map(|p| p[1])
+            .fold(f64::NEG_INFINITY, f64::max)
+    };
     assert!(top(&h.dont_walk) > top(&h.walk));
 }
 
@@ -161,14 +203,38 @@ fn says_what_changed_the_heads_placed_a_lamp_changed_or_nothing() {
     let f = l.light.clone().unwrap();
     let mut rows = SignalRows::default();
     let mut snap = snapshot(&l, &junction(&l));
-    assert_eq!(rows.read(&snap, &l), SignalChange { placed: true, lit: true });
-    assert_eq!(rows.read(&snap, &l), SignalChange { placed: false, lit: false });
+    assert_eq!(
+        rows.read(&snap, &l),
+        SignalChange {
+            placed: true,
+            lit: true
+        }
+    );
+    assert_eq!(
+        rows.read(&snap, &l),
+        SignalChange {
+            placed: false,
+            lit: false
+        }
+    );
     snap[at(&l, 0, f.state)] = f.states.amber as f32;
-    assert_eq!(rows.read(&snap, &l), SignalChange { placed: false, lit: true });
+    assert_eq!(
+        rows.read(&snap, &l),
+        SignalChange {
+            placed: false,
+            lit: true
+        }
+    );
     assert_eq!(rows.lamp[0], AMBER);
     snap[at(&l, 0, f.state)] = f.states.red as f32;
     snap[at(&l, 1, f.state)] = f.states.green as f32;
-    assert_eq!(rows.read(&snap, &l), SignalChange { placed: false, lit: true });
+    assert_eq!(
+        rows.read(&snap, &l),
+        SignalChange {
+            placed: false,
+            lit: true
+        }
+    );
     assert_eq!(rows.lamp[..4], [RED, GREEN, RED, RED]);
     snap[at(&l, 0, f.x)] += 3.0;
     assert!(rows.read(&snap, &l).placed);
@@ -176,7 +242,13 @@ fn says_what_changed_the_heads_placed_a_lamp_changed_or_nothing() {
     assert!(rows.read(&snap, &l).placed);
     assert_eq!(rows.count, 3);
     rows.clear();
-    assert_eq!(rows.read(&snap, &l), SignalChange { placed: true, lit: true });
+    assert_eq!(
+        rows.read(&snap, &l),
+        SignalChange {
+            placed: true,
+            lit: true
+        }
+    );
 }
 
 #[test]
@@ -184,11 +256,30 @@ fn reads_no_heads_from_a_layout_without_them_nor_past_the_room_for_them() {
     let l = layout();
     let mut rows = SignalRows::default();
     let mut old = l.clone();
-    (old.light, old.light_base, old.light_stride, old.header.light_count) = (None, None, None, None);
-    assert_eq!(rows.read(&snapshot(&l, &junction(&l)), &old), SignalChange { placed: false, lit: false });
+    (
+        old.light,
+        old.light_base,
+        old.light_stride,
+        old.header.light_count,
+    ) = (None, None, None, None);
+    assert_eq!(
+        rows.read(&snapshot(&l, &junction(&l)), &old),
+        SignalChange {
+            placed: false,
+            lit: false
+        }
+    );
     assert_eq!(rows.count, 0);
     let j = junction(&l);
-    let ten: Vec<Row> = [&j[..], &j[..], &j[..2]].concat().into_iter().enumerate().map(|(k, r)| Row { x: r.x + k as f32, ..r }).collect();
+    let ten: Vec<Row> = [&j[..], &j[..], &j[..2]]
+        .concat()
+        .into_iter()
+        .enumerate()
+        .map(|(k, r)| Row {
+            x: r.x + k as f32,
+            ..r
+        })
+        .collect();
     let mut snap = snapshot(&l, &ten);
     snap[l.header.light_count.unwrap() as usize] = 10_000.0;
     let mut few = SignalRows::new(8);
@@ -218,7 +309,8 @@ fn arm(road: f64, light: Option<f64>) -> serde_json::Value {
 }
 
 #[test]
-fn hang_only_on_poles_by_a_crosswalk_a_streets_or_a_lanes_arm_not_a_country_roads_nor_a_roundabouts() {
+fn hang_only_on_poles_by_a_crosswalk_a_streets_or_a_lanes_arm_not_a_country_roads_nor_a_roundabouts()
+ {
     let rows = crosswalk_rows(&signal_world(json!([
         { "x": 10, "z": 10, "arms": [arm(0.0, Some(0.0)), arm(2.0, Some(1.0)), arm(0.0, Some(2.0))] },
         { "x": 60, "z": 10, "arms": [arm(1.0, Some(3.0)), arm(3.0, Some(4.0)), arm(1.0, Some(5.0)), arm(3.0, Some(6.0))] },
@@ -233,7 +325,9 @@ fn as_the_simulation_says_where_it_says_no_zebra_no_pedestrians_head() {
     a0["crosswalk"] = json!(false);
     let mut a1 = arm(1.0, Some(1.0));
     a1["crosswalk"] = json!(true);
-    let rows = crosswalk_rows(&signal_world(json!([{ "x": 10, "z": 10, "arms": [a0, a1, arm(3.0, Some(2.0))] }])));
+    let rows = crosswalk_rows(&signal_world(
+        json!([{ "x": 10, "z": 10, "arms": [a0, a1, arm(3.0, Some(2.0))] }]),
+    ));
     assert_eq!(rows, Some(vec![0, 1, 1]));
 }
 

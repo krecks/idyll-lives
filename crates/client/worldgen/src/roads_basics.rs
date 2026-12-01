@@ -47,17 +47,27 @@ pub fn curve(ctrl: &[Pt], step: f64, closed: bool) -> Vec<Pt> {
     let spans = if closed { n } else { n - 1 };
     for i in 0..spans {
         let [p0, p1, p2, p3] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
-        let k = f64::max(2.0, (pmath::hypot(p2[0] - p1[0], p2[1] - p1[1]) / step).ceil()) as i64;
+        let k = f64::max(
+            2.0,
+            (pmath::hypot(p2[0] - p1[0], p2[1] - p1[1]) / step).ceil(),
+        ) as i64;
         for j in 0..k {
             let t = j as f64 / k as f64;
             let (t2, t3) = (t * t, t * t * t);
             let c = |a: f64, b: f64, c: f64, d: f64| {
-                0.5 * (2.0 * b + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2 + (-a + 3.0 * b - 3.0 * c + d) * t3)
+                0.5 * (2.0 * b
+                    + (-a + c) * t
+                    + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
+                    + (-a + 3.0 * b - 3.0 * c + d) * t3)
             };
             out.push([c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])]);
         }
     }
-    out.push(if closed { out[0] } else { ctrl[(n - 1) as usize] });
+    out.push(if closed {
+        out[0]
+    } else {
+        ctrl[(n - 1) as usize]
+    });
     out
 }
 
@@ -75,7 +85,10 @@ pub fn lengths(pts: &[Pt]) -> Vec<f64> {
 
 /// The unit direction along a polyline at point `i` (over `span` points either side).
 pub fn tangent(pts: &[Pt], i: usize, span: usize) -> Pt {
-    let (a, b) = (pts[i.saturating_sub(span)], pts[(i + span).min(pts.len() - 1)]);
+    let (a, b) = (
+        pts[i.saturating_sub(span)],
+        pts[(i + span).min(pts.len() - 1)],
+    );
     let h = pmath::hypot(b[0] - a[0], b[1] - a[1]);
     let l = if h == 0.0 || h.is_nan() { 1.0 } else { h };
     [(b[0] - a[0]) / l, (b[1] - a[1]) / l]
@@ -103,7 +116,11 @@ pub fn point_at(pts: &[Pt], s: f64, ls: &[f64]) -> PointAt {
     let i = segment_at(ls, s, None);
     let f = fraction_at(ls, i, s);
     let (a, b) = (pts[i], *pts.get(i + 1).unwrap_or(&pts[i]));
-    PointAt { p: [lerp(a[0], b[0], f), lerp(a[1], b[1], f)], t: tangent(pts, if f < 0.5 { i } else { i + 1 }, 1), i }
+    PointAt {
+        p: [lerp(a[0], b[0], f), lerp(a[1], b[1], f)],
+        t: tangent(pts, if f < 0.5 { i } else { i + 1 }, 1),
+        i,
+    }
 }
 
 /// The segment (its first point) arc length `s` lies on, of arc lengths `ls`: the first whose end is as far as `s`
@@ -161,7 +178,10 @@ pub fn straight_around(pts: &[Pt], s: f64, half: f64, most: f64, ls: &[f64]) -> 
 /// A polygon's middle (the mean of its points).
 pub fn centroid(poly: &[Pt]) -> Pt {
     let n = poly.len() as f64;
-    [poly.iter().fold(0.0, |n, p| n + p[0]) / n, poly.iter().fold(0.0, |n, p| n + p[1]) / n]
+    [
+        poly.iter().fold(0.0, |n, p| n + p[0]) / n,
+        poly.iter().fold(0.0, |n, p| n + p[1]) / n,
+    ]
 }
 
 /// Whether a point is inside a polygon (even-odd).

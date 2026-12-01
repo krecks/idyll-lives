@@ -372,7 +372,8 @@ impl Build<'_> {
             }
             if let Some(icon) = button.icon {
                 b.add(
-                    El::icon(icon, if button.round.is_some() { 16.0 } else { 18.0 }, ink).key("icon"),
+                    El::icon(icon, if button.round.is_some() { 16.0 } else { 18.0 }, ink)
+                        .key("icon"),
                 );
             }
             if !button.label.is_empty() {

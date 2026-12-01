@@ -231,7 +231,12 @@ impl BuildUi {
         ]
         .map(String::from)
         .to_vec();
-        out.extend(construct::TOOLS.iter().flat_map(|t| t.iter()).map(|t| t.icon.to_string()));
+        out.extend(
+            construct::TOOLS
+                .iter()
+                .flat_map(|t| t.iter())
+                .map(|t| t.icon.to_string()),
+        );
         out.extend(content.buy_categories.iter().filter_map(|c| c.icon.clone()));
         out.extend(content.needs.iter().map(|n| n.icon.clone()));
         out.extend(content.skills.iter().map(|s| s.icon.clone()));
@@ -385,7 +390,8 @@ fn dock(
     // Coming onto the dock (or below it) opens it while something is in hand; leaving it folds it again.
     if let Some(rect) = response.rect {
         let p = b.pointer();
-        let inside = p[0] >= rect[0] && p[0] <= rect[0] + rect[2] && p[1] >= rect[1] && p[1] <= canvas[1];
+        let inside =
+            p[0] >= rect[0] && p[0] <= rect[0] + rect[2] && p[1] >= rect[1] && p[1] <= canvas[1];
         if inside != ui.over {
             ui.over = inside;
             b.ui.invalidate();
@@ -397,14 +403,24 @@ fn dock(
 /// The dock's tabs (`BuildTabs`): a narrow dock shows the icons alone.
 fn tabs(b: &mut Build, ui: &mut BuildUi, g: &Game) {
     const TABS: [(BuildTab, &str, &str, &str); 4] = [
-        (BuildTab::Furnish, "icon.ui.buy", "Furnish", "Furnish (V): buy, move, upgrade and sell furniture"),
+        (
+            BuildTab::Furnish,
+            "icon.ui.buy",
+            "Furnish",
+            "Furnish (V): buy, move, upgrade and sell furniture",
+        ),
         (
             BuildTab::Build,
             "icon.ui.build",
             "Construct",
             "Construct (C): walls, rooms, fences, gates, paint, floors, doors, windows, stairs, the roof and blueprints",
         ),
-        (BuildTab::Home, "icon.ui.home", "Home", "Home (O): the rooms and how they're doing, what's broken, and the family"),
+        (
+            BuildTab::Home,
+            "icon.ui.home",
+            "Home",
+            "Home (O): the rooms and how they're doing, what's broken, and the family",
+        ),
         (
             BuildTab::Land,
             "build.land",
@@ -457,7 +473,14 @@ fn tabs(b: &mut Build, ui: &mut BuildUi, g: &Game) {
 }
 
 /// One of the dock's small square buttons (`.action`).
-fn action(b: &mut Build, icon: &str, name: &str, tip: &str, disabled: bool, pressed: Option<bool>) -> Response {
+fn action(
+    b: &mut Build,
+    icon: &str,
+    name: &str,
+    tip: &str,
+    disabled: bool,
+    pressed: Option<bool>,
+) -> Response {
     let id = b.id_of(name);
     let (hovered, _) = b.held(id);
     let lit = pressed == Some(true) || (hovered && !disabled);
@@ -474,7 +497,11 @@ fn action(b: &mut Build, icon: &str, name: &str, tip: &str, disabled: bool, pres
     if let Some(p) = pressed {
         el = el.attr("aria-pressed", p.to_string());
     }
-    el = if disabled { el.attr("disabled", "").opacity(0.4) } else { el.sense(FOCUSABLE) };
+    el = if disabled {
+        el.attr("disabled", "").opacity(0.4)
+    } else {
+        el.sense(FOCUSABLE)
+    };
     b.with(el, |b| b.icon(icon, 15.0, ink))
 }
 
@@ -539,7 +566,11 @@ fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
     } else {
         0.0
     };
-    let fill = if t.bad { rgb(0xfdeceb, 0.96) } else { rgb(0xffffff, 0.94) };
+    let fill = if t.bad {
+        rgb(0xfdeceb, 0.96)
+    } else {
+        rgb(0xffffff, 0.94)
+    };
     let el = El::column()
         .key("tag")
         .absolute(Some(at[0] + 18.0 + shake), Some(at[1] + 14.0), None, None)
@@ -548,11 +579,24 @@ fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
         .fixed()
         .look(Look::fill(fill, RADIUS_SM).shadow(SHADOW_SM))
         .role("status")
-        .named(&[Some(t.text.as_str()), t.sub.as_deref(), t.keys.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" · "))
+        .named(
+            &[Some(t.text.as_str()), t.sub.as_deref(), t.keys.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · "),
+        )
         .attr("data-tag", "")
         .through();
     b.with(el, |b| {
-        b.add(El::text(&t.text, Style::new(13.0, 700), if t.bad { BAD } else { TEXT_STRONG }).tabular());
+        b.add(
+            El::text(
+                &t.text,
+                Style::new(13.0, 700),
+                if t.bad { BAD } else { TEXT_STRONG },
+            )
+            .tabular(),
+        );
         if let Some(sub) = &t.sub {
             b.add(El::text(sub, SMALL, if t.bad { BAD } else { TEXT_MUTED }));
         }
@@ -570,12 +614,21 @@ fn floats(b: &mut Build, ui: &BuildUi, v: &View, now: f64) {
         let along = (1.0 - (f.until - now) / 1400.0).clamp(0.0, 1.0) as f32;
         let rise = if still { 0.0 } else { -40.0 * along };
         let ink = if f.amount > 0.0 { GOOD } else { BAD };
-        let el = El::text(&words::money_change(f.amount, &v.content.economy.currency), Style::new(15.0, 750), ink)
-            .key(("float", f.id))
-            .absolute(Some(x as f32 - 20.0), Some(y as f32 - 24.0 + rise), None, None)
-            .opacity(1.0 - along * along)
-            .tabular()
-            .through();
+        let el = El::text(
+            &words::money_change(f.amount, &v.content.economy.currency),
+            Style::new(15.0, 750),
+            ink,
+        )
+        .key(("float", f.id))
+        .absolute(
+            Some(x as f32 - 20.0),
+            Some(y as f32 - 24.0 + rise),
+            None,
+            None,
+        )
+        .opacity(1.0 - along * along)
+        .tabular()
+        .through();
         b.add(el);
     }
 }

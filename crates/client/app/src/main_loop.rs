@@ -249,27 +249,47 @@ impl Client {
                     let s = r.stats();
                     (s.cpu_ms, s.fps)
                 });
-                let sim = self.lot.as_ref().and_then(|l| l.with_bridge(|b| b.thread_stats())).flatten();
+                let sim = self
+                    .lot
+                    .as_ref()
+                    .and_then(|l| l.with_bridge(|b| b.thread_stats()))
+                    .flatten();
                 let (voice, llm) = lot_view::voice_threads(worker::now() - worker::time_origin());
                 let client = crate::debug::threads::Client {
                     cores: crate::debug::navigator().1,
                     isolated: worker::isolated(),
                     cpu_ms,
                     fps,
-                    long_tasks: Some(self.bench.long_tasks_recent(worker::now() - worker::time_origin())),
+                    long_tasks: Some(
+                        self.bench
+                            .long_tasks_recent(worker::now() - worker::time_origin()),
+                    ),
                     memory: crate::debug::threads::memory(),
                 };
                 let sim = sim.and_then(|s| serde_json::to_value(s).ok());
-                answer(&self.link, Ok(crate::debug::threads::json(&client, sim, voice, llm)));
+                answer(
+                    &self.link,
+                    Ok(crate::debug::threads::json(&client, sim, voice, llm)),
+                );
                 true
             }
             #[cfg(target_arch = "wasm32")]
             "__llmBench" => {
                 let (link, settings) = (self.link.clone(), self.prefs.settings.clone());
-                let Some(wake) = self.wake.clone() else { return false };
+                let Some(wake) = self.wake.clone() else {
+                    return false;
+                };
                 let key = client_ml::devices::KEY;
-                let kept = self.prefs.local.get(key).map(|v| vec![(key.to_string(), v.to_string())]).unwrap_or_default();
-                let store = crate::hooks::llm_bench::Reports(client_web::storage::Local::new(kept, Some(link.clone())));
+                let kept = self
+                    .prefs
+                    .local
+                    .get(key)
+                    .map(|v| vec![(key.to_string(), v.to_string())])
+                    .unwrap_or_default();
+                let store = crate::hooks::llm_bench::Reports(client_web::storage::Local::new(
+                    kept,
+                    Some(link.clone()),
+                ));
                 let talk = client_base::url::Url::parse(&self.url, None)
                     .and_then(|b| client_base::url::Url::parse("../content/talk/en.json", Some(&b)))
                     .map(|u| u.href())
@@ -316,7 +336,10 @@ impl Client {
                         device_height,
                         pixel_ratio,
                     };
-                    crate::debug::report::standing("screen", serde_json::json!([width, height, pixel_ratio]));
+                    crate::debug::report::standing(
+                        "screen",
+                        serde_json::json!([width, height, pixel_ratio]),
+                    );
                     // (The canvas stays at native pixels; the renderer draws the scene at the resolution setting.)
                     self.canvas
                         .set_size(device_width.max(1), device_height.max(1));
@@ -472,7 +495,15 @@ impl Client {
             let held = (None, None);
             if let Some(shell) = &mut self.shell {
                 let had = self.lot.is_some();
-                more |= shell.frame(now, &self.size, renderer, &mut self.lot, &self.sim, &mut self.prefs, self.pipelines.as_ref());
+                more |= shell.frame(
+                    now,
+                    &self.size,
+                    renderer,
+                    &mut self.lot,
+                    &self.sim,
+                    &mut self.prefs,
+                    self.pipelines.as_ref(),
+                );
                 // (A game opened: the Graphics setting is taken now, as the TS takes its restart keys.)
                 if shell.take_opened() {
                     reconfigure(
@@ -719,7 +750,10 @@ fn fatal(why: &str) {
             crate::debug::log::push("fatal", why);
             #[cfg(feature = "dev")]
             crate::debug::devlog::crash(why);
-            link.to_shell(&ToShell::Fatal(why.to_string(), crate::debug::report::crash_body(why)));
+            link.to_shell(&ToShell::Fatal(
+                why.to_string(),
+                crate::debug::report::crash_body(why),
+            ));
         }
     });
 }
@@ -921,7 +955,9 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
     let start = Start::from_js(&start)?;
     // The site's data (A-05): `bundle.json` by the build's id the page names it with (`cargo site` stamps it; 'dev',
     // the dev server's, means no bundle: every file fetched).
-    let bundle = worker::get(&start.files, "bundle.json").as_string().unwrap_or_default();
+    let bundle = worker::get(&start.files, "bundle.json")
+        .as_string()
+        .unwrap_or_default();
     let build = bundle
         .split_once("?v=")
         .map(|(_, id)| id.to_string())
@@ -938,7 +974,10 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
 
     let client = Client::new(start);
     crate::debug::report::standing("url", client.url.clone().into());
-    crate::debug::report::standing("settings", serde_json::to_value(&client.prefs.settings).unwrap_or_default());
+    crate::debug::report::standing(
+        "settings",
+        serde_json::to_value(&client.prefs.settings).unwrap_or_default(),
+    );
     // The client's warnings and errors kept for debug reports; a dev build's play log.
     crate::debug::log::install();
     #[cfg(feature = "dev")]

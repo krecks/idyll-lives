@@ -184,7 +184,11 @@ pub fn palettes_of(manifest: &serde_json::Value) -> Palettes {
     let one = |k: &str| -> Vec<String> {
         manifest["entries"][k]["colors"]
             .as_array()
-            .map(|a| a.iter().filter_map(|c| c.as_str().map(String::from)).collect::<Vec<_>>())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|c| c.as_str().map(String::from))
+                    .collect::<Vec<_>>()
+            })
             .filter(|a| !a.is_empty())
             .unwrap_or_else(|| vec!["#CCCCCC".into()])
     };
@@ -242,10 +246,7 @@ pub async fn new_lot(
     progress: &mut dyn FnMut(&'static str, f64),
 ) -> Result<NewLot, String> {
     let people = request.people_seed.map(|s| people_streams(f64::from(s)));
-    let bonds = people.map_or_else(
-        || (random() * 4294967296.0).floor(),
-        |p| f64::from(p.bonds),
-    );
+    let bonds = people.map_or_else(|| (random() * 4294967296.0).floor(), |p| f64::from(p.bonds));
     let town = if request.fill {
         progress("Moving the neighbours in", 0.06);
         let filled = town_on_move_in(

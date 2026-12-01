@@ -28,7 +28,15 @@ impl Cells {
     pub fn new(w: f64, d: f64) -> Cells {
         let gw = (w / CELL).ceil() as usize;
         let gd = (d / CELL).ceil() as usize;
-        Cells { w, d, gw, gd, height: vec![0.0; gw * gd], water: vec![0; gw * gd], woods: vec![0; gw * gd] }
+        Cells {
+            w,
+            d,
+            gw,
+            gd,
+            height: vec![0.0; gw * gd],
+            water: vec![0; gw * gd],
+            woods: vec![0; gw * gd],
+        }
     }
 
     pub fn cell(&self, x: f64, z: f64) -> usize {
@@ -38,7 +46,10 @@ impl Cells {
     }
 
     pub fn centre(&self, i: usize) -> Pt {
-        [((i % self.gw) as f64 + 0.5) * CELL, ((i / self.gw) as f64 + 0.5) * CELL]
+        [
+            ((i % self.gw) as f64 + 0.5) * CELL,
+            ((i / self.gw) as f64 + 0.5) * CELL,
+        ]
     }
 
     pub fn at(&self, x: f64, z: f64) -> f64 {
@@ -54,7 +65,8 @@ impl Cells {
         let (x1, z1) = ((gw - 1).min(x0 + 1), (gd - 1).min(z0 + 1));
         let (u, v) = (fx - x0 as f64, fz - z0 as f64);
         let h = |cx: usize, cz: usize| self.height[cz * gw + cx] as f64;
-        (h(x0, z0) * (1.0 - u) + h(x1, z0) * u) * (1.0 - v) + (h(x0, z1) * (1.0 - u) + h(x1, z1) * u) * v
+        (h(x0, z0) * (1.0 - u) + h(x1, z0) * u) * (1.0 - v)
+            + (h(x0, z1) * (1.0 - u) + h(x1, z1) * u) * v
     }
 
     /// Each cell whose middle is within `r` m of `p` (and that `keep` keeps, given) set in `out` (1, per cell).
@@ -82,7 +94,10 @@ impl Cells {
     pub fn slope(&self, i: usize) -> f64 {
         let (x, z) = ((i % self.gw) as i64, (i / self.gw) as i64);
         let (gw, gd) = (self.gw as i64, self.gd as i64);
-        let h = |dx: i64, dz: i64| self.height[((z + dz).clamp(0, gd - 1) * gw + (x + dx).clamp(0, gw - 1)) as usize] as f64;
+        let h = |dx: i64, dz: i64| {
+            self.height[((z + dz).clamp(0, gd - 1) * gw + (x + dx).clamp(0, gw - 1)) as usize]
+                as f64
+        };
         pmath::hypot(h(1, 0) - h(-1, 0), h(0, 1) - h(0, -1)) / (2.0 * CELL)
     }
 
@@ -92,7 +107,12 @@ impl Cells {
         while cz <= ((z + r) / CELL).floor() {
             let mut cx = ((x - r) / CELL).floor();
             while cx <= ((x + r) / CELL).floor() {
-                if cx >= 0.0 && cz >= 0.0 && cx < self.gw as f64 && cz < self.gd as f64 && self.water[(cz * self.gw as f64 + cx) as usize] != 0 {
+                if cx >= 0.0
+                    && cz >= 0.0
+                    && cx < self.gw as f64
+                    && cz < self.gd as f64
+                    && self.water[(cz * self.gw as f64 + cx) as usize] != 0
+                {
                     return true;
                 }
                 cx += 1.0;
@@ -147,12 +167,25 @@ mod tests {
         assert_eq!((c.gw, c.gd), (g.gw, g.gd));
         c.height = g.height;
         c.water = g.water;
-        let pts = [[0.0, 0.0], [-5.0, 70.0], [13.7, 22.1], [41.3, 30.9], [82.9, 60.9], [100.0, 12.0]];
+        let pts = [
+            [0.0, 0.0],
+            [-5.0, 70.0],
+            [13.7, 22.1],
+            [41.3, 30.9],
+            [82.9, 60.9],
+            [100.0, 12.0],
+        ];
         assert_eq!(pts.map(|[x, z]| c.cell(x, z)).to_vec(), g.cell);
-        assert_eq!([0, 7, c.gw * c.gd - 1].map(|i| c.centre(i)).to_vec(), g.centre);
+        assert_eq!(
+            [0, 7, c.gw * c.gd - 1].map(|i| c.centre(i)).to_vec(),
+            g.centre
+        );
         assert_eq!(pts.map(|[x, z]| c.at(x, z)).to_vec(), g.at);
         assert_eq!(pts.map(|[x, z]| c.height_at(x, z)).to_vec(), g.height_at);
-        assert_eq!((0..c.gw * c.gd).map(|i| c.slope(i)).collect::<Vec<_>>(), g.slope);
+        assert_eq!(
+            (0..c.gw * c.gd).map(|i| c.slope(i)).collect::<Vec<_>>(),
+            g.slope
+        );
         let mut m = vec![0u8; c.gw * c.gd];
         c.mark(&mut m, [30.2, 25.7], 17.0, None);
         assert_eq!(m, g.mark[0]);
@@ -160,7 +193,13 @@ mod tests {
         c.mark(&mut m, [3.0, 58.0], 20.0, Some(&|p: Pt| p[0] > 8.0));
         assert_eq!(m, g.mark[1]);
         assert_eq!(pts.map(|[x, z]| c.wet(x, z, 9.0)).to_vec(), g.wet);
-        let rect = |x, z, w, d| Rect { x, z, w, d, look: None };
+        let rect = |x, z, w, d| Rect {
+            x,
+            z,
+            w,
+            d,
+            look: None,
+        };
         assert_eq!(
             [
                 c.wet_near(&rect(10.0, 10.0, 12.0, 9.0), 0.0),

@@ -3,15 +3,23 @@
 
 use crate::geometry::Geo;
 use crate::roads::paving::*;
-use crate::roads::road_meshes::{road_meshes, Parts, RoadMeshes};
+use crate::roads::road_meshes::{Parts, RoadMeshes, road_meshes};
 use crate::roads::town_paving::*;
-use client_base::protocol_town::{CarPark, ParkingBay, PathRect, PavedKind, PavedPiece, PlotInfo, RoadPlan, WorldMeta};
+use client_base::protocol_town::{
+    CarPark, ParkingBay, PathRect, PavedKind, PavedPiece, PlotInfo, RoadPlan, WorldMeta,
+};
 use client_worldgen::junctions::carriageway as kerb_to_kerb;
 use client_worldgen::parking::{BAY_DEEP, BAY_LINES, BAY_WIDE};
 use serde_json::json;
 
 fn rect(x: f64, z: f64, w: f64, d: f64, look: Option<&str>) -> PathRect {
-    PathRect { x, z, w, d, look: look.map(str::to_string) }
+    PathRect {
+        x,
+        z,
+        w,
+        d,
+        look: look.map(str::to_string),
+    }
 }
 
 /// The red of the vertex nearest `(x, z)` in `g` (0..1, sRGB).
@@ -35,12 +43,18 @@ fn paved(rects: &[PathRect], all: &[PathRect], ground: Option<&dyn PathGround>) 
 #[test]
 fn a_path_is_darker_and_greener_at_its_sides_clean_down_its_middle_and_at_its_ends() {
     let path = rect(4.0, 2.0, 1.0, 6.0, None);
-    let g = paved(std::slice::from_ref(&path), std::slice::from_ref(&path), None);
+    let g = paved(
+        std::slice::from_ref(&path),
+        std::slice::from_ref(&path),
+        None,
+    );
     let (side, middle) = (red_at(&g, 4.0, 5.0), red_at(&g, 4.5, 5.0));
     assert!(side < middle * 0.75);
     assert!(middle > 0.88);
     // Greener at the side: its red under its green there.
-    let i = (0..g.pos().len() / 3).find(|i| g.pos()[i * 3] == 4.0 && g.pos()[i * 3 + 2] == 5.0).unwrap();
+    let i = (0..g.pos().len() / 3)
+        .find(|i| g.pos()[i * 3] == 4.0 && g.pos()[i * 3 + 2] == 5.0)
+        .unwrap();
     assert!(g.col()[i * 4] < g.col()[i * 4 + 1]);
     // The end, at a door or the pavement, is as its middle is.
     assert!(red_at(&g, 4.5, 2.0) > 0.88);
@@ -48,7 +62,10 @@ fn a_path_is_darker_and_greener_at_its_sides_clean_down_its_middle_and_at_its_en
 
 #[test]
 fn a_side_another_path_goes_on_from_is_not_an_edge() {
-    let (a, b) = (rect(0.0, 0.0, 3.0, 3.0, None), rect(3.0, 0.0, 3.0, 3.0, None));
+    let (a, b) = (
+        rect(0.0, 0.0, 3.0, 3.0, None),
+        rect(3.0, 0.0, 3.0, 3.0, None),
+    );
     let g = paved(std::slice::from_ref(&a), &[a.clone(), b], None);
     assert!(red_at(&g, 3.0, 1.5) > red_at(&g, 0.0, 1.5) * 1.2);
 }
@@ -56,7 +73,11 @@ fn a_side_another_path_goes_on_from_is_not_an_edge() {
 #[test]
 fn a_drive_is_darker_where_wheels_run() {
     let drive = rect(0.0, 0.0, 3.0, 6.0, None);
-    let g = paved(std::slice::from_ref(&drive), std::slice::from_ref(&drive), None);
+    let g = paved(
+        std::slice::from_ref(&drive),
+        std::slice::from_ref(&drive),
+        None,
+    );
     // (Compared a metre apart along one line across it: the patches differ little there.)
     assert!(red_at(&g, 0.75, 3.0) < red_at(&g, 1.5, 3.0));
     assert!(red_at(&g, 2.25, 3.0) < red_at(&g, 1.5, 3.0));
@@ -84,21 +105,35 @@ impl PathGround for Crease {
         if u + v <= 1.0 {
             return h(i, j) + (h(i + 1.0, j) - h(i, j)) * u + (h(i, j + 1.0) - h(i, j)) * v;
         }
-        h(i + 1.0, j + 1.0) + (h(i, j + 1.0) - h(i + 1.0, j + 1.0)) * (1.0 - u) + (h(i + 1.0, j) - h(i + 1.0, j + 1.0)) * (1.0 - v)
+        h(i + 1.0, j + 1.0)
+            + (h(i, j + 1.0) - h(i + 1.0, j + 1.0)) * (1.0 - u)
+            + (h(i + 1.0, j) - h(i + 1.0, j + 1.0)) * (1.0 - v)
     }
 }
 
 #[test]
-fn off_a_lot_a_path_lies_on_the_terrain_as_drawn_each_piece_within_one_of_its_triangles_on_a_lot_on_its_pad() {
+fn off_a_lot_a_path_lies_on_the_terrain_as_drawn_each_piece_within_one_of_its_triangles_on_a_lot_on_its_pad()
+ {
     // A land that creases: heights at the 2 m samples, the terrain's triangles split from (x + 2, z) to (x, z + 2).
-    let ground = Crease { lot: [0.0, 6.0, 8.0, 8.0] };
-    let (on_lot, verge) = (rect(2.5, 6.0, 3.0, 5.0, None), rect(2.5, 0.7, 3.0, 5.3, None));
-    let g = paved(&[on_lot.clone(), verge.clone()], &[on_lot, verge], Some(&ground));
+    let ground = Crease {
+        lot: [0.0, 6.0, 8.0, 8.0],
+    };
+    let (on_lot, verge) = (
+        rect(2.5, 6.0, 3.0, 5.0, None),
+        rect(2.5, 0.7, 3.0, 5.3, None),
+    );
+    let g = paved(
+        &[on_lot.clone(), verge.clone()],
+        &[on_lot, verge],
+        Some(&ground),
+    );
     let (pos, idx) = (g.pos(), g.idx());
     let (mut laid, mut flat) = (0, 0);
     for t in (0..idx.len()).step_by(3) {
         let c: Vec<usize> = (0..3).map(|k| idx[t + k] as usize * 3).collect();
-        let m: Vec<f64> = (0..3).map(|a| c.iter().map(|i| pos[i + a]).sum::<f64>() / 3.0).collect();
+        let m: Vec<f64> = (0..3)
+            .map(|a| c.iter().map(|i| pos[i + a]).sum::<f64>() / 3.0)
+            .collect();
         if m[2] > ground.lot[1] + 0.01 {
             assert!((m[1] - 1.264).abs() < 5e-6);
             flat += 1;
@@ -114,26 +149,65 @@ fn off_a_lot_a_path_lies_on_the_terrain_as_drawn_each_piece_within_one_of_its_tr
 #[test]
 fn a_concrete_path_has_joints_across_it_its_slabs_alike_a_drive_longer_slabs() {
     let path = rect(0.0, 0.0, 1.0, 6.0, Some("concrete"));
-    let g = paved(std::slice::from_ref(&path), std::slice::from_ref(&path), None);
+    let g = paved(
+        std::slice::from_ref(&path),
+        std::slice::from_ref(&path),
+        None,
+    );
     // Five slabs of 1.2 m: dark at 1.2 m along it, not between (0.45 of its light, 0.7 of its vertex colour).
     assert!(red_at(&g, 0.5, 1.2) < red_at(&g, 0.5, 1.8) * 0.8);
     assert!(red_at(&g, 0.5, 2.4) < red_at(&g, 0.5, 1.8) * 0.8);
     let drive = rect(0.0, 0.0, 6.0, 3.0, Some("concrete"));
-    let d = paved(std::slice::from_ref(&drive), std::slice::from_ref(&drive), None);
+    let d = paved(
+        std::slice::from_ref(&drive),
+        std::slice::from_ref(&drive),
+        None,
+    );
     assert!(red_at(&d, 3.0, 1.5) < red_at(&d, 2.0, 1.5) * 0.8);
     // The hexagonal pavers have none.
-    let plain = paved(&[rect(0.0, 0.0, 1.0, 6.0, None)], std::slice::from_ref(&path), None);
+    let plain = paved(
+        &[rect(0.0, 0.0, 1.0, 6.0, None)],
+        std::slice::from_ref(&path),
+        None,
+    );
     assert!(red_at(&plain, 0.5, 1.2) > red_at(&plain, 0.5, 1.8) * 0.85);
 }
 
 #[test]
 fn paths_are_drawn_by_their_looks_material_one_without_a_look_or_an_unknown_one_as_the_pavers() {
-    let layers = path_layers(&[rect(0.0, 0.0, 1.0, 3.0, None), rect(2.0, 0.0, 1.0, 3.0, Some("brick")), rect(4.0, 0.0, 3.0, 6.0, Some("asphalt")), rect(8.0, 0.0, 1.0, 3.0, Some("marble"))], "");
-    let got: Vec<(String, usize, &str)> = layers.iter().map(|(n, r, m, _)| (n.clone(), r.len(), *m)).collect();
-    assert_eq!(got, vec![("paths".to_string(), 2, "material.path"), ("paths.brick".to_string(), 1, "material.path.brick"), ("paths.asphalt".to_string(), 1, "material.road")]);
+    let layers = path_layers(
+        &[
+            rect(0.0, 0.0, 1.0, 3.0, None),
+            rect(2.0, 0.0, 1.0, 3.0, Some("brick")),
+            rect(4.0, 0.0, 3.0, 6.0, Some("asphalt")),
+            rect(8.0, 0.0, 1.0, 3.0, Some("marble")),
+        ],
+        "",
+    );
+    let got: Vec<(String, usize, &str)> = layers
+        .iter()
+        .map(|(n, r, m, _)| (n.clone(), r.len(), *m))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            ("paths".to_string(), 2, "material.path"),
+            ("paths.brick".to_string(), 1, "material.path.brick"),
+            ("paths.asphalt".to_string(), 1, "material.road")
+        ]
+    );
     // The town view's, named after its prefix as its fields are.
-    let town = path_layers(&[rect(0.0, 0.0, 1.0, 3.0, Some("constructor")), rect(2.0, 0.0, 1.0, 3.0, Some("brick"))], "town");
-    assert_eq!(town.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(), ["townPaths", "townPaths.brick"]);
+    let town = path_layers(
+        &[
+            rect(0.0, 0.0, 1.0, 3.0, Some("constructor")),
+            rect(2.0, 0.0, 1.0, 3.0, Some("brick")),
+        ],
+        "town",
+    );
+    assert_eq!(
+        town.iter().map(|l| l.0.as_str()).collect::<Vec<_>>(),
+        ["townPaths", "townPaths.brick"]
+    );
     assert!(town.iter().all(|l| is_paths(&l.0, "town")));
     assert!(!is_paths("townFields", "town"));
     assert!(is_paths("paths.brick", ""));
@@ -145,13 +219,47 @@ fn where_two_paths_cross_the_first_laid_keeps_the_crossing_and_the_later_is_cut_
     let concrete = rect(581.0, 531.0, 11.0, 1.0, Some("concrete"));
     let brick = rect(583.0, 529.0, 1.0, 10.0, Some("brick"));
     let layers = path_layers(&[concrete.clone(), brick.clone()], "");
-    assert_eq!(layers.iter().find(|l| l.0 == "paths.concrete").unwrap().1, vec![concrete.clone()]);
-    assert_eq!(layers.iter().find(|l| l.0 == "paths.brick").unwrap().1, vec![PathRect { d: 2.0, ..brick.clone() }, PathRect { z: 532.0, d: 7.0, ..brick.clone() }]);
+    assert_eq!(
+        layers.iter().find(|l| l.0 == "paths.concrete").unwrap().1,
+        vec![concrete.clone()]
+    );
+    assert_eq!(
+        layers.iter().find(|l| l.0 == "paths.brick").unwrap().1,
+        vec![
+            PathRect {
+                d: 2.0,
+                ..brick.clone()
+            },
+            PathRect {
+                z: 532.0,
+                d: 7.0,
+                ..brick.clone()
+            }
+        ]
+    );
     // A path laid wholly over one before it is gone; side by side, both as they are.
-    let names: Vec<String> = path_layers(&[concrete.clone(), PathRect { look: Some("brick".to_string()), ..concrete }], "").iter().map(|l| l.0.clone()).collect();
+    let names: Vec<String> = path_layers(
+        &[
+            concrete.clone(),
+            PathRect {
+                look: Some("brick".to_string()),
+                ..concrete
+            },
+        ],
+        "",
+    )
+    .iter()
+    .map(|l| l.0.clone())
+    .collect();
     assert_eq!(names, ["paths.concrete"]);
-    let beside = PathRect { x: 584.0, ..brick.clone() };
-    assert_eq!(path_layers(&[brick.clone(), beside.clone()], "")[0].1, vec![brick, beside]);
+    let beside = PathRect {
+        x: 584.0,
+        ..brick.clone()
+    };
+    assert_eq!(
+        path_layers(&[brick.clone(), beside.clone()], "")[0].1,
+        vec![brick, beside]
+    );
 }
 
 #[test]
@@ -200,15 +308,38 @@ fn road(points: Vec<[f64; 2]>, width: f64, kind: Option<&str>) -> RoadPlan {
 
 fn extent(g: &Geo, k: usize) -> (f64, f64) {
     let v = g.pos().iter().skip(k).step_by(3);
-    (v.clone().copied().fold(f64::INFINITY, f64::min), v.copied().fold(f64::NEG_INFINITY, f64::max))
+    (
+        v.clone().copied().fold(f64::INFINITY, f64::min),
+        v.copied().fold(f64::NEG_INFINITY, f64::max),
+    )
 }
 
 #[test]
 fn a_worn_road_covers_what_the_plain_one_does_toned_between_its_kerbs() {
     let r = road(vec![[0.0, 10.0], [40.0, 10.0]], 9.0, None);
     let roads = [r];
-    let plain = road_meshes(&roads, None, 0.0, RoadMeshes::new(), Parts::Surface, &[], None, None).surface;
-    let worn = road_meshes(&roads, None, 0.0, RoadMeshes::new(), Parts::Surface, &[], Some(&|_| 9.0 / 2.0 - 1.35), None).surface;
+    let plain = road_meshes(
+        &roads,
+        None,
+        0.0,
+        RoadMeshes::new(),
+        Parts::Surface,
+        &[],
+        None,
+        None,
+    )
+    .surface;
+    let worn = road_meshes(
+        &roads,
+        None,
+        0.0,
+        RoadMeshes::new(),
+        Parts::Surface,
+        &[],
+        Some(&|_| 9.0 / 2.0 - 1.35),
+        None,
+    )
+    .surface;
     assert_eq!(extent(&worn, 0), extent(&plain, 0));
     assert_eq!(extent(&worn, 2), extent(&plain, 2));
     assert!(plain.col().iter().all(|c| *c == 255));
@@ -217,13 +348,24 @@ fn a_worn_road_covers_what_the_plain_one_does_toned_between_its_kerbs() {
 }
 
 #[test]
-fn a_motorways_carriageway_and_a_ramp_are_worn_from_edge_to_edge_as_a_country_road_is_no_kerbs_no_repairs() {
+fn a_motorways_carriageway_and_a_ramp_are_worn_from_edge_to_edge_as_a_country_road_is_no_kerbs_no_repairs()
+ {
     for (kind, width) in [("motorway", 9.0), ("ramp", 5.0)] {
         let r = road(vec![[0.0, 10.0], [80.0, 10.0]], width, Some(kind));
         let half = kerb_to_kerb(&r) / 2.0;
         assert_eq!(half, width / 2.0);
         let roads = [r];
-        let worn = road_meshes(&roads, None, 0.0, RoadMeshes::new(), Parts::Surface, &[], Some(&|_| half), None).surface;
+        let worn = road_meshes(
+            &roads,
+            None,
+            0.0,
+            RoadMeshes::new(),
+            Parts::Surface,
+            &[],
+            Some(&|_| half),
+            None,
+        )
+        .surface;
         // (Its edges the gutter's tone, kerb or none; nothing a hair over the road, where a repair would be.)
         assert!((extent(&worn, 2).0 - (10.0 - half)).abs() < 5e-7);
         assert!((extent(&worn, 1).1 - 0.012).abs() < 5e-7);
@@ -248,12 +390,22 @@ struct Town {
 fn real_town() -> Town {
     let g = super::golden::golden();
     let w = &g["paving"]["world"];
-    Town { plots: super::golden::de(&w["plots"]), meta: super::golden::de(&w["meta"]), parking: super::golden::de(&w["parking"]), car_parks: super::golden::de(&w["carParks"]) }
+    Town {
+        plots: super::golden::de(&w["plots"]),
+        meta: super::golden::de(&w["meta"]),
+        parking: super::golden::de(&w["parking"]),
+        car_parks: super::golden::de(&w["carParks"]),
+    }
 }
 
 impl Town {
     fn paving(&self) -> TownPaving {
-        town_paving(&PavingWorld { plots: &self.plots, meta: Some(&self.meta), parking: Some(&self.parking), car_parks: Some(&self.car_parks) })
+        town_paving(&PavingWorld {
+            plots: &self.plots,
+            meta: Some(&self.meta),
+            parking: Some(&self.parking),
+            car_parks: Some(&self.car_parks),
+        })
     }
 }
 
@@ -286,7 +438,10 @@ fn union(t: &Town, p: &TownPaving) -> Vec<u8> {
             // (The fixture's street runs along z = 34.5.)
             let under = (cz - road.points[0][1]).abs() < kerb - std::f64::consts::FRAC_1_SQRT_2;
             for piece in &p.pieces {
-                if !in_poly(&piece.poly, cx, cz) || piece.holes.iter().any(|r| in_rect(r, cx, cz)) || piece.cuts.iter().flatten().any(|c| in_poly(c, cx, cz)) {
+                if !in_poly(&piece.poly, cx, cz)
+                    || piece.holes.iter().any(|r| in_rect(r, cx, cz))
+                    || piece.cuts.iter().flatten().any(|c| in_poly(c, cx, cz))
+                {
                     continue;
                 }
                 if piece.edge == Edge::Tiles && under {
@@ -300,10 +455,15 @@ fn union(t: &Town, p: &TownPaving) -> Vec<u8> {
 }
 
 #[test]
-fn the_mask_is_the_union_of_the_pieces_the_centre_less_its_lots_the_court_on_its_lot_the_car_park() {
+fn the_mask_is_the_union_of_the_pieces_the_centre_less_its_lots_the_court_on_its_lot_the_car_park()
+{
     let t = real_town();
     let p = t.paving();
-    let mut kinds: Vec<String> = p.pieces.iter().map(|q| format!("{:?}", q.kind).to_lowercase()).collect();
+    let mut kinds: Vec<String> = p
+        .pieces
+        .iter()
+        .map(|q| format!("{:?}", q.kind).to_lowercase())
+        .collect();
     kinds.sort();
     assert_eq!(kinds, ["carpark", "centre", "court", "square"]);
     assert_eq!(*p.mask(W, STOREY, false), union(&t, &p));
@@ -318,30 +478,63 @@ fn the_mask_is_the_union_of_the_pieces_the_centre_less_its_lots_the_court_on_its
 }
 
 #[test]
-fn a_green_in_the_centre_is_not_paved_what_the_town_lays_replaces_the_centre_worked_out_from_its_outline() {
+fn a_green_in_the_centre_is_not_paved_what_the_town_lays_replaces_the_centre_worked_out_from_its_outline()
+ {
     let mut t = real_town();
-    t.meta.greens = Some(vec![vec![[28.0, 20.0], [28.0, 23.0], [31.0, 23.0], [31.0, 20.0]]]);
+    t.meta.greens = Some(vec![vec![
+        [28.0, 20.0],
+        [28.0, 23.0],
+        [31.0, 23.0],
+        [31.0, 20.0],
+    ]]);
     let p = t.paving();
     assert_eq!(p.mask(W, STOREY, false)[21 * W + 29], 0);
     assert_eq!(*p.mask(W, STOREY, false), union(&t, &p));
     let mut laid = real_town();
-    laid.meta.paving.as_mut().unwrap().push(PavedPiece { kind: PavedKind::Centre, poly: vec![[26.0, 18.0], [26.0, 24.0], [38.0, 24.0], [38.0, 18.0]], plot: None });
+    laid.meta.paving.as_mut().unwrap().push(PavedPiece {
+        kind: PavedKind::Centre,
+        poly: vec![[26.0, 18.0], [26.0, 24.0], [38.0, 24.0], [38.0, 18.0]],
+        plot: None,
+    });
     let q = laid.paving();
-    assert_eq!(q.pieces.iter().filter(|r| r.kind == PieceKind::Centre).count(), 1);
+    assert_eq!(
+        q.pieces
+            .iter()
+            .filter(|r| r.kind == PieceKind::Centre)
+            .count(),
+        1
+    );
     assert_eq!(q.mask(W, STOREY, false)[20 * W + 2], 0);
     assert_eq!(q.mask(W, STOREY, false)[20 * W + 30], 1);
 }
 
 #[test]
-fn a_slanted_outline_is_paved_along_its_line_not_in_steps_of_a_tile_its_edge_tiles_in_part_cut_where_it_runs() {
+fn a_slanted_outline_is_paved_along_its_line_not_in_steps_of_a_tile_its_edge_tiles_in_part_cut_where_it_runs()
+ {
     let mut t = real_town();
     // (A centre whose west side runs slantwise from (26, 8) to (30, 15), clear of the lot, the square, the car park and the road.)
-    let poly = vec![[26.0, 2.0], [39.0, 2.0], [39.0, 15.0], [30.0, 15.0], [26.0, 8.0]];
-    t.meta.paving.as_mut().unwrap().push(PavedPiece { kind: PavedKind::Centre, poly, plot: None });
+    let poly = vec![
+        [26.0, 2.0],
+        [39.0, 2.0],
+        [39.0, 15.0],
+        [30.0, 15.0],
+        [26.0, 8.0],
+    ];
+    t.meta.paving.as_mut().unwrap().push(PavedPiece {
+        kind: PavedKind::Centre,
+        poly,
+        plot: None,
+    });
     let p = t.paving();
     let laid = p.laid(W, STOREY);
     let (tiles, parts) = (&laid.codes, &laid.parts);
-    let area = |q: &[[f64; 2]]| (0..q.len()).map(|k| q[k][0] * q[(k + 1) % q.len()][1] - q[(k + 1) % q.len()][0] * q[k][1]).sum::<f64>().abs() / 2.0;
+    let area = |q: &[[f64; 2]]| {
+        (0..q.len())
+            .map(|k| q[k][0] * q[(k + 1) % q.len()][1] - q[(k + 1) % q.len()][0] * q[k][1])
+            .sum::<f64>()
+            .abs()
+            / 2.0
+    };
     // The tiles the line crosses are laid in part, and each part's corners off its tile's are on the line.
     let off = |x: f64, z: f64| ((x - 26.0) * 7.0 - (z - 8.0) * 4.0).abs() / 7.0_f64.hypot(4.0);
     let mut cut = 0;
@@ -358,14 +551,18 @@ fn a_slanted_outline_is_paved_along_its_line_not_in_steps_of_a_tile_its_edge_til
             let Some(q) = q else { continue };
             cut += 1;
             for [px, pz] in &q[0] {
-                let corner = (*px == x as f64 || *px == x as f64 + 1.0) && (*pz == z as f64 || *pz == z as f64 + 1.0);
+                let corner = (*px == x as f64 || *px == x as f64 + 1.0)
+                    && (*pz == z as f64 || *pz == z as f64 + 1.0);
                 if !corner {
                     assert!(off(*px, *pz) < 1e-6);
                 }
             }
             // The lawn's mask: a tile paved at all (`any`); without, one whose middle is.
             assert_eq!(p.mask(W, STOREY, true)[i], 1);
-            assert_eq!(p.mask(W, STOREY, false)[i], u8::from((x as f64 + 0.5 - 26.0) * 7.0 - (z as f64 + 0.5 - 8.0) * 4.0 > 0.0));
+            assert_eq!(
+                p.mask(W, STOREY, false)[i],
+                u8::from((x as f64 + 0.5 - 26.0) * 7.0 - (z as f64 + 0.5 - 8.0) * 4.0 > 0.0)
+            );
         }
         let x0 = 26.0 + ((z as f64 + 0.5 - 8.0) * 4.0) / 7.0;
         assert!((paved - (31.0 - x0)).abs() < 0.02);
@@ -381,21 +578,40 @@ fn bays_their_lines_one_between_two_side_by_side_the_p_sign_a_lone_bay_its_own_a
     // Five lines along the four bays' sides (three shared), four across their far ends.
     let lines: Vec<[[f64; 2]; 2]> = p.bays.iter().flat_map(|b| b.lines.clone()).collect();
     assert_eq!(lines.len(), 9);
-    let mut along: Vec<f64> = lines.iter().filter(|[a, b]| (a[0] - b[0]).abs() < 1e-3).map(|[a, _]| (a[0] * 100.0).round() / 100.0).collect();
+    let mut along: Vec<f64> = lines
+        .iter()
+        .filter(|[a, b]| (a[0] - b[0]).abs() < 1e-3)
+        .map(|[a, _]| (a[0] * 100.0).round() / 100.0)
+        .collect();
     along.sort_by(|a, b| a.partial_cmp(b).unwrap());
     assert_eq!(along, [26.1, 29.0, 32.0, 35.0, 37.9]);
     // The far ends away from the street (nose in): at z = 27.5 - 2.75.
-    let across: Vec<&[[f64; 2]; 2]> = lines.iter().filter(|[a, b]| (a[1] - b[1]).abs() < 1e-3).collect();
+    let across: Vec<&[[f64; 2]; 2]> = lines
+        .iter()
+        .filter(|[a, b]| (a[1] - b[1]).abs() < 1e-3)
+        .collect();
     assert_eq!(across.len(), 4);
     for [a, _] in across {
         assert!((a[1] - 24.75).abs() < 5e-3);
     }
     assert_eq!(p.signs, vec![[25.5, 30.5, 0.0]]);
     let mut lone = real_town();
-    lone.parking = vec![ParkingBay { x: 10.0, z: 36.5, yaw: 0.0, area: 0.0, park: None }];
+    lone.parking = vec![ParkingBay {
+        x: 10.0,
+        z: 36.5,
+        yaw: 0.0,
+        area: 0.0,
+        park: None,
+    }];
     lone.car_parks = vec![];
     let q = lone.paving();
-    assert_eq!(q.pieces.iter().filter(|r| r.kind == PieceKind::CarPark).count(), 1);
+    assert_eq!(
+        q.pieces
+            .iter()
+            .filter(|r| r.kind == PieceKind::CarPark)
+            .count(),
+        1
+    );
     assert_eq!(q.bays[0].lines.len(), 3);
     assert!(q.signs.is_empty());
     // A lone bay's sides' lines as far apart as the simulation has them, as long, and its far end's line where they end.

@@ -174,7 +174,12 @@ pub struct Patchwork<'a> {
 }
 
 impl<'a> Patchwork<'a> {
-    pub fn new(grid: FieldGrid, seed: f64, test: FieldTest<'a>, clip: Option<FieldClip<'a>>) -> Self {
+    pub fn new(
+        grid: FieldGrid,
+        seed: f64,
+        test: FieldTest<'a>,
+        clip: Option<FieldClip<'a>>,
+    ) -> Self {
         Patchwork {
             depth: grid.size * 0.8,
             c: libm::cos(grid.angle),

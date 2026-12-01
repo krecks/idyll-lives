@@ -1187,7 +1187,10 @@ fn pose_data_rows_props_and_quilts_per_frame_as_recorded() {
             bad.push(format!("frame {f} pulled {pulled:?} vs {pulled_ts:?}"));
         }
     }
-    eprintln!("worst: {} ({}); every float of the full rows within {full_worst}", worst.0, worst.1);
+    eprintln!(
+        "worst: {} ({}); every float of the full rows within {full_worst}",
+        worst.0, worst.1
+    );
     assert!(bad.is_empty(), "{}", bad.join("\n"));
     // Quit: no part left drawn, the shadow-only copies with the rest.
     c.clear();

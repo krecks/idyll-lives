@@ -4,11 +4,11 @@
 //! `BareTiles` puts the two together for the grass and the birds, `hide_lawn` hides the flowers on them, and
 //! `lawn_changes` says where any of it could differ between two worlds.
 
-use super::ground_depth;
 use super::Matrix;
-use crate::ground_shade::{rect_bounds, shade_reach, TexelRect};
+use super::ground_depth;
+use crate::ground_shade::{TexelRect, rect_bounds, shade_reach};
 use crate::roads::road_meshes::road_tiles;
-use crate::roads::town_paving::{town_paving, PavingWorld};
+use crate::roads::town_paving::{PavingWorld, town_paving};
 use client_base::protocol_build::{Axis, DiagonalAxis, DoorOrWindow, FenceKind, ObjectPlacement};
 use client_base::protocol_world::WorldStructure;
 use std::collections::HashMap;
@@ -78,7 +78,9 @@ impl BareTiles {
             return Rc::new(bare_tiles_of(world, mask, None));
         }
         if let Some(last) = &self.last {
-            if last.world == *world || lawn_changes(&last.world, world).is_some_and(|r| r.is_empty()) {
+            if last.world == *world
+                || lawn_changes(&last.world, world).is_some_and(|r| r.is_empty())
+            {
                 return last.bare.clone();
             }
         }
@@ -89,10 +91,17 @@ impl BareTiles {
     /// `keepBareTiles`: `bare_tiles` for a world whose mask the caller has made already (the landscape's
     /// `refreshLawn`), kept as the answer for it. `change`: since the world kept last, made again only within its
     /// rectangles.
-    pub fn keep(&mut self, world: &WorldStructure, mask: &LawnMask, change: Option<&LawnChange>) -> Rc<Vec<u8>> {
+    pub fn keep(
+        &mut self,
+        world: &WorldStructure,
+        mask: &LawnMask,
+        change: Option<&LawnChange>,
+    ) -> Rc<Vec<u8>> {
         let size = world.width as usize * ground_depth(world) as usize;
         let before = match (change, self.last.take()) {
-            (Some(c), Some(last)) if last.world == *c.was && last.bare.len() == size => Some((last, &c.rects)),
+            (Some(c), Some(last)) if last.world == *c.was && last.bare.len() == size => {
+                Some((last, &c.rects))
+            }
             _ => None,
         };
         let paved = match &before {
@@ -108,7 +117,11 @@ impl BareTiles {
             None => bare_tiles_of(world, mask, Some(&paved)),
         };
         let bare = Rc::new(bare);
-        self.last = Some(LastBare { world: world.clone(), bare: bare.clone(), paved });
+        self.last = Some(LastBare {
+            world: world.clone(),
+            bare: bare.clone(),
+            paved,
+        });
         bare
     }
 }
@@ -130,12 +143,24 @@ fn bare_tiles_of(world: &WorldStructure, mask: &LawnMask, paved: Option<&[u8]>) 
         }
     };
     let mut bare = vec![0u8; w as usize * d as usize];
-    fill_bare(world, mask, paved, &mut bare, &[[0.0, 0.0, w - 1.0, d - 1.0]]);
+    fill_bare(
+        world,
+        mask,
+        paved,
+        &mut bare,
+        &[[0.0, 0.0, w - 1.0, d - 1.0]],
+    );
     bare
 }
 
 /// `bare` made again (in place) within `rects`, and every floor covering outdoors bare.
-fn fill_bare(world: &WorldStructure, mask: &LawnMask, paved: &[u8], bare: &mut [u8], rects: &[TexelRect]) {
+fn fill_bare(
+    world: &WorldStructure,
+    mask: &LawnMask,
+    paved: &[u8],
+    bare: &mut [u8],
+    rects: &[TexelRect],
+) {
     let (w, d) = (world.width, ground_depth(world));
     for &[x0, z0, x1, z1] in rects {
         let mut z = z0;
@@ -177,7 +202,14 @@ pub fn unlawned(world: &WorldStructure, any: bool) -> Vec<u8> {
     if let Some(m) = meta {
         rects.extend(m.streets.iter().flatten().map(|r| [r.x, r.z, r.w, r.d]));
         rects.extend(m.paths.iter().flatten().map(|r| [r.x, r.z, r.w, r.d]));
-        rects.extend(m.world.as_ref().and_then(|l| l.fields.as_ref()).into_iter().flatten().map(|r| [r.x, r.z, r.w, r.d]));
+        rects.extend(
+            m.world
+                .as_ref()
+                .and_then(|l| l.fields.as_ref())
+                .into_iter()
+                .flatten()
+                .map(|r| [r.x, r.z, r.w, r.d]),
+        );
     }
     for [x, z, rw, rd] in rects {
         let ([x0, x1], [z0, z1]) = (span(x, rw, w), span(z, rd, d));
@@ -200,7 +232,11 @@ pub fn unlawned(world: &WorldStructure, any: bool) -> Vec<u8> {
 
 /// Where the lawn that grows is hidden now: the tiles indoors (or the half of a split tile that is) and under
 /// furniture. `before`: the mask of the world `lawn_changes` compared with, made again only within its `rects`.
-pub fn lawn_mask(world: &WorldStructure, before: Option<LawnMask>, rects: Option<&[TexelRect]>) -> LawnMask {
+pub fn lawn_mask(
+    world: &WorldStructure,
+    before: Option<LawnMask>,
+    rects: Option<&[TexelRect]>,
+) -> LawnMask {
     let (width, depth) = (world.width, world.depth);
     let size = width as usize * depth as usize;
     let (again, mut hidden) = match (before, rects) {
@@ -229,7 +265,15 @@ pub fn lawn_mask(world: &WorldStructure, before: Option<LawnMask>, rects: Option
                 continue;
             }
             let (a, b) = (d.rooms[0] != 0.0, d.rooms[1] != 0.0);
-            hidden[(d.z * width + d.x) as usize] = if a && b { 1 } else if a { 2 } else if b { 3 } else { 0 };
+            hidden[(d.z * width + d.x) as usize] = if a && b {
+                1
+            } else if a {
+                2
+            } else if b {
+                3
+            } else {
+                0
+            };
         }
         for o in &world.objects {
             if o.x > x1 || o.z > z1 || o.x + o.w <= x0 || o.z + o.d <= z0 {
@@ -246,13 +290,25 @@ pub fn lawn_mask(world: &WorldStructure, before: Option<LawnMask>, rects: Option
             }
         }
     }
-    LawnMask { width: width as usize, hidden, split_axis }
+    LawnMask {
+        width: width as usize,
+        hidden,
+        split_axis,
+    }
 }
 
 /// Hides the flowers of `layers` on the tiles `mask` hides them on (`refreshLawn`), and shows the rest; `upload` is
 /// called with each layer whose matrices changed. On a tile split by a diagonal wall, each follows the half it stands in.
-pub fn hide_lawn<D>(layers: &mut [LawnLayer<D>], mask: &LawnMask, mut upload: impl FnMut(&LawnLayer<D>)) {
-    let LawnMask { width, hidden, split_axis } = mask;
+pub fn hide_lawn<D>(
+    layers: &mut [LawnLayer<D>],
+    mask: &LawnMask,
+    mut upload: impl FnMut(&LawnLayer<D>),
+) {
+    let LawnMask {
+        width,
+        hidden,
+        split_axis,
+    } = mask;
     let width = *width;
     // (For the layers that keep clear: whether a tile or one of the eight round it is hidden, at all.)
     let depth = hidden.len() / width;
@@ -261,7 +317,12 @@ pub fn hide_lawn<D>(layers: &mut [LawnLayer<D>], mask: &LawnMask, mut upload: im
         for dz in -1..=1 {
             for dx in -1..=1 {
                 let (nx, nz) = (x + dx, z + dz);
-                if nx >= 0 && nx < width as i64 && nz >= 0 && nz < depth as i64 && hidden[nz as usize * width + nx as usize] != 0 {
+                if nx >= 0
+                    && nx < width as i64
+                    && nz >= 0
+                    && nz < depth as i64
+                    && hidden[nz as usize * width + nx as usize] != 0
+                {
                     return 1;
                 }
             }
@@ -272,7 +333,15 @@ pub fn hide_lawn<D>(layers: &mut [LawnLayer<D>], mask: &LawnMask, mut upload: im
         let mut changed = false;
         for k in 0..layer.tiles.len() {
             let t = layer.tiles[k];
-            let mut hide = if t >= 0 { if layer.clear { near_hidden(t as usize) } else { hidden[t as usize] } } else { 0 };
+            let mut hide = if t >= 0 {
+                if layer.clear {
+                    near_hidden(t as usize)
+                } else {
+                    hidden[t as usize]
+                }
+            } else {
+                0
+            };
             if hide > 1 {
                 let t = t as usize;
                 // The flower's position within its tile decides its half.
@@ -281,7 +350,11 @@ pub fn hide_lawn<D>(layers: &mut [LawnLayer<D>], mask: &LawnMask, mut upload: im
                 let axis = split_axis.get(&t).copied().unwrap_or(DiagonalAxis::Dp);
                 let half = split_half(axis, fx, fz);
                 // Flowers right at the wall would poke through it.
-                let near_wall = (if axis == DiagonalAxis::Dp { (fx - fz).abs() } else { (fx + fz - 1.0).abs() }) < 0.17;
+                let near_wall = (if axis == DiagonalAxis::Dp {
+                    (fx - fz).abs()
+                } else {
+                    (fx + fz - 1.0).abs()
+                }) < 0.17;
                 hide = u8::from(half == hide - 2 || near_wall);
             }
             if layer.hidden[k] == hide {
@@ -293,7 +366,10 @@ pub fn hide_lawn<D>(layers: &mut [LawnLayer<D>], mask: &LawnMask, mut upload: im
             if hide != 0 {
                 layer.shown[k * 16..k * 16 + 16].fill(0.0);
             } else {
-                let (a, b) = (&layer.base[k * 16..k * 16 + 16], &mut layer.shown[k * 16..k * 16 + 16]);
+                let (a, b) = (
+                    &layer.base[k * 16..k * 16 + 16],
+                    &mut layer.shown[k * 16..k * 16 + 16],
+                );
                 b.copy_from_slice(a);
             }
         }
@@ -304,17 +380,33 @@ pub fn hide_lawn<D>(layers: &mut [LawnLayer<D>], mask: &LawnMask, mut upload: im
 }
 
 /// A lawn layer of `indices` into `matrices` (and their tiles), drawn by `draws`.
-pub fn lawn_layer<D>(draws: Vec<D>, matrices: &[Matrix], tiles: &[i32], indices: &[usize], clear: bool) -> LawnLayer<D> {
+pub fn lawn_layer<D>(
+    draws: Vec<D>,
+    matrices: &[Matrix],
+    tiles: &[i32],
+    indices: &[usize],
+    clear: bool,
+) -> LawnLayer<D> {
     let mut base = Vec::with_capacity(indices.len() * 16);
     for &k in indices {
         base.extend_from_slice(&matrices[k]);
     }
-    LawnLayer { draws, shown: base.clone(), base, tiles: indices.iter().map(|&k| tiles[k]).collect(), hidden: vec![0; indices.len()], clear }
+    LawnLayer {
+        draws,
+        shown: base.clone(),
+        base,
+        tiles: indices.iter().map(|&k| tiles[k]).collect(),
+        hidden: vec![0; indices.len()],
+        clear,
+    }
 }
 
 /// A model's copies grouped by `group` (each group's indices into `items`, in their order; the groups in the order
 /// they first come): the woods' and the street's draw groups.
-pub fn group_instances<T, K: Eq + Hash + Clone>(items: &[T], group: impl Fn(&T) -> K) -> Vec<(K, Vec<usize>)> {
+pub fn group_instances<T, K: Eq + Hash + Clone>(
+    items: &[T],
+    group: impl Fn(&T) -> K,
+) -> Vec<(K, Vec<usize>)> {
     let mut out: Vec<(K, Vec<usize>)> = Vec::new();
     let mut at: HashMap<K, usize> = HashMap::new();
     for (i, it) in items.iter().enumerate() {
@@ -356,16 +448,33 @@ const MOST_RECTS: usize = 64;
 /// are compared by value, so a part made again the same is unchanged.
 pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<TexelRect>> {
     let (w, depth) = (world.width, world.depth);
-    if was.width != w || was.depth != depth || was.storey_depth != world.storey_depth || was.meta != world.meta || was.parking != world.parking || was.car_parks != world.car_parks {
+    if was.width != w
+        || was.depth != depth
+        || was.storey_depth != world.storey_depth
+        || was.meta != world.meta
+        || was.parking != world.parking
+        || was.car_parks != world.car_parks
+    {
         return None;
     }
-    if was.plots.len() != world.plots.len() || was.plots.iter().zip(&world.plots).any(|(p, q)| p.x != q.x || p.z != q.z || p.w != q.w || p.d != q.d) {
+    if was.plots.len() != world.plots.len()
+        || was
+            .plots
+            .iter()
+            .zip(&world.plots)
+            .any(|(p, q)| p.x != q.x || p.z != q.z || p.w != q.w || p.d != q.d)
+    {
         return None;
     }
     let mut rects: Vec<TexelRect> = Vec::new();
     let most = lawn_reach();
     let mut add = |x0: f64, z0: f64, x1: f64, z1: f64, reach: f64| {
-        let r: TexelRect = [(x0 - reach).max(0.0), (z0 - reach).max(0.0), (w - 1.0).min(x1 + reach), (depth - 1.0).min(z1 + reach)];
+        let r: TexelRect = [
+            (x0 - reach).max(0.0),
+            (z0 - reach).max(0.0),
+            (w - 1.0).min(x1 + reach),
+            (depth - 1.0).min(z1 + reach),
+        ];
         if r[0] <= r[2] && r[1] <= r[3] {
             rects.push(r);
         }
@@ -373,7 +482,13 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
     // (A thing's footprint, and as far again as it is moved off its tiles.)
     let thing = |add: &mut dyn FnMut(f64, f64, f64, f64, f64), o: &ObjectPlacement| {
         let off = o.offset.unwrap_or([0.0, 0.0]);
-        add(o.x, o.z, o.x + o.w - 1.0, o.z + o.d - 1.0, most + (off[0].abs().max(off[1].abs()) / 100.0).ceil());
+        add(
+            o.x,
+            o.z,
+            o.x + o.w - 1.0,
+            o.z + o.d - 1.0,
+            most + (off[0].abs().max(off[1].abs()) / 100.0).ceil(),
+        );
     };
     // Rooms: the box round the tiles changed, storey by storey, and the things standing in it (outdoors or not now).
     if was.rooms != world.rooms {
@@ -406,13 +521,25 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
     }
     // The lot's edges and floors, by what the lawn reads of them (the lists' unchanged ends skipped).
     let ww = w + 1.0;
-    let edge = |axis: Axis, x: f64, z: f64| ((z * ww + x) * 2.0 + if axis == Axis::H { 1.0 } else { 0.0 }) as i64;
-    changed_keys(&was.walls, &world.walls, |e| edge(e.axis, e.x, e.z), |e| add(e.x - 1.0, e.z - 1.0, e.x, e.z, most));
+    let edge = |axis: Axis, x: f64, z: f64| {
+        ((z * ww + x) * 2.0 + if axis == Axis::H { 1.0 } else { 0.0 }) as i64
+    };
+    changed_keys(
+        &was.walls,
+        &world.walls,
+        |e| edge(e.axis, e.x, e.z),
+        |e| add(e.x - 1.0, e.z - 1.0, e.x, e.z, most),
+    );
     let none = Vec::new();
     changed_keys(
         was.diagonals.as_ref().unwrap_or(&none),
         world.diagonals.as_ref().unwrap_or(&none),
-        |d| ((((d.z * ww + d.x) * 2.0 + if d.axis == DiagonalAxis::Dp { 1.0 } else { 0.0 }) * 2.0 + if d.rooms[0] != 0.0 { 1.0 } else { 0.0 }) * 2.0 + if d.rooms[1] != 0.0 { 1.0 } else { 0.0 }) as i64,
+        |d| {
+            ((((d.z * ww + d.x) * 2.0 + if d.axis == DiagonalAxis::Dp { 1.0 } else { 0.0 }) * 2.0
+                + if d.rooms[0] != 0.0 { 1.0 } else { 0.0 })
+                * 2.0
+                + if d.rooms[1] != 0.0 { 1.0 } else { 0.0 }) as i64
+        },
         |d| add(d.x, d.z, d.x, d.z, most),
     );
     let none = Vec::new();
@@ -425,7 +552,13 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
     changed_keys(
         &was.openings,
         &world.openings,
-        |o| if o.kind == DoorOrWindow::Door { edge(o.edge.axis, o.edge.x, o.edge.z) } else { -1 },
+        |o| {
+            if o.kind == DoorOrWindow::Door {
+                edge(o.edge.axis, o.edge.x, o.edge.z)
+            } else {
+                -1
+            }
+        },
         |o| {
             if o.kind == DoorOrWindow::Door {
                 add(o.edge.x - 1.0, o.edge.z - 1.0, o.edge.x, o.edge.z, most)
@@ -433,7 +566,12 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
         },
     );
     let none = Vec::new();
-    changed_keys(was.floors.as_ref().unwrap_or(&none), world.floors.as_ref().unwrap_or(&none), |f| (f[1] * ww + f[0]) as i64, |f| add(f[0], f[1], f[0], f[1], most));
+    changed_keys(
+        was.floors.as_ref().unwrap_or(&none),
+        world.floors.as_ref().unwrap_or(&none),
+        |f| (f[1] * ww + f[0]) as i64,
+        |f| add(f[0], f[1], f[0], f[1], most),
+    );
     // Things: matched by id past the lists' unchanged ends; one moved, resized, or now before one it was after, both
     // where it was and where it is (the shade of two things over each other is laid in their order).
     let (a, b) = (&was.objects, &world.objects);
@@ -473,7 +611,15 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
 
 /// Whether a thing stands as it did, as far as the lawn goes (its kind, tiles, turn, size, offset, lift).
 fn same_place(a: &ObjectPlacement, b: &ObjectPlacement) -> bool {
-    a.def == b.def && a.x == b.x && a.z == b.z && a.w == b.w && a.d == b.d && a.rot == b.rot && a.lift == b.lift && a.offset == b.offset && a.size == b.size
+    a.def == b.def
+        && a.x == b.x
+        && a.z == b.z
+        && a.w == b.w
+        && a.d == b.d
+        && a.rot == b.rot
+        && a.lift == b.lift
+        && a.offset == b.offset
+        && a.size == b.size
 }
 
 /// The items of `a` and `b` that one has and the other hasn't, by `key` (-1: not counted), each given to `at`. Only the
@@ -482,7 +628,11 @@ fn changed_keys<T: PartialEq>(a: &[T], b: &[T], key: impl Fn(&T) -> i64, mut at:
     let (s, ea, eb) = changed_middle(a, b);
     let mut count: Vec<(&T, i64)> = Vec::new();
     let mut index: HashMap<i64, usize> = HashMap::new();
-    for (t, by) in a[s..ea].iter().map(|t| (t, 1)).chain(b[s..eb].iter().map(|t| (t, -1))) {
+    for (t, by) in a[s..ea]
+        .iter()
+        .map(|t| (t, 1))
+        .chain(b[s..eb].iter().map(|t| (t, -1)))
+    {
         let k = key(t);
         if k < 0 {
             continue;
@@ -527,8 +677,17 @@ fn merge_rects(rects: Vec<TexelRect>) -> Vec<TexelRect> {
             let mut b = out.len() - 1;
             while b > a {
                 let (p, q) = (out[a], out[b]);
-                if !(p[0] > q[2] + 1.0 || q[0] > p[2] + 1.0 || p[1] > q[3] + 1.0 || q[1] > p[3] + 1.0) {
-                    out[a] = [p[0].min(q[0]), p[1].min(q[1]), p[2].max(q[2]), p[3].max(q[3])];
+                if !(p[0] > q[2] + 1.0
+                    || q[0] > p[2] + 1.0
+                    || p[1] > q[3] + 1.0
+                    || q[1] > p[3] + 1.0)
+                {
+                    out[a] = [
+                        p[0].min(q[0]),
+                        p[1].min(q[1]),
+                        p[2].max(q[2]),
+                        p[3].max(q[3]),
+                    ];
                     out.remove(b);
                     again = true;
                 }

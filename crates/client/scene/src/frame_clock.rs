@@ -2,7 +2,7 @@
 //! The wall clock, or in fixed-step playback the time of the frame being drawn, so the same frames draw the same
 //! whatever each cost. The wall clock (`performance.now()`, ms) is passed in: the module reads no time of its own.
 
-use client_base::noise::{mulberry32, Mulberry32};
+use client_base::noise::{Mulberry32, mulberry32};
 
 #[derive(Default)]
 pub struct FrameClock {

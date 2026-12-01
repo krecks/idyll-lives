@@ -39,10 +39,15 @@ impl Snap {
     /// The rows the frame's snapshot `curr` has (its header and its residents').
     pub fn keep(&self, curr: &[f32]) {
         let l = &self.layout;
-        let count = curr.get(l.header.sim_count as usize).copied().unwrap_or(0.0);
+        let count = curr
+            .get(l.header.sim_count as usize)
+            .copied()
+            .unwrap_or(0.0);
         let mut used = (l.header_len + f64::from(count) * l.sim_stride) as usize;
         // (The cars' rows too, for the street's sound: they start after room for every resident's.)
-        if let (Some(base), Some(stride), Some(cars)) = (l.car_base, l.car_stride, l.header.car_count) {
+        if let (Some(base), Some(stride), Some(cars)) =
+            (l.car_base, l.car_stride, l.header.car_count)
+        {
             let cars = curr.get(cars as usize).copied().unwrap_or(0.0);
             if cars > 0.0 {
                 used = used.max((base + f64::from(cars) * stride) as usize);
@@ -403,11 +408,17 @@ impl Director {
                 out.push(self.people_moment(Key::Setup(i), 45.0, vec![i as f64], Some(8.5)));
             }
             // Trying out something new.
-            if object >= 0.0 && read(l.sim.action) >= 0.0 && self.fresh.iter().any(|(id, _)| *id == object) {
+            if object >= 0.0
+                && read(l.sim.action) >= 0.0
+                && self.fresh.iter().any(|(id, _)| *id == object)
+            {
                 out.push(self.people_moment(Key::Use(object), 50.0, vec![i as f64], Some(8.5)));
             }
             // A guest arrives.
-            let plot = world.sims.get(i).and_then(|(_, h)| world.household_plot(*h));
+            let plot = world
+                .sims
+                .get(i)
+                .and_then(|(_, h)| world.household_plot(*h));
             if let Some(plot) = plot
                 && plot != Some(home)
                 && !self.guests.contains(&i)
@@ -433,17 +444,29 @@ impl Director {
     /// The parcel item as the snapshot's `held` names it (its index + 1), 0 if content has none.
     fn parcel_held(&self) -> f64 {
         let items = self.snap.layout.items.as_deref().unwrap_or_default();
-        items.iter().position(|i| i == "parcel").map_or(0.0, |p| p as f64 + 1.0)
+        items
+            .iter()
+            .position(|i| i == "parcel")
+            .map_or(0.0, |p| p as f64 + 1.0)
     }
 
     /// A shot of residents: from the side of the line between them, close, walls cut away.
-    fn people_moment(&self, key: Key, priority: f64, sims: Vec<f64>, radius: Option<f64>) -> Moment {
+    fn people_moment(
+        &self,
+        key: Key,
+        priority: f64,
+        sims: Vec<f64>,
+        radius: Option<f64>,
+    ) -> Moment {
         let radius = radius.unwrap_or(if sims.len() > 1 { 10.5 } else { 9.5 });
         let rows = self.snap.rows.borrow();
         let l = &self.snap.layout;
         let pos = |i: f64| {
             let o = l.header_len + i * l.sim_stride;
-            (at(&rows, o + l.sim.x), self.ground_row(at(&rows, o + l.sim.z)))
+            (
+                at(&rows, o + l.sim.x),
+                self.ground_row(at(&rows, o + l.sim.z)),
+            )
         };
         let alpha = (sims.len() > 1).then(|| {
             let (ax, az) = pos(sims[0]);
@@ -470,10 +493,12 @@ impl Director {
     /// Nothing going on: the whole house from above (a flat's whole building), a resident at home, or the outside.
     fn ambient_moment(&mut self) -> Option<Moment> {
         let world = self.world.as_ref()?;
-        let plot = world.plots.get(lot_of(&world.lots(), self.home?) as usize)?;
-        let [x0, z0, x1, z1] = plot
-            .house
-            .unwrap_or([plot.x, plot.z, plot.x + plot.w, plot.z + plot.d]);
+        let plot = world
+            .plots
+            .get(lot_of(&world.lots(), self.home?) as usize)?;
+        let [x0, z0, x1, z1] =
+            plot.house
+                .unwrap_or([plot.x, plot.z, plot.x + plot.w, plot.z + plot.d]);
         let kind = self.ambient % 4;
         self.ambient += 1;
         let target = GameShotTarget {
@@ -539,7 +564,10 @@ impl Director {
         let flat = flat_of(&lots, home);
         let plot = match flat {
             Some(f) => [f.x, f.z, f.w, f.d],
-            None => match (home >= 0.0).then(|| world.plots.get(home as usize)).flatten() {
+            None => match (home >= 0.0)
+                .then(|| world.plots.get(home as usize))
+                .flatten()
+            {
                 Some(p) => [p.x, p.z, p.w, p.d],
                 None => return false,
             },
@@ -645,7 +673,9 @@ mod tests {
         match v {
             Value::Number(n) => n.as_f64().into(),
             Value::Array(a) => a.iter().map(norm).collect(),
-            Value::Object(o) => Value::Object(o.iter().map(|(k, v)| (k.clone(), norm(v))).collect()),
+            Value::Object(o) => {
+                Value::Object(o.iter().map(|(k, v)| (k.clone(), norm(v))).collect())
+            }
             v => v.clone(),
         }
     }
@@ -701,8 +731,7 @@ mod tests {
 
     #[test]
     fn the_director_takes_the_tss_shots() {
-        let golden: Value =
-            serde_json::from_str(include_str!("../goldens/director.json")).unwrap();
+        let golden: Value = serde_json::from_str(include_str!("../goldens/director.json")).unwrap();
         let layout: SnapshotLayout = serde_json::from_value(golden["layout"].clone()).unwrap();
         let socials: Vec<SocialDef> = serde_json::from_value(golden["socials"].clone()).unwrap();
         let mut cuts = 0;

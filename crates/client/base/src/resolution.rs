@@ -26,7 +26,11 @@ pub fn render_scale(height: f64, resolution: Resolution) -> f64 {
     if height.is_nan() || height <= 0.0 {
         return 1.0;
     }
-    let lines = if is_resolution(resolution) { resolution } else { DEFAULT_RESOLUTION };
+    let lines = if is_resolution(resolution) {
+        resolution
+    } else {
+        DEFAULT_RESOLUTION
+    };
     (lines / height).min(1.0)
 }
 
@@ -64,7 +68,11 @@ mod tests {
 
     #[test]
     fn only_the_four_resolutions_are_settings() {
-        assert!([720.0, 1080.0, 1440.0, 2160.0].into_iter().all(is_resolution));
+        assert!(
+            [720.0, 1080.0, 1440.0, 2160.0]
+                .into_iter()
+                .all(is_resolution)
+        );
         assert!(!is_resolution(1.0));
         assert!(!is_resolution_value(&serde_json::json!("auto")));
         assert!(!is_resolution(900.0));

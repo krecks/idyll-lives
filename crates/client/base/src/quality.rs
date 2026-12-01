@@ -137,7 +137,11 @@ const LOW: QualitySettings = QualitySettings {
     mirror_rate: 10.0,
     lighting_step: 10.0,
     lawn_density: 0.5,
-    grass: GrassQuality { radius: 45.0, density: 0.5, nearest: 1.0 },
+    grass: GrassQuality {
+        radius: 45.0,
+        density: 0.5,
+        nearest: 1.0,
+    },
     woods_cell: 100.0,
     landscape_shadows: false,
     street_shadows: false,
@@ -146,7 +150,10 @@ const LOW: QualitySettings = QualitySettings {
     street_lod: 1,
     hold_still_frames: true,
     ambient_range: 0.0,
-    birds: Birds { count: 6.0, range: 18.0 },
+    birds: Birds {
+        count: 6.0,
+        range: 18.0,
+    },
     resident_radius: 90.0,
     open_world: OpenWorldQuality {
         stream: 0.7,
@@ -176,7 +183,11 @@ const MEDIUM: QualitySettings = QualitySettings {
     mirror_rate: 10.0,
     lighting_step: 0.5,
     lawn_density: 1.0,
-    grass: GrassQuality { radius: 60.0, density: 1.0, nearest: 0.0 },
+    grass: GrassQuality {
+        radius: 60.0,
+        density: 1.0,
+        nearest: 0.0,
+    },
     woods_cell: 0.0,
     landscape_shadows: true,
     street_shadows: true,
@@ -185,7 +196,10 @@ const MEDIUM: QualitySettings = QualitySettings {
     street_lod: 0,
     hold_still_frames: true,
     ambient_range: 40.0,
-    birds: Birds { count: 24.0, range: 35.0 },
+    birds: Birds {
+        count: 24.0,
+        range: 35.0,
+    },
     resident_radius: 140.0,
     open_world: OPEN_WORLD,
     lean_targets: false,
@@ -207,7 +221,11 @@ const HIGH: QualitySettings = QualitySettings {
     mirror_rate: 0.0,
     lighting_step: 0.5,
     lawn_density: 1.0,
-    grass: GrassQuality { radius: 90.0, density: 1.0, nearest: 0.0 },
+    grass: GrassQuality {
+        radius: 90.0,
+        density: 1.0,
+        nearest: 0.0,
+    },
     woods_cell: 0.0,
     landscape_shadows: true,
     street_shadows: true,
@@ -216,7 +234,10 @@ const HIGH: QualitySettings = QualitySettings {
     street_lod: 0,
     hold_still_frames: true,
     ambient_range: 60.0,
-    birds: Birds { count: 40.0, range: 50.0 },
+    birds: Birds {
+        count: 40.0,
+        range: 50.0,
+    },
     resident_radius: 200.0,
     open_world: OPEN_WORLD,
     lean_targets: false,
@@ -246,7 +267,11 @@ mod tests {
     // No TS test file: the table is asserted.
     #[test]
     fn presets_table() {
-        let (l, m, h) = (quality(GraphicsPreset::Low), quality(GraphicsPreset::Medium), quality(GraphicsPreset::High));
+        let (l, m, h) = (
+            quality(GraphicsPreset::Low),
+            quality(GraphicsPreset::Medium),
+            quality(GraphicsPreset::High),
+        );
         assert_eq!(l.shadow_map_size, 1024.0);
         assert_eq!(m.shadow_map_size, 2048.0);
         assert_eq!(h.shadow_map_size, 4096.0);
@@ -256,7 +281,13 @@ mod tests {
         assert_eq!(m.open_world, OPEN_WORLD);
         assert_eq!(h.open_world, OPEN_WORLD);
         assert_eq!(h.mirrors, 2.0);
-        assert_eq!(h.birds, Birds { count: 40.0, range: 50.0 });
+        assert_eq!(
+            h.birds,
+            Birds {
+                count: 40.0,
+                range: 50.0
+            }
+        );
         assert_eq!(l.street_lod, 1);
         assert!(l.lean_targets && !m.lean_targets);
         assert!(m.finish_layers && !l.finish_layers);
@@ -264,7 +295,9 @@ mod tests {
 
     #[test]
     fn preset_names() {
-        assert!(is_graphics_preset("low") && is_graphics_preset("medium") && is_graphics_preset("high"));
+        assert!(
+            is_graphics_preset("low") && is_graphics_preset("medium") && is_graphics_preset("high")
+        );
         assert!(!is_graphics_preset("toString") && !is_graphics_preset("ultra"));
     }
 }

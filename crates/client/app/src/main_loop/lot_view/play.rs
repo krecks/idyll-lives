@@ -16,11 +16,11 @@ use client_base::settings::Settings;
 use client_base::snapshot_layout::SnapshotLayout;
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row};
 use client_game::bridge::{Delivery, SimBridge, Status, World};
-use client_game::persist::Saves;
-use client_game::session::keys::Key;
 use client_game::director::{Director, Snap};
 use client_game::input::{Handlers, PointerInput};
 use client_game::overlays::{Bubbles, RoomTags};
+use client_game::persist::Saves;
+use client_game::session::keys::Key;
 use client_game::session::{Effect, Pick, Seen, Session, Start};
 use client_game::walk::WalkMode;
 use client_logic::keys::KeyPress;
@@ -572,7 +572,9 @@ impl LotView {
                     // Walk mode: a drag looks round (the camera's own orbit is off meanwhile).
                     match kind {
                         PointerKind::Down => s.walk_pointer(Some(true), *x, *y),
-                        PointerKind::Up | PointerKind::Cancel => s.walk_pointer(Some(false), *x, *y),
+                        PointerKind::Up | PointerKind::Cancel => {
+                            s.walk_pointer(Some(false), *x, *y)
+                        }
                         PointerKind::Move => s.walk_pointer(None, *x, *y),
                         _ => {}
                     }
@@ -644,7 +646,10 @@ impl LotView {
             // (A benchmark runs at its own speed: `BENCH.speed`.)
             g.session.reveal(self.bench_speed);
             if self.bench_build {
-                client_game::state::GameControls::set_mode(&mut g.session, client_game::state::GameMode::Build);
+                client_game::state::GameControls::set_mode(
+                    &mut g.session,
+                    client_game::state::GameMode::Build,
+                );
             }
         }
         // The bench's freeze holds the game still as a menu does.
@@ -663,8 +668,11 @@ impl LotView {
                     match &done {
                         Ok(path) => g.session.toast(&format!("Debug report saved: {path}")),
                         Err(why) => {
-                            web_sys::console::error_1(&format!("[debug] report failed: {why}").into());
-                            g.session.toast(&format!("Couldn't save the debug report: {why}"));
+                            web_sys::console::error_1(
+                                &format!("[debug] report failed: {why}").into(),
+                            );
+                            g.session
+                                .toast(&format!("Couldn't save the debug report: {why}"));
                         }
                     }
                     g.session.reported(done);
@@ -699,8 +707,13 @@ impl LotView {
         if let Some(note) = g.report_asked.take() {
             let l = self.loading.borrow();
             if let Some(bridge) = &l.bridge {
-                let at = Report { picture: &mut self.save_picture, shown: self.reported, css: self.build.css(),
-                    pose: self.play.pose(), page: &self.setup.page };
+                let at = Report {
+                    picture: &mut self.save_picture,
+                    shown: self.reported,
+                    css: self.build.css(),
+                    pose: self.play.pose(),
+                    page: &self.setup.page,
+                };
                 at.take(&mut g, bridge, renderer, note);
             }
         }
@@ -783,7 +796,14 @@ impl LotView {
             let rows = g.snap.rows.borrow();
             if !rows.is_empty() {
                 let roster = &g.session.game.people.roster;
-                g.bubbles.update(now, (&rows, &g.snap.layout), &g.content, roster, &head, &project);
+                g.bubbles.update(
+                    now,
+                    (&rows, &g.snap.layout),
+                    &g.content,
+                    roster,
+                    &head,
+                    &project,
+                );
             }
         }
         let on = g.session.room_overlay_on();
@@ -820,7 +840,11 @@ impl LotView {
                 self.build.show(&renderer.gpu, lot, &p);
                 let took = worker::now() - began;
                 let (n, mean, most) = g.shows;
-                g.shows = (n + 1, mean + (took - mean) / f64::from(n + 1), most.max(took));
+                g.shows = (
+                    n + 1,
+                    mean + (took - mean) / f64::from(n + 1),
+                    most.max(took),
+                );
                 renderer.gate.scene_changed();
             }
             if !effects.is_empty() {
@@ -841,7 +865,10 @@ impl LotView {
         for effect in g.session.take() {
             match effect {
                 Effect::Send(command) => {
-                    g.steers += u32::from(matches!(command, client_base::protocol_command::Command::Steer { .. }));
+                    g.steers += u32::from(matches!(
+                        command,
+                        client_base::protocol_command::Command::Steer { .. }
+                    ));
                     bridge.send(command);
                 }
                 Effect::Inspect(id) => bridge.inspect(id),
@@ -962,8 +989,13 @@ impl LotView {
                 // with the frame's renderer (an event's or a hook's effects come without one).
                 Effect::Report { note } => match renderer.as_deref_mut() {
                     Some(r) => {
-                        let at = Report { picture: &mut self.save_picture, shown: self.reported, css: self.build.css(),
-                            pose: self.play.pose(), page: &self.setup.page };
+                        let at = Report {
+                            picture: &mut self.save_picture,
+                            shown: self.reported,
+                            css: self.build.css(),
+                            pose: self.play.pose(),
+                            page: &self.setup.page,
+                        };
                         at.take(g, bridge, r, note);
                     }
                     None => {
@@ -975,14 +1007,20 @@ impl LotView {
                 Effect::StreamTown | Effect::CatalogHold(_) | Effect::CatalogAhead => {}
                 // Blueprints: the stored ones are Build mode's screens' (U-04, `pictures.rs`).
                 Effect::SaveBlueprint { name } => {
-                    let (answer, asks, wake) = (bridge.request_blueprint(g.session.game.people.home), g.blueprint_asks.clone(), g.wake.clone());
+                    let (answer, asks, wake) = (
+                        bridge.request_blueprint(g.session.game.people.home),
+                        g.blueprint_asks.clone(),
+                        g.wake.clone(),
+                    );
                     wasm_bindgen_futures::spawn_local(async move {
                         let data = answer.await;
                         asks.borrow_mut().push(BlueprintAsk::Saved(name, data));
                         wake();
                     });
                 }
-                Effect::BuildBlueprint { id } => g.blueprint_asks.borrow_mut().push(BlueprintAsk::Build(id)),
+                Effect::BuildBlueprint { id } => {
+                    g.blueprint_asks.borrow_mut().push(BlueprintAsk::Build(id))
+                }
             }
         }
         if let (true, Some(renderer)) = (changed, renderer) {
@@ -1001,7 +1039,16 @@ impl LotView {
         &mut self,
         canvas: [f32; 2],
         scale: f32,
-        f: impl FnOnce(&mut Session, &client_ui::screens::live::Picture, &dyn Seen, (&client_game::overlays::Bubbles, &client_game::overlays::RoomTags), &LotView) -> R,
+        f: impl FnOnce(
+            &mut Session,
+            &client_ui::screens::live::Picture,
+            &dyn Seen,
+            (
+                &client_game::overlays::Bubbles,
+                &client_game::overlays::RoomTags,
+            ),
+            &LotView,
+        ) -> R,
     ) -> Option<R> {
         let mut g = self.game.take()?;
         g.session.at(g.clock);
@@ -1014,7 +1061,9 @@ impl LotView {
             let folk = &seen.folk;
             let spot = |id: f64| {
                 let row = id as usize;
-                folk.0.and_then(|l| l.head(row)).or_else(|| folk.stands(row).map(|[x, z]| [x, ground(x, z), z]))
+                folk.0
+                    .and_then(|l| l.head(row))
+                    .or_else(|| folk.stands(row).map(|[x, z]| [x, ground(x, z), z]))
             };
             let o = &self.play.orbit;
             let portrait = |id: f64| self.faces.borrow_mut().uv(id);
@@ -1029,7 +1078,13 @@ impl LotView {
                 scale,
                 canvas,
             };
-            f(&mut g.session, &picture, &seen, (&g.bubbles, &g.rooms), self)
+            f(
+                &mut g.session,
+                &picture,
+                &seen,
+                (&g.bubbles, &g.rooms),
+                self,
+            )
         };
         if g.session.asked() {
             (g.wake)();
@@ -1076,9 +1131,16 @@ impl LotView {
     pub fn devlog_sample(&self) -> Option<serde_json::Value> {
         let g = self.game.as_ref()?;
         let c = &g.session.game.clock;
-        let sim = self.loading.borrow().bridge.as_ref().and_then(SimBridge::thread_stats);
-        Some(serde_json::json!({ "day": c.day, "minute": c.minute.floor(), "speed": c.speed,
-            "residents": g.session.game.people.sims.len(), "sim": sim }))
+        let sim = self
+            .loading
+            .borrow()
+            .bridge
+            .as_ref()
+            .and_then(SimBridge::thread_stats);
+        Some(
+            serde_json::json!({ "day": c.day, "minute": c.minute.floor(), "speed": c.speed,
+            "residents": g.session.game.people.sims.len(), "sim": sim }),
+        )
     }
 
     /// The session's counts and its share of a frame, for `__gameStats().session`.
@@ -1532,7 +1594,16 @@ impl LotView {
                 Ok(value) => (
                     true,
                     // (Nothing to say is `undefined`; the hooks that answer "none" say `null`, as the TS's did.)
-                    if value.is_null() && !matches!(name, "__lookInside" | "__content" | "__renderer.objectClips" | "__renderer.objectMotions" | "__renderer.objectBox") {
+                    if value.is_null()
+                        && !matches!(
+                            name,
+                            "__lookInside"
+                                | "__content"
+                                | "__renderer.objectClips"
+                                | "__renderer.objectMotions"
+                                | "__renderer.objectBox"
+                        )
+                    {
                         String::new()
                     } else {
                         value.to_string()
@@ -1574,7 +1645,6 @@ pub const HOOKS: [&str; 82] = [
     "__birds",
     "__birdFly",
     "__birdTime",
-
     "__osw.view",
     "__osw.home",
     "__osw.structure",
@@ -1656,11 +1726,20 @@ impl Report<'_> {
     fn take(self, g: &mut Play, bridge: &SimBridge, renderer: &mut Renderer, note: String) {
         let (css_w, css_h) = self.css;
         let device = renderer.gpu.size();
-        let ratio = if css_w > 0.0 { f64::from(device.0) / css_w } else { 1.0 };
+        let ratio = if css_w > 0.0 {
+            f64::from(device.0) / css_w
+        } else {
+            1.0
+        };
         // (`captureThumbnail` at the canvas' CSS size times the pixel ratio, at most 2.)
         let scale = ratio.min(2.0);
-        let size = ((css_w * scale).round().max(1.0) as u32, (css_h * scale).round().max(1.0) as u32);
-        let picture = self.shown.then(|| self.picture.request_sized(renderer, size, g.clock));
+        let size = (
+            (css_w * scale).round().max(1.0) as u32,
+            (css_h * scale).round().max(1.0) as u32,
+        );
+        let picture = self
+            .shown
+            .then(|| self.picture.request_sized(renderer, size, g.clock));
         let s = renderer.stats();
         let (gpu, stats) = crate::debug::report::renderer_json(renderer);
         let (voice, llm) = super::voices::thread_stats(worker::now() - worker::time_origin());
@@ -1673,13 +1752,17 @@ impl Report<'_> {
                 long_tasks: None,
                 memory: crate::debug::threads::memory(),
             },
-            bridge.thread_stats().and_then(|t| serde_json::to_value(t).ok()),
+            bridge
+                .thread_stats()
+                .and_then(|t| serde_json::to_value(t).ok()),
             voice,
             llm,
         );
         let mut ui = g.session.trace();
         ui["viewPlot"] = serde_json::json!(g.session.game.place.view_plot);
-        let meta = g.session.save_meta("Debug report", "debug", false, None, js_sys::Date::now());
+        let meta = g
+            .session
+            .save_meta("Debug report", "debug", false, None, js_sys::Date::now());
         let p = &self.pose;
         let parts = crate::debug::report::Parts {
             note,

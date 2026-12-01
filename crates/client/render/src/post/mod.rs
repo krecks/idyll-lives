@@ -657,7 +657,14 @@ impl Post {
         }
         let mut pass = match &t.ldr {
             Some((ldr, g)) if self.on.fxaa => {
-                drop(full(frame, "compose", ldr, clear, &self.compose, &t.compose));
+                drop(full(
+                    frame,
+                    "compose",
+                    ldr,
+                    clear,
+                    &self.compose,
+                    &t.compose,
+                ));
                 draws += 2;
                 full(frame, "present", canvas, clear, &self.fxaa, g)
             }

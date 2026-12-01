@@ -16,11 +16,11 @@ use client_render::gpu::instances::flags;
 use client_render::gpu::meshes::Vertex;
 use client_render::lot::{Kind, Scene, Surface};
 use client_scene::geometry::Geo;
-use client_scene::math::{compose, quat_yaw_pitch_roll};
-use client_scene::nature::{Decor, PETALS, View as DecorView, nature_decor};
 use client_scene::house::{
     HouseLooks, HousePart, HousePlanner, HouseSurface, StoreyBuild, materials,
 };
+use client_scene::math::{compose, quat_yaw_pitch_roll};
+use client_scene::nature::{Decor, PETALS, View as DecorView, nature_decor};
 
 const IDENTITY: [f64; 16] = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
@@ -404,7 +404,12 @@ pub fn add(
         if k == 0.0 {
             let view = Some(DecorView { x, z, w, d });
             decor = nature_decor("model.bush", &plan.shrubs, None, None);
-            decor.extend(nature_decor("model.tree", &plan.trees, Some(&structure), view));
+            decor.extend(nature_decor(
+                "model.tree",
+                &plan.trees,
+                Some(&structure),
+                view,
+            ));
         }
     }
     // The pit under the plot, seen with the basement in view (the ground over it dug away), and a shaft round each
@@ -436,14 +441,27 @@ pub fn add(
 /// Places the garden dressing `decor` (`add`'s) with the models `templates` names, each copy turned and scaled as
 /// `placeDecor` does, casting but the fallen petals; returns the placements, all of the ground storey (the garden
 /// goes with the ground dug away over the basement).
-pub fn garden(scene: &mut Scene, decor: &[(String, Decor)], templates: &dyn Fn(&str) -> Option<usize>) -> Vec<(usize, f64)> {
+pub fn garden(
+    scene: &mut Scene,
+    decor: &[(String, Decor)],
+    templates: &dyn Fn(&str) -> Option<usize>,
+) -> Vec<(usize, f64)> {
     let mut levels = Vec::new();
     for (key, items) in decor {
         let Some(t) = templates(key) else { continue };
         let casts = if key == PETALS { 0 } else { flags::CASTS_SUN };
         for &[x, z, s, yaw] in items {
             let mut at = IDENTITY;
-            compose(s, s, s, &quat_yaw_pitch_roll(yaw, 0.0, 0.0), x, 0.0, z, &mut at);
+            compose(
+                s,
+                s,
+                s,
+                &quat_yaw_pitch_roll(yaw, 0.0, 0.0),
+                x,
+                0.0,
+                z,
+                &mut at,
+            );
             scene.place(t, &at, flags::SHOWN | casts);
             levels.push((scene.placed.len() - 1, 0.0));
         }

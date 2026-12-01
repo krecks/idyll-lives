@@ -27,7 +27,11 @@ pub fn room_name(content: &Content, r: &RoomView) -> String {
     if r.garden {
         return "Garden".into();
     }
-    match r.kind.filter(|k| *k >= 0.0).and_then(|k| content.room_kinds.get(k as usize)) {
+    match r
+        .kind
+        .filter(|k| *k >= 0.0)
+        .and_then(|k| content.room_kinds.get(k as usize))
+    {
         Some(kind) => kind.label.clone().unwrap_or_else(|| kind.id.clone()),
         None => "Spare room".into(),
     }
@@ -43,4 +47,3 @@ pub fn weakest(r: &RoomView) -> Option<&'static str> {
     }
     (r.scores[best] < WEAK).then_some(ROOM_FACTORS[best])
 }
-

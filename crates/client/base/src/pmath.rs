@@ -5,7 +5,11 @@
 //! it is made. Never `f64::sin`, `libm` or `mul_add` in this file (the tests use `libm` as the platform's own Math).
 
 // msun's constants verbatim and its statement order kept.
-#![allow(clippy::excessive_precision, clippy::approx_constant, clippy::needless_late_init)]
+#![allow(
+    clippy::excessive_precision,
+    clippy::approx_constant,
+    clippy::needless_late_init
+)]
 
 /// The high 32 bits of `x` (sign, exponent, the mantissa's top 20 bits).
 fn high(x: f64) -> i32 {

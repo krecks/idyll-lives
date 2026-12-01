@@ -3,7 +3,7 @@
 //! plain finish (colour, roughness and metalness in the vertex alpha: `encode_finish`). The TS's `ground` (the land under
 //! a frame, added to its height) is the caller's: it adds it to `y` (`at_on`), so a planned part keeps no borrow of it.
 
-use crate::geometry::{eased_box, encode_finish, Geo, V3};
+use crate::geometry::{Geo, V3, eased_box, encode_finish};
 use client_base::pmath;
 
 #[derive(Clone)]
@@ -53,7 +53,14 @@ impl Painter {
     }
 
     /// The frame at (x, z) turned `yaw`, `y` up on the ground there (`ground`, the TS painter's own).
-    pub fn at_on(&mut self, x: f64, z: f64, yaw: f64, y: f64, ground: Option<&dyn Fn(f64, f64) -> f64>) -> &mut Self {
+    pub fn at_on(
+        &mut self,
+        x: f64,
+        z: f64,
+        yaw: f64,
+        y: f64,
+        ground: Option<&dyn Fn(f64, f64) -> f64>,
+    ) -> &mut Self {
         self.at_rise(x, z, yaw, y + ground.map_or(0.0, |g| g(x, z)), 0.0)
     }
 

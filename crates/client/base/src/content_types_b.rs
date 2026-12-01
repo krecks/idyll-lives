@@ -804,6 +804,11 @@ mod tests {
     fn the_content_file_deserialises() {
         let f: ContentFile = serde_json::from_str(crate::testing::merged_content()).unwrap();
         assert!(!f.traits.is_empty() && !f.socials.is_empty());
-        assert!(f.floor_coverings.unwrap().iter().all(|c| FLOOR_FINISHES.contains(&c.finish.as_str())));
+        assert!(
+            f.floor_coverings
+                .unwrap()
+                .iter()
+                .all(|c| FLOOR_FINISHES.contains(&c.finish.as_str()))
+        );
     }
 }

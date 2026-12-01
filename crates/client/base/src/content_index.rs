@@ -155,7 +155,11 @@ impl Content {
             },
             animations,
             shop,
-            bond_presets: file.bond_presets.entries().map(|(k, _)| k.to_string()).collect(),
+            bond_presets: file
+                .bond_presets
+                .entries()
+                .map(|(k, _)| k.to_string())
+                .collect(),
             event_texts: file.events,
             activities: file.activities.unwrap_or_default(),
             goals: file.goals.unwrap_or_default(),
@@ -557,59 +561,229 @@ mod tests {
     fn lookups_and_rules_match_the_ts() {
         let c = content();
         let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        assert_eq!((c.object_list.len(), c.shop.len(), c.animations.len(), c.items.len(), c.recipes.len()), (609, 608, 52, 51, 10));
-        assert_eq!(c.animations[..6], s(&["eat", "cook", "wash", "shower", "bath", "toilet"]));
+        assert_eq!(
+            (
+                c.object_list.len(),
+                c.shop.len(),
+                c.animations.len(),
+                c.items.len(),
+                c.recipes.len()
+            ),
+            (609, 608, 52, 51, 10)
+        );
+        assert_eq!(
+            c.animations[..6],
+            s(&["eat", "cook", "wash", "shower", "bath", "toilet"])
+        );
         assert_eq!(c.animations.last().map(String::as_str), Some("sell"));
-        assert_eq!(c.staircases().iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["stairs", "stairsOpen", "stairsSpiral"]);
+        assert_eq!(
+            c.staircases()
+                .iter()
+                .map(|d| d.id.as_str())
+                .collect::<Vec<_>>(),
+            ["stairs", "stairsOpen", "stairsSpiral"]
+        );
         let mut bonds = c.bond_presets.clone();
         bonds.sort();
-        assert_eq!(bonds, s(&["acquaintances", "bestFriends", "child", "friends", "parent", "partners", "rivals", "roommates", "siblings"]));
+        assert_eq!(
+            bonds,
+            s(&[
+                "acquaintances",
+                "bestFriends",
+                "child",
+                "friends",
+                "parent",
+                "partners",
+                "rivals",
+                "roommates",
+                "siblings"
+            ])
+        );
         let stage = |a: f64| c.stage_of(a).map(|s| s.id.as_str());
-        assert_eq!([0.0, 1.0, 5.0, 13.0, 20.0, 70.0, 200.0].map(stage), ["baby", "baby", "child", "teen", "youngAdult", "elder", "elder"].map(Some));
-        assert_eq!([0.0, 5.0, 13.0, 20.0, 70.0].map(|a| c.is_adult(a)), [false, false, false, true, true]);
-        assert_eq!(c.adult_stages().iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["youngAdult", "adult", "elder"]);
+        assert_eq!(
+            [0.0, 1.0, 5.0, 13.0, 20.0, 70.0, 200.0].map(stage),
+            [
+                "baby",
+                "baby",
+                "child",
+                "teen",
+                "youngAdult",
+                "elder",
+                "elder"
+            ]
+            .map(Some)
+        );
+        assert_eq!(
+            [0.0, 5.0, 13.0, 20.0, 70.0].map(|a| c.is_adult(a)),
+            [false, false, false, true, true]
+        );
+        assert_eq!(
+            c.adult_stages()
+                .iter()
+                .map(|s| s.id.as_str())
+                .collect::<Vec<_>>(),
+            ["youngAdult", "adult", "elder"]
+        );
         let ages: Vec<_> = c.life_stages.iter().map(|s| c.stage_ages(&s.id)).collect();
-        assert_eq!(ages, [(0.0, 1.0), (2.0, 12.0), (13.0, 17.0), (18.0, 29.0), (30.0, 59.0), (60.0, 75.0)]);
+        assert_eq!(
+            ages,
+            [
+                (0.0, 1.0),
+                (2.0, 12.0),
+                (13.0, 17.0),
+                (18.0, 29.0),
+                (30.0, 59.0),
+                (60.0, 75.0)
+            ]
+        );
         assert_eq!(c.stage_ages("nope"), (25.0, 50.0));
-        let pairs = || c.object_list.iter().flat_map(|d| d.interactions.iter().map(move |it| (d, it)));
-        let allowed = [None, Some("baby"), Some("child"), Some("teen"), Some("youngAdult"), Some("adult"), Some("elder"), Some("nope")]
-            .map(|st| pairs().filter(|(d, it)| c.may_use(d, it, st)).count());
+        let pairs = || {
+            c.object_list
+                .iter()
+                .flat_map(|d| d.interactions.iter().map(move |it| (d, it)))
+        };
+        let allowed = [
+            None,
+            Some("baby"),
+            Some("child"),
+            Some("teen"),
+            Some("youngAdult"),
+            Some("adult"),
+            Some("elder"),
+            Some("nope"),
+        ]
+        .map(|st| pairs().filter(|(d, it)| c.may_use(d, it, st)).count());
         assert_eq!(allowed, [740, 2, 658, 704, 706, 706, 700, 740]);
-        assert_eq!(c.object_list.iter().filter(|d| c.belongs_outside(d)).count(), 160);
-        assert_eq!(c.object_list.iter().map(|d| c.decor_of(d)).sum::<f64>(), 197.0000000000002);
+        assert_eq!(
+            c.object_list
+                .iter()
+                .filter(|d| c.belongs_outside(d))
+                .count(),
+            160
+        );
+        assert_eq!(
+            c.object_list.iter().map(|d| c.decor_of(d)).sum::<f64>(),
+            197.0000000000002
+        );
         assert_eq!(c.object_list.iter().filter(|d| c.turns(d)).count(), 226);
         assert_eq!(c.radius(None), 0.12);
-        assert_eq!(c.object_list.iter().map(|d| c.radius(Some(d))).sum::<f64>(), 74.41999999999994);
-        assert_eq!(c.object_list.iter().filter(|d| c.offers_tags(d, &["sleep", "eat"])).count(), 19);
+        assert_eq!(
+            c.object_list.iter().map(|d| c.radius(Some(d))).sum::<f64>(),
+            74.41999999999994
+        );
+        assert_eq!(
+            c.object_list
+                .iter()
+                .filter(|d| c.offers_tags(d, &["sleep", "eat"]))
+                .count(),
+            19
+        );
         let offers: Vec<_> = c
             .activities
             .iter()
             .map(|a| {
-                let skill = if a.skill.unwrap_or(false) { Some("cooking") } else { None };
-                (a.id.as_str(), c.object_list.iter().filter(|d| c.offers(d, a, skill)).count())
+                let skill = if a.skill.unwrap_or(false) {
+                    Some("cooking")
+                } else {
+                    None
+                };
+                (
+                    a.id.as_str(),
+                    c.object_list
+                        .iter()
+                        .filter(|d| c.offers(d, a, skill))
+                        .count(),
+                )
             })
             .collect();
         assert_eq!(
             offers,
-            [("sleep", 19), ("eat", 99), ("cook", 22), ("wash", 30), ("train", 26), ("workout", 20), ("read", 33), ("create", 49), ("fun", 107), ("relax", 163), ("garden", 59), ("chores", 91), ("social", 0), ("visit", 0)]
+            [
+                ("sleep", 19),
+                ("eat", 99),
+                ("cook", 22),
+                ("wash", 30),
+                ("train", 26),
+                ("workout", 20),
+                ("read", 33),
+                ("create", 49),
+                ("fun", 107),
+                ("relax", 163),
+                ("garden", 59),
+                ("chores", 91),
+                ("social", 0),
+                ("visit", 0)
+            ]
         );
-        assert_eq!(c.trait_blocker(&s(&["neat"]), "slob").as_deref(), Some("Conflicts with Neat"));
-        assert_eq!(c.trait_blocker(&s(&["neat"]), "neat"), None);
-        assert_eq!(c.trait_blocker(&s(&["foodie", "bookworm", "romantic"]), "kind").as_deref(), Some("Up to 3 traits"));
-        assert_eq!(c.trait_blocker(&s(&["foodie"]), "kind"), None);
-        assert_eq!(c.trait_blocker(&s(&["kind", "foodie", "neat"]), "hotHeaded").as_deref(), Some("Conflicts with Kind"));
-        assert_eq!(c.validate_character(&[], &[]), s(&["Pick at least 1 trait"]));
         assert_eq!(
-            c.validate_character(&s(&["neat", "slob", "foodie", "kind"]), &s(&["ironBladder", "powerNapper", "lightEater", "speedWalker"])),
-            s(&["Pick at most 3 traits", "Neat: conflicts with slob", "Slob: conflicts with neat", "Perks cost more than 5 points"])
+            c.trait_blocker(&s(&["neat"]), "slob").as_deref(),
+            Some("Conflicts with Neat")
         );
-        assert!(c.validate_character(&s(&["foodie"]), &s(&["ironBladder"])).is_empty());
-        assert_eq!([c.first_names("male").len(), c.first_names("female").len(), c.first_names("zzz").len()], [60, 60, 117]);
-        assert_eq!((c.retire_at, c.adoption_cost, c.lamp_tiles, c.window_tiles), (65.0, Some(1500.0), 10.0, 6.0));
-        assert_eq!((c.planner.max_minutes, c.planner.max_sleep_minutes, c.planner.max_goals), (240.0, 720.0, 10.0));
-        assert_eq!((c.economy.currency.as_str(), c.economy.starting_funds), ("$", 2500.0));
+        assert_eq!(c.trait_blocker(&s(&["neat"]), "neat"), None);
+        assert_eq!(
+            c.trait_blocker(&s(&["foodie", "bookworm", "romantic"]), "kind")
+                .as_deref(),
+            Some("Up to 3 traits")
+        );
+        assert_eq!(c.trait_blocker(&s(&["foodie"]), "kind"), None);
+        assert_eq!(
+            c.trait_blocker(&s(&["kind", "foodie", "neat"]), "hotHeaded")
+                .as_deref(),
+            Some("Conflicts with Kind")
+        );
+        assert_eq!(
+            c.validate_character(&[], &[]),
+            s(&["Pick at least 1 trait"])
+        );
+        assert_eq!(
+            c.validate_character(
+                &s(&["neat", "slob", "foodie", "kind"]),
+                &s(&["ironBladder", "powerNapper", "lightEater", "speedWalker"])
+            ),
+            s(&[
+                "Pick at most 3 traits",
+                "Neat: conflicts with slob",
+                "Slob: conflicts with neat",
+                "Perks cost more than 5 points"
+            ])
+        );
+        assert!(
+            c.validate_character(&s(&["foodie"]), &s(&["ironBladder"]))
+                .is_empty()
+        );
+        assert_eq!(
+            [
+                c.first_names("male").len(),
+                c.first_names("female").len(),
+                c.first_names("zzz").len()
+            ],
+            [60, 60, 117]
+        );
+        assert_eq!(
+            (c.retire_at, c.adoption_cost, c.lamp_tiles, c.window_tiles),
+            (65.0, Some(1500.0), 10.0, 6.0)
+        );
+        assert_eq!(
+            (
+                c.planner.max_minutes,
+                c.planner.max_sleep_minutes,
+                c.planner.max_goals
+            ),
+            (240.0, 720.0, 10.0)
+        );
+        assert_eq!(
+            (c.economy.currency.as_str(), c.economy.starting_funds),
+            ("$", 2500.0)
+        );
         assert_eq!(c.sleep_tags, s(&["sleep"]));
-        assert_eq!((c.phone_actions.len(), c.wall_coverings.len(), c.floor_coverings.len()), (5, 25, 30));
+        assert_eq!(
+            (
+                c.phone_actions.len(),
+                c.wall_coverings.len(),
+                c.floor_coverings.len()
+            ),
+            (5, 25, 30)
+        );
     }
 
     // floorings.test.ts

@@ -302,11 +302,21 @@ impl NewGame {
         use client_logic::new_game_report::{Blobs, NewGameState, Part, Screen, new_game_report};
         let mut blobs = Blobs::default();
         let mut part = |key: &str, v: Result<serde_json::Value, serde_json::Error>| {
-            let mut value = v.map_err(|e| web_sys::console::warn_1(&format!("[debug] new game part: {e}").into())).ok()?;
+            let mut value = v
+                .map_err(|e| {
+                    web_sys::console::warn_1(&format!("[debug] new game part: {e}").into())
+                })
+                .ok()?;
             crate::debug::report::pack_lands(&mut value, &mut blobs);
-            Some(Part { key: key.into(), value })
+            Some(Part {
+                key: key.into(),
+                value,
+            })
         };
-        let land = self.land.as_ref().and_then(|(d, k)| part(k, serde_json::to_value(d)));
+        let land = self
+            .land
+            .as_ref()
+            .and_then(|(d, k)| part(k, serde_json::to_value(d)));
         let layout = self.layout.as_ref().and_then(|l| {
             let v = (|| Ok(serde_json::json!({ "draft": serde_json::to_value(&l.draft)?,
                 "proposal": serde_json::to_value(&l.proposal)?, "plan": serde_json::to_value(&l.plan)? })))();
@@ -319,8 +329,15 @@ impl NewGame {
             Step::Household => Screen::Household,
             Step::Home => Screen::Home,
         };
-        let state = NewGameState { screen, code: Some(self.code), land, site: None, town_name: self.town_name.clone(),
-            build_seed: self.build_seed, layout };
+        let state = NewGameState {
+            screen,
+            code: Some(self.code),
+            land,
+            site: None,
+            town_name: self.town_name.clone(),
+            build_seed: self.build_seed,
+            layout,
+        };
         new_game_report(&state, blobs, None)
     }
 
@@ -346,8 +363,12 @@ impl NewGame {
         let layout = match r.layout {
             Some(p) => {
                 let mut v = unpack(&p.value)?;
-                Some(Layout { draft: read(v["draft"].take())?, proposal: read(v["proposal"].take())?,
-                    plan: read(v["plan"].take())?, key: p.key })
+                Some(Layout {
+                    draft: read(v["draft"].take())?,
+                    proposal: read(v["proposal"].take())?,
+                    plan: read(v["plan"].take())?,
+                    key: p.key,
+                })
             }
             None => None,
         };
@@ -355,9 +376,17 @@ impl NewGame {
             self.code = code;
         }
         self.build_seed = r.build_seed;
-        self.ui.name = r.town_name.clone().or_else(|| layout.as_ref().map(|l| l.draft.name.clone())).unwrap_or_default();
+        self.ui.name = r
+            .town_name
+            .clone()
+            .or_else(|| layout.as_ref().map(|l| l.draft.name.clone()))
+            .unwrap_or_default();
         self.town_name = r.town_name;
-        self.ui.step = if r.step == Screen::Land { Step::Land } else { Step::Streets };
+        self.ui.step = if r.step == Screen::Land {
+            Step::Land
+        } else {
+            Step::Streets
+        };
         // (Its world came with it: no making panel, unless step 2's layout is still to be proposed.)
         if land.is_some() && (self.ui.step == Step::Land || layout.is_some()) {
             self.ui.making = None;
@@ -405,8 +434,10 @@ impl NewGame {
             if let Some(answer) = answer {
                 // (The step's world made, from the ask to the answer: the town worker's job and its wait.)
                 crate::debug::span("new game: make", began, || Some(title));
-                made.borrow_mut()
-                    .push(Made::Job(serial, Box::new(answer.map_err(|e| e.to_string()))));
+                made.borrow_mut().push(Made::Job(
+                    serial,
+                    Box::new(answer.map_err(|e| e.to_string())),
+                ));
                 wake();
             }
         });

@@ -7,7 +7,7 @@ use crate::roads::country_roads::*;
 use crate::roads::road_meshes::bridge_deck;
 use client_base::protocol_town::{RoadPlan, WorldMeta};
 use client_base::protocol_world::WorldStructure;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn scan(roads: &[Vec<Point>], x: f64, z: f64) -> Option<NearRoad> {
     let mut best: Option<NearRoad> = None;
@@ -16,10 +16,17 @@ fn scan(roads: &[Vec<Point>], x: f64, z: f64) -> Option<NearRoad> {
             let [ax, az, ah, aw] = road[i];
             let [bx, bz, bh, bw] = road[i + 1];
             let (dx, dz) = (bx - ax, bz - az);
-            let t = f64::max(0.0, f64::min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+            let t = f64::max(
+                0.0,
+                f64::min(1.0, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)),
+            );
             let dist = client_base::pmath::hypot(x - (ax + dx * t), z - (az + dz * t));
             if dist < best.map_or(aw / 2.0 + ROAD_VERGE, |b| b.dist) {
-                best = Some(NearRoad { dist, h: ah + (bh - ah) * t, width: aw + (bw - aw) * t });
+                best = Some(NearRoad {
+                    dist,
+                    h: ah + (bh - ah) * t,
+                    width: aw + (bw - aw) * t,
+                });
             }
         }
     }
@@ -38,8 +45,23 @@ fn town_dist(x: f64, z: f64) -> f64 {
 #[test]
 #[allow(clippy::approx_constant)] // the TS test's 6.28
 fn the_grid_finds_the_nearest_road_as_a_scan_does() {
-    let (ground, wet, near) = (|_: f64, _: f64| 0.0, |_: f64, _: f64| -100.0, |_: f64, _: f64| 0.0);
-    let land = RoadLand { seed: 3.0, w: 100.0, d: 100.0, ring: 260.0, ground: &ground, water_edge: &wet, distance_to_town: &near, follows: false, water: None, surface: None };
+    let (ground, wet, near) = (
+        |_: f64, _: f64| 0.0,
+        |_: f64, _: f64| -100.0,
+        |_: f64, _: f64| 0.0,
+    );
+    let land = RoadLand {
+        seed: 3.0,
+        w: 100.0,
+        d: 100.0,
+        ring: 260.0,
+        ground: &ground,
+        water_edge: &wet,
+        distance_to_town: &near,
+        follows: false,
+        water: None,
+        surface: None,
+    };
     let mut roads = CountryRoads::new(&land, &world(json!([]), 100.0, 100.0), "Test");
     let mut seed: u32 = 7;
     let mut rand = || {
@@ -48,7 +70,11 @@ fn the_grid_finds_the_nearest_road_as_a_scan_does() {
     };
     for _ in 0..4 {
         let mut road: Vec<Point> = Vec::new();
-        let (mut x, mut z, mut a) = (rand() * 400.0 - 200.0, rand() * 400.0 - 200.0, rand() * 6.28);
+        let (mut x, mut z, mut a) = (
+            rand() * 400.0 - 200.0,
+            rand() * 400.0 - 200.0,
+            rand() * 6.28,
+        );
         for _ in 0..120 {
             road.push([x, z, rand() * 3.0, 5.0 + rand()]);
             a += (rand() - 0.5) * 0.3;
@@ -73,8 +99,23 @@ fn two_roads_out_either_side_of_a_river_through_the_towns_middle_keep_off_it_apa
     // north of it and one 60 m south.
     let wet = |_: f64, z: f64| f64::min(z - 190.0, 210.0 - z);
     let ground = |_: f64, z: f64| (z - 200.0).abs() * 0.4;
-    let land = RoadLand { seed: 11.0, w: 400.0, d: 400.0, ring: 260.0, ground: &ground, water_edge: &wet, distance_to_town: &town_dist, follows: false, water: None, surface: None };
-    let roads = CountryRoads::new(&land, &world(json!([out(150.0), out(260.0)]), 400.0, 400.0), "Test");
+    let land = RoadLand {
+        seed: 11.0,
+        w: 400.0,
+        d: 400.0,
+        ring: 260.0,
+        ground: &ground,
+        water_edge: &wet,
+        distance_to_town: &town_dist,
+        follows: false,
+        water: None,
+        surface: None,
+    };
+    let roads = CountryRoads::new(
+        &land,
+        &world(json!([out(150.0), out(260.0)]), 400.0, 400.0),
+        "Test",
+    );
     let (north, south) = (&roads.roads[0], &roads.roads[1]);
     // (Out to the end of the land, west.)
     for road in [north, south] {
@@ -102,7 +143,18 @@ fn a_road_crosses_a_river_that_swings_across_its_way_not_on_along_its_bed() {
     let ground = move |x: f64, z: f64| (z - mid(x)).abs() * 0.4;
     let w = world(json!([out(150.0)]), 400.0, 400.0);
     for seed in 1..=8 {
-        let land = RoadLand { seed: f64::from(seed), w: 400.0, d: 400.0, ring: 260.0, ground: &ground, water_edge: &wet, distance_to_town: &town_dist, follows: false, water: None, surface: None };
+        let land = RoadLand {
+            seed: f64::from(seed),
+            w: 400.0,
+            d: 400.0,
+            ring: 260.0,
+            ground: &ground,
+            water_edge: &wet,
+            distance_to_town: &town_dist,
+            follows: false,
+            water: None,
+            surface: None,
+        };
         let roads = CountryRoads::new(&land, &w, "Test");
         let road = &roads.roads[0];
         assert!(road.last().unwrap()[0] < -200.0);
@@ -121,15 +173,39 @@ fn motorway_world() -> WorldStructure {
 }
 
 fn outside(x: f64, z: f64) -> f64 {
-    f64::max(f64::max(0.0, -x), f64::max(f64::max(x - 200.0, -z), z - 200.0))
+    f64::max(
+        f64::max(0.0, -x),
+        f64::max(f64::max(x - 200.0, -z), z - 200.0),
+    )
 }
 
 #[test]
-fn a_motorway_goes_on_over_the_water_on_a_deck_its_carriageways_side_by_side_to_the_end_of_the_land() {
-    let (ground, wet, bridge) = (|x: f64, _: f64| if x < 1.0 { -3.0 } else { 0.5 }, |x: f64, _: f64| if x < 1.0 { 1.0 - x } else { -100.0 }, |_: f64, _: f64| 4.0);
-    let land = RoadLand { seed: 1.0, w: 200.0, d: 200.0, ring: 300.0, ground: &ground, water_edge: &wet, distance_to_town: &outside, follows: true, water: Some(WATER), surface: Some(&bridge) };
+fn a_motorway_goes_on_over_the_water_on_a_deck_its_carriageways_side_by_side_to_the_end_of_the_land()
+ {
+    let (ground, wet, bridge) = (
+        |x: f64, _: f64| if x < 1.0 { -3.0 } else { 0.5 },
+        |x: f64, _: f64| if x < 1.0 { 1.0 - x } else { -100.0 },
+        |_: f64, _: f64| 4.0,
+    );
+    let land = RoadLand {
+        seed: 1.0,
+        w: 200.0,
+        d: 200.0,
+        ring: 300.0,
+        ground: &ground,
+        water_edge: &wet,
+        distance_to_town: &outside,
+        follows: true,
+        water: Some(WATER),
+        surface: Some(&bridge),
+    };
     let roads = CountryRoads::new(&land, &motorway_world(), "Test");
-    let west: Vec<usize> = roads.motorways.iter().copied().filter(|r| roads.roads[*r][0][0] < 1.0).collect();
+    let west: Vec<usize> = roads
+        .motorways
+        .iter()
+        .copied()
+        .filter(|r| roads.roads[*r][0][0] < 1.0)
+        .collect();
     assert_eq!(west.len(), 2);
     for r in west {
         let road = &roads.roads[r];
@@ -150,11 +226,21 @@ fn a_motorway_goes_on_over_the_water_on_a_deck_its_carriageways_side_by_side_to_
             assert!((p[2] - other[i][2]).abs() < 5e-7);
         }
     }
-    assert!(roads.barriers.iter().any(|b| b[0][0] < 1.0 && b.last().unwrap()[0] < -280.0));
+    assert!(
+        roads
+            .barriers
+            .iter()
+            .any(|b| b[0][0] < 1.0 && b.last().unwrap()[0] < -280.0)
+    );
     // The sea floor under it isn't raised to it (no levelling under a deck: `near` finds no road there).
     assert!(roads.near(-100.0, 104.5).is_none());
     // Over the land past the east edge it lies on the land, levelled into it.
-    let east: Vec<usize> = roads.motorways.iter().copied().filter(|r| roads.roads[*r][0][0] > 199.0).collect();
+    let east: Vec<usize> = roads
+        .motorways
+        .iter()
+        .copied()
+        .filter(|r| roads.roads[*r][0][0] > 199.0)
+        .collect();
     assert_eq!(east.len(), 2);
     for r in east {
         assert!(!roads.decks.contains_key(&r));
@@ -164,10 +250,29 @@ fn a_motorway_goes_on_over_the_water_on_a_deck_its_carriageways_side_by_side_to_
 
 #[test]
 fn no_bridge_height_to_start_from_no_surface_a_low_deck_all_the_way() {
-    let (ground, wet) = (|x: f64, _: f64| if x < 1.0 { -3.0 } else { 0.5 }, |x: f64, _: f64| if x < 1.0 { 1.0 - x } else { -100.0 });
-    let land = RoadLand { seed: 1.0, w: 200.0, d: 200.0, ring: 300.0, ground: &ground, water_edge: &wet, distance_to_town: &outside, follows: true, water: Some(WATER), surface: None };
+    let (ground, wet) = (
+        |x: f64, _: f64| if x < 1.0 { -3.0 } else { 0.5 },
+        |x: f64, _: f64| if x < 1.0 { 1.0 - x } else { -100.0 },
+    );
+    let land = RoadLand {
+        seed: 1.0,
+        w: 200.0,
+        d: 200.0,
+        ring: 300.0,
+        ground: &ground,
+        water_edge: &wet,
+        distance_to_town: &outside,
+        follows: true,
+        water: Some(WATER),
+        surface: None,
+    };
     let roads = CountryRoads::new(&land, &motorway_world(), "Test");
-    let west: Vec<usize> = roads.motorways.iter().copied().filter(|r| roads.roads[*r][0][0] < 1.0).collect();
+    let west: Vec<usize> = roads
+        .motorways
+        .iter()
+        .copied()
+        .filter(|r| roads.roads[*r][0][0] < 1.0)
+        .collect();
     assert_eq!(west.len(), 2);
     for r in west {
         let road = &roads.roads[r];
@@ -181,7 +286,22 @@ fn no_bridge_height_to_start_from_no_surface_a_low_deck_all_the_way() {
 #[test]
 fn a_bridge_deck_is_kept_within_the_road_and_runs_through_its_bends() {
     let bent: RoadPlan = serde_json::from_value(json!({ "points": [[0, 0], [10, 0], [10, 10]], "width": 7, "ends": ["join", "join"], "bridge": [5, 40] })).unwrap();
-    assert_eq!(bridge_deck(&bent), Some(vec![[5.0, 0.0], [10.0, 0.0], [10.0, 10.0]]));
-    assert_eq!(bridge_deck(&RoadPlan { bridge: Some([3.0, 3.0]), ..bent.clone() }), None);
-    assert_eq!(bridge_deck(&RoadPlan { bridge: None, ..bent }), None);
+    assert_eq!(
+        bridge_deck(&bent),
+        Some(vec![[5.0, 0.0], [10.0, 0.0], [10.0, 10.0]])
+    );
+    assert_eq!(
+        bridge_deck(&RoadPlan {
+            bridge: Some([3.0, 3.0]),
+            ..bent.clone()
+        }),
+        None
+    );
+    assert_eq!(
+        bridge_deck(&RoadPlan {
+            bridge: None,
+            ..bent
+        }),
+        None
+    );
 }

@@ -9,11 +9,11 @@
 //! (`performance.now()`), reduced motion, a tag's size (its `ResizeObserver`), the UI over the town (`avoid`'s
 //! elements' rectangles) and the renderer's `project`.
 
+use client_base::pmath;
 use client_base::protocol_town::{PlotInfo, WorldMeta};
 use client_base::protocol_world::WorldStructure;
 use client_base::render_types::{LotHighlight, ShotFrame, TownShot, ViewRect};
 use client_base::storeys::{StoreyLayout, ground_depth};
-use client_base::pmath;
 use client_logic::tag_layout::{Box, TagSpot, layout_tags};
 use client_scene::overview_camera::{AreaMeta, AreaPlot, AreaWorld, area_focus};
 use client_worldgen::roads_index::road_index;
@@ -169,7 +169,10 @@ fn built_up(look: &TownLook) -> ViewRect {
     ];
     for p in look.plots {
         let (cx, cz) = (p.x + p.w / 2.0, p.z + p.d / 2.0);
-        if main.as_ref().is_some_and(|m| cx < m.x || cx > m.x + m.w || cz < m.z || cz > m.z + m.d) {
+        if main
+            .as_ref()
+            .is_some_and(|m| cx < m.x || cx > m.x + m.w || cz < m.z || cz > m.z + m.d)
+        {
             continue;
         }
         b = [
@@ -199,7 +202,13 @@ pub fn lot_alpha(p: &PlotInfo) -> f64 {
     pmath::atan2(dz, dx) - PI * 0.12
 }
 
-fn map_shot(focus: ViewRect, frame: Option<ShotFrame>, beta: f64, alpha: f64, zoom: f64) -> TownShot {
+fn map_shot(
+    focus: ViewRect,
+    frame: Option<ShotFrame>,
+    beta: f64,
+    alpha: f64,
+    zoom: f64,
+) -> TownShot {
     TownShot {
         focus,
         frame,
@@ -460,7 +469,9 @@ impl MenuScene {
             Shot::Area { area, .. } => look
                 .meta
                 .and_then(|m| m.areas.as_ref()?.get(*area))
-                .map_or(String::new(), |b| format!("|{},{},{},{}", b.x, b.z, b.w, b.d)),
+                .map_or(String::new(), |b| {
+                    format!("|{},{},{},{}", b.x, b.z, b.w, b.d)
+                }),
             _ => String::new(),
         };
         let key = format!(
@@ -479,7 +490,12 @@ impl MenuScene {
                 cut: false,
             });
         }
-        self.glide_end = now + if first { 0.0 } else { t.duration.unwrap_or(0.0) * 1000.0 };
+        self.glide_end = now
+            + if first {
+                0.0
+            } else {
+                t.duration.unwrap_or(0.0) * 1000.0
+            };
         Some((t, first))
     }
 
@@ -597,7 +613,8 @@ impl MenuScene {
             let (x, z) = (p.x + p.w / 2.0, p.z + p.d / 2.0);
             x >= f.x - REACH && x <= f.x + f.w + REACH && z >= f.z - REACH && z <= f.z + f.d + REACH
         };
-        let room = |x: f64, y: f64, h: f64| x >= area.l && x <= area.r && y - h >= area.t && y <= area.b;
+        let room =
+            |x: f64, y: f64, h: f64| x >= area.l && x <= area.r && y - h >= area.t && y <= area.b;
         let focus = [self.lit.selected, self.lit.hover];
         let wins = |plot: usize| {
             let p = Some(plot as f64);
@@ -736,7 +753,8 @@ pub fn road_at(look: &TownLook, x: f64, z: f64) -> Option<(usize, f64)> {
     let reach = roads.iter().fold(ROAD_PICK, |m, r| m.max(r.width / 2.0));
     let mut best: Option<(usize, f64, f64)> = None;
     for (road, m) in index.around(x, z, reach) {
-        if m.dist > (roads[road].width / 2.0).max(ROAD_PICK) || best.is_some_and(|b| b.2 <= m.dist) {
+        if m.dist > (roads[road].width / 2.0).max(ROAD_PICK) || best.is_some_and(|b| b.2 <= m.dist)
+        {
             continue;
         }
         best = Some((road, m.s, m.dist));

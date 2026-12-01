@@ -268,10 +268,23 @@ pub type ColourFinder = Box<dyn FnMut(&str, &str) -> Pin<Box<dyn Future<Output =
 /// `models.ts` `fileColour`); None without the material.
 pub fn file_colour(bytes: &[u8], name: &str) -> Option<String> {
     let glb = crate::assets::glb::read(bytes).ok()?;
-    let m = glb.gltf.materials.iter().find(|m| m.name.as_deref() == Some(name))?;
-    let c = m.pbr_metallic_roughness.as_ref().and_then(|p| p.base_color_factor).unwrap_or([1.0; 4]);
+    let m = glb
+        .gltf
+        .materials
+        .iter()
+        .find(|m| m.name.as_deref() == Some(name))?;
+    let c = m
+        .pbr_metallic_roughness
+        .as_ref()
+        .and_then(|p| p.base_color_factor)
+        .unwrap_or([1.0; 4]);
     let byte = |v: f64| (v.max(0.0).powf(1.0 / 2.2) * 255.0).round().min(255.0) as u8;
-    Some(format!("#{:02X}{:02X}{:02X}", byte(c[0]), byte(c[1]), byte(c[2])))
+    Some(format!(
+        "#{:02X}{:02X}{:02X}",
+        byte(c[0]),
+        byte(c[1]),
+        byte(c[2])
+    ))
 }
 
 /// The renderer's side of the residents (`ResidentView`): a record of what they said since the last `sync`.
@@ -306,7 +319,10 @@ pub struct View {
 impl View {
     /// A view whose beds' quilts take their bedding's colour off the files (`colours`).
     pub fn with_colours(colours: ColourFinder) -> View {
-        View { colours: Some(colours), ..View::default() }
+        View {
+            colours: Some(colours),
+            ..View::default()
+        }
     }
 
     fn take_morphs(&mut self, m: &MorphSet) {

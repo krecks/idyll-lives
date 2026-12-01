@@ -397,7 +397,11 @@ pub fn ml_main() {
     std::panic::set_hook(Box::new(|info| {
         let message = format!("[ml] {info}");
         web_sys::console::error_1(&message.clone().into());
-        post(&obj(&[("type", "error".into()), ("message", message.into()), ("restart", true.into())]));
+        post(&obj(&[
+            ("type", "error".into()),
+            ("message", message.into()),
+            ("restart", true.into()),
+        ]));
     }));
     let on = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |e: web_sys::MessageEvent| {
         let d = e.data();

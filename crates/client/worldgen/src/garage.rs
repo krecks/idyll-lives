@@ -33,13 +33,27 @@ pub struct Rect {
 /// The garage facing `rot` whose tiles' middle is nearest (cx, cz), its walls in the middle of its tiles.
 pub fn free_garage(cx: f64, cz: f64, rot: f64) -> GaragePlan {
     let along = rot % 2.0 == 0.0;
-    let (w, d) = if along { (GARAGE_TILES[0], GARAGE_TILES[1]) } else { (GARAGE_TILES[1], GARAGE_TILES[0]) };
-    let (gw, gd) = if along { (GARAGE_WIDTH, GARAGE_DEPTH) } else { (GARAGE_DEPTH, GARAGE_WIDTH) };
+    let (w, d) = if along {
+        (GARAGE_TILES[0], GARAGE_TILES[1])
+    } else {
+        (GARAGE_TILES[1], GARAGE_TILES[0])
+    };
+    let (gw, gd) = if along {
+        (GARAGE_WIDTH, GARAGE_DEPTH)
+    } else {
+        (GARAGE_DEPTH, GARAGE_WIDTH)
+    };
     let x = (cx - w / 2.0 + 0.5).floor();
     let z = (cz - d / 2.0 + 0.5).floor();
     let x0 = x + (w - gw) / 2.0;
     let z0 = z + (d - gd) / 2.0;
-    GaragePlan { x0, z0, x1: x0 + gw, z1: z0 + gd, rot }
+    GaragePlan {
+        x0,
+        z0,
+        x1: x0 + gw,
+        z1: z0 + gd,
+        rot,
+    }
 }
 
 /// The tiles a garage's walls touch (beyond a sliver), as the simulation counts them.
@@ -106,11 +120,19 @@ fn across(lo: f64, hi: f64, a: f64, b: f64) -> bool {
 fn walled_in(g: &GaragePlan, site: &GarageSite) -> bool {
     let t = WALL_HALF;
     let (a0, b0, a1, b1) = (g.x0 - t, g.z0 - t, g.x1 + t, g.z1 + t);
-    let (x0, z0, x1, z1) = (a0.floor() as i32, b0.floor() as i32, a1.ceil() as i32, b1.ceil() as i32);
+    let (x0, z0, x1, z1) = (
+        a0.floor() as i32,
+        b0.floor() as i32,
+        a1.ceil() as i32,
+        b1.ceil() as i32,
+    );
     for z in z0..=z1 {
         for x in x0..x1 {
             let (xf, zf) = (x as f64, z as f64);
-            if (site.walled)(WallAxis::H, x, z) && across(zf - t, zf + t, b0, b1) && across(xf, xf + 1.0, a0, a1) {
+            if (site.walled)(WallAxis::H, x, z)
+                && across(zf - t, zf + t, b0, b1)
+                && across(xf, xf + 1.0, a0, a1)
+            {
                 return true;
             }
         }
@@ -118,12 +140,17 @@ fn walled_in(g: &GaragePlan, site: &GarageSite) -> bool {
     for z in z0..z1 {
         for x in x0..=x1 {
             let (xf, zf) = (x as f64, z as f64);
-            if (site.walled)(WallAxis::V, x, z) && across(xf - t, xf + t, a0, a1) && across(zf, zf + 1.0, b0, b1) {
+            if (site.walled)(WallAxis::V, x, z)
+                && across(xf - t, xf + t, a0, a1)
+                && across(zf, zf + 1.0, b0, b1)
+            {
                 return true;
             }
         }
     }
-    garage_tiles(g).iter().any(|&(x, z)| (site.walled)(WallAxis::D, x, z))
+    garage_tiles(g)
+        .iter()
+        .any(|&(x, z)| (site.walled)(WallAxis::D, x, z))
 }
 
 /// Whether a wall, a fence, a door or a window on edge (`axis`, x, z) would stand in garage `g` (Build mode keeps them out: sim-core `garage_across`).
@@ -143,7 +170,12 @@ pub fn garage_fits(g: &GaragePlan, site: &GarageSite) -> Result<(), String> {
         return Err("Your home has a garage already".to_string());
     }
     let p = site.plot;
-    let (a0, b0, a1, b1) = (g.x0 - WALL_HALF, g.z0 - WALL_HALF, g.x1 + WALL_HALF, g.z1 + WALL_HALF);
+    let (a0, b0, a1, b1) = (
+        g.x0 - WALL_HALF,
+        g.z0 - WALL_HALF,
+        g.x1 + WALL_HALF,
+        g.z1 + WALL_HALF,
+    );
     if a0 < p.x - 0.01 || b0 < p.z - 0.01 || a1 > p.x + p.w + 0.01 || b1 > p.z + p.d + 0.01 {
         return Err("Has to go on your lot".to_string());
     }
@@ -183,12 +215,22 @@ mod tests {
     /// A lot with nothing on it (x 0..30, z 0..22), its driveway (x 23..25, z 15.5..22) where the car parks.
     fn site() -> GarageSite {
         GarageSite {
-            plot: Rect { x: 0.0, z: 0.0, w: 30.0, d: 22.0 },
+            plot: Rect {
+                x: 0.0,
+                z: 0.0,
+                w: 30.0,
+                d: 22.0,
+            },
             has_garage: false,
             indoors: Box::new(|_, _| false),
             walled: Box::new(|_, _, _| false),
             thing_at: Box::new(|_, _| None),
-            drive: Some(Rect { x: 23.0, z: 15.5, w: 2.0, d: 6.5 }),
+            drive: Some(Rect {
+                x: 23.0,
+                z: 15.5,
+                w: 2.0,
+                d: 6.5,
+            }),
             affords: true,
         }
     }
@@ -221,8 +263,14 @@ mod tests {
         let mut s = site();
         s.has_garage = true;
         assert_eq!(err(garage_fits(&g, &s)), "Your home has a garage already");
-        assert_eq!(err(garage_fits(&free_garage(1.0, 10.0, 0.0), &site())), "Has to go on your lot");
-        assert_eq!(err(garage_fits(&free_garage(10.0, 20.0, 0.0), &site())), "Has to go on your lot");
+        assert_eq!(
+            err(garage_fits(&free_garage(1.0, 10.0, 0.0), &site())),
+            "Has to go on your lot"
+        );
+        assert_eq!(
+            err(garage_fits(&free_garage(10.0, 20.0, 0.0), &site())),
+            "Has to go on your lot"
+        );
         let mut s = site();
         s.indoors = Box::new(|x, z| x == 9 && z == 12);
         assert_eq!(err(garage_fits(&g, &s)), "Goes outdoors, not in a room");
@@ -231,18 +279,39 @@ mod tests {
             s.walled = Box::new(f);
             garage_fits(&g, &s)
         };
-        assert_eq!(err(walled(|a, x, z| a == WallAxis::V && x == 10 && z == 12)), "A wall or a fence is in the way");
+        assert_eq!(
+            err(walled(|a, x, z| a == WallAxis::V && x == 10 && z == 12)),
+            "A wall or a fence is in the way"
+        );
         assert!(walled(|a, x, z| a == WallAxis::H && x == 9 && z == 7).is_ok());
-        assert_eq!(err(walled(|a, x, z| a == WallAxis::D && x == 9 && z == 9)), "A wall or a fence is in the way");
+        assert_eq!(
+            err(walled(|a, x, z| a == WallAxis::D && x == 9 && z == 9)),
+            "A wall or a fence is in the way"
+        );
         assert!(walled(|a, x, _| a == WallAxis::V && x == 8).is_ok());
         let mut s = site();
-        s.thing_at = Box::new(|x, z| if x == 10 && z == 9 { Some("potted plant".to_string()) } else { None });
+        s.thing_at = Box::new(|x, z| {
+            if x == 10 && z == 9 {
+                Some("potted plant".to_string())
+            } else {
+                None
+            }
+        });
         assert_eq!(err(garage_fits(&g, &s)), "The potted plant is in the way");
         let mut s = site();
         s.affords = false;
         assert_eq!(err(garage_fits(&g, &s)), "Not enough money");
-        assert_eq!(err(garage_fits(&free_garage(24.0, 15.0, 0.0), &site())), "That's where the car parks");
-        let end = GaragePlan { x0: 22.43, z0: 10.1 - 0.06, x1: 25.57, z1: 15.5 - 0.06, rot: 0.0 };
+        assert_eq!(
+            err(garage_fits(&free_garage(24.0, 15.0, 0.0), &site())),
+            "That's where the car parks"
+        );
+        let end = GaragePlan {
+            x0: 22.43,
+            z0: 10.1 - 0.06,
+            x1: 25.57,
+            z1: 15.5 - 0.06,
+            rot: 0.0,
+        };
         assert!(garage_fits(&end, &site()).is_ok());
     }
 

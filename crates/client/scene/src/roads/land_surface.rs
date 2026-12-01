@@ -11,20 +11,36 @@ use super::road_meshes::RoadLevels;
 use client_base::protocol_town::RoadPlan;
 use client_base::protocol_world::{JunctionInfo, WorldStructure};
 use client_base::{js, pmath};
-use client_worldgen::built_surface::{built_surface_of, BuiltSurface, SurfaceJunction, SurfaceWorld};
-use client_worldgen::land::{decode_land, Land};
+use client_worldgen::built_surface::{
+    BuiltSurface, SurfaceJunction, SurfaceWorld, built_surface_of,
+};
+use client_worldgen::land::{Land, decode_land};
 use serde_json::json;
 use std::cell::OnceCell;
 
 /// Whether a world's land is one its town follows (it has a surface).
 pub fn follows(world: Option<&WorldStructure>) -> bool {
-    world.and_then(|w| w.meta.as_ref()).and_then(|m| m.land.as_ref()).is_some_and(|l| l.seeded == "follow")
+    world
+        .and_then(|w| w.meta.as_ref())
+        .and_then(|m| m.land.as_ref())
+        .is_some_and(|l| l.seeded == "follow")
 }
 
 /// The junctions' identity for a cache (a world message may bring the same ones as a new array).
 pub fn junction_key(junctions: Option<&[JunctionInfo]>) -> String {
     match junctions {
-        Some(js) if !js.is_empty() => js::stringify(&json!(js.iter().map(|j| json!([j.x, j.z, j.arms.iter().map(|a| json!([a.road, a.walk_to])).collect::<Vec<_>>()])).collect::<Vec<_>>())),
+        Some(js) if !js.is_empty() => js::stringify(&json!(
+            js.iter()
+                .map(|j| json!([
+                    j.x,
+                    j.z,
+                    j.arms
+                        .iter()
+                        .map(|a| json!([a.road, a.walk_to]))
+                        .collect::<Vec<_>>()
+                ]))
+                .collect::<Vec<_>>()
+        )),
         _ => String::new(),
     }
 }
@@ -53,7 +69,11 @@ pub struct Levels<'a> {
 
 impl<'a> Levels<'a> {
     pub fn new(surface: BuiltSurface<'a>, roads: &'a [RoadPlan]) -> Self {
-        Levels { surface, roads, junction_list: OnceCell::new() }
+        Levels {
+            surface,
+            roads,
+            junction_list: OnceCell::new(),
+        }
     }
 
     fn index(&self, road: &RoadPlan) -> Option<usize> {
@@ -81,14 +101,20 @@ impl RoadLevels for Levels<'_> {
     fn road(&self, road: &RoadPlan, s: f64) -> f64 {
         match self.index(road) {
             Some(i) => self.surface.road_y(i, s),
-            None => road.points.first().map_or(0.0, |p| self.surface.at(p[0], p[1])),
+            None => road
+                .points
+                .first()
+                .map_or(0.0, |p| self.surface.at(p[0], p[1])),
         }
     }
 
     /// A junction's one height (m): the surface's junction there, else the road under its middle.
     fn junction(&self, x: f64, z: f64) -> f64 {
         let mut best: Option<(f64, f64)> = None;
-        for h in self.junction_list.get_or_init(|| self.surface.junction_heights()) {
+        for h in self
+            .junction_list
+            .get_or_init(|| self.surface.junction_heights())
+        {
             let d = pmath::hypot(h.x - x, h.z - z);
             if d <= JUNCTION_MATCH && best.is_none_or(|(_, bd)| d < bd) {
                 best = Some((h.y, d));

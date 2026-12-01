@@ -935,8 +935,17 @@ fn a_button_enabled_again_is_drawn_whole() {
         });
     };
     let opacity = |ui: &Ui| {
-        let id = ui.tree.nodes(ui.scale()).into_iter().find(|n| n.name == "Undo").expect("Undo").id;
-        ui.tree.placed().find(|(_, e)| mirror_id(e.id) == id).map(|(p, _)| p.opacity)
+        let id = ui
+            .tree
+            .nodes(ui.scale())
+            .into_iter()
+            .find(|n| n.name == "Undo")
+            .expect("Undo")
+            .id;
+        ui.tree
+            .placed()
+            .find(|(_, e)| mirror_id(e.id) == id)
+            .map(|(p, _)| p.opacity)
     };
     frame(&mut ui, 0.0, true);
     frame(&mut ui, 500.0, true);

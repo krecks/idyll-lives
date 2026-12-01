@@ -247,7 +247,9 @@ pub fn sim_main(start: JsValue) -> Result<(), JsValue> {
             };
             let meta = field("meta");
             if let Ok(data) = &save {
-                web_sys::console::log_1(&format!("[sim] the save taken: {} bytes", data.len()).into());
+                web_sys::console::log_1(
+                    &format!("[sim] the save taken: {} bytes", data.len()).into(),
+                );
             }
             let Some(meta) = meta else {
                 return;

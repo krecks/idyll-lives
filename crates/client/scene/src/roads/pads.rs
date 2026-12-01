@@ -41,7 +41,13 @@ pub fn pads_of(surface: &BuiltSurface, count: usize) -> Vec<Pad> {
     for i in 0..count.min(surface.plots.len()) {
         let p = &surface.plots[i];
         if p.w > 0.0 && p.d > 0.0 {
-            out.push(Pad { x: p.x, z: p.z, w: p.w, d: p.d, y: surface.pad_y(i) });
+            out.push(Pad {
+                x: p.x,
+                z: p.z,
+                w: p.w,
+                d: p.d,
+                y: surface.pad_y(i),
+            });
         }
     }
     out
@@ -49,11 +55,20 @@ pub fn pads_of(surface: &BuiltSurface, count: usize) -> Vec<Pad> {
 
 /// The pad mask: a byte a metre over a `w` x `d` m world from its corner, 255 where the metre's middle is inside a lot.
 pub fn pad_mask(pads: &[Pad], w: f64, d: f64) -> Vec<u8> {
-    let (cols, rows) = (f64::max(1.0, w.ceil()) as i64, f64::max(1.0, d.ceil()) as i64);
+    let (cols, rows) = (
+        f64::max(1.0, w.ceil()) as i64,
+        f64::max(1.0, d.ceil()) as i64,
+    );
     let mut out = vec![0u8; (cols * rows) as usize];
     for p in pads {
-        let (i0, i1) = (f64::max(0.0, (p.x - 0.5).ceil()) as i64, f64::min((cols - 1) as f64, (p.x + p.w - 0.5).floor()) as i64);
-        let (j0, j1) = (f64::max(0.0, (p.z - 0.5).ceil()) as i64, f64::min((rows - 1) as f64, (p.z + p.d - 0.5).floor()) as i64);
+        let (i0, i1) = (
+            f64::max(0.0, (p.x - 0.5).ceil()) as i64,
+            f64::min((cols - 1) as f64, (p.x + p.w - 0.5).floor()) as i64,
+        );
+        let (j0, j1) = (
+            f64::max(0.0, (p.z - 0.5).ceil()) as i64,
+            f64::min((rows - 1) as f64, (p.z + p.d - 0.5).floor()) as i64,
+        );
         for j in j0..=j1 {
             for i in i0..=i1 {
                 out[(j * cols + i) as usize] = 255;
@@ -85,8 +100,17 @@ impl Groups {
 /// middle is). `colour(x, z, y, out)`: the terrain's colour there (sRGB 0..1 into `out`) and how much of it is lawn (the
 /// slab's vertex alpha, as the terrain's). `uv(x, z)`: the ground's texture coordinates there. The land beside a lot is
 /// `land` at its edge, or the pad of a lot beside it (the higher of two draws the edge between them).
-pub fn pad_geometry(land: &dyn Fn(f64, f64) -> f64, pads: &[Pad], group_of: &dyn Fn(f64, f64) -> f64, colour: &dyn Fn(f64, f64, f64, &mut [f64; 3]) -> f64, uv: &dyn Fn(f64, f64) -> [f64; 2]) -> Groups {
-    let mut out = Groups { list: Vec::new(), at: HashMap::new() };
+pub fn pad_geometry(
+    land: &dyn Fn(f64, f64) -> f64,
+    pads: &[Pad],
+    group_of: &dyn Fn(f64, f64) -> f64,
+    colour: &dyn Fn(f64, f64, f64, &mut [f64; 3]) -> f64,
+    uv: &dyn Fn(f64, f64) -> [f64; 2],
+) -> Groups {
+    let mut out = Groups {
+        list: Vec::new(),
+        at: HashMap::new(),
+    };
     let group = |x: f64, z: f64, out: &mut Groups| -> usize {
         let k = group_of(x, z);
         if let Some(i) = out.at.get(&(k as i64)) {
@@ -104,7 +128,12 @@ pub fn pad_geometry(land: &dyn Fn(f64, f64) -> f64, pads: &[Pad], group_of: &dyn
     let pad_at = |x: f64, z: f64, not: usize| -> f64 {
         let mut best = f64::NEG_INFINITY;
         for (n, q) in pads.iter().enumerate() {
-            if n != not && x >= q.x - 1e-6 && x <= q.x + q.w + 1e-6 && z >= q.z - 1e-6 && z <= q.z + q.d + 1e-6 {
+            if n != not
+                && x >= q.x - 1e-6
+                && x <= q.x + q.w + 1e-6
+                && z >= q.z - 1e-6
+                && z <= q.z + q.d + 1e-6
+            {
                 best = best.max(q.y);
             }
         }
@@ -124,17 +153,33 @@ pub fn pad_geometry(land: &dyn Fn(f64, f64) -> f64, pads: &[Pad], group_of: &dyn
         let vert = |x: f64, z: f64| {
             let mut tmp = [0.0; 3];
             let lawn = colour(x, z, p.y, &mut tmp);
-            Vert { at: [x, p.y, z], tint: tmp, lawn, uv: uv(x, z) }
+            Vert {
+                at: [x, p.y, z],
+                tint: tmp,
+                lawn,
+                uv: uv(x, z),
+            }
         };
-        let row: Vec<Vec<Vert>> = zs.iter().map(|z| xs.iter().map(|x| vert(*x, *z)).collect()).collect();
+        let row: Vec<Vec<Vert>> = zs
+            .iter()
+            .map(|z| xs.iter().map(|x| vert(*x, *z)).collect())
+            .collect();
         for j in 0..zs.len() - 1 {
             for i in 0..xs.len() - 1 {
-                let q = [&row[j][i], &row[j][i + 1], &row[j + 1][i + 1], &row[j + 1][i]];
+                let q = [
+                    &row[j][i],
+                    &row[j][i + 1],
+                    &row[j + 1][i + 1],
+                    &row[j + 1][i],
+                ];
                 let pts: Vec<V3> = q.iter().map(|v| v.at).collect();
                 let uvs: Vec<[f64; 2]> = q.iter().map(|v| v.uv).collect();
                 let lawns: Vec<f64> = q.iter().map(|v| v.lawn).collect();
                 let tints: Vec<V3> = q.iter().map(|v| v.tint).collect();
-                out.list[g].1.slabs.poly(&pts, up, Some(&uvs), Some(&lawns), Some(&tints));
+                out.list[g]
+                    .1
+                    .slabs
+                    .poly(&pts, up, Some(&uvs), Some(&lawns), Some(&tints));
             }
         }
         // Its retaining edges, a piece a metre round it.
@@ -177,25 +222,64 @@ pub fn pad_geometry(land: &dyn Fn(f64, f64) -> f64, pads: &[Pad], group_of: &dyn
                         }
                         let l = pmath::hypot3(n[0], n[1], n[2]);
                         let uvs: Vec<[f64; 2]> = q.iter().map(|v| uv(v[0], v[2])).collect();
-                        slabs.poly(&q, [n[0] / l, n[1] / l, n[2] / l], Some(&uvs), Some(&lawn), Some(&tint));
+                        slabs.poly(
+                            &q,
+                            [n[0] / l, n[1] / l, n[2] / l],
+                            Some(&uvs),
+                            Some(&lawn),
+                            Some(&tint),
+                        );
                     };
-                    let (t0, t1, d0, d1): (V3, V3, V3, V3) = ([x0, p.y, z0], [x1, p.y, z1], [x0, p.y - SLAB_LIP, z0], [x1, p.y - SLAB_LIP, z1]);
+                    let (t0, t1, d0, d1): (V3, V3, V3, V3) = (
+                        [x0, p.y, z0],
+                        [x1, p.y, z1],
+                        [x0, p.y - SLAB_LIP, z0],
+                        [x1, p.y - SLAB_LIP, z1],
+                    );
                     // (Each face lit nearly as the top, tipped its own way a little: enough to face it so.)
                     let gi = group(p.x + p.w / 2.0, p.z + p.d / 2.0, &mut out);
                     for s in [1.0, -1.0] {
-                        lip([t0, t1, d1, d0], [nx * s * 0.2, 1.0, nz * s * 0.2], &mut out.list[gi].1.slabs);
+                        lip(
+                            [t0, t1, d1, d0],
+                            [nx * s * 0.2, 1.0, nz * s * 0.2],
+                            &mut out.list[gi].1.slabs,
+                        );
                     }
                     // (Steeply: a land a little lower than the pad stays over it.)
                     let o = SLAB_LIP / 3.0;
-                    lip([t0, t1, [x1 + nx * o, p.y - SLAB_LIP, z1 + nz * o], [x0 + nx * o, p.y - SLAB_LIP, z0 + nz * o]], up, &mut out.list[gi].1.slabs);
+                    lip(
+                        [
+                            t0,
+                            t1,
+                            [x1 + nx * o, p.y - SLAB_LIP, z1 + nz * o],
+                            [x0 + nx * o, p.y - SLAB_LIP, z0 + nz * o],
+                        ],
+                        up,
+                        &mut out.list[gi].1.slabs,
+                    );
                     continue;
                 }
                 let (top0, top1) = (o0.max(p.y), o1.max(p.y));
                 let (low0, low1) = (o0.min(p.y) - EDGE_FOOT, o1.min(p.y) - EDGE_FOOT);
                 // (Facing the lower side: out from a pad over the land, in from the land over a pad.)
-                let face: V3 = if (o0 + o1) / 2.0 < p.y { [nx, 0.0, nz] } else { [-nx, 0.0, -nz] };
+                let face: V3 = if (o0 + o1) / 2.0 < p.y {
+                    [nx, 0.0, nz]
+                } else {
+                    [-nx, 0.0, -nz]
+                };
                 let ge = group((x0 + x1) / 2.0, (z0 + z1) / 2.0, &mut out);
-                out.list[ge].1.edges.poly(&[[x0, low0, z0], [x1, low1, z1], [x1, top1, z1], [x0, top0, z0]], face, None, None, None);
+                out.list[ge].1.edges.poly(
+                    &[
+                        [x0, low0, z0],
+                        [x1, low1, z1],
+                        [x1, top1, z1],
+                        [x0, top0, z0],
+                    ],
+                    face,
+                    None,
+                    None,
+                    None,
+                );
             }
         }
     }

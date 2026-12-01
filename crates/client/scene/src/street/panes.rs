@@ -8,7 +8,10 @@ use crate::geometry::{Geo, Indices, MeshData, MeshOptions};
 pub fn pane_data(panes: &Geo) -> MeshData {
     let mut g = Geo::new();
     g.append(panes);
-    g.mesh_data(MeshOptions { colors: true, cut: true })
+    g.mesh_data(MeshOptions {
+        colors: true,
+        cut: true,
+    })
 }
 
 /// Meshes one after the other as one (None: none).
@@ -42,6 +45,18 @@ pub fn concat_mesh_data(list: &[MeshData]) -> Option<MeshData> {
         }
         v += m.positions.len() / 3;
     }
-    let indices = if verts > 65535 { Indices::U32(indices) } else { Indices::U16(indices.into_iter().map(|x| x as u16).collect()) };
-    Some(MeshData { positions, normals, uvs, indices, colors, cut, vertex_alpha: list.iter().any(|m| m.vertex_alpha) })
+    let indices = if verts > 65535 {
+        Indices::U32(indices)
+    } else {
+        Indices::U16(indices.into_iter().map(|x| x as u16).collect())
+    };
+    Some(MeshData {
+        positions,
+        normals,
+        uvs,
+        indices,
+        colors,
+        cut,
+        vertex_alpha: list.iter().any(|m| m.vertex_alpha),
+    })
 }

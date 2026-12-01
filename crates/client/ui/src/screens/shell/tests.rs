@@ -56,7 +56,8 @@ impl Page {
         self.now += 500.0;
         let shell = &mut self.shell;
         self.ui.invalidate();
-        self.ui.frame(self.now, CANVAS, clock, &mut |b| screen(b, shell));
+        self.ui
+            .frame(self.now, CANVAS, clock, &mut |b| screen(b, shell));
     }
 
     fn nodes(&self) -> Vec<Node> {
@@ -65,7 +66,12 @@ impl Page {
 
     fn find(&self, role: &str, name: &str) -> Option<Node> {
         self.nodes().into_iter().find(|n| {
-            let attr = |a: &str| n.attrs.iter().find(|(k, _)| *k == a).map(|(_, v)| v.as_str());
+            let attr = |a: &str| {
+                n.attrs
+                    .iter()
+                    .find(|(k, _)| *k == a)
+                    .map(|(_, v)| v.as_str())
+            };
             let is = attr("role").unwrap_or(match n.kind {
                 Kind::Button => "button",
                 Kind::Text { .. } => "textbox",
@@ -78,17 +84,24 @@ impl Page {
     }
 
     fn has_class(&self, class: &str) -> bool {
-        self.nodes()
-            .iter()
-            .any(|n| n.attrs.iter().any(|(k, v)| *k == "class" && v.split(' ').any(|c| c == class)))
+        self.nodes().iter().any(|n| {
+            n.attrs
+                .iter()
+                .any(|(k, v)| *k == "class" && v.split(' ').any(|c| c == class))
+        })
     }
 
     fn click(&mut self, role: &str, name: &str) {
-        let node = self.find(role, name).unwrap_or_else(|| panic!("no {role} named {name}"));
+        let node = self
+            .find(role, name)
+            .unwrap_or_else(|| panic!("no {role} named {name}"));
         let [x, y, w, h] = node.rect;
         let (x, y) = (x + w / 2.0, y + h / 2.0);
         self.ui.pointer(Pointer::Move, x, y, -1);
-        assert!(self.ui.pointer(Pointer::Down, x, y, 0), "{name} takes the press");
+        assert!(
+            self.ui.pointer(Pointer::Down, x, y, 0),
+            "{name} takes the press"
+        );
         self.ui.pointer(Pointer::Up, x, y, 0);
         self.frame();
         self.frame();
@@ -102,7 +115,10 @@ impl Page {
 fn menu_with_saves() -> Page {
     let mut shell = Shell::new(DEFAULT_SETTINGS);
     shell.wall = 10_000_000.0;
-    shell.set_saves(vec![save("b", 10_000_000.0 - 120_000.0), save("a", 1.0)], |s| s.id != "x");
+    shell.set_saves(
+        vec![save("b", 10_000_000.0 - 120_000.0), save("a", 1.0)],
+        |s| s.id != "x",
+    );
     Page::new(shell)
 }
 
@@ -111,7 +127,11 @@ fn the_menu_offers_continue_with_the_newest_playable_save() {
     let mut page = menu_with_saves();
     assert!(page.has_class("menu"));
     let cont = page.find("button", "Continue").expect("Continue");
-    assert!(cont.attrs.iter().any(|(k, v)| *k == "class" && v == "continue"));
+    assert!(
+        cont.attrs
+            .iter()
+            .any(|(k, v)| *k == "class" && v == "continue")
+    );
     // New game is P4's: shown, not to be picked.
     let new = page.find("button", "New game").expect("New game");
     assert!(new.attrs.iter().any(|(k, _)| *k == "disabled"));
@@ -208,7 +228,10 @@ fn settings_change_through_their_controls_and_reset_by_page() {
     let mut page = menu_with_saves();
     page.click("button", "Settings");
     page.click("radio", "High");
-    assert_eq!(page.shell.settings.graphics, client_base::quality::GraphicsPreset::High);
+    assert_eq!(
+        page.shell.settings.graphics,
+        client_base::quality::GraphicsPreset::High
+    );
     assert!(page.asks().contains(&Ask::Settings));
     page.click("tab", "Interface");
     page.click("switch", "24-hour clock");
@@ -217,7 +240,10 @@ fn settings_change_through_their_controls_and_reset_by_page() {
     page.click("button", "Reset this page");
     page.click("button", "Reset");
     assert_eq!(page.shell.settings.clock24h, DEFAULT_SETTINGS.clock24h);
-    assert_eq!(page.shell.settings.graphics, client_base::quality::GraphicsPreset::High);
+    assert_eq!(
+        page.shell.settings.graphics,
+        client_base::quality::GraphicsPreset::High
+    );
 }
 
 #[test]
@@ -241,7 +267,10 @@ fn the_loading_screen_says_its_step_and_a_failure_gives_the_way_back() {
     let mut page = Page::new(shell);
     let bar = page.find("progressbar", "").expect("the bar");
     assert!(bar.attrs.contains(&("aria-valuenow", "50".into())));
-    assert!(bar.attrs.contains(&("aria-valuetext", "Building the world".into())));
+    assert!(
+        bar.attrs
+            .contains(&("aria-valuetext", "Building the world".into()))
+    );
     assert!(page.find("button", "Back to menu").is_none());
     page.shell.failed = Some(("Couldn't open this save".into(), "It is broken.".into()));
     page.frame();
@@ -264,7 +293,10 @@ fn toasts_go_when_their_time_is_up() {
 #[test]
 fn the_backdrop_is_a_golden_hour_landscape() {
     let layers = backdrop_images(1600, 900);
-    assert_eq!(layers.iter().map(|l| l.0).collect::<Vec<_>>(), BACKDROP.to_vec());
+    assert_eq!(
+        layers.iter().map(|l| l.0).collect::<Vec<_>>(),
+        BACKDROP.to_vec()
+    );
     let pixel = |layer: usize, x: u32, y: u32| {
         let (_, w, _, px) = &layers[layer];
         let i = ((y * w + x) * 4) as usize;
@@ -283,7 +315,10 @@ fn the_backdrop_is_a_golden_hour_landscape() {
     assert_eq!(lw, 1600);
     assert_eq!(lh, 558);
     let near = pixel(1, 400, lh - 2);
-    assert!(near[1] > near[2] && near[1] < 90 && near[3] == 255, "{near:?}");
+    assert!(
+        near[1] > near[2] && near[1] < 90 && near[3] == 255,
+        "{near:?}"
+    );
     assert_eq!(pixel(1, 800, 2)[3], 0);
     assert!(pixel(2, 2, 1)[3] > pixel(2, 190, sh / 2)[3]);
 }
@@ -292,9 +327,14 @@ fn the_backdrop_is_a_golden_hour_landscape() {
 /// the first such arc, leaving the hub and one tooth).
 #[test]
 fn the_settings_icon_has_all_its_teeth() {
-    let svg = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../web/public/assets/icons/settings.svg"))
-        .expect("the icon");
-    let mask = crate::kit::path::Drawing::svg(&svg).expect("a drawing").mask(48, 48);
+    let svg = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../web/public/assets/icons/settings.svg"
+    ))
+    .expect("the icon");
+    let mask = crate::kit::path::Drawing::svg(&svg)
+        .expect("a drawing")
+        .mask(48, 48);
     let at = |x: usize, y: usize| mask[y * 48 + x] > 100;
     // The left and right teeth, the top and bottom ones.
     assert!(at(1, 24) && at(46, 24) && at(24, 1) && at(24, 46));
@@ -313,10 +353,18 @@ fn the_voices_page_shows_the_model_and_asks_for_a_sample_and_a_speed_test() {
     page.click("button", "Hear a sample");
     page.click("button", "Speed test");
     let asks = page.asks();
-    assert!(asks.contains(&Ask::VoiceSample) && asks.contains(&Ask::VoiceSpeedTest), "{asks:?}");
+    assert!(
+        asks.contains(&Ask::VoiceSample) && asks.contains(&Ask::VoiceSpeedTest),
+        "{asks:?}"
+    );
     page.shell.voice = VoiceTry {
         state: VoiceState::Ready,
-        bench: Some(VoiceBench { on_cpu: false, line_ms: 101.0, rtf: 0.037, worst_frame_ms: 16.7 }),
+        bench: Some(VoiceBench {
+            on_cpu: false,
+            line_ms: 101.0,
+            rtf: 0.037,
+            worst_frame_ms: 16.7,
+        }),
         ..VoiceTry::default()
     };
     page.frame();
@@ -327,32 +375,60 @@ fn the_voices_page_shows_the_model_and_asks_for_a_sample_and_a_speed_test() {
         page.frame();
     }
     for name in ["Hear a sample", "Speed test"] {
-        let b = page.find("button", name).unwrap_or_else(|| panic!("{name}"));
+        let b = page
+            .find("button", name)
+            .unwrap_or_else(|| panic!("{name}"));
         assert!(b.rect[2] > 80.0, "{name} whole: {:?}", b.rect);
     }
     assert!(page.find("status", "Ready").is_some());
-    assert_eq!(settings::bench_text(&page.shell.voice), "On the graphics card: 0.1 s per line, 27.0× real time, smooth");
+    assert_eq!(
+        settings::bench_text(&page.shell.voice),
+        "On the graphics card: 0.1 s per line, 27.0× real time, smooth"
+    );
 }
 
 #[test]
 fn the_stream_pill_draws_how_much_is_in_as_a_bar_under_it() {
     let mut page = menu_with_saves();
-    page.shell.stream = Stream { done: 1, total: 4, active: true, label: "Getting the game ready…".into(), hide_at: None };
+    page.shell.stream = Stream {
+        done: 1,
+        total: 4,
+        active: true,
+        label: "Getting the game ready…".into(),
+        hide_at: None,
+    };
     page.frame();
     page.frame();
-    let pill = page.find("status", "Getting the game ready… 25%").expect("the pill").rect;
+    let pill = page
+        .find("status", "Getting the game ready… 25%")
+        .expect("the pill")
+        .rect;
     // (The dot shares the bar's blue; the bar is the 1 px high one.)
     let lines: Vec<[f32; 4]> = page
         .ui
         .tree
         .placed()
-        .filter(|(p, e)| p.rect[3] == 1.0 && e.look.shows() && p.rect[1] > pill[1] && p.rect[1] < pill[1] + pill[3])
+        .filter(|(p, e)| {
+            p.rect[3] == 1.0
+                && e.look.shows()
+                && p.rect[1] > pill[1]
+                && p.rect[1] < pill[1] + pill[3]
+        })
         .map(|(p, _)| p.rect)
         .collect();
-    let [track, fill] = lines[..] else { panic!("a track and its fill: {lines:?}") };
-    assert_eq!([track[0], track[2]], [pill[0] + 12.0, pill[2] - 24.0], "{pill:?} {track:?}");
+    let [track, fill] = lines[..] else {
+        panic!("a track and its fill: {lines:?}")
+    };
+    assert_eq!(
+        [track[0], track[2]],
+        [pill[0] + 12.0, pill[2] - 24.0],
+        "{pill:?} {track:?}"
+    );
     assert_eq!(track[1], pill[1] + pill[3] - 4.0);
     assert_eq!([fill[0], fill[1]], [track[0], track[1]]);
     // (Layout rounds to whole pixels.)
-    assert!((fill[2] - track[2] * 0.25).abs() <= 1.0, "{fill:?} of {track:?}");
+    assert!(
+        (fill[2] - track[2] * 0.25).abs() <= 1.0,
+        "{fill:?} of {track:?}"
+    );
 }

@@ -402,7 +402,10 @@ mod tests {
         assert_eq!(simplify_ring(&g.ring, 1.0), g.simplify_ring[1]);
         assert_eq!(chaikin(&g.wiggle[..6]), g.chaikin[0]);
         assert_eq!(chaikin(&g.ring[..5]), g.chaikin[1]);
-        assert_eq!(outlines(&g.mask, 14, 12, 6.0, MACRO_CELL, f64::INFINITY), g.outlines[0]);
+        assert_eq!(
+            outlines(&g.mask, 14, 12, 6.0, MACRO_CELL, f64::INFINITY),
+            g.outlines[0]
+        );
         assert_eq!(outlines(&g.mask, 14, 12, 3.0, 8.0, 5.0), g.outlines[1]);
         let moved: Vec<Pt> = g.ring.iter().map(|[x, z]| [x + 12.0, z + 12.0]).collect();
         assert_eq!(rasterize(&[moved], 24, 24), g.rasterize[0]);

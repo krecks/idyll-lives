@@ -152,7 +152,14 @@ fn who(
     b.with(
         El::row().key("who").gap(10.0).align(AlignItems::START),
         |b| {
-            face(b, v, sim.id, &sim.name, sim.detail.then(|| need_ink(sim.mood)), 46.0);
+            face(
+                b,
+                v,
+                sim.id,
+                &sim.name,
+                sim.detail.then(|| need_ink(sim.mood)),
+                46.0,
+            );
             b.with(El::column().gap(2.0).grow().min_w(0.0), |b| {
                 let family = (!mine)
                     .then(|| {
@@ -276,7 +283,14 @@ fn traits(b: &mut Build, v: &View, sim: &SimView) {
                     El::row()
                         .gap(4.0)
                         .pad_xy(8.0, 3.0)
-                        .bg(if perk { rgb(0xf0b54a, 0.18) } else { ACCENT_SOFT }, RADIUS_PILL)
+                        .bg(
+                            if perk {
+                                rgb(0xf0b54a, 0.18)
+                            } else {
+                                ACCENT_SOFT
+                            },
+                            RADIUS_PILL,
+                        )
                         .tip(tip)
                         .sense(sense::HOVER)
                         .access(Kind::Box, label)
@@ -317,7 +331,12 @@ fn needs(b: &mut Build, v: &View, sim: &SimView) {
         El::new()
             .key("needs")
             .grid(4)
-            .style(|s| s.gap = Size { width: LengthPercentage::length(10.0), height: LengthPercentage::length(7.0) })
+            .style(|s| {
+                s.gap = Size {
+                    width: LengthPercentage::length(10.0),
+                    height: LengthPercentage::length(7.0),
+                }
+            })
             .access(Kind::Box, "")
             .named("Needs")
             .class("needs"),

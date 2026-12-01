@@ -10,14 +10,31 @@ use client_logic::buy_catalog::{collection_of, duration, lovers_of, percent, wit
 /// Pixels of drag before the turntable's hint goes.
 const STEP_PX: f32 = 18.0;
 
-pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, owned: Option<&ObjectPlacement>, room: f32) {
+pub(super) fn detail(
+    b: &mut Build,
+    ui: &mut BuildUi,
+    v: &View,
+    def: &ObjectDef,
+    owned: Option<&ObjectPlacement>,
+    room: f32,
+) {
     let g = v.game;
     let content = v.content;
-    let Some(info) = ui.summary(content, &def.id) else { return };
+    let Some(info) = ui.summary(content, &def.id) else {
+        return;
+    };
     let rules = g.place.catalog.as_ref().map(|c| c.object_rules.clone());
     let price = def.price.unwrap_or(0.0);
-    let short = if owned.is_some() || g.place.creative { 0.0 } else { (price - g.people.funds).max(0.0) };
-    let in_hand = owned.is_none() && g.build.placing.as_ref().is_some_and(|p| p.def == def.id && p.object_id.is_none());
+    let short = if owned.is_some() || g.place.creative {
+        0.0
+    } else {
+        (price - g.people.funds).max(0.0)
+    };
+    let in_hand = owned.is_none()
+        && g.build
+            .placing
+            .as_ref()
+            .is_some_and(|p| p.def == def.id && p.object_id.is_none());
     let slots = (v.paint)(&def.model);
     let colors = match owned {
         Some(o) => o.colors.clone(),
@@ -25,11 +42,21 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
         None => None,
     };
     let creative = g.place.creative;
-    let col = El::column().key(("detail", def.id.as_str())).gap(6.0).w_full().min_h(0.0);
+    let col = El::column()
+        .key(("detail", def.id.as_str()))
+        .gap(6.0)
+        .w_full()
+        .min_h(0.0);
     b.with(col, |b| {
         // The turntable: shorter for things owned, taller for the one just picked in the catalog.
         let width: f32 = 316.0;
-        let aspect = if owned.is_some() { 2.6 } else if in_hand { 1.15 } else { 1.45 };
+        let aspect = if owned.is_some() {
+            2.6
+        } else if in_hand {
+            1.15
+        } else {
+            1.45
+        };
         let height = (width / aspect).min((room - 220.0).max(64.0));
         turntable(b, ui, v, def, colors.as_ref(), height);
         b.with(El::row().key("head").gap(8.0).w_full(), |b| {
@@ -42,17 +69,42 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
             match owned {
                 Some(o) => {
                     if let (Some(worth), false) = (o.sell_value, creative) {
-                        b.add(El::text(&format!("worth {}", cash(v, worth)), Style::new(14.0, 700), GOOD).tabular().fixed().tip("What selling returns"));
+                        b.add(
+                            El::text(
+                                &format!("worth {}", cash(v, worth)),
+                                Style::new(14.0, 700),
+                                GOOD,
+                            )
+                            .tabular()
+                            .fixed()
+                            .tip("What selling returns"),
+                        );
                     }
                 }
                 None => {
-                    let words = if creative { "Free".into() } else { cash(v, price) };
-                    b.add(El::text(&words, Style::new(14.0, 700), if short > 0.0 { BAD } else { GOOD }).tabular().fixed());
+                    let words = if creative {
+                        "Free".into()
+                    } else {
+                        cash(v, price)
+                    };
+                    b.add(
+                        El::text(
+                            &words,
+                            Style::new(14.0, 700),
+                            if short > 0.0 { BAD } else { GOOD },
+                        )
+                        .tabular()
+                        .fixed(),
+                    );
                 }
             }
         });
         if short > 0.0 {
-            b.add(El::text(&format!("Can't afford — {} short", cash(v, short)), Style::new(12.0, 600), BAD));
+            b.add(El::text(
+                &format!("Can't afford — {} short", cash(v, short)),
+                Style::new(12.0, 600),
+                BAD,
+            ));
         }
         // The rest scrolls when the card is short of room.
         let body = El::column().key("body").gap(6.0).w_full().min_h(0.0);
@@ -70,34 +122,95 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
                     if !lovers.is_empty() {
                         let names: Vec<&str> = lovers.iter().map(String::as_str).collect();
                         let who = words::and_list(&names, ", ", " & ");
-                        chip(b, &format!("{who} will love it"), Some("build.heart"), rgb(0xc2405f, 1.0), rgb(0xe0607e, 0.14));
+                        chip(
+                            b,
+                            &format!("{who} will love it"),
+                            Some("build.heart"),
+                            rgb(0xc2405f, 1.0),
+                            rgb(0xe0607e, 0.14),
+                        );
                     }
                     if let Some(c) = collection {
-                        chip(b, &format!("{} collection", c.label), Some(c.icon.as_str()), TEXT_MUTED, HAIRLINE);
+                        chip(
+                            b,
+                            &format!("{} collection", c.label),
+                            Some(c.icon.as_str()),
+                            TEXT_MUTED,
+                            HAIRLINE,
+                        );
                     }
                 });
             }
             let quality = owned.map_or(0.0, |o| o.quality);
-            let upgradable = rules.as_ref().is_some_and(|r| def.price.is_some() && r.max_quality > 0.0);
-            let upgrade_cost = rules.as_ref().map_or(0.0, |r| client_base::js::round(price * r.upgrade_cost));
-            let bills = content.economy.rent.as_ref().and_then(|r| r.bills_rate).unwrap_or(0.0);
-            let added = if creative { 0.0 } else { client_base::js::round(if owned.is_some() { upgrade_cost } else { price } * bills) };
-            if added > 0.0 && (owned.is_none() || (upgradable && rules.as_ref().is_some_and(|r| quality < r.max_quality))) {
-                let words = format!("{} about {}/wk to your bills", if owned.is_some() { "Each upgrade adds" } else { "Adds" }, cash(v, added));
+            let upgradable = rules
+                .as_ref()
+                .is_some_and(|r| def.price.is_some() && r.max_quality > 0.0);
+            let upgrade_cost = rules
+                .as_ref()
+                .map_or(0.0, |r| client_base::js::round(price * r.upgrade_cost));
+            let bills = content
+                .economy
+                .rent
+                .as_ref()
+                .and_then(|r| r.bills_rate)
+                .unwrap_or(0.0);
+            let added = if creative {
+                0.0
+            } else {
+                client_base::js::round(if owned.is_some() { upgrade_cost } else { price } * bills)
+            };
+            if added > 0.0
+                && (owned.is_none()
+                    || (upgradable && rules.as_ref().is_some_and(|r| quality < r.max_quality)))
+            {
+                let words = format!(
+                    "{} about {}/wk to your bills",
+                    if owned.is_some() {
+                        "Each upgrade adds"
+                    } else {
+                        "Adds"
+                    },
+                    cash(v, added)
+                );
                 b.add(El::text(&words, SMALL, TEXT_MUTED).tabular().wrapped());
             }
             if !slots.is_empty() && (owned.is_some() || in_hand) {
-                b.with(El::row().key("colour-head").gap(8.0).w_full().align(AlignItems::CENTER), |b| {
-                    let head = if slots.len() > 1 { format!("COLOUR · {}", slots[0].label.to_uppercase()) } else { "COLOUR".into() };
-                    b.add(El::text(&head, EYEBROW, TEXT_MUTED).grow());
-                    let words = if slots.len() > 1 { "Every part…" } else { "Up close…" };
-                    if b.button(Button::new(words).tone(Tone::Ghost).tip("Colour each part, with the item up close")).clicked {
-                        let (id, object) = (def.id.clone(), owned.map(|o| o.id));
-                        ui.ask(move |h| {
-                            h.game_mut().build.customising = Some(client_logic::game_state::Customising { def: id, object_id: object })
-                        });
-                    }
-                });
+                b.with(
+                    El::row()
+                        .key("colour-head")
+                        .gap(8.0)
+                        .w_full()
+                        .align(AlignItems::CENTER),
+                    |b| {
+                        let head = if slots.len() > 1 {
+                            format!("COLOUR · {}", slots[0].label.to_uppercase())
+                        } else {
+                            "COLOUR".into()
+                        };
+                        b.add(El::text(&head, EYEBROW, TEXT_MUTED).grow());
+                        let words = if slots.len() > 1 {
+                            "Every part…"
+                        } else {
+                            "Up close…"
+                        };
+                        if b.button(
+                            Button::new(words)
+                                .tone(Tone::Ghost)
+                                .tip("Colour each part, with the item up close"),
+                        )
+                        .clicked
+                        {
+                            let (id, object) = (def.id.clone(), owned.map(|o| o.id));
+                            ui.ask(move |h| {
+                                h.game_mut().build.customising =
+                                    Some(client_logic::game_state::Customising {
+                                        def: id,
+                                        object_id: object,
+                                    })
+                            });
+                        }
+                    },
+                );
                 let main = slots[0].material.clone();
                 let current = colors.as_ref().and_then(|c| c.get(&main)).cloned();
                 if let Some(pick) = swatches(b, v, current.as_deref(), "Colour") {
@@ -110,25 +223,60 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
                         None => ui.ask(move |h| h.color_placing(next)),
                     }
                 }
-                let others = slots[1..].iter().filter(|s| colors.as_ref().is_some_and(|c| c.get(&s.material).is_some())).count();
+                let others = slots[1..]
+                    .iter()
+                    .filter(|s| {
+                        colors
+                            .as_ref()
+                            .is_some_and(|c| c.get(&s.material).is_some())
+                    })
+                    .count();
                 if others > 0 {
-                    let words = if others == 1 { "1 more part coloured".to_string() } else { format!("{others} more parts coloured") };
+                    let words = if others == 1 {
+                        "1 more part coloured".to_string()
+                    } else {
+                        format!("{others} more parts coloured")
+                    };
                     b.add(El::text(&words, SMALL, TEXT_MUTED));
                 }
             }
             if let (true, Some(r)) = (upgradable, &rules) {
                 quality_block(b, ui, v, owned, r, upgrade_cost);
             }
-            let factor = rules.as_ref().map_or(1.0, |r| 1.0 + r.quality_bonus * quality);
+            let factor = rules
+                .as_ref()
+                .map_or(1.0, |r| 1.0 + r.quality_bonus * quality);
             if !info.boosts.is_empty() || !info.drains.is_empty() {
-                let sub = if factor > 1.0 { "PER USE · INCL. THE STARS' BONUS" } else { "PER USE" };
+                let sub = if factor > 1.0 {
+                    "PER USE · INCL. THE STARS' BONUS"
+                } else {
+                    "PER USE"
+                };
                 b.add(El::text(&format!("BOOSTS  {sub}"), EYEBROW, TEXT_MUTED));
                 for n in &info.boosts {
-                    let words = format!("{} · {}/h", percent(n.per_use * factor), percent(n.per_hour * factor));
-                    need_row(b, &n.need.icon, &n.need.label, n.per_use * factor, &words, false);
+                    let words = format!(
+                        "{} · {}/h",
+                        percent(n.per_use * factor),
+                        percent(n.per_hour * factor)
+                    );
+                    need_row(
+                        b,
+                        &n.need.icon,
+                        &n.need.label,
+                        n.per_use * factor,
+                        &words,
+                        false,
+                    );
                 }
                 for n in &info.drains {
-                    need_row(b, &n.need.icon, &n.need.label, -n.per_use, &percent(n.per_use), true);
+                    need_row(
+                        b,
+                        &n.need.icon,
+                        &n.need.label,
+                        -n.per_use,
+                        &percent(n.per_use),
+                        true,
+                    );
                 }
             }
             let skill = |id: &str| content.skill(id);
@@ -137,7 +285,13 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
                 b.add(El::text("TRAINS", EYEBROW, TEXT_MUTED));
                 b.with(El::row().key("trains").gap(4.0).wrap().w_full(), |b| {
                     for t in &info.trains {
-                        chip(b, &label(&t.skill), skill(&t.skill).map(|s| s.icon.as_str()), ACCENT, ACCENT_SOFT);
+                        chip(
+                            b,
+                            &label(&t.skill),
+                            skill(&t.skill).map(|s| s.icon.as_str()),
+                            ACCENT,
+                            ACCENT_SOFT,
+                        );
                     }
                 });
             }
@@ -151,9 +305,19 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
                     for s in &info.better_with {
                         let mut words = format!("Better with {}", label(s));
                         if let (Some(lv), Some(sim)) = (level(s), &sim) {
-                            words += &format!(" · {} {}", sim.name.split(' ').next().unwrap_or(""), words::js_num(lv));
+                            words += &format!(
+                                " · {} {}",
+                                sim.name.split(' ').next().unwrap_or(""),
+                                words::js_num(lv)
+                            );
                         }
-                        chip(b, &words, skill(s).map(|s| s.icon.as_str()), rgb(0x9a6a10, 1.0), rgb(0xf0b54a, 0.2));
+                        chip(
+                            b,
+                            &words,
+                            skill(s).map(|s| s.icon.as_str()),
+                            rgb(0x9a6a10, 1.0),
+                            rgb(0xf0b54a, 0.2),
+                        );
                     }
                 });
             }
@@ -163,34 +327,63 @@ pub(super) fn detail(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef,
                     for f in &info.feelings {
                         let mut words = f.label.clone();
                         if let (Some(s), true) = (&f.skill, f.min_skill > 0.0) {
-                            words += &format!(" · needs {} {}", label(s), words::js_num(f.min_skill));
+                            words +=
+                                &format!(" · needs {} {}", label(s), words::js_num(f.min_skill));
                         }
-                        chip(b, &words, f.icon.as_deref(), rgb(0x8a44ad, 1.0), rgb(0xc17be0, 0.16));
+                        chip(
+                            b,
+                            &words,
+                            f.icon.as_deref(),
+                            rgb(0x8a44ad, 1.0),
+                            rgb(0xc17be0, 0.16),
+                        );
                     }
                 });
             }
             if !info.actions.is_empty() {
                 b.add(El::text("THINGS TO DO", EYEBROW, TEXT_MUTED));
                 for (i, a) in info.actions.iter().enumerate() {
-                    b.with(El::row().key(("do", i)).gap(6.0).w_full().align(AlignItems::CENTER), |b| {
-                        b.add(El::text(&a.label, SMALL, TEXT).grow().cut());
-                        if let Some(s) = &a.skill {
-                            b.icon(skill(s).map_or("", |s| s.icon.as_str()), 11.0, TEXT_MUTED);
-                        }
-                        b.add(El::text(&duration(a.minutes), SMALL, TEXT_MUTED).tabular().fixed());
-                        if a.cost > 0.0 {
-                            let ink = if a.cost > g.people.funds { BAD } else { TEXT };
-                            b.add(El::text(&format!("{} per use", cash(v, a.cost)), SMALL, ink).tabular().fixed());
-                        }
-                    });
+                    b.with(
+                        El::row()
+                            .key(("do", i))
+                            .gap(6.0)
+                            .w_full()
+                            .align(AlignItems::CENTER),
+                        |b| {
+                            b.add(El::text(&a.label, SMALL, TEXT).grow().cut());
+                            if let Some(s) = &a.skill {
+                                b.icon(skill(s).map_or("", |s| s.icon.as_str()), 11.0, TEXT_MUTED);
+                            }
+                            b.add(
+                                El::text(&duration(a.minutes), SMALL, TEXT_MUTED)
+                                    .tabular()
+                                    .fixed(),
+                            );
+                            if a.cost > 0.0 {
+                                let ink = if a.cost > g.people.funds { BAD } else { TEXT };
+                                b.add(
+                                    El::text(&format!("{} per use", cash(v, a.cost)), SMALL, ink)
+                                        .tabular()
+                                        .fixed(),
+                                );
+                            }
+                        },
+                    );
                 }
             }
             let facts = [
-                (info.slots > 1.0).then(|| format!("Fits {} residents at once", words::js_num(info.slots))),
+                (info.slots > 1.0)
+                    .then(|| format!("Fits {} residents at once", words::js_num(info.slots))),
                 (def.outdoors == Some(true)).then(|| "Goes outdoors".into()),
-                (def.layer == Some(Layer::Surface)).then(|| "Goes on tables, counters, desks and shelves".into()),
-                def.surface.is_some().then(|| "Small things stand on its top".into()),
-                def.seat_at.as_ref().filter(|s| !s.is_empty()).map(|s| format!("Seat for {}: pull it up to one", words::seat_kinds(s))),
+                (def.layer == Some(Layer::Surface))
+                    .then(|| "Goes on tables, counters, desks and shelves".into()),
+                def.surface
+                    .is_some()
+                    .then(|| "Small things stand on its top".into()),
+                def.seat_at
+                    .as_ref()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| format!("Seat for {}: pull it up to one", words::seat_kinds(s))),
             ];
             for f in facts.into_iter().flatten() {
                 b.add(El::text(&f, Style::new(11.0, 500), TEXT_MUTED).wrapped());
@@ -269,32 +462,83 @@ fn quality_block(
     let bonus = client_base::js::round(r.quality_bonus * 100.0);
     b.with(El::column().key("quality").gap(4.0).w_full(), |b| {
         b.with(El::row().gap(8.0).wrap().align(AlignItems::CENTER), |b| {
-            let tip = format!("Quality {} of {}", words::js_num(quality), words::js_num(r.max_quality));
-            b.with(El::row().key("stars").gap(1.0).fixed().role("img").named(&tip).tip(&tip), |b| {
-                for i in 0..r.max_quality.max(0.0) as usize {
-                    b.icon(if (i as f64) < quality { "build.star" } else { "build.star.empty" }, 14.0, WARN);
-                }
-            });
-            let each = if g.place.creative { "free".into() } else { format!("{} a star", cash(v, cost)) };
-            b.add(El::text(&format!("Each star +{}% to everything it gives · {each}", words::js_num(bonus)), SMALL, TEXT_MUTED).wrapped());
+            let tip = format!(
+                "Quality {} of {}",
+                words::js_num(quality),
+                words::js_num(r.max_quality)
+            );
+            b.with(
+                El::row()
+                    .key("stars")
+                    .gap(1.0)
+                    .fixed()
+                    .role("img")
+                    .named(&tip)
+                    .tip(&tip),
+                |b| {
+                    for i in 0..r.max_quality.max(0.0) as usize {
+                        b.icon(
+                            if (i as f64) < quality {
+                                "build.star"
+                            } else {
+                                "build.star.empty"
+                            },
+                            14.0,
+                            WARN,
+                        );
+                    }
+                },
+            );
+            let each = if g.place.creative {
+                "free".into()
+            } else {
+                format!("{} a star", cash(v, cost))
+            };
+            b.add(
+                El::text(
+                    &format!(
+                        "Each star +{}% to everything it gives · {each}",
+                        words::js_num(bonus)
+                    ),
+                    SMALL,
+                    TEXT_MUTED,
+                )
+                .wrapped(),
+            );
         });
         let Some(o) = owned else { return };
         let blocker = if quality >= r.max_quality {
             Some("Already top quality".to_string())
         } else if !g.affords(cost) {
-            Some(format!("Can't afford — {} short", cash(v, cost - g.people.funds)))
+            Some(format!(
+                "Can't afford — {} short",
+                cash(v, cost - g.people.funds)
+            ))
         } else {
             None
         };
         let words = if quality >= r.max_quality {
             "Top quality".to_string()
         } else {
-            let price = if g.place.creative { String::new() } else { format!(" · {}", cash(v, cost)) };
+            let price = if g.place.creative {
+                String::new()
+            } else {
+                format!(" · {}", cash(v, cost))
+            };
             format!("Upgrade to {} stars{price}", words::js_num(quality + 1.0))
         };
-        let tip = blocker.clone().unwrap_or_else(|| format!("Makes it {}% better, right away", words::js_num(bonus)));
+        let tip = blocker
+            .clone()
+            .unwrap_or_else(|| format!("Makes it {}% better, right away", words::js_num(bonus)));
         let icon = b.ui.drawings.named("icon.ui.upgrade");
-        if b.button(Button::new(&words).with_icon(icon).disabled(blocker.is_some()).tip(&tip)).clicked {
+        if b.button(
+            Button::new(&words)
+                .with_icon(icon)
+                .disabled(blocker.is_some())
+                .tip(&tip),
+        )
+        .clicked
+        {
             let id = o.id;
             ui.ask(move |h| h.upgrade(id));
         }
@@ -306,7 +550,14 @@ fn quality_block(
 
 /// The item turning on the card (`Turntable`): drawn live by the app (`Stage`) and turned by dragging across it, a
 /// soft placeholder until its first picture.
-fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors: Option<&PartColors>, height: f32) {
+fn turntable(
+    b: &mut Build,
+    ui: &mut BuildUi,
+    v: &View,
+    def: &ObjectDef,
+    colors: Option<&PartColors>,
+    height: f32,
+) {
     let id = b.id_of("turntable");
     let rect = b.rect(id);
     let el = El::new()
@@ -317,7 +568,9 @@ fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors:
         .center()
         .clip()
         .look(Look {
-            paint: crate::layout::Paint::Radial { to: rgb(0xe3e7f0, 1.0) },
+            paint: crate::layout::Paint::Radial {
+                to: rgb(0xe3e7f0, 1.0),
+            },
             color: [1.0; 4],
             radius: RADIUS_SM,
             ..Look::NONE
@@ -331,7 +584,10 @@ fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors:
         if staged {
             let mut img = El::new().cover();
             img.look = Look {
-                paint: crate::layout::Paint::Image { id: STAGE_IMAGE, uv: [0.0, 0.0, 1.0, 1.0] },
+                paint: crate::layout::Paint::Image {
+                    id: STAGE_IMAGE,
+                    uv: [0.0, 0.0, 1.0, 1.0],
+                },
                 color: [1.0; 4],
                 ..Look::NONE
             };
@@ -364,43 +620,65 @@ fn turntable(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, colors:
 
 /// An object's colour (`ColorSwatches`): "as made" and the content's palette, a radio group. The pick, if one
 /// was made (`Some(None)`: as made).
-pub(super) fn swatches(b: &mut Build, v: &View, color: Option<&str>, label: &str) -> Option<Option<String>> {
+pub(super) fn swatches(
+    b: &mut Build,
+    v: &View,
+    color: Option<&str>,
+    label: &str,
+) -> Option<Option<String>> {
     let current = color.map(str::to_lowercase);
     let mut picked = None;
-    b.with(El::column().key(("swatches", label)).gap(4.0).w_full(), |b| {
-        let group = El::row().key("row").gap(4.0).wrap().pad_xy(2.0, 3.0).role("radiogroup").named(label);
-        b.with(group, |b| {
-            let made = current.is_none();
-            let swatch = |key: &str, fill: Color, on: bool, name: &str| {
-                El::row()
-                    .key(key.to_string())
-                    .size(24.0, 24.0)
-                    .center()
-                    .fixed()
-                    .look(Look::fill(fill, 7.0).border(if on { 2.0 } else { 1.0 }, if on { ACCENT } else { rgb(0, 0.12) }))
-                    .access(Kind::Button, "")
-                    .role("radio")
-                    .named(name)
-                    .attr("aria-checked", on.to_string())
-                    .tip(name)
-                    .sense(FOCUSABLE)
-            };
-            let r = b.with(swatch("made", SURFACE, made, "As made"), |b| b.icon("build.made", 12.0, TEXT_MUTED));
-            if r.clicked && !made {
-                picked = Some(None);
-            }
-            for c in &v.content.object_colors {
-                let on = current.as_deref() == Some(c.color.to_lowercase().as_str());
-                if b.add(swatch(&c.id, rgb(words::hex(&c.color), 1.0), on, &c.label)).clicked && !on {
-                    picked = Some(Some(c.color.to_lowercase()));
+    b.with(
+        El::column().key(("swatches", label)).gap(4.0).w_full(),
+        |b| {
+            let group = El::row()
+                .key("row")
+                .gap(4.0)
+                .wrap()
+                .pad_xy(2.0, 3.0)
+                .role("radiogroup")
+                .named(label);
+            b.with(group, |b| {
+                let made = current.is_none();
+                let swatch = |key: &str, fill: Color, on: bool, name: &str| {
+                    El::row()
+                        .key(key.to_string())
+                        .size(24.0, 24.0)
+                        .center()
+                        .fixed()
+                        .look(Look::fill(fill, 7.0).border(
+                            if on { 2.0 } else { 1.0 },
+                            if on { ACCENT } else { rgb(0, 0.12) },
+                        ))
+                        .access(Kind::Button, "")
+                        .role("radio")
+                        .named(name)
+                        .attr("aria-checked", on.to_string())
+                        .tip(name)
+                        .sense(FOCUSABLE)
+                };
+                let r = b.with(swatch("made", SURFACE, made, "As made"), |b| {
+                    b.icon("build.made", 12.0, TEXT_MUTED)
+                });
+                if r.clicked && !made {
+                    picked = Some(None);
                 }
-            }
-        });
-        let name = words::color_name(v.content, current.as_deref());
-        b.with(El::row().key("chosen").gap(0.0), |b| {
-            b.add(El::text(&name, Style::new(12.0, 650), TEXT));
-            b.add(El::text(" · free, it works the same", SMALL, TEXT_MUTED));
-        });
-    });
+                for c in &v.content.object_colors {
+                    let on = current.as_deref() == Some(c.color.to_lowercase().as_str());
+                    if b.add(swatch(&c.id, rgb(words::hex(&c.color), 1.0), on, &c.label))
+                        .clicked
+                        && !on
+                    {
+                        picked = Some(Some(c.color.to_lowercase()));
+                    }
+                }
+            });
+            let name = words::color_name(v.content, current.as_deref());
+            b.with(El::row().key("chosen").gap(0.0), |b| {
+                b.add(El::text(&name, Style::new(12.0, 650), TEXT));
+                b.add(El::text(" · free, it works the same", SMALL, TEXT_MUTED));
+            });
+        },
+    );
     picked
 }

@@ -83,12 +83,18 @@ pub fn flow_touched(land: &Land, patch: &LandPatch) -> bool {
         return true;
     }
     let (r, cols) = (&patch.rect, land.cols as usize);
-    (r.j0 as usize..r.j1 as usize)
-        .any(|j| flow[j * cols + r.i0 as usize..j * cols + r.i1 as usize].iter().any(|v| *v != 0))
+    (r.j0 as usize..r.j1 as usize).any(|j| {
+        flow[j * cols + r.i0 as usize..j * cols + r.i1 as usize]
+            .iter()
+            .any(|v| *v != 0)
+    })
 }
 
 fn by_tile<'a>(codes: impl IntoIterator<Item = (usize, &'a String)>) -> BTreeMap<u32, String> {
-    codes.into_iter().map(|(t, c)| (t as u32, c.clone())).collect()
+    codes
+        .into_iter()
+        .map(|(t, c)| (t as u32, c.clone()))
+        .collect()
 }
 
 /// What a change is made into a command of: the land (holding the new values) and the patch (the old), whether the
@@ -165,7 +171,10 @@ pub fn refusal(message: &str) -> String {
         .strip_prefix("Error:")
         .map_or(message, str::trim_start);
     let mut chars = text.chars();
-    let first: String = chars.next().map(|c| c.to_uppercase().collect()).unwrap_or_default();
+    let first: String = chars
+        .next()
+        .map(|c| c.to_uppercase().collect())
+        .unwrap_or_default();
     let ends = text.ends_with(['.', '!', '?']);
     format!("{first}{}{}", chars.as_str(), if ends { "" } else { "." })
 }
@@ -185,7 +194,12 @@ pub fn ghost_path(
     free: &dyn Fn(f64, f64) -> f64,
 ) -> String {
     let MountainGhost {
-        x0, z0, step, cols, rows, ..
+        x0,
+        z0,
+        step,
+        cols,
+        rows,
+        ..
     } = *ghost;
     let (cols, rows) = (cols as usize, rows as usize);
     let every = (js::round(cols.max(rows) as f64 / 28.0) as usize).max(1);
@@ -195,7 +209,10 @@ pub fn ghost_path(
         for k in 0..n {
             let (x, z, lift) = at(k);
             let up = lift * free(x, z);
-            match (up >= GHOST_FOOT).then(|| project(x, ground(x, z) + up, z)).flatten() {
+            match (up >= GHOST_FOOT)
+                .then(|| project(x, ground(x, z) + up, z))
+                .flatten()
+            {
                 Some([px, py]) => {
                     parts.push_str(&format!(
                         "{}{} {}",
@@ -211,10 +228,14 @@ pub fn ghost_path(
     };
     let lift = |r: usize, c: usize| f64::from(ghost.lift[r * cols + c]);
     for r in (0..rows).step_by(every) {
-        line(cols, &|c| (x0 + c as f64 * step, z0 + r as f64 * step, lift(r, c)));
+        line(cols, &|c| {
+            (x0 + c as f64 * step, z0 + r as f64 * step, lift(r, c))
+        });
     }
     for c in (0..cols).step_by(every) {
-        line(rows, &|r| (x0 + c as f64 * step, z0 + r as f64 * step, lift(r, c)));
+        line(rows, &|r| {
+            (x0 + c as f64 * step, z0 + r as f64 * step, lift(r, c))
+        });
     }
     parts
 }
@@ -382,9 +403,9 @@ impl LandMode {
         }
         let Some(e) = &self.editor else { return };
         let brush = host.brush();
-        let cursor = host.pick(x, y).map(|[px, pz]| {
-            cursor_of(&brush, px, pz, refuses(e, &brush, px, pz))
-        });
+        let cursor = host
+            .pick(x, y)
+            .map(|[px, pz]| cursor_of(&brush, px, pz, refuses(e, &brush, px, pz)));
         self.cursor(cursor, host);
     }
 
@@ -547,7 +568,9 @@ impl LandMode {
         if self.sending.is_some() {
             return self.waiting.push(Then::Undo);
         }
-        let Some(e) = self.editor.as_mut() else { return };
+        let Some(e) = self.editor.as_mut() else {
+            return;
+        };
         let Some(id) = e.undo() else { return };
         if let Some(rect) = e.patch(id).map(|p| p.rect) {
             host.land_changed(&rect, true);
@@ -559,7 +582,9 @@ impl LandMode {
         if self.sending.is_some() {
             return self.waiting.push(Then::Redo);
         }
-        let Some(e) = self.editor.as_mut() else { return };
+        let Some(e) = self.editor.as_mut() else {
+            return;
+        };
         let Some(id) = e.redo() else { return };
         if let Some(rect) = e.patch(id).map(|p| p.rect) {
             host.land_changed(&rect, true);
@@ -572,7 +597,9 @@ impl LandMode {
         if self.sending.is_some() {
             return self.waiting.push(Then::Reset);
         }
-        let Some(e) = self.editor.as_mut() else { return };
+        let Some(e) = self.editor.as_mut() else {
+            return;
+        };
         if e.reset().is_none() {
             return;
         }
@@ -817,7 +844,13 @@ mod tests {
 
     /// The tab made ready over the land, its world's meta holding the land already or not.
     fn setup(host: Host, has_land: bool) -> (LandMode, Host) {
-        let (mut mode, mut host) = (LandMode::default(), Host { funds: 100_000.0, ..host });
+        let (mut mode, mut host) = (
+            LandMode::default(),
+            Host {
+                funds: 100_000.0,
+                ..host
+            },
+        );
         assert!(mode.ready(&mut host).is_none());
         let built = BuiltLand {
             width: W,
@@ -825,7 +858,14 @@ mod tests {
             plots: vec![[0.0, 0.0, 30.0, 30.0]],
             roads: Vec::new(),
         };
-        mode.surveyed(land(), (vec![W * W, 0.0], W, W), built, Vec::new(), has_land, &mut host);
+        mode.surveyed(
+            land(),
+            (vec![W * W, 0.0], W, W),
+            built,
+            Vec::new(),
+            has_land,
+            &mut host,
+        );
         (mode, host)
     }
 
@@ -859,9 +899,14 @@ mod tests {
 
     #[test]
     fn the_first_stroke_sends_the_whole_land_and_its_header_the_next_only_its_tiles_merged_they_are_the_land()
-    {
+     {
         let (mut mode, mut host) = setup(Host::default(), false);
-        stroke(&mut mode, &mut host, brush(LandTool::Raise, 10.0, 0.5), &hold(200.0, 200.0, 30));
+        stroke(
+            &mut mode,
+            &mut host,
+            brush(LandTool::Raise, 10.0, 0.5),
+            &hold(200.0, 200.0, 30),
+        );
         let a = &host.sent[0];
         let l = a.meta.land.as_ref().unwrap();
         assert_eq!(l.cols, Some(128.0));
@@ -869,7 +914,12 @@ mod tests {
         assert!(a.cost > 0.0);
         assert!(a.water.is_none());
         assert!(a.meta.zones.is_none());
-        let id = stroke(&mut mode, &mut host, brush(LandTool::Lower, 6.0, 0.5), &hold(120.0, 20.0, 10));
+        let id = stroke(
+            &mut mode,
+            &mut host,
+            brush(LandTool::Lower, 6.0, 0.5),
+            &hold(120.0, 20.0, 10),
+        );
         let b = &host.sent[1];
         let l = b.meta.land.as_ref().unwrap();
         assert_eq!(l.cols, None);
@@ -888,7 +938,12 @@ mod tests {
     #[test]
     fn a_world_that_has_its_land_already_gets_only_the_tiles_from_the_first_stroke_on() {
         let (mut mode, mut host) = setup(Host::default(), true);
-        stroke(&mut mode, &mut host, brush(LandTool::Raise, 10.0, 0.5), &hold(100.0, 40.0, 10));
+        stroke(
+            &mut mode,
+            &mut host,
+            brush(LandTool::Raise, 10.0, 0.5),
+            &hold(100.0, 40.0, 10),
+        );
         let l = host.sent[0].meta.land.as_ref().unwrap();
         assert_eq!(l.cols, None);
         assert_eq!(l.h.as_ref().unwrap().keys().collect::<Vec<_>>(), [&0]);
@@ -898,7 +953,9 @@ mod tests {
     fn a_pond_sends_the_water_mask_and_the_zones_undo_refunds_what_it_cost() {
         let (mut mode, mut host) = setup(Host::default(), false);
         let e = mode.current().unwrap();
-        let id = e.stroke(brush(LandTool::Lake, 12.0, 0.5), &hold(180.0, 180.0, 4), DT).unwrap();
+        let id = e
+            .stroke(brush(LandTool::Lake, 12.0, 0.5), &hold(180.0, 180.0, 4), DT)
+            .unwrap();
         assert!(wet_changed(&e.land, e.patch(id).unwrap()));
         mode.commit(id, &mut host);
         settle(&mut mode, &mut host);
@@ -908,7 +965,14 @@ mod tests {
         assert_eq!(mask.len(), w * w);
         assert_eq!(mask[180 * w + 180], 1);
         assert_eq!(mask[10 * w + 10], 0);
-        assert!(c.meta.zones.as_ref().unwrap().iter().any(|z| z.kind == ZoneKind::Water));
+        assert!(
+            c.meta
+                .zones
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|z| z.kind == ZoneKind::Water)
+        );
         assert!(c.cost > 0.0);
         let paid = host.funds;
         mode.undo(&mut host);
@@ -927,7 +991,11 @@ mod tests {
         let (mut mode, mut host) = setup(Host::default(), false);
         let e = mode.current().unwrap();
         let id = e
-            .stroke(brush(LandTool::Woods, 16.0, 1.0), &[[150.0, 150.0], [170.0, 150.0]], DT)
+            .stroke(
+                brush(LandTool::Woods, 16.0, 1.0),
+                &[[150.0, 150.0], [170.0, 150.0]],
+                DT,
+            )
             .unwrap();
         assert!(!wet_changed(&e.land, e.patch(id).unwrap()));
         mode.commit(id, &mut host);
@@ -935,7 +1003,14 @@ mod tests {
         let c = &host.sent[0];
         let cover = rle(&mode.current().unwrap().land.cover);
         assert_eq!(c.meta.land.as_ref().unwrap().cover.as_ref(), Some(&cover));
-        assert!(c.meta.zones.as_ref().unwrap().iter().any(|z| z.kind == ZoneKind::Woods));
+        assert!(
+            c.meta
+                .zones
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|z| z.kind == ZoneKind::Woods)
+        );
         assert!(c.water.is_none());
     }
 
@@ -946,7 +1021,12 @@ mod tests {
             ..Host::default()
         };
         let (mut mode, mut host) = setup(creative, false);
-        stroke(&mut mode, &mut host, brush(LandTool::Raise, 10.0, 0.5), &hold(200.0, 200.0, 30));
+        stroke(
+            &mut mode,
+            &mut host,
+            brush(LandTool::Raise, 10.0, 0.5),
+            &hold(200.0, 200.0, 30),
+        );
         assert_eq!(host.sent[0].cost, 0.0);
     }
 
@@ -955,14 +1035,22 @@ mod tests {
         let poor = Host {
             refuse: Some(Box::new(|c: &ShapeLandCommand| {
                 (c.cost > 0.0).then(|| {
-                    format!("not enough money: shaping the land costs ${}", js::number_to_string(c.cost))
+                    format!(
+                        "not enough money: shaping the land costs ${}",
+                        js::number_to_string(c.cost)
+                    )
                 })
             })),
             ..Host::default()
         };
         let (mut mode, mut host) = setup(poor, false);
         let before = mode.current().unwrap().land.h.clone();
-        stroke(&mut mode, &mut host, brush(LandTool::Raise, 10.0, 0.5), &hold(200.0, 200.0, 30));
+        stroke(
+            &mut mode,
+            &mut host,
+            brush(LandTool::Raise, 10.0, 0.5),
+            &hold(200.0, 200.0, 30),
+        );
         assert!(host.sent.is_empty());
         let e = mode.current().unwrap();
         assert_eq!(e.land.h, before);
@@ -972,7 +1060,10 @@ mod tests {
             .strip_prefix("Not enough money: that would cost $")
             .and_then(|t| t.strip_suffix('.'))
             .unwrap();
-        assert!(!amount.is_empty() && amount.chars().all(|c| c.is_ascii_digit() || c == ','), "{told}");
+        assert!(
+            !amount.is_empty() && amount.chars().all(|c| c.is_ascii_digit() || c == ','),
+            "{told}"
+        );
     }
 
     #[test]
@@ -981,12 +1072,18 @@ mod tests {
         let r = refuse_undo.clone();
         let host = Host {
             refuse: Some(Box::new(move |c: &ShapeLandCommand| {
-                (r.get() && c.cost < 0.0).then(|| "water can't go where Ada is standing".to_string())
+                (r.get() && c.cost < 0.0)
+                    .then(|| "water can't go where Ada is standing".to_string())
             })),
             ..Host::default()
         };
         let (mut mode, mut host) = setup(host, false);
-        stroke(&mut mode, &mut host, brush(LandTool::Raise, 10.0, 0.5), &hold(200.0, 200.0, 30));
+        stroke(
+            &mut mode,
+            &mut host,
+            brush(LandTool::Raise, 10.0, 0.5),
+            &hold(200.0, 200.0, 30),
+        );
         let after = mode.current().unwrap().land.h.clone();
         refuse_undo.set(true);
         mode.undo(&mut host);
@@ -1046,7 +1143,10 @@ mod tests {
             }),
         };
         let c = change(&painted, 0.0, 0.0);
-        assert_eq!(c.meta.land.unwrap().cover, Some(vec![land.cover.len() as f64, 0.0]));
+        assert_eq!(
+            c.meta.land.unwrap().cover,
+            Some(vec![land.cover.len() as f64, 0.0])
+        );
     }
 
     #[test]
@@ -1093,7 +1193,10 @@ mod tests {
         land.flow.as_mut().unwrap()[15 * cols + 75] = 0;
         let mut before = patch();
         before.flow.as_mut().unwrap()[55] = 9;
-        assert_eq!(flow_of(&land, &before), Some(BTreeMap::from([(1, String::new())])));
+        assert_eq!(
+            flow_of(&land, &before),
+            Some(BTreeMap::from([(1, String::new())]))
+        );
     }
 
     #[test]
@@ -1102,7 +1205,10 @@ mod tests {
             refusal("not enough money: shaping the land costs $12345"),
             "Not enough money: that would cost $12,345."
         );
-        assert_eq!(refusal("water can't go on a lot (Home)"), "Water can't go on a lot (Home).");
+        assert_eq!(
+            refusal("water can't go on a lot (Home)"),
+            "Water can't go on a lot (Home)."
+        );
         assert_eq!(
             refusal("Error: water can't go across a road"),
             "Water can't go across a road."

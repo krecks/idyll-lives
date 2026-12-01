@@ -12,7 +12,7 @@ use client_base::noise::{hash, smoothstep, value_noise};
 use client_base::pmath;
 use client_base::protocol_town::PathRect;
 use client_worldgen::floorings::PathLook;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::sync::LazyLock;
 
 /// A rectangle a garden path or drive is laid in, with what it is laid in (`look`; none: hexagonal pavers).
@@ -27,7 +27,13 @@ impl Paved for PathRect {
         [self.x, self.z, self.w, self.d]
     }
     fn with_rect(&self, x: f64, z: f64, w: f64, d: f64) -> Self {
-        PathRect { x, z, w, d, look: self.look.clone() }
+        PathRect {
+            x,
+            z,
+            w,
+            d,
+            look: self.look.clone(),
+        }
     }
     fn look(&self) -> Option<&str> {
         self.look.as_deref()
@@ -78,7 +84,10 @@ pub fn layer_name(prefix: &str, n: &str) -> String {
         return n.to_string();
     }
     let mut c = n.chars();
-    let first: String = c.next().map(|f| f.to_uppercase().collect()).unwrap_or_default();
+    let first: String = c
+        .next()
+        .map(|f| f.to_uppercase().collect())
+        .unwrap_or_default();
     format!("{prefix}{first}{}", c.as_str())
 }
 
@@ -99,7 +108,11 @@ pub fn path_layers<R: Paved>(rects: &[R], prefix: &str) -> Vec<PathLayer<R>> {
     }
     by.into_iter()
         .map(|(look, list)| {
-            let n = if look == PathLook::Hex { "paths".to_string() } else { format!("paths.{}", look_name(look)) };
+            let n = if look == PathLook::Hex {
+                "paths".to_string()
+            } else {
+                format!("paths.{}", look_name(look))
+            };
             (layer_name(prefix, &n), list, path_look_of(look).0, PATH_Y)
         })
         .collect()
@@ -125,7 +138,8 @@ pub fn unpaved<R: Paved>(rects: &[R]) -> Vec<R> {
 
 /// Whether `a` and `b` share more than an edge.
 fn overlap(a: [f64; 4], b: [f64; 4]) -> bool {
-    f64::min(a[0] + a[2], b[0] + b[2]) - f64::max(a[0], b[0]) > 1e-6 && f64::min(a[1] + a[3], b[1] + b[3]) - f64::max(a[1], b[1]) > 1e-6
+    f64::min(a[0] + a[2], b[0] + b[2]) - f64::max(a[0], b[0]) > 1e-6
+        && f64::min(a[1] + a[3], b[1] + b[3]) - f64::max(a[1], b[1]) > 1e-6
 }
 
 /// `r` less `o`: the strips of it beside `o` (its whole length) and before and after it (`o`'s width), or `r` if they don't overlap.
@@ -134,8 +148,19 @@ fn minus<R: Paved>(r: &R, o: [f64; 4]) -> Vec<R> {
     if !overlap(rr, o) {
         return vec![r.clone()];
     }
-    let (x0, x1, z0, z1) = (f64::max(rr[0], o[0]), f64::min(rr[0] + rr[2], o[0] + o[2]), f64::max(rr[1], o[1]), f64::min(rr[1] + rr[3], o[1] + o[3]));
-    let part = |x: f64, z: f64, w: f64, d: f64| -> Vec<R> { if w > 1e-6 && d > 1e-6 { vec![r.with_rect(x, z, w, d)] } else { Vec::new() } };
+    let (x0, x1, z0, z1) = (
+        f64::max(rr[0], o[0]),
+        f64::min(rr[0] + rr[2], o[0] + o[2]),
+        f64::max(rr[1], o[1]),
+        f64::min(rr[1] + rr[3], o[1] + o[3]),
+    );
+    let part = |x: f64, z: f64, w: f64, d: f64| -> Vec<R> {
+        if w > 1e-6 && d > 1e-6 {
+            vec![r.with_rect(x, z, w, d)]
+        } else {
+            Vec::new()
+        }
+    };
     let mut out = part(rr[0], rr[1], x0 - rr[0], rr[3]);
     out.extend(part(x1, rr[1], rr[0] + rr[2] - x1, rr[3]));
     out.extend(part(x0, rr[1], x1 - x0, z0 - rr[1]));
@@ -242,16 +267,27 @@ pub trait PathGround {
 /// Garden paths and drives (`rects`, `y` up) into `g`: each a grid of quads, darker and mossy at the sides the lawn is on
 /// (not where another of `all` goes on), lighter and darker in patches along it. On `ground`: one on a lot at its pad;
 /// one off it cut into the terrain's triangles and laid on each.
-pub fn paved_rects<R: Paved>(g: &mut Geo, rects: &[R], all: &[R], y: f64, ground: Option<&dyn PathGround>) {
+pub fn paved_rects<R: Paved>(
+    g: &mut Geo,
+    rects: &[R],
+    all: &[R],
+    y: f64,
+    ground: Option<&dyn PathGround>,
+) {
     let l = &*STREET_LOOK;
-    let paved = |x: f64, z: f64| all.iter().any(|r| {
-        let r = r.rect();
-        x > r[0] && x < r[0] + r[2] && z > r[1] && z < r[1] + r[3]
-    });
+    let paved = |x: f64, z: f64| {
+        all.iter().any(|r| {
+            let r = r.rect();
+            x > r[0] && x < r[0] + r[2] && z > r[1] && z < r[1] + r[3]
+        })
+    };
     let stations = |from: f64, len: f64, lo: bool, hi: bool| -> Vec<f64> {
         let mut out = vec![0.0];
         // (A narrow path's middle is as far in as its sides' tone reaches: clean down its middle.)
-        let edge: Vec<f64> = [0.15, f64::min(l.path_reach, len / 2.0)].into_iter().filter(|e| *e <= len / 2.0).collect();
+        let edge: Vec<f64> = [0.15, f64::min(l.path_reach, len / 2.0)]
+            .into_iter()
+            .filter(|e| *e <= len / 2.0)
+            .collect();
         if lo {
             out.extend(&edge);
         }
@@ -278,39 +314,88 @@ pub fn paved_rects<R: Paved>(g: &mut Geo, rects: &[R], all: &[R], y: f64, ground
     for rr in rects {
         let [rx, rz, rw, rd] = rr.rect();
         // The sides the lawn is on: a side another path (or a drive) goes on from is none.
-        let (x0, x1, z0, z1) = (!paved(rx - 0.2, rz + rd / 2.0), !paved(rx + rw + 0.2, rz + rd / 2.0), !paved(rx + rw / 2.0, rz - 0.2), !paved(rx + rw / 2.0, rz + rd + 0.2));
+        let (x0, x1, z0, z1) = (
+            !paved(rx - 0.2, rz + rd / 2.0),
+            !paved(rx + rw + 0.2, rz + rd / 2.0),
+            !paved(rx + rw / 2.0, rz - 0.2),
+            !paved(rx + rw / 2.0, rz + rd + 0.2),
+        );
         // (A path's ends meet a door or the pavement: only its long sides; a square's every side.)
         let (along_x, along_z) = (rw > rd * 1.5, rd > rw * 1.5);
-        let sides = (x0 && !along_x, x1 && !along_x, z0 && !along_z, z1 && !along_z);
+        let sides = (
+            x0 && !along_x,
+            x1 && !along_x,
+            z0 && !along_z,
+            z1 && !along_z,
+        );
         // A drive (a path a car fits on): darker where its wheels run, along it, 0.75 m either side of its middle.
         let drive = f64::min(rw, rd) >= DRIVE;
         let runs_z = rd >= rw;
         let (across, along) = if runs_z { (rw, rd) } else { (rd, rw) };
-        let tracks: Vec<f64> = if drive { [-0.75, 0.75].iter().map(|t| across / 2.0 + t).collect() } else { Vec::new() };
-        let marks: Vec<f64> = tracks.iter().flat_map(|t| [t - TRACK, *t, t + TRACK]).filter(|m| *m > 0.05 && *m < across - 0.05).collect();
+        let tracks: Vec<f64> = if drive {
+            [-0.75, 0.75].iter().map(|t| across / 2.0 + t).collect()
+        } else {
+            Vec::new()
+        };
+        let marks: Vec<f64> = tracks
+            .iter()
+            .flat_map(|t| [t - TRACK, *t, t + TRACK])
+            .filter(|m| *m > 0.05 && *m < across - 0.05)
+            .collect();
         let merge = |list: &[f64], extra: &[f64]| -> Vec<f64> {
             let mut v = list.to_vec();
-            v.extend(extra.iter().filter(|m| list.iter().all(|o| (o - **m).abs() > 0.08)));
+            v.extend(
+                extra
+                    .iter()
+                    .filter(|m| list.iter().all(|o| (o - **m).abs() > 0.08)),
+            );
             v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             v
         };
         // A concrete one's joints across it, its slabs alike: what the stations along it leave room for.
-        let cuts = if rr.look() == Some("concrete") { slab_joints(along, if drive { SLAB_DRIVE } else { SLAB_PATH }) } else { Vec::new() };
+        let cuts = if rr.look() == Some("concrete") {
+            slab_joints(along, if drive { SLAB_DRIVE } else { SLAB_PATH })
+        } else {
+            Vec::new()
+        };
         let cut = |list: Vec<f64>| -> Vec<f64> {
             if cuts.is_empty() {
                 return list;
             }
-            let mut v: Vec<f64> = list.into_iter().filter(|o| cuts.iter().all(|j| (o - j).abs() > SLAB_SOFT + 0.01)).collect();
-            v.extend(cuts.iter().flat_map(|j| [j - SLAB_SOFT, j - SLAB_HALF, j + SLAB_HALF, j + SLAB_SOFT]));
+            let mut v: Vec<f64> = list
+                .into_iter()
+                .filter(|o| cuts.iter().all(|j| (o - j).abs() > SLAB_SOFT + 0.01))
+                .collect();
+            v.extend(
+                cuts.iter()
+                    .flat_map(|j| [j - SLAB_SOFT, j - SLAB_HALF, j + SLAB_HALF, j + SLAB_SOFT]),
+            );
             v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             v
         };
-        let (xs0, zs0) = (stations(rx, rw, sides.0, sides.1), stations(rz, rd, sides.2, sides.3));
-        let (xs, zs) = if runs_z { (merge(&xs0, &marks), cut(zs0)) } else { (cut(xs0), merge(&zs0, &marks)) };
+        let (xs0, zs0) = (
+            stations(rx, rw, sides.0, sides.1),
+            stations(rz, rd, sides.2, sides.3),
+        );
+        let (xs, zs) = if runs_z {
+            (merge(&xs0, &marks), cut(zs0))
+        } else {
+            (cut(xs0), merge(&zs0, &marks))
+        };
         let tone = |u: f64, v: f64| -> V3 {
-            let edge = f64::min(f64::min(if sides.0 { u } else { 9.0 }, if sides.1 { rw - u } else { 9.0 }), f64::min(if sides.2 { v } else { 9.0 }, if sides.3 { rd - v } else { 9.0 }));
+            let edge = f64::min(
+                f64::min(
+                    if sides.0 { u } else { 9.0 },
+                    if sides.1 { rw - u } else { 9.0 },
+                ),
+                f64::min(
+                    if sides.2 { v } else { 9.0 },
+                    if sides.3 { rd - v } else { 9.0 },
+                ),
+            );
             let e = 1.0 - smoothstep(0.0, l.path_reach, edge);
-            let vary = (value_noise((rx + u) / 2.1, (rz + v) / 2.1, 431.0, 0.0) - 0.5) * 2.0 * l.path_vary;
+            let vary =
+                (value_noise((rx + u) / 2.1, (rz + v) / 2.1, 431.0, 0.0) - 0.5) * 2.0 * l.path_vary;
             let (c, a) = if runs_z { (u, v) } else { (v, u) };
             let mut wheel = 0.0_f64;
             for t in &tracks {
@@ -320,11 +405,17 @@ pub fn paved_rects<R: Paved>(g: &mut Geo, rects: &[R], all: &[R], y: f64, ground
             for j in &cuts {
                 joint = joint.max(1.0 - smoothstep(SLAB_HALF, SLAB_SOFT, (a - j).abs()));
             }
-            let lin = (1.0 - l.path_vary + vary) * (1.0 - (1.0 - l.path_edge) * e) * (1.0 - l.drive_track * wheel) * (1.0 - (1.0 - SLAB_TONE) * joint);
+            let lin = (1.0 - l.path_vary + vary)
+                * (1.0 - (1.0 - l.path_edge) * e)
+                * (1.0 - l.drive_track * wheel)
+                * (1.0 - (1.0 - SLAB_TONE) * joint);
             tint(lin, l.path_edge_tint.map(|c| 1.0 + (c - 1.0) * e))
         };
         let put = |g: &mut Geo, c: &[[f64; 2]], at: &dyn Fn(f64, f64) -> f64| {
-            let pts: Vec<V3> = c.iter().map(|[u, v]| [rx + u, y + at(rx + u, rz + v), rz + v]).collect();
+            let pts: Vec<V3> = c
+                .iter()
+                .map(|[u, v]| [rx + u, y + at(rx + u, rz + v), rz + v])
+                .collect();
             let uvs: Vec<[f64; 2]> = c.iter().map(|[u, v]| [u / rw, v / rd]).collect();
             let tints: Vec<V3> = c.iter().map(|[u, v]| tone(*u, *v)).collect();
             g.poly(&pts, [0.0, 1.0, 0.0], Some(&uvs), None, Some(&tints));
@@ -335,13 +426,19 @@ pub fn paved_rects<R: Paved>(g: &mut Geo, rects: &[R], all: &[R], y: f64, ground
         };
         for j in 0..zs.len().saturating_sub(1) {
             for i in 0..xs.len().saturating_sub(1) {
-                let c = [[xs[i], zs[j]], [xs[i + 1], zs[j]], [xs[i + 1], zs[j + 1]], [xs[i], zs[j + 1]]];
+                let c = [
+                    [xs[i], zs[j]],
+                    [xs[i + 1], zs[j]],
+                    [xs[i + 1], zs[j + 1]],
+                    [xs[i], zs[j + 1]],
+                ];
                 if let Some(p) = pad {
                     put(g, &c, &|_, _| p);
                 } else if let Some(gr) = ground {
                     let abs: Vec<[f64; 2]> = c.iter().map(|[u, v]| [rx + u, rz + v]).collect();
                     for part in terrain_pieces(&abs) {
-                        let rel: Vec<[f64; 2]> = part.iter().map(|[x, z]| [x - rx, z - rz]).collect();
+                        let rel: Vec<[f64; 2]> =
+                            part.iter().map(|[x, z]| [x - rx, z - rz]).collect();
                         put(g, &rel, &|x, z| gr.terrain(x, z));
                     }
                 }
@@ -353,7 +450,9 @@ pub fn paved_rects<R: Paved>(g: &mut Geo, rects: &[R], all: &[R], y: f64, ground
 /// Where the joints go along a concrete path `len` m long, its slabs about `slab` m and all alike (none: one slab).
 fn slab_joints(len: f64, slab: f64) -> Vec<f64> {
     let n = f64::max(1.0, client_base::js::round(len / slab));
-    (0..(n as usize).saturating_sub(1)).map(|k| ((k as f64 + 1.0) * len) / n).collect()
+    (0..(n as usize).saturating_sub(1))
+        .map(|k| ((k as f64 + 1.0) * len) / n)
+        .collect()
 }
 
 /// Where a carriageway is toned across: offsets from the middle (both sides) and its tone at each.
@@ -384,8 +483,17 @@ impl Carriageway {
 /// under 5.2 m between its kerbs is one lane.
 pub fn carriageway(half: f64) -> Carriageway {
     let l = &*STREET_LOOK;
-    let lanes: Vec<f64> = if half >= 2.6 { vec![-half / 2.0, half / 2.0] } else { vec![0.0] };
-    let mut marks: Vec<[f64; 2]> = vec![[-half, l.gutter], [half, l.gutter], [-half + 0.45, l.between], [half - 0.45, l.between]];
+    let lanes: Vec<f64> = if half >= 2.6 {
+        vec![-half / 2.0, half / 2.0]
+    } else {
+        vec![0.0]
+    };
+    let mut marks: Vec<[f64; 2]> = vec![
+        [-half, l.gutter],
+        [half, l.gutter],
+        [-half + 0.45, l.between],
+        [half - 0.45, l.between],
+    ];
     for m in &lanes {
         marks.push([m - 0.8, l.wheel]);
         marks.push([*m, l.between]);
@@ -396,8 +504,16 @@ pub fn carriageway(half: f64) -> Carriageway {
     }
     marks.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap_or(std::cmp::Ordering::Equal));
     // (Marks closer than 0.2 m are one: a narrow lane's wheels run by its kerbs.)
-    let kept: Vec<[f64; 2]> = marks.iter().enumerate().filter(|(i, m)| *i == 0 || m[0] - marks[i - 1][0] > 0.2).map(|(_, m)| *m).collect();
-    Carriageway { at: kept.iter().map(|m| m[0]).collect(), kept }
+    let kept: Vec<[f64; 2]> = marks
+        .iter()
+        .enumerate()
+        .filter(|(i, m)| *i == 0 || m[0] - marks[i - 1][0] > 0.2)
+        .map(|(_, m)| *m)
+        .collect();
+    Carriageway {
+        at: kept.iter().map(|m| m[0]).collect(),
+        kept,
+    }
 }
 
 /// The asphalt's patches at a point: lighter and darker a few metres across.
@@ -424,5 +540,11 @@ pub fn repair(ri: f64, k: f64) -> Option<Repair> {
         return None;
     }
     let wide = 0.3 + hash(ri, k, 812.0) * 0.3;
-    Some(Repair { across: (hash(ri, k, 813.0) * 2.0 - 1.0) * (0.92 - wide), wide, from: hash(ri, k, 814.0) * 0.3, long: 0.45 + hash(ri, k, 815.0) * 0.5, tone: l.patch * (0.85 + hash(ri, k, 816.0) * 0.3) })
+    Some(Repair {
+        across: (hash(ri, k, 813.0) * 2.0 - 1.0) * (0.92 - wide),
+        wide,
+        from: hash(ri, k, 814.0) * 0.3,
+        long: 0.45 + hash(ri, k, 815.0) * 0.5,
+        tone: l.patch * (0.85 + hash(ri, k, 816.0) * 0.3),
+    })
 }

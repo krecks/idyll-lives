@@ -517,7 +517,11 @@ impl Bench {
         if drew {
             let n = crate::hooks::spans::allocs() - self.alloc_mark;
             let (mean, most, frames) = self.allocs;
-            self.allocs = (mean + (n as f64 - mean) / (frames + 1) as f64, most.max(n), frames + 1);
+            self.allocs = (
+                mean + (n as f64 - mean) / (frames + 1) as f64,
+                most.max(n),
+                frames + 1,
+            );
         }
         if let Some((last, true)) = self.last_frame
             && now - last >= DROP_MS
@@ -563,7 +567,12 @@ impl Bench {
         }
         let last = renderer.stats.last;
         let draws = f64::from(last.draws);
-        let views = [last.shadow_draws, last.lamp_draws, last.pre_draws, last.mirror_draws];
+        let views = [
+            last.shadow_draws,
+            last.lamp_draws,
+            last.pre_draws,
+            last.mirror_draws,
+        ];
         let frames = renderer.stats.frames;
         let mut counted = false;
         let mut answers = Vec::new();
@@ -949,11 +958,19 @@ impl Bench {
             }
             "__perfReport" => {
                 // (The job workers' spans, A-04, with the client's own, D-02: `hooks::spans`.)
-                let jobs = client_web::jobs::spans().into_iter().map(|s| crate::hooks::spans::Span {
-                    name: s.name, start: s.start, ms: s.ms, detail: Some(s.detail),
-                });
+                let jobs =
+                    client_web::jobs::spans()
+                        .into_iter()
+                        .map(|s| crate::hooks::spans::Span {
+                            name: s.name,
+                            start: s.start,
+                            ms: s.ms,
+                            detail: Some(s.detail),
+                        });
                 let (entries, slowest) = crate::hooks::spans::report(worker::time_origin(), jobs);
-                Some(json!({ "entries": entries, "longTasks": self.long_tasks, "droppedFrames": self.dropped, "slowest": slowest }))
+                Some(
+                    json!({ "entries": entries, "longTasks": self.long_tasks, "droppedFrames": self.dropped, "slowest": slowest }),
+                )
             }
             "__camera" => {
                 if let Some(pose) = arg.as_object() {
@@ -976,8 +993,13 @@ impl Bench {
 
     /// Frames over 50 ms in the ten seconds before `now` (the frame callbacks' clock), and the longest (`__threads`).
     pub fn long_tasks_recent(&self, now: f64) -> (usize, f64) {
-        let recent = self.long_tasks.iter().filter(|t| t["start"].as_f64().is_some_and(|s| s >= now - 10_000.0));
-        recent.fold((0, 0.0), |(n, most), t| (n + 1, f64::max(most, t["ms"].as_f64().unwrap_or(0.0))))
+        let recent = self
+            .long_tasks
+            .iter()
+            .filter(|t| t["start"].as_f64().is_some_and(|s| s >= now - 10_000.0));
+        recent.fold((0, 0.0), |(n, most), t| {
+            (n + 1, f64::max(most, t["ms"].as_f64().unwrap_or(0.0)))
+        })
     }
 
     /// The input probe's times so far.
@@ -1071,7 +1093,8 @@ impl Bench {
             None => {
                 if let Some((since, what)) = run.holding.take() {
                     let frame = run.draws.len() as f64;
-                    run.held.push([frame, f64::from(what), worker::now() - since]);
+                    run.held
+                        .push([frame, f64::from(what), worker::now() - since]);
                     // (Work that never ends is not waited for again: the run goes on as the machine has it.)
                     run.gave_up = self.working != 0;
                 }
@@ -1098,7 +1121,11 @@ impl Bench {
     }
 
     /// The lot's census, asked for by `__bench.draws`, is on its way back.
-    pub fn census_start(&mut self, reads: Vec<client_render::gpu::Readback>, commands: Vec<[u32; 7]>) {
+    pub fn census_start(
+        &mut self,
+        reads: Vec<client_render::gpu::Readback>,
+        commands: Vec<[u32; 7]>,
+    ) {
         let ids = std::mem::take(&mut self.census_asked);
         self.census = Some(Census {
             ids,
@@ -1136,8 +1163,18 @@ impl Census {
     /// of regions drawn whole (`whole`), and those whose bounds are only near the view (`near`) or have left it
     /// since the bundle was recorded (`gone`): [issued, live] each.
     fn take(&self) -> Option<Value> {
-        let words: Vec<Vec<u32>> = self.reads.iter().map(|r| Some(r.take()?.0)).collect::<Option<_>>()?;
-        type Row = (u32, u32, u64, std::collections::BTreeSet<u32>, [[u32; 2]; 4]);
+        let words: Vec<Vec<u32>> = self
+            .reads
+            .iter()
+            .map(|r| Some(r.take()?.0))
+            .collect::<Option<_>>()?;
+        type Row = (
+            u32,
+            u32,
+            u64,
+            std::collections::BTreeSet<u32>,
+            [[u32; 2]; 4],
+        );
         let mut rows: std::collections::BTreeMap<[u32; 4], Row> = std::collections::BTreeMap::new();
         for &[core, view, phase, pipeline, region, row, why] in &self.commands {
             let instances = words
@@ -1237,8 +1274,17 @@ fn run_of(run: &Run, end: f64, waited: [f64; 2]) -> Value {
     let [shadow, lamp, pre, mirror] = &run.views;
     // The frames in which the sun's picture of the still casters was drawn again, and why.
     let name = |s: u8| client_render::policy::sun::Still::ALL[usize::from(s - 2).min(7)].name();
-    let whole: Vec<(usize, u8)> = run.sun.iter().copied().enumerate().filter(|(_, s)| *s >= 2).collect();
-    let still: Vec<Value> = whole.iter().map(|(f, s)| json!({ "frame": f, "why": [name(*s)] })).collect();
+    let whole: Vec<(usize, u8)> = run
+        .sun
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, s)| *s >= 2)
+        .collect();
+    let still: Vec<Value> = whole
+        .iter()
+        .map(|(f, s)| json!({ "frame": f, "why": [name(*s)] }))
+        .collect();
     let moving = run.sun.iter().filter(|s| **s == 1).count();
     let mut why = serde_json::Map::new();
     for (_, s) in &whole {

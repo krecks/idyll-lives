@@ -47,20 +47,40 @@ pub(super) fn loading(b: &mut Build, s: &mut Shell, now: f64) {
                         .access(Kind::Box, &title)
                         .role("alert"),
                 );
-                b.add(El::text(&why, SMALL, BAD).wrapped().access(Kind::Box, &why).class("error"));
+                b.add(
+                    El::text(&why, SMALL, BAD)
+                        .wrapped()
+                        .access(Kind::Box, &why)
+                        .class("error"),
+                );
                 if b.button(Button::new("Back to menu")).clicked {
                     s.asks.push(Ask::Back);
                 }
                 return;
             }
             let fill = b.tween("fill", shown, LEAVE);
-            b.with(El::row().w_full().h(6.0).bg(ACCENT_SOFT, RADIUS_PILL).clip(), |b| {
-                b.add(El::new().h_full().w(fill * 288.0).bg(ACCENT, RADIUS_PILL));
-            });
+            b.with(
+                El::row()
+                    .w_full()
+                    .h(6.0)
+                    .bg(ACCENT_SOFT, RADIUS_PILL)
+                    .clip(),
+                |b| {
+                    b.add(El::new().h_full().w(fill * 288.0).bg(ACCENT, RADIUS_PILL));
+                },
+            );
             let label = format!("{}{}", s.progress_label, if shown < 1.0 { "…" } else { "" });
-            b.add(El::text(&label, Style::new(13.0, 500), TEXT_MUTED).tabular().class("label"));
+            b.add(
+                El::text(&label, Style::new(13.0, 500), TEXT_MUTED)
+                    .tabular()
+                    .class("label"),
+            );
             if now - s.loading_since > SLOW_MS && shown < 1.0 {
-                b.add(El::text("This is taking a while.", Style::new(13.0, 500), TEXT_MUTED));
+                b.add(El::text(
+                    "This is taking a while.",
+                    Style::new(13.0, 500),
+                    TEXT_MUTED,
+                ));
                 if b.button(Button::new("Back to menu")).clicked {
                     s.asks.push(Ask::Back);
                 }

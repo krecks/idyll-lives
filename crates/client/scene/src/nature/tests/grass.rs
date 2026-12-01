@@ -4,10 +4,15 @@
 //! shader reads them, and the draws' blade counts covering the share asked for at every distance.
 
 use crate::environment::RGB;
-use crate::nature::grass::{grass_at, grass_field, grass_lod, grass_lods, grass_share, gust_at, gust_noise, sample_gust, town_grass, GrassField, GrassLand, GRASS};
-use crate::nature::{lawn_changes, lawn_mask, BareTiles, Growth, LandscapeLayout, LawnChange, WIND};
+use crate::nature::grass::{
+    GRASS, GrassField, GrassLand, grass_at, grass_field, grass_lod, grass_lods, grass_share,
+    gust_at, gust_noise, sample_gust, town_grass,
+};
+use crate::nature::{
+    BareTiles, Growth, LandscapeLayout, LawnChange, WIND, lawn_changes, lawn_mask,
+};
 use client_base::protocol_world::WorldStructure;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::rc::Rc;
 
 fn world_of(v: Value) -> WorldStructure {
@@ -63,7 +68,11 @@ impl GrassLand for Flat {
         0.0
     }
     fn terrain_colour(&self, _: f64, _: f64, _: f64, out: &mut RGB) -> f64 {
-        *out = RGB { r: 0.5, g: 0.7, b: 0.3 };
+        *out = RGB {
+            r: 0.5,
+            g: 0.7,
+            b: 0.3,
+        };
         1.0
     }
     fn distance_to_town(&self, x: f64, z: f64) -> f64 {
@@ -99,8 +108,15 @@ fn a_room_built_on_the_lawn_clears_it_and_taking_it_down_brings_it_back() {
         let mut next = world.clone();
         next.rooms[5 * 12 + 7] = room;
         let rects = lawn_changes(world, &next);
-        mask = lawn_mask(&next, Some(std::mem::replace(&mut mask, lawn_mask(&next, None, None))), rects.as_deref());
-        let change = rects.as_deref().map(|r| LawnChange { was: world, rects: r });
+        mask = lawn_mask(
+            &next,
+            Some(std::mem::replace(&mut mask, lawn_mask(&next, None, None))),
+            rects.as_deref(),
+        );
+        let change = rects.as_deref().map(|r| LawnChange {
+            was: world,
+            rects: r,
+        });
         let tiles = bare.keep(&next, &mask, change.as_ref());
         town_grass(field, &next, Some(&mask), Some(&tiles), change.as_ref());
         *world = next;
@@ -113,7 +129,8 @@ fn a_room_built_on_the_lawn_clears_it_and_taking_it_down_brings_it_back() {
 }
 
 fn patch_at(field: &GrassField, x: f64, z: f64) -> u8 {
-    field.patches[((z - field.z0) / GRASS.patch).floor() as usize * field.pw + ((x - field.x0) / GRASS.patch).floor() as usize]
+    field.patches[((z - field.z0) / GRASS.patch).floor() as usize * field.pw
+        + ((x - field.x0) / GRASS.patch).floor() as usize]
 }
 
 #[test]
@@ -126,7 +143,10 @@ fn a_patch_with_any_grass_is_drawn_one_all_indoors_is_not() {
 
 #[test]
 fn the_same_town_grows_the_same_field() {
-    let (a, b) = (grass_field(&lot(), &LAND, GRASS.margin), grass_field(&lot(), &LAND, GRASS.margin));
+    let (a, b) = (
+        grass_field(&lot(), &LAND, GRASS.margin),
+        grass_field(&lot(), &LAND, GRASS.margin),
+    );
     assert_eq!(a.colour, b.colour);
     assert_eq!(a.town, b.town);
     assert_eq!(a.patches, b.patches);
@@ -175,7 +195,12 @@ fn a_gust_rolls_along_the_wind_what_is_here_now_is_downwind_a_second_later() {
     let noise = gust_noise();
     let v = GRASS.gust.speed;
     for (x, z, t) in [(3.0, 4.0, 0.0), (-20.0, 15.0, 7.5), (60.0, -2.0, 123.0)] {
-        assert!((gust_at(&noise, t + 1.0, x + WIND.dir[0] * v, z + WIND.dir[1] * v) - gust_at(&noise, t, x, z)).abs() < 5e-7);
+        assert!(
+            (gust_at(&noise, t + 1.0, x + WIND.dir[0] * v, z + WIND.dir[1] * v)
+                - gust_at(&noise, t, x, z))
+            .abs()
+                < 5e-7
+        );
     }
 }
 
@@ -270,14 +295,20 @@ fn obj(o: Value) -> client_base::protocol_build::ObjectPlacement {
 }
 
 #[test]
-fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_each_as_grown_afresh() {
+fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_each_as_grown_afresh()
+{
     let wide = Flat { w: 40.0, d: 30.0 };
     let mut world = town();
     let mut field = grass_field(&world, &wide, GRASS.margin);
     let mut mask = Some(lawn_mask(&world, None, None));
     let mut cache = BareTiles::new();
     cache.keep(&world, mask.as_ref().unwrap(), None);
-    let area = |rects: &[[f64; 4]]| rects.iter().map(|r| (r[2] - r[0] + 1.0) * (r[3] - r[1] + 1.0)).sum::<f64>();
+    let area = |rects: &[[f64; 4]]| {
+        rects
+            .iter()
+            .map(|r| (r[2] - r[0] + 1.0) * (r[3] - r[1] + 1.0))
+            .sum::<f64>()
+    };
     let w = world.clone();
     let mut step = |what: &str, next: WorldStructure, most: f64| {
         let rects = lawn_changes(&world, &next);
@@ -289,55 +320,112 @@ fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_eac
         assert_eq!(said, "some", "{what}");
         let rects = rects.unwrap();
         assert!(area(&rects) <= most, "{what}: {}", area(&rects));
-        let change = LawnChange { was: &world, rects: &rects };
+        let change = LawnChange {
+            was: &world,
+            rects: &rects,
+        };
         let m = lawn_mask(&next, mask.take(), Some(&rects));
         let bare = cache.keep(&next, &m, Some(&change));
         town_grass(&mut field, &next, Some(&m), Some(&bare), Some(&change));
         let fresh_mask = lawn_mask(&next, None, None);
         let fresh = grass_field(&next, &wide, GRASS.margin);
         assert_eq!(m.hidden, fresh_mask.hidden, "{what} hidden");
-        assert_eq!(*bare, *BareTiles::new().bare_tiles(&next, Some(&fresh_mask)), "{what} bare");
+        assert_eq!(
+            *bare,
+            *BareTiles::new().bare_tiles(&next, Some(&fresh_mask)),
+            "{what} bare"
+        );
         assert_eq!(field.town, fresh.town, "{what} town");
         assert_eq!(field.shade, fresh.shade, "{what} shade");
         assert_eq!(field.lawn, fresh.lawn, "{what} lawn");
         assert_eq!(field.patches, fresh.patches, "{what} patches");
         assert_eq!(m.split_axis, fresh_mask.split_axis, "{what} split");
         // (And the birds' bare tiles, asked again of the same world: kept.)
-        assert!(Rc::ptr_eq(&cache.bare_tiles(&next, None), &bare), "{what} kept");
+        assert!(
+            Rc::ptr_eq(&cache.bare_tiles(&next, None), &bare),
+            "{what} kept"
+        );
         mask = Some(m);
         world = next;
         world.clone()
     };
     let mut objects = w.objects.clone();
-    objects.insert(2, obj(json!({ "id": 10, "def": "parkBench", "x": 3, "z": 12, "w": 2 })));
+    objects.insert(
+        2,
+        obj(json!({ "id": 10, "def": "parkBench", "x": 3, "z": 12, "w": 2 })),
+    );
     let w = step("bought", WorldStructure { objects, ..w }, 200.0);
     let objects = w.objects.iter().map(|o| if o.id == 10.0 { obj(json!({ "id": 10, "def": "parkBench", "x": 25, "z": 20, "rot": 1, "w": 1, "d": 2 })) } else { o.clone() }).collect();
     let w = step("moved", WorldStructure { objects, ..w }, 400.0);
     let objects = w.objects.iter().filter(|o| o.id != 10.0).cloned().collect();
     let w = step("sold", WorldStructure { objects, ..w }, 200.0);
     let mut objects = w.objects.clone();
-    objects.push(obj(json!({ "id": 15, "def": "stool", "x": 20, "z": 18, "size": [40, 90] })));
+    objects.push(obj(
+        json!({ "id": 15, "def": "stool", "x": 20, "z": 18, "size": [40, 90] }),
+    ));
     let w = step("stool", WorldStructure { objects, ..w }, 200.0);
-    let objects = w.objects.iter().map(|o| if o.id == 15.0 { client_base::protocol_build::ObjectPlacement { rot: 1.0, ..o.clone() } } else { o.clone() }).collect();
+    let objects = w
+        .objects
+        .iter()
+        .map(|o| {
+            if o.id == 15.0 {
+                client_base::protocol_build::ObjectPlacement {
+                    rot: 1.0,
+                    ..o.clone()
+                }
+            } else {
+                o.clone()
+            }
+        })
+        .collect();
     let w = step("turned", WorldStructure { objects, ..w }, 200.0);
-    let objects = w.objects.iter().map(|o| if o.id == 15.0 { client_base::protocol_build::ObjectPlacement { offset: Some([400.0, 0.0]), ..o.clone() } } else { o.clone() }).collect();
+    let objects = w
+        .objects
+        .iter()
+        .map(|o| {
+            if o.id == 15.0 {
+                client_base::protocol_build::ObjectPlacement {
+                    offset: Some([400.0, 0.0]),
+                    ..o.clone()
+                }
+            } else {
+                o.clone()
+            }
+        })
+        .collect();
     let w = step("off its tile", WorldStructure { objects, ..w }, 300.0);
     let mut floors = w.floors.clone().unwrap();
     floors.push([20.0, 24.0, 1.0]);
-    let w = step("patio", WorldStructure { floors: Some(floors), ..w }, 100.0);
+    let w = step(
+        "patio",
+        WorldStructure {
+            floors: Some(floors),
+            ..w
+        },
+        100.0,
+    );
     let mut openings = w.openings.clone();
-    openings.push(serde_json::from_value(json!({ "kind": "door", "axis": "v", "x": 10, "z": 7 })).unwrap());
+    openings.push(
+        serde_json::from_value(json!({ "kind": "door", "axis": "v", "x": 10, "z": 7 })).unwrap(),
+    );
     let w = step("door", WorldStructure { openings, ..w }, 100.0);
     let mut objects = w.objects.clone();
-    objects.push(obj(json!({ "id": 16, "def": "picnicTable", "x": 20, "z": 26, "w": 7 })));
+    objects.push(obj(
+        json!({ "id": 16, "def": "picnicTable", "x": 20, "z": 26, "w": 7 }),
+    ));
     let w = step("table", WorldStructure { objects, ..w }, 300.0);
     let mut rooms = w.rooms.clone();
     rooms[26 * 40 + 20] = 5;
     let w = step("under the table", WorldStructure { rooms, ..w }, 300.0);
     let mut objects = w.objects.clone();
-    objects.push(obj(json!({ "id": 11, "def": "chairGarden", "x": 13, "z": 7 })));
+    objects.push(obj(
+        json!({ "id": 11, "def": "chairGarden", "x": 13, "z": 7 }),
+    ));
     let w = step("chair", WorldStructure { objects, ..w }, 200.0);
-    let (a, b) = (w.objects.iter().position(|o| o.id == 2.0).unwrap(), w.objects.iter().position(|o| o.id == 11.0).unwrap());
+    let (a, b) = (
+        w.objects.iter().position(|o| o.id == 2.0).unwrap(),
+        w.objects.iter().position(|o| o.id == 11.0).unwrap(),
+    );
     let mut objects = w.objects.clone();
     objects.swap(a, b);
     let w = step("swapped", WorldStructure { objects, ..w }, 1000.0);
@@ -355,11 +443,28 @@ fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_eac
     walls.push(serde_json::from_value(json!({ "axis": "v", "x": 14, "z": 5 })).unwrap());
     walls.push(serde_json::from_value(json!({ "axis": "v", "x": 14, "z": 6 })).unwrap());
     let mut openings = w.openings.clone();
-    openings.push(serde_json::from_value(json!({ "kind": "door", "axis": "h", "x": 12, "z": 8 })).unwrap());
+    openings.push(
+        serde_json::from_value(json!({ "kind": "door", "axis": "h", "x": 12, "z": 8 })).unwrap(),
+    );
     let mut floors = w.floors.clone().unwrap();
     floors.push([12.0, 7.0, 2.0]);
-    let w = step("room", WorldStructure { rooms, walls, openings, floors: Some(floors), ..w }, 400.0);
-    let diagonals = Some(vec![serde_json::from_value(json!({ "axis": "dn", "x": 11, "z": 8, "kind": "wall", "rooms": [1, 0] })).unwrap()]);
+    let w = step(
+        "room",
+        WorldStructure {
+            rooms,
+            walls,
+            openings,
+            floors: Some(floors),
+            ..w
+        },
+        400.0,
+    );
+    let diagonals = Some(vec![
+        serde_json::from_value(
+            json!({ "axis": "dn", "x": 11, "z": 8, "kind": "wall", "rooms": [1, 0] }),
+        )
+        .unwrap(),
+    ]);
     let w = step("diagonal", WorldStructure { diagonals, ..w }, 100.0);
     let mut rooms = w.rooms.clone();
     rooms[36 * 40 + 10] = 2;
@@ -367,9 +472,21 @@ fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_eac
     let mut objects = w.objects.clone();
     objects.push(obj(json!({ "id": 12, "def": "tree", "x": 28, "z": 6 })));
     let mut fences = w.fences.clone().unwrap();
-    fences.push(serde_json::from_value(json!({ "axis": "h", "x": 25, "z": 12, "kind": "fence" })).unwrap());
-    fences.push(serde_json::from_value(json!({ "axis": "h", "x": 26, "z": 12, "kind": "gate" })).unwrap());
-    let w = step("other lot", WorldStructure { objects, fences: Some(fences), ..w }, 500.0);
+    fences.push(
+        serde_json::from_value(json!({ "axis": "h", "x": 25, "z": 12, "kind": "fence" })).unwrap(),
+    );
+    fences.push(
+        serde_json::from_value(json!({ "axis": "h", "x": 26, "z": 12, "kind": "gate" })).unwrap(),
+    );
+    let w = step(
+        "other lot",
+        WorldStructure {
+            objects,
+            fences: Some(fences),
+            ..w
+        },
+        500.0,
+    );
     // A first build on it: walls, rooms on both storeys, floors, a door, a diagonal and things, all at once.
     let mut built = w.rooms.clone();
     for z in 3..7 {
@@ -387,25 +504,64 @@ fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_eac
         new_walls.push(json!({ "axis": "v", "x": 30, "z": z }));
         new_walls.push(json!({ "axis": "v", "x": 34, "z": z }));
     }
-    let new_walls: Vec<client_base::protocol_build::WallEdge> = serde_json::from_value(Value::Array(new_walls)).unwrap();
+    let new_walls: Vec<client_base::protocol_build::WallEdge> =
+        serde_json::from_value(Value::Array(new_walls)).unwrap();
     let walls = [&new_walls[..4], &w.walls[..], &new_walls[4..]].concat();
     let mut openings = w.openings.clone();
-    openings.push(serde_json::from_value(json!({ "kind": "door", "axis": "h", "x": 31, "z": 7 })).unwrap());
+    openings.push(
+        serde_json::from_value(json!({ "kind": "door", "axis": "h", "x": 31, "z": 7 })).unwrap(),
+    );
     let mut diagonals = w.diagonals.clone().unwrap();
-    diagonals.push(serde_json::from_value(json!({ "axis": "dp", "x": 34, "z": 8, "kind": "wall", "rooms": [4, 0] })).unwrap());
+    diagonals.push(
+        serde_json::from_value(
+            json!({ "axis": "dp", "x": 34, "z": 8, "kind": "wall", "rooms": [4, 0] }),
+        )
+        .unwrap(),
+    );
     let mut floors = w.floors.clone().unwrap();
     floors.extend([[31.0, 4.0, 1.0], [32.0, 4.0, 1.0]]);
     let mut objects = w.objects.clone();
-    objects.push(obj(json!({ "id": 13, "def": "sofa", "x": 31, "z": 4, "w": 2 })));
-    objects.push(obj(json!({ "id": 14, "def": "swingSet", "x": 31, "z": 10, "w": 2, "d": 2 })));
-    let w = step("first build", WorldStructure { rooms: built, walls, openings, diagonals: Some(diagonals), floors: Some(floors), objects, ..w }, 1200.0);
+    objects.push(obj(
+        json!({ "id": 13, "def": "sofa", "x": 31, "z": 4, "w": 2 }),
+    ));
+    objects.push(obj(
+        json!({ "id": 14, "def": "swingSet", "x": 31, "z": 10, "w": 2, "d": 2 }),
+    ));
+    let w = step(
+        "first build",
+        WorldStructure {
+            rooms: built,
+            walls,
+            openings,
+            diagonals: Some(diagonals),
+            floors: Some(floors),
+            objects,
+            ..w
+        },
+        1200.0,
+    );
     // Nothing the lawn grows round changed (a new world, its parts the same): nothing to do.
-    assert_eq!(lawn_changes(&w, &WorldStructure { version: 2.0, ..w.clone() }), Some(Vec::new()));
+    assert_eq!(
+        lawn_changes(
+            &w,
+            &WorldStructure {
+                version: 2.0,
+                ..w.clone()
+            }
+        ),
+        Some(Vec::new())
+    );
     // Its plots or its paths changed: all of it. (The TS's meta copied as a new object is the same meta here: by value.)
     let mut plots = w.plots.clone();
     plots[1].w = 15.0;
-    assert_eq!(lawn_changes(&w, &WorldStructure { plots, ..w.clone() }), None);
+    assert_eq!(
+        lawn_changes(&w, &WorldStructure { plots, ..w.clone() }),
+        None
+    );
     let mut meta = w.meta.clone();
     meta.as_mut().unwrap().paths.as_mut().unwrap()[0].w = 2.0;
-    assert_eq!(lawn_changes(&w, &WorldStructure { meta, ..w.clone() }), None);
+    assert_eq!(
+        lawn_changes(&w, &WorldStructure { meta, ..w.clone() }),
+        None
+    );
 }

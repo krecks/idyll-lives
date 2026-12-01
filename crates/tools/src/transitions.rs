@@ -124,8 +124,14 @@ pub struct Public;
 impl CharacterFiles for Public {
     async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
         let page = Url::parse("http://localhost/", None);
-        let path = Url::parse(url, page.as_ref()).map_or(url.to_string(), |u| u.pathname().to_string());
-        std::fs::read(crate::repo_root().join("web/public").join(path.trim_start_matches('/'))).ok()
+        let path =
+            Url::parse(url, page.as_ref()).map_or(url.to_string(), |u| u.pathname().to_string());
+        std::fs::read(
+            crate::repo_root()
+                .join("web/public")
+                .join(path.trim_start_matches('/')),
+        )
+        .ok()
     }
 }
 
@@ -141,7 +147,8 @@ pub fn block_on<F: std::future::Future>(f: F) -> F::Output {
 }
 
 fn public(path: &str) -> Result<String, String> {
-    std::fs::read_to_string(crate::repo_root().join("web/public").join(path)).map_err(|e| format!("{path}: {e}"))
+    std::fs::read_to_string(crate::repo_root().join("web/public").join(path))
+        .map_err(|e| format!("{path}: {e}"))
 }
 
 /// The shipped content and asset registry, as the residents' tests build them.
@@ -149,7 +156,8 @@ pub fn world_files() -> Result<(Rc<Content>, Rc<AssetRegistry>), String> {
     use client_base::assets_build::BuildQuery;
     use client_base::assets_types::Manifest;
     fn stack(url: Url, out: &mut Vec<(Url, Manifest)>) -> Result<(), String> {
-        let m: Manifest = serde_json::from_str(&public(url.pathname().trim_start_matches('/'))?).map_err(|e| e.to_string())?;
+        let m: Manifest = serde_json::from_str(&public(url.pathname().trim_start_matches('/'))?)
+            .map_err(|e| e.to_string())?;
         let packs = m.packs.clone().unwrap_or_default();
         out.push((url.clone(), m));
         for pack in packs {
@@ -158,9 +166,16 @@ pub fn world_files() -> Result<(Rc<Content>, Rc<AssetRegistry>), String> {
         Ok(())
     }
     let mut manifests = Vec::new();
-    stack(Url::parse("http://localhost/assets/manifest.json", None).ok_or("url")?, &mut manifests)?;
-    let assets = AssetRegistry::from_manifests(&BuildQuery::new(None, Url::parse("http://localhost/", None).ok_or("url")?), &manifests);
-    let content = Content::new(client_base::testing::merged_content()).map_err(|e| format!("{e:?}"))?;
+    stack(
+        Url::parse("http://localhost/assets/manifest.json", None).ok_or("url")?,
+        &mut manifests,
+    )?;
+    let assets = AssetRegistry::from_manifests(
+        &BuildQuery::new(None, Url::parse("http://localhost/", None).ok_or("url")?),
+        &manifests,
+    );
+    let content =
+        Content::new(client_base::testing::merged_content()).map_err(|e| format!("{e:?}"))?;
     Ok((Rc::new(content), Rc::new(assets)))
 }
 
@@ -194,7 +209,15 @@ pub fn layout(content: &Content) -> SnapshotLayout {
         ticks_per_second: f64::from(sim_core::TICKS_PER_SECOND),
         ticks_per_minute: sim_core::TICKS_PER_MINUTE as f64,
         drive_scale: f64::from(sim_core::DRIVE_SCALE),
-        header: HeaderLayout { tick: 0.0, day: 1.0, minute: 2.0, speed: 3.0, sim_count: 4.0, structure_version: 5.0, ..HeaderLayout::default() },
+        header: HeaderLayout {
+            tick: 0.0,
+            day: 1.0,
+            minute: 2.0,
+            speed: 3.0,
+            sim_count: 4.0,
+            structure_version: 5.0,
+            ..HeaderLayout::default()
+        },
         sim: sim_fields(&FIELDS),
         actions: content.animations.clone(),
         items: Some(content.items.iter().map(|it| it.id.clone()).collect()),
@@ -210,24 +233,56 @@ pub fn sim(id: usize, name: String, gender: &str, stage: &str) -> Result<SimInfo
 
 /// Every resident's travel, on `bodies` at `stages`.
 pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, String> {
-    let rig: Value = serde_json::from_str(&public("assets/characters/rig.json")?).map_err(|e| e.to_string())?;
+    let rig: Value =
+        serde_json::from_str(&public("assets/characters/rig.json")?).map_err(|e| e.to_string())?;
     let (content, assets) = world_files()?;
-    let who: Vec<(String, String, usize)> = bodies.iter().flat_map(|b| stages.iter().flat_map(move |s| (0..PHASES).map(move |p| (b.clone(), s.clone(), p)))).collect();
+    let who: Vec<(String, String, usize)> = bodies
+        .iter()
+        .flat_map(|b| {
+            stages
+                .iter()
+                .flat_map(move |s| (0..PHASES).map(move |p| (b.clone(), s.clone(), p)))
+        })
+        .collect();
     if who.len() > MAX_CHARACTERS {
-        return Err(format!("transitions: {} residents (max {MAX_CHARACTERS})", who.len()));
+        return Err(format!(
+            "transitions: {} residents (max {MAX_CHARACTERS})",
+            who.len()
+        ));
     }
-    let sims: Vec<SimInfo> = who.iter().enumerate().map(|(i, w)| sim(i, format!("{} {} {}", w.0, w.1, w.2), &w.0, &w.1)).collect::<Result<_, _>>()?;
-    let mut c = Characters::new(NoView { cam: Some([0.0, 1.6, 6.0, 1080.0, 0.8]), ..NoView::default() }, assets, Some(content.clone()), false, true);
+    let sims: Vec<SimInfo> = who
+        .iter()
+        .enumerate()
+        .map(|(i, w)| sim(i, format!("{} {} {}", w.0, w.1, w.2), &w.0, &w.1))
+        .collect::<Result<_, _>>()?;
+    let mut c = Characters::new(
+        NoView {
+            cam: Some([0.0, 1.6, 6.0, 1080.0, 0.8]),
+            ..NoView::default()
+        },
+        assets,
+        Some(content.clone()),
+        false,
+        true,
+    );
     if !block_on(c.init(&mut Public)) {
         return Err("transitions: no character set".into());
     }
     c.every_frame = true;
-    block_on(c.build(&mut Public, World { sims: &sims, ..World::default() }, Keep::None));
+    block_on(c.build(
+        &mut Public,
+        World {
+            sims: &sims,
+            ..World::default()
+        },
+        Keep::None,
+    ));
 
     let layout = layout(&content);
     let tick = 1.0 / layout.ticks_per_second;
     let cycle = (1.1 * 1.1) / PACE;
-    let walk_for = |phase: usize| ((WALK + cycle * phase as f64 / PHASES as f64) / tick).round() * tick;
+    let walk_for =
+        |phase: usize| ((WALK + cycle * phase as f64 / PHASES as f64) / tick).round() * tick;
     let k = &layout.sim;
     let snapshot = |snap: &mut [f32], n: f64| {
         let t = n * tick;
@@ -242,7 +297,14 @@ pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, 
             set(k.z, (i / 24) as f64 * 12.0 + PACE * walked);
             set(k.yaw, 0.0);
             set(k.pose, 0.0);
-            set(k.moving, if t > STAND && t - STAND < walk_for(w.2) { 1.0 } else { 0.0 });
+            set(
+                k.moving,
+                if t > STAND && t - STAND < walk_for(w.2) {
+                    1.0
+                } else {
+                    0.0
+                },
+            );
             set(k.partner, -1.0);
             set(k.object, -1.0);
             set(k.action, -1.0);
@@ -251,15 +313,39 @@ pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, 
     };
 
     // Each foot's two contact points at rest in its body's frame, the heel and the ball.
-    let bones: Vec<&str> = rig["bones"].as_array().ok_or("rig bones")?.iter().filter_map(Value::as_str).collect();
-    let parents: Vec<i64> = rig["parents"].as_array().ok_or("rig parents")?.iter().filter_map(Value::as_i64).collect();
-    let index = |name: &str| bones.iter().position(|b| *b == name).ok_or(format!("no bone {name}"));
+    let bones: Vec<&str> = rig["bones"]
+        .as_array()
+        .ok_or("rig bones")?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let parents: Vec<i64> = rig["parents"]
+        .as_array()
+        .ok_or("rig parents")?
+        .iter()
+        .filter_map(Value::as_i64)
+        .collect();
+    let index = |name: &str| {
+        bones
+            .iter()
+            .position(|b| *b == name)
+            .ok_or(format!("no bone {name}"))
+    };
     type Foot = (usize, [[f64; 3]; 2]);
     let mut feet: Vec<[Foot; 2]> = vec![];
     for w in &who {
         let b = &rig["bodies"][&w.0];
-        let s = if b["stage"].as_str() == Some(w.1.as_str()) { b } else { &b["stages"][&w.1] };
-        let rest: Vec<f64> = s["restT"].as_array().ok_or("restT")?.iter().filter_map(Value::as_f64).collect();
+        let s = if b["stage"].as_str() == Some(w.1.as_str()) {
+            b
+        } else {
+            &b["stages"][&w.1]
+        };
+        let rest: Vec<f64> = s["restT"]
+            .as_array()
+            .ok_or("restT")?
+            .iter()
+            .filter_map(Value::as_f64)
+            .collect();
         let pelvis_scale = s["pelvisScale"].as_f64().ok_or("pelvisScale")?;
         let joint = |name: &str| -> Result<[f64; 3], String> {
             let mut at = [0.0; 3];
@@ -273,8 +359,14 @@ pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, 
             Ok(at)
         };
         let one = |side: &str| -> Result<Foot, String> {
-            let (ankle, ball) = (joint(&format!("foot_{side}"))?, joint(&format!("ball_{side}"))?);
-            Ok((index(&format!("foot_{side}"))?, [[ankle[0], ball[1], ankle[2] - HEEL * pelvis_scale], ball]))
+            let (ankle, ball) = (
+                joint(&format!("foot_{side}"))?,
+                joint(&format!("ball_{side}"))?,
+            );
+            Ok((
+                index(&format!("foot_{side}"))?,
+                [[ankle[0], ball[1], ankle[2] - HEEL * pelvis_scale], ball],
+            ))
         };
         feet.push([one("l")?, one("r")?]);
     }
@@ -283,13 +375,28 @@ pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, 
         let (bone, points) = &feet[i][side];
         let at = points[point];
         let d = i * width * 4 + bone * BONE_FLOATS;
-        std::array::from_fn(|r| f64::from(poses[d + r * 4]) * at[0] + f64::from(poses[d + r * 4 + 1]) * at[1] + f64::from(poses[d + r * 4 + 2]) * at[2] + f64::from(poses[d + r * 4 + 3]))
+        std::array::from_fn(|r| {
+            f64::from(poses[d + r * 4]) * at[0]
+                + f64::from(poses[d + r * 4 + 1]) * at[1]
+                + f64::from(poses[d + r * 4 + 2]) * at[2]
+                + f64::from(poses[d + r * 4 + 3])
+        })
     };
 
     let cap = layout.capacity as usize;
     let (mut prev, mut curr) = (vec![0f32; cap], vec![0f32; cap]);
     let mut shadows = vec![0f32; MAX_CHARACTERS * 16];
-    let mut out: Vec<FootTravel> = who.iter().map(|w| FootTravel { body: w.0.clone(), stage: w.1.clone(), phase: w.2, start: [0.0; 2], stop: [0.0; 2], walk: [0.0; 2] }).collect();
+    let mut out: Vec<FootTravel> = who
+        .iter()
+        .map(|w| FootTravel {
+            body: w.0.clone(),
+            stage: w.1.clone(),
+            phase: w.2,
+            start: [0.0; 2],
+            stop: [0.0; 2],
+            walk: [0.0; 2],
+        })
+        .collect();
     let seconds = STAND + WALK + cycle + REST;
     let mut last = vec![[[[f64::NAN; 3]; 2]; 2]; who.len()];
     let mut floor = vec![[[f64::INFINITY; 2]; 2]; who.len()];
@@ -304,7 +411,14 @@ pub fn measure(bodies: &[String], stages: &[String]) -> Result<Vec<FootTravel>, 
         }
         let now = 1000.0 + t * 1000.0;
         c.set_clock_ms(now);
-        let frame = ResidentFrame { prev: &prev, curr: &curr, alpha: t / tick - n, steps: 1.0, layout: &layout, now };
+        let frame = ResidentFrame {
+            prev: &prev,
+            curr: &curr,
+            alpha: t / tick - n,
+            steps: 1.0,
+            layout: &layout,
+            now,
+        };
         c.update(&frame, &|_, _, _| true, &mut shadows, f64::INFINITY, None);
         let poses = c.data();
         for (i, w) in who.iter().enumerate() {
@@ -353,9 +467,21 @@ pub fn summarise(travel: &[FootTravel]) -> Vec<Summary> {
             let g = &groups[k];
             let of = |f: fn(&FootTravel) -> [f64; 2]| {
                 let worst: Vec<f64> = g.iter().map(|t| f(t)[0].max(f(t)[1])).collect();
-                (worst.iter().sum::<f64>() / worst.len() as f64, worst.iter().copied().fold(0.0, f64::max))
+                (
+                    worst.iter().sum::<f64>() / worst.len() as f64,
+                    worst.iter().copied().fold(0.0, f64::max),
+                )
             };
-            Summary { body: g[0].body.clone(), stage: g[0].stage.clone(), start: of(|t| t.start), stop: of(|t| t.stop), walk: g.iter().map(|t| t.walk[0].max(t.walk[1])).fold(0.0, f64::max) }
+            Summary {
+                body: g[0].body.clone(),
+                stage: g[0].stage.clone(),
+                start: of(|t| t.start),
+                stop: of(|t| t.stop),
+                walk: g
+                    .iter()
+                    .map(|t| t.walk[0].max(t.walk[1]))
+                    .fold(0.0, f64::max),
+            }
         })
         .collect()
 }
@@ -368,7 +494,11 @@ mod tests {
     fn a_walking_start_and_stop_keep_the_feet_within_the_limits() {
         let s = summarise(&measure(&["male".to_string()], &["youngAdult".to_string()]).unwrap());
         assert_eq!(s.len(), 1);
-        assert!(s[0].start.1 <= TRAVEL_LIMIT.0 && s[0].stop.1 <= TRAVEL_LIMIT.1, "{:?}", (s[0].start, s[0].stop));
+        assert!(
+            s[0].start.1 <= TRAVEL_LIMIT.0 && s[0].stop.1 <= TRAVEL_LIMIT.1,
+            "{:?}",
+            (s[0].start, s[0].stop)
+        );
         assert!(s[0].start.1 > 0.0, "the feet were measured");
     }
 }
