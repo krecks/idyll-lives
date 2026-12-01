@@ -107,3 +107,16 @@ Game:
 Sizes:
 - client.wasm 7.21 MB gzip (+4.7 %, editor rules linked in; baseline moved), budget 10 MB. client-shell 83,834 B.
 Older open points above (step 5 as the TS's, step 3 speed, town-day GPU, the small ones, P2 leftovers) unchanged.
+
+## After p4-editor-2 (2026-12-01: U-07G partial, U-07H partial; both merged, 811ad1128)
+Needed for P4:
+- Edited town shown at step 3: RS 2.5–3.1 s vs TS 0.7–2.4 s (was 7.3–9.1). ~1.3 s is sim-core `World::new` (670 ms native, 45 % in `objects_reaching`, which scans every object per object placed); ~1 s is taking the town on in one client frame. "Move a lot" still rebuilds the lot in view (6.6 s), cause not found.
+- Re-run create.mjs's edit session (both thread modes) on the merged tree: U-07H's runs stopped at "back to step 2" on the Birch Street fault, which U-07G fixed in both clients (renames carried by line); not yet run together.
+- Step 2 "Move the town" not built.
+Look:
+- Step 2 pairs 6.7 / 12 % (was 23.5 / 59); edit pairs 6.3–8.1 / 11–15 %; flats close-up 17–19 / 41–43 % (TS and RS put a different building in a different spot). 740×1000 edit pairs 61–68 mean (narrow layout: U-07I's item e).
+Other:
+- RS "Beside streets only" is `[role="checkbox"]` (no checkbox input in the shell mirror without growing the shell).
+- The lot in view's things keep the old game's ids after an in-place update (harmless on the paused stage).
+- Fixed on the way: contact map black after a resize (roads, water, houses dark in the game's town view too); clouds' shadows still in the menus' town.
+- Full workspace nextest (78fb462bb): 3,709 / 3,711; sim-core `content::load::refuses_content_that_would_break_the_game` and `save::numbers_out_of_range_load_in_range` fail only in the whole-workspace run (pass alone and in sim-core runs): find the shared state. Clippy: `ll-tools` unused dependency `client-logic`.
