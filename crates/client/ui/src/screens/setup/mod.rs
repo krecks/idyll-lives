@@ -418,11 +418,13 @@ fn tags(b: &mut Build, s: &mut Setup) {
                 .align(AlignItems::CENTER)
                 .justify(JustifyContent::FLEX_END);
             b.with(anchor, |b| {
-                let dot = match t.kind {
-                    "home" => rgb(0x5b7cfa, 1.0),
-                    "mine" => rgb(0xe0a526, 1.0),
-                    "sale" => rgb(0x2f8a5b, 1.0),
-                    _ => rgb(0x8a6fd1, 1.0),
+                // (`--tag-home`, `--tag-sale`, `--tag-park`, a ring of it round the dot; white on the player's own.)
+                let (dot, ring) = match t.kind {
+                    _ if t.selected => (0xffffff, 0.35),
+                    "home" => (0x5b7cfa, 0.25),
+                    "mine" => (0xffffff, 0.35),
+                    "sale" => (0xe9a23b, 0.3),
+                    _ => (0x43a96b, 0.3),
                 };
                 let name = if t.sub.is_empty() {
                     t.title.clone()
@@ -458,13 +460,18 @@ fn tags(b: &mut Build, s: &mut Setup) {
                     ))
                     .sense(FOCUSABLE);
                 let r = b.with(tag, |b| {
-                    b.add(
-                        El::new()
-                            .key("dot")
-                            .size(TAG_DOT, TAG_DOT)
-                            .fixed()
-                            .bg(dot, TAG_DOT / 2.0),
-                    );
+                    // (The ring is the dot's shadow in the TS: round it, not in the layout.)
+                    let w = TAG_DOT * 0.3;
+                    let ringed = El::new()
+                        .key("dot")
+                        .size(TAG_DOT + 2.0 * w, TAG_DOT + 2.0 * w)
+                        .margin(-w, -w, -w, -w)
+                        .fixed()
+                        .center()
+                        .bg(rgb(dot, ring), TAG_DOT / 2.0 + w);
+                    b.with(ringed, |b| {
+                        b.add(El::new().size(TAG_DOT, TAG_DOT).bg(rgb(dot, 1.0), TAG_DOT / 2.0));
+                    });
                     b.with(El::column().key("text").gap(TAG_LINES), |b| {
                         b.add(El::text(&t.title, TAG_TITLE, TEXT_STRONG).key("title"));
                         if !t.sub.is_empty() {
