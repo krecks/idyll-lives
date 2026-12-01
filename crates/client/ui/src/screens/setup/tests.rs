@@ -213,12 +213,11 @@ fn step_four_offers_cards_with_faces_and_plays_the_one_chosen() {
         .filter(|n| Page::attr(n, "role") == Some("img"))
         .count();
     assert_eq!(images, 1);
-    // "Create your own" is shown, not to be pressed (Creation is not in).
+    // "Create your own" opens Creation; so does the way on while no card is chosen; a card looked at names its household.
     let own = page.named("Create your own");
-    assert!(Page::attr(&own, "disabled").is_some());
-    // No card chosen: the way on waits (Creation is not in); a card looked at names its household.
+    assert!(Page::attr(&own, "disabled").is_none());
     let way = page.classed("primary").pop().expect("the way on");
-    assert!(Page::attr(&way, "disabled").is_some());
+    assert_eq!(way.name, "Create your own →");
     let pick = page.named("Look at the Bergs' home");
     page.click(&pick);
     assert_eq!(page.asks(), vec![Ask::Look("9:1".into())]);
@@ -244,6 +243,8 @@ fn step_five_moves_in() {
             family: "Novak".into(),
             living: "Living at 4 Mill Lane".into(),
             house: "A cottage".into(),
+            staying: true,
+            chosen: "4".into(),
             ..Home::default()
         },
         ..Setup::default()
@@ -357,4 +358,107 @@ fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
     assert_eq!(page.classed("selected").len(), 1);
     page.click(&tags[1].clone());
     assert_eq!(page.asks(), vec![Ask::Tag(7)]);
+}
+
+fn creator() -> Setup {
+    use client_logic::creator::{Card, MemberRow, View};
+    let view = View {
+        eyebrow: "Step 4 of 5 · Household".into(),
+        back: "Households".into(),
+        next: "Choose a home →".into(),
+        family: "Lind".into(),
+        members: vec![
+            MemberRow {
+                name: "Ada".into(),
+                ..MemberRow::default()
+            },
+            MemberRow {
+                name: "Bo".into(),
+                ..MemberRow::default()
+            },
+        ],
+        max_members: 8,
+        bonds_tab: true,
+        name: "Ada".into(),
+        randomize: "Randomize Ada".into(),
+        traits: vec![Card {
+            id: "neat".into(),
+            label: "Neat".into(),
+            desc: "Tidy".into(),
+            ..Card::default()
+        }],
+        ..View::default()
+    };
+    Setup {
+        step: Step::Household,
+        ready: true,
+        creator: Some(Creator {
+            view,
+            hear: "Hear Ada".into(),
+            ..Creator::default()
+        }),
+        ..Setup::default()
+    }
+}
+
+#[test]
+fn creation_shows_its_members_and_tabs_and_asks_for_each_change() {
+    use client_logic::creator::Edit;
+    let mut page = Page::new(creator());
+    assert_eq!(page.classed("cas").len(), 1, "Creation covers the steps");
+    let tabs: Vec<Node> = page
+        .nodes()
+        .into_iter()
+        .filter(|n| Page::attr(n, "role") == Some("tab"))
+        .collect();
+    assert_eq!(tabs.len(), 5, "Identity, Look, Traits, Perks, Bonds");
+    assert_eq!(Page::attr(&tabs[0], "aria-selected"), Some("true"));
+    page.click(&tabs[1]);
+    assert_eq!(page.asks(), vec![Ask::Edit(Edit::Tab(1))]);
+    let add = page.named("Add member");
+    page.click(&add);
+    assert_eq!(page.asks(), vec![Ask::Edit(Edit::Add)]);
+    let next = page.named("Choose a home →");
+    page.click(&next);
+    assert_eq!(page.asks(), vec![Ask::CreatorNext]);
+    let back = page.named("Households");
+    page.click(&back);
+    assert_eq!(page.asks(), vec![Ask::CreatorBack]);
+    // Problems are said once asked for.
+    if let Some(c) = &mut page.setup.creator {
+        c.view.problems = vec!["Give your household a name".into()];
+    }
+    page.frame();
+    assert!(
+        page.nodes()
+            .iter()
+            .any(|n| Page::attr(n, "role") == Some("alert"))
+    );
+}
+
+#[test]
+fn step_four_s_own_card_opens_creation_then_plays_the_household_made() {
+    let mut setup = creator();
+    setup.creator = None;
+    let mut page = Page::new(setup);
+    let own = page.named("Create your own");
+    page.click(&own);
+    assert_eq!(page.asks(), vec![Ask::Create]);
+    page.setup.own = Some(Offer {
+        key: "own".into(),
+        name: "Lind".into(),
+        members: vec![Member {
+            name: "Ada".into(),
+            ..Member::default()
+        }],
+        ..Offer::default()
+    });
+    page.frame();
+    assert_eq!(page.classed("made").len(), 1);
+    let change = page.named("Change");
+    page.click(&change);
+    assert_eq!(page.asks(), vec![Ask::Create]);
+    let pick = page.named("Choose your own household, the Linds");
+    page.click(&pick);
+    assert_eq!(page.asks(), vec![Ask::ChooseOwn]);
 }

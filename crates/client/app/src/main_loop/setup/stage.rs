@@ -80,6 +80,8 @@ pub struct Stage {
     pub clicked: Option<Option<usize>>,
     /// The lots tagged, by plot, and the words each tag was measured for.
     pinned: std::collections::BTreeMap<usize, u64>,
+    /// Behind Creation: the closer, slower shot (U-07F).
+    pub create: bool,
 }
 
 impl Stage {
@@ -423,11 +425,18 @@ impl Stage {
         if let Some(e) = &resize {
             view.event(e);
         }
+        // (Behind Creation the light of its own hour, as the menus' `create` shot has it.)
+        view.stage = Some(if self.create {
+            client_game::menu::CREATE_MINUTE
+        } else {
+            client_game::menu::OVERVIEW_MINUTE
+        });
         if !self.shown && view.shown() {
             let first = *self.first.get_or_insert(now);
             self.shown = !view.busy() || now - first >= SETTLE_MAX_MS;
         }
         let shot = match focus {
+            _ if self.create => Shot::Create,
             Some(plot) => Shot::Lot {
                 plot,
                 frame: frame.clone(),

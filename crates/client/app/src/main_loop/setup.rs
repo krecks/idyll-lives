@@ -10,12 +10,14 @@ mod faces;
 mod stage;
 
 use client_base::content_index::Content;
+use client_base::household_types::HouseholdDraft;
 use client_base::noise::{Mulberry32, mulberry32};
 use client_base::protocol_town::{RoadKind, TownSize, Villages};
 use client_base::protocol_ui::Lifespan;
 use client_base::protocol_world::GameKind;
 use client_game::host::GameData;
 use client_game::jobs::{LayAsk, TownJob, TownJobs, TownResult};
+use client_logic::creator::Creation;
 use client_logic::homes::{HomeRef, home_key, home_offers};
 use client_logic::new_game::{
     Chosen, LayoutLike, MoveIn, NewGameRequest, code_from, first_code, fitted, land_key,
@@ -24,7 +26,10 @@ use client_logic::new_game::{
 };
 use client_render::frame::{Frame, Renderer};
 use client_render::pipelines::{Layouts, Set};
-use client_ui::screens::setup::{Ask, Choices, Home, HomeRow, Making, Member, Offer, Setup, Step};
+use client_render::preview::stage::CreatorStage;
+use client_ui::screens::setup::{
+    Ask, Choices, Creator, Home, HomeRow, Making, Member, Offer, Setup, Step,
+};
 use client_worldgen::people::{
     NEIGHBOUR_CAP, People, households_at_most, people_streams, populate,
 };
@@ -162,6 +167,22 @@ pub struct NewGame {
     play: Option<HomeRef>,
     /// Step 5's home chosen for the household played (None: its own).
     chosen: Option<HomeRef>,
+    /// The household made in Creation (played when `play` is None), and Creation while it is open (U-07F).
+    own: Option<HouseholdDraft>,
+    creation: Option<Creation>,
+    /// Creation's stage (R-20's, row 0 of the faces' studio): the look on it (its key), whether it draws this frame,
+    /// the drag across it, how often its picture was made (the painter takes the new one).
+    creator: CreatorStage,
+    creator_look: String,
+    creator_draws: bool,
+    creator_drag: Option<[f32; 2]>,
+    creator_built: bool,
+    pub creator_made: u32,
+    /// A sample of the member's voice asked (the shell plays it), and icons Creation shows (the shell fetches them).
+    pub hear: Option<(String, client_base::voices::VoiceParams)>,
+    pub icons: Vec<String>,
+    /// Residents' voices are on (Settings; Creation's voice note says so).
+    pub voices_on: bool,
     mode: GameKind,
     lifespan: Lifespan,
     /// The newest job (an older one's answer is dropped, its ask cancelled), and the waker of the one running.
@@ -270,6 +291,17 @@ impl NewGame {
             offer_page: 0,
             play: None,
             chosen: None,
+            own: None,
+            creation: None,
+            creator: CreatorStage::default(),
+            creator_look: String::new(),
+            creator_draws: false,
+            creator_drag: None,
+            creator_built: false,
+            creator_made: 0,
+            hear: None,
+            icons: Vec::new(),
+            voices_on: false,
             mode: GameKind::Living,
             lifespan: Lifespan::Normal,
             newest: Rc::default(),
@@ -297,6 +329,17 @@ impl NewGame {
             #[cfg(feature = "bench")]
             fills: (0, 0.0),
         };
+        // (Bench builds: `?household=` the household made in Creation already, as the tools set the TS's
+        // `app.household`, so both clients' Creation open on the same one.)
+        #[cfg(feature = "bench")]
+        {
+            me.own = search
+                .trim_start_matches('?')
+                .split('&')
+                .find_map(|p| p.strip_prefix("household="))
+                .and_then(|v| js_sys::decode_uri_component(v).ok())
+                .and_then(|v| serde_json::from_str(&String::from(v)).ok());
+        }
         me.ui.making = Some(Making {
             title: "A new land".into(),
             steps: LAND_STEPS.to_vec(),
@@ -788,6 +831,11 @@ impl NewGame {
                     self.build();
                 }
                 Ask::Next => self.next(),
+                // (Back from a household made in Creation's home: Creation again.)
+                Ask::Back if self.ui.step == Step::Home && self.play.is_none() => {
+                    self.ui.step = Step::Household;
+                    self.create();
+                }
                 Ask::Back => self.back(),
                 Ask::ShowOthers => {
                     if let Some((town, _)) = &self.lived {
@@ -834,6 +882,36 @@ impl NewGame {
                     ][i.min(3)];
                 }
                 Ask::MoveIn => request = self.request(),
+                Ask::Create => self.create(),
+                Ask::ChooseOwn => self.choose_own(),
+                Ask::Edit(edit) => {
+                    if let (Some(c), Some(data)) = (&mut self.creation, &self.data) {
+                        let said = c.apply(edit, &data.0.content, &data.0.palettes, &mut random);
+                        if said.face {
+                            self.creator.zoom_to(1.0);
+                        }
+                        if said.hear {
+                            self.hear_sample();
+                        }
+                    }
+                }
+                Ask::CreatorBack => {
+                    if let Some(c) = self.creation.take() {
+                        self.own = Some(c.household);
+                    }
+                    self.stage.create = false;
+                }
+                Ask::CreatorNext => {
+                    if let (Some(c), Some(data)) = (&mut self.creation, &self.data)
+                        && c.next(&data.0.content)
+                    {
+                        self.own = self.creation.take().map(|c| c.household);
+                        self.stage.create = false;
+                        self.choose_own();
+                    }
+                }
+                Ask::Zoom(z) => self.creator.zoom_to(z),
+                Ask::Hear => self.hear_sample(),
             }
         }
         self.fill();
@@ -928,8 +1006,135 @@ impl NewGame {
     /// Move in's request: the household played staying in its home (`host::default_request`'s choice, with the
     /// player's game mode and lifespan).
     fn request(&self) -> Option<NewGameRequest> {
-        let own = self.play?;
+        let Some(own) = self.play else {
+            // (A household made in Creation: into the home chosen for it.)
+            let (town, _) = self.lived.as_ref()?;
+            return Some(move_in_request(&MoveIn {
+                town: town.clone(),
+                home: self.chosen?,
+                household: self.own.clone()?,
+                from: None,
+                empty_lot: false,
+                mode: self.mode,
+                lifespan: self.lifespan,
+                people_seed: Some(people_seed_of(&self.code.code())),
+            }));
+        };
         self.request_to(own, self.chosen.unwrap_or(own))
+    }
+
+    /// Creation opened on the household made there before (else a new one of two), named unlike the town's.
+    fn create(&mut self) {
+        let (Some(data), Some((town, _))) = (&self.data, &self.lived) else {
+            return;
+        };
+        let avoid = town
+            .households
+            .iter()
+            .map(|h| h.household.name.clone())
+            .collect();
+        let (content, palettes) = (&data.0.content, &data.0.palettes);
+        let c = Creation::new(
+            content,
+            palettes,
+            self.own.clone(),
+            avoid,
+            true,
+            &mut random,
+        );
+        self.creation = Some(c);
+        self.ui.focus = None;
+        self.stage.create = true;
+        self.creator = CreatorStage::default();
+        self.creator_look.clear();
+        self.creator_built = false;
+        // (The icons the editor shows: traits, perks, the genders', the stage's and the voice's.)
+        self.icons = content
+            .traits
+            .iter()
+            .map(|t| t.icon.clone())
+            .chain(content.perks.iter().map(|p| p.icon.clone()))
+            .chain(
+                content
+                    .genders
+                    .iter()
+                    .map(|g| format!("icon.gender.{}", g.id)),
+            )
+            .chain(["icon.ui.body", "icon.ui.face", "icon.ui.undo"].map(String::from))
+            .collect();
+    }
+
+    /// The household made in Creation, on to step 5: the home chosen last time if it is still for sale, else the one it
+    /// can afford nearest the main town's middle (`ChooseHome`'s `onMount`).
+    fn choose_own(&mut self) {
+        let (Some(own), Some(data), Some((town, _))) = (&self.own, &self.data, &self.lived) else {
+            return;
+        };
+        let (content, t) = (&data.0.content, &data.0.templates);
+        let vacant: Vec<_> = home_offers(content, t, town)
+            .into_iter()
+            .filter(|o| !client_logic::homes::lived_in(town, o.home))
+            .collect();
+        let jobs: Vec<client_worldgen::wealth::Member> = own
+            .members
+            .iter()
+            .map(|m| client_worldgen::wealth::Member {
+                age: m.age,
+                job: m.job.as_ref(),
+            })
+            .collect();
+        let savings = client_worldgen::wealth::savings_of(content, &jobs);
+        let creative = self.mode == GameKind::Creative;
+        if !self
+            .chosen
+            .is_some_and(|c| vacant.iter().any(|o| o.home == c))
+        {
+            let (cx, cz) = match town.open.as_ref().and_then(|o| o.areas.first()) {
+                Some(a) => (a.x + a.w / 2.0, a.z + a.d / 2.0),
+                None => (town.width / 2.0, town.depth / 2.0),
+            };
+            let near = |o: &client_logic::homes::HomeOffer| {
+                (if o.lot.area.unwrap_or(0.0) == 0.0 {
+                    0.0
+                } else {
+                    1e6
+                }) + (o.lot.x - cx).hypot(o.lot.z - cz)
+            };
+            self.chosen = vacant
+                .iter()
+                .filter(|o| creative || o.price <= savings)
+                .min_by(|p, q| {
+                    near(p)
+                        .total_cmp(&near(q))
+                        .then(p.price.total_cmp(&q.price))
+                })
+                .map(|o| o.home);
+        }
+        self.play = None;
+        self.ui.focus = None;
+        self.ui.step = Step::Home;
+    }
+
+    /// A sample line in the member's own voice at their age (a baby's as the child they'll be): asked of the shell.
+    fn hear_sample(&mut self) {
+        let Some(c) = &self.creation else { return };
+        let (Some(data), sim) = (&self.data, c.sim()) else {
+            return;
+        };
+        let stage = client_logic::creator::voice_stage(&data.0.content, sim.age);
+        let params = client_base::voices::voice_for(
+            0.0,
+            Some(&sim.gender),
+            stage.as_deref(),
+            sim.appearance.voice.as_ref(),
+        );
+        let name = sim.name.trim();
+        let text = if name.is_empty() {
+            "Hi! This is how I sound.".to_string()
+        } else {
+            format!("Hi, I'm {name}! This is how I sound.")
+        };
+        self.hear = Some((text, params));
     }
 
     /// Move in's request for the household of `home` staying in it.
@@ -939,33 +1144,36 @@ impl NewGame {
 
     /// Step 5's home chosen by its key (`HomeRow::key`; their own: they stay).
     fn choose_home(&mut self, key: &str) {
-        let (Some(own), Some(data), Some((town, _))) = (self.play, &self.data, &self.lived) else {
+        let (Some(data), Some((town, _))) = (&self.data, &self.lived) else {
             return;
         };
+        let own = self.play;
         let homes = home_offers(&data.0.content, &data.0.templates, town);
         if let Some(h) = homes.iter().find(|h| h.key == key)
-            && (h.home == own || !client_logic::homes::lived_in(town, h.home))
+            && (Some(h.home) == own || !client_logic::homes::lived_in(town, h.home))
         {
-            self.chosen = (h.home != own).then_some(h.home);
+            self.chosen = (Some(h.home) != own).then_some(h.home);
         }
     }
 
     /// Step 5: a click on lot `slot` of the stage chooses a home there (`home_on_lot`: the one chosen, their own, else
     /// the cheapest they can afford, else the cheapest).
     fn click_home(&mut self, slot: usize) {
-        let (Some(own), Some(data), Some((town, _))) = (self.play, &self.data, &self.lived) else {
+        let (Some(data), Some((town, _))) = (&self.data, &self.lived) else {
             return;
         };
         let (content, t) = (&data.0.content, &data.0.templates);
-        let Some(h) = town
-            .households
-            .iter()
-            .find(|h| h.slot as usize == own.slot && h.flat.map(|f| f as usize) == own.flat)
-        else {
-            return;
+        let from = self.play;
+        let household = match from {
+            Some(own) => town
+                .households
+                .iter()
+                .find(|h| h.slot as usize == own.slot && h.flat.map(|f| f as usize) == own.flat)
+                .map(|h| &h.household),
+            None => self.own.as_ref(),
         };
-        let jobs: Vec<client_worldgen::wealth::Member> = h
-            .household
+        let Some(household) = household else { return };
+        let jobs: Vec<client_worldgen::wealth::Member> = household
             .members
             .iter()
             .map(|m| client_worldgen::wealth::Member {
@@ -977,15 +1185,14 @@ impl NewGame {
         let creative = self.mode == GameKind::Creative;
         let choosable: Vec<_> = home_offers(content, t, town)
             .into_iter()
-            .filter(|o| o.home == own || !client_logic::homes::lived_in(town, o.home))
+            .filter(|o| Some(o.home) == from || !client_logic::homes::lived_in(town, o.home))
             .collect();
-        let dear =
-            |o: &client_logic::homes::HomeOffer| !creative && o.home != own && o.price > savings;
-        let chosen = Some(self.chosen.unwrap_or(own));
-        if let Some(o) =
-            client_logic::homes::home_on_lot(&choosable, slot, chosen, Some(own), &dear)
-        {
-            self.chosen = (o.home != own).then_some(o.home);
+        let dear = |o: &client_logic::homes::HomeOffer| {
+            !creative && Some(o.home) != from && o.price > savings
+        };
+        let chosen = self.chosen.or(from);
+        if let Some(o) = client_logic::homes::home_on_lot(&choosable, slot, chosen, from, &dear) {
+            self.chosen = (Some(o.home) != from).then_some(o.home);
         }
     }
 
@@ -1097,6 +1304,9 @@ impl NewGame {
             "making": self.ui.making.as_ref().map(|m| m.title.clone()), "heard": self.heard,
             "offers": self.ui.offers.len(), "faces": self.faces.answered, "stage": self.stage_said,
             "fills": { "count": self.fills.0, "ms": self.fills.1 },
+            "creator": self.creation.as_ref().map(|c| serde_json::json!({ "household": c.household, "active": c.active,
+                "tab": c.tab, "made": self.creator_made, "zoom": self.creator.zoom_target() })),
+            "own": self.own.as_ref().map(|h| h.name.clone()), "chosen": self.chosen.map(home_key),
         })
     }
 
@@ -1147,9 +1357,242 @@ impl NewGame {
         ])
     }
 
-    /// In the frame, before the screens: the faces the budgeter gave a slot.
+    /// In the frame, before the screens: the faces the budgeter gave a slot; Creation's stage when it moved.
     pub fn draw(&mut self, frame: &mut Frame) {
+        use client_render::preview::portraits::Stand;
+        if std::mem::take(&mut self.creator_draws)
+            && let Some(studio) = self.faces.studio()
+        {
+            studio.pose(frame.gpu, frame.now);
+            if studio.head_top(CreatorStage::ROW).is_some() && self.creator.picture.is_some() {
+                self.creator.draw(frame, studio);
+            }
+        }
         self.faces.draw(frame);
+    }
+
+    /// Creation as the screen shows it, and the household made there as step 4's own card shows it.
+    fn fill_creator(&mut self) {
+        let Some(data) = &self.data else { return };
+        let (content, palettes) = (&data.0.content, &data.0.palettes);
+        let faces = &mut self.faces;
+        let mut face_of = |m: &client_base::household_types::SimDraft| {
+            let appearance =
+                client_worldgen::household::look_at_age(content, palettes, &m.appearance, m.age);
+            faces.uv(client_render::preview::portraits::Look {
+                gender: m.gender.clone(),
+                appearance,
+                id: None,
+            })
+        };
+        self.ui.own = self.own.as_ref().map(|h| Offer {
+            key: "own".into(),
+            name: h.name.clone(),
+            members: h
+                .members
+                .iter()
+                .map(|m| Member {
+                    name: m.name.clone(),
+                    who: format!("{}, {}", m.name, m.age),
+                    face: face_of(m),
+                    ..Member::default()
+                })
+                .collect(),
+            ..Offer::default()
+        });
+        let Some(c) = &self.creation else {
+            self.ui.creator = None;
+            return;
+        };
+        let sim = c.sim();
+        let wardrobe = self.faces.wardrobe(&sim.gender);
+        let (bottoms, shoes) = (
+            self.faces.palette("palette.bottoms"),
+            self.faces.palette("palette.shoes"),
+        );
+        let view = c.view(
+            content,
+            palettes,
+            wardrobe.as_ref(),
+            [&bottoms, &shoes],
+            &content.economy.currency,
+        );
+        let mut face_of = |m: &client_base::household_types::SimDraft| {
+            let appearance =
+                client_worldgen::household::look_at_age(content, palettes, &m.appearance, m.age);
+            self.faces.uv(client_render::preview::portraits::Look {
+                gender: m.gender.clone(),
+                appearance,
+                id: None,
+            })
+        };
+        let faces = c.household.members.iter().map(&mut face_of).collect();
+        let (hearing, state, progress, error) = super::lot_view::saying();
+        let name = sim.name.trim();
+        let voices_on = self.voices_on;
+        let kept = self.ui.creator.take().unwrap_or_default();
+        self.ui.creator = Some(Creator {
+            hear: if hearing {
+                if state == "ready" {
+                    "One moment…".into()
+                } else {
+                    "Loading the voice…".into()
+                }
+            } else {
+                format!("Hear {}", if name.is_empty() { "it" } else { name })
+            },
+            hearing,
+            voice_note: client_logic::creator::voice_note(
+                state,
+                progress,
+                &error,
+                voices_on,
+                super::lot_view::voice_download_mb(),
+                view.grown_voice,
+            ),
+            view,
+            faces,
+            staged: self.creator_made > 0,
+            face_framed: self.creator.zoom_target() >= 0.5,
+            ..kept
+        });
+    }
+
+    /// Creation's stage before the frame: the member edited on row 0 of the faces' studio, the drag across the stage
+    /// turning them, framed for the box the screen laid out (interface px times `scale`, `ratio` device px each).
+    /// Whether another frame is wanted.
+    pub fn creator_frame(
+        &mut self,
+        now: f64,
+        renderer: &mut Renderer,
+        scale: f64,
+        ratio: f64,
+    ) -> bool {
+        let Some(c) = &self.creation else {
+            self.faces.keep = false;
+            return false;
+        };
+        self.faces.keep = true;
+        let Some(data) = &self.data else { return false };
+        let sim = c.sim();
+        let appearance = client_worldgen::household::look_at_age(
+            &data.0.content,
+            &data.0.palettes,
+            &sim.appearance,
+            sim.age,
+        );
+        let look = client_render::preview::portraits::Look {
+            gender: sim.gender.clone(),
+            appearance,
+            id: None,
+        };
+        let key = client_render::preview::portraits::look_key(&look, self.faces.shading);
+        let ui = self.ui.creator.as_ref();
+        let (rect, drag, double) = (
+            ui.and_then(|u| u.stage),
+            ui.and_then(|u| u.drag),
+            ui.is_some_and(|u| u.double),
+        );
+        let Some(studio) = self.faces.studio() else {
+            return true;
+        };
+        use client_render::preview::portraits::{Row, Stand};
+        if key != self.creator_look {
+            self.creator_look = key;
+            studio.set_rows(vec![(
+                CreatorStage::ROW,
+                Some(Row {
+                    close_up: true,
+                    ..Row::standing(look, 0.0)
+                }),
+            )]);
+            self.creator.touch();
+        }
+        let stage = &mut self.creator;
+        // (The screen's drag, as the stage's pointer: down, moves, up.)
+        match (self.creator_drag, drag) {
+            (None, Some(d)) => {
+                stage.pointer_down(1, 0.0, now);
+                stage.pointer_move(1, f64::from(d[0]), now);
+            }
+            (Some(_), Some(d)) => stage.pointer_move(1, f64::from(d[0]), now),
+            (Some(_), None) => stage.pointer_up(1, now),
+            (None, None) => {}
+        }
+        self.creator_drag = drag;
+        if double {
+            stage.double();
+        }
+        if let Some([_, _, w, h]) = rect {
+            stage.resize(f64::from(w) * scale, f64::from(h) * scale, ratio);
+        }
+        // (The member built on the row and posed once: drawn again, framed for their height.)
+        let built = studio.head_top(CreatorStage::ROW).is_some();
+        if built != self.creator_built {
+            self.creator_built = built;
+            stage.touch();
+        }
+        let (yaw, draws) = stage.direct(now, studio.head_top(CreatorStage::ROW));
+        if let Some(Some(r)) = studio.rows.get_mut(CreatorStage::ROW) {
+            r.yaw = yaw;
+        }
+        // (Posed while the row is built, so it stands there; drawn only once it does.)
+        if !built {
+            self.creator_draws = true;
+            return true;
+        }
+        if draws && rect.is_some() {
+            let made = stage.picture.as_ref().map(|p| p.texture.size());
+            client_render::preview::stage::Target::sized(
+                &mut stage.picture,
+                &renderer.gpu,
+                stage.size,
+            );
+            if stage.picture.as_ref().map(|p| p.texture.size()) != made {
+                self.creator_made += 1;
+                self.fill();
+            }
+            self.creator_draws = true;
+            renderer.gate.interface_changed();
+        }
+        // (The stage's hint fading: the screens built again each frame until it is gone.)
+        let hint = self
+            .ui
+            .creator
+            .as_ref()
+            .and_then(|c| c.shown_at)
+            .is_some_and(|at| now - at < 5100.0);
+        if hint {
+            self.shown += 1;
+        }
+        draws || hint
+    }
+
+    /// The stage's picture (the painter's `CREATOR_IMAGE`), once made.
+    pub fn creator_view(&self) -> Option<&client_render::device::wgpu::TextureView> {
+        self.creator.picture.as_ref().map(|p| &p.view)
+    }
+
+    /// Input the screens did not take: Creation's stage's wheel and keys while it is open (the town behind it stays as
+    /// it is), else the town stage's. Whether it was taken.
+    pub fn event(&mut self, event: &client_web::events::Input) -> bool {
+        use client_web::events::Input;
+        if self.creation.is_none() {
+            return self.stage_up() && self.stage.event(event);
+        }
+        match event {
+            Input::Wheel { dy, delta_mode, .. } => self.creator.wheel(*dy, u32::from(*delta_mode)),
+            Input::Key {
+                down: true,
+                key,
+                editable: false,
+                ..
+            } => {
+                self.creator.key(key);
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// The newest job's answer, kept as its step's world.
@@ -1215,6 +1658,7 @@ impl NewGame {
         #[cfg(feature = "bench")]
         let began = client_web::worker::now();
         self.fill_now();
+        self.fill_creator();
         self.shown += 1;
         self.faces_filled = (self.faces.answered, self.faces.shading);
         #[cfg(feature = "bench")]
@@ -1685,19 +2129,23 @@ impl NewGame {
                 "for sale".into(),
             ),
         ];
-        if u.step == Step::Home
-            && let Some(home) = self.play
-            && let Some(h) = town
+        // (Who moves: the household of the town played, from its home; or the one made in Creation, from nowhere.)
+        let mover = match self.play {
+            Some(home) => town
                 .households
                 .iter()
                 .find(|h| h.slot as usize == home.slot && h.flat.map(|f| f as usize) == home.flat)
+                .map(|h| (Some(home), &h.household)),
+            None => self.own.as_ref().map(|o| (None, o)),
+        };
+        if u.step == Step::Home
+            && let Some((from, household)) = mover
         {
-            let (street, _, _) = where_of(home);
+            let street = from.map(|home| where_of(home).0).unwrap_or_default();
             let money = |v: f64| client_logic::format::money(v, currency);
             // (What they have saved: a Living game's homes for sale past it are too dear.)
             let creative = self.mode == GameKind::Creative;
-            let jobs: Vec<client_worldgen::wealth::Member> = h
-                .household
+            let jobs: Vec<client_worldgen::wealth::Member> = household
                 .members
                 .iter()
                 .map(|m| client_worldgen::wealth::Member {
@@ -1709,16 +2157,16 @@ impl NewGame {
             // The homes to choose from: their own, and every one for sale.
             let choosable: Vec<&client_logic::homes::HomeOffer> = homes
                 .iter()
-                .filter(|o| o.home == home || held.binary_search(&o.key).is_err())
+                .filter(|o| Some(o.home) == from || held.binary_search(&o.key).is_err())
                 .collect();
             let dear = |o: &client_logic::homes::HomeOffer| {
-                !creative && o.home != home && o.price > savings
+                !creative && Some(o.home) != from && o.price > savings
             };
             let chosen = self
                 .chosen
                 .filter(|c| choosable.iter().any(|o| o.home == *c))
-                .unwrap_or(home);
-            let staying = chosen == home;
+                .or(from);
+            let staying = chosen.is_some() && chosen == from;
             let area_of =
                 |o: &client_logic::homes::HomeOffer| where_of(HomeRef::house(o.home.slot)).1;
             let bedrooms = |o: &client_logic::homes::HomeOffer| {
@@ -1727,20 +2175,21 @@ impl NewGame {
             };
             let rows = client_logic::homes::home_rows(
                 &choosable.iter().map(|o| (*o).clone()).collect::<Vec<_>>(),
-                Some(home),
+                from,
             );
             let for_sale = |slot: usize| {
                 rows.iter()
-                    .filter(|r| r.home.slot == slot && r.home != home)
+                    .filter(|r| r.home.slot == slot && Some(r.home) != from)
                     .count()
             };
             let rows: Vec<HomeRow> = rows
                 .iter()
                 .enumerate()
                 .map(|(i, r)| {
-                    let own = r.home == home;
-                    let first =
-                        i == 0 || rows[i - 1].home.slot != r.home.slot || rows[i - 1].home == home;
+                    let own = Some(r.home) == from;
+                    let first = i == 0
+                        || rows[i - 1].home.slot != r.home.slot
+                        || Some(rows[i - 1].home) == from;
                     let building = (r.home.flat.is_some() && first).then(|| {
                         let n = for_sale(r.home.slot);
                         if own {
@@ -1780,7 +2229,7 @@ impl NewGame {
                     }
                 })
                 .collect();
-            let picked = choosable.iter().find(|o| o.home == chosen);
+            let picked = choosable.iter().find(|o| Some(o.home) == chosen);
             let what = match picked {
                 Some(o) if o.home.flat.is_some() => format!(
                     "A flat · {}",
@@ -1791,7 +2240,7 @@ impl NewGame {
                     .unwrap_or_else(|| "An empty lot".into()),
                 None => String::new(),
             };
-            let cost = picked.map_or(price_of(chosen), |o| o.price);
+            let cost = picked.map_or(chosen.map_or(0.0, price_of), |o| o.price);
             let mut lines = Vec::new();
             if let Some(o) = picked {
                 lines.push((
@@ -1817,8 +2266,8 @@ impl NewGame {
                 if staying { "To spend" } else { "To build with" }.to_string(),
                 spend,
             ));
-            let family = h.household.name.clone();
-            let warn = if !creative && !staying && cost > savings {
+            let family = household.name.clone();
+            let warn = if !creative && !staying && chosen.is_some() && cost > savings {
                 format!(
                     "Too expensive: the {family}s have {} saved, {} short. Choose a home that costs less.",
                     money(savings),
@@ -1827,7 +2276,7 @@ impl NewGame {
             } else {
                 String::new()
             };
-            let note = if staying {
+            let note = if staying || from.is_none() {
                 String::new()
             } else {
                 format!(
@@ -1835,13 +2284,15 @@ impl NewGame {
                 )
             };
             // The tags (step 5): their own home, the one chosen, and the houses for sale they can afford.
-            labels.push(Label {
-                plot: home.slot,
-                title: "Their home".into(),
-                sub: street.clone(),
-                kind: "home",
-            });
-            if !staying {
+            if let Some(home) = from {
+                labels.push(Label {
+                    plot: home.slot,
+                    title: "Their home".into(),
+                    sub: street.clone(),
+                    kind: "home",
+                });
+            }
+            if let Some(chosen) = chosen.filter(|_| !staying) {
                 labels.push(Label {
                     plot: chosen.slot,
                     title: where_of(chosen).0,
@@ -1850,7 +2301,11 @@ impl NewGame {
                 });
             }
             for o in &choosable {
-                if o.home.flat.is_none() && o.home != home && o.home != chosen && !dear(o) {
+                if o.home.flat.is_none()
+                    && Some(o.home) != from
+                    && Some(o.home) != chosen
+                    && !dear(o)
+                {
                     let title = if creative {
                         "For sale".to_string()
                     } else {
@@ -1864,16 +2319,15 @@ impl NewGame {
                     });
                 }
             }
-            let (name, place, _) = where_of(chosen);
+            let (name, place, _) = chosen.map(where_of).unwrap_or_default();
             u.home = Home {
                 family,
-                members: h
-                    .household
-                    .members
-                    .iter()
-                    .map(|m| member(m, faces))
-                    .collect(),
-                living: format!("Living at {street}"),
+                members: household.members.iter().map(|m| member(m, faces)).collect(),
+                living: if from.is_some() {
+                    format!("Living at {street}")
+                } else {
+                    "Moving in".into()
+                },
                 area: place,
                 house: name,
                 price: String::new(),
@@ -1883,7 +2337,7 @@ impl NewGame {
                 note,
                 staying,
                 rows,
-                chosen: home_key(chosen),
+                chosen: chosen.map(home_key).unwrap_or_default(),
             };
         }
     }

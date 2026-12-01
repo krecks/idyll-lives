@@ -150,6 +150,9 @@ pub struct Field<'a> {
     pub class: &'a str,
     /// Takes the focus when it appears (a rename, a save's name).
     pub autofocus: bool,
+    /// A heading one can type in (Creation's household name, `.family`): 22 px bold, 44 high, its surface shown only
+    /// under the pointer or while typed in.
+    pub heading: bool,
 }
 
 impl<'a> Field<'a> {
@@ -182,6 +185,11 @@ impl<'a> Field<'a> {
 
     pub fn autofocus(mut self) -> Self {
         self.autofocus = true;
+        self
+    }
+
+    pub fn heading(mut self) -> Self {
+        self.heading = true;
         self
     }
 }
@@ -739,39 +747,49 @@ impl Build<'_> {
     /// A one-line text field (`.input`): a real `<input>` in the mirror, which is the field while it has the
     /// focus (caret, selection, composition, paste). `value` follows what is typed.
     pub fn field(&mut self, field: Field, value: &mut String) -> Typed {
-        const HEIGHT: f32 = 40.0;
         const PAD: f32 = 12.0;
+        let (style, height) = if field.heading {
+            (Style::new(22.0, 700), 44.0)
+        } else {
+            (BODY, 40.0)
+        };
         let own = key(("field", field.name));
         let id = self.id_of(own);
         let live = self.ui.focus == Some(id);
-        let (ascent, descent) = self.ui.text.ascent_descent(BODY.size);
+        // (A heading's surface and padding only under the pointer or while typed in.)
+        let bare = field.heading && !live && !self.held(id).0;
+        let (ascent, descent) = self.ui.text.ascent_descent(style.size);
         // (Where the browser puts the line of a field this high, so the text does not move at the hand-over.)
-        let top = ((HEIGHT - ascent - descent) / 2.0).round()
-            - ((self.ui.text.line_height(BODY) - ascent - descent) / 2.0).floor();
+        let top = ((height - ascent - descent) / 2.0).round()
+            - ((self.ui.text.line_height(style) - ascent - descent) / 2.0).floor();
         let (words, ink) = if value.is_empty() {
             (field.placeholder, TEXT_MUTED)
         } else {
             (value.as_str(), TEXT)
         };
         let mut el = self
-            .across(El::text(words, BODY, ink).key(own).h(HEIGHT).min_w(80.0))
-            .pad_ltrb(PAD, top, PAD, 0.0)
+            .across(El::text(words, style, ink).key(own).h(height).min_w(80.0))
+            .pad_ltrb(if bare { 0.0 } else { PAD }, top, PAD, 0.0)
             .clip()
-            .look(Look::fill(SURFACE, RADIUS_MD).border(
-                if live { 2.0 } else { 1.0 },
-                if live { ACCENT } else { HAIRLINE },
-            ))
+            .look(if bare {
+                Look::NONE
+            } else {
+                Look::fill(SURFACE, RADIUS_MD).border(
+                    if live { 2.0 } else { 1.0 },
+                    if live { ACCENT } else { HAIRLINE },
+                )
+            })
             .access(
                 Kind::Text {
-                    size: BODY.size,
-                    weight: BODY.weight,
+                    size: style.size,
+                    weight: style.weight,
                     color: 0x1d2230,
                     pad: PAD,
                     live,
                 },
                 field.name,
             )
-            .sense(sense::FOCUS);
+            .sense(sense::FOCUS | if field.heading { sense::HOVER } else { 0 });
         if let Some(label) = &mut el.label {
             label.hidden = live;
         }

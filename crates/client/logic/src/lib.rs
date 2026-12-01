@@ -4,6 +4,7 @@
 
 pub mod bench_flags;
 pub mod buy_catalog;
+pub mod creator;
 pub mod flat_build;
 pub mod format;
 pub mod game_controls;

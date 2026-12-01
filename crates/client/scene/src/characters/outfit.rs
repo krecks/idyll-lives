@@ -406,7 +406,7 @@ fn day_outfit(
     painted: bool,
 ) -> OutfitParams {
     let r = |k: f64| hash_int(id * 31.0 + k);
-    let has = |p: &str| body.garments.contains_key(p);
+    let has = |p: &str| body.garments.contains(p);
     let skin = skin_colour(appearance.map(|a| a.skin.as_str()));
     let skin_ref = body.skin_ref;
     // Fabric: the creator colour, a little less saturated-bright than the UI swatch.

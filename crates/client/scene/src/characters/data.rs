@@ -230,7 +230,8 @@ pub struct BodyData {
     pub pelvis_scale: f64,
     pub skin_ref: [f64; 3],
     pub parts: OrdMap<MeshPart>,
-    pub garments: BTreeMap<String, GarmentCut>,
+    /// In the file's order (the creator lists them so: `previews.wardrobe`).
+    pub garments: OrdMap<GarmentCut>,
     pub stages: BTreeMap<String, StageJson>,
     pub close_up: Option<CloseUpJson>,
     /// The body's skin in chunks (part name -> the garments that hide it completely).
@@ -365,7 +366,7 @@ struct BodyJson {
     grip: Option<[f64; 3]>,
     #[serde(rename = "skinRef")]
     skin_ref: Option<[f64; 3]>,
-    garments: Option<BTreeMap<String, GarmentCut>>,
+    garments: Option<OrdMap<GarmentCut>>,
     stage: Option<String>,
     stages: Option<BTreeMap<String, StageJson>>,
     #[serde(rename = "bodyChunks")]

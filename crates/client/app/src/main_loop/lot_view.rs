@@ -85,7 +85,8 @@ mod voices;
 #[cfg(feature = "bench")]
 pub use voices::thread_stats as voice_threads;
 pub use voices::{
-    Site as VoiceSite, hear_sample, set_site as set_voice_site, speed_test, tryout as voice_tryout,
+    Site as VoiceSite, download_mb as voice_download_mb, hear_sample, say, saying,
+    set_site as set_voice_site, speed_test, tryout as voice_tryout,
 };
 #[cfg(all(target_arch = "wasm32", feature = "bench"))]
 pub(crate) use voices::{hub_for, set_testing as voice_testing};
