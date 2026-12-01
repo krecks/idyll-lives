@@ -62,3 +62,15 @@
 - Pairs still outside the line (step 4 14.5 / 35 %, step 5 27.7 / 38 %): lot highlights (R-18), the stage's home drawn whole past TOWN_FROM, step 5's tags (TS: only chosen/home/hovered) and panel, tag looks, the menus' town as a game's lot view.
 - The footprints flash and the "nearly black" walls were not reproduced as described; the late sky file (5.5 mean when it lands) is fixed.
 - rs-setup's "buildAgain" lap reads ~20 ms in every build (baseline too): check whether the way on is live while a town is built again.
+
+## After P2-FAR (partial, merged 2026-12-01, 9d7554cf5)
+- 783 m High: 2,802 → 910 draws (TS ~1,050), pictures unchanged; the plan's 250 not met. To get there: join the land's tiles far off, leave the viewed lot's own things out of the town view (~250 commands), the models' copies in one region for the town (~250).
+
+## After P2-GPU (partial, merged 2026-12-01)
+- Medium GPU 3.0–3.2 / 3.3 / 4.0 ms against the budget 2.4 / 2.7 / 2.6 (TS 4.58 / 4.77 / 5.99); one quiet A/B round of the nine cells still to take.
+- Overview shot 3.59 mean / 9.9 % (line 2 / 5 %). Gate swings and parked rides not started. `post::tests::medium_draws_its_chain` (native GPU tests) not run on this tree.
+
+## After U-07C (accepted, merged 2026-12-01, 39b8a5989)
+- Step pairs with `--code` still outside the line (step 4 14.5 mean, lot shot 18.1): lot highlights, the stage's home drawn cut away instead of whole, step 5 tags every house for sale (TS: three lots), tag looks, the menus' town drawn as a game lot view.
+- rs-setup.mjs's Build again lap reads under 50 ms on every build: the tool or a live way on during the rebuild; not found out.
+- client.wasm release 6.74 MB gzip (baseline moved to 6,738,041).
