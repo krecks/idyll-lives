@@ -139,3 +139,10 @@ Other:
   14–16 and 7.5–9.4 / 18–24; step 4 12.7 / 30.7 and 16.4 / 33.7; step 5 26.8 / 31 and 29.6 / 42 (step 5's panel, not
   the frame). Not inside the line: the stage's renderer, step 5 as the TS's.
 - Sizes: client.wasm 7,271,148 B gzip (+24.6 KB); client-shell 83,834 B (unchanged).
+
+## After p4-abc (2026-12-01: U-07K accepted, U-07L partial, U-07M accepted; all merged, 8b350420b)
+- Stage pairs still over the line after U-07L (step 1 4.5, step 2 5.5, step 3 9.9, editor 7.5–8.3 mean; step 4 12.7, step 5 26.8): step 3's towns name lots differently (worldgen), grass gusts at each client's wind time (tool needs a held clock), land +1.4–2 of 255 lighter (cause not found), text kit glyphs, step 5's panel (not yet the TS's).
+- Windowless rooms: awake/asleep room sets empty on RS and `Lamps::set_dimmed` never called, so a windowless room stays dim by day with someone awake in it (R-07).
+- a21d11669 (p4/stage-look) committed 1,492 files of crates/target, removed again in 862a3cbf3 but still in history: rewrite before pushing. `/crates/target` now ignored.
+- create.mjs step 4's "Look at …" click on RS: fixed by U-07K (cards scrolled by the wheel); `a_narrow_canvas_stacks…` passes again.
+- Workspace nextest on the M1: 7 voice tests need `web/public/voice` in the M1 copy (not a code fault).

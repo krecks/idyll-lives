@@ -1,4 +1,5 @@
 /target
+/crates/target
 node_modules
 /web/dist
 /web/src/core/wasm-pkg
