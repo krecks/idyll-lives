@@ -414,6 +414,22 @@ fn a_focus_moving_next_door_plans_only_its_chunks_and_streaming_swaps_groups_who
         assert!(frames < 10);
         // (Meanwhile the old groups are what is shown.)
         assert_eq!(street.stats().groups, 1);
+        // The hour turns while they wait: the new plans' pane sets go into the meshes made of them, never into the
+        // old group's, which is smaller (`Lot::side_rewrite` holds a set within its mesh).
+        let minute = if frames % 2 == 1 {
+            22.0 * 60.0
+        } else {
+            13.0 * 60.0
+        };
+        street.set_light(
+            &mut lot,
+            &s.renderer.gpu,
+            lamps_at(minute),
+            [1.0, 0.8, 0.5],
+            minute,
+            2.0,
+            f64::from(frames) * 2000.0,
+        );
         draw(
             &mut s,
             &mut lot,

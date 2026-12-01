@@ -232,6 +232,13 @@ fn placed_in_a_lot_and_hidden_by_square() {
         let d = (0..3).map(|k| (c.centre[k] - inside[k]).powi(2)).sum::<f64>().sqrt() - c.reach;
         assert_eq!(is_hidden(&lot, &c.cards) == 0, d > super::SWITCH, "{d}");
     }
+    // The menus' town: every square as its trees, from however far.
+    plants.whole = true;
+    assert!(plants.frame(&mut lot, (5000.0, 5000.0), up, true));
+    for c in &plants.cells {
+        assert_eq!((is_hidden(&lot, &c.trees), is_hidden(&lot, &c.cards)), (0, c.cards.len()), "whole");
+    }
+    plants.whole = false;
     // Back over the town: the squares within reach shown again, no cards.
     plants.frame(&mut lot, (256.0, 256.0), inside, false);
     assert!(plants.cells.iter().all(|c| is_hidden(&lot, &c.cards) == c.cards.len()));
@@ -443,6 +450,7 @@ fn two_oaks(scene: &Scene) -> Plants {
         baker: None,
         instances: 0,
         dug: Vec::new(),
+        whole: false,
     }
 }
 

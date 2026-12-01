@@ -4,7 +4,9 @@
 //
 //   test     a bit a (slot, view): the instance is not hidden, has the view's flags, its sphere is inside the
 //            view's planes, the slot's mesh is the one its distance chooses, and the slot's kind (indexed batch or
-//            cluster) is the one the view draws that mesh by; a cluster's own sphere and normal cone on top.
+//            cluster) is the one the view draws that mesh by; a cluster's own sphere and normal cone on top. The
+//            flags are asked of a table of their own first (a word an instance): the 64-byte row of an instance
+//            they keep out of the view is never read.
 //   sum      the bits of each chunk of 64 words counted.
 //   prefix   a view's counts made running sums, chunk after chunk.
 //   base     a batch's count into its indirect arguments, and how many slots are seen before its first.
@@ -116,6 +118,8 @@ struct Batch {
 // Five words a (view, batch): the draw's indirect arguments; word 1 is the instance count.
 @group(0) @binding(9) var<storage, read_write> indirect: array<u32>;
 @group(0) @binding(10) var<storage, read_write> visible: array<u32>;
+// An instance's flags alone (`gpu/instances.rs` `Instances::flags`): `instances[i].flags`, a word a row.
+@group(0) @binding(11) var<storage, read> flag_rows: array<u32>;
 
 // The view is culled this frame (one not drawn keeps its lists and counts as they were).
 fn on(v: u32) -> bool {
@@ -142,10 +146,15 @@ struct Placed {
     scale: f32,
 }
 
+// Whether an instance with `flags` is let into view `v` at all: not hidden, the view's flags.
+fn let_in(flags: u32, v: u32) -> bool {
+    let need = params.view[v].need;
+    return (flags & HIDDEN) == 0u && (flags & need) == need && (flags & params.view[v].skip) == 0u;
+}
+
 fn place(inst: Instance, v: u32) -> Placed {
     var at = Placed(false, NONE, false, 1.0);
-    let need = params.view[v].need;
-    if ((inst.flags & HIDDEN) != 0u || (inst.flags & need) != need || (inst.flags & params.view[v].skip) != 0u) {
+    if (!let_in(inst.flags, v)) {
         return at;
     }
     // The instance's sphere: its nearest mesh's, whatever mesh is drawn (every level agrees on what is seen).
@@ -228,8 +237,11 @@ fn test(@builtin(global_invocation_id) id: vec3u) {
         }
         if (slot.instance != last) {
             last = slot.instance;
-            inst = instances[last];
-            at = place(inst, v);
+            at = Placed(false, NONE, false, 1.0);
+            if (let_in(flag_rows[last], v)) {
+                inst = instances[last];
+                at = place(inst, v);
+            }
         }
         // The slot's mesh is the one drawn, by the slot's kind (an indexed batch, or clusters).
         if (!at.seen || at.chosen != slot.mesh || (slot.cluster != NONE) != at.pulled) {

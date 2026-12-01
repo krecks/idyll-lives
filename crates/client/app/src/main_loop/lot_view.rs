@@ -3903,6 +3903,7 @@ impl LotView {
                 renderer.gate.scene_changed();
             }
             let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
+            plants.whole = self.menus.as_ref().is_some_and(|m| m.on);
             if plants.frame(lot, target, camera.eye.map(f64::from), self.town.0 > 0.0) {
                 renderer.gate.scene_changed();
             }
@@ -4040,13 +4041,21 @@ impl LotView {
             let [x, z, w, d] = v.plot;
             ViewRect { x, z, w, d }
         });
-        let square = self.shadow.follow(
-            view.as_ref(),
-            (cam.x, cam.z),
-            cam.radius,
-            self.datum.drawn(),
-            None,
-        );
+        let square = if self.menus.as_ref().is_some_and(|m| m.on) {
+            // (The menus' town: the map round what the camera sees, as PlayCanvas fits it there.)
+            let c = &self.play.camera;
+            let (eye, target) = c.drawn();
+            self.shadow
+                .overview(eye, target, (c.near(), c.far()), c.lens().fov, aspect)
+        } else {
+            self.shadow.follow(
+                view.as_ref(),
+                (cam.x, cam.z),
+                cam.radius,
+                self.datum.drawn(),
+                None,
+            )
+        };
         match (&mut self.lot, square) {
             (Some(lot), Some(square)) => {
                 lot.sun.set_square(square);
