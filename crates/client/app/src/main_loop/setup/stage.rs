@@ -55,7 +55,9 @@ enum Drag {
 /// The stage: the town's game on screen (and the key of the town it shows), the shots, the pointer and the keys.
 #[derive(Default)]
 pub struct Stage {
-    view: Option<LotView>,
+    /// (Boxed: a `LotView` is ~120 kB, and a `NewGame` holding it inline brought the client thread's 1 MB stack close
+    /// to its end in `ShellUi::frame`, D-02C.)
+    view: Option<Box<LotView>>,
     key: Option<String>,
     /// The town is drawn whole (or has had `SETTLE_MAX_MS` to be), and when its first picture was.
     pub shown: bool,
@@ -98,7 +100,7 @@ impl Stage {
     }
 
     /// The game of the town being made (`key`), started: shown from its first picture. (An older town's is dropped.)
-    pub fn start(&mut self, key: &str, mut view: LotView, now: f64) -> bool {
+    pub fn start(&mut self, key: &str, mut view: Box<LotView>, now: f64) -> bool {
         if !self.is(key) {
             return false;
         }
@@ -120,7 +122,7 @@ impl Stage {
 
     /// The game drawing the town, while it is on screen.
     pub fn view(&mut self) -> Option<&mut LotView> {
-        self.view.as_mut().filter(|_| self.shown)
+        self.view.as_deref_mut().filter(|_| self.shown)
     }
 
     fn resize(&self) -> Input {
@@ -148,7 +150,7 @@ impl Stage {
 
     /// The game drawing the town, shown or not yet (its frames make it).
     pub fn game(&mut self) -> Option<&mut LotView> {
-        self.view.as_mut()
+        self.view.as_deref_mut()
     }
 
     /// Input the screens did not take: the camera's, and lots picked. Whether the stage took it.

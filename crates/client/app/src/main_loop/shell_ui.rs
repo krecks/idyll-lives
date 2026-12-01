@@ -1577,14 +1577,14 @@ impl ShellUi {
                     if let Some(ng) = &mut self.setup {
                         match made {
                             Ok(made) => {
-                                let view = LotView::start_with(
+                                let view = Box::new(LotView::start_with(
                                     &self.url,
                                     sim,
                                     self.wake.clone(),
                                     (self.shell.settings.clone(), self.saves.clone()),
                                     &self.link,
                                     Some((Begin::Lot { lot: made.lot, seed: made.seed }, None)),
-                                );
+                                ));
                                 ng.stage.start(&key, view, now);
                             }
                             Err(why) => ng.stage_failed(&key, &why),
