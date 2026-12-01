@@ -970,9 +970,25 @@ impl<'a> TownStreet<'a> {
         self.kerbs_key.clone().unwrap()
     }
 
+    /// What the static parts are planned from (`plan_statics`): the kerbs' key but for what only the kerbs read (the
+    /// light poles, taxi bays and pull-overs, which another town's lots move: U-07J), and the levels.
     fn static_key_of(&mut self) -> String {
         if self.static_key.is_none() {
-            let k = format!("{}|{}", self.kerbs_key_of(), self.levels_key());
+            let text = format!(
+                "{:?}",
+                (
+                    &self.base.roads,
+                    &self.base.walk,
+                    &self.base.country,
+                    &self.base.trail,
+                    &self.junctions,
+                    self.w,
+                    self.d,
+                    self.options.ground,
+                    (self.options.has)(prop::FOUNTAIN)
+                )
+            );
+            let k = format!("{:x}|{}", hash_string(&text, FNV_OFFSET), self.levels_key());
             self.static_key = Some(k);
         }
         self.static_key.clone().unwrap()

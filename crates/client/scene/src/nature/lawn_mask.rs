@@ -466,9 +466,142 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
     {
         return None;
     }
-    let mut rects: Vec<TexelRect> = Vec::new();
-    let most = lawn_reach();
-    let mut add = |x0: f64, z0: f64, x1: f64, z1: f64, reach: f64| {
+    let (mut rects, most) = (Vec::new(), lawn_reach());
+    let mut add = adder(&mut rects, w, depth);
+    built_changes(was, world, &mut add, most, false);
+    // Things: matched by id past the lists' unchanged ends; one moved, resized, or now before one it was after, both
+    // where it was and where it is (the shade of two things over each other is laid in their order).
+    let (a, b) = (&was.objects, &world.objects);
+    let (s, ea, eb) = changed_middle(a, b);
+    let mut old: HashMap<u64, usize> = HashMap::new();
+    let mut order: Vec<u64> = Vec::new();
+    for (i, o) in a.iter().enumerate().take(ea).skip(s) {
+        let id = o.id.to_bits();
+        if old.insert(id, i).is_none() {
+            order.push(id);
+        }
+    }
+    let mut last: i64 = -1;
+    for o in &b[s..eb] {
+        let j = old.remove(&o.id.to_bits());
+        if let Some(j) = j {
+            if j as i64 > last && same_place(&a[j], o) {
+                last = j as i64;
+                continue;
+            }
+        }
+        thing(&mut add, o, most);
+        if let Some(j) = j {
+            thing(&mut add, &a[j], most);
+        }
+    }
+    for id in order {
+        if let Some(&j) = old.get(&id) {
+            thing(&mut add, &a[j], most);
+        }
+    }
+    drop(add);
+    if rects.len() <= MOST_RECTS {
+        return Some(merge_rects(rects));
+    }
+    Some(vec![rect_bounds(&rects)])
+}
+
+/// `lawn_changes` for another town on the same land taken on in place (New game's stage's edited town, U-07J), as the
+/// grass reads it (the ground's rows): what that gives up on is compared too: the streets, paths, fields and paving
+/// tile by tile (`unlawned`), the lots one by one, and things by where they stand (a new game numbers them afresh).
+/// None: another size.
+pub fn relaid_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<TexelRect>> {
+    let (w, depth) = (world.width, world.depth);
+    if was.width != w || was.depth != depth || was.storey_depth != world.storey_depth {
+        return None;
+    }
+    let (mut rects, most) = (Vec::new(), lawn_reach());
+    let mut add = adder(&mut rects, w, depth);
+    built_changes(was, world, &mut add, most, true);
+    let (a, b) = (unlawned(was, true), unlawned(world, true));
+    for (z, (ra, rb)) in a.chunks(w as usize).zip(b.chunks(w as usize)).enumerate() {
+        let mut x = 0;
+        while x < ra.len() {
+            let start = x;
+            while x < ra.len() && ra[x] != rb[x] {
+                x += 1;
+            }
+            if x > start {
+                add(start as f64, z as f64, (x - 1) as f64, z as f64, most);
+            }
+            x += 1;
+        }
+    }
+    let lot = |p: &client_base::protocol_town::PlotInfo| {
+        (
+            p.x, p.z, p.w, p.d, p.public, p.entry, p.house, p.roof, p.storeys, p.kind,
+        )
+    };
+    for (one, other) in [(was, world), (world, was)] {
+        for p in &one.plots {
+            if !other.plots.iter().any(|q| lot(q) == lot(p)) {
+                add(p.x, p.z, p.x + p.w - 1.0, p.z + p.d - 1.0, most);
+            }
+        }
+    }
+    let place = |o: &ObjectPlacement| {
+        let bits = |v: Option<f64>| v.map(f64::to_bits);
+        let off = o.offset.map(|[x, z]| (x.to_bits(), z.to_bits()));
+        let size = o.size.map(|v| v.map(f64::to_bits));
+        (
+            o.def.clone(),
+            [o.x, o.z, o.w, o.d, o.rot].map(f64::to_bits),
+            bits(o.lift),
+            off,
+            size,
+        )
+    };
+    // (A thing wholly indoors, as most are, the lawn never sees: another household's furniture changes nothing.)
+    let indoors = |t: &WorldStructure, o: &ObjectPlacement| {
+        let wu = t.width as usize;
+        o.offset.is_none_or(|v| v == [0.0, 0.0])
+            && o.x >= 0.0
+            && o.z >= 0.0
+            && (o.z as usize..(o.z + o.d) as usize).all(|z| {
+                (o.x as usize..(o.x + o.w) as usize)
+                    .all(|x| t.rooms.get(z * wu + x).is_some_and(|&r| r != 0))
+            })
+    };
+    let mut count: HashMap<_, (i32, &ObjectPlacement)> = HashMap::new();
+    for (t, by) in [(was, 1), (world, -1)] {
+        for o in t.objects.iter().filter(|o| !indoors(t, o)) {
+            count.entry(place(o)).or_insert((0, o)).0 += by;
+        }
+    }
+    for (n, o) in count.values() {
+        if *n != 0 {
+            thing(&mut add, o, most);
+        }
+    }
+    drop(add);
+    // (The ground's rows only: all the grass reads, `town_grass`. In one order whatever the things' were hashed in.)
+    let ground = ground_depth(world);
+    rects.retain_mut(|r| {
+        r[3] = r[3].min(ground - 1.0);
+        r[1] <= r[3]
+    });
+    rects.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let rects = merge_rects(rects);
+    Some(if rects.len() <= MOST_RECTS {
+        rects
+    } else {
+        vec![rect_bounds(&rects)]
+    })
+}
+
+/// A rectangle of tiles `reach` round `[x0, z0, x1, z1]`, kept within a town `w` × `depth`, into `rects`.
+fn adder(
+    rects: &mut Vec<TexelRect>,
+    w: f64,
+    depth: f64,
+) -> impl FnMut(f64, f64, f64, f64, f64) + '_ {
+    move |x0: f64, z0: f64, x1: f64, z1: f64, reach: f64| {
         let r: TexelRect = [
             (x0 - reach).max(0.0),
             (z0 - reach).max(0.0),
@@ -478,17 +611,38 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
         if r[0] <= r[2] && r[1] <= r[3] {
             rects.push(r);
         }
-    };
-    // (A thing's footprint, and as far again as it is moved off its tiles.)
-    let thing = |add: &mut dyn FnMut(f64, f64, f64, f64, f64), o: &ObjectPlacement| {
-        let off = o.offset.unwrap_or([0.0, 0.0]);
-        add(
-            o.x,
-            o.z,
-            o.x + o.w - 1.0,
-            o.z + o.d - 1.0,
-            most + (off[0].abs().max(off[1].abs()) / 100.0).ceil(),
-        );
+    }
+}
+
+/// A thing's footprint, and as far again as it is moved off its tiles.
+fn thing(add: &mut dyn FnMut(f64, f64, f64, f64, f64), o: &ObjectPlacement, most: f64) {
+    let off = o.offset.unwrap_or([0.0, 0.0]);
+    add(
+        o.x,
+        o.z,
+        o.x + o.w - 1.0,
+        o.z + o.d - 1.0,
+        most + (off[0].abs().max(off[1].abs()) / 100.0).ceil(),
+    );
+}
+
+/// `lawn_changes`' rooms, lot edges and floors (each told apart by where it is).
+/// `indoors`: rooms told apart only by whether a tile is in one (another town's rooms are numbered afresh; the lawn
+/// reads no more).
+fn built_changes(
+    was: &WorldStructure,
+    world: &WorldStructure,
+    add: &mut dyn FnMut(f64, f64, f64, f64, f64),
+    most: f64,
+    indoors: bool,
+) {
+    let (w, depth) = (world.width, world.depth);
+    let same = |a: u16, b: u16| {
+        if indoors {
+            (a != 0) == (b != 0)
+        } else {
+            a == b
+        }
     };
     // Rooms: the box round the tiles changed, storey by storey, and the things standing in it (outdoors or not now).
     if was.rooms != world.rooms {
@@ -496,7 +650,7 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
         let mut boxes: Vec<(i64, TexelRect)> = Vec::new();
         let wu = w as usize;
         for i in 0..wu * depth as usize {
-            if was.rooms[i] == world.rooms[i] {
+            if same(was.rooms[i], world.rooms[i]) {
                 continue;
             }
             let (x, z) = ((i % wu) as f64, (i / wu) as f64);
@@ -514,7 +668,7 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
             add(x0, z0, x1, z1, most);
             for o in &world.objects {
                 if o.x >= x0 && o.x <= x1 && o.z >= z0 && o.z <= z1 {
-                    thing(&mut add, o);
+                    thing(add, o, most);
                 }
             }
         }
@@ -572,41 +726,6 @@ pub fn lawn_changes(was: &WorldStructure, world: &WorldStructure) -> Option<Vec<
         |f| (f[1] * ww + f[0]) as i64,
         |f| add(f[0], f[1], f[0], f[1], most),
     );
-    // Things: matched by id past the lists' unchanged ends; one moved, resized, or now before one it was after, both
-    // where it was and where it is (the shade of two things over each other is laid in their order).
-    let (a, b) = (&was.objects, &world.objects);
-    let (s, ea, eb) = changed_middle(a, b);
-    let mut old: HashMap<u64, usize> = HashMap::new();
-    let mut order: Vec<u64> = Vec::new();
-    for (i, o) in a.iter().enumerate().take(ea).skip(s) {
-        let id = o.id.to_bits();
-        if old.insert(id, i).is_none() {
-            order.push(id);
-        }
-    }
-    let mut last: i64 = -1;
-    for o in &b[s..eb] {
-        let j = old.remove(&o.id.to_bits());
-        if let Some(j) = j {
-            if j as i64 > last && same_place(&a[j], o) {
-                last = j as i64;
-                continue;
-            }
-        }
-        thing(&mut add, o);
-        if let Some(j) = j {
-            thing(&mut add, &a[j]);
-        }
-    }
-    for id in order {
-        if let Some(&j) = old.get(&id) {
-            thing(&mut add, &a[j]);
-        }
-    }
-    if rects.len() <= MOST_RECTS {
-        return Some(merge_rects(rects));
-    }
-    Some(vec![rect_bounds(&rects)])
 }
 
 /// Whether a thing stands as it did, as far as the lawn goes (its kind, tiles, turn, size, offset, lift).

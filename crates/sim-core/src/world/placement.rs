@@ -338,7 +338,14 @@ impl World {
         }
         let at = crate::surface::middle(&self.content, &obj);
         let radius = self.content.objects[obj.def].radius;
-        match crate::surface::fit_on_top(&self.content, &self.objects, at, radius, &[]) {
+        let fit = match &self.placing {
+            Some(cells) => {
+                let near = cells.near_top(&self.content, &self.objects, at);
+                crate::surface::fit_on_top(&self.content, near.iter().copied(), at, radius, &[])
+            }
+            None => crate::surface::fit_on_top(&self.content, &self.objects, at, radius, &[]),
+        };
+        match fit {
             Ok(_) => Ok(obj),
             Err(Misfit::NoTop) => Err(Error::new(format!(
                 "'{name}' at {x},{z} has nothing to stand on"
@@ -382,16 +389,24 @@ impl World {
     /// The objects whose tiles or overhang (`ObjectInstance::reach`) touch the tile rectangle
     /// `[x0, z0, x1, z1)`, in id order: all a fit there needs to look at (`check_fit_among`).
     pub(crate) fn objects_reaching(&self, rect: [i32; 4]) -> Vec<&ObjectInstance> {
-        let m = self.content.overhang_reach();
         let [x0, z0, x1, z1] = rect;
+        let touches = |o: &&ObjectInstance| {
+            let [a0, b0, a1, b1] = o.reach(&self.content);
+            a0 < x1 && x0 < a1 && b0 < z1 && z0 < b1
+        };
+        if let Some(cells) = &self.placing {
+            return cells
+                .near(rect)
+                .into_iter()
+                .map(|id| &self.objects[id as usize])
+                .filter(touches)
+                .collect();
+        }
+        let m = self.content.overhang_reach();
         self.objects
             .iter()
-            .filter(|o| {
-                o.may_reach(rect, m) && {
-                    let [a0, b0, a1, b1] = o.reach(&self.content);
-                    a0 < x1 && x0 < a1 && b0 < z1 && z0 < b1
-                }
-            })
+            .filter(|o| o.may_reach(rect, m))
+            .filter(touches)
             .collect()
     }
 
@@ -459,5 +474,115 @@ impl World {
         }
         self.rooms_things_changed(at);
         Ok(self.objects.len() as u32 - 1)
+    }
+}
+
+/// What a fit looks at, kept while a town's objects are only added (`World::placing`), so a fit
+/// looks at the few objects near it: a scan of every object for each one placed made loading a
+/// big town O(n²). Each object goes in once it stands as it will (`placed`: turned, set off).
+#[derive(Default)]
+pub(crate) struct ReachCells {
+    /// By the `CELL`-tile cells its reach (`ObjectInstance::reach`) touches (`objects_reaching`).
+    cells: HashMap<(i32, i32), Vec<u32>>,
+    /// Hosts by the `TOP_CELL` m cells round their top (`surface::Top`).
+    tops: HashMap<(i32, i32), Vec<u32>>,
+    /// Things on surfaces by the `TOP_CELL` m cell of their middle.
+    things: HashMap<(i32, i32), Vec<u32>>,
+}
+
+type HashMap<K, V> = std::collections::HashMap<K, V>;
+
+impl ReachCells {
+    const CELL: i32 = 16;
+    const TOP_CELL: f32 = 4.0;
+    /// Past float rounding in `Top::covers` (a turned top's corner).
+    const SLACK: f32 = 0.01;
+
+    fn span([x0, z0, x1, z1]: [i32; 4]) -> impl Iterator<Item = (i32, i32)> {
+        let c = |v: i32| v.div_euclid(Self::CELL);
+        // (An empty rect as the cells of its corner: what spans it still reaches it.)
+        let (x1, z1) = ((x1 - 1).max(x0), (z1 - 1).max(z0));
+        (c(x0)..=c(x1)).flat_map(move |cx| (c(z0)..=c(z1)).map(move |cz| (cx, cz)))
+    }
+
+    fn top_cell(p: [f32; 2]) -> (i32, i32) {
+        let c = |v: f32| (v / Self::TOP_CELL).floor() as i32;
+        (c(p[0]), c(p[1]))
+    }
+
+    /// The `TOP_CELL` cells of the square of half side `r` round `p`.
+    fn top_span(p: [f32; 2], r: f32) -> impl Iterator<Item = (i32, i32)> {
+        let ((x0, z0), (x1, z1)) = (
+            Self::top_cell(p.map(|v| v - r)),
+            Self::top_cell(p.map(|v| v + r)),
+        );
+        (x0..=x1).flat_map(move |cx| (z0..=z1).map(move |cz| (cx, cz)))
+    }
+
+    fn ids(
+        map: &HashMap<(i32, i32), Vec<u32>>,
+        cells: impl Iterator<Item = (i32, i32)>,
+        out: &mut Vec<u32>,
+    ) {
+        out.extend(cells.filter_map(|c| map.get(&c)).flatten().copied());
+        out.sort_unstable();
+        out.dedup();
+    }
+
+    pub(crate) fn placed(&mut self, content: &Content, o: &ObjectInstance) {
+        for cell in Self::span(o.reach(content)) {
+            self.cells.entry(cell).or_default().push(o.id);
+        }
+        if let Some(top) = crate::surface::Top::of(content, o) {
+            let r = top.half[0].hypot(top.half[1]) + Self::SLACK;
+            for cell in Self::top_span(top.centre, r) {
+                self.tops.entry(cell).or_default().push(o.id);
+            }
+        }
+        if content.objects[o.def].layer == Layer::Surface {
+            let at = crate::surface::middle(content, o);
+            self.things
+                .entry(Self::top_cell(at))
+                .or_default()
+                .push(o.id);
+        }
+    }
+
+    /// The ids in every cell `rect` touches, once each and in id order (a superset of what
+    /// reaches it: `objects_reaching` tests each).
+    fn near(&self, rect: [i32; 4]) -> Vec<u32> {
+        let mut ids = Vec::new();
+        Self::ids(&self.cells, Self::span(rect), &mut ids);
+        ids
+    }
+
+    /// In id order, a superset of what `surface::fit_on_top` at `p` looks at among `objects`:
+    /// every host whose top covers `p`, and every thing on a surface near enough to any of
+    /// those tops to be its clutter (`clutter_on`'s reach, with the content's widest thing).
+    pub(crate) fn near_top<'a>(
+        &self,
+        content: &Content,
+        objects: &'a [ObjectInstance],
+        p: [f32; 2],
+    ) -> Vec<&'a ObjectInstance> {
+        let mut hosts = Vec::new();
+        Self::ids(&self.tops, std::iter::once(Self::top_cell(p)), &mut hosts);
+        let widest = content.objects.iter().map(|d| d.radius).fold(0.0, f32::max);
+        let mut ids = hosts.clone();
+        for &h in &hosts {
+            let Some(top) = crate::surface::Top::of(content, &objects[h as usize]) else {
+                continue;
+            };
+            if !top.covers(p) {
+                continue;
+            }
+            let reach = top.half[0].max(top.half[1]) * std::f32::consts::SQRT_2 + widest + 0.5;
+            Self::ids(
+                &self.things,
+                Self::top_span(top.centre, reach + Self::SLACK),
+                &mut ids,
+            );
+        }
+        ids.into_iter().map(|id| &objects[id as usize]).collect()
     }
 }

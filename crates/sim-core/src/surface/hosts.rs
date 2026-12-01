@@ -12,9 +12,9 @@ pub fn middle(content: &Content, o: &ObjectInstance) -> [f32; 2] {
 }
 
 /// Things standing on surfaces near a top: their middles and radii.
-pub(super) fn clutter_on(
+pub(super) fn clutter_on<'a>(
     content: &Content,
-    objects: &[ObjectInstance],
+    objects: impl IntoIterator<Item = &'a ObjectInstance>,
     top: &Top,
     out: &mut Vec<([f32; 2], f32)>,
 ) {
@@ -139,17 +139,18 @@ pub enum Misfit {
 
 /// Where a thing of `radius` standing with its middle at `p` would stand: the host whose top
 /// takes the whole disc, with nothing else standing in it (`extra`: more things on surfaces,
-/// like plated food).
-pub fn fit_on_top(
+/// like plated food). `objects` in id order (all of them, or every one near enough to matter:
+/// `World::check_surface_fit` while a town is placed).
+pub fn fit_on_top<'a>(
     content: &Content,
-    objects: &[ObjectInstance],
+    objects: impl IntoIterator<Item = &'a ObjectInstance> + Clone,
     p: [f32; 2],
     radius: f32,
     extra: &[([f32; 2], f32)],
 ) -> Result<u32, Misfit> {
     let mut under = None;
     let mut host = None;
-    for o in objects {
+    for o in objects.clone() {
         let Some(top) = Top::of(content, o) else {
             continue;
         };

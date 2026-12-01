@@ -9,7 +9,7 @@ use crate::nature::grass::{
     gust_at, gust_noise, sample_gust, town_grass,
 };
 use crate::nature::{
-    BareTiles, Growth, LandscapeLayout, LawnChange, WIND, lawn_changes, lawn_mask,
+    BareTiles, Growth, LandscapeLayout, LawnChange, WIND, lawn_changes, lawn_mask, relaid_changes,
 };
 use client_base::protocol_world::WorldStructure;
 use serde_json::{Value, json};
@@ -564,4 +564,45 @@ fn a_thing_bought_moved_and_sold_a_wall_a_room_another_lot_and_a_first_build_eac
         lawn_changes(&w, &WorldStructure { meta, ..w.clone() }),
         None
     );
+}
+
+#[test]
+fn another_town_taken_on_in_place_grows_as_grown_afresh_made_again_only_round_what_changed() {
+    let wide = Flat { w: 40.0, d: 30.0 };
+    let world = town();
+    // The same town as a new game numbers it (its things and rooms afresh): nothing to do.
+    let mut renumbered = world.clone();
+    for o in &mut renumbered.objects {
+        o.id += 100.0;
+    }
+    for r in &mut renumbered.rooms {
+        *r = if *r == 0 { 0 } else { *r + 5 };
+    }
+    assert_eq!(relaid_changes(&world, &renumbered), Some(Vec::new()));
+    // A lot moved, its tree with it, a path made longer and the things renumbered: round those only, as grown afresh.
+    let mut next = renumbered;
+    next.plots[1].x = 24.0;
+    for o in &mut next.objects {
+        if o.def == "garden.maple" {
+            o.x = 26.0;
+        }
+    }
+    next.meta.as_mut().unwrap().paths.as_mut().unwrap()[0].d = 8.0;
+    let rects = relaid_changes(&world, &next).expect("the same size");
+    let area: f64 = rects
+        .iter()
+        .map(|r| (r[2] - r[0] + 1.0) * (r[3] - r[1] + 1.0))
+        .sum();
+    assert!(!rects.is_empty() && area < 40.0 * 30.0 * 0.75, "{rects:?}");
+    let mut field = grass_field(&world, &wide, GRASS.margin);
+    let change = LawnChange {
+        was: &world,
+        rects: &rects,
+    };
+    town_grass(&mut field, &next, None, None, Some(&change));
+    let fresh = grass_field(&next, &wide, GRASS.margin);
+    assert_eq!(field.town, fresh.town);
+    assert_eq!(field.shade, fresh.shade);
+    assert_eq!(field.lawn, fresh.lawn);
+    assert_eq!(field.patches, fresh.patches);
 }

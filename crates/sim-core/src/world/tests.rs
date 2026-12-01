@@ -59,6 +59,105 @@ fn a_cook_on_the_way_to_the_first_station_can_be_called_but_not_once_started() {
 }
 
 #[test]
+fn objects_reaching_finds_the_same_with_the_loading_cells() {
+    let lot = r#"{"width":40,"depth":40,"objects":[]}"#;
+    let mut w = World::from_json(CONTENT, lot, 7).unwrap();
+    for (i, (x, z)) in (0..40)
+        .step_by(3)
+        .flat_map(|x| (0..40).step_by(5).map(move |z| (x, z)))
+        .enumerate()
+    {
+        let _ = w.place_object(
+            if i % 3 == 0 { "bed" } else { "fridge" },
+            x,
+            z,
+            (i % 4) as u8,
+        );
+    }
+    assert!(w.objects.len() > 50);
+    let mut cells = ReachCells::default();
+    for o in &w.objects {
+        cells.placed(&w.content, o);
+    }
+    let ids = |w: &World, r| {
+        w.objects_reaching(r)
+            .iter()
+            .map(|o| o.id)
+            .collect::<Vec<_>>()
+    };
+    for r in [
+        [0, 0, 40, 40],
+        [15, 15, 17, 17],
+        [-5, -5, 1, 1],
+        [16, 3, 16, 9],
+        [31, 31, 33, 50],
+    ] {
+        let scan = ids(&w, r);
+        w.placing = Some(std::mem::take(&mut cells));
+        assert_eq!(ids(&w, r), scan, "{r:?}");
+        cells = w.placing.take().unwrap();
+    }
+}
+
+#[test]
+fn a_fit_on_a_top_finds_the_same_with_the_loading_cells() {
+    let content = r#"{"needs":[{"id":"hunger","label":"Hunger","decayPerHour":0.1}],"objects":[
+      {"id":"table","name":"Table","footprint":[2,1],"surface":{"height":0.75,"kind":"table"}},
+      {"id":"counter","name":"Counter","surface":{"height":0.9,"kind":"counter","size":[1,0.6],"at":[0,-0.2]}},
+      {"id":"vase","name":"Vase","layer":"surface","radius":0.1},
+      {"id":"lamp","name":"Lamp","layer":"surface","radius":0.3}]}"#;
+    let lot = r#"{"width":30,"depth":30,"objects":[]}"#;
+    let mut w = World::from_json(content, lot, 7).unwrap();
+    for (i, (x, z)) in (0..28)
+        .step_by(3)
+        .flat_map(|x| (0..28).step_by(2).map(move |z| (x, z)))
+        .enumerate()
+    {
+        let _ = w.place_object(
+            if i % 2 == 0 { "table" } else { "counter" },
+            x,
+            z,
+            (i % 4) as u8,
+        );
+    }
+    for (i, (x, z)) in (0..30)
+        .flat_map(|x| (0..30).map(move |z| (x, z)))
+        .enumerate()
+    {
+        let _ = w.place_object(if i % 5 == 0 { "lamp" } else { "vase" }, x, z, 0);
+    }
+    assert!(
+        w.objects
+            .iter()
+            .filter(|o| w.content.objects[o.def].layer == Layer::Surface)
+            .count()
+            > 40
+    );
+    let mut cells = ReachCells::default();
+    for o in &w.objects {
+        cells.placed(&w.content, o);
+    }
+    let mut fits = 0;
+    for i in 0..600 {
+        for radius in [0.05, 0.1, 0.3] {
+            let p = [
+                (i % 30) as f32 + (i * 7 % 10) as f32 / 10.0,
+                (i / 20) as f32 + (i * 3 % 10) as f32 / 10.0,
+            ];
+            let all = crate::surface::fit_on_top(&w.content, &w.objects, p, radius, &[]);
+            let near = cells.near_top(&w.content, &w.objects, p);
+            assert_eq!(
+                crate::surface::fit_on_top(&w.content, near.iter().copied(), p, radius, &[]),
+                all,
+                "{p:?}"
+            );
+            fits += usize::from(all.is_ok());
+        }
+    }
+    assert!(fits > 20, "{fits}");
+}
+
+#[test]
 fn objects_block_tiles_and_overlaps_fail() {
     let mut w = world();
     assert!(w.blocked()[w.lot.tile_index(1, 1)]);

@@ -177,6 +177,7 @@ impl World {
             .filter(|&i| !tops[i])
             .chain((0..tops.len()).filter(|&i| tops[i]))
             .collect();
+        world.placing = Some(crate::world::ReachCells::default());
         for i in order {
             let o = &save.objects[i];
             // (A corrupt save's second use of an id gets a fresh one.)
@@ -244,7 +245,11 @@ impl World {
             world.keep(id, o.plot);
             used.extend(keep);
             object_ids.insert(i as u32, id);
+            if let Some(cells) = &mut world.placing {
+                cells.placed(&world.content, &world.objects[id as usize]);
+            }
         }
+        world.placing = None;
         world.next_object_id = world.next_object_id.max(save.next_object_id.unwrap_or(0));
         // Genders, traits and perks the content no longer has are dropped (an unknown gender is
         // the first one's; with no genders in the content any is kept), and so are the later of

@@ -270,15 +270,27 @@ impl super::LotView {
 }
 
 /// New game's stage's edited town taken on in place of the one on screen (U-07H; `TownOverview.build`'s partial
-/// rebuild and the landscape's `refreshLawn` in the TS): the street laid out again where its layout changed and the
-/// chunks the edit changed planned again (the frames' streaming uploads them), the ground's roads and pads drawn
-/// again where lots came, went or moved, the lawn's town mask again and its patches settled on the pads there. The
-/// lot in view, the woods, the water and the sky stay (the TS keeps its nature too). False (nothing done) where it
-/// cannot be: the lot in view changed (its house, things or size), no ground or street to take it on, another land,
-/// or the street is not streamed; then the lot is built as any world is.
+/// rebuild and the landscape's `refreshLawn` in the TS), a part a frame so no frame is long (U-07J; the TS's
+/// `showTown` is sliced too): the ground's roads and pads drawn again where lots came, went or moved (`relay_town`),
+/// then the street laid out again, its chunks the edit changed planned again (the frames' streaming uploads them),
+/// then the lawn's town mask made again where it could differ (`relaid_changes`) and its patches settled on the pads
+/// there (`Relaying::step`). The lot in view, the woods, the water and the sky stay (the TS keeps its nature too).
+pub(super) struct Relaying {
+    pub world: Rc<World>,
+    plot: [f64; 4],
+    /// The lot in view's pad: the lawn's patches were lowered by it when made (`lawn_parts`).
+    datum: f32,
+    /// Where the ground changed (m).
+    changed: Option<[f64; 4]>,
+    street_done: bool,
+}
+
+/// `Relaying`'s first part, the ground: None (nothing done) where the town cannot be taken on in place: the lot in
+/// view changed (its house, things or size), no ground or street to take it on, another land, or the street is not
+/// streamed; then the lot is built as any world is.
 #[allow(clippy::type_complexity)]
 pub(super) fn relay_town(
-    world: &World,
+    world: &Rc<World>,
     view: Option<&ViewRect>,
     was: Option<&World>,
     (builds, stream): (&client_render::world::ladder::Builds<Rc<World>>, bool),
@@ -287,66 +299,115 @@ pub(super) fn relay_town(
         &mut Option<client_render::ground::Ground<'static>>,
         &Option<Rc<RefCell<client_render::street::Street>>>,
     ),
-    (assets, content, looks): (
-        &Option<Rc<super::Assets>>,
-        &Option<Rc<client_base::content_index::Content>>,
-        &Option<client_scene::house::HouseLooks>,
-    ),
+    ready: bool,
     gpu: &client_render::device::Gpu,
-) -> bool {
-    use client_scene::nature::grass::{patch_span, reground_grass, settle_pads};
-    let (Some(lot), Some(ground), Some(street), Some(assets), Some(content), Some(looks)) = (
-        lot.as_mut(),
-        ground.as_mut(),
-        street,
-        assets,
-        content,
-        looks,
-    ) else {
-        return false;
+) -> Option<Relaying> {
+    let (Some(lot), Some(ground), Some(_), true) = (lot.as_mut(), ground.as_mut(), street, ready)
+    else {
+        return None;
     };
-    let (Some(was), Some(v)) = (was, view) else {
-        return false;
-    };
+    let (was, v) = (was?, view?);
     let plot = [v.x, v.z, v.w, v.d];
     if !stream || builds.view() != Some(v) || !same_lot(was, world, plot) {
-        return false;
+        return None;
     }
     let land = super::land_structure(world);
     if !ground.layout.can_relay(&land) {
-        return false;
+        return None;
     }
-    let plot = Some(plot);
-    // (The lawn's patches were lowered by the lot in view's pad when made: `lawn_parts`.)
-    let datum = plot
-        .and_then(|[x, z, w, d]| ground.layout.pad_at(x + w / 2.0, z + d / 2.0))
+    let [x, z, w, d] = plot;
+    let datum = ground
+        .layout
+        .pad_at(x + w / 2.0, z + d / 2.0)
         .unwrap_or(0.0) as f32;
     // shortcut: the land's world is leaked, as `land_ground` leaks one a build (the layout borrows it).
     let land: &'static client_base::protocol_world::WorldStructure = Box::leak(Box::new(land));
     let changed = ground.relay(lot, gpu, land);
-    super::street::retake(street, world, plot, (assets, content, looks));
-    if let Some(lawn) = &mut lot.lawn {
-        let sent = lawn.refresh(gpu, &super::lawn_structure(world), None, None, None);
-        if let Some([x0, z0, x1, z1]) = changed {
+    Some(Relaying {
+        world: world.clone(),
+        plot,
+        datum,
+        changed,
+        street_done: false,
+    })
+}
+
+impl Relaying {
+    /// The next part (the street, then the lawn). True once all are done.
+    #[allow(clippy::type_complexity)]
+    pub(super) fn step(
+        &mut self,
+        (lot, ground, street): (
+            &mut Option<client_render::lot::Lot>,
+            &mut Option<client_render::ground::Ground<'static>>,
+            &Option<Rc<RefCell<client_render::street::Street>>>,
+        ),
+        (assets, content, looks): (
+            &Option<Rc<super::Assets>>,
+            &Option<Rc<client_base::content_index::Content>>,
+            &Option<client_scene::house::HouseLooks>,
+        ),
+        gpu: &client_render::device::Gpu,
+    ) -> bool {
+        use client_scene::nature::grass::{patch_span, reground_grass, settle_pads};
+        let (Some(lot), Some(ground)) = (lot.as_mut(), ground.as_mut()) else {
+            return true;
+        };
+        if !self.street_done {
+            self.street_done = true;
+            if let (Some(street), Some(assets), Some(content), Some(looks)) =
+                (street, assets, content, looks)
+            {
+                super::street::retake(
+                    street,
+                    &self.world,
+                    Some(self.plot),
+                    (assets, content, looks),
+                );
+            }
+            return false;
+        }
+        let Some(lawn) = &mut lot.lawn else {
+            return true;
+        };
+        // (The land first: the patches marked with the town's mask read where its steps are, `settle_pads`.)
+        if let Some([x0, z0, x1, z1]) = self.changed {
             let field = &mut lawn.field;
             let lift = |field: &mut client_scene::nature::grass::GrassField, by: f32| {
                 for k in (0..field.ground.len()).step_by(3) {
                     field.ground[k] += by;
                 }
             };
-            lift(field, datum);
+            lift(field, self.datum);
             let painter = ground.layout.painter();
             reground_grass(field, &painter, x0, z0, x1, z1);
             let [i0, j0, i1, j1] = patch_span(field, x0, z0, x1, z1);
             settle_pads(field, &painter, i0, j0, i1, j1);
-            lift(field, -datum);
+            lift(field, -self.datum);
             lawn.land_changed(gpu, false);
         }
-        if sent.remade {
+        // (Only where the lawn could differ, and where the land changed: the patches read its grassiness.)
+        let next = super::lawn_structure(&self.world);
+        let was = lawn.field.made_for().cloned();
+        let rects = was.as_ref().and_then(|was| {
+            let mut rects = client_scene::nature::relaid_changes(was, &next)?;
+            rects.extend(self.changed.map(|[x0, z0, x1, z1]| {
+                [
+                    x0.floor().max(0.0),
+                    z0.floor().max(0.0),
+                    x1.ceil().min(next.width - 1.0),
+                    z1.ceil().min(next.depth - 1.0),
+                ]
+            }));
+            Some(rects)
+        });
+        let change = (was.as_ref().zip(rects.as_deref()))
+            .map(|(was, rects)| client_scene::nature::LawnChange { was, rects });
+        if lawn.refresh(gpu, &next, None, None, change.as_ref()).remade {
             ground.regroup(lot, gpu);
         }
+        true
     }
-    true
 }
 
 /// Whether lot `plot` (x, z, w, d) is the same in both worlds: the world's size, the lot, its walls, its things (but

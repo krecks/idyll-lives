@@ -676,6 +676,7 @@ impl NewGame {
         };
         request.fill = false;
         self.te.kept.stage_home = self.offer.first().and_then(|h| self.home_rect(*h));
+        self.te.kept.stage_household = Some(request.household.clone());
         self.stage.making(&key);
         self.stage_ask = Some((key, request));
         self.stage_due = true;
