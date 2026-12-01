@@ -117,6 +117,7 @@ impl World {
             open_world.plot_kinds = lot_file.plots.iter().map(|p| p.kind).collect();
         }
         world.set_travel(open_world);
+        world.placing = Some(ReachCells::default());
         for p in &lot_file.objects {
             let def = world
                 .content
@@ -150,7 +151,11 @@ impl World {
             )?;
             world.objects[id as usize].turn = turn;
             world.keep(id, p.plot);
+            if let Some(cells) = &mut world.placing {
+                cells.placed(&world.content, &world.objects[id as usize]);
+            }
         }
+        world.placing = None;
         if lot_file.sims.len() > MAX_SIMS {
             return Err(Error::new(format!("at most {MAX_SIMS} residents per town")));
         }
@@ -207,6 +212,7 @@ impl World {
             items: Default::default(),
             setups: Vec::new(),
             object_plot: Vec::new(),
+            placing: None,
             object_index: ObjectIndex::default(),
             object_centres: Vec::new(),
             sims: Vec::new(),
