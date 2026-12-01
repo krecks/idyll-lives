@@ -7,7 +7,7 @@
 
 ## After U-07B (partial, merged 2026-11-30, 00a4035bb)
 - Still missing for P4: the 3D stage for steps 1-2; the land palette, brushes, LandHost in the lot view and `__land` (then `land.mjs` on RS); the town editor with its cards, ghosts and Problems list; Creation (CreateHousehold). Then D-02's `__land*` / `__townEditor` hooks.
-- TS/RS pairs of the New game steps once FIX-P4-A seeds the RS New game.
+- ~~TS/RS pairs of the New game steps once FIX-P4-A seeds the RS New game.~~ Done for steps 3–5 (U-07C, `--code`): not inside the line; differences listed in its notes.
 
 ## After T-03B (accepted, merged 2026-11-30, 4d895266b)
 - Nothing required. Notes list small follow-ups (blend-analysis tag list hard-coded from the TS).
@@ -18,7 +18,7 @@
 ## After FIX-P4-A (partial, merged 2026-11-30, 1bc44a539)
 - Same `--seed` gives a different world on RS than on TS (the TS land seed is the page's 2,854th Math.random draw); use `--code <world code>` for TS/RS pairs, or make the RS page draw like the TS before the roll. TS's own `--seed` is not fully repeatable either (1 of 4 runs differed).
 - After Move in the RS camera aims at y 0, the TS's 2.84 m lower at the ground under the home: needs R-13's built land surface.
-- Remaining step look differences: eyebrows not upper-case, price band colour, Play button style, "Create your own" card.
+- ~~Remaining step look differences: eyebrows not upper-case, price band colour, Play button style, "Create your own" card.~~ Done (U-07C).
 - ~~create.mjs: the undo-to-the-end path for a blocking one-way problem never ran to completion; check it once.~~ Done (SMALL-1): ran to completion on the TS (7 undos, the town kept), no tool change.
 - client-shell is 398 B under its 90 KB budget again before SW-CRATE's cut (SW-CRATE merged after: re-measure).
 
@@ -49,10 +49,16 @@
 
 ## After D-02C (accepted, merged 2026-12-01, 353808f3c)
 - client-shell.wasm 84,000 B gzip: CI's 2 % check fails above 84,053 (53 B left; the 90 KB budget is fine). Run `tools/ci-wasm-size.sh --update` with the next shell change.
-- The client thread's stack is close to its 1 MB limit in `ShellUi::frame`: a `NewGame` is ~157 kB because its stage holds a whole `LotView` inline. Box the stage's LotView (New game screens' owner).
+- ~~The client thread's stack is close to its 1 MB limit in `ShellUi::frame`: a `NewGame` is ~157 kB because its stage holds a whole `LotView` inline. Box the stage's LotView (New game screens' owner).~~ Done (U-07C): 37 kB.
 - newgame.json is Rust's own form (serde drafts), so TS and RS cannot open each other's step reports; `site`/`shown` stay null until step 1 shapes land. `?thread=main` not run for rs-reports.
 
 ## After FIX-DEV (partial, merged 2026-12-01)
 - All 37 dev sets made and compared; poses-close 6.19 % over 8: the quilt over a sleeper (`blanket.wgsl`) has no quilting texture.
 - Creator stage still outside the line (male 4.33 / 9.8 %, female 3.96 / 8.5 %): head turn, eye direction, beard fringe, collar (outline, not colour).
 - Studio colour cause fixed (Soft instead of the setting, no sky file, missing fill/rim lights): previews now inside the line. A portrait drawn before the sky file arrives keeps no reflections until asked again. In-game portraits and catalog pictures not compared.
+
+## After U-07C (rest of U-07 items 1–6, branch p4/setup-small, not merged yet)
+- Done: the four step looks; TS/RS pairs of steps 3–5 (`create.mjs --shots …,5`, `--code`); lot tags at their measured size; `busy()` counts the town view's far houses and the sky file; step 5's fill only on change (0 fills idle, was ~11 ms a frame); the stage's LotView boxed (NewGame 37 kB); step 4's stage framed beside the cards as the TS's.
+- Pairs still outside the line (step 4 14.5 / 35 %, step 5 27.7 / 38 %): lot highlights (R-18), the stage's home drawn whole past TOWN_FROM, step 5's tags (TS: only chosen/home/hovered) and panel, tag looks, the menus' town as a game's lot view.
+- The footprints flash and the "nearly black" walls were not reproduced as described; the late sky file (5.5 mean when it lands) is fixed.
+- rs-setup's "buildAgain" lap reads ~20 ms in every build (baseline too): check whether the way on is live while a town is built again.
