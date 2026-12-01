@@ -170,3 +170,9 @@ Other:
 - Neighbours' windows lit by who is up at night (`Street::set_up` ported, kept by house); the stage keeps a lot hovered while the pointer is on its tag.
 - The land's +1.4 R / +2.0 G was the TS reference's (dev server: source textures, GPU mips in gamma space): against the TS production build the RS land is within 0.5 a channel. Take stage and game pairs against a production bench build (`create.mjs --url`, `rs-light.mjs --prod`); `?wind=` now held in TS bench builds too (needs a new bench build to use).
 - Open: the hovered tag's own look (`.tag.hover`); RS streams fewer homes than the TS at the street camera (one house's windows by the far LOD); create.mjs's step 3 close-ups need the dev server; render.mjs `--client rs --shots` timed out here (not looked into).
+
+## After p4-small-4 (2026-12-01: U-07O accepted, U-07P accepted; merged 46cb9ba8b)
+- Land +1.4–2 lighter was the pair tools comparing against the TS dev server (source textures, mips averaged in gamma); against the TS production build the RS land is within 0.3–0.5 of 255. Stage and game pairs should be taken against a TS production build (`create.mjs --url`), with a fresh TS bench build so `?wind=` holds there too.
+- land.mjs --client rs: 3 faults left, all R-13 (street on the landscape's surface). The range ghost lines are softer than the TS's (drawn before the render scale/post chain; a screen-space line pipeline would match). The game's Land tab has no ghost on RS (`GameState::land_ghost` never set).
+- Shell 84,136 B gzip (+302 B for the `Path` mirror kind; baseline moved).
+- Open: the hovered tag's own look (`.tag.hover`); RS streams fewer homes at the street camera (93–101 vs 111–116); garden-at-night pose not paired (`render.mjs --client rs --shots` timed out); rs-creator `--thread main` flaky (2 of 4 stopped at `.cards .card.selected` not visible).
