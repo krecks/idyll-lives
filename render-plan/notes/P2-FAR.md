@@ -1,23 +1,27 @@
 # P2-FAR The town view's draws: the street's meshes joined from far off
 
-> **Stopped by the owner, 2026-12-01 00:20, before the end** (the agent ran on Fable; the owner wants Opus). Where it stood: build G (gates whole by the share of their squares in view) was final; three interleaved timing rounds base vs G on Medium and High had started (00:05) and its final tests, clippy and wasm build on the M1 were running (00:06). The TOWN783 and CENTRE60 placeholders are not filled in. Nothing here is verified as final: the code builds as last checked by the agent, but the last tests and timings did not finish. A follow-up agent (Opus) should re-run the tests, clippy, the wasm build, the picture pairs and one High timing round, fill in the placeholders, then merge.
+> Started on Fable, stopped by the owner on 2026-12-01 at 00:20 before its final checks (9542ad9ce). The owner wanted
+> Opus to finish it. Opus merged `feat/render-rs` (e5564bf41) in, read the diff and changed no code. It built **base**
+> again on top of that merge, re-ran every check and every measure below, and filled in these notes. All numbers
+> here are from that second pass.
 
-Branch `p2fix/far-draws` (worktree `idyll-lives-worktrees/p2fix-far-draws`), from `feat/render-rs` 7e3d8f502.
+Branch `p2fix/far-draws` (worktree `idyll-lives-worktrees/p2fix-far-draws`), from `feat/render-rs` 7e3d8f502, `feat/render-rs` e5564bf41 merged in.
 FIX-P3-H's open points 1 to 3 and its level bounds. M3 Pro, Chromium 1248 headless on the real GPU (Playwright
 1.64.1), the release bench build (`cargo client-loader --bench`, built on the M1 by `m1-wasm.sh`), this worktree's own
 Vite server on port 5946 and its file server on 5947 (`web/.assets/out` copied from `three`), one browser at a time.
-Other agents built and ran browsers on the same machine and GPU the whole time (load average 6 to 130): each build's
+Other agents built and ran browsers on the same machine and GPU the whole time (load average 6 to 130 in the first pass, 14 to 34 in the second): each build's
 `web/.rs` was kept aside (`bench-results/far/builds/`) and the builds measured in turn, the least taken. All measures
 were taken here; the native tests and clippy ran on the M1 (`m1-run.sh`).
 
-Builds named below: **base** (7e3d8f502 with the census' fix of section 5, which changes no draw), **final** (this
-branch).
+Builds named below: **base** (`feat/render-rs` e5564bf41 with the census fix from section 5, which changes no
+draw; built in a detached worktree `p2fix-far-base`, since removed. Its 26 pictures match 7e3d8f502's base pixel
+for pixel), **final** (this branch with the merge, b4fbef6ed's code).
 
-**Result: partial.** The town view at 783 m on High issues **TOWN783 draws a frame where it issued 2,810** (the TS:
+**Result: partial.** The town view at 783 m on High issues **910 draws a frame where it issued 2,802** (the TS:
 about 1,050), the same picture; the plan's 250 is **not met**, and section 3 says what the rest is and whose. The
 frame is no faster or slower for it on the GPU (within the runs' spread, section 4). FIX-P3-H's other points: the
 bundles' looks are skipped while the view has not moved far enough to matter, the level bounds are gone (they could
-cut nothing: no mesh of the game has levels), `centre:60` is at CENTRE60 draws (the TS 720), and the sun's map every
+cut nothing: no mesh of the game has levels), `centre:60` is at 690 draws (812 before; the TS 720), and the sun's map every
 other frame is the preset's rate, kept.
 
 ## 1. What was built
@@ -62,7 +66,7 @@ did not. A mesh's levels are again a batch each with a slot an instance, should 
 **What was tried and taken back out.**
 
 - *Whole from 160 m off, in view or not* (by the eye's distance from the group, 24 m of slack): the fewest draws
-  (400 m 798, `town-day` 1,049 against 1,028 and 1,194 now), but a group across the view's edge is then drawn
+  (400 m 798, `town-day` 1,049 against 1,027 and 1,199 now), but a group across the view's edge is then drawn
   whole, its squares out of view too. At `town-day` on High that cost 0.5 to 0.9 ms of the main pass (its own GPU
   time in three rounds in turn: base 8.62, 8.44, 9.61; this rule 9.35, 8.96, 9.47; whole only in view 8.54, 9.14,
   8.46): the 1,900 commands gone at 783 m are worth about 0.25 ms, the triangles out of view more. Taken out.
@@ -77,7 +81,18 @@ did not. A mesh's levels are again a batch each with a slot an instance, should 
 `bench-results/far/census.mjs`: one page a preset, each pose held and settled, `__bench.counts(120)` and
 `__bench.draws()`; residents off (`diag=nosims`), `look=soft`. Draws a frame, every view:
 
-DRAWS_TABLE
+| pose | Medium base | Medium final | High base | High final | High main view, commands base → final |
+|---|---|---|---|---|---|
+| `town-centre-783-day` | 2,807 | 910 | 2,802 | **909** | 2,779 → 888 |
+| `town-centre-400-day` | 2,441 | 1,027 | 2,441 | 1,027 | 2,419 → 1,006 |
+| `town-home-400-day` | 1,988 | 980 | 1,987 | 981 | 1,964 → 955 |
+| `town-centre-150-day` | 2,190 | 1,852 | 2,191 | 1,852 | 1,226 → 1,057 |
+| `orbit-day-0` | 794 | 704 | 835 | 763 | 453 → 409 |
+| `orbit-day-20` | 805 | 707 | 853 | 786 | 431 → 409 |
+| `wide-day-0` | 1,511 | 1,328 | 1,504 | 1,330 | 839 → 759 |
+| `town-day` | 2,821 | 1,193 | 2,823 | 1,199 | 2,806 → 1,181 |
+
+(`census-base2/`, `census-final/`.)
 
 The main view at 783 m on High, commands issued (all but 11 draw something), before → after:
 
@@ -98,7 +113,14 @@ with the models in one region, section 1: 135 `Opaque` commands there, 99 fewer,
 
 `steps.mjs` (village, Medium, 600 frames of 1 tick, two runs a pose in a page):
 
-STEPS_TABLE
+| pose | base draws | final draws | base hash | final hash | main view live/issued, base → final | pre-pass | sun map draws a frame |
+|---|---|---|---|---|---|---|---|
+| `home:24` | 722 | 660.5 | 99b4012d | 94adfbad | 299/398 → 275/369 | 207/275 → 183/246 | 27.8 → 26.4 |
+| `centre:60` | 812.3 | **689.9** (TS 720) | 3762ef7f | 977847b1 | 317/451 → 273/393 | 228/316 → 183/257 | 39.5 → 34.2 |
+| `centre:24` | 359.5 | 309 | 3626b151 | 30e8a56d | 137/211 → 116/187 | 91/132 → 70/108 | 11.1 → 8.6 |
+
+Both runs of every pose give the same hash on each build. The hashes change because the hash covers the draw counts,
+and those fell. The pictures did not change (section 5). 600 frames took 3.2 to 4.3 s on both builds.
 
 ## 3. Why not 250
 
@@ -127,9 +149,27 @@ three rounds; the least GPU frame of the rounds (all rounds in brackets), that r
 most frames a second. `783 m` and `400 m` are `--scenarios wide` with `radius=783|400`, `town-day` the new
 `--scenarios town-day` (`cam=town&hour=16.5`).
 
-TIME_TABLE
+Three rounds in turn (base, final; base, final; final, base), load average 16 to 34:
 
-TIME_READ
+| pose, preset | GPU ms base | GPU ms final | CPU ms base | CPU ms final | fps base | fps final | draws base → final |
+|---|---|---|---|---|---|---|---|
+| 783 m Medium | 8.81 (8.84, 8.81, 8.87) | 8.54 (15.67, 9.58, 8.54) | 7.36 | 7.60 | 116.5 | 118.0 | 2,696 → 863 |
+| 783 m High | 8.94 (8.94, 10.54, 9.25) | 8.59 (13.34, 9.14, 8.59) | 8.10 | 7.98 | 113.4 | 113.8 | 2,701 → 881 |
+| 400 m Medium | 8.22 (8.22, 8.44, 8.38) | 8.20 (9.52, 8.62, 8.20) | 6.62 | 7.03 | 123.8 | 122.5 | 2,251 → 1,040 |
+| 400 m High | 8.40 (10.81, 8.67, 8.40) | 8.63 (8.63, 9.38, 9.21) | 7.44 | 7.77 | 118.4 | 116.4 | 2,246 → 1,045 |
+| `orbit-day` Medium | 3.21 (3.21, 3.54, 3.23) | 3.29 (3.38, 3.44, 3.29) | 2.20 | 2.20 | 312.8 | 306.3 | 713 → 648 |
+| `orbit-day` High | 3.36 (3.36, 3.62, 3.37) | 3.30 (3.71, 3.44, 3.30) | 2.24 | 2.17 | 311.3 | 315.0 | 737 → 669 |
+| `town-day` Medium | 8.96 (9.08, 9.59, 8.96) | 8.77 (9.31, 8.77, 8.77) | 7.92 | 7.83 | 110.0 | 110.8 | 2,848 → 1,223 |
+| `town-day` High | 9.19 (12.70, 9.19, 9.25) | 8.94 (9.15, 8.99, 8.94) | 8.22 | 7.69 | 110.8 | 111.4 | 2,848 → 1,219 |
+
+(The CPU column is render.mjs's frame CPU on the main thread. Without vsync it includes the wait for the GPU, so
+it follows the GPU column. `time-final.log`, `t2/`.)
+
+Read: the GPU frame is the same within the runs' spread at every pose. It is 0.2 to 0.35 ms less at 783 m and
+`town-day` and 0.1 to 0.2 ms more at 400 m High and `orbit-day` Medium, all inside the 0.3 to 1.6 ms that one
+build's rounds vary by on this loaded machine. The 1,600 to 1,900 commands gone cost the GPU almost nothing, as
+FIX-P3-H found: they all drew something, and their triangles are still drawn. The town view's frame is set by its
+main pass's fill (7.7 to 8.2 ms of the 8.6 to 9), not by its commands.
 
 ## 5. Pictures
 
@@ -137,10 +177,13 @@ TIME_READ
 (day, dusk, night), 400 m (centre, home) and 150 m, `orbit-day-0`, `-20`, `orbit-night-0`, `wide-day-0`, `play-day`,
 `street-day`, `town-day`. base against final (`bench-results/far/metric.py`, the milestone checks' measure):
 
-SHOTS_TABLE
+Every one of the 26 pairs (Medium and High × 13 poses) is within 0.03 of 255 on the mean, with at most 0.2 % of
+pixels over 8. The largest: `high-orbit-day-0` 0.03 / 0.2 %, `medium-town-centre-150-day` 0.03 / 0.2 %,
+`medium-orbit-day-0` 0.03 / 0.1 %, `high-play-day` 0.03 / 0.1 %. Fourteen pairs are 0.00 / 0.0 %, the town views
+from 783 m (day, dusk, night) and `town-day` among them (`shots-final.txt`).
 
 All 26 pairs are inside the line (mean ≤ 2 of 255, ≤ 5 % of pixels over 8) by a factor of 25 and more. base pictured
-twice is the same to the pixel in all 26. What differs between base and final is single pixels on the edges of the
+twice is the same to the pixel in all 26 (7e3d8f502's two sets, and either against e5564bf41's). What differs between base and final is single pixels on the edges of the
 street's surfaces that lie in one plane with another (a window's frame on its wall, a fence on its footing, the
 road's edge): within a kind the triangles are now drawn a square after another, each in the names' order, where
 they were drawn a name after another, and of two triangles in one plane the first wins. Whole or by square the
@@ -153,15 +196,29 @@ drawn since: the sun's still picture, a mirror between turns) by the old batches
 ## 6. FIX-P3-H's open points
 
 1. **783 m**: sections 2 and 3.
-2. **`centre:60`, 812 against the TS's 720**: CENTRE60_READ
+2. **`centre:60`, 812 against the TS's 720**: **690 now** (section 2's steps table), under the TS's.
+   The street's parts in fewer meshes take 58 commands off the main view, 59 off the pre-pass and 5.3 off the sun
+   map's average.
    **The sun's map**: the Rust client draws the movers into it at the preset's `shadowRate` (30 a second: every
    other frame of a run at 60). The TS means the same (`sunShadows.ts`: `now - lastDraw >= 1000 / rate`), but a
    run's frames come at whole milliseconds, 16 or 17 apart, so two frames are 33 ms, short of 33.3, and it draws at
    every third: 20 a second. The Rust client's is the setting; kept (the movers' pass is 0.02 to 0.04 ms of the
    frame's GPU time).
-   **The margin**: of the play camera's commands that draw nothing (High, `orbit-day-0`: 133 of the main view's
-   414, 92 of the pre-pass' 274, 297 of the two mirrors' 402), MARGIN_READ
-3. **The orbit's CPU, 1.56 ms against 1.37**: ORBIT_READ
+   **The margin**: of the play camera's commands that draw nothing (High, `orbit-day-0`, final: 127 of the main
+   view's 409, 92 of the pre-pass' 274, 320 of the two mirrors' 425), only 17, 17 and 0 are batches within the
+   4 m margin outside the view (the census' `near`). Another 38, 29 and 4 have left the view since their bundle was
+   recorded (`gone`: under the quarter that records it again). The rest (72, 46, 314) are batches whose box is in
+   the view while the cull leaves none of their instances. With every view counted, the margin holds about 52 empty
+   commands, not 220, so a narrower margin would save little and would record bundles again more often. Kept at
+   4 m. The 220 were the empty commands of the main view and the pre-pass together, not the margin's.
+3. **The orbit's CPU, 1.56 ms against 1.37**: `render.mjs --hud 1`, Medium, `orbit-day` at vsync, four rounds
+   in turn. Base: 1.66, 1.82, 1.70, 1.79 ms. Final: 2.24 (in a run that held 108 fps, its p50 frame at 16.7 ms: a
+   disturbed run), 1.95, 1.57, 1.55 ms. The least is 1.66 → 1.55, with draws 783 to 796 → 723 to 732. The bundles'
+   skipped looks (`shift`, `slack`) and the fewer batches bring the orbit back to p3-check's 1.56 but not to
+   rs-p3b's 1.37. On this machine and load the same base build reads 1.66 to 1.82, so the 1.37 cannot be judged
+   here against a number measured on another day. The `orbit-day` throughput runs put the client's frame equal
+   (2.20 / 2.17 against 2.20 / 2.24). `Street::join` itself costs a test of the view's planes against each group's
+   squares' spheres in each frame the view moves. It is not timed apart.
 4. to 7.: not looked at.
 
 ## Shared code touched
@@ -179,11 +236,23 @@ drawn since: the sun's still picture, a mirror between turns) by the old batches
 
 ## Checks
 
-CHECKS
+On final (the merge b4fbef6ed, the code of 9542ad9ce), in Chrome's WebGPU, with no WebGPU validation message,
+page error or panic in any run:
+
+- `tools/bench/rs-fit.mjs` (a `cargo client-loader --dev --bench` build): **46 of 46 in the worker and 46 of 46 on
+  the main thread** (`fit-worker.log`, `fit-main.log`).
+- The 26 picture pairs, `census.mjs` on both builds, `steps.mjs` (2 runs a pose, one hash each), three throughput
+  rounds and four vsync orbit rounds, all as above.
+- On the M1 (`m1-run.sh`): `cargo test -p client-render` 242 passed (8 ignored: the timing ones), and its other test
+  targets passed; `cargo test -p client` passed. `cargo clippy -p client-render -p client --all-targets -D warnings`
+  and the same `--target wasm32-unknown-unknown` are clean. The wasm32 release build is `m1-wasm.sh … cargo
+  client-loader --bench`.
+- `client.wasm` 21,384,819 bytes raw and 7,285,578 gzip -9, against base's 21,379,630 and 7,280,835: +5 KB raw,
+  +4.7 KB gzip, under the 30 MB raw and 10 MB gzip budgets.
 
 ## Open points
 
-1. **250 batches at 783 m: not met** (TOWN783); section 3 has the three parts and what each needs. The first (the
+1. **250 batches at 783 m: not met** (910 draws a frame, 888 in the main view); section 3 has the three parts and what each needs. The first (the
    land's tiles, the lot's own things from the full town view) is the largest and not the street's.
 2. **The models' copies in the town's region from the full town view on** (about 250 commands at 783 m): the copies
    moved between their group's region and one for the town when every group is far, in one frame (a `Draws` call
