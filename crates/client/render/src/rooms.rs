@@ -317,6 +317,20 @@ pub struct DarkTiles {
     pub tiles: Vec<u8>,
 }
 
+impl From<client_scene::house::windowless::DarkTiles> for DarkTiles {
+    fn from(t: client_scene::house::windowless::DarkTiles) -> DarkTiles {
+        DarkTiles {
+            x0: t.x0 as f32,
+            z0: t.z0 as f32,
+            w: t.w as u32,
+            d: t.d as u32,
+            y0: t.y0 as f32,
+            y1: t.y1 as f32,
+            tiles: t.tiles,
+        }
+    }
+}
+
 /// The room mask texture's texels (two u16 a texel: the tile's room, a split tile's half 1) for `rooms` and `dark`,
 /// and what the block says of them (`RoomLightState.show`, `DigState.darken`).
 pub fn mask_texels(

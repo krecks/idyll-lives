@@ -26,6 +26,37 @@ const IDENTITY: [f64; 16] = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
 ];
 
+/// The tiles of the windowless rooms of storey `storey` in `plot`, kept out of daylight (`markWindowless`; None: none).
+pub(super) fn dark(
+    world: &World,
+    plot: [f64; 4],
+    storey: f64,
+) -> Option<client_render::rooms::DarkTiles> {
+    use client_scene::house::windowless::{dark_tiles, windowless_rooms};
+    let diagonals = world.diagonals.as_deref().map_or(&[][..], Vec::as_slice);
+    let rooms = windowless_rooms(
+        world.width,
+        world.depth,
+        &world.rooms,
+        &world.openings,
+        diagonals,
+    );
+    let [x, z, w, d] = plot;
+    let row = storey_row(&super::plot_view(world, plot, storey).layout, storey);
+    let view = ViewRect { x, z, w, d };
+    dark_tiles(
+        world.width,
+        &world.rooms,
+        diagonals,
+        Some(&view),
+        storey,
+        row,
+        &rooms,
+    )
+    .1
+    .map(Into::into)
+}
+
 /// The world as the house reads it. shortcut: a copy of its walls, rooms and lists (the planner takes a
 /// `WorldStructure`); the session (G-10) should hand it a borrowed view instead.
 pub(super) fn structure(world: &World) -> WorldStructure {
