@@ -111,7 +111,7 @@ Older open points above (step 5 as the TS's, step 3 speed, town-day GPU, the sma
 ## After p4-editor-2 (2026-12-01: U-07G partial, U-07H partial; both merged, 811ad1128)
 Needed for P4:
 - Edited town shown at step 3: RS 2.5–3.1 s vs TS 0.7–2.4 s (was 7.3–9.1). ~1.3 s is sim-core `World::new` (670 ms native, 45 % in `objects_reaching`, which scans every object per object placed); ~1 s is taking the town on in one client frame. "Move a lot" still rebuilds the lot in view (6.6 s), cause not found.
-- Re-run create.mjs's edit session (both thread modes) on the merged tree: U-07H's runs stopped at "back to step 2" on the Birch Street fault, which U-07G fixed in both clients (renames carried by line); not yet run together.
+- ~~Re-run create.mjs's edit session (both thread modes) on the merged tree.~~ Done 2026-12-01 on 692833cd6 (release bench, `--code country-lrstm-j4r8ws --keep-place --sizes 1920x1080 --shots edit`): worker and main thread run to the end, back in step 2 with 0 problems, the town kept with its 10 edits (TS 9). Both RS and TS end with the same 3 faults, all of this world (no village site on screen, no civic spot, Cedarwood Lane built up with nothing). Town shown 2.5–3.3 s (TS 0.7–2.8), move a lot 6.6 s (TS 1.4). One worker run lost the GPU device at its first shot ("A valid external Instance reference no longer exists"); the rerun was clean: watch for it.
 - Step 2 "Move the town" not built.
 Look:
 - Step 2 pairs 6.7 / 12 % (was 23.5 / 59); edit pairs 6.3–8.1 / 11–15 %; flats close-up 17–19 / 41–43 % (TS and RS put a different building in a different spot). 740×1000 edit pairs 61–68 mean (narrow layout: U-07I's item e).
