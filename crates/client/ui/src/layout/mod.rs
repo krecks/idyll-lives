@@ -31,6 +31,9 @@ pub enum Paint {
     Linear { to: Color, angle: f32 },
     /// From the look's colour at the middle to `to` at the corners.
     Radial { to: Color },
+    /// From the look's colour at the middle to `to` at the box's sides, halfway between the two at `mid` of the way
+    /// (CSS `radial-gradient(closest-side, a, (a + b) / 2 mid, b)`), nothing past the sides.
+    RadialSides { to: Color, mid: f32 },
     /// A drawing of `kit::path::Drawings` (an icon) as a mask in the look's colour, fitted into the box.
     Mask(u32),
     /// The part `uv` (left, top, right, bottom in 0..1) of the painter's image `id`, tinted by the look's colour.

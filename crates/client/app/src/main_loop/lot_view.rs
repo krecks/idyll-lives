@@ -3984,7 +3984,9 @@ impl LotView {
         // The ground's levels by the camera's target, the town's map by the town view's blend (R-13).
         if let Some(ground) = &mut self.ground {
             let (blend, radius) = self.town;
-            let map = if renderer.diag.has("notownground") {
+            // (None in the menus' town: the TS's `townView.blend` is 0 there, its overview's street draws the roads.)
+            let menus = self.menus.as_ref().is_some_and(|m| m.on);
+            let map = if renderer.diag.has("notownground") || menus {
                 0.0
             } else {
                 (blend / TOWN_FADE).min(1.0)

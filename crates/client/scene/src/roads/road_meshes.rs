@@ -71,10 +71,12 @@ pub struct Box {
     pub d: f64,
 }
 
-/// The town's road mesh (`town_road_mesh`): its surface, and its markings where it has any.
+/// The town's road mesh (`town_road_mesh`): its surface, and its markings and sidewalks where it has any.
 pub struct RoadMeshData {
     pub surface: MeshData,
     pub marks: Option<MeshData>,
+    /// The sidewalks and kerbs (vertex colours, `material.sidewalk`): the menus' street draws them over its whole town.
+    pub walk: Option<MeshData>,
 }
 
 /// The heights a world's roads are drawn at: the built surface's on a land the town follows, else a road raised over
@@ -177,6 +179,18 @@ pub fn town_road_mesh(world: &WorldStructure) -> RoadMeshData {
     if let Some(m) = marks.as_mut() {
         low_decks(m, &roads, lv, !built, &bridge_spans);
     }
+    // (The sidewalks too: the TS's menus draw the town's street whole, `overview.ts` `street.build`, its pavements a
+    // light band each side of the asphalt from up there.)
+    let RoadMeshes { walk, .. } = road_meshes(
+        &roads,
+        None,
+        0.0,
+        RoadMeshes::new(),
+        Parts::Sidewalks,
+        &junctions,
+        None,
+        lv,
+    );
     let opt = MeshOptions {
         colors: true,
         cut: false,
@@ -184,6 +198,7 @@ pub fn town_road_mesh(world: &WorldStructure) -> RoadMeshData {
     RoadMeshData {
         surface: surface.mesh_data(opt),
         marks: marks.filter(|m| !m.empty()).map(|m| m.mesh_data(opt)),
+        walk: (!walk.empty()).then(|| walk.mesh_data(opt)),
     }
 }
 

@@ -699,7 +699,10 @@ impl NewGame {
     }
 
     fn land_up(&self) -> bool {
-        matches!(self.ui.step, Step::Land | Step::Streets) && self.land_stage.up()
+        // (Step 3's town still being made: the layout's land stays drawn under the making panel, as the TS's overview
+        // keeps step 2's picture till the town is built.)
+        let making = self.ui.step == Step::Town && self.stage.drawn().is_none();
+        (making || matches!(self.ui.step, Step::Land | Step::Streets)) && self.land_stage.up()
     }
 
     /// Input the screens did not take, to the stage up. Whether it took it.
@@ -776,6 +779,8 @@ impl NewGame {
             self.land_stage.view.clear_editor();
         }
         self.land_stage.shaping = shaping;
+        // (Under step 3's town being made, the layout's land without step 2's zones and ghosts, kept for a way back.)
+        self.land_stage.view.hide_editor(self.ui.step == Step::Town);
         if shaping
             && self.ui.making.is_none()
             && let Some((draft, key)) = &self.land
@@ -865,9 +870,21 @@ impl NewGame {
                 link,
             );
         }
+        // (The layout's land under the town being made: `land_up`.)
+        let mut more = self.ui.step == Step::Town
+            && self.stage.drawn().is_none()
+            && self.land_frame(
+                now,
+                renderer,
+                pipelines,
+                (width, height),
+                frame.clone(),
+                reduced,
+                link,
+            );
         #[cfg(feature = "bench")]
         let shot_box = [frame.left, frame.top, frame.right, frame.bottom].map(|v| v / k);
-        let mut more = self
+        more |= self
             .stage
             .frame(now, (width, height), frame, focus, reduced);
         #[cfg(feature = "bench")]
