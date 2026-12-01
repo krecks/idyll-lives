@@ -26,6 +26,7 @@ const PLANK_EVERY: f64 = 3.0;
 const PLANK: f64 = 0.5;
 const MIN_HALF_PX: f64 = 5.0;
 const MIN_LINE_PX: f64 = 1.5;
+const OUTLINE_PX: f64 = 1.4;
 const SCALE_FROM: f64 = 0.1;
 const STOREY: f64 = 3.0;
 const ROOF: f64 = 3.2;
@@ -161,6 +162,24 @@ impl Writer<'_, '_> {
     }
 
     #[allow(clippy::too_many_arguments)] // (the TS's `band`)
+    /// A box's edge alone, `OUTLINE_PX` thick on screen (the TS's `.ghost path`: white at 85 %, 1.4 px).
+    fn outline(&mut self, [x, z, w, d]: [f64; 4]) {
+        let path = resample(
+            &[[x, z], [x + w, z], [x + w, z + d], [x, z + d]],
+            STEP,
+            true,
+        );
+        let line = self.least(0.0, OUTLINE_PX);
+        self.band(
+            &path,
+            &normals(&path, true),
+            (-line / 2.0, line / 2.0),
+            ([1.0; 3], 0.85),
+            true,
+            None,
+        );
+    }
+
     fn band(
         &mut self,
         path: &[[f64; 2]],
@@ -365,12 +384,12 @@ impl Writer<'_, '_> {
 pub fn town_ghosts(out: &mut Mesh, ghosts: &TownGhosts, d: &Drape) {
     let mut w = Writer { out, d, lift: LIFT };
     for b in &ghosts.boxes {
-        let t = if b.tone == GhostBoxTone::Bad {
-            &BAD
-        } else {
-            &NEW
-        };
-        w.boxed([b.x, b.z, b.w, b.d], t);
+        let r = [b.x, b.z, b.w, b.d];
+        match b.tone {
+            GhostBoxTone::New => w.boxed(r, &NEW),
+            GhostBoxTone::Bad => w.boxed(r, &BAD),
+            GhostBoxTone::Outline => w.outline(r),
+        }
     }
     for l in &ghosts.lots {
         let r = [l.x, l.z, l.w, l.d];
@@ -436,5 +455,39 @@ mod tests {
         assert_eq!(stepped(1.0), 1.0);
         assert!((stepped(1.2) - 2f64.sqrt()).abs() < 1e-9);
         assert_eq!(stepped(0.01), 0.0);
+    }
+
+    #[test]
+    fn an_outlined_box_is_its_white_edge_alone() {
+        let g = TownGhosts {
+            roads: vec![],
+            lots: vec![],
+            boxes: vec![client_base::render_types::GhostBox {
+                x: 0.0,
+                z: 0.0,
+                w: 200.0,
+                d: 100.0,
+                tone: GhostBoxTone::Outline,
+            }],
+        };
+        let mut m = Mesh::default();
+        let d = Drape {
+            height: &|_, _| 0.0,
+            house: &|_, _| None,
+            scale: stepped(2.0),
+        };
+        town_ghosts(&mut m, &g, &d);
+        assert!(!m.indices.is_empty());
+        // (No fill inside; every vertex on the edge, white at 85 %, as wide as 1.4 px at 2 m a px.)
+        for v in &m.vertices {
+            let [x, _, z] = v.position.map(f64::from);
+            let edge = x
+                .abs()
+                .min((x - 200.0).abs())
+                .min(z.abs())
+                .min((z - 100.0).abs());
+            assert!(edge <= 1.4 + 1e-3, "{x} {z}");
+            assert_eq!(v.colour, rgba([1.0; 3], 0.85));
+        }
     }
 }

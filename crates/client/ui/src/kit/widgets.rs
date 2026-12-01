@@ -54,6 +54,10 @@ pub struct Button<'a> {
     pub large: bool,
     /// 36 pixels high with 13 pixel words and a 16 pixel icon (a panel's row of buttons, `.row .btn`).
     pub compact: bool,
+    /// 30 pixels high with 12.5 pixel words, 11 either side (`.btn.small`).
+    pub small: bool,
+    /// Shown as on (`.btn.on`: its words and border in the accent).
+    pub on: bool,
     /// A round button of this size with the icon alone.
     pub round: Option<f32>,
     pub disabled: bool,
@@ -110,6 +114,16 @@ impl<'a> Button<'a> {
 
     pub fn compact(mut self) -> Self {
         self.compact = true;
+        self
+    }
+
+    pub fn small(mut self) -> Self {
+        self.small = true;
+        self
+    }
+
+    pub fn on(mut self, on: bool) -> Self {
+        self.on = on;
         self
     }
 
@@ -352,11 +366,18 @@ impl Build<'_> {
         } else if button.pressed == Some(true) {
             (ink, look.color) = (ACCENT, ACCENT_SOFT);
         }
+        // (`.btn.on`: its words and border in the accent.)
+        if button.on {
+            ink = ACCENT;
+            look = look.border(1.0, [ACCENT[0], ACCENT[1], ACCENT[2], 0.55]);
+        }
         let lift = if held { 0.0 } else { -over };
         let (height, style) = if button.large {
             (52.0, Style::new(16.0, 600))
         } else if button.compact {
             (36.0, Style::new(13.0, STRONG.weight))
+        } else if button.small {
+            (30.0, Style::new(12.5, STRONG.weight))
         } else {
             (40.0, STRONG)
         };
@@ -370,7 +391,9 @@ impl Build<'_> {
             .access(Kind::Button, button.label);
         el = match button.round {
             Some(size) => el.size(size, size).radius(size / 2.0),
-            None => el.h(height).pad_xy(18.0, 0.0),
+            None => el
+                .h(height)
+                .pad_xy(if button.small { 11.0 } else { 18.0 }, 0.0),
         };
         if button.large {
             el = el.radius(RADIUS_LG);

@@ -365,7 +365,7 @@ impl NewGame {
     }
 
     /// With the editor of the step, if any: `f` run with the stage lent, then what it asked of the step done.
-    fn with_editor<R>(&mut self, f: impl FnOnce(&mut Ed, &mut Cards) -> R) -> Option<R> {
+    pub(super) fn with_editor<R>(&mut self, f: impl FnOnce(&mut Ed, &mut Cards) -> R) -> Option<R> {
         let mut e = self.te.edit.take()?;
         let mut cards = std::mem::take(&mut e.cards);
         let r = self.lend(&mut e, |ed| f(ed, &mut cards));

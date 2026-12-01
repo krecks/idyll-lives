@@ -19,7 +19,10 @@
  * With `--shots …,layout`, in step 2, a scripted session in the layout editor (`--layout zones,streets`): the zone
  * brush (`zones`: a stroke of homes beside a street, the frames meanwhile, undone and painted again; zones painted
  * far from any street, hatched; a stroke erased; Clear zones and its undo), then the Street tool (`streets`, below):
- * a street drawn shows as a road at once, a refused bend says why. Each step shot at the edit sizes.
+ * a street drawn shows as a road at once, a refused bend says why; then "Move the town" (`move`): its box's ghost under
+ * the pointer over open land, Escape puts it down, a click asks first while the layout has edits ("Keep my layout"
+ * keeps it), then lays the streets out again round the spot (how long that took said). Each step shot at the edit
+ * sizes.
  *
  * With `--shots …,edit`, between steps 3 and 4, a scripted edit session in step 3's town editor
  * (`web/src/ui/townedit/`), each step shot at the edit sizes (`--edit-sizes`): a lot picked, removed,
@@ -64,7 +67,8 @@
  *     --stay                                 step 1's place kept as given (no arrow key down the place grid: a place's
  *                                            own options would replace `--options`; the village edits want a large land)
  *     --edit-sizes 1920x1080,740x1000        the edit session's shots' sizes (it runs at the first)
- *     --layout zones,streets                 the layout session's parts: the zone brush, the Street tool
+ *     --layout zones,streets                 the layout session's parts: the zone brush, the Street tool (`move`: Move
+ *                                            the town, last; asked for alone, as it lays the town out elsewhere)
  *     --edit lots,buildup,villages           the edit session's parts: the lot edits above, build-up, villages (`streets`:
  *                                            the Street tool there too)
  *     --keep-place                           no arrow key in step 1's place grid: the place asked for (`--code`) kept
@@ -730,6 +734,26 @@ async function closeToRs(page, at, metres, tilt) {
 const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
 
 /**
+ * `--client rs`: step 4's cards (scrolled to their end for the narrow shot) back to the top by the wheel: the mirror holds
+ * no scroll of its own and gives a card scrolled out of view no size.
+ */
+async function cardsTop(page, wanted = null) {
+  if (!rs) return;
+  const cards = await page.locator('.offer .cards').boundingBox();
+  if (!cards) return;
+  await page.mouse.move(cards.x + cards.width / 2, cards.y + cards.height / 2);
+  await page.mouse.wheel(0, -20_000);
+  await page.waitForTimeout(500);
+  // (Then down a little at a time until `wanted` has a size: in view.)
+  for (let k = 0; wanted && k < 30; k++) {
+    const box = await wanted.boundingBox().catch(() => null);
+    if (box?.width && box.height && box.y + box.height <= cards.y + cards.height) return;
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(150);
+  }
+}
+
+/**
  * `--client rs`: an element of the side panel scrolled out of its view is brought into it before a click, by the wheel
  * over the panel. (The TS panel is a DOM scroll area Playwright scrolls itself; the Rust client's mirror gives a clipped
  * element no size, `layout::clipped`: so the tool scrolls the drawn panel as a player would.) Selectors unchanged.
@@ -1360,11 +1384,81 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
     await built('Clear zones undone');
   };
 
+  /**
+   * "Move the town" (step 2; see the top of this file): taken up, its box's ghost under the pointer over open land, put
+   * down by Escape and taken up again; a click there asks first while the layout has edits ("Keep my layout" keeps it
+   * as it is), then lays the streets out again with the town's middle there.
+   */
+  const moveTown = async () => {
+    const mover = page.locator('.group .row button', { hasText: 'Move the town' });
+    const pressed = async () => (await mover.getAttribute('aria-pressed')) === 'true';
+    const before = await state();
+    const from = before.areas[0];
+    await mover.click();
+    await page.waitForTimeout(250);
+    if (!(await pressed())) fault(`${renderer} layout move: "Move the town" not pressed after a click`);
+    if (!(await page.locator('[role="status"]', { hasText: 'Click the land where the town should go' }).count())) fault(`${renderer} layout move: no "Click the land where the town should go" while it is in hand`);
+    // (Open land away from the streets: where homes painted far from them would go.)
+    const far = await bench(() => window.__bench.zoneStroke('far'));
+    const at = far?.screens[Math.floor(far.screens.length / 2)];
+    if (!at) {
+      await page.keyboard.press('Escape');
+      return fault(`${renderer} layout move: no open land on screen to move the town to`);
+    }
+    await page.mouse.move(at.x - 60, at.y - 20, { steps: 3 });
+    await page.mouse.move(at.x, at.y, { steps: 6 });
+    await page.waitForTimeout(300);
+    const ghost = rs ? !!(await state()).moveGhost : await page.evaluate(() => !!document.querySelector('svg.ghost path')?.getAttribute('d'));
+    if (!ghost) fault(`${renderer} layout move: no ghost of the town's box under the pointer`);
+    await shots('move-ghost');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    if (await pressed()) fault(`${renderer} layout move: Escape left "Move the town" in hand`);
+    await mover.click();
+    await page.waitForTimeout(250);
+    const question = page.locator('[role="alertdialog"]', { hasText: 'Moving the town lays out the streets again' });
+    const making = () => page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
+    if (before.edits > 0) {
+      await click(at);
+      // (The Rust client answers a frame or two later, from its worker.)
+      if (!(await question.waitFor({ timeout: 5000 }).then(() => true, () => false))) return fault(`${renderer} layout move: no question before a layout with ${before.edits} edits is laid out again`);
+      console.log(`create: ${renderer} layout move: asked "${(await question.innerText()).split('\n')[0]}"`);
+      await shots('move-asked');
+      await question.getByRole('button', { name: 'Keep my layout' }).click();
+      await question.waitFor({ state: 'detached', timeout: 5000 }).catch(() => fault(`${renderer} layout move: the question stayed after "Keep my layout"`));
+      await page.waitForTimeout(400);
+      const kept = await state();
+      if (kept.edits !== before.edits || kept.areas[0]?.x !== from.x || kept.areas[0]?.z !== from.z) fault(`${renderer} layout move: "Keep my layout" changed the layout (${before.edits} → ${kept.edits} edits)`);
+      if (!(await pressed())) fault(`${renderer} layout move: "Keep my layout" put "Move the town" down`);
+      await click(at);
+      const shown = making();
+      shown.catch(() => {});
+      await question.getByRole('button', { name: 'Move the town' }).click({ timeout: 5000 });
+      await shown.catch(() => fault(`${renderer} layout move: no making panel after the town was moved`));
+    } else {
+      const shown = making();
+      shown.catch(() => {});
+      await click(at);
+      await shown.catch(() => fault(`${renderer} layout move: no making panel after the town was moved`));
+    }
+    const t0 = Date.now();
+    await layoutReady(page);
+    const ms = Date.now() - t0;
+    await page.waitForTimeout(1500);
+    const after = await state();
+    const to = after.areas[0];
+    if (!to || (to.x === from.x && to.z === from.z)) fault(`${renderer} layout move: the town stayed at ${from.x}, ${from.z}`);
+    if (await pressed()) fault(`${renderer} layout move: "Move the town" still in hand after the move`);
+    console.log(`create: ${renderer} layout move: the town from ${Math.round(from.x)}, ${Math.round(from.z)} to ${Math.round(to?.x)}, ${Math.round(to?.z)} (${before.edits} edits → ${after.edits}, ${after.roads} roads), laid out again in ${ms} ms`);
+    await shots('move');
+  };
+
   if (parts.has('zones')) await zoneEdits();
   if (parts.has('lots')) await lotEdits();
   if (parts.has('streets')) await streetEdits();
   if (parts.has('buildup')) await buildupEdits();
   if (parts.has('villages')) await villageSession(page, renderer, { bench, state, shots, built, tool, click });
+  if (parts.has('move')) await moveTown();
   const end = await state();
   console.log(`create: ${renderer} ${step}: ${end.edits} edits, ${end.slots} lots, ${end.roads} roads; problems: ${end.blocking.length} blocking${end.blocking.length ? ` (${end.blocking.join('; ')})` : ''}, ${end.warnings} warnings; edited: ${end.edited}`);
   await page.keyboard.press('Escape');
@@ -1755,6 +1849,7 @@ try {
       // A card chosen: its home lit, the camera on its area, the way on naming them.
       await page.setViewportSize(sizes[0]);
       await page.waitForTimeout(1200);
+      await cardsTop(page);
       await page.locator('.offer .card[data-home] .pick').nth(2).click();
       await page.waitForTimeout(2500);
       const way = await page.evaluate(() => document.querySelector('.view .actions .btn.primary')?.textContent?.trim() ?? '');
@@ -1781,6 +1876,7 @@ try {
       }
       stepName = 'step5';
       const go = page.locator('.offer .card[data-home] .go').nth(2);
+      await cardsTop(page, go);
       const who = (await go.getAttribute('aria-label')) ?? '';
       await go.click();
       await page.waitForFunction(() => /Step 5 of 5/.test(document.querySelector('.side .head .eyebrow')?.textContent ?? ''), null, { timeout: 60_000, polling: 100 });

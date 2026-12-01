@@ -12,6 +12,7 @@ mod faces;
 pub(crate) mod land_hooks;
 mod land_stage;
 mod land_view;
+mod move_town;
 mod stage;
 
 use client_base::content_index::Content;
@@ -276,6 +277,8 @@ pub struct NewGame {
     fills: (u32, f64),
     /// The town editor of steps 2 and 3 (U-07D).
     pub te: editor::Part,
+    /// Step 2's "Move the town" (U-07K).
+    mv: move_town::Mover,
 }
 
 /// `fut`, unless a newer job is asked meanwhile: then it is dropped (the town worker's ask cancelled) and None.
@@ -387,6 +390,7 @@ impl NewGame {
             #[cfg(feature = "bench")]
             fills: (0, 0.0),
             te: editor::Part::default(),
+            mv: move_town::Mover::default(),
         };
         // (Bench builds: `?household=` the household made in Creation already, as the tools set the TS's
         // `app.household`, so both clients' Creation open on the same one.)
@@ -446,7 +450,7 @@ impl NewGame {
             screen,
             code: Some(self.code),
             land,
-            site: None,
+            site: self.site(),
             town_name: self.town_name.clone(),
             build_seed: self.build_seed,
             layout,
@@ -508,6 +512,7 @@ impl NewGame {
             self.ui.making = None;
         }
         (self.land, self.layout) = (land, layout);
+        self.set_site(r.site);
         self.fill();
         Ok(())
     }
@@ -581,15 +586,16 @@ impl NewGame {
         let Some((land, land_key, water_kept)) = self.taken() else {
             return;
         };
+        let site = self.site_on(&land_key);
         let job = TownJob::Layout(LayAsk {
             land,
             seed: self.code.town_seed.unwrap_or(self.code.seed),
             name: self.town_name.clone(),
             options: PartialWorldOptions::from(&options_of(&self.code)),
-            site: None,
+            site,
             water_kept,
         });
-        let key = town_key(&land_key, &self.code, None);
+        let key = town_key(&land_key, &self.code, site);
         let title = if self.layout.is_some() {
             "Another layout"
         } else {
@@ -705,9 +711,12 @@ impl NewGame {
     /// Input the screens did not take, to the stage up. Whether it took it.
     pub fn stage_event(&mut self, event: &client_web::events::Input) -> bool {
         if self.land_up() {
-            // (Step 2's: the town editor's tool in hand first, U-07G.)
+            // (Step 2's: "Move the town" in hand first, U-07K; else the town editor's tool in hand, U-07G.)
             if self.ui.step == Step::Streets {
-                return self.stage_input(event);
+                let now = client_web::worker::now();
+                return self
+                    .move_input(event, now)
+                    .unwrap_or_else(|| self.stage_input(event));
             }
             self.land_stage.event(event)
         } else {
@@ -983,6 +992,10 @@ impl NewGame {
             ));
         }
         self.editor_act();
+        // (An editor tool taken up puts "Move the town" down.)
+        if self.ui.moving && self.te.tool_in_hand() {
+            self.put_down();
+        }
         let mut request = None;
         let asks = std::mem::take(&mut self.ui.asks);
         if asks.is_empty() {
@@ -998,6 +1011,9 @@ impl NewGame {
                         self.code = start_code(*kind, roll(), &PartialWorldOptions::default());
                         self.make_land();
                     }
+                }
+                Ask::Choose(key @ ("town" | "villages"), i) if self.ui.step == Step::Streets => {
+                    self.choose_town(key, i, now)
                 }
                 Ask::Choose(key, i) => self.choose(key, i, now),
                 Ask::Code(text) => match code_from(text.trim(), self.code) {
@@ -1033,10 +1049,14 @@ impl NewGame {
                         self.town_name = Some(name);
                     }
                 }
-                Ask::ProposeAgain => {
-                    self.code.town_seed = Some(roll());
-                    self.propose();
-                }
+                Ask::ProposeAgain => self.unless_edited(
+                    "Another layout",
+                    "Propose again",
+                    move_town::Pending::ProposeAgain,
+                    now,
+                ),
+                Ask::MoveTown => self.toggle_move(),
+                Ask::Answer(yes) => self.answer(yes, now),
                 Ask::BuildAgain => {
                     self.build_seed = roll();
                     self.build();
@@ -1187,11 +1207,14 @@ impl NewGame {
 
     /// The way on: the next step, its world made unless the one made for it is still the one (its key).
     fn next(&mut self) {
+        self.leave_step();
         match self.ui.step {
             Step::Land => {
                 self.land_stage.cancel();
                 self.ui.step = Step::Streets;
-                let key = self.taken().map(|(_, k, _)| town_key(&k, &self.code, None));
+                let key = self
+                    .taken()
+                    .map(|(_, k, _)| town_key(&k, &self.code, self.site_on(&k)));
                 if self.layout.as_ref().map(|l| &l.key) != key.as_ref() {
                     self.propose();
                 }
@@ -1220,7 +1243,14 @@ impl NewGame {
         }
     }
 
+    /// Step 2's question and "Move the town" let go (another step).
+    fn leave_step(&mut self) {
+        self.answer(false, 0.0);
+        self.put_down();
+    }
+
     fn back(&mut self) {
+        self.leave_step();
         self.ui.step = match self.ui.step {
             Step::Land | Step::Streets => Step::Land,
             Step::Town => Step::Streets,
