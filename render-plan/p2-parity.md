@@ -44,8 +44,8 @@ GPU (Medium, `--throughput`, `thread=main`, release, median of 2, GPU otherwise 
 | Birds | **yes** (was no: drawn, `birds-day` inside) |
 | Streaming | **yes** (roam 119.5 fps, GPU 4.32 / 3.96 ms against the TS's 4.59 / 4.58) |
 | Town view 783 m | **yes** for the picture (day, dusk, night inside) and the time (8.67 ms); **no** for the batches (2,829 against 250) |
-| Overview | **no** (built, but 5.96 / 20.1 % against the line) |
-| GPU budget | **no** (2.94 / 3.12 / 4.14 against 2.4 / 2.7 / 2.6) |
+| Overview | **no** (built, but 5.96 / 20.1 % against the line; P2-GPU: 3.59 / 9.9 %, the rest is mostly the lots' paving the TS overview lays under its land, notes/P2-GPU.md) |
+| GPU budget | **no** (2.94 / 3.12 / 4.14 against 2.4 / 2.7 / 2.6; P2-GPU: about 0.05 to 0.1 ms less, where the time goes in notes/P2-GPU.md) |
 
 **P2 is not met**: the overview's picture, the GPU budget and the town view's batch count. Everything else is.
 
