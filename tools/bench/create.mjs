@@ -1572,12 +1572,18 @@ try {
       const narrow = sizes.reduce((a, b) => (b.width < a.width ? b : a));
       await page.setViewportSize(narrow);
       await page.waitForTimeout(800);
-      const scrolls = await page.evaluate((selector) => {
+      // (The Rust client's mirror holds no scroll: its panel is scrolled by the wheel over it, as a player does.)
+      const box = rs ? await page.locator(scroller).first().boundingBox().catch(() => null) : null;
+      if (box) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 4000);
+      }
+      const scrolls = !!box || (await page.evaluate((selector) => {
         const panel = document.querySelector(selector);
         if (!panel) return false;
         panel.scrollTop = panel.scrollHeight;
         return panel.scrollHeight > panel.clientHeight + 1;
-      }, scroller);
+      }, scroller));
       await settled();
       await page.waitForTimeout(400);
       await shoot(`${narrow.width}x${narrow.height}-scrolled`);

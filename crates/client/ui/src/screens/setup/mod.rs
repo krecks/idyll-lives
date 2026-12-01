@@ -286,6 +286,24 @@ const NARROW: f32 = 900.0;
 const FRAME_PAD: [f32; 4] = [28.0, 20.0, 28.0, 24.0];
 const FRAME_GAP: f32 = 24.0;
 
+/// At this canvas width (interface pixels) and under, steps 1–3 stack their parts (`SetupShell`'s `@container setup
+/// (max-width: 760px)`): the head on top, the way on under it, the world, then the choices in a panel of their own.
+const STACKED: f32 = 760.0;
+/// The stacked frame's padding (left, top, right, bottom: a strip of world under the panel for the stream pill) and
+/// the gap between its parts.
+const STACKED_PAD: [f32; 4] = [20.0, 16.0, 20.0, 96.0];
+const STACKED_GAP: f32 = 12.0;
+
+/// Whether step `step` stacks its parts on a canvas `canvas` wide (`STACKED`).
+fn stacked(canvas: f32, step: Step) -> bool {
+    canvas <= STACKED && matches!(step, Step::Land | Step::Streets | Step::Town)
+}
+
+thread_local! {
+    /// Where the last layout put the stacked world (`stage_box`; set by the screen as it is built).
+    static STACKED_STAGE: std::cell::Cell<Option<[f32; 4]>> = const { std::cell::Cell::new(None) };
+}
+
 /// The side panel's width on a canvas `width` wide (`clamp(300px, 24%, 340px)`).
 fn side_width(width: f32) -> f32 {
     (width * 0.24).clamp(300.0, 340.0)
@@ -295,6 +313,17 @@ fn side_width(width: f32) -> f32 {
 /// shots frame the town into (`TownStage`'s `.stage`, which fills `.view`; in step 4 its column beside the cards,
 /// `ChooseHousehold`'s `.split`, unless the window is narrow).
 pub fn stage_box(canvas: [f32; 2], step: Step) -> [f32; 4] {
+    if stacked(canvas[0], step) {
+        // (Between the head and the panel, under the way on, as the last layout put it; before one, the head's usual
+        // height.)
+        let [l, t, r, b] = STACKED_PAD;
+        let top = t + 132.0 + STACKED_GAP;
+        let share = (canvas[1] - top - b - STACKED_GAP) / 2.0;
+        return STACKED_STAGE.get().map_or(
+            [l, top + 50.0, canvas[0] - r, top + share],
+            |[x, y, w, h]| [x, y, x + w, y + h],
+        );
+    }
     let [l, t, r, b] = FRAME_PAD;
     let beside = if step == Step::Household && canvas[0] >= NARROW {
         offer_width(canvas[0], false) + 20.0
@@ -326,6 +355,11 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
     s.blocks.clear();
     if s.creator.is_some() {
         create::screen(b, s);
+        return;
+    }
+    if stacked(b.canvas()[0], s.step) {
+        tags(b, s);
+        stacked_screen(b, s);
         return;
     }
     let side_w = side_width(b.canvas()[0]);
@@ -448,14 +482,160 @@ fn tags(b: &mut Build, s: &mut Setup) {
 }
 
 /// The panel down the left: the head (the way back, the step, the step's own head), then the choices.
-fn side(b: &mut Build, s: &mut Setup, width: f32) {
-    let (label, back) = match s.step {
+/// The side panel's name for assistive technology and the way back's words.
+fn side_words(step: Step) -> (&'static str, &'static str) {
+    match step {
         Step::Land => ("A new land", "Menu"),
         Step::Streets => ("The streets and zones", "Land"),
         Step::Town => ("The town", "Streets & zones"),
         Step::Household => ("Your household", "Build"),
         Step::Home => ("The home", "Household"),
+    }
+}
+
+/// The way back (`.back`), and the step's eyebrow.
+fn back_and_step(b: &mut Build, s: &mut Setup, back: &str) {
+    // (`.back`: 32 px high, 10 either side, pulled 10 left so its arrow lines up with the panel's words; stacked, 6.)
+    let pull = if stacked(b.canvas()[0], s.step) {
+        6.0
+    } else {
+        10.0
     };
+    let icon = b.ui.drawings.named("icon.ui.back");
+    let el = El::row()
+        .key(("back", back))
+        .gap(6.0)
+        .h(32.0)
+        .pad_xy(10.0, 0.0)
+        .margin(-pull, 0.0, 0.0, if pull == 10.0 { 2.0 } else { 0.0 })
+        .fixed()
+        .align(AlignItems::CENTER)
+        .access(Kind::Button, back)
+        .class("btn ghost back")
+        .sense(FOCUSABLE);
+    let pressed = b.with(el, |b| {
+        if let Some(icon) = icon {
+            b.add(El::icon(icon, 16.0, TEXT_STRONG).key("icon"));
+        }
+        b.add(El::text(back, Style::new(13.0, 600), TEXT_STRONG).key("label"));
+    });
+    if pressed.clicked {
+        s.asks.push(if s.step == Step::Land {
+            Ask::Menu
+        } else {
+            Ask::Back
+        });
+    }
+    let step = client_logic::new_game::step_label(s.step.number());
+    b.add(
+        // (`.eyebrow`'s `text-transform: uppercase`; the mirror keeps the words as written, as the tools read them.)
+        El::text(&step.to_uppercase(), EYEBROW, EYEBROW_INK)
+            .key("eyebrow")
+            .access(Kind::Box, &step)
+            .class("eyebrow"),
+    );
+}
+
+/// What names the step's world, under the way back (the code, the town's name, the title).
+fn head_of_step(b: &mut Build, s: &mut Setup) {
+    match s.step {
+        Step::Land => land_head(b, s),
+        Step::Streets | Step::Town => name_head(b, s),
+        Step::Household => {
+            b.add(
+                El::text(&s.name, HEADING, TEXT_STRONG)
+                    .leading(1.2)
+                    .key("town-name")
+                    .class("town-name"),
+            );
+            lede(
+                b,
+                "Play one of the households who live here, or make your own.",
+            );
+        }
+        Step::Home => {
+            let title = format!("Where will the {}s live?", s.home.family);
+            b.add(
+                El::text(&title, HEADING, TEXT_STRONG)
+                    .leading(1.2)
+                    .key("title")
+                    .wrapped()
+                    .class("title"),
+            );
+        }
+    }
+}
+
+/// The step's choices.
+fn panel_of_step(b: &mut Build, s: &mut Setup) {
+    match s.step {
+        Step::Land => land_panel(b, s),
+        Step::Streets => streets_panel(b, s),
+        Step::Town => town_panel(b, s),
+        Step::Household => household_panel(b, s),
+        Step::Home => home_panel(b, s),
+    }
+}
+
+/// Steps 1–3 on a narrow canvas (`STACKED`): the head in a card on top (the way back and the step in a row, then
+/// what names the world), the way on under it, the world, then the choices in a card of their own as tall as the
+/// world; no figures (`SetupShell`'s narrow frame: `.side` is `display: contents` there).
+fn stacked_screen(b: &mut Build, s: &mut Setup) {
+    let (label, back) = side_words(s.step);
+    let [l, t, r, bottom] = STACKED_PAD;
+    let frame = El::column()
+        .key(("setup", s.step as u8))
+        .cover()
+        .pad_ltrb(l, t, r, bottom)
+        .class("screen scaled setup");
+    let share = |el: El| el.grow().style(|st| st.flex_basis = Dimension::length(0.0));
+    b.with(frame, |b| {
+        let side = El::column()
+            .key("side")
+            .grow()
+            .gap(STACKED_GAP)
+            .class("side")
+            .named(label);
+        b.with(side, |b| {
+            // (`padding: 10px 14px 12px` inside a 1 px border.)
+            let head = El::column()
+                .key("head")
+                .gap(6.0)
+                .pad_ltrb(15.0, 11.0, 15.0, 13.0)
+                .fixed()
+                .look(glass_menu())
+                .class("head")
+                .enter(Move::RISE);
+            b.with(head, |b| {
+                b.with(
+                    El::row().key("top").gap(12.0).align(AlignItems::CENTER),
+                    |b| back_and_step(b, s, back),
+                );
+                head_of_step(b, s);
+            });
+            let view = share(El::column().key("view")).gap(10.0).class("view");
+            b.with(view, |b| {
+                actions(b, s);
+                let id = b.id_of("stage");
+                STACKED_STAGE.set(b.rect(id));
+                b.add(share(El::new().key("stage")).through());
+                if let Some(m) = &s.making {
+                    making(b, m);
+                }
+            });
+            b.scroll(
+                share(El::column().key("panel"))
+                    .pad(1.0)
+                    .look(glass_menu())
+                    .class("panel"),
+                |b| panel_of_step(b, s),
+            );
+        });
+    });
+}
+
+fn side(b: &mut Build, s: &mut Setup, width: f32) {
+    let (label, back) = side_words(s.step);
     let el = El::column()
         .key("side")
         .w(width)
@@ -475,66 +655,8 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
             .align(AlignItems::FLEX_START)
             .class("head");
         b.with(head, |b| {
-            // (`.back`: 32 px high, 10 either side, pulled 10 left so its arrow lines up with the panel's words.)
-            let icon = b.ui.drawings.named("icon.ui.back");
-            let el = El::row()
-                .key(("back", back))
-                .gap(6.0)
-                .h(32.0)
-                .pad_xy(10.0, 0.0)
-                .margin(-10.0, 0.0, 0.0, 2.0)
-                .fixed()
-                .align(AlignItems::CENTER)
-                .access(Kind::Button, back)
-                .class("btn ghost back")
-                .sense(FOCUSABLE);
-            let pressed = b.with(el, |b| {
-                if let Some(icon) = icon {
-                    b.add(El::icon(icon, 16.0, TEXT_STRONG).key("icon"));
-                }
-                b.add(El::text(back, Style::new(13.0, 600), TEXT_STRONG).key("label"));
-            });
-            if pressed.clicked {
-                s.asks.push(if s.step == Step::Land {
-                    Ask::Menu
-                } else {
-                    Ask::Back
-                });
-            }
-            let step = client_logic::new_game::step_label(s.step.number());
-            b.add(
-                // (`.eyebrow`'s `text-transform: uppercase`; the mirror keeps the words as written, as the tools read them.)
-                El::text(&step.to_uppercase(), EYEBROW, EYEBROW_INK)
-                    .key("eyebrow")
-                    .access(Kind::Box, &step)
-                    .class("eyebrow"),
-            );
-            match s.step {
-                Step::Land => land_head(b, s),
-                Step::Streets | Step::Town => name_head(b, s),
-                Step::Household => {
-                    b.add(
-                        El::text(&s.name, HEADING, TEXT_STRONG)
-                            .leading(1.2)
-                            .key("town-name")
-                            .class("town-name"),
-                    );
-                    lede(
-                        b,
-                        "Play one of the households who live here, or make your own.",
-                    );
-                }
-                Step::Home => {
-                    let title = format!("Where will the {}s live?", s.home.family);
-                    b.add(
-                        El::text(&title, HEADING, TEXT_STRONG)
-                            .leading(1.2)
-                            .key("title")
-                            .wrapped()
-                            .class("title"),
-                    );
-                }
-            }
+            back_and_step(b, s, back);
+            head_of_step(b, s);
         });
         b.add(
             El::new()
@@ -544,16 +666,9 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
                 .fixed()
                 .bg(HAIRLINE, 0.0),
         );
-        b.scroll(
-            El::column().key("panel").min_h(0.0).class("panel"),
-            |b| match s.step {
-                Step::Land => land_panel(b, s),
-                Step::Streets => streets_panel(b, s),
-                Step::Town => town_panel(b, s),
-                Step::Household => household_panel(b, s),
-                Step::Home => home_panel(b, s),
-            },
-        );
+        b.scroll(El::column().key("panel").min_h(0.0).class("panel"), |b| {
+            panel_of_step(b, s)
+        });
     });
 }
 
@@ -563,8 +678,12 @@ fn lede(b: &mut Build, words: &str) {
             .key(("lede", words))
             .wrapped()
             .leading(1.4)
-            // (Two lines kept for it, `min-height: 2lh`.)
-            .min_h(2.0 * 13.0 * 1.4)
+            // (Two lines kept for it, `min-height: 2lh`; none on a narrow canvas.)
+            .min_h(if b.canvas()[0] <= STACKED {
+                0.0
+            } else {
+                2.0 * 13.0 * 1.4
+            })
             .margin(0.0, 2.0, 0.0, 0.0)
             .class("lede");
         b.add(el);
@@ -620,14 +739,43 @@ fn group(b: &mut Build, title: &str, first: bool, inside: impl FnOnce(&mut Build
 }
 
 /// Rows of choices: each its label over a segmented control. What was chosen goes to `asks`.
+/// On a narrow canvas two to a row (one under 560 px: `.options`' columns there).
 fn options(b: &mut Build, rows: &[Choices], asks: &mut Vec<Ask>) {
-    b.with(El::column().key("options").gap(8.0).class("options"), |b| {
-        for c in rows {
-            b.with(El::column().key(c.key).gap(5.0).class("option"), |b| {
-                sub(b, c.label);
-                let mut chosen = c.chosen;
-                if b.segmented(c.label, &c.options, &mut chosen, true) {
-                    asks.push(Ask::Choose(c.key, chosen));
+    let width = b.canvas()[0];
+    let (across, gap) = if width <= 560.0 || width > STACKED {
+        (1, 8.0)
+    } else {
+        (2, 10.0)
+    };
+    let option = |b: &mut Build, c: &Choices, asks: &mut Vec<Ask>, el: El| {
+        b.with(el.key(c.key).gap(5.0).class("option"), |b| {
+            sub(b, c.label);
+            let mut chosen = c.chosen;
+            if b.segmented(c.label, &c.options, &mut chosen, true) {
+                asks.push(Ask::Choose(c.key, chosen));
+            }
+        });
+    };
+    let half = || {
+        El::column()
+            .grow()
+            .style(|st| st.flex_basis = Dimension::length(0.0))
+    };
+    b.with(El::column().key("options").gap(gap).class("options"), |b| {
+        if across == 1 {
+            for c in rows {
+                option(b, c, asks, El::column());
+            }
+            return;
+        }
+        for (i, line) in rows.chunks(2).enumerate() {
+            b.with(El::row().key(("line", i)).gap(16.0), |b| {
+                for c in line {
+                    option(b, c, asks, half());
+                }
+                // (A row's last cell kept as wide as the others.)
+                if line.len() < 2 {
+                    b.add(half().key("pad"));
                 }
             });
         }
@@ -639,7 +787,8 @@ fn name_field(key: &'static str, bad: bool, class: &str) -> El {
     El::row()
         .key(key)
         .gap(2.0)
-        .pad_ltrb(4.0, 0.0, 4.0, 0.0)
+        // (Its hairline is in the box, as the browser's `border` is: a pixel each side.)
+        .pad_ltrb(4.0, 1.0, 4.0, 1.0)
         .align(AlignItems::CENTER)
         .w_full()
         .look(
@@ -658,7 +807,7 @@ fn land_head(b: &mut Build, s: &mut Setup) {
         "name-field code-field"
     };
     // (Today's `.name-field`: a surface at 62 % and a hairline, the field bare in it, its buttons at its end.)
-    let field = name_field("code-field", s.bad, class).pad_ltrb(12.0, 0.0, 4.0, 0.0);
+    let field = name_field("code-field", s.bad, class).pad_ltrb(12.0, 1.0, 4.0, 1.0);
     b.with(field, |b| {
         let mut value = s.typed.clone().unwrap_or_else(|| s.code.clone());
         b.with(El::new().key("code").grow().min_w(0.0), |b| {
@@ -725,11 +874,17 @@ fn land_head(b: &mut Build, s: &mut Setup) {
 
 /// Steps 2 and 3's head: the town's name (typed or rolled) and its line.
 fn name_head(b: &mut Build, s: &mut Setup) {
-    b.with(name_field("name-field", false, "name-field"), |b| {
+    // (`.name-field input`: 22 px, 750, bare in the field's surface.)
+    let field = name_field("name-field", false, "name-field").pad_ltrb(12.0, 1.0, 4.0, 1.0);
+    b.with(field, |b| {
         let placeholder = if s.ready { "" } else { "Naming the town…" };
         b.with(El::new().key("name").grow().min_w(0.0), |b| {
             if b.field(
-                Field::new("Town name").placeholder(placeholder).max(24),
+                Field::new("Town name")
+                    .placeholder(placeholder)
+                    .max(24)
+                    .style(Style::new(22.0, 750))
+                    .bare(),
                 &mut s.name,
             )
             .changed
@@ -942,12 +1097,12 @@ fn streets_panel(b: &mut Build, s: &mut Setup) {
             hint(b, &words);
         }
         let dice = b.ui.drawings.named("icon.ui.dice");
-        b.with(El::row().key("row").gap(8.0).class("row"), |b| {
+        b.with(button_row("row"), |b| {
             let again = Button::new("Propose again")
                 .with_icon(dice)
                 .disabled(s.making.is_some())
                 .class("btn");
-            if b.button(again).clicked {
+            if row_button(b, again) {
                 s.asks.push(Ask::ProposeAgain);
             }
         });
@@ -956,13 +1111,13 @@ fn streets_panel(b: &mut Build, s: &mut Setup) {
             let off = e.off || s.making.is_some();
             let trash = b.ui.drawings.named("icon.ui.trash");
             let eraser = b.ui.drawings.named("icon.ui.eraser");
-            b.with(El::row().key("clear").gap(8.0).class("row"), |b| {
+            b.with(button_row("clear"), |b| {
                 let all = Button::new("Clear all")
                     .with_icon(trash)
                     .disabled(off)
                     .tip("Every road, village and zone gone: bare land")
                     .class("btn");
-                if b.button(all).clicked {
+                if row_button(b, all) {
                     e.asks.push(super::editor::EditAsk::ClearAll);
                 }
                 let zones = Button::new("Clear zones")
@@ -970,7 +1125,7 @@ fn streets_panel(b: &mut Build, s: &mut Setup) {
                     .disabled(off || !e.zoned)
                     .tip("Every zone gone, the streets kept")
                     .class("btn");
-                if b.button(zones).clicked {
+                if row_button(b, zones) {
                     e.asks.push(super::editor::EditAsk::ClearZones);
                 }
             });
@@ -979,9 +1134,35 @@ fn streets_panel(b: &mut Build, s: &mut Setup) {
     editor_slot(b, s);
 }
 
+/// A row of a panel's buttons (`.row`: wrapping, 8 px apart, 4 px under what is above).
+fn button_row(key: &'static str) -> El {
+    El::row()
+        .key(key)
+        .gap(8.0)
+        .wrap()
+        .margin(0.0, 4.0, 0.0, 0.0)
+        .class("row")
+}
+
+/// A button of a panel's row (`.row .btn`: 36 px high, 13 px words, the row's room shared out, `flex: 1 1 auto`).
+/// Whether it was pressed.
+fn row_button(b: &mut Build, button: Button) -> bool {
+    let cell = El::row().key(("cell", button.label)).grow().min_w(0.0);
+    let mut clicked = false;
+    b.with(cell, |b| {
+        clicked = b.button(button.compact().wide()).clicked
+    });
+    clicked
+}
+
 /// The town editor's slot (`.editor-slot`): its tools, the card of the tool in hand, undo and the Problems list.
 fn editor_slot(b: &mut Build, s: &mut Setup) {
-    let width = side_width(b.canvas()[0]) - 2.0 * PAD;
+    let canvas = b.canvas()[0];
+    let width = if stacked(canvas, s.step) {
+        canvas - STACKED_PAD[0] - STACKED_PAD[2] - 2.0 * PAD
+    } else {
+        side_width(canvas) - 2.0 * PAD
+    };
     if let Some(e) = &mut s.editor {
         e.width = width;
         let rule = |b: &mut Build, key: &str| {
@@ -1003,13 +1184,13 @@ fn town_panel(b: &mut Build, s: &mut Setup) {
     group(b, "Your town", true, |b| {
         summary(b, s);
         let dice = b.ui.drawings.named("icon.ui.dice");
-        b.with(El::row().key("row").gap(8.0).class("row"), |b| {
+        b.with(button_row("row"), |b| {
             let again = Button::new("Build again")
                 .with_icon(dice)
                 .disabled(s.making.is_some())
                 .tip("The same layout built with other houses and places")
                 .class("btn");
-            if b.button(again).clicked {
+            if row_button(b, again) {
                 s.asks.push(Ask::BuildAgain);
             }
         });
@@ -1375,12 +1556,14 @@ fn view(b: &mut Build, s: &mut Setup) {
 
 /// The way on, at the view's top right.
 fn actions(b: &mut Build, s: &mut Setup) {
-    let el = El::row()
-        .key("actions")
-        .absolute(None, Some(0.0), Some(0.0), None)
-        .gap(10.0)
-        .align(AlignItems::CENTER)
-        .class("actions");
+    // (Stacked: first in the view, over the world, at its left.)
+    let el = El::row().key("actions");
+    let el = if stacked(b.canvas()[0], s.step) {
+        el.fixed().wrap()
+    } else {
+        el.absolute(None, Some(0.0), Some(0.0), None)
+    };
+    let el = el.gap(10.0).align(AlignItems::CENTER).class("actions");
     let busy = s.making.is_some() || s.waiting || !s.ready;
     b.with(el, |b| {
         let chosen = s
