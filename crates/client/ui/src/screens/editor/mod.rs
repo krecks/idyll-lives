@@ -7,8 +7,9 @@
 //! The panel is a function of `Editor`, already in words; what the player asked goes to `Editor::asks` for the app
 //! (`client_game::editor::cards`) to do. The mirror's classes, roles and names are today's, so `create.mjs`'s
 //! selectors (`[data-tool]`, `.card button`, `.lot-card [role="radio"]`, `.street-card [role="switch"]`,
-//! `input.rename`...) find the same elements.
+//! `input.rename`...) find the same elements. `land`: the land brushes' palette (U-07E).
 
+pub mod land;
 #[cfg(test)]
 mod tests;
 

@@ -86,6 +86,8 @@ impl Made {
 #[derive(Default)]
 pub struct BuildMode {
     pub interact: Interact,
+    /// The land under the Land tab's cursor (its heights as drawn; None: flat at 0).
+    pub cursor_ground: Option<Box<dyn Fn(f64, f64) -> f64>>,
     /// The thing hidden where it stood (in hand, or moved until the world that moves it), and its instances.
     held: Option<(f64, Vec<u32>)>,
     overlay: Option<Overlay>,
@@ -266,7 +268,9 @@ impl BuildMode {
         lighting_at(minute, &LOOK, &mut lit);
         let mut lists = self
             .interact
-            .meshes(camera.eye, camera.target, &lit, now, &|_, _| 0.0);
+            .meshes(camera.eye, camera.target, &lit, now, &|x, z| {
+                self.cursor_ground.as_ref().map_or(0.0, |f| f(x, z))
+            });
         if let Some(g) = &self.stage_ghosts {
             let base = lists[1].vertices.len() as u32;
             lists[1].vertices.extend_from_slice(&g.vertices);

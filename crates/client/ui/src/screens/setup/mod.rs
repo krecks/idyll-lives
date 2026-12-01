@@ -9,8 +9,11 @@
 //! already in words, and does what the player asked (`Setup::asks`). The mirror's classes are today's, so the tools'
 //! selectors (`create.mjs`, `land.mjs`) find the same elements.
 
+mod create;
 #[cfg(test)]
 mod tests;
+
+pub use create::{CREATOR_IMAGE, Creator};
 
 use crate::a11y::Kind;
 use crate::kit::path::{self, Drawing, Ink, Shape};
@@ -129,6 +132,36 @@ pub struct StageTag {
     pub selected: bool,
 }
 
+/// Step 1's "Shape the land" (`CreateLand`'s Shape panel, `LandPalette`): whether it is up, the land surveyed for
+/// the brushes yet, the brush in hand, the editor's stacks and whether the land differs from the land surveyed, why the
+/// last stroke stopped (None: the tool's own line), "Reset the land" asked.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shaping {
+    pub on: bool,
+    pub ready: bool,
+    pub brush: client_logic::land_tools::BrushState,
+    pub can_undo: bool,
+    pub can_redo: bool,
+    pub can_reset: bool,
+    pub hint: Option<String>,
+    pub confirming: bool,
+}
+
+impl Default for Shaping {
+    fn default() -> Shaping {
+        Shaping {
+            on: false,
+            ready: false,
+            brush: client_logic::land_tools::start_brush(client_logic::land_tools::LandTool::Raise),
+            can_undo: false,
+            can_redo: false,
+            can_reset: false,
+            hint: None,
+            confirming: false,
+        }
+    }
+}
+
 /// What the player asked for that the app does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Ask {
@@ -164,6 +197,23 @@ pub enum Ask {
     /// Step 5: a home chosen (its key), Move in.
     Home(String),
     MoveIn,
+    /// Step 1: the land's choices or the brushes (Shape the land); the brush as the palette set it; undo, redo, the
+    /// land put back as surveyed.
+    Shape(bool),
+    Brush(client_logic::land_tools::BrushState),
+    LandUndo,
+    LandRedo,
+    LandReset,
+    /// Step 4: Creation opened (or the household made there changed), the household made there played. In Creation
+    /// (U-07F): a change to the household, the way back and on, the stage's framing (0 the body, 1 the face), a sample
+    /// of the member's voice.
+    Create,
+    ChooseOwn,
+    Edit(client_logic::creator::Edit),
+    CreatorBack,
+    CreatorNext,
+    Zoom(f64),
+    Hear,
 }
 
 /// What the five steps show.
@@ -205,6 +255,8 @@ pub struct Setup {
     pub lifespan_hint: String,
     pub households: (usize, usize),
     pub residents: usize,
+    /// Step 1's "Shape the land".
+    pub shape: Shaping,
     /// Step 5.
     pub home: Home,
     /// The stage's tags laid out, and the boxes over the town they keep clear of (interface px: left, top, right,
@@ -217,6 +269,9 @@ pub struct Setup {
     pub editor: Option<super::editor::Editor>,
     pub blocked: String,
     pub leaving: bool,
+    /// Creation, while open (over the steps); the household made there, once made (step 4's own card).
+    pub creator: Option<Creator>,
+    pub own: Option<Offer>,
 }
 
 /// The panel's padding (`--pad`).
@@ -269,6 +324,10 @@ fn offer_width(canvas: f32, narrow: bool) -> f32 {
 /// The New game screens for this frame (over the menu's backdrop or the stage's town, which the caller draws).
 pub fn screen(b: &mut Build, s: &mut Setup) {
     s.blocks.clear();
+    if s.creator.is_some() {
+        create::screen(b, s);
+        return;
+    }
     let side_w = side_width(b.canvas()[0]);
     let [l, t, r, bottom] = FRAME_PAD;
     let frame = El::row()
@@ -416,12 +475,26 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
             .align(AlignItems::FLEX_START)
             .class("head");
         b.with(head, |b| {
+            // (`.back`: 32 px high, 10 either side, pulled 10 left so its arrow lines up with the panel's words.)
             let icon = b.ui.drawings.named("icon.ui.back");
-            let back = Button::new(back)
-                .tone(Tone::Ghost)
-                .with_icon(icon)
-                .class("btn ghost back");
-            if b.button(back).clicked {
+            let el = El::row()
+                .key(("back", back))
+                .gap(6.0)
+                .h(32.0)
+                .pad_xy(10.0, 0.0)
+                .margin(-10.0, 0.0, 0.0, 2.0)
+                .fixed()
+                .align(AlignItems::CENTER)
+                .access(Kind::Button, back)
+                .class("btn ghost back")
+                .sense(FOCUSABLE);
+            let pressed = b.with(el, |b| {
+                if let Some(icon) = icon {
+                    b.add(El::icon(icon, 16.0, TEXT_STRONG).key("icon"));
+                }
+                b.add(El::text(back, Style::new(13.0, 600), TEXT_STRONG).key("label"));
+            });
+            if pressed.clicked {
                 s.asks.push(if s.step == Step::Land {
                     Ask::Menu
                 } else {
@@ -486,7 +559,7 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
 
 fn lede(b: &mut Build, words: &str) {
     if !words.is_empty() {
-        let el = El::text(words, Style::new(13.0, 550), LEDE_INK)
+        let el = El::text(words, Style::new(13.0, 550).italic(), LEDE_INK)
             .key(("lede", words))
             .wrapped()
             .leading(1.4)
@@ -584,10 +657,18 @@ fn land_head(b: &mut Build, s: &mut Setup) {
     } else {
         "name-field code-field"
     };
-    b.with(name_field("code-field", s.bad, class), |b| {
+    // (Today's `.name-field`: a surface at 62 % and a hairline, the field bare in it, its buttons at its end.)
+    let field = name_field("code-field", s.bad, class).pad_ltrb(12.0, 0.0, 4.0, 0.0);
+    b.with(field, |b| {
         let mut value = s.typed.clone().unwrap_or_else(|| s.code.clone());
         b.with(El::new().key("code").grow().min_w(0.0), |b| {
-            let typed = b.field(Field::new("World code").class("code"), &mut value);
+            let typed = b.field(
+                Field::new("World code")
+                    .class("code")
+                    .style(Style::new(16.0, 650).mono())
+                    .bare(),
+                &mut value,
+            );
             if typed.changed {
                 s.typed = Some(value.clone());
                 s.bad = false;
@@ -602,14 +683,21 @@ fn land_head(b: &mut Build, s: &mut Setup) {
                 s.asks.push(Ask::Code(text));
             }
         });
-        if b.button(
-            Button::new("Copy")
-                .tone(Tone::Ghost)
-                .tip("Copy the code")
-                .class("btn ghost copy"),
-        )
-        .clicked
-        {
+        // (`.copy`: 34 px high, 8 px either side, 12.5 px words.)
+        let copy = El::row()
+            .key("copy")
+            .h(34.0)
+            .pad_xy(8.0, 0.0)
+            .fixed()
+            .align(AlignItems::CENTER)
+            .access(Kind::Button, "Copy")
+            .tip("Copy the code")
+            .class("btn ghost copy")
+            .sense(FOCUSABLE);
+        let copied = b.with(copy, |b| {
+            b.add(El::text("Copy", Style::new(12.5, 650), EYEBROW_INK).key("words"));
+        });
+        if copied.clicked {
             s.asks.push(Ask::Copy);
         }
         let dice = b.ui.drawings.named("icon.ui.dice").unwrap_or(0);
@@ -682,8 +770,28 @@ pub fn place_key(key: &str, at: usize, n: usize) -> Option<usize> {
     usize::try_from(at as i64 + step).ok().filter(|t| *t < n)
 }
 
-/// Step 1's choices: the place, the land's size, hills and woods.
+/// Step 1's choices: the place, the land's size, hills and woods; or (Shape the land) the brushes. A switch between
+/// the two first.
 fn land_panel(b: &mut Build, s: &mut Setup) {
+    let switch = El::column()
+        .key("switch")
+        .pad_ltrb(PAD, 12.0, PAD, 10.0)
+        .class("switch");
+    b.with(switch, |b| {
+        let mut chosen = usize::from(s.shape.on);
+        let shapeless = s.figures.is_empty();
+        if b.segmented(
+            "Panel",
+            &[("Land", false), ("Shape the land", shapeless)],
+            &mut chosen,
+            true,
+        ) {
+            s.asks.push(Ask::Shape(chosen == 1));
+        }
+    });
+    if s.shape.on {
+        return shape_panel(b, s);
+    }
     group(b, "Place", true, |b| {
         let grid = El::new()
             .key("places")
@@ -1025,10 +1133,13 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
                 }
             },
         );
-        hint(
-            b,
-            "Settled residents: most already have a job and know a few of the neighbours. They can stay, or move to a home for sale.",
-        );
+        // (A household of the town's, not one made in Creation.)
+        if h.rows.iter().any(|r| r.own) {
+            hint(
+                b,
+                "Settled residents: most already have a job and know a few of the neighbours. They can stay, or move to a home for sale.",
+            );
+        }
     });
     let title = if h.staying { "Their home" } else { "A home" };
     group(b, title, false, |b| {
@@ -1300,19 +1411,30 @@ fn actions(b: &mut Build, s: &mut Setup) {
                     true,
                     Ask::Play(o.key.clone()),
                 ),
-                // shortcut: Creation (`CreateHousehold`) is not in this client yet: without a card chosen the way on
-                // is shown, not to be taken; add Creation, then this opens it.
-                None => (
-                    "Create your own →".to_string(),
-                    "btn primary",
-                    false,
-                    Ask::Next,
-                ),
+                None => match &s.own {
+                    Some(own) => (
+                        format!("The {}s: choose a home →", own.name),
+                        "btn primary",
+                        true,
+                        Ask::ChooseOwn,
+                    ),
+                    None => (
+                        "Create your own →".to_string(),
+                        "btn primary",
+                        s.ready,
+                        Ask::Create,
+                    ),
+                },
             },
+            // (A home chosen and within their savings; "Move in" unless they stay in their own.)
             Step::Home => (
-                format!("Play the {}s →", s.home.family),
+                if s.home.staying {
+                    format!("Play the {}s →", s.home.family)
+                } else {
+                    "Move in →".to_string()
+                },
                 "btn primary move-in",
-                s.ready,
+                s.ready && !s.home.chosen.is_empty() && s.home.warn.is_empty(),
                 Ask::MoveIn,
             ),
         };
@@ -1445,7 +1567,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
             .pad_ltrb(10.0, 0.0, 10.0, 10.0)
             .class("cards");
         b.scroll(cards, |b| {
-            own_card(b);
+            own_card(b, s.own.as_ref(), &mut s.asks);
             if s.offers.is_empty() {
                 let words = "Nobody lives here yet: you will be the first to move in.";
                 b.add(
@@ -1468,13 +1590,13 @@ fn offer(b: &mut Build, s: &mut Setup, top: f32, narrow: bool) {
     }
 }
 
-/// "Create your own" (`.card.own`, as today's draws it before a household is made: first and across the columns, a
-/// dashed accent border round the accent's tint, a plus in an accent disc). Creation is not built, so it is not
-/// pressable: the mirror says it is disabled.
-fn own_card(b: &mut Build) {
+/// The player's own household (`.card.own`): "Create your own" (first and across the columns, a dashed accent border
+/// round the accent's tint, a plus in an accent disc) until one is made in Creation, then the household made, to change
+/// or to choose (`.made`).
+fn own_card(b: &mut Build, own: Option<&Offer>, asks: &mut Vec<Ask>) {
     // (The dashed border: a drawing the card's size, laid out last time; made again when that changes.)
     let id = b.id_of("own");
-    let dashes = b.rect(id).map(|[_, _, w, h]| {
+    let dashes = b.rect(id).filter(|_| own.is_none()).map(|[_, _, w, h]| {
         let view = [0.0, 0.0, w, h];
         match b.ui.drawings.named("setup.own") {
             Some(d) if b.ui.drawings.get(d).is_some_and(|d| d.view == view) => d,
@@ -1493,17 +1615,23 @@ fn own_card(b: &mut Build) {
             }
         }
     });
-    let card = El::row()
+    let mut card = El::row()
         .key("own")
-        .pad(12.0)
         .gap(14.0)
         .align(AlignItems::CENTER)
-        .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD)
-        .access(Kind::Button, "")
-        .named("Create your own")
-        .attr("disabled", "")
-        .class("card own");
-    b.with(card, |b| {
+        .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD);
+    card = match own {
+        Some(_) => card
+            .look(Look::fill(rgb(0x5b7cfa, 0.084), RADIUS_MD).border(1.0, rgb(0x5b7cfa, 0.45)))
+            .class("card own made"),
+        None => card
+            .pad(12.0)
+            .access(Kind::Button, "")
+            .named("Create your own")
+            .class("card own pick create")
+            .sense(FOCUSABLE),
+    };
+    let r = b.with(card, |b| {
         if let Some(id) = dashes {
             b.add(El::new().key("dashes").cover().look(Look {
                 paint: Paint::Mask(id),
@@ -1511,25 +1639,89 @@ fn own_card(b: &mut Build) {
                 ..Look::NONE
             }));
         }
-        let plus = El::new()
-            .key("plus")
-            .size(40.0, 40.0)
-            .fixed()
-            .center()
-            .bg(ACCENT, 20.0)
-            .class("plus");
-        b.with(plus, |b| b.icon("icon.ui.plus", 22.0, TEXT_INVERSE));
-        b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
-            b.add(El::text("Create your own", STRONG, TEXT_STRONG).key("b"));
-            let words = "Make a household in Creation, then choose its home.";
-            b.add(
-                El::text(words, Style::new(12.0, 550), TEXT_MUTED)
-                    .key("w")
-                    .wrapped()
-                    .class("where"),
-            );
+        let Some(o) = own else {
+            let plus = El::new()
+                .key("plus")
+                .size(40.0, 40.0)
+                .fixed()
+                .center()
+                .bg(ACCENT, 20.0)
+                .class("plus");
+            b.with(plus, |b| b.icon("icon.ui.plus", 22.0, TEXT_INVERSE));
+            b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
+                b.add(El::text("Create your own", STRONG, TEXT_STRONG).key("b"));
+                let words = "Make a household in Creation, then choose its home.";
+                b.add(
+                    El::text(words, Style::new(12.0, 550), TEXT_MUTED)
+                        .key("w")
+                        .wrapped()
+                        .class("where"),
+                );
+            });
+            return;
+        };
+        let name = format!("Choose your own household, the {}s", o.name);
+        let pick = El::row()
+            .key("pick")
+            .grow()
+            .min_w(0.0)
+            .gap(14.0)
+            .pad(12.0)
+            .align(AlignItems::CENTER)
+            .access(Kind::Button, "")
+            .named(&name)
+            .class("pick")
+            .sense(FOCUSABLE);
+        let chose = b.with(pick, |b| {
+            b.with(El::row().key("faces").class("faces"), |b| {
+                for (k, m) in o.members.iter().enumerate() {
+                    let over =
+                        El::new()
+                            .key(k)
+                            .margin(if k == 0 { 0.0 } else { -12.0 }, 0.0, 0.0, 0.0);
+                    b.with(over, |b| face(b, m, 36.0));
+                }
+            });
+            b.with(El::column().key("info").gap(2.0).grow().min_w(0.0), |b| {
+                b.add(El::text(&format!("The {}s", o.name), STRONG, TEXT_STRONG).key("b"));
+                b.add(
+                    El::text("Your own household", Style::new(12.0, 550), TEXT_MUTED)
+                        .key("w")
+                        .class("where"),
+                );
+                let names: Vec<&str> = o.members.iter().map(|m| m.name.as_str()).collect();
+                b.add(
+                    El::text(&names.join(", "), Style::new(12.0, 550), TEXT_MUTED)
+                        .key("m")
+                        .cut()
+                        .class("members"),
+                );
+            });
+        });
+        if chose.clicked {
+            asks.push(Ask::ChooseOwn);
+        }
+        let acts = El::row()
+            .key("card-actions")
+            .gap(6.0)
+            .pad_ltrb(0.0, 0.0, 10.0, 0.0)
+            .align(AlignItems::CENTER)
+            .class("card-actions");
+        b.with(acts, |b| {
+            let change = Button::new("Change")
+                .tone(Tone::Ghost)
+                .class("btn ghost small");
+            if b.button(change).clicked {
+                asks.push(Ask::Create);
+            }
+            if way_on(b, "Choose →", "", "btn small go", true, false, false) {
+                asks.push(Ask::ChooseOwn);
+            }
         });
     });
+    if own.is_none() && r.clicked {
+        asks.push(Ask::Create);
+    }
 }
 
 /// Household `i`'s card: its faces, price band, where and who; a look at their home, and Play.
@@ -1756,6 +1948,107 @@ fn making(b: &mut Build, m: &Making) {
                     });
                 }
             });
+        });
+    });
+}
+
+/// Step 1's Shape panel: the brushes (`LandPalette`, `screens::editor::land`) and the keys' line; "Surveying the land…"
+/// until the land is.
+fn shape_panel(b: &mut Build, s: &mut Setup) {
+    use crate::screens::editor::land::{Palette, PaletteAsk, palette};
+    let el = El::column()
+        .key("shape")
+        .gap(12.0)
+        .pad_ltrb(PAD, 4.0, PAD, 16.0)
+        .class("shape");
+    b.with(el, |b| {
+        if !s.shape.ready {
+            let status = El::row()
+                .key("surveying")
+                .gap(10.0)
+                .margin(0.0, 18.0, 0.0, 18.0)
+                .align(AlignItems::CENTER)
+                .role("status")
+                .class("surveying");
+            b.with(status, |b| {
+                b.spinner(16.0);
+                let words = if s.making.is_some() {
+                    "Making the land…"
+                } else {
+                    "Surveying the land…"
+                };
+                b.add(El::text(words, Style::new(13.0, 600), TEXT_STRONG).key("words"));
+            });
+            return;
+        }
+        let mut p = Palette {
+            brush: s.shape.brush,
+            can_undo: s.shape.can_undo,
+            can_redo: s.shape.can_redo,
+            can_reset: s.shape.can_reset,
+            hint: s.shape.hint.as_deref(),
+            confirming: s.shape.confirming,
+            row: false,
+            undo_redo: true,
+        };
+        let asked = palette(b, &mut p);
+        s.shape.confirming = p.confirming;
+        s.asks.extend(asked.into_iter().map(|a| match a {
+            PaletteAsk::Brush(brush) => {
+                s.shape.brush = brush;
+                Ask::Brush(brush)
+            }
+            PaletteAsk::Undo => Ask::LandUndo,
+            PaletteAsk::Redo => Ask::LandRedo,
+            PaletteAsk::Reset => Ask::LandReset,
+        }));
+        // The keys' line (`.keys`).
+        let keys = El::row()
+            .key("keys")
+            .wrap()
+            .align(AlignItems::CENTER)
+            .class("keys");
+        b.with(keys, |b| {
+            let style = Style::new(11.5, 500);
+            let strong = Style::new(11.5, 650);
+            // (Word by word, so the line wraps between words as today's paragraph does.)
+            let words = [
+                ("Left", true),
+                ("paints", false),
+                ("·", false),
+                ("right", true),
+                ("turns", false),
+                ("·", false),
+                ("middle", true),
+                ("or", false),
+                ("Space", false),
+                ("pans", false),
+                ("·", false),
+                ("wheel", false),
+                ("zooms", false),
+            ];
+            let space = b.ui.text.shape(" ", style, None, Flow::Line).width;
+            for (k, (word, bold)) in words.into_iter().enumerate() {
+                let gap = if k + 1 < words.len() { space } else { 0.0 };
+                if word == "Space" {
+                    let kbd = El::row()
+                        .key(k)
+                        .pad_xy(5.0, 0.0)
+                        .margin(0.0, 0.0, gap, 0.0)
+                        .bg(HAIRLINE, 4.0)
+                        .class("kbd");
+                    b.with(kbd, |b| {
+                        b.add(El::text(word, Style::new(11.0, 500), TEXT_MUTED).leading(1.5));
+                    });
+                    continue;
+                }
+                let el = if bold {
+                    El::text(word, strong, TEXT)
+                } else {
+                    El::text(word, style, TEXT_MUTED)
+                };
+                b.add(el.key(k).leading(1.5).margin(0.0, 0.0, gap, 0.0));
+            }
         });
     });
 }

@@ -596,6 +596,25 @@ impl Plants {
         lot.touch();
     }
 
+    /// Every copy taken off `lot` (the woods grown again on a shaped land: a new `Plants` is attached in their place).
+    /// shortcut: the region stays, empty; grow again in place (`regrow`'s box) once a stroke's cost is felt.
+    pub fn detach(&mut self, lot: &mut Lot) {
+        let Some(region) = self.region.take() else {
+            return;
+        };
+        let ids = (self.squares.iter().flat_map(|s| &s.ids)).chain(
+            self.cells
+                .iter()
+                .flat_map(|c| c.trees.iter().chain(&c.cards)),
+        );
+        for &id in ids {
+            lot.core.draws.unplace(region, id);
+            lot.core.instances.remove(id);
+        }
+        lot.sun.moved(false);
+        lot.touch();
+    }
+
     /// Each frame: the squares shown by their distance from the camera's target (`x`, `z`, game space): a woods
     /// square within `far[0]` (every one in the town view, `town`), a flowers' one within `far[1]`; chosen again once
     /// the target moved half a metre or the town view came or went (`frameLevels`). And in the town view, by the

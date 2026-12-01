@@ -85,7 +85,12 @@ as `__gameStats()`), `__renderer.objectClips(id)` (`[name, {kind, time, duration
 `__birdTime(scale)`. Answers `null` where the TS's did (`__lookInside`, `__content`, `__renderer.*`); the rest say
 `undefined` for nothing. **Refused with an error, not faked**: `__renderer.objectPoints` (no CPU copy of a model's
 vertices is kept) and `__renderer.keepRoof` (no such switch). **Not up** (their screens are P4's or the tool is
-gone): `__land`, `__landDebug`, `__streetBridges`, `__streetGap`, `__groundDrawn` (U-07B's); `__townEditor` is U-07D's (below).
+gone): none now (`__townEditor` is U-07D's, below). **U-07E's**: `__land` (all of `landHook.ts`'s members, and `__land.sample(points)`,
+this client's own: `[height, wet, free]` of many points at once, since its hooks answer from the worker) and
+`__landDebug.settled()`, from step 1's stage (`setup/land_stage.rs`) and from Build mode's Land tab in the game
+(`lot_view/land.rs`); `__streetBridges`, `__streetGap`, `__groundDrawn` in the game answer what this client knows
+(no surface the street and the landscape share yet: `onLand` false, the gap and the built height null). The shell's
+hooks take five arguments (`__land.stroke(tool, points, radius, strength, height)`).
 `__perfReport`'s `entries` have the client's own spans (`world build`, `save`, `session: start → shown`, `menu: saves`,
 `menu: backdrop`, `new game: data`, `new game: make` with the step's title, `street: plan`, `street: models`,
 `street: stream`) with the job workers', `slowest` those over 20 ms; `__memCensus().alloc` and

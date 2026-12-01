@@ -61,12 +61,16 @@ pub struct Faces {
     /// The looks wanted (their key and look) and those being drawn.
     wants: Vec<(String, Look)>,
     pending: HashMap<Ticket, String>,
+    /// The studio is wanted without a face (Creation's stage).
+    pub keep: bool,
     /// Faces answered so far (the screens are built again when one comes).
     pub answered: u32,
     /// The Shading setting the faces are drawn in (the shell's; a face's key has it).
     pub shading: Shading,
     /// The sky's reflections and ambient light, read before the residents (as today's portraits wait for it).
     sky: Rc<RefCell<Option<Rc<SkyFile>>>>,
+    /// The residents' assets (Creation's palettes of bottoms and shoes).
+    registry: Rc<RefCell<Option<Rc<AssetRegistry>>>>,
 }
 
 impl Faces {
@@ -102,17 +106,18 @@ impl Faces {
         let Some((layouts, set)) = pipelines else {
             return false;
         };
-        if self.failed || (self.wants.is_empty() && self.work.is_none()) {
+        if self.failed || (self.wants.is_empty() && self.work.is_none() && !self.keep) {
             return false;
         }
         if !self.loading {
             self.loading = true;
-            let (into, content, wake, url, sky) = (
+            let (into, content, wake, url, sky, kept) = (
                 self.chars.clone(),
                 content.clone(),
                 wake.clone(),
                 format!("{assets}/manifest.json"),
                 self.sky.clone(),
+                self.registry.clone(),
             );
             wasm_bindgen_futures::spawn_local(async move {
                 if let Some(list) = manifests(url).await
@@ -120,6 +125,7 @@ impl Faces {
                 {
                     let query = client_base::assets_build::BuildQuery::new(None, page.clone());
                     let registry = Rc::new(AssetRegistry::from_manifests(&query, &list));
+                    *kept.borrow_mut() = Some(registry.clone());
                     if let Some(AssetEntry::Image(e)) =
                         registry.get("environment.sky", AssetType::Image)
                     {
@@ -195,6 +201,49 @@ impl Faces {
             self.answered += 1;
         }
         work.queue.busy() || self.building
+    }
+
+    /// The studio, once made (Creation's stage is its row 0).
+    pub fn studio(&mut self) -> Option<&mut Studio> {
+        self.studio.as_mut()
+    }
+
+    /// What the body of `gender` wears (`previews.wardrobe`): its garments in the set's order, whether it has a beard;
+    /// None before the character set is in.
+    pub fn wardrobe(&self, gender: &str) -> Option<client_logic::creator::Wardrobe> {
+        let set = self.studio.as_ref()?.characters()?.set()?;
+        let body = set
+            .bodies
+            .get(if gender == "female" { "female" } else { "male" })
+            .or_else(|| set.bodies.values().next())?;
+        let parts = |head: &str| -> Vec<String> {
+            body.garments
+                .keys()
+                .filter(|k| k.starts_with(head))
+                .cloned()
+                .collect()
+        };
+        Some(client_logic::creator::Wardrobe {
+            tops: parts("top."),
+            bottoms: parts("bottom."),
+            shoes: parts("shoes."),
+            beard: body.parts.contains("hair.beard"),
+        })
+    }
+
+    /// A palette of the residents' assets (`palette(assets, key)`: none before they are in, a grey where it has none).
+    pub fn palette(&self, key: &str) -> Vec<String> {
+        use client_base::assets_types::AssetType;
+        match self
+            .registry
+            .borrow()
+            .as_ref()
+            .map(|r| r.get(key, AssetType::Palette))
+        {
+            Some(Some(AssetEntry::Palette(p))) => p.colors.clone(),
+            Some(_) => vec!["#CCCCCC".to_string()],
+            None => Vec::new(),
+        }
     }
 
     /// In the frame: the portraits the budgeter gave a slot.

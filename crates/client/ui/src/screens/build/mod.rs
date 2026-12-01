@@ -118,6 +118,8 @@ struct Studio {
 pub struct BuildUi {
     category: String,
     query: String,
+    /// The Land tab's "Reset the land" asked (its yes and no shown).
+    land_confirming: bool,
     /// The tile pointed at, and where it is along the dock (0..1) for its hover card.
     hovered: Option<(String, f32)>,
     /// The pointer came back to the dock: its body is open while something is in hand.
@@ -150,6 +152,7 @@ impl Default for BuildUi {
         BuildUi {
             category: String::new(),
             query: String::new(),
+            land_confirming: false,
             hovered: None,
             over: false,
             blueprint_name: String::new(),
@@ -300,7 +303,40 @@ pub fn build_mode(b: &mut Build, ui: &mut BuildUi, v: &View, now: f64) {
         BuildTab::Build => construct::panel(b, ui, v),
         BuildTab::Home => home::panel(b, ui, v),
         BuildTab::Land => {
-            dock(b, ui, v, "Land", None, |_, _| {}, |_, _| {});
+            // (`LandTools`' tip and head: free in Creative, else paid by the stroke.)
+            let tip = if g.place.creative {
+                "Shape the land. Pick a brush and drag over the world to raise hills, dig ponds and rivers, plant woods or raise mountains. Lots and roads are left as they are. In Creative it is free. Middle-drag turns the camera and right-drag moves it; Esc or right-click cancels a stroke."
+            } else {
+                "Shape the land. Pick a brush and drag over the world to raise hills, dig ponds and rivers, plant woods or raise mountains. Lots and roads are left as they are. Each stroke is paid for; undo gives the money back. Middle-drag turns the camera and right-drag moves it; Esc or right-click cancels a stroke."
+            };
+            let paid = if g.place.creative {
+                "Free in Creative"
+            } else {
+                "Paid by the stroke · undo refunds it"
+            };
+            let head = |b: &mut Build, _: &mut BuildUi| {
+                let row = El::row()
+                    .key("land-hint")
+                    .gap(4.0)
+                    .min_w(0.0)
+                    .align(AlignItems::CENTER)
+                    .class("hint");
+                b.with(row, |b| {
+                    b.add(El::text("Land", Style::new(12.0, 700), rgb(0x3f8f5a, 1.0)).fixed());
+                    b.add(El::text(paid, SMALL, TEXT).fixed());
+                    b.add(
+                        El::text(
+                            " · built land is left as it is · Esc or right-click cancels",
+                            SMALL,
+                            TEXT_MUTED,
+                        )
+                        .cut(),
+                    );
+                });
+            };
+            dock(b, ui, v, "Land", Some(("land", tip)), head, |b, ui| {
+                land_body(b, ui, g)
+            });
         }
     }
     studio::panel(b, ui, v);
@@ -308,6 +344,50 @@ pub fn build_mode(b: &mut Build, ui: &mut BuildUi, v: &View, now: f64) {
         tag(b, ui, v, pointer, now);
     }
     floats(b, ui, v, now);
+}
+
+/// The Land tab's body (`LandTools`): the brushes' palette across the dock (`screens::editor::land`), its Undo and
+/// Redo the dock's own; "Surveying the land…" until the land is.
+fn land_body(b: &mut Build, ui: &mut BuildUi, g: &Game) {
+    use crate::screens::editor::land::{Palette, PaletteAsk, palette};
+    let l = &g.build.land;
+    if !l.ready {
+        let status = El::row()
+            .key("surveying")
+            .gap(10.0)
+            .pad_xy(4.0, 10.0)
+            .align(AlignItems::CENTER)
+            .role("status");
+        b.with(status, |b| {
+            b.spinner(16.0);
+            b.add(El::text(
+                "Surveying the land…",
+                Style::new(13.0, 600),
+                TEXT_STRONG,
+            ));
+        });
+        return;
+    }
+    let mut p = Palette {
+        brush: g.build.land_brush,
+        can_undo: false,
+        can_redo: false,
+        can_reset: l.changed && !l.busy,
+        hint: l.hint.as_deref(),
+        confirming: ui.land_confirming,
+        row: true,
+        undo_redo: false,
+    };
+    let asked = palette(b, &mut p);
+    ui.land_confirming = p.confirming;
+    for a in asked {
+        match a {
+            PaletteAsk::Brush(brush) => ui.ask(move |h| h.game_mut().build.land_brush = brush),
+            PaletteAsk::Reset => ui.ask(|h| h.land_reset()),
+            PaletteAsk::Undo => ui.ask(|h| h.undo()),
+            PaletteAsk::Redo => ui.ask(|h| h.redo()),
+        }
+    }
 }
 
 /// The dock at the foot of the screen (`BuildDock`): the tabs, the tab's head, Undo, Redo and the eyedropper, then

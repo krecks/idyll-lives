@@ -20,6 +20,10 @@
  *     --size 2380x1546             the window (CSS px)
  *     --seed 7                     the page's Math.random seed (the same world every run)
  *     --world country --options …  step 1's place and options (`?world=`, `?options=`)
+ *     --code river-mhs-k2x9q       the world's code instead (`?code=`): the same world on either client
+ *     --client rs                  the Rust client (`/rs/`, a bench build: `cargo client-loader --dev --bench`; its models
+ *                                  from `cargo assets`' output, web/.assets/out); WebGPU only; its New game's dice from
+ *                                  `?random=` (the TS's land seed is its page's 2,854th draw: use `--code` for the same world)
  *     --no-play                    step 1 only
  *     --plain                      no shaping in step 1: the game's world has no land of its own until its first stroke
  *     --mode living|creative       the game's mode (step 4's choice)
@@ -31,7 +35,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
+import { benchContext, CLIENT, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
 const args = process.argv.slice(2);
@@ -42,19 +46,34 @@ const flag = (name, fallback) => {
 const has = (name) => args.includes(`--${name}`);
 
 const [width, height] = flag('size', '2380x1546').split('x').map(Number);
-const renderers = flag('renderers', 'webgpu,webgl').split(',');
+const rs = CLIENT === 'rs';
+// (The Rust client is WebGPU only.)
+const renderers = flag('renderers', rs ? 'webgpu' : 'webgpu,webgl').split(',');
 const seed = Number(flag('seed', '7'));
 const mode = flag('mode', 'living');
 /** Step 1 left as generated: the game's first stroke is the land's first (its header and every tile sent with it). */
 const plain = has('plain');
 const made = worldFlags(flag, null);
-const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : ''];
+const code = flag('code', null);
+const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : ''];
 const port = Number(flag('port', '5186'));
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
 const out = flag('out', join(ROOT, 'bench-results', `land-${stamp}`));
 mkdirSync(out, { recursive: true });
 
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
+/** `--client rs`: the models from `cargo assets`' output, as `create.mjs` serves them. */
+const files = rs
+  ? Bun.serve({
+      port: 0,
+      fetch(request) {
+        const path = decodeURIComponent(new URL(request.url).pathname);
+        const file = Bun.file(join(ROOT, 'web/.assets/out', path));
+        const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+        return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+      },
+    })
+  : null;
 
 /** Frame times (ms): median, 95th percentile, worst. */
 function spread(xs) {
@@ -210,7 +229,7 @@ async function stepOnePond(page, renderer, pond, shot, r) {
   r.stepOnePond = await page.evaluate(async ([x, z]) => {
     await window.__controls.setMode('build');
     await window.__controls.setBuildTab('land');
-    for (let k = 0; k < 100 && !(() => { try { return window.__land.stats(); } catch { return null; } })(); k++) await new Promise((res) => setTimeout(res, 100));
+    for (let k = 0; k < 100 && !(await (async () => { try { return await window.__land.stats(); } catch { return null; } })()); k++) await new Promise((res) => setTimeout(res, 100));
     return window.__land.simWet(x, z);
   }, pond);
   if (!r.stepOnePond) fault(`${renderer} the pond made in step 1 isn't water in the game`);
@@ -593,7 +612,7 @@ try {
     page.on('pageerror', (e) => fault(`${renderer} page error: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && console.warn(`  console: ${m.text().slice(0, 300)}`));
     const query = ['debug', renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    await page.goto(`${base}/?${query}`);
+    await page.goto(rs ? `${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();
@@ -651,7 +670,7 @@ try {
     for (let k = 0; k < 2; k++) await stroke(`plateau ${k + 1}`, 'flatten', [mound, ...ring(mound[0], mound[1], 5, 40)], 12, 1);
     const top = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), mound);
     // (How flat its top is: the spread of the heights 6 m out round it.)
-    const rim = await page.evaluate(([x, z]) => Array.from({ length: 12 }, (_, k) => window.__land.heightAt(x + Math.cos((k / 12) * Math.PI * 2) * 6, z + Math.sin((k / 12) * Math.PI * 2) * 6)), mound);
+    const rim = await page.evaluate(([x, z]) => Promise.all(Array.from({ length: 12 }, (_, k) => window.__land.heightAt(x + Math.cos((k / 12) * Math.PI * 2) * 6, z + Math.sin((k / 12) * Math.PI * 2) * 6))), mound);
     r.mound = { at: mound, rose: +(top - before).toFixed(2), rim: +(Math.max(...rim) - Math.min(...rim)).toFixed(2), rimBelow: +(top - Math.min(...rim)).toFixed(2) };
     console.log(`land: ${renderer} the plateau: ${JSON.stringify(r.mound)}`);
     console.log(`land: ${renderer} the mound rose ${(top - before).toFixed(1)} m`);
@@ -674,26 +693,34 @@ try {
       // (The longest straight run in to some shore over free land that only falls on the way, from
       // the shores nearest the mound first.)
       const run = await page.evaluate(
-        ([mx, mz]) => {
+        async ([mx, mz]) => {
           const L = window.__land;
-          const { cols, rows } = L.stats();
-          const shores = [];
-          for (let z = 4; z < rows * 2; z += 12) for (let x = 4; x < cols * 2; x += 12) if (L.wet(x, z) && [[12, 0], [-12, 0], [0, 12], [0, -12]].some(([dx, dz]) => !L.wet(x + dx, z + dz))) shores.push([x, z]);
+          // (Points read many at once where the hook can, `__land.sample` on the Rust client, whose hooks answer from
+          // its worker; else one by one: [height, wet, free] each.)
+          const sample = (points) => (L.sample ? L.sample(points) : Promise.all(points.map(async ([x, z]) => [await L.heightAt(x, z), await L.wet(x, z), await L.free(x, z)])));
+          const { cols, rows } = await L.stats();
+          const grid = [];
+          for (let z = 4; z < rows * 2; z += 12) for (let x = 4; x < cols * 2; x += 12) grid.push([x, z]);
+          const seen = new Map((await sample(grid)).map((s, k) => [`${grid[k][0]},${grid[k][1]}`, s[1]]));
+          const wet = (x, z) => seen.get(`${x},${z}`) ?? false;
+          const shores = grid.filter(([x, z]) => wet(x, z) && [[12, 0], [-12, 0], [0, 12], [0, -12]].some(([dx, dz]) => !wet(x + dx, z + dz)));
           shores.sort((a, b) => Math.hypot(a[0] - mx, a[1] - mz) - Math.hypot(b[0] - mx, b[1] - mz));
           for (const [wx, wz] of shores.slice(0, 60)) {
-            const low = L.heightAt(wx, wz);
+            const low = await L.heightAt(wx, wz);
+            const rays = [];
+            for (let a = 0; a < 24; a++) for (let s = 4; s <= 160; s += 4) rays.push([wx + Math.cos((a / 24) * Math.PI * 2) * s, wz + Math.sin((a / 24) * Math.PI * 2) * s]);
+            const at = await sample(rays);
             let best = null;
             let longest = 0;
             for (let a = 0; a < 24; a++) {
-              const [ux, uz] = [Math.cos((a / 24) * Math.PI * 2), Math.sin((a / 24) * Math.PI * 2)];
               let last = null;
               let top = -Infinity;
-              for (let s = 4; s <= 160; s += 4) {
-                const [x, z] = [wx + ux * s, wz + uz * s];
-                if (L.wet(x, z)) continue;
-                const h = L.heightAt(x, z);
+              for (let s = 4, k = a * 40; s <= 160; s += 4, k++) {
+                const [x, z] = rays[k];
+                const [h, isWet, free] = at[k];
+                if (isWet) continue;
                 // (Out from the water the land only rises: in to it, the river only falls.)
-                if (L.free(x, z) < 0.6 || h - low > 5 || h < top - 0.3) break;
+                if (free < 0.6 || h - low > 5 || h < top - 0.3) break;
                 top = Math.max(top, h);
                 last = [x, z, s];
               }
@@ -835,6 +862,7 @@ try {
   writeFileSync(join(out, 'land.json'), JSON.stringify(report, null, 2));
   await browser.close();
   stop();
+  files?.stop();
 }
 console.log(`land: ${faults ? `${faults} faults` : 'no faults'} · ${out}`);
 process.exit(faults ? 1 : 0);

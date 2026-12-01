@@ -233,7 +233,7 @@ fn hear(
         }
         ToShell::Fatal(why, report) => {
             crash::report_body(report);
-            web_sys::console::error_1(&format!("[shell] client stopped: {why}").into());
+            // (`fatal` says it in the console: "the game stopped".)
             fatal(document, sim, &why);
         }
         ToShell::Hooks(names) => hooks::install(link, &names),

@@ -688,6 +688,8 @@ pub struct ShellUi {
     assets: String,
     manifest: Manifest,
     icons_asked: std::collections::HashSet<String>,
+    /// Creation's stage picture the painter has (`NewGame::creator_made`).
+    creator_seen: u32,
     overlays_seen: (u64, u64, usize),
     /// Build mode's screens (U-04): their state, whether the game is in Build mode and what they were last built
     /// from, their icons asked for, the pictures' textures as the painter last took them.
@@ -826,6 +828,7 @@ impl ShellUi {
             assets,
             manifest: Rc::default(),
             icons_asked: ICONS.iter().map(|i| i.to_string()).collect(),
+            creator_seen: 0,
             overlays_seen: (0, 0, 0),
             build: BuildUi::default(),
             planner: Planner::default(),
@@ -1047,8 +1050,8 @@ impl ShellUi {
         if input(&mut self.ui, event) {
             return true;
         }
-        if let Some(ng) = self.setup.as_mut().filter(|ng| ng.stage_up())
-            && ng.stage_input(event)
+        if let Some(ng) = self.setup.as_mut()
+            && ng.event(event)
         {
             return true;
         }
@@ -1688,10 +1691,16 @@ impl ShellUi {
                         self.new_data.clone(),
                     );
                     let data = async move { kept_data(&kept, &url, &files, &assets).await };
+                    self.creator_seen = 0;
                     self.setup = Some(super::setup::NewGame::open(
                         &self.url,
                         data,
                         self.wake.clone(),
+                    ));
+                    // (Step 1's `__land`: the game's Land tab puts up its own.)
+                    #[cfg(feature = "bench")]
+                    self.link.to_shell(&ToShell::Hooks(
+                        super::setup::LAND_HOOKS.map(String::from).to_vec(),
                     ));
                     self.ui.invalidate();
                 }
@@ -2010,6 +2019,7 @@ impl ShellUi {
         if self.shell.screen != Screen::Menu {
             self.setup = None;
         }
+        let mut setup_icons = Vec::new();
         if let Some(ng) = &mut self.setup {
             let before = ng.shown;
             let menu = ng.ui.asks.contains(&client_ui::screens::setup::Ask::Menu);
@@ -2029,6 +2039,28 @@ impl ShellUi {
                 (canvas, render),
                 (self.shell.settings.reduced_motion, &mut self.ui.text),
             );
+            // Creation (U-07F): its stage, its picture to the painter, a voice's sample, its icons.
+            more |= ng.creator_frame(
+                now,
+                renderer,
+                f64::from(self.ui.scale()),
+                f64::from(render.0) / size.width.max(1.0),
+            );
+            if ng.creator_made != self.creator_seen
+                && let Some(view) = ng.creator_view()
+            {
+                self.painter.set_image(
+                    &renderer.gpu,
+                    client_ui::screens::setup::CREATOR_IMAGE,
+                    view,
+                );
+                self.creator_seen = ng.creator_made;
+            }
+            ng.voices_on = self.shell.settings.voices;
+            if let Some((text, voice)) = ng.hear.take() {
+                super::lot_view::say(&self.shell.settings, text, voice, self.wake.clone());
+            }
+            setup_icons = std::mem::take(&mut ng.icons);
             if let (false, Some(view)) = (
                 ng.faces_shown,
                 ng.faces.work.as_ref().map(|w| &w.atlas.view),
@@ -2049,6 +2081,10 @@ impl ShellUi {
                 self.setup = None;
                 self.start_new(now, lot, request);
             }
+        }
+        setup_icons.retain(|k| self.icons_asked.insert(k.clone()));
+        if !setup_icons.is_empty() {
+            self.icons(setup_icons);
         }
         // (The stage's town file the steps asked for.)
         if let Some((key, request)) = self.setup.as_mut().and_then(|ng| ng.stage_ask.take()) {
@@ -2269,9 +2305,11 @@ impl ShellUi {
         self.shell.wall = js_sys::Date::now();
         self.ui
             .set_reduced_motion(self.shell.settings.reduced_motion);
-        // Glass over the game's picture; on the menu its tint alone (no picture is composed under it).
-        self.ui
-            .set_glass(lot.as_ref().is_some_and(LotView::shown) && !renderer.diag.has("noglass"));
+        // Glass over the game's picture or New game's stage; on the menu its tint alone (no picture is composed under it).
+        let staged = self.setup.as_ref().is_some_and(|ng| ng.stage_up());
+        self.ui.set_glass(
+            (lot.as_ref().is_some_and(LotView::shown) || staged) && !renderer.diag.has("noglass"),
+        );
         let canvas = Canvas {
             width: size.width as f32,
             height: size.height as f32,
@@ -2721,16 +2759,14 @@ impl ShellUi {
             ng.draw(frame);
             // (New game's stage: its town under the screens, as the game's picture under the HUD.)
             let (render, ratio) = self.render_ratio;
-            if let Some(view) = ng.stage_view() {
-                let mut top = Over {
-                    painter: &mut self.painter,
-                    ui: &mut self.ui,
-                    render,
-                    blur: GLASS_BLUR * ratio as f32,
-                };
-                if view.draw_top(frame, Some(&mut top)) {
-                    return;
-                }
+            let mut top = Over {
+                painter: &mut self.painter,
+                ui: &mut self.ui,
+                render,
+                blur: GLASS_BLUR * ratio as f32,
+            };
+            if ng.draw_stage(frame, Some(&mut top)) {
+                return;
             }
         }
         self.painter.fit(frame.gpu, canvas, GLASS_BLUR);
@@ -2768,6 +2804,15 @@ impl ShellUi {
             self.shown = true;
             self.link.to_shell(&ToShell::Shown);
         }
+    }
+
+    /// A `__land` hook (bench builds): New game's land stage answers it while the steps are up. Whether it did.
+    #[cfg(feature = "bench")]
+    pub fn land_hook(&mut self, id: u32, name: &str, args: &str) -> bool {
+        let link = self.link.clone();
+        self.setup
+            .as_mut()
+            .is_some_and(|ng| ng.land_hook(id, name, args, &link))
     }
 
     /// The HUD's cost rules, counted (`__gameStats().session.hud`).

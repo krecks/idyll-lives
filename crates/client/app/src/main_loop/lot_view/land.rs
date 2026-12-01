@@ -1,0 +1,749 @@
+//! Build mode's Land tab in the game (U-07E: `LandHost` in the lot view; today's `game/landMode.ts` over the game's
+//! renderer and bridge). The session's Land tab (`client_game::session::LandMode`) only says what the player did
+//! (`Adapter`: the tab up or put away, the pointer, undo, redo, reset); the lot view does it in its frame with
+//! `client_game::land_mode::LandMode` over a host of its own (`Host`): the land in view surveyed with the
+//! simulation's water mask, each stroke drawn on the ground as it goes and sent as a `shapeLand` command, the
+//! command's answer taken in, the brush's cursor on the land.
+
+use super::LotView;
+use super::play::Play;
+use client_base::render_types::LandCursor;
+use client_game::bridge::WaterMask;
+use client_game::land_mode::{LandHost, LandMode};
+use client_logic::game_state::{BuildTab, Game, GameMode};
+use client_logic::land_tools::{LandState, brush_of};
+use client_render::frame::Renderer;
+use client_scene::camera::game::GameCamera;
+use client_scene::nature::LandscapeLayout;
+use client_worldgen::land::{Land, LandRect};
+use client_worldgen::land_brush::Brush;
+use client_worldgen::land_edit::{BuiltLand, LandPrices};
+use std::cell::RefCell;
+use std::rc::Rc;
+
+/// What the player did on the tab, in order (the session's calls).
+#[derive(Clone, Copy, Debug)]
+pub enum Ev {
+    Ready,
+    PutAway,
+    Cancel,
+    Undo,
+    Redo,
+    Reset,
+    Hover(f64, f64),
+    Leave,
+    Press(f64, f64),
+    Release,
+}
+
+/// The session's side and the lot view's: the calls not done yet, and whether a stroke is held.
+#[derive(Default)]
+pub struct Queue {
+    pub events: Vec<Ev>,
+    pub stroking: bool,
+}
+
+/// The session's Land tab: what the player did, queued for the lot view's frame.
+pub struct Adapter(pub Rc<RefCell<Queue>>);
+
+impl Adapter {
+    fn push(&self, e: Ev) {
+        self.0.borrow_mut().events.push(e);
+    }
+}
+
+type Effects = Vec<client_game::session::Effect>;
+
+impl client_game::session::LandMode for Adapter {
+    fn put_away(&mut self, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::PutAway);
+    }
+    fn ready(&mut self, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::Ready);
+    }
+    fn cancel(&mut self, _: &mut Game, _: &mut Effects) -> bool {
+        self.push(Ev::Cancel);
+        self.0.borrow().stroking
+    }
+    fn undo(&mut self, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::Undo);
+    }
+    fn redo(&mut self, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::Redo);
+    }
+    fn reset(&mut self, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::Reset);
+    }
+    fn hover(&mut self, x: f64, y: f64, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::Hover(x, y));
+    }
+    fn leave(&mut self, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::Leave);
+    }
+    fn press(&mut self, x: f64, y: f64, _: &mut Game, _: &mut Effects) -> bool {
+        self.push(Ev::Press(x, y));
+        true
+    }
+    fn release(&mut self, _: &mut Game, _: &mut Effects) {
+        self.push(Ev::Release);
+    }
+}
+
+/// The Land tab's hooks in the game (bench builds): `__land` (`landHook.ts`), `__landDebug.settled`, and the street's
+/// reads `land.mjs` takes after a stroke.
+#[cfg(feature = "bench")]
+pub const HOOKS: [&str; 20] = [
+    "__land.stroke",
+    "__land.undo",
+    "__land.redo",
+    "__land.stats",
+    "__land.pick",
+    "__land.free",
+    "__land.heightAt",
+    "__land.refusal",
+    "__land.nearestRoad",
+    "__land.wet",
+    "__land.findFree",
+    "__land.findWater",
+    "__land.pan",
+    "__land.zoom",
+    "__land.simWet",
+    "__land.sample",
+    "__landDebug.settled",
+    "__streetBridges",
+    "__streetGap",
+    "__groundDrawn",
+];
+
+/// What came back off the frame: the water mask the survey asked for, a command's answer, `simWet`'s mask.
+enum Got {
+    Water(Result<WaterMask, String>),
+    Sent(Result<(), String>),
+    #[cfg(feature = "bench")]
+    SimWet(u32, f64, f64, Result<WaterMask, String>),
+}
+
+/// A stroke scripted by `__land.stroke` in the game (bench builds): its call, brush, points, the frames' and stamps'
+/// times, and the patch it ended with once sent.
+#[cfg(feature = "bench")]
+struct Script {
+    id: u32,
+    brush: Brush,
+    points: Vec<[f64; 2]>,
+    next: usize,
+    frames: Vec<f64>,
+    stamps: Vec<f64>,
+    last: f64,
+    sent: Option<(bool, Option<LandRect>)>,
+}
+
+/// The tab's state in the game (`Play::land`).
+#[derive(Default)]
+pub struct Tab {
+    pub mode: LandMode,
+    pub queue: Rc<RefCell<Queue>>,
+    inbox: Rc<RefCell<Vec<Got>>>,
+    /// The land surveyed, waiting for the water mask.
+    surveyed: Option<Land>,
+    /// What a hook's undo or redo asked of the host, done in the next frame (with the renderer).
+    pending: Vec<Asked>,
+    #[cfg(feature = "bench")]
+    script: Option<Script>,
+}
+
+/// What the host was asked for, done once the land mode's call returns (it holds the editor meanwhile).
+enum Asked {
+    Survey,
+    Send(client_base::protocol_command::ShapeLandCommand),
+    Changed(LandRect, bool),
+    SetLand(Land),
+    Cursor(Option<LandCursor>),
+    Toast(String),
+}
+
+/// The land mode's host (`LandHost`): the game's state, the camera and the land as drawn; what it is asked to do kept
+/// in `asked`.
+struct Host<'a> {
+    game: &'a mut Game,
+    camera: &'a GameCamera,
+    css: (f64, f64),
+    land: Option<&'a LandscapeLayout<'static>>,
+    /// How much lower than its own heights the land is drawn (the focus lot's pad).
+    lower: f64,
+    asked: Vec<Asked>,
+}
+
+impl Host<'_> {
+    fn height(&self, x: f64, z: f64) -> f64 {
+        self.land.map_or(0.0, |l| l.height_at(x, z))
+    }
+}
+
+impl LandHost for Host<'_> {
+    fn survey(&mut self) {
+        self.asked.push(Asked::Survey);
+    }
+    fn shape_land(&mut self, command: client_base::protocol_command::ShapeLandCommand) {
+        self.asked.push(Asked::Send(command));
+    }
+    fn household(&self) -> f64 {
+        self.game.people.home
+    }
+    fn prices(&self) -> Option<LandPrices> {
+        let p = self.game.place.catalog.as_ref()?.build.land.clone()?;
+        Some(LandPrices {
+            earth: p.earth,
+            mountain: p.mountain,
+            water: p.water,
+            woods: p.woods,
+            meadow: p.meadow,
+            fields: p.fields,
+            clear: p.clear,
+        })
+    }
+    fn creative(&self) -> bool {
+        self.game.place.creative
+    }
+    fn funds(&self) -> f64 {
+        self.game.people.funds
+    }
+    fn brush(&self) -> Brush {
+        brush_of(&self.game.build.land_brush)
+    }
+    fn changed(&mut self, state: &LandState) {
+        if self.game.build.land != *state {
+            self.game.build.land = state.clone();
+        }
+    }
+    fn refused(&mut self, why: &str) {
+        self.asked.push(Asked::Toast(why.to_string()));
+    }
+    /// The land under canvas CSS point (`x`, `y`): the ray marched against the land's heights, narrowed down.
+    fn pick(&self, x: f64, y: f64) -> Option<[f64; 2]> {
+        const REACH: f64 = 4000.0;
+        let (o, d) = self.camera.ray(x, y, self.css.0, self.css.1);
+        let at = |t: f64| {
+            [
+                o[0] + d[0] * t,
+                o[1] + d[1] * t + self.lower,
+                o[2] + d[2] * t,
+            ]
+        };
+        let under = |t: f64| {
+            let p = at(t);
+            p[1] <= self.height(p[0], p[2])
+        };
+        let (mut a, mut t) = (0.0, 0.5);
+        while t < REACH && !under(t) {
+            a = t;
+            t += (t * 0.01).max(0.5);
+        }
+        if t >= REACH {
+            return None;
+        }
+        for _ in 0..24 {
+            let m = (a + t) / 2.0;
+            if under(m) { t = m } else { a = m }
+        }
+        let p = at(t);
+        Some([p[0], p[2]])
+    }
+    fn land_changed(&mut self, rect: &LandRect, done: bool) {
+        self.asked.push(Asked::Changed(*rect, done));
+    }
+    fn cursor(&mut self, cursor: Option<LandCursor>) {
+        self.asked.push(Asked::Cursor(cursor));
+    }
+    fn project(&self, x: f64, y: f64, z: f64) -> Option<[f64; 2]> {
+        self.camera
+            .project(x, y - self.lower, z, self.css.0, self.css.1)
+    }
+    fn set_land(&mut self, land: &Land) {
+        self.asked.push(Asked::SetLand(land.clone()));
+    }
+}
+
+/// The land's heights round (`x`, `z`) out to `r` m (every 2 m), lowered by `lower`: the cursor's ground, as a
+/// function that owns them (the overlays keep it).
+fn patch_ground(land: &Land, x: f64, z: f64, r: f64, lower: f64) -> Box<dyn Fn(f64, f64) -> f64> {
+    const STEP: f64 = 2.0;
+    let n = ((r + 4.0) / STEP).ceil() as i64;
+    let side = (2 * n + 1) as usize;
+    let (x0, z0) = (x - n as f64 * STEP, z - n as f64 * STEP);
+    let mut h = Vec::with_capacity(side * side);
+    for j in 0..side {
+        for i in 0..side {
+            h.push(
+                client_worldgen::land::height_at(land, x0 + i as f64 * STEP, z0 + j as f64 * STEP)
+                    - lower,
+            );
+        }
+    }
+    Box::new(move |px, pz| {
+        let fx = ((px - x0) / STEP).clamp(0.0, (side - 1) as f64);
+        let fz = ((pz - z0) / STEP).clamp(0.0, (side - 1) as f64);
+        let (i, j) = (fx.floor() as usize, fz.floor() as usize);
+        let (i1, j1) = ((i + 1).min(side - 1), (j + 1).min(side - 1));
+        let (tx, tz) = (fx - i as f64, fz - j as f64);
+        let at = |a: usize, b: usize| h[b * side + a];
+        (at(i, j) * (1.0 - tx) + at(i1, j) * tx) * (1.0 - tz)
+            + (at(i, j1) * (1.0 - tx) + at(i1, j1) * tx) * tz
+    })
+}
+
+impl LotView {
+    /// The Land tab's share of the frame (in the game): what the player did and what came back done, a stroke held
+    /// stamped, the land drawn as it changed. Whether frames must keep coming.
+    pub(super) fn land_frame(&mut self, g: &mut Play, now: f64, renderer: &mut Renderer) -> bool {
+        let up = g.session.game.live.mode == GameMode::Build
+            && g.session.game.build.build_tab == BuildTab::Land;
+        let events = std::mem::take(&mut g.land.queue.borrow_mut().events);
+        let got = std::mem::take(&mut *g.land.inbox.borrow_mut());
+        #[cfg(feature = "bench")]
+        let scripted = g.land.script.is_some();
+        #[cfg(not(feature = "bench"))]
+        let scripted = false;
+        if events.is_empty()
+            && got.is_empty()
+            && g.land.pending.is_empty()
+            && !g.land.queue.borrow().stroking
+            && !scripted
+            && !up
+        {
+            return false;
+        }
+        let css = self.build.css();
+        let lower = self.drawn_lower();
+        let mut asked = std::mem::take(&mut g.land.pending);
+        {
+            let tab = &mut g.land;
+            let mut host = Host {
+                game: &mut g.session.game,
+                camera: &self.play.camera,
+                css,
+                land: self.ground.as_ref().map(|l| &l.layout),
+                lower,
+                asked: Vec::new(),
+            };
+            for got in got {
+                match got {
+                    Got::Water(Ok(w)) => match (tab.surveyed.take(), self.world.as_deref()) {
+                        (Some(land), Some(world)) => {
+                            let meta = world.meta.as_deref();
+                            let built = BuiltLand {
+                                width: world.width,
+                                depth: world.depth,
+                                plots: world.plots.iter().map(|p| [p.x, p.z, p.w, p.d]).collect(),
+                                roads: meta.and_then(|m| m.roads.clone()).unwrap_or_default(),
+                            };
+                            let zones = meta.and_then(|m| m.zones.clone()).unwrap_or_default();
+                            let has = meta.is_some_and(|m| m.land.is_some());
+                            tab.mode.surveyed(
+                                land,
+                                (w.water, w.width, w.depth),
+                                built,
+                                zones,
+                                has,
+                                &mut host,
+                            );
+                        }
+                        _ => tab.mode.survey_failed(&mut host),
+                    },
+                    Got::Water(Err(why)) => {
+                        web_sys::console::warn_1(&format!("[land] the water mask: {why}").into());
+                        tab.mode.survey_failed(&mut host);
+                    }
+                    Got::Sent(answer) => tab.mode.answered(answer, &mut host),
+                    #[cfg(feature = "bench")]
+                    Got::SimWet(id, x, z, mask) => {
+                        let wet = mask.map(|m| sim_wet(&m, x, z));
+                        let (ok, json) = match wet {
+                            Ok(w) => (true, w.to_string()),
+                            Err(why) => (false, why),
+                        };
+                        g.link
+                            .to_shell(&client_web::worker::ToShell::Answer { id, ok, json });
+                    }
+                }
+            }
+            for e in events {
+                match e {
+                    Ev::Ready => {
+                        tab.mode.ready(&mut host);
+                    }
+                    Ev::PutAway => tab.mode.put_away(&mut host),
+                    Ev::Cancel => {
+                        tab.mode.cancel(&mut host);
+                    }
+                    Ev::Undo => tab.mode.undo(&mut host),
+                    Ev::Redo => tab.mode.redo(&mut host),
+                    Ev::Reset => tab.mode.reset(&mut host),
+                    Ev::Hover(x, y) => tab.mode.hover(x, y, &mut host),
+                    Ev::Leave => tab.mode.leave(&mut host),
+                    Ev::Press(x, y) => {
+                        tab.mode.press(x, y, now, &mut host);
+                    }
+                    Ev::Release => tab.mode.release(now, &mut host),
+                }
+            }
+            let held = tab.mode.frame(now, &mut host);
+            tab.queue.borrow_mut().stroking = held;
+            #[cfg(feature = "bench")]
+            if let Some(s) = &mut tab.script {
+                script_frame(s, &mut tab.mode, now, &mut host, &g.link);
+                if s.sent.is_some_and(|(sent, _)| sent) && !host.game.build.land.busy {
+                    let s = tab.script.take().expect("there");
+                    let (_, rect) = s.sent.expect("ended");
+                    let refused = tab.mode.last_refusal.clone();
+                    let json = serde_json::json!({ "changed": rect.is_some(),
+                        "rect": rect.map(|r| serde_json::json!({ "i0": r.i0, "j0": r.j0, "i1": r.i1, "j1": r.j1 })),
+                        "hint": host.game.build.land.hint, "refused": refused, "frames": s.frames, "stamps": s.stamps });
+                    g.link.to_shell(&client_web::worker::ToShell::Answer {
+                        id: s.id,
+                        ok: true,
+                        json: json.to_string(),
+                    });
+                }
+            }
+            asked.append(&mut host.asked);
+        }
+        let more = g.land.queue.borrow().stroking || scripted;
+        for a in asked {
+            self.land_asked(g, a, renderer, lower);
+        }
+        more
+    }
+
+    /// What the land mode asked of its host, done: the survey asked (the land as drawn, the simulation's water mask),
+    /// a command sent, the land drawn again, the cursor.
+    fn land_asked(&mut self, g: &mut Play, asked: Asked, renderer: &mut Renderer, lower: f64) {
+        let (wake, inbox) = (self.wake.clone(), g.land.inbox.clone());
+        match asked {
+            Asked::Survey => {
+                let land = self.ground.as_ref().map(|gr| {
+                    let l = &gr.layout;
+                    l.height_field().cloned().unwrap_or_else(|| {
+                        let (w, d) = client_render::ground::tiles::world_size(l);
+                        client_scene::land_bake::bake_land(l, w, d)
+                    })
+                });
+                let answer = self
+                    .loading
+                    .borrow()
+                    .bridge
+                    .as_ref()
+                    .map(|b| b.water_mask());
+                match (land, answer) {
+                    (Some(land), Some(answer)) => {
+                        g.land.surveyed = Some(land);
+                        wasm_bindgen_futures::spawn_local(async move {
+                            let got = answer.await;
+                            inbox.borrow_mut().push(Got::Water(got));
+                            wake();
+                        });
+                    }
+                    _ => inbox
+                        .borrow_mut()
+                        .push(Got::Water(Err("no land in view".into()))),
+                }
+            }
+            Asked::Send(command) => {
+                let answer = self
+                    .loading
+                    .borrow()
+                    .bridge
+                    .as_ref()
+                    .map(|b| b.shape_land(command));
+                let Some(answer) = answer else {
+                    inbox.borrow_mut().push(Got::Sent(Err("no game".into())));
+                    return;
+                };
+                wasm_bindgen_futures::spawn_local(async move {
+                    let got = answer.await;
+                    inbox.borrow_mut().push(Got::Sent(got));
+                    wake();
+                });
+            }
+            Asked::SetLand(land) => {
+                if let (Some(ground), Some(lot)) = (&mut self.ground, &mut self.lot) {
+                    ground.set_land(lot, &renderer.gpu, Some(land));
+                    if let Some(water) = &mut self.water {
+                        water.set_land(&ground.layout);
+                    }
+                    renderer.gate.scene_changed();
+                }
+            }
+            Asked::Changed(rect, done) => {
+                let (Some(e), Some(ground), Some(lot)) =
+                    (g.land.mode.current(), &mut self.ground, &mut self.lot)
+                else {
+                    return;
+                };
+                if !crate::main_loop::setup::copy_rect(ground, &e.land, &rect) {
+                    ground.set_land(lot, &renderer.gpu, Some(e.land.clone()));
+                } else if done {
+                    if let Some(bx) = ground.stroke_done(lot, &renderer.gpu, rect, false)
+                        && let Some(water) = &mut self.water
+                    {
+                        let tiles = ground
+                            .tiles
+                            .frame
+                            .map(|f| f.tiles_in(bx))
+                            .unwrap_or_default();
+                        water.tiles_changed(&ground.layout, &tiles);
+                    }
+                } else {
+                    let tiles = ground.stamp(lot, &renderer.gpu, rect);
+                    if let Some(water) = &mut self.water {
+                        water.tiles_changed(&ground.layout, &tiles);
+                    }
+                }
+                if let Some(water) = &mut self.water {
+                    water.flow_changed(&ground.layout, rect, done);
+                }
+                renderer.gate.scene_changed();
+            }
+            Asked::Cursor(cursor) => {
+                let i = &mut self.build.interact;
+                if i.cursor != cursor {
+                    self.build.cursor_ground = match (&cursor, g.land.mode.current()) {
+                        (Some(c), Some(e)) => {
+                            Some(patch_ground(&e.land, c.x, c.z, c.radius, lower))
+                        }
+                        _ => None,
+                    };
+                    let i = &mut self.build.interact;
+                    i.cursor = cursor;
+                    i.changed = true;
+                }
+            }
+            Asked::Toast(why) => g.session.toast(&why),
+        }
+    }
+}
+
+/// Whether the 1 m tile at (`x`, `z`) is water to the simulation (`simWet`: the mask's runs of `[length, wet]`).
+#[cfg(feature = "bench")]
+fn sim_wet(m: &WaterMask, x: f64, z: f64) -> bool {
+    let k = (z.floor() * m.width + x.floor()) as i64;
+    let mut at = 0i64;
+    for run in m.water.chunks(2) {
+        let n = run[0] as i64;
+        if k < at + n {
+            return run.get(1).is_some_and(|w| *w != 0.0);
+        }
+        at += n;
+    }
+    false
+}
+
+/// The scripted stroke's frame (`landHook.ts`'s `stroke` in the game): its next point stamped on the editor and drawn,
+/// the frames' and stamps' times; after the last, the stroke ended and its patch sent as the player's is.
+#[cfg(feature = "bench")]
+fn script_frame(
+    s: &mut Script,
+    mode: &mut LandMode,
+    now: f64,
+    host: &mut Host,
+    _link: &client_web::worker::Link,
+) {
+    if s.sent.is_some() {
+        return;
+    }
+    let t = client_web::worker::now();
+    let Some(e) = mode.current() else {
+        s.sent = Some((true, None));
+        return;
+    };
+    if s.next == 0 {
+        if let Some(rect) = e.begin(s.brush, s.points[0][0], s.points[0][1]) {
+            host.land_changed(&rect, false);
+        }
+    } else if s.next < s.points.len() {
+        s.frames.push(now - s.last);
+        let dt = ((now - s.last) / 1000.0).min(0.1);
+        let [x, z] = s.points[s.next];
+        if let Some(rect) = e.move_to(x, z, dt) {
+            host.land_changed(&rect, false);
+        }
+    } else {
+        s.frames.push(now - s.last);
+        let id = e.end();
+        let rect = id.and_then(|id| e.patch(id)).map(|p| p.rect);
+        if let Some(r) = rect {
+            host.land_changed(&r, true);
+        }
+        if let Some(id) = id {
+            mode.commit(id, host);
+        }
+        s.sent = Some((true, rect));
+        return;
+    }
+    s.next += 1;
+    s.last = now;
+    s.stamps.push(client_web::worker::now() - t);
+}
+
+/// `__land` in the game (bench builds; `landHook.ts` as the Land tab puts it up): scripted strokes sent as the
+/// player's, undo and redo, the land read at a point, `simWet`.
+#[cfg(feature = "bench")]
+impl LotView {
+    pub(super) fn land_hook(
+        &mut self,
+        g: &mut Play,
+        id: u32,
+        name: &str,
+        args: &[serde_json::Value],
+    ) -> Option<Result<serde_json::Value, String>> {
+        use crate::main_loop::setup::land_hooks;
+        use serde_json::{Value, json};
+        let num = |i: usize| args.get(i).and_then(Value::as_f64);
+        // The street's reads (`__streetBridges`, `__streetGap`, `__groundDrawn`): this client has no surface the
+        // landscape and the street share yet (R-13's), so the street is not on one, its gap is not known and the
+        // built height under a point is not known (null): `land.mjs` says so rather than reading a made-up one.
+        match name {
+            "__streetBridges" => {
+                let roads = self
+                    .world
+                    .as_ref()
+                    .and_then(|w| w.meta.as_ref())
+                    .and_then(|m| m.roads.clone())
+                    .unwrap_or_default();
+                let decks: usize = roads
+                    .iter()
+                    .map(|r| {
+                        usize::from(r.bridge.is_some()) + r.bridges.as_ref().map_or(0, Vec::len)
+                    })
+                    .sum();
+                return Some(Ok(json!({ "decks": decks, "onLand": false })));
+            }
+            "__streetGap" => return Some(Ok(Value::Null)),
+            "__groundDrawn" => {
+                let lower = self.drawn_lower();
+                let points = args
+                    .first()
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let drawn: Vec<Value> = points
+                    .iter()
+                    .map(|p| {
+                        let (x, z) = (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0));
+                        let terrain = self
+                            .ground
+                            .as_ref()
+                            .and_then(|g| g.tiles.drawn_at(x, z))
+                            .map(|h| h - lower);
+                        json!({ "built": null, "terrain": terrain, "grass": null })
+                    })
+                    .collect();
+                return Some(Ok(Value::Array(drawn)));
+            }
+            _ => {}
+        }
+        if name == "__land.refusal" {
+            return Some(Ok(json!(g.land.mode.last_refusal)));
+        }
+        if name == "__land.simWet" {
+            let (x, z) = (num(0).unwrap_or(0.0), num(1).unwrap_or(0.0));
+            let answer = self
+                .loading
+                .borrow()
+                .bridge
+                .as_ref()
+                .map(|b| b.water_mask())?;
+            let (inbox, wake) = (g.land.inbox.clone(), self.wake.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                let got = answer.await;
+                inbox.borrow_mut().push(Got::SimWet(id, x, z, got));
+                wake();
+            });
+            return None;
+        }
+        if name == "__landDebug.settled" {
+            return Some(Ok(Value::Null));
+        }
+        let lower = self.drawn_lower();
+        let mut host = Host {
+            game: &mut g.session.game,
+            camera: &self.play.camera,
+            css: self.build.css(),
+            land: self.ground.as_ref().map(|l| &l.layout),
+            lower,
+            asked: Vec::new(),
+        };
+        let r = match name {
+            "__land.undo" | "__land.redo" => {
+                if name == "__land.undo" {
+                    g.land.mode.undo(&mut host);
+                } else {
+                    g.land.mode.redo(&mut host);
+                }
+                Ok(stats(&mut g.land.mode))
+            }
+            "__land.stroke" => {
+                let tool = args
+                    .first()
+                    .and_then(Value::as_str)
+                    .and_then(crate::main_loop::setup::land_tool_named);
+                let points: Vec<[f64; 2]> = args
+                    .get(1)
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                match (tool, points.is_empty(), g.land.mode.current().is_some()) {
+                    (_, _, false) => Err("no land to shape yet".into()),
+                    (None, _, _) => Err("no such tool".into()),
+                    (_, true, _) => Err("no points".into()),
+                    (Some(tool), false, true) => {
+                        g.land.script = Some(Script {
+                            id,
+                            brush: Brush {
+                                tool,
+                                radius: num(2).unwrap_or(10.0),
+                                strength: num(3).unwrap_or(0.5),
+                                height: num(4),
+                            },
+                            points,
+                            next: 0,
+                            frames: Vec::new(),
+                            stamps: Vec::new(),
+                            last: f64::NAN,
+                            sent: None,
+                        });
+                        return None;
+                    }
+                }
+            }
+            _ => match g.land.mode.current() {
+                None => Err("no land to shape yet".into()),
+                Some(e) => match name {
+                    "__land.stats" => Ok(stats_of(e)),
+                    _ => land_hooks::read(e, name, args),
+                },
+            },
+        };
+        // (Undo and redo draw again in the frame: their asks are kept for it.)
+        let asked = std::mem::take(&mut host.asked);
+        g.land.pending.extend(asked);
+        Some(r)
+    }
+}
+
+#[cfg(feature = "bench")]
+fn stats_of(e: &client_worldgen::land_edit::LandEditor) -> serde_json::Value {
+    let s = e.stats();
+    let c = e.changed();
+    serde_json::json!({ "undo": s.undo, "redo": s.redo, "bytes": s.bytes, "edited": s.edited, "cols": e.land.cols,
+        "rows": e.land.rows, "changed": { "heights": c.heights, "water": c.water, "cover": c.cover } })
+}
+
+#[cfg(feature = "bench")]
+fn stats(mode: &mut LandMode) -> serde_json::Value {
+    mode.current()
+        .map_or(serde_json::Value::Null, |e| stats_of(e))
+}

@@ -75,6 +75,22 @@ pub fn hear_sample(_: &client_base::settings::Settings, _: Rc<dyn Fn()>) {}
 
 pub fn speed_test(_: &client_base::settings::Settings, _: Rc<dyn Fn()>) {}
 
+pub fn say(
+    _: &client_base::settings::Settings,
+    _: String,
+    _: client_base::voices::VoiceParams,
+    _: Rc<dyn Fn()>,
+) {
+}
+
+pub fn saying() -> (bool, &'static str, f64, String) {
+    (false, "", 0.0, String::new())
+}
+
+pub fn download_mb() -> f64 {
+    0.0
+}
+
 pub fn thread_stats(_: f64) -> (serde_json::Value, serde_json::Value) {
     (serde_json::Value::Null, serde_json::Value::Null)
 }
