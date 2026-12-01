@@ -428,6 +428,13 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
                 faded(to, opacity),
                 [rounding(look.radius * scale, rect), 0.0, 5.0, 0.0],
             ),
+            Paint::RadialSides { to, mid } => list.push(
+                rect,
+                [1.0, mid, 0.0, 0.0],
+                color,
+                faded(to, opacity),
+                [rounding(look.radius * scale, rect), 0.0, 5.0, 0.0],
+            ),
             Paint::Mask(id) => {
                 let slot = scene
                     .atlas

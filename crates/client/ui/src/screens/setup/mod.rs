@@ -1558,7 +1558,8 @@ fn view(b: &mut Build, s: &mut Setup) {
 fn actions(b: &mut Build, s: &mut Setup) {
     // (Stacked: first in the view, over the world, at its left.)
     let el = El::row().key("actions");
-    let el = if stacked(b.canvas()[0], s.step) {
+    let stacked = stacked(b.canvas()[0], s.step);
+    let el = if stacked {
         el.fixed().wrap()
     } else {
         el.absolute(None, Some(0.0), Some(0.0), None)
@@ -1566,6 +1567,23 @@ fn actions(b: &mut Build, s: &mut Setup) {
     let el = el.gap(10.0).align(AlignItems::CENTER).class("actions");
     let busy = s.making.is_some() || s.waiting || !s.ready;
     b.with(el, |b| {
+        // Its glow behind it, the world lighter round it (`.actions::before`; none stacked).
+        if !stacked {
+            let paper = |a| rgb(0xfcf9f3, a);
+            b.add(
+                El::new()
+                    .key("glow")
+                    .absolute(Some(-90.0), Some(-60.0), Some(-60.0), Some(-50.0))
+                    .look(Look {
+                        paint: Paint::RadialSides {
+                            to: paper(0.0),
+                            mid: 0.55,
+                        },
+                        color: paper(0.7),
+                        ..Look::NONE
+                    }),
+            );
+        }
         let chosen = s
             .focus
             .as_ref()

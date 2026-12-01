@@ -5,7 +5,8 @@
 //   2 glass (the blurred picture under the tint), with border and shadow as 0
 //   3 a soft shadow alone
 //   4 a rounded rectangle filled from `color` to `border` along a direction
-//   5 the same from the middle to the corners
+//   5 the same from the middle to the corners; with extra.x 1, to the box's sides (an ellipse), past them nothing,
+//     halfway at extra.y of the way
 //   6 a rounded part of an image
 //   7 a ring's arc
 // Colours are CSS values with straight alpha; the output is premultiplied and blended as the browser blends, in the
@@ -102,7 +103,16 @@ fn fs(v: V) -> @location(0) vec4f {
       return mix(premultiplied(v.color), premultiplied(v.border), t) * cover;
     }
     if kind == 5.0 {
-      let t = clamp(length(v.local / max(v.half, vec2f(0.001))) / 1.41421, 0.0, 1.0);
+      let r = length(v.local / max(v.half, vec2f(0.001)));
+      if v.extra.x == 1.0 {
+        let a = premultiplied(v.color);
+        let b = premultiplied(v.border);
+        let m = mix(a, b, 0.5);
+        let mid = v.extra.y;
+        let c = select(mix(m, b, clamp((r - mid) / max(1.0 - mid, 0.001), 0.0, 1.0)), mix(a, m, r / max(mid, 0.001)), r < mid);
+        return c * cover;
+      }
+      let t = clamp(r / 1.41421, 0.0, 1.0);
       return mix(premultiplied(v.color), premultiplied(v.border), t) * cover;
     }
     if kind == 6.0 {
