@@ -321,7 +321,10 @@ fn step_five_lists_the_homes_to_choose_from_and_chooses_one() {
     assert!(page.classed("dear").len() == 1, "the dear one is marked");
     assert_eq!(page.named("Saved $80,000").name, "Saved $80,000");
     page.click(&options[1].clone());
-    assert_eq!(page.asks(), vec![Ask::HomeHover(Some(0)), Ask::Home("9".into())]);
+    assert_eq!(
+        page.asks(),
+        vec![Ask::HomeHover(Some(0)), Ask::Home("9".into())]
+    );
 }
 
 #[test]
@@ -381,9 +384,16 @@ fn step_five_on_a_narrow_canvas_opens_the_list_first_and_hides_the_legend() {
         ..Setup::default()
     };
     let wide = nodes_at(&mut setup, 1600.0, 900.0);
-    assert!(wide.iter().any(|n| Page::attr(n, "class") == Some("legend menu-glass")));
+    assert!(
+        wide.iter()
+            .any(|n| Page::attr(n, "class") == Some("legend menu-glass"))
+    );
     let narrow = nodes_at(&mut setup, 740.0, 1000.0);
-    assert!(!narrow.iter().any(|n| Page::attr(n, "class") == Some("legend menu-glass")));
+    assert!(
+        !narrow
+            .iter()
+            .any(|n| Page::attr(n, "class") == Some("legend menu-glass"))
+    );
     let list = class_rect(&narrow, "list");
     let who = narrow
         .iter()
@@ -391,7 +401,11 @@ fn step_five_on_a_narrow_canvas_opens_the_list_first_and_hides_the_legend() {
         .expect("who moves")
         .rect;
     assert!(list[1] < who[1], "the list first: {list:?} {who:?}");
-    assert!(narrow.iter().any(|n| Page::attr(n, "role") == Some("option")));
+    assert!(
+        narrow
+            .iter()
+            .any(|n| Page::attr(n, "role") == Some("option"))
+    );
 }
 
 #[test]
@@ -791,4 +805,30 @@ fn move_the_town_is_taken_up_and_a_question_asked_first_is_answered() {
         .expect("the question's yes");
     page.click(&yes);
     assert_eq!(page.asks(), vec![Ask::Answer(true)]);
+}
+
+#[test]
+fn step_five_asks_first_when_there_are_fewer_beds_than_sleepers() {
+    let setup = Setup {
+        step: Step::Home,
+        ready: true,
+        home: Home {
+            family: "Novak".into(),
+            living: "Moving in".into(),
+            chosen: "9".into(),
+            beds: Some("3 people are moving in, but this home has 2 bed places.".into()),
+            ..Home::default()
+        },
+        ..Setup::default()
+    };
+    let mut page = Page::new(setup);
+    let way = page.classed("move-in").pop().expect("Move in");
+    page.click(&way);
+    assert!(page.asks().is_empty(), "asked first, not moved in");
+    assert!(page.setup.home.asking_beds);
+    page.frame();
+    let anyway = page.named("Move in anyway");
+    page.click(&anyway);
+    assert_eq!(page.asks(), vec![Ask::MoveIn]);
+    assert!(!page.setup.home.asking_beds);
 }

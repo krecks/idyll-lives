@@ -104,7 +104,16 @@ pub struct Mask {
     pub data: Vec<u8>,
 }
 
-type Key = (String, u32, u16, bool, u32, (bool, bool, u32), Option<u32>, Flow);
+type Key = (
+    String,
+    u32,
+    u16,
+    bool,
+    u32,
+    (bool, bool, u32),
+    Option<u32>,
+    Flow,
+);
 
 /// More kept shapings than this and all are let go (a screen holds a few hundred).
 const KEPT: usize = 4096;

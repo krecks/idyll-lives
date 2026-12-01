@@ -59,7 +59,8 @@ pub(super) fn step_five(
     };
     let home_name = |h: HomeRef| {
         let s = &town.slots[h.slot];
-        h.flat.map_or_else(|| s.name.clone(), |f| flat_name(&s.name, f))
+        h.flat
+            .map_or_else(|| s.name.clone(), |f| flat_name(&s.name, f))
     };
     let same = |o: &HomeOffer, h: Option<HomeRef>| Some(o.home) == h;
 
@@ -119,7 +120,10 @@ pub(super) fn step_five(
     let building = selected
         .filter(|_| flat.is_some())
         .and_then(|o| flats_template(t, flats_id_of(&o.lot), &[]));
-    let unit = building.as_ref().zip(flat).and_then(|(b, f)| b.units.get(f));
+    let unit = building
+        .as_ref()
+        .zip(flat)
+        .and_then(|(b, f)| b.units.get(f));
     let house = selected
         .filter(|_| flat.is_none())
         .and_then(|o| house_template(t, &o.lot.template, None));
@@ -129,7 +133,9 @@ pub(super) fn step_five(
         Some(f) => flat_price_parts(content, t, flats_id_of(&o.lot), f),
     });
     let too_dear = !creative && parts.as_ref().is_some_and(|p| p.total > savings);
-    let own_price = from.and_then(|f| homes.iter().find(|o| o.home == f)).map(|o| o.price);
+    let own_price = from
+        .and_then(|f| homes.iter().find(|o| o.home == f))
+        .map(|o| o.price);
 
     // Their bed places as the home would be furnished for them (`bedPlaces`; their own or an empty lot: none asked).
     let residents = client_worldgen::household::residents_of(content, household);
@@ -143,12 +149,27 @@ pub(super) fn step_five(
                     let mut who = vec![None; f + 1];
                     who[f] = Some(furnished);
                     let b = flats_template(t, flats_id_of(&o.lot), &who)?;
-                    b.units.get(f)?.layout.objects.iter().map(|p| p.def.clone()).collect()
+                    b.units
+                        .get(f)?
+                        .layout
+                        .objects
+                        .iter()
+                        .map(|p| p.def.clone())
+                        .collect()
                 }
                 None => {
                     let h = house_template(t, &o.lot.template, Some(&furnished))?;
-                    let floors = [Some(&h.objects), h.upper.as_ref().map(|u| &u.objects), h.basement.as_ref().map(|u| &u.objects)];
-                    floors.into_iter().flatten().flatten().map(|p| p.def.clone()).collect()
+                    let floors = [
+                        Some(&h.objects),
+                        h.upper.as_ref().map(|u| &u.objects),
+                        h.basement.as_ref().map(|u| &u.objects),
+                    ];
+                    floors
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|p| p.def.clone())
+                        .collect()
                 }
             };
             let sleep: Vec<&str> = content.sleep_tags.iter().map(String::as_str).collect();
@@ -176,17 +197,27 @@ pub(super) fn step_five(
         .map(|m| Member {
             about: about(content, m),
             bonds: bonds_of(&household.bonds, &m.uid, &|u| {
-                household.members.iter().find(|m| m.uid == u).map(|m| m.name.clone())
+                household
+                    .members
+                    .iter()
+                    .find(|m| m.uid == u)
+                    .map(|m| m.name.clone())
             }),
             chips: m
                 .traits
                 .iter()
-                .map(|id| (content.trait_(id).map_or(id.clone(), |t| t.label.clone()), false))
-                .chain(
-                    m.perks
-                        .iter()
-                        .map(|id| (content.perk(id).map_or(id.clone(), |p| p.label.clone()), true)),
-                )
+                .map(|id| {
+                    (
+                        content.trait_(id).map_or(id.clone(), |t| t.label.clone()),
+                        false,
+                    )
+                })
+                .chain(m.perks.iter().map(|id| {
+                    (
+                        content.perk(id).map_or(id.clone(), |p| p.label.clone()),
+                        true,
+                    )
+                }))
                 .collect(),
             ..member(m)
         })
@@ -196,12 +227,20 @@ pub(super) fn step_five(
     let mut ui = Home {
         family: name.to_string(),
         members,
-        living: from.map_or_else(|| "Moving in".into(), |f| format!("Living at {}", home_name(f))),
+        living: from.map_or_else(
+            || "Moving in".into(),
+            |f| format!("Living at {}", home_name(f)),
+        ),
         staying,
         ..Home::default()
     };
     if let Some(o) = selected {
-        ui.heading = if staying { "Their home" } else { "The home chosen" }.into();
+        ui.heading = if staying {
+            "Their home"
+        } else {
+            "The home chosen"
+        }
+        .into();
         ui.chosen = o.key.clone();
         ui.area = area_name(&o.lot);
         ui.name = o.name.clone();
@@ -209,7 +248,9 @@ pub(super) fn step_five(
             ui.start_with = Some(usize::from(empty));
         }
         let garden = o.lot.garden.filter(|_| flat.is_none());
-        if let Some(g) = garden.filter(|_| o.lot.lot != Some(client_worldgen::town_types::LotSize::Farm) && !staying) {
+        if let Some(g) = garden
+            .filter(|_| o.lot.lot != Some(client_worldgen::town_types::LotSize::Farm) && !staying)
+        {
             let sizes = GARDEN_SIZES
                 .iter()
                 .map(|&v| {
@@ -219,10 +260,16 @@ pub(super) fn step_five(
                         client_worldgen::housegen_types::GardenSize::Roomy => "Roomy",
                         client_worldgen::housegen_types::GardenSize::Big => "Big",
                     };
-                    (label, v != g && with_garden(t, town, o.home.slot, v) == *town)
+                    (
+                        label,
+                        v != g && with_garden(t, town, o.home.slot, v) == *town,
+                    )
                 })
                 .collect();
-            let at = GARDEN_SIZES.iter().position(|v| *v == g).unwrap_or(usize::MAX);
+            let at = GARDEN_SIZES
+                .iter()
+                .position(|v| *v == g)
+                .unwrap_or(usize::MAX);
             ui.garden = Some((at, sizes));
         }
         match (unit, building.as_ref()) {
@@ -298,23 +345,39 @@ pub(super) fn step_five(
                 .economy
                 .rent
                 .as_ref()
-                .map(|r| format!(" · rates {} a week", money(r.base + (r.per_tile * w * d).round())))
+                .map(|r| {
+                    format!(
+                        " · rates {} a week",
+                        money(r.base + (r.per_tile * w * d).round())
+                    )
+                })
                 .unwrap_or_default();
             let label = if unit.is_some() { "Flat" } else { "Lot" };
-            lines.push((label.into(), format!("{} × {} m{rates}", n(w), n(d)), String::new()));
+            lines.push((
+                label.into(),
+                format!("{} × {} m{rates}", n(w), n(d)),
+                String::new(),
+            ));
         }
         if let (Some(u), Some(b)) = (unit, building.as_ref()) {
             lines.push(("Bedrooms".into(), n(u.bedrooms), String::new()));
             let flats = b.units.len();
             lines.push((
                 "Building".into(),
-                format!("{flats} flat{} · {} storeys", if flats == 1 { "" } else { "s" }, n(b.storeys)),
+                format!(
+                    "{flats} flat{} · {} storeys",
+                    if flats == 1 { "" } else { "s" },
+                    n(b.storeys)
+                ),
                 String::new(),
             ));
         } else if let Some(h) = house.as_ref().filter(|_| !empty_lot) {
             lines.push(("Bedrooms".into(), n(h.bedrooms), String::new()));
         }
-        if staying && !creative && let Some(p) = own_price {
+        if staying
+            && !creative
+            && let Some(p) = own_price
+        {
             lines.push(("Bought for".into(), money(p), String::new()));
         }
         if let Some(p) = parts.as_ref().filter(|_| !creative) {
@@ -337,7 +400,12 @@ pub(super) fn step_five(
         let budget = if creative {
             "Free: this is a Creative game".to_string()
         } else if staying {
-            money(client_worldgen::wealth::household_funds(content, savings, own_price.unwrap_or(0.0), false))
+            money(client_worldgen::wealth::household_funds(
+                content,
+                savings,
+                own_price.unwrap_or(0.0),
+                false,
+            ))
         } else {
             money(client_worldgen::wealth::household_funds(
                 content,
@@ -346,7 +414,11 @@ pub(super) fn step_five(
                 empty_lot,
             ))
         };
-        lines.push((if staying { "To spend" } else { "To build with" }.into(), budget, String::new()));
+        lines.push((
+            if staying { "To spend" } else { "To build with" }.into(),
+            budget,
+            String::new(),
+        ));
         ui.lines = lines;
         if let Some(p) = parts.as_ref().filter(|_| too_dear) {
             let then = if empty && unit.is_none() {
@@ -364,6 +436,12 @@ pub(super) fn step_five(
         }
         if let Some(b) = shortage {
             let n = client_base::js::number_to_string;
+            ui.beds = Some(format!(
+                "{} people are moving in, but this home has {} bed place{}. Extra residents will share a bed or sleep on the floor until you add beds.",
+                n(sleepers),
+                n(b),
+                if b == 1.0 { "" } else { "s" }
+            ));
             ui.warn.push(format!(
                 "Only {} bed place{} for {} sleepers. You can still move in: they'll share a bed or sleep on the floor until you add beds.",
                 n(b),
@@ -391,7 +469,11 @@ pub(super) fn step_five(
                     return None;
                 }
                 let s = town.slots.get(r.slot)?;
-                Some(((s.x - x).hypot(s.z - z), format!("The {}s", h.household.name), home_name(r)))
+                Some((
+                    (s.x - x).hypot(s.z - z),
+                    format!("The {}s", h.household.name),
+                    home_name(r),
+                ))
             })
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -400,7 +482,11 @@ pub(super) fn step_five(
         let within = if creative {
             String::new()
         } else {
-            format!(": {} within the {} they've saved", vacant.len() - dear_count, money(savings))
+            format!(
+                ": {} within the {} they've saved",
+                vacant.len() - dear_count,
+                money(savings)
+            )
         };
         ui.hint = format!(
             "Choose one of the {} homes for sale on the map, houses and flats{within}. The chips under the map take you to the town and each village.",
@@ -426,8 +512,17 @@ pub(super) fn step_five(
         format!("{n} bedroom{}", if o.bedrooms == 1.0 { "" } else { "s" })
     };
     let rows = home_rows(&choosable, from);
-    let for_sale = |slot: usize| rows.iter().filter(|r| r.home.slot == slot && !same(r, from)).count();
-    ui.list = if from.is_none() { "Homes for sale" } else { "Homes to choose from" }.into();
+    let for_sale = |slot: usize| {
+        rows.iter()
+            .filter(|r| r.home.slot == slot && !same(r, from))
+            .count()
+    };
+    ui.list = if from.is_none() {
+        "Homes for sale"
+    } else {
+        "Homes to choose from"
+    }
+    .into();
     ui.rows = rows
         .iter()
         .enumerate()
@@ -439,7 +534,11 @@ pub(super) fn step_five(
                     r.lot.name.clone()
                 } else {
                     let n = for_sale(r.home.slot);
-                    format!("{} · {n} flat{} for sale", r.lot.name, if n == 1 { "" } else { "s" })
+                    format!(
+                        "{} · {n} flat{} for sale",
+                        r.lot.name,
+                        if n == 1 { "" } else { "s" }
+                    )
                 }
             });
             HomeRow {
@@ -455,7 +554,11 @@ pub(super) fn step_five(
                 } else {
                     format!("{} · {}", area_name(&r.lot), bedrooms(r))
                 },
-                price: if own || creative { String::new() } else { money(r.price) },
+                price: if own || creative {
+                    String::new()
+                } else {
+                    money(r.price)
+                },
                 dear: dear(r),
                 own,
                 unit: r.home.flat.is_some(),
@@ -472,7 +575,14 @@ pub(super) fn step_five(
                 .iter()
                 .filter(|o| area_of(&o.lot) == k && (show_all || !dear(o)))
                 .count();
-            (if a.is_empty() { town.name.clone() } else { a.clone() }, n)
+            (
+                if a.is_empty() {
+                    town.name.clone()
+                } else {
+                    a.clone()
+                },
+                n,
+            )
         })
         .collect();
     (ui.lit_choice, ui.lit_all) = (lit_choice, all);
@@ -480,11 +590,17 @@ pub(super) fn step_five(
 
     let mut figures = vec![(vacant.len().to_string(), "for sale".to_string())];
     if !creative {
-        figures.push(((vacant.len() - dear_count).to_string(), "within their savings".into()));
+        figures.push((
+            (vacant.len() - dear_count).to_string(),
+            "within their savings".into(),
+        ));
     }
     if areas.len() > 1 {
         let v = areas.len() - 1;
-        figures.push((v.to_string(), if v == 1 { "village" } else { "villages" }.into()));
+        figures.push((
+            v.to_string(),
+            if v == 1 { "village" } else { "villages" }.into(),
+        ));
     }
 
     // The tags: the home chosen and their home now always; any other lot's while it is looked at.
@@ -519,7 +635,11 @@ pub(super) fn step_five(
     for s in &town.slots {
         let plot = s.index as usize;
         let sale: Vec<&&HomeOffer> = vacant.iter().filter(|h| h.home.slot == plot).collect();
-        let flats: Vec<&&HomeOffer> = sale.iter().copied().filter(|h| h.home.flat.is_some()).collect();
+        let flats: Vec<&&HomeOffer> = sale
+            .iter()
+            .copied()
+            .filter(|h| h.home.flat.is_some())
+            .collect();
         let label = if !flats.is_empty() {
             // A building's flats for sale: how many, from what price, how many bedrooms.
             let cheapest = flats.iter().map(|h| h.price).fold(f64::INFINITY, f64::min);
@@ -530,16 +650,36 @@ pub(super) fn step_five(
             let price = if creative {
                 String::new()
             } else {
-                format!(" · {}{}", if flats.len() > 1 { "from " } else { "" }, money(cheapest))
+                format!(
+                    " · {}{}",
+                    if flats.len() > 1 { "from " } else { "" },
+                    money(cheapest)
+                )
             };
-            let count = if flats.len() == 1 { "Flat".to_string() } else { format!("{} flats", flats.len()) };
+            let count = if flats.len() == 1 {
+                "Flat".to_string()
+            } else {
+                format!("{} flats", flats.len())
+            };
             let (lo, hi) = (beds[0], beds[beds.len() - 1]);
-            let words = if beds.len() > 1 { format!("{}–{}", n(lo), n(hi)) } else { n(lo) };
-            let too = if flats.iter().all(|h| dear(h)) { " · more than they have" } else { "" };
+            let words = if beds.len() > 1 {
+                format!("{}–{}", n(lo), n(hi))
+            } else {
+                n(lo)
+            };
+            let too = if flats.iter().all(|h| dear(h)) {
+                " · more than they have"
+            } else {
+                ""
+            };
             Label {
                 plot,
                 title: format!("{count} for sale{price}"),
-                sub: format!("{words} bedroom{} · {}{too}", if hi == 1.0 { "" } else { "s" }, s.name),
+                sub: format!(
+                    "{words} bedroom{} · {}{too}",
+                    if hi == 1.0 { "" } else { "s" },
+                    s.name
+                ),
                 kind: "sale",
             }
         } else if let Some(h) = town
@@ -555,8 +695,16 @@ pub(super) fn step_five(
                 kind: "home",
             }
         } else if let Some(home) = sale.first() {
-            let title = if creative { "For sale".to_string() } else { format!("For sale · {}", money(home.price)) };
-            let too = if dear(home) { " · more than they have" } else { "" };
+            let title = if creative {
+                "For sale".to_string()
+            } else {
+                format!("For sale · {}", money(home.price))
+            };
+            let too = if dear(home) {
+                " · more than they have"
+            } else {
+                ""
+            };
             Label {
                 plot,
                 title,
@@ -567,7 +715,11 @@ pub(super) fn step_five(
             Label {
                 plot,
                 title: s.name.clone(),
-                sub: if area_of(s) > 0 { area_name(s) } else { String::new() },
+                sub: if area_of(s) > 0 {
+                    area_name(s)
+                } else {
+                    String::new()
+                },
                 kind: "park",
             }
         };
@@ -588,7 +740,10 @@ pub(super) fn step_five(
 fn about(content: &Content, m: &SimDraft) -> String {
     let retired = m.age >= content.retire_at;
     let work = if !content.is_adult(m.age) {
-        content.stage_of(m.age).map(|s| s.label.clone()).unwrap_or_default()
+        content
+            .stage_of(m.age)
+            .map(|s| s.label.clone())
+            .unwrap_or_default()
     } else if let Some(job) = &m.job {
         format!(
             "{}{}",
@@ -648,9 +803,25 @@ mod tests {
             b: b.into(),
             preset: preset.into(),
         };
-        let bonds = [bond("a", "b", "partners"), bond("c", "a", "parent"), bond("c", "b", "parent")];
-        let names = |u: &str| Some(match u { "a" => "Ann", "b" => "Ben", _ => "Cat" }.to_string());
-        assert_eq!(bonds_of(&bonds, "a", &names), "Partner of Ben · Parent of Cat");
+        let bonds = [
+            bond("a", "b", "partners"),
+            bond("c", "a", "parent"),
+            bond("c", "b", "parent"),
+        ];
+        let names = |u: &str| {
+            Some(
+                match u {
+                    "a" => "Ann",
+                    "b" => "Ben",
+                    _ => "Cat",
+                }
+                .to_string(),
+            )
+        };
+        assert_eq!(
+            bonds_of(&bonds, "a", &names),
+            "Partner of Ben · Parent of Cat"
+        );
         assert_eq!(bonds_of(&bonds, "c", &names), "Child of Ann and Ben");
     }
 }

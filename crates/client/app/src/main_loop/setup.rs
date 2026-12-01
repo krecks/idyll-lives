@@ -34,9 +34,7 @@ use client_logic::new_game::{
 use client_render::frame::{Frame, Renderer};
 use client_render::pipelines::{Layouts, Set};
 use client_render::preview::stage::CreatorStage;
-use client_ui::screens::setup::{
-    Ask, Choices, Creator, Making, Member, Offer, Setup, Step,
-};
+use client_ui::screens::setup::{Ask, Choices, Creator, Making, Member, Offer, Setup, Step};
 use client_worldgen::people::{
     NEIGHBOUR_CAP, People, households_at_most, people_streams, populate,
 };
@@ -2609,7 +2607,11 @@ impl NewGame {
             (self.stage.marked, self.stage.dear) = (home.lit, home.dear);
             labels.extend(home.labels);
             self.lot_labels = home.lot_labels;
+            // ("Not enough beds" stays asked while the home chosen is the same.)
+            let asking =
+                u.home.asking_beds && u.home.chosen == home.ui.chosen && home.ui.beds.is_some();
             u.home = home.ui;
+            u.home.asking_beds = asking;
             u.home.chip = if self.home_close {
                 None
             } else {

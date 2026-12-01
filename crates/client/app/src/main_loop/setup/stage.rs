@@ -481,7 +481,10 @@ impl Stage {
             far,
         );
         let lit = (self.lit != Some(key)).then(|| {
-            let (marked, dear): (std::collections::HashSet<usize>, std::collections::HashSet<usize>) = (
+            let (marked, dear): (
+                std::collections::HashSet<usize>,
+                std::collections::HashSet<usize>,
+            ) = (
                 self.marked.iter().copied().collect(),
                 self.dear.iter().copied().collect(),
             );

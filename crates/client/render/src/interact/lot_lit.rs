@@ -88,15 +88,12 @@ fn mix(s: [f64; 5]) -> Option<([f64; 3], f64)> {
 
 /// The closed rounded outline inset into a lot `w` × `d` (its corner at 0, 0): points x, z and the outward normal.
 fn outline(w: f64, d: f64) -> Vec<[f64; 4]> {
-    let r = CORNER.min((w / 2.0 - INSET).max(0.0)).min((d / 2.0 - INSET).max(0.0));
+    let r = CORNER
+        .min((w / 2.0 - INSET).max(0.0))
+        .min((d / 2.0 - INSET).max(0.0));
     let (x0, z0, x1, z1) = (INSET + r, INSET + r, w - INSET - r, d - INSET - r);
     let mut out = Vec::with_capacity(4 * (SEG + 1));
-    for (cx, cz, start) in [
-        (x1, z1, 0.0),
-        (x0, z1, 0.5),
-        (x0, z0, 1.0),
-        (x1, z0, 1.5),
-    ] {
+    for (cx, cz, start) in [(x1, z1, 0.0), (x0, z1, 0.5), (x0, z0, 1.0), (x1, z0, 1.5)] {
         for i in 0..=SEG {
             let t = std::f64::consts::PI * (start + 0.5 * i as f64 / SEG as f64);
             let (nx, nz) = (t.cos(), t.sin());
@@ -133,34 +130,39 @@ pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
         ]);
         let [x, z, w, d] = l.rect;
         let path = outline(w, d);
-        let at = |p: [f64; 4], off: f64, y: f64| [x + p[0] + p[2] * off, l.y + y, z + p[1] + p[3] * off];
+        let at =
+            |p: [f64; 4], off: f64, y: f64| [x + p[0] + p[2] * off, l.y + y, z + p[1] + p[3] * off];
         // An added glow: its colour times its strength, faded by the vertex's alpha.
         let added = |c: Option<([f64; 3], f64)>| {
             c.map(|(lin, a)| {
                 let v = lin.map(|v| v * a);
                 let hot = v.iter().any(|v| *v > 1.0);
-                (from_linear(v, hot), if hot { glow | shape::HOT } else { glow })
+                (
+                    from_linear(v, hot),
+                    if hot { glow | shape::HOT } else { glow },
+                )
             })
         };
         let n = path.len();
-        let band = |m: &mut Mesh, c: Option<([f64; 3], f64)>, rows: &[(f64, f64, f64, f64, f64, f64)]| {
-            let Some((srgb, slot)) = added(c) else { return };
-            for i in 0..n {
-                let (p, q) = (path[i], path[(i + 1) % n]);
-                for &(d0, d1, y0, y1, a0, a1) in rows {
-                    m.quad(
-                        [at(p, d0, y0), at(q, d0, y0), at(q, d1, y1), at(p, d1, y1)],
-                        [0; 4],
-                        slot,
-                    );
-                    // (Each corner's alpha: the feather across the band.)
-                    let k = m.vertices.len();
-                    for (v, alpha) in m.vertices[k - 4..].iter_mut().zip([a0, a0, a1, a1]) {
-                        v.colour = rgba(srgb, alpha);
+        let band =
+            |m: &mut Mesh, c: Option<([f64; 3], f64)>, rows: &[(f64, f64, f64, f64, f64, f64)]| {
+                let Some((srgb, slot)) = added(c) else { return };
+                for i in 0..n {
+                    let (p, q) = (path[i], path[(i + 1) % n]);
+                    for &(d0, d1, y0, y1, a0, a1) in rows {
+                        m.quad(
+                            [at(p, d0, y0), at(q, d0, y0), at(q, d1, y1), at(p, d1, y1)],
+                            [0; 4],
+                            slot,
+                        );
+                        // (Each corner's alpha: the feather across the band.)
+                        let k = m.vertices.len();
+                        for (v, alpha) in m.vertices[k - 4..].iter_mut().zip([a0, a0, a1, a1]) {
+                            v.colour = rgba(srgb, alpha);
+                        }
                     }
                 }
-            }
-        };
+            };
         // Ring: a feathered band either side of the outline, lifted over the lawn's tufts.
         band(
             m,
@@ -186,7 +188,8 @@ pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
                 m.vertex(at(*p, 0.0, 0.2), colour, [0.0, 0.0], slot);
             }
             for i in 1..n as u32 - 1 {
-                m.indices.extend_from_slice(&[first, first + i, first + i + 1]);
+                m.indices
+                    .extend_from_slice(&[first, first + i, first + i + 1]);
             }
         }
     }
@@ -211,32 +214,64 @@ mod tests {
         lot_lit(&mut m, &[lot([0.0; 5])], 0.0);
         assert!(m.is_empty());
         // Hovered, near: a ring, a glow and a wall (no wash), all added, inside the lot and at its pad.
-        lot_lit(&mut m, &[lot(states(0, (Some(0), None), true, false, false))], 0.0);
+        lot_lit(
+            &mut m,
+            &[lot(states(0, (Some(0), None), true, false, false))],
+            0.0,
+        );
         let n = 4 * (SEG + 1);
         assert_eq!(m.vertices.len(), 4 * n * 5);
         for v in &m.vertices {
             let [x, y, z] = v.position;
-            assert!((9.5..=25.5).contains(&x) && (19.5..=39.5).contains(&z), "{x} {z}");
+            assert!(
+                (9.5..=25.5).contains(&x) && (19.5..=39.5).contains(&z),
+                "{x} {z}"
+            );
             assert!((2.04..=4.21).contains(&y));
             assert_ne!(v.slot & shape::ADD, 0);
         }
         // Far out a marked lot is washed over too (laid over, not added); a dear one more faintly.
         let mut far = Mesh::default();
-        lot_lit(&mut far, &[lot(states(0, (None, None), true, false, false))], 1.0);
-        let washed: Vec<_> = far.vertices.iter().filter(|v| v.slot & shape::ADD == 0).collect();
+        lot_lit(
+            &mut far,
+            &[lot(states(0, (None, None), true, false, false))],
+            1.0,
+        );
+        let washed: Vec<_> = far
+            .vertices
+            .iter()
+            .filter(|v| v.slot & shape::ADD == 0)
+            .collect();
         assert_eq!(washed.len(), n);
         let mut dear = Mesh::default();
-        lot_lit(&mut dear, &[lot(states(0, (None, None), true, true, false))], 1.0);
-        let faint = dear.vertices.iter().find(|v| v.slot & shape::ADD == 0).expect("a wash");
+        lot_lit(
+            &mut dear,
+            &[lot(states(0, (None, None), true, true, false))],
+            1.0,
+        );
+        let faint = dear
+            .vertices
+            .iter()
+            .find(|v| v.slot & shape::ADD == 0)
+            .expect("a wash");
         assert!(faint.colour[3] < washed[0].colour[3]);
     }
 
     #[test]
     fn the_states_follow_what_is_hovered_and_chosen() {
         // A marked lot under the pointer is lit as hovered, not marked; the one chosen as chosen, not hovered.
-        assert_eq!(states(3, (Some(3), None), true, false, false), [0.0, 1.0, 0.0, 0.0, 0.0]);
-        assert_eq!(states(3, (Some(3), Some(3)), true, true, true), [1.0, 0.0, 1.0, 0.0, 0.0]);
-        assert_eq!(states(4, (Some(3), None), true, true, false), [0.0, 0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(
+            states(3, (Some(3), None), true, false, false),
+            [0.0, 1.0, 0.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            states(3, (Some(3), Some(3)), true, true, true),
+            [1.0, 0.0, 1.0, 0.0, 0.0]
+        );
+        assert_eq!(
+            states(4, (Some(3), None), true, true, false),
+            [0.0, 0.0, 0.0, 0.0, 1.0]
+        );
         assert_eq!(reach(100.0), 0.0);
         assert_eq!(reach(1300.0), 1.0);
     }

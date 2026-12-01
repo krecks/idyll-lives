@@ -122,6 +122,9 @@ pub struct Home {
     pub staying: bool,
     /// Move in is shut: why (its title), and whether it is (too dear, none chosen).
     pub shut: Option<String>,
+    /// Fewer bed places than sleepers: what Move in asks first ("Not enough beds"), and whether it is asking.
+    pub beds: Option<String>,
+    pub asking_beds: bool,
     /// The homes to choose from (`ChooseHome`'s list) with its title, and the one chosen (its key).
     pub list: String,
     pub rows: Vec<HomeRow>,
@@ -1586,9 +1589,13 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
     let mut asks = Vec::new();
     group(b, &h.living, !narrow, |b| {
         b.add(
-            El::text(&format!("The {}s", h.family), Style::new(18.0, 750).spaced(-0.01), TEXT_STRONG)
-                .key("family")
-                .class("family"),
+            El::text(
+                &format!("The {}s", h.family),
+                Style::new(18.0, 750).spaced(-0.01),
+                TEXT_STRONG,
+            )
+            .key("family")
+            .class("family"),
         );
         b.with(
             El::column()
@@ -1620,7 +1627,11 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
             );
         }
     });
-    let title = if h.heading.is_empty() { "A home" } else { h.heading.as_str() };
+    let title = if h.heading.is_empty() {
+        "A home"
+    } else {
+        h.heading.as_str()
+    };
     group(b, title, false, |b| {
         if !h.chosen.is_empty() {
             if let Some(start) = h.start_with {
@@ -1781,14 +1792,22 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
                         .role("radio")
                         .named(&format!("{} {}", f.title, f.sub))
                         .attr("aria-checked", f.on.to_string())
-                        .class(&format!("{}{}", if f.on { "on" } else { "" }, if f.dear { " dear" } else { "" }))
+                        .class(&format!(
+                            "{}{}",
+                            if f.on { "on" } else { "" },
+                            if f.dear { " dear" } else { "" }
+                        ))
                         .sense(FOCUSABLE);
                     if f.dear {
                         el = el.opacity(0.6);
                     }
                     let r = b.with(el, |b| {
                         b.add(El::text(&f.title, Style::new(12.0, 700), ink).key("b"));
-                        b.add(El::text(&f.sub, Style::new(11.0, 500), small).key("small").cut());
+                        b.add(
+                            El::text(&f.sub, Style::new(11.0, 500), small)
+                                .key("small")
+                                .cut(),
+                        );
                     });
                     if r.clicked && !f.on {
                         asks.push(Ask::Home(f.key.clone()));
@@ -1822,8 +1841,12 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
                         .access(Kind::Box, &format!("{label} {value}"))
                         .class("line"),
                 );
-                b.with(El::column().key(("dd", label.as_str())), |b| {
-                    b.add(El::text(value, Style::new(13.0, 650), TEXT_STRONG).key("v").wrapped());
+                b.with(El::column().key(("dd", label.as_str())).min_w(0.0), |b| {
+                    b.add(
+                        El::text(value, Style::new(13.0, 650), TEXT_STRONG)
+                            .key("v")
+                            .wrapped(),
+                    );
                     if !small.is_empty() {
                         b.add(
                             El::text(small, Style::new(11.5, 500), TEXT_MUTED)
@@ -1866,7 +1889,11 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
                         .role("listitem")
                         .access(Kind::Box, &format!("{who} · {home}"));
                     b.with(li, |b| {
-                        b.add(El::text("•", Style::new(13.0, 500), TEXT_STRONG).key("dot").w(14.0));
+                        b.add(
+                            El::text("•", Style::new(13.0, 500), TEXT_STRONG)
+                                .key("dot")
+                                .w(14.0),
+                        );
                         b.add(El::text(who, Style::new(13.0, 700), TEXT_STRONG).key("b"));
                         b.add(
                             El::text(&format!(" · {home}"), Style::new(13.0, 500), TEXT_STRONG)
@@ -1891,7 +1918,14 @@ fn homes_list(b: &mut Build, s: &mut Setup, narrow: bool) {
     let open = narrow || s.homes_open.unwrap_or(false);
     let (mut asked, mut hovered) = (None, None);
     if !narrow {
-        b.add(El::new().key("rule-list").h(1.0).w_full().fixed().bg(HAIRLINE, 0.0));
+        b.add(
+            El::new()
+                .key("rule-list")
+                .h(1.0)
+                .w_full()
+                .fixed()
+                .bg(HAIRLINE, 0.0),
+        );
     }
     let el = El::column()
         .key("list")
@@ -1922,11 +1956,15 @@ fn homes_list(b: &mut Build, s: &mut Setup, narrow: bool) {
                     .class("eyebrow"),
             );
             b.add(
-                El::text(&h.rows.len().to_string(), Style::new(12.0, 700), TEXT_STRONG)
-                    .key("count")
-                    .pad_xy(8.0, 1.0)
-                    .bg(rgb(0x1d2230, 0.07), RADIUS_PILL)
-                    .class("count"),
+                El::text(
+                    &h.rows.len().to_string(),
+                    Style::new(12.0, 700),
+                    TEXT_STRONG,
+                )
+                .key("count")
+                .pad_xy(8.0, 1.0)
+                .bg(rgb(0x1d2230, 0.07), RADIUS_PILL)
+                .class("count"),
             );
         });
         if r.clicked && !narrow {
@@ -2001,14 +2039,32 @@ fn homes_list(b: &mut Build, s: &mut Setup, narrow: bool) {
                         dot.bg(rgb(0xffc761, 1.0), 4.5)
                     });
                     b.with(
-                        El::column()
-                            .key("addr")
-                            .grow()
-                            .min_w(0.0)
-                            .class("addr"),
+                        El::column().key("addr").grow().min_w(0.0).class("addr"),
                         |b| {
-                            b.add(El::text(&r.title, Style { line: 1.2, ..Style::new(13.0, 700) }, ink).key("t").cut());
-                            b.add(El::text(&r.sub, Style { line: 1.2, ..Style::new(11.0, 500) }, small).key("s").cut());
+                            b.add(
+                                El::text(
+                                    &r.title,
+                                    Style {
+                                        line: 1.2,
+                                        ..Style::new(13.0, 700)
+                                    },
+                                    ink,
+                                )
+                                .key("t")
+                                .cut(),
+                            );
+                            b.add(
+                                El::text(
+                                    &r.sub,
+                                    Style {
+                                        line: 1.2,
+                                        ..Style::new(11.0, 500)
+                                    },
+                                    small,
+                                )
+                                .key("s")
+                                .cut(),
+                            );
                         },
                     );
                     b.with(
@@ -2021,12 +2077,29 @@ fn homes_list(b: &mut Build, s: &mut Setup, narrow: bool) {
                             let price_ink = if r.dear && !on { TEXT_MUTED } else { ink };
                             if !r.price.is_empty() {
                                 b.add(
-                                    El::text(&r.price, Style { line: 1.2, ..Style::new(13.0, 650).tabular() }, price_ink)
-                                        .key("p"),
+                                    El::text(
+                                        &r.price,
+                                        Style {
+                                            line: 1.2,
+                                            ..Style::new(13.0, 650).tabular()
+                                        },
+                                        price_ink,
+                                    )
+                                    .key("p"),
                                 );
                             }
                             if r.dear {
-                                b.add(El::text("too dear", Style { line: 1.2, ..Style::new(11.0, 500) }, small).key("d"));
+                                b.add(
+                                    El::text(
+                                        "too dear",
+                                        Style {
+                                            line: 1.2,
+                                            ..Style::new(11.0, 500)
+                                        },
+                                        small,
+                                    )
+                                    .key("d"),
+                                );
                             }
                         },
                     );
@@ -2096,9 +2169,7 @@ fn below(b: &mut Build, s: &mut Setup) {
     let el = El::column()
         .key("below")
         .absolute(Some(0.0), None, None, Some(0.0))
-        .style(|st| {
-            st.max_size.width = crate::layout::taffy::LengthPercentageAuto::percent(1.0)
-        })
+        .style(|st| st.max_size.width = crate::layout::taffy::LengthPercentageAuto::percent(1.0))
         .gap(8.0)
         .align(AlignItems::FLEX_START)
         .class("below")
@@ -2113,7 +2184,14 @@ fn below(b: &mut Build, s: &mut Setup) {
             .class("jump");
         b.with(bar, |b| {
             let town = b.ui.drawings.named("icon.ui.town");
-            if chip(b, ("world", "Whole world"), town, None, h.chip == Some(0), None) {
+            if chip(
+                b,
+                ("world", "Whole world"),
+                town,
+                None,
+                h.chip == Some(0),
+                None,
+            ) {
                 asks.push(Ask::Shot(None));
             }
             let tip = if h.lit_choice && !h.lit_all {
@@ -2145,11 +2223,25 @@ fn below(b: &mut Build, s: &mut Setup) {
                     .class("jump");
                 b.with(group, |b| {
                     let within = Some((h.within, String::new()));
-                    if chip(b, ("lit", "Within savings"), None, within, !h.lit_all, Some(!h.lit_all)) {
+                    if chip(
+                        b,
+                        ("lit", "Within savings"),
+                        None,
+                        within,
+                        !h.lit_all,
+                        Some(!h.lit_all),
+                    ) {
                         asks.push(Ask::LitAll(false));
                     }
                     let all = Some((h.for_sale, String::new()));
-                    if chip(b, ("lit", "All for sale"), None, all, h.lit_all, Some(h.lit_all)) {
+                    if chip(
+                        b,
+                        ("lit", "All for sale"),
+                        None,
+                        all,
+                        h.lit_all,
+                        Some(h.lit_all),
+                    ) {
                         asks.push(Ask::LitAll(true));
                     }
                 });
@@ -2230,6 +2322,42 @@ fn chip(
         }
     })
     .clicked
+}
+
+/// "Not enough beds" (`ChooseHome`'s modal), while Move in asks it: Cancel, or Move in anyway.
+fn beds(b: &mut Build, s: &mut Setup) {
+    let (Some(words), true) = (s.home.beds.clone(), s.home.asking_beds) else {
+        return;
+    };
+    let mut go = None;
+    let closed = b.modal("Not enough beds", 460.0, |b| {
+        b.add(
+            El::text(&words, BODY, TEXT)
+                .key("p")
+                .wrapped()
+                .leading(1.45),
+        );
+        let row = El::row()
+            .key("actions")
+            .gap(10.0)
+            .margin(0.0, 18.0, 0.0, 0.0)
+            .justify(JustifyContent::FLEX_END)
+            .class("actions");
+        b.with(row, |b| {
+            if b.button(Button::new("Cancel").tone(Tone::Ghost)).clicked {
+                go = Some(false);
+            }
+            if b.button(Button::new("Move in anyway").primary()).clicked {
+                go = Some(true);
+            }
+        });
+    });
+    if closed || go.is_some() {
+        s.home.asking_beds = false;
+    }
+    if go == Some(true) {
+        s.asks.push(Ask::MoveIn);
+    }
 }
 
 /// What the colours on the stage say, and how the camera is moved (`.legend`).
@@ -2363,6 +2491,7 @@ fn view(b: &mut Build, s: &mut Setup) {
             }
             if s.step == Step::Home {
                 below(b, s);
+                beds(b, s);
             }
             if let Some(m) = &s.making {
                 making(b, m);
@@ -2469,7 +2598,12 @@ fn actions(b: &mut Build, s: &mut Setup) {
             );
         }
         if way_on(b, &words, "", class, live, true, false) && live {
-            s.asks.push(ask);
+            // (Fewer bed places than sleepers: asked first, `ChooseHome`'s "Not enough beds".)
+            if ask == Ask::MoveIn && s.home.beds.is_some() {
+                s.home.asking_beds = true;
+            } else {
+                s.asks.push(ask);
+            }
         }
     });
 }
@@ -2838,64 +2972,72 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
             // (`.info`: the name, where, who.)
             let info = El::column().key("info").gap(2.0).min_w(0.0).class("info");
             b.with(info, |b| {
-            b.add(El::text(&format!("The {}s", o.name), Style::new(14.0, 700), TEXT_STRONG).key("name"));
-            let where_ = format!("{} · {}", o.street, o.place);
-            b.with(
-                El::row()
-                    .key("where-row")
-                    .gap(6.0)
-                    .align(AlignItems::CENTER),
-                |b| {
-                    b.add(
-                        El::text(&where_, Style::new(12.0, 550), TEXT_MUTED)
-                            .key("where")
-                            .cut()
-                            .min_w(0.0)
-                            .class("where"),
-                    );
-                    if o.village {
-                        let badge = El::text("village", Style::new(11.0, 550), rgb(0x2f6a3e, 1.0))
-                            .key("village")
-                            .pad_xy(6.0, 1.0)
-                            .bg(rgb(0x468c5a, 0.14), RADIUS_PILL)
-                            .fixed()
-                            .class("village");
-                        b.add(badge);
-                    }
-                },
-            );
-            b.with(
-                El::column()
-                    .key("members")
-                    .margin(0.0, 2.0, 0.0, 0.0)
-                    .class("members"),
-                |b| {
-                    // (Who in the ink, their traits muted: `.member` and its `em`.)
-                    let words = Style::new(12.5, 500);
-                    for m in &o.members {
-                        let line = if m.traits.is_empty() {
-                            m.who.clone()
-                        } else {
-                            format!("{} · {}", m.who, m.traits)
-                        };
-                        let row = El::row()
-                            .key(m.name.as_str())
-                            .min_w(0.0)
-                            .access(Kind::Box, &line)
-                            .class("member");
-                        b.with(row, |b| {
-                            b.add(El::text(&m.who, words, TEXT_STRONG).key("who").fixed());
-                            if !m.traits.is_empty() {
-                                b.add(
-                                    El::text(&format!(" · {}", m.traits), words, TEXT_MUTED)
-                                        .key("em")
-                                        .cut(),
-                                );
-                            }
-                        });
-                    }
-                },
-            );
+                b.add(
+                    El::text(
+                        &format!("The {}s", o.name),
+                        Style::new(14.0, 700),
+                        TEXT_STRONG,
+                    )
+                    .key("name"),
+                );
+                let where_ = format!("{} · {}", o.street, o.place);
+                b.with(
+                    El::row()
+                        .key("where-row")
+                        .gap(6.0)
+                        .align(AlignItems::CENTER),
+                    |b| {
+                        b.add(
+                            El::text(&where_, Style::new(12.0, 550), TEXT_MUTED)
+                                .key("where")
+                                .cut()
+                                .min_w(0.0)
+                                .class("where"),
+                        );
+                        if o.village {
+                            let badge =
+                                El::text("village", Style::new(11.0, 550), rgb(0x2f6a3e, 1.0))
+                                    .key("village")
+                                    .pad_xy(6.0, 1.0)
+                                    .bg(rgb(0x468c5a, 0.14), RADIUS_PILL)
+                                    .fixed()
+                                    .class("village");
+                            b.add(badge);
+                        }
+                    },
+                );
+                b.with(
+                    El::column()
+                        .key("members")
+                        .margin(0.0, 2.0, 0.0, 0.0)
+                        .class("members"),
+                    |b| {
+                        // (Who in the ink, their traits muted: `.member` and its `em`.)
+                        let words = Style::new(12.5, 500);
+                        for m in &o.members {
+                            let line = if m.traits.is_empty() {
+                                m.who.clone()
+                            } else {
+                                format!("{} · {}", m.who, m.traits)
+                            };
+                            let row = El::row()
+                                .key(m.name.as_str())
+                                .min_w(0.0)
+                                .access(Kind::Box, &line)
+                                .class("member");
+                            b.with(row, |b| {
+                                b.add(El::text(&m.who, words, TEXT_STRONG).key("who").fixed());
+                                if !m.traits.is_empty() {
+                                    b.add(
+                                        El::text(&format!(" · {}", m.traits), words, TEXT_MUTED)
+                                            .key("em")
+                                            .cut(),
+                                    );
+                                }
+                            });
+                        }
+                    },
+                );
             });
         });
         if r.clicked {
