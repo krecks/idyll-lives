@@ -78,7 +78,7 @@
 ## After check:P4b (2026-12-01, render-plan/p4-check.md, bench-results/rs-p4b) — P4 not met
 Large (needed for P4):
 - Town editor: layout and town editing, ghosts, cards, Problems list, `__townEditor`; then create.mjs's layout/edit sessions on RS.
-- Steps 1–2 stage + "Shape the land": land palette and brushes, `__land`, LandHost in the lot view; then land.mjs on RS.
+- ~~Steps 1–2 stage + "Shape the land": land palette and brushes, `__land`, LandHost in the lot view; then land.mjs on RS.~~ Done but the pairs (U-07E, partial: see below).
 - Creation (CreateHousehold) and its "Create your own" card.
 Medium:
 - Step 5 as the TS's: chips, neighbours, rates, area chips, Within savings; tag only the lots the TS tags (RS tags ~60). Lot highlights (R-18).
@@ -87,4 +87,9 @@ Medium:
 Small:
 - Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.
 - Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.
-- One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam; step 1 world code not monospace, flavour line not italic; rs-setup.mjs's buildAgain lap reads 25 ms (tool).
+- One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam; ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); rs-setup.mjs's buildAgain lap reads 25 ms (tool).
+
+## After U-07E (partial, branch p4/land-shape, not merged yet; render-plan/notes/U-07E.md)
+- Done: steps 1–2 on a land stage (the landscape alone, with the whole land's grass), Shape the land (palette, brushes 1–120 m, undo/redo/reset), the land as shaped taken to step 2 and into the game, Build mode's Land tab in the game (LandHost in the lot view: survey, strokes sent and paid, undo refunds), `__land`/`__landDebug.settled` in step 1 and in the game; code in monospace, ledes italic. `land.mjs --client rs` runs to its end with 4 faults; strokes faster than the TS's.
+- Open: the range's ghost (canvas and `svg.ghost path`: a shell mirror kind); the street on a surface shared with the landscape (R-13: land.mjs's 3 street faults); earth on built land in the game (settleLand, land bridges: G-12/G-04's shortcut) and woods grown again after a stroke in the game; step 1 pairs 4.5–6.3 mean / 10–20 % (grass and leaves' pixels, softer picture, mono glyphs, the way on's glow); step 2's road meshes and zone outlines (with the town editor's package).
+- client.wasm +97 KB gzip (6,835,281; under CI's 2 %); client-shell −167 B gzip (hooks take five arguments; a duplicate log line gone).
