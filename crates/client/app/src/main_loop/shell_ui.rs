@@ -1736,7 +1736,7 @@ impl ShellUi {
             self.setup = None;
         }
         if let Some(ng) = &mut self.setup {
-            let before = ng.ui.clone();
+            let before = ng.shown;
             let menu = ng.ui.asks.contains(&client_ui::screens::setup::Ask::Menu);
             let request = ng.act(now, &self.link);
             ng.faces.shading = self.shell.settings.shading;
@@ -1749,7 +1749,7 @@ impl ShellUi {
                 ng.faces_shown = true;
                 self.faces_seen.0 = false;
             }
-            if ng.ui != before || ng.faces.answered != self.faces_seen.1 {
+            if ng.shown != before || ng.faces.answered != self.faces_seen.1 {
                 self.faces_seen.1 = ng.faces.answered;
                 self.ui.invalidate();
             }
