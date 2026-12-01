@@ -161,14 +161,12 @@ Other:
 - Open: ~~`Street::set_up` never called on RS (neighbours' windows don't light by who is up at night)~~ (U-07O: ported, kept by house; `rs-light.mjs --poses street` 22:00 1.92 → 1.75 mean); ~~RS drops the stage hover when the pointer moves onto the hovered lot's tag (TS keeps it)~~ (U-07O: kept as the TS's, `rs-tag-hover.mjs` 2/8 → 6–8/8; the hovered tag's own look not built).
 - Release sizes on bccacd80a: client 7.29 MB gzip / 20.9 raw; simworker 4,394,511 raw of its 4,430,000 budget (99 %): the next sim-core growth breaks CI.
 
-<<<<<<< HEAD
 ## After U-07P (accepted, branch `p4/range-ghost`; render-plan/notes/U-07P.md)
 - Done: the range's (and a peak's) ghost in Shape the land: drawn on the canvas as bands in the land view's overlay (the TS's 1.4 px white line over its drop shadow), in the page as `svg.ghost path` (mirror kind `PATH`: a div's inner `<svg class=ghost>`). `land.mjs --client rs` 3 faults in both thread modes (the R-13 street ones).
 - Sizes: client-shell 84,136 B gzip (+302 B; baseline moved), client 7,289,656 B gzip.
 - Open: the lines are softer than the TS's (drawn before the render scale and post chain, not over them at full resolution); the game's Land tab has no ghost on RS (TS: `LandTools.svelte`); `rs-creator.mjs --thread main` stopped twice in four runs at `.cards .card.selected` not visible (not this change's screen).
-=======
+
 ## After U-07O (2026-12-01, branch p4/small-4; render-plan/notes/U-07O.md)
 - Neighbours' windows lit by who is up at night (`Street::set_up` ported, kept by house); the stage keeps a lot hovered while the pointer is on its tag.
 - The land's +1.4 R / +2.0 G was the TS reference's (dev server: source textures, GPU mips in gamma space): against the TS production build the RS land is within 0.5 a channel. Take stage and game pairs against a production bench build (`create.mjs --url`, `rs-light.mjs --prod`); `?wind=` now held in TS bench builds too (needs a new bench build to use).
 - Open: the hovered tag's own look (`.tag.hover`); RS streams fewer homes than the TS at the street camera (one house's windows by the far LOD); create.mjs's step 3 close-ups need the dev server; render.mjs `--client rs --shots` timed out here (not looked into).
->>>>>>> p4/small-4
