@@ -85,7 +85,7 @@ as `__gameStats()`), `__renderer.objectClips(id)` (`[name, {kind, time, duration
 `__birdTime(scale)`. Answers `null` where the TS's did (`__lookInside`, `__content`, `__renderer.*`); the rest say
 `undefined` for nothing. **Refused with an error, not faked**: `__renderer.objectPoints` (no CPU copy of a model's
 vertices is kept) and `__renderer.keepRoof` (no such switch). **Not up** (their screens are P4's or the tool is
-gone): `__townEditor` (U-07B's). **U-07E's**: `__land` (all of `landHook.ts`'s members, and `__land.sample(points)`,
+gone): none now (`__townEditor` is U-07D's, below). **U-07E's**: `__land` (all of `landHook.ts`'s members, and `__land.sample(points)`,
 this client's own: `[height, wet, free]` of many points at once, since its hooks answer from the worker) and
 `__landDebug.settled()`, from step 1's stage (`setup/land_stage.rs`) and from Build mode's Land tab in the game
 (`lot_view/land.rs`); `__streetBridges`, `__streetGap`, `__groundDrawn` in the game answer what this client knows
@@ -133,7 +133,7 @@ else step 2) or a game's report in its game with its camera.
 | `__places` | - | `Promise<PlaceSeen[]>` `{name, kind, plot, template, w, d, storeys, hours?…}` | `check.mjs` | D-02 |
 | `__lookInside` | `name, storey = 0` | `number \| null` (the lot) | `check.mjs` | D-02 |
 | `__birds`, `__birdFly`, `__birdTime` | -, `(id, where)`, `(scale)` | the birds' debug state; `undefined` | dev | D-02 |
-| `__townEditor` | (TS: the editor object) | becomes an object of functions: `draft()`, `settling()`, `stageTool(…)` as `create.mjs` uses them | `create.mjs` | D-02 |
+| `__townEditor` | (TS: the editor object) | an object of functions (U-07D, bench builds, New game's steps 2 and 3): `draft()` (the plan as JSON), `settling()`, `state()` (`create.mjs`'s `__bench.state()`), `bench(name, args)` (`create.mjs`'s `__bench` helpers: `lot`, `road`, `spots`, `stroke`, `buildable`, `civicSpots`, `villageSpots`, `village`, `villageMoves`, `built`, `pick`), `hover(points)` (the tool in hand's work a pointer move, for the TS's `stageTool.hover` loops), `startFrames()`/`stopFrames()` | `create.mjs` | U-07D |
 | `__voices` | (TS: the voice object, `?debug`) | the voices' state as JSON | dev | D-02; ML-05 put up `__voices.stats()` (the director's counts, the services, `heard`, the subtitles `said`, the rows whose `mouths` move and their `segments`), `__voices.say(id, text)` and `__voices.stall(ms)` (a bench build's checks, `rs-voices.mjs`) and `__gameStats().session.voices` |
 | `__llmBench` | - | `DeviceReport \| null` (the model's device test) | dev | D-02 |
 | `__memtrace` | `top?` | - | `gameplay.mjs` (`?memtrace`) | dropped (T-01 edits the reader) |

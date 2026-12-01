@@ -10,6 +10,7 @@ pub const HISTORY_MOST: usize = 50;
 /// Step 2's undo and redo: the town's plan drafts as the edits made them (unsettled, with no copy of
 /// the land), the last `HISTORY_MOST` kept. Undo and redo give a draft to settle again like any edit;
 /// an edit the settle refused is dropped (`revert`). Drafts are shared, compared by identity.
+#[derive(Clone)]
 pub struct TownHistory {
     /// The town as it was laid (what `reset` goes back to).
     pub base: Arc<NeighbourhoodDraft>,

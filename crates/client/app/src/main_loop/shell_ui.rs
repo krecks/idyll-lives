@@ -41,7 +41,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 
 /// The icons the shell's screens show (their files in the manifest).
-const ICONS: [&str; 10] = [
+const ICONS: [&str; 19] = [
     "icon.ui.plus",
     "icon.ui.back",
     "icon.ui.dice",
@@ -52,6 +52,16 @@ const ICONS: [&str; 10] = [
     "icon.ui.speed1",
     "icon.ui.close",
     "icon.ui.trash",
+    // (New game's town editor's, U-07D.)
+    "icon.ui.search",
+    "icon.ui.blueprint",
+    "icon.ui.floor",
+    "icon.ui.home",
+    "icon.ui.town",
+    "icon.ui.undo",
+    "icon.ui.rotate",
+    "icon.ui.move",
+    "icon.ui.eraser",
 ];
 /// A new canvas size is held this long before the backdrop is drawn for it (ms).
 const BACKDROP_SETTLE_MS: f64 = 200.0;
@@ -1485,6 +1495,15 @@ impl ShellUi {
         });
     }
 
+    /// `window.__townEditor.*` (bench builds): New game's town editor answers (U-07D).
+    #[cfg(feature = "bench")]
+    pub fn editor_hook(&mut self, name: &str, args: &str) -> Result<serde_json::Value, String> {
+        match &mut self.setup {
+            Some(ng) => ng.editor_hook(name, args),
+            None => Err("New game's steps are not up".into()),
+        }
+    }
+
     /// New game's stage: the town file of its town (`key`) assembled for `request` (no homes filled), as Move in's.
     fn stage_lot(&mut self, key: String, request: NewGameRequest) {
         let (url, files, assets, kept) = (
@@ -1809,7 +1828,9 @@ impl ShellUi {
                     }
                 }
                 Done::StageLot(key, made) => {
-                    if let Some(ng) = &mut self.setup {
+                    // (A town file for a town no longer asked for, one edited again meanwhile, starts no game: its
+                    // game would take the simulation from the one asked for, U-07D.)
+                    if let Some(ng) = self.setup.as_mut().filter(|ng| ng.stage.is(&key)) {
                         match made {
                             Ok(made) => {
                                 let view = Box::new(LotView::start_with(
@@ -2003,6 +2024,9 @@ impl ShellUi {
             let before = ng.shown;
             let menu = ng.ui.asks.contains(&client_ui::screens::setup::Ask::Menu);
             let request = ng.act(now, &self.link);
+            for t in std::mem::take(&mut ng.te.toasts) {
+                self.shell.toast(&t, now, 4000.0);
+            }
             ng.faces.shading = self.shell.settings.shading;
             more |= ng.tick(now, renderer, pipelines, &self.assets);
             let canvas = (size.width, size.height, self.ui.scale());

@@ -18,6 +18,7 @@ pub mod marker;
 pub mod mesh;
 pub mod pick;
 pub mod previews;
+pub mod town_ghosts;
 
 use crate::device::{Gpu, wgpu};
 use crate::lot::Part;

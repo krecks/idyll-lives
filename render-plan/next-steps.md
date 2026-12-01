@@ -77,7 +77,7 @@
 
 ## After check:P4b (2026-12-01, render-plan/p4-check.md, bench-results/rs-p4b) — P4 not met
 Large (needed for P4):
-- Town editor: layout and town editing, ghosts, cards, Problems list, `__townEditor`; then create.mjs's layout/edit sessions on RS.
+- Town editor: layout and town editing, ghosts, cards, Problems list, `__townEditor`; then create.mjs's layout/edit sessions on RS. **U-07D (partial, 2026-12-01, `p4/town-editor`)**: step 3's editor, cards, ghosts, Problems, undo and `__townEditor` built, create.mjs's edit session runs on RS; left: step 2's tools on U-07E's land stage (and the layout session), showing an edited town takes a new game (7–9 s, TS 1–2 s), the flats close-up and step 2's "Two roads called …" after step 3's streets (render-plan/notes/U-07D.md).
 - ~~Steps 1–2 stage + "Shape the land": land palette and brushes, `__land`, LandHost in the lot view; then land.mjs on RS.~~ Done but the pairs (U-07E, partial: see below).
 - ~~Creation (CreateHousehold) and its "Create your own" card.~~ Done (U-07F, `p4/creator`): plays through Move in on RS, `rs-creator.mjs`; pairs not inside the line (the town behind, the stage's resident), listed in its notes.
 Medium:

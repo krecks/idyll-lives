@@ -571,6 +571,57 @@ function benchHelpers() {
 }
 
 /**
+ * Until the editor is no longer settling (the town brought up to date with the edits), polled from here: a
+ * `waitForFunction` with an async predicate takes its Promise for a truthy answer and returns at once. False after
+ * `ms`.
+ */
+async function untilSettled(page, ms = 60_000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const settling = await page.evaluate(async () => await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling));
+    if (!settling) return true;
+    await page.waitForTimeout(50);
+  }
+  return false;
+}
+
+/**
+ * `benchHelpers` on the Rust client (`--client rs`): the same `window.__bench`, each helper worked out in the client
+ * over the editor's plan (`__townEditor.bench(name, args)`, U-07D), the frames the client's own (`startFrames`,
+ * `stopFrames`).
+ */
+function benchHelpersRs() {
+  const ed = window.__townEditor;
+  const call = (name) => (...args) => ed.bench(name, args);
+  window.__bench = Object.fromEntries(['lot', 'road', 'spots', 'stroke', 'buildable', 'civicSpots', 'villageSpots', 'village', 'villageMoves', 'zoneStroke', 'zones', 'built'].map((n) => [n, call(n)]));
+  Object.assign(window.__bench, { startFrames: () => ed.startFrames(), stopFrames: () => ed.stopFrames(), state: () => ed.state() });
+  return true;
+}
+
+/**
+ * The editor's own work per pointer move over `points` (the tool in hand's `hover`, timed in the page; the Rust client
+ * times its own: `__townEditor.hover`).
+ */
+const hoverWork = (page, points) =>
+  page.evaluate(
+    async ([pts, rs]) => {
+      if (rs) return window.__townEditor.hover(pts);
+      const tool = window.__townEditor.stageTool;
+      const times = [];
+      for (let k = 0; k < 5; k++)
+        for (const p of pts) {
+          const t0 = performance.now();
+          tool.hover(p.x + k, p.y);
+          times.push(performance.now() - t0);
+        }
+      times.sort((a, b) => a - b);
+      const q = (k) => times[Math.min(times.length - 1, Math.floor(times.length * k))] ?? 0;
+      return { each: times.reduce((a, b) => a + b, 0) / (times.length || 1), median: q(0.5), p95: q(0.95), max: times[times.length - 1] ?? 0 };
+    },
+    [points, rs],
+  );
+
+/**
  * A scripted session in the step's editor (see the top of this file): step 2's layout (`step` 'layout': the zone
  * brush and the Street tool) or step 3's built town ('edit': lots, build-up, villages). Each step shot at every edit
  * size, each edit's way to the town settled again measured, the frames while a tool's ghost follows the pointer.
@@ -632,12 +683,17 @@ async function dragBy(page, a, b, button) {
  * `closeTo` on the Rust client (`--client rs`), by the player's own moves on its stage (U-07B): the stage says where the
  * main town's centre is on screen, how far the camera is, and the box its shots frame (`__shell.setup.stage`); the
  * right button drags the centre to the middle of that box, the middle button tilts it (`TILT_PX` 0.005 a px) and the
- * wheel zooms in at it (`exp(-deltaY · 0.0015)`). Only `'centre'`.
+ * wheel zooms in at it (`exp(-deltaY · 0.0015)`). `'centre'`, or a ground point (where the town editor says it is).
  */
 async function closeToRs(page, at, metres, tilt) {
-  const stage = () => page.evaluate(() => window.__shell?.setup?.stage ?? null);
+  // (A ground point `[x, z]` is where the town editor says it is on screen, U-07D; else the main town's centre.)
+  const where = (s) => (Array.isArray(at) ? page.evaluate((p) => window.__townEditor?.bench?.('screen', p).then((v) => v && [v.x, v.y]), at).catch(() => null) : s?.centre);
+  const stage = async () => {
+    const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
+    return s && { ...s, centre: await where(s) };
+  };
   const s = await stage();
-  if (at !== 'centre' || !s?.up || !s.centre || !s.distance) return false;
+  if ((at !== 'centre' && !Array.isArray(at)) || !s?.up || !s.centre || !s.distance) return false;
   // (A tag takes the pointer and the wheel, as on the TS: each gesture starts at the nearest point with no tag on it.)
   const bare = (at) =>
     page.evaluate(([x, y]) => {
@@ -670,13 +726,46 @@ async function closeToRs(page, at, metres, tilt) {
 /** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
 const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
 
+/**
+ * `--client rs`: an element of the side panel scrolled out of its view is brought into it before a click, by the wheel
+ * over the panel. (The TS panel is a DOM scroll area Playwright scrolls itself; the Rust client's mirror gives a clipped
+ * element no size, `layout::clipped`: so the tool scrolls the drawn panel as a player would.) Selectors unchanged.
+ */
+function revealOnClick(page) {
+  const proto = Object.getPrototypeOf(page.locator('body'));
+  if (proto.__revealing) return;
+  proto.__revealing = true;
+  const click = proto.click;
+  proto.click = async function (options) {
+    for (let k = 0, moved = false; k < 16; k++) {
+      const box = await this.boundingBox().catch(() => null);
+      if (!box) break;
+      if (box.width > 0 && box.height > 0) {
+        // (Scrolled: the mirror follows the drawn panel within a frame or two; clicked once it stands still.)
+        if (!moved) break;
+        await this.page().waitForTimeout(200);
+        const again = await this.boundingBox().catch(() => null);
+        if (again && again.y === box.y) break;
+        continue;
+      }
+      moved = true;
+      const panel = await this.page().locator('.side .panel').boundingBox().catch(() => null);
+      if (!panel) break;
+      await this.page().mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+      await this.page().mouse.wheel(0, box.y <= panel.y + 2 ? -240 : 240);
+      await this.page().waitForTimeout(150);
+    }
+    return click.call(this, options);
+  };
+}
+
 async function editSession(page, renderer, shootAs, setStep, step, parts) {
-  if (rs) return fault(`${renderer} ${step}: the town editor's session is not in the Rust client (U-07's open point)`);
   setStep(step);
+  if (rs) revealOnClick(page);
   const [first] = editSizes;
   await page.setViewportSize(first);
   await page.waitForTimeout(2500);
-  await page.evaluate(benchHelpers);
+  await page.evaluate(rs ? benchHelpersRs : benchHelpers);
   const bench = (fn, arg) => page.evaluate(fn, arg);
   const state = () => bench(() => window.__bench.state());
   let n = 0;
@@ -699,7 +788,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
   /** The town (or the layout) settled again with the edits (the editor no longer settling); its settle's timing said. */
   const built = async (what) => {
     const t0 = Date.now();
-    await page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 }).catch(() => fault(`${renderer} edit: ${what}: the town not built again within 60 s`));
+    if (!(await untilSettled(page))) fault(`${renderer} edit: ${what}: the town not built again within 60 s`);
     const s = await state();
     const last = s.timings[s.timings.length - 1];
     if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)`);
@@ -762,12 +851,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       await tool('lot');
       const f = await along();
       // The editor's own work per pointer move (the lot fitted, its ghost made and handed to the renderer), apart from the frame.
-      const each = await bench((pts) => {
-        const tool = window.__townEditor.stageTool;
-        const t0 = performance.now();
-        for (let k = 0; k < 5; k++) for (const p of pts) tool.hover(p.x + k, p.y);
-        return (performance.now() - t0) / (pts.length * 5);
-      }, spots);
+      const each = (await hoverWork(page, spots)).each;
       console.log(`create: ${renderer} edit: frames while the lot's ghost follows the pointer: ${line(f)} (with no tool in hand: ${line(bare)}); the editor's own work ${each.toFixed(2)} ms a pointer move`);
     }
     let placed = false;
@@ -906,22 +990,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       return bench(() => window.__bench.stopFrames());
     };
     /** The editor's own work per pointer move along `a` to `b` (the street worked out, its ghost made and handed to the renderer). */
-    const perMove = (a, b) =>
-      bench(
-        ([a, b]) => {
-          const tool = window.__townEditor.stageTool;
-          const n = 60;
-          const times = [];
-          for (let k = 0; k <= n; k++) {
-            const t0 = performance.now();
-            tool.hover(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n);
-            times.push(performance.now() - t0);
-          }
-          times.sort((x, y) => x - y);
-          return { median: times[n >> 1], p95: times[Math.floor(n * 0.95)], max: times[n] };
-        },
-        [a, b],
-      );
+    const perMove = (a, b) => hoverWork(page, Array.from({ length: 61 }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / 60, y: a.y + ((b.y - a.y) * k) / 60 })));
     /** The Street tool taken again: a street half drawn dropped. */
     const anew = async () => {
       await tool('select');
@@ -1581,7 +1650,7 @@ try {
     if (shots.has('edit')) {
       await editSession(page, renderer, (name) => shoot(name), (name) => (stepName = name), 'edit', editParts);
       // Back to step 2 and on again, the layout unchanged: the town as tweaked is kept.
-      const settled = () => page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 });
+      const settled = () => untilSettled(page);
       await settled();
       let tweaked = await page.evaluate(() => window.__bench.state());
       // (The session's edits together can leave a blocking problem, which shuts the way on until mended, as the game

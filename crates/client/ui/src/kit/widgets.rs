@@ -767,7 +767,11 @@ impl Build<'_> {
     /// A one-line text field (`.input`): a real `<input>` in the mirror, which is the field while it has the
     /// focus (caret, selection, composition, paste). `value` follows what is typed.
     pub fn field(&mut self, field: Field, value: &mut String) -> Typed {
-        let body = field.style.unwrap_or(if field.heading { Style::new(22.0, 700) } else { BODY });
+        let body = field.style.unwrap_or(if field.heading {
+            Style::new(22.0, 700)
+        } else {
+            BODY
+        });
         let height = if field.heading {
             44.0
         } else if field.bare {

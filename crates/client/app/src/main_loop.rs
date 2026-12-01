@@ -209,6 +209,19 @@ impl Client {
                         if self.debug_hook(id, &name) {
                             return;
                         }
+                        // (New game's town editor's, U-07D.)
+                        if name.starts_with("__townEditor.") {
+                            let answer = match &mut self.shell {
+                                Some(shell) => shell.editor_hook(&name, &args),
+                                None => Err("no shell".into()),
+                            };
+                            let (ok, json) = match answer {
+                                Ok(v) => (true, v.to_string()),
+                                Err(why) => (false, why),
+                            };
+                            self.link.to_shell(&ToShell::Answer { id, ok, json });
+                            return;
+                        }
                         if name.starts_with("__land")
                             && self
                                 .shell
