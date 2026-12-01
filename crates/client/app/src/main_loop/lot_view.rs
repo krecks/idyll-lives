@@ -1956,6 +1956,16 @@ impl LotView {
         self.shown().then(|| self.save_picture.request(renderer, now))
     }
 
+    /// `request_picture` `size` px (a debug report's off the game: New game's stage).
+    pub fn request_picture_sized(&mut self, renderer: &mut Renderer, size: (u32, u32), now: f64) -> Option<js_sys::Promise> {
+        self.shown().then(|| self.save_picture.request_sized(renderer, size, now))
+    }
+
+    /// The game's camera posed (a debug report's, `?debugReport=`).
+    pub fn set_pose(&mut self, pose: &CameraPose) {
+        self.play.set_pose(pose);
+    }
+
     pub fn request_save(&self) -> Option<client_game::bridge::Answer<String>> {
         self.loading
             .borrow()

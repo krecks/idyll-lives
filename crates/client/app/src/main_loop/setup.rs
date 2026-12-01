@@ -295,6 +295,78 @@ impl NewGame {
         me
     }
 
+    /// New game's state for a debug report (F8 on a step; the dev server writes it as `newgame.json`): the code, step
+    /// 1's land and step 2's layout with their keys, their height fields packed once (`debug::report::pack_lands`).
+    #[inline(never)]
+    pub fn report_part(&self) -> Option<String> {
+        use client_logic::new_game_report::{Blobs, NewGameState, Part, Screen, new_game_report};
+        let mut blobs = Blobs::default();
+        let mut part = |key: &str, v: Result<serde_json::Value, serde_json::Error>| {
+            let mut value = v.map_err(|e| web_sys::console::warn_1(&format!("[debug] new game part: {e}").into())).ok()?;
+            crate::debug::report::pack_lands(&mut value, &mut blobs);
+            Some(Part { key: key.into(), value })
+        };
+        let land = self.land.as_ref().and_then(|(d, k)| part(k, serde_json::to_value(d)));
+        let layout = self.layout.as_ref().and_then(|l| {
+            let v = (|| Ok(serde_json::json!({ "draft": serde_json::to_value(&l.draft)?,
+                "proposal": serde_json::to_value(&l.proposal)?, "plan": serde_json::to_value(&l.plan)? })))();
+            part(&l.key, v)
+        });
+        let screen = match self.ui.step {
+            Step::Land => Screen::Land,
+            Step::Streets => Screen::Streets,
+            Step::Town => Screen::Town,
+            Step::Household => Screen::Household,
+            Step::Home => Screen::Home,
+        };
+        let state = NewGameState { screen, code: Some(self.code), land, site: None, town_name: self.town_name.clone(),
+            build_seed: self.build_seed, layout };
+        new_game_report(&state, blobs, None)
+    }
+
+    /// New game, just opened, set as a report's `newgame.json` had it (`?debugReport=<name>`): at step 1 with its land,
+    /// else at step 2 with its land and layout; nothing made again that came with it (later steps are made again from
+    /// the keys). In place: a `NewGame` is large for the client's stack.
+    #[inline(never)]
+    pub fn restore(&mut self, text: &str) -> Result<(), String> {
+        use client_logic::new_game_report::{Screen, read_new_game_report};
+        fn read<T: serde::de::DeserializeOwned>(v: serde_json::Value) -> Result<T, String> {
+            serde_json::from_value(v).map_err(|e| e.to_string())
+        }
+        let (r, blobs) = read_new_game_report(text)?;
+        let unpack = |v: &serde_json::Value| -> Result<serde_json::Value, String> {
+            let mut v = v.clone();
+            crate::debug::report::unpack_lands(&mut v, &blobs)?;
+            Ok(v)
+        };
+        let land = match r.land {
+            Some(p) => Some((read(unpack(&p.value)?)?, p.key)),
+            None => None,
+        };
+        let layout = match r.layout {
+            Some(p) => {
+                let mut v = unpack(&p.value)?;
+                Some(Layout { draft: read(v["draft"].take())?, proposal: read(v["proposal"].take())?,
+                    plan: read(v["plan"].take())?, key: p.key })
+            }
+            None => None,
+        };
+        if let Some(code) = r.code {
+            self.code = code;
+        }
+        self.build_seed = r.build_seed;
+        self.ui.name = r.town_name.clone().or_else(|| layout.as_ref().map(|l| l.draft.name.clone())).unwrap_or_default();
+        self.town_name = r.town_name;
+        self.ui.step = if r.step == Screen::Land { Step::Land } else { Step::Streets };
+        // (Its world came with it: no making panel, unless step 2's layout is still to be proposed.)
+        if land.is_some() && (self.ui.step == Step::Land || layout.is_some()) {
+            self.ui.making = None;
+        }
+        (self.land, self.layout) = (land, layout);
+        self.fill();
+        Ok(())
+    }
+
     /// A job for the town worker, the one before it dropped: `title` and `steps` on the making panel meanwhile.
     fn ask(&mut self, job: TownJob, title: &str, steps: &[(&'static str, &'static str)]) {
         let Some(data) = self.data.clone() else {
@@ -897,6 +969,9 @@ impl NewGame {
                     self.data = Some(data);
                     if self.land.is_none() {
                         self.make_land();
+                    } else if self.ui.step == Step::Streets && self.layout.is_none() {
+                        // (A report's New game opened at step 2 before its layout was made.)
+                        self.propose();
                     }
                 }
                 Made::Data(Err(why)) => {

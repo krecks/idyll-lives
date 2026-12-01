@@ -98,7 +98,10 @@ worker's own: the sim worker's panic hook (A-03) and now the ML worker's (`ml_ma
 error that restarts the worker (`tts.worker.ts`' behaviour), so a panic in a model is never a reply that never comes. A
 call made after the client stopped is refused at once (the shell's `hooks::call`), not left waiting. F8 (and the
 session's `debugReport`) keeps a debug report through the dev server's `/__debug/report`; a `dev` build keeps the dev
-play log (`/__debug/devlog`), both `client/app/src/debug/`.
+play log (`/__debug/devlog`), both `client/app/src/debug/`. Off the game (D-02C) F8 keeps the TS's `basicReport` (no
+save), with New game's state as `newgame.json` on its steps; the crash screen (the shell's DOM) keeps the report the
+client made as it stopped ("Save a debug report", F8); `?debugReport=<name>` reopens a step's report at its step (step 1,
+else step 2) or a game's report in its game with its camera.
 
 | Hook | Arguments | Returns | Readers | Rust |
 |---|---|---|---|---|

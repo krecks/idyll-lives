@@ -7,11 +7,15 @@
 //!
 //! Kinds (the TS's `interface` kind cannot be told apart inside one wasm): the client panicked (or its worker
 //! stopped), the graphics device was lost. Without a game in play only Reload is offered.
+//!
+//! "Save a debug report" (and F8) keeps the report the client made as it stopped (`ToShell::Fatal`: the TS's
+//! `basicReport`, its log with its last words) through the dev server's POST `/__debug/report`, and says where it went.
 
 use crate::channel;
 use js_sys::Reflect;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
 use web_sys::{Document, Element, Worker};
 
 thread_local! {
@@ -21,6 +25,13 @@ thread_local! {
     static SHOWN: Cell<bool> = const { Cell::new(false) };
     /// "Save and reload" waits for the sim's save.
     static SAVING: Cell<bool> = const { Cell::new(false) };
+    /// The client's debug report (the request's body).
+    static REPORT: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+/// The debug report the client made as it stopped.
+pub fn report_body(body: String) {
+    REPORT.with(|r| *r.borrow_mut() = body);
 }
 
 /// How long the sim worker has to give its save (ms).
@@ -173,6 +184,7 @@ fn build(document: &Document, sim: &Worker, why: &str) -> Result<(), JsValue> {
         let only = button("Reload", true, Box::new(reload))?;
         only.unchecked_ref::<web_sys::HtmlElement>().focus()?;
     }
+    button("Save a debug report", false, Box::new(report))?;
     panel.append_child(&nav)?;
     root.append_child(&panel)?;
     body.append_child(&root)?;
@@ -210,4 +222,30 @@ pub fn saved(message: &JsValue) {
     {
         failed(&label, &other, &said, &why);
     }
+}
+
+/// The client's report kept by the dev server ("Save a debug report", F8: `events.rs`); where it went, or why not,
+/// said on the screen.
+pub fn report() {
+    let body = REPORT.with(|r| r.borrow().clone());
+    let Some(said) = web_sys::window().and_then(|w| w.document()?.query_selector(".crash .error").ok()?) else { return };
+    wasm_bindgen_futures::spawn_local(async move {
+        let kept = async {
+            let init = js_sys::Object::new();
+            Reflect::set(&init, &"method".into(), &"POST".into())?;
+            Reflect::set(&init, &"body".into(), &body.into())?;
+            let global = js_sys::global();
+            let fetch: js_sys::Function = Reflect::get(&global, &"fetch".into())?.dyn_into()?;
+            let sent: js_sys::Promise = fetch.call2(&global, &"/__debug/report".into(), &init)?.dyn_into()?;
+            // (No dev server: no JSON, or no `path` in it.)
+            let r: web_sys::Response = JsFuture::from(sent).await?.dyn_into()?;
+            Reflect::get(&JsFuture::from(r.json()?).await?, &"path".into())
+        };
+        let text = match kept.await.map(|p| p.as_string()) {
+            Ok(Some(path)) => format!("Debug report saved: {path}"),
+            _ => "Couldn't save the debug report: no dev server".into(),
+        };
+        said.set_text_content(Some(&text));
+        let _ = said.remove_attribute("hidden");
+    });
 }
