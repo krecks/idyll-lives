@@ -20,8 +20,8 @@ use client_scene::house::{
     HouseLooks, HousePart, HousePlanner, HouseSurface, StoreyBuild, materials,
 };
 use client_scene::math::{compose, quat_yaw_pitch_roll};
-use std::collections::HashSet;
 use client_scene::nature::{Decor, PETALS, View as DecorView, nature_decor};
+use std::collections::HashSet;
 
 const IDENTITY: [f64; 16] = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,

@@ -2894,7 +2894,11 @@ impl LotView {
             );
             let town_on = self.town.0 > 0.0 && !renderer.diag.has("notown");
             let mut people = Vec::new();
-            let (lamps, world, content) = (&mut self.lamps, self.world.as_deref(), self.content.as_deref());
+            let (lamps, world, content) = (
+                &mut self.lamps,
+                self.world.as_deref(),
+                self.content.as_deref(),
+            );
             let game = &mut self.game;
             if let Some((minute, speed)) = bridge.frame(now, |f, layout| {
                 // (The session reads the newest snapshot in its own share of the frame.)
@@ -2924,7 +2928,8 @@ impl LotView {
                     }
                 }
                 // Who is up and who asleep in which room (`findDarkRooms`): the lamps' fades.
-                if let (Some(state), Some(world), Some(content)) = (lamps.as_mut(), world, content) {
+                if let (Some(state), Some(world), Some(content)) = (lamps.as_mut(), world, content)
+                {
                     let (k, h) = (&layout.sim, &layout.header);
                     let tag = |v: f32| layout.actions.get(v as usize).map(String::as_str);
                     let count = f.curr.get(h.sim_count as usize).map_or(0, |&n| n as usize);
@@ -2934,7 +2939,8 @@ impl LotView {
                         if at(k.away) != 0.0 {
                             return None;
                         }
-                        let asleep = at(k.pose) == 2.0 && matches!(tag(at(k.action)), Some("sleep" | "nap"));
+                        let asleep =
+                            at(k.pose) == 2.0 && matches!(tag(at(k.action)), Some("sleep" | "nap"));
                         let stage = world.sims.get(i).and_then(|s| s.stage.as_deref());
                         let baby = content
                             .life_stages
