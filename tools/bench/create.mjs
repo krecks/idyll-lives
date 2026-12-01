@@ -712,16 +712,35 @@ async function closeToRs(page, at, metres, tilt) {
       }
       return [x, y];
     }, at);
+  // (The pointer on a lot hovers it, and the hovered lot's tag comes first: it may come up under the pointer a frame or
+  // two later, and take the press or the wheel (as the TS's tags do). So the pointer is put on a bare point, given
+  // those frames, and moved to the nearest bare point again while a tag has come up under it.)
+  const rest = async (at) => {
+    let p = await bare(at);
+    for (let k = 0; k < 8; k++) {
+      await page.mouse.move(p[0], p[1]);
+      await page.waitForTimeout(250);
+      const over = await page.evaluate(([x, y]) => {
+        const e = document.elementFromPoint(x, y);
+        return e?.tagName === 'CANVAS' ? null : (e?.textContent ?? '').trim().slice(0, 40) || e?.tagName || '?';
+      }, p);
+      if (!over) return p;
+      console.log(`create: a tag came up under the pointer at ${p.map(Math.round)} ("${over}"): moved off it`);
+      p = await bare(p);
+    }
+    return p;
+  };
   const [l, t, r, b] = s.box;
   const mid = [(l + r) / 2, (t + b) / 2];
-  const from = await bare(s.centre);
+  const from = await rest(s.centre);
   await dragBy(page, from, [mid[0] + from[0] - s.centre[0], mid[1] + from[1] - s.centre[1]], 'right');
-  const turn = await bare(mid);
-  if (tilt) await dragBy(page, turn, [turn[0], turn[1] - tilt / 0.005], 'middle');
+  if (tilt) {
+    const turn = await rest(mid);
+    await dragBy(page, turn, [turn[0], turn[1] - tilt / 0.005], 'middle');
+  }
   await page.waitForTimeout(400);
   const now = await stage();
-  const m = await bare(now?.centre ?? mid);
-  await page.mouse.move(m[0], m[1]);
+  const m = await rest(now?.centre ?? mid);
   await page.mouse.wheel(0, -Math.log(now.distance / metres) / 0.0015);
   // (The camera glides there.)
   await page.waitForTimeout(3000);

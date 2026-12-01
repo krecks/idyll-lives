@@ -85,7 +85,7 @@ Medium:
 - Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).
 - RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).
 Small:
-- Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.
+- ~~Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.~~ (U-07N: the tool's; the hovered lot's tag came up under the pointer between its move and its wheel and took the wheel; `closeToRs` waits for it and moves off: 6 of 6 clean in both thread modes, was 8 of 9 failing.)
 - ~~Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.~~ (U-07I: neither step 2 rolls differently; `create.mjs`'s arrow key in step 1 left `--code`'s world for a new place whose land seed is each client's own dice. The code is typed back now: Silverfield, ≈ 397 homes, 57 roads on both.)
 - ~~One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam~~ (U-07M: the windowless room kept out of daylight, as the TS; the wisps drawn as the TS draws them: whole, lit one-sided); ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); rs-setup.mjs's buildAgain lap reads 25 ms (tool).
 
