@@ -58,6 +58,37 @@ impl GlowLight<'_> {
     }
 }
 
+/// Who is in which room this frame (`PlayCanvasRenderer.findDarkRooms`): `dark` the rooms where everyone is asleep,
+/// `awake` those with someone awake (a baby doesn't count). `people`: each resident at home, (x, z in lot rows,
+/// asleep, a baby); `rooms` the lot's (`width` by `depth`, row by row).
+pub fn rooms_seen(
+    people: impl IntoIterator<Item = (f64, f64, bool, bool)>,
+    rooms: &[u16],
+    (width, depth): (f64, f64),
+    dark: &mut HashSet<u32>,
+    awake: &mut HashSet<u32>,
+) {
+    dark.clear();
+    awake.clear();
+    for (px, pz, asleep, baby) in people {
+        let (x, z) = (px.floor(), pz.floor());
+        let room = if x >= 0.0 && z >= 0.0 && x < width && z < depth {
+            rooms.get((z * width + x) as usize).copied().unwrap_or(0)
+        } else {
+            0
+        };
+        if room == 0 {
+            continue;
+        }
+        if asleep {
+            dark.insert(u32::from(room));
+        } else if !baby {
+            awake.insert(u32::from(room));
+        }
+    }
+    dark.retain(|r| !awake.contains(r));
+}
+
 /// What a fade changed: the interior lights need setting again (`lights`), and whether a drawn change is to be told.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Told {
@@ -608,5 +639,22 @@ mod tests {
         assert_eq!(l.window_glow(3), 0.0);
         // Settled: nothing more to tell.
         assert_eq!(l.frame(0.1, &none, &none, &mut hooks), Told::default());
+    }
+
+    #[test]
+    fn rooms_seen_keeps_a_room_with_someone_awake_lit_and_a_baby_counts_for_no_one() {
+        // A 4 x 2 lot: room 1 at x 0..2, room 2 at x 2..4; outdoors past it.
+        let rooms = [1, 1, 2, 2, 1, 1, 2, 2];
+        let (mut dark, mut awake) = (HashSet::new(), HashSet::new());
+        let people = [
+            (0.5, 0.5, true, false),  // asleep in room 1
+            (1.5, 1.2, false, false), // awake in room 1: it stays lit
+            (2.5, 0.5, true, false),  // asleep in room 2
+            (3.5, 1.5, false, true),  // a baby awake in room 2: still dark
+            (9.0, 0.5, false, false), // out of the lot
+        ];
+        rooms_seen(people, &rooms, (4.0, 2.0), &mut dark, &mut awake);
+        assert_eq!(dark, HashSet::from([2]));
+        assert_eq!(awake, HashSet::from([1]));
     }
 }

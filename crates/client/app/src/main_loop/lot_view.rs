@@ -175,6 +175,8 @@ type Built = (
 struct LotLamps {
     lights: Vec<RoomLight>,
     rooms: LampRooms,
+    /// The storey in view's rooms without windows (`house::dark`): their lights on by day too.
+    dimmed: HashSet<u32>,
 }
 
 impl LotLamps {
@@ -183,6 +185,7 @@ impl LotLamps {
         LotLamps {
             lights: Vec::new(),
             rooms: LampRooms::default(),
+            dimmed: HashSet::new(),
         }
     }
 }
@@ -198,6 +201,9 @@ struct LampState {
     /// Something to send up (the placement, a fade, the lamps switched).
     dirty: bool,
     last: f64,
+    /// The rooms where everyone is asleep, and those with someone awake, as of the newest snapshot (`rooms_seen`).
+    dark: HashSet<u32>,
+    awake: HashSet<u32>,
 }
 
 /// The lot's storeys as the lamps' shadows read them (`LampView`), seen from the play camera (never the town view).
@@ -391,7 +397,12 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Conte
         shown[0] as i32,
         &rows.iter().map(|r| *r as u32).collect::<Vec<_>>(),
     );
-    LotLamps { lights, rooms }
+    let dimmed = house::dark(world, [x, z, w, d], storey).0;
+    LotLamps {
+        lights,
+        rooms,
+        dimmed,
+    }
 }
 
 /// The world, its plot, the looks, the manifests and the things the lot was made of.
@@ -1134,7 +1145,7 @@ async fn build(
     // storey's when it comes into view: `show_storey`).
     let view = plot_view(&world, plot, (world.storeys.unwrap_or(1.0) - 1.0).max(0.0));
     scene.rooms = Some(lot_rooms(&world, plot, 0.0));
-    scene.dark = house::dark(&world, plot, 0.0);
+    scene.dark = house::dark(&world, plot, 0.0).1;
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
@@ -2132,7 +2143,7 @@ impl LotView {
             if let Some(plants) = &mut self.plants {
                 plants.dig(lot, dug);
             }
-            let dark = house::dark(&world, view.plot, storey);
+            let dark = house::dark(&world, view.plot, storey).1;
             lot.set_rooms(
                 &renderer.gpu,
                 Some(&lot_rooms(&world, view.plot, storey)),
@@ -2140,6 +2151,7 @@ impl LotView {
             );
             if let (Some(state), Some(content)) = (&mut self.lamps, &self.content) {
                 state.placed = lot_lamps(&world, view.plot, storey, content);
+                state.levels.set_dimmed(state.placed.dimmed.clone());
                 state.order.clear();
                 // (The glows again: a storey down to the basement or up from it lights them by day or not.)
                 state.night = None;
@@ -2882,6 +2894,7 @@ impl LotView {
             );
             let town_on = self.town.0 > 0.0 && !renderer.diag.has("notown");
             let mut people = Vec::new();
+            let (lamps, world, content) = (&mut self.lamps, self.world.as_deref(), self.content.as_deref());
             let game = &mut self.game;
             if let Some((minute, speed)) = bridge.frame(now, |f, layout| {
                 // (The session reads the newest snapshot in its own share of the frame.)
@@ -2909,6 +2922,33 @@ impl LotView {
                     if let (Some(c), Some(taken)) = (contents.as_mut(), life.rest_taken()) {
                         c.take_rest_props(lot, taken);
                     }
+                }
+                // Who is up and who asleep in which room (`findDarkRooms`): the lamps' fades.
+                if let (Some(state), Some(world), Some(content)) = (lamps.as_mut(), world, content) {
+                    let (k, h) = (&layout.sim, &layout.header);
+                    let tag = |v: f32| layout.actions.get(v as usize).map(String::as_str);
+                    let count = f.curr.get(h.sim_count as usize).map_or(0, |&n| n as usize);
+                    let people = (0..count).filter_map(|i| {
+                        let o = (layout.header_len + i as f64 * layout.sim_stride) as usize;
+                        let at = |f_: f64| f.curr.get(o + f_ as usize).copied().unwrap_or(0.0);
+                        if at(k.away) != 0.0 {
+                            return None;
+                        }
+                        let asleep = at(k.pose) == 2.0 && matches!(tag(at(k.action)), Some("sleep" | "nap"));
+                        let stage = world.sims.get(i).and_then(|s| s.stage.as_deref());
+                        let baby = content
+                            .life_stages
+                            .iter()
+                            .any(|st| Some(st.id.as_str()) == stage && st.baby == Some(true));
+                        Some((f64::from(at(k.x)), f64::from(at(k.z)), asleep, baby))
+                    });
+                    client_render::policy::lamps::rooms_seen(
+                        people,
+                        &world.rooms,
+                        (world.width, world.depth),
+                        &mut state.dark,
+                        &mut state.awake,
+                    );
                 }
                 let h = &layout.header;
                 // (How far past the newest snapshot a car driving may go, in steps: `pc/cars.ts` `ahead`.)
@@ -3312,6 +3352,7 @@ impl LotView {
                             running.stage(&mut lot);
                         }
                         let mut levels = Levels::new(lamps::night_exposure());
+                        levels.set_dimmed(placed.dimmed.clone());
                         if let Some(off) = &self.lamps_off {
                             levels.set_lamps_off(off.clone());
                         }
@@ -3322,6 +3363,8 @@ impl LotView {
                             night: None,
                             dirty: true,
                             last: now,
+                            dark: HashSet::new(),
+                            awake: HashSet::new(),
                         });
                         web_sys::console::log_1(
                             &format!(
@@ -3931,8 +3974,8 @@ impl LotView {
             }
             let told = state.levels.frame(
                 ((now - state.last) / 1000.0).max(0.0),
-                &HashSet::new(),
-                &HashSet::new(),
+                &state.dark,
+                &state.awake,
                 &mut glows,
             );
             if let Some(c) = glows.0
@@ -3954,7 +3997,7 @@ impl LotView {
                     &state.order,
                     &state.levels,
                     &n,
-                    |_| false,
+                    |room| state.placed.dimmed.contains(&u32::from(room)),
                     &state.placed.rooms,
                 );
                 // The lamps as their shadows need them: lit ones are those with a record.
