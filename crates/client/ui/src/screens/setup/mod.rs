@@ -873,7 +873,9 @@ fn streets_panel(b: &mut Build, s: &mut Setup) {
 
 /// The town editor's slot (`.editor-slot`): its tools, the card of the tool in hand, undo and the Problems list.
 fn editor_slot(b: &mut Build, s: &mut Setup) {
+    let width = side_width(b.canvas()[0]) - 2.0 * PAD;
     if let Some(e) = &mut s.editor {
+        e.width = width;
         let rule = |b: &mut Build, key: &str| {
             b.add(
                 El::new()

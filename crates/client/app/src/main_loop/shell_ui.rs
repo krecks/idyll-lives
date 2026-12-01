@@ -1819,7 +1819,9 @@ impl ShellUi {
                     }
                 }
                 Done::StageLot(key, made) => {
-                    if let Some(ng) = &mut self.setup {
+                    // (A town file for a town no longer asked for, one edited again meanwhile, starts no game: its
+                    // game would take the simulation from the one asked for, U-07D.)
+                    if let Some(ng) = self.setup.as_mut().filter(|ng| ng.stage.is(&key)) {
                         match made {
                             Ok(made) => {
                                 let view = Box::new(LotView::start_with(

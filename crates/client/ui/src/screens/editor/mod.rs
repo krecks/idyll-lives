@@ -173,6 +173,8 @@ pub struct Editor {
     pub layout: bool,
     /// Off: no town to edit yet, or one being made.
     pub off: bool,
+    /// The panel's width inside its padding (interface px): the palette's columns.
+    pub width: f32,
     /// A settle under way (the town brought up to date).
     pub settling: bool,
     pub tools: Vec<Tool>,
@@ -424,11 +426,49 @@ fn row(b: &mut Build, key: &str, inside: impl FnOnce(&mut Build)) {
 }
 
 /// A segmented choice across the card; the index picked.
+/// (The setup screens' segmented in a group: 13 px words, 8 px either side, `.setup .group .segmented`.)
 fn seg(b: &mut Build, label: &str, words: &[&str], on: usize) -> Option<usize> {
-    let options: Vec<(&str, bool)> = words.iter().map(|w| (*w, false)).collect();
-    let mut chosen = on;
-    b.segmented(label, &options, &mut chosen, true)
-        .then_some(chosen)
+    let group = El::row()
+        .key(("seg", label))
+        .gap(2.0)
+        .pad(3.0)
+        .w_full()
+        .bg(HAIRLINE, RADIUS_MD)
+        .access(Kind::Box, "")
+        .role("radiogroup")
+        .named(label)
+        .class("segmented");
+    let mut picked = None;
+    b.with(group, |b| {
+        for (i, w) in words.iter().enumerate() {
+            let active = i == on;
+            let mut look = Look::fill(if active { SURFACE } else { CLEAR }, RADIUS_SM);
+            if active {
+                look = look.shadow(SHADOW_SM);
+            }
+            let el = El::text(
+                w,
+                Style::new(13.0, 600),
+                if active { ACCENT } else { TEXT_MUTED },
+            )
+            .key(i)
+            .h(30.0)
+            .pad_ltrb(8.0, 6.0, 8.0, 0.0)
+            .grow()
+            .centered()
+            .look(look)
+            .access(Kind::Button, w)
+            .role("radio")
+            .attr("aria-checked", active.to_string())
+            .attr("tabindex", if active { "0" } else { "-1" })
+            .class(if active { "active" } else { "" })
+            .sense(FOCUSABLE);
+            if b.add(el).clicked && !active {
+                picked = Some(i);
+            }
+        }
+    });
+    picked
 }
 
 /// A switch with its words before it (`.toggle-row`); its new state when flipped.
@@ -610,8 +650,11 @@ fn top(b: &mut Build, title: &str, busy: bool, words: &str, id: &str) {
 
 /// The palette: a radio group of the step's tools (`.tools`, each `.tool[data-tool]`).
 fn tools(b: &mut Build, e: &mut Editor) {
-    let el = El::row()
+    // (`repeat(auto-fill, minmax(64px, 1fr))` across the panel's width.)
+    let columns = ((e.width + 4.0) / 68.0).floor().max(1.0) as u16;
+    let el = El::new()
         .key("tools")
+        .grid(columns)
         .gap(4.0)
         .w_full()
         .access(Kind::Box, "")
@@ -641,7 +684,6 @@ fn tools(b: &mut Build, e: &mut Editor) {
             let mut el = El::column()
                 .key(t.id)
                 .gap(3.0)
-                .grow()
                 .min_w(0.0)
                 .pad_ltrb(2.0, 6.0, 2.0, 5.0)
                 .align(AlignItems::CENTER)
@@ -892,7 +934,7 @@ fn street_card(b: &mut Build, e: &mut Editor, c: &StreetCard) {
                 if let Some(i) = seg(b, "Along it", &ALONG, *along) {
                     e.asks.push(EditAsk::Along(i));
                 }
-                b.with(El::row().key("line").wrap().gap(4.0).class("hint"), |b| {
+                b.with(El::column().key("line").gap(2.0).class("hint"), |b| {
                     b.add(El::text(line, HINT, TEXT_MUTED).key("line").wrapped().leading(1.4));
                     if *chosen {
                         let el = El::text("By where it runs", Style::new(12.0, 600), ACCENT)

@@ -147,6 +147,13 @@ impl super::LotView {
         self.build.interact.changed = true;
     }
 
+    /// Another stage's game took the simulation over (U-07D): this one, still drawn, is let go without ending it.
+    pub fn stage_let_go(&self) {
+        if let Some(b) = self.loading.borrow().bridge.as_ref() {
+            b.let_go();
+        }
+    }
+
     /// The town on screen, as the simulation sent it.
     pub fn stage_world(&self) -> Option<&std::rc::Rc<World>> {
         self.world.as_ref()

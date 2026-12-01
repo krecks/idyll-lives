@@ -691,6 +691,13 @@ impl NewGame {
                         num(2).unwrap_or(0.0),
                     ),
                     "built" => look.built(),
+                    // (What a press at a screen point would pick: the ground there and the thing.)
+                    "pick" => {
+                        let (x, y) = (num(0).unwrap_or(0.0), num(1).unwrap_or(0.0));
+                        let g = look.ground(x, y);
+                        let p = g.and_then(|g| pick(&look.d, &look.t, g[0], g[1], PickWhat::ALL));
+                        json!({ "ground": g, "picked": format!("{p:?}"), "stroke": e.stroke })
+                    }
                     other => return Err(format!("no __bench.{other} on the Rust client")),
                 }
             }
@@ -761,6 +768,7 @@ impl NewGame {
             "warnings": issues.warnings.len(), "edits": ed.edits(), "selected": selected, "slots": d.slots.len(),
             "roads": d.roads.len(), "areas": areas, "shownAreas": shown, "edited": edited,
             "worldKey": self.world.as_ref().map(|w| w.1.clone()),
+            "ghosts": ed.host.drawn.as_ref().map(|g| json!({ "roads": g.roads.len(), "lots": g.lots.len(), "boxes": g.boxes.len() })),
         })
     }
 

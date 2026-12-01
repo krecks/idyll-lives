@@ -1284,6 +1284,15 @@ impl SimBridge {
             .is_some_and(|s| s.contains(&id))
     }
 
+    /// Another game took the worker over (New game's stage made again for an edited town, U-07D): this one is let go
+    /// here without ending the worker's game, which is the other's now.
+    pub fn let_go(&self) {
+        self.inner
+            .borrow_mut()
+            .core
+            .end("Another game took the worker.");
+    }
+
     /// The game ended: the worker lets it go (the page keeps the worker for the next game).
     pub fn dispose(&self) {
         let mut inner = self.inner.borrow_mut();

@@ -10,8 +10,10 @@
 use super::mesh::{Mesh, rgba, shape};
 use client_base::render_types::{GhostBoxTone, GhostLotTone, GhostRoadTone, TownGhosts};
 
-/// How high over the ground the ghosts hang (m): above the road surfaces laid on it (the TS's 0.18 with a depth bias).
+/// How high over the ground the ghosts hang (m), and a road's: above the road surfaces laid on it (the TS's 0.18 with a
+/// depth bias, which the overlays' veil has not).
 const LIFT: f64 = 0.3;
+const ROAD_LIFT: f64 = 0.8;
 const STEP: f64 = 2.0;
 const CELL: f64 = 4.0;
 const BOX_CELL: f64 = 8.0;
@@ -141,6 +143,7 @@ pub struct Drape<'a> {
 struct Writer<'a, 'b> {
     out: &'a mut Mesh,
     d: &'a Drape<'b>,
+    lift: f64,
 }
 
 impl Writer<'_, '_> {
@@ -173,7 +176,7 @@ impl Writer<'_, '_> {
             let ([x, z], [nx, nz]) = (path[i], ns[i]);
             for off in [a, b] {
                 let (px, pz) = (x + nx * off, z + nz * off);
-                let y = (self.d.height)(px, pz) + LIFT;
+                let y = (self.d.height)(px, pz) + self.lift;
                 self.vertex(px, y, pz, rgb, alpha);
             }
         }
@@ -206,7 +209,7 @@ impl Writer<'_, '_> {
                     x + w * f64::from(i) / f64::from(nx),
                     z + d * f64::from(j) / f64::from(nz),
                 );
-                let y = (self.d.height)(px, pz) + LIFT;
+                let y = (self.d.height)(px, pz) + self.lift;
                 self.vertex(px, y, pz, rgb, alpha);
             }
         }
@@ -273,7 +276,7 @@ impl Writer<'_, '_> {
                 ]
                 .map(|(u, v)| {
                     let (px, pz) = (x + ux * u + nx * v, z + uz * u + nz * v);
-                    let y = (self.d.height)(px, pz) + LIFT;
+                    let y = (self.d.height)(px, pz) + self.lift;
                     self.vertex(px, y, pz, t.rgb, t.edge * 0.8)
                 });
                 self.quad(c[0], c[1], c[2], c[3]);
@@ -360,7 +363,7 @@ impl Writer<'_, '_> {
 
 /// `ghosts` written into `out` (the overlays' veil list), draped as `d` says.
 pub fn town_ghosts(out: &mut Mesh, ghosts: &TownGhosts, d: &Drape) {
-    let mut w = Writer { out, d };
+    let mut w = Writer { out, d, lift: LIFT };
     for b in &ghosts.boxes {
         let t = if b.tone == GhostBoxTone::Bad {
             &BAD
@@ -380,6 +383,7 @@ pub fn town_ghosts(out: &mut Mesh, ghosts: &TownGhosts, d: &Drape) {
             }
         }
     }
+    w.lift = ROAD_LIFT;
     for r in &ghosts.roads {
         w.road(
             &r.points,

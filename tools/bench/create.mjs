@@ -571,6 +571,21 @@ function benchHelpers() {
 }
 
 /**
+ * Until the editor is no longer settling (the town brought up to date with the edits), polled from here: a
+ * `waitForFunction` with an async predicate takes its Promise for a truthy answer and returns at once. False after
+ * `ms`.
+ */
+async function untilSettled(page, ms = 60_000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const settling = await page.evaluate(async () => await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling));
+    if (!settling) return true;
+    await page.waitForTimeout(50);
+  }
+  return false;
+}
+
+/**
  * `benchHelpers` on the Rust client (`--client rs`): the same `window.__bench`, each helper worked out in the client
  * over the editor's plan (`__townEditor.bench(name, args)`, U-07D), the frames the client's own (`startFrames`,
  * `stopFrames`).
@@ -759,7 +774,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
   /** The town (or the layout) settled again with the edits (the editor no longer settling); its settle's timing said. */
   const built = async (what) => {
     const t0 = Date.now();
-    await page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 }).catch(() => fault(`${renderer} edit: ${what}: the town not built again within 60 s`));
+    if (!(await untilSettled(page))) fault(`${renderer} edit: ${what}: the town not built again within 60 s`);
     const s = await state();
     const last = s.timings[s.timings.length - 1];
     if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)`);
@@ -1621,7 +1636,7 @@ try {
     if (shots.has('edit')) {
       await editSession(page, renderer, (name) => shoot(name), (name) => (stepName = name), 'edit', editParts);
       // Back to step 2 and on again, the layout unchanged: the town as tweaked is kept.
-      const settled = () => page.waitForFunction(async () => !(await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling)), null, { timeout: 60_000, polling: 50 });
+      const settled = () => untilSettled(page);
       await settled();
       let tweaked = await page.evaluate(() => window.__bench.state());
       // (The session's edits together can leave a blocking problem, which shuts the way on until mended, as the game

@@ -165,7 +165,7 @@ pub struct Edit {
     filled: Option<(u64, bool, usize)>,
     /// The settles answered (run, answer), and the show under way (run, the stage's key).
     settled: Answers,
-    showing: Option<(u64, String)>,
+    showing: Option<(u64, Option<String>)>,
     /// A Problems list to work out, and when.
     check: Option<(f64, Arc<NeighbourhoodDraft>, Option<TownIssues>)>,
     /// The way on asked for: once the town is settled and checked.
@@ -174,8 +174,9 @@ pub struct Edit {
     drawn_scale: f64,
     /// A stroke of the tool in hand under way (the left button held since it took the press).
     stroke: bool,
-    /// The stage's town the ghosts were last drawn over (its key, up).
+    /// The stage's town the ghosts were last drawn over (its key, up), and the last seen up.
     ghosts_on: (Option<String>, bool),
+    stage_seen: Option<String>,
 }
 
 /// The editor's part of `NewGame`.
@@ -274,6 +275,7 @@ impl NewGame {
                 drawn_scale: 0.0,
                 stroke: false,
                 ghosts_on: (None, false),
+                stage_seen: None,
             }));
         }
         // The town to edit: the step's, once made (none while it is being made).
@@ -369,14 +371,28 @@ impl NewGame {
         });
         // The town shown (step 3: its game made again on the stage), or it could not be.
         if let Some((run, key)) = e.showing.clone() {
-            // (Answered once the edited town's game has started: the town before stays drawn till it is up, the edits
-            // over it as ghosts.)
-            let done = if self.stage.is(&key) && (self.stage.shown || self.stage.started()) {
-                Some(Ok(()))
-            } else if !self.stage.is(&key) || !self.stage.making_any() {
-                Some(Err(Failed::Broke("the town could not be shown".into())))
-            } else {
-                None
+            // (Answered once the edited town is up on the stage: the town before stays drawn till then, the edits over
+            // it as ghosts. One game is made at a time: a town edited again while the last is made waits for it.)
+            let done = match key {
+                None if self.stage.shown || !self.stage.making_any() => {
+                    self.te.kept.shown += 1;
+                    self.lived = None;
+                    match self.stage_remake() {
+                        Some(k) => {
+                            e.showing = Some((run, Some(k)));
+                            None
+                        }
+                        None => Some(Err(Failed::Broke(
+                            "no household to show the town with".into(),
+                        ))),
+                    }
+                }
+                None => None,
+                Some(key) if self.stage.is(&key) && self.stage.shown => Some(Ok(())),
+                Some(key) if !self.stage.is(&key) || !self.stage.making_any() => {
+                    Some(Err(Failed::Broke("the town could not be shown".into())))
+                }
+                Some(_) => None,
             };
             if let Some(result) = done {
                 e.showing = None;
@@ -408,7 +424,8 @@ impl NewGame {
         let stepped = client_render::interact::town_ghosts::stepped(scale);
         let on = self.stage.showing();
         let on = (on.0.map(String::from), on.1);
-        if on.1 && on.0 != e.ghosts_on.0 {
+        if on.1 && on.0 != e.stage_seen {
+            e.stage_seen.clone_from(&on.0);
             // (The town asked under that key is the one on screen now.)
             let k = on.0.clone().unwrap_or_default();
             if let Some(at) = self.te.kept.asked.iter().position(|(a, _)| *a == k) {
@@ -635,19 +652,11 @@ impl NewGame {
                     self.te.kept.world = Some((key, h, Some(plan), marks));
                 }
                 self.te.kept.world_edited = e.ed.edits() > 0;
-                self.te.kept.shown += 1;
-                // (Another town: its households are made again, and a game of it on the stage.)
-                self.lived = None;
                 if self.te.kept.on_stage.is_none() {
                     self.te.kept.on_stage = e.ed.shown_town().map(|(s, _)| s);
                 }
-                match self.stage_remake() {
-                    Some(stage_key) => e.showing = Some((run, stage_key)),
-                    None => e.ed.shown(
-                        run,
-                        Err(Failed::Broke("no household to show the town with".into())),
-                    ),
-                }
+                // (Another town: its households made again and a game of it on the stage, once the stage is free.)
+                e.showing = Some((run, None));
             }
         }
     }

@@ -92,11 +92,6 @@ impl Stage {
         (self.key.as_deref(), self.shown)
     }
 
-    /// The game of the town being made is started (its town file in).
-    pub fn started(&self) -> bool {
-        self.view.is_some()
-    }
-
     /// The town shown, or being made, is the one of `key`.
     pub fn is(&self, key: &str) -> bool {
         self.key.as_deref() == Some(key)
@@ -143,6 +138,10 @@ impl Stage {
         }
         view.stage = Some(client_game::menu::OVERVIEW_MINUTE);
         view.event(&self.resize());
+        // (The town before stays drawn, but the simulation is the new game's: it is let go without ending it.)
+        if let Some(old) = &self.old {
+            old.stage_let_go();
+        }
         self.view = Some(view);
         self.last = now;
         true
@@ -510,7 +509,10 @@ impl Stage {
         {
             self.keeping = true;
             rig.keep_pose(old_rig);
-            self.scene.attach(&TownLook::of_world(&world));
+            // (The tags' lots are the new town's; the shot it framed again is not taken: the camera stays put.)
+            let look = TownLook::of_world(&world);
+            self.scene.attach(&look);
+            let _ = self.scene.apply(&look, size, now, reduced);
         }
         if let Some((shot, cut)) = self
             .scene
