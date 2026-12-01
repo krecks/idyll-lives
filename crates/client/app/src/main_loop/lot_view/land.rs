@@ -17,7 +17,10 @@ use client_scene::camera::game::GameCamera;
 use client_scene::nature::LandscapeLayout;
 use client_worldgen::land::{Land, LandRect};
 use client_worldgen::land_brush::Brush;
-use client_worldgen::land_edit::{BuiltLand, LandPrices};
+use client_base::protocol_world::WorldStructure;
+use client_scene::roads::land_surface::surface_of;
+use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES};
+use client_worldgen::land_edit::{BuiltLand, LandPrices, SettleFn};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -263,6 +266,27 @@ impl LandHost for Host<'_> {
     }
 }
 
+/// The renderer's `settleLand` for the editor on a land the town follows (`SettleFn`): the land settled under what
+/// `world` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth stroke on built
+/// land and given the editor's land each time (it solves itself whole again first); the ground's surface is solved
+/// again from the land as settled once the stroke is drawn (`stroke_done`).
+fn settler(world: &'static WorldStructure) -> SettleFn {
+    let mut surface: Option<BuiltSurface<'static>> = None;
+    Box::new(move |land, rect, before| {
+        match &mut surface {
+            Some(s) => {
+                s.land.h.copy_from_slice(&land.h);
+                s.land.wl.copy_from_slice(&land.wl);
+            }
+            None => surface = surface_of(world, Some(land.clone())),
+        }
+        let s = surface.as_mut()?;
+        let (more, _) = s.settle_cuts(rect, SETTLE_PASSES, Some(before));
+        land.h.copy_from_slice(&s.land.h);
+        more
+    })
+}
+
 /// The land's heights round (`x`, `z`) out to `r` m (every 2 m), lowered by `lower`: the cursor's ground, as a
 /// function that owns them (the overlays keep it).
 fn patch_ground(land: &Land, x: f64, z: f64, r: f64, lower: f64) -> Box<dyn Fn(f64, f64) -> f64> {
@@ -338,12 +362,14 @@ impl LotView {
                             };
                             let zones = meta.and_then(|m| m.zones.clone()).unwrap_or_default();
                             let has = meta.is_some_and(|m| m.land.is_some());
+                            let settle = host.land.map(|l| settler(l.laid_out()));
                             tab.mode.surveyed(
                                 land,
                                 (w.water, w.width, w.depth),
                                 built,
                                 zones,
                                 has,
+                                settle,
                                 &mut host,
                             );
                         }
@@ -479,18 +505,22 @@ impl LotView {
                 else {
                     return;
                 };
+                // (The woods grown again where the land changed, once a stroke, an undo or a redo is done.)
+                let mut regrow = None;
                 if !crate::main_loop::setup::copy_rect(ground, &e.land, &rect) {
                     ground.set_land(lot, &renderer.gpu, Some(e.land.clone()));
+                    regrow = Some(None);
                 } else if done {
-                    if let Some(bx) = ground.stroke_done(lot, &renderer.gpu, rect, false)
-                        && let Some(water) = &mut self.water
-                    {
-                        let tiles = ground
-                            .tiles
-                            .frame
-                            .map(|f| f.tiles_in(bx))
-                            .unwrap_or_default();
-                        water.tiles_changed(&ground.layout, &tiles);
+                    if let Some(bx) = ground.stroke_done(lot, &renderer.gpu, rect, false) {
+                        if let Some(water) = &mut self.water {
+                            let tiles = ground
+                                .tiles
+                                .frame
+                                .map(|f| f.tiles_in(bx))
+                                .unwrap_or_default();
+                            water.tiles_changed(&ground.layout, &tiles);
+                        }
+                        regrow = Some(Some(bx));
                     }
                 } else {
                     let tiles = ground.stamp(lot, &renderer.gpu, rect);
@@ -500,6 +530,9 @@ impl LotView {
                 }
                 if let Some(water) = &mut self.water {
                     water.flow_changed(&ground.layout, rect, done);
+                }
+                if let (Some(bx), Some(plants)) = (regrow, &mut self.plants) {
+                    plants.woods_again(lot, &renderer.gpu, &mut ground.layout, bx, renderer.diag);
                 }
                 renderer.gate.scene_changed();
             }

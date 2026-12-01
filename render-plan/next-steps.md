@@ -103,7 +103,7 @@ Needed for P4:
 Look (pairs outside the line):
 - Step 1 4.5–6.3 mean / 10–20 %, step 2 ~~23.5 / 59 %~~ 6.7 / 12 % (U-07G: land 4.3, panel 12.9; 740 × 1000 61–71: no narrow layout), editor pairs 7.2–11.8 / 15–27 % (4 outliers, the camera far out after a remake), Creation 7.8–9.5 / 19–27 %: mostly the stage's town renderer (grass and leaf pixels, softer picture), the stage's resident (R-20).
 Game:
-- Earth on built land refused in the game's Land tab (raise across the road 0 m, TS 0.57); woods not regrown after an in-game stroke. Creation inside a running game not built.
+- ~~Earth on built land refused in the game's Land tab (raise across the road 0 m, TS 0.57); woods not regrown after an in-game stroke.~~ (U-07I: settled under the town and bridged as the TS; `land.mjs --client rs` raise across the road 0.44 m, lower under the home 1.67–1.73 m, TS 0.44 / 1.66 on the same world; the woods grown again in 17–19 ms.) Creation inside a running game not built.
 Sizes:
 - client.wasm 7.21 MB gzip (+4.7 %, editor rules linked in; baseline moved), budget 10 MB. client-shell 83,834 B.
 Older open points above (step 5 as the TS's, step 3 speed, town-day GPU, the small ones, P2 leftovers) unchanged.

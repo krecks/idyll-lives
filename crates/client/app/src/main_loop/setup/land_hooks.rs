@@ -24,11 +24,7 @@ pub fn read(e: &LandEditor, name: &str, args: &[Value]) -> Result<Value, String>
     match name {
         "__land.free" => {
             let (i, j) = sample(at.0, at.1);
-            Ok(json!(e.free_for(
-                client_worldgen::land_brush::LandTool::Raise,
-                i,
-                j
-            )))
+            Ok(json!(e.free(i, j)))
         }
         "__land.heightAt" => Ok(json!(height_at(&e.land, at.0, at.1))),
         "__land.wet" => {
@@ -52,7 +48,7 @@ pub fn read(e: &LandEditor, name: &str, args: &[Value]) -> Result<Value, String>
                         json!([
                             height_at(&e.land, x, z),
                             wet_at(&e.land, i, j),
-                            e.free_for(client_worldgen::land_brush::LandTool::Raise, i, j)
+                            e.free(i, j)
                         ])
                     })
                     .collect(),
@@ -138,7 +134,7 @@ fn find_free(
                 for a in (-r..=r).step_by(2) {
                     let (ii, jj) = ((i + a) as f64, (j + b) as f64);
                     if a * a + b * b <= r * r
-                        && (e.free_for(client_worldgen::land_brush::LandTool::Raise, ii, jj) < 1.0
+                        && (e.free(ii, jj) < 1.0
                             || wet_at(&e.land, ii, jj))
                     {
                         ok = false;

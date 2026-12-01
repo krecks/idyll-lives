@@ -30,7 +30,7 @@ use crate::lot::{self, Kind, Lot, Scene, Surface};
 use crate::pipelines::{Layouts, Set};
 use client_base::protocol_world::WorldStructure;
 use client_base::quality::QualitySettings;
-use client_scene::nature::{LandscapeLayout, LawnMask, Matrix, hide_lawn, lawn_layer};
+use client_scene::nature::{LandscapeLayout, LawnMask, Matrix, Woods, hide_lawn, lawn_layer};
 use std::collections::HashMap;
 
 /// What a model's copies are (`pc/nature.ts` `NaturePart`, less the grass: R-14's).
@@ -116,6 +116,8 @@ pub struct Plants {
     pub instances: usize,
     /// The instances kept out of sight where the ground is dug away (`dig`).
     dug: Vec<u32>,
+    /// The instances the lawn's mask hides for good (in no square: taken off with the rest, `take_off`).
+    lawn_hidden: Vec<u32>,
     /// The menus' town: every tree whole, no cards (`nature.ts` frames its impostors in the game's town view alone,
     /// `frameImpostors`; the overview draws the plants whole).
     pub whole: bool,
@@ -181,20 +183,11 @@ impl Plants {
             baker: None,
             instances: 0,
             dug: Vec::new(),
+            lawn_hidden: Vec::new(),
             whole: false,
         };
         let mut squares: HashMap<(String, u8), u32> = HashMap::new();
-        let woods = layout.woods();
-        for (bucket, part) in [(&woods.near, Part::Woods), (&woods.far, Part::FarWoods)] {
-            if off(part) {
-                continue;
-            }
-            for (key, list) in bucket {
-                let square = |m: &Matrix| woods.sectors.sector(f64::from(m[12]), f64::from(m[14]));
-                let lod = u8::from(part == Part::FarWoods);
-                plants.add(key, lod, part, list.clone(), &mut squares, square);
-            }
-        }
+        plants.add_woods(&layout.woods(), &off, &mut squares);
         if !off(Part::Flowers) {
             let lod = layout.growth.lawn_lod;
             for lawn in layout.lawns(world) {
@@ -228,6 +221,73 @@ impl Plants {
             }
         }
         plants
+    }
+
+    /// The woods' models as batches (those of a part `off` leaves out not).
+    fn add_woods(
+        &mut self,
+        woods: &Woods,
+        off: &dyn Fn(Part) -> bool,
+        squares: &mut HashMap<(String, u8), u32>,
+    ) {
+        for (bucket, part) in [(&woods.near, Part::Woods), (&woods.far, Part::FarWoods)] {
+            if off(part) {
+                continue;
+            }
+            for (key, list) in bucket {
+                let square = |m: &Matrix| woods.sectors.sector(f64::from(m[12]), f64::from(m[14]));
+                let lod = u8::from(part == Part::FarWoods);
+                self.add(key, lod, part, list.clone(), squares, square);
+            }
+        }
+    }
+
+    /// The woods grown again where box `bx` (m; None: everywhere) reaches, on `layout`'s land as shaped (a land stroke
+    /// done in the game: `woods_again`): every copy taken off `lot`, the woods laid out again, the flowers kept as
+    /// they were; each model drawn by the template it had, the cards kept (baked once); all placed again.
+    /// shortcut: a model the land had no copy of before (none of its template made) is not drawn until the lot is made
+    /// again; the dug-away ground's copies show until the storey is chosen again (`dig`).
+    pub fn woods_again(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        layout: &mut LandscapeLayout,
+        bx: Option<[f64; 4]>,
+        diag: Diag,
+    ) {
+        let region = self.take_off(lot);
+        self.dug.clear();
+        let old = std::mem::take(&mut self.batches);
+        let old_squares = std::mem::take(&mut self.squares);
+        let mut squares: HashMap<(String, u8), u32> = HashMap::new();
+        let off = |part: Part| {
+            diag.has("nonature") || diag.has(if part == Part::Woods { "nowoods" } else { "nofarwoods" })
+        };
+        self.add_woods(&layout.woods_again(bx).0, &off, &mut squares);
+        for b in &mut self.batches {
+            if let Some(o) = old.iter().find(|o| o.key == b.key && o.lod == b.lod) {
+                (b.template, b.bounds, b.triangles) = (o.template, o.bounds, o.triangles);
+            }
+        }
+        // (The flowers as they were, each square of theirs again.)
+        let mut moved: HashMap<u32, u32> = HashMap::new();
+        for mut b in old.into_iter().filter(|b| b.part == Part::Flowers) {
+            for s in &mut b.square {
+                *s = *moved.entry(*s).or_insert_with(|| {
+                    let o = &old_squares[*s as usize];
+                    self.squares.push(Square {
+                        shown: true,
+                        ids: Vec::new(),
+                        casts: false,
+                        ..o.clone()
+                    });
+                    (self.squares.len() - 1) as u32
+                });
+            }
+            self.batches.push(b);
+        }
+        self.instances = 0;
+        self.attach_in(lot, gpu, region);
     }
 
     /// A model's copies as a batch, each in the square `square` names (squares by part and name).
@@ -428,6 +488,11 @@ impl Plants {
     }
 
     pub fn attach(&mut self, lot: &mut Lot, gpu: &Gpu) {
+        self.attach_in(lot, gpu, None);
+    }
+
+    /// `attach`, in region `kept` (emptied, `take_off`) if given, else a new one.
+    fn attach_in(&mut self, lot: &mut Lot, gpu: &Gpu, kept: Option<u32>) {
         let mut order: Vec<(u32, usize, usize)> = Vec::new();
         for (b, batch) in self.batches.iter().enumerate() {
             if batch.template.is_some() {
@@ -505,10 +570,14 @@ impl Plants {
         let mut highs: Vec<f64> = Vec::new();
         let centre: [f32; 3] = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
         let half = (0..3).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f32>().sqrt() / 2.0;
-        let region = lot
-            .core
-            .draws
-            .add_region([centre[0], centre[1], centre[2], half + reach]);
+        let sphere = [centre[0], centre[1], centre[2], half + reach];
+        let region = match kept {
+            Some(r) => {
+                lot.core.draws.set_sphere(r, sphere);
+                r
+            }
+            None => lot.core.draws.add_region(sphere),
+        };
         for (sq, bx) in self.squares.iter_mut().zip(&boxes) {
             (sq.x, sq.z) = ((bx[0] + bx[2]) / 2.0, (bx[1] + bx[3]) / 2.0);
         }
@@ -534,6 +603,7 @@ impl Plants {
             casting |= casts;
             // (A copy the lawn hides stays hidden whatever its square does.)
             if batch.hidden[i] {
+                self.lawn_hidden.extend(ids);
                 continue;
             }
             let (Some(model), Some(card)) = (carded[b], card) else {
@@ -599,20 +669,27 @@ impl Plants {
     /// Every copy taken off `lot` (the woods grown again on a shaped land: a new `Plants` is attached in their place).
     /// shortcut: the region stays, empty; grow again in place (`regrow`'s box) once a stroke's cost is felt.
     pub fn detach(&mut self, lot: &mut Lot) {
-        let Some(region) = self.region.take() else {
-            return;
-        };
-        let ids = (self.squares.iter().flat_map(|s| &s.ids)).chain(
-            self.cells
-                .iter()
-                .flat_map(|c| c.trees.iter().chain(&c.cards)),
-        );
+        self.take_off(lot);
+    }
+
+    /// Every copy taken off `lot`, its region emptied (and given back, for `attach_in`).
+    fn take_off(&mut self, lot: &mut Lot) -> Option<u32> {
+        let region = self.region.take()?;
+        lot.core.draws.empty(region);
+        let ids = (self.squares.iter().flat_map(|s| &s.ids))
+            .chain(
+                self.cells
+                    .iter()
+                    .flat_map(|c| c.trees.iter().chain(&c.cards)),
+            )
+            .chain(&self.lawn_hidden);
         for &id in ids {
-            lot.core.draws.unplace(region, id);
             lot.core.instances.remove(id);
         }
+        self.lawn_hidden.clear();
         lot.sun.moved(false);
         lot.touch();
+        Some(region)
     }
 
     /// Each frame: the squares shown by their distance from the camera's target (`x`, `z`, game space): a woods

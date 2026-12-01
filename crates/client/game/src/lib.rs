@@ -7,6 +7,7 @@ pub mod editor;
 pub mod host;
 pub mod input;
 pub mod jobs;
+pub mod land_bridges;
 pub mod land_mode;
 pub mod menu;
 pub mod overlays;
