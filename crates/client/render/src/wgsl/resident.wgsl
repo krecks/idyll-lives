@@ -11,7 +11,8 @@
 // - Shells: their garment's colour with a hem band, soles darker, a light midsole, the collar's lining, laces; a cut
 //   shell (the trousers, a long top) ends at the resident's own cut, its inside darker.
 // - Hair: clumps, darker deep in, a sheen band round the crown in the colour; each light's highlight a band across the
-//   strands (Kajiya-Kay) in place of Blinn's spot. Its wisps: strands cut out of their quads, blended.
+//   strands (Kajiya-Kay) in place of Blinn's spot. Its wisps: their quads whole, as today's draw them (the game's
+//   `opacityPS`, installed after the wisps' own by `MaterialLibrary.adopt`, gives them `material.opacity`: 1).
 // - Brows, lashes, the eyes (sclera, iris with its ring, pupil, the lid's shade, a catchlight as bright as the light on
 //   the eye, a clear coat), the mouth (tongue, teeth with the lines between them, the dark plate).
 //
@@ -226,75 +227,8 @@ fn fabric(c: vec3f, h: vec2f) -> vec3f {
 #endif
 
 #if WISP && PASS_COLOR
-/// The wisps (character.ts `WISP`): strands on thin quads past the hair's edges, in cells `PER_M` a metre, three
-/// layers each sparser and set off from the last.
-const WISP_PER_M: f32 = 500.0;
-const WISP_SHORT: f32 = 0.25;
-const WISP_WIDE: f32 = 0.16;
-const WISP_PARTED: vec2f = vec2f(0.04, 0.3);
-const WISP_FINE: f32 = 0.4;
-const WISP_ASIDE: f32 = 0.5;
-const WISP_LEAN: f32 = 0.5;
-const WISP_TUFT: vec2f = vec2f(7.0, 0.45);
-const WISP_CURL: f32 = 0.35;
-const WISP_BROKEN: vec2f = vec2f(5.0, 0.15);
-const WISP_EVEN: vec2f = vec2f(0.5, 1.2);
-const WISP_CUT: f32 = 0.1;
+/// character.ts `WISP.facing`: the least a wisp's normal is turned to the viewer.
 const WISP_FACING: f32 = 0.5;
-/// `parts::WISPS_PX`: the face's size (px per 5 cm) over which the wisps thin in.
-const WISPS_PX: vec2f = vec2f(4.0, 7.0);
-
-/// Three numbers 0..1 a cell.
-fn cell_hash(cell: f32) -> vec3f {
-    return fract(sin(cell * vec3f(12.9898, 78.233, 37.719)) * 43758.5453);
-}
-
-/// A layer of strands at x (cells along the edge) and v (the quad's free length, 0..1): its cover of a pixel fw cells
-/// by fv of that length.
-fn strands(x: f32, v: f32, fw: f32, fv: f32, loose: f32) -> f32 {
-    let h = cell_hash(floor(x));
-    let tx = x / WISP_TUFT.x;
-    let tuft = mix(cell_hash(floor(tx) + 0.5).x, cell_hash(floor(tx) + 1.5).x, smoothstep(0.0, 1.0, fract(tx)));
-    let len = mix(WISP_SHORT, 1.0, mix(h.x, sqrt(h.x), loose)) * (1.0 - WISP_TUFT.y * tuft);
-    let t = clamp(v / len, 0.0, 1.0);
-    let parted = smoothstep(0.0, mix(WISP_PARTED.x, WISP_PARTED.y, h.y), t);
-    let half_w = mix(0.5, WISP_WIDE, parted) * (1.0 - (1.0 - WISP_FINE) * t);
-    let off = (h.y - 0.5) * WISP_ASIDE * parted
-        + ((h.z - 0.5) * WISP_LEAN + loose * WISP_CURL * sin(t * 11.0 + h.x * 6.2832)) * t;
-    let across = clamp((half_w - abs(fract(x) - 0.5 - off)) / fw + 0.5, 0.0, 1.0) * min(2.0 * half_w / fw, 1.0);
-    let whole = 1.0 - loose * parted * (1.0 - WISP_BROKEN.y) * smoothstep(-0.3, 0.3, sin((v * WISP_BROKEN.x + h.z) * 6.2832));
-    return mix(across * whole * clamp((len - v) / fv + 0.5, 0.0, 1.0), 1.0, step(v, 0.0));
-}
-
-/// A layer's mean cover at v: a strand of the middle length for all of them, as many as are that long.
-fn wisp_mean(v: f32, loose: f32) -> f32 {
-    let reach = 1.0 - 0.5 * WISP_TUFT.y;
-    let t = clamp(v / (0.5 * reach), 0.0, 1.0);
-    let parted = smoothstep(0.0, 0.5 * (WISP_PARTED.x + WISP_PARTED.y), t);
-    let longer = 1.0 - clamp((v / reach - WISP_SHORT) / (1.0 - WISP_SHORT), 0.0, 1.0);
-    let strand = 2.0 * WISP_WIDE * (1.0 - (1.0 - WISP_FINE) * t) * (1.0 - loose * (1.0 - WISP_BROKEN.y) * 0.5) * longer;
-    return mix(mix(1.0, strand, parted), 1.0, step(v, 0.0));
-}
-
-/// The strands' cover of the pixel (fields: x m along the edge, y 0 at the root .. 1 at the quad's end, z how loose,
-/// w the share of y over which they are still one): the layers', blurred into their mean where a pixel holds half a
-/// cell or more, thinned out as the face gets small.
-fn wisp_cover(f: vec4f) -> f32 {
-    let x = f.x * WISP_PER_M;
-    let v = (f.y - f.w) / max(1.0 - f.w, 1e-3);
-    let loose = f.z;
-    let fw = max(fwidth(x), 1e-5);
-    let fv = max(fwidth(v), 1e-5);
-    var none = 1.0;
-    var scale = 1.0;
-    for (var k = 0; k < 3; k++) {
-        none *= 1.0 - strands(x * scale + f32(k) * 7.31, v, fw * scale, fv, loose);
-        scale *= 0.71;
-    }
-    let mean = 1.0 - pow(1.0 - wisp_mean(v, loose), 3.0);
-    return mix(1.0 - none, mean, smoothstep(WISP_EVEN.x, WISP_EVEN.y, fw))
-        * smoothstep(WISPS_PX.x, WISPS_PX.y, 0.05 * WISP_PER_M / fw);
-}
 #endif
 
 #if PASS_COLOR
@@ -495,27 +429,19 @@ fn shade(in: VsOut, front: bool) -> vec4f {
     let cut = cut_of(in);
     alpha = clamp(cut / max(fwidth(cut), 1e-6) + 0.5, 0.0, 1.0);
 #endif
-#if WISP
-    alpha = wisp_cover(in.fields);
-#endif
     // (Open hems and collars, hair cards and lashes show their insides, lit from that side.)
     var normal = normalize(in.normal) * select(-1.0, 1.0, front);
     let to_eye = normalize(frame.eye.xyz - in.world);
 #if WISP
-    // Strands have no side to be seen edge-on: where their quad stands across the view its normal turns to the eye.
+    // Lit by the normals of the hair they grow from whichever side of the quad is seen (today's wisps are not lit two-
+    // sided); where their quad stands across the view the normal turns to the eye.
+    normal = normalize(in.normal);
     normal = normalize(normal + to_eye * max(WISP_FACING - dot(normal, to_eye), 0.0));
 #endif
     lock = in.tone.z;
     let albedo = colour_of(in, normal, to_eye, front);
 #if CUT && CUTOUT
     if (ALPHA_TEST && alpha < CUT_TEST) {
-        discard;
-    }
-#endif
-#if WISP
-    // (The alpha test on the cover's root, as today's; the blend draws the rest. Today's material is also its MSAA
-    // coverage, each taking the root: blended alone, the cover itself gives the same picture.)
-    if (sqrt(alpha) < WISP_CUT) {
         discard;
     }
 #endif
