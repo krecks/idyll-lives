@@ -158,5 +158,5 @@ Other:
 - Build-again close-up fixed (tool: a tag came up under the pointer and took the wheel); 10/10 clean.
 - Windowless rooms lit as the TS's (`rooms_seen`, `set_dimmed`): bedroom awake by day 4.23 / 10.8 %, asleep at night 1.98 / 3.5 %.
 - `?wind=<s>` holds the wind clock (bench/dev only): the gusts are at most 0.3 of each step's mean, so not the gap. Left in the stage pairs: the land 1.4–2 of 255 lighter, the panel's text, step 3's other places.
-- Open: `Street::set_up` never called on RS (neighbours' windows don't light by who is up at night); RS drops the stage hover when the pointer moves onto the hovered lot's tag (TS keeps it).
+- Open: ~~`Street::set_up` never called on RS (neighbours' windows don't light by who is up at night)~~ (U-07O: ported, kept by house; `rs-light.mjs --poses street` 22:00 1.92 → 1.75 mean); RS drops the stage hover when the pointer moves onto the hovered lot's tag (TS keeps it).
 - Release sizes on bccacd80a: client 7.29 MB gzip / 20.9 raw; simworker 4,394,511 raw of its 4,430,000 budget (99 %): the next sim-core growth breaks CI.

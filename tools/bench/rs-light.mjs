@@ -4,7 +4,7 @@
  * from its menu with a new player's settings (Shading Classic, Graphics Medium), and the same camera is pictured at
  * each hour, over the lot and close in on its rooms, without the interface (`hud=0`) and with time held.
  *
- *   bun tools/bench/rs-light.mjs --prod [--hours 8,12,18,22] [--out <dir>] [--only ts|rs] [--thread main]
+ *   bun tools/bench/rs-light.mjs --prod [--hours 8,12,18,22] [--poses outside,inside,basement,street] [--out <dir>] [--only ts|rs] [--thread main]
  *     [--ts 'k=v&k=v'] [--rs 'k=v&k=v'] [--headed]
  *
  * `--prod`: the TS client from the production bench build (`lib/build.mjs`, `--assets prod`: what players get, the
@@ -36,11 +36,14 @@ const only = flag('only', null);
 const prod = args.includes('--prod');
 const more = (name) => Object.fromEntries(new URLSearchParams(flag(name, '')));
 /** The pictures: the storey in view (the village home: 1 upstairs, 0 the ground, -1 the basement: no rooms, the pit dug) and the player's camera (`__camera`; what a pose leaves out is as the game opened). */
-const POSES = {
+const ALL_POSES = {
   outside: { storey: 1, camera: {} },
   inside: { storey: 0, camera: { radius: 9, beta: 0.55 } },
   basement: { storey: -1, camera: {} },
+  // The neighbours' houses across the street, low and wide: at night only those with someone up glow (U-07O).
+  street: { storey: 0, camera: { radius: 55, beta: 1.15 } },
 };
+const POSES = Object.fromEntries(flag('poses', 'outside,inside,basement').split(',').map((p) => [p, ALL_POSES[p]]));
 
 const assets = join(ROOT, 'web/.assets/out');
 const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
