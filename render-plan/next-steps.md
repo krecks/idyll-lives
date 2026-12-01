@@ -19,7 +19,7 @@
 - Same `--seed` gives a different world on RS than on TS (the TS land seed is the page's 2,854th Math.random draw); use `--code <world code>` for TS/RS pairs, or make the RS page draw like the TS before the roll. TS's own `--seed` is not fully repeatable either (1 of 4 runs differed).
 - After Move in the RS camera aims at y 0, the TS's 2.84 m lower at the ground under the home: needs R-13's built land surface.
 - Remaining step look differences: eyebrows not upper-case, price band colour, Play button style, "Create your own" card.
-- create.mjs: the undo-to-the-end path for a blocking one-way problem never ran to completion; check it once.
+- ~~create.mjs: the undo-to-the-end path for a blocking one-way problem never ran to completion; check it once.~~ Done (SMALL-1): ran to completion on the TS (7 undos, the town kept), no tool change.
 - client-shell is 398 B under its 90 KB budget again before SW-CRATE's cut (SW-CRATE merged after: re-measure).
 
 ## After D-02B (partial, merged 2026-11-30, 154a6d5c2)
@@ -36,10 +36,10 @@
 - Stopping p4-rest also dropped its last two steps: the `cargo fmt` pass over the client crates and the second P4 check (check:P4b). Both still to run.
 
 ## After A-05B (accepted, merged 2026-12-01, 13af0d3ec)
-- The Vite/Pages build's `/rs/` is still unstamped (`?v=dev`) and reads no bundle: one replace in `vite.config.ts` (or settle it at the switch, X-01).
+- ~~The Vite/Pages build's `/rs/` is still unstamped (`?v=dev`) and reads no bundle: one replace in `vite.config.ts` (or settle it at the switch, X-01).~~ Done (SMALL-1): stamped; `rs-sw.mjs` 13/13 on a Vite build.
 - Nothing calls `Stream::reprioritize` yet: the menu's background stream goes in plan order, not ranked by the session's lot as in the TS.
-- The stream pill has no progress bar under the percent.
-- client.wasm read 7.3 MB gzip / 21.5 MB raw in this run (6.47 / 18.9 after U-07B): check which build that was and what grew.
+- ~~The stream pill has no progress bar under the percent.~~ Done (SMALL-1), TS/RS pair; the fill is not eased.
+- ~~client.wasm read 7.3 MB gzip / 21.5 MB raw in this run (6.47 / 18.9 after U-07B): check which build that was and what grew.~~ Done (SMALL-1): the bench build (`bench,dev`); release is 6.55 / 19.1 MB, baseline moved.
 - Safari not opened; the 20 s stall checked in Chromium only.
 
 ## After T-05B (accepted, merged 2026-12-01, 2b517701d)

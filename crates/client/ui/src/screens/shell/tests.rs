@@ -333,3 +333,26 @@ fn the_voices_page_shows_the_model_and_asks_for_a_sample_and_a_speed_test() {
     assert!(page.find("status", "Ready").is_some());
     assert_eq!(settings::bench_text(&page.shell.voice), "On the graphics card: 0.1 s per line, 27.0× real time, smooth");
 }
+
+#[test]
+fn the_stream_pill_draws_how_much_is_in_as_a_bar_under_it() {
+    let mut page = menu_with_saves();
+    page.shell.stream = Stream { done: 1, total: 4, active: true, label: "Getting the game ready…".into(), hide_at: None };
+    page.frame();
+    page.frame();
+    let pill = page.find("status", "Getting the game ready… 25%").expect("the pill").rect;
+    // (The dot shares the bar's blue; the bar is the 1 px high one.)
+    let lines: Vec<[f32; 4]> = page
+        .ui
+        .tree
+        .placed()
+        .filter(|(p, e)| p.rect[3] == 1.0 && e.look.shows() && p.rect[1] > pill[1] && p.rect[1] < pill[1] + pill[3])
+        .map(|(p, _)| p.rect)
+        .collect();
+    let [track, fill] = lines[..] else { panic!("a track and its fill: {lines:?}") };
+    assert_eq!([track[0], track[2]], [pill[0] + 12.0, pill[2] - 24.0], "{pill:?} {track:?}");
+    assert_eq!(track[1], pill[1] + pill[3] - 4.0);
+    assert_eq!([fill[0], fill[1]], [track[0], track[1]]);
+    // (Layout rounds to whole pixels.)
+    assert!((fill[2] - track[2] * 0.25).abs() <= 1.0, "{fill:?} of {track:?}");
+}

@@ -317,8 +317,9 @@ const RS_TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', 
  * The Rust client beside the TS one (RUST-PLAN.md 1.5). The dev server serves its page at `/rs/` and its hashed
  * files at `/assets/`, from `web/.rs/` (rebuilt by `bun run rs:dev`; a reload picks it up). A build runs
  * `cargo client-loader` (release, `--bench` in a bench build) beside the bundling, then copies the page into
- * `dist/rs/` and the hashed files into `dist/assets/`, where `dataBundle` lists them in `built` and the isolation
- * service worker keeps them (never into `public/assets/`: `isolationWorker` refuses hashed names there).
+ * `dist/rs/` (stamped with the build's id, so it reads this build's `bundle.json`) and the hashed files into
+ * `dist/assets/`, where `dataBundle` lists them in `built` and the isolation service worker keeps them (never into
+ * `public/assets/`: `isolationWorker` refuses hashed names there).
  */
 function rustClient(): Plugin {
   let outDir = '';
@@ -367,6 +368,11 @@ function rustClient(): Plugin {
       await built;
       await cp(join(RS_SITE, 'rs'), join(outDir, 'rs'), { recursive: true });
       await cp(join(RS_SITE, 'assets'), join(outDir, 'assets'), { recursive: true });
+      // The page names this build's bundle.json, as `cargo site` stamps it (crates/tools/src/site.rs, stamp_page).
+      const page = join(outDir, 'rs', 'index.html');
+      const html = await readFile(page, 'utf8');
+      if (html.split('../bundle.json?v=dev').length !== 2) throw new Error('rs/index.html has no single `../bundle.json?v=dev`');
+      await writeFile(page, html.replace('../bundle.json?v=dev', `../bundle.json?v=${BUILD_ID}`));
     },
   };
 }
