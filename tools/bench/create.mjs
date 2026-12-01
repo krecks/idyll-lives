@@ -638,18 +638,33 @@ async function closeToRs(page, at, metres, tilt) {
   const stage = () => page.evaluate(() => window.__shell?.setup?.stage ?? null);
   const s = await stage();
   if (at !== 'centre' || !s?.up || !s.centre || !s.distance) return false;
+  // (A tag takes the pointer and the wheel, as on the TS: each gesture starts at the nearest point with no tag on it.)
+  const bare = (at) =>
+    page.evaluate(([x, y]) => {
+      for (let r = 0; r <= 240; r += 8) {
+        for (let a = 0; a < (r ? 16 : 1); a++) {
+          const p = [x + r * Math.cos((a * Math.PI) / 8), y + r * Math.sin((a * Math.PI) / 8)];
+          if (document.elementFromPoint(p[0], p[1])?.tagName === 'CANVAS') return p;
+        }
+      }
+      return [x, y];
+    }, at);
   const [l, t, r, b] = s.box;
   const mid = [(l + r) / 2, (t + b) / 2];
-  await dragBy(page, s.centre, mid, 'right');
-  if (tilt) await dragBy(page, mid, [mid[0], mid[1] - tilt / 0.005], 'middle');
+  const from = await bare(s.centre);
+  await dragBy(page, from, [mid[0] + from[0] - s.centre[0], mid[1] + from[1] - s.centre[1]], 'right');
+  const turn = await bare(mid);
+  if (tilt) await dragBy(page, turn, [turn[0], turn[1] - tilt / 0.005], 'middle');
   await page.waitForTimeout(400);
   const now = await stage();
-  const m = now?.centre ?? mid;
+  const m = await bare(now?.centre ?? mid);
   await page.mouse.move(m[0], m[1]);
   await page.mouse.wheel(0, -Math.log(now.distance / metres) / 0.0015);
   // (The camera glides there.)
   await page.waitForTimeout(3000);
-  return true;
+  const after = await stage();
+  if (!(after?.distance < now.distance * 0.5)) console.log(`create: the wheel at ${m.map(Math.round)} left the camera at ${Math.round(after?.distance)} m (from ${Math.round(now.distance)} m)`);
+  return !!after?.distance && after.distance < now.distance * 0.5;
 }
 
 /** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
@@ -1558,7 +1573,7 @@ try {
         }
         await page.waitForTimeout(2500);
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre-turned`);
-      } else fault(`${renderer} step 3: the main town's centre not on screen`);
+      } else fault(`${renderer} step 3: the camera not brought close to the main town's centre`);
       await reframe(page);
       await page.waitForTimeout(1500);
     }
