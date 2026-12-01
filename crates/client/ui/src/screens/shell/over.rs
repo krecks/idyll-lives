@@ -6,7 +6,7 @@ use crate::a11y::Kind;
 use crate::kit::theme::*;
 use crate::kit::{Build, El, Move};
 use crate::layout::Motion;
-use crate::layout::taffy::{AlignItems, JustifyContent};
+use crate::layout::taffy::{AlignItems, Dimension, JustifyContent};
 use crate::paint::rgb;
 use crate::text::Style;
 
@@ -55,6 +55,23 @@ pub(super) fn stream(b: &mut Build, s: &Shell, now: f64) {
         b.add(dot);
         b.add(El::text(&words, Style::new(11.0, 550), TEXT_INVERSE));
         b.add(El::text(&format!("{percent}%"), Style::new(11.0, 550), rgb(0xffffff, 0.85)).tabular());
+        // A hairline under the pill: how much of the plan is cached (the TS's `.bar`; drawn at once, not eased).
+        b.with(
+            El::new()
+                .absolute(Some(12.0), None, Some(12.0), Some(3.0))
+                .h(1.0)
+                .bg(rgb(0xffffff, 0.18), 1.0)
+                .clip()
+                .through(),
+            |b| {
+                b.add(
+                    El::new()
+                        .h(1.0)
+                        .style(|s| s.size.width = Dimension::percent(percent as f32 / 100.0))
+                        .bg(rgb(0x8fb7ff, 1.0), 0.0),
+                );
+            },
+        );
     });
 }
 
