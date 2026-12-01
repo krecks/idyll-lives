@@ -218,12 +218,19 @@ fn once_a_day_hours_stay_within_the_day() {
 #[test]
 fn refuses_content_that_would_break_the_game() {
     use serde_json::json;
+    // serde_json's `float_roundtrip` (turned on by client-game, client-worldgen and sim-worker, so in a whole-workspace
+    // build) refuses a number past f32's range at the parse, before these checks see an infinity.
+    let strict = serde_json::from_str::<f32>("1e39").is_err();
     let refused = |edit: &dyn Fn(&mut serde_json::Value), says: &str| {
         let mut c: serde_json::Value = serde_json::from_str(CONTENT).unwrap();
         edit(&mut c);
         match Content::from_json(&c.to_string()) {
             Ok(_) => panic!("accepted, expected: {says}"),
-            Err(e) => assert!(e.to_string().contains(says), "{e} (expected: {says})"),
+            Err(e) => assert!(
+                e.to_string().contains(says)
+                    || (strict && e.to_string().contains("number out of range")),
+                "{e} (expected: {says})"
+            ),
         }
     };
     // (1e39 is past what an f32 holds: it reads as infinity.)
