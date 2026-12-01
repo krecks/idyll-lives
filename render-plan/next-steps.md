@@ -86,7 +86,7 @@ Medium:
 - RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).
 Small:
 - Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.
-- Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.
+- ~~Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.~~ (U-07I: neither step 2 rolls differently; `create.mjs`'s arrow key in step 1 left `--code`'s world for a new place whose land seed is each client's own dice. The code is typed back now: Silverfield, ≈ 397 homes, 57 roads on both.)
 - One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam; ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); rs-setup.mjs's buildAgain lap reads 25 ms (tool).
 
 ## After U-07E (partial, branch p4/land-shape, not merged yet; render-plan/notes/U-07E.md)
