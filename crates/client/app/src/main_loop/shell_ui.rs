@@ -1743,7 +1743,7 @@ impl ShellUi {
             more |= ng.tick(now, renderer, pipelines, &self.assets);
             let canvas = (size.width, size.height, self.ui.scale());
             let render = self.render_ratio.0;
-            more |= ng.stage_frame(now, renderer, pipelines, &self.link, (canvas, render), self.shell.settings.reduced_motion);
+            more |= ng.stage_frame(now, renderer, pipelines, &self.link, (canvas, render), (self.shell.settings.reduced_motion, &mut self.ui.text));
             if let (false, Some(view)) = (ng.faces_shown, ng.faces.work.as_ref().map(|w| &w.atlas.view)) {
                 self.painter.set_image(&renderer.gpu, live::PORTRAITS_IMAGE, view);
                 ng.faces_shown = true;

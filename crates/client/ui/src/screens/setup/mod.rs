@@ -19,7 +19,7 @@ use crate::kit::{Build, Button, El, Field, Move, Tone};
 use crate::layout::taffy::{AlignItems, AlignSelf, Dimension, JustifyContent};
 use crate::layout::{Look, sense};
 use crate::paint::{Color, rgb};
-use crate::text::Style;
+use crate::text::{Flow, Style, Text};
 
 /// The step on screen (`app.screen`'s five New game screens).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -260,6 +260,31 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
     });
 }
 
+/// A tag's pill: its padding (left, top, right, bottom), its dot and the gap after it, its title's and line's styles
+/// and the gap between them.
+const TAG_PAD: [f32; 4] = [9.0, 6.0, 12.0, 6.0];
+const TAG_DOT: f32 = 8.0;
+const TAG_GAP: f32 = 8.0;
+const TAG_TITLE: Style = Style::new(12.0, 650);
+const TAG_SUB: Style = Style::new(11.0, 500);
+const TAG_LINES: f32 = 1.0;
+
+/// The size (interface px, its stem not in it) of the tag saying `title` over `sub`, as `tags` lays it out: what the
+/// stage's tags are laid out at (`menuScene`'s `ResizeObserver` measures the TS's).
+pub fn tag_size(text: &mut Text, title: &str, sub: &str) -> [f32; 2] {
+    let [l, t, r, bottom] = TAG_PAD;
+    let line = |text: &mut Text, words: &str, style: Style| {
+        let shaped = text.shape(words, style, None, Flow::Line);
+        (shaped.width, shaped.height)
+    };
+    let (mut w, mut h) = line(text, title, TAG_TITLE);
+    if !sub.is_empty() {
+        let (sw, sh) = line(text, sub, TAG_SUB);
+        (w, h) = (w.max(sw), h + TAG_LINES + sh);
+    }
+    [l + TAG_DOT + TAG_GAP + w + r, t + h.max(TAG_DOT) + bottom]
+}
+
 /// The stage's tags (`TownStage`'s `.tags`): each a pill standing on its stem's foot, centred across it, under the
 /// panels; a press asks for its lot.
 fn tags(b: &mut Build, s: &mut Setup) {
@@ -290,9 +315,9 @@ fn tags(b: &mut Build, s: &mut Setup) {
                 let tag = El::row()
                     .key("tag")
                     .fixed()
-                    .gap(8.0)
+                    .gap(TAG_GAP)
                     .align(AlignItems::CENTER)
-                    .pad_ltrb(9.0, 6.0, 12.0, 6.0)
+                    .pad_ltrb(TAG_PAD[0], TAG_PAD[1], TAG_PAD[2], TAG_PAD[3])
                     .look(
                         Look::fill(
                             rgb(0xffffff, if t.selected { 0.98 } else { 0.88 }),
@@ -316,11 +341,17 @@ fn tags(b: &mut Build, s: &mut Setup) {
                     ))
                     .sense(FOCUSABLE);
                 let r = b.with(tag, |b| {
-                    b.add(El::new().key("dot").size(8.0, 8.0).fixed().bg(dot, 4.0));
-                    b.with(El::column().key("text").gap(1.0), |b| {
-                        b.add(El::text(&t.title, Style::new(12.0, 650), TEXT_STRONG).key("title"));
+                    b.add(
+                        El::new()
+                            .key("dot")
+                            .size(TAG_DOT, TAG_DOT)
+                            .fixed()
+                            .bg(dot, TAG_DOT / 2.0),
+                    );
+                    b.with(El::column().key("text").gap(TAG_LINES), |b| {
+                        b.add(El::text(&t.title, TAG_TITLE, TEXT_STRONG).key("title"));
                         if !t.sub.is_empty() {
-                            b.add(El::text(&t.sub, Style::new(11.0, 500), TEXT_MUTED).key("sub"));
+                            b.add(El::text(&t.sub, TAG_SUB, TEXT_MUTED).key("sub"));
                         }
                     });
                 });

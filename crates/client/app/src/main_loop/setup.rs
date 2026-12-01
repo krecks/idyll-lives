@@ -566,8 +566,8 @@ impl NewGame {
 
     /// The stage's share of the frame: its town's game made and framed (the household looked at in step 4 in the
     /// shot, else the whole land), into the view beside the side panel; a lot clicked in step 4 looks at its
-    /// household's card. The canvas (CSS px and the interface's scale) and the picture's size. Whether another frame is
-    /// wanted.
+    /// household's card. The canvas (CSS px and the interface's scale) and the picture's size; reduced motion, and the
+    /// interface's text (the tags measured). Whether another frame is wanted.
     pub fn stage_frame(
         &mut self,
         now: f64,
@@ -575,7 +575,7 @@ impl NewGame {
         pipelines: Option<&(Layouts, Set)>,
         link: &client_web::worker::Link,
         ((width, height, scale), render): ((f64, f64, f32), (u32, u32)),
-        reduced: bool,
+        (reduced, text): (bool, &mut client_ui::text::Text),
     ) -> bool {
         if self.stage.failed() {
             web_sys::console::error_1(&"[setup] the stage's town could not start".into());
@@ -625,10 +625,13 @@ impl NewGame {
         // The tags laid out over the town as now framed (in interface px for the screens).
         let tags = if self.stage_up() {
             let order = |kind: &str| TAG_ORDER.iter().position(|k| *k == kind).unwrap_or(3) as f64;
-            let labels: Vec<(usize, f64, bool)> = self
+            let labels: Vec<(usize, f64, bool, &str, &str)> = self
                 .labels
                 .iter()
-                .map(|l| (l.plot, order(l.kind), l.kind == "home"))
+                .map(|l| {
+                    let (title, sub) = (l.title.as_str(), l.sub.as_str());
+                    (l.plot, order(l.kind), l.kind == "home", title, sub)
+                })
                 .collect();
             let blocks: Vec<[f64; 4]> = self
                 .ui
@@ -640,8 +643,12 @@ impl NewGame {
                 .play
                 .filter(|_| self.ui.step == Step::Home)
                 .map(|h| h.slot));
+            // (Measured in interface px; the scene lays out in CSS px times `k`.)
+            let mut measure = |title: &str, sub: &str| {
+                client_ui::screens::setup::tag_size(text, title, sub).map(|v| f64::from(v) * s)
+            };
             self.stage
-                .tags(&labels, selected, &blocks, k)
+                .tags(&labels, selected, &blocks, k, &mut measure)
                 .into_iter()
                 .filter_map(|(plot, at)| {
                     let l = self.labels.iter().find(|l| l.plot == plot)?;

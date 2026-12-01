@@ -78,8 +78,8 @@ pub struct Stage {
     /// The lot under the pointer, and a lot clicked since last asked (None inside: empty ground).
     pub hover: Option<usize>,
     pub clicked: Option<Option<usize>>,
-    /// The lots tagged, by plot.
-    pinned: std::collections::BTreeSet<usize>,
+    /// The lots tagged, by plot, and the words each tag was measured for.
+    pinned: std::collections::BTreeMap<usize, u64>,
 }
 
 impl Stage {
@@ -313,16 +313,18 @@ impl Stage {
         self.view.as_ref()?.stage_pick(x, y, w, h)
     }
 
-    /// The tags of `labels` (plot, rank: its kind's place when tags compete, capped: a household's) laid out over the
-    /// town as last framed (`menuScene.positionLabels`): clear of `blocks` (CSS px: left, top, right, bottom), the
-    /// `selected` lot's and the hovered one's first. Each shown tag's plot and where its stem stands (CSS px). `k`: the
-    /// picture's pixels a CSS px (the scene lays out in the rig's: the picture's).
+    /// The tags of `labels` (plot, rank: its kind's place when tags compete, capped: a household's, its title and line)
+    /// laid out over the town as last framed (`menuScene.positionLabels`): clear of `blocks` (CSS px: left, top, right,
+    /// bottom), the `selected` lot's and the hovered one's first, each at its size (`measure`: CSS px, measured again
+    /// when its words change). Each shown tag's plot and where its stem stands (CSS px). `k`: the picture's pixels a
+    /// CSS px (the scene lays out in the rig's: the picture's).
     pub fn tags(
         &mut self,
-        labels: &[(usize, f64, bool)],
+        labels: &[(usize, f64, bool, &str, &str)],
         selected: Option<usize>,
         blocks: &[[f64; 4]],
         k: f64,
+        measure: &mut dyn FnMut(&str, &str) -> [f64; 2],
     ) -> Vec<(usize, [f64; 2])> {
         use client_logic::tag_layout::Box;
         let Some(view) = self.view.as_ref().filter(|_| self.shown) else {
@@ -332,18 +334,24 @@ impl Stage {
             return Vec::new();
         };
         let look = TownLook::of_world(&world);
-        let wanted: std::collections::BTreeSet<usize> = labels.iter().map(|l| l.0).collect();
-        for plot in self.pinned.difference(&wanted).copied().collect::<Vec<_>>() {
+        let mut pinned = std::collections::BTreeMap::new();
+        for &(plot, rank, capped, title, sub) in labels {
+            let words = client_ui::kit::key((title, sub));
+            match self.pinned.remove(&plot) {
+                Some(was) if was == words => {}
+                was => {
+                    if was.is_none() {
+                        self.scene.pin(&look, plot, rank, capped);
+                    }
+                    let [w, h] = measure(title, sub);
+                    self.scene.sized(plot, w * k, h * k);
+                }
+            }
+            pinned.insert(plot, words);
+        }
+        for plot in std::mem::replace(&mut self.pinned, pinned).into_keys() {
             self.scene.unpin(plot);
         }
-        for &(plot, rank, capped) in labels {
-            if self.pinned.insert(plot) {
-                self.scene.pin(&look, plot, rank, capped);
-                // shortcut: every tag laid out at the TS's unmeasured size (150 × 40 CSS px); measure them if they crowd.
-                self.scene.sized(plot, 150.0 * k, 40.0 * k);
-            }
-        }
-        self.pinned = wanted;
         let as_f = |p: Option<usize>| p.map(|p| p as f64);
         self.scene
             .highlight(client_base::render_types::LotHighlight {
