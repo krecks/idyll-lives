@@ -3,19 +3,23 @@
 //! landscape alone: the ground's tiles (R-13), the water (R-16), the woods and flowers (R-15), the sky and the haze at
 //! the land's edge, lit at the menus' hour, framed by the overview's rig (`menuScene`'s camera), and the land
 //! brushes' cursor (R-11). The brushes change the field it draws in place: `set_land`, `stamped`, `stroke_done`.
+//! Step 2's layout has its streets as the overview's road meshes (`townRoadMesh`), and the town editor's zones
+//! (`useOverlay.ts`) and ghosts over it (U-07G: `set_uses`, `set_ghosts`).
 
 use super::super::lot_view::{self, Assets};
 use client_base::lens::LENS;
 use client_base::protocol_world::WorldStructure;
-use client_base::render_types::{LandCursor, Shading, WallMode};
+use client_base::render_types::{LandCursor, Shading, TownGhosts, WallMode};
 use client_render::assets::ktx2::Ktx2;
 use client_render::assets::sky::SkyFile;
 use client_render::frame::{Frame, Renderer};
 use client_render::ground::paths::Painter;
 use client_render::ground::{Ground, Looks};
 use client_render::haze::LandHaze;
+use client_render::interact::mesh::{Mesh, shape};
 use client_render::interact::{Interact, Overlay};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface};
+use client_render::overview::UseOverlay;
 use client_render::pipelines::{Layouts, Set};
 use client_render::plants::Plants;
 use client_render::sun_shadow::{Square, SunShadow};
@@ -37,6 +41,9 @@ const RING: f64 = 260.0;
 /// A model's template in the land's scene, by key and level (0 near, 1 far).
 type Templates = HashMap<(String, u8), usize>;
 
+/// Step 2's zones as set: a use code a cell, the columns and rows, the cells too far from a street.
+type Uses = (Vec<u8>, i64, i64, Option<Vec<u8>>);
+
 /// The land laid out off the frame (its ground shaded, its woods grown, their models read), to be put on the GPU.
 /// (The world it lays out is last: the rest borrows it, and goes first.)
 struct Laid {
@@ -57,6 +64,9 @@ struct Drawn {
     water: Water,
     plants: Plants,
     overlay: Option<Overlay>,
+    /// Step 2's zones and the editor's ghosts over them, under the cursor (each drawn again only when it changes).
+    uses: Option<Overlay>,
+    ghosts: Option<Overlay>,
     scene: Scene,
     templates: Templates,
     world: Box<WorldStructure>,
@@ -98,6 +108,21 @@ pub struct LandView {
     last: f64,
     /// The woods are grown again once the stroke's land is drawn (`stroke_done`).
     regrow: bool,
+    /// Step 2's zones as set (the cells, columns, rows, the hatched cells), drawn by `uses`; the editor's ghosts; the
+    /// scale (m a CSS px, in `town_ghosts::stepped`'s steps) they are drawn at; whether any of them changed since drawn.
+    uses_in: Option<Uses>,
+    uses: UseOverlay,
+    ghosts: Option<TownGhosts>,
+    scale: f64,
+    uses_changed: bool,
+    ghosts_changed: bool,
+}
+
+impl Default for LandView {
+    /// A view that fetches nothing and draws nothing (the town editor's host holds one while it has none lent).
+    fn default() -> Self {
+        LandView::bare(Rc::new(|| {}))
+    }
 }
 
 impl LandView {
@@ -130,6 +155,13 @@ impl LandView {
         });
         LandView {
             loading,
+            ..LandView::bare(wake)
+        }
+    }
+
+    fn bare(wake: Rc<dyn Fn()>) -> LandView {
+        LandView {
+            loading: Rc::default(),
             wake,
             assets: None,
             sky: None,
@@ -148,7 +180,42 @@ impl LandView {
             now: None,
             last: f64::NAN,
             regrow: false,
+            uses_in: None,
+            uses: UseOverlay::new(),
+            ghosts: None,
+            scale: 0.0,
+            uses_changed: false,
+            ghosts_changed: false,
         }
+    }
+
+    /// Step 2's zones drawn over the land (`setUses`: `cells` a code a cell, `cols` × `rows`; `hatched` a byte a cell,
+    /// too far from a street); None: none.
+    pub fn set_uses(&mut self, uses: Option<(Vec<u8>, i64, i64)>, hatched: Option<Vec<u8>>) {
+        self.uses_in = uses.map(|(c, cols, rows)| (c, cols, rows, hatched));
+        self.uses_changed = true;
+    }
+
+    /// Neither zones nor ghosts drawn (no town editor on this land).
+    pub fn clear_editor(&mut self) {
+        if self.uses_in.is_some() || self.ghosts.is_some() {
+            (self.uses_in, self.ghosts) = (None, None);
+            (self.uses_changed, self.ghosts_changed) = (true, true);
+        }
+    }
+
+    /// The town editor's ghosts over the land (None: none).
+    pub fn set_ghosts(&mut self, ghosts: Option<TownGhosts>) {
+        self.ghosts = ghosts;
+        self.ghosts_changed = true;
+    }
+
+    /// How many m a CSS px is where the camera looks: the zones' edges and the ghosts are kept that thick on screen.
+    pub fn set_scale(&mut self, metres_per_px: f64) {
+        let stepped = client_render::interact::town_ghosts::stepped(metres_per_px);
+        self.uses_changed |= self.uses.set_scale(metres_per_px);
+        self.ghosts_changed |= stepped != self.scale && self.ghosts.is_some();
+        self.scale = stepped;
     }
 
     /// The land of `key` (`world`: its preview, a land alone or a layout's town on it) to be shown; the same key again
@@ -363,8 +430,16 @@ impl LandView {
             let quality = renderer.quality.settings;
             let diag = renderer.diag;
             let layers = quality.finish_layers && !diag.has("nolayers");
+            // (The same land with other streets, step 2's layout edited: its grass taken on, made again round them.)
+            let grass = self.drawn.as_ref().and_then(|d| {
+                let field = &d.lot.lawn.as_ref()?.field;
+                Some((
+                    field.clone(),
+                    changed_streets(&d.world, &world, field.margin)?,
+                ))
+            });
             wasm_bindgen_futures::spawn_local(async move {
-                let laid = lay(world, assets, quality, diag, layers).await;
+                let laid = lay(world, assets, quality, diag, layers, grass).await;
                 into.borrow_mut().laid = Some((serial, laid.map_err(|e| format!("{key}: {e}"))));
                 wake();
             });
@@ -524,6 +599,54 @@ impl LandView {
             overlay.upload(&renderer.gpu, &lists);
             renderer.gate.scene_changed();
         }
+        // Step 2's zones and the editor's ghosts, under it.
+        let ground = &d.ground.layout;
+        let height = |x: f64, z: f64| ground.height_at(x, z);
+        if let Some(under) = &mut d.uses
+            && std::mem::take(&mut self.uses_changed)
+        {
+            match &self.uses_in {
+                Some((codes, cols, rows, hatched)) => self.uses.set(
+                    Some((codes, *cols, *rows)),
+                    hatched.as_deref(),
+                    &height,
+                    0,
+                    self.drawn_key.as_deref().unwrap_or(""),
+                ),
+                None => self.uses.clear(),
+            }
+            let mut veil = Mesh::default();
+            for t in self.uses.tiles.values().filter(|t| t.shown) {
+                let base = veil.vertices.len() as u32;
+                for (p, c) in t.positions.iter().zip(&t.colours) {
+                    veil.vertex(
+                        p.map(f64::from),
+                        *c,
+                        [0.0, 0.0],
+                        shape::PLAIN | shape::NO_FOG,
+                    );
+                }
+                veil.indices.extend(t.indices.iter().map(|i| i + base));
+            }
+            under.upload(&renderer.gpu, &[Mesh::default(), veil, Mesh::default()]);
+            renderer.gate.scene_changed();
+        }
+        if let Some(over) = &mut d.ghosts
+            && std::mem::take(&mut self.ghosts_changed)
+        {
+            let mut veil = Mesh::default();
+            if let Some(g) = &self.ghosts {
+                let none = |_: f64, _: f64| None;
+                let drape = client_render::interact::town_ghosts::Drape {
+                    height: &height,
+                    house: &none,
+                    scale: self.scale,
+                };
+                client_render::interact::town_ghosts::town_ghosts(&mut veil, g, &drape);
+            }
+            over.upload(&renderer.gpu, &[Mesh::default(), veil, Mesh::default()]);
+            renderer.gate.scene_changed();
+        }
         if !lot.same(&camera, &light, (w, h)) {
             renderer.gate.scene_changed();
             more = true;
@@ -599,7 +722,12 @@ impl LandView {
         lot.outdoor_draws.shadows = q.cloud_shadows && !renderer.diag.has("noclouds");
         lot.outdoor_draws.flowing = !renderer.diag.has("noflow");
         let overlay = Overlay::new(&renderer.gpu, layouts, set, lot.frame_buffer());
+        let (uses, ghosts) = (
+            Overlay::new(&renderer.gpu, layouts, set, lot.frame_buffer()),
+            Overlay::new(&renderer.gpu, layouts, set, lot.frame_buffer()),
+        );
         self.interact.changed = true;
+        (self.uses_changed, self.ghosts_changed) = (true, true);
         self.haze = LandHaze::default();
         self.haze_at = [f64::NAN; 3];
         // (Another land's bounds: the rig made again with its first frame; the shot glides from where it was.)
@@ -616,6 +744,8 @@ impl LandView {
             water,
             plants,
             overlay,
+            uses,
+            ghosts,
             scene,
             templates,
             world,
@@ -632,13 +762,19 @@ impl LandView {
     ) -> bool {
         match (&mut self.drawn, &self.now) {
             (Some(d), Some((camera, light, size))) => {
-                let overlay = &d.overlay;
+                let lists = [&d.uses, &d.ghosts, &d.overlay];
                 d.lot.draw_top(
                     frame,
                     camera,
                     light,
                     *size,
-                    |pass| overlay.as_ref().map_or(0, |o| o.draw(pass)),
+                    |pass| {
+                        lists
+                            .iter()
+                            .flat_map(|o| o.as_ref())
+                            .map(|o| o.draw(pass))
+                            .sum()
+                    },
                     top,
                 );
                 true
@@ -698,6 +834,7 @@ async fn lay(
     quality: client_base::quality::QualitySettings,
     diag: client_render::frame::Diag,
     layers: bool,
+    grass: Option<(client_scene::nature::grass::GrassField, [f64; 4])>,
 ) -> Result<Laid, String> {
     let world = Box::new(world);
     // SAFETY: the box's world never moves (a box's contents stay where they are as the box moves) and is not changed
@@ -738,8 +875,22 @@ async fn lay(
     let water = Water::new(&ground.layout, ground.tiles.frame.expect("laid"), 0.0);
     // The grass over the whole land (R-14, `nature.ts`' grass field): its blades; the ground is the tiles'.
     let field = {
+        use client_scene::nature::grass::{
+            grass_field, recolour_grass, reground_grass, town_grass,
+        };
         let l = &ground.layout;
-        client_scene::nature::grass::grass_field(land, &l.painter(), l.ring)
+        let painter = l.painter();
+        match grass {
+            // (The grass as it was but round the streets that changed: `changed_streets`.)
+            // (`reground_grass` settles the lots' pads in the box too.)
+            Some((mut field, [x0, z0, x1, z1])) => {
+                recolour_grass(&mut field, &painter, x0, z0, x1, z1);
+                reground_grass(&mut field, &painter, x0, z0, x1, z1);
+                town_grass(&mut field, land, None, None, None);
+                field
+            }
+            _ => grass_field(land, &painter, l.ring),
+        }
     };
     let lawn = client_render::lawn::LawnParts {
         field,
@@ -761,6 +912,7 @@ async fn lay(
             templates.insert((key, lod), t);
         }
     }
+    roads_into(&mut scene, land, &or_white("material.road"), layers);
     let maps = lot_view::maps(&scene, &assets, None).await;
     Ok(Laid {
         ground,
@@ -774,6 +926,141 @@ async fn lay(
     })
 }
 
+/// Where `new`'s grass may differ from `old`'s (both worlds a land stage drew): None when more than the streets changed
+/// (the land, its lots, its zones: the grass made whole again); else the box round the streets that differ (none: an
+/// empty box), grown by `margin`, the grass's reach past the town, as a street moves the town's edge that the grass
+/// fades out from.
+fn changed_streets(old: &WorldStructure, new: &WorldStructure, margin: f64) -> Option<[f64; 4]> {
+    let (a, b) = (old.meta.as_ref()?, new.meta.as_ref()?);
+    let same = (old.width, old.depth, old.storey_depth) == (new.width, new.depth, new.storey_depth)
+        && old.plots == new.plots
+        && (
+            &a.kind, &a.seed, &a.world, &a.zones, &a.pads, &a.relief, &a.greens,
+        ) == (
+            &b.kind, &b.seed, &b.world, &b.zones, &b.pads, &b.relief, &b.greens,
+        )
+        && (&a.areas, &a.centre, &a.paving, &a.places)
+            == (&b.areas, &b.centre, &b.paving, &b.places);
+    if !same {
+        return None;
+    }
+    let mut bx = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    let mut grow = |[x0, z0, x1, z1]: [f64; 4]| {
+        bx = [bx[0].min(x0), bx[1].min(z0), bx[2].max(x1), bx[3].max(z1)];
+    };
+    // The land's tiles a street settled the land under (a settle digs and fills by the streets).
+    match (&a.land, &b.land) {
+        (Some(la), Some(lb)) if la != lb => {
+            let head = |l: &client_base::protocol_town::LandFile| {
+                [
+                    l.cell,
+                    l.cols,
+                    l.rows,
+                    l.tile,
+                    l.h.len() as f64,
+                    l.wl.len() as f64,
+                ]
+            };
+            if head(la) != head(lb)
+                || (&la.cover, &la.seeded) != (&lb.cover, &lb.seeded)
+                || la.flow.is_some() != lb.flow.is_some()
+            {
+                return None;
+            }
+            let across = (la.cols / la.tile).ceil().max(1.0) as usize;
+            let side = la.tile * la.cell;
+            let flows = |l: &client_base::protocol_town::LandFile, k: usize| {
+                l.flow.as_ref().and_then(|f| f.get(k)).cloned()
+            };
+            for k in 0..la.h.len() {
+                if la.h[k] != lb.h[k] || la.wl[k] != lb.wl[k] || flows(la, k) != flows(lb, k) {
+                    let (x, z) = ((k % across) as f64 * side, (k / across) as f64 * side);
+                    grow([
+                        x - la.cell,
+                        z - la.cell,
+                        x + side + la.cell,
+                        z + side + la.cell,
+                    ]);
+                }
+            }
+        }
+        (la, lb) if la != lb => return None,
+        _ => {}
+    }
+    let none = Vec::new();
+    let (ra, rb) = (
+        a.roads.as_ref().unwrap_or(&none),
+        b.roads.as_ref().unwrap_or(&none),
+    );
+    let gone = ra.iter().filter(|r| !rb.contains(r));
+    for r in gone.chain(rb.iter().filter(|r| !ra.contains(r))) {
+        let reach = r.width / 2.0 + margin;
+        for &[x, z] in &r.points {
+            grow([x - reach, z - reach, x + reach, z + reach]);
+        }
+    }
+    Some(bx)
+}
+
+/// Step 2's streets (a layout's town on the land) as the menus' overview draws them (`townRoadMesh`): the surface in
+/// the road's finish, its markings in the plain one over it; nothing for a land with no roads.
+fn roads_into(
+    scene: &mut Scene,
+    land: &WorldStructure,
+    road: &client_base::assets_types::MaterialEntry,
+    layers: bool,
+) {
+    use client_render::gpu::instances::flags;
+    use client_render::lot::{Kind, mat};
+    if land
+        .meta
+        .as_ref()
+        .and_then(|m| m.roads.as_ref())
+        .is_none_or(|r| r.is_empty())
+    {
+        return;
+    }
+    let made = client_scene::roads::road_meshes::town_road_mesh(land);
+    let surface = scene.surface(Surface::of(road, layers));
+    let plain = scene.surface({
+        let mut s = Surface::plain(1.0, 0.0);
+        s.flags = mat::PLAIN | mat::FINISH_IN_ALPHA;
+        s
+    });
+    let mut m = [0.0; 16];
+    client_scene::math::identity(&mut m);
+    for (data, kind, slot) in [
+        (Some(made.surface), Kind::Opaque, surface),
+        (made.marks, Kind::Decal, plain),
+    ] {
+        let Some(data) = data else { continue };
+        let snorm = |x: f32| (x.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+        let colours = data.colors.as_deref();
+        let vertices = (0..data.positions.len() / 3)
+            .map(|i| client_render::gpu::meshes::Vertex {
+                position: [0, 1, 2].map(|k| data.positions[i * 3 + k]),
+                normal: [0, 1, 2]
+                    .map(|k| snorm(data.normals.get(i * 3 + k).copied().unwrap_or(0.0))),
+                slot,
+                colour: colours.map_or([255; 4], |c| [0, 1, 2, 3].map(|k| c[i * 4 + k])),
+                uv: [0, 1].map(|k| data.uvs.get(i * 2 + k).copied().unwrap_or(0.0)),
+            })
+            .collect();
+        let indices = match data.indices {
+            client_scene::geometry::Indices::U16(i) => i.into_iter().map(u32::from).collect(),
+            client_scene::geometry::Indices::U32(i) => i,
+        };
+        if let Some(t) = scene.mesh(kind, vertices, indices) {
+            scene.place(t, &m, flags::SHOWN | flags::NO_LAMPS);
+        }
+    }
+}
+
 /// The ground's rows (`groundDepth`: a town with storeys above has its ground's rows first).
 fn depth_of(world: &WorldStructure) -> f64 {
     client_base::storeys::ground_depth(&client_base::storeys::StoreyLayout {
@@ -781,4 +1068,39 @@ fn depth_of(world: &WorldStructure) -> f64 {
         storey_depth: world.storey_depth,
         ..Default::default()
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::changed_streets;
+    use client_base::protocol_world::WorldStructure;
+    use serde_json::json;
+
+    fn world(roads: serde_json::Value, zones: serde_json::Value) -> WorldStructure {
+        let m = json!({ "positions": [], "normals": [], "uvs": [], "indices": [] });
+        serde_json::from_value(json!({
+            "version": 0, "lotVersion": 0, "mode": "living", "width": 400, "depth": 300, "objects": [], "sims": [],
+            "households": [], "plots": [], "exits": [], "rooms": [], "walls": [], "openings": [],
+            "meta": { "roads": roads, "zones": zones },
+            "meshes": { "walls": m, "wallsLow": m, "floors": m }
+        }))
+        .expect("a world")
+    }
+
+    #[test]
+    fn the_grass_is_made_again_round_the_streets_that_changed_only() {
+        let a = json!({ "points": [[0, 10], [100, 10]], "width": 8, "ends": ["out", "out"] });
+        let b = json!({ "points": [[200, 50], [200, 150]], "width": 6, "ends": ["join", "dead"] });
+        let old = world(json!([a]), json!([]));
+        // A street drawn: the box round it, grown by its half width and the margin.
+        let bx =
+            changed_streets(&old, &world(json!([a, b]), json!([])), 10.0).expect("streets alone");
+        assert_eq!(bx, [187.0, 37.0, 213.0, 163.0]);
+        // Nothing changed: an empty box.
+        let same = changed_streets(&old, &world(json!([a]), json!([])), 10.0).expect("the same");
+        assert!(same[2] < same[0]);
+        // More than the streets: made whole.
+        let zone = json!([{ "kind": "woods", "poly": [[0, 0], [10, 0], [10, 10]] }]);
+        assert_eq!(changed_streets(&old, &world(json!([a]), zone), 10.0), None);
+    }
 }

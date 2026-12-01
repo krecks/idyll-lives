@@ -262,6 +262,11 @@ impl LandStage {
         self.tick += 1;
     }
 
+    /// The canvas (CSS px) as last framed.
+    pub fn size(&self) -> (f64, f64) {
+        self.size
+    }
+
     /// The land under canvas point (`x`, `y`) (CSS px).
     pub fn pick(&self, x: f64, y: f64) -> Option<[f64; 3]> {
         let (w, h) = self.size;

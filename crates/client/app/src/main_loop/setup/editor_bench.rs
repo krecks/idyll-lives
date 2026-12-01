@@ -65,9 +65,15 @@ impl Look<'_> {
     /// A ground point (m) on screen (CSS px), at the land's height there; None where the stage is not under it (off the
     /// stage's box, or under a panel).
     fn screen(&self, x: f64, z: f64) -> Option<Value> {
-        let view = self.ng.stage_drawn()?;
-        let y = view.land_height(x, z);
-        let [sx, sy] = self.ng.stage.project([x, y, z])?;
+        let [sx, sy] = if self.ng.ui.step == super::Step::Streets {
+            // (Step 2: the land stage's, U-07G.)
+            let (view, (w, h)) = (&self.ng.land_stage.view, self.ng.land_stage.size());
+            view.project([x, view.height_at(x, z), z], w, h)?
+        } else {
+            let view = self.ng.stage_drawn()?;
+            let y = view.land_height(x, z);
+            self.ng.stage.project([x, y, z])?
+        };
         let [l, t, r, b] = self.ng.stage_css_box();
         if sx < l || sx > r || sy < t || sy > b {
             return None;
@@ -206,7 +212,114 @@ impl Look<'_> {
     }
 
     fn ground(&self, x: f64, y: f64) -> Option<Pt> {
+        if self.ng.ui.step == super::Step::Streets {
+            return self.ng.land_stage.pick(x, y).map(|p| [p[0], p[2]]);
+        }
         self.ng.stage.pick(x, y).map(|p| [p[0], p[2]])
+    }
+
+    /// A stroke for the zone brush on screen (`create.mjs`'s `zoneStroke`): along a main-town road's side (`beside`, `off`
+    /// m from its kerb), else out in the open at least `far` m from every road (dry land, no zone there yet). Its ground
+    /// and screen points.
+    fn zone_stroke(&self, kind: &str, off: f64, far: f64) -> Value {
+        use client_game::editor::layout_api::{UseStamp, layer_of, paint_uses, road_reach};
+        use client_worldgen::uses::{USE_CELL, unpack_uses};
+        let d = &self.d;
+        let dist = road_reach(d);
+        let layer = layer_of(d);
+        let cells = unpack_uses(&layer);
+        let cols = layer.cols;
+        // (A point off the grid is no cell: refused as the TS's `!dry` refuses it.)
+        let cell = |x: f64, z: f64| {
+            let (i, j) = ((x / USE_CELL).floor(), (z / USE_CELL).floor());
+            (i >= 0.0 && j >= 0.0 && i < cols && j < layer.rows).then_some((j * cols + i) as usize)
+        };
+        let dry = |x: f64, z: f64| {
+            let stamp = UseStamp { x, z, size: 4.0 };
+            paint_uses(
+                d,
+                &[stamp],
+                Some(client_base::render_types::UseKind::Homes),
+                None,
+            )
+            .is_ok()
+        };
+        let screens = |ground: &[Pt]| -> Option<Vec<Value>> {
+            ground.iter().map(|p| self.screen(p[0], p[1])).collect()
+        };
+        if kind == "beside" {
+            for i in by_town(d) {
+                let r = &d.roads[i];
+                if r.kind == Some(RoadKind::Trail) || r.bridge.is_some() {
+                    continue;
+                }
+                let l = length(&r.points);
+                let mut s = 20.0;
+                while s + 60.0 < l {
+                    for side in [1.0, -1.0] {
+                        let ground: Vec<Pt> = [0.0, 20.0, 40.0, 60.0]
+                            .iter()
+                            .map(|k| {
+                                let (p, q) =
+                                    (point_at(&r.points, s + k), point_at(&r.points, s + k + 1.0));
+                                let n = (q[0] - p[0]).hypot(q[1] - p[1]);
+                                let n = if n > 0.0 { n } else { 1.0 };
+                                let o = r.width / 2.0 + off;
+                                [
+                                    p[0] - (q[1] - p[1]) / n * o * side,
+                                    p[1] + (q[0] - p[0]) / n * o * side,
+                                ]
+                            })
+                            .collect();
+                        let ok = ground.iter().all(|&[x, z]| {
+                            cell(x, z).is_some_and(|k| cells[k] == 0 && dist[k] <= 30.0)
+                                && dry(x, z)
+                        });
+                        if let Some(sc) = ok.then(|| screens(&ground)).flatten() {
+                            return json!({ "road": r.name, "ground": ground, "screens": sc });
+                        }
+                    }
+                    s += 15.0;
+                }
+            }
+            return Value::Null;
+        }
+        let mut z = 40.0;
+        while z < d.depth - 40.0 {
+            let mut x = 40.0;
+            while x < d.width - 80.0 {
+                let ground: Vec<Pt> = [0.0, 15.0, 30.0].iter().map(|k| [x + k, z]).collect();
+                let ok = ground.iter().all(|&[gx, gz]| {
+                    cell(gx, gz).is_some_and(|k| f64::from(dist[k]) >= far && cells[k] == 0)
+                        && dry(gx, gz)
+                });
+                if let Some(sc) = ok.then(|| screens(&ground)).flatten() {
+                    return json!({ "ground": ground, "screens": sc });
+                }
+                x += 12.0;
+            }
+            z += 12.0;
+        }
+        Value::Null
+    }
+
+    /// The plan's zones (`create.mjs`'s `zones`): cells of each use, the cells hatched, the summary, the zones' hash.
+    fn zones(&self) -> Value {
+        use client_game::editor::layout_api::{hatched, summary_line, uses_summary};
+        use client_worldgen::uses::{unpack_uses, uses_hash};
+        let d = &self.d;
+        let layer = d.open.as_ref().and_then(|o| o.uses.as_ref());
+        let mut count = [0usize; 6];
+        for c in layer.map(unpack_uses).unwrap_or_default() {
+            if let Some(n) = count.get_mut(usize::from(c)) {
+                *n += 1;
+            }
+        }
+        let hatch: usize = hatched(d).iter().map(|&v| usize::from(v)).sum();
+        json!({
+            "zoned": count[1..].iter().sum::<usize>(), "homes": count[1], "hatched": hatch,
+            "summary": summary_line(&uses_summary(d, None)), "hash": uses_hash(layer),
+        })
     }
 
     /// A street for the Street tool to draw (`create.mjs`'s `stroke`).
@@ -691,6 +804,12 @@ impl NewGame {
                         num(2).unwrap_or(0.0),
                     ),
                     "built" => look.built(),
+                    "zoneStroke" => look.zone_stroke(
+                        a.first().and_then(Value::as_str).unwrap_or("beside"),
+                        num(1).unwrap_or(14.0),
+                        num(2).unwrap_or(46.0),
+                    ),
+                    "zones" => look.zones(),
                     // (Where a ground point is on screen, if the stage is under it.)
                     "screen" => look
                         .screen(num(0).unwrap_or(0.0), num(1).unwrap_or(0.0))

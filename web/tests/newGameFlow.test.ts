@@ -156,6 +156,17 @@ describe('step 2 and step 3: the layout, the built town and what each one remake
     const other = plan([road(0, 50, 400, 50, 'Back Lane')]);
     expect(addedStreets(other, built, { ...built, roads: [west, east, side] }).roads.map((r) => r.name)).toEqual(['Back Lane', 'New Road']);
   });
+
+  test('a road renamed in step 3 is renamed in the layout, so a street drawn later can take its old name', () => {
+    const built = plan([road(0, 100, 400, 100, 'High Street')]);
+    const renamed = { ...built, roads: [{ ...built.roads[0], name: 'Bench Street' }] };
+    const layout = addedStreets(proposed, built, renamed);
+    expect(layout.roads.map((r) => r.name)).toEqual(['Bench Street']);
+    const later = addedStreets(layout, renamed, { ...renamed, roads: [...renamed.roads, road(200, 100, 200, 300, 'High Street')] });
+    expect(later.roads.map((r) => r.name)).toEqual(['Bench Street', 'High Street']);
+    // (A road the layout hasn't got renamed: the layout as it was.)
+    expect(addedStreets(plan([road(0, 50, 400, 50, 'Back Lane')]), built, renamed).roads.map((r) => r.name)).toEqual(['Back Lane']);
+  });
 });
 
 describe("the land's room for a town", () => {

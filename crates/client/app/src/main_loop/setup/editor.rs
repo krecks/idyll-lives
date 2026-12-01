@@ -3,7 +3,8 @@
 //! (`client_ui::screens::editor`) filled into `Setup::editor`, the stage's pointer and keys given to the tool in hand,
 //! the ghosts drawn over the stage's town, each settle a `TownJob::Edit` in the town worker, each Problems list worked
 //! out here a moment after the edit, and the settled town shown on the stage (step 3: a game of the town made again, the
-//! town before drawn until it is up).
+//! town before drawn until it is up; step 2: the layout's preview laid on the land stage, U-07G, with the zones and the
+//! zone brush's ring over it).
 //!
 //! What the edits make is kept in `Kept` (today's `app.layout` / `app.world` `history`, `plan`, `edited`, `marks`): back
 //! a step and on again with nothing changed, the editor takes up the edits where they were.
@@ -12,7 +13,7 @@
 #[path = "editor_bench.rs"]
 mod bench;
 
-use super::{NewGame, Step, stage::Stage};
+use super::{NewGame, Step, land_view::LandView, stage::Stage};
 use client_base::content_index::Content;
 use client_base::render_types::{LandCursor, TownGhosts};
 use client_game::editor::cards::{Cards, Outcome};
@@ -57,27 +58,44 @@ enum HostAsk {
 #[derive(Default)]
 pub struct Host {
     stage: Stage,
+    /// Step 2's: the land stage's view lent instead (U-07G), and its canvas (CSS px).
+    land: Box<LandView>,
+    land_size: Option<(f64, f64)>,
     asks: Vec<HostAsk>,
     /// The ghosts as last asked (Some: changed since drawn), and as drawn.
     ghosts: Option<Option<TownGhosts>>,
     drawn: Option<TownGhosts>,
     toasts: Vec<String>,
     last_scale: Cell<f64>,
+    /// Step 2's zone brush's ring and zones as last asked (Some: changed since drawn).
+    cursor: Option<Option<LandCursor>>,
+    uses: Option<(Option<UseLayer>, Option<Vec<u8>>)>,
+}
+
+/// How many m a CSS px is at screen point (`x`, `y`) of a stage whose land is under a point at `pick`.
+fn metres_per_px(pick: impl Fn(f64, f64) -> Option<[f64; 3]>, x: f64, y: f64) -> Option<f64> {
+    let (a, b) = (pick(x - SCALE_SPAN, y)?, pick(x + SCALE_SPAN, y)?);
+    let m = (b[0] - a[0]).hypot(b[1] - a[1]).hypot(b[2] - a[2]) / (2.0 * SCALE_SPAN);
+    (m > 0.0 && m.is_finite()).then_some(m)
+}
+
+impl Host {
+    /// The land under a screen point: the land stage's in step 2, else the town stage's.
+    fn pick(&self, x: f64, y: f64) -> Option<[f64; 3]> {
+        match self.land_size {
+            Some((w, h)) => self.land.pick(x, y, w, h),
+            None => self.stage.pick(x, y),
+        }
+    }
 }
 
 impl EditorHost<()> for Host {
     fn land_at(&self, x: f64, y: f64) -> Option<Pt> {
-        self.stage.pick(x, y).map(|p| [p[0], p[2]])
+        self.pick(x, y).map(|p| [p[0], p[2]])
     }
     fn scale(&self, x: f64, y: f64) -> f64 {
-        if let (Some(a), Some(b)) = (
-            self.stage.pick(x - SCALE_SPAN, y),
-            self.stage.pick(x + SCALE_SPAN, y),
-        ) {
-            let m = (b[0] - a[0]).hypot(b[1] - a[1]).hypot(b[2] - a[2]) / (2.0 * SCALE_SPAN);
-            if m > 0.0 && m.is_finite() {
-                self.last_scale.set(m);
-            }
+        if let Some(m) = metres_per_px(|x, y| self.pick(x, y), x, y) {
+            self.last_scale.set(m);
         }
         let s = self.last_scale.get();
         if s > 0.0 { s } else { 1.0 }
@@ -85,10 +103,12 @@ impl EditorHost<()> for Host {
     fn ghosts(&mut self, g: Option<TownGhosts>) {
         self.ghosts = Some(g);
     }
-    // shortcut: the zone brush's ring and step 2's zones overlay are not drawn: step 2 has no stage in this client yet
-    // (the steps 1-2 stage is another package's); draw them over it once it has one.
-    fn brush(&mut self, _cursor: Option<LandCursor>) {}
-    fn set_uses(&mut self, _layer: Option<UseLayer>, _hatched: Option<Vec<u8>>) {}
+    fn brush(&mut self, cursor: Option<LandCursor>) {
+        self.cursor = Some(cursor);
+    }
+    fn set_uses(&mut self, layer: Option<UseLayer>, hatched: Option<Vec<u8>>) {
+        self.uses = Some((layer, hatched));
+    }
     fn settle(&mut self, run: u64, plan: &Arc<NeighbourhoodDraft>, _ops: usize, batch: &Batch) {
         self.asks
             .push(HostAsk::Settle(run, plan.clone(), batch.clone()));
@@ -174,6 +194,8 @@ pub struct Edit {
     drawn_scale: f64,
     /// A stroke of the tool in hand under way (the left button held since it took the press).
     stroke: bool,
+    /// Step 2's last settle's preview (its run): the layout shown on the land stage (U-07G).
+    preview: Option<(u64, Box<client_base::protocol_world::WorldStructure>)>,
     /// The stage's town the ghosts were last drawn over (its key, up), and the last seen up.
     ghosts_on: (Option<String>, bool),
     stage_seen: Option<String>,
@@ -199,6 +221,8 @@ pub struct Part {
     /// The canvas (CSS px) and the interface's scale, as last framed.
     pub canvas: (f64, f64),
     pub scale: f32,
+    /// Step 2's layout changed: the step's figures and summary filled again.
+    refill: bool,
 }
 
 impl Part {
@@ -274,6 +298,7 @@ impl NewGame {
                 leaving: false,
                 drawn_scale: 0.0,
                 stroke: false,
+                preview: None,
                 ghosts_on: (None, false),
                 stage_seen: None,
             }));
@@ -323,6 +348,13 @@ impl NewGame {
     /// Runs `f` on the editor with the stage lent to its host (where the land is under the pointer), then what it asked
     /// done.
     fn lend<R>(&mut self, e: &mut Edit, f: impl FnOnce(&mut Ed) -> R) -> R {
+        if e.step == Step::Streets {
+            e.ed.host.land_size = Some(self.land_stage.size());
+            std::mem::swap(&mut self.land_stage.view, &mut e.ed.host.land);
+            let r = f(&mut e.ed);
+            std::mem::swap(&mut self.land_stage.view, &mut e.ed.host.land);
+            return r;
+        }
         std::mem::swap(&mut self.stage, &mut e.ed.host.stage);
         let r = f(&mut e.ed);
         std::mem::swap(&mut self.stage, &mut e.ed.host.stage);
@@ -352,25 +384,44 @@ impl NewGame {
             return false;
         };
         let answers: Vec<_> = e.settled.borrow_mut().drain(..).collect();
-        self.lend(&mut e, |ed| {
-            ed.tick(now);
-            for (run, answer) in answers {
+        let answers: Vec<_> = answers
+            .into_iter()
+            .map(|(run, answer)| {
                 let result = match answer {
-                    Ok(TownResult::Edit(made)) => Ok(Settled {
-                        draft: Arc::new(made.draft),
-                        preview: (),
-                        refused: made.refused,
-                        step: Some(made.step),
-                        marks: Some(made.marks),
-                    }),
+                    Ok(TownResult::Edit(made)) => {
+                        // (Step 2 shows the layout settled as its preview, U-07G.)
+                        if e.step == Step::Streets {
+                            e.preview = Some((run, Box::new(made.preview)));
+                        }
+                        Ok(Settled {
+                            draft: Arc::new(made.draft),
+                            preview: (),
+                            refused: made.refused,
+                            step: Some(made.step),
+                            marks: Some(made.marks),
+                        })
+                    }
                     Ok(_) => Err(Failed::Broke("the town worker made something else".into())),
                     Err(why) => Err(Failed::Broke(why)),
                 };
+                (run, result)
+            })
+            .collect();
+        self.lend(&mut e, |ed| {
+            ed.tick(now);
+            for (run, result) in answers {
                 ed.settled(run, result);
             }
         });
         // The town shown (step 3: its game made again on the stage), or it could not be.
-        if let Some((run, key)) = e.showing.clone() {
+        if let (Step::Streets, Some((run, Some(key)))) = (e.step, e.showing.clone()) {
+            // (Step 2: once the layout's preview is on the land stage.)
+            let view = &self.land_stage.view;
+            if view.shown() == Some(key.as_str()) && !view.busy() {
+                e.showing = None;
+                self.lend(&mut e, |ed| ed.shown(run, Ok(())));
+            }
+        } else if let Some((run, key)) = e.showing.clone() {
             // (Answered once the edited town is up on the stage: the town before stays drawn till then, the edits over
             // it as ghosts. One game is made at a time: a town edited again while the last is made waits for it.)
             let done = match key {
@@ -418,8 +469,33 @@ impl NewGame {
                 return true;
             }
         }
-        // The ghosts over the stage's town, again when they changed or the camera's scale crossed a step.
         let [l, t, r, b] = self.stage_css_box();
+        if e.step == Step::Streets {
+            // Step 2's over the land stage: the ghosts, the zones and the zone brush's ring (U-07G).
+            let size = self.land_stage.size();
+            let view = &mut self.land_stage.view;
+            if let Some(m) = metres_per_px(
+                |x, y| view.pick(x, y, size.0, size.1),
+                (l + r) / 2.0,
+                (t + b) / 2.0,
+            ) {
+                view.set_scale(m);
+            }
+            if let Some(g) = e.ed.host.ghosts.take() {
+                view.set_ghosts(g);
+            }
+            if let Some((layer, hatched)) = e.ed.host.uses.take() {
+                let unpacked = layer.map(|l| {
+                    let codes = client_worldgen::uses::unpack_uses(&l);
+                    (codes, l.cols as i64, l.rows as i64)
+                });
+                view.set_uses(unpacked, hatched);
+            }
+            if let Some(c) = e.ed.host.cursor.take() {
+                view.cursor(c);
+            }
+        }
+        // The ghosts over the stage's town, again when they changed or the camera's scale crossed a step.
         let scale = e.ed.host.scale((l + r) / 2.0, (t + b) / 2.0);
         let stepped = client_render::interact::town_ghosts::stepped(scale);
         let on = self.stage.showing();
@@ -433,7 +509,8 @@ impl NewGame {
                 self.te.kept.asked.drain(..=at);
             }
         }
-        if (stepped != e.drawn_scale || e.ed.host.ghosts.is_some() || on != e.ghosts_on)
+        if e.step != Step::Streets
+            && (stepped != e.drawn_scale || e.ed.host.ghosts.is_some() || on != e.ghosts_on)
             && self.stage.view().is_some()
         {
             (e.drawn_scale, e.ghosts_on) = (stepped, on.clone());
@@ -498,6 +575,9 @@ impl NewGame {
         }
         let due = e.ed.next_due().is_some() || busy || e.ed.note.is_some();
         self.te.edit = Some(e);
+        if std::mem::take(&mut self.te.refill) {
+            self.fill();
+        }
         more || due
     }
 
@@ -534,7 +614,7 @@ impl NewGame {
                 HostAsk::Kept(settled, plan) => {
                     if let (Step::Streets, Some(l)) = (e.step, &mut self.layout) {
                         l.draft = (*settled).clone();
-                        l.plan = Some((*plan).clone());
+                        l.set_plan(Some((*plan).clone()));
                     }
                     self.keep(e);
                 }
@@ -560,8 +640,9 @@ impl NewGame {
         match e.step {
             Step::Streets => {
                 if let Some(l) = &mut self.layout {
-                    l.plan = e.ed.plan().map(|p| (*p).clone());
+                    l.set_plan(e.ed.plan().map(|p| (*p).clone()));
                 }
+                self.te.refill = true;
                 let from = e.ed.shown_town().map(|(_, from)| from);
                 self.te.kept.layout = Some((key, history, from));
             }
@@ -603,7 +684,7 @@ impl NewGame {
                 };
                 history.push(Arc::new(now.clone()));
                 self.te.kept.layout = Some((l.key.clone(), history, from));
-                l.plan = Some(now);
+                l.set_plan(Some(now));
                 let key = world_key_of(&l.like(), self.build_seed);
                 if let Some(w) = &mut self.world {
                     w.1.clone_from(&key);
@@ -636,12 +717,23 @@ impl NewGame {
         };
         match e.step {
             Step::Streets => {
+                let preview = e.preview.take().filter(|p| p.0 == run);
+                let mut showing = None;
                 if let Some(l) = &mut self.layout {
                     l.draft = (*settled).clone();
-                    l.plan = Some((*plan).clone());
+                    l.set_plan(Some((*plan).clone()));
+                    // (Its preview laid on the land stage: the town before stays drawn till then.)
+                    if let Some((_, world)) = preview {
+                        l.preview = Some(*world);
+                        l.shown += 1;
+                        showing = Some(l.stage_key());
+                    }
                 }
                 self.keep(e);
-                e.ed.shown(run, Ok(()));
+                match showing {
+                    Some(key) => e.showing = Some((run, Some(key))),
+                    None => e.ed.shown(run, Ok(())),
+                }
             }
             _ => {
                 if let Some(w) = &mut self.world {
@@ -722,7 +814,7 @@ impl NewGame {
         }
         let Some(l) = &self.layout else { return false };
         let plan = layout_plan(&l.like());
-        let z = client_worldgen::proposal::uses_summary(plan, Some(&l.proposal));
+        let z = l.summary();
         let lots = plan
             .slots
             .iter()
@@ -788,7 +880,7 @@ impl NewGame {
     /// editor's keys (Escape, undo and redo), else the stage's camera. Whether it was taken.
     pub fn stage_input(&mut self, event: &Input) -> bool {
         if self.te.edit.as_ref().is_none_or(|e| !e.ed.ready()) {
-            return self.stage.event(event);
+            return self.camera_event(event);
         }
         match *event {
             Input::Key {
@@ -824,7 +916,7 @@ impl NewGame {
                         }
                     })
                     .unwrap_or(false);
-                took || self.stage.event(event)
+                took || self.camera_event(event)
             }
             Input::Pointer {
                 kind,
@@ -848,7 +940,7 @@ impl NewGame {
                         if let Some(e) = self.te.edit.as_mut() {
                             e.stroke = took;
                         }
-                        took || self.stage.event(event)
+                        took || self.camera_event(event)
                     }
                     PointerKind::Move if e.stroke => {
                         self.with_editor(|ed, _| ed.stage_move(x, y));
@@ -864,7 +956,7 @@ impl NewGame {
                         true
                     }
                     PointerKind::Move => {
-                        let camera = self.stage.event(event);
+                        let camera = self.camera_event(event);
                         if !camera {
                             self.with_editor(|ed, _| ed.stage_hover(x, y));
                         }
@@ -872,12 +964,21 @@ impl NewGame {
                     }
                     PointerKind::Leave => {
                         self.with_editor(|ed, _| ed.stage_leave());
-                        self.stage.event(event)
+                        self.camera_event(event)
                     }
-                    _ => self.stage.event(event),
+                    _ => self.camera_event(event),
                 }
             }
-            _ => self.stage.event(event),
+            _ => self.camera_event(event),
+        }
+    }
+
+    /// Input to the step's stage itself (its camera): the land stage's in step 2, else the town stage's.
+    fn camera_event(&mut self, event: &Input) -> bool {
+        if self.ui.step == Step::Streets {
+            self.land_stage.event(event)
+        } else {
+            self.stage.event(event)
         }
     }
 

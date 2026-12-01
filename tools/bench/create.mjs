@@ -1276,7 +1276,9 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
     const zones = () => bench(() => window.__bench.zones());
     const chip = (use) => page.locator(`.zone-card [data-use="${use}"]`).click();
     const beside = async (on) => {
-      const box = page.locator('.zone-card .beside input');
+      // (The Rust client's mirror has no checkbox `<input>`, a kind more in the shell: its box is the kit's
+      // `<button role="checkbox" aria-checked>`.)
+      const box = page.locator(rs ? '.zone-card .beside [role="checkbox"]' : '.zone-card .beside input');
       if ((await box.isChecked()) !== on) await box.click();
     };
     /** A drag along `screens` (one stroke), the frames meanwhile. */
@@ -1666,6 +1668,11 @@ try {
       if (tweaked.blocking.length) fault(`${renderer}: back to step 2 and on again not tried: ${tweaked.blocking.join('; ')}`);
       else {
         await page.locator('.side .head .back').click();
+        // (What step 2's editor has then: the layout with step 3's streets put in, and its problems.)
+        await page.waitForTimeout(2500);
+        await untilSettled(page);
+        const back = await page.evaluate(() => window.__bench.state());
+        console.log(`create: ${renderer}: back in step 2: ${back.roads} roads, ${back.edits} edits; problems: ${back.blocking.length} blocking${back.blocking.length ? ` (${back.blocking.join('; ')})` : ''}, ${back.warnings} warnings`);
         await layoutReady(page);
         await page.waitForTimeout(800);
         await page.getByRole('button', { name: /Build the town/ }).click();
