@@ -112,7 +112,7 @@ Older open points above (step 5 as the TS's, step 3 speed, town-day GPU, the sma
 Needed for P4:
 - Edited town shown at step 3: RS 2.5–3.1 s vs TS 0.7–2.4 s (was 7.3–9.1). ~1.3 s is sim-core `World::new` (670 ms native, 45 % in `objects_reaching`, which scans every object per object placed); ~1 s is taking the town on in one client frame. "Move a lot" still rebuilds the lot in view (6.6 s), cause not found.
 - ~~Re-run create.mjs's edit session (both thread modes) on the merged tree.~~ Done 2026-12-01 on 692833cd6 (release bench, `--code country-lrstm-j4r8ws --keep-place --sizes 1920x1080 --shots edit`): worker and main thread run to the end, back in step 2 with 0 problems, the town kept with its 10 edits (TS 9). Both RS and TS end with the same 3 faults, all of this world (no village site on screen, no civic spot, Cedarwood Lane built up with nothing). Town shown 2.5–3.3 s (TS 0.7–2.8), move a lot 6.6 s (TS 1.4). One worker run lost the GPU device at its first shot ("A valid external Instance reference no longer exists"); the rerun was clean: watch for it.
-- Step 2 "Move the town" not built.
+- ~~Step 2 "Move the town" not built.~~ (U-07K: built as the TS's, with its question; `create.mjs --layout …,move` clean on RS in both thread modes, the same site and layout as the TS.)
 Look:
 - Step 2 pairs 6.7 / 12 % (was 23.5 / 59); edit pairs 6.3–8.1 / 11–15 %; flats close-up 17–19 / 41–43 % (TS and RS put a different building in a different spot). 740×1000 edit pairs 61–68 mean (narrow layout: U-07I's item e).
 Other:
@@ -120,3 +120,17 @@ Other:
 - The lot in view's things keep the old game's ids after an in-place update (harmless on the paused stage).
 - Fixed on the way: contact map black after a resize (roads, water, houses dark in the game's town view too); clouds' shadows still in the menus' town.
 - Full workspace nextest (78fb462bb): 3,709 / 3,711; sim-core `content::load::refuses_content_that_would_break_the_game` and `save::numbers_out_of_range_load_in_range` fail only in the whole-workspace run (pass alone and in sim-core runs): find the shared state. Clippy: `ll-tools` unused dependency `client-logic`.
+
+## After U-07K (accepted, branch `p4/move-town`; render-plan/notes/U-07K.md)
+- Done: step 2's "Move the town" as the TS's (its box's ghost over the land, Escape, the question first: "Moving the
+  town lays out the streets again: your streets and zones go.", "Keep my layout"; the site laid out again, kept for its
+  land); the same question now before Propose again and a change of town or villages (the RS threw edits away
+  unasked). `create.mjs --layout …,move` (opt-in): TS, RS worker and main thread clean, the same move (271, 351 →
+  50, 185; 61 roads); laid out again in 3.5–3.8 s (TS 6.1 s).
+- Done: the narrow layouts left (U-07I's open points): every step stacks at ≤ 760 px (steps 4–5: step 4's world over
+  its cards, 1.8 shares to the choices' 1), step 1's nine places in a row, the figures hidden at ≤ 1120 px, step 4's
+  cards column `clamp(280px, 46%, 420px)` at ≤ 1000 px.
+- Pairs (mean / % over 8): step 2 5.76 / 12.6 (1920 × 1080), 7.31 / 17.6 (740 × 1000); the move's shots 6.1–7.0 /
+  14–16 and 7.5–9.4 / 18–24; step 4 12.7 / 30.7 and 16.4 / 33.7; step 5 26.8 / 31 and 29.6 / 42 (step 5's panel, not
+  the frame). Not inside the line: the stage's renderer, step 5 as the TS's.
+- Sizes: client.wasm 7,271,148 B gzip (+24.6 KB); client-shell 83,834 B (unchanged).

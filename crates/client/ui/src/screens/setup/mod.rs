@@ -1860,7 +1860,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: Option<f32>) {
             (el, width, 210.0)
         }
     };
-    let columns = (((width - 20.0 + 8.0) / (least + 8.0)).floor() as u16).max(1);
+    let columns = (((width - 30.0 + 8.0) / (least + 8.0)).floor() as u16).max(1);
     let el = el
         .key("offer")
         .look(glass_menu())
@@ -1870,7 +1870,8 @@ fn offer(b: &mut Build, s: &mut Setup, top: Option<f32>) {
     let offer = b.with(el, |b| {
         let head = El::row()
             .key("offer-head")
-            .pad_ltrb(16.0, 10.0, 10.0, 10.0)
+            // (`.offer`'s `padding: 12px 8px 8px 14px` round `.offer-head`'s `0 6px 10px 2px`.)
+            .pad_ltrb(16.0, 12.0, 14.0, 10.0)
             .gap(8.0)
             .align(AlignItems::CENTER)
             .justify(JustifyContent::SPACE_BETWEEN)
@@ -1902,7 +1903,8 @@ fn offer(b: &mut Build, s: &mut Setup, top: Option<f32>) {
         let cards = El::column()
             .key(("cards", page))
             .gap(8.0)
-            .pad_ltrb(10.0, 0.0, 10.0, 10.0)
+            // (`.offer`'s padding round `.cards`' `2px 6px 6px 2px`.)
+            .pad_ltrb(16.0, 2.0, 14.0, 14.0)
             .class("cards");
         b.scroll(cards, |b| {
             own_card(b, s.own.as_ref(), &mut s.asks);
