@@ -450,12 +450,26 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
             .align(AlignItems::FLEX_START)
             .class("head");
         b.with(head, |b| {
+            // (`.back`: 32 px high, 10 either side, pulled 10 left so its arrow lines up with the panel's words.)
             let icon = b.ui.drawings.named("icon.ui.back");
-            let back = Button::new(back)
-                .tone(Tone::Ghost)
-                .with_icon(icon)
-                .class("btn ghost back");
-            if b.button(back).clicked {
+            let el = El::row()
+                .key(("back", back))
+                .gap(6.0)
+                .h(32.0)
+                .pad_xy(10.0, 0.0)
+                .margin(-10.0, 0.0, 0.0, 2.0)
+                .fixed()
+                .align(AlignItems::CENTER)
+                .access(Kind::Button, back)
+                .class("btn ghost back")
+                .sense(FOCUSABLE);
+            let pressed = b.with(el, |b| {
+                if let Some(icon) = icon {
+                    b.add(El::icon(icon, 16.0, TEXT_STRONG).key("icon"));
+                }
+                b.add(El::text(back, Style::new(13.0, 600), TEXT_STRONG).key("label"));
+            });
+            if pressed.clicked {
                 s.asks.push(if s.step == Step::Land {
                     Ask::Menu
                 } else {
