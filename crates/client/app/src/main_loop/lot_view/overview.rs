@@ -117,6 +117,11 @@ impl super::LotView {
         self.menus.as_mut().map(|m| &mut m.rig)
     }
 
+    /// How far the menus' rig's camera is from what it looks at (m).
+    pub fn stage_radius(&self) -> Option<f64> {
+        self.menus.as_ref().map(|m| m.rig.pose().radius)
+    }
+
     /// New game's town editor's ghosts drawn over the stage's town (U-07D: `menuScene.ghosts`), no thinner on screen than
     /// their least widths at `metres_per_px`; None: none.
     pub fn set_stage_ghosts(
@@ -147,6 +152,34 @@ impl super::LotView {
         });
         self.build.stage_ghosts = mesh;
         self.build.interact.changed = true;
+    }
+
+    /// New game's stage's lots lit (R-18, `menuScene.highlight`): each plot's states (`lot_lit::states`, by the
+    /// world's plot index) on its pad; `far`, the share into the wash (`lot_lit::reach`). Empty: none.
+    pub fn set_stage_lit(&mut self, states: &[(usize, [f64; 5])], far: f64) {
+        use client_render::interact::lot_lit::{LitLot, lot_lit};
+        let lower = self.drawn_lower();
+        let mesh = self.world.as_ref().filter(|_| !states.is_empty()).map(|w| {
+            let lots: Vec<LitLot> = states
+                .iter()
+                .filter_map(|&(i, states)| {
+                    let p = w.plots.get(i)?;
+                    Some(LitLot {
+                        rect: [p.x, p.z, p.w, p.d],
+                        y: self.land_height(p.x + p.w / 2.0, p.z + p.d / 2.0) - lower,
+                        public: p.public,
+                        states,
+                    })
+                })
+                .collect();
+            let mut m = client_render::interact::mesh::Mesh::default();
+            lot_lit(&mut m, &lots, far);
+            m
+        });
+        if mesh != self.build.stage_lit {
+            self.build.stage_lit = mesh;
+            self.build.interact.changed = true;
+        }
     }
 
     /// New game's stage: an edited town's game started in this view's place (`menuScene.show`'s overview built again

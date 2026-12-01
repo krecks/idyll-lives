@@ -171,6 +171,7 @@ fn step_four_offers_cards_with_faces_and_plays_the_one_chosen() {
         who: format!("{name}, 34"),
         traits: "Neat".into(),
         face,
+        ..Member::default()
     };
     let offer = |key: &str, name: &str, face| Offer {
         key: key.into(),
@@ -242,7 +243,7 @@ fn step_five_moves_in() {
         home: Home {
             family: "Novak".into(),
             living: "Living at 4 Mill Lane".into(),
-            house: "A cottage".into(),
+            name: "A cottage".into(),
             staying: true,
             chosen: "4".into(),
             ..Home::default()
@@ -274,6 +275,7 @@ fn step_five_lists_the_homes_to_choose_from_and_chooses_one() {
         },
         dear,
         own,
+        ..HomeRow::default()
     };
     let setup = Setup {
         step: Step::Home,
@@ -281,9 +283,9 @@ fn step_five_lists_the_homes_to_choose_from_and_chooses_one() {
         home: Home {
             family: "Novak".into(),
             living: "Living at 4 Mill Lane".into(),
-            house: "4 Mill Lane".into(),
+            name: "4 Mill Lane".into(),
             staying: true,
-            lines: vec![("Saved".into(), "$80,000".into())],
+            lines: vec![("Saved".into(), "$80,000".into(), String::new())],
             rows: vec![
                 row("4", "4 Mill Lane", true, false),
                 row("9", "9 Mill Lane", false, false),
@@ -295,6 +297,14 @@ fn step_five_lists_the_homes_to_choose_from_and_chooses_one() {
         ..Setup::default()
     };
     let mut page = Page::new(setup);
+    // Closed beside the world (`ChooseHome`'s `listOpen`): its header says how many, and opens it.
+    assert!(page.classed("option").is_empty());
+    let toggle = page.classed("toggle").pop().expect("the list's header");
+    assert_eq!(Page::attr(&toggle, "aria-expanded"), Some("false"));
+    page.click(&toggle);
+    assert_eq!(page.asks(), vec![Ask::HomesOpen(true)]);
+    page.setup.homes_open = Some(true);
+    page.frame();
     let list = page
         .nodes()
         .into_iter()
@@ -311,7 +321,77 @@ fn step_five_lists_the_homes_to_choose_from_and_chooses_one() {
     assert!(page.classed("dear").len() == 1, "the dear one is marked");
     assert_eq!(page.named("Saved $80,000").name, "Saved $80,000");
     page.click(&options[1].clone());
-    assert_eq!(page.asks(), vec![Ask::Home("9".into())]);
+    assert_eq!(page.asks(), vec![Ask::HomeHover(Some(0)), Ask::Home("9".into())]);
+}
+
+#[test]
+fn step_five_s_chips_glide_to_the_world_or_an_area_and_choose_which_homes_are_lit() {
+    let setup = Setup {
+        step: Step::Home,
+        ready: true,
+        home: Home {
+            family: "Novak".into(),
+            living: "Moving in".into(),
+            hint: "Choose one of the 4 homes for sale on the map".into(),
+            areas: vec![("Ashby".into(), 3), ("Brook".into(), 0)],
+            chip: Some(0),
+            lit_choice: true,
+            within: 3,
+            for_sale: 4,
+            shut: Some("Choose a home first".into()),
+            ..Home::default()
+        },
+        ..Setup::default()
+    };
+    let mut page = Page::new(setup);
+    let world = page.named("Whole world");
+    assert_eq!(Page::attr(&world, "aria-pressed"), Some("true"));
+    // An area's chip with its homes lit; one with none has no count.
+    assert_eq!(page.classed("n").len(), 3);
+    let ashby = page.named("Ashby");
+    page.click(&ashby);
+    assert_eq!(page.asks(), vec![Ask::Shot(Some(0))]);
+    let all = page.named("All for sale");
+    assert_eq!(Page::attr(&all, "aria-checked"), Some("false"));
+    page.click(&all);
+    assert_eq!(page.asks(), vec![Ask::LitAll(true)]);
+    // With no home chosen Move in is shut.
+    let way = page.classed("move-in").pop().expect("Move in");
+    assert!(Page::attr(&way, "disabled").is_some());
+    // The tags keep clear of the chips.
+    assert!(!page.setup.blocks.is_empty());
+}
+
+#[test]
+fn step_five_on_a_narrow_canvas_opens_the_list_first_and_hides_the_legend() {
+    let mut setup = Setup {
+        step: Step::Home,
+        ready: true,
+        home: Home {
+            family: "Novak".into(),
+            living: "Moving in".into(),
+            areas: vec![("Ashby".into(), 1)],
+            rows: vec![HomeRow {
+                key: "9".into(),
+                title: "9 Mill Lane".into(),
+                ..HomeRow::default()
+            }],
+            ..Home::default()
+        },
+        ..Setup::default()
+    };
+    let wide = nodes_at(&mut setup, 1600.0, 900.0);
+    assert!(wide.iter().any(|n| Page::attr(n, "class") == Some("legend menu-glass")));
+    let narrow = nodes_at(&mut setup, 740.0, 1000.0);
+    assert!(!narrow.iter().any(|n| Page::attr(n, "class") == Some("legend menu-glass")));
+    let list = class_rect(&narrow, "list");
+    let who = narrow
+        .iter()
+        .find(|n| Page::attr(n, "aria-label") == Some("Moving in"))
+        .expect("who moves")
+        .rect;
+    assert!(list[1] < who[1], "the list first: {list:?} {who:?}");
+    assert!(narrow.iter().any(|n| Page::attr(n, "role") == Some("option")));
 }
 
 #[test]
@@ -323,6 +403,7 @@ fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
         kind,
         at: [x, 600.0],
         selected: plot == 7,
+        hover: false,
     };
     let mut bare = tag(5, 300.0, "sale");
     bare.sub.clear();

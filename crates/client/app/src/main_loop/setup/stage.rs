@@ -30,6 +30,9 @@ const CLICK_PX: f64 = 5.0;
 /// How long the town's hover outlives the pointer leaving the canvas, for a tag to say it took the pointer (its mirror
 /// element lies on the canvas: the TS's `relatedTarget` in the tags), ms.
 const LEAVE_MS: f64 = 150.0;
+/// How long (ms) a lot stays hovered after the pointer leaves it for empty ground (`ChooseHome`'s `setHover`: crossing
+/// a little ground on the way to a tag should not drop it at once). Another lot hovered changes at once.
+const HOVER_OFF_MS: f64 = 160.0;
 /// The town is shown once its game has drawn it whole (every lot dressed, the woods baked), or this long (ms) after its
 /// first picture, whichever comes first.
 const SETTLE_MAX_MS: f64 = 20_000.0;
@@ -86,7 +89,8 @@ pub struct Stage {
     keys: Vec<String>,
     home: bool,
     last: f64,
-    /// The lot under the pointer, and a lot clicked since last asked (None inside: empty ground).
+    /// The lot under the pointer (a list's row looked at, too), and a lot clicked since last asked (None inside: empty
+    /// ground).
     pub hover: Option<usize>,
     pub clicked: Option<Option<usize>>,
     /// The pointer's moves over the town so far, and how many there had been when it came onto a tag (`tag_hover`).
@@ -98,6 +102,14 @@ pub struct Stage {
     pinned: std::collections::BTreeMap<usize, u64>,
     /// Behind Creation: the closer, slower shot (U-07F).
     pub create: bool,
+    /// When the pointer left the hovered lot for empty ground (`HOVER_OFF_MS`).
+    hover_off: Option<f64>,
+    /// The lots lit (`menuScene.highlight`): marked (homes for sale, households offered), those of them too dear, every
+    /// lot's outline; and what was lit last (the hover, the one chosen, what is marked, the wash's reach).
+    pub marked: Vec<usize>,
+    pub dear: Vec<usize>,
+    pub outlines: bool,
+    lit: Option<(Option<usize>, Option<usize>, u64, f64)>,
 }
 
 impl Stage {
@@ -317,7 +329,12 @@ impl Stage {
                     self.down = Some((x, y, true));
                     return true;
                 }
-                self.hover = self.plot(x, y);
+                match self.plot(x, y) {
+                    None if self.hover.is_some() => {
+                        self.hover_off.get_or_insert(self.last);
+                    }
+                    p => (self.hover, self.hover_off) = (p, None),
+                }
                 self.moves += 1;
                 self.left = None;
                 false
@@ -340,6 +357,11 @@ impl Stage {
         }
     }
 
+    /// The shot framed again, the player's turns, zoom and pan let go (`menuScene.reframe`: a chip pressed).
+    pub fn reframe(&mut self) {
+        self.home = true;
+    }
+
     /// The pointer came onto a lot's tag (its plot: that lot hovered, as the tag's `mouseenter`) or went off it (None).
     /// Moving from the town onto a tag is not leaving the lot (the canvas left for the tag's mirror element: the
     /// interface takes that); off a tag the hover goes (`mouseleave`) unless the pointer is back over the town, which
@@ -349,7 +371,7 @@ impl Stage {
             Some(_) => {
                 self.hover = plot;
                 self.on_tag = Some(self.moves);
-                self.left = None;
+                (self.left, self.hover_off) = (None, None);
             }
             None => {
                 if self.on_tag.take() == Some(self.moves) {
@@ -448,6 +470,36 @@ impl Stage {
                 selected: as_f(selected),
                 ..client_game::menu::no_highlight()
             });
+        // The lots lit, drawn again when what is lit or the wash's reach changed.
+        let far = view
+            .stage_radius()
+            .map_or(0.0, client_render::interact::lot_lit::reach);
+        let key = (
+            self.hover,
+            selected,
+            client_ui::kit::key((&self.marked, &self.dear, self.outlines)),
+            far,
+        );
+        let lit = (self.lit != Some(key)).then(|| {
+            let (marked, dear): (std::collections::HashSet<usize>, std::collections::HashSet<usize>) = (
+                self.marked.iter().copied().collect(),
+                self.dear.iter().copied().collect(),
+            );
+            (0..world.plots.len())
+                .map(|i| {
+                    let s = client_render::interact::lot_lit::states(
+                        i,
+                        (self.hover, selected),
+                        marked.contains(&i),
+                        dear.contains(&i),
+                        self.outlines,
+                    );
+                    (i, s)
+                })
+                .filter(|(_, s)| s.iter().any(|v| *v > 0.0))
+                .collect::<Vec<_>>()
+        });
+        self.lit = Some(key);
         let blocks: Vec<Box> = blocks
             .iter()
             .map(|b| Box {
@@ -463,11 +515,15 @@ impl Stage {
             .place_tags(&look, (w * k, h * k), &blocks, &mut |p| {
                 view.stage_project(p, w, h).map(|q| (q[0] * k, q[1] * k))
             });
-        placed
+        let placed = placed
             .into_iter()
             .filter(|p| p.shown)
             .map(|p| (p.plot, [p.x / k, p.y / k]))
-            .collect()
+            .collect();
+        if let (Some(lit), Some(view)) = (lit, self.view.as_deref_mut()) {
+            view.set_stage_lit(&lit, far);
+        }
+        placed
     }
 
     /// Where the town point `p` shows on the canvas (CSS px).
@@ -497,13 +553,15 @@ impl Stage {
         now: f64,
         canvas: (f64, f64),
         frame: ShotFrame,
-        focus: Option<usize>,
+        (focus, area): (Option<usize>, Option<usize>),
         reduced: bool,
     ) -> bool {
         let dt = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
         self.last = now;
-        if self.left.is_some_and(|at| now - at >= LEAVE_MS) {
-            (self.hover, self.left) = (None, None);
+        if self.left.is_some_and(|at| now - at >= LEAVE_MS)
+            || self.hover_off.is_some_and(|at| now - at >= HOVER_OFF_MS)
+        {
+            (self.hover, self.left, self.hover_off) = (None, None, None);
         }
         let resize = (canvas != self.size).then(|| {
             self.size = canvas;
@@ -541,7 +599,13 @@ impl Stage {
                 plot,
                 frame: frame.clone(),
             },
-            None => Shot::World(frame.clone()),
+            None => match area {
+                Some(area) => Shot::Area {
+                    area,
+                    frame: frame.clone(),
+                },
+                None => Shot::World(frame.clone()),
+            },
         };
         // (The same shot asked again is ignored by the scene; a glide of 1.6 s, as `menuScene.shoot`'s.)
         if self.frame.as_ref() != Some(&frame) || !self.framed || self.shot.as_ref() != Some(&shot)
@@ -598,6 +662,9 @@ impl Stage {
             );
         }
         // (A canvas left waits a frame or two for its hover to go.)
-        !self.keys.is_empty() || self.left.is_some() || !self.scene.settled(now)
+        !self.keys.is_empty()
+            || self.left.is_some()
+            || self.hover_off.is_some()
+            || !self.scene.settled(now)
     }
 }

@@ -147,6 +147,12 @@ try {
         return { key: o.getAttribute('data-home'), on: o.getAttribute('aria-selected'), cls: o.className, seen: r.height > 0 && r.bottom <= innerHeight && r.top >= 0 };
       }),
     );
+  // (Closed beside the world, as the TS's: its header opens it.)
+  const closed = page.locator('.list .toggle[aria-expanded="false"]');
+  if (await closed.count()) {
+    await closed.click();
+    await page.waitForFunction(() => document.querySelectorAll('.homes [role="option"]').length > 0, null, { timeout: 10_000, polling: 50 });
+  }
   const listed = await rows();
   check(`step 5 lists the homes to choose from (${listed.length}), their own first and chosen`, listed.length > 1 && listed[0].on === 'true' && /\bown\b/.test(listed[0].cls), listed.slice(0, 3));
   // (A house if one is in view, else a flat.)

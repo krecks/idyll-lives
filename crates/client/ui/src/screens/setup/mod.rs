@@ -21,7 +21,7 @@ use crate::kit::theme::*;
 use crate::kit::widgets::FOCUSABLE;
 use crate::kit::{Build, Button, El, Field, Move, Tone};
 use crate::layout::taffy::{AlignItems, AlignSelf, Dimension, JustifyContent};
-use crate::layout::{Look, Paint, sense};
+use crate::layout::{Look, Paint, Shadow, sense};
 use crate::paint::{Color, rgb};
 use crate::text::{Flow, Style, Text};
 
@@ -68,6 +68,11 @@ pub struct Member {
     pub who: String,
     pub traits: String,
     pub face: Option<[f32; 4]>,
+    /// Step 5 (`ChooseHome`'s `.person`): "59 · Estate Gardens Manager", their bonds in the household ("Partner of
+    /// Quentin"), their traits and then their perks (true) as chips.
+    pub about: String,
+    pub bonds: String,
+    pub chips: Vec<(String, bool)>,
 }
 
 /// A household offered in step 4 (`ChooseHousehold`'s card): its home's key (`homeKey`), name, street and place, its
@@ -83,41 +88,78 @@ pub struct Offer {
     pub members: Vec<Member>,
 }
 
-/// Step 5 as `ChooseHome` shows it: whose, where they live, the home chosen (their own, or one for sale), the homes to
-/// choose from.
+/// Step 5 as `ChooseHome` shows it: whose, where they live, the home chosen (their own, or one for sale) with its
+/// choices and figures, the homes to choose from, and under the stage the shots and which homes are lit.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Home {
     pub family: String,
     pub members: Vec<Member>,
-    /// "Living at 4 Mill Lane".
+    /// "Living at 4 Mill Lane", or "Moving in".
     pub living: String,
-    /// The home chosen: its place, its name, what it is ("A flat · Floor 1", the house's kind) and a line of words.
+    /// The home group's eyebrow ("The home chosen", "Their home", "A home"), and its hint with none chosen.
+    pub heading: String,
+    pub hint: String,
+    /// "Start with" (0 the house, 1 an empty lot), when it can be chosen; the garden's size (its index) and its sizes
+    /// (each disabled when it does not fit), when it can be changed.
+    pub start_with: Option<usize>,
+    pub garden: Option<(usize, Vec<(&'static str, bool)>)>,
+    /// The home chosen's card: its place, its name, what it is (`.house`: "A flat · Floor 1", the house's name, "An
+    /// empty lot") and its words.
     pub area: String,
-    pub house: String,
-    pub price: String,
+    pub name: String,
+    pub kind: String,
     pub what: String,
-    /// Its figures (label, value: bedrooms, price, saved, to spend), a warning (too dear), what moving does.
-    pub lines: Vec<(String, String)>,
-    pub warn: String,
+    /// The chosen flat's building's flats to choose from (two or more).
+    pub flats: Vec<FlatPick>,
+    /// Its figures (`dl`: label, value, the small line under the value).
+    pub lines: Vec<(String, String, String)>,
+    /// Too dear; not enough beds.
+    pub warn: Vec<String>,
     pub note: String,
+    /// The closest neighbours ("The Nwosus", "3 Cedarwood Way").
+    pub neighbours: Vec<(String, String)>,
     /// The household stays in its own home.
     pub staying: bool,
-    /// The homes to choose from (`ChooseHome`'s list), and the one chosen (its key).
+    /// Move in is shut: why (its title), and whether it is (too dear, none chosen).
+    pub shut: Option<String>,
+    /// The homes to choose from (`ChooseHome`'s list) with its title, and the one chosen (its key).
+    pub list: String,
     pub rows: Vec<HomeRow>,
     pub chosen: String,
+    /// Under the stage: each area's name and its homes lit, the chip on (0 "Whole world", 1 + an area; None: the camera
+    /// on the home chosen); whether "Within savings" / "All for sale" is offered, all shown, and their counts.
+    pub areas: Vec<(String, usize)>,
+    pub chip: Option<usize>,
+    pub lit_choice: bool,
+    pub lit_all: bool,
+    pub within: usize,
+    pub for_sale: usize,
 }
 
-/// A home in step 5's list: its key, the building whose flats it is among (a header over the first of them), its
-/// line and the words under it, its price, whether it is beyond the household's savings, whether it is theirs.
+/// A flat of the chosen flat's building (`.flats` radio): its key, "Flat 2", "Floor 1 · 2 beds · $90,000", whether it
+/// is the one chosen and whether it is too dear.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct FlatPick {
+    pub key: String,
+    pub title: String,
+    pub sub: String,
+    pub on: bool,
+    pub dear: bool,
+}
+
+/// A home in step 5's list: its key and lot, the building whose flats it is among (a header over the first of them),
+/// its line and the words under it, its price, whether it is beyond the household's savings, theirs, a flat.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct HomeRow {
     pub key: String,
+    pub slot: usize,
     pub building: Option<String>,
     pub title: String,
     pub sub: String,
     pub price: String,
     pub dear: bool,
     pub own: bool,
+    pub unit: bool,
 }
 
 /// A tag over a lot of the stage's town (`TownStage`'s `LotLabel`, placed): its plot, words, kind (`home`, `sale`,
@@ -130,6 +172,8 @@ pub struct StageTag {
     pub kind: &'static str,
     pub at: [f32; 2],
     pub selected: bool,
+    /// Its lot is the one under the pointer (`.tag.hover`).
+    pub hover: bool,
 }
 
 /// Step 1's "Shape the land" (`CreateLand`'s Shape panel, `LandPalette`): whether it is up, the land surveyed for
@@ -203,9 +247,17 @@ pub enum Ask {
     /// Steps 3 to 5: the pointer came onto a lot's tag (its plot) or went off it (None): the tag's `mouseenter` and
     /// `mouseleave`, the lot hovered while the pointer is on its tag.
     TagHover(Option<usize>),
-    /// Step 5: a home chosen (its key), Move in.
+    /// Step 5: a home chosen (its key), Move in; the camera to the whole world (None) or an area; every home for sale
+    /// lit or only those within their savings; "Start with" an empty lot or the house; the garden's size (its index);
+    /// the list opened or closed; a home of the list looked at (its lot; None: none).
     Home(String),
     MoveIn,
+    Shot(Option<usize>),
+    LitAll(bool),
+    EmptyLot(bool),
+    Garden(usize),
+    HomesOpen(bool),
+    HomeHover(Option<usize>),
     /// Step 1: the land's choices or the brushes (Shape the land); the brush as the palette set it; undo, redo, the
     /// land put back as surveyed.
     Shape(bool),
@@ -266,8 +318,11 @@ pub struct Setup {
     pub residents: usize,
     /// Step 1's "Shape the land".
     pub shape: Shaping,
-    /// Step 5.
+    /// Step 5, and its list opened or closed by the player (None: as the canvas has it, open when narrow).
     pub home: Home,
+    pub homes_open: Option<bool>,
+    /// The list's row under the pointer as last told (`Ask::HomeHover`).
+    pub row_hover: Option<usize>,
     /// The stage's tags laid out, and the boxes over the town they keep clear of (interface px: left, top, right,
     /// bottom; as last laid out).
     pub tags: Vec<StageTag>,
@@ -297,11 +352,15 @@ pub struct Asked {
     pub no: String,
 }
 
+/// Steps 4 and 5's titles (`.town-name`, `.title`: 22 px at 750).
+const STEP_TITLE: Style = Style::new(22.0, 750).spaced(-0.02);
 /// The panel's padding (`--pad`).
 const PAD: f32 = 18.0;
 const EYEBROW_INK: Color = rgb(0x4a5163, 1.0);
 const LEDE_INK: Color = rgb(0x3b4254, 1.0);
-const SUB: Style = Style::new(10.5, 650);
+const SUB: Style = Style::new(10.5, 650).spaced(0.08);
+/// `.eyebrow`: the kit's small capitals, `letter-spacing: 0.08em` as today's.
+const EYEBROW: Style = crate::kit::theme::EYEBROW.spaced(0.08);
 
 /// The frame's padding (left, top, right, bottom) and the gap between the side panel and the view.
 const FRAME_PAD: [f32; 4] = [28.0, 20.0, 28.0, 24.0];
@@ -329,6 +388,8 @@ const CLOSE: f32 = 1000.0;
 thread_local! {
     /// Where the last layout put the stacked world (`stage_box`; set by the screen as it is built).
     static STACKED_STAGE: std::cell::Cell<Option<[f32; 4]>> = const { std::cell::Cell::new(None) };
+    /// The lot of step 5's list's row under the pointer, as this frame's list found it (`homes_list`).
+    static ROW_HOVER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 /// The side panel's width on a canvas `width` wide (`clamp(300px, 24%, 340px)`).
@@ -380,14 +441,16 @@ fn offer_width(canvas: f32) -> f32 {
 /// The New game screens for this frame (over the menu's backdrop or the stage's town, which the caller draws).
 pub fn screen(b: &mut Build, s: &mut Setup) {
     s.blocks.clear();
+    let from = s.asks.len();
     if s.creator.is_some() {
         create::screen(b, s);
         return;
     }
     ghost(b, s);
     if stacked(b.canvas()[0], s.step) {
-        tags(b, s);
+        let tag = tags(b, s);
         stacked_screen(b, s);
+        hovers(s, from, tag, ROW_HOVER.take());
         return;
     }
     let side_w = side_width(b.canvas()[0]);
@@ -398,11 +461,12 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
         .pad_ltrb(l, t, r, bottom)
         .gap(FRAME_GAP)
         .class("screen scaled setup");
-    tags(b, s);
+    let tag = tags(b, s);
     b.with(frame, |b| {
         side(b, s, side_w);
         view(b, s);
     });
+    hovers(s, from, tag, ROW_HOVER.take());
 }
 
 /// A mountain's ghost while it is dragged out: drawn over the land (`LandView::mountain`), and in the page as the TS's
@@ -420,14 +484,38 @@ fn ghost(b: &mut Build, s: &Setup) {
     }
 }
 
-/// A tag's pill: its padding (left, top, right, bottom), its dot and the gap after it, its title's and line's styles
-/// and the gap between them.
+/// A tag's pill (`TownStage`'s `.tag`): its padding (left, top, right, bottom), its dot and the ring round it (the dot's
+/// shadow), the gap after it, its title's and line's styles (`line-height: 1.15`), and the stem under it.
 const TAG_PAD: [f32; 4] = [9.0, 6.0, 12.0, 6.0];
-const TAG_DOT: f32 = 8.0;
+const TAG_DOT: f32 = 10.0;
+const TAG_RING: f32 = 3.0;
 const TAG_GAP: f32 = 8.0;
-const TAG_TITLE: Style = Style::new(12.0, 650);
-const TAG_SUB: Style = Style::new(11.0, 500);
-const TAG_LINES: f32 = 1.0;
+const TAG_TITLE: Style = Style {
+    line: 1.15,
+    ..Style::new(13.0, 700).spaced(-0.01)
+};
+const TAG_SUB: Style = Style {
+    line: 1.15,
+    ..Style::new(11.0, 550)
+};
+const TAG_STEM: [f32; 2] = [2.0, 9.0];
+/// `--tag-shadow`, `--tag-shadow-hover` and the selected tag's (CSS `0 6px 18px` at 28 %, `0 10px 26px` at 34 %,
+/// `0 10px 28px` of the accent at 45 %: ours has no colour, so a dark one a little fainter).
+const TAG_SHADOW: Shadow = Shadow {
+    blur: 9.0,
+    drop: 6.0,
+    alpha: 0.28,
+};
+const TAG_SHADOW_HOVER: Shadow = Shadow {
+    blur: 13.0,
+    drop: 10.0,
+    alpha: 0.34,
+};
+const TAG_SHADOW_SELECTED: Shadow = Shadow {
+    blur: 14.0,
+    drop: 10.0,
+    alpha: 0.3,
+};
 
 /// The size (interface px, its stem not in it) of the tag saying `title` over `sub`, as `tags` lays it out: what the
 /// stage's tags are laid out at (`menuScene`'s `ResizeObserver` measures the TS's).
@@ -440,26 +528,25 @@ pub fn tag_size(text: &mut Text, title: &str, sub: &str) -> [f32; 2] {
     let (mut w, mut h) = line(text, title, TAG_TITLE);
     if !sub.is_empty() {
         let (sw, sh) = line(text, sub, TAG_SUB);
-        (w, h) = (w.max(sw), h + TAG_LINES + sh);
+        (w, h) = (w.max(sw), h + sh);
     }
     [l + TAG_DOT + TAG_GAP + w + r, t + h.max(TAG_DOT) + bottom]
 }
 
-/// The stage's tags (`TownStage`'s `.tags`): each a pill standing on its stem's foot, centred across it, under the
-/// panels; a press asks for its lot.
-fn tags(b: &mut Build, s: &mut Setup) {
+/// The stage's tags (`TownStage`'s `.tags`): each a pill on a stem standing on its lot, centred across it, under the
+/// panels; the hovered one white and lifted (`.tag.hover`), the selected one the accent's and lifted (`.tag.selected`);
+/// a press asks for its lot.
+fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
     if s.tags.is_empty() {
-        if s.tag_hover.take().is_some() {
-            s.asks.push(Ask::TagHover(None));
-        }
-        return;
+        return None;
     }
     let (mut asked, mut hovered) = (None, None);
     b.with(El::new().key("tags").cover().class("tags"), |b| {
         for t in &s.tags {
+            // (The pin: the stem's foot 1 px over the lot's point, the tag on it; lifted together.)
             let anchor = El::column()
                 .key(t.plot)
-                .absolute(Some(t.at[0]), Some(t.at[1] - 10.0), None, None)
+                .absolute(Some(t.at[0]), Some(t.at[1] - 1.0), None, None)
                 .size(0.0, 0.0)
                 .align(AlignItems::CENTER)
                 .justify(JustifyContent::FLEX_END);
@@ -477,72 +564,98 @@ fn tags(b: &mut Build, s: &mut Setup) {
                 } else {
                     format!("{} · {}", t.title, t.sub)
                 };
-                let tag = El::row()
-                    .key("tag")
+                let (fill, shadow, lift) = if t.selected {
+                    (ACCENT, TAG_SHADOW_SELECTED, -4.0)
+                } else if t.hover {
+                    (SURFACE, TAG_SHADOW_HOVER, -3.0)
+                } else {
+                    (rgb(0xffffff, 0.93), TAG_SHADOW, 0.0)
+                };
+                let (title_ink, sub_ink) = if t.selected {
+                    (TEXT_INVERSE, rgb(0xffffff, 0.85))
+                } else {
+                    (TEXT_STRONG, TEXT_MUTED)
+                };
+                // shortcut: the selected tag is not drawn `scale(1.06)` larger (the kit has no transform; its layout
+                // size is what the scene places), only lifted; scale its draw if the pairs ever show it.
+                let pad = TAG_PAD;
+                let pin = El::column()
+                    .key("pin")
                     .fixed()
-                    .gap(TAG_GAP)
                     .align(AlignItems::CENTER)
-                    .pad_ltrb(TAG_PAD[0], TAG_PAD[1], TAG_PAD[2], TAG_PAD[3])
-                    .look(
-                        Look::fill(
-                            rgb(0xffffff, if t.selected { 0.98 } else { 0.88 }),
-                            RADIUS_PILL,
-                        )
-                        .border(
-                            1.0,
-                            if t.selected {
-                                ACCENT
-                            } else {
-                                GLASS_MENU_BORDER
-                            },
-                        ),
-                    )
-                    .access(Kind::Button, "")
-                    .named(&name)
-                    .class(&format!(
-                        "tag {}{}",
-                        t.kind,
-                        if t.selected { " selected" } else { "" }
-                    ))
-                    .sense(FOCUSABLE);
-                let r = b.with(tag, |b| {
-                    // (The ring is the dot's shadow in the TS: round it, not in the layout.)
-                    let w = TAG_DOT * 0.3;
-                    let ringed = El::new()
-                        .key("dot")
-                        .size(TAG_DOT + 2.0 * w, TAG_DOT + 2.0 * w)
-                        .margin(-w, -w, -w, -w)
+                    .shift(0.0, lift);
+                b.with(pin, |b| {
+                    let tag = El::row()
+                        .key("tag")
                         .fixed()
-                        .center()
-                        .bg(rgb(dot, ring), TAG_DOT / 2.0 + w);
-                    b.with(ringed, |b| {
-                        b.add(
-                            El::new()
-                                .size(TAG_DOT, TAG_DOT)
-                                .bg(rgb(dot, 1.0), TAG_DOT / 2.0),
-                        );
+                        .gap(TAG_GAP)
+                        .align(AlignItems::CENTER)
+                        .pad_ltrb(pad[0], pad[1], pad[2], pad[3])
+                        .look(Look::fill(fill, RADIUS_PILL).shadow(shadow))
+                        .access(Kind::Button, "")
+                        .named(&name)
+                        .class(&format!(
+                            "tag {}{}{}",
+                            t.kind,
+                            if t.hover { " hover" } else { "" },
+                            if t.selected { " selected" } else { "" }
+                        ))
+                        .sense(FOCUSABLE);
+                    let r = b.with(tag, |b| {
+                        // (The ring is the dot's shadow in the TS: round it, not in the layout.)
+                        let (d, w) = (TAG_DOT, TAG_RING);
+                        let ringed = El::new()
+                            .key("dot")
+                            .size(d + 2.0 * w, d + 2.0 * w)
+                            .margin(-w, -w, -w, -w)
+                            .fixed()
+                            .center()
+                            .bg(rgb(dot, ring), d / 2.0 + w);
+                        b.with(ringed, |b| {
+                            b.add(El::new().size(d, d).bg(rgb(dot, 1.0), d / 2.0));
+                        });
+                        b.with(El::column().key("text"), |b| {
+                            b.add(El::text(&t.title, TAG_TITLE, title_ink).key("title"));
+                            if !t.sub.is_empty() {
+                                b.add(El::text(&t.sub, TAG_SUB, sub_ink).key("sub"));
+                            }
+                        });
                     });
-                    b.with(El::column().key("text").gap(TAG_LINES), |b| {
-                        b.add(El::text(&t.title, TAG_TITLE, TEXT_STRONG).key("title"));
-                        if !t.sub.is_empty() {
-                            b.add(El::text(&t.sub, TAG_SUB, TEXT_MUTED).key("sub"));
-                        }
-                    });
+                    b.add(
+                        El::new()
+                            .key("stem")
+                            .size(TAG_STEM[0], TAG_STEM[1])
+                            .fixed()
+                            .bg(fill, 1.0)
+                            .through(),
+                    );
+                    if r.clicked {
+                        asked = Some(Ask::Tag(t.plot));
+                    }
+                    if r.hovered {
+                        hovered = Some(t.plot);
+                    }
                 });
-                if r.clicked {
-                    asked = Some(Ask::Tag(t.plot));
-                }
-                if r.hovered {
-                    hovered = Some(t.plot);
-                }
             });
         }
     });
-    if hovered != s.tag_hover {
-        s.tag_hover = hovered;
-        s.asks.push(Ask::TagHover(hovered));
-    }
     s.asks.extend(asked);
+    hovered
+}
+
+/// The tag or list row under the pointer told when it changes (`Ask::TagHover`, `Ask::HomeHover`), before what this
+/// frame's build asked from `from` on (a tag pressed tells its hover first).
+fn hovers(s: &mut Setup, from: usize, tag: Option<usize>, row: Option<usize>) {
+    let mut told = Vec::new();
+    if tag != s.tag_hover {
+        s.tag_hover = tag;
+        told.push(Ask::TagHover(tag));
+    }
+    if row != s.row_hover {
+        s.row_hover = row;
+        told.push(Ask::HomeHover(row));
+    }
+    s.asks.splice(from..from, told);
 }
 
 /// The panel down the left: the head (the way back, the step, the step's own head), then the choices.
@@ -607,8 +720,9 @@ fn head_of_step(b: &mut Build, s: &mut Setup) {
         Step::Streets | Step::Town => name_head(b, s),
         Step::Household => {
             b.add(
-                El::text(&s.name, HEADING, TEXT_STRONG)
+                El::text(&s.name, STEP_TITLE, TEXT_STRONG)
                     .leading(1.2)
+                    .margin(0.0, 2.0, 0.0, 0.0)
                     .key("town-name")
                     .class("town-name"),
             );
@@ -620,8 +734,9 @@ fn head_of_step(b: &mut Build, s: &mut Setup) {
         Step::Home => {
             let title = format!("Where will the {}s live?", s.home.family);
             b.add(
-                El::text(&title, HEADING, TEXT_STRONG)
+                El::text(&title, STEP_TITLE, TEXT_STRONG)
                     .leading(1.2)
+                    .margin(0.0, 2.0, 0.0, 0.0)
                     .key("title")
                     .wrapped()
                     .class("title"),
@@ -702,6 +817,9 @@ fn stacked_screen(b: &mut Build, s: &mut Setup) {
                     let id = b.id_of("stage");
                     STACKED_STAGE.set(b.rect(id));
                     b.add(share(El::new().key("stage")).through());
+                    if s.step == Step::Home {
+                        below(b, s);
+                    }
                 }
                 if let Some(m) = &s.making {
                     making(b, m);
@@ -1457,19 +1575,25 @@ fn household_panel(b: &mut Build, s: &mut Setup) {
     });
 }
 
-/// Step 5's panel: who moves in, and the home.
+/// Step 5's panel (`ChooseHome`): who moves in, the home chosen, the homes to choose from (first on a narrow canvas,
+/// where they are the main control, else last).
 fn home_panel(b: &mut Build, s: &mut Setup) {
+    let narrow = b.canvas()[0] <= STACKED;
+    if narrow {
+        homes_list(b, s, true);
+    }
     let h = &s.home;
-    group(b, &h.living, true, |b| {
+    let mut asks = Vec::new();
+    group(b, &h.living, !narrow, |b| {
         b.add(
-            El::text(&format!("The {}s", h.family), TITLE, TEXT_STRONG)
+            El::text(&format!("The {}s", h.family), Style::new(18.0, 750).spaced(-0.01), TEXT_STRONG)
                 .key("family")
                 .class("family"),
         );
         b.with(
             El::column()
                 .key("members")
-                .gap(6.0)
+                .gap(8.0)
                 .role("list")
                 .class("members"),
             |b| {
@@ -1482,24 +1606,7 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
                             .role("listitem"),
                         |b| {
                             face(b, m, 44.0);
-                            b.with(
-                                El::column()
-                                    .key("person")
-                                    .gap(2.0)
-                                    .grow()
-                                    .min_w(0.0)
-                                    .class("person"),
-                                |b| {
-                                    b.add(El::text(&m.who, STRONG, TEXT_STRONG).key("who").cut());
-                                    if !m.traits.is_empty() {
-                                        b.add(
-                                            El::text(&m.traits, SMALL, TEXT_MUTED)
-                                                .key("traits")
-                                                .cut(),
-                                        );
-                                    }
-                                },
-                            );
+                            person(b, m);
                         },
                     );
                 }
@@ -1513,143 +1620,413 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
             );
         }
     });
-    let title = if h.staying { "Their home" } else { "A home" };
+    let title = if h.heading.is_empty() { "A home" } else { h.heading.as_str() };
     group(b, title, false, |b| {
-        b.with(
-            El::column()
-                .key(("card", h.chosen.as_str()))
-                .gap(4.0)
-                .pad(12.0)
-                .look(surface())
-                .class("card"),
-            |b| {
-                sub(b, &h.area);
-                b.add(
-                    El::text(&h.house, STRONG, TEXT_STRONG)
-                        .key("house")
-                        .wrapped()
-                        .class("house"),
-                );
-                if !h.what.is_empty() {
-                    b.add(
-                        El::text(&h.what, SMALL, TEXT)
-                            .key("what")
-                            .wrapped()
-                            .class("what"),
-                    );
+        if !h.chosen.is_empty() {
+            if let Some(start) = h.start_with {
+                let mut chosen = start;
+                let options = [("The house", false), ("An empty lot", false)];
+                if b.segmented("Start with", &options, &mut chosen, true) {
+                    asks.push(Ask::EmptyLot(chosen == 1));
                 }
-                if !h.price.is_empty() {
-                    b.add(El::text(&h.price, SMALL, TEXT).key("price").class("price"));
-                }
-                for (label, value) in &h.lines {
-                    let row = El::row()
-                        .key(("line", label.as_str()))
-                        .gap(8.0)
-                        .justify(JustifyContent::SPACE_BETWEEN)
-                        .access(Kind::Box, &format!("{label} {value}"))
-                        .class("line");
-                    b.with(row, |b| {
-                        b.add(El::text(label, SMALL, TEXT_MUTED).key("dt"));
-                        b.add(El::text(value, Style::new(12.5, 650), TEXT_STRONG).key("dd"));
-                    });
-                }
-                if !h.warn.is_empty() {
-                    b.add(
-                        El::text(&h.warn, SMALL, BAD)
-                            .key("warn")
-                            .wrapped()
-                            .role("status")
-                            .access(Kind::Box, &h.warn)
-                            .class("warn"),
-                    );
-                }
-            },
-        );
-        if !h.note.is_empty() {
-            hint(b, &h.note);
+            }
+            if let Some((size, sizes)) = &h.garden {
+                let row = El::row()
+                    .key("lot-size")
+                    .gap(10.0)
+                    .align(AlignItems::CENTER)
+                    .justify(JustifyContent::SPACE_BETWEEN)
+                    .class("lot-size");
+                b.with(row, |b| {
+                    sub(b, "Garden");
+                    let mut chosen = *size;
+                    if b.segmented("Garden", sizes, &mut chosen, false) {
+                        asks.push(Ask::Garden(chosen));
+                    }
+                });
+            }
+            home_card(b, h, &mut asks);
+        } else if !h.hint.is_empty() {
+            hint(b, &h.hint);
         }
-        hint(
-            b,
-            "Once you move in, the other homes for sale find households too, but for a few.",
+        b.add(
+            El::text(
+                "Once you move in, the other homes for sale find households too, but for a few.",
+                Style::new(12.0, 500).italic(),
+                TEXT_MUTED,
+            )
+            .key("after")
+            .wrapped()
+            .leading(1.4)
+            .class("hint after"),
         );
     });
-    if !h.rows.is_empty() {
-        homes_list(b, s);
+    s.asks.extend(asks);
+    if !narrow {
+        homes_list(b, s, false);
     }
 }
 
-/// Step 5's homes as a list (`ChooseHome`'s `.homes` listbox): a building's flats under its name, each home a row to
-/// choose, its price and whether it is too dear.
-fn homes_list(b: &mut Build, s: &mut Setup) {
+/// A member of the household moving (`.person`): their name in bold and what they do, their bonds in the household in
+/// the accent, their traits and perks as chips.
+fn person(b: &mut Build, m: &Member) {
+    let el = El::column()
+        .key("person")
+        .gap(2.0)
+        .grow()
+        .min_w(0.0)
+        .class("person");
+    b.with(el, |b| {
+        let line = El::row()
+            .key("who")
+            .gap(4.0)
+            .align(AlignItems::BASELINE)
+            .access(Kind::Box, &format!("{} {}", m.name, m.about));
+        b.with(line, |b| {
+            b.add(El::text(&m.name, Style::new(13.0, 700), TEXT_STRONG).key("b"));
+            b.add(
+                El::text(&m.about, SMALL, TEXT_MUTED)
+                    .key("about")
+                    .cut()
+                    .class("about"),
+            );
+        });
+        if !m.bonds.is_empty() {
+            b.add(
+                El::text(&m.bonds, Style::new(12.0, 600), ACCENT)
+                    .key("bond")
+                    .wrapped()
+                    .class("bond"),
+            );
+        }
+        if !m.chips.is_empty() {
+            b.with(El::row().key("tags").gap(3.0).wrap().class("tags"), |b| {
+                for (i, (words, perk)) in m.chips.iter().enumerate() {
+                    let fill = if *perk {
+                        rgb(0xe9a23b, 0.16)
+                    } else {
+                        rgb(0x1d2230, 0.06)
+                    };
+                    b.add(
+                        El::text(words, Style::new(11.0, 600), LEDE_INK)
+                            .key(i)
+                            .pad_xy(7.0, 1.0)
+                            .bg(fill, RADIUS_PILL)
+                            .class(if *perk { "perk" } else { "trait" }),
+                    );
+                }
+            });
+        }
+    });
+}
+
+/// The home chosen (`.card`): its place, its name, what it is and its words, its building's other flats, its figures,
+/// what holds Move in back, what moving does, the closest neighbours.
+fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
+    let el = El::column()
+        .key(("card", h.chosen.as_str()))
+        .gap(6.0)
+        .class("card")
+        // (`swap`: in from 10 px right as it fades in, each home chosen.)
+        .enter(Move {
+            opacity: 0.0,
+            shift: [10.0, 0.0],
+            ms: 360.0,
+            delay: 0.0,
+        });
+    b.with(el, |b| {
+        sub(b, &h.area);
+        b.add(
+            El::text(&h.name, Style::new(20.0, 700).spaced(-0.02), TEXT_STRONG)
+                .key("h3")
+                .wrapped()
+                .class("name"),
+        );
+        if !h.kind.is_empty() {
+            b.add(
+                El::text(&h.kind, Style::new(14.0, 700), ACCENT)
+                    .key("house")
+                    .wrapped()
+                    .class("house"),
+            );
+        }
+        if !h.what.is_empty() {
+            b.add(
+                El::text(&h.what, Style::new(13.0, 500), rgb(0x4a5163, 1.0))
+                    .key("what")
+                    .wrapped()
+                    .leading(1.45),
+            );
+        }
+        if h.flats.len() > 1 {
+            let el = El::new()
+                .key("flats")
+                .grid(2)
+                .gap(5.0)
+                .role("radiogroup")
+                .named(&format!("Flats in {}", h.area))
+                .class("flats");
+            b.with(el, |b| {
+                for f in &h.flats {
+                    let (fill, ink, small) = if f.on {
+                        (ACCENT, TEXT_INVERSE, rgb(0xffffff, 0.85))
+                    } else {
+                        (rgb(0x1d2230, 0.05), TEXT_STRONG, TEXT_MUTED)
+                    };
+                    let mut el = El::column()
+                        .key(f.key.as_str())
+                        .pad_xy(9.0, 5.0)
+                        .bg(fill, RADIUS_MD)
+                        .access(Kind::Button, "")
+                        .role("radio")
+                        .named(&format!("{} {}", f.title, f.sub))
+                        .attr("aria-checked", f.on.to_string())
+                        .class(&format!("{}{}", if f.on { "on" } else { "" }, if f.dear { " dear" } else { "" }))
+                        .sense(FOCUSABLE);
+                    if f.dear {
+                        el = el.opacity(0.6);
+                    }
+                    let r = b.with(el, |b| {
+                        b.add(El::text(&f.title, Style::new(12.0, 700), ink).key("b"));
+                        b.add(El::text(&f.sub, Style::new(11.0, 500), small).key("small").cut());
+                    });
+                    if r.clicked && !f.on {
+                        asks.push(Ask::Home(f.key.clone()));
+                    }
+                }
+            });
+        }
+        // (`dl`: a grid of the labels' column and the values'.)
+        let dl = El::new()
+            .key("dl")
+            .style(|st| {
+                st.display = crate::layout::taffy::Display::Grid;
+                st.grid_template_columns = vec![
+                    crate::layout::taffy::prelude::auto(),
+                    crate::layout::taffy::prelude::fr(1.0),
+                ];
+                st.gap = crate::layout::taffy::Size {
+                    width: crate::layout::taffy::LengthPercentage::length(14.0),
+                    height: crate::layout::taffy::LengthPercentage::length(5.0),
+                };
+            })
+            .margin(0.0, 6.0, 0.0, 6.0)
+            .pad_xy(12.0, 10.0)
+            .bg(rgb(0x1d2230, 0.05), RADIUS_MD)
+            .class("dl");
+        b.with(dl, |b| {
+            for (label, value, small) in &h.lines {
+                b.add(
+                    El::text(label, Style::new(13.0, 500), TEXT_MUTED)
+                        .key(("dt", label.as_str()))
+                        .access(Kind::Box, &format!("{label} {value}"))
+                        .class("line"),
+                );
+                b.with(El::column().key(("dd", label.as_str())), |b| {
+                    b.add(El::text(value, Style::new(13.0, 650), TEXT_STRONG).key("v").wrapped());
+                    if !small.is_empty() {
+                        b.add(
+                            El::text(small, Style::new(11.5, 500), TEXT_MUTED)
+                                .key("parts")
+                                .wrapped()
+                                .class("parts"),
+                        );
+                    }
+                });
+            }
+        });
+        for w in &h.warn {
+            b.add(
+                El::text(w, Style::new(12.5, 600), BAD)
+                    .key(("warn", w.as_str()))
+                    .wrapped()
+                    .pad_xy(10.0, 8.0)
+                    .bg(rgb(0xec6a5c, 0.12), RADIUS_MD)
+                    .role("status")
+                    .access(Kind::Box, w)
+                    .class("warn"),
+            );
+        }
+        if !h.note.is_empty() {
+            hint(b, &h.note);
+        }
+        if !h.neighbours.is_empty() {
+            sub(b, "Closest neighbours");
+            let ul = El::column()
+                .key("near")
+                .gap(3.0)
+                .pad_ltrb(4.0, 0.0, 0.0, 0.0)
+                .role("list")
+                .class("near");
+            b.with(ul, |b| {
+                for (who, home) in &h.neighbours {
+                    let li = El::row()
+                        .key(who.as_str())
+                        .align(AlignItems::BASELINE)
+                        .role("listitem")
+                        .access(Kind::Box, &format!("{who} · {home}"));
+                    b.with(li, |b| {
+                        b.add(El::text("•", Style::new(13.0, 500), TEXT_STRONG).key("dot").w(14.0));
+                        b.add(El::text(who, Style::new(13.0, 700), TEXT_STRONG).key("b"));
+                        b.add(
+                            El::text(&format!(" · {home}"), Style::new(13.0, 500), TEXT_STRONG)
+                                .key("at")
+                                .cut(),
+                        );
+                    });
+                }
+            });
+        }
+    });
+}
+
+/// Step 5's homes as a list (`ChooseHome`'s `.homes` listbox) under a header that opens and closes it (open, and
+/// first in the panel, on a narrow canvas): a building's flats under its name, each home a row to choose, its price
+/// and whether it is too dear; the row under the pointer looks at its home on the stage.
+fn homes_list(b: &mut Build, s: &mut Setup, narrow: bool) {
     let h = &s.home;
-    let mut asked = None;
-    group(b, "Homes to choose from", false, |b| {
+    if h.rows.is_empty() {
+        return;
+    }
+    let open = narrow || s.homes_open.unwrap_or(false);
+    let (mut asked, mut hovered) = (None, None);
+    if !narrow {
+        b.add(El::new().key("rule-list").h(1.0).w_full().fixed().bg(HAIRLINE, 0.0));
+    }
+    let el = El::column()
+        .key("list")
+        .gap(8.0)
+        .pad_ltrb(PAD, 12.0, PAD, 14.0)
+        .class("group list");
+    b.with(el, |b| {
+        let toggle = El::row()
+            .key("toggle")
+            .gap(8.0)
+            .pad_xy(0.0, 4.0)
+            .margin(0.0, -4.0, 0.0, -4.0)
+            .align(AlignItems::CENTER)
+            .access(Kind::Button, "")
+            .named(&h.list)
+            .attr("aria-expanded", open.to_string())
+            .attr("aria-controls", "home-list")
+            .class("toggle")
+            .sense(FOCUSABLE);
+        let r = b.with(toggle, |b| {
+            if let Some(id) = chevron(b, open) {
+                b.add(El::icon(id, 14.0, TEXT_STRONG).key("chevron"));
+            }
+            b.add(
+                El::text(&h.list.to_uppercase(), EYEBROW, EYEBROW_INK)
+                    .key("eyebrow")
+                    .grow()
+                    .class("eyebrow"),
+            );
+            b.add(
+                El::text(&h.rows.len().to_string(), Style::new(12.0, 700), TEXT_STRONG)
+                    .key("count")
+                    .pad_xy(8.0, 1.0)
+                    .bg(rgb(0x1d2230, 0.07), RADIUS_PILL)
+                    .class("count"),
+            );
+        });
+        if r.clicked && !narrow {
+            asked = Some(Ask::HomesOpen(!open));
+        }
+        if !open {
+            return;
+        }
         let list = El::column()
             .key("homes")
-            .gap(2.0)
+            .gap(1.0)
+            .pad(3.0)
+            .bg(rgb(0x1d2230, 0.04), RADIUS_MD)
             .role("listbox")
             .named("Homes to choose from")
+            .attr("id", "home-list")
             .class("homes");
-        b.with(list, |b| {
-            for r in &h.rows {
+        let rows = |b: &mut Build| {
+            let mut to = None;
+            for (i, r) in h.rows.iter().enumerate() {
                 if let Some(building) = &r.building {
                     b.add(
-                        El::text(building, SUB, TEXT_MUTED)
+                        El::text(building, Style::new(11.0, 700), TEXT_MUTED)
                             .key(("building", r.key.as_str()))
-                            .margin(0.0, 6.0, 0.0, 2.0)
+                            .pad_ltrb(9.0, 8.0, 9.0, 2.0)
+                            .role("presentation")
                             .class("building"),
                     );
                 }
                 let on = r.key == h.chosen;
+                let id = b.id_of(r.key.as_str());
+                let lit = !on && b.held(id).0;
                 let class = format!(
                     "option{}{}{}",
-                    if on { " on" } else { "" },
                     if r.dear { " dear" } else { "" },
-                    if r.own { " own" } else { "" }
+                    if r.own { " own" } else { "" },
+                    if r.unit { " unit" } else { "" }
                 );
+                let fill = if on {
+                    ACCENT
+                } else if lit {
+                    rgb(0xffffff, 0.75)
+                } else {
+                    CLEAR
+                };
                 let row = El::row()
                     .key(r.key.as_str())
-                    .gap(8.0)
-                    .pad_xy(8.0, 6.0)
+                    .gap(9.0)
+                    .pad_ltrb(if r.unit { 18.0 } else { 9.0 }, 6.0, 9.0, 6.0)
                     .align(AlignItems::CENTER)
-                    .look(if on {
-                        Look::fill(rgb(0xffffff, 0.9), RADIUS_MD).border(1.0, ACCENT)
-                    } else {
-                        Look::fill(rgb(0xffffff, 0.0), RADIUS_MD)
-                    })
+                    .bg(fill, RADIUS_MD - 3.0)
                     .access(Kind::Button, "")
                     .role("option")
                     .named(format!("{} {}", r.title, r.price).trim())
                     .attr("aria-selected", on.to_string())
                     .attr("data-home", r.key.clone())
                     .class(&class)
-                    .sense(FOCUSABLE);
+                    .sense(FOCUSABLE | sense::KEYS);
+                let (ink, small) = if on {
+                    (TEXT_INVERSE, rgb(0xffffff, 0.85))
+                } else {
+                    (TEXT_STRONG, TEXT_MUTED)
+                };
                 let pressed = b.with(row, |b| {
+                    // (A home for sale amber, one too dear a stone ring, their own the home's blue.)
+                    let dot = El::new().key("dot").size(9.0, 9.0).fixed();
+                    b.add(if r.own {
+                        dot.bg(rgb(0x5b7cfa, 1.0), 4.5)
+                    } else if r.dear {
+                        dot.bg(CLEAR, 4.5).border(1.5, rgb(0xaaa498, 1.0))
+                    } else {
+                        dot.bg(rgb(0xffc761, 1.0), 4.5)
+                    });
                     b.with(
                         El::column()
                             .key("addr")
-                            .gap(1.0)
                             .grow()
                             .min_w(0.0)
                             .class("addr"),
                         |b| {
-                            b.add(El::text(&r.title, STRONG, TEXT_STRONG).key("t").cut());
-                            b.add(El::text(&r.sub, SMALL, TEXT_MUTED).key("s").cut());
+                            b.add(El::text(&r.title, Style { line: 1.2, ..Style::new(13.0, 700) }, ink).key("t").cut());
+                            b.add(El::text(&r.sub, Style { line: 1.2, ..Style::new(11.0, 500) }, small).key("s").cut());
                         },
                     );
                     b.with(
                         El::column()
                             .key("price")
+                            .fixed()
                             .align(AlignItems::FLEX_END)
                             .class("price"),
                         |b| {
+                            let price_ink = if r.dear && !on { TEXT_MUTED } else { ink };
                             if !r.price.is_empty() {
                                 b.add(
-                                    El::text(&r.price, Style::new(12.5, 650), TEXT_STRONG).key("p"),
+                                    El::text(&r.price, Style { line: 1.2, ..Style::new(13.0, 650).tabular() }, price_ink)
+                                        .key("p"),
                                 );
                             }
                             if r.dear {
-                                b.add(El::text("too dear", SMALL, BAD).key("d"));
+                                b.add(El::text("too dear", Style { line: 1.2, ..Style::new(11.0, 500) }, small).key("d"));
                             }
                         },
                     );
@@ -1657,10 +2034,259 @@ fn homes_list(b: &mut Build, s: &mut Setup) {
                 if pressed.clicked && !on {
                     asked = Some(Ask::Home(r.key.clone()));
                 }
+                if pressed.hovered || pressed.focused {
+                    hovered = Some(r.slot);
+                }
+                // (The keys go along the list, as the listbox's: the row reached looked at on the stage.)
+                let step: isize = match pressed.key.as_deref() {
+                    Some("ArrowDown") => 1,
+                    Some("ArrowUp") => -1,
+                    Some("PageDown") => 8,
+                    Some("PageUp") => -8,
+                    Some("Home") => -(i as isize),
+                    Some("End") => (h.rows.len() - 1 - i) as isize,
+                    _ => 0,
+                };
+                if step != 0 {
+                    to = Some((i as isize + step).clamp(0, h.rows.len() as isize - 1) as usize);
+                }
+            }
+            if let Some(to) = to {
+                let id = b.id_of(h.rows[to].key.as_str());
+                b.focus(Some(id));
+                hovered = Some(h.rows[to].slot);
+            }
+        };
+        // (Its own scroll up to 320 px beside the world; as long as the panel lets it be on a narrow canvas.)
+        if narrow {
+            b.with(list, rows);
+        } else {
+            b.scroll(list.max_h(320.0), rows);
+        }
+        hint(b, "↑ ↓ look along the list · Enter choose");
+    });
+    ROW_HOVER.set(hovered);
+    s.asks.extend(asked);
+}
+
+/// The list's chevron (`icon.ui.chevron` turned: right while the list is closed, down while it is open).
+fn chevron(b: &mut Build, open: bool) -> Option<u32> {
+    let (name, d) = if open {
+        ("setup.chevron.down", "m6 9 6 6 6-6")
+    } else {
+        ("setup.chevron.right", "m9 6 6 6-6 6")
+    };
+    Some(b.ui.drawings.named(name).unwrap_or_else(|| {
+        let mut drawing = Drawing::new([0.0, 0.0, 24.0, 24.0]);
+        drawing.stroke(d, TEXT, 1.8);
+        b.ui.drawings.name(name, drawing)
+    }))
+}
+
+/// Under step 5's stage (`ChooseHome`'s `.below`, at the stage's bottom left): the chips that glide to the whole world,
+/// the main town and each village (each with its homes lit), the choice of which homes are lit, and the legend (not
+/// on a narrow canvas). The tags keep clear of it.
+fn below(b: &mut Build, s: &mut Setup) {
+    let h = &s.home;
+    if h.areas.is_empty() && h.rows.is_empty() {
+        return;
+    }
+    let narrow = b.canvas()[0] <= STACKED;
+    let mut asks = Vec::new();
+    let el = El::column()
+        .key("below")
+        .absolute(Some(0.0), None, None, Some(0.0))
+        .style(|st| {
+            st.max_size.width = crate::layout::taffy::LengthPercentageAuto::percent(1.0)
+        })
+        .gap(8.0)
+        .align(AlignItems::FLEX_START)
+        .class("below")
+        .enter(Move::RISE);
+    let r = b.with(el, |b| {
+        let bar = El::row()
+            .key("jump")
+            .gap(6.0)
+            .wrap()
+            .role("toolbar")
+            .named("Look at")
+            .class("jump");
+        b.with(bar, |b| {
+            let town = b.ui.drawings.named("icon.ui.town");
+            if chip(b, ("world", "Whole world"), town, None, h.chip == Some(0), None) {
+                asks.push(Ask::Shot(None));
+            }
+            let tip = if h.lit_choice && !h.lit_all {
+                "within their savings"
+            } else {
+                "for sale"
+            };
+            for (k, (name, n)) in h.areas.iter().enumerate() {
+                let count = (*n > 0).then(|| (*n, format!("{n} {tip}")));
+                if chip(b, ("area", name), None, count, h.chip == Some(k + 1), None) {
+                    asks.push(Ask::Shot(Some(k)));
+                }
+            }
+        });
+        let key = El::row()
+            .key("key")
+            .gap(6.0)
+            .wrap()
+            .align(AlignItems::CENTER)
+            .class("key");
+        b.with(key, |b| {
+            if h.lit_choice {
+                let group = El::row()
+                    .key("lit")
+                    .gap(6.0)
+                    .wrap()
+                    .role("radiogroup")
+                    .named("Homes lit on the map")
+                    .class("jump");
+                b.with(group, |b| {
+                    let within = Some((h.within, String::new()));
+                    if chip(b, ("lit", "Within savings"), None, within, !h.lit_all, Some(!h.lit_all)) {
+                        asks.push(Ask::LitAll(false));
+                    }
+                    let all = Some((h.for_sale, String::new()));
+                    if chip(b, ("lit", "All for sale"), None, all, h.lit_all, Some(h.lit_all)) {
+                        asks.push(Ask::LitAll(true));
+                    }
+                });
+            }
+            if !narrow {
+                legend(b, h);
             }
         });
     });
-    s.asks.extend(asked);
+    if let Some([x, y, w, hh]) = b.rect(r.id) {
+        s.blocks.push([x, y, x + w, y + hh]);
+    }
+    s.asks.extend(asks);
+}
+
+/// A chip under the stage (`.chip`): its words (keyed by `key`), an icon before them, a count after them (with its
+/// title), whether it is on; `radio`: a radio (its `aria-checked`) rather than a button (`aria-pressed`). Pressed.
+fn chip(
+    b: &mut Build,
+    key: (&str, &str),
+    icon: Option<u32>,
+    count: Option<(usize, String)>,
+    on: bool,
+    radio: Option<bool>,
+) -> bool {
+    let words = key.1;
+    let id = b.id_of(("chip", key.0, words));
+    let lit = !on && b.held(id).0;
+    let (fill, ink, border) = if on {
+        (ACCENT, TEXT_INVERSE, CLEAR)
+    } else if lit {
+        (SURFACE, TEXT_STRONG, GLASS_MENU_BORDER)
+    } else {
+        (GLASS_MENU, TEXT_STRONG, GLASS_MENU_BORDER)
+    };
+    let mut el = El::row()
+        .key(("chip", key.0, words))
+        .gap(6.0)
+        .h(32.0)
+        .pad_xy(12.0, 0.0)
+        .align(AlignItems::CENTER)
+        .fixed()
+        .look(Look {
+            paint: Paint::Glass,
+            ..Look::fill(fill, RADIUS_PILL)
+                .border(1.0, border)
+                .shadow(SHADOW_SM)
+        })
+        .access(Kind::Button, words)
+        .class(if on { "chip on" } else { "chip" })
+        .sense(FOCUSABLE);
+    el = match radio {
+        Some(checked) => el.role("radio").attr("aria-checked", checked.to_string()),
+        None => el.attr("aria-pressed", on.to_string()),
+    };
+    b.with(el, |b| {
+        if let Some(icon) = icon {
+            b.add(El::icon(icon, 14.0, ink).key("icon"));
+        }
+        b.add(El::text(words, Style::new(13.0, 650), ink).key("words"));
+        if let Some((n, title)) = &count {
+            let fill = if on {
+                rgb(0xffffff, 0.25)
+            } else {
+                rgb(0xe9a23b, 0.3)
+            };
+            let mut n = El::text(&n.to_string(), Style::new(11.0, 750), ink)
+                .key("n")
+                .centered()
+                .min_w(18.0)
+                .pad_xy(5.0, 0.0)
+                .bg(fill, RADIUS_PILL)
+                .class("n");
+            if !title.is_empty() {
+                n = n.attr("title", title.clone());
+            }
+            b.add(n);
+        }
+    })
+    .clicked
+}
+
+/// What the colours on the stage say, and how the camera is moved (`.legend`).
+fn legend(b: &mut Build, h: &Home) {
+    let el = El::row()
+        .key("legend")
+        .gap(6.0)
+        .wrap()
+        .pad_xy(14.0, 7.0)
+        .align(AlignItems::CENTER)
+        .look(Look {
+            radius: RADIUS_PILL,
+            ..glass_menu()
+        })
+        .attr("aria-hidden", "true")
+        .class("legend menu-glass");
+    let ink = LEDE_INK;
+    let words = Style::new(12.0, 550);
+    b.with(el, |b| {
+        let swatch = |b: &mut Build, key: &str, dear: bool| {
+            let el = El::new().key(key).size(10.0, 10.0).fixed();
+            b.add(if dear {
+                el.margin(6.0, 0.0, 0.0, 0.0)
+                    .bg(CLEAR, 5.0)
+                    .border(1.5, rgb(0xaaa498, 1.0))
+            } else {
+                el.bg(rgb(0xffc761, 1.0), 5.0)
+            });
+        };
+        swatch(b, "sale", false);
+        let lit = if h.lit_choice {
+            "Within their savings"
+        } else {
+            "For sale"
+        };
+        b.add(El::text(lit, words, ink).key("lit"));
+        if h.lit_choice && h.lit_all {
+            swatch(b, "dear", true);
+            b.add(El::text("More than they have", words, ink).key("dear-words"));
+        }
+        b.add(
+            El::new()
+                .key("sep")
+                .size(1.0, 14.0)
+                .margin(4.0, 0.0, 4.0, 0.0)
+                .fixed()
+                .bg(HAIRLINE, 0.0),
+        );
+        b.add(
+            El::text(
+                "Click a home to look closer · drag to turn · right-drag to move · scroll to zoom",
+                words,
+                ink,
+            )
+            .key("how"),
+        );
+    });
 }
 
 /// A resident's face (`.face`): their portrait once drawn (an `img` in the mirror), else their initials.
@@ -1705,7 +2331,7 @@ fn view(b: &mut Build, s: &mut Setup) {
             if figures && !s.figures.is_empty() {
                 let stats = El::row()
                     .key("stats")
-                    .absolute(Some(0.0), Some(0.0), None, None)
+                    .absolute(Some(0.0), Some(6.0), None, None)
                     .gap(6.0)
                     .wrap()
                     .max_w(b.canvas()[0] * 0.45)
@@ -1717,14 +2343,16 @@ fn view(b: &mut Build, s: &mut Setup) {
                             .key(i)
                             .gap(4.0)
                             .pad_xy(10.0, 5.0)
-                            .look(
-                                Look::fill(rgb(0xfafbfd, 0.8), RADIUS_PILL)
-                                    .border(1.0, GLASS_MENU_BORDER),
-                            )
+                            .look(Look {
+                                paint: Paint::Glass,
+                                ..Look::fill(GLASS_MENU, RADIUS_PILL)
+                                    .border(1.0, GLASS_MENU_BORDER)
+                                    .shadow(SHADOW_SM)
+                            })
                             .access(Kind::Box, &format!("{bold} {words}"));
                         b.with(chip, |b| {
-                            b.add(El::text(bold, Style::new(12.5, 700), TEXT_STRONG).key("b"));
-                            b.add(El::text(words, Style::new(12.5, 550), TEXT).key("w"));
+                            b.add(El::text(bold, Style::new(12.0, 750), TEXT_STRONG).key("b"));
+                            b.add(El::text(words, Style::new(12.0, 550), LEDE_INK).key("w"));
                         });
                     }
                 });
@@ -1732,6 +2360,9 @@ fn view(b: &mut Build, s: &mut Setup) {
             actions(b, s);
             if s.step == Step::Household {
                 offer(b, s, Some(56.0));
+            }
+            if s.step == Step::Home {
+                below(b, s);
             }
             if let Some(m) = &s.making {
                 making(b, m);
@@ -1821,7 +2452,7 @@ fn actions(b: &mut Build, s: &mut Setup) {
                     "Move in →".to_string()
                 },
                 "btn primary move-in",
-                s.ready && !s.home.chosen.is_empty() && s.home.warn.is_empty(),
+                s.ready && s.home.shut.is_none(),
                 Ask::MoveIn,
             ),
         };
@@ -1953,6 +2584,7 @@ fn offer(b: &mut Build, s: &mut Setup, top: Option<f32>) {
             };
             let others = Button::new("Show others")
                 .tone(Tone::Ghost)
+                .small()
                 .with_icon(dice)
                 .disabled(s.all_shown)
                 .tip(tip)
@@ -2131,19 +2763,22 @@ fn own_card(b: &mut Build, own: Option<&Offer>, asks: &mut Vec<Ask>) {
 fn card(b: &mut Build, s: &mut Setup, i: usize) {
     let o = &s.offers[i];
     let focus = s.focus.as_deref() == Some(o.key.as_str());
+    // (Today's: white at 55 % in a hairline; looked at, white in the accent at 55 % with a 3 px ring of its tint; under
+    // the pointer white at 85 %.)
+    let id = b.id_of(o.key.as_str());
     let look = if focus {
         Look::fill(SURFACE, RADIUS_MD)
-            .border(1.5, ACCENT)
+            .border(1.0, rgb(0x5b7cfa, 0.55))
             .shadow(SHADOW_SM)
+    } else if b.held(id).0 {
+        Look::fill(rgb(0xffffff, 0.85), RADIUS_MD).border(1.0, HAIRLINE)
     } else {
-        surface()
+        Look::fill(rgb(0xffffff, 0.55), RADIUS_MD).border(1.0, HAIRLINE)
     };
     // (`min-width: 0`: its column's own width, as the TS's `minmax(…, 1fr)` tracks, its lines cut short within it.)
     let el = El::column()
         .key(o.key.as_str())
         .min_w(0.0)
-        .pad(10.0)
-        .gap(6.0)
         .look(look)
         .attr("data-home", o.key.clone())
         .class(if focus { "card focus" } else { "card" });
@@ -2152,7 +2787,8 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
         let name = format!("Look at the {}s' home", o.name);
         let pick = El::column()
             .key("pick")
-            .gap(6.0)
+            .gap(8.0)
+            .pad_ltrb(10.0, 10.0, 10.0, 4.0)
             .access(Kind::Button, "")
             .named(&name)
             .attr("aria-pressed", focus.to_string())
@@ -2199,7 +2835,10 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                     });
                 }
             });
-            b.add(El::text(&format!("The {}s", o.name), STRONG, TEXT_STRONG).key("name"));
+            // (`.info`: the name, where, who.)
+            let info = El::column().key("info").gap(2.0).min_w(0.0).class("info");
+            b.with(info, |b| {
+            b.add(El::text(&format!("The {}s", o.name), Style::new(14.0, 700), TEXT_STRONG).key("name"));
             let where_ = format!("{} · {}", o.street, o.place);
             b.with(
                 El::row()
@@ -2225,20 +2864,38 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                     }
                 },
             );
-            b.with(El::column().key("members").gap(1.0).class("members"), |b| {
-                for m in &o.members {
-                    let line = if m.traits.is_empty() {
-                        m.who.clone()
-                    } else {
-                        format!("{} · {}", m.who, m.traits)
-                    };
-                    b.add(
-                        El::text(&line, SMALL, TEXT)
+            b.with(
+                El::column()
+                    .key("members")
+                    .margin(0.0, 2.0, 0.0, 0.0)
+                    .class("members"),
+                |b| {
+                    // (Who in the ink, their traits muted: `.member` and its `em`.)
+                    let words = Style::new(12.5, 500);
+                    for m in &o.members {
+                        let line = if m.traits.is_empty() {
+                            m.who.clone()
+                        } else {
+                            format!("{} · {}", m.who, m.traits)
+                        };
+                        let row = El::row()
                             .key(m.name.as_str())
-                            .cut()
-                            .class("member"),
-                    );
-                }
+                            .min_w(0.0)
+                            .access(Kind::Box, &line)
+                            .class("member");
+                        b.with(row, |b| {
+                            b.add(El::text(&m.who, words, TEXT_STRONG).key("who").fixed());
+                            if !m.traits.is_empty() {
+                                b.add(
+                                    El::text(&format!(" · {}", m.traits), words, TEXT_MUTED)
+                                        .key("em")
+                                        .cut(),
+                                );
+                            }
+                        });
+                    }
+                },
+            );
             });
         });
         if r.clicked {
@@ -2247,6 +2904,7 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
         b.with(
             El::row()
                 .key("card-actions")
+                .pad_ltrb(8.0, 0.0, 8.0, 8.0)
                 .justify(JustifyContent::END)
                 .class("card-actions"),
             |b| {

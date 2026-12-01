@@ -8,6 +8,7 @@
 
 mod editor;
 mod faces;
+mod home;
 #[cfg(feature = "bench")]
 pub(crate) mod land_hooks;
 mod land_stage;
@@ -34,7 +35,7 @@ use client_render::frame::{Frame, Renderer};
 use client_render::pipelines::{Layouts, Set};
 use client_render::preview::stage::CreatorStage;
 use client_ui::screens::setup::{
-    Ask, Choices, Creator, Home, HomeRow, Making, Member, Offer, Setup, Step,
+    Ask, Choices, Creator, Making, Member, Offer, Setup, Step,
 };
 use client_worldgen::people::{
     NEIGHBOUR_CAP, People, households_at_most, people_streams, populate,
@@ -263,8 +264,16 @@ pub struct NewGame {
     land_due: bool,
     /// The land stage's changes counted when last filled.
     land_tick: u64,
-    /// The tags the step puts over the stage's town.
+    /// The tags the step puts over the stage's town, and those it puts only over the lot hovered or chosen (by plot).
     labels: Vec<Label>,
+    lot_labels: std::collections::BTreeMap<usize, Label>,
+    /// Step 5 (`ChooseHome`): the camera's shot with no home in focus (None the whole world, else an area), on the
+    /// home chosen instead (`close`), every home for sale lit (else only those within their savings), the house
+    /// cleared ("Start with: An empty lot").
+    home_area: Option<usize>,
+    home_close: bool,
+    lit_all: bool,
+    empty_lot: bool,
     /// What the stage shows for the tools (`__shell.setup.stage`, bench builds).
     #[cfg(feature = "bench")]
     stage_said: serde_json::Value,
@@ -383,6 +392,11 @@ impl NewGame {
             land_due: false,
             land_tick: 0,
             labels: Vec::new(),
+            lot_labels: Default::default(),
+            home_area: None,
+            home_close: false,
+            lit_all: false,
+            empty_lot: false,
             #[cfg(feature = "bench")]
             stage_said: serde_json::Value::Null,
             shown: 0,
@@ -859,8 +873,12 @@ impl NewGame {
                 .as_ref()
                 .and_then(|k| self.offer.iter().find(|h| home_key(**h) == *k))
                 .map(|h| h.slot),
-            // (A home chosen to move to: the camera goes to it.)
-            Step::Home => self.chosen.map(|h| h.slot),
+            // (A home chosen on the map or the list: the camera goes to it; a chip takes it back out.)
+            Step::Home => self
+                .chosen
+                .or(self.play)
+                .map(|h| h.slot)
+                .filter(|_| self.home_close),
             // (A problem pressed in the editor's list: its lot.)
             Step::Town => self.te.glide,
             _ => None,
@@ -894,9 +912,10 @@ impl NewGame {
             );
         #[cfg(feature = "bench")]
         let shot_box = [frame.left, frame.top, frame.right, frame.bottom].map(|v| v / k);
+        let area = self.home_area.filter(|_| self.ui.step == Step::Home);
         more |= self
             .stage
-            .frame(now, (width, height), frame, focus, reduced);
+            .frame(now, (width, height), frame, (focus, area), reduced);
         #[cfg(feature = "bench")]
         {
             let centre = self.centre_target().and_then(|[x, z]| {
@@ -916,8 +935,21 @@ impl NewGame {
             let order = |kind: &str| TAG_ORDER.iter().position(|k| *k == kind).unwrap_or(3) as f64;
             // (None while a tool of the editor's is in hand, as `TownStage`'s.)
             let hand = self.te.tool_in_hand();
-            let labels: Vec<(usize, f64, bool, &str, &str)> = self
-                .labels
+            let selected = match self.ui.step {
+                Step::Home => self.chosen.or(self.play).map(|h| h.slot),
+                _ => focus,
+            };
+            // (The step's own tags, and the hovered and chosen lots' if they have one of their own.)
+            let hover = self.stage.hover;
+            let mut shown: Vec<&Label> = self.labels.iter().collect();
+            for plot in [selected, hover].into_iter().flatten() {
+                if !shown.iter().any(|l| l.plot == plot)
+                    && let Some(l) = self.lot_labels.get(&plot)
+                {
+                    shown.push(l);
+                }
+            }
+            let labels: Vec<(usize, f64, bool, &str, &str)> = shown
                 .iter()
                 .filter(|_| !hand)
                 .map(|l| {
@@ -931,10 +963,6 @@ impl NewGame {
                 .iter()
                 .map(|b| b.map(|v| f64::from(v) * s))
                 .collect();
-            let selected = focus.or(self
-                .play
-                .filter(|_| self.ui.step == Step::Home)
-                .map(|h| h.slot));
             // (Measured in interface px; the scene lays out in CSS px times `k`.)
             let mut measure = |title: &str, sub: &str| {
                 client_ui::screens::setup::tag_size(text, title, sub).map(|v| f64::from(v) * s)
@@ -943,7 +971,7 @@ impl NewGame {
                 .tags(&labels, selected, &blocks, k, &mut measure)
                 .into_iter()
                 .filter_map(|(plot, at)| {
-                    let l = self.labels.iter().find(|l| l.plot == plot)?;
+                    let l = shown.iter().find(|l| l.plot == plot)?;
                     Some(client_ui::screens::setup::StageTag {
                         plot,
                         title: l.title.clone(),
@@ -951,6 +979,7 @@ impl NewGame {
                         kind: l.kind,
                         at: [(at[0] / s) as f32, (at[1] / s) as f32],
                         selected: Some(plot) == selected,
+                        hover: Some(plot) == hover,
                     })
                 })
                 .collect()
@@ -973,10 +1002,17 @@ impl NewGame {
                     };
                     self.ui.focus = clicked.and_then(offered);
                 }
+                // (A home on the lot chosen and the camera in to it; empty ground, or a lot with none: back out.)
                 Step::Home => {
-                    if let Some(slot) = clicked {
-                        self.click_home(slot);
-                    }
+                    let was = self.chosen;
+                    self.home_close = match clicked {
+                        Some(slot) => {
+                            self.click_home(slot);
+                            self.chosen.or(self.play).is_some_and(|h| h.slot == slot)
+                                || self.chosen != was
+                        }
+                        None => false,
+                    };
                 }
                 Step::Town => {
                     self.te.glide = None;
@@ -1019,6 +1055,10 @@ impl NewGame {
         if asks.is_empty() {
             return None;
         }
+        // (A tag or a row of step 5's list under the pointer changes only the stage's hover: nothing to fill.)
+        let fill = asks
+            .iter()
+            .any(|a| !matches!(a, Ask::TagHover(_) | Ask::HomeHover(_)));
         for ask in asks {
             #[cfg(feature = "bench")]
             self.heard.push(format!("{ask:?}"));
@@ -1115,11 +1155,24 @@ impl NewGame {
                 Ask::Play(key) => {
                     self.play = self.offer.iter().copied().find(|h| home_key(*h) == key);
                     self.chosen = None;
+                    self.empty_lot = false;
                     if self.play.is_some() {
-                        self.ui.step = Step::Home;
+                        self.open_home();
                     }
                 }
-                Ask::Home(key) => self.choose_home(&key),
+                Ask::Home(key) => {
+                    self.choose_home(&key);
+                    self.home_close = true;
+                }
+                Ask::Shot(area) => {
+                    (self.home_area, self.home_close) = (area, false);
+                    self.stage.reframe();
+                }
+                Ask::LitAll(all) => self.lit_all = all,
+                Ask::EmptyLot(empty) => self.empty_lot = empty,
+                Ask::Garden(i) => self.garden(i),
+                Ask::HomesOpen(open) => self.ui.homes_open = Some(open),
+                Ask::HomeHover(plot) => self.stage.tag_hover(plot),
                 Ask::Tag(plot) => self.stage.clicked = Some(Some(plot)),
                 Ask::TagHover(plot) => self.stage.tag_hover(plot),
                 Ask::Mode(i) => {
@@ -1181,7 +1234,9 @@ impl NewGame {
                 Ask::Hear => self.hear_sample(),
             }
         }
-        self.fill();
+        if fill {
+            self.fill();
+        }
         request
     }
 
@@ -1289,7 +1344,7 @@ impl NewGame {
                 home: self.chosen?,
                 household: self.own.clone()?,
                 from: None,
-                empty_lot: false,
+                empty_lot: self.empty_lot,
                 mode: self.mode,
                 lifespan: self.lifespan,
                 people_seed: Some(people_seed_of(&self.code.code())),
@@ -1387,7 +1442,30 @@ impl NewGame {
         }
         self.play = None;
         self.ui.focus = None;
+        self.open_home();
+    }
+
+    /// Step 5 opened (`ChooseHome` mounted): on the whole world, the homes within their savings lit.
+    fn open_home(&mut self) {
         self.ui.step = Step::Home;
+        (self.home_area, self.home_close, self.lit_all) = (None, false, false);
+        self.ui.homes_open = None;
+    }
+
+    /// Step 5: the chosen house's garden made size `i` (`GARDEN_SIZES`; `withGarden`: its lot cut again round the same
+    /// house, the lots along the street moved), unless it does not fit.
+    fn garden(&mut self, i: usize) {
+        let (Some(data), Some((town, key)), Some(home)) = (&self.data, &self.lived, self.chosen)
+        else {
+            return;
+        };
+        let Some(&size) = client_worldgen::housegen_types::GARDEN_SIZES.get(i) else {
+            return;
+        };
+        let next = client_worldgen::town::with_garden(&data.0.templates, town, home.slot, size);
+        if next != **town {
+            self.lived = Some((Arc::new(next), key.clone()));
+        }
     }
 
     /// A sample line in the member's own voice at their age (a baby's as the child they'll be): asked of the shell.
@@ -1483,7 +1561,8 @@ impl NewGame {
             home,
             household: household.household.clone(),
             from: Some(from),
-            empty_lot: false,
+            // (Staying in their own home, as it is; a flat is never an empty lot: `move_in_request`.)
+            empty_lot: self.empty_lot && home != from,
             mode: self.mode,
             lifespan: self.lifespan,
             people_seed: Some(people_seed_of(&self.code.code())),
@@ -2264,8 +2343,15 @@ impl NewGame {
             }
             Step::Household | Step::Home => {
                 u.ready = self.lived.is_some();
-                self.fill_people();
             }
+        }
+        // (Lots lit and the tags of a lot looked at only in steps 4 and 5: `fill_people` sets them.)
+        self.stage.marked.clear();
+        self.stage.dear.clear();
+        self.stage.outlines = false;
+        self.lot_labels.clear();
+        if matches!(self.ui.step, Step::Household | Step::Home) {
+            self.fill_people();
         }
     }
 
@@ -2335,6 +2421,7 @@ impl NewGame {
                     .collect::<Vec<_>>()
                     .join(", "),
                 face: faces.uv(look),
+                ..Member::default()
             }
         };
         let where_of = |h: HomeRef| {
@@ -2434,8 +2521,23 @@ impl NewGame {
                         sub: String::new(),
                         kind: "park",
                     });
+                } else if s.kind != SlotKind::House {
+                    // (A village's place: tagged only while it is looked at.)
+                    let place = where_of(HomeRef::house(slot)).1;
+                    self.lot_labels.insert(
+                        slot,
+                        Label {
+                            plot: slot,
+                            title: s.name.clone(),
+                            sub: place,
+                            kind: "park",
+                        },
+                    );
                 }
             }
+            // The households offered lit, every lot outlined (`ChooseHousehold`'s highlight).
+            self.stage.marked = self.offer.iter().map(|h| h.slot).collect();
+            self.stage.outlines = true;
         }
         u.all_shown = town.households.len() <= self.offer.len();
         u.mode = usize::from(self.mode == GameKind::Creative);
@@ -2495,203 +2597,23 @@ impl NewGame {
         if u.step == Step::Home
             && let Some((from, household)) = mover
         {
-            let street = from.map(|home| where_of(home).0).unwrap_or_default();
-            let money = |v: f64| client_logic::format::money(v, currency);
-            // (What they have saved: a Living game's homes for sale past it are too dear.)
-            let creative = self.mode == GameKind::Creative;
-            let jobs: Vec<client_worldgen::wealth::Member> = household
-                .members
-                .iter()
-                .map(|m| client_worldgen::wealth::Member {
-                    age: m.age,
-                    job: m.job.as_ref(),
-                })
-                .collect();
-            let savings = client_worldgen::wealth::savings_of(content, &jobs);
-            // The homes to choose from: their own, and every one for sale.
-            let choosable: Vec<&client_logic::homes::HomeOffer> = homes
-                .iter()
-                .filter(|o| Some(o.home) == from || held.binary_search(&o.key).is_err())
-                .collect();
-            let dear = |o: &client_logic::homes::HomeOffer| {
-                !creative && Some(o.home) != from && o.price > savings
-            };
-            let chosen = self
-                .chosen
-                .filter(|c| choosable.iter().any(|o| o.home == *c))
-                .or(from);
-            let staying = chosen.is_some() && chosen == from;
-            let area_of =
-                |o: &client_logic::homes::HomeOffer| where_of(HomeRef::house(o.home.slot)).1;
-            let bedrooms = |o: &client_logic::homes::HomeOffer| {
-                let n = client_base::js::number_to_string(o.bedrooms);
-                format!("{n} bedroom{}", if o.bedrooms == 1.0 { "" } else { "s" })
-            };
-            let rows = client_logic::homes::home_rows(
-                &choosable.iter().map(|o| (*o).clone()).collect::<Vec<_>>(),
-                from,
+            let home = home::step_five(
+                (content, t),
+                town,
+                (from, household),
+                (self.chosen, self.empty_lot, self.lit_all, self.mode),
+                (&homes[..], &held[..]),
+                &mut |m| member(m, faces),
             );
-            let for_sale = |slot: usize| {
-                rows.iter()
-                    .filter(|r| r.home.slot == slot && Some(r.home) != from)
-                    .count()
-            };
-            let rows: Vec<HomeRow> = rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| {
-                    let own = Some(r.home) == from;
-                    let first = i == 0
-                        || rows[i - 1].home.slot != r.home.slot
-                        || Some(rows[i - 1].home) == from;
-                    let building = (r.home.flat.is_some() && first).then(|| {
-                        let n = for_sale(r.home.slot);
-                        if own {
-                            r.lot.name.clone()
-                        } else {
-                            format!(
-                                "{} · {n} flat{} for sale",
-                                r.lot.name,
-                                if n == 1 { "" } else { "s" }
-                            )
-                        }
-                    });
-                    let title = match r.home.flat {
-                        None => r.name.clone(),
-                        Some(f) => format!(
-                            "Flat {} · {}",
-                            f + 1,
-                            client_logic::homes::storey_name(r.storey.unwrap_or(0.0))
-                        ),
-                    };
-                    HomeRow {
-                        key: r.key.clone(),
-                        building,
-                        title,
-                        sub: if own {
-                            "Their home".into()
-                        } else {
-                            format!("{} · {}", area_of(r), bedrooms(r))
-                        },
-                        price: if own || creative {
-                            String::new()
-                        } else {
-                            money(r.price)
-                        },
-                        dear: dear(r),
-                        own,
-                    }
-                })
-                .collect();
-            let picked = choosable.iter().find(|o| Some(o.home) == chosen);
-            let what = match picked {
-                Some(o) if o.home.flat.is_some() => format!(
-                    "A flat · {}",
-                    client_logic::homes::storey_name(o.storey.unwrap_or(0.0))
-                ),
-                Some(o) => client_worldgen::town::house_template(t, &o.lot.template, None)
-                    .map(|h| h.name.clone())
-                    .unwrap_or_else(|| "An empty lot".into()),
-                None => String::new(),
-            };
-            let cost = picked.map_or(chosen.map_or(0.0, price_of), |o| o.price);
-            let mut lines = Vec::new();
-            if let Some(o) = picked {
-                lines.push((
-                    "Bedrooms".to_string(),
-                    client_base::js::number_to_string(o.bedrooms),
-                ));
-            }
-            if !creative {
-                lines.push((
-                    if staying { "Bought for" } else { "Price" }.to_string(),
-                    money(cost),
-                ));
-                lines.push(("Saved".into(), money(savings)));
-            }
-            let spend = if creative {
-                "Free: this is a Creative game".to_string()
+            u.figures = home.figures;
+            (self.stage.marked, self.stage.dear) = (home.lit, home.dear);
+            labels.extend(home.labels);
+            self.lot_labels = home.lot_labels;
+            u.home = home.ui;
+            u.home.chip = if self.home_close {
+                None
             } else {
-                money(client_worldgen::wealth::household_funds(
-                    content, savings, cost, false,
-                ))
-            };
-            lines.push((
-                if staying { "To spend" } else { "To build with" }.to_string(),
-                spend,
-            ));
-            let family = household.name.clone();
-            let warn = if !creative && !staying && chosen.is_some() && cost > savings {
-                format!(
-                    "Too expensive: the {family}s have {} saved, {} short. Choose a home that costs less.",
-                    money(savings),
-                    money(cost - savings)
-                )
-            } else {
-                String::new()
-            };
-            let note = if staying || from.is_none() {
-                String::new()
-            } else {
-                format!(
-                    "Their home at {street} goes up for sale, and another household may move in."
-                )
-            };
-            // The tags (step 5): their own home, the one chosen, and the houses for sale they can afford.
-            if let Some(home) = from {
-                labels.push(Label {
-                    plot: home.slot,
-                    title: "Their home".into(),
-                    sub: street.clone(),
-                    kind: "home",
-                });
-            }
-            if let Some(chosen) = chosen.filter(|_| !staying) {
-                labels.push(Label {
-                    plot: chosen.slot,
-                    title: where_of(chosen).0,
-                    sub: "Their new home".into(),
-                    kind: "mine",
-                });
-            }
-            for o in &choosable {
-                if o.home.flat.is_none()
-                    && Some(o.home) != from
-                    && Some(o.home) != chosen
-                    && !dear(o)
-                {
-                    let title = if creative {
-                        "For sale".to_string()
-                    } else {
-                        format!("For sale · {}", money(o.price))
-                    };
-                    labels.push(Label {
-                        plot: o.home.slot,
-                        title,
-                        sub: bedrooms(o),
-                        kind: "sale",
-                    });
-                }
-            }
-            let (name, place, _) = chosen.map(where_of).unwrap_or_default();
-            u.home = Home {
-                family,
-                members: household.members.iter().map(|m| member(m, faces)).collect(),
-                living: if from.is_some() {
-                    format!("Living at {street}")
-                } else {
-                    "Moving in".into()
-                },
-                area: place,
-                house: name,
-                price: String::new(),
-                what,
-                lines,
-                warn,
-                note,
-                staying,
-                rows,
-                chosen: chosen.map(home_key).unwrap_or_default(),
+                Some(self.home_area.map_or(0, |a| a + 1))
             };
         }
     }

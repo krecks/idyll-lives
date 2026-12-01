@@ -33,6 +33,8 @@ pub struct Style {
     pub italic: bool,
     /// `font-family: ui-monospace`: each glyph centred in a cell `MONO_CELL` of the size wide.
     pub mono: bool,
+    /// `letter-spacing`, in em (after each glyph).
+    pub spacing: f32,
 }
 
 /// A monospaced cell's width as a share of the size (SF Mono's advance).
@@ -47,7 +49,14 @@ impl Style {
             line: 0.0,
             italic: false,
             mono: false,
+            spacing: 0.0,
         }
+    }
+
+    /// `letter-spacing: <em>em`.
+    pub const fn spaced(mut self, em: f32) -> Style {
+        self.spacing = em;
+        self
     }
 
     pub const fn italic(mut self) -> Style {
@@ -95,7 +104,7 @@ pub struct Mask {
     pub data: Vec<u8>,
 }
 
-type Key = (String, u32, u16, bool, u32, (bool, bool), Option<u32>, Flow);
+type Key = (String, u32, u16, bool, u32, (bool, bool, u32), Option<u32>, Flow);
 
 /// More kept shapings than this and all are let go (a screen holds a few hundred).
 const KEPT: usize = 4096;
@@ -173,7 +182,7 @@ impl Text {
             style.weight,
             style.tabular,
             style.line.to_bits(),
-            (style.italic, style.mono),
+            (style.italic, style.mono, style.spacing.to_bits()),
             width.map(f32::to_bits),
             flow,
         );
@@ -195,6 +204,11 @@ impl Text {
             })
             .cache_key_flags(CacheKeyFlags::DISABLE_HINTING)
             .font_features(features);
+        let attrs = if style.spacing != 0.0 {
+            attrs.letter_spacing(style.spacing)
+        } else {
+            attrs
+        };
         let line = self.line_height(style);
         let mut buffer = Buffer::new_empty(Metrics::new(style.size, line));
         buffer.set_wrap(if flow == Flow::Wrap {
