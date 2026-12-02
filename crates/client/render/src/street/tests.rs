@@ -869,3 +869,43 @@ fn only_a_model_drawn_group_by_group_has_its_far_version_far_off() {
         );
     }
 }
+
+/// A gate's leaf (`swing_gates`): it opens away from someone walking through its gateway, not for someone walking by
+/// along the fence, and shuts again once they are through.
+#[test]
+fn a_gate_swings_open_for_one_going_through_and_shuts_after() {
+    let leaf = GateLeaf {
+        axis: Axis::H,
+        centre: [10.5, 20.0],
+        hinge: [10.0, 20.0],
+        along: [1.0, 0.0],
+        first: 0,
+        rest: vec![10.0, 0.0, 20.0, 11.0, 0.0, 20.0, 11.0, 1.0, 20.0],
+        rest_normals: vec![0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0],
+        y: 0.0,
+        posts: Vec::new(),
+    };
+    let mut s = Swing {
+        leaf,
+        mesh: 0,
+        made: Vec::new(),
+        open: 0.0,
+        towards: 1.0,
+    };
+    let lead = client_scene::doors::door_lead(1.0);
+    // Walking by along the fence, a metre off it: shut.
+    let by = [8.0, 19.0, 13.0, 19.0, 0.0];
+    assert!(!s.step(&by, lead, 0.25));
+    assert_eq!(s.open, 0.0);
+    // Coming up to it from the -z side, their way through: it opens, towards +z, a step a frame.
+    let through = [10.5, 19.5, 10.5, 22.0, 0.0];
+    assert!(s.step(&through, lead, 0.25));
+    assert_eq!((s.open, s.towards), (0.25, 1.0));
+    while s.step(&through, lead, 0.25) {}
+    assert_eq!(s.open, 1.0);
+    // Through and gone: it shuts, the way it opened.
+    while s.step(&[], lead, 0.25) {}
+    assert_eq!((s.open, s.towards), (0.0, 1.0));
+    let (pos, _) = swung_gate(&s.leaf, smooth(0.0), s.towards);
+    assert_eq!(pos, s.leaf.rest);
+}

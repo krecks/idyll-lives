@@ -53,9 +53,10 @@ fn source(assets: Rc<Assets>, content: Rc<Content>, looks: HouseLooks) -> Source
     };
     let fence_styles = content.fence_styles.clone();
     let look = move |def: &str| -> Option<ObjectLook> {
-        // shortcut: a bike or scooter on another lot is the street's like any thing there (`parkedRides.ts` draws them
-        // apart): it stands at home while ridden too, in its model's own colours, and is not drawn where a rider left
-        // it out; draw them apart once residents ride (P3).
+        // (Not the bikes and e-scooters: they go off with their riders, `rides.rs`.)
+        if super::rides::rides(&content, def) {
+            return None;
+        }
         let d = content.object(def)?;
         let model = if d.model.is_empty() {
             format!("model.{def}")

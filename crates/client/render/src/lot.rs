@@ -1902,6 +1902,16 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// Placement `placement` out of sight (or shown again) as its instances' own `HIDDEN`: a veil over it still
+    /// hides it (a thing ridden off: `Contents::hide_ridden`).
+    pub fn set_placement_hidden(&mut self, placement: usize, hidden: bool) {
+        for &id in &self.placed[placement] {
+            self.core.instances.set_hidden(id, hidden);
+        }
+        self.sun.moved(false);
+        self.drawn = None;
+    }
+
     /// A new copy of `scene`'s template `template` at `m` with `flags`; its placement.
     pub fn add_placement(&mut self, template: usize, m: &[f32; 16], flags: u32) -> usize {
         let ids = place(

@@ -457,6 +457,16 @@ impl Life {
         self.chars.as_ref().map(|c| &c.rest_taken)
     }
 
+    /// The things ridden now (a bike, an e-scooter: stable ids), not drawn where they stand.
+    pub fn ridden(&self) -> Option<&std::collections::HashSet<i64>> {
+        self.chars.as_ref().map(|c| &c.ridden)
+    }
+
+    /// The rides left out by a place their riders are visiting (stable id: where, which way).
+    pub fn parked(&self) -> Option<&std::collections::HashMap<i64, scene::ParkedAt>> {
+        self.chars.as_ref().map(|c| &c.parked)
+    }
+
     /// The thread's time for the residents a frame (ms, smoothed): posed and brought to the lot.
     pub fn update_ms(&self) -> f64 {
         self.ms
