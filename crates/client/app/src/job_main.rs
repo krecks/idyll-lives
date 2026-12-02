@@ -37,6 +37,7 @@ fn run(kind: &str, pass: &mut Pass, input: &[u8]) -> Result<Vec<u8>, Stop> {
         "town-templates" => client_game::jobs::keep_templates(pass, input),
         // (A big world's grass field's land part, while the client builds the rest of the lot: U-07T.)
         "land-grass" => client_scene::nature::render_data::grass_job(input).map_err(Stop::Failed),
+        "land-shade" => client_render::ground::shade_job(input).map_err(Stop::Failed),
         #[cfg(feature = "bench")]
         "probe" => probe(pass, input),
         _ => {

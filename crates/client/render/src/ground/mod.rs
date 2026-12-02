@@ -95,9 +95,17 @@ impl<'w> Ground<'w> {
     /// The ground of `layout`'s land: every tile shaded (its two coarser levels made), the pads drawn and their mask,
     /// the maps' paths laid.
     pub fn new(layout: LandscapeLayout<'w>, looks: Looks) -> Ground<'w> {
+        Ground::shaded(layout, looks, None)
+    }
+
+    /// `new`, its tiles' shading taken from `shaded` (`tiles::shade_all` of the same land, made in a job worker: U-07T)
+    /// where it fits, else made here.
+    pub fn shaded(layout: LandscapeLayout<'w>, looks: Looks, shaded: Option<&[u8]>) -> Ground<'w> {
         let mut tiles = Tiles::new(&layout, looks.reach);
-        for k in 0..tiles.tiles.len() {
-            tiles.shade_tile(&layout, k);
+        if !shaded.is_some_and(|s| tiles.shade_from(s)) {
+            for k in 0..tiles.tiles.len() {
+                tiles.shade_tile(&layout, k);
+            }
         }
         let frame = tiles.frame.expect("laid");
         let mut pads = Pads::default();
@@ -674,3 +682,12 @@ fn alloc(core: &mut Core, gpu: &Gpu, n: u32, old: u32) -> u32 {
 
 #[cfg(test)]
 pub(crate) mod tests;
+
+/// The `land-shade` job (`job_main`'s `run`, U-07T): `input` is `land_world`'s JSON; the answer every ground tile shaded
+/// (`tiles::shade_all`), as `Ground::shaded` takes it.
+pub fn shade_job(input: &[u8]) -> Result<Vec<u8>, String> {
+    let world: client_base::protocol_world::WorldStructure =
+        serde_json::from_slice(input).map_err(|e| e.to_string())?;
+    let layout = LandscapeLayout::new(&world, client_scene::nature::Growth::default());
+    Ok(tiles::shade_all(&layout))
+}

@@ -1117,10 +1117,19 @@ async fn build(
         .and_then(|m| m.world.as_ref())
         .and_then(|l| l.size)
         == Some(WorldSize::Big);
-    let grass_asked = reach.filter(|_| big).and_then(|_| {
-        let input = serde_json::to_vec(&land_structure(&world)).ok()?;
-        LAND_JOBS.with(|j| Some(j.borrow().as_ref()?.ask("land-grass", input, None)))
-    });
+    let (shade_asked, grass_asked) = reach
+        .filter(|_| big)
+        .and_then(|_| {
+            let input = serde_json::to_vec(&land_structure(&world)).ok()?;
+            LAND_JOBS.with(|j| {
+                let [shade, grass] = j.borrow().clone()?;
+                Some((
+                    shade.ask("land-shade", input.clone(), None),
+                    grass.ask("land-grass", input, None),
+                ))
+            })
+        })
+        .unzip();
     // The street first (R-17): its slots are every lot's first, so its groups' vertices go into any lot as made.
     if let Some(street) = &street {
         let spent = || {
@@ -1187,6 +1196,14 @@ async fn build(
     let slot = scene.surface(Surface::of(&ground, layers));
     // A big world's land is its own ground (R-13): the blades only (made last: `lawn_on_land`); else the lawn round
     // the lot (H-05): the grass field (`client_render::lawn`) and its mesh, over the flat stand-in.
+    let shaded = match shade_asked {
+        Some(asked) => {
+            let got = asked.await;
+            turns.resumed();
+            got.ok()
+        }
+        None => None,
+    };
     let mut land = reach.filter(|_| big).map(|reach| {
         let stone = scene.surface(Surface::of(&or_white("material.wall.stone"), layers));
         land_ground(
@@ -1196,6 +1213,7 @@ async fn build(
             stone,
             reach,
             &quality,
+            shaded.as_deref(),
         )
     });
     let mut lawn = land.is_none().then(|| lawn_parts(&world, centre, slot));
@@ -1389,6 +1407,7 @@ fn land_ground(
     stone: u16,
     reach: [f64; 2],
     quality: &QualitySettings,
+    shaded: Option<&[u8]>,
 ) -> Land {
     let land: &'static client_base::protocol_world::WorldStructure =
         Box::leak(Box::new(land_structure(world)));
@@ -1401,7 +1420,8 @@ fn land_ground(
     };
     let layout = client_scene::nature::LandscapeLayout::new(land, growth);
     let datum = layout.pad_at(home[0], home[1]).unwrap_or(0.0);
-    let ground = Ground::new(
+    // (Its tiles' shading made in a job worker meanwhile, where it was: the same land, `Ground::shaded`.)
+    let ground = Ground::shaded(
         layout,
         Looks {
             slot,
@@ -1409,6 +1429,7 @@ fn land_ground(
             datum,
             reach,
         },
+        shaded,
     );
     // Its water (R-16): the flow worked out, the sheet, the ponds; the clouds' band's picture.
     let water = Water::new(&ground.layout, ground.tiles.frame.expect("laid"), datum);
@@ -1433,15 +1454,15 @@ fn lawn_structure(world: &World) -> client_base::protocol_world::WorldStructure 
 }
 
 thread_local! {
-    /// The job workers a big world's grass field's land part is made in while its lot builds (U-07T); None (a page
-    /// without the shell's files): made on this thread.
-    static LAND_JOBS: RefCell<Option<client_web::jobs::Jobs>> = const { RefCell::new(None) };
+    /// The job workers a big world's grass field's land part and its ground tiles' shading are made in, side by side,
+    /// while its lot builds (U-07T); None (a page without the shell's files): made on this thread.
+    static LAND_JOBS: RefCell<Option<[client_web::jobs::Jobs; 2]>> = const { RefCell::new(None) };
 }
 
-/// Big worlds' grass (its land part) made in job workers of `script` (`job-worker.js`) from now on.
+/// Big worlds' grass (its land part) and ground shading made in job workers of `script` (`job-worker.js`) from now on.
 pub fn land_jobs(script: &str) {
-    let jobs = client_web::jobs::Jobs::web(script, None, client_web::jobs::IDLE_MS);
-    LAND_JOBS.with(|j| *j.borrow_mut() = Some(jobs));
+    let jobs = || client_web::jobs::Jobs::web(script, None, client_web::jobs::IDLE_MS);
+    LAND_JOBS.with(|j| *j.borrow_mut() = Some([jobs(), jobs()]));
 }
 
 /// The ground's mesh this far round the lot's middle (m).

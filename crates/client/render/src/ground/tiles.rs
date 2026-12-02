@@ -333,6 +333,22 @@ pub fn heights_of(positions: &[f32]) -> Vec<f32> {
     positions.iter().skip(1).step_by(3).copied().collect()
 }
 
+/// Every tile of `layout`'s frame shaded (`Tiles::shade_tile`'s numbers): the tiles across (u32), then a tile at a time
+/// its colours' bytes (`bytes_of`) and its heights (f32). What the `land-shade` job sends back (U-07T).
+pub fn shade_all(layout: &LandscapeLayout) -> Vec<u8> {
+    let frame = TileFrame::of(layout);
+    let painter = layout.painter();
+    let mut out = (frame.count as u32).to_le_bytes().to_vec();
+    for k in 0..frame.count * frame.count {
+        let mut positions = frame.positions(k);
+        let mut colors = vec![0f32; positions.len() / 3 * 4];
+        painter.shade_terrain(&mut positions, &mut colors);
+        out.extend(bytes_of(&colors));
+        out.extend(heights_of(&positions).iter().flat_map(|h| h.to_le_bytes()));
+    }
+    out
+}
+
 /// The ground tiles of a landscape (see the file's comment).
 #[derive(Clone, Debug, Default)]
 pub struct Tiles {
@@ -404,6 +420,38 @@ impl Tiles {
         t.heights = Some(heights_of(&positions));
         self.make(k, 1);
         self.make(k, 2);
+    }
+
+    /// Every tile's heights and colours as `shade_all` sent them (a job worker's, the same land: U-07T) kept as
+    /// `shade_tile` keeps its own, the coarser levels made. False (nothing kept): they are not this frame's tiles.
+    pub fn shade_from(&mut self, shaded: &[u8]) -> bool {
+        let Some(frame) = self.frame else {
+            return false;
+        };
+        let per = frame.n * frame.n;
+        let tiles = frame.count * frame.count;
+        if shaded.len() != 4 + tiles * per * 8
+            || shaded[..4] != (frame.count as u32).to_le_bytes()
+            || self.tiles.len() != tiles
+        {
+            return false;
+        }
+        for (k, tile) in shaded[4..].chunks_exact(per * 8).enumerate() {
+            let (colours, heights) = tile.split_at(per * 4);
+            let t = &mut self.tiles[k];
+            t.kept = Some(colours.to_vec());
+            t.heights = Some(
+                heights
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|h| f32::from_le_bytes(*h))
+                    .collect(),
+            );
+            self.make(k, 1);
+            self.make(k, 2);
+        }
+        true
     }
 
     /// Tile `k`'s level `q` from its heights and colours as kept now: written into its mesh where it has one, else

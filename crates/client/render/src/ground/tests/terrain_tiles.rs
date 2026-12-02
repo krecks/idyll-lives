@@ -239,3 +239,32 @@ fn a_road_taken_on_draws_all_the_pads_again_for_its_later_blocks_too_a_stroke_on
         PadRedraw::All => panic!("a stroke draws the pads round it only"),
     }
 }
+
+/// The `land-shade` job (U-07T): the tiles shaded in a job worker from `land_world`'s JSON, taken by `shade_from`, are
+/// the ones the client shades from its own layout (its woods and lawns grown), to the byte, levels and all.
+#[test]
+fn the_land_shade_jobs_tiles_are_the_clients() {
+    let world = plain();
+    let mut page = LandscapeLayout::new(&world, Growth::default());
+    page.woods();
+    page.lawns(&world);
+    let mut own = Tiles::new(&page, [150.0, 350.0]);
+    for k in 0..own.tiles.len() {
+        own.shade_tile(&page, k);
+    }
+    let input = serde_json::to_vec(&client_scene::nature::render_data::land_world(&world)).unwrap();
+    let shaded = crate::ground::shade_job(&input).unwrap();
+    let mut taken = Tiles::new(&page, [150.0, 350.0]);
+    assert!(taken.shade_from(&shaded));
+    assert!(!own.tiles.is_empty());
+    for (a, b) in own.tiles.iter().zip(&taken.tiles) {
+        assert_eq!(a.kept, b.kept);
+        assert_eq!(
+            a.heights.as_ref().map(|h| h.iter().map(|v| v.to_bits()).collect::<Vec<_>>()),
+            b.heights.as_ref().map(|h| h.iter().map(|v| v.to_bits()).collect::<Vec<_>>())
+        );
+        assert_eq!(format!("{:?}", a.levels), format!("{:?}", b.levels));
+    }
+    // (Not this frame's tiles: nothing taken.)
+    assert!(!Tiles::new(&page, [150.0, 350.0]).shade_from(&shaded[..shaded.len() - 1]));
+}
