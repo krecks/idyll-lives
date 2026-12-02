@@ -205,3 +205,9 @@ Other:
 - [x] `rs-creator.mjs`'s card: the tool's (a random household's selected card below the pane's fold has no mirror size); cards wheeled into the pane: 6/6 worker, 6/6 main.
 - [x] The chosen empty house is laid as the player's (their car in its drive); a spliced lot's cars stand apart from the simulation's rows (`CarPoses::stand`); the menus' town draws its cars round its rig's target.
 - Open: the TS's stage draws the chosen lot without drive or front path (the RS's the simulation's: the largest share of the lot pairs left); a lived-in chosen home keeps the simulation's car (the TS's parks the player's there always); the ring's corners brighter on the RS. client.wasm 7,345,412 B gzip (+1.4 KB), client-shell unchanged.
+
+## After U-07S (2026-12-02, accepted, merged 4821b8519)
+- Chosen-home camera fixed (the rig now stands on the land's heights, as the TS's); panel scroll and rs-creator flake were the tools (rs-creator 6/6 both modes now). Spliced lots park the player's car.
+- Step 5 pairs with a home chosen 10.3–11.3 mean / 21–22 % (was 34–37): the TS stage draws the chosen lot without a drive or front path, the RS draws the simulation's. Choose which is right.
+- Open: a chosen home where a household lives keeps the sim's car (TS: the player's always parked); the selection ring's corners brighter on RS.
+- The M1 was unreachable (ssh and ping time out) for the whole run; everything built on this Mac.
