@@ -227,14 +227,12 @@ Other:
 - Release sizes on 8304ca10b: client 7,437,093 B gzip / 21.67 MB raw (ci-wasm-size passes); shell 84,136.
 - Next: the P4 re-check (check:P4c), pictures against a TS production build.
 
-<<<<<<< HEAD
 ## After U-08D (partial, branch `port/render-speed`; render-plan/notes/U-08D.md)
 - Done: no residents in the menus' town (town-day p99 361 → 31 ms); the house in view whole from the town view (overview pair 3.23 / 8.80 → 3.17 / 8.63 %, 783 m draws 865 → 770); gate swings; parked rides drawn by the lot (hidden while ridden, left out where a place leaves them); native GPU tests run (all pass).
 - Not met: 783 m draws 770 against 250 (draw commands cost almost no GPU; the TS draws 1,339); Medium GPU budget (unchanged, lawn/plants/MSAA/contact shading: a look decision); overview still outside the line (the TS's paving fault).
 - Open: 783 m frame p99 148–315 ms (TS 46) in the game's lot view with residents; parked rides' far version and paint; the gate's hand and sound.
-=======
+
 ## After U-08C (partial, branch `port/pictures`; render-plan/notes/U-08C.md)
 - Done: the stage's town is the same town (drafts bit-identical); the tags now pick the TS's lots (not held) with its edge look; text line heights at 1/64 px, panel borders, step 4's cards (Play at the foot, badge cut first, skin-tinted faces); quilt; ring; portraits after the sky; studio residents see the stage camera.
 - Pairs vs TS production: step 3 4.37 / 7.2 % (was 6.67 / 10.7), step 4 4.42 / 7.3 (8.30 / 13.3), step 5 3.91 / 6.3 (4.91 / 7.6), step 5 with a home 6.2–7.1 / 13–14 (9.6–10.9 / 20–21). Dev pages poses, poses-close, previews, catalogue inside the line.
 - Open: step 3's motorway cut short at the haze edge; a held clock for the creator stage pages (idle glance phase), then its collar; cosmic-text glyphs vs Chrome's; RS scroll thumbs at rest.
->>>>>>> port/pictures
