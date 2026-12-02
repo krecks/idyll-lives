@@ -17,7 +17,7 @@ use client_render::ground::paths::Painter;
 use client_render::ground::{Ground, Looks};
 use client_render::haze::LandHaze;
 use client_render::interact::mesh::{Mesh, shape};
-use client_render::interact::{Interact, Overlay, handles};
+use client_render::interact::{Interact, Overlay};
 use client_render::lot::{Camera, Light, Lot, Scene, Surface};
 use client_render::overview::UseOverlay;
 use client_render::pipelines::{Layouts, Set};
@@ -108,8 +108,6 @@ pub struct LandView {
     last: f64,
     /// The woods are grown again once the stroke's land is drawn (`stroke_done`).
     regrow: bool,
-    /// A mountain's ghost while it is dragged out (its lines, m) and the canvas's height (CSS px) its width is in.
-    mountain: (Vec<Vec<[f64; 3]>>, f64),
     /// Step 2's zones as set (the cells, columns, rows, the hatched cells), drawn by `uses`; the editor's ghosts; the
     /// scale (m a CSS px, in `town_ghosts::stepped`'s steps) they are drawn at; whether any of them changed since drawn.
     uses_in: Option<Uses>,
@@ -184,7 +182,6 @@ impl LandView {
             now: None,
             last: f64::NAN,
             regrow: false,
-            mountain: (Vec::new(), 1.0),
             uses_in: None,
             uses: UseOverlay::new(),
             ghosts: None,
@@ -340,14 +337,6 @@ impl LandView {
     pub fn cursor(&mut self, cursor: Option<LandCursor>) {
         if self.interact.cursor != cursor {
             self.interact.cursor = cursor;
-            self.interact.changed = true;
-        }
-    }
-
-    /// A mountain's ghost (`ghost_lines`; none: empty) on a canvas `height` CSS px high.
-    pub fn mountain(&mut self, lines: Vec<Vec<[f64; 3]>>, height: f64) {
-        if self.mountain.0 != lines {
-            self.mountain = (lines, height);
             self.interact.changed = true;
         }
     }
@@ -613,24 +602,11 @@ impl LandView {
             let mut lit = Lighting::default();
             lighting_at(light.minute, &LOOK, &mut lit);
             let ground = &d.ground.layout;
-            let mut lists = self
+            let lists = self
                 .interact
                 .meshes(camera.eye, camera.target, &lit, now, &|x, z| {
                     ground.height_at(x, z)
                 });
-            let (lines, height) = &self.mountain;
-            if !lines.is_empty() {
-                let (eye, target) = (camera.eye.map(f64::from), camera.target.map(f64::from));
-                let ahead = std::array::from_fn(|k| target[k] - eye[k]);
-                let length = ahead
-                    .iter()
-                    .map(|v: &f64| v * v)
-                    .sum::<f64>()
-                    .sqrt()
-                    .max(1e-9);
-                let px = 2.0 * (f64::from(camera.fov) / 2.0).tan() / height.max(1.0);
-                handles::ghost_lines(&mut lists[2], lines, eye, ahead.map(|v| v / length), px);
-            }
             overlay.upload(&renderer.gpu, &lists);
             renderer.gate.scene_changed();
         }

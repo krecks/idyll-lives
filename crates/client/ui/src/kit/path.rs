@@ -348,6 +348,8 @@ impl Drawing {
 pub struct Drawings {
     list: Vec<Drawing>,
     names: HashMap<String, u32>,
+    /// A mountain's ghost's lines while one is shown (`kit::ghost`, `Paint::Ghost`).
+    pub ghost: crate::kit::ghost::Lines,
 }
 
 impl Drawings {

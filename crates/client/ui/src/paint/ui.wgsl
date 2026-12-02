@@ -9,6 +9,8 @@
 //     halfway at extra.y of the way
 //   6 a rounded part of an image
 //   7 a ring's arc
+//   8 a segment of a mountain's ghost's line (`kit::ghost`): its ends in uv (canvas pixels), the line's width in
+//     params.x and its shadow's blur in params.w, whether it begins (1) or ends (2) its line in params.y
 // Colours are CSS values with straight alpha; the output is premultiplied and blended as the browser blends, in the
 // canvas' own (gamma) space.
 
@@ -81,6 +83,34 @@ fn premultiplied(c: vec4f) -> vec4f {
   return vec4f(c.rgb * c.a, c.a);
 }
 
+// erf(x), within 1.2e-4 (Winitzki's).
+fn erf(x: f32) -> f32 {
+  let a = 0.147;
+  let x2 = x * x;
+  return sign(x) * sqrt(1.0 - exp(-x2 * (1.2732395 + a * x2) / (1.0 + a * x2)));
+}
+
+// Kind 8: the line (its colour, `width` wide) over its drop shadow (the border's colour: the line's alpha blurred by a
+// Gaussian of `blur` across it). A pixel is the segment's whose nearest point is on it, and past an end only at its
+// line's own ends (round caps), so the segments of a line draw each pixel once.
+fn ghost_segment(v: V) -> vec4f {
+  let a = v.extra.xy;
+  let ab = v.extra.zw - a;
+  let p = v.pos.xy;
+  let t = dot(p - a, ab) / max(dot(ab, ab), 1e-6);
+  let ends = u32(v.params.y);
+  if (t < 0.0 && (ends & 1u) == 0u) || (t >= 1.0 && (ends & 2u) == 0u) {
+    return vec4f(0.0);
+  }
+  let d = length(p - a - ab * clamp(t, 0.0, 1.0));
+  let half = v.params.x * 0.5;
+  let line = clamp(half + 0.5 - d, 0.0, 1.0) * v.color.a;
+  let k = 1.0 / (max(v.params.w, 0.01) * 1.4142136);
+  let blurred = 0.5 * (erf((d + half) * k) - erf((d - half) * k)) * v.color.a;
+  let shadow = blurred * v.border.a * (1.0 - line);
+  return vec4f(v.color.rgb * line + v.border.rgb * shadow, line + shadow);
+}
+
 @fragment
 fn fs(v: V) -> @location(0) vec4f {
   let kind = v.params.z;
@@ -93,6 +123,9 @@ fn fs(v: V) -> @location(0) vec4f {
     let blur = v.params.w;
     let a = (1.0 - smoothstep(-blur, blur, sd(v.local, v.half - blur, v.params.x))) * v.color.a;
     return vec4f(v.color.rgb * a, a);
+  }
+  if kind == 8.0 {
+    return ghost_segment(v);
   }
   if kind >= 4.0 {
     let cover = clamp(0.5 - sd(v.local, v.half, v.params.x), 0.0, 1.0);
