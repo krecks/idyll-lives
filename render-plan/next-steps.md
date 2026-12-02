@@ -227,7 +227,6 @@ Other:
 - Release sizes on 8304ca10b: client 7,437,093 B gzip / 21.67 MB raw (ci-wasm-size passes); shell 84,136.
 - Next: the P4 re-check (check:P4c), pictures against a TS production build.
 
-<<<<<<< HEAD
 ## After U-08D (partial, branch `port/render-speed`; render-plan/notes/U-08D.md)
 - Done: no residents in the menus' town (town-day p99 361 → 31 ms); the house in view whole from the town view (overview pair 3.23 / 8.80 → 3.17 / 8.63 %, 783 m draws 865 → 770); gate swings; parked rides drawn by the lot (hidden while ridden, left out where a place leaves them); native GPU tests run (all pass).
 - Not met: 783 m draws 770 against 250 (draw commands cost almost no GPU; the TS draws 1,339); Medium GPU budget (unchanged, lawn/plants/MSAA/contact shading: a look decision); overview still outside the line (the TS's paving fault).
@@ -241,7 +240,7 @@ Other:
 ## Owner decision (2026-12-02 21:05)
 - Medium GPU budget: keep the TS's look (lawn, plants, MSAA, contact shading) at 3.0–4.0 ms rather than cut it to the 2.4–2.6 ms budget (TS 4.6–6.0 ms). The budget miss is accepted, not a P4/T-06 fault.
 - Also taken on the main session's recommendation: step 5's chosen lot keeps its drive and front path; the TS menus' paving under the land is not copied.
-=======
+
 ## After U-08A (branch `port/land-game`; render-plan/notes/U-08A.md)
 - Done: the world follows the home's pad after a stroke, undo or redo (`LotView::datum_moved`, the TS's `applyDatum`); that was also why the home's floors, porch and farm rows vanished after a raise across the road (the new pad's slab covered them). `land.mjs` checks the pad (0 m off after both built strokes).
 - Done: the range/peak ghost drawn by the interface (`Paint::Ghost`, UI kind 8) at the device's pixels, crisp as the TS's; shown in the game's Land tab too (`land.mjs` drags a range in play).
@@ -249,4 +248,3 @@ Other:
 - client 7,443,307 B gzip (+6.2 KB); shell 84,136 (unchanged).
 - Open: RS built-land strokes move less than the TS's (0.44 vs 0.61 m, 1.7 vs 2.4 m); one farm field drawn as grass (TS plowed rows); the settler made on the surveyed world (stale once the town is laid with other lots or roads); grass not regrounded after strokes; land.mjs TS/RS shots not pose-matched for pairs.
 
->>>>>>> port/land-game
