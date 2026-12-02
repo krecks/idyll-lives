@@ -472,6 +472,20 @@ impl<'w> Ground<'w> {
         any
     }
 
+    /// The datum taken on (`d`: the viewed lot's pad moved, `applyDatum`): the tiles and pads drawn that much lower from
+    /// now on, those drawn now moved down with them.
+    pub fn set_datum(&mut self, lot: &mut Lot, d: f64) {
+        let dy = (self.looks.datum - d) as f32;
+        self.looks.datum = d;
+        let Some(g) = &self.gpu else { return };
+        let ids: Vec<u32> = (g.instances.iter().copied())
+            .chain(g.pads.values().flatten().map(|(_, i)| *i))
+            .filter(|i| *i != NONE)
+            .collect();
+        lot.lift(false, &ids, dy);
+        lot.touch();
+    }
+
     /// A brush's stamp over the samples in `rect` (the field changed already): the tiles round it drawn again, only
     /// the level each draws, only the rows of it the stamp reached. Says the tiles it drew again.
     pub fn stamp(

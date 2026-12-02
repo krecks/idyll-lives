@@ -685,6 +685,24 @@ impl Plants {
         self.take_off(lot);
     }
 
+    /// The datum taken on (`d`: the viewed lot's pad moved, `applyDatum`): the copies drawn that much lower from now on,
+    /// those drawn now moved down with them.
+    pub fn set_datum(&mut self, lot: &mut Lot, d: f64) {
+        let dy = (self.datum - d) as f32;
+        self.datum = d;
+        let ids: Vec<u32> = (self.squares.iter().flat_map(|s| &s.ids))
+            .chain(
+                self.cells
+                    .iter()
+                    .flat_map(|c| c.trees.iter().chain(&c.cards)),
+            )
+            .chain(&self.lawn_hidden)
+            .copied()
+            .collect();
+        lot.lift(false, &ids, dy);
+        lot.touch();
+    }
+
     /// Every copy taken off `lot`, its region emptied (and given back, for `attach_in`).
     fn take_off(&mut self, lot: &mut Lot) -> Option<u32> {
         let region = self.region.take()?;

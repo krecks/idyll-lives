@@ -499,6 +499,7 @@ impl LotView {
                     renderer.gate.scene_changed();
                 }
                 street_on_land(self.ground.as_ref(), self.street.as_deref());
+                self.datum_moved(renderer);
             }
             Asked::Changed(rect, done) => {
                 let (Some(e), Some(ground), Some(lot)) =
@@ -537,6 +538,7 @@ impl LotView {
                 }
                 if regrow.is_some() {
                     street_on_land(self.ground.as_ref(), self.street.as_deref());
+                    self.datum_moved(renderer);
                 }
                 renderer.gate.scene_changed();
             }
@@ -556,6 +558,40 @@ impl LotView {
             }
             Asked::Toast(why) => g.session.toast(&why),
         }
+    }
+}
+
+impl LotView {
+    /// The viewed lot's pad moved with the land under the town (a stroke, an undo or a redo: `landUnderTown`'s
+    /// `applyDatum`): the world drawn at its new depth (the street, the ground and its pads, the water, the woods, the
+    /// lawn's grass), the lot staying at 0 on its pad, and the camera's target moved with the world so nothing jumps
+    /// (it then eases onto the ground under it).
+    fn datum_moved(&mut self, renderer: &mut Renderer) {
+        let (Some(street), Some(lot)) = (self.street.as_deref(), self.lot.as_mut()) else {
+            return;
+        };
+        let Some((was, now)) = street.borrow_mut().pad_again(lot) else {
+            return;
+        };
+        if let Some(ground) = &mut self.ground {
+            ground.set_datum(lot, now);
+        }
+        if let Some(water) = &mut self.water {
+            water.set_datum(lot, now);
+        }
+        if let Some(plants) = &mut self.plants {
+            plants.set_datum(lot, now);
+        }
+        let dy = was - now;
+        if let Some(lawn) = &mut lot.lawn {
+            // (Each patch's height, then its slopes.)
+            for h in lawn.field.ground.iter_mut().step_by(3) {
+                *h += dy as f32;
+            }
+            lawn.land_changed(&renderer.gpu, false);
+        }
+        self.play.orbit.target.y += dy;
+        renderer.gate.scene_changed();
     }
 }
 

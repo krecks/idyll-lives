@@ -803,6 +803,47 @@ impl Street {
         moved
     }
 
+    /// The focus lot's pad taken again from the street's surface (the land moved under it: `landUnderTown`'s
+    /// `applyDatum`): what the street draws now moved by the change, all but the lot's own share (planned at its own
+    /// 0). The pad before and now when it changed.
+    pub fn pad_again(&mut self, lot: &mut Lot) -> Option<(f64, f64)> {
+        let l = self.layout.as_mut()?;
+        let index = l.now.plots.iter().position(|p| p.id == self.focus)?;
+        let now = l.town.surface_mut()?.pad_y(index);
+        let was = self.pad.unwrap_or(0.0);
+        if Some(now) == self.pad {
+            return None;
+        }
+        self.pad = Some(now);
+        let dy = (was - now) as f32;
+        let mut ids: HashSet<u32> = HashSet::new();
+        for on in self.on.values_mut().chain(self.swap.iter_mut().map(|(_, on)| on)) {
+            ids.extend(&on.added.instances);
+            ids.extend(on.models.iter().flat_map(|(n, f)| n.iter().chain(f)));
+            ids.extend(on.glows.iter().chain(&on.pools));
+            ids.extend(on.cut.wholes.iter().chain(&on.cut.squares));
+            for at in on.at.iter_mut().flatten() {
+                at[1] += dy;
+            }
+            for s in &mut on.cut.spheres {
+                s[1] += dy;
+            }
+        }
+        for far in self.far.values() {
+            ids.extend(&far.added.instances);
+        }
+        if let Some((_, added, cut)) = self.lot_share.as_mut().and_then(|s| s.gates.as_mut()) {
+            ids.extend(&added.instances);
+            ids.extend(cut.wholes.iter().chain(&cut.squares));
+            for s in &mut cut.spheres {
+                s[1] += dy;
+            }
+        }
+        let ids: Vec<u32> = ids.into_iter().collect();
+        lot.lift(true, &ids, dy);
+        Some((was, now))
+    }
+
     /// Whether the street stands on `surface` (`standsOn`: solved the same, its copy being the street's own).
     pub fn stands_on(&self, surface: &client_worldgen::built_surface::BuiltSurface) -> bool {
         self.layout

@@ -244,6 +244,24 @@ impl Water {
         w
     }
 
+    /// The datum taken on (`d`: the viewed lot's pad moved, `applyDatum`): the sheet and the ponds drawn that much lower,
+    /// put up again at the next `sync`.
+    pub fn set_datum(&mut self, lot: &mut Lot, d: f64) {
+        self.datum = d;
+        self.sheet_dirty = true;
+        self.ponds_dirty.extend(self.ponds.keys().copied());
+        if let Some(g) = &self.gpu {
+            let size = self.frame.size as f32;
+            let sphere = [
+                self.frame.x0 as f32 + size / 2.0,
+                -d as f32,
+                self.frame.z0 as f32 + size / 2.0,
+                size * 0.75,
+            ];
+            lot.core.draws.set_sphere(g.region, sphere);
+        }
+    }
+
     /// The land its water flows on taken whole (`WaterFlowMap.setLand`; the same land again: kept), the sheet as it
     /// needs and every tile's ponds made again.
     pub fn set_land(&mut self, layout: &LandscapeLayout) {
