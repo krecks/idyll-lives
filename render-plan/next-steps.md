@@ -173,7 +173,7 @@ Other:
 
 ## After p4-small-4 (2026-12-01: U-07O accepted, U-07P accepted; merged 46cb9ba8b)
 - Land +1.4–2 lighter was the pair tools comparing against the TS dev server (source textures, mips averaged in gamma); against the TS production build the RS land is within 0.3–0.5 of 255. Stage and game pairs should be taken against a TS production build (`create.mjs --url`), with a fresh TS bench build so `?wind=` holds there too.
-- land.mjs --client rs: 3 faults left, all R-13 (street on the landscape's surface). The range ghost lines are softer than the TS's (drawn before the render scale/post chain; a screen-space line pipeline would match). The game's Land tab has no ghost on RS (`GameState::land_ghost` never set).
+- land.mjs --client rs: 3 faults left, all R-13 (street on the landscape's surface). [x] (U-08A) The range ghost lines are softer than the TS's (drawn before the render scale/post chain; a screen-space line pipeline would match). [x] (U-08A) The game's Land tab has no ghost on RS (`GameState::land_ghost` never set).
 - Shell 84,136 B gzip (+302 B for the `Path` mirror kind; baseline moved).
 - Open: ~~the hovered tag's own look (`.tag.hover`)~~ (U-07Q); RS streams fewer homes at the street camera (93–101 vs 111–116); garden-at-night pose not paired (`render.mjs --client rs --shots` timed out); rs-creator `--thread main` flaky (2 of 4 stopped at `.cards .card.selected` not visible).
 
@@ -217,12 +217,20 @@ Other:
 - The camera after Move in: the TS's −2.84 m (FIX-P4-A) is a transient before its datum is taken on; 3 s later it stands at −0.0006, where the RS stands from the start (0).
 - Game poses (village, bigworld; orbit, play, garden-night, down-day, 783 m, wide) identical before/after; town view draws 876 vs 892, GPU in the noise (another agent's browser ran the whole time).
 - client.wasm 7,350,869 B gzip (+5.5 KB; the CI baseline moved: it was 2 % behind since U-07Q); client-shell unchanged.
-- Open: the datum not following the home's pad after a stroke under it (the house keeps its height until built again); the home's floors, porch and farm rows not drawn after a raise across the road (base too, not looked into); the settler and the landscape still solve the surface twice a stroke (the street takes the landscape's).
+- Open: [x] (U-08A) the datum not following the home's pad after a stroke under it (the house keeps its height until built again); [x] (U-08A) the home's floors, porch and farm rows not drawn after a raise across the road (base too, not looked into); [x] (U-08A) the settler and the landscape still solve the surface twice a stroke (the street takes the landscape's).
 
 ## After p4-step3-r13 (2026-12-02: U-07T accepted, U-07U accepted; merged 8304ca10b)
 - Step 3 now faster than the TS: `--code` world RS 5.4–5.5 s median vs TS production 6.7 s; city world 5.7 vs 7.7 s (was 7.7 vs 5.8). Open: ktx2 maps decoded again per LotView (~0.45 s dev); ~0.7 s idle while the sim builds its World.
 - R-13: land.mjs --client rs ends with no faults, both thread modes; street and land on one surface; play camera on the landscape's ground (the TS's −2.84 m was a moment before its ease, both end at the ground).
-- Open: after a stroke under the home the house keeps its height until rebuilt (TS `applyDatum`); after a raise across the road the home's floors, porch and the farm's rows stop drawing (base too); `__camera` poses in game overridden by the glide back home.
+- Open: [x] (U-08A) after a stroke under the home the house keeps its height until rebuilt (TS `applyDatum`); [x] (U-08A) after a raise across the road the home's floors, porch and the farm's rows stop drawing (base too); `__camera` poses in game overridden by the glide back home.
 - Town view 783 m Medium GPU 11.05 vs base 10.38 ms (draws 876 vs 892) measured beside another agent: re-time quietly.
 - Release sizes on 8304ca10b: client 7,437,093 B gzip / 21.67 MB raw (ci-wasm-size passes); shell 84,136.
 - Next: the P4 re-check (check:P4c), pictures against a TS production build.
+
+## After U-08A (branch `port/land-game`; render-plan/notes/U-08A.md)
+- Done: the world follows the home's pad after a stroke, undo or redo (`LotView::datum_moved`, the TS's `applyDatum`); that was also why the home's floors, porch and farm rows vanished after a raise across the road (the new pad's slab covered them). `land.mjs` checks the pad (0 m off after both built strokes).
+- Done: the range/peak ghost drawn by the interface (`Paint::Ghost`, UI kind 8) at the device's pixels, crisp as the TS's; shown in the game's Land tab too (`land.mjs` drags a range in play).
+- Done: a settled stroke's surface solved once (the settler's handed to the ground): stroke end 58.9 vs 70.3 ms.
+- client 7,443,307 B gzip (+6.2 KB); shell 84,136 (unchanged).
+- Open: RS built-land strokes move less than the TS's (0.44 vs 0.61 m, 1.7 vs 2.4 m); one farm field drawn as grass (TS plowed rows); the settler made on the surveyed world (stale once the town is laid with other lots or roads); grass not regrounded after strokes; land.mjs TS/RS shots not pose-matched for pairs.
+
