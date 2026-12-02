@@ -2031,6 +2031,7 @@ impl NewGame {
             stage.touch();
         }
         let (yaw, draws) = stage.direct(now, studio.head_top(CreatorStage::ROW));
+        studio.viewer = Some(stage.viewer());
         if let Some(Some(r)) = studio.rows.get_mut(CreatorStage::ROW) {
             r.yaw = yaw;
         }

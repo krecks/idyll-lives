@@ -132,6 +132,9 @@ pub struct Studio {
     pub shading: Shading,
     /// The sky the lot has (`set_sky`).
     sky: Option<Rc<SkyFile>>,
+    /// The camera the residents see (`Studio.viewer`: the creator stage's, `CreatorStage::viewer`), their idle eyes
+    /// on it; None for the portraits, whose directions say where to look.
+    pub viewer: Option<[f32; 5]>,
 }
 
 impl Studio {
@@ -169,6 +172,7 @@ impl Studio {
             built_key: String::new(),
             shading: Shading::Soft,
             sky: None,
+            viewer: None,
         })
     }
 
@@ -281,7 +285,7 @@ impl Studio {
         }
         chars.directions.clone_from(&self.directions);
         chars.directions.resize(self.rows.len(), None);
-        chars.view_mut().camera = None;
+        chars.view_mut().camera = self.viewer;
         chars.set_clock_ms(now);
         let frame = ResidentFrame {
             prev: &self.snap,
