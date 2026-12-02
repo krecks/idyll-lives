@@ -2517,6 +2517,7 @@ impl NewGame {
                     .copied()
                     .collect::<Vec<_>>()
                     .join(", "),
+                skin: u32::from_str_radix(m.appearance.skin.trim_start_matches('#'), 16).ok(),
                 face: faces.uv(look),
                 ..Member::default()
             }

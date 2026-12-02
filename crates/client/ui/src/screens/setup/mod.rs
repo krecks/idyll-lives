@@ -68,6 +68,8 @@ pub struct Member {
     pub who: String,
     pub traits: String,
     pub face: Option<[f32; 4]>,
+    /// Their skin (`--skin`, 0xrrggbb), a tint of it under their face (`.face`).
+    pub skin: Option<u32>,
     /// Step 5 (`ChooseHome`'s `.person`): "59 · Estate Gardens Manager", their bonds in the household ("Partner of
     /// Quentin"), their traits and then their perks (true) as chips.
     pub about: String,
@@ -2468,8 +2470,10 @@ fn face(b: &mut Build, m: &Member, size: f32) {
         .shadow(SHADOW_SM)
         .attr("title", m.name.clone())
         .class("face");
+    // (`color-mix(in srgb, var(--skin, #d9c3b0) 26%, var(--surface-muted))`.)
+    let under = mix(SURFACE_MUTED, rgb(m.skin.unwrap_or(0xd9c3b0), 1.0), 0.26);
     b.with(el, |b| {
-        crate::screens::live::portrait(b, m.face, &m.name, Some(SURFACE), size);
+        crate::screens::live::portrait_on(b, m.face, &m.name, Some(SURFACE), size, under);
         if m.face.is_some() {
             // (The tools wait for each face's `img`: one over the drawn picture, drawing nothing.)
             b.add(
@@ -2965,8 +2969,10 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
     let mut asked = None;
     b.with(el, |b| {
         let name = format!("Look at the {}s' home", o.name);
+        // (`flex: 1`: a card shorter than its row's grows here, its Play at the bottom.)
         let pick = El::column()
             .key("pick")
+            .grow()
             .gap(8.0)
             .pad_ltrb(10.0, 10.0, 10.0, 4.0)
             .access(Kind::Button, "")
@@ -3041,13 +3047,16 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                                 .class("where"),
                         );
                         if o.village {
-                            let badge =
+                            // (Inline after the words in the TS, the line cut at its end: the badge gives up its
+                            // room before the address does.)
+                            let mut badge =
                                 El::text("village", Style::new(11.0, 550), rgb(0x2f6a3e, 1.0))
                                     .key("village")
                                     .pad_xy(6.0, 1.0)
                                     .bg(rgb(0x468c5a, 0.14), RADIUS_PILL)
-                                    .fixed()
+                                    .cut()
                                     .class("village");
+                            badge.style.flex_shrink = 1000.0;
                             b.add(badge);
                         }
                     },
