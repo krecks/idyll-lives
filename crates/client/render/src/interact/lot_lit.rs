@@ -11,11 +11,12 @@
 
 use super::mesh::{Mesh, from_linear, rgba, shape};
 
-/// A lot's outline inset from its edges, its corners' radius (m), and the points a quarter corner (the TS's 7: at the
-/// stage's distances 3 make the same pixels at under half the vertices).
+/// A lot's outline inset from its edges, its corners' radius (m), and the points a quarter corner (the TS's 7: the
+/// glow's 3.2 m band folds over itself inside a 1.6 m corner, and with fewer points the folds' added light showed as
+/// bright spokes at the corners).
 const INSET: f64 = 0.55;
 const CORNER: f64 = 1.6;
-const SEG: usize = 3;
+const SEG: usize = 7;
 /// The states' colours (sRGB, the selected blue past 1): outline, hover, selected, marked, dear.
 const COLORS: [[f64; 3]; 5] = [
     [1.0, 0.97, 0.9],
