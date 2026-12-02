@@ -29,6 +29,7 @@ use client_render::frame::Renderer;
 use client_render::interact::marker::emotion_mood;
 use client_render::interact::pick::{Ground, PickBox, Picker, Storeys};
 use client_scene::camera::{CameraWorld, PlayCamera};
+use client_scene::nature::LandscapeLayout;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
 use client_web::worker::{self, Link};
 use std::cell::RefCell;
@@ -280,11 +281,20 @@ impl client_audio::feed::View for HearLot<'_> {
 }
 
 /// The residents as the camera follows them (`CameraWorld`): a head while drawn, else where they stand, on the
-/// ground whatever storey's rows the simulation has them on.
-pub(super) struct Folk<'a>(pub Option<&'a residents::Life>, pub Option<StoreyLayout>);
+/// ground whatever storey's rows the simulation has them on; and the landscape's ground (`groundY`), drawn that much
+/// lower (the focus lot's pad: the datum the land and the street are drawn lower by).
+pub(super) struct Folk<'a>(
+    pub Option<&'a residents::Life>,
+    pub Option<StoreyLayout>,
+    pub Option<(&'a LandscapeLayout<'static>, f64)>,
+);
 
 impl Folk<'_> {
-    pub(super) fn of<'a>(life: Option<&'a residents::Life>, world: Option<&World>) -> Folk<'a> {
+    pub(super) fn of<'a>(
+        life: Option<&'a residents::Life>,
+        world: Option<&World>,
+        land: Option<(&'a LandscapeLayout<'static>, f64)>,
+    ) -> Folk<'a> {
         Folk(
             life,
             world.map(|w| StoreyLayout {
@@ -293,6 +303,7 @@ impl Folk<'_> {
                 storeys: w.storeys,
                 basement: w.basement,
             }),
+            land,
         )
     }
 
@@ -301,6 +312,14 @@ impl Folk<'_> {
         let (x, z) = self.0?.spot(index)?;
         let rows = self.1.as_ref()?;
         Some([x, z - storey_row(rows, storey_of_row(rows, z))])
+    }
+}
+
+impl LotView {
+    /// The landscape as the camera reads it (`Folk`): its layout and how much lower it is drawn.
+    fn land_seen(&self) -> Option<(&LandscapeLayout<'static>, f64)> {
+        let lower = self.drawn_lower();
+        self.ground.as_ref().map(|g| (&g.layout, lower))
     }
 }
 
@@ -316,6 +335,14 @@ impl CameraWorld for Folk<'_> {
         self.stands(index)
             .map(|[x, z]| *out = [x, 0.0, z])
             .is_some()
+    }
+
+    fn land(&self, x: f64, z: f64) -> Option<f64> {
+        self.2.map(|(l, lower)| l.height_at(x, z) - lower)
+    }
+
+    fn height_field(&self) -> bool {
+        self.2.is_some_and(|(l, _)| l.height_field().is_some())
     }
 }
 
@@ -518,9 +545,14 @@ impl LotView {
             ([o.target.x, o.target.z], o.radius)
         };
         let gust = sound::with(|h| h.gust(now, target[0], target[1])).unwrap_or(0.0);
+        let lower = self.drawn_lower();
         let mut view = HearLot {
             camera: &self.play,
-            folk: Folk::of(self.life.as_ref(), self.world.as_deref()),
+            folk: Folk::of(
+                self.life.as_ref(),
+                self.world.as_deref(),
+                self.ground.as_ref().map(|g| (&g.layout, lower)),
+            ),
             css: self.build.css(),
             birds: self.birds.as_mut(),
             gust,
@@ -548,7 +580,7 @@ impl LotView {
             snap,
             layout,
             camera: &self.play,
-            folk: Folk::of(self.life.as_ref(), self.world.as_deref()),
+            folk: Folk::of(self.life.as_ref(), self.world.as_deref(), self.land_seen()),
             boxes: self.build.boxes(),
             view: self.view,
             css: self.build.css(),
@@ -928,7 +960,9 @@ impl LotView {
                 Effect::Selected(id) => g.selected = id,
                 Effect::Follow(id) => self.play.follow_sim(id.map(|id| id as usize)),
                 Effect::Focus { x, z } => {
-                    let folk = Folk::of(self.life.as_ref(), self.world.as_deref());
+                    let lower = self.drawn_lower();
+                    let land = self.ground.as_ref().map(|g| (&g.layout, lower));
+                    let folk = Folk::of(self.life.as_ref(), self.world.as_deref(), land);
                     self.play.focus(x, z, &folk);
                     changed = true;
                 }

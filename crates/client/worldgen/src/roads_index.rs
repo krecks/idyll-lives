@@ -42,6 +42,7 @@ pub struct NearestRoad {
 /// The roads, for questions about points near them: how far a road's middle is, whether a point is
 /// on a road, the road nearest it. Each road's segments are filed by grid cell, so a question looks
 /// only at those nearby. (One per set of roads: `roadIndex`.)
+#[derive(Clone)]
 pub struct RoadIndex<'a> {
     cells: HashMap<i64, Vec<usize>>,
     /// Per segment (in `cells`): its road, its first point, the arc length there.

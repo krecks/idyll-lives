@@ -785,6 +785,42 @@ impl Street {
         self.queue();
     }
 
+    /// The land under the town moved (the game's land shaped, `landUnderTown`): the street stands on `surface` from now
+    /// on, the landscape's (one surface for the land and what stands on it), and plans again the chunks whose heights
+    /// moved. False when it is not the street's (another town's roads, or a town on flat land). The pad the street is
+    /// drawn lower by stays the build's, as the ground's datum does.
+    pub fn land_moved(
+        &mut self,
+        surface: client_worldgen::built_surface::BuiltSurface<'static>,
+    ) -> bool {
+        let moved = self
+            .layout
+            .as_mut()
+            .is_some_and(|l| l.town.land_moved(Some(surface)));
+        if moved {
+            self.queue();
+        }
+        moved
+    }
+
+    /// Whether the street stands on `surface` (`standsOn`: solved the same, its copy being the street's own).
+    pub fn stands_on(&self, surface: &client_worldgen::built_surface::BuiltSurface) -> bool {
+        self.layout
+            .as_ref()
+            .and_then(|l| l.town.surface())
+            .is_some_and(|s| s.solved_same(surface))
+    }
+
+    /// The height (m) the street stands at at (`x`, `z`), on its surface (None: flat land, or not laid out).
+    pub fn level_at(&self, x: f64, z: f64) -> Option<f64> {
+        self.layout.as_ref()?.town.level_at(x, z)
+    }
+
+    /// How many bridge decks the street draws (`bridgeCount`).
+    pub fn bridge_count(&self) -> usize {
+        self.layout.as_ref().map_or(0, |l| l.town.bridge_count())
+    }
+
     /// The focus lot's pad (m) on the land the town follows (None: flat, or no focus): the datum the street is drawn
     /// lower by, so the lot stands at 0.
     pub fn pad(&self) -> Option<f64> {

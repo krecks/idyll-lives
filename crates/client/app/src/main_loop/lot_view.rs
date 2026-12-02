@@ -3568,6 +3568,7 @@ impl LotView {
                             }
                             self.ground = Some(ground);
                             self.haze = LandHaze::default();
+                            land::street_on_land(self.ground.as_ref(), self.street.as_deref());
                         }
                         self.plants = l.plants.take().map(|mut plants| {
                             plants.attach(&mut lot, &renderer.gpu);
@@ -4447,9 +4448,11 @@ impl LotView {
             };
             return (camera, [0.0, 0.0]);
         }
+        // (The residents as the camera follows them, and the land's heights.)
+        let lower = self.drawn_lower();
+        let land = self.ground.as_ref().map(|g| (&g.layout, lower));
         let play = &mut self.play;
-        // (The residents as the camera follows them; the land's heights are not read yet.)
-        let folk = play::Folk::of(self.life.as_ref(), self.world.as_deref());
+        let folk = play::Folk::of(self.life.as_ref(), self.world.as_deref(), land);
         play.update(dt / 1000.0, &folk);
         self.glided |= play.frame(dt, &folk);
         let spot = self.lot.as_ref().and_then(|l| l.mirrors.spot());

@@ -837,7 +837,8 @@ impl<'a> TownStreet<'a> {
         street
     }
 
-    fn surface(&self) -> Option<&client_worldgen::built_surface::BuiltSurface<'a>> {
+    /// The surface the street stands on (None: a town on flat land).
+    pub fn surface(&self) -> Option<&client_worldgen::built_surface::BuiltSurface<'a>> {
         self.levels.as_ref().map(|l| &l.surface)
     }
 
@@ -1274,7 +1275,8 @@ impl<'a> TownStreet<'a> {
             return false;
         };
         if let Some(s) = surface {
-            if s.roads.len() != self.base.all.len() {
+            // (Not one solved for other roads: the TS asks for the same objects, here the same roads.)
+            if s.roads != &*self.base.all {
                 return false;
             }
             let roads = self
