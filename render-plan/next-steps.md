@@ -82,7 +82,7 @@ Large (needed for P4):
 - ~~Creation (CreateHousehold) and its "Create your own" card.~~ Done (U-07F, `p4/creator`): plays through Move in on RS, `rs-creator.mjs`; pairs not inside the line (the town behind, the stage's resident), listed in its notes.
 Medium:
 - ~~Step 5 as the TS's: chips, neighbours, rates, area chips, Within savings; tag only the lots the TS tags (RS tags ~60). Lot highlights (R-18).~~ (U-07Q, partial: built as the TS's; the pairs not inside the line, render-plan/notes/U-07Q.md.)
-- Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).
+- ~~Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).~~ Done (U-07T, `p4/step3-speed`): RS 5.4–5.5 s median (both thread modes) vs TS 6.7 s on the `--code` world, 5.7 vs 7.7 s on a city; same pictures (render-plan/notes/U-07T.md).
 - RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).
 Small:
 - ~~Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.~~ (U-07N: the tool's; the hovered lot's tag came up under the pointer between its move and its wheel and took the wheel; `closeToRs` waits for it and moves off: 6 of 6 clean in both thread modes, was 8 of 9 failing.)

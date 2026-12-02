@@ -724,7 +724,7 @@ fn an_oaks_card_is_baked_on_the_gpu() {
     let mut steps = 0;
     let kept = loop {
         let baker = plants.baker.as_mut().expect("baking");
-        let done = baker.step(&renderer.gpu, &mut lot);
+        let done = baker.step(&renderer.gpu, &mut lot, false);
         steps += 1;
         let _ = renderer
             .gpu
@@ -793,7 +793,43 @@ fn an_oaks_card_is_baked_on_the_gpu() {
     assert_eq!(plants.baking(), 0);
 }
 
-/// Two oaks 265 m off, a square each: in the town view their cards are drawn where the trees were (about as many
+/// Baked wide (several cards drawn at once, a town made behind a panel: U-07T), the oak's drawings and its card are the
+/// ones baked a card at a time.
+#[test]
+fn a_card_baked_wide_is_the_one_baked_a_card_at_a_time() {
+    let Some(mut renderer) = renderer(320, 180) else {
+        eprintln!("no adapter: skipped");
+        return;
+    };
+    let mut scene = oak().expect("the oak's far version");
+    let layouts = Layouts::new(&renderer.gpu.device);
+    let key = Key::new(&renderer.gpu, &renderer.quality.settings);
+    let (set, fill) = Set::start(&renderer.gpu, &layouts, key, How::default());
+    pollster::block_on(fill);
+    let mut plants = two_oaks(&scene);
+    let mut lot = lot_of(&mut renderer, &layouts, &set, &mut scene, &mut plants);
+    let mut bake = |wide: bool| {
+        plants.start_bake(&renderer.gpu, &layouts, &set, &lot);
+        for _ in 0..20 {
+            let baker = plants.baker.as_mut().expect("baking");
+            let done = baker.step(&renderer.gpu, &mut lot, wide);
+            let _ = renderer
+                .gpu
+                .device
+                .poll(crate::device::wgpu::PollType::wait_indefinitely());
+            if done == Some(0) {
+                return std::mem::take(&mut baker.kept);
+            }
+        }
+        panic!("the bake ends");
+    };
+    let one = bake(false);
+    let wide = bake(true);
+    assert_eq!(one.len(), 2);
+    assert!(one == wide, "the same drawings");
+}
+
+/// Two oaks 265 m off, a square each:/// Two oaks 265 m off, a square each: in the town view their cards are drawn where the trees were (about as many
 /// pixels covered), out of it the trees themselves. (The card's pipeline key once fell among the residents' and
 /// nothing was drawn.)
 #[test]
@@ -814,7 +850,7 @@ fn a_far_oak_is_drawn_as_its_card() {
     let mut lot = lot_of(&mut renderer, &layouts, &set, &mut scene, &mut plants);
     plants.start_bake(&renderer.gpu, &layouts, &set, &lot);
     for _ in 0..20 {
-        if plants.bake(&renderer.gpu, &mut lot).is_some() {
+        if plants.bake(&renderer.gpu, &mut lot, &mut || false).is_some() {
             break;
         }
         let _ = renderer

@@ -8,7 +8,9 @@
 
 use super::fixtures::{island_world, plain, relief_world};
 use crate::nature::grass::grass_field;
-use crate::nature::render_data::{Land, land_world, with_town_grass};
+use crate::nature::render_data::{
+    Land, grass_bytes, grass_job, grass_of_bytes, land_world, with_town_grass,
+};
 use crate::nature::{Growth, LandscapeLayout};
 use client_base::protocol_world::WorldStructure;
 use serde_json::json;
@@ -81,6 +83,22 @@ fn the_workers_grass_field_and_terrain_are_the_pages() {
             ],
         );
     }
+}
+
+/// The `land-grass` job (U-07T): `land_world`'s JSON in, the land part back over the wire, the town mask made here: the
+/// page's whole grass field to the byte, a relief land too.
+#[test]
+fn the_land_grass_job_is_the_pages_grass_field() {
+    let relief = relief_world(140.0, json!({ "slope": 0.75, "mountains": 140 }), "mountain");
+    for world in [plain(), island_world(), relief] {
+        let page = page(&world);
+        let input = serde_json::to_vec(&land_world(&world)).unwrap();
+        let part = grass_of_bytes(&grass_job(&input).unwrap()).unwrap();
+        assert_eq!(grass_bytes(&part), grass_job(&input).unwrap());
+        let direct = grass_field(&world, &page.painter(), page.ring);
+        assert_eq!(with_town_grass(part, &world), direct);
+    }
+    assert!(grass_of_bytes(&[0; 40]).is_none());
 }
 
 #[test]

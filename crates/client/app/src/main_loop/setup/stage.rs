@@ -667,6 +667,9 @@ impl Stage {
         } else {
             client_game::menu::OVERVIEW_MINUTE
         });
+        // (Made behind the making panel till shown, its frames' slices the covered ones; not a town taken on in place,
+        // drawn meanwhile: U-07T.)
+        view.settling = !self.shown && !self.in_place;
         // (A town remade in place is up once the view has made the new world's lot, U-07H.)
         let up = match (self.in_place, self.restarted) {
             (false, _) => view.shown(),

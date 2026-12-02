@@ -70,6 +70,16 @@ pub fn array(gpu: &Gpu, cards: usize) -> (wgpu::Texture, wgpu::TextureView, wgpu
     (texture, view, sampler, bytes * u64::from(layers))
 }
 
+/// A read-back buffer for one drawing's pixels (every band).
+fn staging_buffer(gpu: &Gpu) -> wgpu::Buffer {
+    gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("tree card pixels"),
+        size: (WIDTH * HEIGHT * BANDS * 4) as u64,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
 /// A card to bake: its place among the lot's cards (`Scene::cards`), its material slot, its tree's template and
 /// that template's box.
 #[derive(Clone, Copy, Debug)]
@@ -92,7 +102,13 @@ struct Round {
     /// The drawing's pixels once back, and the picture to make of them next.
     pixels: Option<Vec<u8>>,
     band: usize,
+    /// Its read-back buffer (`Baker::staging`'s).
+    staging: usize,
 }
+
+/// Cards drawn at once while the bake is `wide` (a town made behind a panel: U-07T): each its own read-back buffer, the
+/// drawings one after another on the queue (the target and the frames are written in its order).
+const WIDE: usize = 4;
 
 /// What bakes a lot's cards, a step a frame (`step`).
 pub struct Baker {
@@ -105,10 +121,13 @@ pub struct Baker {
     frame_groups: Vec<wgpu::BindGroup>,
     stride: usize,
     data: wgpu::BindGroup,
-    staging: wgpu::Buffer,
+    /// The read-back buffers (one, `WIDE` while wide), and which are free.
+    staging: Vec<wgpu::Buffer>,
+    free: Vec<usize>,
     srgb: cards::Srgb,
     jobs: VecDeque<Job>,
-    now: Option<Round>,
+    /// The cards being baked, oldest first (one at a time unless wide).
+    now: VecDeque<Round>,
     /// The ms of this thread the bake took so far (`Gpu::hooks`' clock), and the most a step took.
     pub busy_ms: (f64, f64),
     /// Every drawing's framing (middle, half) and pixels as they came back.
@@ -209,11 +228,7 @@ impl Baker {
             .each_ref()
             .map(|b| b.as_entire_binding()),
         );
-        let staging = buffer(
-            "tree card pixels",
-            WIDTH * HEIGHT * BANDS * 4,
-            wgpu::BufferUsages::MAP_READ | copied,
-        );
+        let staging = vec![staging_buffer(gpu)];
         Baker {
             pipes,
             colour_view: colour.create_view(&Default::default()),
@@ -224,9 +239,10 @@ impl Baker {
             stride,
             data,
             staging,
+            free: vec![0],
             srgb: cards::Srgb::default(),
             jobs: jobs.into(),
-            now: None,
+            now: VecDeque::new(),
             busy_ms: (0.0, 0.0),
             #[cfg(test)]
             kept: Vec::new(),
@@ -235,11 +251,27 @@ impl Baker {
 
     /// Cards still to bake or baking.
     pub fn left(&self) -> usize {
-        self.jobs.len() + usize::from(self.now.is_some())
+        self.jobs.len() + self.now.len()
+    }
+
+    /// Whether the next step (`wide` or not) waits on the GPU: every card being baked waits for its drawing's pixels
+    /// and no other may start (another step this frame does nothing).
+    pub fn waiting(&self, wide: bool) -> bool {
+        !self.now.is_empty()
+            && self
+                .now
+                .iter()
+                .all(|r| r.pixels.is_none() && r.back.load(Ordering::Acquire) == 0)
+            && !(self.room(wide) && !self.jobs.is_empty())
+    }
+
+    /// Whether another card may start now.
+    fn room(&self, wide: bool) -> bool {
+        self.now.len() < if wide { WIDE } else { 1 }
     }
 
     /// The tree drawn with its card `half` m across round `middle`, and the pixels asked back.
-    fn draw(&self, gpu: &Gpu, lot: &Lot, job: &Job, middle: f32, half: f32) -> Arc<AtomicU8> {
+    fn draw(&self, gpu: &Gpu, lot: &Lot, job: &Job, middle: f32, half: f32, staging: usize) -> Arc<AtomicU8> {
         // The frame as the lot last drew it, but still, with no veil, and what each band shows, encoded.
         let mut block = lot.block;
         block.plants[0] = 0.0;
@@ -335,7 +367,7 @@ impl Baker {
         encoder.copy_texture_to_buffer(
             self.colour.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
-                buffer: &self.staging,
+                buffer: &self.staging[staging],
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(WIDTH as u32 * 4),
@@ -347,7 +379,7 @@ impl Baker {
         gpu.queue.submit([encoder.finish()]);
         let back = Arc::new(AtomicU8::new(0));
         let told = back.clone();
-        self.staging
+        self.staging[staging]
             .slice(..)
             .map_async(wgpu::MapMode::Read, move |result| {
                 told.store(if result.is_ok() { 1 } else { 2 }, Ordering::Release);
@@ -357,65 +389,90 @@ impl Baker {
 
     /// A frame's step of the bake: the next card drawn, or its pixels taken, or a picture of them made and put in
     /// its layer. Some: that card (its place among the lot's cards) is whole, its row written.
-    pub fn step(&mut self, gpu: &Gpu, lot: &mut Lot) -> Option<usize> {
+    /// `wide`: up to `WIDE` cards drawn at once (U-07T).
+    pub fn step(&mut self, gpu: &Gpu, lot: &mut Lot, wide: bool) -> Option<usize> {
         let t0 = (gpu.hooks.now)();
-        let done = self.advance(gpu, lot);
+        let done = self.advance(gpu, lot, wide);
         let ms = (gpu.hooks.now)() - t0;
         self.busy_ms = (self.busy_ms.0 + ms, self.busy_ms.1.max(ms));
         done
     }
 
-    fn advance(&mut self, gpu: &Gpu, lot: &mut Lot) -> Option<usize> {
-        let Some(mut round) = self.now.take() else {
-            let job = self.jobs.pop_front()?;
+    fn advance(&mut self, gpu: &Gpu, lot: &mut Lot, wide: bool) -> Option<usize> {
+        // A picture of the oldest card whose pixels are in, first.
+        if let Some(i) = self.now.iter().position(|r| r.pixels.is_some()) {
+            return self.picture(gpu, lot, i);
+        }
+        // Else a drawing's pixels taken.
+        if let Some(i) = self
+            .now
+            .iter()
+            .position(|r| r.back.load(Ordering::Acquire) != 0)
+        {
+            let mut round = self.now.remove(i).expect("there");
+            if self.take(gpu, lot, &mut round) {
+                self.now.insert(i, round);
+            } else {
+                self.free.push(round.staging);
+            }
+            return None;
+        }
+        // Else another card drawn, where there is room.
+        if self.room(wide)
+            && let Some(job) = self.jobs.pop_front()
+        {
+            let staging = self.free.pop().unwrap_or_else(|| {
+                self.staging.push(staging_buffer(gpu));
+                self.staging.len() - 1
+            });
             let (middle, half) = cards::loose(job.bounds.0, job.bounds.1);
-            self.now = Some(Round {
-                back: self.draw(gpu, lot, &job, middle, half),
+            self.now.push_back(Round {
+                back: self.draw(gpu, lot, &job, middle, half, staging),
                 job,
                 middle,
                 half,
                 first: true,
                 pixels: None,
                 band: 0,
+                staging,
             });
-            return None;
-        };
-        if round.pixels.is_none() {
-            match round.back.load(Ordering::Acquire) {
-                0 => {
-                    self.now = Some(round);
-                    return None;
-                }
-                1 => {}
-                // (Its pixels never came: the model keeps its trees.)
-                _ => return None,
-            }
-            let pixels = self
-                .staging
-                .slice(..)
-                .get_mapped_range()
-                .map(|r| r.to_vec());
-            self.staging.unmap();
-            let pixels = pixels.ok()?;
-            #[cfg(test)]
-            self.kept.push((round.middle, round.half, pixels.clone()));
-            // Drawn once with room for any tree of its size, then again framed to the tree as those pictures show it.
-            if round.first {
-                round.first = false;
-                // (Nothing drawn: no card.)
-                let (drop, half) = cards::fit(&pixels, round.half)?;
-                if half < round.half * cards::FRAMED {
-                    (round.middle, round.half) = (round.middle - drop, half);
-                    round.back = self.draw(gpu, lot, &round.job, round.middle, round.half);
-                    self.now = Some(round);
-                    return None;
-                }
-            }
-            round.pixels = Some(pixels);
-            self.now = Some(round);
-            return None;
         }
-        // A picture a step: its levels into its layer.
+        None
+    }
+
+    /// A drawing's pixels, back: kept for the pictures, or the tree drawn again framed to them. False: the card is
+    /// dropped (its pixels never came, or nothing was drawn: the model keeps its trees).
+    fn take(&mut self, gpu: &Gpu, lot: &Lot, round: &mut Round) -> bool {
+        if round.back.load(Ordering::Acquire) != 1 {
+            return false;
+        }
+        let staging = &self.staging[round.staging];
+        let pixels = staging.slice(..).get_mapped_range().map(|r| r.to_vec());
+        staging.unmap();
+        let Ok(pixels) = pixels else {
+            return false;
+        };
+        #[cfg(test)]
+        self.kept.push((round.middle, round.half, pixels.clone()));
+        // Drawn once with room for any tree of its size, then again framed to the tree as those pictures show it.
+        if round.first {
+            round.first = false;
+            let Some((drop, half)) = cards::fit(&pixels, round.half) else {
+                return false;
+            };
+            if half < round.half * cards::FRAMED {
+                (round.middle, round.half) = (round.middle - drop, half);
+                round.back = self.draw(gpu, lot, &round.job, round.middle, round.half, round.staging);
+                return true;
+            }
+        }
+        round.pixels = Some(pixels);
+        true
+    }
+
+    /// A picture of card `i` (of `now`) made: its levels into its layer. Some: that was its last, the card is whole.
+    fn picture(&mut self, gpu: &Gpu, lot: &mut Lot, i: usize) -> Option<usize> {
+        let round = &mut self.now[i];
         let levels = cards::picture(round.pixels.as_ref()?, round.band, &self.srgb);
         let layer = (round.job.card * BANDS + round.band) as u32;
         for (level, texels) in levels.iter().enumerate() {
@@ -449,9 +506,10 @@ impl Baker {
         }
         round.band += 1;
         if round.band < BANDS {
-            self.now = Some(round);
             return None;
         }
+        let round = self.now.remove(i).expect("there");
+        self.free.push(round.staging);
         // The card's size in its material row (`uv`: after `layers`), and the lot drawn again.
         let [e0, e1] = ELEVATIONS;
         gpu.queue.write_buffer(

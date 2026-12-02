@@ -45,7 +45,8 @@
  *     --create                 step 5 through Creation instead
  *     --renderer webgpu        or webgl
  *     --headed                 in a window (default headless: the real GPU either way)
- *     --port 5222 | --url <u>  a dev server on the port (started if none answers), or one already running
+ *     --port 5222 | --url <u>  a dev server on the port (started if none answers), or one already running (a
+ *                              production build's `vite preview` too: residents, homes and for sale not said)
  *     --out <dir>              default bench-results/loading-<time>/
  *     --camera                 the TS page with `?debug`, for its `__camera` (the Rust client's has it): where the
  *                              camera opens the game is kept per run (`camera`)
@@ -57,6 +58,7 @@
  *                              (Continue to the game up: its loading screen gone), and with `--back` the way back
  *                              and in again as above. `--opt <url>`: where the compressed models are (the dev server
  *                              serves only sources; default: this tree's web/.assets/out, served by the tool).
+ *     --thread main            with `--client rs`: the client on the page's main thread (default its worker)
  *     --newgame                with `--client rs`: through New game's five steps as the TS (U-07), `--world`,
  *                              `--options`, `--code` taken; its steps 1–3 make the world in the town worker only
  *                              (no 3D stage yet), so `world`, `layout`, `town` are not the TS's like for like.
@@ -177,7 +179,7 @@ async function visit(page, cdp) {
   };
   const polling = setInterval(() => void keep(), 1000);
   if (rs) {
-    await page.goto(`${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`].join('&')}`);
+    await page.goto(`${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`, flag('thread', 'worker') === 'main' ? 'thread=main' : ''].filter(Boolean).join('&')}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
   } else {
     await page.goto(`${base}/?${query}`);
@@ -285,7 +287,7 @@ async function visit(page, cdp) {
     const { services } = await import('/src/ui/services.ts');
     const forSale = homesForSale(game.plots, game.households, services.content.economy.homePrice, game.flats).length;
     return { residents: sims.length, homes: new Set(sims.map((s) => s.plot)).size, forSale };
-  });
+  }).catch(() => ({ residents: NaN, homes: NaN, forSale: NaN })); // (A production build behind `--url`: no modules to ask.)
   const marks = { boot, newGame, made, proposePressed, proposed, layPressed, laid, opened, shown, pressed, entered };
   const more = back ? await backAndIn(page, cdp, now, marks) : {};
   clearInterval(polling);

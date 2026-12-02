@@ -168,7 +168,7 @@ pub struct GrassField {
     pub uneven: Option<Vec<u8>>,
     /// The world its town mask was last made for (`town_grass`; the TS's `madeFor`).
     /// shortcut: a copy, told apart by value; upgrade with the bridge's shared world parts (P3).
-    made_for: Option<WorldStructure>,
+    pub(crate) made_for: Option<WorldStructure>,
 }
 
 impl GrassField {
