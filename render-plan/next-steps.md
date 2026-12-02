@@ -53,9 +53,9 @@
 - newgame.json is Rust's own form (serde drafts), so TS and RS cannot open each other's step reports; `site`/`shown` stay null until step 1 shapes land. `?thread=main` not run for rs-reports.
 
 ## After FIX-DEV (partial, merged 2026-12-01)
-- All 37 dev sets made and compared; poses-close 6.19 % over 8: the quilt over a sleeper (`blanket.wgsl`) has no quilting texture.
-- Creator stage still outside the line (male 4.33 / 9.8 %, female 3.96 / 8.5 %): head turn, eye direction, beard fringe, collar (outline, not colour).
-- Studio colour cause fixed (Soft instead of the setting, no sky file, missing fill/rim lights): previews now inside the line. A portrait drawn before the sky file arrives keeps no reflections until asked again. In-game portraits and catalog pictures not compared.
+- ~~All 37 dev sets made and compared; poses-close 6.19 % over 8: the quilt over a sleeper (`blanket.wgsl`) has no quilting texture.~~ (U-08C: 1.42 / 4.50 %, poses 1.30 / 3.97: inside)
+- Creator stage still outside the line (male 4.33 / 9.8 %, female 3.96 / 8.5 %): head turn, eye direction, beard fringe, collar (outline, not colour). (U-08C: the studio's residents now see the stage camera; the head turn and gaze left are the idle glances' phase on each page's own clock: needs a held clock on both dev pages.)
+- Studio colour cause fixed (Soft instead of the setting, no sky file, missing fill/rim lights): previews now inside the line. ~~A portrait drawn before the sky file arrives keeps no reflections until asked again. In-game portraits and catalog pictures not compared.~~ (U-08C: drawn again once the sky is in; previews 0.86 / 1.9 %, catalogue 1.03 / 2.2 %; step 4's faces on their skin tint as the TS's)
 
 ## After U-07C (rest of U-07 items 1–6, branch p4/setup-small, not merged yet)
 - Done: the four step looks; TS/RS pairs of steps 3–5 (`create.mjs --shots …,5`, `--code`); lot tags at their measured size; `busy()` counts the town view's far houses and the sky file; step 5's fill only on change (0 fills idle, was ~11 ms a frame); the stage's LotView boxed (NewGame 37 kB); step 4's stage framed beside the cards as the TS's.
@@ -209,7 +209,7 @@ Other:
 ## After U-07S (2026-12-02, accepted, merged 4821b8519)
 - Chosen-home camera fixed (the rig now stands on the land's heights, as the TS's); panel scroll and rs-creator flake were the tools (rs-creator 6/6 both modes now). Spliced lots park the player's car.
 - Step 5 pairs with a home chosen 10.3–11.3 mean / 21–22 % (was 34–37): the TS stage draws the chosen lot without a drive or front path, the RS draws the simulation's. Choose which is right.
-- Open: a chosen home where a household lives keeps the sim's car (TS: the player's always parked); the selection ring's corners brighter on RS.
+- Open: a chosen home where a household lives keeps the sim's car (TS: the player's always parked); ~~the selection ring's corners brighter on RS~~ (U-08C: the TS's one scaled mesh).
 - The M1 was unreachable (ssh and ping time out) for the whole run; everything built on this Mac.
 
 ## After U-07U (accepted, branch `p4/r13-surface`; render-plan/notes/U-07U.md)
@@ -226,3 +226,8 @@ Other:
 - Town view 783 m Medium GPU 11.05 vs base 10.38 ms (draws 876 vs 892) measured beside another agent: re-time quietly.
 - Release sizes on 8304ca10b: client 7,437,093 B gzip / 21.67 MB raw (ci-wasm-size passes); shell 84,136.
 - Next: the P4 re-check (check:P4c), pictures against a TS production build.
+
+## After U-08C (partial, branch `port/pictures`; render-plan/notes/U-08C.md)
+- Done: the stage's town is the same town (drafts bit-identical); the tags now pick the TS's lots (not held) with its edge look; text line heights at 1/64 px, panel borders, step 4's cards (Play at the foot, badge cut first, skin-tinted faces); quilt; ring; portraits after the sky; studio residents see the stage camera.
+- Pairs vs TS production: step 3 4.37 / 7.2 % (was 6.67 / 10.7), step 4 4.42 / 7.3 (8.30 / 13.3), step 5 3.91 / 6.3 (4.91 / 7.6), step 5 with a home 6.2–7.1 / 13–14 (9.6–10.9 / 20–21). Dev pages poses, poses-close, previews, catalogue inside the line.
+- Open: step 3's motorway cut short at the haze edge; a held clock for the creator stage pages (idle glance phase), then its collar; cosmic-text glyphs vs Chrome's; RS scroll thumbs at rest.
