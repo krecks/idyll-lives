@@ -18,6 +18,8 @@ pub mod shape {
     pub const NO_FOG: u16 = 1 << 9;
     /// The colour times 4 (past 1).
     pub const HOT: u16 = 1 << 10;
+    /// Beats between 0.82 and 1 of its strength by the wind's clock (the chosen lot's light, `overview.ts`'s `beat`).
+    pub const BEAT: u16 = 1 << 11;
 }
 
 /// One list of triangles.
