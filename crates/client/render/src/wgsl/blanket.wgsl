@@ -106,7 +106,8 @@ fn sheen_reflection(s: Surface) -> vec3f {
 /// A line of the canvas `width` px wide at every `phase` of the period (`d`: px across the lines, `fw` its footprint):
 /// its cover, evened out into its mean where the pixel spans the period's texels (the canvas's mips).
 fn stitch_line(d: f32, phase: f32, width: f32, fw: f32) -> f32 {
-    let period = STITCH * PX_M;
+    // (The canvas's lines start a period apart along x, so across them, at 45°, they are that over √2 apart.)
+    let period = STITCH * PX_M * 0.7071;
     let x = abs(fract((d - phase) / period + 0.5) - 0.5) * period;
     let line = clamp((width * 0.5 - x) / fw + 0.5, 0.0, 1.0) * min(width / fw, 1.0);
     return mix(line, width / period, smoothstep(0.25, 1.0, fw / period));
@@ -114,18 +115,19 @@ fn stitch_line(d: f32, phase: f32, width: f32, fw: f32) -> f32 {
 
 /// The canvas's colour at `uv` (bytes / 255, before the pow 2.2 decode).
 fn quilt_texel(uv: vec2f) -> vec3f {
-    // (The canvas: x across, y up from the foot as it was drawn, v down from the top: y = 512 - v · 256.)
-    let x = uv.x * 512.0;
-    let y = 512.0 - uv.y * PX_M;
-    let fx = max(fwidth(x), 1e-4);
-    let fy = max(fwidth(y), 1e-4);
-    // (Lines at 45°: across them, x ∓ y over √2.)
-    let fw = (fx + fy) * 0.7071;
+    // (The canvas: x across, y up from the foot as it was drawn, v down from the top: y = 512 - v · 256. Clamped to
+    // its edge texels as the texture's addressing: past u 1, down the drapes, its edge column runs on as stripes.)
+    let x = clamp(uv.x * 512.0, 0.5, 511.5);
+    let y = clamp(512.0 - uv.y * PX_M, 0.5, 511.5);
+    // (Lines at 45°: across them, x ∓ y over √2. Each line's footprint is the pixel's across it, as the canvas's
+    // anisotropic filtering reads the lines along their length.)
+    let across = array<f32, 2>((x - y) * 0.7071, (x + y) * 0.7071);
+    let fws = array<f32, 2>(max(fwidth(across[0]), 1e-4), max(fwidth(across[1]), 1e-4));
     let half = STITCH * PX_M * 0.5;
     var c = vec3f(COVER / 255.0);
     for (var k = 0; k < 2; k++) {
-        let dir = select(-1.0, 1.0, k == 0);
-        let d = (x - dir * y) * 0.7071;
+        let d = across[k];
+        let fw = fws[k];
         // (The dark stitch, 2 px, then the light puff 6 px between two stitches; the canvas's alphas.)
         c = mix(c, vec3f(40.0 / 255.0), 0.35 * stitch_line(d, half * 0.7071, 2.0, fw));
         c = mix(c, vec3f(1.0), 0.12 * stitch_line(d, 0.0, 6.0, fw));
