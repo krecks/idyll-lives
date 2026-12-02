@@ -63,6 +63,8 @@ pub struct Faces {
     pending: HashMap<Ticket, String>,
     /// The studio is wanted without a face (Creation's stage).
     pub keep: bool,
+    /// The studio's set loaded ahead of the first face (from step 2), so step 4's faces don't wait for it.
+    pub warm: bool,
     /// Faces answered so far (the screens are built again when one comes).
     pub answered: u32,
     /// The Shading setting the faces are drawn in (the shell's; a face's key has it).
@@ -106,7 +108,8 @@ impl Faces {
         let Some((layouts, set)) = pipelines else {
             return false;
         };
-        if self.failed || (self.wants.is_empty() && self.work.is_none() && !self.keep) {
+        if self.failed || (self.wants.is_empty() && self.work.is_none() && !self.keep && !self.warm)
+        {
             return false;
         }
         if !self.loading {

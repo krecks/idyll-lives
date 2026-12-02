@@ -1792,6 +1792,7 @@ impl NewGame {
                 _ => {}
             }
         }
+        self.faces.warm = self.ui.step != Step::Land;
         let more = match &self.content {
             Some(content) => self
                 .faces
