@@ -452,17 +452,19 @@ impl Plants {
     }
 
     /// A frame's steps of the cards' bake (`bake::Baker::step`): one, then more while `more()` says so and the next
-    /// does not wait on the GPU (a town made behind a panel: U-07T). Some: the last card is in, after so many ms of this
+    /// does not wait on the GPU, several cards drawn at once (a town made behind a panel: U-07T). Some: the last card is in, after so many ms of this
     /// thread in all and at most in one step.
     pub fn bake(&mut self, gpu: &Gpu, lot: &mut Lot, more: &mut dyn FnMut() -> bool) -> Option<(f64, f64)> {
         let baker = self.baker.as_mut()?;
+        // (Asked for more: several cards drawn at once too.)
+        let wide = more();
         loop {
-            if let Some(place) = baker.step(gpu, lot) {
+            if let Some(place) = baker.step(gpu, lot, wide) {
                 for c in self.cards.iter_mut().filter(|c| c.place == place) {
                     c.baked = true;
                 }
             }
-            if baker.left() == 0 || baker.waiting() || !more() {
+            if baker.left() == 0 || baker.waiting(wide) || !more() {
                 break;
             }
         }
