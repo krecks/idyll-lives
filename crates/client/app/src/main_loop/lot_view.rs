@@ -4487,8 +4487,8 @@ impl LotView {
                     "buildMs": [self.build_ms.0, self.build_ms.2, self.build_ms.3], "turns": self.build_ms.1,
                     "lights": self.light.updates, "watch": self.watch.rect, "chunks": self.roam.chunks.len(),
                     "datum": self.datum.value() },
-                "street": self.street.as_ref().map(|s| { let s = s.borrow().stats(); serde_json::json!({
-                    "chunks": s.chunks, "groups": s.groups, "joined": s.joined, "far": s.far, "streamed": s.streamed,
+                "street": self.street.as_ref().map(|s| { let houses = s.borrow().houses(); let s = s.borrow().stats(); serde_json::json!({
+                    "chunks": s.chunks, "houses": houses, "groups": s.groups, "joined": s.joined, "far": s.far, "streamed": s.streamed,
                     "dataMB": s.data_mb, "planned": s.planned, "planMs": s.plan_ms, "uploadLast": s.upload_last,
                     "uploadMost": s.upload_most, "swaps": s.swaps, "panesWritten": s.panes_written, "uploadMs": s.upload_ms, "farMs": s.far_ms, "shareMs": s.share_ms,
                     "frameMs": self.street_ms.0, "framesOver8": self.street_ms.1, "side": lot.side_stats(), "sideMs": lot.side_ms }) }) })

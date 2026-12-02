@@ -288,6 +288,7 @@ impl super::LotView {
     }
 
     /// The lot in view is drawn by the street, its own drawing hidden (it changed in a town taken on in place).
+    #[cfg(feature = "bench")]
     pub fn lot_handed(&self) -> bool {
         self.lot_handed
     }
