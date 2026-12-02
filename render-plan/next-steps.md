@@ -1,7 +1,7 @@
 # Next steps (written when a workflow ends; nothing here starts without the owner's go)
 
 ## After SW-CRATE (merged 2026-11-30, de838b187)
-- RUST-PLAN.md 1.4 still says client-shell holds `sw_main`; it is now in `crates/client/sw` (`client-sw`). Update the plan text.
+- ~~RUST-PLAN.md 1.4 still says client-shell holds `sw_main`; it is now in `crates/client/sw` (`client-sw`). Update the plan text.~~ (U-08E: already right since 60cdc7d0b.)
 - Optional: shrink the worker module (19.4 KB gzip: wasm-bindgen-futures, allocator, closures).
 - Hard reload outside Chromium and a Safari run stay unchecked (no driver for it here); fold into T-06's browser pass.
 
@@ -87,7 +87,7 @@ Medium:
 Small:
 - ~~Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.~~ (U-07N: the tool's; the hovered lot's tag came up under the pointer between its move and its wheel and took the wheel; `closeToRs` waits for it and moves off: 6 of 6 clean in both thread modes, was 8 of 9 failing.)
 - ~~Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.~~ (U-07I: neither step 2 rolls differently; `create.mjs`'s arrow key in step 1 left `--code`'s world for a new place whose land seed is each client's own dice. The code is typed back now: Silverfield, ≈ 397 homes, 57 roads on both.)
-- ~~One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam~~ (U-07M: the windowless room kept out of daylight, as the TS; the wisps drawn as the TS draws them: whole, lit one-sided); ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); rs-setup.mjs's buildAgain lap reads 25 ms (tool).
+- ~~One bedroom after Move in differs (TS dark floor and bed, RS light); creator stage beard seam~~ (U-07M: the windowless room kept out of daylight, as the TS; the wisps drawn as the TS draws them: whole, lit one-sided); ~~step 1 world code not monospace, flavour line not italic~~ (U-07E); ~~rs-setup.mjs's buildAgain lap reads 25 ms (tool)~~ (U-08E: the tool, step 3's panel still in the mirror; 4.4–5.4 s now).
 
 ## After U-07E (partial, branch p4/land-shape, not merged yet; render-plan/notes/U-07E.md)
 - Done: steps 1–2 on a land stage (the landscape alone, with the whole land's grass), Shape the land (palette, brushes 1–120 m, undo/redo/reset), the land as shaped taken to step 2 and into the game, Build mode's Land tab in the game (LandHost in the lot view: survey, strokes sent and paid, undo refunds), `__land`/`__landDebug.settled` in step 1 and in the game; code in monospace, ledes italic. `land.mjs --client rs` runs to its end with 4 faults; strokes faster than the TS's.
@@ -116,8 +116,8 @@ Needed for P4:
 Look:
 - Step 2 pairs 6.7 / 12 % (was 23.5 / 59); edit pairs 6.3–8.1 / 11–15 %; flats close-up 17–19 / 41–43 % (TS and RS put a different building in a different spot). 740×1000 edit pairs 61–68 mean (narrow layout: U-07I's item e).
 Other:
-- RS "Beside streets only" is `[role="checkbox"]` (no checkbox input in the shell mirror without growing the shell).
-- The lot in view's things keep the old game's ids after an in-place update (harmless on the paused stage).
+- ~~RS "Beside streets only" is `[role="checkbox"]` (no checkbox input in the shell mirror without growing the shell).~~ (U-08E: an `<input type="checkbox">`, shell +195 B.)
+- ~~The lot in view's things keep the old game's ids after an in-place update (harmless on the paused stage).~~ (U-08E: renumbered.)
 - Fixed on the way: contact map black after a resize (roads, water, houses dark in the game's town view too); clouds' shadows still in the menus' town.
 - ~~Full workspace nextest (78fb462bb): 3,709 / 3,711; sim-core `content::load::refuses_content_that_would_break_the_game` and `save::numbers_out_of_range_load_in_range` fail only in the whole-workspace run (pass alone and in sim-core runs): find the shared state. Clippy: `ll-tools` unused dependency `client-logic`.~~ (U-07M: serde_json's `float_roundtrip`, unified into sim-core by a workspace build; the tests hold under both parses, three full M1 runs clean for them; `client-logic` only with `ll-tools`' `game`.)
 
@@ -180,7 +180,7 @@ Other:
 ## After U-07Q (partial, branch `p4/step5`; render-plan/notes/U-07Q.md)
 - Done: step 5 as `ChooseHome` (who moves with bonds and chips, Start with, Garden, the card with rates and price parts, Closest neighbours, the list closed under its header beside the world and first when narrow, the area chips, Within savings / All for sale, the legend, the figures, "Not enough beds"); the stage tags only the home chosen, their home now and the lot hovered (`.tag.hover`), in today's tag look; the lot highlights (R-18: ring, glow, curtain, far wash) on steps 4 and 5; step 4's cards, titles, figures and options as the TS's; `Style::spacing` (letter spacing) in the text kit.
 - Pairs against the TS production build: step 5 5.2 / 8.6 % (was 26.8 / 31), 740 × 1000 9.2 / 17.3 (was 29.6 / 42); step 4 9.2 / 14.2 (was 12.7 / 30.7), 740 × 1000 13.2 / 24.1 (was 16.4 / 33.7). Not inside the line: the stage's town (places from the generator, front paths, impostors, tag choice), the kit's glyphs, the portraits.
-- Open: an empty lot and a garden size not shown on the stage (the TS shows the town again); highlights snap (no 0.12 s ease, no beat); the selected tag not scaled 1.06; the kit rounds explicit line heights up (lists drift 1 px a row).
+- Open: an empty lot and a garden size not shown on the stage (the TS shows the town again); highlights snap (no 0.12 s ease, no beat); ~~the selected tag not scaled 1.06~~ (U-08E); the kit rounds explicit line heights up (lists drift 1 px a row).
 
 ## After U-07Q (2026-12-02, partial, merged 659687a2e)
 - Step 5 built as the TS's (panel, chips, home card, neighbours, list, area chips, Within savings, tags only chosen/home/hovered, `.tag.hover`, lot highlights on steps 4–5). Pairs vs TS production: step 5 5.2 / 8.6 % (740: 9.2 / 17.3), step 4 9.2 / 14.2 % (740: 13.2 / 24.1): the stage's town (generator's buildings, front paths, impostors, tagged lots), text glyphs, list rows 1 px taller, portraits, step 4 cards 2–4 px higher.
@@ -248,3 +248,12 @@ Other:
 - client 7,443,307 B gzip (+6.2 KB); shell 84,136 (unchanged).
 - Open: RS built-land strokes move less than the TS's (0.44 vs 0.61 m, 1.7 vs 2.4 m); one farm field drawn as grass (TS plowed rows); the settler made on the surveyed world (stale once the town is laid with other lots or roads); grass not regrounded after strokes; land.mjs TS/RS shots not pose-matched for pairs.
 
+## After U-08E (accepted, branch `port/leftovers`; render-plan/notes/U-08E.md)
+- [x] rs-setup's Build again lap: the tool (step 3's making panel still in the mirror, a box's removal told at 10 Hz); 4.6 / 5.1 s medians (worker / main).
+- [x] "Beside streets only" an `<input type="checkbox">` (mirror kind `CHECK`; client-shell 84,331 B gzip, +195 B, baseline moved); `create.mjs` uses the TS's selector on both clients.
+- [x] The lot in view's things renumbered as the new game after an in-place update.
+- [x] `newgame.json` in one form (the TS's `{ root, blobs }`): either client opens the other's step reports; `shown` and `site` filled; a gentle plane's `box` named as the TS's. `rs-reports.mjs` 40/40 in both thread modes.
+- [x] RUST-PLAN 1.4: already right (60cdc7d0b).
+- [x] Bench tools on /rs/: room/check serve `?opt=`, profile and keep take `--client rs`, memory-ab runs; the TS-internal tools listed (notes).
+- [x] The selected tag `scale(1.06)`.
+- Open: rs-kit's "A map" image has no name or height in the mirror; `land.mjs --client rs` on a world of the day's dice: "woods changed nothing" (clean with `--code`).

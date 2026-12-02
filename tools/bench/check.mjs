@@ -108,7 +108,7 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { basename, join, resolve, sep } from 'node:path';
-import { CLIENT, launchArgs, newWindow, playwright, ROOT, serve, SITE_STORAGE, WEB } from './lib/browser.mjs';
+import { assetServer, CLIENT, launchArgs, newWindow, playwright, ROOT, serve, SITE_STORAGE, WEB } from './lib/browser.mjs';
 import { quiet } from './quiet.mjs';
 
 const [what, ...args] = process.argv.slice(2);
@@ -172,7 +172,9 @@ if (served && !url) {
 }
 // (`--client rs`: the Rust client's page, `/rs/?lot=1&…`, a bench build: the game opened straight from `?state=`.)
 const base = `${(url ?? vite?.url ?? `http://localhost:${port}`).replace(/\/(rs\/?)?$/, '')}${CLIENT === 'rs' ? '/rs' : ''}`;
-if (CLIENT === 'rs') common.set('lot', '1');
+// (The Rust client's compressed assets, `?opt=`: D-02B.)
+const assets = CLIENT === 'rs' ? assetServer() : null;
+if (CLIENT === 'rs') (common.set('lot', '1'), common.set('opt', decodeURIComponent(assets.opt.slice(4))));
 
 // Fail loudly when the server can't give what the pages need: a wasm package that is missing, or
 // linked from outside the server's allowed folders (403), leaves pictures of an empty scene.
@@ -1479,3 +1481,4 @@ writeFileSync(join(out, `${what}-${run}.json`), JSON.stringify(log, null, 2));
 console.log(`check: ${join(out, `${what}-${run}.json`)}`);
 await (kept ?? browser).close();
 vite?.stop();
+assets?.stop();

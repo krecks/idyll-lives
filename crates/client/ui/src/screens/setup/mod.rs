@@ -646,7 +646,7 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                     b.add(
                         El::new()
                             .key("stem")
-                            .size(TAG_STEM[0], TAG_STEM[1])
+                            .size(TAG_STEM[0] * k, TAG_STEM[1] * k)
                             .fixed()
                             .bg(if edge { [0.0; 4] } else { fill }, 1.0)
                             .through(),

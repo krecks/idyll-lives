@@ -157,9 +157,10 @@ for (const thread of threads) {
   await wait(150);
   const checked = await role('checkbox', 'Autosave').isChecked();
   await role('checkbox', 'Autosave').focus();
-  await page.keyboard.press('Enter');
+  // (Space, as an `<input type="checkbox">` flips: the mirror's own since U-08E, as the TS's.)
+  await page.keyboard.press('Space');
   p = await until(page, 'k.autosave === false');
-  ok('a check box flips by the pointer and by Enter', checked && p.kitState.autosave === false, [checked, p.kitState.autosave]);
+  ok('a check box flips by the pointer and by Space', checked && p.kitState.autosave === false, [checked, p.kitState.autosave]);
 
   // ---- Radio group and tabs: one tab stop, arrows pick ----
   await role('radio', 'Play').click();

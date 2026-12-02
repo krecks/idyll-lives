@@ -97,6 +97,10 @@ try {
   check('step 3: the town built', await enabled(/Choose a household/), await setup());
   lap('town');
   check('step 3 says its step', (await eyebrow()) === 'Step 3 of 5 · Build', await eyebrow());
+  // (Step 3's own making panel gone first: the mirror tells a box's removal at its 10 Hz, the way on's `disabled` at
+  // once, so the panel is still in the page up to 100 ms after the way on opened; seen then, it was taken for Build
+  // again's and the lap read 14–41 ms: U-08E.)
+  await page.waitForFunction(() => !document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
   const again = page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 }).then(() => true, () => false);
   t = Date.now();
   await page.getByRole('button', { name: /Build again/ }).click();

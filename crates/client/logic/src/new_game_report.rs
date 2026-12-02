@@ -1,10 +1,11 @@
 //! The new game's state in a debug report (`debug/newGameReport.ts`; F8 on a New game step): the world's code, step 1's land
 //! and step 2's layout, so `?debugReport=<name>` opens New game again at that step with that land and layout.
 //!
-//! The TS packs a graph of JS objects (typed arrays, objects shared between drafts, `Map`s) into JSON by hand. Rust values
-//! have no such sharing, so what stays of it is what the file is for: the land's height field as the town file codes it
-//! (`encode_land`), each such block written once however often it recurs (`Blobs`), and the file's own shape (`NewGameFile`).
-//! A step's draft (`Part`) is packed by the app that owns it: the report keeps it with its key.
+//! The TS packs a graph of JS objects (typed arrays, objects shared between drafts, `Map`s) into JSON by hand (`pack`:
+//! `{ root, blobs }`). Rust values have no such sharing: written here, the graph is a tree, its height fields as the town
+//! file codes them (`encode_land`), each block once however often it recurs (`Blobs`); read here, the TS's sharing,
+//! typed arrays, `Map`s and `Set`s are taken back to plain JSON (`unpack_graph`). Either client opens the other's file
+//! (U-08E). A step's draft (`Part`: the TS's `MadeLand` or `Layout` but its key) is packed by the app that owns it.
 
 use client_base::protocol_town::LandFile;
 use client_worldgen::land::{Land, decode_land, encode_land};
@@ -119,12 +120,170 @@ struct NewGameFile {
     state: State,
 }
 
+/// The TS's `pack({ land, shown, layout })`: each part its object with its key in it.
 #[derive(Serialize, Deserialize)]
 struct State {
-    land: Option<Part>,
-    shown: Option<Part>,
-    layout: Option<Part>,
+    root: Value,
     blobs: Blobs,
+}
+
+/// A part as the TS's graph has it: its object with `key` in it.
+fn keyed(part: Option<Part>) -> Value {
+    match part {
+        Some(Part {
+            key,
+            value: Value::Object(mut o),
+        }) => {
+            o.insert("key".into(), Value::String(key));
+            Value::Object(o)
+        }
+        Some(Part { key, value }) => json!({ "key": key, "value": value }),
+        None => Value::Null,
+    }
+}
+
+/// `keyed` undone.
+fn part(v: &mut Value, name: &str) -> Option<Part> {
+    let mut o = match v.get_mut(name).map(Value::take)? {
+        Value::Object(o) => o,
+        _ => return None,
+    };
+    let key = o.remove("key")?.as_str()?.to_string();
+    let value = match o.remove("value") {
+        Some(inner) if o.is_empty() => inner,
+        Some(inner) => {
+            o.insert("value".into(), inner);
+            Value::Object(o)
+        }
+        None => Value::Object(o),
+    };
+    Some(Part { key, value })
+}
+
+/// The TS's packed graph (`unpack`) as plain JSON: a shared object (`$id`, `$ref`) copied where it is met, a typed
+/// array (`$ta`, its bytes a block in base64) its numbers, a `Set` an array, a `Map` an object (an array of pairs where a
+/// key is not a string or number), `undefined` and a number JSON has not (`$u`, `$n`) null. A height field (`$land`)
+/// stays packed, for `unpack_land`.
+pub fn unpack_graph(v: &Value, blobs: &Blobs) -> Result<Value, String> {
+    use std::collections::HashMap;
+    /// Every object the graph shares, by its `$id` (read here in key order, not the TS's: a `$ref` may come first).
+    fn shared<'a>(v: &'a Value, out: &mut HashMap<u64, &'a Value>) {
+        match v {
+            Value::Array(a) => a.iter().for_each(|x| shared(x, out)),
+            Value::Object(o) => {
+                if let Some(id) = o.get("$id").and_then(Value::as_u64) {
+                    out.insert(id, v);
+                }
+                o.values().for_each(|x| shared(x, out));
+            }
+            _ => {}
+        }
+    }
+    struct Graph<'a> {
+        blobs: &'a Blobs,
+        shared: HashMap<u64, &'a Value>,
+        /// Each shared object read once; None while it is being read (a cycle).
+        read: HashMap<u64, Option<Value>>,
+    }
+    impl Graph<'_> {
+        fn read(&mut self, v: &Value) -> Result<Value, String> {
+            let o = match v {
+                Value::Array(a) => return a.iter().map(|x| self.read(x)).collect(),
+                Value::Object(o) => o,
+                _ => return Ok(v.clone()),
+            };
+            if let Some(r) = o.get("$ref") {
+                let id = r.as_u64().ok_or("a bad $ref")?;
+                return match self.read.get(&id) {
+                    Some(Some(done)) => Ok(done.clone()),
+                    Some(None) => Err(format!("$ref {id} inside itself")),
+                    None => {
+                        let at = *self.shared.get(&id).ok_or_else(|| format!("no object {id}"))?;
+                        self.read(at)
+                    }
+                };
+            }
+            if o.contains_key("$u") || o.contains_key("$n") {
+                return Ok(Value::Null);
+            }
+            let id = o.get("$id").and_then(Value::as_u64);
+            if let Some(id) = id {
+                self.read.insert(id, None);
+            }
+            let mut all = |a: &Value| -> Result<Vec<Value>, String> {
+                a.as_array()
+                    .ok_or("not an array")?
+                    .iter()
+                    .map(|x| self.read(x))
+                    .collect()
+            };
+            let out = if let Some(kind) = o.get("$ta").and_then(Value::as_str) {
+                let at = o["$b"].as_u64().ok_or("a bad $b")? as usize;
+                let code = (self.blobs.0.get(at).and_then(Value::as_str))
+                    .ok_or("a typed array's block is missing")?;
+                typed(kind, &client_worldgen::land::atob(code))?
+            } else if o.contains_key("$land") {
+                let mut o = o.clone();
+                o.remove("$id");
+                Value::Object(o)
+            } else if let Some(a) = o.get("$a").or_else(|| o.get("$set")) {
+                Value::Array(all(a)?)
+            } else if let Some(a) = o.get("$map") {
+                let pairs = all(a)?;
+                let key = |p: &Value| match &p[0] {
+                    Value::String(s) => Some(s.clone()),
+                    Value::Number(n) => Some(n.to_string()),
+                    _ => None,
+                };
+                if pairs.iter().all(|p| key(p).is_some()) {
+                    let pairs = pairs.iter().map(|p| (key(p).unwrap_or_default(), p[1].clone()));
+                    Value::Object(pairs.collect())
+                } else {
+                    Value::Array(pairs)
+                }
+            } else {
+                let mut out = serde_json::Map::new();
+                for (k, x) in o.iter().filter(|(k, _)| *k != "$id") {
+                    out.insert(k.clone(), self.read(x)?);
+                }
+                Value::Object(out)
+            };
+            if let Some(id) = id {
+                self.read.insert(id, Some(out.clone()));
+            }
+            Ok(out)
+        }
+    }
+    /// A typed array's little-endian bytes as its numbers.
+    fn typed(kind: &str, bytes: &[u8]) -> Result<Value, String> {
+        macro_rules! each {
+            ($t:ty) => {
+                bytes
+                    .chunks_exact(size_of::<$t>())
+                    .map(|c| json!(<$t>::from_le_bytes(c.try_into().unwrap_or_default())))
+                    .collect()
+            };
+        }
+        Ok(Value::Array(match kind {
+            "Int8Array" => each!(i8),
+            "Uint8Array" | "Uint8ClampedArray" => each!(u8),
+            "Int16Array" => each!(i16),
+            "Uint16Array" => each!(u16),
+            "Int32Array" => each!(i32),
+            "Uint32Array" => each!(u32),
+            "Float32Array" => each!(f32),
+            "Float64Array" => each!(f64),
+            _ => return Err(format!("a {kind} is no typed array")),
+        }))
+    }
+    let mut ids = HashMap::new();
+    shared(v, &mut ids);
+    Graph {
+        blobs,
+        shared: ids,
+        read: HashMap::new(),
+    }
+    .read(v)
 }
 
 /// `Chosen` as the file has it.
@@ -138,7 +297,9 @@ struct ChosenFile {
     seed: f64,
     town: String,
     villages: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     town_seed: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     people_seed: Option<f64>,
 }
 
@@ -201,9 +362,7 @@ pub fn new_game_report(s: &NewGameState, blobs: Blobs, shown: Option<Part>) -> O
         town_name: s.town_name.clone(),
         build_seed: s.build_seed,
         state: State {
-            land: s.land.clone(),
-            shown,
-            layout: s.layout.clone(),
+            root: json!({ "land": keyed(s.land.clone()), "shown": keyed(shown), "layout": keyed(s.layout.clone()) }),
             blobs,
         },
     };
@@ -222,14 +381,15 @@ pub fn read_new_game_report(text: &str) -> Result<(RestoredNewGame, Blobs), Stri
     } else {
         Screen::Streets
     };
+    let State { root, blobs } = file.state;
+    let mut root = unpack_graph(&root, &blobs)?;
+    let (land, shown, layout) = (
+        part(&mut root, "land"),
+        part(&mut root, "shown"),
+        part(&mut root, "layout"),
+    );
     // Step 1's land as on screen is what Next would take on: taken on, the town's site goes with the land it was moved on.
-    let on_screen = step == Screen::Land && file.state.shown.is_some();
-    let State {
-        land,
-        shown,
-        layout,
-        blobs,
-    } = file.state;
+    let on_screen = step == Screen::Land && shown.is_some();
     Ok((
         RestoredNewGame {
             step,
@@ -242,4 +402,32 @@ pub fn read_new_game_report(text: &str) -> Result<(RestoredNewGame, Blobs), Stri
         },
         blobs,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A TS `newgame.json` (its `pack`'s graph: a shared object, a typed array, a `Set`, a `Map`, `undefined`) opens here;
+    /// a `$ref` read before its object (JSON's key order is not the TS's) too.
+    #[test]
+    fn a_ts_report_reads_back() {
+        let text = r#"{"v":1,"step":"streets","code":"river-x","chosen":{"kind":"river","size":"large","hills":"rolling",
+            "woods":"some","seed":4,"town":"town","villages":"few"},"site":[400,520],"townName":"Testbury","buildSeed":5,
+            "state":{"root":{"layout":{"draft":{"$id":0,"name":"A","h":{"$ta":"Int16Array","$b":0},"tags":{"$set":["a"]},
+            "by":{"$map":[["x",1]]},"odd":[{"$u":1},{"$n":"NaN"}]},"key":"T","proposal":{"plan":{"$ref":0}},"edited":true,
+            "pending":{"name":"B"}},"land":{"draft":{"$ref":0},"key":"L","waterKept":true}},
+            "blobs":["AQD//w=="]}}"#;
+        let (r, _) = read_new_game_report(text).unwrap();
+        assert_eq!(r.step, Screen::Streets);
+        assert_eq!(r.site, Some([400.0, 520.0]));
+        let land = r.land.unwrap();
+        assert_eq!(land.key, "L");
+        let draft = json!({ "name": "A", "h": [1, -1], "tags": ["a"], "by": { "x": 1 }, "odd": [null, null] });
+        assert_eq!(land.value, json!({ "draft": draft, "waterKept": true }));
+        let layout = r.layout.unwrap();
+        assert_eq!((layout.key.as_str(), &layout.value["draft"]), ("T", &draft));
+        assert_eq!(layout.value["proposal"]["plan"], draft);
+        assert_eq!(layout.value["pending"]["name"], "B");
+    }
 }

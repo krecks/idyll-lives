@@ -717,6 +717,18 @@ impl Contents {
         }
     }
 
+    /// The things numbered again as a new game numbers them (`to`: old id to new), drawn as they are: a town taken on
+    /// in place (U-08E).
+    pub fn renumber(&mut self, to: &HashMap<i64, f64>) {
+        let re = |id: i64| to.get(&id).map_or(id, |&n| n as i64);
+        self.objects.renumber(to);
+        self.on = std::mem::take(&mut self.on).into_iter().map(|(k, v)| (re(k), v)).collect();
+        self.down = self.down.iter().map(|&id| re(id)).collect();
+        for (props, _) in &mut self.rest {
+            props.ids.iter_mut().for_each(|id| *id = re(*id as i64) as f64);
+        }
+    }
+
     /// The storey thing `id` is on (None: not placed).
     pub fn storey_of(&self, id: f64) -> Option<f64> {
         self.on.get(&(id as i64)).copied()

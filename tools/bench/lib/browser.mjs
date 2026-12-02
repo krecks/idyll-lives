@@ -168,6 +168,25 @@ export async function answers(url) {
  * started there (`serve`; `mode` 'preview': `vite preview` of web/'s build). Resolves `{ url, stop, started }`
  * (`stop` does nothing to a server this didn't start).
  */
+/**
+ * The Rust client's compressed assets (`cargo assets`' output in web/.assets/out) served on another origin, as its
+ * pages take them by `?opt=<origin>/` (on a dev server its own `/assets/` are the sources: the walls', floors' and
+ * street's maps drawn white). Resolves `{ opt, stop }`: `opt` the query's `opt=…` part.
+ */
+export function assetServer() {
+  const assets = join(ROOT, 'web/.assets/out');
+  const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+  const files = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      const file = Bun.file(join(assets, path));
+      return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+    },
+  });
+  return { opt: `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`, stop: () => files.stop() };
+}
+
 export async function devServer({ url = null, port, mode = 'dev' }) {
   if (url) return { url: url.replace(/\/$/, ''), stop: () => {}, started: false };
   const there = `http://localhost:${port}`;

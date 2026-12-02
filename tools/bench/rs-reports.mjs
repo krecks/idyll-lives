@@ -7,7 +7,10 @@
  * crash screen's "Save a debug report" with no client left (the client's log in it). The reports' files are read in
  * this checkout's `debug-reports/` and removed after.
  *
- *   cargo client-loader --dev --bench && bun tools/bench/rs-reports.mjs --url http://localhost:5791 [--headed] [--keep]
+ *   cargo client-loader --dev --bench && bun tools/bench/rs-reports.mjs --url http://localhost:5791 [--thread main] [--headed] [--keep]
+ *
+ * Both clients write one form (the TS's `pack` graph, U-08E): the Rust client's step 1 and 2 reports are opened in the TS
+ * client (`/`, the same dev server) and a TS report of each in the Rust client.
  *
  * A line a check; exits non-zero when one fails.
  */
@@ -32,7 +35,7 @@ const files = Bun.serve({
 });
 const server = await devServer({ url: flag('url', null), port: Number(flag('port', '5791')) });
 const { browser } = await launch({ headless: !args.includes('--headed') });
-const opt = `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`;
+const opt = `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}${flag('thread', 'worker') === 'main' ? '&thread=main' : ''}`;
 
 let failed = 0;
 const check = (name, ok, got) => {
@@ -126,7 +129,7 @@ try {
   for (const s of STEPS) {
     const r = step[s];
     const ng = r?.newGame;
-    check(`F8 on step ${s}: report.json and newgame.json (step ${s}, the code, the land${s === 'land' ? '' : ' and the layout'})`, ng && ng.v === 1 && ng.step === s && /^[a-z]+-/.test(ng.code) && ng.chosen && ng.state?.land?.key && (s === 'land' || ng.state.layout?.key) && r.report.ui.screen === s && !r.save, ng ? { step: ng.step, code: ng.code, land: !!ng.state?.land, layout: !!ng.state?.layout, ui: r.report.ui } : r);
+    check(`F8 on step ${s}: report.json and newgame.json (step ${s}, the code, the land${s === 'land' ? '' : ' and the layout'})`, ng && ng.v === 1 && ng.step === s && /^[a-z]+-/.test(ng.code) && ng.chosen && ng.state?.root?.land?.key && (s === 'land' || ng.state.root.layout?.key) && r.report.ui.screen === s && !r.save, ng ? { step: ng.step, code: ng.code, land: !!ng.state?.root?.land, layout: !!ng.state?.root?.layout, ui: r.report.ui } : r);
   }
   check('steps 3 to 5\'s reports have a picture of the stage', ['town', 'household', 'home'].every((s) => step[s]?.shot), STEPS.map((s) => step[s]?.shot));
   // (Step 1's land, and the lands the layout's drafts were laid on: each block once, the plan's shared by the proposal.)
@@ -144,7 +147,50 @@ try {
     const code = await page.evaluate(() => document.querySelector('.code input, input.code')?.value ?? null).catch(() => null);
     check(`?debugReport= of step ${s} opens New game at ${at}, its world there without making it again`, opened && ready && heard?.making == null, { opened, ready, eyebrow: await eyebrow(), heard });
     const again = await report();
-    check(`… and F8 there writes the same state (${s})`, again?.newGame && again.newGame.code === r.newGame.code && again.newGame.state.land.key === r.newGame.state.land.key && (at === 'land' || again.newGame.state.layout.key === r.newGame.state.layout.key), { was: r.newGame.code, now: again?.newGame?.code, code });
+    check(`… and F8 there writes the same state (${s})`, again?.newGame && again.newGame.code === r.newGame.code && again.newGame.state.root.land.key === r.newGame.state.root.land.key && (at === 'land' || again.newGame.state.root.layout.key === r.newGame.state.root.layout.key), { was: r.newGame.code, now: again?.newGame?.code, code });
+  }
+
+  // One form for both clients (U-08E): the Rust client's step 1 and 2 reports open in the TS client, and the TS's in
+  // the Rust client, at their step with their world, nothing made again.
+  const ts = async (query) => {
+    await page?.close();
+    page = await context.newPage();
+    page.on('console', (m) => logs.push(m.text()));
+    page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+    await page.goto(`${server.url}/${query ? `?${query}` : ''}`);
+  };
+  const atStep = async (at) => {
+    const opened = await page.waitForFunction((w) => document.querySelector('.side .head .eyebrow')?.textContent === w, WORDS[at], { timeout: 120_000, polling: 100 }).then(() => true, () => false);
+    const ready = await enabled(at === 'land' ? /Lay out the streets/ : /Build the town/, 60_000);
+    // (Nothing made again: no making panel once it is there.)
+    const making = await page.evaluate(() => !!document.querySelector('.making'));
+    return { opened, ready, making, eyebrow: await eyebrow() };
+  };
+  for (const s of ['land', 'streets']) {
+    if (!step[s]) continue;
+    await ts(`debugReport=${encodeURIComponent(step[s].dir)}`);
+    const got = await atStep(s);
+    check(`the Rust client's step ${s} report opens in the TS client at ${s}`, got.opened && got.ready && !got.making, got);
+  }
+  await ts('');
+  await menu();
+  await page.waitForTimeout(800);
+  await page.getByText('New game', { exact: true }).click();
+  const tsSteps = {};
+  if (await enabled(/Lay out the streets/)) tsSteps.land = await report();
+  await page.getByRole('button', { name: /Lay out the streets/ }).click();
+  if (await enabled(/Build the town/)) tsSteps.streets = await report();
+  for (const s of ['land', 'streets']) {
+    const r = tsSteps[s];
+    // (The TS's step 1 has its land as on screen, `shown`, until it is taken on.)
+    const landKey = (ng) => (ng?.state?.root?.land ?? ng?.state?.root?.shown)?.key;
+    check(`the TS client's step ${s} report in the shared form`, landKey(r?.newGame), r?.newGame && Object.keys(r.newGame.state ?? {}));
+    if (!r) continue;
+    await open(`debugReport=${encodeURIComponent(r.dir)}`);
+    const got = await atStep(s);
+    check(`… opens in the Rust client at ${s}`, got.opened && got.ready && !got.making, got);
+    const again = await report();
+    check(`… and F8 there writes the TS's keys again (${s})`, again?.newGame && again.newGame.code === r.newGame.code && landKey(again.newGame) === landKey(r.newGame) && (s === 'land' || again.newGame.state.root.layout?.key === r.newGame.state.root.layout?.key), { was: r.newGame.code, now: again?.newGame?.code, keys: [landKey(again?.newGame), landKey(r.newGame)] });
   }
 
   // A game's report (F8 in the game) reopened into its game.
@@ -162,6 +208,13 @@ try {
   const up = () => page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 }).then(() => true, () => false);
   check('Move in: in the game', await up());
   await page.waitForTimeout(1500);
+  // (The camera at rest first: on the main thread its glide home still eases 1.5 s in.)
+  for (let i = 0, was = ''; i < 40; i++) {
+    const now = JSON.stringify(await page.evaluate(async () => await window.__camera?.()).catch(() => null));
+    if (now === was) break;
+    was = now;
+    await page.waitForTimeout(300);
+  }
   const g = await report();
   check('F8 in the game: its report with its save', g && g.save && g.newGame === null && g.report.camera?.radius > 0, g && { save: g.save, camera: g.report.camera });
   const household = await page.evaluate(() => window.__osw?.session?.().household).catch(() => null);
@@ -170,7 +223,8 @@ try {
   await page.waitForTimeout(1500);
   const back = await page.evaluate(() => ({ household: window.__osw?.session?.().household, camera: window.__camera?.() })).then(async (v) => ({ household: v.household, camera: await v.camera }), () => null);
   const cam = await page.evaluate(() => window.__camera()).catch(() => null);
-  const near = (a, b) => Math.abs(a - b) < 1e-3;
+  // (Within 1 cm / 0.01 rad: the camera may still be easing by a millimetre when F8 is pressed.)
+  const near = (a, b) => Math.abs(a - b) < 1e-2;
   check('… the same household, the report\'s camera', back?.household === household && cam && near(cam.alpha, g.report.camera.alpha) && near(cam.radius, g.report.camera.radius), { back, cam, was: g.report.camera, household });
 
   // The crash screen, the client gone: its own report.

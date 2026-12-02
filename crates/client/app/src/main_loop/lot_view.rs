@@ -3361,6 +3361,12 @@ impl LotView {
                     })
                     .flatten();
                 if let Some(r) = relaid {
+                    // (The lot in view's things take the new game's numbers.)
+                    if let (Some(c), Some(was), Some(plot)) =
+                        (&mut self.contents, &self.world, self.viewing)
+                    {
+                        c.renumber(&overview::renumbering(was, &world, plot));
+                    }
                     self.relaying = Some(r);
                     renderer.gate.scene_changed();
                 } else if let Step::Patch(things) = {
