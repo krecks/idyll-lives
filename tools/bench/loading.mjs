@@ -58,6 +58,7 @@
  *                              (Continue to the game up: its loading screen gone), and with `--back` the way back
  *                              and in again as above. `--opt <url>`: where the compressed models are (the dev server
  *                              serves only sources; default: this tree's web/.assets/out, served by the tool).
+ *     --thread main            with `--client rs`: the client on the page's main thread (default its worker)
  *     --newgame                with `--client rs`: through New game's five steps as the TS (U-07), `--world`,
  *                              `--options`, `--code` taken; its steps 1–3 make the world in the town worker only
  *                              (no 3D stage yet), so `world`, `layout`, `town` are not the TS's like for like.
@@ -178,7 +179,7 @@ async function visit(page, cdp) {
   };
   const polling = setInterval(() => void keep(), 1000);
   if (rs) {
-    await page.goto(`${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`].join('&')}`);
+    await page.goto(`${base}/rs/?${[query, `random=${seed}`, `opt=${encodeURIComponent(rs.opt)}`, flag('thread', 'worker') === 'main' ? 'thread=main' : ''].filter(Boolean).join('&')}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !!document.querySelector('.backdrop') && !document.querySelector('#boot') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 });
   } else {
     await page.goto(`${base}/?${query}`);
