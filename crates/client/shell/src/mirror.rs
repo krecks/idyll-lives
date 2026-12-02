@@ -13,7 +13,8 @@
 //!   removed. `options` is not an attribute: a select's options, a line each.
 //!   Kinds: `BUTTON`; `TEXT` (a size, b weight, c colour 0xRRGGBB, d left padding, e live); `RANGE` (a min, b max,
 //!   c step); `BOX`; `SELECT` (its value is the chosen option's index); `IMAGE`; `PATH` (`name`: one path's data
-//!   in an `<svg class="ghost">`, drawn by the interface, not here).
+//!   in an `<svg class="ghost">`, drawn by the interface, not here); `CHECK` (a button with `role="checkbox"`: an
+//!   `<input type="checkbox">`, checked as its `aria-checked` says; the browser's own flip undone, the client flips it).
 //! - `[REMOVE, id]`.
 //! - `[FONT, url, family]`: the interface's face, for the text field (`@font-face` on the same file).
 //! - `[ORDER, parent, ids]`: the parent's children in their order (the order Tab walks them in).
@@ -56,6 +57,8 @@ pub const SELECT: u32 = 4;
 pub const IMAGE: u32 = 5;
 /// A `<div>` of an `<svg class="ghost">` of one unpainted `<path>` (its `d` the node's name), as the tools look for one.
 pub const PATH: u32 = 6;
+/// A button that is a checkbox (`role="checkbox"`): an `<input type="checkbox">` checked as its `aria-checked` says.
+pub const CHECK: u32 = 7;
 
 pub const ACTIVATE: u32 = 0;
 pub const VALUE: u32 = 1;
@@ -154,10 +157,14 @@ impl Mirror {
                 if role == TEXT {
                     return;
                 }
+                if kind == PointerKind::Click && role == CHECK {
+                    // (The client flips it: the browser's own flip is undone, the next `SET` checks it.)
+                    e.prevent_default();
+                }
                 if kind == PointerKind::Click && e.detail() == 0 {
                     // (A click with no pointer behind it: Enter or Space on the button, or assistive technology.
                     // A pointer's click was acted on by the client already.)
-                    if role == BUTTON {
+                    if role == BUTTON || role == CHECK {
                         tell(&mirror.link, ACTIVATE, id, &JsValue::NULL);
                     }
                     return;
@@ -353,6 +360,11 @@ impl Mirror {
                 select
             }
             IMAGE => create("img")?.unchecked_into(),
+            CHECK => {
+                let input: HtmlInputElement = create("input")?.unchecked_into();
+                input.set_type("checkbox");
+                input.into()
+            }
             _ => create("div")?.unchecked_into(),
         };
         element.set_attribute(NODE, &id.to_string())?;
@@ -411,7 +423,7 @@ impl Mirror {
                 number(13),
                 op.get(14).as_bool() == Some(true),
             ),
-            RANGE | SELECT => "pointer-events:auto;opacity:0".to_string(),
+            RANGE | SELECT | CHECK => "pointer-events:auto;opacity:0".to_string(),
             // (An `<img>` without a picture shows the broken image's frame: over a drawn face, a grey square.)
             IMAGE => "pointer-events:none;opacity:0".to_string(),
             _ => "pointer-events:none".to_string(),
@@ -443,6 +455,10 @@ impl Mirror {
         }
         for gone in entry.attrs.iter().filter(|a| !said.contains(a)) {
             element.remove_attribute(gone)?;
+        }
+        if kind == CHECK {
+            let on = element.get_attribute("aria-checked").as_deref() == Some("true");
+            element.unchecked_ref::<HtmlInputElement>().set_checked(on);
         }
         entry.attrs = said;
         match kind {

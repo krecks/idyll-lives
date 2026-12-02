@@ -1331,9 +1331,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
     const zones = () => bench(() => window.__bench.zones());
     const chip = (use) => page.locator(`.zone-card [data-use="${use}"]`).click();
     const beside = async (on) => {
-      // (The Rust client's mirror has no checkbox `<input>`, a kind more in the shell: its box is the kit's
-      // `<button role="checkbox" aria-checked>`.)
-      const box = page.locator(rs ? '.zone-card .beside [role="checkbox"]' : '.zone-card .beside input');
+      const box = page.locator('.zone-card .beside input');
       if ((await box.isChecked()) !== on) await box.click();
     };
     /** A drag along `screens` (one stroke), the frames meanwhile. */
