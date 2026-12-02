@@ -1485,7 +1485,7 @@ impl NewGame {
 
     /// The stage's lots laid otherwise than the town it was made of (U-07R; `ChooseHome`'s `homeTown` and `withGarden`
     /// shown, `menuScene.show`): in steps 4 and 5 a garden cut to another size, and in step 5 the chosen house's lot
-    /// left empty to build on, or, nobody living in it, laid as the player's (their car in its drive: U-07S). Each laid
+    /// left empty to build on, or laid as the player's (their car in its drive: U-07S, lived in or not: U-08B). Each laid
     /// alone (`preview_world` of that lot) once.
     fn stage_lots(&mut self) -> Vec<super::lot_view::overview::StageLot> {
         use client_worldgen::town::EMPTY_LOT;
@@ -1503,14 +1503,13 @@ impl NewGame {
         let empty = self
             .chosen
             .filter(|h| self.ui.step == Step::Home && self.empty_lot && h.flat.is_none());
-        // (Step 5's home, as `ChooseHome` shows its town with the home's slot the player's: an empty house there gets the
-        // player's car in its drive, which the simulation's town, where nobody lives in it yet, has not.)
+        // (Step 5's home, as `ChooseHome` shows its town with the home's slot the player's: the player's car always
+        // parked in its drive, an empty house's (which the simulation's town has not) and a lived-in one's alike.)
         let player = match self.ui.step {
             Step::Home => self.chosen.or(self.play).filter(|h| h.flat.is_none()),
             _ => None,
         }
-        .map(|h| h.slot)
-        .filter(|&i| !town.households.iter().any(|h| h.slot as usize == i));
+        .map(|h| h.slot);
         let mut out = Vec::new();
         for (i, s) in town.slots.iter().enumerate() {
             let template = match empty {
