@@ -8,7 +8,14 @@
  * only on a change: `__shell.setup.fills`) and the interface's own work a frame it built (`&measure=1`: build, layout,
  * paint). Prints a line a window and a RESULT line.
  *
- *   bun tools/bench/rs-home.mjs [--client rs] [--thread main] [--port 5947] [--secs 3] [--url <a TS build's preview>]
+ * `--relot <rounds>` (U-07R) first times, `rounds` times each, "An empty lot", "The house" back, another garden size and
+ * the first back: from the click to the chosen lot drawn again on the stage (the TS: the end of `menu: showTown
+ * (renderer)` in `__perfReport()`; the RS: `__shell.setup.stage.drawnAt`, the frame its lot and street were drawn again,
+ * on its own clock, as its report reaches the page some frames later);
+ * then "An empty lot" once more and the windows with it. `--frames <dir>` (with `--relot`) shoots the chosen lot's light
+ * beating (every 200 ms for 2 s) and a lot lit fading in as a list row is hovered with the whole world in view.
+ *
+ *   bun tools/bench/rs-home.mjs [--client rs] [--thread main] [--port 5947] [--secs 3] [--relot 3] [--url <a TS build's preview>]
  */
 import { benchContext, devServer, launch, ROOT } from './lib/browser.mjs';
 import { join } from 'node:path';
@@ -21,6 +28,7 @@ const flag = (name, d) => {
 const rs = flag('client', 'ts') === 'rs';
 const main = flag('thread', 'worker') === 'main';
 const secs = Number(flag('secs', '3'));
+const relot = Number(flag('relot', '0'));
 const files = rs
   ? Bun.serve({
       port: 0,
@@ -38,6 +46,7 @@ const size = { width: 1920, height: 1080 };
 const context = await benchContext(browser, { viewport: size, deviceScaleFactor: 1 });
 const page = await context.newPage();
 page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
+if (process.env.DEBUG) page.on('console', (m) => /validation|panick/i.test(m.text()) && console.log(`console: ${m.text()}`));
 const enabled = (re) =>
   page.waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), re.source, {
     timeout: 180_000,
@@ -58,6 +67,138 @@ try {
   await page.locator('.offer .card[data-home] .go').first().click();
   await page.locator('.btn.move-in').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(5000);
+  const relots = {};
+  let reveal;
+  if (relot) {
+    // (One click, then the next frame on which the lot is shown again: ms from the click.)
+    const timed = async (name) => {
+      const before = await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0);
+      const radio = page.getByRole('radio', { name, exact: true });
+      await reveal(radio, -300);
+      if (!(await radio.isEnabled())) return null;
+      const t0 = await page.evaluate(() => performance.now());
+      await radio.click();
+      const h = await page.waitForFunction(
+        ({ t0, before, rs }) => {
+          // (The RS's own time of it: its report to the page comes a few frames later.)
+          const s = window.__shell?.setup?.stage;
+          if (rs) return (s?.drawn ?? 0) > before && s.drawnAt - performance.timeOrigin - t0;
+          const e = window.__perfReport?.().entries.find((e) => e.name === 'menu: showTown (renderer)' && e.start >= t0);
+          return e && e.start + e.ms - t0;
+        },
+        { t0, before, rs },
+        { timeout: 30_000, polling: 'raf' },
+      );
+      const ms = Math.round(await h.jsonValue());
+      (relots[name] ??= []).push(ms);
+      console.log(`rs-home: ${rs ? `rs ${main ? 'main' : 'worker'}` : 'ts'} relot "${name}": ${ms} ms`);
+      await page.waitForTimeout(1500);
+      if (process.env.DEBUG) await page.screenshot({ path: `/tmp/u07r-${rs ? 'rs' : 'ts'}-${name}.png` });
+      return ms;
+    };
+    // (A house for sale to start with: the list opened by its header and its rows tried till one has "An empty lot"
+    // and a garden. On the RS the side panel is wheeled to what is clicked: the mirror gives a clipped element no size.)
+    const side = await page.locator('.side').first().boundingBox();
+    const wheel = async (dy) => {
+      if (side) await page.mouse.move(side.x + side.width / 2, side.y + side.height / 2);
+      await page.mouse.wheel(0, dy);
+      await page.waitForTimeout(150);
+    };
+    reveal = async (el, dy) => {
+      for (let k = 0; k < 24 && !(await el.boundingBox())?.height; k++) await wheel(dy);
+    };
+    const closed = page.locator('.list .toggle[aria-expanded="false"]');
+    if (await closed.count()) {
+      await reveal(closed, 300);
+      await closed.click();
+      await page.waitForFunction(() => document.querySelectorAll('.homes [role="option"]').length > 0, null, { timeout: 10_000, polling: 50 });
+    }
+    const empty = page.getByRole('radio', { name: 'An empty lot', exact: true });
+    const tried = new Set();
+    for (let k = 0; k < 40; k++) {
+      if ((await empty.count()) && (await page.getByRole('radio', { name: 'Roomy', exact: true }).count())) break;
+      // (A house's row: not their own, not too dear, not a flat; the TS's rows have no `data-home`, their `id` keys them.)
+      // (In view on the RS; the TS's rows are scrolled to by the click.)
+      const free = await page.evaluate((rs) =>
+        [...document.querySelectorAll('.homes [role="option"]')]
+          .map((o, i) => {
+            const r = o.getBoundingClientRect();
+            const key = o.getAttribute('data-home') ?? o.id;
+            const seen = !rs || (r.height > 0 && r.bottom <= innerHeight && r.top >= 0);
+            return seen && !/\b(own|dear|unit)\b/.test(o.className) && !key.includes(':') ? [i, key] : null;
+          })
+          .filter(Boolean), rs,
+      );
+      const at = free.find(([, h]) => !tried.has(h));
+      if (!at) {
+        // (Down the list itself: it scrolls inside the panel.)
+        const list = await page.locator('.homes').boundingBox();
+        if (list) await page.mouse.move(list.x + list.width / 2, list.y + list.height / 2);
+        await page.mouse.wheel(0, 300);
+        await page.waitForTimeout(150);
+        continue;
+      }
+      tried.add(at[1]);
+      await page.locator('.homes [role="option"]').nth(at[0]).click();
+      await page.waitForTimeout(600);
+    }
+    await page.waitForTimeout(3000);
+    const gardens = ['Snug', 'Roomy', 'Big'];
+    const garden = await page.evaluate((names) => names.find((n) => [...document.querySelectorAll('[role=radio]')].some((b) => b.textContent.trim() === n && b.getAttribute('aria-checked') === 'true')), gardens);
+    const other = gardens.find((g) => g !== garden);
+    for (let k = 0; k < relot; k++) {
+      await timed('An empty lot');
+      await timed('The house');
+      if (garden && other) {
+        await timed(other);
+        await timed(garden);
+      }
+    }
+    const dir = flag('frames');
+    if (dir) {
+      // (The chosen lot's light beating: the stage's middle shot every 200 ms for 2 s, a beat's length.)
+      const { mkdirSync } = await import('node:fs');
+      mkdirSync(dir, { recursive: true });
+      const who = rs ? 'rs' : 'ts';
+      const clip = { x: 560, y: 140, width: 1000, height: 640 };
+      for (let k = 0; k < 10; k++) {
+        await page.screenshot({ path: join(dir, `${who}-beat-${k}.png`), clip });
+        await page.waitForTimeout(200);
+      }
+      // (A lot lit as the pointer comes onto it, the whole world in view, the camera's drift stopped by a wheel: the
+      // page's frames as painted (CDP screencast) for 0.8 s, named by their time from the pointer's move.)
+      await page.locator('.jump .chip').first().click();
+      await page.waitForTimeout(3000);
+      const at = { x: 1150, y: 520 };
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.wheel(0, -120);
+      await page.waitForTimeout(2500);
+      await page.mouse.move(1900, 1070);
+      await page.waitForTimeout(1500);
+      {
+        const box = { x: at.x, y: at.y, width: 0, height: 0 };
+        const cast = await context.newCDPSession(page);
+        const frames = [];
+        cast.on('Page.screencastFrame', (f) => {
+          frames.push(f);
+          cast.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+        });
+        await cast.send('Page.startScreencast', { format: 'png', everyNthFrame: 1, maxWidth: 960, maxHeight: 540 });
+        await page.waitForTimeout(300);
+        const t0 = Date.now() / 1000;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.waitForTimeout(800);
+        await cast.send('Page.stopScreencast');
+        for (const f of frames) {
+          const ms = Math.round((f.metadata.timestamp - t0) * 1000);
+          await Bun.write(join(dir, `${who}-fade-${ms}ms.png`), Buffer.from(f.data, 'base64'));
+        }
+      }
+    }
+    // (The windows then with the lot left empty: the stage's town is the simulation's with a lot laid otherwise.)
+    await timed('An empty lot');
+  }
+  if (process.env.DEBUG) await page.screenshot({ path: `/tmp/u07r-${rs ? 'rs' : 'ts'}-idle.png` });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
   const busy = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])).TaskDuration;
@@ -107,7 +248,7 @@ try {
   await window_('list', async (k) => {
     if (box) await page.mouse.move(box.x + box.width / 2, box.y + 10 + ((k * 9) % Math.max(1, box.height - 20)));
   });
-  console.log(`RESULT ${JSON.stringify({ client: rs ? `rs-${main ? 'main' : 'worker'}` : 'ts', ...results })}`);
+  console.log(`RESULT ${JSON.stringify({ client: rs ? `rs-${main ? 'main' : 'worker'}` : 'ts', ...results, ...(relot ? { relots } : {}) })}`);
 } finally {
   await browser.close();
   server.stop();

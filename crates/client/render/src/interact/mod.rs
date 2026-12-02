@@ -204,6 +204,9 @@ pub struct Overlay {
     indices: Option<wgpu::Buffer>,
     /// Each list's indices: first and count.
     ranges: [(u32, u32); 3],
+    /// A `veil` list of its own, written only when it changes (`upload_still`): New game's stage's lots lit that are
+    /// not fading (U-07R), so a fade writes only its few lots each frame. Its vertices, indices and count.
+    still: Option<(wgpu::Buffer, wgpu::Buffer, u32)>,
 }
 
 impl Overlay {
@@ -226,6 +229,7 @@ impl Overlay {
             vertices: None,
             indices: None,
             ranges: [(0, 0); 3],
+            still: None,
         })
     }
 
@@ -266,21 +270,61 @@ impl Overlay {
         );
     }
 
-    /// Draws the lists into `pass` (the lot's main pass); how many draws.
+    /// The `veil` list of its own drawn from now on (None or empty: none).
+    pub fn upload_still(&mut self, gpu: &Gpu, mesh: Option<&Mesh>) {
+        use wgpu::util::DeviceExt;
+        self.still = mesh.filter(|m| !m.is_empty()).map(|m| {
+            let buffer = |bytes: &[u8], usage, label| {
+                gpu.device
+                    .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some(label),
+                        contents: bytes,
+                        usage,
+                    })
+            };
+            (
+                buffer(
+                    bytemuck::cast_slice(&m.vertices),
+                    wgpu::BufferUsages::VERTEX,
+                    "overlay still vertices",
+                ),
+                buffer(
+                    bytemuck::cast_slice(&m.indices),
+                    wgpu::BufferUsages::INDEX,
+                    "overlay still indices",
+                ),
+                m.indices.len() as u32,
+            )
+        });
+    }
+
+    /// Draws the lists into `pass` (the lot's main pass), the still list last; how many draws.
     pub fn draw(&self, pass: &mut wgpu::RenderPass) -> u32 {
-        let (Some(v), Some(i)) = (&self.vertices, &self.indices) else {
-            return 0;
-        };
         let mut draws = 0;
+        let main = self.vertices.is_some()
+            && self.indices.is_some()
+            && self.ranges.iter().any(|r| r.1 > 0);
+        if !main && self.still.is_none() {
+            return 0;
+        }
         pass.set_bind_group(0, &self.group, &[]);
-        pass.set_vertex_buffer(0, v.slice(..));
-        pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
-        for (pipe, &(first, count)) in self.pipes.iter().zip(&self.ranges) {
-            if count == 0 {
-                continue;
+        if let (Some(v), Some(i), true) = (&self.vertices, &self.indices, main) {
+            pass.set_vertex_buffer(0, v.slice(..));
+            pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
+            for (pipe, &(first, count)) in self.pipes.iter().zip(&self.ranges) {
+                if count == 0 {
+                    continue;
+                }
+                pass.set_pipeline(pipe);
+                pass.draw_indexed(first..first + count, 0, 0..1);
+                draws += 1;
             }
-            pass.set_pipeline(pipe);
-            pass.draw_indexed(first..first + count, 0, 0..1);
+        }
+        if let Some((v, i, n)) = &self.still {
+            pass.set_vertex_buffer(0, v.slice(..));
+            pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
+            pass.set_pipeline(&self.pipes[1]);
+            pass.draw_indexed(0..*n, 0, 0..1);
             draws += 1;
         }
         draws

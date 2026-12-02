@@ -100,6 +100,8 @@ pub struct Stage {
     left: Option<f64>,
     /// The lots tagged, by plot, and the words each tag was measured for.
     pinned: std::collections::BTreeMap<usize, u64>,
+    /// The town's lots the tags were pinned on (a lot laid again moves its tag: U-07R).
+    pinned_for: usize,
     /// Behind Creation: the closer, slower shot (U-07F).
     pub create: bool,
     /// When the pointer left the hovered lot for empty ground (`HOVER_OFF_MS`).
@@ -109,7 +111,42 @@ pub struct Stage {
     pub marked: Vec<usize>,
     pub dear: Vec<usize>,
     pub outlines: bool,
-    lit: Option<(Option<usize>, Option<usize>, u64, f64)>,
+    lit: Option<LitKey>,
+    /// Each lot's states as lit now and as wanted (`overview.ts`'s `level` and `target`), eased in `FADE` s; when they
+    /// were last eased (ms); whether some still move; what the lots lit steadily were drawn for (the lit key and the
+    /// lots moving).
+    levels: Vec<[f64; 5]>,
+    targets: Vec<[f64; 5]>,
+    lit_at: f64,
+    fading: bool,
+    steady: Option<(LitKey, Vec<usize>)>,
+}
+
+/// What the lots lit are drawn for: the hover, the one chosen, what is marked, the wash's reach, the town's lots.
+type LitKey = (Option<usize>, Option<usize>, u64, f64, usize);
+
+/// A lot lit eases to its states with this time constant (s; `overview.ts`'s `FADE`).
+const FADE: f64 = 0.12;
+
+/// `levels` a step `k` of the way to `targets` (`overview.ts`'s `frame`; within 0.002: there); the lots still moving
+/// and their levels, in order.
+fn ease(levels: &mut [[f64; 5]], targets: &[[f64; 5]], k: f64) -> Vec<(usize, [f64; 5])> {
+    let mut moving = Vec::new();
+    for (i, (l, t)) in levels.iter_mut().zip(targets).enumerate() {
+        let mut on = false;
+        for (l, t) in l.iter_mut().zip(t) {
+            if (t - *l).abs() < 0.002 {
+                *l = *t;
+            } else {
+                *l += (t - *l) * k;
+                on = true;
+            }
+        }
+        if on {
+            moving.push((i, *l));
+        }
+    }
+    moving
 }
 
 impl Stage {
@@ -445,6 +482,14 @@ impl Stage {
             return Vec::new();
         };
         let look = TownLook::of_world(&world);
+        // (Another town's lots, a lot laid again among them: every tag pinned again on its lot, as `show` anchors them.)
+        let lots = std::rc::Rc::as_ptr(&world.plots) as usize;
+        if self.pinned_for != lots {
+            self.pinned_for = lots;
+            for plot in std::mem::take(&mut self.pinned).into_keys() {
+                self.scene.unpin(plot);
+            }
+        }
         let mut pinned = std::collections::BTreeMap::new();
         for &(plot, rank, capped, title, sub) in labels {
             let words = client_ui::kit::key((title, sub));
@@ -470,7 +515,7 @@ impl Stage {
                 selected: as_f(selected),
                 ..client_game::menu::no_highlight()
             });
-        // The lots lit, drawn again when what is lit or the wash's reach changed.
+        // The lots lit, drawn again when what is lit, the wash's reach or the town (a lot laid again: U-07R) changed.
         let far = view
             .stage_radius()
             .map_or(0.0, client_render::interact::lot_lit::reach);
@@ -479,8 +524,9 @@ impl Stage {
             selected,
             client_ui::kit::key((&self.marked, &self.dear, self.outlines)),
             far,
+            std::rc::Rc::as_ptr(&world.plots) as usize,
         );
-        let lit = (self.lit != Some(key)).then(|| {
+        if self.lit != Some(key) {
             let (marked, dear): (
                 std::collections::HashSet<usize>,
                 std::collections::HashSet<usize>,
@@ -488,21 +534,43 @@ impl Stage {
                 self.marked.iter().copied().collect(),
                 self.dear.iter().copied().collect(),
             );
-            (0..world.plots.len())
+            self.targets = (0..world.plots.len())
                 .map(|i| {
-                    let s = client_render::interact::lot_lit::states(
+                    client_render::interact::lot_lit::states(
                         i,
                         (self.hover, selected),
                         marked.contains(&i),
                         dear.contains(&i),
                         self.outlines,
-                    );
-                    (i, s)
+                    )
                 })
-                .filter(|(_, s)| s.iter().any(|v| *v > 0.0))
-                .collect::<Vec<_>>()
-        });
+                .collect();
+            if self.levels.len() != self.targets.len() {
+                self.levels = vec![[0.0; 5]; self.targets.len()];
+            }
+            self.fading = true;
+        }
         self.lit = Some(key);
+        // Eased towards them (`overview.ts`'s `frame`): the lots still moving drawn again each frame, the others only
+        // when which lots move (or what is lit) changed.
+        let now = client_web::worker::now();
+        let step = 1.0 - (-((now - self.lit_at) / 1000.0).clamp(0.0, 0.25) / FADE).exp();
+        self.lit_at = now;
+        let lit = self.fading.then(|| {
+            let moving = ease(&mut self.levels, &self.targets, step);
+            self.fading = !moving.is_empty();
+            let ids: Vec<usize> = moving.iter().map(|m| m.0).collect();
+            let steady = (self.steady.as_ref() != Some(&(key, ids.clone()))).then(|| {
+                self.levels
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, l)| l.iter().any(|v| *v > 0.0) && ids.binary_search(i).is_err())
+                    .map(|(i, l)| (i, *l))
+                    .collect::<Vec<_>>()
+            });
+            self.steady = Some((key, ids));
+            (steady, moving)
+        });
         let blocks: Vec<Box> = blocks
             .iter()
             .map(|b| Box {
@@ -523,8 +591,8 @@ impl Stage {
             .filter(|p| p.shown)
             .map(|p| (p.plot, [p.x / k, p.y / k]))
             .collect();
-        if let (Some(lit), Some(view)) = (lit, self.view.as_deref_mut()) {
-            view.set_stage_lit(&lit, far);
+        if let (Some((steady, moving)), Some(view)) = (lit, self.view.as_deref_mut()) {
+            view.set_stage_lit(steady.as_deref(), &moving, far);
         }
         placed
     }
@@ -669,5 +737,27 @@ impl Stage {
             || self.left.is_some()
             || self.hover_off.is_some()
             || !self.scene.settled(now)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lot_lit_fades_in_about_its_time_constant_and_then_stays() {
+        // A lot hovered: in 0.12 s about 63 % of the way, moving till within 0.002, then steady.
+        let (mut levels, targets) = (vec![[0.0; 5]; 2], vec![[0.0, 1.0, 0.0, 0.0, 0.0], [0.0; 5]]);
+        let k = 1.0 - (-1.0f64 / 60.0 / FADE).exp();
+        for _ in 0..7 {
+            assert_eq!(ease(&mut levels, &targets, k).len(), 1);
+        }
+        assert!((levels[0][1] - (1.0 - (-7.0f64 / 60.0 / FADE).exp())).abs() < 1e-9);
+        let mut frames = 7;
+        while !ease(&mut levels, &targets, k).is_empty() {
+            frames += 1;
+        }
+        assert!((40..60).contains(&frames), "{frames}");
+        assert_eq!(levels, targets);
     }
 }

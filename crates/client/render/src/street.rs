@@ -773,6 +773,10 @@ impl Street {
             }
         }
         self.focus = focus;
+        // (Another town kept in place: the focus lot's share made again, the town's gates with it, `lot_share`.)
+        if keep {
+            self.share_key = None;
+        }
         // (The focus lot's pad on the land the town follows: `BuiltSurface::pad_y`, today's datum.)
         let world = &self.layout.as_ref().expect("laid out").now;
         let index = world.plots.iter().position(|p| p.id == focus);

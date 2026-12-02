@@ -63,7 +63,10 @@
  *                                            lays out the same world on either client (the new place's seed is each
  *                                            client's own dice: the TS's its page's Math.random)
  *     --shots 1,2,3,4                        the steps shot (`5`: step 5 after the third card's Play, once) (the others only gone through); `layout`: step 2's layout
- *                                            session; `edit`: step 3's edit session
+ *                                            session; `edit`: step 3's edit session; `lot` (with `5`): step 5's first house for
+ *                                            sale in the list chosen and shot, then with "An empty lot", then as the house
+ *                                            with another garden size (each once the stage has drawn it again: U-07R);
+ *                                            `--home <address>` that house (the same on both clients for a pair)
  *     --stay                                 step 1's place kept as given (no arrow key down the place grid: a place's
  *                                            own options would replace `--options`; the village edits want a large land)
  *     --edit-sizes 1920x1080,740x1000        the edit session's shots' sizes (it runs at the first)
@@ -1669,6 +1672,93 @@ try {
         return `stream ${own.done}/${own.total}${own.active ? `, still coming: ${own.label}` : ''}`;
       }, on).catch(() => 'stream: not put up on a build (`--url`: its modules are bundled)');
 
+    /**
+     * Step 5's lot (U-07R): the list's first house for sale (not theirs, not too dear, not a flat) chosen, the camera
+     * come to it, shot; then "An empty lot", then "The house" with another garden size, each shot once the stage has
+     * drawn the lot again (the TS: `menu: showTown (renderer)` done; the RS: `__shell.setup.stage.drawn`). On the RS the
+     * side panel is wheeled to what is clicked (the mirror gives a clipped element no size).
+     */
+    const lotShots = async (size) => {
+      const wheelOver = async (sel, dy) => {
+        const b = await page.locator(sel).first().boundingBox();
+        if (b) await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 300));
+        await page.mouse.wheel(0, dy);
+        await page.waitForTimeout(150);
+      };
+      const reveal = async (el, dy) => {
+        for (let k = 0; k < 24 && !(await el.boundingBox())?.height; k++) await wheelOver('.side', dy);
+      };
+      const closed = page.locator('.list .toggle[aria-expanded="false"]');
+      if (await closed.count()) {
+        await reveal(closed, 300);
+        await closed.click();
+        await page.waitForFunction(() => document.querySelectorAll('.homes [role="option"]').length > 0, null, { timeout: 10_000, polling: 50 });
+      }
+      // (The rows tried in order till one has "An empty lot" and a garden: a farm, a house without one, is passed.)
+      const has = async (name) => (await page.getByRole('radio', { name, exact: true }).count()) > 0;
+      const tried = new Set();
+      for (let k = 0; k < 60 && !((await has('An empty lot')) && (await has('Roomy'))); k++) {
+        const at = await page.evaluate(
+          ({ rs, tried, home }) => {
+            const rows = [...document.querySelectorAll('.homes [role="option"]')];
+            return rows.findIndex((o) => {
+              const key = o.getAttribute('data-home') ?? o.id;
+              const r = o.getBoundingClientRect();
+              const seen = !rs || (r.height > 0 && r.bottom <= innerHeight && r.top >= 0);
+              // (The mirror's rows carry their words as their names.)
+              const named = !home || `${o.getAttribute('aria-label') ?? ''} ${o.textContent}`.includes(home);
+              return seen && named && !tried.includes(key) && !/\b(own|dear|unit)\b/.test(o.className) && !key.includes(':');
+            });
+          },
+          { rs, tried: [...tried], home: flag('home', '') },
+        );
+        if (at < 0) {
+          await wheelOver('.homes', 300);
+          continue;
+        }
+        const row = page.locator('.homes [role="option"]').nth(at);
+        tried.add((await row.getAttribute('data-home')) ?? (await row.getAttribute('id')));
+        // (A row's first click can go to the list opening under it: clicked again till it is the one chosen.)
+        for (let c = 0; c < 3 && (await row.getAttribute('aria-selected')) !== 'true'; c++) {
+          await row.click();
+          await page.waitForTimeout(600);
+        }
+      }
+      if (!(await has('An empty lot'))) return fault(`${renderer} step 5: no house for sale with "An empty lot" in the list`);
+      await page.waitForTimeout(3400);
+      await shoot(`${size}-house`);
+      const drawnAgain = async (name) => {
+        const radio = page.getByRole('radio', { name, exact: true });
+        if (!(await radio.count())) return false;
+        await reveal(radio, -300);
+        if (!(await radio.isEnabled())) return false;
+        const before = await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0);
+        const t0 = await page.evaluate(() => performance.now());
+        await radio.click();
+        await page
+          .waitForFunction(
+            ({ t0, before, rs }) =>
+              rs
+                ? (window.__shell?.setup?.stage?.drawn ?? 0) > before
+                : window.__perfReport?.().entries.some((e) => e.name === 'menu: showTown (renderer)' && e.start >= t0),
+            { t0, before, rs },
+            { timeout: 30_000, polling: 'raf' },
+          )
+          .catch(() => fault(`${renderer} step 5: "${name}" not drawn on the stage within 30 s`));
+        await page.waitForTimeout(2000);
+        return true;
+      };
+      if (await drawnAgain('An empty lot')) await shoot(`${size}-empty`);
+      await drawnAgain('The house');
+      const garden = await page.evaluate(() => [...document.querySelectorAll('[role=radio]')].find((b) => ['Snug', 'Roomy', 'Big'].includes(b.textContent.trim()) && b.getAttribute('aria-checked') === 'true')?.textContent.trim());
+      for (const other of ['Snug', 'Roomy', 'Big'].filter((g) => g !== garden)) {
+        if (await drawnAgain(other)) {
+          await shoot(`${size}-garden`);
+          break;
+        }
+      }
+    };
+
     let stepName = 'step1';
     const shoot = async (name) => {
       const file = join(out, `${stepName}-${renderer}-${name}.png`);
@@ -1912,6 +2002,7 @@ try {
       await page.waitForTimeout(3500);
       console.log(`create: ${renderer} step 5: ${who}`);
       await shoot(`${sizes[0].width}x${sizes[0].height}`);
+      if (shots.has('lot')) await lotShots(`${sizes[0].width}x${sizes[0].height}`);
     }
     await context.close();
   }

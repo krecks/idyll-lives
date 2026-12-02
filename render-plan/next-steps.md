@@ -187,3 +187,8 @@ Other:
 - Open: "An empty lot" / another garden size do not redraw the stage's town; highlights snap instead of fading 0.12 s; the chosen lot's ring does not pulse.
 - Step 5 main-thread work per frame: RS 1.7 / 3.1 / 4.6 ms (idle / stage / list) vs TS production 18.1 / 12.8 / 5.2.
 - client.wasm 7,334,399 B gzip (+44.7 KB).
+
+## After U-07R (accepted, branch `p4/step5-rest`; render-plan/notes/U-07R.md)
+- Done (the "Open" line of U-07Q): [x] "An empty lot" / another garden size redraw the chosen lot on the stage in place (the lot laid alone, spliced into the simulation's town, taken on by `relay_town`; the camera kept): RS 0.62–0.81 s against the TS's 0.70–1.39 s; [x] the highlights fade over 0.12 s (only the fading lots written each frame); [x] the chosen lot's ring beats (in the shader, by the wind's clock).
+- Step 5's cost unchanged: RS main 1.65 / 3.14 / 4.65 ms (U-07Q 1.7 / 3.1 / 4.6). client.wasm 7,344,005 B gzip (+9.6 KB); client-shell unchanged.
+- Open: the camera on a home chosen in step 5 is not the TS's shot (the lot pairs 34–37 / 64–66 % for it and the panel's scroll); no car parked in a spliced lot's drive; `rs-creator.mjs` worker flaky at Creation's card (1 of 3).

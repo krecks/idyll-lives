@@ -155,27 +155,40 @@ impl super::LotView {
     }
 
     /// New game's stage's lots lit (R-18, `menuScene.highlight`): each plot's states (`lot_lit::states`, by the
-    /// world's plot index) on its pad; `far`, the share into the wash (`lot_lit::reach`). Empty: none.
-    pub fn set_stage_lit(&mut self, states: &[(usize, [f64; 5])], far: f64) {
+    /// world's plot index, eased: U-07R) on its pad; `far`, the share into the wash (`lot_lit::reach`). The lots lit
+    /// steadily (None: as they were) are written into a list of their own only when they change, those fading each
+    /// frame. Empty: none.
+    pub fn set_stage_lit(
+        &mut self,
+        steady: Option<&[(usize, [f64; 5])]>,
+        moving: &[(usize, [f64; 5])],
+        far: f64,
+    ) {
         use client_render::interact::lot_lit::{LitLot, lot_lit};
         let lower = self.drawn_lower();
-        let mesh = self.world.as_ref().filter(|_| !states.is_empty()).map(|w| {
-            let lots: Vec<LitLot> = states
-                .iter()
-                .filter_map(|&(i, states)| {
-                    let p = w.plots.get(i)?;
-                    Some(LitLot {
-                        rect: [p.x, p.z, p.w, p.d],
-                        y: self.land_height(p.x + p.w / 2.0, p.z + p.d / 2.0) - lower,
-                        public: p.public,
-                        states,
+        let mesh = |states: &[(usize, [f64; 5])]| {
+            self.world.as_ref().filter(|_| !states.is_empty()).map(|w| {
+                let lots: Vec<LitLot> = states
+                    .iter()
+                    .filter_map(|&(i, states)| {
+                        let p = w.plots.get(i)?;
+                        Some(LitLot {
+                            rect: [p.x, p.z, p.w, p.d],
+                            y: self.land_height(p.x + p.w / 2.0, p.z + p.d / 2.0) - lower,
+                            public: p.public,
+                            states,
+                        })
                     })
-                })
-                .collect();
-            let mut m = client_render::interact::mesh::Mesh::default();
-            lot_lit(&mut m, &lots, far);
-            m
-        });
+                    .collect();
+                let mut m = client_render::interact::mesh::Mesh::default();
+                lot_lit(&mut m, &lots, far);
+                m
+            })
+        };
+        let (steady, mesh) = (steady.map(mesh), mesh(moving));
+        if let Some(steady) = steady {
+            self.build.set_stage_lit_steady(steady);
+        }
         if mesh != self.build.stage_lit {
             self.build.stage_lit = mesh;
             self.build.interact.changed = true;
@@ -216,6 +229,28 @@ impl super::LotView {
         self.story = super::Story::default();
         (self.town_lots, self.cars_of, self.signals_of) = (None, None, None);
         true
+    }
+
+    /// New game's stage's lots laid otherwise than its simulation has them (U-07R: step 5's empty lot, a garden of
+    /// another size), all of them (none: the simulation's town): taken on in place at the next frame as an edited town
+    /// is (`relay_town`: the lots' ground, the street's chunks there and the lawn drawn again, the camera kept).
+    pub fn stage_lots(&mut self, lots: Vec<StageLot>) {
+        let same = lots.len() == self.stage_lots.len()
+            && lots
+                .iter()
+                .zip(&self.stage_lots)
+                .all(|(a, b)| a.0 == b.0 && Rc::ptr_eq(&a.1, &b.1));
+        if !same {
+            self.stage_lots = lots;
+            self.relot = true;
+        }
+    }
+
+    /// The stage's towns taken on in place whose street is drawn again too (its changed chunks planned and uploaded),
+    /// and when the last was (ms on the worker's clock: `performance.timeOrigin` + now).
+    #[cfg(feature = "bench")]
+    pub fn stage_drawn(&self) -> (u32, f64) {
+        (self.drawn_again.1, self.drawn_again.2)
     }
 
     /// The towns put on screen so far (a lot made, or the stage's edited town taken on in place).
@@ -519,6 +554,194 @@ fn same_lot(a: &World, b: &World, plot: [f64; 4]) -> bool {
         && garages(a, fa) == garages(b, fb)
 }
 
+/// A lot of New game's stage laid otherwise than its simulation has it (U-07R: step 5's empty lot, a garden of another
+/// size; `ChooseHome`'s `homeTown` and `withGarden` shown): its slot, and the town as `preview_world` lays that lot alone.
+pub type StageLot = (usize, Rc<client_base::protocol_world::WorldStructure>);
+
+/// `spliced`, but where the simulation's town `base` changed none of the parts a splice touches since `last` (the town
+/// spliced last and what it made), those parts are taken from what it made: a delivery that moved only the residents
+/// or the households costs no splice, and the lots keep their list (the lit lots key on it).
+pub(super) fn spliced_again(
+    base: &World,
+    lots: &[StageLot],
+    last: Option<&(Rc<World>, Rc<World>)>,
+) -> World {
+    let Some((was, made)) = last else {
+        return spliced(base, lots);
+    };
+    let same = Rc::ptr_eq(&base.walls, &was.walls)
+        && Rc::ptr_eq(&base.openings, &was.openings)
+        && Rc::ptr_eq(&base.objects, &was.objects)
+        && Rc::ptr_eq(&base.rooms, &was.rooms)
+        && Rc::ptr_eq(&base.plots, &was.plots)
+        && opt_same(&base.diagonals, &was.diagonals)
+        && opt_same(&base.fences, &was.fences)
+        && opt_same(&base.floors, &was.floors)
+        && opt_same(&base.cars, &was.cars)
+        && opt_same(&base.garages, &was.garages)
+        && opt_same(&base.porches, &was.porches)
+        && opt_same(&base.porch_pieces, &was.porch_pieces)
+        && opt_same(&base.meta, &was.meta);
+    if !same {
+        return spliced(base, lots);
+    }
+    World {
+        walls: made.walls.clone(),
+        openings: made.openings.clone(),
+        objects: made.objects.clone(),
+        rooms: made.rooms.clone(),
+        plots: made.plots.clone(),
+        diagonals: made.diagonals.clone(),
+        fences: made.fences.clone(),
+        floors: made.floors.clone(),
+        cars: made.cars.clone(),
+        garages: made.garages.clone(),
+        porches: made.porches.clone(),
+        porch_pieces: made.porch_pieces.clone(),
+        meta: made.meta.clone(),
+        ..base.clone()
+    }
+}
+
+fn opt_same<T>(a: &Option<Rc<T>>, b: &Option<Rc<T>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// `base` (the simulation's town) with each of `lots` laid in place of its own: whatever stood on the slot's old lot
+/// and on the ground its new one takes (every storey of it: walls, openings, fences, floors, things, rooms, its cars,
+/// garage, porch and paths) taken off, and the lot's own put there.
+pub(super) fn spliced(base: &World, lots: &[StageLot]) -> World {
+    use client_base::protocol_build::Axis;
+    let mut w = base.clone();
+    let rows = w.storey_depth.unwrap_or(w.depth).max(1.0);
+    let width = w.width as usize;
+    let mut next = w.objects.iter().fold(0.0, |m: f64, o| m.max(o.id + 1.0));
+    for (slot, p) in lots {
+        let (Some(old), Some(new)) = (base.plots.get(*slot), p.plots.first()) else {
+            continue;
+        };
+        let (x0, z0) = (old.x.min(new.x), old.z.min(new.z));
+        let (x1, z1) = (
+            (old.x + old.w).max(new.x + new.w),
+            (old.z + old.d).max(new.z + new.d),
+        );
+        let tile = |x: f64, z: f64| {
+            let z = z.rem_euclid(rows);
+            x >= x0 && x < x1 && z >= z0 && z < z1
+        };
+        let edge = |axis: &Axis, x: f64, z: f64| {
+            let z = z.rem_euclid(rows);
+            match axis {
+                Axis::H => x >= x0 && x < x1 && z >= z0 && z <= z1,
+                Axis::V => x >= x0 && x <= x1 && z >= z0 && z < z1,
+            }
+        };
+        let walls = Rc::make_mut(&mut w.walls);
+        walls.retain(|e| !edge(&e.axis, e.x, e.z));
+        walls.extend(p.walls.iter().cloned());
+        let openings = Rc::make_mut(&mut w.openings);
+        openings.retain(|o| !edge(&o.edge.axis, o.edge.x, o.edge.z));
+        openings.extend(p.openings.iter().cloned());
+        if let Some(d) = &mut w.diagonals {
+            Rc::make_mut(d).retain(|d| !tile(d.x, d.z));
+        }
+        if let Some(f) = &mut w.fences {
+            let fences = Rc::make_mut(f);
+            fences.retain(|f| !edge(&f.axis, f.x, f.z));
+            fences.extend(p.fences.iter().flatten().cloned());
+        }
+        if let Some(f) = &mut w.floors {
+            Rc::make_mut(f).retain(|f| !tile(f[0], f[1]));
+        }
+        let objects = Rc::make_mut(&mut w.objects);
+        objects.retain(|o| !tile(o.x.floor(), o.z.floor()));
+        for o in &p.objects {
+            objects.push(Rc::new(client_base::protocol_build::ObjectPlacement {
+                id: next,
+                ..o.clone()
+            }));
+            next += 1.0;
+        }
+        let rooms = Rc::make_mut(&mut w.rooms);
+        for z in z0 as usize..z1 as usize {
+            for x in x0 as usize..(x1 as usize).min(width) {
+                let mut k = z;
+                while let Some(r) = rooms.get_mut(k * width + x) {
+                    // (The ground storey's from the lot laid alone; the storeys over it emptied.)
+                    *r = if k == z {
+                        p.rooms.get(z * width + x).copied().unwrap_or(0)
+                    } else {
+                        0
+                    };
+                    k += rows as usize;
+                }
+            }
+        }
+        let plots = Rc::make_mut(&mut w.plots);
+        plots[*slot] = client_base::protocol_town::PlotInfo {
+            id: old.id,
+            name: old.name.clone(),
+            hours: old.hours.clone(),
+            ..new.clone()
+        };
+        let mine = |plot: f64| plot as usize == *slot;
+        // (Only lists the town has: one made empty where there was none would key every lot of the street anew.)
+        if let Some(c) = &mut w.cars {
+            let cars = Rc::make_mut(c);
+            cars.retain(|c| !mine(c.plot));
+            cars.extend(
+                p.cars
+                    .iter()
+                    .flatten()
+                    .map(|c| client_base::protocol_world::CarInfo {
+                        plot: *slot as f64,
+                        ..c.clone()
+                    }),
+            );
+        }
+        if let Some(g) = &mut w.garages {
+            let garages = Rc::make_mut(g);
+            garages.retain(|g| !mine(g.plot));
+            garages.extend(p.garages.iter().flatten().map(|g| {
+                client_base::protocol_world::GarageInfo {
+                    plot: *slot as f64,
+                    ..g.clone()
+                }
+            }));
+        }
+        if let Some(q) = &mut w.porches {
+            let porches = Rc::make_mut(q);
+            porches.retain(|q| !mine(q.plot));
+            porches.extend(p.porches.iter().flatten().map(|q| {
+                client_base::protocol_world::PorchInfo {
+                    plot: *slot as f64,
+                    ..q.clone()
+                }
+            }));
+        }
+        if let Some(q) = &mut w.porch_pieces {
+            Rc::make_mut(q).retain(|q| !mine(q.plot));
+        }
+        if let Some(meta) = &mut w.meta
+            && let Some(paths) = &mut Rc::make_mut(meta).paths
+        {
+            // (Its paths and drive: those in or touching the lot, out to the road too.)
+            paths.retain(|r| r.x > x1 || r.x + r.w < x0 || r.z > z1 || r.z + r.d < z0);
+            paths.extend(
+                p.meta
+                    .iter()
+                    .flat_map(|m| m.paths.iter().flatten())
+                    .cloned(),
+            );
+        }
+    }
+    w
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -555,6 +778,42 @@ mod tests {
             porches: Some(Rc::new(serde_json::from_value(porch).expect("porches"))),
             ..World::default()
         }
+    }
+
+    #[test]
+    fn a_lot_laid_again_replaces_only_what_stood_on_it() {
+        // Two lots, a wall and a thing on each; the first laid again empty, its plot keeping its id and name.
+        let mut base = world(
+            &[[0.0, 0.0, 10.0, 10.0], [20.0, 0.0, 10.0, 10.0]],
+            &[(1, 3.0), (2, 25.0)],
+            0.0,
+        );
+        base.walls = Rc::new(
+            serde_json::from_value(
+                json!([{ "axis": "h", "x": 4, "z": 5 }, { "axis": "v", "x": 24, "z": 5 }]),
+            )
+            .expect("walls"),
+        );
+        let empty: client_base::protocol_world::WorldStructure = serde_json::from_value(json!({
+            "version": 0, "lotVersion": 0, "mode": "living", "width": 100, "depth": 100, "objects": [], "sims": [],
+            "households": [], "exits": [], "rooms": [], "walls": [], "openings": [],
+            "plots": [{ "id": 0, "name": "", "x": 0, "z": 0, "w": 12, "d": 10, "public": false, "entry": null,
+                "house": null }],
+            "meshes": { "walls": { "positions": [], "normals": [], "uvs": [], "indices": [] },
+                "wallsLow": { "positions": [], "normals": [], "uvs": [], "indices": [] },
+                "floors": { "positions": [], "normals": [], "uvs": [], "indices": [] } }
+        }))
+        .expect("a lot laid alone");
+        let w = spliced(&base, &[(0, Rc::new(empty))]);
+        assert_eq!(w.walls.len(), 1);
+        assert_eq!(w.walls[0].x, 24.0);
+        assert_eq!(w.objects.iter().map(|o| o.id).collect::<Vec<_>>(), [2.0]);
+        assert_eq!((w.plots[0].w, w.plots[0].house), (12.0, None));
+        assert_eq!(w.plots[1], base.plots[1]);
+        // The porch of the lot laid again went with it (the town keeps the list it had).
+        assert!(w.porches.as_ref().is_some_and(|p| p.is_empty()));
+        // None laid again: the town as it was.
+        assert_eq!(spliced(&base, &[]).walls.len(), 2);
     }
 
     #[test]

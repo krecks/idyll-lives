@@ -11,8 +11,8 @@
 // The vertex is the static one: its colour sRGB (decoded by pow 2.2, as the films' `hexInto`) times its alpha, the
 // slot's low byte the shape (`SHAPE_*`: a plain colour, or a shape drawn from the uv: the grid's lines, the ring's
 // band, the sparkle's twinkle, the puff, the glow's disc, which stand in for today's Canvas2D textures), its bits
-// `ADD` (added on top: sparkles, the glow), `NO_FOG` (the handles, the cursor, the red copy) and `HOT` (the marker's
-// colours past 1). Out: premultiplied.
+// `ADD` (added on top: sparkles, the glow), `NO_FOG` (the handles, the cursor, the red copy), `HOT` (the marker's
+// colours past 1) and `BEAT` (New game's chosen lot's light, beating by the wind's clock). Out: premultiplied.
 //@ pipeline marker passes=main vertex=static layout=lines later
 //@ pipeline veil passes=main vertex=static layout=lines blend=premul depth=test cull=none bias=2,4 later
 //@ pipeline over passes=main vertex=static layout=lines blend=premul depth=always cull=none later
@@ -30,6 +30,7 @@ const SHAPE_GLOW: u32 = 5u;
 const ADD: u32 = 1u << 8u;
 const NO_FOG: u32 = 1u << 9u;
 const HOT: u32 = 1u << 10u;
+const BEAT: u32 = 1u << 11u;
 
 struct VsOut {
     @builtin(position) clip: vec4f,
@@ -123,6 +124,10 @@ fn fs(in: VsOut) -> @location(0) vec4f {
         let x = max(0.0, distance(in.world, frame.eye.xyz) - frame.haze.x) * frame.fog.w;
         c = mix(frame.fog.rgb, c, exp(-2.2 * x * x));
     }
-    let a = clamp(in.colour.a * s, 0.0, 1.0);
+    var a = clamp(in.colour.a * s, 0.0, 1.0);
+    if ((in.slot & BEAT) != 0u) {
+        // (The chosen lot's light beats, 0.82 to 1 of it, by the wind's clock: `overview.ts`'s `beat`.)
+        a *= 0.82 + 0.18 * sin(frame.eye.w * 3.2);
+    }
     return vec4f(c * a, select(a, 0.0, (in.slot & ADD) != 0u));
 }

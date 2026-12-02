@@ -69,7 +69,7 @@ mod build_mode;
 mod faces;
 mod house;
 mod land;
-mod overview;
+pub(super) mod overview;
 mod pictures;
 mod play;
 pub use play::Opened;
@@ -664,6 +664,16 @@ pub struct LotView {
     relay: bool,
     /// The edited town being taken on in place, a part a frame (`overview::Relaying`).
     relaying: Option<overview::Relaying>,
+    /// New game's stage's lots laid otherwise than the simulation has them (U-07R, `stage_lots`), the simulation's
+    /// own town they are laid into, and whether they changed since the town on screen was laid.
+    stage_lots: Vec<overview::StageLot>,
+    stage_base: Option<Rc<World>>,
+    relot: bool,
+    /// The last simulation's town spliced and what it made (`overview::spliced_again`).
+    stage_last: Option<(Rc<World>, Rc<World>)>,
+    /// A town taken on in place waiting for its street's chunks to be planned and uploaded, how many have been and when
+    /// the last was (`stage_drawn`).
+    drawn_again: (bool, u32, f64),
     setup: play::Setup,
     bench_speed: Option<f64>,
     /// `?bench=…&cam=build`: the game goes into Build mode as it is revealed (`bench.ts`: `controls.setMode('build')`).
@@ -2534,6 +2544,11 @@ impl LotView {
             remade: 0,
             relay: false,
             relaying: None,
+            stage_lots: Vec::new(),
+            stage_base: None,
+            relot: false,
+            stage_last: None,
+            drawn_again: (false, 0, 0.0),
             setup: play::Setup {
                 page: url.to_string(),
                 settings: setup.0,
@@ -3053,7 +3068,10 @@ impl LotView {
                 self.lamps_off = Some(off);
             }
             // The edited town taken on in place, its next part (all that is left when another world is in).
-            let fresh = self.viewed && delivery.world.as_ref().is_some_and(|w| w.meshes.is_some());
+            // (The stage's lots laid again finish the last ones first, as a new world does.)
+            let relot = std::mem::take(&mut self.relot);
+            let fresh =
+                relot || self.viewed && delivery.world.as_ref().is_some_and(|w| w.meshes.is_some());
             while let Some(r) = &mut self.relaying {
                 let done = r.step(
                     (&mut self.lot, &mut self.ground, &self.street),
@@ -3067,6 +3085,7 @@ impl LotView {
                     self.builds.adopt(seen_of(&world));
                     self.sims_due = Some(world);
                     self.remade += 1;
+                    self.drawn_again.0 = true;
                 }
                 if !fresh {
                     break;
@@ -3076,9 +3095,37 @@ impl LotView {
             // A world from the simulation (they come only for the newest view; the first after `set_view` has the
             // plot's meshes): patched into what is on screen (a door opened, a crop grew: no build), or it waits
             // for its build (`world::ladder`).
-            if let (true, Some(world)) =
-                (self.viewed, delivery.world.filter(|w| w.meshes.is_some()))
+            // (New game's stage: the simulation's town with the lots laid otherwise in it, U-07R; taken on in place.)
+            let delivered = delivery.world.filter(|w| w.meshes.is_some());
+            if delivered.is_some() && self.stage.is_some() {
+                self.stage_base.clone_from(&delivered);
+            }
+            if relot {
+                self.relay = true;
+                self.stage_last = None;
+                if self.stage_base.is_none() {
+                    self.stage_base.clone_from(&self.world);
+                }
+            }
+            let world = match delivered {
+                Some(w) if self.stage_lots.is_empty() => Some(w),
+                Some(w) => Some(Rc::new(overview::spliced_again(
+                    &w,
+                    &self.stage_lots,
+                    self.stage_last.as_ref(),
+                ))),
+                None if relot => self
+                    .stage_base
+                    .as_ref()
+                    .map(|b| Rc::new(overview::spliced(b, &self.stage_lots))),
+                None => None,
+            };
+            if let (Some(base), Some(w)) = (&self.stage_base, &world)
+                && !self.stage_lots.is_empty()
             {
+                self.stage_last = Some((base.clone(), w.clone()));
+            }
+            if let (true, Some(world)) = (self.viewed, world) {
                 let view = self.viewing.map(|[x, z, w, d]| ViewRect { x, z, w, d });
                 let is = Now::default();
                 // (New game's stage's edited town: taken on in place where it can be, a part a frame, else built,
@@ -3765,6 +3812,9 @@ impl LotView {
                 }
                 let streamed = s.stream(lot, &renderer.gpu, STREAM_BYTES);
                 changed |= streamed;
+                if self.drawn_again.0 && !planned && !streamed {
+                    self.drawn_again = (false, self.drawn_again.1 + 1, client_web::worker::now());
+                }
                 // (A burst of streaming, from the first frame that planned or uploaded to the first that did neither.)
                 match (planned || streamed, self.streaming) {
                     (true, None) => self.streaming = Some(client_web::worker::now()),

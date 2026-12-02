@@ -3,11 +3,11 @@
 //! standing on it, all added; and from far out a wash laid over the whole lot. Each in the colour of the states it is
 //! in, mixed by how strongly: an outline (step 4: every lot), under the pointer, the one chosen, marked (a home for
 //! sale, a household offered) and too dear (a home for sale they can't afford). Drawn into the overlays' veil (depth
-//! tested, clear of the haze), on each lot's pad.
+//! tested, clear of the haze), on each lot's pad. The states eased in 0.12 s by the caller (U-07R: `setup/stage.rs`);
+//! the chosen lot's light beats in the shader (`shape::BEAT`), so a lot lit steadily is not written again.
 //!
-//! shortcut: the TS eases each state in 0.12 s and beats the chosen lot's ring; here they snap and the beat is its
-//! middle (0.91), so a lot lit is drawn again only when what is lit (or the wash's reach) changes. Ease them if a
-//! change ever looks abrupt.
+//! shortcut: the beat scales the chosen lot's whole light, not only its chosen share as the TS's `writeColor` does: the
+//! same where it is only chosen (step 5); in step 4 its outline beats with it.
 
 use super::mesh::{Mesh, from_linear, rgba, shape};
 
@@ -24,8 +24,6 @@ const COLORS: [[f64; 3]; 5] = [
     [1.0, 0.78, 0.38],
     [0.84, 0.82, 0.77],
 ];
-/// The chosen lot's ring and glow beat between 0.82 and 1 in the TS: here at its middle.
-const BEAT: f64 = 0.91;
 /// How strongly a marked lot and a dear one are lit: their ring, their glow, their wash near and far.
 const MARKED: [f64; 4] = [0.75, 0.08, 0.0, 0.5];
 const DEAR: [f64; 4] = [0.3, 0.0, 0.0, 0.1];
@@ -117,7 +115,8 @@ pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
         if o + h + sel + mk + dr == 0.0 {
             continue;
         }
-        let sel = sel * BEAT;
+        // (The chosen lot's light beats: `shape::BEAT`.)
+        let beat = if sel > 0.0 { shape::BEAT } else { 0 };
         let ring = mix([o * 0.32, h * 1.15, sel * 1.1, mk * MARKED[0], dr * DEAR[0]]);
         let fill = mix([0.0, h * 0.4, sel * 0.34, mk * MARKED[1], dr * DEAR[1]]);
         let wall = mix([0.0, h * 0.2, sel * 0.32, 0.0, 0.0]);
@@ -139,7 +138,7 @@ pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
                 let hot = v.iter().any(|v| *v > 1.0);
                 (
                     from_linear(v, hot),
-                    if hot { glow | shape::HOT } else { glow },
+                    beat | if hot { glow | shape::HOT } else { glow },
                 )
             })
         };
@@ -182,7 +181,7 @@ pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
             let v = lin.map(|v| v * a.max(1.0));
             let hot = v.iter().any(|v| *v > 1.0);
             let colour = rgba(from_linear(v, hot), a.min(1.0));
-            let slot = if hot { wash | shape::HOT } else { wash };
+            let slot = beat | if hot { wash | shape::HOT } else { wash };
             let first = m.vertices.len() as u32;
             for p in &path {
                 m.vertex(at(*p, 0.0, 0.2), colour, [0.0, 0.0], slot);
@@ -255,6 +254,16 @@ mod tests {
             .find(|v| v.slot & shape::ADD == 0)
             .expect("a wash");
         assert!(faint.colour[3] < washed[0].colour[3]);
+    }
+
+    #[test]
+    fn only_the_chosen_lots_light_beats() {
+        let mut m = Mesh::default();
+        lot_lit(&mut m, &[lot([0.0, 0.0, 1.0, 0.0, 0.0])], 1.0);
+        assert!(!m.is_empty() && m.vertices.iter().all(|v| v.slot & shape::BEAT != 0));
+        let mut m = Mesh::default();
+        lot_lit(&mut m, &[lot([0.0, 1.0, 0.0, 0.0, 0.0])], 1.0);
+        assert!(!m.is_empty() && m.vertices.iter().all(|v| v.slot & shape::BEAT == 0));
     }
 
     #[test]
