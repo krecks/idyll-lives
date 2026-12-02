@@ -158,8 +158,12 @@ pub(super) struct Assets {
     maps: HashMap<String, String>,
     /// The model files read so far, by model key: a lot built again (another lot in view) reads only what is new.
     files: RefCell<HashMap<String, model::LoadedFile>>,
-    /// The maps read so far, by name, up to `MAPS_KEPT` bytes: most of a neighbour's lot's are the last lot's.
-    read: RefCell<HashMap<String, Rc<ktx2::Ktx2>>>,
+}
+
+thread_local! {
+    /// The maps read so far, by name, up to `MAPS_KEPT` bytes, for every lot view of the thread (U-08B: New game's land
+    /// stage, its town stage and the game read most of the same): most of a neighbour's lot's are the last lot's.
+    static MAPS_READ: RefCell<HashMap<String, Rc<ktx2::Ktx2>>> = RefCell::default();
 }
 
 /// A lot's scene, its maps' files, its middle and reach, its lights, its contents, its house's placements each with
@@ -1655,7 +1659,7 @@ async fn template(scene: &mut Scene, assets: &Assets, key: &str) -> Option<usize
     }
 }
 
-/// Bytes of read maps kept between builds (`Assets::read`): past it, only the lot's own stay.
+/// Bytes of read maps kept between builds (`MAPS_READ`): past it, only the lot's own stay.
 const MAPS_KEPT: usize = 64 << 20;
 
 /// The GPU-ready copies of the maps `scene` names; `turns`: the build they are read in (`world::jobs`).
@@ -1666,8 +1670,8 @@ pub(super) async fn maps(
 ) -> Vec<(String, Rc<ktx2::Ktx2>)> {
     let mut maps = Vec::new();
     for name in scene.maps() {
-        if let Some(file) = assets.read.borrow().get(&name) {
-            maps.push((name, file.clone()));
+        if let Some(file) = MAPS_READ.with_borrow(|r| r.get(&name).cloned()) {
+            maps.push((name, file));
             continue;
         }
         let Some(copy) = assets.maps.get(&name) else {
@@ -1681,18 +1685,18 @@ pub(super) async fn maps(
         match got.and_then(|b| ktx2::read(&b)) {
             Ok(file) => {
                 let file = Rc::new(file);
-                assets.read.borrow_mut().insert(name.clone(), file.clone());
+                MAPS_READ.with_borrow_mut(|r| r.insert(name.clone(), file.clone()));
                 maps.push((name, file));
             }
             Err(why) => web_sys::console::warn_1(&format!("[client] {name}: {why}").into()),
         }
     }
-    let mut read = assets.read.borrow_mut();
     let bytes = |f: &ktx2::Ktx2| f.levels.iter().map(Vec::len).sum::<usize>();
-    if read.values().map(|f| bytes(f)).sum::<usize>() > MAPS_KEPT {
-        read.retain(|name, _| maps.iter().any(|(n, _)| n == name));
-    }
-    drop(read);
+    MAPS_READ.with_borrow_mut(|read| {
+        if read.values().map(|f| bytes(f)).sum::<usize>() > MAPS_KEPT {
+            read.retain(|name, _| maps.iter().any(|(n, _)| n == name));
+        }
+    });
     maps
 }
 
