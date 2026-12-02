@@ -135,12 +135,16 @@ const TOWN_STEPS: [(&str, &str); 3] = [
     ("homes", "Placing the homes"),
     ("houses", "Building the houses"),
 ];
-/// Step 3's: the town worker's, then the town on the stage (its game's first picture).
-const BUILD_STEPS: [(&str, &str); 4] = [
+/// Step 3's, as the TS's `CreateTown` lists them: the town worker's, then the town on the stage (its game's first
+/// picture: its land, woods and grass come with it).
+const BUILD_STEPS: [(&str, &str); 7] = [
     ("roads", "Laying the roads"),
     ("homes", "Placing the homes"),
     ("houses", "Building the houses"),
+    ("hills", "Settling the land"),
+    ("woods", "Planting the woods"),
     ("town", "Building the town"),
+    ("grass", "Sowing the grass"),
 ];
 /// An option changed: its world is made again once the options have stood this long (ms).
 const SETTLE_MS: f64 = 300.0;
@@ -1759,6 +1763,7 @@ impl NewGame {
             self.stage_due = false;
             self.made_all = true;
             if let Some(m) = &mut self.ui.making {
+                m.done.extend(DRAWN_STEPS);
                 m.done.push("town");
             }
             changed = true;

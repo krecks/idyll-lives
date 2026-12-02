@@ -289,6 +289,8 @@ struct Choice {
     vertical: bool,
     /// The buttons share the parent's width.
     fill: bool,
+    /// The words' size (px).
+    size: f32,
 }
 
 pub(crate) const FOCUSABLE: u8 = sense::CLICK | sense::HOVER | sense::FOCUS;
@@ -643,6 +645,9 @@ impl Build<'_> {
         // (The tab stop: the chosen one, or the first when none is.)
         let stop = if chosen < options.len() { chosen } else { 0 };
         let mut picked = None;
+        // (The words' line in the middle of the 30 px button, as a button's content is.)
+        let line = self.ui.text.line_height(Style::new(how.size, 600));
+        let top = ((30.0 - line) / 2.0).max(0.0);
         self.with(el, |b| {
             for (i, (words, disabled)) in options.iter().enumerate() {
                 let active = i == chosen;
@@ -653,15 +658,21 @@ impl Build<'_> {
                     alpha: SHADOW_SM.alpha * on,
                     ..SHADOW_SM
                 };
-                let mut item = El::text(words, Style::new(14.0, 600), mix(TEXT_MUTED, ACCENT, on))
-                    .key(i)
-                    .h(30.0)
-                    .pad_ltrb(12.0, 5.0, 12.0, 0.0)
-                    .look(look)
-                    .access(Kind::Button, words)
-                    .role(how.item)
-                    .attr(how.chosen, active.to_string())
-                    .attr("tabindex", if i == stop { "0" } else { "-1" });
+                // (Sharing the width, `padding: 0 8px`; else `0 12px`.)
+                let side = if how.fill { 8.0 } else { 12.0 };
+                let mut item = El::text(
+                    words,
+                    Style::new(how.size, 600),
+                    mix(TEXT_MUTED, ACCENT, on),
+                )
+                .key(i)
+                .h(30.0)
+                .pad_ltrb(side, top, side, 0.0)
+                .look(look)
+                .access(Kind::Button, words)
+                .role(how.item)
+                .attr(how.chosen, active.to_string())
+                .attr("tabindex", if i == stop { "0" } else { "-1" });
                 if !how.vertical {
                     item = item.centered();
                 }
@@ -696,12 +707,25 @@ impl Build<'_> {
         chosen: &mut usize,
         fill: bool,
     ) -> bool {
+        self.segmented_at(label, options, chosen, fill, 14.0)
+    }
+
+    /// `segmented` with its words `size` px (New game's groups set theirs at 13).
+    pub fn segmented_at(
+        &mut self,
+        label: &str,
+        options: &[(&str, bool)],
+        chosen: &mut usize,
+        fill: bool,
+        size: f32,
+    ) -> bool {
         let how = Choice {
             group: "radiogroup",
             item: "radio",
             chosen: "aria-checked",
             vertical: false,
             fill,
+            size,
         };
         self.choice(label, options, *chosen, how)
             .map(|i| *chosen = i)
@@ -717,6 +741,7 @@ impl Build<'_> {
             chosen: "aria-selected",
             vertical,
             fill: false,
+            size: 14.0,
         };
         self.choice(label, &options, *chosen, how)
             .map(|i| *chosen = i)
