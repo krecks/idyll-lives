@@ -155,27 +155,40 @@ impl super::LotView {
     }
 
     /// New game's stage's lots lit (R-18, `menuScene.highlight`): each plot's states (`lot_lit::states`, by the
-    /// world's plot index) on its pad; `far`, the share into the wash (`lot_lit::reach`). Empty: none.
-    pub fn set_stage_lit(&mut self, states: &[(usize, [f64; 5])], far: f64) {
+    /// world's plot index, eased: U-07R) on its pad; `far`, the share into the wash (`lot_lit::reach`). The lots lit
+    /// steadily (None: as they were) are written into a list of their own only when they change, those fading each
+    /// frame. Empty: none.
+    pub fn set_stage_lit(
+        &mut self,
+        steady: Option<&[(usize, [f64; 5])]>,
+        moving: &[(usize, [f64; 5])],
+        far: f64,
+    ) {
         use client_render::interact::lot_lit::{LitLot, lot_lit};
         let lower = self.drawn_lower();
-        let mesh = self.world.as_ref().filter(|_| !states.is_empty()).map(|w| {
-            let lots: Vec<LitLot> = states
-                .iter()
-                .filter_map(|&(i, states)| {
-                    let p = w.plots.get(i)?;
-                    Some(LitLot {
-                        rect: [p.x, p.z, p.w, p.d],
-                        y: self.land_height(p.x + p.w / 2.0, p.z + p.d / 2.0) - lower,
-                        public: p.public,
-                        states,
+        let mesh = |states: &[(usize, [f64; 5])]| {
+            self.world.as_ref().filter(|_| !states.is_empty()).map(|w| {
+                let lots: Vec<LitLot> = states
+                    .iter()
+                    .filter_map(|&(i, states)| {
+                        let p = w.plots.get(i)?;
+                        Some(LitLot {
+                            rect: [p.x, p.z, p.w, p.d],
+                            y: self.land_height(p.x + p.w / 2.0, p.z + p.d / 2.0) - lower,
+                            public: p.public,
+                            states,
+                        })
                     })
-                })
-                .collect();
-            let mut m = client_render::interact::mesh::Mesh::default();
-            lot_lit(&mut m, &lots, far);
-            m
-        });
+                    .collect();
+                let mut m = client_render::interact::mesh::Mesh::default();
+                lot_lit(&mut m, &lots, far);
+                m
+            })
+        };
+        let (steady, mesh) = (steady.map(mesh), mesh(moving));
+        if let Some(steady) = steady {
+            self.build.set_stage_lit_steady(steady);
+        }
         if mesh != self.build.stage_lit {
             self.build.stage_lit = mesh;
             self.build.interact.changed = true;

@@ -105,8 +105,11 @@ pub struct BuildMode {
     pub picked: Option<f64>,
     /// New game's town editor's ghosts over the stage's town (U-07D), added to the overlays' veil.
     pub stage_ghosts: Option<client_render::interact::mesh::Mesh>,
-    /// New game's stage's lots lit (R-18), added to the overlays' veil too.
+    /// New game's stage's lots lit (R-18) while they fade, added to the overlays' veil too; those lit steadily, in the
+    /// overlay's list of their own (U-07R), and whether it is to be written.
     pub stage_lit: Option<client_render::interact::mesh::Mesh>,
+    stage_lit_steady: Option<client_render::interact::mesh::Mesh>,
+    steady_due: bool,
 }
 
 fn rect(plot: [f64; 4]) -> ViewRect {
@@ -154,6 +157,12 @@ impl BuildMode {
         }
     }
 
+    /// New game's stage's lots lit steadily (U-07R), written at the next frame.
+    pub fn set_stage_lit_steady(&mut self, mesh: Option<client_render::interact::mesh::Mesh>) {
+        self.stage_lit_steady = mesh;
+        self.steady_due = true;
+    }
+
     /// The lot is made: the overlays' pipelines and the scene asked for.
     pub fn made(&mut self, gpu: &Gpu, layouts: &Layouts, set: &Set, lot: &mut Lot, made: Made) {
         // (A lot built again: what was added to the last one went with it, and nothing of it is hidden.)
@@ -163,6 +172,7 @@ impl BuildMode {
         self.interact.ghost_parts.clear();
         self.interact.set_ghost(None);
         self.overlay = Overlay::new(gpu, layouts, set, lot.frame_buffer());
+        self.steady_due = true;
         if self.overlay.is_none() {
             web_sys::console::warn_1(&"[client] the overlays' pipelines are not in the set".into());
         }
@@ -247,6 +257,10 @@ impl BuildMode {
         let Some(overlay) = &mut self.overlay else {
             return false;
         };
+        if std::mem::take(&mut self.steady_due) {
+            overlay.upload_still(gpu, self.stage_lit_steady.as_ref());
+            lot.touch();
+        }
         let animating = self.interact.animating();
         if !animating && !self.interact.changed {
             return false;

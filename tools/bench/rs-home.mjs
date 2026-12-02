@@ -11,7 +11,8 @@
  * `--relot <rounds>` (U-07R) first times, `rounds` times each, "An empty lot", "The house" back, another garden size and
  * the first back: from the click to the chosen lot drawn again on the stage (the TS: the end of `menu: showTown
  * (renderer)` in `__perfReport()`; the RS: `__shell.setup.stage.drawn` counted up, the lot and its street drawn again, seen at the next frame);
- * then "An empty lot" once more and the windows with it.
+ * then "An empty lot" once more and the windows with it. `--frames <dir>` (with `--relot`) shoots the chosen lot's light
+ * beating (every 200 ms for 2 s) and a lot lit fading in as a list row is hovered with the whole world in view.
  *
  *   bun tools/bench/rs-home.mjs [--client rs] [--thread main] [--port 5947] [--secs 3] [--relot 3] [--url <a TS build's preview>]
  */
@@ -150,6 +151,47 @@ try {
       if (garden && other) {
         await timed(other);
         await timed(garden);
+      }
+    }
+    const dir = flag('frames');
+    if (dir) {
+      // (The chosen lot's light beating: the stage's middle shot every 200 ms for 2 s, a beat's length.)
+      const { mkdirSync } = await import('node:fs');
+      mkdirSync(dir, { recursive: true });
+      const who = rs ? 'rs' : 'ts';
+      const clip = { x: 560, y: 140, width: 1000, height: 640 };
+      for (let k = 0; k < 10; k++) {
+        await page.screenshot({ path: join(dir, `${who}-beat-${k}.png`), clip });
+        await page.waitForTimeout(200);
+      }
+      // (A lot lit as the pointer comes onto it, the whole world in view, the camera's drift stopped by a wheel: the
+      // page's frames as painted (CDP screencast) for 0.8 s, named by their time from the pointer's move.)
+      await page.locator('.jump .chip').first().click();
+      await page.waitForTimeout(3000);
+      const at = { x: 1150, y: 520 };
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.wheel(0, -120);
+      await page.waitForTimeout(2500);
+      await page.mouse.move(1900, 1070);
+      await page.waitForTimeout(1500);
+      {
+        const box = { x: at.x, y: at.y, width: 0, height: 0 };
+        const cast = await context.newCDPSession(page);
+        const frames = [];
+        cast.on('Page.screencastFrame', (f) => {
+          frames.push(f);
+          cast.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
+        });
+        await cast.send('Page.startScreencast', { format: 'png', everyNthFrame: 1, maxWidth: 960, maxHeight: 540 });
+        await page.waitForTimeout(300);
+        const t0 = Date.now() / 1000;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.waitForTimeout(800);
+        await cast.send('Page.stopScreencast');
+        for (const f of frames) {
+          const ms = Math.round((f.metadata.timestamp - t0) * 1000);
+          await Bun.write(join(dir, `${who}-fade-${ms}ms.png`), Buffer.from(f.data, 'base64'));
+        }
       }
     }
     // (The windows then with the lot left empty: the stage's town is the simulation's with a lot laid otherwise.)
