@@ -25,9 +25,10 @@ use client_base::lens::WALL_HEIGHT;
 use client_base::protocol_build::ItemPlacement;
 use client_base::snapshot_layout::SnapshotLayout;
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row, storey_shown};
+use client_scene::characters::residents::ParkedAt;
 use client_scene::contact_shadow::{CONTACT_TILE, ContactPiece, ContactShape, contact_shape};
 use client_scene::items::{ItemView, MOLD_COLOR, MOLD_OPACITY, place_items, shown_items};
-use client_scene::math::{invert, multiply};
+use client_scene::math::{compose, invert, multiply, quat_yaw_pitch_roll};
 use client_scene::model_clips::{ClipTrack, ModelClip};
 use client_scene::model_entry::ModelEntryX;
 use client_scene::model_parts_a::{Floats, sphere_data};
@@ -420,7 +421,32 @@ pub struct Contents {
     /// flight of stairs down: the copies of the things on storeys not shown are out of sight (`set_storey`).
     on: HashMap<i64, f64>,
     down: HashSet<i64>,
-    levels: Vec<(usize, (f64, bool))>,
+    /// Each copy's placement with its thing's storey, whether it is a flight of stairs down and whether it stands
+    /// in a room (out of sight under the roof of a house drawn whole: `whole`).
+    levels: Vec<(usize, (f64, bool, bool))>,
+    /// The house is drawn whole from the town view (`townWhole`): the things in its rooms are left out.
+    pub whole: bool,
+    /// Each thing's placements (by id), and those ridden off now (`hide_ridden`).
+    of_thing: HashMap<i64, Vec<usize>>,
+    ridden: HashSet<i64>,
+    /// The town's rides (`RideAt`) by id: their template, size and turn as placed; and those left out by a place now,
+    /// each placed there (`set_away`).
+    rides: HashMap<i64, (usize, f64, f64)>,
+    away: HashMap<i64, (usize, [f64; 3])>,
+}
+
+/// A bike or an e-scooter of the town (content `vehicle`) for the lot (`pc/parkedRides.ts`): its id, model, its
+/// placement's size and turn (`placementVariation`), and where it stands at home (column-major, on its ground) when
+/// that is off the viewed lot (None: one of the viewed lot's own things, drawn only where a rider leaves it out).
+///
+/// shortcut: the model's near version wherever it stands, none left out past `FAR` or outside the chunks streamed
+/// in, in the model's own colours (not the player's: `painted`); the far version and the paint with the street's.
+pub struct RideAt {
+    pub id: i64,
+    pub key: String,
+    pub size: f64,
+    pub turn: f64,
+    pub home: Option<[f64; 16]>,
 }
 
 impl Contents {
@@ -438,6 +464,7 @@ impl Contents {
         files: &HashMap<String, LoadedFile>,
         finish: &dyn Fn(&str) -> Option<MaterialEntry>,
         view: &PlotView,
+        town_rides: &[RideAt],
     ) -> Contents {
         let groups = plan(world, content, entry, &Every(*view));
         // One model a key and shadow rule (a player's size and paint are not built yet: their groups share it).
@@ -495,14 +522,33 @@ impl Contents {
             })
             .map(|o| o.id as i64)
             .collect();
+        // (In a room: the cell under its footprint's middle is a room's.)
+        let inside: HashSet<i64> = (world.objects.iter())
+            .filter(|o| {
+                let (cx, cz) = ((o.x + o.w / 2.0).floor(), (o.z + o.d / 2.0).floor());
+                cx >= 0.0
+                    && cz >= 0.0
+                    && cx < world.width
+                    && (world.rooms.get((cz * world.width + cx) as usize)).is_some_and(|r| *r != 0)
+            })
+            .map(|o| o.id as i64)
+            .collect();
         let storey = |p: &PlacedObject| {
             let id = p.id as i64;
-            (on.get(&id).copied().unwrap_or(0.0), down.contains(&id))
+            (
+                on.get(&id).copied().unwrap_or(0.0),
+                down.contains(&id),
+                inside.contains(&id),
+            )
         };
-        let by_copy: HashMap<(usize, usize), (f64, bool)> = (objects.placed.iter())
+        let by_copy: HashMap<(usize, usize), (f64, bool, bool)> = (objects.placed.iter())
             .map(|p| ((p.group, p.pop.index), storey(p)))
             .collect();
-        let mut levels: Vec<(usize, (f64, bool))> = Vec::new();
+        let id_of: HashMap<(usize, usize), i64> = (objects.placed.iter())
+            .map(|p| ((p.group, p.pop.index), p.id as i64))
+            .collect();
+        let mut of_thing: HashMap<i64, Vec<usize>> = HashMap::new();
+        let mut levels: Vec<(usize, (f64, bool, bool))> = Vec::new();
         let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
         let mut glows = vec![Vec::new(); objects.glows.len()];
         let mut put =
@@ -524,6 +570,9 @@ impl Contents {
                     // (A moving part is drawn over the sun map's still picture: `SunShadow`.)
                     let mover = if j > 0 { flags::MOVER } else { 0 };
                     levels.extend(by_copy.get(&(n, i)).map(|k| (scene.placed.len(), *k)));
+                    if let Some(&id) = id_of.get(&(n, i)) {
+                        of_thing.entry(id).or_default().push(scene.placed.len());
+                    }
                     put(scene, buffer, i, template, m, drawn[n] | mover);
                 }
             }
@@ -556,6 +605,7 @@ impl Contents {
                 };
                 let m = objects.motion.hooks.row(buffer, i);
                 levels.push((scene.placed.len(), storey(&objects.placed[i])));
+                (of_thing.entry(objects.placed[i].id as i64).or_default()).push(scene.placed.len());
                 put(scene, buffer, i, template, m, flags::SHOWN);
             }
         }
@@ -589,6 +639,27 @@ impl Contents {
                 })
                 .collect();
             rest.push((props, placed));
+        }
+        // The town's rides (`ParkedRides`): a template a model, a copy where each off the viewed lot stands at home.
+        let mut ride_templates: HashMap<&str, usize> = HashMap::new();
+        let mut rides = HashMap::new();
+        for r in town_rides {
+            let template = match ride_templates.get(r.key.as_str()) {
+                Some(&t) => t,
+                None => {
+                    let (Some(e), Some(f)) = (entry(&r.key), files.get(&r.key)) else {
+                        continue;
+                    };
+                    let t = scene.template_of(f, &pieces(&e, f, finish), None, finish);
+                    ride_templates.insert(&r.key, t);
+                    t
+                }
+            };
+            rides.insert(r.id, (template, r.size, r.turn));
+            if let Some(m) = &r.home {
+                of_thing.entry(r.id).or_default().push(scene.placed.len());
+                scene.place(template, m, DRAWN);
+            }
         }
         // The items' models, and the mould's film (a flattened sphere, blended, casting nothing).
         let mut item_models = HashMap::new();
@@ -638,6 +709,11 @@ impl Contents {
             on,
             down,
             levels,
+            whole: false,
+            of_thing,
+            ridden: HashSet::new(),
+            rides,
+            away: HashMap::new(),
         }
     }
 
@@ -654,8 +730,61 @@ impl Contents {
     /// `storey` in view (`setStorey`): the things on storeys not shown out of sight on `lot` (they are built on every
     /// storey, the basement's too: no build when the view goes up or down), the others as they were.
     pub fn set_storey(&self, lot: &mut Lot, storey: f64) {
-        for &(placement, (k, down)) in &self.levels {
-            lot.set_veiled(placement, !shown(k, down, storey));
+        for &(placement, (k, down, inside)) in &self.levels {
+            lot.set_veiled(placement, !shown(k, down, storey) || self.whole && inside);
+        }
+    }
+
+    /// The things ridden now (a bike, an e-scooter: the residents' `ridden`) not drawn where they stand, those no
+    /// longer ridden drawn there again (`hideRidden`).
+    pub fn hide_ridden(&mut self, lot: &mut Lot, ridden: &HashSet<i64>) {
+        for (id, hide) in
+            (ridden.symmetric_difference(&self.ridden)).map(|id| (*id, ridden.contains(id)))
+        {
+            for &p in self.of_thing.get(&id).into_iter().flatten() {
+                lot.set_placement_hidden(p, hide);
+            }
+        }
+        self.ridden.clone_from(ridden);
+    }
+
+    /// The town's rides left out by a place their riders are visiting (id: where and which way, on `ground`'s
+    /// height there) drawn there, those no longer left out taken away (`ParkedRides.setAway`).
+    pub fn set_away(
+        &mut self,
+        lot: &mut Lot,
+        away: &HashMap<i64, ParkedAt>,
+        ground: &dyn Fn(f64, f64) -> f64,
+    ) {
+        self.away.retain(|id, (p, _)| {
+            let kept = away.contains_key(id);
+            if !kept {
+                lot.remove_placement(*p);
+            }
+            kept
+        });
+        for (id, at) in away {
+            let Some(&(template, size, turn)) = self.rides.get(id) else {
+                continue;
+            };
+            let spot = [at.x, at.yaw, at.z];
+            if self.away.get(id).is_some_and(|(_, s)| *s == spot) {
+                continue;
+            }
+            let mut m = [0.0; 16];
+            let q = quat_yaw_pitch_roll(at.yaw + turn, 0.0, 0.0);
+            compose(size, size, size, &q, at.x, ground(at.x, at.z), at.z, &mut m);
+            let m32 = m.map(|v| v as f32);
+            match self.away.get_mut(id) {
+                Some((p, s)) => {
+                    lot.set_placement(*p, &m32);
+                    *s = spot;
+                }
+                None => {
+                    let p = lot.add_placement(template, &m32, DRAWN);
+                    self.away.insert(*id, (p, spot));
+                }
+            }
         }
     }
 

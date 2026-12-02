@@ -31,12 +31,15 @@ use crate::lot::{Added, Kind, Lot, Part, Scene, Surface, glow_extra, mat};
 use client_base::assets_types::MaterialEntry;
 use client_base::chunks::{CHUNK, SUPERCHUNK, chunk_coords, distance_to_rect, group_of};
 use client_base::content_types_b::FenceStyleDef;
+use client_base::noise::smooth;
 use client_base::protocol_build::{Axis, FenceEdge, FenceKind};
 use client_base::protocol_world::WorldStructure;
 use client_scene::geometry::Geo;
 use client_scene::house::{HousePart, HousePlanner, HouseSurface, materials};
 use client_scene::street::building_dress::{PANE_SETS, pane_set_lit};
-use client_scene::street::fences::{fence_hedges, has_corner, plan_fences, wall_corners};
+use client_scene::street::fences::{
+    GateLeaf, fence_hedges, has_corner, plan_fences, swung_gate, wall_corners,
+};
 use client_scene::street::plan::Mode;
 use client_scene::street::shown_fences::shown_fences;
 use client_scene::street::town_buildings::{LitPart, RoofKind, TownLotHouse, lit_at};
@@ -334,6 +337,64 @@ struct LotOnGpu {
     glows: Vec<u32>,
     pools: Vec<u32>,
     porches: Vec<(u32, Vec<u32>)>,
+    /// The gates' leaves, the lot's own and the other lots', that swing (`swing_gates`).
+    swings: Vec<Swing>,
+}
+
+/// A gate's leaf that swings open for someone going through it (`swingGate`): its plan, the side mesh it is in and
+/// its vertices there as made (its rest), how far open (0 shut, 1 a quarter turn) and towards which side.
+/// A fences' mesh with its gates' leaves.
+type Gated = (Part, Vec<GateLeaf>);
+
+struct Swing {
+    leaf: GateLeaf,
+    mesh: u32,
+    made: Vec<Vertex>,
+    open: f64,
+    towards: f64,
+}
+
+impl Swing {
+    /// The leaves of `part` (`plan_fences`' gates), to be in side mesh `mesh` once it is made.
+    fn of(leaves: Vec<GateLeaf>, part: &Part) -> Vec<Swing> {
+        leaves
+            .into_iter()
+            .filter_map(|leaf| {
+                let made = (part.vertices)
+                    .get(leaf.first..leaf.first + leaf.rest.len() / 3)?
+                    .to_vec();
+                Some(Swing {
+                    leaf,
+                    mesh: u32::MAX,
+                    made,
+                    open: 0.0,
+                    towards: 1.0,
+                })
+            })
+            .collect()
+    }
+
+    /// A frame's swing: open by `step` more towards whoever of `movers` goes through it within `lead` m, or shut by
+    /// `step` with nobody (`swingDoors`). Whether it moved.
+    fn step(&mut self, movers: &[f64], lead: f64, step: f64) -> bool {
+        use client_scene::doors::{self, going_through};
+        let axis = match self.leaf.axis {
+            Axis::H => doors::Axis::H,
+            Axis::V => doors::Axis::V,
+        };
+        let way = going_through(movers, axis, self.leaf.centre, self.open == 1.0, lead, None);
+        // It opens away from the one coming through, and shuts the way it opened.
+        if way != 0.0 && self.open == 0.0 {
+            self.towards = way;
+        }
+        let target = if way != 0.0 { 1.0 } else { 0.0 };
+        let open = if target > self.open {
+            (self.open + step).min(target)
+        } else {
+            (self.open - step).max(target)
+        };
+        std::mem::replace(&mut self.open, open) != open
+    }
 }
 
 /// What the street draws now, for the bench.
@@ -403,6 +464,8 @@ pub struct Street {
     /// Groups uploaded hidden, waiting to be shown with the rest of the swap.
     swap: Vec<(i64, OnGpu)>,
     spare_regions: Vec<u32>,
+    /// The cells the residents on the move are in (`swing_gates`' scratch).
+    near_movers: HashSet<u64>,
     /// The lamp level last applied, the hour the buildings were lit for.
     lamps: f64,
     lights_key: i64,
@@ -709,6 +772,7 @@ impl Street {
             share_key: None,
             swap: Vec::new(),
             spare_regions: Vec::new(),
+            near_movers: HashSet::new(),
             lamps: -1.0,
             lights_key: i64::MIN,
             windows_due: false,
@@ -1918,22 +1982,27 @@ impl Street {
             share.porches.iter().map(|(l, p)| (*l, p.clone())).collect(),
         );
         let (fences, hedges) = self.lot_fences();
-        parts.extend(fences);
+        // (The lot's fences last of its parts: their mesh is the last made.)
+        let mut ours = fences
+            .as_ref()
+            .map_or_else(Vec::new, |(part, leaves)| Swing::of(leaves.clone(), part));
+        parts.extend(fences.map(|(part, _)| part));
         // The other lots' gates (`buildWorld`'s `townGates`: the chunks leave every gate to the game), shut, on their
-        // lots' pads in the street's frame; a `CULL_CELL` square at a time from near (`cut`).
-        // shortcut: no gate swings (`swung_gate`), move its leaf's vertices once residents walk through them.
-        let gates: Vec<Part> = self.town_gates().into_iter().collect();
-        let gates = (!gates.is_empty())
-            .then(|| {
-                let region = lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]);
-                let m = self.lifted();
-                let up = add_parts(lot, gpu, region, flagged(gates), true, false, &m)?;
-                let mut cut = up.cut;
-                let joined = cut.whole(self.join_view.as_ref(), JOIN_GATES);
-                cut.set(lot, joined, true);
-                Some((region, up.added, cut))
-            })
-            .flatten();
+        // lots' pads in the street's frame; a `CULL_CELL` square at a time from near (`cut`: the squares are runs of
+        // the whole mesh's triangles, so a leaf's vertices written swing both).
+        let mut swings = Vec::new();
+        let gates = self.town_gates().and_then(|(part, leaves)| {
+            let theirs = Swing::of(leaves, &part);
+            let region = lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]);
+            let m = self.lifted();
+            let up = add_parts(lot, gpu, region, flagged(vec![part]), true, false, &m)?;
+            let mesh = *up.added.meshes.first()?;
+            swings.extend(theirs.into_iter().map(|s| Swing { mesh, ..s }));
+            let mut cut = up.cut;
+            let joined = cut.whole(self.join_view.as_ref(), JOIN_GATES);
+            cut.set(lot, joined, true);
+            Some((region, up.added, cut))
+        });
         let (cx, cz) = chunk_coords(chunk);
         let region = self.region(lot, gpu, [(cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK]);
         // (Planned at the lot's own 0: not lowered.)
@@ -1946,6 +2015,9 @@ impl Street {
         else {
             return;
         };
+        if let Some(&mesh) = added.meshes.last() {
+            swings.extend(ours.drain(..).map(|s| Swing { mesh, ..s }));
+        }
         // (The lot's hedges: the hedge model's copies, as the groups place theirs.)
         if !hedges.is_empty()
             && let Some((near, _)) = self.model_meshes(lot, gpu, FOLIAGE[HEDGE])
@@ -1973,6 +2045,7 @@ impl Street {
             glows,
             pools,
             porches: lamps,
+            swings,
         });
         let (bits, down) = self.cut;
         self.cut_lot(lot, bits, down);
@@ -1998,7 +2071,7 @@ impl Street {
     /// The viewed lot's own fences as today's lot layer builds them (`buildWorld`'s `lotFences`: `shownFences` inside
     /// the plot through `buildFences`, posts left out at walls, gates shut) and its hedges' copies (`lotHedges`): the
     /// street's chunks leave both to the lot (`fence_key`).
-    fn lot_fences(&self) -> (Option<Part>, Vec<[f32; 16]>) {
+    fn lot_fences(&self) -> (Option<Gated>, Vec<[f32; 16]>) {
         let Some((list, part)) = self.fences_planned(true) else {
             return (None, Vec::new());
         };
@@ -2017,13 +2090,13 @@ impl Street {
 
     /// The other lots' gates (`buildWorld`: `shownFences` outside the plot that are gates, through `buildFences` on
     /// the pads).
-    fn town_gates(&self) -> Option<Part> {
+    fn town_gates(&self) -> Option<Gated> {
         self.fences_planned(false)?.1
     }
 
     /// The shown fences inside the focus lot (`ours`), or the gates outside it, and their mesh in the plain finish:
     /// posts left out at walls, gates shut, the gates outside on the street's levels.
-    fn fences_planned(&self, ours: bool) -> Option<(Vec<FenceEdge>, Option<Part>)> {
+    fn fences_planned(&self, ours: bool) -> Option<(Vec<FenceEdge>, Option<Gated>)> {
         let l = self.layout.as_ref()?;
         let (world, styles) = (&*l.now, &l._owned.fence_styles);
         let p = world.plots.iter().find(|p| p.id == self.focus);
@@ -2060,8 +2133,62 @@ impl Street {
             };
         let plain = self.slot_keys.get(PLAIN).copied().unwrap_or(0);
         let part = plan_fences(&list, styles, false, Some(&wall_at), ground)
-            .and_then(|f| part_of(&f.geo, Kind::Opaque, plain, true, 1.0));
+            .and_then(|f| Some((part_of(&f.geo, Kind::Opaque, plain, true, 1.0)?, f.gates)));
         Some((list, part))
+    }
+
+    /// The gates' leaves, the lot's own and the other lots' (`swingDoors`' gates): each opens only for someone going
+    /// through it (`going_through`: not for someone walking past), away from them, and swings back once they are
+    /// through, `DOOR_SWING` s a swing at speed 1 (quicker with the game's `rate`, up to 10×). `movers`: the
+    /// residents on the move (`doors::MOVER` floats each), `dt` the frame's seconds. A leaf that moved has its
+    /// vertices written again in its mesh. Whether any moved.
+    ///
+    /// shortcut: no hand put out to the leaf (`doorHand`) and no sound of it (`doorHeard`); add them with doors.
+    pub fn swing_gates(
+        &mut self,
+        lot: &mut Lot,
+        gpu: &Gpu,
+        movers: &[f64],
+        rate: f64,
+        dt: f64,
+    ) -> bool {
+        use client_scene::doors::{self, anyone_near, door_cell, door_lead, mover_cells};
+        let Some(l) = self.lot_share.as_mut().filter(|l| !l.swings.is_empty()) else {
+            return false;
+        };
+        let lead = door_lead(rate);
+        let step = (dt / doors::DOOR_SWING * rate.clamp(1.0, 10.0)).min(1.0);
+        let size = door_cell(lead);
+        mover_cells(movers, size, &mut self.near_movers);
+        let mut swung = false;
+        for s in &mut l.swings {
+            let [cx, cz] = s.leaf.centre;
+            if s.open == 0.0 && !anyone_near(&self.near_movers, size, cx, cz) {
+                continue;
+            }
+            if !s.step(movers, lead, step) {
+                continue;
+            }
+            let (pos, nor) = swung_gate(&s.leaf, smooth(s.open), s.towards);
+            let v: Vec<Vertex> = (s.made.iter().enumerate())
+                .map(|(i, m)| Vertex {
+                    position: [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]],
+                    normal: [
+                        snorm(f64::from(nor[i * 3])),
+                        snorm(f64::from(nor[i * 3 + 1])),
+                        snorm(f64::from(nor[i * 3 + 2])),
+                    ],
+                    ..*m
+                })
+                .collect();
+            lot.side_rewrite(gpu, s.mesh, s.leaf.first as u32, &v);
+            swung = true;
+        }
+        // (A leaf casts the sun's shadow: the still casters' picture again, at the shadow rate.)
+        if swung {
+            lot.sun.moved(false);
+        }
+        swung
     }
 
     /// The cutaway (the look bits it drops walls for, or all walls `down`): the viewed lot's porch lamps go with their

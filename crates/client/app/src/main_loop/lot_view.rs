@@ -12,7 +12,7 @@
 
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
-use client_base::lens::{DEFAULT_ORBIT, LENS, TOWN_FULL, TOWN_MAX, WALL_HEIGHT};
+use client_base::lens::{DEFAULT_ORBIT, LENS, TOWN_FROM, TOWN_FULL, TOWN_MAX, WALL_HEIGHT};
 use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_town::WorldSize;
 use client_base::quality::QualitySettings;
@@ -76,6 +76,7 @@ pub use play::Opened;
 #[cfg(feature = "bench")]
 mod previews;
 mod residents;
+mod rides;
 mod save_picture;
 mod street;
 #[cfg(target_arch = "wasm32")]
@@ -518,6 +519,11 @@ pub struct LotView {
     /// The house's placements on the lot, each with its storey, and the storey the lot shows (None: a lot just made).
     storeys: Vec<(usize, f64)>,
     storey_shown: Option<f64>,
+    /// When the gates last swung (ms; `Street::swing_gates`).
+    gates_at: f64,
+    /// The house in view drawn whole from the town view (`townWhole`: past `TOWN_FROM`): walls up, roof on, every
+    /// storey from the ground up, the things in its rooms left out.
+    whole: bool,
     /// The house's garden dressing as placed (`decor_plants`), where the birds live.
     garden: Rc<Vec<client_scene::nature::PlantPlacement>>,
     /// What each world costs: patched, its residents built again, or built; one build at a time (R-19).
@@ -1283,7 +1289,24 @@ async fn build(
     };
     let lot = lot_world(&world);
     let items = items.as_deref().map_or(&[][..], |i| &i[..]);
-    for key in contents::models(&lot, items, &content, &entry, &view) {
+    // The town's bikes and e-scooters (`parkedRides.ts`: the street leaves them out).
+    let vary = |key: &str| {
+        (assets.entries.get(key))
+            .and_then(|e| e["vary"].as_f64())
+            .unwrap_or(0.0)
+    };
+    let town_rides = rides::town_rides(
+        &world,
+        &content,
+        &vary,
+        plot,
+        street.as_ref().map(|s| s.borrow()).as_deref(),
+    );
+    let ride_keys: Vec<String> = town_rides.iter().map(|r| r.key.clone()).collect();
+    let keys = contents::models(&lot, items, &content, &entry, &view)
+        .into_iter()
+        .chain(ride_keys);
+    for key in keys {
         if assets.files.borrow().contains_key(&key) {
             continue;
         }
@@ -1313,6 +1336,7 @@ async fn build(
         &assets.files.borrow(),
         &material,
         &view,
+        &town_rides,
     );
     if pace().await {
         return Ok(None);
@@ -2236,22 +2260,22 @@ impl LotView {
     /// Build mode's previews on it; the ground dug away over the pit, or from the ground up over the stairs down, and
     /// the light underground. Nothing is built: the lot has every storey.
     fn show_storey(&mut self, storey: f64, renderer: &mut Renderer) {
-        let (Some(lot), Some(view)) = (self.lot.as_mut(), self.view.as_mut()) else {
+        let (true, Some(view)) = (self.lot.is_some(), self.view.as_mut()) else {
             return;
         };
         view.storey = storey;
         self.storey_shown = Some(storey);
-        for &(placement, k) in &self.storeys {
-            lot.set_veiled(placement, !storey_shown(k, storey));
-        }
+        self.veil_storeys();
+        let (Some(lot), Some(view)) = (self.lot.as_mut(), self.view.as_mut()) else {
+            return;
+        };
         if let Some(street) = &self.street {
             street.borrow_mut().show_lot(lot, storey >= 0.0);
         }
-        if let Some(c) = &mut self.contents {
-            c.set_storey(lot, storey);
-            if let (Some(items), Some(content)) = (&self.items, &self.content) {
-                c.set_items(lot, items, content, view);
-            }
+        if let (Some(c), Some(items), Some(content)) =
+            (&mut self.contents, &self.items, &self.content)
+        {
+            c.set_items(lot, items, content, view);
         }
         // (Of the world the lot was made of.)
         if let Some(world) = self.build.world() {
@@ -2277,6 +2301,26 @@ impl LotView {
         }
         self.build.set_view(*view);
         renderer.gate.scene_changed();
+    }
+
+    /// The house's storeys and their things out of sight but the storey shown and those under it, or with the house
+    /// drawn whole (`whole`) every storey from the ground up and its roofs, the things in its rooms out of sight.
+    fn veil_storeys(&mut self) {
+        let (Some(lot), Some(storey)) = (self.lot.as_mut(), self.storey_shown) else {
+            return;
+        };
+        let upto = if self.whole && storey >= 0.0 {
+            house::ROOF
+        } else {
+            storey
+        };
+        for &(placement, k) in &self.storeys {
+            lot.set_veiled(placement, !storey_shown(k, upto));
+        }
+        if let Some(c) = &mut self.contents {
+            c.whole = self.whole && storey >= 0.0;
+            c.set_storey(lot, upto);
+        }
     }
 
     /// The game's state: None until the save is fetched and the game asked for.
@@ -2552,6 +2596,8 @@ impl LotView {
             world: None,
             storeys: Vec::new(),
             storey_shown: None,
+            gates_at: 0.0,
+            whole: false,
             garden: Rc::default(),
             builds: Builds::default(),
             frames,
@@ -3035,6 +3081,8 @@ impl LotView {
             );
             let town_on = self.town.0 > 0.0 && !renderer.diag.has("notown");
             let mut people = Vec::new();
+            let mut movers = Vec::new();
+            let street_now = self.street.clone();
             // Neighbours' houses only matter once their windows can glow (not in the menus' town), a few times a second.
             let menus = self.menus.as_ref().is_some_and(|m| m.on);
             let neighbours = self
@@ -3077,10 +3125,26 @@ impl LotView {
                         *w as f32 / (*h).max(1) as f32,
                         plot,
                         renderer.quality.settings.resident_radius,
-                        renderer.diag.has("nosims"),
+                        // (The menus' town has no one about: `overview.ts`.)
+                        renderer.diag.has("nosims") || menus,
                     );
                     if let (Some(c), Some(taken)) = (contents.as_mut(), life.rest_taken()) {
                         c.take_rest_props(lot, taken);
+                    }
+                    // (Bikes and e-scooters ridden off: not where they stand.)
+                    if let (Some(c), Some(ridden)) = (contents.as_mut(), life.ridden()) {
+                        c.hide_ridden(lot, ridden);
+                    }
+                    // (And those left out by a place their riders are visiting: drawn there, on the street's ground.)
+                    if let (Some(c), Some(parked)) = (contents.as_mut(), life.parked()) {
+                        let s = street_now.as_ref().map(|s| s.borrow());
+                        let pad = s.as_ref().and_then(|s| s.pad()).unwrap_or(0.0);
+                        let ground = |x: f64, z: f64| {
+                            (s.as_ref())
+                                .and_then(|s| s.level_at(x, z))
+                                .map_or(0.0, |y| y - pad)
+                        };
+                        c.set_away(lot, parked, &ground);
                     }
                 }
                 // Who is up and who asleep in which room (`findDarkRooms`): the lamps' fades.
@@ -3128,6 +3192,27 @@ impl LotView {
                         &mut state.awake,
                     );
                 }
+                // The residents on the move and where their way goes (`findDarkRooms`' movers): the gates swing for them.
+                let k = &layout.sim;
+                let count = f
+                    .curr
+                    .get(layout.header.sim_count as usize)
+                    .map_or(0, |&n| n as usize);
+                for i in 0..count {
+                    let o = (layout.header_len + i as f64 * layout.sim_stride) as usize;
+                    let at =
+                        |f_: f64| f64::from(f.curr.get(o + f_ as usize).copied().unwrap_or(0.0));
+                    if at(k.away) != 0.0 || at(k.moving) == 0.0 {
+                        continue;
+                    }
+                    let (x, z) = (at(k.x), at(k.z));
+                    // (A layout without the way ahead: where they are, so only a gateway they are in opens.)
+                    let (ax, az) = match (k.ahead_x, k.ahead_z) {
+                        (Some(ax), Some(az)) => (at(ax), at(az)),
+                        _ => (x, z),
+                    };
+                    movers.extend([x, z, ax, az, i as f64]);
+                }
                 let h = &layout.header;
                 // (How far past the newest snapshot a car driving may go, in steps: `pc/cars.ts` `ahead`.)
                 // shortcut: the header's speed for today's `playbackRate`, the same at speeds 1 to 3.
@@ -3160,6 +3245,18 @@ impl LotView {
                 self.speed = speed.map_or(self.speed, f64::from);
             }
             self.town_people = people;
+            let dt = ((now - std::mem::replace(&mut self.gates_at, now)) / 1000.0).clamp(0.0, 0.1);
+            if let (Some(street), Some(lot)) = (&self.street, self.lot.as_mut())
+                && street.borrow_mut().swing_gates(
+                    lot,
+                    &renderer.gpu,
+                    &movers,
+                    self.speed.max(1.0),
+                    dt,
+                )
+            {
+                renderer.gate.scene_changed();
+            }
             if let Some(life) = &self.life {
                 renderer.stats.residents_ms = life.update_ms();
             }
@@ -3759,6 +3856,14 @@ impl LotView {
         {
             self.show_storey(storey, renderer);
         }
+        // From the town view (past `TOWN_FROM`) the house in view stands whole, its walls up and its roof on, like the
+        // houses round it, the things in its rooms out of sight (`townWhole`).
+        let whole = self.town.1 > TOWN_FROM;
+        if whole != self.whole {
+            self.whole = whole;
+            self.veil_storeys();
+            renderer.gate.scene_changed();
+        }
         self.pictures.get_mut().sky.clone_from(&self.sky);
         self.faces.get_mut().sky.clone_from(&self.sky);
         let mut pictures = self.pictures.get_mut().tick(
@@ -3870,6 +3975,7 @@ impl LotView {
         let walls = match held.0.and_then(|v| v["walls"].as_str()) {
             // (The mirror camera has the walls up, as `bench.ts` does: the cutaway drops the glass's wall.)
             _ if mirror_cam => WallMode::Up,
+            _ if self.whole => WallMode::Up,
             Some("up") => WallMode::Up,
             Some("down") => WallMode::Down,
             // (The session's: W, Build mode, the director.)
