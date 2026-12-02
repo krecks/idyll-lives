@@ -236,3 +236,7 @@ Other:
 - Done: the stage's town is the same town (drafts bit-identical); the tags now pick the TS's lots (not held) with its edge look; text line heights at 1/64 px, panel borders, step 4's cards (Play at the foot, badge cut first, skin-tinted faces); quilt; ring; portraits after the sky; studio residents see the stage camera.
 - Pairs vs TS production: step 3 4.37 / 7.2 % (was 6.67 / 10.7), step 4 4.42 / 7.3 (8.30 / 13.3), step 5 3.91 / 6.3 (4.91 / 7.6), step 5 with a home 6.2–7.1 / 13–14 (9.6–10.9 / 20–21). Dev pages poses, poses-close, previews, catalogue inside the line.
 - Open: step 3's motorway cut short at the haze edge; a held clock for the creator stage pages (idle glance phase), then its collar; cosmic-text glyphs vs Chrome's; RS scroll thumbs at rest.
+
+## Owner decision (2026-12-02 21:05)
+- Medium GPU budget: keep the TS's look (lawn, plants, MSAA, contact shading) at 3.0–4.0 ms rather than cut it to the 2.4–2.6 ms budget (TS 4.6–6.0 ms). The budget miss is accepted, not a P4/T-06 fault.
+- Also taken on the main session's recommendation: step 5's chosen lot keeps its drive and front path; the TS menus' paving under the land is not copied.
