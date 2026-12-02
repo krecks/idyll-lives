@@ -420,7 +420,11 @@ pub struct Contents {
     /// flight of stairs down: the copies of the things on storeys not shown are out of sight (`set_storey`).
     on: HashMap<i64, f64>,
     down: HashSet<i64>,
-    levels: Vec<(usize, (f64, bool))>,
+    /// Each copy's placement with its thing's storey, whether it is a flight of stairs down and whether it stands
+    /// in a room (out of sight under the roof of a house drawn whole: `whole`).
+    levels: Vec<(usize, (f64, bool, bool))>,
+    /// The house is drawn whole from the town view (`townWhole`): the things in its rooms are left out.
+    pub whole: bool,
 }
 
 impl Contents {
@@ -495,14 +499,29 @@ impl Contents {
             })
             .map(|o| o.id as i64)
             .collect();
+        // (In a room: the cell under its footprint's middle is a room's.)
+        let inside: HashSet<i64> = (world.objects.iter())
+            .filter(|o| {
+                let (cx, cz) = ((o.x + o.w / 2.0).floor(), (o.z + o.d / 2.0).floor());
+                cx >= 0.0
+                    && cz >= 0.0
+                    && cx < world.width
+                    && (world.rooms.get((cz * world.width + cx) as usize)).is_some_and(|r| *r != 0)
+            })
+            .map(|o| o.id as i64)
+            .collect();
         let storey = |p: &PlacedObject| {
             let id = p.id as i64;
-            (on.get(&id).copied().unwrap_or(0.0), down.contains(&id))
+            (
+                on.get(&id).copied().unwrap_or(0.0),
+                down.contains(&id),
+                inside.contains(&id),
+            )
         };
-        let by_copy: HashMap<(usize, usize), (f64, bool)> = (objects.placed.iter())
+        let by_copy: HashMap<(usize, usize), (f64, bool, bool)> = (objects.placed.iter())
             .map(|p| ((p.group, p.pop.index), storey(p)))
             .collect();
-        let mut levels: Vec<(usize, (f64, bool))> = Vec::new();
+        let mut levels: Vec<(usize, (f64, bool, bool))> = Vec::new();
         let mut copies: HashMap<usize, Vec<(usize, usize)>> = HashMap::new();
         let mut glows = vec![Vec::new(); objects.glows.len()];
         let mut put =
@@ -638,6 +657,7 @@ impl Contents {
             on,
             down,
             levels,
+            whole: false,
         }
     }
 
@@ -654,8 +674,8 @@ impl Contents {
     /// `storey` in view (`setStorey`): the things on storeys not shown out of sight on `lot` (they are built on every
     /// storey, the basement's too: no build when the view goes up or down), the others as they were.
     pub fn set_storey(&self, lot: &mut Lot, storey: f64) {
-        for &(placement, (k, down)) in &self.levels {
-            lot.set_veiled(placement, !shown(k, down, storey));
+        for &(placement, (k, down, inside)) in &self.levels {
+            lot.set_veiled(placement, !shown(k, down, storey) || self.whole && inside);
         }
     }
 

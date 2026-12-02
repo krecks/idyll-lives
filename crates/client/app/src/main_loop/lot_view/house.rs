@@ -227,6 +227,10 @@ pub type Garden = Vec<(String, Decor)>;
 /// The basement's pit (and the ground dug away over it) reaches this far past the plot (m), clear of walls on its edge.
 pub const PIT_MARGIN: f64 = 0.3;
 
+/// The storey `add` gives the roofs' placements: past every storey, so `storey_shown` shows them only with the house
+/// drawn whole (`townWhole`: the view's storey taken as this).
+pub const ROOF: f64 = f64::INFINITY;
+
 /// The dug-out ground under `[x, z, w, d]` grown by `margin` (`buildPit`): earth walls round it, faced both ways
 /// (today's are double-sided), and a floor under the basement's; the soil's own colour on the floor, the walls a
 /// shade darker.
@@ -272,7 +276,7 @@ fn pit([x, z, w, d]: [f64; 4], margin: f64) -> Geo {
 /// for the sun's map as they are, what follows it as house meshes cut in the shader, every storey's alike; and in a
 /// world with basements the pit dug under the plot (`buildPit`, the basement's) and a shaft round each flight of
 /// stairs down (the ground's). Returns each placement made with its storey: those of the storeys not shown are kept
-/// out of sight (`applyStoreys`), and the ground storey's garden dressing split into species (`natureDecor`: its
+/// out of sight (`applyStoreys`; the roofs under `ROOF`), and the ground storey's garden dressing split into species (`natureDecor`: its
 /// shrubs and lot trees, placed by `garden`).
 pub fn add(
     scene: &mut Scene,
@@ -333,7 +337,7 @@ pub fn add(
     planner.set_looks(looks);
     let put =
         |scene: &mut Scene, part: &HousePart, turn: Option<([f64; 2], f64)>, at: &[f64; 16]| {
-            if part.geo.empty() || part.roof {
+            if part.geo.empty() {
                 return;
             }
             let (key, kind) = match &part.surface {
@@ -427,15 +431,23 @@ pub fn add(
         // Lifted to its height, back over the ground's rows.
         let mut at = IDENTITY;
         (at[13], at[14]) = (k * WALL_HEIGHT, -shift);
+        let mut roofs = Vec::new();
         for part in &plan.parts {
+            let before = scene.placed.len();
             put(scene, part, None, &at);
+            if part.roof {
+                roofs.extend(before..scene.placed.len());
+            }
         }
         for door in &plan.doors {
             for part in &door.parts {
                 put(scene, part, Some((door.pivot, door.close)), &at);
             }
         }
-        levels.extend((first..scene.placed.len()).map(|p| (p, k)));
+        // (The roofs only over the house drawn whole from the town view: `ROOF`.)
+        levels.extend(
+            (first..scene.placed.len()).map(|p| (p, if roofs.contains(&p) { ROOF } else { k })),
+        );
         if k == 0.0 {
             let view = Some(DecorView { x, z, w, d });
             decor = nature_decor("model.bush", &plan.shrubs, None, None);

@@ -12,7 +12,7 @@
 
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;
-use client_base::lens::{DEFAULT_ORBIT, LENS, TOWN_FULL, TOWN_MAX, WALL_HEIGHT};
+use client_base::lens::{DEFAULT_ORBIT, LENS, TOWN_FROM, TOWN_FULL, TOWN_MAX, WALL_HEIGHT};
 use client_base::protocol_build::ItemPlacement;
 use client_base::protocol_town::WorldSize;
 use client_base::quality::QualitySettings;
@@ -518,6 +518,9 @@ pub struct LotView {
     /// The house's placements on the lot, each with its storey, and the storey the lot shows (None: a lot just made).
     storeys: Vec<(usize, f64)>,
     storey_shown: Option<f64>,
+    /// The house in view drawn whole from the town view (`townWhole`: past `TOWN_FROM`): walls up, roof on, every
+    /// storey from the ground up, the things in its rooms left out.
+    whole: bool,
     /// The house's garden dressing as placed (`decor_plants`), where the birds live.
     garden: Rc<Vec<client_scene::nature::PlantPlacement>>,
     /// What each world costs: patched, its residents built again, or built; one build at a time (R-19).
@@ -2236,22 +2239,22 @@ impl LotView {
     /// Build mode's previews on it; the ground dug away over the pit, or from the ground up over the stairs down, and
     /// the light underground. Nothing is built: the lot has every storey.
     fn show_storey(&mut self, storey: f64, renderer: &mut Renderer) {
-        let (Some(lot), Some(view)) = (self.lot.as_mut(), self.view.as_mut()) else {
+        let (true, Some(view)) = (self.lot.is_some(), self.view.as_mut()) else {
             return;
         };
         view.storey = storey;
         self.storey_shown = Some(storey);
-        for &(placement, k) in &self.storeys {
-            lot.set_veiled(placement, !storey_shown(k, storey));
-        }
+        self.veil_storeys();
+        let (Some(lot), Some(view)) = (self.lot.as_mut(), self.view.as_mut()) else {
+            return;
+        };
         if let Some(street) = &self.street {
             street.borrow_mut().show_lot(lot, storey >= 0.0);
         }
-        if let Some(c) = &mut self.contents {
-            c.set_storey(lot, storey);
-            if let (Some(items), Some(content)) = (&self.items, &self.content) {
-                c.set_items(lot, items, content, view);
-            }
+        if let (Some(c), Some(items), Some(content)) =
+            (&mut self.contents, &self.items, &self.content)
+        {
+            c.set_items(lot, items, content, view);
         }
         // (Of the world the lot was made of.)
         if let Some(world) = self.build.world() {
@@ -2277,6 +2280,26 @@ impl LotView {
         }
         self.build.set_view(*view);
         renderer.gate.scene_changed();
+    }
+
+    /// The house's storeys and their things out of sight but the storey shown and those under it, or with the house
+    /// drawn whole (`whole`) every storey from the ground up and its roofs, the things in its rooms out of sight.
+    fn veil_storeys(&mut self) {
+        let (Some(lot), Some(storey)) = (self.lot.as_mut(), self.storey_shown) else {
+            return;
+        };
+        let upto = if self.whole && storey >= 0.0 {
+            house::ROOF
+        } else {
+            storey
+        };
+        for &(placement, k) in &self.storeys {
+            lot.set_veiled(placement, !storey_shown(k, upto));
+        }
+        if let Some(c) = &mut self.contents {
+            c.whole = self.whole && storey >= 0.0;
+            c.set_storey(lot, upto);
+        }
     }
 
     /// The game's state: None until the save is fetched and the game asked for.
@@ -2552,6 +2575,7 @@ impl LotView {
             world: None,
             storeys: Vec::new(),
             storey_shown: None,
+            whole: false,
             garden: Rc::default(),
             builds: Builds::default(),
             frames,
@@ -3760,6 +3784,14 @@ impl LotView {
         {
             self.show_storey(storey, renderer);
         }
+        // From the town view (past `TOWN_FROM`) the house in view stands whole, its walls up and its roof on, like the
+        // houses round it, the things in its rooms out of sight (`townWhole`).
+        let whole = self.town.1 > TOWN_FROM;
+        if whole != self.whole {
+            self.whole = whole;
+            self.veil_storeys();
+            renderer.gate.scene_changed();
+        }
         self.pictures.get_mut().sky.clone_from(&self.sky);
         self.faces.get_mut().sky.clone_from(&self.sky);
         let mut pictures = self.pictures.get_mut().tick(
@@ -3871,6 +3903,7 @@ impl LotView {
         let walls = match held.0.and_then(|v| v["walls"].as_str()) {
             // (The mirror camera has the walls up, as `bench.ts` does: the cutaway drops the glass's wall.)
             _ if mirror_cam => WallMode::Up,
+            _ if self.whole => WallMode::Up,
             Some("up") => WallMode::Up,
             Some("down") => WallMode::Down,
             // (The session's: W, Build mode, the director.)
