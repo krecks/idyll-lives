@@ -314,9 +314,34 @@ pub struct CarPoses {
     pub hidden: Option<[f64; 4]>,
     chunks: Option<HashSet<i64>>,
     eye: Option<[f64; 2]>,
+    /// The simulation's rows not drawn (their lot laid otherwise on New game's stage: `stand`).
+    off: Vec<usize>,
 }
 
+/// The row of a car that stands where the world lays it, not the simulation's (`CarPoses::stand`).
+pub const STANDING: usize = usize::MAX;
+
 impl CarPoses {
+    /// Cars that stand where `still` has them, parked, on no row of the simulation's (New game's stage: a lot laid
+    /// otherwise than its simulation has it, U-07S), in place of those before; the simulation's rows `off` not drawn.
+    pub fn stand(&mut self, still: &[CarInfo], off: Vec<usize>) {
+        self.cars.retain(|c| c.row != STANDING);
+        self.cars.extend(still.iter().map(|c| CarPose {
+            row: STANDING,
+            taxi: false,
+            body: (c.body as usize) % CARS.len(),
+            paint: (c.paint as i64).rem_euclid(CAR_PAINT.len() as i64),
+            age: car_age(c.age),
+            x: c.x,
+            z: c.z,
+            yaw: c.yaw,
+            shown: 1,
+            doors: 0,
+            near: false,
+        }));
+        self.off = off;
+    }
+
     /// The world's cars (built again only when they change): their rows the structure's order.
     pub fn build(&mut self, list: &[CarInfo]) -> bool {
         let key = format!(
@@ -393,6 +418,12 @@ impl CarPoses {
         steps: f64,
         ahead: f64,
     ) -> bool {
+        for i in 0..self.cars.len() {
+            if self.cars[i].row == STANDING {
+                let near = self.visible(self.cars[i].x, self.cars[i].z, 1);
+                self.cars[i].near = near;
+            }
+        }
         let (Some(f), Some(count_at)) = (&layout.car, layout.header.car_count) else {
             return false;
         };
@@ -428,11 +459,17 @@ impl CarPoses {
         }
         for i in 0..self.cars.len() {
             let (row, taxi) = (self.cars[i].row, self.cars[i].taxi);
+            if row == STANDING {
+                continue;
+            }
             let Some(o) = car_row_at(layout, row) else {
                 continue;
             };
             // (A row not what it was taken for, as a household's car whose structure is a step behind: not shown.)
-            let mut shown = if row < count && car_row_is_taxi(curr, layout, row as i64) == taxi {
+            let mut shown = if row < count
+                && car_row_is_taxi(curr, layout, row as i64) == taxi
+                && !self.off.contains(&row)
+            {
                 read(curr, o + f.shown as usize) as u8
             } else {
                 0
@@ -501,6 +538,9 @@ impl CarPoses {
 /// How far up a car's body sits over the ground under its middle (m; `vehicles.ts` `LIFT`).
 const LIFT: f64 = 0.015;
 
+/// What a car's copy was made for: its body, age, taxi and paint.
+type CopyOf = (usize, CarAge, bool, i64);
+
 /// The cars near on the lot's side core (`pc/cars.ts`, in short): each car one copy of its body's mesh, made once per
 /// body and age (painted white and tinted by its copy to its paint: `TINT_PAINT`; the taxis' their own), with its
 /// wheels and doors in one piece, where `CarPoses` has it this frame. They cast the sun's movers.
@@ -514,8 +554,9 @@ pub struct CarDraws {
     region: Option<u32>,
     /// Each body, age and taxi's mesh on the side core.
     meshes: std::collections::HashMap<(usize, u8, bool), Vec<(u32, crate::lot::Kind)>>,
-    /// Each car's copies (by `poses.cars`' order) and whether they are shown.
-    copies: Vec<(Vec<u32>, bool)>,
+    /// Each car's copies (by `poses.cars`' order), whether they are shown, and the body, age, taxi and paint they were
+    /// made for (the list changed under them: made again).
+    copies: Vec<(Vec<u32>, bool, CopyOf)>,
 }
 
 impl CarDraws {
@@ -542,6 +583,18 @@ impl CarDraws {
             .get_or_insert_with(|| lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]));
         let mut changed = false;
         let mut m = [0.0f64; 16];
+        let made = |car: &CarPose| (car.body, car.age, car.taxi, car.paint);
+        // (Copies whose car is gone or another taken off.)
+        let keep = self
+            .copies
+            .iter()
+            .zip(&self.poses.cars)
+            .take_while(|(c, car)| c.2 == made(car))
+            .count();
+        for (ids, ..) in self.copies.drain(keep..) {
+            lot.side_unplace(region, &ids);
+            changed = true;
+        }
         for (i, car) in self.poses.cars.iter().enumerate() {
             if i >= self.copies.len() {
                 let key = (car.body, car.age, car.taxi);
@@ -572,9 +625,9 @@ impl CarDraws {
                     q(c[0]) | (q(c[1]) << 8) | (q(c[2]) << 16) | (255 << 24),
                     0,
                 );
-                self.copies.push((ids, false));
+                self.copies.push((ids, false, made(car)));
             }
-            let (ids, shown) = &mut self.copies[i];
+            let (ids, shown, _) = &mut self.copies[i];
             if car.near {
                 let q = quat_yaw_pitch_roll(car.yaw, 0.0, 0.0);
                 compose(

@@ -588,6 +588,8 @@ pub struct LotView {
     /// The households' cars and the taxis drawn near (R-18), and the world's cars they were built for.
     cars: client_render::movers::CarDraws,
     cars_of: Option<Rc<Vec<client_base::protocol_world::CarInfo>>>,
+    /// The stage's lots changed, or the cars were listed again: their standing cars put up again (`stage_cars`).
+    stand_due: bool,
     /// The traffic lights (`pc/signals.ts`): the rule, its copies on the side core, whether the rule wrote them this
     /// frame, the world's junctions their crosswalks were read from.
     signals: client_render::movers::Signals,
@@ -2501,6 +2503,7 @@ impl LotView {
             birds: None,
             birds_for: None,
             cars_of: None,
+            stand_due: false,
             standin: cfg!(feature = "bench") && param(url, "standin") == Some("1"),
             nowater: cfg!(feature = "bench") && param(url, "nowater") == Some("1"),
             lamps: None,
@@ -2877,13 +2880,30 @@ impl LotView {
                         yaw: c.yaw,
                     })
                     .collect();
-                self.cars.poses.build(&infos);
+                self.stand_due |= self.cars.poses.build(&infos);
                 self.cars_of = Some(list.clone());
             }
+            if std::mem::take(&mut self.stand_due) {
+                let (still, off) = self
+                    .world
+                    .as_ref()
+                    .and_then(|w| w.cars.as_deref())
+                    .map_or_else(Default::default, |list| self.stage_cars(list));
+                self.cars.poses.stand(&still, off);
+            }
+            // (The menus' town draws every lot, round what its rig looks at, not the play camera's lot: `set_chunks`.)
             let o = &self.play.orbit.target;
-            self.cars
-                .poses
-                .set_view(self.stream.then_some(self.roam.chunks.as_slice()), o.x, o.z);
+            match &self.now {
+                Some((c, ..)) if self.menus.as_ref().is_some_and(|m| m.on) => self
+                    .cars
+                    .poses
+                    .set_view(None, f64::from(c.target[0]), f64::from(c.target[2])),
+                _ => self.cars.poses.set_view(
+                    self.stream.then_some(self.roam.chunks.as_slice()),
+                    o.x,
+                    o.z,
+                ),
+            }
             // The traffic lights' heads (`pc/signals.ts`): the crosswalks once a world, the view as the cars' (none in
             // the menus' town, which draws no world layer; `?diag=nosignals`: none, to measure what they cost).
             if let Some(world) = &self.world

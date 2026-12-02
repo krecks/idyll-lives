@@ -243,7 +243,36 @@ impl super::LotView {
         if !same {
             self.stage_lots = lots;
             self.relot = true;
+            self.stand_due = true;
         }
+    }
+
+    /// The stage's lots' own cars, standing where each lot laid alone parks them (a house for the player: theirs, U-07S),
+    /// and the simulation's rows of `cars` (the town's list) on those lots, not drawn: the simulation's rows stay its own.
+    pub(super) fn stage_cars(
+        &self,
+        cars: &[client_base::protocol_world::CarInfo],
+    ) -> (Vec<client_render::movers::CarInfo>, Vec<usize>) {
+        let on = |plot: f64| {
+            self.stage_lots
+                .iter()
+                .any(|(slot, _)| plot as usize == *slot)
+        };
+        let still = self
+            .stage_lots
+            .iter()
+            .flat_map(|(_, p)| p.cars.iter().flatten())
+            .map(|c| client_render::movers::CarInfo {
+                body: c.body,
+                paint: c.paint,
+                age: c.age,
+                x: c.x,
+                z: c.z,
+                yaw: c.yaw,
+            })
+            .collect();
+        let off = (0..cars.len()).filter(|&i| on(cars[i].plot)).collect();
+        (still, off)
     }
 
     /// The stage's towns taken on in place whose street is drawn again too (its changed chunks planned and uploaded),
@@ -577,7 +606,6 @@ pub(super) fn spliced_again(
         && opt_same(&base.diagonals, &was.diagonals)
         && opt_same(&base.fences, &was.fences)
         && opt_same(&base.floors, &was.floors)
-        && opt_same(&base.cars, &was.cars)
         && opt_same(&base.garages, &was.garages)
         && opt_same(&base.porches, &was.porches)
         && opt_same(&base.porch_pieces, &was.porch_pieces)
@@ -594,7 +622,6 @@ pub(super) fn spliced_again(
         diagonals: made.diagonals.clone(),
         fences: made.fences.clone(),
         floors: made.floors.clone(),
-        cars: made.cars.clone(),
         garages: made.garages.clone(),
         porches: made.porches.clone(),
         porch_pieces: made.porch_pieces.clone(),
@@ -612,8 +639,8 @@ fn opt_same<T>(a: &Option<Rc<T>>, b: &Option<Rc<T>>) -> bool {
 }
 
 /// `base` (the simulation's town) with each of `lots` laid in place of its own: whatever stood on the slot's old lot
-/// and on the ground its new one takes (every storey of it: walls, openings, fences, floors, things, rooms, its cars,
-/// garage, porch and paths) taken off, and the lot's own put there.
+/// and on the ground its new one takes (every storey of it: walls, openings, fences, floors, things, rooms, its
+/// garage, porch and paths) taken off, and the lot's own put there. (Its cars: `stage_cars`.)
 pub(super) fn spliced(base: &World, lots: &[StageLot]) -> World {
     use client_base::protocol_build::Axis;
     let mut w = base.clone();
@@ -689,20 +716,7 @@ pub(super) fn spliced(base: &World, lots: &[StageLot]) -> World {
             ..new.clone()
         };
         let mine = |plot: f64| plot as usize == *slot;
-        // (Only lists the town has: one made empty where there was none would key every lot of the street anew.)
-        if let Some(c) = &mut w.cars {
-            let cars = Rc::make_mut(c);
-            cars.retain(|c| !mine(c.plot));
-            cars.extend(
-                p.cars
-                    .iter()
-                    .flatten()
-                    .map(|c| client_base::protocol_world::CarInfo {
-                        plot: *slot as f64,
-                        ..c.clone()
-                    }),
-            );
-        }
+        // (Its cars are not the town's: they keep the simulation's rows, and the lot's stand apart, `stage_cars`.)
         if let Some(g) = &mut w.garages {
             let garages = Rc::make_mut(g);
             garages.retain(|g| !mine(g.plot));
