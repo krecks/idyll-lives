@@ -218,3 +218,11 @@ Other:
 - Game poses (village, bigworld; orbit, play, garden-night, down-day, 783 m, wide) identical before/after; town view draws 876 vs 892, GPU in the noise (another agent's browser ran the whole time).
 - client.wasm 7,350,869 B gzip (+5.5 KB; the CI baseline moved: it was 2 % behind since U-07Q); client-shell unchanged.
 - Open: the datum not following the home's pad after a stroke under it (the house keeps its height until built again); the home's floors, porch and farm rows not drawn after a raise across the road (base too, not looked into); the settler and the landscape still solve the surface twice a stroke (the street takes the landscape's).
+
+## After p4-step3-r13 (2026-12-02: U-07T accepted, U-07U accepted; merged 8304ca10b)
+- Step 3 now faster than the TS: `--code` world RS 5.4–5.5 s median vs TS production 6.7 s; city world 5.7 vs 7.7 s (was 7.7 vs 5.8). Open: ktx2 maps decoded again per LotView (~0.45 s dev); ~0.7 s idle while the sim builds its World.
+- R-13: land.mjs --client rs ends with no faults, both thread modes; street and land on one surface; play camera on the landscape's ground (the TS's −2.84 m was a moment before its ease, both end at the ground).
+- Open: after a stroke under the home the house keeps its height until rebuilt (TS `applyDatum`); after a raise across the road the home's floors, porch and the farm's rows stop drawing (base too); `__camera` poses in game overridden by the glide back home.
+- Town view 783 m Medium GPU 11.05 vs base 10.38 ms (draws 876 vs 892) measured beside another agent: re-time quietly.
+- Release sizes on 8304ca10b: client 7,437,093 B gzip / 21.67 MB raw (ci-wasm-size passes); shell 84,136.
+- Next: the P4 re-check (check:P4c), pictures against a TS production build.
