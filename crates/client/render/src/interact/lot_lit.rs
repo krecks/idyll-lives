@@ -102,8 +102,11 @@ fn outline(w: f64, d: f64) -> Vec<[f64; 4]> {
     out
 }
 
-/// The lots of `lots` lit into `m` (the overlays' veil): `far`, the share into the wash (`reach`).
-pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
+/// The lots of `lots` lit into `m` (the overlays' veil): `far`, the share into the wash (`reach`). Each lot's ring is
+/// the one made for a lot `first` (w, d: the town's first lot) stretched over it, bands and corners too, as the TS's
+/// one mesh drawn scaled.
+pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64, first: [f64; 2]) {
+    let path = outline(first[0], first[1]);
     // (The marked lots' far wash fainter the more of the homes are marked: `CROWDED_FAR`.)
     let homes = lots.iter().filter(|l| !l.public).count().max(1) as f64;
     let shown = lots.iter().filter(|l| l.states[3] > 0.0).count() as f64;
@@ -129,9 +132,14 @@ pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
             dr * (DEAR[2] + (DEAR[3] - DEAR[2]) * far),
         ]);
         let [x, z, w, d] = l.rect;
-        let path = outline(w, d);
-        let at =
-            |p: [f64; 4], off: f64, y: f64| [x + p[0] + p[2] * off, l.y + y, z + p[1] + p[3] * off];
+        let (sx, sz) = (w / first[0], d / first[1]);
+        let at = |p: [f64; 4], off: f64, y: f64| {
+            [
+                x + (p[0] + p[2] * off) * sx,
+                l.y + y,
+                z + (p[1] + p[3] * off) * sz,
+            ]
+        };
         // An added glow: its colour times its strength, faded by the vertex's alpha.
         let added = |c: Option<([f64; 3], f64)>| {
             c.map(|(lin, a)| {
@@ -199,6 +207,9 @@ pub fn lot_lit(m: &mut Mesh, lots: &[LitLot], far: f64) {
 mod tests {
     use super::*;
 
+    /// The town's first lot: twice the test lot's size, so its ring is drawn halved.
+    const FIRST: [f64; 2] = [30.0, 38.0];
+
     fn lot(states: [f64; 5]) -> LitLot {
         LitLot {
             rect: [10.0, 20.0, 15.0, 19.0],
@@ -211,13 +222,14 @@ mod tests {
     #[test]
     fn a_lot_lit_is_ringed_on_its_pad_and_one_not_lit_is_not_drawn() {
         let mut m = Mesh::default();
-        lot_lit(&mut m, &[lot([0.0; 5])], 0.0);
+        lot_lit(&mut m, &[lot([0.0; 5])], 0.0, FIRST);
         assert!(m.is_empty());
         // Hovered, near: a ring, a glow and a wall (no wash), all added, inside the lot and at its pad.
         lot_lit(
             &mut m,
             &[lot(states(0, (Some(0), None), true, false, false))],
             0.0,
+            FIRST,
         );
         let n = 4 * (SEG + 1);
         assert_eq!(m.vertices.len(), 4 * n * 5);
@@ -236,6 +248,7 @@ mod tests {
             &mut far,
             &[lot(states(0, (None, None), true, false, false))],
             1.0,
+            FIRST,
         );
         let washed: Vec<_> = far
             .vertices
@@ -248,6 +261,7 @@ mod tests {
             &mut dear,
             &[lot(states(0, (None, None), true, true, false))],
             1.0,
+            FIRST,
         );
         let faint = dear
             .vertices
@@ -258,12 +272,38 @@ mod tests {
     }
 
     #[test]
+    fn a_ring_is_the_first_lot_s_stretched_over_it() {
+        let lit = lot(states(0, (Some(0), None), true, false, false));
+        let (mut own, mut halved) = (Mesh::default(), Mesh::default());
+        lot_lit(&mut own, std::slice::from_ref(&lit), 0.0, [15.0, 19.0]);
+        lot_lit(&mut halved, &[lit], 0.0, FIRST);
+        // (The same lot's outline, whichever first lot; the bands across it halved with the mesh: the ring's
+        // outermost point, 0.42 m out of the outline, only 0.21 m out.)
+        let max_x = |m: &Mesh| {
+            m.vertices
+                .iter()
+                .map(|v| v.position[0])
+                .fold(f32::MIN, f32::max)
+        };
+        assert!(
+            (max_x(&own) - (25.0 - 0.55 + 0.42)).abs() < 1e-3,
+            "{}",
+            max_x(&own)
+        );
+        assert!(
+            (max_x(&halved) - (25.0 - 0.55 / 2.0 + 0.21)).abs() < 1e-3,
+            "{}",
+            max_x(&halved)
+        );
+    }
+
+    #[test]
     fn only_the_chosen_lots_light_beats() {
         let mut m = Mesh::default();
-        lot_lit(&mut m, &[lot([0.0, 0.0, 1.0, 0.0, 0.0])], 1.0);
+        lot_lit(&mut m, &[lot([0.0, 0.0, 1.0, 0.0, 0.0])], 1.0, FIRST);
         assert!(!m.is_empty() && m.vertices.iter().all(|v| v.slot & shape::BEAT != 0));
         let mut m = Mesh::default();
-        lot_lit(&mut m, &[lot([0.0, 1.0, 0.0, 0.0, 0.0])], 1.0);
+        lot_lit(&mut m, &[lot([0.0, 1.0, 0.0, 0.0, 0.0])], 1.0, FIRST);
         assert!(!m.is_empty() && m.vertices.iter().all(|v| v.slot & shape::BEAT == 0));
     }
 
