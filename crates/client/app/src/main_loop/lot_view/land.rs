@@ -221,6 +221,12 @@ impl LandHost for Host<'_> {
     fn refused(&mut self, why: &str) {
         self.asked.push(Asked::Toast(why.to_string()));
     }
+    /// (`game.landGhost`: the Land tab shows it over the canvas.)
+    fn ghost(&mut self, path: &str) {
+        if self.game.build.land_ghost != path {
+            self.game.build.land_ghost = path.to_string();
+        }
+    }
     /// The land under canvas CSS point (`x`, `y`): the ray marched against the land's heights, narrowed down.
     fn pick(&self, x: f64, y: f64) -> Option<[f64; 2]> {
         const REACH: f64 = 4000.0;

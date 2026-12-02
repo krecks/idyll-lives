@@ -303,6 +303,8 @@ pub fn build_mode(b: &mut Build, ui: &mut BuildUi, v: &View, now: f64) {
         BuildTab::Build => construct::panel(b, ui, v),
         BuildTab::Home => home::panel(b, ui, v),
         BuildTab::Land => {
+            // (A mountain's ghost while it is dragged out: `LandTools`' `svg.ghost`.)
+            crate::kit::ghost::ghost(b, &g.build.land_ghost);
             // (`LandTools`' tip and head: free in Creative, else paid by the stroke.)
             let tip = if g.place.creative {
                 "Shape the land. Pick a brush and drag over the world to raise hills, dig ponds and rivers, plant woods or raise mountains. Lots and roads are left as they are. In Creative it is free. Middle-drag turns the camera and right-drag moves it; Esc or right-click cancels a stroke."
