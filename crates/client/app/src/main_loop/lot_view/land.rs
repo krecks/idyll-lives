@@ -498,6 +498,7 @@ impl LotView {
                     }
                     renderer.gate.scene_changed();
                 }
+                street_on_land(self.ground.as_ref(), self.street.as_deref());
             }
             Asked::Changed(rect, done) => {
                 let (Some(e), Some(ground), Some(lot)) =
@@ -533,6 +534,9 @@ impl LotView {
                 }
                 if let (Some(bx), Some(plants)) = (regrow, &mut self.plants) {
                     plants.woods_again(lot, &renderer.gpu, &mut ground.layout, bx, renderer.diag);
+                }
+                if regrow.is_some() {
+                    street_on_land(self.ground.as_ref(), self.street.as_deref());
                 }
                 renderer.gate.scene_changed();
             }
@@ -617,6 +621,74 @@ fn script_frame(
     s.stamps.push(client_web::worker::now() - t);
 }
 
+/// The land under the town moved or was taken on (`landUnderTown`; a stroke, an undo or a redo done, a lot built): the
+/// street stands on the landscape's surface as solved now, one surface for the land and what stands on it, and plans
+/// again the chunks whose heights moved. Nothing when it stands on it already or the town is on flat land.
+pub(super) fn street_on_land(
+    ground: Option<&client_render::ground::Ground<'static>>,
+    street: Option<&RefCell<client_render::street::Street>>,
+) {
+    let (Some(ground), Some(street)) = (ground, street) else {
+        return;
+    };
+    let Some(surface) = &ground.layout.surface else {
+        return;
+    };
+    let mut s = street.borrow_mut();
+    if !s.stands_on(surface) {
+        s.land_moved(surface.clone());
+    }
+}
+
+/// The street's reads in the game (bench builds; `PlayCanvasRenderer.ts`'s for `land.mjs`): the landscape's surface
+/// (the built land the street, the pads and the paths sit on) against the street's and the terrain as drawn.
+#[cfg(feature = "bench")]
+impl LotView {
+    fn street_read(&self, name: &str, args: &[serde_json::Value]) -> serde_json::Value {
+        use serde_json::{Value, json};
+        let surface = self.ground.as_ref().and_then(|g| g.layout.surface.as_ref());
+        let street = self.street.as_ref().map(|s| s.borrow());
+        let points = || {
+            args.first()
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|p| (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0)))
+        };
+        match name {
+            // (The decks the street draws, and whether it stands on the landscape's surface.)
+            "__streetBridges" => {
+                let decks = street.as_ref().map_or(0, |s| s.bridge_count());
+                let on = matches!((&street, surface), (Some(st), Some(su)) if st.stands_on(su));
+                json!({ "decks": decks, "onLand": on })
+            }
+            // (How far the street's heights stand off the landscape's surface at the points, m, the most; null with none.)
+            "__streetGap" => match (&street, surface) {
+                (Some(st), Some(su)) => json!(
+                    points()
+                        .map(|(x, z)| (st.level_at(x, z).unwrap_or(0.0) - su.at(x, z)).abs())
+                        .fold(0.0, f64::max)
+                ),
+                _ => Value::Null,
+            },
+            // (The ground as drawn at each point: what is built there, the terrain; the grass's not read.)
+            _ => {
+                let lower = self.drawn_lower();
+                let tiles = self.ground.as_ref().map(|g| &g.tiles);
+                Value::Array(
+                    points()
+                        .map(|(x, z)| {
+                            let terrain = tiles.and_then(|t| t.drawn_at(x, z)).map(|h| h - lower);
+                            let built = surface.map(|s| s.at(x, z) - lower);
+                            json!({ "built": built, "terrain": terrain, "grass": null })
+                        })
+                        .collect(),
+                )
+            }
+        }
+    }
+}
+
 /// `__land` in the game (bench builds; `landHook.ts` as the Land tab puts it up): scripted strokes sent as the
 /// player's, undo and redo, the land read at a point, `simWet`.
 #[cfg(feature = "bench")]
@@ -631,48 +703,10 @@ impl LotView {
         use crate::main_loop::setup::land_hooks;
         use serde_json::{Value, json};
         let num = |i: usize| args.get(i).and_then(Value::as_f64);
-        // The street's reads (`__streetBridges`, `__streetGap`, `__groundDrawn`): this client has no surface the
-        // landscape and the street share yet (R-13's), so the street is not on one, its gap is not known and the
-        // built height under a point is not known (null): `land.mjs` says so rather than reading a made-up one.
-        match name {
-            "__streetBridges" => {
-                let roads = self
-                    .world
-                    .as_ref()
-                    .and_then(|w| w.meta.as_ref())
-                    .and_then(|m| m.roads.clone())
-                    .unwrap_or_default();
-                let decks: usize = roads
-                    .iter()
-                    .map(|r| {
-                        usize::from(r.bridge.is_some()) + r.bridges.as_ref().map_or(0, Vec::len)
-                    })
-                    .sum();
-                return Some(Ok(json!({ "decks": decks, "onLand": false })));
-            }
-            "__streetGap" => return Some(Ok(Value::Null)),
-            "__groundDrawn" => {
-                let lower = self.drawn_lower();
-                let points = args
-                    .first()
-                    .and_then(Value::as_array)
-                    .cloned()
-                    .unwrap_or_default();
-                let drawn: Vec<Value> = points
-                    .iter()
-                    .map(|p| {
-                        let (x, z) = (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0));
-                        let terrain = self
-                            .ground
-                            .as_ref()
-                            .and_then(|g| g.tiles.drawn_at(x, z))
-                            .map(|h| h - lower);
-                        json!({ "built": null, "terrain": terrain, "grass": null })
-                    })
-                    .collect();
-                return Some(Ok(Value::Array(drawn)));
-            }
-            _ => {}
+        // The street's reads (`__streetBridges`, `__streetGap`, `__groundDrawn`): the landscape's surface (the built land
+        // the street, the pads and the paths sit on) against the street's and the terrain as drawn, as the TS's.
+        if name.starts_with("__street") || name == "__groundDrawn" {
+            return Some(Ok(self.street_read(name, args)));
         }
         if name == "__land.refusal" {
             return Some(Ok(json!(g.land.mode.last_refusal)));

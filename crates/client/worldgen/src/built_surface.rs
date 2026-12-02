@@ -239,7 +239,9 @@ fn clamp01(v: f64) -> f64 {
     jmax(0.0, jmin(1.0, v))
 }
 
-/// The surface of a world's built land and the land graded round it (see the file's comment).
+/// The surface of a world's built land and the land graded round it (see the file's comment). Cloned where the TS
+/// shares one object (the landscape's handed to the street: one surface for the land and what stands on it).
+#[derive(Clone)]
 pub struct BuiltSurface<'a> {
     pub cols: usize,
     pub rows: usize,
@@ -573,6 +575,23 @@ impl<'a> BuiltSurface<'a> {
     pub fn profile(&self, road: usize) -> (&[f32], &[f32]) {
         let p = &self.profiles[road];
         (&p.s, &p.y)
+    }
+
+    /// Whether `other` is this surface as solved (the same land, roads, pads and graded land): the TS's
+    /// `standsOn` is one object, a clone here (`Clone`), so a copy solved apart from it is told by what it holds.
+    pub fn solved_same(&self, other: &BuiltSurface) -> bool {
+        fn bits<T: Copy + Into<f64>>(a: &[T], b: &[T]) -> bool {
+            a.len() == b.len()
+                && a.iter()
+                    .zip(b)
+                    .all(|(x, y)| (*x).into().to_bits() == (*y).into().to_bits())
+        }
+        self.roads == other.roads
+            && self.land.h == other.land.h
+            && bits(&self.pads, &other.pads)
+            && bits(&self.entries, &other.entries)
+            && bits(&self.conformed, &other.conformed)
+            && self.roads_sig() == other.roads_sig()
     }
 
     /// How many updates have moved a road or a pad.
@@ -3131,6 +3150,34 @@ pub(crate) mod tests {
             entry: entry.map(|(road, s)| Entry { road, s }),
             front,
         }
+    }
+
+    #[test]
+    fn a_clone_is_solved_the_same_a_copy_solved_on_other_land_is_not() {
+        let street = [line(
+            [0.0, 20.0],
+            [119.0, 20.0],
+            7.0,
+            RoadKind::Street,
+            [RoadEnd::Out, RoadEnd::Out],
+            None,
+        )];
+        let lots = vec![lot(
+            20.0,
+            0.0,
+            20.0,
+            16.0,
+            Some((0, 30.0)),
+            Some([20.0, 40.0]),
+        )];
+        let s = BuiltSurface::new(slope_land(0.08), &street, lots.clone(), Vec::new(), 0.4);
+        assert!(s.clone().solved_same(&s));
+        assert!(
+            BuiltSurface::new(slope_land(0.08), &street, lots.clone(), Vec::new(), 0.4)
+                .solved_same(&s)
+        );
+        let other = BuiltSurface::new(slope_land(0.06), &street, lots, Vec::new(), 0.4);
+        assert!(!other.solved_same(&s));
     }
 
     #[test]
