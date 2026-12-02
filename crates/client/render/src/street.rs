@@ -2455,8 +2455,11 @@ impl Street {
             .collect()
     }
 
+    /// The groups changed: their panes lit at the next light, not after the second's wait (the TS's `gatherHomes` draws
+    /// them at once).
     fn gather_up(&mut self) {
         self.windows_due = true;
+        self.windows_drawn = f64::NEG_INFINITY;
     }
 
     /// The hour's light: `lamps` (the lighting's lamp level), `glow` (the windows' glow colour, linear), the

@@ -37,7 +37,7 @@
 
 ## After A-05B (accepted, merged 2026-12-01, 13af0d3ec)
 - ~~The Vite/Pages build's `/rs/` is still unstamped (`?v=dev`) and reads no bundle: one replace in `vite.config.ts` (or settle it at the switch, X-01).~~ Done (SMALL-1): stamped; `rs-sw.mjs` 13/13 on a Vite build.
-- Nothing calls `Stream::reprioritize` yet: the menu's background stream goes in plan order, not ranked by the session's lot as in the TS.
+- [x] (U-08B) Nothing calls `Stream::reprioritize` yet: the menu's background stream goes in plan order, not ranked by the session's lot as in the TS.
 - ~~The stream pill has no progress bar under the percent.~~ Done (SMALL-1), TS/RS pair; the fill is not eased.
 - ~~client.wasm read 7.3 MB gzip / 21.5 MB raw in this run (6.47 / 18.9 after U-07B): check which build that was and what grew.~~ Done (SMALL-1): the bench build (`bench,dev`); release is 6.55 / 19.1 MB, baseline moved.
 - Safari not opened; the 20 s stall checked in Chromium only.
@@ -175,7 +175,7 @@ Other:
 - Land +1.4–2 lighter was the pair tools comparing against the TS dev server (source textures, mips averaged in gamma); against the TS production build the RS land is within 0.3–0.5 of 255. Stage and game pairs should be taken against a TS production build (`create.mjs --url`), with a fresh TS bench build so `?wind=` holds there too.
 - land.mjs --client rs: 3 faults left, all R-13 (street on the landscape's surface). [x] (U-08A) The range ghost lines are softer than the TS's (drawn before the render scale/post chain; a screen-space line pipeline would match). [x] (U-08A) The game's Land tab has no ghost on RS (`GameState::land_ghost` never set).
 - Shell 84,136 B gzip (+302 B for the `Path` mirror kind; baseline moved).
-- Open: ~~the hovered tag's own look (`.tag.hover`)~~ (U-07Q); RS streams fewer homes at the street camera (93–101 vs 111–116); garden-at-night pose not paired (`render.mjs --client rs --shots` timed out); rs-creator `--thread main` flaky (2 of 4 stopped at `.cards .card.selected` not visible).
+- Open: ~~the hovered tag's own look (`.tag.hover`)~~ (U-07Q); [x] (U-08B: 101 homes / 30 chunks on both now) RS streams fewer homes at the street camera (93–101 vs 111–116); garden-at-night pose not paired (`render.mjs --client rs --shots` timed out); rs-creator `--thread main` flaky (2 of 4 stopped at `.cards .card.selected` not visible).
 
 ## After U-07Q (partial, branch `p4/step5`; render-plan/notes/U-07Q.md)
 - Done: step 5 as `ChooseHome` (who moves with bonds and chips, Start with, Garden, the card with rates and price parts, Closest neighbours, the list closed under its header beside the world and first when narrow, the area chips, Within savings / All for sale, the legend, the figures, "Not enough beds"); the stage tags only the home chosen, their home now and the lot hovered (`.tag.hover`), in today's tag look; the lot highlights (R-18: ring, glow, curtain, far wash) on steps 4 and 5; step 4's cards, titles, figures and options as the TS's; `Style::spacing` (letter spacing) in the text kit.
@@ -196,7 +196,7 @@ Other:
 ## After U-07R (2026-12-02, accepted, merged)
 - Empty lot / garden size redraws only that lot in place: RS 0.62–0.81 s vs TS production 0.70–1.39 s. Highlights fade (0.12 s), the chosen ring beats.
 - [x] (U-07S) Step 5 pairs with a home chosen read 34–37 mean / 64–66 %: the RS camera on a chosen home stands elsewhere, and the TS panel stays scrolled to the list. Match the camera and the scroll (then re-pair; also at 740×1000).
-- A changed lot that is the lot in view falls back to a whole rebuild (seconds). [x] (U-07S) No car parked in a spliced lot's drive (TS shows one).
+- [x] (U-08B) A changed lot that is the lot in view falls back to a whole rebuild (seconds). [x] (U-07S) No car parked in a spliced lot's drive (TS shows one).
 - [x] (U-07S) rs-creator in the worker: 1 of 3 runs stopped at Creation's selected card "not visible" (also seen by U-07Q and U-07P): flaky, find out.
 - Gates stayed on an emptied lot in kept-in-place towns: fixed (render/street.rs).
 
@@ -209,7 +209,7 @@ Other:
 ## After U-07S (2026-12-02, accepted, merged 4821b8519)
 - Chosen-home camera fixed (the rig now stands on the land's heights, as the TS's); panel scroll and rs-creator flake were the tools (rs-creator 6/6 both modes now). Spliced lots park the player's car.
 - Step 5 pairs with a home chosen 10.3–11.3 mean / 21–22 % (was 34–37): the TS stage draws the chosen lot without a drive or front path, the RS draws the simulation's. Choose which is right.
-- Open: a chosen home where a household lives keeps the sim's car (TS: the player's always parked); ~~the selection ring's corners brighter on RS~~ (U-08C: the TS's one scaled mesh).
+- Open: [x] (U-08B) a chosen home where a household lives keeps the sim's car (TS: the player's always parked); ~~the selection ring's corners brighter on RS~~ (U-08C: the TS's one scaled mesh).
 - The M1 was unreachable (ssh and ping time out) for the whole run; everything built on this Mac.
 
 ## After U-07U (accepted, branch `p4/r13-surface`; render-plan/notes/U-07U.md)
@@ -220,7 +220,7 @@ Other:
 - Open: [x] (U-08A) the datum not following the home's pad after a stroke under it (the house keeps its height until built again); [x] (U-08A) the home's floors, porch and farm rows not drawn after a raise across the road (base too, not looked into); [x] (U-08A) the settler and the landscape still solve the surface twice a stroke (the street takes the landscape's).
 
 ## After p4-step3-r13 (2026-12-02: U-07T accepted, U-07U accepted; merged 8304ca10b)
-- Step 3 now faster than the TS: `--code` world RS 5.4–5.5 s median vs TS production 6.7 s; city world 5.7 vs 7.7 s (was 7.7 vs 5.8). Open: ktx2 maps decoded again per LotView (~0.45 s dev); ~0.7 s idle while the sim builds its World.
+- Step 3 now faster than the TS: `--code` world RS 5.4–5.5 s median vs TS production 6.7 s; city world 5.7 vs 7.7 s (was 7.7 vs 5.8). Open: [x] (U-08B) ktx2 maps decoded again per LotView (~0.45 s dev); ~0.7 s idle while the sim builds its World (U-08B: still open).
 - R-13: land.mjs --client rs ends with no faults, both thread modes; street and land on one surface; play camera on the landscape's ground (the TS's −2.84 m was a moment before its ease, both end at the ground).
 - Open: [x] (U-08A) after a stroke under the home the house keeps its height until rebuilt (TS `applyDatum`); [x] (U-08A) after a raise across the road the home's floors, porch and the farm's rows stop drawing (base too); `__camera` poses in game overridden by the glide back home.
 - Town view 783 m Medium GPU 11.05 vs base 10.38 ms (draws 876 vs 892) measured beside another agent: re-time quietly.
@@ -257,3 +257,9 @@ Other:
 - [x] Bench tools on /rs/: room/check serve `?opt=`, profile and keep take `--client rs`, memory-ab runs; the TS-internal tools listed (notes).
 - [x] The selected tag `scale(1.06)`.
 - Open: rs-kit's "A map" image has no name or height in the mirror; `land.mjs --client rs` on a world of the day's dice: "woods changed nothing" (clean with `--code`).
+
+## After U-08B (partial, branch `port/stage-stream`; render-plan/notes/U-08B.md)
+- [x] A lived-in chosen home parks the player's car (as `ChooseHome`). [x] A changed lot in view is taken on in place, handed to the street (no whole rebuild). [x] The game ranks the stream by the camera's chunks (`reprioritize`, as `onWatch`). [x] ktx2 maps decoded once a thread. [x] Street camera: 101 homes / 30 chunks on both clients (no change needed).
+- Edit session "town shown" (release, 3 rounds, median, TS dev / RS worker / RS main): remove a lot 1104 / 1550 / 1183, swap a park 626 / 1250 / 1050, remove a street 2648 / 2050 / 1933; the rest within 0–230 ms of the TS. Regrouped windows now drawn at once, edited towns' chunks in covered slices (remove a street was 4050 dev).
+- Open: the sim's World after the restart (~0.7 s) is the edit's cost; overlap it with the editor's preview (`EditedTown.preview`), or cheapen the sim's new game. `Ground::relay` and the street's static parts still replanned whole. `land.mjs` "woods changed nothing" from the base (U-08C too).
+- Checks clean (rs-fit 46/46 both modes). client.wasm 6,550,200 B gzip on the M1's release build; shell unchanged.

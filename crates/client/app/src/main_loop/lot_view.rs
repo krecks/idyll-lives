@@ -78,6 +78,7 @@ mod previews;
 mod residents;
 mod rides;
 mod save_picture;
+mod stream_rank;
 mod street;
 #[cfg(target_arch = "wasm32")]
 mod voices;
@@ -158,8 +159,12 @@ pub(super) struct Assets {
     maps: HashMap<String, String>,
     /// The model files read so far, by model key: a lot built again (another lot in view) reads only what is new.
     files: RefCell<HashMap<String, model::LoadedFile>>,
-    /// The maps read so far, by name, up to `MAPS_KEPT` bytes: most of a neighbour's lot's are the last lot's.
-    read: RefCell<HashMap<String, Rc<ktx2::Ktx2>>>,
+}
+
+thread_local! {
+    /// The maps read so far, by name, up to `MAPS_KEPT` bytes, for every lot view of the thread (U-08B: New game's land
+    /// stage, its town stage and the game read most of the same): most of a neighbour's lot's are the last lot's.
+    static MAPS_READ: RefCell<HashMap<String, Rc<ktx2::Ktx2>>> = RefCell::default();
 }
 
 /// A lot's scene, its maps' files, its middle and reach, its lights, its contents, its house's placements each with
@@ -571,6 +576,8 @@ pub struct LotView {
     street_cut: Option<(u32, bool)>,
     weekday: f64,
     stream_flag: bool,
+    /// The files still to stream ranked by where the camera is, at every watch (a game's: `stream_rank`).
+    stream_rank: stream_rank::StreamRank,
     /// `?street=0` (a bench build): no street, to measure what it costs.
     no_street: bool,
     /// The street's share of a frame (ms): the most, and the frames it took over 8 ms.
@@ -675,6 +682,9 @@ pub struct LotView {
     relay: bool,
     /// The edited town being taken on in place, a part a frame (`overview::Relaying`).
     relaying: Option<overview::Relaying>,
+    /// The lot in view handed to the street, its own house, things and garden out of sight (`Relaying::handed`): a
+    /// town taken on in place changed it. Until the next lot is made.
+    lot_handed: bool,
     /// New game's stage's lots laid otherwise than the simulation has them (U-07R, `stage_lots`), the simulation's
     /// own town they are laid into, and whether they changed since the town on screen was laid.
     stage_lots: Vec<overview::StageLot>,
@@ -1045,6 +1055,14 @@ fn lot_world(world: &World) -> LotWorld<'_> {
         walls: &world.walls,
         objects: &world.objects,
     }
+}
+
+/// The rectangle (x0, z0, x1, z1) of the chunks streamed in round the camera, clamped to the town (`reportWatch`'s,
+/// without super speed's tighter one). None with no chunk.
+fn chunks_rect(chunks: &[f64], world: &World) -> Option<[f64; 4]> {
+    use client_render::world::watch::Watch;
+    let depth = world.storey_depth.unwrap_or(world.depth);
+    Watch::default().report(chunks, 0.0, 0.0, world.width, depth)
 }
 
 /// The plot in view with `storey` in view.
@@ -1665,7 +1683,7 @@ async fn template(scene: &mut Scene, assets: &Assets, key: &str) -> Option<usize
     }
 }
 
-/// Bytes of read maps kept between builds (`Assets::read`): past it, only the lot's own stay.
+/// Bytes of read maps kept between builds (`MAPS_READ`): past it, only the lot's own stay.
 const MAPS_KEPT: usize = 64 << 20;
 
 /// The GPU-ready copies of the maps `scene` names; `turns`: the build they are read in (`world::jobs`).
@@ -1676,8 +1694,8 @@ pub(super) async fn maps(
 ) -> Vec<(String, Rc<ktx2::Ktx2>)> {
     let mut maps = Vec::new();
     for name in scene.maps() {
-        if let Some(file) = assets.read.borrow().get(&name) {
-            maps.push((name, file.clone()));
+        if let Some(file) = MAPS_READ.with_borrow(|r| r.get(&name).cloned()) {
+            maps.push((name, file));
             continue;
         }
         let Some(copy) = assets.maps.get(&name) else {
@@ -1691,18 +1709,18 @@ pub(super) async fn maps(
         match got.and_then(|b| ktx2::read(&b)) {
             Ok(file) => {
                 let file = Rc::new(file);
-                assets.read.borrow_mut().insert(name.clone(), file.clone());
+                MAPS_READ.with_borrow_mut(|r| r.insert(name.clone(), file.clone()));
                 maps.push((name, file));
             }
             Err(why) => web_sys::console::warn_1(&format!("[client] {name}: {why}").into()),
         }
     }
-    let mut read = assets.read.borrow_mut();
     let bytes = |f: &ktx2::Ktx2| f.levels.iter().map(Vec::len).sum::<usize>();
-    if read.values().map(|f| bytes(f)).sum::<usize>() > MAPS_KEPT {
-        read.retain(|name, _| maps.iter().any(|(n, _)| n == name));
-    }
-    drop(read);
+    MAPS_READ.with_borrow_mut(|read| {
+        if read.values().map(|f| bytes(f)).sum::<usize>() > MAPS_KEPT {
+            read.retain(|name, _| maps.iter().any(|(n, _)| n == name));
+        }
+    });
     maps
 }
 
@@ -2300,6 +2318,33 @@ impl LotView {
             }
         }
         self.build.set_view(*view);
+        if self.lot_handed {
+            self.hide_lot(renderer);
+        }
+        renderer.gate.scene_changed();
+    }
+
+    /// The lot in view's own drawing out of sight (`lot_handed`: the street draws that lot as any other): its house and
+    /// garden, its things, its share of the street, its rooms and lights.
+    fn hide_lot(&mut self, renderer: &mut Renderer) {
+        let Some(lot) = self.lot.as_mut() else { return };
+        for &(placement, _) in &self.storeys {
+            lot.set_veiled(placement, true);
+        }
+        if let Some(street) = &self.street {
+            street.borrow_mut().show_lot(lot, false);
+        }
+        if let Some(c) = &self.contents {
+            c.set_storey(lot, f64::NEG_INFINITY);
+        }
+        lot.set_rooms(&renderer.gpu, None, None);
+        if let Some(state) = &mut self.lamps {
+            state.placed = LotLamps::none();
+            state.levels.set_dimmed(HashSet::new());
+            state.order.clear();
+            state.night = None;
+            state.dirty = true;
+        }
         renderer.gate.scene_changed();
     }
 
@@ -2627,6 +2672,7 @@ impl LotView {
             street_cut: None,
             weekday: 0.0,
             stream_flag: param(url, "stream") == Some("1"),
+            stream_rank: stream_rank::StreamRank::default(),
             no_street: cfg!(feature = "bench") && param(url, "street") == Some("0"),
             street_ms: (0.0, 0),
             lot: None,
@@ -2690,6 +2736,7 @@ impl LotView {
             remade: 0,
             relay: false,
             relaying: None,
+            lot_handed: false,
             stage_lots: Vec::new(),
             stage_base: None,
             relot: false,
@@ -3353,7 +3400,7 @@ impl LotView {
                             &world,
                             view.as_ref(),
                             self.world.as_deref(),
-                            (&self.builds, self.stream),
+                            (&self.builds, self.stream, self.lot_handed),
                             (&mut self.lot, &mut self.ground, &self.street),
                             ready,
                             &renderer.gpu,
@@ -3366,6 +3413,10 @@ impl LotView {
                         (&mut self.contents, &self.world, self.viewing)
                     {
                         c.renumber(&overview::renumbering(was, &world, plot));
+                    }
+                    if r.handed && !self.lot_handed {
+                        // (Hidden with the storey shown again: `show_storey`.)
+                        (self.lot_handed, self.storey_shown) = (true, None);
                     }
                     self.relaying = Some(r);
                     renderer.gate.scene_changed();
@@ -3832,6 +3883,7 @@ impl LotView {
                         self.street_cut = None;
                         self.cut = None;
                         self.lot = Some(lot);
+                        self.lot_handed = false;
                         self.remade += 1;
                         self.contents = contents;
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
@@ -4547,8 +4599,8 @@ impl LotView {
                     "buildMs": [self.build_ms.0, self.build_ms.2, self.build_ms.3], "turns": self.build_ms.1,
                     "lights": self.light.updates, "watch": self.watch.rect, "chunks": self.roam.chunks.len(),
                     "datum": self.datum.value() },
-                "street": self.street.as_ref().map(|s| { let s = s.borrow().stats(); serde_json::json!({
-                    "chunks": s.chunks, "groups": s.groups, "joined": s.joined, "far": s.far, "streamed": s.streamed,
+                "street": self.street.as_ref().map(|s| { let houses = s.borrow().houses(); let s = s.borrow().stats(); serde_json::json!({
+                    "chunks": s.chunks, "houses": houses, "groups": s.groups, "joined": s.joined, "far": s.far, "streamed": s.streamed,
                     "dataMB": s.data_mb, "planned": s.planned, "planMs": s.plan_ms, "uploadLast": s.upload_last,
                     "uploadMost": s.upload_most, "swaps": s.swaps, "panesWritten": s.panes_written, "uploadMs": s.upload_ms, "farMs": s.far_ms, "shareMs": s.share_ms,
                     "frameMs": self.street_ms.0, "framesOver8": self.street_ms.1, "side": lot.side_stats(), "sideMs": lot.side_ms }) }) })
@@ -4623,6 +4675,19 @@ impl LotView {
             if let Some(life) = &mut self.life {
                 life.set_detail(Some(rect));
             }
+        }
+        // The files still to stream ranked by the lot in view and the chunks round the camera (the session's
+        // `onWatch`: in every world, as the chunks change).
+        if (changed || !self.stream_rank.ranked)
+            && self.game.is_some()
+            && let (Some(assets), Some(content), Some(rect)) = (
+                &self.assets,
+                &self.content,
+                chunks_rect(&self.roam.chunks, world),
+            )
+        {
+            self.stream_rank
+                .rank(world, (&**assets, &**content), self.viewing, rect);
         }
         // The sun's map follows the camera off the lot, and comes back with it.
         let view = self.view.as_ref().map(|v| {
