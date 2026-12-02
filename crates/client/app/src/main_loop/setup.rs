@@ -450,13 +450,24 @@ impl NewGame {
                 value,
             })
         };
+        // (The TS's `MadeLand` and `Layout`, as its `newgame.json` has them: either client opens the other's.)
+        let made = |d: &NeighbourhoodDraft, kept: bool| {
+            serde_json::to_value(d).map(|d| serde_json::json!({ "draft": d, "waterKept": kept }))
+        };
         let land = self
             .land
             .as_ref()
-            .and_then(|(d, k)| part(k, serde_json::to_value(d)));
+            .and_then(|(d, k)| part(k, made(d, true)));
+        // (Step 1's land as on screen, where shaping made it another.)
+        let shown = (self.ui.step == Step::Land)
+            .then(|| self.taken())
+            .flatten()
+            .filter(|(_, k, _)| self.land.as_ref().is_none_or(|l| &l.1 != k))
+            .and_then(|(d, k, kept)| part(&k, made(&d, kept)));
         let layout = self.layout.as_ref().and_then(|l| {
             let v = (|| Ok(serde_json::json!({ "draft": serde_json::to_value(&l.draft)?,
-                "proposal": serde_json::to_value(&l.proposal)?, "plan": serde_json::to_value(&l.plan)? })))();
+                "proposal": serde_json::to_value(&l.proposal)?, "plan": serde_json::to_value(&l.plan)?,
+                "edited": l.plan.is_some() })))();
             part(&l.key, v)
         });
         let screen = match self.ui.step {
@@ -475,7 +486,7 @@ impl NewGame {
             build_seed: self.build_seed,
             layout,
         };
-        new_game_report(&state, blobs, None)
+        new_game_report(&state, blobs, shown)
     }
 
     /// New game, just opened, set as a report's `newgame.json` had it (`?debugReport=<name>`): at step 1 with its land,
@@ -494,7 +505,7 @@ impl NewGame {
             Ok(v)
         };
         let land = match r.land {
-            Some(p) => Some((read(unpack(&p.value)?)?, p.key)),
+            Some(p) => Some((read(unpack(&p.value)?["draft"].take())?, p.key)),
             None => None,
         };
         let layout = match r.layout {
@@ -503,7 +514,11 @@ impl NewGame {
                 Some(Layout {
                     draft: read(v["draft"].take())?,
                     proposal: read(v["proposal"].take())?,
-                    plan: read(v["plan"].take())?,
+                    // (The TS's edits not yet settled into its plan, `pending`, are the plan as it stands.)
+                    plan: match v["pending"].take() {
+                        serde_json::Value::Null => read(v["plan"].take())?,
+                        pending => Some(read(pending)?),
+                    },
                     key: p.key,
                     preview: None,
                     shown: 0,

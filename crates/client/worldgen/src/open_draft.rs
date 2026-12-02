@@ -44,6 +44,8 @@ pub struct CentreAt {
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GentlePlane {
     pub area: GentleArea,
+    /// (The TS's `box`, a word Rust keeps.)
+    #[serde(rename = "box")]
     pub bbox: GentleBox,
     pub a: f64,
     pub bx: f64,

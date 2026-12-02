@@ -464,7 +464,7 @@ fn btoa(bytes: &[u8]) -> String {
 }
 
 /// `atob` to bytes: ASCII white space skipped, padding optional; anything else not base64 throws in JavaScript (here: panics).
-fn atob(text: &str) -> Vec<u8> {
+pub fn atob(text: &str) -> Vec<u8> {
     let mut sextets: Vec<u32> = Vec::new();
     for c in text.bytes() {
         if matches!(c, b' ' | b'\t' | b'\n' | 0x0c | b'\r') {
