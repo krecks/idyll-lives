@@ -814,7 +814,7 @@ fn a_far_oak_is_drawn_as_its_card() {
     let mut lot = lot_of(&mut renderer, &layouts, &set, &mut scene, &mut plants);
     plants.start_bake(&renderer.gpu, &layouts, &set, &lot);
     for _ in 0..20 {
-        if plants.bake(&renderer.gpu, &mut lot).is_some() {
+        if plants.bake(&renderer.gpu, &mut lot, &mut || false).is_some() {
             break;
         }
         let _ = renderer

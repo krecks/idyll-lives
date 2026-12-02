@@ -238,6 +238,13 @@ impl Baker {
         self.jobs.len() + usize::from(self.now.is_some())
     }
 
+    /// Whether the next step waits on the GPU (a drawing's pixels not back yet): another step this frame does nothing.
+    pub fn waiting(&self) -> bool {
+        self.now
+            .as_ref()
+            .is_some_and(|r| r.pixels.is_none() && r.back.load(Ordering::Acquire) == 0)
+    }
+
     /// The tree drawn with its card `half` m across round `middle`, and the pixels asked back.
     fn draw(&self, gpu: &Gpu, lot: &Lot, job: &Job, middle: f32, half: f32) -> Arc<AtomicU8> {
         // The frame as the lot last drew it, but still, with no veil, and what each band shows, encoded.

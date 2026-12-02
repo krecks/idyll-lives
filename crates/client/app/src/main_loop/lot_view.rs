@@ -640,6 +640,9 @@ pub struct LotView {
     still: bool,
     /// New game's town stage (U-07B, `setup/stage.rs`): always the menus' town, lit at this minute of the day.
     pub stage: Option<f64>,
+    /// The stage's town is being made behind its making panel (not shown yet): its frames take the covered slice for
+    /// the street's planning, a bigger upload and the trees' cards several steps a frame (U-07T).
+    pub settling: bool,
     last: f64,
     minute: f64,
     /// What this frame draws: the camera and light (None: nothing to draw yet).
@@ -1106,6 +1109,18 @@ async fn build(
         layers,
         ..Scene::default()
     };
+    // A big world's ground is its land (R-13): the grass field's land part (seconds of work round a big world) made in a
+    // job worker meanwhile, from the land as `land_world` has it (`render_data`); its town mask made here at the end.
+    let big = world
+        .meta
+        .as_ref()
+        .and_then(|m| m.world.as_ref())
+        .and_then(|l| l.size)
+        == Some(WorldSize::Big);
+    let grass_asked = reach.filter(|_| big).and_then(|_| {
+        let input = serde_json::to_vec(&land_structure(&world)).ok()?;
+        LAND_JOBS.with(|j| Some(j.borrow().as_ref()?.ask("land-grass", input, None)))
+    });
     // The street first (R-17): its slots are every lot's first, so its groups' vertices go into any lot as made.
     if let Some(street) = &street {
         let spent = || {
@@ -1170,15 +1185,8 @@ async fn build(
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
     let ground = or_white("material.ground");
     let slot = scene.surface(Surface::of(&ground, layers));
-    // The lawn round the lot (H-05): the grass field (`client_render::lawn`) and its stand-in ground's mesh.
-    let mut lawn = lawn_parts(&world, centre, slot);
-    // A big world's land is its own ground (R-13): the blades only; else the lawn's mesh, over the flat stand-in.
-    let big = world
-        .meta
-        .as_ref()
-        .and_then(|m| m.world.as_ref())
-        .and_then(|l| l.size)
-        == Some(WorldSize::Big);
+    // A big world's land is its own ground (R-13): the blades only (made last: `lawn_on_land`); else the lawn round
+    // the lot (H-05): the grass field (`client_render::lawn`) and its mesh, over the flat stand-in.
     let mut land = reach.filter(|_| big).map(|reach| {
         let stone = scene.surface(Surface::of(&or_white("material.wall.stone"), layers));
         land_ground(
@@ -1190,7 +1198,8 @@ async fn build(
             &quality,
         )
     });
-    if land.is_none() {
+    let mut lawn = land.is_none().then(|| lawn_parts(&world, centre, slot));
+    if let Some(lawn) = &lawn {
         let below = lawn
             .ground
             .vertices
@@ -1207,9 +1216,6 @@ async fn build(
         );
         // (The landscape is kept out of the lamps: the garden's pools light it.)
         scene.place(stand_in, &IDENTITY, flags::SHOWN | flags::NO_LAMPS);
-    } else {
-        lawn.ground.vertices.clear();
-        lawn.ground.indices.clear();
     }
 
     // Its plants (R-15): the woods and the lawn's flowers, a template a model and level.
@@ -1332,6 +1338,19 @@ async fn build(
         });
     }
     turns.resumed();
+    if let Some((land, _)) = &land {
+        let part = match grass_asked {
+            Some(asked) => {
+                let got = asked.await;
+                turns.resumed();
+                got.ok()
+                    .and_then(|b| client_scene::nature::render_data::grass_of_bytes(&b))
+            }
+            None => None,
+        };
+        lawn = Some(lawn_on_land(&world, centre, slot, &land.0.layout, part));
+    }
+    let lawn = lawn.expect("a lawn: round the lot or on the land");
     Ok(Some((
         (
             scene,
@@ -1413,6 +1432,18 @@ fn lawn_structure(world: &World) -> client_base::protocol_world::WorldStructure 
     }
 }
 
+thread_local! {
+    /// The job workers a big world's grass field's land part is made in while its lot builds (U-07T); None (a page
+    /// without the shell's files): made on this thread.
+    static LAND_JOBS: RefCell<Option<client_web::jobs::Jobs>> = const { RefCell::new(None) };
+}
+
+/// Big worlds' grass (its land part) made in job workers of `script` (`job-worker.js`) from now on.
+pub fn land_jobs(script: &str) {
+    let jobs = client_web::jobs::Jobs::web(script, None, client_web::jobs::IDLE_MS);
+    LAND_JOBS.with(|j| *j.borrow_mut() = Some(jobs));
+}
+
 /// The ground's mesh this far round the lot's middle (m).
 const LAWN_REACH: f32 = 256.0;
 /// The ground's finest squares (2 m) this far round it.
@@ -1483,6 +1514,50 @@ fn lawn_parts(world: &World, centre: [f32; 3], slot: u16) -> LawnParts {
         ground,
         slot,
         pads,
+    }
+}
+
+/// A big world's lawn (`lawn_parts` there): the grass field alone, its land part from the job (`part`; None: made here
+/// from the ground's layout, the same land: `render_data`), its town mask made here, lowered by the lot's pad as the
+/// land is (the ground is the land's own: no mesh).
+fn lawn_on_land(
+    world: &World,
+    centre: [f32; 3],
+    slot: u16,
+    layout: &client_scene::nature::LandscapeLayout,
+    part: Option<client_scene::nature::grass::GrassField>,
+) -> LawnParts {
+    use client_scene::nature::grass::grass_field;
+    use client_scene::nature::render_data::with_town_grass;
+    let t0 = js_sys::Date::now();
+    let structure = lawn_structure(world);
+    let from_job = part.is_some();
+    let mut field = match part {
+        Some(part) => with_town_grass(part, &structure),
+        None => grass_field(&structure, &layout.painter(), layout.ring),
+    };
+    let (cx, cz) = (f64::from(centre[0]), f64::from(centre[2]));
+    let datum = layout.pad_at(cx, cz).unwrap_or(0.0) as f32;
+    for k in (0..field.ground.len()).step_by(3) {
+        field.ground[k] -= datum;
+    }
+    web_sys::console::log_1(
+        &format!(
+            "[client] the land's lawn: {:.0} ms here (its land part {}); field {}x{}, town {}x{}",
+            js_sys::Date::now() - t0,
+            if from_job { "from a job" } else { "made here" },
+            field.w,
+            field.d,
+            field.town_w,
+            field.town_d,
+        )
+        .into(),
+    );
+    LawnParts {
+        field,
+        ground: client_render::lawn::Ground::default(),
+        slot,
+        pads: None,
     }
 }
 
@@ -2533,6 +2608,7 @@ impl LotView {
             menus: None,
             still: false,
             stage: None,
+            settling: false,
             last: f64::NAN,
             minute: 12.0 * 60.0,
             now: None,
@@ -3238,8 +3314,12 @@ impl LotView {
                 } else if let (Work::Build { .. }, Some(plot)) = (&started.work, plot) {
                     self.pacing.stop.set(false);
                     // Streaming: the street's chunks round the camera as it is (`buildWorld`'s `roam.update`), so the
-                    // build plans those, not the whole town.
-                    if let (true, Some(street)) = (self.stream, &self.street) {
+                    // build plans those, not the whole town. The menus' town draws every lot dressed (`overview.ts`):
+                    // its build plans them all, in its slices, rather than the frames a few a turn after it (U-07T).
+                    let whole = self.stage.is_some() || self.still;
+                    if let (true, Some(street)) = (self.stream && whole, &self.street) {
+                        street.borrow_mut().set_chunks(None);
+                    } else if let (true, Some(street)) = (self.stream, &self.street) {
                         let (w, h, _) = renderer.render_size();
                         let o = &self.play.orbit;
                         let aspect = f64::from(w) / f64::from(h.max(1));
@@ -3255,8 +3335,9 @@ impl LotView {
                         street.borrow_mut().set_chunks(Some(&self.roam.chunks));
                     }
                     // The lot's view and world, in the last one's place once the lot is made. The residents: the
-                    // first lot's set stays for every lot (a new lot's GPU side is filled from it).
-                    let life = self.life.is_none().then(|| {
+                    // first lot's set stays for every lot (a new lot's GPU side is filled from it). New game's stage
+                    // has no one about (`overview.ts`, U-07B): no set (its build and clips are most of a second, U-07T).
+                    let life = (self.life.is_none() && self.stage.is_none()).then(|| {
                         residents::Life::start(
                             assets,
                             content.clone(),
@@ -3746,6 +3827,12 @@ impl LotView {
                 renderer.quality.settings.lighting_step,
             ),
         };
+        // (Spread work's slices this frame: the covered ones while the stage's town is made behind its panel.)
+        let (stream_slice, cards_slice, upload) = (
+            self.slice(STREAM_SLICE_MS),
+            self.slice(0.0),
+            self.upload_bytes(),
+        );
         let lot = self.lot.as_mut().expect("made");
         #[cfg(feature = "dev")]
         if let Some(running) = &mut self.running
@@ -3822,7 +3909,7 @@ impl LotView {
                 s.set_chunks((!menus).then_some(self.roam.chunks.as_slice()));
                 // (Planned in the roaming slice, uploaded within the frame's byte budget: no frame waits on it.)
                 let clock = renderer.gpu.hooks.now;
-                let until = clock() + STREAM_SLICE_MS;
+                let until = clock() + stream_slice;
                 let material = |key: &str| -> Option<MaterialEntry> {
                     serde_json::from_value(self.assets.as_ref()?.entries.get(key)?.clone()).ok()
                 };
@@ -3830,7 +3917,7 @@ impl LotView {
                 if planned {
                     renderer.gate.scene_changed();
                 }
-                let streamed = s.stream(lot, &renderer.gpu, STREAM_BYTES);
+                let streamed = s.stream(lot, &renderer.gpu, upload);
                 changed |= streamed;
                 if self.drawn_again.0 && !planned && !streamed {
                     self.drawn_again = (false, self.drawn_again.1 + 1, client_web::worker::now());
@@ -3847,7 +3934,7 @@ impl LotView {
             } else if self.builds.busy() {
                 // (A build planned the street for its lot: the groups that changed go up hidden meanwhile, so the
                 // lot it makes only swaps them in.)
-                s.prepare(lot, &renderer.gpu, STREAM_BYTES);
+                s.prepare(lot, &renderer.gpu, upload);
             }
             // The town view by its blend (`PlayCanvasRenderer.ts` `frameTownView`; nothing at 0: the play camera draws
             // as it always has): the street's far LOD hidden and its small things from the full view, the contact
@@ -4257,7 +4344,11 @@ impl LotView {
         if let Some(plants) = &mut self.plants {
             // (The cards' bake, a step a frame until every one is in.)
             if plants.baking() > 0 {
-                if let Some((all, most)) = plants.bake(&renderer.gpu, lot) {
+                let clock = renderer.gpu.hooks.now;
+                let (until, settling) = (clock() + cards_slice, cards_slice > 0.0);
+                if let Some((all, most)) =
+                    plants.bake(&renderer.gpu, lot, &mut || settling && clock() < until)
+                {
                     web_sys::console::log_1(
                         &format!("[client] the trees' cards baked: {all:.0} ms in all, {most:.1} ms the longest step")
                             .into(),
@@ -4600,6 +4691,21 @@ impl LotView {
             far: cam.far() as f32,
         };
         (camera, [f.fog as f32, f.fog_from as f32])
+    }
+
+    /// A frame's slice (ms) for work spread over frames: `normal`, or the covered one while the stage's town is made
+    /// behind its panel (`settling`: no frame of it is seen, only the panel's).
+    fn slice(&self, normal: f64) -> f64 {
+        if self.settling {
+            client_render::world::jobs::COVERED_SLICE_MS
+        } else {
+            normal
+        }
+    }
+
+    /// The street's upload budget a frame (bytes): more while `settling`.
+    fn upload_bytes(&self) -> usize {
+        if self.settling { STREAM_BYTES * 16 } else { STREAM_BYTES }
     }
 
     /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera, the town

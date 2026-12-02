@@ -45,7 +45,8 @@
  *     --create                 step 5 through Creation instead
  *     --renderer webgpu        or webgl
  *     --headed                 in a window (default headless: the real GPU either way)
- *     --port 5222 | --url <u>  a dev server on the port (started if none answers), or one already running
+ *     --port 5222 | --url <u>  a dev server on the port (started if none answers), or one already running (a
+ *                              production build's `vite preview` too: residents, homes and for sale not said)
  *     --out <dir>              default bench-results/loading-<time>/
  *     --camera                 the TS page with `?debug`, for its `__camera` (the Rust client's has it): where the
  *                              camera opens the game is kept per run (`camera`)
@@ -285,7 +286,7 @@ async function visit(page, cdp) {
     const { services } = await import('/src/ui/services.ts');
     const forSale = homesForSale(game.plots, game.households, services.content.economy.homePrice, game.flats).length;
     return { residents: sims.length, homes: new Set(sims.map((s) => s.plot)).size, forSale };
-  });
+  }).catch(() => ({ residents: NaN, homes: NaN, forSale: NaN })); // (A production build behind `--url`: no modules to ask.)
   const marks = { boot, newGame, made, proposePressed, proposed, layPressed, laid, opened, shown, pressed, entered };
   const more = back ? await backAndIn(page, cdp, now, marks) : {};
   clearInterval(polling);
