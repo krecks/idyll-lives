@@ -659,7 +659,9 @@ impl MenuScene {
                 rank: label.rank,
                 capped: label.capped,
                 wins: won,
-                held: was,
+                // (Not held: `positionLabels` never sets `held`, so the menus' tags are laid out afresh each frame,
+                // whatever was shown before; held, the camera's glide in left other lots' tags standing.)
+                held: false,
                 x: 0.0,
                 y: 0.0,
                 crowded: false,

@@ -135,12 +135,16 @@ const TOWN_STEPS: [(&str, &str); 3] = [
     ("homes", "Placing the homes"),
     ("houses", "Building the houses"),
 ];
-/// Step 3's: the town worker's, then the town on the stage (its game's first picture).
-const BUILD_STEPS: [(&str, &str); 4] = [
+/// Step 3's, as the TS's `CreateTown` lists them: the town worker's, then the town on the stage (its game's first
+/// picture: its land, woods and grass come with it).
+const BUILD_STEPS: [(&str, &str); 7] = [
     ("roads", "Laying the roads"),
     ("homes", "Placing the homes"),
     ("houses", "Building the houses"),
+    ("hills", "Settling the land"),
+    ("woods", "Planting the woods"),
     ("town", "Building the town"),
+    ("grass", "Sowing the grass"),
 ];
 /// An option changed: its world is made again once the options have stood this long (ms).
 const SETTLE_MS: f64 = 300.0;
@@ -984,7 +988,7 @@ impl NewGame {
             self.stage
                 .tags(&labels, selected, &blocks, k, &mut measure)
                 .into_iter()
-                .filter_map(|(plot, at)| {
+                .filter_map(|(plot, at, edge)| {
                     let l = shown.iter().find(|l| l.plot == plot)?;
                     Some(client_ui::screens::setup::StageTag {
                         plot,
@@ -994,6 +998,7 @@ impl NewGame {
                         at: [(at[0] / s) as f32, (at[1] / s) as f32],
                         selected: Some(plot) == selected,
                         hover: Some(plot) == hover,
+                        edge,
                     })
                 })
                 .collect()
@@ -1758,6 +1763,7 @@ impl NewGame {
             self.stage_due = false;
             self.made_all = true;
             if let Some(m) = &mut self.ui.making {
+                m.done.extend(DRAWN_STEPS);
                 m.done.push("town");
             }
             changed = true;
@@ -2025,6 +2031,7 @@ impl NewGame {
             stage.touch();
         }
         let (yaw, draws) = stage.direct(now, studio.head_top(CreatorStage::ROW));
+        studio.viewer = Some(stage.viewer());
         if let Some(Some(r)) = studio.rows.get_mut(CreatorStage::ROW) {
             r.yaw = yaw;
         }
@@ -2510,6 +2517,7 @@ impl NewGame {
                     .copied()
                     .collect::<Vec<_>>()
                     .join(", "),
+                skin: u32::from_str_radix(m.appearance.skin.trim_start_matches('#'), 16).ok(),
                 face: faces.uv(look),
                 ..Member::default()
             }

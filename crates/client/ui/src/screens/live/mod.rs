@@ -570,9 +570,21 @@ pub(crate) fn portrait(
     ring: Option<Color>,
     size: f32,
 ) {
+    portrait_on(b, portrait, name, ring, size, SURFACE_MUTED);
+}
+
+/// `portrait` over `under` (what shows round the drawn face).
+pub(crate) fn portrait_on(
+    b: &mut Build,
+    portrait: Option<[f32; 4]>,
+    name: &str,
+    ring: Option<Color>,
+    size: f32,
+    under: Color,
+) {
     let mut el = El::new().size(size, size).fixed().center().bg(
         if portrait.is_some() {
-            SURFACE_MUTED
+            under
         } else {
             rgb(0x8b95ad, 1.0)
         },

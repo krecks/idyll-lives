@@ -80,13 +80,15 @@
  *                                            build): the grass's gusts and the plants' sway in the same places in both
  *                                            clients' pictures (default: each page's own clock)
  *     --query 'diag=albedo'                  more URL flags for the page, either client (a pass left out to compare)
+ *     --draft                                step 3's town as the generator built it (`__townEditor.draft`) into
+ *                                            `<out>/draft.json`, to compare the two clients' towns (`--shots` as wanted)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
  *
  * Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { benchContext, CLIENT, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
 import { worldFlags } from './worldFlags.mjs';
@@ -681,7 +683,8 @@ async function closeTo(page, at, metres, tilt = 0) {
       return true;
     },
     [at, metres, tilt],
-  );
+  ).catch(() => (console.log('create: step 3 close-ups need the dev server (its menuScene module): skipped'), null));
+  if (ok === null) return false;
   // (The camera glides there.)
   await page.waitForTimeout(3000);
   return ok;
@@ -759,7 +762,7 @@ async function closeToRs(page, at, metres, tilt) {
 }
 
 /** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
-const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)));
+const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)).catch(() => page.keyboard.press('Home')));
 
 /**
  * `--client rs`: step 4's cards (scrolled to their end for the narrow shot) back to the top by the wheel: the mirror holds
@@ -1886,6 +1889,7 @@ try {
     await townReady(page);
     const eyebrow3 = await eyebrowOf(page);
     if (!/Step 3 of 5 · Build/.test(eyebrow3)) fault(`${renderer}: step 3 says "${eyebrow3}"`);
+    if (has('draft')) writeFileSync(join(out, 'draft.json'), JSON.stringify(await page.evaluate(async () => await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft))));
     if (shots.has('3')) {
       await everySize();
       await page.setViewportSize(sizes[0]);
@@ -1906,7 +1910,7 @@ try {
       // (From two sides.)
       if (await closeTo(page, 'centre', 80, 0.2)) {
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre`);
-        if (!rs) await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1));
+        if (!rs) await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1)).catch(() => {});
         else {
           // (The middle button turns it: `TURN_PX` 0.006 radians a px.)
           const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
@@ -2001,6 +2005,18 @@ try {
       if (!/Step 4 of 5 · Household/.test(offer.step)) fault(`${renderer}: step 4 says "${offer.step}"`);
       if (offer.cards.length > 30 || offer.cards.length < Math.min(10, offer.households)) fault(`${renderer}: step 4 offers ${offer.cards.length} of ${offer.households} households`);
       await everySize('.offer .cards', inView);
+      // (`--draft`: the tags shown over the stage too, their words and boxes, to compare the two clients' choice.)
+      if (has('draft'))
+        writeFileSync(
+          join(out, 'tags4.json'),
+          JSON.stringify(
+            await page.evaluate(() =>
+              [...document.querySelectorAll('.tag')]
+                .map((t) => ({ text: t.textContent.trim().replace(/\s+/g, ' '), r: t.getBoundingClientRect().toJSON(), seen: getComputedStyle(t).visibility !== 'hidden' && getComputedStyle(t.parentElement).visibility !== 'hidden' }))
+                .filter((t) => t.r.width > 0),
+            ),
+          ),
+        );
 
       // A card chosen: its home lit, the camera on its area, the way on naming them.
       await page.setViewportSize(sizes[0]);

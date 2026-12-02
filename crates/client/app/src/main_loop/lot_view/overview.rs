@@ -181,7 +181,8 @@ impl super::LotView {
                     })
                     .collect();
                 let mut m = client_render::interact::mesh::Mesh::default();
-                lot_lit(&mut m, &lots, far);
+                let first = w.plots.first().map_or([1.0, 1.0], |p| [p.w, p.d]);
+                lot_lit(&mut m, &lots, far, first);
                 m
             })
         };

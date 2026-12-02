@@ -444,7 +444,11 @@ impl Tree {
                         let shaped = text.shape(&label.text, label.style, width, flow);
                         Size {
                             width: known.width.unwrap_or(shaped.width.ceil()),
-                            height: known.height.unwrap_or(shaped.height.ceil()),
+                            // (Chrome's line boxes are as tall as their line height in its 1/64 px units, not
+                            // whole pixels: rows of `line-height: 1.15` text don't drift a pixel down a list.)
+                            height: known
+                                .height
+                                .unwrap_or((shaped.height * 64.0).round() / 64.0),
                         }
                     },
                 )

@@ -68,6 +68,8 @@ pub struct Member {
     pub who: String,
     pub traits: String,
     pub face: Option<[f32; 4]>,
+    /// Their skin (`--skin`, 0xrrggbb), a tint of it under their face (`.face`).
+    pub skin: Option<u32>,
     /// Step 5 (`ChooseHome`'s `.person`): "59 · Estate Gardens Manager", their bonds in the household ("Partner of
     /// Quentin"), their traits and then their perks (true) as chips.
     pub about: String,
@@ -177,6 +179,8 @@ pub struct StageTag {
     pub selected: bool,
     /// Its lot is the one under the pointer (`.tag.hover`).
     pub hover: bool,
+    /// Moved off its lot to find room (`.pin.edge`): smaller, faded, no stem.
+    pub edge: bool,
 }
 
 /// Step 1's "Shape the land" (`CreateLand`'s Shape panel, `LandPalette`): whether it is up, the land surveyed for
@@ -579,19 +583,42 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                 } else {
                     (TEXT_STRONG, TEXT_MUTED)
                 };
-                // shortcut: the selected tag is not drawn `scale(1.06)` larger (the kit has no transform; its layout
-                // size is what the scene places), only lifted; scale its draw if the pairs ever show it.
-                let pad = TAG_PAD;
+                // (The TS's `scale()` about the tag's middle: the selected 1.06, one moved off its lot 0.92, at 86 %
+                // and without its stem. The kit has no transform: the tag laid out at that scale, its bottom moved
+                // as the middle's scaling moves it; the scene places it at its own size, as the TS's.)
+                let edge = t.edge && !t.selected;
+                let k = if t.selected {
+                    1.06
+                } else if edge {
+                    0.92
+                } else {
+                    1.0
+                };
+                let [_, height] = tag_size(&mut b.ui.text, &t.title, &t.sub);
+                // (Scaled about its middle, its bottom rises by half of what it loses: a shift up is negative.)
+                let lift = lift - height * (1.0 - k) / 2.0;
+                let pad = TAG_PAD.map(|v| v * k);
+                let (title_style, sub_style) = (
+                    Style {
+                        size: TAG_TITLE.size * k,
+                        ..TAG_TITLE
+                    },
+                    Style {
+                        size: TAG_SUB.size * k,
+                        ..TAG_SUB
+                    },
+                );
                 let pin = El::column()
                     .key("pin")
                     .fixed()
                     .align(AlignItems::CENTER)
-                    .shift(0.0, lift);
+                    .shift(0.0, lift)
+                    .opacity(if edge { 0.86 } else { 1.0 });
                 b.with(pin, |b| {
                     let tag = El::row()
                         .key("tag")
                         .fixed()
-                        .gap(TAG_GAP)
+                        .gap(TAG_GAP * k)
                         .align(AlignItems::CENTER)
                         .pad_ltrb(pad[0], pad[1], pad[2], pad[3])
                         .look(Look::fill(fill, RADIUS_PILL).shadow(shadow))
@@ -606,7 +633,7 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                         .sense(FOCUSABLE);
                     let r = b.with(tag, |b| {
                         // (The ring is the dot's shadow in the TS: round it, not in the layout.)
-                        let (d, w) = (TAG_DOT, TAG_RING);
+                        let (d, w) = (TAG_DOT * k, TAG_RING * k);
                         let ringed = El::new()
                             .key("dot")
                             .size(d + 2.0 * w, d + 2.0 * w)
@@ -618,18 +645,19 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                             b.add(El::new().size(d, d).bg(rgb(dot, 1.0), d / 2.0));
                         });
                         b.with(El::column().key("text"), |b| {
-                            b.add(El::text(&t.title, TAG_TITLE, title_ink).key("title"));
+                            b.add(El::text(&t.title, title_style, title_ink).key("title"));
                             if !t.sub.is_empty() {
-                                b.add(El::text(&t.sub, TAG_SUB, sub_ink).key("sub"));
+                                b.add(El::text(&t.sub, sub_style, sub_ink).key("sub"));
                             }
                         });
                     });
+                    // (Hidden on a tag moved off its lot; its room kept, as the TS's `::after` out of the flow.)
                     b.add(
                         El::new()
                             .key("stem")
                             .size(TAG_STEM[0], TAG_STEM[1])
                             .fixed()
-                            .bg(fill, 1.0)
+                            .bg(if edge { [0.0; 4] } else { fill }, 1.0)
                             .through(),
                     );
                     if r.clicked {
@@ -848,6 +876,8 @@ fn side(b: &mut Build, s: &mut Setup, width: f32) {
         // (At `CLOSE` and under it stops short of the stream pill, centred at the window's bottom edge.)
         .max_h(b.canvas()[1] - 44.0 - if b.canvas()[0] <= CLOSE { 72.0 } else { 0.0 })
         .align_self(AlignSelf::FLEX_START)
+        // (The glass' 1 px border takes room as the TS's CSS border: a look's border is only drawn.)
+        .pad(1.0)
         .look(glass_menu())
         .clip()
         .class("side menu-glass")
@@ -957,7 +987,7 @@ fn options(b: &mut Build, rows: &[Choices], asks: &mut Vec<Ask>) {
         b.with(el.key(c.key).gap(5.0).class("option"), |b| {
             sub(b, c.label);
             let mut chosen = c.chosen;
-            if b.segmented(c.label, &c.options, &mut chosen, true) {
+            if b.segmented_at(c.label, &c.options, &mut chosen, true, 13.0) {
                 asks.push(Ask::Choose(c.key, chosen));
             }
         });
@@ -1151,11 +1181,12 @@ fn land_panel(b: &mut Build, s: &mut Setup) {
     b.with(switch, |b| {
         let mut chosen = usize::from(s.shape.on);
         let shapeless = s.figures.is_empty();
-        if b.segmented(
+        if b.segmented_at(
             "Panel",
             &[("Land", false), ("Shape the land", shapeless)],
             &mut chosen,
             true,
+            13.0,
         ) {
             s.asks.push(Ask::Shape(chosen == 1));
         }
@@ -1314,7 +1345,8 @@ fn asked(b: &mut Build, s: &mut Setup) {
     let el = El::column()
         .key("confirm")
         .gap(8.0)
-        .pad_xy(12.0, 10.0)
+        // (`padding: 10px 12px` inside the glass' 1 px border.)
+        .pad_xy(13.0, 11.0)
         .margin(PAD, 12.0, PAD, 10.0)
         .look(glass_menu())
         .role("alertdialog")
@@ -1521,11 +1553,12 @@ fn household_panel(b: &mut Build, s: &mut Setup) {
             b.with(option("game"), |b| {
                 sub(b, "Game");
                 let mut mode = s.mode;
-                if b.segmented(
+                if b.segmented_at(
                     "Game",
                     &[("Living", false), ("Creative", false)],
                     &mut mode,
                     true,
+                    13.0,
                 ) {
                     s.asks.push(Ask::Mode(mode));
                 }
@@ -1547,7 +1580,7 @@ fn household_panel(b: &mut Build, s: &mut Setup) {
                     ("Normal", false),
                     ("Long", false),
                 ];
-                if b.segmented("Lifespan", &choices, &mut life, true) {
+                if b.segmented_at("Lifespan", &choices, &mut life, true, 13.0) {
                     s.asks.push(Ask::Lifespan(life));
                 }
                 let words = s.lifespan_hint.clone();
@@ -1637,7 +1670,7 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
             if let Some(start) = h.start_with {
                 let mut chosen = start;
                 let options = [("The house", false), ("An empty lot", false)];
-                if b.segmented("Start with", &options, &mut chosen, true) {
+                if b.segmented_at("Start with", &options, &mut chosen, true, 13.0) {
                     asks.push(Ask::EmptyLot(chosen == 1));
                 }
             }
@@ -1651,7 +1684,7 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
                 b.with(row, |b| {
                     sub(b, "Garden");
                     let mut chosen = *size;
-                    if b.segmented("Garden", sizes, &mut chosen, false) {
+                    if b.segmented_at("Garden", sizes, &mut chosen, false, 13.0) {
                         asks.push(Ask::Garden(chosen));
                     }
                 });
@@ -1860,14 +1893,22 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
         });
         for w in &h.warn {
             b.add(
-                El::text(w, Style::new(12.5, 600), BAD)
-                    .key(("warn", w.as_str()))
-                    .wrapped()
-                    .pad_xy(10.0, 8.0)
-                    .bg(rgb(0xec6a5c, 0.12), RADIUS_MD)
-                    .role("status")
-                    .access(Kind::Box, w)
-                    .class("warn"),
+                // (A `p` in the card: `.card p`'s line height 1.45.)
+                El::text(
+                    w,
+                    Style {
+                        line: 1.45,
+                        ..Style::new(12.5, 600)
+                    },
+                    BAD,
+                )
+                .key(("warn", w.as_str()))
+                .wrapped()
+                .pad_xy(10.0, 8.0)
+                .bg(rgb(0xec6a5c, 0.12), RADIUS_MD)
+                .role("status")
+                .access(Kind::Box, w)
+                .class("warn"),
             );
         }
         if !h.note.is_empty() {
@@ -2366,7 +2407,8 @@ fn legend(b: &mut Build, h: &Home) {
         .key("legend")
         .gap(6.0)
         .wrap()
-        .pad_xy(14.0, 7.0)
+        // (`padding: 7px 14px` inside the glass' 1 px border.)
+        .pad_xy(15.0, 8.0)
         .align(AlignItems::CENTER)
         .look(Look {
             radius: RADIUS_PILL,
@@ -2428,8 +2470,10 @@ fn face(b: &mut Build, m: &Member, size: f32) {
         .shadow(SHADOW_SM)
         .attr("title", m.name.clone())
         .class("face");
+    // (`color-mix(in srgb, var(--skin, #d9c3b0) 26%, var(--surface-muted))`.)
+    let under = mix(SURFACE_MUTED, rgb(m.skin.unwrap_or(0xd9c3b0), 1.0), 0.26);
     b.with(el, |b| {
-        crate::screens::live::portrait(b, m.face, &m.name, Some(SURFACE), size);
+        crate::screens::live::portrait_on(b, m.face, &m.name, Some(SURFACE), size, under);
         if m.face.is_some() {
             // (The tools wait for each face's `img`: one over the drawn picture, drawing nothing.)
             b.add(
@@ -2691,6 +2735,8 @@ fn offer(b: &mut Build, s: &mut Setup, top: Option<f32>) {
     let columns = (((width - 30.0 + 8.0) / (least + 8.0)).floor() as u16).max(1);
     let el = el
         .key("offer")
+        // (The glass' 1 px border, as the TS's.)
+        .pad(1.0)
         .look(glass_menu())
         .clip()
         .class("offer menu-glass")
@@ -2790,11 +2836,13 @@ fn own_card(b: &mut Build, own: Option<&Offer>, asks: &mut Vec<Ask>) {
         .align(AlignItems::CENTER)
         .bg(rgb(0x5b7cfa, 0.084), RADIUS_MD);
     card = match own {
+        // (The 1 px border takes room as the TS's: a look's border, or the dashes, are only drawn.)
         Some(_) => card
+            .pad(1.0)
             .look(Look::fill(rgb(0x5b7cfa, 0.084), RADIUS_MD).border(1.0, rgb(0x5b7cfa, 0.45)))
             .class("card own made"),
         None => card
-            .pad(12.0)
+            .pad(13.0)
             .access(Kind::Button, "")
             .named("Create your own")
             .class("card own pick create")
@@ -2910,17 +2958,21 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
         Look::fill(rgb(0xffffff, 0.55), RADIUS_MD).border(1.0, HAIRLINE)
     };
     // (`min-width: 0`: its column's own width, as the TS's `minmax(…, 1fr)` tracks, its lines cut short within it.)
+    // (Its 1 px border takes room as a CSS border does: a look's border is only drawn.)
     let el = El::column()
         .key(o.key.as_str())
         .min_w(0.0)
+        .pad(1.0)
         .look(look)
         .attr("data-home", o.key.clone())
         .class(if focus { "card focus" } else { "card" });
     let mut asked = None;
     b.with(el, |b| {
         let name = format!("Look at the {}s' home", o.name);
+        // (`flex: 1`: a card shorter than its row's grows here, its Play at the bottom.)
         let pick = El::column()
             .key("pick")
+            .grow()
             .gap(8.0)
             .pad_ltrb(10.0, 10.0, 10.0, 4.0)
             .access(Kind::Button, "")
@@ -2995,13 +3047,16 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                                 .class("where"),
                         );
                         if o.village {
-                            let badge =
+                            // (Inline after the words in the TS, the line cut at its end: the badge gives up its
+                            // room before the address does.)
+                            let mut badge =
                                 El::text("village", Style::new(11.0, 550), rgb(0x2f6a3e, 1.0))
                                     .key("village")
                                     .pad_xy(6.0, 1.0)
                                     .bg(rgb(0x468c5a, 0.14), RADIUS_PILL)
-                                    .fixed()
+                                    .cut()
                                     .class("village");
+                            badge.style.flex_shrink = 1000.0;
                             b.add(badge);
                         }
                     },
@@ -3085,9 +3140,10 @@ fn making(b: &mut Build, m: &Making) {
     b.with(wrap, |b| {
         let el = El::column()
             .key("making")
-            .w(300.0)
-            .pad(18.0)
-            .gap(10.0)
+            // (`width: 320px; padding: 20px 24px; gap: 12px` inside the glass' 1 px border.)
+            .w(320.0)
+            .pad_xy(25.0, 21.0)
+            .gap(12.0)
             .look(glass_menu())
             .role("status")
             .attr("aria-live", "polite")
@@ -3103,22 +3159,22 @@ fn making(b: &mut Build, m: &Making) {
             b.with(
                 El::new()
                     .key("bar")
-                    .h(4.0)
+                    .h(6.0)
                     .w_full()
-                    .bg(HAIRLINE, 2.0)
+                    .bg(rgb(0x121826, 0.12), 3.0)
                     .clip()
                     .class("bar"),
                 |b| {
                     b.add(
                         El::new()
                             .key("fill")
-                            .h(4.0)
+                            .h(6.0)
                             .style(|st| st.size.width = Dimension::percent(share))
-                            .bg(ACCENT, 2.0),
+                            .bg(ACCENT, 3.0),
                     );
                 },
             );
-            b.with(El::column().key("list").gap(5.0).role("list"), |b| {
+            b.with(El::column().key("list").gap(6.0).role("list"), |b| {
                 for (k, label) in &m.steps {
                     let (is_done, now) = (m.done.contains(k), current == Some(*k));
                     let class = if is_done {
@@ -3136,7 +3192,7 @@ fn making(b: &mut Build, m: &Making) {
                         .class(class);
                     b.with(row, |b| {
                         b.with(
-                            El::new().key("mark").size(14.0, 14.0).fixed().center(),
+                            El::new().key("mark").size(16.0, 14.0).fixed().center(),
                             |b| {
                                 if is_done {
                                     // (A drawing: the shipped face has no "✓".)
@@ -3148,8 +3204,12 @@ fn making(b: &mut Build, m: &Making) {
                                 }
                             },
                         );
-                        let ink = if is_done || now { TEXT } else { TEXT_MUTED };
-                        b.add(El::text(label, Style::new(13.0, 550), ink).key("label"));
+                        let ink = if is_done || now {
+                            TEXT_STRONG
+                        } else {
+                            TEXT_MUTED
+                        };
+                        b.add(El::text(label, Style::new(13.0, 600), ink).key("label"));
                     });
                 }
             });

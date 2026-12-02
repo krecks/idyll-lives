@@ -279,6 +279,12 @@ impl CreatorStage {
         self.target = [0.0, y, 0.0];
     }
 
+    /// The residents' view of the stage's camera (`Studio::viewer`): its eye, the picture's height, its field of view.
+    pub fn viewer(&self) -> [f32; 5] {
+        let [x, y, z] = self.eye.map(|v| v as f32);
+        [x, y, z, self.size.1 as f32, STAGE_FOV as f32]
+    }
+
     pub fn camera(&self) -> Camera {
         Camera {
             eye: self.eye.map(|v| v as f32),

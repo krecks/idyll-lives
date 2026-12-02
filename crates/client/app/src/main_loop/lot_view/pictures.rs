@@ -119,9 +119,15 @@ impl Pictures {
     }
 
     /// Where model `model`'s picture is in the atlas, once drawn.
+    /// (Until it is drawn again with the sky's reflections, the one drawn before the sky came.)
     fn uv(&mut self, model: &str) -> Option<[f32; 4]> {
+        let key = thumb_key(model, self.shading);
+        let lit = self.sky.is_some();
         let (work, _) = self.items.as_mut()?;
-        let cell = work.atlas.get(&thumb_key(model, self.shading))?;
+        let cell = work
+            .atlas
+            .get(&super::faces::sky_key(key.clone(), lit))
+            .or_else(|| work.atlas.get(&super::faces::sky_key(key, false)))?;
         Some(work.atlas.uv(cell))
     }
 
@@ -167,7 +173,8 @@ impl Pictures {
                 studio.set_sky(&renderer.gpu, sky);
             }
             for (model, footprint) in self.wants.drain(..) {
-                let key = thumb_key(&model, self.shading);
+                let key =
+                    super::faces::sky_key(thumb_key(&model, self.shading), self.sky.is_some());
                 if self.asked.insert(key.clone()) {
                     work.queue
                         .request(&key, &model, footprint, Priority::Now, None);

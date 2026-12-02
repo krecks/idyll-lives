@@ -50,6 +50,14 @@ pub struct Faces {
     shading: Shading,
     /// The sky's file once it came (the studio takes it).
     pub sky: Option<Rc<client_render::assets::sky::SkyFile>>,
+    /// The faces' keys are the sky's (drawn with its reflections), not those of faces drawn before it came.
+    lit: bool,
+}
+
+/// A picture's `key` as drawn with the sky's reflections (`lit`) or before the sky came: told apart, so the pictures
+/// drawn before it are drawn again once it is in.
+pub(super) fn sky_key(key: String, lit: bool) -> String {
+    if lit { key } else { key + "|no sky" }
 }
 
 fn slot(info: &SimInfo) -> i64 {
@@ -185,11 +193,13 @@ impl Faces {
         let (Some(studio), Some(work)) = (&mut self.studio, &mut self.work) else {
             return false;
         };
-        // (Another shading: every face is asked again under its new key.)
-        if shading != self.shading {
+        // (Another shading, or the sky come: every face is asked again under its new key, the sky's reflections in.)
+        if shading != self.shading || self.sky.is_some() != self.lit {
             self.shading = shading;
+            self.lit = self.sky.is_some();
             self.keys.clear();
         }
+        let lit = self.lit;
         studio.shading = shading;
         if let Some(sky) = &self.sky {
             studio.set_sky(&renderer.gpu, sky);
@@ -204,7 +214,12 @@ impl Faces {
             let key = self
                 .keys
                 .entry(id as i64)
-                .or_insert_with(|| (slot(info), look_of(info).map(|l| look_key(&l, shading))))
+                .or_insert_with(|| {
+                    (
+                        slot(info),
+                        look_of(info).map(|l| sky_key(look_key(&l, shading), lit)),
+                    )
+                })
                 .1
                 .clone();
             if let (Some(key), Some(look)) = (key, look_of(info))
