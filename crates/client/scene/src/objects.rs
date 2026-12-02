@@ -657,6 +657,31 @@ impl Default for LotObjects {
 }
 
 impl LotObjects {
+    /// The things numbered again (`ObjectMotion::renumber`): their placements, glows, tables and what is held of them.
+    pub fn renumber(&mut self, to: &HashMap<i64, f64>) {
+        let re = |id: i64| to.get(&id).map_or(id, |&n| n as i64);
+        let ref_f = |id: &mut f64| *id = re(*id as i64) as f64;
+        fn rekey<V>(m: &mut HashMap<i64, V>, re: impl Fn(i64) -> i64) {
+            *m = std::mem::take(m).into_iter().map(|(k, v)| (re(k), v)).collect();
+        }
+        self.motion.renumber(to);
+        self.placed.iter_mut().for_each(|p| ref_f(&mut p.id));
+        for g in &mut self.glows {
+            // (-1: its room's lights, no lamp.)
+            g.lamps.iter_mut().filter(|l| **l >= 0.0).for_each(ref_f);
+            g.ids.iter_mut().for_each(ref_f);
+        }
+        self.tables.values_mut().for_each(|t| ref_f(&mut t.host));
+        rekey(&mut self.tables, re);
+        rekey(&mut self.seat_turns, re);
+        rekey(&mut self.pulled_in, re);
+        rekey(&mut self.wall_hidden, re);
+        rekey(&mut self.ridden_hidden, re);
+        for set in [&mut self.ridden_ids, &mut self.lamps_off, &mut self.screen_on] {
+            *set = set.iter().map(|&id| re(id)).collect();
+        }
+    }
+
     pub fn new() -> LotObjects {
         LotObjects {
             motion: ObjectMotion::new(ObjectBuffers::default()),

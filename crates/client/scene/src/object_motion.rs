@@ -449,6 +449,27 @@ impl<H: MotionHooks> ObjectMotion<H> {
         }
     }
 
+    /// The things numbered again (`to`: old id to new; an id not in it keeps its number): a town taken on in place
+    /// whose new game numbers the same things otherwise.
+    pub fn renumber(&mut self, to: &HashMap<i64, f64>) {
+        let re = |id: i64| to.get(&id).map_or(id, |&n| n as i64);
+        fn rekey<V>(m: &mut HashMap<i64, V>, re: impl Fn(i64) -> i64) {
+            *m = std::mem::take(m).into_iter().map(|(k, v)| (re(k), v)).collect();
+        }
+        for o in &mut self.objects {
+            o.id = re(o.id as i64) as f64;
+        }
+        rekey(&mut self.by_id, re);
+        rekey(&mut self.states, re);
+        rekey(&mut self.wanted, re);
+        rekey(&mut self.clock_shown, re);
+        self.running.iter_mut().for_each(|id| *id = re(*id));
+        self.lamps_off = self.lamps_off.iter().map(|&id| re(id)).collect();
+        if let Some(shut) = &mut self.curtains_shut {
+            *shut = shut.iter().map(|&id| re(id)).collect();
+        }
+    }
+
     /// Fixed-step playback: the clips' clock back to 0, so the same frames move the same.
     pub fn restart_clock(&mut self) {
         self.clock = 0.0;

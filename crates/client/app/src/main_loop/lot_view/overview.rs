@@ -7,6 +7,7 @@ use client_scene::overview_camera::{
     OverviewBounds, OverviewCamera, OverviewCameraTarget, Xy, Xyz,
 };
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// `bench.ts` `TOWN`: the main menu's angle and zoom.
@@ -507,6 +508,23 @@ impl Relaying {
     }
 }
 
+/// The things of lot `plot` the new game `b` numbers otherwise than `a` (`same_lot`'s, paired in their order): old id
+/// to new, for the lot in view taken on in place (U-08E).
+pub(super) fn renumbering(a: &World, b: &World, plot: [f64; 4]) -> HashMap<i64, f64> {
+    let [x, z, w, d] = plot;
+    let things = |t: &World| -> Vec<f64> {
+        t.objects
+            .iter()
+            .filter(|o| o.x >= x && o.x < x + w && o.z >= z && o.z < z + d)
+            .map(|o| o.id)
+            .collect()
+    };
+    (things(a).into_iter().zip(things(b)))
+        .filter(|(p, q)| p != q)
+        .map(|(p, q)| (p as i64, q))
+        .collect()
+}
+
 /// Whether lot `plot` (x, z, w, d) is the same in both worlds: the world's size, the lot, its walls, its things (but
 /// their ids: a lot gone before it in a new game shifts them), its porches and garage. (`ladder::unpatchable` reads the
 /// whole town's porches, garages and ids, which another lot's edit changes.)
@@ -841,6 +859,9 @@ mod tests {
         // A lot gone after it, its things' ids moved on, another lot's porch: the same lot.
         let b = world(&[home], &[(7, 3.0)], 0.0);
         assert!(same_lot(&a, &b, home));
+        // Its thing takes the new game's number; the other lot's are not its.
+        assert_eq!(renumbering(&a, &b, home), HashMap::from([(1, 7.0)]));
+        assert!(renumbering(&a, &a, home).is_empty());
         // A thing of its own moved, or its porch gone: not.
         assert!(!same_lot(&a, &world(&[home], &[(1, 4.0)], 0.0), home));
         assert!(!same_lot(&a, &world(&[home], &[(1, 3.0)], 5.0), home));
