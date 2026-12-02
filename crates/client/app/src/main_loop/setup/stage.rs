@@ -463,8 +463,8 @@ impl Stage {
     /// The tags of `labels` (plot, rank: its kind's place when tags compete, capped: a household's, its title and line)
     /// laid out over the town as last framed (`menuScene.positionLabels`): clear of `blocks` (CSS px: left, top, right,
     /// bottom), the `selected` lot's and the hovered one's first, each at its size (`measure`: CSS px, measured again
-    /// when its words change). Each shown tag's plot and where its stem stands (CSS px). `k`: the picture's pixels a
-    /// CSS px (the scene lays out in the rig's: the picture's).
+    /// when its words change). Each shown tag's plot, where its stem stands (CSS px) and whether it was moved off its
+    /// lot (`.edge`). `k`: the picture's pixels a CSS px (the scene lays out in the rig's: the picture's).
     pub fn tags(
         &mut self,
         labels: &[(usize, f64, bool, &str, &str)],
@@ -472,7 +472,7 @@ impl Stage {
         blocks: &[[f64; 4]],
         k: f64,
         measure: &mut dyn FnMut(&str, &str) -> [f64; 2],
-    ) -> Vec<(usize, [f64; 2])> {
+    ) -> Vec<(usize, [f64; 2], bool)> {
         use client_logic::tag_layout::Box;
         let on = self.shown || self.in_place;
         let Some(view) = self.view.as_deref().filter(|_| on) else {
@@ -589,7 +589,7 @@ impl Stage {
         let placed = placed
             .into_iter()
             .filter(|p| p.shown)
-            .map(|p| (p.plot, [p.x / k, p.y / k]))
+            .map(|p| (p.plot, [p.x / k, p.y / k], p.edge))
             .collect();
         if let (Some((steady, moving)), Some(view)) = (lit, self.view.as_deref_mut()) {
             view.set_stage_lit(steady.as_deref(), &moving, far);

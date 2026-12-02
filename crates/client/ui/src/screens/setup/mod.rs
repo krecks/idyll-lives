@@ -177,6 +177,8 @@ pub struct StageTag {
     pub selected: bool,
     /// Its lot is the one under the pointer (`.tag.hover`).
     pub hover: bool,
+    /// Moved off its lot to find room (`.pin.edge`): smaller, faded, no stem.
+    pub edge: bool,
 }
 
 /// Step 1's "Shape the land" (`CreateLand`'s Shape panel, `LandPalette`): whether it is up, the land surveyed for
@@ -579,19 +581,42 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                 } else {
                     (TEXT_STRONG, TEXT_MUTED)
                 };
-                // shortcut: the selected tag is not drawn `scale(1.06)` larger (the kit has no transform; its layout
-                // size is what the scene places), only lifted; scale its draw if the pairs ever show it.
-                let pad = TAG_PAD;
+                // (The TS's `scale()` about the tag's middle: the selected 1.06, one moved off its lot 0.92, at 86 %
+                // and without its stem. The kit has no transform: the tag laid out at that scale, its bottom moved
+                // as the middle's scaling moves it; the scene places it at its own size, as the TS's.)
+                let edge = t.edge && !t.selected;
+                let k = if t.selected {
+                    1.06
+                } else if edge {
+                    0.92
+                } else {
+                    1.0
+                };
+                let [_, height] = tag_size(&mut b.ui.text, &t.title, &t.sub);
+                // (Scaled about its middle, its bottom rises by half of what it loses: a shift up is negative.)
+                let lift = lift - height * (1.0 - k) / 2.0;
+                let pad = TAG_PAD.map(|v| v * k);
+                let (title_style, sub_style) = (
+                    Style {
+                        size: TAG_TITLE.size * k,
+                        ..TAG_TITLE
+                    },
+                    Style {
+                        size: TAG_SUB.size * k,
+                        ..TAG_SUB
+                    },
+                );
                 let pin = El::column()
                     .key("pin")
                     .fixed()
                     .align(AlignItems::CENTER)
-                    .shift(0.0, lift);
+                    .shift(0.0, lift)
+                    .opacity(if edge { 0.86 } else { 1.0 });
                 b.with(pin, |b| {
                     let tag = El::row()
                         .key("tag")
                         .fixed()
-                        .gap(TAG_GAP)
+                        .gap(TAG_GAP * k)
                         .align(AlignItems::CENTER)
                         .pad_ltrb(pad[0], pad[1], pad[2], pad[3])
                         .look(Look::fill(fill, RADIUS_PILL).shadow(shadow))
@@ -606,7 +631,7 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                         .sense(FOCUSABLE);
                     let r = b.with(tag, |b| {
                         // (The ring is the dot's shadow in the TS: round it, not in the layout.)
-                        let (d, w) = (TAG_DOT, TAG_RING);
+                        let (d, w) = (TAG_DOT * k, TAG_RING * k);
                         let ringed = El::new()
                             .key("dot")
                             .size(d + 2.0 * w, d + 2.0 * w)
@@ -618,18 +643,19 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                             b.add(El::new().size(d, d).bg(rgb(dot, 1.0), d / 2.0));
                         });
                         b.with(El::column().key("text"), |b| {
-                            b.add(El::text(&t.title, TAG_TITLE, title_ink).key("title"));
+                            b.add(El::text(&t.title, title_style, title_ink).key("title"));
                             if !t.sub.is_empty() {
-                                b.add(El::text(&t.sub, TAG_SUB, sub_ink).key("sub"));
+                                b.add(El::text(&t.sub, sub_style, sub_ink).key("sub"));
                             }
                         });
                     });
+                    // (Hidden on a tag moved off its lot; its room kept, as the TS's `::after` out of the flow.)
                     b.add(
                         El::new()
                             .key("stem")
                             .size(TAG_STEM[0], TAG_STEM[1])
                             .fixed()
-                            .bg(fill, 1.0)
+                            .bg(if edge { [0.0; 4] } else { fill }, 1.0)
                             .through(),
                     );
                     if r.clicked {

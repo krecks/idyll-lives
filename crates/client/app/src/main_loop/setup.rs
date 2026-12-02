@@ -984,7 +984,7 @@ impl NewGame {
             self.stage
                 .tags(&labels, selected, &blocks, k, &mut measure)
                 .into_iter()
-                .filter_map(|(plot, at)| {
+                .filter_map(|(plot, at, edge)| {
                     let l = shown.iter().find(|l| l.plot == plot)?;
                     Some(client_ui::screens::setup::StageTag {
                         plot,
@@ -994,6 +994,7 @@ impl NewGame {
                         at: [(at[0] / s) as f32, (at[1] / s) as f32],
                         selected: Some(plot) == selected,
                         hover: Some(plot) == hover,
+                        edge,
                     })
                 })
                 .collect()
