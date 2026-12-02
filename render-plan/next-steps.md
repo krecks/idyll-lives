@@ -68,7 +68,7 @@
 
 ## After P2-GPU (partial, merged 2026-12-01)
 - Medium GPU 3.0–3.2 / 3.3 / 4.0 ms against the budget 2.4 / 2.7 / 2.6 (TS 4.58 / 4.77 / 5.99); one quiet A/B round of the nine cells still to take.
-- Overview shot 3.59 mean / 9.9 % (line 2 / 5 %). Gate swings and parked rides not started. `post::tests::medium_draws_its_chain` (native GPU tests) not run on this tree.
+- Overview shot 3.59 mean / 9.9 % (line 2 / 5 %). ~~Gate swings and parked rides not started. `post::tests::medium_draws_its_chain` (native GPU tests) not run on this tree.~~ (U-08D: gates and parked rides built; the native GPU tests pass.)
 
 ## After U-07C (accepted, merged 2026-12-01, 39b8a5989)
 - Step pairs with `--code` still outside the line (step 4 14.5 mean, lot shot 18.1): lot highlights, the stage's home drawn cut away instead of whole, step 5 tags every house for sale (TS: three lots), tag looks, the menus' town drawn as a game lot view.
@@ -83,7 +83,7 @@ Large (needed for P4):
 Medium:
 - ~~Step 5 as the TS's: chips, neighbours, rates, area chips, Within savings; tag only the lots the TS tags (RS tags ~60). Lot highlights (R-18).~~ (U-07Q, partial: built as the TS's; the pairs not inside the line, render-plan/notes/U-07Q.md.)
 - ~~Step 3 on RS 8.7–9.9 s vs TS 5.5–6.9 s (it builds the 3D stage).~~ Done (U-07T, `p4/step3-speed`): RS 5.4–5.5 s median (both thread modes) vs TS 6.7 s on the `--code` world, 5.7 vs 7.7 s on a city; same pictures (render-plan/notes/U-07T.md).
-- RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).
+- ~~RS town-day GPU 11.7–11.9 ms (P2-FAR measured 8.8), frame p99 250–265 ms, residents 26–42 ms a frame: find out (P2-GPU merge or load).~~ (U-08D: residents posed in the menus' town; none now, p99 31 ms, residents 0.27 ms; the GPU's extra is P2-GPU's whole trees, kept for the look.)
 Small:
 - ~~Close-up after Build again fails at 2380×1546 (1 of 1 worker, 2 of 4 main): cause not found.~~ (U-07N: the tool's; the hovered lot's tag came up under the pointer between its move and its wheel and took the wheel; `closeToRs` waits for it and moves off: 6 of 6 clean in both thread modes, was 8 of 9 failing.)
 - ~~Same `--code` gave a different town at step 2 in create.mjs (TS Mere Lake ~243 homes, RS Still Lake ~305); loading.mjs gave the same household.~~ (U-07I: neither step 2 rolls differently; `create.mjs`'s arrow key in step 1 left `--code`'s world for a new place whose land seed is each client's own dice. The code is typed back now: Silverfield, ≈ 397 homes, 57 roads on both.)
@@ -226,3 +226,8 @@ Other:
 - Town view 783 m Medium GPU 11.05 vs base 10.38 ms (draws 876 vs 892) measured beside another agent: re-time quietly.
 - Release sizes on 8304ca10b: client 7,437,093 B gzip / 21.67 MB raw (ci-wasm-size passes); shell 84,136.
 - Next: the P4 re-check (check:P4c), pictures against a TS production build.
+
+## After U-08D (partial, branch `port/render-speed`; render-plan/notes/U-08D.md)
+- Done: no residents in the menus' town (town-day p99 361 → 31 ms); the house in view whole from the town view (overview pair 3.23 / 8.80 → 3.17 / 8.63 %, 783 m draws 865 → 770); gate swings; parked rides drawn by the lot (hidden while ridden, left out where a place leaves them); native GPU tests run (all pass).
+- Not met: 783 m draws 770 against 250 (draw commands cost almost no GPU; the TS draws 1,339); Medium GPU budget (unchanged, lawn/plants/MSAA/contact shading: a look decision); overview still outside the line (the TS's paving fault).
+- Open: 783 m frame p99 148–315 ms (TS 46) in the game's lot view with residents; parked rides' far version and paint; the gate's hand and sound.
