@@ -233,12 +233,12 @@ pub fn game_asset_plan(
 /// How soon each model file of the town's things should stream in, by where the camera is (the open
 /// world's priorities, `assets/stream.ts` `reprioritize`): 0 for the focus lot's (`view`), 1 and up
 /// for those in the chunks streamed in round the camera (`watch`), 2 and up for the rest, nearer
-/// first within each. Keyed as the stream keys its files (without the build's query).
-pub fn stream_ranks(
+/// first within each. Keyed as the stream keys its files (without the build's query). `objects`: the world's, in order.
+pub fn stream_ranks<'a>(
     files: Files,
     content: &Content,
     assets: &AssetRegistry,
-    objects: &[ObjectPlacement],
+    objects: impl IntoIterator<Item = &'a ObjectPlacement>,
     view: Option<&Rect>,
     watch: Option<&Rect>,
 ) -> HashMap<String, f64> {
@@ -437,7 +437,7 @@ mod tests {
             files,
             &content,
             &assets,
-            &objects,
+            objects.iter(),
             Some(&view),
             Some(&watch),
         );

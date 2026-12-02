@@ -77,6 +77,7 @@ pub use play::Opened;
 mod previews;
 mod residents;
 mod save_picture;
+mod stream_rank;
 mod street;
 #[cfg(target_arch = "wasm32")]
 mod voices;
@@ -565,6 +566,8 @@ pub struct LotView {
     street_cut: Option<(u32, bool)>,
     weekday: f64,
     stream_flag: bool,
+    /// The files still to stream ranked by where the camera is, at every watch (a game's: `stream_rank`).
+    stream_rank: stream_rank::StreamRank,
     /// `?street=0` (a bench build): no street, to measure what it costs.
     no_street: bool,
     /// The street's share of a frame (ms): the most, and the frames it took over 8 ms.
@@ -1042,6 +1045,14 @@ fn lot_world(world: &World) -> LotWorld<'_> {
         walls: &world.walls,
         objects: &world.objects,
     }
+}
+
+/// The rectangle (x0, z0, x1, z1) of the chunks streamed in round the camera, clamped to the town (`reportWatch`'s,
+/// without super speed's tighter one). None with no chunk.
+fn chunks_rect(chunks: &[f64], world: &World) -> Option<[f64; 4]> {
+    use client_render::world::watch::Watch;
+    let depth = world.storey_depth.unwrap_or(world.depth);
+    Watch::default().report(chunks, 0.0, 0.0, world.width, depth)
 }
 
 /// The plot in view with `storey` in view.
@@ -2611,6 +2622,7 @@ impl LotView {
             street_cut: None,
             weekday: 0.0,
             stream_flag: param(url, "stream") == Some("1"),
+            stream_rank: stream_rank::StreamRank::default(),
             no_street: cfg!(feature = "bench") && param(url, "street") == Some("0"),
             street_ms: (0.0, 0),
             lot: None,
@@ -4547,6 +4559,19 @@ impl LotView {
             if let Some(life) = &mut self.life {
                 life.set_detail(Some(rect));
             }
+        }
+        // The files still to stream ranked by the lot in view and the chunks round the camera (the session's
+        // `onWatch`: in every world, as the chunks change).
+        if (changed || !self.stream_rank.ranked)
+            && self.game.is_some()
+            && let (Some(assets), Some(content), Some(rect)) = (
+                &self.assets,
+                &self.content,
+                chunks_rect(&self.roam.chunks, world),
+            )
+        {
+            self.stream_rank
+                .rank(world, (&**assets, &**content), self.viewing, rect);
         }
         // The sun's map follows the camera off the lot, and comes back with it.
         let view = self.view.as_ref().map(|v| {
