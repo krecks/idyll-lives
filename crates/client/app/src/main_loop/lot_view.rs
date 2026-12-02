@@ -3077,7 +3077,8 @@ impl LotView {
                         *w as f32 / (*h).max(1) as f32,
                         plot,
                         renderer.quality.settings.resident_radius,
-                        renderer.diag.has("nosims"),
+                        // (The menus' town has no one about: `overview.ts`.)
+                        renderer.diag.has("nosims") || menus,
                     );
                     if let (Some(c), Some(taken)) = (contents.as_mut(), life.rest_taken()) {
                         c.take_rest_props(lot, taken);
