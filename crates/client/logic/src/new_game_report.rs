@@ -198,7 +198,10 @@ pub fn unpack_graph(v: &Value, blobs: &Blobs) -> Result<Value, String> {
                     Some(Some(done)) => Ok(done.clone()),
                     Some(None) => Err(format!("$ref {id} inside itself")),
                     None => {
-                        let at = *self.shared.get(&id).ok_or_else(|| format!("no object {id}"))?;
+                        let at = *self
+                            .shared
+                            .get(&id)
+                            .ok_or_else(|| format!("no object {id}"))?;
                         self.read(at)
                     }
                 };
@@ -236,7 +239,9 @@ pub fn unpack_graph(v: &Value, blobs: &Blobs) -> Result<Value, String> {
                     _ => None,
                 };
                 if pairs.iter().all(|p| key(p).is_some()) {
-                    let pairs = pairs.iter().map(|p| (key(p).unwrap_or_default(), p[1].clone()));
+                    let pairs = pairs
+                        .iter()
+                        .map(|p| (key(p).unwrap_or_default(), p[1].clone()));
                     Value::Object(pairs.collect())
                 } else {
                     Value::Array(pairs)

@@ -89,7 +89,11 @@ fn the_workers_grass_field_and_terrain_are_the_pages() {
 /// page's whole grass field to the byte, a relief land too.
 #[test]
 fn the_land_grass_job_is_the_pages_grass_field() {
-    let relief = relief_world(140.0, json!({ "slope": 0.75, "mountains": 140 }), "mountain");
+    let relief = relief_world(
+        140.0,
+        json!({ "slope": 0.75, "mountains": 140 }),
+        "mountain",
+    );
     for world in [plain(), island_world(), relief] {
         let page = page(&world);
         let input = serde_json::to_vec(&land_world(&world)).unwrap();

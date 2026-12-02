@@ -4906,7 +4906,11 @@ impl LotView {
 
     /// The street's upload budget a frame (bytes): more while `settling`.
     fn upload_bytes(&self) -> usize {
-        if self.settling { STREAM_BYTES * 16 } else { STREAM_BYTES }
+        if self.settling {
+            STREAM_BYTES * 16
+        } else {
+            STREAM_BYTES
+        }
     }
 
     /// Whether the scene still builds or streams in (a lot being built, the street's chunks round the camera, the town

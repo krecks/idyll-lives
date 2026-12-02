@@ -458,10 +458,7 @@ impl NewGame {
         let made = |d: &NeighbourhoodDraft, kept: bool| {
             serde_json::to_value(d).map(|d| serde_json::json!({ "draft": d, "waterKept": kept }))
         };
-        let land = self
-            .land
-            .as_ref()
-            .and_then(|(d, k)| part(k, made(d, true)));
+        let land = self.land.as_ref().and_then(|(d, k)| part(k, made(d, true)));
         // (Step 1's land as on screen, where shaping made it another.)
         let shown = (self.ui.step == Step::Land)
             .then(|| self.taken())

@@ -276,7 +276,15 @@ impl LandHost for Host<'_> {
 
 /// What the settler solved for the last stroke it settled, for the ground to take on (`LandscapeLayout::take_settled`)
 /// instead of solving again: the world it was made on, its surface, what moved.
-type Settled = Rc<RefCell<Option<(&'static WorldStructure, BuiltSurface<'static>, SurfaceChange)>>>;
+type Settled = Rc<
+    RefCell<
+        Option<(
+            &'static WorldStructure,
+            BuiltSurface<'static>,
+            SurfaceChange,
+        )>,
+    >,
+>;
 
 /// The renderer's `settleLand` for the editor on a land the town follows (`SettleFn`): the land settled under what
 /// `world` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth stroke on built
@@ -377,7 +385,9 @@ impl LotView {
                             };
                             let zones = meta.and_then(|m| m.zones.clone()).unwrap_or_default();
                             let has = meta.is_some_and(|m| m.land.is_some());
-                            let settle = host.land.map(|l| settler(l.laid_out(), tab.settled.clone()));
+                            let settle = host
+                                .land
+                                .map(|l| settler(l.laid_out(), tab.settled.clone()));
                             tab.mode.surveyed(
                                 land,
                                 (w.water, w.width, w.depth),
@@ -523,7 +533,11 @@ impl LotView {
                     return;
                 };
                 // (What the settler solved is this stroke's only: let go of whatever is done.)
-                let settled = if done { g.land.settled.borrow_mut().take() } else { None };
+                let settled = if done {
+                    g.land.settled.borrow_mut().take()
+                } else {
+                    None
+                };
                 // (The woods grown again where the land changed, once a stroke, an undo or a redo is done.)
                 let mut regrow = None;
                 if !crate::main_loop::setup::copy_rect(ground, &e.land, &rect) {
@@ -534,7 +548,8 @@ impl LotView {
                     let began = client_web::worker::now();
                     // (The town may have been laid again since the settler was made, on the same lots and roads.)
                     let taken = settled.filter(|(world, ..)| {
-                        std::ptr::eq(*world, ground.layout.laid_out()) || ground.layout.same_layout(world)
+                        std::ptr::eq(*world, ground.layout.laid_out())
+                            || ground.layout.same_layout(world)
                     });
                     let one = taken.is_some();
                     if let Some((_, surface, change)) = taken {
@@ -542,7 +557,14 @@ impl LotView {
                     }
                     let drawn = ground.stroke_done(lot, &renderer.gpu, rect, false);
                     crate::debug::span("land: stroke drawn", began, || {
-                        Some(if one { "settled surface taken" } else { "solved" }.into())
+                        Some(
+                            if one {
+                                "settled surface taken"
+                            } else {
+                                "solved"
+                            }
+                            .into(),
+                        )
                     });
                     if let Some(bx) = drawn {
                         if let Some(water) = &mut self.water {

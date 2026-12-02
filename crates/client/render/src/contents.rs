@@ -722,10 +722,16 @@ impl Contents {
     pub fn renumber(&mut self, to: &HashMap<i64, f64>) {
         let re = |id: i64| to.get(&id).map_or(id, |&n| n as i64);
         self.objects.renumber(to);
-        self.on = std::mem::take(&mut self.on).into_iter().map(|(k, v)| (re(k), v)).collect();
+        self.on = std::mem::take(&mut self.on)
+            .into_iter()
+            .map(|(k, v)| (re(k), v))
+            .collect();
         self.down = self.down.iter().map(|&id| re(id)).collect();
         for (props, _) in &mut self.rest {
-            props.ids.iter_mut().for_each(|id| *id = re(*id as i64) as f64);
+            props
+                .ids
+                .iter_mut()
+                .for_each(|id| *id = re(*id as i64) as f64);
         }
     }
 

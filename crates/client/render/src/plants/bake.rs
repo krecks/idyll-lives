@@ -271,7 +271,15 @@ impl Baker {
     }
 
     /// The tree drawn with its card `half` m across round `middle`, and the pixels asked back.
-    fn draw(&self, gpu: &Gpu, lot: &Lot, job: &Job, middle: f32, half: f32, staging: usize) -> Arc<AtomicU8> {
+    fn draw(
+        &self,
+        gpu: &Gpu,
+        lot: &Lot,
+        job: &Job,
+        middle: f32,
+        half: f32,
+        staging: usize,
+    ) -> Arc<AtomicU8> {
         // The frame as the lot last drew it, but still, with no veil, and what each band shows, encoded.
         let mut block = lot.block;
         block.plants[0] = 0.0;
@@ -462,7 +470,14 @@ impl Baker {
             };
             if half < round.half * cards::FRAMED {
                 (round.middle, round.half) = (round.middle - drop, half);
-                round.back = self.draw(gpu, lot, &round.job, round.middle, round.half, round.staging);
+                round.back = self.draw(
+                    gpu,
+                    lot,
+                    &round.job,
+                    round.middle,
+                    round.half,
+                    round.staging,
+                );
                 return true;
             }
         }

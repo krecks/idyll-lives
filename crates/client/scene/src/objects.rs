@@ -662,7 +662,10 @@ impl LotObjects {
         let re = |id: i64| to.get(&id).map_or(id, |&n| n as i64);
         let ref_f = |id: &mut f64| *id = re(*id as i64) as f64;
         fn rekey<V>(m: &mut HashMap<i64, V>, re: impl Fn(i64) -> i64) {
-            *m = std::mem::take(m).into_iter().map(|(k, v)| (re(k), v)).collect();
+            *m = std::mem::take(m)
+                .into_iter()
+                .map(|(k, v)| (re(k), v))
+                .collect();
         }
         self.motion.renumber(to);
         self.placed.iter_mut().for_each(|p| ref_f(&mut p.id));
@@ -677,7 +680,11 @@ impl LotObjects {
         rekey(&mut self.pulled_in, re);
         rekey(&mut self.wall_hidden, re);
         rekey(&mut self.ridden_hidden, re);
-        for set in [&mut self.ridden_ids, &mut self.lamps_off, &mut self.screen_on] {
+        for set in [
+            &mut self.ridden_ids,
+            &mut self.lamps_off,
+            &mut self.screen_on,
+        ] {
             *set = set.iter().map(|&id| re(id)).collect();
         }
     }

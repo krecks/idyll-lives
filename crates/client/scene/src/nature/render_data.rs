@@ -112,7 +112,11 @@ pub fn grass_bytes(f: &GrassField) -> Vec<u8> {
 
 /// `grass_bytes` read back (None: not one).
 pub fn grass_of_bytes(b: &[u8]) -> Option<GrassField> {
-    let f64_at = |k: usize| Some(f64::from_le_bytes(b.get(k * 8..k * 8 + 8)?.try_into().ok()?));
+    let f64_at = |k: usize| {
+        Some(f64::from_le_bytes(
+            b.get(k * 8..k * 8 + 8)?.try_into().ok()?,
+        ))
+    };
     let u32_at = |k: usize| {
         Some(u32::from_le_bytes(b.get(24 + k * 4..28 + k * 4)?.try_into().ok()?) as usize)
     };

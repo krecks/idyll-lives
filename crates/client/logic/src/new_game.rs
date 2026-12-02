@@ -446,8 +446,11 @@ pub fn added_streets(
         .copied()
         .filter(|g| had.contains(&road_sig(g)))
         .collect();
-    let named: std::collections::BTreeMap<String, &Option<String>> =
-        before.roads.iter().map(|r| (road_sig(r), &r.name)).collect();
+    let named: std::collections::BTreeMap<String, &Option<String>> = before
+        .roads
+        .iter()
+        .map(|r| (road_sig(r), &r.name))
+        .collect();
     let renamed: std::collections::BTreeMap<String, Option<String>> = after
         .roads
         .iter()
@@ -458,7 +461,10 @@ pub fn added_streets(
     // (Nothing the layout has went or was renamed, and nothing drawn: the layout as it was.)
     if fresh.is_empty()
         && in_layout.is_empty()
-        && !layout.roads.iter().any(|r| renamed.contains_key(&road_sig(r)))
+        && !layout
+            .roads
+            .iter()
+            .any(|r| renamed.contains_key(&road_sig(r)))
     {
         return layout.clone();
     }
@@ -822,8 +828,10 @@ mod tests {
     use serde_json::json;
 
     fn plan(roads: serde_json::Value) -> NeighbourhoodDraft {
-        serde_json::from_value(json!({ "name": "Ashby", "width": 400.0, "depth": 400.0, "slots": [], "roads": roads,
-            "greens": [], "households": [] }))
+        serde_json::from_value(
+            json!({ "name": "Ashby", "width": 400.0, "depth": 400.0, "slots": [], "roads": roads,
+            "greens": [], "households": [] }),
+        )
         .expect("a plan")
     }
 
@@ -832,7 +840,10 @@ mod tests {
     }
 
     fn names(d: &NeighbourhoodDraft) -> Vec<&str> {
-        d.roads.iter().map(|r| r.name.as_deref().unwrap_or("")).collect()
+        d.roads
+            .iter()
+            .map(|r| r.name.as_deref().unwrap_or(""))
+            .collect()
     }
 
     #[test]
@@ -846,7 +857,10 @@ mod tests {
             road(0.0, 100.0, 400.0, 100.0, "Bench Street"),
             road(200.0, 100.0, 200.0, 300.0, "High Street")
         ]));
-        assert_eq!(names(&added_streets(&layout, &renamed, &later)), ["Bench Street", "High Street"]);
+        assert_eq!(
+            names(&added_streets(&layout, &renamed, &later)),
+            ["Bench Street", "High Street"]
+        );
         // (A road the layout hasn't got renamed: the layout as it was.)
         let other = plan(json!([road(0.0, 50.0, 400.0, 50.0, "Back Lane")]));
         assert_eq!(added_streets(&other, &built, &renamed), other);

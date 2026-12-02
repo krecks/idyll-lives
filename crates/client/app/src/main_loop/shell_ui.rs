@@ -329,7 +329,12 @@ pub fn encode(ops: &[Op]) -> Array {
             Op::Set { node, value } => {
                 let (kind, extra): (u32, [JsValue; 5]) = match node.kind {
                     // (A checkbox is an `<input type="checkbox">`, as the TS's: the tools look for one.)
-                    Kind::Button if node.attrs.iter().any(|(k, v)| *k == "role" && v == "checkbox") => {
+                    Kind::Button
+                        if node
+                            .attrs
+                            .iter()
+                            .any(|(k, v)| *k == "role" && v == "checkbox") =>
+                    {
                         (7, Default::default())
                     }
                     Kind::Button => (0, Default::default()),

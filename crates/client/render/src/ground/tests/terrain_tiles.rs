@@ -260,8 +260,12 @@ fn the_land_shade_jobs_tiles_are_the_clients() {
     for (a, b) in own.tiles.iter().zip(&taken.tiles) {
         assert_eq!(a.kept, b.kept);
         assert_eq!(
-            a.heights.as_ref().map(|h| h.iter().map(|v| v.to_bits()).collect::<Vec<_>>()),
-            b.heights.as_ref().map(|h| h.iter().map(|v| v.to_bits()).collect::<Vec<_>>())
+            a.heights
+                .as_ref()
+                .map(|h| h.iter().map(|v| v.to_bits()).collect::<Vec<_>>()),
+            b.heights
+                .as_ref()
+                .map(|h| h.iter().map(|v| v.to_bits()).collect::<Vec<_>>())
         );
         assert_eq!(format!("{:?}", a.levels), format!("{:?}", b.levels));
     }

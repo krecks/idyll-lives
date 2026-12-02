@@ -881,7 +881,11 @@ impl Street {
         self.pad = Some(now);
         let dy = (was - now) as f32;
         let mut ids: HashSet<u32> = HashSet::new();
-        for on in self.on.values_mut().chain(self.swap.iter_mut().map(|(_, on)| on)) {
+        for on in self
+            .on
+            .values_mut()
+            .chain(self.swap.iter_mut().map(|(_, on)| on))
+        {
             ids.extend(&on.added.instances);
             ids.extend(on.models.iter().flat_map(|(n, f)| n.iter().chain(f)));
             ids.extend(on.glows.iter().chain(&on.pools));
