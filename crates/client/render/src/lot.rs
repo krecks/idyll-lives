@@ -2309,6 +2309,22 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// Instances `ids` of the core (`side`: of the side core) raised by `dy` m, the sun's map told: what the world
+    /// draws, when the datum it is drawn lower by moves (`applyDatum`).
+    pub fn lift(&mut self, side: bool, ids: &[u32], dy: f32) {
+        let core = match (side, &mut self.side) {
+            (false, _) => &mut self.core,
+            (true, Some(s)) => s,
+            (true, None) => return,
+        };
+        for &id in ids {
+            let mut rows = core.instances.get(id).rows;
+            rows[1][3] += dy;
+            self.sun.set_transform(core, id, rows, false);
+        }
+        self.drawn = None;
+    }
+
     /// Side instances `ids` moved to `rows` (the cars, R-18): the sun's map told as `set_placement` does. True when
     /// one moved.
     pub fn side_move(&mut self, ids: &[u32], rows: [[f32; 4]; 3]) -> bool {

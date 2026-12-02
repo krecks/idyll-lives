@@ -341,6 +341,32 @@ fn rounding(radius: f32, [_, _, w, h]: [f32; 4]) -> f32 {
 }
 
 /// A rectangle in interface pixels on the device's pixels (its edges snapped).
+/// A mountain's ghost's lines (`kit::ghost`), `scale` canvas pixels an interface pixel: a quad round each segment
+/// (kind 8), its ends in `uv`, the line's width and the shadow's blur in canvas pixels, whether it begins or ends its
+/// line (its round cap drawn there; elsewhere the next segment goes on).
+fn ghost_lines(list: &mut List, ghost: &crate::kit::ghost::Lines, color: Color, scale: f32) {
+    use crate::kit::ghost::{BLUR, SHADOW, WIDTH};
+    let px = ghost.css * scale;
+    let (width, blur) = (WIDTH * px, BLUR * px);
+    let reach = width / 2.0 + 3.0 * blur + 1.0;
+    for line in &ghost.lines {
+        let n = line.len() - 1;
+        for (k, pair) in line.windows(2).enumerate() {
+            let [a, b] = [pair[0], pair[1]].map(|p| p.map(|v| v * scale));
+            let (x0, y0) = (a[0].min(b[0]) - reach, a[1].min(b[1]) - reach);
+            let (x1, y1) = (a[0].max(b[0]) + reach, a[1].max(b[1]) + reach);
+            let ends = f32::from(u8::from(k == 0)) + 2.0 * f32::from(u8::from(k == n - 1));
+            list.push(
+                [x0, y0, x1 - x0, y1 - y0],
+                [a[0], a[1], b[0], b[1]],
+                color,
+                SHADOW,
+                [width, ends, 8.0, blur],
+            );
+        }
+    }
+}
+
 fn snapped([x, y, w, h]: [f32; 4], scale: f32) -> [f32; 4] {
     let (left, top) = ((x * scale).round(), (y * scale).round());
     [
@@ -465,6 +491,7 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
                 [0.0; 4],
                 [0.0, 0.0, 7.0, 0.0],
             ),
+            Paint::Ghost => ghost_lines(list, &scene.drawings.ghost, color, scale),
         }
         if element.clip && element.sense & sense::WHEEL != 0 {
             let overflow = tree.overflow(placed.node)[1];

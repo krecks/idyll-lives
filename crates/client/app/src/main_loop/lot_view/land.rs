@@ -17,7 +17,7 @@ use client_render::frame::Renderer;
 use client_scene::camera::game::GameCamera;
 use client_scene::nature::LandscapeLayout;
 use client_scene::roads::land_surface::surface_of;
-use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES};
+use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES, SurfaceChange};
 use client_worldgen::land::{Land, LandRect};
 use client_worldgen::land_brush::Brush;
 use client_worldgen::land_edit::{BuiltLand, LandPrices, SettleFn};
@@ -150,6 +150,8 @@ pub struct Tab {
     surveyed: Option<Land>,
     /// What a hook's undo or redo asked of the host, done in the next frame (with the renderer).
     pending: Vec<Asked>,
+    /// The settler's surface for the stroke it settled last (`settler`).
+    settled: Settled,
     #[cfg(feature = "bench")]
     script: Option<Script>,
 }
@@ -221,6 +223,12 @@ impl LandHost for Host<'_> {
     fn refused(&mut self, why: &str) {
         self.asked.push(Asked::Toast(why.to_string()));
     }
+    /// (`game.landGhost`: the Land tab shows it over the canvas.)
+    fn ghost(&mut self, path: &str) {
+        if self.game.build.land_ghost != path {
+            self.game.build.land_ghost = path.to_string();
+        }
+    }
     /// The land under canvas CSS point (`x`, `y`): the ray marched against the land's heights, narrowed down.
     fn pick(&self, x: f64, y: f64) -> Option<[f64; 2]> {
         const REACH: f64 = 4000.0;
@@ -266,11 +274,15 @@ impl LandHost for Host<'_> {
     }
 }
 
+/// What the settler solved for the last stroke it settled, for the ground to take on (`LandscapeLayout::take_settled`)
+/// instead of solving again: the world it was made on, its surface, what moved.
+type Settled = Rc<RefCell<Option<(&'static WorldStructure, BuiltSurface<'static>, SurfaceChange)>>>;
+
 /// The renderer's `settleLand` for the editor on a land the town follows (`SettleFn`): the land settled under what
 /// `world` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth stroke on built
-/// land and given the editor's land each time (it solves itself whole again first); the ground's surface is solved
-/// again from the land as settled once the stroke is drawn (`stroke_done`).
-fn settler(world: &'static WorldStructure) -> SettleFn {
+/// land and given the editor's land each time (it solves itself whole again first); a copy of the surface as solved
+/// left in `out` for the ground, which takes it on once the stroke is drawn (`stroke_done`) instead of solving again.
+fn settler(world: &'static WorldStructure, out: Settled) -> SettleFn {
     let mut surface: Option<BuiltSurface<'static>> = None;
     Box::new(move |land, rect, before| {
         match &mut surface {
@@ -281,8 +293,11 @@ fn settler(world: &'static WorldStructure) -> SettleFn {
             None => surface = surface_of(world, Some(land.clone())),
         }
         let s = surface.as_mut()?;
-        let (more, _) = s.settle_cuts(rect, SETTLE_PASSES, Some(before));
+        let began = client_web::worker::now();
+        let (more, change) = s.settle_cuts(rect, SETTLE_PASSES, Some(before));
         land.h.copy_from_slice(&s.land.h);
+        *out.borrow_mut() = Some((world, s.clone(), change));
+        crate::debug::span("land: settle", began, || None);
         more
     })
 }
@@ -362,7 +377,7 @@ impl LotView {
                             };
                             let zones = meta.and_then(|m| m.zones.clone()).unwrap_or_default();
                             let has = meta.is_some_and(|m| m.land.is_some());
-                            let settle = host.land.map(|l| settler(l.laid_out()));
+                            let settle = host.land.map(|l| settler(l.laid_out(), tab.settled.clone()));
                             tab.mode.surveyed(
                                 land,
                                 (w.water, w.width, w.depth),
@@ -499,6 +514,7 @@ impl LotView {
                     renderer.gate.scene_changed();
                 }
                 street_on_land(self.ground.as_ref(), self.street.as_deref());
+                self.datum_moved(renderer);
             }
             Asked::Changed(rect, done) => {
                 let (Some(e), Some(ground), Some(lot)) =
@@ -506,13 +522,29 @@ impl LotView {
                 else {
                     return;
                 };
+                // (What the settler solved is this stroke's only: let go of whatever is done.)
+                let settled = if done { g.land.settled.borrow_mut().take() } else { None };
                 // (The woods grown again where the land changed, once a stroke, an undo or a redo is done.)
                 let mut regrow = None;
                 if !crate::main_loop::setup::copy_rect(ground, &e.land, &rect) {
                     ground.set_land(lot, &renderer.gpu, Some(e.land.clone()));
                     regrow = Some(None);
                 } else if done {
-                    if let Some(bx) = ground.stroke_done(lot, &renderer.gpu, rect, false) {
+                    // (The surface the settler solved for this stroke taken on: not solved twice.)
+                    let began = client_web::worker::now();
+                    // (The town may have been laid again since the settler was made, on the same lots and roads.)
+                    let taken = settled.filter(|(world, ..)| {
+                        std::ptr::eq(*world, ground.layout.laid_out()) || ground.layout.same_layout(world)
+                    });
+                    let one = taken.is_some();
+                    if let Some((_, surface, change)) = taken {
+                        ground.layout.take_settled(surface, change);
+                    }
+                    let drawn = ground.stroke_done(lot, &renderer.gpu, rect, false);
+                    crate::debug::span("land: stroke drawn", began, || {
+                        Some(if one { "settled surface taken" } else { "solved" }.into())
+                    });
+                    if let Some(bx) = drawn {
                         if let Some(water) = &mut self.water {
                             let tiles = ground
                                 .tiles
@@ -537,6 +569,7 @@ impl LotView {
                 }
                 if regrow.is_some() {
                     street_on_land(self.ground.as_ref(), self.street.as_deref());
+                    self.datum_moved(renderer);
                 }
                 renderer.gate.scene_changed();
             }
@@ -556,6 +589,40 @@ impl LotView {
             }
             Asked::Toast(why) => g.session.toast(&why),
         }
+    }
+}
+
+impl LotView {
+    /// The viewed lot's pad moved with the land under the town (a stroke, an undo or a redo: `landUnderTown`'s
+    /// `applyDatum`): the world drawn at its new depth (the street, the ground and its pads, the water, the woods, the
+    /// lawn's grass), the lot staying at 0 on its pad, and the camera's target moved with the world so nothing jumps
+    /// (it then eases onto the ground under it).
+    fn datum_moved(&mut self, renderer: &mut Renderer) {
+        let (Some(street), Some(lot)) = (self.street.as_deref(), self.lot.as_mut()) else {
+            return;
+        };
+        let Some((was, now)) = street.borrow_mut().pad_again(lot) else {
+            return;
+        };
+        if let Some(ground) = &mut self.ground {
+            ground.set_datum(lot, now);
+        }
+        if let Some(water) = &mut self.water {
+            water.set_datum(lot, now);
+        }
+        if let Some(plants) = &mut self.plants {
+            plants.set_datum(lot, now);
+        }
+        let dy = was - now;
+        if let Some(lawn) = &mut lot.lawn {
+            // (Each patch's height, then its slopes.)
+            for h in lawn.field.ground.iter_mut().step_by(3) {
+                *h += dy as f32;
+            }
+            lawn.land_changed(&renderer.gpu, false);
+        }
+        self.play.orbit.target.y += dy;
+        renderer.gate.scene_changed();
     }
 }
 

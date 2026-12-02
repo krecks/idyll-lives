@@ -501,8 +501,8 @@ impl LandStage {
         self.hover(x, y);
     }
 
-    /// The mountain's ghost while a peak or a range is dragged out (`showGhost`): in the page (`svg.ghost path`) and
-    /// drawn over the land.
+    /// The mountain's ghost while a peak or a range is dragged out (`showGhost`): its path, drawn over the picture by
+    /// the interface and in the page as `svg.ghost path` (`kit::ghost`).
     fn show_ghost(&mut self) {
         let (Some(e), (w, h)) = (&self.editor, self.size) else {
             return;
@@ -529,13 +529,11 @@ impl LandStage {
         let view = &self.view;
         self.ghost =
             client_game::land_mode::ghost_path(&lines, &|x, y, z| view.project([x, y, z], w, h));
-        self.view.mountain(lines, h);
     }
 
     /// No mountain's ghost.
     fn no_ghost(&mut self) {
         self.ghost.clear();
-        self.view.mountain(Vec::new(), 1.0);
     }
 
     /// Turned across by `dx` and tilted by `dy` CSS px of a drag.

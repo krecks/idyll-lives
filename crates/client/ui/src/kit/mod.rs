@@ -18,6 +18,7 @@
 
 mod build;
 pub mod el;
+pub mod ghost;
 mod input;
 mod motion;
 mod overlay;

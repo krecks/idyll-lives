@@ -10,7 +10,7 @@
  * Creative; undo pays back, redo pays again) and a pond, a raise across the road by the home and a lower under the
  * home (built land), water across a country road (a bridge, undone and redone) and a raise by it, the terrain not drawn
  * over the raised roads' edges (`roadCovered`), the street on the landscape's surface after Move in, the first stroke and
- * the raise across the road (`streetOnLand`); saved, continued from the menu, and the
+ * the raise across the road (`streetOnLand`), a range dragged by hand (its ghost); saved, continued from the menu, and the
  * land and the water are still there. In step 1 too, the ends of the size range: 120 m raise, smooth
  * and lake strokes timed, a 1 m point stroke (one sample changed at each point it crosses), the
  * palette at 1 m and at 120 m, and the 1 m cursor close up.
@@ -25,6 +25,7 @@
  *                                  from `cargo assets`' output, web/.assets/out); WebGPU only; its New game's dice from
  *                                  `?random=` (the TS's land seed is its page's 2,854th draw: use `--code` for the same world)
  *     --thread main                `--client rs`: the client on the page's main thread (default its worker)
+ *     --diag <a,b>                 diagnostics for the page (`?diag=`, `DIAGS`)
  *     --no-play                    step 1 only
  *     --plain                      no shaping in step 1: the game's world has no land of its own until its first stroke
  *     --mode living|creative       the game's mode (step 4's choice)
@@ -318,6 +319,7 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
   // Built land: a raise across the street in front of the home and a lower under the home itself (the shots say what
   // the land, the road and the lot do; the earth tools keep off built land in the game for now).
   r.built = await builtStrokes(page, renderer, home, shot);
+  r.ghost = await rangeGhostInPlay(page, renderer, spot, shot);
 
   // Saved, continued from the menu: the land and the water as they were. (The mound as it is when saved: a stroke on
   // built land after it settles the land round what it moved, which may reach it.)
@@ -358,6 +360,69 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
 }
 
 /**
+ * `--client rs`: the home's pad as drawn (`__groundDrawn`'s built land at the home, drawn the datum lower) at the
+ * lot's 0, where its house, floors and porch stand: the datum follows the pad (`applyDatum`). (The TS's reads game
+ * heights: not read there.)
+ */
+async function onPad(page, renderer, home, when) {
+  if (!rs) return null;
+  const [d] = await page.evaluate((p) => window.__groundDrawn([p]), home);
+  const off = d?.built == null ? null : +d.built.toFixed(3);
+  console.log(`land: ${renderer} the home's pad as drawn ${when}: ${off} m off the lot's 0`);
+  if (off !== null && Math.abs(off) > 0.02) fault(`${renderer} the home's pad is drawn ${off} m off its house ${when}`);
+  return off;
+}
+
+/**
+ * A range dragged out with the pointer in the Land tab (`LandTools`' `svg.ghost path` while dragging, its lines over
+ * the land: `15b-…`), let go and undone. Says how long the ghost's path was.
+ */
+async function rangeGhostInPlay(page, renderer, spot, shot) {
+  await aim(page, spot, 75);
+  const undo = async () => (await page.evaluate(async () => (await window.__land.stats()).undo));
+  const [w, h] = await page.evaluate(() => [innerWidth, innerHeight]);
+  await page.getByRole('radio', { name: 'Range' }).click();
+  await page.mouse.move(w * 0.35, h * 0.45);
+  await page.waitForTimeout(400);
+  const before = await undo();
+  // (The page's frames meanwhile: with the client on the page's thread, `--thread main`, its own.)
+  await page.evaluate(() => {
+    window.__ghostFrames = [];
+    let last = performance.now();
+    const tick = (t) => {
+      if (!window.__ghostFrames) return;
+      window.__ghostFrames.push(t - last);
+      last = t;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.mouse.down();
+  for (let k = 1; k <= 30; k++) {
+    await page.mouse.move(w * 0.35 + k * w * 0.008, h * 0.45 - k * h * 0.004);
+    await page.waitForTimeout(16);
+  }
+  await page.waitForTimeout(300);
+  const frames = spread(await page.evaluate(() => {
+    const f = window.__ghostFrames.slice(1);
+    window.__ghostFrames = null;
+    return f;
+  }));
+  const ghost = await page.evaluate(() => document.querySelector('svg.ghost path')?.getAttribute('d')?.length ?? 0);
+  await shot('15b-range-ghost-in-play');
+  await page.mouse.up();
+  await settled(page);
+  await page.waitForTimeout(1200);
+  const gone = await page.evaluate(() => !document.querySelector('svg.ghost path'));
+  console.log(`land: ${renderer} a range dragged in play: ghost ${ghost} chars, gone after: ${gone}, page frames ${JSON.stringify(frames)}`);
+  if (!ghost) fault(`${renderer} no ghost while dragging a range in play`);
+  if (!gone) fault(`${renderer} the range's ghost stayed after it was let go in play`);
+  if ((await undo()) === before + 1) await page.evaluate(() => window.__land.undo());
+  await page.getByRole('radio', { name: 'Raise' }).click();
+  return { ghost, gone, frames };
+}
+
+/**
  * Strokes on built land in play: a 12 m raise across the road nearest the home, then a lower under the home's lot.
  * Each is sent and taken (not refused); the heights at the road and the home before and after are told, and the
  * shots show the road and the lot on the land after (`17-…`, `18-…`).
@@ -387,6 +452,7 @@ async function builtStrokes(page, renderer, home, shot) {
   streetFault(renderer, 'after a raise across the road', out.road.street);
   if (raised.refused) fault(`${renderer} the raise across the road was refused: ${raised.refused}`);
   if ((out.road.covered?.terrain.over ?? 0) > COVER_MOST) fault(`${renderer} the terrain is drawn over the raised road's edge: ${JSON.stringify(out.road.covered)}`);
+  out.road.home = await onPad(page, renderer, home, 'after a raise across the road');
   await shot('17b-road-raised');
   // Under the home.
   const g0 = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), home);
@@ -397,6 +463,7 @@ async function builtStrokes(page, renderer, home, shot) {
   out.home = { fell: +(g0 - g1).toFixed(2), refused: under.refused, end: Math.round(under.frames.at(-1)) };
   console.log(`land: ${renderer} a lower under the home: ${JSON.stringify(out.home)}`);
   if (under.refused) fault(`${renderer} the lower under the home was refused: ${under.refused}`);
+  out.home.onPad = await onPad(page, renderer, home, 'after a lower under the home');
   await aim(page, home, 45);
   await shot('18-home-lowered');
   // Water across a country road away from the town: the road bridged there (its deck kept dry for walkers), or the
@@ -612,7 +679,7 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => fault(`${renderer} page error: ${e.message}`));
     page.on('console', (m) => m.type() === 'error' && console.warn(`  console: ${m.text().slice(0, 300)}`));
-    const query = ['debug', renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
+    const query = ['debug', flag('diag', null) ? `diag=${flag('diag', null)}` : '', renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
     const thread = rs && flag('thread', 'worker') === 'main' ? 'thread=main' : '';
     await page.goto(rs ? `${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });

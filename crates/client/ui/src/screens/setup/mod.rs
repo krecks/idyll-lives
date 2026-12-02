@@ -476,19 +476,10 @@ pub fn screen(b: &mut Build, s: &mut Setup) {
     hovers(s, from, tag, ROW_HOVER.take());
 }
 
-/// A mountain's ghost while it is dragged out: drawn over the land (`LandView::mountain`), and in the page as the TS's
-/// `svg.ghost path` (`Kind::Path`: the tools wait for it).
+/// A mountain's ghost while it is dragged out: drawn over the picture and in the page as the TS's `svg.ghost path`
+/// (`kit::ghost`; `Kind::Path`: the tools wait for it).
 fn ghost(b: &mut Build, s: &Setup) {
-    if !s.shape.ghost.is_empty() {
-        b.add(
-            El::new()
-                .key("ghost")
-                .cover()
-                .through()
-                .access(Kind::Path, &s.shape.ghost)
-                .attr("aria-hidden", "true"),
-        );
-    }
+    crate::kit::ghost::ghost(b, &s.shape.ghost);
 }
 
 /// A tag's pill (`TownStage`'s `.tag`): its padding (left, top, right, bottom), its dot and the ring round it (the dot's

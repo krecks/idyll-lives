@@ -41,6 +41,8 @@ pub enum Paint {
     /// A ring's arc in the look's colour: from `start` over `sweep` (in turns, clockwise from the top), `width`
     /// pixels thick.
     Arc { start: f32, sweep: f32, width: f32 },
+    /// A mountain's ghost's lines (`Drawings::ghost`), in the look's colour over their soft shadow (`kit::ghost`).
+    Ghost,
 }
 
 /// A box's soft shadow: blurred by `blur` pixels (0: none), `drop` pixels down, at `alpha` (the theme's colour).

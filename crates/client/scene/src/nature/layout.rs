@@ -1233,6 +1233,18 @@ impl<'w> LandscapeLayout<'w> {
         more
     }
 
+    /// `settle_land` done elsewhere on the same world (the game's editor settles on a surface of its own, `surface`, solved
+    /// for the land as settled; `change`: what it moved): taken on with this landscape's own land, kept for the
+    /// `land_changed` that follows, so the stroke's surface is solved once.
+    pub fn take_settled(&mut self, mut surface: BuiltSurface<'w>, change: SurfaceChange) {
+        let Some(own) = self.surface.as_mut() else {
+            return;
+        };
+        std::mem::swap(&mut surface.land, &mut own.land);
+        *own = surface;
+        self.settled = Some(change);
+    }
+
     /// The samples in `rect` changed under a stroke still going (a brush's stamp): drawn from the field as it is there
     /// until the stroke is done and the surface is solved again.
     pub fn land_stamped(&mut self, rect: LandRect) {
