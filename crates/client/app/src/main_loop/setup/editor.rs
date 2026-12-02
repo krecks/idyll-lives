@@ -226,7 +226,7 @@ pub struct Part {
     /// The canvas (CSS px) and the interface's scale, as last framed.
     pub canvas: (f64, f64),
     pub scale: f32,
-    /// Step 2's layout changed: the step's figures and summary filled again.
+    /// Step 2's layout or step 3's town changed: the step's figures and summary filled again.
     refill: bool,
 }
 
@@ -744,6 +744,8 @@ impl NewGame {
                 if let Some(w) = &mut self.world {
                     w.0 = (*settled).clone();
                 }
+                // (Its figures, summary and tags from the edited town, as the TS's `app.world`.)
+                self.te.refill = true;
                 let history = e.ed.history().cloned();
                 if let Some(h) = history {
                     self.te.kept.world = Some((key, h, Some(plan), marks));
