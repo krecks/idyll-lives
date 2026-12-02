@@ -430,13 +430,15 @@ fn the_stage_s_tags_stand_over_their_lots_and_ask_for_them() {
     let mut page = Page::new(setup);
     let tags = page.classed("tag");
     assert_eq!(tags.len(), 3);
-    // (Each as large as `tag_size` says: the stage lays the tags out at that size.)
+    // (Each as large as `tag_size` says: the stage lays the tags out at that size; the selected one drawn 1.06 times
+    // as large, the TS's `scale(1.06)`.)
     let scale = page.ui.scale();
     for (t, sub) in tags.iter().zip(["Mill Lane", "Mill Lane", ""]) {
         let title = Page::attr(t, "aria-label")
             .and_then(|n| n.split(" · ").next())
             .unwrap_or_default();
-        let [w, h] = tag_size(&mut page.ui.text, title, sub);
+        let k = if title == "Lot 7" { 1.06 } else { 1.0 };
+        let [w, h] = tag_size(&mut page.ui.text, title, sub).map(|v| v * k);
         let [_, _, tw, th] = t.rect.map(|v| v / scale);
         assert!(
             (tw - w).abs() < 1.0 && (th - h).abs() < 1.0,

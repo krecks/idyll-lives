@@ -579,9 +579,21 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                 } else {
                     (TEXT_STRONG, TEXT_MUTED)
                 };
-                // shortcut: the selected tag is not drawn `scale(1.06)` larger (the kit has no transform; its layout
-                // size is what the scene places), only lifted; scale its draw if the pairs ever show it.
-                let pad = TAG_PAD;
+                // The selected tag `scale(1.06)` about its middle: the kit has no transform, so its parts are laid out
+                // 1.06 times as large, the foot let down by what the CSS scale lowers the stem's (the scene still places
+                // it at its layout size, as the TS's `ResizeObserver` measures it unscaled).
+                let k = if t.selected { 1.06 } else { 1.0 };
+                let tall = TAG_PAD[1]
+                    + TAG_PAD[3]
+                    + (TAG_TITLE.size * TAG_TITLE.line
+                        + if t.sub.is_empty() { 0.0 } else { TAG_SUB.size * TAG_SUB.line })
+                    .max(TAG_DOT);
+                let lift = lift + (k - 1.0) * (tall / 2.0 + TAG_STEM[1]);
+                let pad = TAG_PAD.map(|v| v * k);
+                let scaled = |s: Style| Style {
+                    size: s.size * k,
+                    ..s
+                };
                 let pin = El::column()
                     .key("pin")
                     .fixed()
@@ -591,7 +603,7 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                     let tag = El::row()
                         .key("tag")
                         .fixed()
-                        .gap(TAG_GAP)
+                        .gap(TAG_GAP * k)
                         .align(AlignItems::CENTER)
                         .pad_ltrb(pad[0], pad[1], pad[2], pad[3])
                         .look(Look::fill(fill, RADIUS_PILL).shadow(shadow))
@@ -606,7 +618,7 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                         .sense(FOCUSABLE);
                     let r = b.with(tag, |b| {
                         // (The ring is the dot's shadow in the TS: round it, not in the layout.)
-                        let (d, w) = (TAG_DOT, TAG_RING);
+                        let (d, w) = (TAG_DOT * k, TAG_RING * k);
                         let ringed = El::new()
                             .key("dot")
                             .size(d + 2.0 * w, d + 2.0 * w)
@@ -618,16 +630,16 @@ fn tags(b: &mut Build, s: &mut Setup) -> Option<usize> {
                             b.add(El::new().size(d, d).bg(rgb(dot, 1.0), d / 2.0));
                         });
                         b.with(El::column().key("text"), |b| {
-                            b.add(El::text(&t.title, TAG_TITLE, title_ink).key("title"));
+                            b.add(El::text(&t.title, scaled(TAG_TITLE), title_ink).key("title"));
                             if !t.sub.is_empty() {
-                                b.add(El::text(&t.sub, TAG_SUB, sub_ink).key("sub"));
+                                b.add(El::text(&t.sub, scaled(TAG_SUB), sub_ink).key("sub"));
                             }
                         });
                     });
                     b.add(
                         El::new()
                             .key("stem")
-                            .size(TAG_STEM[0], TAG_STEM[1])
+                            .size(TAG_STEM[0] * k, TAG_STEM[1] * k)
                             .fixed()
                             .bg(fill, 1.0)
                             .through(),
