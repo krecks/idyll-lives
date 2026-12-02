@@ -66,7 +66,7 @@ pub type Data = Rc<(GameData, TownJobs)>;
 
 /// Step 5's lots laid alone, by slot, template and spot (`Setup::stage_lots`).
 type Laid =
-    std::collections::HashMap<(usize, String, u64, u64), super::lot_view::overview::StageLot>;
+    std::collections::HashMap<(usize, String, u64, u64, bool), super::lot_view::overview::StageLot>;
 
 /// What came back off the frame.
 enum Made {
@@ -930,6 +930,7 @@ impl NewGame {
             });
             self.stage_said = serde_json::json!({
                 "up": self.stage_up(), "box": shot_box, "distance": self.stage.distance(),
+                "camera": self.stage.camera(),
                 "centre": centre, "hover": self.stage.hover,
                 "remade": self.stage.drawn().map(|v| v.remade()),
                 "drawn": self.stage.drawn().map(|v| v.stage_drawn().0),
@@ -1483,7 +1484,8 @@ impl NewGame {
 
     /// The stage's lots laid otherwise than the town it was made of (U-07R; `ChooseHome`'s `homeTown` and `withGarden`
     /// shown, `menuScene.show`): in steps 4 and 5 a garden cut to another size, and in step 5 the chosen house's lot
-    /// left empty to build on. Each laid alone (`preview_world` of that lot) once.
+    /// left empty to build on, or, nobody living in it, laid as the player's (their car in its drive: U-07S). Each laid
+    /// alone (`preview_world` of that lot) once.
     fn stage_lots(&mut self) -> Vec<super::lot_view::overview::StageLot> {
         use client_worldgen::town::EMPTY_LOT;
         let (Some(data), Some((base, _)), Some((town, key))) =
@@ -1500,23 +1502,33 @@ impl NewGame {
         let empty = self
             .chosen
             .filter(|h| self.ui.step == Step::Home && self.empty_lot && h.flat.is_none());
+        // (Step 5's home, as `ChooseHome` shows its town with the home's slot the player's: an empty house there gets the
+        // player's car in its drive, which the simulation's town, where nobody lives in it yet, has not.)
+        let player = match self.ui.step {
+            Step::Home => self.chosen.or(self.play).filter(|h| h.flat.is_none()),
+            _ => None,
+        }
+        .map(|h| h.slot)
+        .filter(|&i| !town.households.iter().any(|h| h.slot as usize == i));
         let mut out = Vec::new();
         for (i, s) in town.slots.iter().enumerate() {
             let template = match empty {
                 Some(h) if h.slot == i => EMPTY_LOT,
                 _ => s.template.as_str(),
             };
-            if base
-                .slots
-                .get(i)
-                .is_some_and(|b| b.template == template && b.x == s.x && b.z == s.z)
+            let mine = player == Some(i);
+            if !mine
+                && base
+                    .slots
+                    .get(i)
+                    .is_some_and(|b| b.template == template && b.x == s.x && b.z == s.z)
             {
                 continue;
             }
             let lot = self
                 .laid
                 .1
-                .entry((i, template.to_string(), s.x.to_bits(), s.z.to_bits()))
+                .entry((i, template.to_string(), s.x.to_bits(), s.z.to_bits(), mine))
                 .or_insert_with(|| {
                     let mut alone = NeighbourhoodDraft {
                         slots: vec![PlotSlot {
@@ -1536,7 +1548,8 @@ impl NewGame {
                         &data.0.content,
                         &data.0.templates,
                         &alone,
-                        None,
+                        // (The layout keys a slot by its own `index`, kept by the lot laid alone.)
+                        mine.then_some(s.index as usize),
                     );
                     (i, Rc::new(laid))
                 });

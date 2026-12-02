@@ -151,6 +151,21 @@ async function run(client) {
   await context.close();
 }
 
+/**
+ * `el` wheeled wholly into Creation's pane, as a player scrolls to it (U-07S). A card scrolled out of the pane has no
+ * size in the mirror (no click reaches it there either), and nothing scrolls it in for a tool's click: the household's
+ * traits are its own each run, so the selected card was below the pane's fold in some runs ("not visible").
+ */
+async function into(page, el) {
+  for (let k = 0; k < 30; k++) {
+    const [b, p] = [await el.boundingBox(), await page.locator('.pane').first().boundingBox()];
+    if (!p || (b?.height && b.y >= p.y - 0.5 && b.y + b.height <= p.y + p.height + 0.5)) return;
+    await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
+    await page.mouse.wheel(0, b ? Math.sign(b.y + b.height / 2 - (p.y + p.height / 2)) * 200 : 200);
+    await page.waitForTimeout(120);
+  }
+}
+
 /** The Rust client's editing, as the TS's handlers do it (its draft read off `__shell.setup.creator`). */
 async function edits(page) {
   const draft = () => page.evaluate(() => window.__shell?.setup?.creator?.household ?? null);
@@ -169,10 +184,14 @@ async function edits(page) {
   const traitsOf = async () => (await draft()).members[await active()].traits;
   const traits = (await traitsOf()).length;
   // (A trait let go, then picked again: the cards keep the most.)
-  await page.locator('.cards .card.selected').last().click();
+  const letGo = page.locator('.cards .card.selected').last();
+  await into(page, letGo);
+  await letGo.click();
   await settle();
   check('rs: a trait let go', (await traitsOf()).length === traits - 1, await traitsOf());
-  await page.locator('.cards .card:not(.selected):not([disabled])').first().click();
+  const pick = page.locator('.cards .card:not(.selected):not([disabled])').first();
+  await into(page, pick);
+  await pick.click();
   await settle();
   check('rs: a trait picked', (await traitsOf()).length === traits, await traitsOf());
   // An age typed is taken on Enter (not each key); a skin tone picked; the member made again.

@@ -179,3 +179,46 @@ mod right_hand {
         assert!(screen_x(&c, 0.0, 9.0) < 960.0 - 10.0);
     }
 }
+
+#[test]
+fn a_car_standing_on_new_games_stage_is_drawn_where_laid_and_the_simulations_on_its_lot_is_not() {
+    let layout = sim_layout();
+    let f = layout.car.clone().unwrap();
+    // The simulation's one car, row 0, parked at (10, 20).
+    let mut snap = vec![0.0f32; layout.capacity as usize];
+    snap[layout.header.car_count.unwrap() as usize] = 1.0;
+    let o = car_row_at(&layout, 0).unwrap();
+    for (at, v) in [(f.shown, 1.0), (f.x, 10.0), (f.z, 20.0)] {
+        snap[o + at as usize] = v as f32;
+    }
+    let car = |x: f64| CarInfo {
+        body: 1.0,
+        paint: 2.0,
+        age: None,
+        x,
+        z: 20.0,
+        yaw: 0.0,
+    };
+    let mut poses = CarPoses::default();
+    poses.build(&[car(10.0)]);
+    poses.set_view(None, 10.0, 20.0);
+    poses.pose(&snap, &snap, &layout, 1.0, 1.0, 0.0);
+    assert!(poses.cars[0].near);
+    // Its lot laid otherwise: its own car stands in the drive, the simulation's is not drawn.
+    poses.stand(&[car(14.0), car(FAR * 2.0)], vec![0]);
+    poses.pose(&snap, &snap, &layout, 1.0, 1.0, 0.0);
+    let near: Vec<(usize, bool, f64)> = poses.cars.iter().map(|c| (c.row, c.near, c.x)).collect();
+    assert_eq!(
+        near,
+        [
+            (0, false, 10.0),
+            (STANDING, true, 14.0),
+            (STANDING, false, FAR * 2.0)
+        ]
+    );
+    // Laid as the simulation has it again: none standing, its own shown.
+    poses.stand(&[], Vec::new());
+    poses.pose(&snap, &snap, &layout, 1.0, 1.0, 0.0);
+    assert_eq!(poses.cars.len(), 1);
+    assert!(poses.cars[0].near);
+}

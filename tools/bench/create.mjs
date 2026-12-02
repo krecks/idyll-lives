@@ -1685,8 +1685,37 @@ try {
         await page.mouse.wheel(0, dy);
         await page.waitForTimeout(150);
       };
+      // (The Rust client's narrow panel stands apart from its `.side`, under the world.)
+      const panelOf = rs ? '.panel' : '.side .panel';
+      /**
+       * `el` brought wholly into the side panel by the wheel over it, on both clients (U-07S: a click's own scrolling,
+       * the TS's only, would leave the panels scrolled otherwise for a pair).
+       */
       const reveal = async (el, dy) => {
-        for (let k = 0; k < 24 && !(await el.boundingBox())?.height; k++) await wheelOver('.side', dy);
+        const inside = async () => {
+          const [b, p] = [await el.boundingBox(), await page.locator(panelOf).first().boundingBox()];
+          return !!b?.height && !!p && b.y >= p.y - 0.5 && b.y + b.height <= p.y + p.height + 0.5;
+        };
+        let moved = false;
+        for (let k = 0; k < 80 && !(await inside()); k++) {
+          moved = true;
+          // (Over the panel's own margin beside the list, not the list: the TS's list keeps its wheel, `contain`.)
+          const p = await page.locator(panelOf).first().boundingBox();
+          if (!p) break;
+          await page.mouse.move(p.x + 6, p.y + p.height / 2);
+          // (Towards it: on a narrow canvas the list comes first, the choices after it.)
+          const b = await el.boundingBox();
+          await page.mouse.wheel(0, b ? Math.sign(b.y - p.y) * Math.abs(dy) : dy);
+          await page.waitForTimeout(150);
+        }
+        // (Then in the panel's middle, as a click's own scrolling puts it: where the lists above differ by a pixel a
+        // row, the same place on both.)
+        const [b, p] = [await el.boundingBox(), await page.locator(panelOf).first().boundingBox()];
+        if (moved && b && p) {
+          await page.mouse.move(p.x + 6, p.y + p.height / 2);
+          await page.mouse.wheel(0, Math.round(b.y + b.height / 2 - (p.y + p.height / 2)));
+        }
+        await page.waitForTimeout(300);
       };
       const closed = page.locator('.list .toggle[aria-expanded="false"]');
       if (await closed.count()) {
@@ -1699,30 +1728,42 @@ try {
       const tried = new Set();
       for (let k = 0; k < 60 && !((await has('An empty lot')) && (await has('Roomy'))); k++) {
         const at = await page.evaluate(
-          ({ rs, tried, home }) => {
+          ({ tried, home }) => {
             const rows = [...document.querySelectorAll('.homes [role="option"]')];
             return rows.findIndex((o) => {
               const key = o.getAttribute('data-home') ?? o.id;
-              const r = o.getBoundingClientRect();
-              const seen = !rs || (r.height > 0 && r.bottom <= innerHeight && r.top >= 0);
               // (The mirror's rows carry their words as their names.)
               const named = !home || `${o.getAttribute('aria-label') ?? ''} ${o.textContent}`.includes(home);
-              return seen && named && !tried.includes(key) && !/\b(own|dear|unit)\b/.test(o.className) && !key.includes(':');
+              return named && !tried.includes(key) && !/\b(own|dear|unit)\b/.test(o.className) && !key.includes(':');
             });
           },
-          { rs, tried: [...tried], home: flag('home', '') },
+          { tried: [...tried], home: flag('home', '') },
         );
-        if (at < 0) {
-          await wheelOver('.homes', 300);
-          continue;
-        }
+        if (at < 0) break;
         const row = page.locator('.homes [role="option"]').nth(at);
         tried.add((await row.getAttribute('data-home')) ?? (await row.getAttribute('id')));
-        // (A row's first click can go to the list opening under it: clicked again till it is the one chosen.)
-        for (let c = 0; c < 3 && (await row.getAttribute('aria-selected')) !== 'true'; c++) {
-          await row.click();
-          await page.waitForTimeout(600);
+        // Chosen by the keys as a player can (U-07S): Home, the arrow down to it, Enter. Each key brings the row into
+        // view as little as it takes, the list's own scroll and the panel's, on both clients (`scrollIntoView` nearest,
+        // the kit's `show`): the same scroll on both, where a click's own scrolling (Playwright's, the TS's only) is not.
+        // (The pointer off the list and the stage first: a row or lot under it is hovered, its tag up.)
+        const head = await page.locator('.side .head').first().boundingBox();
+        if (head) await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
+        await (rs ? page.locator('.homes [role="option"]').first() : page.locator('.homes')).focus();
+        await page.keyboard.press('Home');
+        // (A key a frame on the Rust client: two in one frame move its list one row. Where the keys left it is checked.)
+        const on = () => page.evaluate(() => [...document.querySelectorAll('.homes [role="option"]')].findIndex((o) => o === document.activeElement || o.classList.contains('active')));
+        for (let d = 0; d < at; d++) {
+          await page.keyboard.press('ArrowDown');
+          if (rs) await page.waitForTimeout(50);
         }
+        await page.waitForTimeout(300);
+        for (let c = 0, now = await on(); c < 20 && now !== at; c++, now = await on()) {
+          await page.keyboard.press(now < at ? 'ArrowDown' : 'ArrowUp');
+          await page.waitForTimeout(100);
+        }
+        await page.keyboard.press('Enter');
+        await page.waitForFunction((at) => document.querySelectorAll('.homes [role="option"]')[at]?.getAttribute('aria-selected') === 'true', at, { timeout: 10_000, polling: 50 }).catch(() => {});
+        await page.waitForTimeout(600);
       }
       if (!(await has('An empty lot'))) return fault(`${renderer} step 5: no house for sale with "An empty lot" in the list`);
       await page.waitForTimeout(3400);

@@ -443,6 +443,13 @@ impl OverviewCamera {
 
     /// Advances and applies the pose.
     pub fn frame(&mut self, dt: f64, aspect: f64) {
+        let ground = self.ground.take();
+        self.frame_on(dt, aspect, ground.as_deref());
+        self.ground = ground;
+    }
+
+    /// `frame` over the land's height `ground` (m at x, z; None: flat) lent for this frame in place of `self.ground`.
+    pub fn frame_on(&mut self, dt: f64, aspect: f64, ground: Option<&dyn Fn(f64, f64) -> f64>) {
         if (aspect - self.aspect).abs() > 1e-3 {
             self.aspect = aspect;
             self.refit();
@@ -505,26 +512,33 @@ impl OverviewCamera {
                 c.oy = (g.oy * c.radius) / g.radius;
             }
         }
-        self.apply();
+        self.apply_on(ground);
     }
 
     /// Writes the pose into the camera.
     pub fn apply(&mut self) {
+        let ground = self.ground.take();
+        self.apply_on(ground.as_deref());
+        self.ground = ground;
+    }
+
+    fn apply_on(&mut self, ground: Option<&dyn Fn(f64, f64) -> f64>) {
         let c = self.cur;
         self.camera.alpha = c.alpha;
         // (Near, the target on the land under it: on a hill the camera would be in it otherwise.)
         let lift = 1f64.min(0f64.max((LIFT_FAR - c.radius) / (LIFT_FAR - LIFT_NEAR)));
-        let ty = match &self.ground {
+        let ty = match ground {
             Some(ground) if lift > 0.0 => ground(c.tx, c.tz) * lift,
             _ => 0.0,
         };
         // Looking from higher up while the camera would be far out past the landscape, or the ring's hills or the land (a
         // mountain) would stand in the way.
-        let mut beta = self.reach_tilt(c.alpha, c.beta, c.radius, c.tx, ty, c.tz, c.ox, c.oy);
+        let pose = [c.alpha, c.beta, c.radius, c.tx, ty, c.tz, c.ox, c.oy];
+        let mut beta = self.reach_tilt(ground, pose);
         let mut k = 0;
         while k < 30
             && beta > 0.2
-            && self.hidden(c.alpha, beta, c.radius, c.tx, ty, c.tz, c.ox, c.oy)
+            && self.hidden(ground, c.alpha, beta, c.radius, c.tx, ty, c.tz, c.ox, c.oy)
         {
             beta -= 0.04;
             k += 1;
@@ -546,17 +560,10 @@ impl OverviewCamera {
     /// far out, a low camera saw the land as a strip behind the ring's hills, and on a mountain place the ring's near
     /// mountains, wholly in the veil, hid half of it below a hard pale line. Eased as the camera zooms or pans (the most
     /// that keeps it so, not steps). The same pose as last asked is answered as it was.
-    #[allow(clippy::too_many_arguments)]
     fn reach_tilt(
         &mut self,
-        alpha: f64,
-        beta: f64,
-        radius: f64,
-        tx: f64,
-        ty: f64,
-        tz: f64,
-        ox: f64,
-        oy: f64,
+        ground: Option<&dyn Fn(f64, f64) -> f64>,
+        [alpha, beta, radius, tx, ty, tz, ox, oy]: [f64; 8],
     ) -> f64 {
         if self.bounds.is_none() || self.reach.is_none() {
             return beta;
@@ -570,7 +577,7 @@ impl OverviewCamera {
             .min(LAND_KEEP * self.land_tall(alpha, beta.min(goal), radius, tx, tz, ox, oy));
         let keeps = |b: f64| {
             self.land_tall(alpha, b, radius, tx, tz, ox, oy) >= least
-                && self.over_ring(alpha, b, radius, tx, ty, tz, ox, oy)
+                && self.over_ring(ground, alpha, b, radius, tx, ty, tz, ox, oy)
         };
         let mut given = beta;
         if !keeps(beta) {
@@ -601,6 +608,7 @@ impl OverviewCamera {
     #[allow(clippy::too_many_arguments)]
     fn over_ring(
         &self,
+        ground: Option<&dyn Fn(f64, f64) -> f64>,
         alpha: f64,
         beta: f64,
         radius: f64,
@@ -612,7 +620,7 @@ impl OverviewCamera {
     ) -> bool {
         let r = self.bounds.expect("bounds");
         let out = self.reach.expect("reach");
-        let Some(ground) = &self.ground else {
+        let Some(ground) = ground else {
             return true;
         };
         let [sx, sy, sz] = view_shift(alpha, beta, ox, oy, &mut [0.0; 3]);
@@ -743,6 +751,7 @@ impl OverviewCamera {
     #[allow(clippy::too_many_arguments)]
     fn hidden(
         &self,
+        ground: Option<&dyn Fn(f64, f64) -> f64>,
         alpha: f64,
         beta: f64,
         radius: f64,
@@ -752,7 +761,7 @@ impl OverviewCamera {
         ox: f64,
         oy: f64,
     ) -> bool {
-        let Some(ground) = &self.ground else {
+        let Some(ground) = ground else {
             return false;
         };
         let (dx, dy, dz) = (

@@ -195,7 +195,13 @@ Other:
 
 ## After U-07R (2026-12-02, accepted, merged)
 - Empty lot / garden size redraws only that lot in place: RS 0.62–0.81 s vs TS production 0.70–1.39 s. Highlights fade (0.12 s), the chosen ring beats.
-- Step 5 pairs with a home chosen read 34–37 mean / 64–66 %: the RS camera on a chosen home stands elsewhere, and the TS panel stays scrolled to the list. Match the camera and the scroll (then re-pair; also at 740×1000).
-- A changed lot that is the lot in view falls back to a whole rebuild (seconds). No car parked in a spliced lot's drive (TS shows one).
-- rs-creator in the worker: 1 of 3 runs stopped at Creation's selected card "not visible" (also seen by U-07Q and U-07P): flaky, find out.
+- [x] (U-07S) Step 5 pairs with a home chosen read 34–37 mean / 64–66 %: the RS camera on a chosen home stands elsewhere, and the TS panel stays scrolled to the list. Match the camera and the scroll (then re-pair; also at 740×1000).
+- A changed lot that is the lot in view falls back to a whole rebuild (seconds). [x] (U-07S) No car parked in a spliced lot's drive (TS shows one).
+- [x] (U-07S) rs-creator in the worker: 1 of 3 runs stopped at Creation's selected card "not visible" (also seen by U-07Q and U-07P): flaky, find out.
 - Gates stayed on an emptied lot in kept-in-place towns: fixed (render/street.rs).
+
+## After U-07S (accepted, branch `p4/small-5`; render-plan/notes/U-07S.md)
+- [x] The camera on a chosen home: the menus' rig had no ground, so a close shot's target was not lifted onto the land as the TS's (`showTown` gives its rig `heightAt`); now lent the land's heights each frame. The panel's scroll was the tool's (Playwright scrolls the TS's on a click): `create.mjs` chooses the row by the keys and wheels radios into the panel's middle on both clients. Lot pairs 1920: 10.3–11.3 mean / 20.6–21.8 % (were 34–37 / 64–66), 740: 10.2–11.2 / 21.5–22.0.
+- [x] `rs-creator.mjs`'s card: the tool's (a random household's selected card below the pane's fold has no mirror size); cards wheeled into the pane: 6/6 worker, 6/6 main.
+- [x] The chosen empty house is laid as the player's (their car in its drive); a spliced lot's cars stand apart from the simulation's rows (`CarPoses::stand`); the menus' town draws its cars round its rig's target.
+- Open: the TS's stage draws the chosen lot without drive or front path (the RS's the simulation's: the largest share of the lot pairs left); a lived-in chosen home keeps the simulation's car (the TS's parks the player's there always); the ring's corners brighter on the RS. client.wasm 7,345,412 B gzip (+1.4 KB), client-shell unchanged.
