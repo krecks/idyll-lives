@@ -31,7 +31,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, CLIENT, launch, ROOT, serve, WEB } from './lib/browser.mjs';
+import { assetServer, benchContext, CLIENT, launch, ROOT, serve, WEB } from './lib/browser.mjs';
 import { tile } from './sheet.mjs';
 
 const args = process.argv.slice(2);
@@ -102,6 +102,8 @@ mkdirSync(out, { recursive: true });
 const { url: base, stop } = flag('url', null) ? { url: flag('url', null), stop: () => {} } : await serve({ port });
 
 const { browser } = await launch();
+// (The Rust client's compressed assets, `?opt=`: D-02B.)
+const assets = CLIENT === 'rs' ? assetServer() : null;
 
 /** The room's page in one variant, preset, backend and hour: furnished, paused, nobody in it. */
 async function open(tune, preset, backend, hour, more = '') {
@@ -117,7 +119,7 @@ async function open(tune, preset, backend, hour, more = '') {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.text().startsWith('[tune]') && errors.push(m.text()));
     const query = ['state=review-stage', 'debug', 'hud=0', `hour=${hour}`, `quality=${preset}`, backend === 'webgl' ? 'renderer=webgl' : '', 'res=1', tune ? `tune=${encodeURIComponent(tune)}` : '', more].filter(Boolean).join('&');
-    await page.goto(CLIENT === 'rs' ? `${base}/rs/?lot=1&${query}` : `${base}/?${query}`, { timeout: 120_000 });
+    await page.goto(CLIENT === 'rs' ? `${base}/rs/?lot=1&${assets.opt}&${query}` : `${base}/?${query}`, { timeout: 120_000 });
     // (Polled: Playwright takes an async test's Promise as true at once.)
     const until = async (test, ms = 120_000) => {
       for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(250)) {
@@ -251,4 +253,5 @@ if (gpuSecs) {
 }
 await browser.close();
 stop();
+assets?.stop();
 process.exit(process.exitCode ?? 0);
