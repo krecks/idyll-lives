@@ -287,6 +287,11 @@ impl super::LotView {
         self.remade
     }
 
+    /// The lot in view is drawn by the street, its own drawing hidden (it changed in a town taken on in place).
+    pub fn lot_handed(&self) -> bool {
+        self.lot_handed
+    }
+
     /// The town on screen, as the simulation sent it.
     pub fn stage_world(&self) -> Option<&std::rc::Rc<World>> {
         self.world.as_ref()
@@ -375,6 +380,9 @@ impl super::LotView {
 pub(super) struct Relaying {
     pub world: Rc<World>,
     plot: [f64; 4],
+    /// The lot in view drawn by the street as every other lot (its house, things and garden on the lot out of sight):
+    /// it changed (U-08B), or did before. The TS's stage has no lot in view: every lot is its street's.
+    pub handed: bool,
     /// The lot in view's pad: the lawn's patches were lowered by it when made (`lawn_parts`).
     datum: f32,
     /// Where the ground changed (m).
@@ -382,15 +390,15 @@ pub(super) struct Relaying {
     street_done: bool,
 }
 
-/// `Relaying`'s first part, the ground: None (nothing done) where the town cannot be taken on in place: the lot in
-/// view changed (its house, things or size), no ground or street to take it on, another land, or the street is not
-/// streamed; then the lot is built as any world is.
+/// `Relaying`'s first part, the ground: None (nothing done) where the town cannot be taken on in place: no ground or
+/// street to take it on, another land, or the street is not streamed; then the lot is built as any world is. The lot in
+/// view changed (its house, things or size; or `handed` before) is handed to the street (`Relaying::handed`).
 #[allow(clippy::type_complexity)]
 pub(super) fn relay_town(
     world: &Rc<World>,
     view: Option<&ViewRect>,
     was: Option<&World>,
-    (builds, stream): (&client_render::world::ladder::Builds<Rc<World>>, bool),
+    (builds, stream, handed): (&client_render::world::ladder::Builds<Rc<World>>, bool, bool),
     (lot, ground, street): (
         &mut Option<client_render::lot::Lot>,
         &mut Option<client_render::ground::Ground<'static>>,
@@ -405,24 +413,23 @@ pub(super) fn relay_town(
     };
     let (was, v) = (was?, view?);
     let plot = [v.x, v.z, v.w, v.d];
-    if !stream || builds.view() != Some(v) || !same_lot(was, world, plot) {
+    if !stream || builds.view() != Some(v) {
         return None;
     }
+    let handed = handed || !same_lot(was, world, plot);
     let land = super::land_structure(world);
     if !ground.layout.can_relay(&land) {
         return None;
     }
-    let [x, z, w, d] = plot;
-    let datum = ground
-        .layout
-        .pad_at(x + w / 2.0, z + d / 2.0)
-        .unwrap_or(0.0) as f32;
+    // (The pad the ground was made round: the lot in view's then, kept when it moves or goes.)
+    let datum = ground.looks.datum as f32;
     // shortcut: the land's world is leaked, as `land_ground` leaks one a build (the layout borrows it).
     let land: &'static client_base::protocol_world::WorldStructure = Box::leak(Box::new(land));
     let changed = ground.relay(lot, gpu, land);
     Some(Relaying {
         world: world.clone(),
         plot,
+        handed,
         datum,
         changed,
         street_done: false,
@@ -458,7 +465,7 @@ impl Relaying {
                 super::street::retake(
                     street,
                     &self.world,
-                    Some(self.plot),
+                    (!self.handed).then_some(self.plot),
                     (assets, content, looks),
                 );
             }

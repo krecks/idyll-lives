@@ -933,6 +933,7 @@ impl NewGame {
                 "camera": self.stage.camera(),
                 "centre": centre, "hover": self.stage.hover,
                 "remade": self.stage.drawn().map(|v| v.remade()),
+                "handed": self.stage.drawn().map(|v| v.lot_handed()),
                 "drawn": self.stage.drawn().map(|v| v.stage_drawn().0),
                 "drawnAt": self.stage.drawn().map(|v| v.stage_drawn().1),
             });

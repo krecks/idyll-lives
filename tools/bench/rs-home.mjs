@@ -64,9 +64,18 @@ try {
     await page.getByRole('button', { name: step }).click();
   }
   await page.waitForFunction(() => document.querySelectorAll('.offer .card[data-home] .go').length > 0, null, { timeout: 120_000, polling: 100 });
+  const drawn0 = rs ? await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0) : 0;
+  const t5 = await page.evaluate(() => performance.now());
   await page.locator('.offer .card[data-home] .go').first().click();
   await page.locator('.btn.move-in').waitFor({ timeout: 60_000 });
   await page.waitForTimeout(5000);
+  // (Their own home, lived in, laid as the player's with their car in its drive (U-08B); the stage's lot in view when the
+  // stage's household is theirs: taken on in place, the street drawing it.)
+  if (rs) {
+    const s = await page.evaluate(() => ({ ...window.__shell?.setup?.stage, origin: performance.timeOrigin }));
+    const ms = (s.drawn ?? 0) > drawn0 ? Math.round(s.drawnAt - s.origin - t5) : null;
+    console.log(`rs-home: rs ${main ? 'main' : 'worker'} step 5 opened on their own home: drawn again ${ms ?? 'no'} ms after Play, the lot in view handed to the street: ${s?.handed}`);
+  }
   const relots = {};
   let reveal;
   if (relot) {

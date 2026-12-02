@@ -669,6 +669,9 @@ pub struct LotView {
     relay: bool,
     /// The edited town being taken on in place, a part a frame (`overview::Relaying`).
     relaying: Option<overview::Relaying>,
+    /// The lot in view handed to the street, its own house, things and garden out of sight (`Relaying::handed`): a
+    /// town taken on in place changed it. Until the next lot is made.
+    lot_handed: bool,
     /// New game's stage's lots laid otherwise than the simulation has them (U-07R, `stage_lots`), the simulation's
     /// own town they are laid into, and whether they changed since the town on screen was laid.
     stage_lots: Vec<overview::StageLot>,
@@ -2276,6 +2279,33 @@ impl LotView {
             }
         }
         self.build.set_view(*view);
+        if self.lot_handed {
+            self.hide_lot(renderer);
+        }
+        renderer.gate.scene_changed();
+    }
+
+    /// The lot in view's own drawing out of sight (`lot_handed`: the street draws that lot as any other): its house and
+    /// garden, its things, its share of the street, its rooms and lights.
+    fn hide_lot(&mut self, renderer: &mut Renderer) {
+        let Some(lot) = self.lot.as_mut() else { return };
+        for &(placement, _) in &self.storeys {
+            lot.set_veiled(placement, true);
+        }
+        if let Some(street) = &self.street {
+            street.borrow_mut().show_lot(lot, false);
+        }
+        if let Some(c) = &self.contents {
+            c.set_storey(lot, f64::NEG_INFINITY);
+        }
+        lot.set_rooms(&renderer.gpu, None, None);
+        if let Some(state) = &mut self.lamps {
+            state.placed = LotLamps::none();
+            state.levels.set_dimmed(HashSet::new());
+            state.order.clear();
+            state.night = None;
+            state.dirty = true;
+        }
         renderer.gate.scene_changed();
     }
 
@@ -2644,6 +2674,7 @@ impl LotView {
             remade: 0,
             relay: false,
             relaying: None,
+            lot_handed: false,
             stage_lots: Vec::new(),
             stage_base: None,
             relot: false,
@@ -3256,7 +3287,7 @@ impl LotView {
                             &world,
                             view.as_ref(),
                             self.world.as_deref(),
-                            (&self.builds, self.stream),
+                            (&self.builds, self.stream, self.lot_handed),
                             (&mut self.lot, &mut self.ground, &self.street),
                             ready,
                             &renderer.gpu,
@@ -3264,6 +3295,10 @@ impl LotView {
                     })
                     .flatten();
                 if let Some(r) = relaid {
+                    if r.handed && !self.lot_handed {
+                        // (Hidden with the storey shown again: `show_storey`.)
+                        (self.lot_handed, self.storey_shown) = (true, None);
+                    }
                     self.relaying = Some(r);
                     renderer.gate.scene_changed();
                 } else if let Step::Patch(things) = {
@@ -3729,6 +3764,7 @@ impl LotView {
                         self.street_cut = None;
                         self.cut = None;
                         self.lot = Some(lot);
+                        self.lot_handed = false;
                         self.remade += 1;
                         self.contents = contents;
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
