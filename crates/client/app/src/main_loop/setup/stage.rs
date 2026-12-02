@@ -109,7 +109,7 @@ pub struct Stage {
     pub marked: Vec<usize>,
     pub dear: Vec<usize>,
     pub outlines: bool,
-    lit: Option<(Option<usize>, Option<usize>, u64, f64)>,
+    lit: Option<(Option<usize>, Option<usize>, u64, f64, usize)>,
 }
 
 impl Stage {
@@ -470,7 +470,7 @@ impl Stage {
                 selected: as_f(selected),
                 ..client_game::menu::no_highlight()
             });
-        // The lots lit, drawn again when what is lit or the wash's reach changed.
+        // The lots lit, drawn again when what is lit, the wash's reach or the town (a lot laid again: U-07R) changed.
         let far = view
             .stage_radius()
             .map_or(0.0, client_render::interact::lot_lit::reach);
@@ -479,6 +479,7 @@ impl Stage {
             selected,
             client_ui::kit::key((&self.marked, &self.dear, self.outlines)),
             far,
+            std::rc::Rc::as_ptr(&world) as usize,
         );
         let lit = (self.lit != Some(key)).then(|| {
             let (marked, dear): (

@@ -218,6 +218,27 @@ impl super::LotView {
         true
     }
 
+    /// New game's stage's lots laid otherwise than its simulation has them (U-07R: step 5's empty lot, a garden of
+    /// another size), all of them (none: the simulation's town): taken on in place at the next frame as an edited town
+    /// is (`relay_town`: the lots' ground, the street's chunks there and the lawn drawn again, the camera kept).
+    pub fn stage_lots(&mut self, lots: Vec<StageLot>) {
+        let same = lots.len() == self.stage_lots.len()
+            && lots
+                .iter()
+                .zip(&self.stage_lots)
+                .all(|(a, b)| a.0 == b.0 && Rc::ptr_eq(&a.1, &b.1));
+        if !same {
+            self.stage_lots = lots;
+            self.relot = true;
+        }
+    }
+
+    /// The stage's towns taken on in place whose street is drawn again too (its changed chunks planned and uploaded).
+    #[cfg(feature = "bench")]
+    pub fn stage_drawn(&self) -> u32 {
+        self.drawn_again.1
+    }
+
     /// The towns put on screen so far (a lot made, or the stage's edited town taken on in place).
     pub fn remade(&self) -> u32 {
         self.remade
@@ -519,6 +540,141 @@ fn same_lot(a: &World, b: &World, plot: [f64; 4]) -> bool {
         && garages(a, fa) == garages(b, fb)
 }
 
+/// A lot of New game's stage laid otherwise than its simulation has it (U-07R: step 5's empty lot, a garden of another
+/// size; `ChooseHome`'s `homeTown` and `withGarden` shown): its slot, and the town as `preview_world` lays that lot alone.
+pub type StageLot = (usize, Rc<client_base::protocol_world::WorldStructure>);
+
+/// `base` (the simulation's town) with each of `lots` laid in place of its own: whatever stood on the slot's old lot
+/// and on the ground its new one takes (every storey of it: walls, openings, fences, floors, things, rooms, its cars,
+/// garage, porch and paths) taken off, and the lot's own put there.
+pub(super) fn spliced(base: &World, lots: &[StageLot]) -> World {
+    use client_base::protocol_build::Axis;
+    let mut w = base.clone();
+    let rows = w.storey_depth.unwrap_or(w.depth).max(1.0);
+    let width = w.width as usize;
+    let mut next = w.objects.iter().fold(0.0, |m: f64, o| m.max(o.id + 1.0));
+    for (slot, p) in lots {
+        let (Some(old), Some(new)) = (base.plots.get(*slot), p.plots.first()) else {
+            continue;
+        };
+        let (x0, z0) = (old.x.min(new.x), old.z.min(new.z));
+        let (x1, z1) = (
+            (old.x + old.w).max(new.x + new.w),
+            (old.z + old.d).max(new.z + new.d),
+        );
+        let tile = |x: f64, z: f64| {
+            let z = z.rem_euclid(rows);
+            x >= x0 && x < x1 && z >= z0 && z < z1
+        };
+        let edge = |axis: &Axis, x: f64, z: f64| {
+            let z = z.rem_euclid(rows);
+            match axis {
+                Axis::H => x >= x0 && x < x1 && z >= z0 && z <= z1,
+                Axis::V => x >= x0 && x <= x1 && z >= z0 && z < z1,
+            }
+        };
+        let walls = Rc::make_mut(&mut w.walls);
+        walls.retain(|e| !edge(&e.axis, e.x, e.z));
+        walls.extend(p.walls.iter().cloned());
+        let openings = Rc::make_mut(&mut w.openings);
+        openings.retain(|o| !edge(&o.edge.axis, o.edge.x, o.edge.z));
+        openings.extend(p.openings.iter().cloned());
+        if let Some(d) = &mut w.diagonals {
+            Rc::make_mut(d).retain(|d| !tile(d.x, d.z));
+        }
+        if let Some(f) = &mut w.fences {
+            let fences = Rc::make_mut(f);
+            fences.retain(|f| !edge(&f.axis, f.x, f.z));
+            fences.extend(p.fences.iter().flatten().cloned());
+        }
+        if let Some(f) = &mut w.floors {
+            Rc::make_mut(f).retain(|f| !tile(f[0], f[1]));
+        }
+        let objects = Rc::make_mut(&mut w.objects);
+        objects.retain(|o| !tile(o.x.floor(), o.z.floor()));
+        for o in &p.objects {
+            objects.push(Rc::new(client_base::protocol_build::ObjectPlacement {
+                id: next,
+                ..o.clone()
+            }));
+            next += 1.0;
+        }
+        let rooms = Rc::make_mut(&mut w.rooms);
+        for z in z0 as usize..z1 as usize {
+            for x in x0 as usize..(x1 as usize).min(width) {
+                let mut k = z;
+                while let Some(r) = rooms.get_mut(k * width + x) {
+                    // (The ground storey's from the lot laid alone; the storeys over it emptied.)
+                    *r = if k == z {
+                        p.rooms.get(z * width + x).copied().unwrap_or(0)
+                    } else {
+                        0
+                    };
+                    k += rows as usize;
+                }
+            }
+        }
+        let plots = Rc::make_mut(&mut w.plots);
+        plots[*slot] = client_base::protocol_town::PlotInfo {
+            id: old.id,
+            name: old.name.clone(),
+            hours: old.hours.clone(),
+            ..new.clone()
+        };
+        let mine = |plot: f64| plot as usize == *slot;
+        // (Only lists the town has: one made empty where there was none would key every lot of the street anew.)
+        if let Some(c) = &mut w.cars {
+            let cars = Rc::make_mut(c);
+            cars.retain(|c| !mine(c.plot));
+            cars.extend(
+                p.cars
+                    .iter()
+                    .flatten()
+                    .map(|c| client_base::protocol_world::CarInfo {
+                        plot: *slot as f64,
+                        ..c.clone()
+                    }),
+            );
+        }
+        if let Some(g) = &mut w.garages {
+            let garages = Rc::make_mut(g);
+            garages.retain(|g| !mine(g.plot));
+            garages.extend(p.garages.iter().flatten().map(|g| {
+                client_base::protocol_world::GarageInfo {
+                    plot: *slot as f64,
+                    ..g.clone()
+                }
+            }));
+        }
+        if let Some(q) = &mut w.porches {
+            let porches = Rc::make_mut(q);
+            porches.retain(|q| !mine(q.plot));
+            porches.extend(p.porches.iter().flatten().map(|q| {
+                client_base::protocol_world::PorchInfo {
+                    plot: *slot as f64,
+                    ..q.clone()
+                }
+            }));
+        }
+        if let Some(q) = &mut w.porch_pieces {
+            Rc::make_mut(q).retain(|q| !mine(q.plot));
+        }
+        if let Some(meta) = &mut w.meta {
+            if let Some(paths) = &mut Rc::make_mut(meta).paths {
+                // (Its paths and drive: those in or touching the lot, out to the road too.)
+                paths.retain(|r| r.x > x1 || r.x + r.w < x0 || r.z > z1 || r.z + r.d < z0);
+                paths.extend(
+                    p.meta
+                        .iter()
+                        .flat_map(|m| m.paths.iter().flatten())
+                        .cloned(),
+                );
+            }
+        }
+    }
+    w
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -555,6 +711,42 @@ mod tests {
             porches: Some(Rc::new(serde_json::from_value(porch).expect("porches"))),
             ..World::default()
         }
+    }
+
+    #[test]
+    fn a_lot_laid_again_replaces_only_what_stood_on_it() {
+        // Two lots, a wall and a thing on each; the first laid again empty, its plot keeping its id and name.
+        let mut base = world(
+            &[[0.0, 0.0, 10.0, 10.0], [20.0, 0.0, 10.0, 10.0]],
+            &[(1, 3.0), (2, 25.0)],
+            0.0,
+        );
+        base.walls = Rc::new(
+            serde_json::from_value(
+                json!([{ "axis": "h", "x": 4, "z": 5 }, { "axis": "v", "x": 24, "z": 5 }]),
+            )
+            .expect("walls"),
+        );
+        let empty: client_base::protocol_world::WorldStructure = serde_json::from_value(json!({
+            "version": 0, "lotVersion": 0, "mode": "living", "width": 100, "depth": 100, "objects": [], "sims": [],
+            "households": [], "exits": [], "rooms": [], "walls": [], "openings": [],
+            "plots": [{ "id": 0, "name": "", "x": 0, "z": 0, "w": 12, "d": 10, "public": false, "entry": null,
+                "house": null }],
+            "meshes": { "walls": { "positions": [], "normals": [], "uvs": [], "indices": [] },
+                "wallsLow": { "positions": [], "normals": [], "uvs": [], "indices": [] },
+                "floors": { "positions": [], "normals": [], "uvs": [], "indices": [] } }
+        }))
+        .expect("a lot laid alone");
+        let w = spliced(&base, &[(0, Rc::new(empty))]);
+        assert_eq!(w.walls.len(), 1);
+        assert_eq!(w.walls[0].x, 24.0);
+        assert_eq!(w.objects.iter().map(|o| o.id).collect::<Vec<_>>(), [2.0]);
+        assert_eq!((w.plots[0].w, w.plots[0].house), (12.0, None));
+        assert_eq!(w.plots[1], base.plots[1]);
+        // The porch of the lot laid again went with it (the town keeps the list it had).
+        assert!(w.porches.as_ref().is_some_and(|p| p.is_empty()));
+        // None laid again: the town as it was.
+        assert_eq!(spliced(&base, &[]).walls.len(), 2);
     }
 
     #[test]

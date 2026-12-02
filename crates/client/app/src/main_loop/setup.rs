@@ -40,7 +40,7 @@ use client_worldgen::people::{
 };
 use client_worldgen::proposal::{Proposal, uses_summary};
 use client_worldgen::town::{flats_id_of, homes_on};
-use client_worldgen::town_types::{NeighbourhoodDraft, SlotKind};
+use client_worldgen::town_types::{NeighbourhoodDraft, PlotSlot, SlotKind};
 use client_worldgen::world::{WorldStep, place, spec_of, town_fits, world_name};
 use client_worldgen::world_code::{WORLD_KINDS, write_code};
 use client_worldgen::world_options::{
@@ -272,6 +272,12 @@ pub struct NewGame {
     home_close: bool,
     lit_all: bool,
     empty_lot: bool,
+    /// The stage's lots laid otherwise than the town it was made of, each laid alone once (`stage_lots`), for the town
+    /// lived in of the key kept.
+    laid: (
+        String,
+        std::collections::HashMap<(usize, String, u64, u64), super::lot_view::overview::StageLot>,
+    ),
     /// What the stage shows for the tools (`__shell.setup.stage`, bench builds).
     #[cfg(feature = "bench")]
     stage_said: serde_json::Value,
@@ -395,6 +401,7 @@ impl NewGame {
             home_close: false,
             lit_all: false,
             empty_lot: false,
+            laid: Default::default(),
             #[cfg(feature = "bench")]
             stage_said: serde_json::Value::Null,
             shown: 0,
@@ -923,7 +930,13 @@ impl NewGame {
             self.stage_said = serde_json::json!({
                 "up": self.stage_up(), "box": shot_box, "distance": self.stage.distance(),
                 "centre": centre, "hover": self.stage.hover,
+                "remade": self.stage.drawn().map(|v| v.remade()),
+                "drawn": self.stage.drawn().map(|v| v.stage_drawn()),
             });
+        }
+        let lots = self.stage_lots();
+        if let Some(view) = self.stage.view() {
+            view.stage_lots(lots);
         }
         if let Some(view) = self.stage.game() {
             more |= view.frame(now, renderer, pipelines, (None, None), link);
@@ -1464,6 +1477,70 @@ impl NewGame {
         if next != **town {
             self.lived = Some((Arc::new(next), key.clone()));
         }
+    }
+
+    /// The stage's lots laid otherwise than the town it was made of (U-07R; `ChooseHome`'s `homeTown` and `withGarden`
+    /// shown, `menuScene.show`): in steps 4 and 5 a garden cut to another size, and in step 5 the chosen house's lot
+    /// left empty to build on. Each laid alone (`preview_world` of that lot) once.
+    fn stage_lots(&mut self) -> Vec<super::lot_view::overview::StageLot> {
+        use client_worldgen::town::EMPTY_LOT;
+        let (Some(data), Some((base, _)), Some((town, key))) =
+            (&self.data, &self.world, &self.lived)
+        else {
+            return Vec::new();
+        };
+        if !matches!(self.ui.step, Step::Household | Step::Home) {
+            return Vec::new();
+        }
+        if self.laid.0 != *key {
+            self.laid = (key.clone(), Default::default());
+        }
+        let empty = self
+            .chosen
+            .filter(|h| self.ui.step == Step::Home && self.empty_lot && h.flat.is_none());
+        let mut out = Vec::new();
+        for (i, s) in town.slots.iter().enumerate() {
+            let template = match empty {
+                Some(h) if h.slot == i => EMPTY_LOT,
+                _ => s.template.as_str(),
+            };
+            if base
+                .slots
+                .get(i)
+                .is_some_and(|b| b.template == template && b.x == s.x && b.z == s.z)
+            {
+                continue;
+            }
+            let lot = self
+                .laid
+                .1
+                .entry((i, template.to_string(), s.x.to_bits(), s.z.to_bits()))
+                .or_insert_with(|| {
+                    let mut alone = NeighbourhoodDraft {
+                        slots: vec![PlotSlot {
+                            template: template.to_string(),
+                            ..s.clone()
+                        }],
+                        households: Vec::new(),
+                        ..(**town).clone()
+                    };
+                    alone.households.extend(
+                        town.households
+                            .iter()
+                            .filter(|h| h.slot as usize == i)
+                            .cloned(),
+                    );
+                    let laid = client_worldgen::town_preview::preview_world(
+                        &data.0.content,
+                        &data.0.templates,
+                        &alone,
+                        None,
+                    );
+                    (i, Rc::new(laid))
+                });
+            out.push(lot.clone());
+        }
+        out
     }
 
     /// A sample line in the member's own voice at their age (a baby's as the child they'll be): asked of the shell.
