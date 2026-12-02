@@ -617,6 +617,22 @@ impl Stage {
         Some(self.rig()?.pose().radius)
     }
 
+    /// The camera as the rig wrote it last: alpha, beta, radius, its target and the view offset (U-07S's probe).
+    #[cfg(feature = "bench")]
+    pub fn camera(&mut self) -> Option<[f64; 8]> {
+        let c = &self.rig()?.camera;
+        Some([
+            c.alpha,
+            c.beta,
+            c.radius,
+            c.target.x,
+            c.target.y,
+            c.target.z,
+            c.target_screen_offset.x,
+            c.target_screen_offset.y,
+        ])
+    }
+
     /// The frame's share, before the game's: the town's first picture noticed, the held keys' moves, the shot (the
     /// lot in `focus`, else the whole land) framed into `frame` (CSS px). Whether another frame is wanted.
     pub fn frame(

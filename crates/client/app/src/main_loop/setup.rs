@@ -930,6 +930,7 @@ impl NewGame {
             });
             self.stage_said = serde_json::json!({
                 "up": self.stage_up(), "box": shot_box, "distance": self.stage.distance(),
+                "camera": self.stage.camera(),
                 "centre": centre, "hover": self.stage.hover,
                 "remade": self.stage.drawn().map(|v| v.remade()),
                 "drawn": self.stage.drawn().map(|v| v.stage_drawn().0),

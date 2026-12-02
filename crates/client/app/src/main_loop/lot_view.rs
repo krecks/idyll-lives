@@ -4545,7 +4545,12 @@ impl LotView {
                 menus.on = true;
                 let rig = &mut menus.rig;
                 rig.set_viewport(fw, fh);
-                rig.frame((dt / 1000.0).min(0.1), fw / fh);
+                // (Over the land's own heights, as `showTown` gives the TS's rig its landscape's `heightAt`: a close shot's
+                // target on the land under it, the camera clear of the hills.)
+                let land = self.ground.as_ref().map(|g| &g.layout);
+                let height = |x: f64, z: f64| land.map_or(0.0, |l| l.height_at(x, z));
+                let ground: Option<&dyn Fn(f64, f64) -> f64> = land.map(|_| &height as _);
+                rig.frame_on((dt / 1000.0).min(0.1), fw / fh, ground);
                 // (The menus' town is at datum 0; the street and the land here are drawn the focus lot's pad lower: the
                 // camera with them.)
                 let pad = self.street.as_ref().and_then(|s| s.borrow().pad());
