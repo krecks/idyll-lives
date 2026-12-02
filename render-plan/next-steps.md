@@ -263,3 +263,8 @@ Other:
 - Edit session "town shown" (release, 3 rounds, median, TS dev / RS worker / RS main): remove a lot 1104 / 1550 / 1183, swap a park 626 / 1250 / 1050, remove a street 2648 / 2050 / 1933; the rest within 0–230 ms of the TS. Regrouped windows now drawn at once, edited towns' chunks in covered slices (remove a street was 4050 dev).
 - Open: the sim's World after the restart (~0.7 s) is the edit's cost; overlap it with the editor's preview (`EditedTown.preview`), or cheapen the sim's new game. `Ground::relay` and the street's static parts still replanned whole. `land.mjs` "woods changed nothing" from the base (U-08C too).
 - Checks clean (rs-fit 46/46 both modes). client.wasm 6,550,200 B gzip on the M1's release build; shell unchanged.
+
+## After port-finish stage 1 (2026-12-02 21:25; U-08A accepted, U-08B partial, U-08C partial, U-08D partial, U-08E accepted; merged e90dd9fe7)
+- The owner runs the P4 re-check himself; the workflow was stopped when its own check:P4c started (nothing of the check ran). T-06 waits for the owner.
+- Still open from these packages: edited town on small edits slower than the TS (swap a park 1.05–1.25 s vs 0.63; remove a lot worker 1.55 vs 1.10): the sim's World build after the restart (~0.7 s) not overlapped; `Ground::relay` and the street's static parts still replanned whole. 783 m 770 draws (plan 250; TS 1,339). Medium GPU budget: accepted by the owner. Stage pairs over the line (steps 3–5 3.9–5.6 mean, chosen 6–7, creator 3.7–4.0): pixel noise, kept drive/path, motorway at the haze edge, scroll thumbs, glyphs. land.mjs "woods changed nothing" fault seen by U-08C (U-08A's later run had none: re-check).
+- Shell 84,331 B gzip (+195 B for the checkbox mirror kind).
