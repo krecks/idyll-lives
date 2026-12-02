@@ -246,10 +246,11 @@ impl super::LotView {
         }
     }
 
-    /// The stage's towns taken on in place whose street is drawn again too (its changed chunks planned and uploaded).
+    /// The stage's towns taken on in place whose street is drawn again too (its changed chunks planned and uploaded),
+    /// and when the last was (ms on the worker's clock: `performance.timeOrigin` + now).
     #[cfg(feature = "bench")]
-    pub fn stage_drawn(&self) -> u32 {
-        self.drawn_again.1
+    pub fn stage_drawn(&self) -> (u32, f64) {
+        (self.drawn_again.1, self.drawn_again.2)
     }
 
     /// The towns put on screen so far (a lot made, or the stage's edited town taken on in place).
@@ -557,6 +558,59 @@ fn same_lot(a: &World, b: &World, plot: [f64; 4]) -> bool {
 /// size; `ChooseHome`'s `homeTown` and `withGarden` shown): its slot, and the town as `preview_world` lays that lot alone.
 pub type StageLot = (usize, Rc<client_base::protocol_world::WorldStructure>);
 
+/// `spliced`, but where the simulation's town `base` changed none of the parts a splice touches since `last` (the town
+/// spliced last and what it made), those parts are taken from what it made: a delivery that moved only the residents
+/// or the households costs no splice, and the lots keep their list (the lit lots key on it).
+pub(super) fn spliced_again(
+    base: &World,
+    lots: &[StageLot],
+    last: Option<&(Rc<World>, Rc<World>)>,
+) -> World {
+    let Some((was, made)) = last else {
+        return spliced(base, lots);
+    };
+    let same = Rc::ptr_eq(&base.walls, &was.walls)
+        && Rc::ptr_eq(&base.openings, &was.openings)
+        && Rc::ptr_eq(&base.objects, &was.objects)
+        && Rc::ptr_eq(&base.rooms, &was.rooms)
+        && Rc::ptr_eq(&base.plots, &was.plots)
+        && opt_same(&base.diagonals, &was.diagonals)
+        && opt_same(&base.fences, &was.fences)
+        && opt_same(&base.floors, &was.floors)
+        && opt_same(&base.cars, &was.cars)
+        && opt_same(&base.garages, &was.garages)
+        && opt_same(&base.porches, &was.porches)
+        && opt_same(&base.porch_pieces, &was.porch_pieces)
+        && opt_same(&base.meta, &was.meta);
+    if !same {
+        return spliced(base, lots);
+    }
+    World {
+        walls: made.walls.clone(),
+        openings: made.openings.clone(),
+        objects: made.objects.clone(),
+        rooms: made.rooms.clone(),
+        plots: made.plots.clone(),
+        diagonals: made.diagonals.clone(),
+        fences: made.fences.clone(),
+        floors: made.floors.clone(),
+        cars: made.cars.clone(),
+        garages: made.garages.clone(),
+        porches: made.porches.clone(),
+        porch_pieces: made.porch_pieces.clone(),
+        meta: made.meta.clone(),
+        ..base.clone()
+    }
+}
+
+fn opt_same<T>(a: &Option<Rc<T>>, b: &Option<Rc<T>>) -> bool {
+    match (a, b) {
+        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
 /// `base` (the simulation's town) with each of `lots` laid in place of its own: whatever stood on the slot's old lot
 /// and on the ground its new one takes (every storey of it: walls, openings, fences, floors, things, rooms, its cars,
 /// garage, porch and paths) taken off, and the lot's own put there.
@@ -672,17 +726,17 @@ pub(super) fn spliced(base: &World, lots: &[StageLot]) -> World {
         if let Some(q) = &mut w.porch_pieces {
             Rc::make_mut(q).retain(|q| !mine(q.plot));
         }
-        if let Some(meta) = &mut w.meta {
-            if let Some(paths) = &mut Rc::make_mut(meta).paths {
-                // (Its paths and drive: those in or touching the lot, out to the road too.)
-                paths.retain(|r| r.x > x1 || r.x + r.w < x0 || r.z > z1 || r.z + r.d < z0);
-                paths.extend(
-                    p.meta
-                        .iter()
-                        .flat_map(|m| m.paths.iter().flatten())
-                        .cloned(),
-                );
-            }
+        if let Some(meta) = &mut w.meta
+            && let Some(paths) = &mut Rc::make_mut(meta).paths
+        {
+            // (Its paths and drive: those in or touching the lot, out to the road too.)
+            paths.retain(|r| r.x > x1 || r.x + r.w < x0 || r.z > z1 || r.z + r.d < z0);
+            paths.extend(
+                p.meta
+                    .iter()
+                    .flat_map(|m| m.paths.iter().flatten())
+                    .cloned(),
+            );
         }
     }
     w

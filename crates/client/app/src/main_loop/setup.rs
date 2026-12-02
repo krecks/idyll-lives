@@ -64,6 +64,10 @@ pub use stage::Stage;
 /// What New game's towns are made with and the town worker they are made in.
 pub type Data = Rc<(GameData, TownJobs)>;
 
+/// Step 5's lots laid alone, by slot, template and spot (`Setup::stage_lots`).
+type Laid =
+    std::collections::HashMap<(usize, String, u64, u64), super::lot_view::overview::StageLot>;
+
 /// What came back off the frame.
 enum Made {
     Data(Result<Data, String>),
@@ -274,10 +278,7 @@ pub struct NewGame {
     empty_lot: bool,
     /// The stage's lots laid otherwise than the town it was made of, each laid alone once (`stage_lots`), for the town
     /// lived in of the key kept.
-    laid: (
-        String,
-        std::collections::HashMap<(usize, String, u64, u64), super::lot_view::overview::StageLot>,
-    ),
+    laid: (String, Laid),
     /// What the stage shows for the tools (`__shell.setup.stage`, bench builds).
     #[cfg(feature = "bench")]
     stage_said: serde_json::Value,
@@ -931,7 +932,8 @@ impl NewGame {
                 "up": self.stage_up(), "box": shot_box, "distance": self.stage.distance(),
                 "centre": centre, "hover": self.stage.hover,
                 "remade": self.stage.drawn().map(|v| v.remade()),
-                "drawn": self.stage.drawn().map(|v| v.stage_drawn()),
+                "drawn": self.stage.drawn().map(|v| v.stage_drawn().0),
+                "drawnAt": self.stage.drawn().map(|v| v.stage_drawn().1),
             });
         }
         let lots = self.stage_lots();

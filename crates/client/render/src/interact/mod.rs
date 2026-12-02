@@ -301,8 +301,14 @@ impl Overlay {
     /// Draws the lists into `pass` (the lot's main pass), the still list last; how many draws.
     pub fn draw(&self, pass: &mut wgpu::RenderPass) -> u32 {
         let mut draws = 0;
+        let main = self.vertices.is_some()
+            && self.indices.is_some()
+            && self.ranges.iter().any(|r| r.1 > 0);
+        if !main && self.still.is_none() {
+            return 0;
+        }
         pass.set_bind_group(0, &self.group, &[]);
-        if let (Some(v), Some(i)) = (&self.vertices, &self.indices) {
+        if let (Some(v), Some(i), true) = (&self.vertices, &self.indices, main) {
             pass.set_vertex_buffer(0, v.slice(..));
             pass.set_index_buffer(i.slice(..), wgpu::IndexFormat::Uint32);
             for (pipe, &(first, count)) in self.pipes.iter().zip(&self.ranges) {

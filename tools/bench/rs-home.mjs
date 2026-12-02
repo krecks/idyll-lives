@@ -10,7 +10,8 @@
  *
  * `--relot <rounds>` (U-07R) first times, `rounds` times each, "An empty lot", "The house" back, another garden size and
  * the first back: from the click to the chosen lot drawn again on the stage (the TS: the end of `menu: showTown
- * (renderer)` in `__perfReport()`; the RS: `__shell.setup.stage.drawn` counted up, the lot and its street drawn again, seen at the next frame);
+ * (renderer)` in `__perfReport()`; the RS: `__shell.setup.stage.drawnAt`, the frame its lot and street were drawn again,
+ * on its own clock, as its report reaches the page some frames later);
  * then "An empty lot" once more and the windows with it. `--frames <dir>` (with `--relot`) shoots the chosen lot's light
  * beating (every 200 ms for 2 s) and a lot lit fading in as a list row is hovered with the whole world in view.
  *
@@ -45,7 +46,7 @@ const size = { width: 1920, height: 1080 };
 const context = await benchContext(browser, { viewport: size, deviceScaleFactor: 1 });
 const page = await context.newPage();
 page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
-if (process.env.DEBUG) page.on('console', (m) => /u07r|validation|panick/i.test(m.text()) && console.log(`console: ${m.text()}`));
+if (process.env.DEBUG) page.on('console', (m) => /validation|panick/i.test(m.text()) && console.log(`console: ${m.text()}`));
 const enabled = (re) =>
   page.waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), re.source, {
     timeout: 180_000,
@@ -79,7 +80,9 @@ try {
       await radio.click();
       const h = await page.waitForFunction(
         ({ t0, before, rs }) => {
-          if (rs) return (window.__shell?.setup?.stage?.drawn ?? 0) > before && performance.now() - t0;
+          // (The RS's own time of it: its report to the page comes a few frames later.)
+          const s = window.__shell?.setup?.stage;
+          if (rs) return (s?.drawn ?? 0) > before && s.drawnAt - performance.timeOrigin - t0;
           const e = window.__perfReport?.().entries.find((e) => e.name === 'menu: showTown (renderer)' && e.start >= t0);
           return e && e.start + e.ms - t0;
         },
@@ -105,7 +108,6 @@ try {
       for (let k = 0; k < 24 && !(await el.boundingBox())?.height; k++) await wheel(dy);
     };
     const closed = page.locator('.list .toggle[aria-expanded="false"]');
-    if (process.env.DEBUG) console.log('rs-home: toggles', await page.evaluate(() => [...document.querySelectorAll('.list .toggle')].map((e) => e.getAttribute('aria-expanded'))), await page.evaluate(() => document.querySelectorAll('.homes [role="option"]').length));
     if (await closed.count()) {
       await reveal(closed, 300);
       await closed.click();
@@ -128,7 +130,6 @@ try {
           .filter(Boolean), rs,
       );
       const at = free.find(([, h]) => !tried.has(h));
-      if (process.env.DEBUG && k === 3) await page.screenshot({ path: '/tmp/u07r-debug.png' });
       if (!at) {
         // (Down the list itself: it scrolls inside the panel.)
         const list = await page.locator('.homes').boundingBox();
@@ -197,6 +198,7 @@ try {
     // (The windows then with the lot left empty: the stage's town is the simulation's with a lot laid otherwise.)
     await timed('An empty lot');
   }
+  if (process.env.DEBUG) await page.screenshot({ path: `/tmp/u07r-${rs ? 'rs' : 'ts'}-idle.png` });
   const cdp = await context.newCDPSession(page);
   await cdp.send('Performance.enable');
   const busy = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((m) => [m.name, m.value])).TaskDuration;

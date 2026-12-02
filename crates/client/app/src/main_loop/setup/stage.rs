@@ -100,6 +100,8 @@ pub struct Stage {
     left: Option<f64>,
     /// The lots tagged, by plot, and the words each tag was measured for.
     pinned: std::collections::BTreeMap<usize, u64>,
+    /// The town's lots the tags were pinned on (a lot laid again moves its tag: U-07R).
+    pinned_for: usize,
     /// Behind Creation: the closer, slower shot (U-07F).
     pub create: bool,
     /// When the pointer left the hovered lot for empty ground (`HOVER_OFF_MS`).
@@ -120,7 +122,7 @@ pub struct Stage {
     steady: Option<(LitKey, Vec<usize>)>,
 }
 
-/// What the lots lit are drawn for: the hover, the one chosen, what is marked, the wash's reach, the town.
+/// What the lots lit are drawn for: the hover, the one chosen, what is marked, the wash's reach, the town's lots.
 type LitKey = (Option<usize>, Option<usize>, u64, f64, usize);
 
 /// A lot lit eases to its states with this time constant (s; `overview.ts`'s `FADE`).
@@ -480,6 +482,14 @@ impl Stage {
             return Vec::new();
         };
         let look = TownLook::of_world(&world);
+        // (Another town's lots, a lot laid again among them: every tag pinned again on its lot, as `show` anchors them.)
+        let lots = std::rc::Rc::as_ptr(&world.plots) as usize;
+        if self.pinned_for != lots {
+            self.pinned_for = lots;
+            for plot in std::mem::take(&mut self.pinned).into_keys() {
+                self.scene.unpin(plot);
+            }
+        }
         let mut pinned = std::collections::BTreeMap::new();
         for &(plot, rank, capped, title, sub) in labels {
             let words = client_ui::kit::key((title, sub));
@@ -514,7 +524,7 @@ impl Stage {
             selected,
             client_ui::kit::key((&self.marked, &self.dear, self.outlines)),
             far,
-            std::rc::Rc::as_ptr(&world) as usize,
+            std::rc::Rc::as_ptr(&world.plots) as usize,
         );
         if self.lit != Some(key) {
             let (marked, dear): (
@@ -544,10 +554,10 @@ impl Stage {
         // Eased towards them (`overview.ts`'s `frame`): the lots still moving drawn again each frame, the others only
         // when which lots move (or what is lit) changed.
         let now = client_web::worker::now();
-        let k = 1.0 - (-((now - self.lit_at) / 1000.0).clamp(0.0, 0.25) / FADE).exp();
+        let step = 1.0 - (-((now - self.lit_at) / 1000.0).clamp(0.0, 0.25) / FADE).exp();
         self.lit_at = now;
         let lit = self.fading.then(|| {
-            let moving = ease(&mut self.levels, &self.targets, k);
+            let moving = ease(&mut self.levels, &self.targets, step);
             self.fading = !moving.is_empty();
             let ids: Vec<usize> = moving.iter().map(|m| m.0).collect();
             let steady = (self.steady.as_ref() != Some(&(key, ids.clone()))).then(|| {

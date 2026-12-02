@@ -669,9 +669,11 @@ pub struct LotView {
     stage_lots: Vec<overview::StageLot>,
     stage_base: Option<Rc<World>>,
     relot: bool,
-    /// A town taken on in place waiting for its street's chunks to be planned and uploaded, and how many have been
-    /// (`stage_drawn`).
-    drawn_again: (bool, u32),
+    /// The last simulation's town spliced and what it made (`overview::spliced_again`).
+    stage_last: Option<(Rc<World>, Rc<World>)>,
+    /// A town taken on in place waiting for its street's chunks to be planned and uploaded, how many have been and when
+    /// the last was (`stage_drawn`).
+    drawn_again: (bool, u32, f64),
     setup: play::Setup,
     bench_speed: Option<f64>,
     /// `?bench=…&cam=build`: the game goes into Build mode as it is revealed (`bench.ts`: `controls.setMode('build')`).
@@ -2545,7 +2547,8 @@ impl LotView {
             stage_lots: Vec::new(),
             stage_base: None,
             relot: false,
-            drawn_again: (false, 0),
+            stage_last: None,
+            drawn_again: (false, 0, 0.0),
             setup: play::Setup {
                 page: url.to_string(),
                 settings: setup.0,
@@ -3099,19 +3102,29 @@ impl LotView {
             }
             if relot {
                 self.relay = true;
+                self.stage_last = None;
                 if self.stage_base.is_none() {
                     self.stage_base.clone_from(&self.world);
                 }
             }
             let world = match delivered {
                 Some(w) if self.stage_lots.is_empty() => Some(w),
-                Some(w) => Some(Rc::new(overview::spliced(&w, &self.stage_lots))),
+                Some(w) => Some(Rc::new(overview::spliced_again(
+                    &w,
+                    &self.stage_lots,
+                    self.stage_last.as_ref(),
+                ))),
                 None if relot => self
                     .stage_base
                     .as_ref()
                     .map(|b| Rc::new(overview::spliced(b, &self.stage_lots))),
                 None => None,
             };
+            if let (Some(base), Some(w)) = (&self.stage_base, &world)
+                && !self.stage_lots.is_empty()
+            {
+                self.stage_last = Some((base.clone(), w.clone()));
+            }
             if let (true, Some(world)) = (self.viewed, world) {
                 let view = self.viewing.map(|[x, z, w, d]| ViewRect { x, z, w, d });
                 let is = Now::default();
@@ -3800,7 +3813,7 @@ impl LotView {
                 let streamed = s.stream(lot, &renderer.gpu, STREAM_BYTES);
                 changed |= streamed;
                 if self.drawn_again.0 && !planned && !streamed {
-                    self.drawn_again = (false, self.drawn_again.1 + 1);
+                    self.drawn_again = (false, self.drawn_again.1 + 1, client_web::worker::now());
                 }
                 // (A burst of streaming, from the first frame that planned or uploaded to the first that did neither.)
                 match (planned || streamed, self.streaming) {
