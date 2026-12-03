@@ -259,6 +259,8 @@ pub struct ChunkPlan {
     pub lot: Option<LotPlan>,
     pub batches: Batches,
     pub ground: Vec<GroundLayer>,
+    /// The viewed lot's own ground (its focus chunk's): its paths and fields, the town's paving on it.
+    pub lot_ground: Vec<GroundLayer>,
     /// The lots' buildings drawn closed in it, and their window glass by set.
     pub buildings: Vec<(TownBuilding, Vec<Geo>)>,
 }

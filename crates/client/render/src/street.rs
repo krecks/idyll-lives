@@ -639,7 +639,7 @@ fn name_flags(name: &str) -> u32 {
     if name.contains("|cast") {
         f |= flags::CASTS_SUN;
     }
-    if name.starts_with("ground|") {
+    if name.starts_with("ground|") || name.starts_with("lotground|") {
         // (The ground layers as the lot's own: in its lamps' light.)
         f &= !flags::NO_LAMPS;
     }
@@ -1201,14 +1201,16 @@ impl Street {
         ];
         parts.extend(own.into_iter().filter_map(|(n, p)| Some((n, p?))));
         // The ground layers as the lot draws its own; road paint in the plain finish over the road.
-        for g in &plan.ground {
+        // (The viewed lot's own after, as the TS's lot draws its paths and the town's paving on it.)
+        let lot_ground = plan.lot_ground.iter().map(|g| ("lot", g));
+        for (on, g) in plan.ground.iter().map(|g| ("", g)).chain(lot_ground) {
             let (kind, slot) = if g.paint {
                 (Kind::Decal, plain)
             } else {
                 (Kind::Opaque, slot_of(&g.material).0)
             };
             if let Some(p) = part_of(&g.geo, kind, slot, g.paint || g.toned, 1.0) {
-                parts.push((format!("ground|{}|{}", g.name, g.material), p));
+                parts.push((format!("{on}ground|{}|{}", g.name, g.material), p));
             }
         }
         let panes = |g: &Geo| panes_of(g, dark);

@@ -42,7 +42,10 @@ use crate::roads::road_meshes::{
     KERB, Kerb, Parts as MeshParts, ROAD_Y, RoadLevels, RoadMeshes, WALK_Y, level_stops,
     road_meshes, town_roads, walk_stops,
 };
-use crate::roads::street_ground::{PARKING_SIGN, PathGroundOf, StreetGround, Terrain, paving_of};
+use crate::roads::street_ground::{
+    LayerOptions, PARKING_SIGN, PathGroundOf, StreetGround, Terrain, paving_layers, paving_of,
+};
+use crate::roads::town_paving::Rect as PavingRect;
 use crate::roads::town_paving::TownPaving;
 use client_base::chunks::{
     FNV_OFFSET, HasRect, Rect as CRect, RectGrid, chunk_at, chunk_coords, chunk_id,
@@ -3941,6 +3944,16 @@ impl<'a> TownStreet<'a> {
                 out.push(layer("medians", MEDIAN_MATERIAL, median, false, true));
             }
         }
+        out.extend(self.rect_layers(layers));
+        out
+    }
+
+    /// Ground layers of garden paths and fields (`ground_rects`' lists), laid on the ground as drawn.
+    fn rect_layers(
+        &self,
+        layers: &[(String, Vec<PathRect>, &'static str, f64)],
+    ) -> Vec<super::GroundLayer> {
+        let mut out = Vec::new();
         let terrain = self.terrain_now();
         let surface = self.surface();
         let laid_on = match (surface, &terrain) {
@@ -3980,7 +3993,57 @@ impl<'a> TownStreet<'a> {
                     geo.drape(&|x, z| lv.at(x, z));
                 }
             }
-            out.push(layer(name, material, geo, false, toned));
+            out.push(super::GroundLayer {
+                name: name.clone(),
+                material: (*material).into(),
+                geo,
+                paint: false,
+                toned,
+            });
+        }
+        out
+    }
+
+    /// The viewed lot's own ground in its chunk (the game's): its garden paths and fields and the town's paving on it (a
+    /// place's court, a yard), which the street leaves to the lot (the TS's lot draws them, `buildStreets`).
+    fn lot_ground(&mut self, id: f64, focus: f64) -> Vec<super::GroundLayer> {
+        if !self.options.ground
+            || self.mode != Mode::Game
+            || self.focus_chunk(focus).is_none_or(|c| key_of(c) != key_of(id))
+        {
+            return Vec::new();
+        }
+        let Some(f) = self.by_id.get(&key_of(focus)).map(|&i| self.plots[i].info.clone()) else {
+            return Vec::new();
+        };
+        let on_lot = |r: &PathRect| {
+            r.x >= f.x && r.z >= f.z && r.x + r.w <= f.x + f.w && r.z + r.d <= f.z + f.d
+        };
+        let layers: Vec<_> = self
+            .ground_rects()
+            .iter()
+            .map(|(n, all, m, y)| (n.clone(), all.iter().filter(|r| on_lot(r)).cloned().collect::<Vec<_>>(), *m, *y))
+            .filter(|(_, l, ..)| !l.is_empty())
+            .collect();
+        let mut out = self.rect_layers(&layers);
+        let lot = self.world.plots.get(focus as usize).map(|l| PavingRect {
+            x: l.x,
+            z: l.z,
+            w: l.w,
+            d: l.d,
+        });
+        if lot.is_some() {
+            let terrain = self.terrain_now();
+            out.extend(paving_layers(
+                self.world,
+                self.ground_tiles.paving,
+                lot,
+                &LayerOptions {
+                    terrain: terrain.as_deref(),
+                    tiles_only: true,
+                    ..LayerOptions::default()
+                },
+            ));
         }
         out
     }
@@ -4005,6 +4068,7 @@ impl<'a> TownStreet<'a> {
             _ => self.gather(id, focus),
         };
         let ground = self.ground_of(id, &g.layers);
+        let lot_ground = self.lot_ground(id, focus);
         let mut plan = ChunkPlan {
             id,
             key: g.key.clone(),
@@ -4025,6 +4089,7 @@ impl<'a> TownStreet<'a> {
                 .map(|k| (k.to_string(), Vec::new()))
                 .collect(),
             ground,
+            lot_ground,
             buildings: Vec::new(),
         };
         let k = key_of(id);
