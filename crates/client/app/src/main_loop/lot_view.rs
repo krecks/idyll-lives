@@ -1348,7 +1348,7 @@ async fn build(
             return Ok(None);
         }
     }
-    let contents = Contents::build(
+    let mut contents = Contents::build(
         &mut scene,
         &lot,
         items,
@@ -1359,6 +1359,11 @@ async fn build(
         &view,
         &town_rides,
     );
+    // Things' idle clips (a ceiling fan) within the preset's reach, clocks by the minute on Medium and High (`lotContents.ts`).
+    contents
+        .objects
+        .motion
+        .set_ambient_range(quality.ambient_range);
     if pace().await {
         return Ok(None);
     }
