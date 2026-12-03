@@ -42,6 +42,8 @@ pub struct Shape {
 pub struct Drawing {
     pub view: [f32; 4],
     pub shapes: Vec<Shape>,
+    /// Drawn turned about its upright middle (CSS's `scaleX(-1)`: Redo's icon is Undo's).
+    pub mirrored: bool,
 }
 
 /// A circle as path data.
@@ -94,6 +96,7 @@ impl Drawing {
         Drawing {
             view,
             shapes: Vec::new(),
+            mirrored: false,
         }
     }
 
@@ -245,10 +248,16 @@ impl Drawing {
             return;
         }
         let scale = (width as f32 / vw).min(height as f32 / vh);
-        let transform = Transform::scale(scale, scale).then_translate(
-            (width as f32 - vw * scale) / 2.0 - vx * scale,
-            (height as f32 - vh * scale) / 2.0 - vy * scale,
-        );
+        let x = (width as f32 - vw * scale) / 2.0 - vx * scale;
+        let transform = if self.mirrored {
+            Transform::scale(-scale, scale).then_translate(
+                width as f32 - x,
+                (height as f32 - vh * scale) / 2.0 - vy * scale,
+            )
+        } else {
+            Transform::scale(scale, scale)
+                .then_translate(x, (height as f32 - vh * scale) / 2.0 - vy * scale)
+        };
         for shape in &self.shapes {
             let mut mask = Mask::new(shape.d.as_str());
             mask.transform(Some(transform)).origin(Origin::TopLeft);
@@ -382,6 +391,31 @@ impl Drawings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mirrored_drawing_is_the_drawing_turned_about_its_middle() {
+        let mut d = Drawing::new([0.0, 0.0, 24.0, 24.0]);
+        d.stroke("M4 6l12 6-6 8", [0.0, 0.0, 0.0, 1.0], 2.0);
+        let (w, h) = (20, 16);
+        let plain = d.mask(w, h);
+        let turned = Drawing {
+            mirrored: true,
+            ..d
+        }
+        .mask(w, h);
+        for y in 0..h as usize {
+            let row = |m: &[u8]| m[y * w as usize..(y + 1) * w as usize].to_vec();
+            let mut back = row(&turned);
+            back.reverse();
+            // (The rasteriser's coverage may round a step apart.)
+            let near = row(&plain)
+                .iter()
+                .zip(&back)
+                .all(|(a, b)| a.abs_diff(*b) <= 2);
+            assert!(near, "row {y}: {:?} {back:?}", row(&plain));
+        }
+        assert!(plain.iter().any(|&c| c > 0));
+    }
 
     const ICONS: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),

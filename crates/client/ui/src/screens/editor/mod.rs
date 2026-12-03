@@ -563,22 +563,41 @@ pub fn panel(b: &mut Build, e: &mut Editor, rule: impl Fn(&mut Build, &str)) {
             match e.tool.and_then(|i| e.tools.get(i)).cloned() {
                 Some(t) => {
                     let words = format!("{} {} Esc puts it down.", t.label, t.does);
-                    // shortcut: the TS's line runs its bold label, its words and an `Esc` key cap inline; the kit has no
-                    // inline runs of styles, so the label leads and the words wrap under it.
-                    let el = El::column()
+                    // (The TS's line runs inline: its bold label, its words, an `Esc` key cap: here a word an element
+                    // in a row that wraps, a space's width apart.)
+                    let space =
+                        b.ui.text
+                            .shape(" ", HINT, None, crate::text::Flow::Line)
+                            .width;
+                    let el = El::row()
                         .key("does")
-                        .gap(1.0)
+                        .wrap()
+                        .align(AlignItems::CENTER)
+                        .style(|s| {
+                            s.gap.width = crate::layout::taffy::LengthPercentage::length(space)
+                        })
                         .access(Kind::Box, &words)
                         .class("hint does");
                     b.with(el, |b| {
-                        b.add(El::text(t.label, Style::new(12.0, 700), TEXT_STRONG).key("b"));
-                        let line = format!("{} Esc puts it down.", t.does);
                         b.add(
-                            El::text(&line, HINT, TEXT_MUTED)
-                                .key("does")
-                                .wrapped()
-                                .leading(1.4),
+                            El::text(t.label, Style::new(12.0, 700), TEXT_STRONG)
+                                .key("b")
+                                .leading(1.4)
+                                .margin(0.0, 0.0, 3.0, 0.0),
                         );
+                        for (k, w) in t.does.split_whitespace().enumerate() {
+                            b.add(El::text(w, HINT, TEXT_MUTED).key(("w", k)).leading(1.4));
+                        }
+                        let cap = El::row()
+                            .key("kbd")
+                            .pad_xy(5.0, 0.0)
+                            .look(Look::fill(HAIRLINE, 4.0));
+                        b.with(cap, |b| {
+                            b.add(El::text("Esc", Style::new(11.0, 500), TEXT_MUTED).key("k"));
+                        });
+                        for (k, w) in ["puts", "it", "down."].into_iter().enumerate() {
+                            b.add(El::text(w, HINT, TEXT_MUTED).key(("e", k)).leading(1.4));
+                        }
                     });
                 }
                 None => {
@@ -748,11 +767,25 @@ fn history(b: &mut Build, e: &mut Editor) {
         ) {
             e.asks.push(EditAsk::Undo);
         }
-        // shortcut: the TS mirrors the undo icon for Redo; the kit draws icons as they are, so Redo has none.
+        // (Redo's icon is Undo's mirrored, as the TS's.)
+        let redo = "icon.ui.undo|mirrored";
+        if b.ui.drawings.named(redo).is_none()
+            && let Some(undo) = (b.ui.drawings.named("icon.ui.undo"))
+                .and_then(|id| b.ui.drawings.get(id))
+                .cloned()
+        {
+            b.ui.drawings.name(
+                redo,
+                crate::kit::path::Drawing {
+                    mirrored: true,
+                    ..undo
+                },
+            );
+        }
         if small(
             b,
             "Redo",
-            None,
+            Some(redo),
             ("btn ghost small", !off && e.can_redo),
             "Redo (Ctrl+Shift+Z / ⌘⇧Z)",
         ) {
