@@ -167,3 +167,54 @@ modes, and every New game step, Creation and the menus are now faster than the T
    stage's idle glance (a held clock on both dev pages), the town behind Creation drawn sharper on RS.
 6. Tools: `land.mjs` and the edit session cannot run on the TS production build (TS-module helpers); `create.mjs`'s own
    step 4/5 pairs come after Build again (another town each): pair with `--shots 4,5,lot` as `p45` did.
+
+## check:P4d (2026-12-03): after U-08F
+
+On `feat/render-rs` 8fa22af88 (U-08F merged), with this check's commits on top: cd0438f4b, 5fa7c5724 (below); `cargo
+fmt` over the client crates changed nothing. M3 Pro, Chromium headless on the real GPU, one browser at a time on a
+quiet machine; RS the release bench build in both thread modes, TS the production bench build (unchanged since
+check:P4c: no TS input changed) for every pair and time it can run, its dev server where a tool needs TS modules (the
+layout/edit sessions, `land.mjs`'s game part, Creation's TS side, the dev pages). **The M1 refused ssh the whole check**:
+native cargo and the builds ran here (`M1_RUN=local`, `m1-wasm.sh`'s fallback). Rows, times, sizes and every pair:
+`bench-results/rs-P4d/compare.md` (not in git; `m1.sh`, `run.sh`, `pair.py`, `render-table.py` beside it).
+
+| Area | Met? | How it was checked, what holds back |
+|---|---|---|
+| Menus | **Yes** | `rs-newgame.mjs` 12/12 both modes (up 6.7 / 6.8 s, back 284 / 285 ms, Continue 215 / 801 ms); `loading.mjs --back` 3/3 both: Continue 0.74 / 0.69 s against the TS's 2.38; boot 0.44 / 0.47 s against 1.15 |
+| Five steps: the flow | **Yes** | `rs-setup.mjs` 27/27 both modes, both builds; `create.mjs` steps 1–5 and step 5's lot clean both modes with the TS's selectors; `loading.mjs` through all five both modes |
+| Five steps: as fast | **Yes** | Every step faster than the TS production build: land 1.43 / 1.58 s (TS 1.75), layout 3.47 / 3.55 (5.76), town 4.67 / 4.76 (5.86), portraits in view 0.26 / 0.29 (1.59), all 1.54 / 1.55 (1.76), step 5 0.30 / 0.47 (0.88), Move in 3.68 / 4.19 (11.36), Build again 4.0–4.3 (8.3); small, medium and city likewise |
+| Five steps: as the TS shows them | **Yes** (differences accepted or tools') | Pairs at 1920 × 1080 and 740 × 1000 as check:P4c's to the hundredth (steps 1–3 3.2–5.9 mean, step 4 4.6–5.6, step 5 4.0–5.6). Left: scroll thumbs, glyphs and "≈", step 5's kept drive and path (owner), panes scrolled apart by Playwright |
+| Editor (layout, town editor, cards, ghosts, land palette) | **No: as fast** | Works in both modes with the TS's selectors (layout and edit sessions two rounds, `land.mjs` no faults); the same three world faults as the TS; back in step 2 RS 60 roads / 3 edits, the TS's layout the same (its step-2 report 61 / 0 is the TS's, U-08F). U-08F's step 2 one-way and avenue now beat the TS (town shown 0.70–0.77 s against 0.84–1.07). **Still slower than the TS dev server: swap a park (town shown 0.90–0.93 s against 0.67–0.69, built again 1.42–1.50 against 1.31–1.32), undo's and clear's town shown (+0.04–0.11 s), the main thread's build-up (village) and clear built again (+0.02–0.08 s)**; the other 9 of 14 faster (Move the town 3.26 s against 5.76) |
+| Creator | **Yes** | `rs-creator.mjs` 21/21 RS checks both modes (29 with the TS); open 0.20 / 0.12 s (TS 0.67), Move in 3.7 / 4.3 s (TS 11.9). The flat's lot in the game now paved with its front path as the TS's (U-08F) |
+| Previews | **Yes** | 118 portraits in 0.65 / 0.70 s; previews 0.89 / 2.7 %, catalogue 1.06 / 3.2 %; creator stage 4.30 / 3.96 (the idle glance's phase) |
+| World pins | **Yes** (carried) | Not run again: no world, sim or TS input changed since check:P4c (`macro_` 22 passed, `g07.ts` 35 pins, `macro.json` unchanged there) |
+| Tests, lint | **Yes** | nextest 3,747 / 3,747; after the fix `-p client-render -p client-scene` 896 / 896; clippy `--workspace --all-targets` 0 warnings before and after |
+| `rs-fit.mjs` | **Yes** | 46/46 both modes, both builds |
+| Pictures and frames | **Yes** (game points as before) | `render.mjs` 3 rounds (+ a 4th on the fix build): RS GPU and CPU lower at every pose and preset (orbit-day 2.8–3.0 ms GPU against 4.5–4.6, town-day 11.8–12.1 against 26.5–28.2, 783 m 8.5–8.7 against 10.7–10.9). Throughput fps at 783 m in the worker under the TS (98 / 96 against 107 / 103) and the main thread's p99 131–198 ms at 400/783 m: game, not P4 (FIX-P2-A, U-08D; vsync ahead). Pairs town-day 3.1–3.2, 783 m 0.93, garden at night 0.6, outside/inside/basement at 22:00 0.5–1.25 (after the fix) |
+| Sizes | **Yes** | client.wasm 7,477,366 B gzip / 21.78 MB raw (≤ 10 / 30 MB), shell 84,331 B (≤ 120 KB, plan 90 KB), `ci-wasm-size.sh` passes |
+
+**P4 is not met**: only the editor's speed holds it back (swap a park by 0.1–0.26 s, undo's and clear's town shown by
+0.04–0.11 s, two main-thread build-ups by under 0.08 s, against the TS dev server). Everything else holds, every New
+game step, Creation and the menus faster than the TS production build.
+
+### Fixed in this check (committed)
+
+| Found | Fix | Commit |
+|---|---|---|
+| The basement at 22:00: the lot's front path drawn across the dug pit (a25e10f71 put the viewed lot's paths and paving into the chunk's ground, which never hides) | The lot's ground goes with the lot's share, hidden with it while the basement is in view (the TS hides its lot's ground there); basement pair 0.69 → 0.49 | cd0438f4b |
+| `rs-creator.mjs` stopped on the crash screen without the cause | Prints the page's last console lines on an error | 5fa7c5724 |
+
+### Still open, in order
+
+1. Editor speed against the TS dev server: swap a park (the sim's World built again after the restart not overlapped
+   with the ground's relay; `Ground::relay` and the street's static parts replanned whole: render-plan/notes/U-08F.md),
+   undo's and clear's town shown, the main thread's build-up (village) and clear.
+2. Creator's game: the flat's ground floor below the floor in view a bare slab on the TS, a wooden floor with a cabinet
+   on RS (as at check:P4c); not settled which is right.
+3. Tools: `rs-creator.mjs --url <TS build>` loads the RS from that build's own `rs/` (stale after any Rust change: its
+   missing files answer with `index.html`, and the RS panics reading it, `characters/data.rs` 419); run it against the
+   dev server. The RS reads a fetched body without its status (a 404 panics). `rs-home.mjs` on the TS production build
+   timed out once on "Snug".
+4. As before, not P4: throughput fps/p99 (FIX-P2-A, U-08D); the TS's step 2 after the edit session not attached again;
+   the creator stage's idle glance (a held clock on both dev pages); `land.mjs`/sessions need the TS dev server.
+5. The M1 refused ssh (port 22) through this check.
