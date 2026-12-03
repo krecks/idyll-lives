@@ -407,7 +407,10 @@ impl Bench {
     fn busy(&self) -> bool {
         !self.calls.is_empty()
             || self.fetching > 0
-            || self.measure.is_some()
+            || self
+                .measure
+                .as_ref()
+                .is_some_and(measure::Measure::wants_frames)
             || !self.census_asked.is_empty()
             || self.census.is_some()
     }

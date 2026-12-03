@@ -10,7 +10,7 @@
  * - `cam=orbit` (24 m round the home lot, a turn in 40 s), `wide` (80 m, 90 s), `build` (orbit in
  *   Build mode, paused), `dusk` (orbit at 10×, speed 3, from the scene's 18:00, the light changing every frame),
  *   `mirror` (the home lot's first mirror from 4.4 m, from over its room with the walls up, the camera
- *   swinging round the glass every 20 s), `mirror-still` (the same, held still in the swing's middle),
+ *   swinging round the glass every 20 s), `mirror-still` (the same, held still in the swing's middle, the game paused),
  *   `street` (the home lot from across its street, low: the house's front, the pavement, the road),
  *   `town` (the menus' town from the menu's own angle, lit for `hour`),
  *   `over` (the town view: the game's camera held `radius=` m out, 400 by default,
