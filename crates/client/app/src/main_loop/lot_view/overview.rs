@@ -216,11 +216,15 @@ impl super::LotView {
         if let Some(b) = l.bridge.take() {
             b.let_go();
         }
-        l.bridge = Some(SimBridge::start(
+        // (The lot in view asked for with the start: an edited town keeps it, most often.)
+        let view = self.viewing.map(|[x, z, w, d]| [x, z, x + w, z + d]);
+        self.started_viewing = view;
+        l.bridge = Some(SimBridge::start_in_view(
             port.clone(),
             &content,
             Source::Lot { lot, seed },
             Some(0.0),
+            view,
             self.wake.clone(),
         ));
         drop(l);

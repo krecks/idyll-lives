@@ -39,11 +39,15 @@ pub enum Crash {
 pub enum ToWorker<C = Command> {
     /// A game starts (one replaces the last: the page keeps one sim worker). Parts: the merged content, then the lot
     /// (with `seed`: a fresh lot) or the save (without). `speed`: the clock's speed from the first step (0: paused).
+    /// `view`: the lot in view already known (as a `View` asks for it, counted 0): its first world comes with the
+    /// lot's meshes, no `View` waited for.
     Init {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         seed: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         speed: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        view: Option<Region>,
     },
     /// Only checks that a save opens (an imported file); answered with `checked`. Parts: the content, the save.
     Check,

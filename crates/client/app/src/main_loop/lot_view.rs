@@ -519,6 +519,9 @@ pub struct LotView {
     viewed: bool,
     /// The plot in view as the simulation was last asked for it (x, z, w, d).
     viewing: Option<[f64; 4]>,
+    /// The region the game was started viewing (`stage_restart`): its first world has that region's meshes, so the
+    /// same region is not asked for again.
+    started_viewing: Option<[f64; 4]>,
     /// The newest world for the view with its meshes.
     world: Option<Rc<World>>,
     /// The house's placements on the lot, each with its storey, and the storey the lot shows (None: a lot just made).
@@ -2638,6 +2641,7 @@ impl LotView {
             wake: wake.clone(),
             viewed: false,
             viewing: None,
+            started_viewing: None,
             world: None,
             storeys: Vec::new(),
             storey_shown: None,
@@ -2933,7 +2937,7 @@ impl LotView {
             let Some(bridge) = &l.bridge else {
                 return false;
             };
-            let delivery = bridge.sync(now);
+            let mut delivery = bridge.sync(now);
             // The game's session hears it (and is made, once the simulation is ready and the content is in).
             if self.gallery.is_none() {
                 play::deliver(
@@ -3017,7 +3021,15 @@ impl LotView {
                     radius: DEFAULT_ORBIT.radius,
                     target: self.centre,
                 });
-                bridge.set_view(Some([x, z, x + w, z + d]));
+                // (A game started viewing this lot has its meshes already; one started viewing another, its world
+                // waits for this view's.)
+                let region = [x, z, x + w, z + d];
+                if self.started_viewing.take() != Some(region) {
+                    if delivery.world.as_ref().is_some_and(|w| w.meshes.is_some()) {
+                        delivery.world = None;
+                    }
+                    bridge.set_view(Some(region));
+                }
                 self.viewing = Some([x, z, w, d]);
                 // The street streams its chunks round the camera in a big world; chunks within 300 m of where the
                 // camera's target may go.

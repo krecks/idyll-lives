@@ -940,6 +940,19 @@ impl SimBridge {
         speed: Option<f64>,
         wake: Rc<dyn Fn()>,
     ) -> SimBridge {
+        Self::start_in_view(port, content, source, speed, None, wake)
+    }
+
+    /// `start`, with the lot in view already known (`ToWorker::Init`'s `view`): its first world comes with the lot's
+    /// meshes, as if `set_view(view)` had been asked and answered (no other view counted).
+    pub fn start_in_view(
+        port: MessagePort,
+        content: &str,
+        source: Source,
+        speed: Option<f64>,
+        view: Option<Region>,
+        wake: Rc<dyn Fn()>,
+    ) -> SimBridge {
         let inner = Rc::new(RefCell::new(Inner {
             core: Core::new(worker::now()),
             reader: None,
@@ -999,7 +1012,7 @@ impl SimBridge {
             Source::Lot { lot, seed } => (Some(seed), lot),
             Source::Save(save) => (None, save),
         };
-        let init: ToWorker = ToWorker::Init { seed, speed };
+        let init: ToWorker = ToWorker::Init { seed, speed, view };
         let _ = sab::post(
             &port,
             client_base::js::stringify(&init).as_bytes(),
