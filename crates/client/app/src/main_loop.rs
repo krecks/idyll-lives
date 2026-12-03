@@ -37,6 +37,43 @@ const GAME_KEYS: [&str; 8] = [
     " ", "Tab", "F3", "F8", "PageUp", "PageDown", "Ctrl+z", "Ctrl+y",
 ];
 
+/// Drawn frames whose GPU work may be queued at once. Without vsync Chrome stops pacing the main thread's frames: a
+/// client faster than the GPU ran ~25 frames ahead and then blocked for up to 400 ms in a full queue (FIX-P2-A).
+/// Past this the loop sleeps until the oldest is done; the queue's "work done" then calls the frame at once.
+/// (4: the work-done callback comes about a GPU frame late; 2 and 3 left the GPU waiting, U-09C.)
+const MAX_IN_FLIGHT: u32 = 4;
+
+/// The queue's "work done" for what is submitted so far, as something to await (its callback must be `Send`, which
+/// nothing of the client's loop is).
+pub(crate) fn work_done(queue: &wgpu::Queue) -> impl std::future::Future<Output = ()> + use<> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::task::{Poll, Waker};
+    #[derive(Default)]
+    struct Done {
+        done: AtomicBool,
+        waker: Mutex<Option<Waker>>,
+    }
+    let done = Arc::new(Done::default());
+    let told = done.clone();
+    queue.on_submitted_work_done(move || {
+        told.done.store(true, Ordering::Release);
+        if let Some(waker) = told.waker.lock().ok().and_then(|mut w| w.take()) {
+            waker.wake();
+        }
+    });
+    std::future::poll_fn(move |cx| {
+        if let Ok(mut waker) = done.waker.lock() {
+            *waker = Some(cx.waker().clone());
+        }
+        if done.done.load(Ordering::Acquire) {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    })
+}
+
 /// The canvas as the page shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Size {
@@ -71,6 +108,11 @@ pub struct Client {
     pub activated: bool,
     /// A frame asked for (the sound's jobs finishing wake the loop).
     pub wake: Option<Rc<dyn Fn()>>,
+    /// The client's frame at once, off the refresh (the loop's frame callback without `requestAnimationFrame`).
+    pub direct: Option<Rc<dyn Fn()>>,
+    /// Drawn frames the GPU has not done yet, and whether the loop sleeps until one is (`MAX_IN_FLIGHT`).
+    in_flight: Rc<Cell<u32>>,
+    behind: Rc<Cell<bool>>,
     pub visible: bool,
     pub focused: bool,
     pub size: Size,
@@ -145,6 +187,9 @@ impl Client {
             reduced_motion: start.reduced_motion,
             activated: false,
             wake: None,
+            direct: None,
+            in_flight: Rc::default(),
+            behind: Rc::default(),
             visible: true,
             focused: true,
             size: Size::default(),
@@ -333,6 +378,10 @@ impl Client {
     /// A frame at `now` (milliseconds on the frame callback's clock): the events since the last one acted on.
     /// Whether another frame is wanted without waiting for a message.
     fn frame(&mut self, now: f64) -> bool {
+        if self.in_flight.get() >= MAX_IN_FLIGHT {
+            self.behind.set(true);
+            return false;
+        }
         let start = worker::now();
         #[cfg(feature = "bench")]
         if crate::hooks::FAIL_FRAMES.get() {
@@ -600,8 +649,25 @@ impl Client {
                 let before = renderer.stats.frames;
                 more |= renderer.frame(now, start, draw);
                 renderer.fixed = None;
-                if let (Some(shell), true) = (&mut self.shell, renderer.stats.frames != before) {
-                    shell.drawn();
+                if renderer.stats.frames != before {
+                    if let Some(shell) = &mut self.shell {
+                        shell.drawn();
+                    }
+                    self.in_flight.set(self.in_flight.get() + 1);
+                    let (in_flight, behind, direct) = (
+                        self.in_flight.clone(),
+                        self.behind.clone(),
+                        self.direct.clone(),
+                    );
+                    let done = work_done(&renderer.gpu.queue);
+                    wasm_bindgen_futures::spawn_local(async move {
+                        done.await;
+                        in_flight.set(in_flight.get() - 1);
+                        // (At once: a refresh asked for now comes up to a display frame later.)
+                        if let (true, Some(direct)) = (behind.replace(false), direct) {
+                            direct();
+                        }
+                    });
                 }
             }
             // The dev play log: what changed, a stall, a sample of the game every 5 s.
@@ -1041,6 +1107,21 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
         });
         let mut client = looped.client.borrow_mut();
         client.wake = Some(woken.clone());
+        // The client's frame called at once, off the refresh, on the frame callback's clock (`direct`).
+        let weak = Rc::downgrade(&looped);
+        client.direct = Some(Rc::new(move || {
+            let Some(looped) = weak.upgrade().filter(|_| !stopped()) else {
+                return;
+            };
+            let Ok(mut client) = looped.client.try_borrow_mut() else {
+                return wake(&looped);
+            };
+            let more = client.frame(worker::now() - worker::time_origin());
+            drop(client);
+            if more {
+                wake(&looped);
+            }
+        }));
         if lot_view::asked(&client.url) && !shell_ui::asked(&client.url) {
             let setup = (client.prefs.settings.clone(), client.saves.clone());
             client.lot = Some(lot_view::LotView::start(
@@ -1075,22 +1156,8 @@ pub fn run(start: JsValue) -> Result<(), JsValue> {
             }
         });
         let mut client = looped.client.borrow_mut();
-        // A fixed step's frame, drawn off the refresh (`Bench::direct`): the client's frame called at once, on the
-        // frame callback's clock.
-        let weak = Rc::downgrade(&looped);
-        client.bench.direct = Some(Rc::new(move || {
-            let Some(looped) = weak.upgrade().filter(|_| !stopped()) else {
-                return;
-            };
-            let Ok(mut client) = looped.client.try_borrow_mut() else {
-                return wake(&looped);
-            };
-            let more = client.frame(worker::now() - worker::time_origin());
-            drop(client);
-            if more {
-                wake(&looped);
-            }
-        }));
+        // A fixed step's frame, drawn off the refresh (`Bench::direct`).
+        client.bench.direct = client.direct.clone();
         client.sim_probe = sim_probe::SimProbe::asked(&client.url, &client.sim, woken);
         if jobs_probe::asked(&client.url) {
             let (link, files, url) = (

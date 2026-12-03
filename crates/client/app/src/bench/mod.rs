@@ -18,12 +18,8 @@ use client_web::events::{Input, PointerKind};
 use client_web::worker::{self, Link, ToShell};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
-use std::future::Future;
-use std::pin::Pin;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll, Waker};
 
 thread_local! {
     /// The playback's dice in a fixed-step run (None: the browser's).
@@ -150,30 +146,6 @@ pub enum Step {
     /// Work the frames before started is not done: the game's frame at the last frame's clock, nothing drawn, no
     /// ticks asked for.
     Hold(f64),
-}
-
-/// The queue's "work done" as something to await: its callback must be `Send`, which nothing of the client's loop is.
-#[derive(Default)]
-struct Done {
-    done: AtomicBool,
-    waker: Mutex<Option<Waker>>,
-}
-
-struct WhenDone(Arc<Done>);
-
-impl Future for WhenDone {
-    type Output = ();
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        if let Ok(mut waker) = self.0.waker.lock() {
-            *waker = Some(cx.waker().clone());
-        }
-        if self.0.done.load(Ordering::Acquire) {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
-    }
 }
 
 /// What a fetch was for.
@@ -662,16 +634,9 @@ impl Bench {
         if let (true, Some(direct)) = (counted, self.direct.clone()) {
             let (busy, waited) = (self.gpu_busy.clone(), self.waited[1].clone());
             busy.set(true);
-            let done = Arc::new(Done::default());
-            let told = done.clone();
-            renderer.gpu.queue.on_submitted_work_done(move || {
-                told.done.store(true, Ordering::Release);
-                if let Some(waker) = told.waker.lock().ok().and_then(|mut w| w.take()) {
-                    waker.wake();
-                }
-            });
+            let done = crate::main_loop::work_done(&renderer.gpu.queue);
             wasm_bindgen_futures::spawn_local(async move {
-                WhenDone(done).await;
+                done.await;
                 busy.set(false);
                 waited.set(waited.get() + worker::now() - end);
                 direct();
