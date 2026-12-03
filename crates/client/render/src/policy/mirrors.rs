@@ -79,6 +79,46 @@ impl Default for Reflection {
 }
 
 impl Reflection {
+    /// What can be seen through a glass (its `centre`, `normal` and `corners`, game space) from `eye` (`view5`): the
+    /// four planes from the eye's mirror image through its edges, and the glass's own.
+    pub fn view_through(
+        &mut self,
+        centre: [f64; 3],
+        n: [f64; 3],
+        corners: &[[f64; 3]; 4],
+        eye: [f64; 3],
+    ) {
+        let c = centre;
+        let behind = (0..3).map(|k| (eye[k] - c[k]) * n[k]).sum::<f64>();
+        let image: [f64; 3] = std::array::from_fn(|k| eye[k] - 2.0 * behind * n[k]);
+        // A point surely seen: past the glass's middle on the line from the image.
+        let seen: [f64; 3] = std::array::from_fn(|k| 2.0 * c[k] - image[k]);
+        let mut k = 0;
+        for i in 0..4 {
+            let a: [f64; 3] = std::array::from_fn(|j| corners[i][j] - image[j]);
+            let b: [f64; 3] = std::array::from_fn(|j| corners[(i + 1) % 4][j] - image[j]);
+            let p = [
+                a[1] * b[2] - a[2] * b[1],
+                a[2] * b[0] - a[0] * b[2],
+                a[0] * b[1] - a[1] * b[0],
+            ];
+            let length = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+            if length < 1e-9 {
+                continue;
+            }
+            let mut p = p.map(|v| v / length);
+            let mut d = -(p[0] * image[0] + p[1] * image[1] + p[2] * image[2]);
+            if p[0] * seen[0] + p[1] * seen[1] + p[2] * seen[2] + d < 0.0 {
+                (p, d) = (p.map(|v| -v), -d);
+            }
+            self.planes[k] = [p[0] as f32, p[1] as f32, p[2] as f32, d as f32];
+            k += 1;
+        }
+        let d = -(n[0] * c[0] + n[1] * c[1] + n[2] * c[2]);
+        self.planes[k] = [n[0] as f32, n[1] as f32, n[2] as f32, d as f32];
+        self.plane_count = k + 1;
+    }
+
     /// Which of the first `count` residents stand where the glass shows them (`shows`).
     pub fn sees_residents(&mut self, residents: Option<Residents>, count: usize) {
         self.shows = 0;
@@ -306,5 +346,28 @@ mod tests {
         // Marked again at once: held to a small glass's 12 a second.
         assert!(!r.draw_now(1010.0, 0.0, true, false, &vp, None));
         assert!(r.draw_now(1000.0 + 1000.0 / 12.0, 0.0, false, false, &vp, None));
+    }
+
+    /// The view through a glass (1 m square at z = 0, facing +z) from an eye in front of it: one standing before it
+    /// is shown, one behind the glass or far off to the side is not.
+    #[test]
+    fn a_glass_shows_only_who_stands_in_its_view() {
+        let corners = [
+            [-0.5, 1.0, 0.0],
+            [0.5, 1.0, 0.0],
+            [0.5, 2.0, 0.0],
+            [-0.5, 2.0, 0.0],
+        ];
+        let mut r = Reflection::default();
+        r.view_through([0.0, 1.5, 0.0], [0.0, 0.0, 1.0], &corners, [0.0, 1.6, 3.0]);
+        assert_eq!(r.plane_count, 5);
+        let heads = [0.0, 1.7, 1.5, 0.0, 1.7, -1.0, 9.0, 1.7, 1.0];
+        let residents = Residents {
+            heads: &heads,
+            visible: &[1, 1, 1],
+            posed: true,
+        };
+        r.sees_residents(Some(residents), 3);
+        assert_eq!((r.shows, r.shows_anyone), (0b001, true));
     }
 }
