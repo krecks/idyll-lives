@@ -218,3 +218,20 @@ game step, Creation and the menus faster than the TS production build.
 4. As before, not P4: throughput fps/p99 (FIX-P2-A, U-08D); the TS's step 2 after the edit session not attached again;
    the creator stage's idle glance (a held clock on both dev pages); `land.mjs`/sessions need the TS dev server.
 5. The M1 refused ssh (port 22) through this check.
+
+## check:P4e (editor) (2026-12-03): after U-08G
+
+Editor speed only; every other area carries over from check:P4d (no input of theirs changed but the editor's stage
+remake). On `port/p4-edit` 268aabf2f (U-08G: 38168baf0, 5400cfe2a, ba94b760e, 6cedf3628), this Mac (the M1 refused
+ssh), the release bench build in both thread modes against the TS dev server, the edit session three rounds with the
+before build (2e0bb6041) alternated: render-plan/notes/U-08G.md.
+
+| Area | Met? | How it was checked, what holds back |
+|---|---|---|
+| Editor (layout, town editor, cards, ghosts, land palette) | **No: as fast** (closer) | 10 of 14 edits beat the TS dev server in both modes (Move the town 3.36 / 3.37 s against 5.85; build-up village now 1.08 / 1.02 against 1.12). **Still behind, town shown: swap a park 0.85 / 0.83 s against 0.69 (built again 1.33 / 1.43 against 1.32), undo 0.97 / 1.02 against 0.90, clear 1.02 / 1.02 against 0.96, remove a lot 1.05 / 1.05 against 0.95**; built again those three at or ahead of the TS (main-thread clear +0.03 s). Pictures before/after unchanged (the edit session's shots paired in every round) |
+| Checks on the after build | **Yes** | `rs-fit.mjs` 46/46 both modes; `rs-setup.mjs` 27/27 both; `create.mjs --client rs` clean both (the worker's first run lost step 3's wheel zoom to a tag under the pointer, as the TS once in check:P4d; clean again); `land.mjs --client rs` no faults both; nextest 3,747/3,747; clippy `--workspace --all-targets -D warnings` clean; `cargo fmt --check` clean; `ci-wasm-size.sh` passes (release build: client 7,478,408 B gzip, +1,042 B on check:P4d) |
+
+**P4 is not met**: the editor's speed alone holds it back, now by 0.15 s on swap a park and 0.05–0.11 s on the town
+shown of undo, clear and remove a lot. What is left is the new game's `World::new` and the town worker's assemble the
+TS does not do (its stage shows the settle's preview); closing it means relaying the stage from the settled draft while
+the sim starts behind it.

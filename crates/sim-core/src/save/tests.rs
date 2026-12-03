@@ -389,7 +389,9 @@ pub(super) fn numbers_out_of_range_load_in_range() {
     // serde_json's `float_roundtrip` (on in a whole-workspace build: client-game, client-worldgen, sim-worker) refuses
     // a number past f32's range at the parse: no infinity reaches the loader, the save is refused.
     if serde_json::from_str::<f32>("1e39").is_err() {
-        let err = World::from_save_json(CONTENT, &json).err().map(|e| e.to_string());
+        let err = World::from_save_json(CONTENT, &json)
+            .err()
+            .map(|e| e.to_string());
         assert!(err.is_some_and(|e| e.contains("number out of range")));
         return;
     }

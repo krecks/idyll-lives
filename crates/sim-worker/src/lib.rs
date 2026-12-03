@@ -324,7 +324,7 @@ fn hear(data: &JsValue) {
     };
     let part = |i: usize| parts.get(i).and_then(sab::text).unwrap_or_default();
     match message {
-        ToWorker::Init { seed, speed } => start(&part(0), &part(1), seed, speed),
+        ToWorker::Init { seed, speed, view } => start(&part(0), &part(1), seed, speed, view),
         ToWorker::Check => check(&part(0), &part(1)),
         ToWorker::DebugCrash { what } => debug_crash(what),
         message => SIM.with(|s| s.borrow_mut().hear(message)),
@@ -748,7 +748,13 @@ fn step() {
 }
 
 /// A game starts: each phase says it is under way (the client gives up on a start only when it stalls).
-fn start(content: &str, source: &str, seed: Option<f64>, speed: Option<f64>) {
+fn start(
+    content: &str,
+    source: &str,
+    seed: Option<f64>,
+    speed: Option<f64>,
+    view: Option<[f64; 4]>,
+) {
     say(&wire(json!({ "type": "starting" }), &[]), &[]);
     DOING.set(if seed.is_none() {
         Doing::LoadingSave
@@ -796,6 +802,8 @@ fn start(content: &str, source: &str, seed: Option<f64>, speed: Option<f64>) {
         // another count, so a second game in the page would never see its first world.)
         *s = Sim {
             view_seq: 0.0,
+            region: region(view),
+            viewed: view.is_some(),
             looping: true,
             sent_object: -1.0,
             world_at: f64::NEG_INFINITY,

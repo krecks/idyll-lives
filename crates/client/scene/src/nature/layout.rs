@@ -645,6 +645,22 @@ pub struct LandscapeLayout<'w> {
     palette: TerrainPalette,
     wood_blocks: Option<Vec<Option<WoodBlock>>>,
     flower_blocks: Option<Vec<Option<FlowerBlock>>>,
+    /// `relayout`'s land measured before, with the field it was measured on and whether the built field was there:
+    /// taken on again by `adopt_land` when the field is the same (`measure_land` is the whole land's).
+    measured: Option<(Land, bool, Measures)>,
+}
+
+/// What `measure_land` makes of the height field (and the built field's zones).
+struct Measures {
+    wet_sd: Option<Vec<f32>>,
+    edge_wet: Option<Vec<u8>>,
+    edge_rims: Option<Vec<u16>>,
+    exits: Vec<LandExit>,
+    round: OnceCell<Option<(WaterGrid, WaterGrid)>>,
+    field_water: LandWater,
+    field_top: f64,
+    cover_seen: Option<Vec<u8>>,
+    field_zones: Option<ZoneField>,
 }
 
 impl<'w> LandscapeLayout<'w> {
@@ -732,6 +748,7 @@ impl<'w> LandscapeLayout<'w> {
             palette,
             wood_blocks: None,
             flower_blocks: None,
+            measured: None,
             land,
         };
         // (A world with a height field is drawn from it from the start, its roads laid on it.)
@@ -954,6 +971,21 @@ impl<'w> LandscapeLayout<'w> {
         let before = self.laid_out;
         let field = self.height_field().cloned();
         let drawn = self.terrain_field.clone();
+        // (Its measures kept for the same land: `adopt_land`.)
+        self.measured = field.clone().map(|f| {
+            let m = Measures {
+                wet_sd: self.wet_sd.take(),
+                edge_wet: self.edge_wet.take(),
+                edge_rims: self.edge_rims.take(),
+                exits: std::mem::take(&mut self.exits),
+                round: std::mem::take(&mut self.round),
+                field_water: self.field_water,
+                field_top: self.field_top,
+                cover_seen: self.cover_seen.take(),
+                field_zones: self.field_zones.take(),
+            };
+            (f, self.built.is_some(), m)
+        });
         self.laid_out = world;
         let big = world
             .meta
@@ -963,6 +995,7 @@ impl<'w> LandscapeLayout<'w> {
         self.built = big.then(|| Self::built_field(world, self.w, self.d));
         self.passes = town_exits(world);
         self.set_land(None);
+        self.measured = None;
         self.roads = self.lay_roads(world);
         let now = self.height_field()?;
         let (cols, rows) = (now.cols, now.rows);
@@ -1343,7 +1376,18 @@ impl<'w> LandscapeLayout<'w> {
             .as_ref()
             .map(|s| lots_filled(s, world.plots.len()));
         self.cover_seen = None;
-        self.measure_land(None);
+        // (The land `relayout` measured before, the same: its measures again, as `measure_land` would make them.)
+        match self.measured.take() {
+            Some((f, built, m))
+                if built == self.built.is_some() && self.height_field() == Some(&f) =>
+            {
+                (self.wet_sd, self.edge_wet, self.edge_rims) = (m.wet_sd, m.edge_wet, m.edge_rims);
+                (self.exits, self.round) = (m.exits, m.round);
+                (self.field_water, self.field_top) = (m.field_water, m.field_top);
+                (self.cover_seen, self.field_zones) = (m.cover_seen, m.field_zones);
+            }
+            _ => self.measure_land(None),
+        }
     }
 
     /// The land (m) inside the world as its terrain draws it: `terrain_field`, or the field's where a stroke still
