@@ -166,6 +166,8 @@ struct SeenLot<'a> {
     camera: &'a PlayCamera,
     folk: Folk<'a>,
     boxes: &'a [PickBox],
+    /// The food and dishes' boxes (`ItemLayer.placed`).
+    items: &'a [PickBox],
     /// The plot's view as drawn (None: no lot yet): the storey a pick meets.
     view: Option<PlotView>,
     css: (f64, f64),
@@ -181,12 +183,11 @@ impl Seen for SeenLot<'_> {
 
     fn pick(&self, x: f64, y: f64) -> Pick {
         let (o, d) = self.camera.camera.ray(x, y, self.css.0, self.css.1);
-        // shortcut: no food or dishes, as R-11's picking has them (the items' boxes are R-21's).
         let storeys: &dyn Storeys = match &self.view {
             Some(v) => v,
             None => &Ground,
         };
-        let hit = Picker::default().pick(o, d, storeys, self.boxes, &[]);
+        let hit = Picker::default().pick(o, d, storeys, self.boxes, self.items);
         Pick {
             ground: hit.ground.map(|g| [g.x, g.z]),
             object_id: hit.object_id,
@@ -639,6 +640,7 @@ impl LotView {
             camera: &self.play,
             folk: Folk::of(self.life.as_ref(), self.world.as_deref(), self.land_seen()),
             boxes: self.build.boxes(),
+            items: self.contents.as_ref().map_or(&[], |c| &c.item_boxes),
             view: self.view,
             css: self.build.css(),
             town: self.town.0,

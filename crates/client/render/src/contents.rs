@@ -417,6 +417,8 @@ pub struct Contents {
     mould: usize,
     /// The items' placements now.
     items: Vec<usize>,
+    /// The items' pick boxes (`ItemLayer.placed`): a plate on a table is picked before the table.
+    pub item_boxes: Vec<crate::interact::pick::PickBox>,
     /// The storey each thing is on (by id), and each copy's placement with its thing's storey and whether it is a
     /// flight of stairs down: the copies of the things on storeys not shown are out of sight (`set_storey`).
     on: HashMap<i64, f64>,
@@ -706,6 +708,7 @@ impl Contents {
             item_models,
             mould,
             items: Vec::new(),
+            item_boxes: Vec::new(),
             on,
             down,
             levels,
@@ -892,6 +895,19 @@ impl Contents {
             shown_items(items, content, view),
             &height,
         );
+        self.item_boxes = (built.placed.iter())
+            .map(|p| crate::interact::pick::PickBox {
+                id: p.id,
+                min_x: p.min_x,
+                min_z: p.min_z,
+                max_x: p.max_x,
+                max_z: p.max_z,
+                y0: p.y0,
+                bottom: 0.0,
+                height: p.height,
+                hidden: false,
+            })
+            .collect();
         for (model, matrices) in &built.models {
             let Some(&Some((template, _))) = self.item_models.get(model) else {
                 continue;
