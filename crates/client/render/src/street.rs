@@ -221,9 +221,13 @@ struct Planned {
 }
 
 /// The viewed lot's own share: its parts, and its porches' lamps by the look bits of the wall each goes with.
+#[derive(Default)]
 struct LotShare {
     parts: Vec<Part>,
     porches: Vec<(u32, Vec<Part>)>,
+    /// Its ground in the chunk (its paths, the town's paving on it), in the street's frame: hidden with the rest while
+    /// its basement is in view, as the TS's lot ground.
+    ground: Vec<Part>,
 }
 
 /// A pane set: where its vertices are in its group's pane mesh, and whether they are in the lit glass now.
@@ -639,7 +643,7 @@ fn name_flags(name: &str) -> u32 {
     if name.contains("|cast") {
         f |= flags::CASTS_SUN;
     }
-    if name.starts_with("ground|") || name.starts_with("lotground|") {
+    if name.starts_with("ground|") {
         // (The ground layers as the lot's own: in its lamps' light.)
         f &= !flags::NO_LAMPS;
     }
@@ -1201,18 +1205,25 @@ impl Street {
         ];
         parts.extend(own.into_iter().filter_map(|(n, p)| Some((n, p?))));
         // The ground layers as the lot draws its own; road paint in the plain finish over the road.
-        // (The viewed lot's own after, as the TS's lot draws its paths and the town's paving on it.)
-        let lot_ground = plan.lot_ground.iter().map(|g| ("lot", g));
-        for (on, g) in plan.ground.iter().map(|g| ("", g)).chain(lot_ground) {
+        let mut ground_part = |g: &client_scene::street::GroundLayer| {
             let (kind, slot) = if g.paint {
                 (Kind::Decal, plain)
             } else {
                 (Kind::Opaque, slot_of(&g.material).0)
             };
-            if let Some(p) = part_of(&g.geo, kind, slot, g.paint || g.toned, 1.0) {
-                parts.push((format!("{on}ground|{}|{}", g.name, g.material), p));
+            part_of(&g.geo, kind, slot, g.paint || g.toned, 1.0)
+        };
+        for g in &plan.ground {
+            if let Some(p) = ground_part(g) {
+                parts.push((format!("ground|{}|{}", g.name, g.material), p));
             }
         }
+        // (The viewed lot's own goes with its share, as the TS's lot draws its paths and the town's paving on it.)
+        let lot_ground: Vec<Part> = plan
+            .lot_ground
+            .iter()
+            .filter_map(&mut ground_part)
+            .collect();
         let panes = |g: &Geo| panes_of(g, dark);
         let homes = plan
             .silhouettes
@@ -1225,7 +1236,7 @@ impl Street {
             .iter()
             .map(|(t, sets)| (t.clone(), sets.iter().map(panes).collect()))
             .collect();
-        let lot = plan.lot.map(|lot| {
+        let mut lot = plan.lot.map(|lot| {
             let mut parts: Vec<Part> = lot
                 .silhouettes
                 .parts
@@ -1246,8 +1257,15 @@ impl Street {
                     (p.look, l)
                 })
                 .collect();
-            LotShare { parts, porches }
+            LotShare {
+                parts,
+                porches,
+                ground: Vec::new(),
+            }
         });
+        if !lot_ground.is_empty() {
+            lot.get_or_insert_default().ground = lot_ground;
+        }
         let bytes = parts.iter().map(|(_, p)| part_bytes(p)).sum();
         Planned {
             key: key.to_string(),
@@ -2028,6 +2046,11 @@ impl Street {
             share.parts.clone(),
             share.porches.iter().map(|(l, p)| (*l, p.clone())).collect(),
         );
+        let ground: Vec<(Part, u32)> = share
+            .ground
+            .iter()
+            .map(|p| (p.clone(), name_flags("ground|")))
+            .collect();
         let (fences, hedges) = self.lot_fences();
         // (The lot's fences last of its parts: their mesh is the last made.)
         let mut ours = fences
@@ -2074,6 +2097,11 @@ impl Street {
             added
                 .instances
                 .extend(lot.side_place(gpu, region, &near, &hedges, f));
+        }
+        // (Its ground in the street's frame, lowered as the chunks' ground is.)
+        if let Some(up) = add_parts(lot, gpu, region, ground, false, false, &self.lifted()) {
+            added.meshes.extend(up.added.meshes);
+            added.instances.extend(up.added.instances);
         }
         let mut lamps = Vec::new();
         for (look, p) in porches {
