@@ -198,10 +198,12 @@ pub(super) async fn build(
             Some(scene.templates[t].clone())
         };
         let far_parts = if far { make(&far_key) } else { None };
-        if lod == 1 && far_parts.is_some() && key == FOLIAGE[HEDGE] {
-            if let Some(full) = make(&key) {
-                street.borrow_mut().set_model(LOT_HEDGE, full, None);
-            }
+        if lod == 1
+            && far_parts.is_some()
+            && key == FOLIAGE[HEDGE]
+            && let Some(full) = make(&key)
+        {
+            street.borrow_mut().set_model(LOT_HEDGE, full, None);
         }
         // (Low's far version everywhere: the full one only where there is none.)
         let (near_parts, far_parts) = match (lod, far_parts) {
