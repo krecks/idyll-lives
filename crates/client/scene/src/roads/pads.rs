@@ -125,9 +125,21 @@ pub fn pad_geometry(
     };
     let up: V3 = [0.0, 1.0, 0.0];
     // Which pad holds a point (the highest), and the land beside a lot.
+    // (Pads by 16 m cell: a town's edges asked each pad otherwise.)
+    const CELL: f64 = 16.0;
+    let cell = |v: f64| (v / CELL).floor() as i64;
+    let mut by_cell: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    for (n, q) in pads.iter().enumerate() {
+        for i in cell(q.x - 1e-6)..=cell(q.x + q.w + 1e-6) {
+            for j in cell(q.z - 1e-6)..=cell(q.z + q.d + 1e-6) {
+                by_cell.entry((i, j)).or_default().push(n);
+            }
+        }
+    }
     let pad_at = |x: f64, z: f64, not: usize| -> f64 {
         let mut best = f64::NEG_INFINITY;
-        for (n, q) in pads.iter().enumerate() {
+        for &n in by_cell.get(&(cell(x), cell(z))).map_or(&[][..], |v| &v[..]) {
+            let q = &pads[n];
             if n != not
                 && x >= q.x - 1e-6
                 && x <= q.x + q.w + 1e-6
