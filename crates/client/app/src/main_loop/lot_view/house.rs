@@ -24,6 +24,14 @@ use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::nature::{Decor, PETALS, View as DecorView, nature_decor};
 use std::collections::HashSet;
 
+/// What of the house drawn lives on with the lot: its door leaves, and its roof's ridge and top for the doves
+/// (`client_scene::birds::roof_ridge`, drawn space).
+#[derive(Default)]
+pub struct Kept {
+    pub doors: Vec<HouseDoor>,
+    pub ridge: (Vec<f64>, Option<f64>),
+}
+
 /// A door leaf of the house drawn (`swingDoors`' doors): its placements, the storey's lift, how it turns.
 pub struct HouseDoor {
     placed: Vec<usize>,
@@ -383,7 +391,7 @@ pub fn add(
     looks: HouseLooks,
     material: &dyn Fn(&str) -> Option<MaterialEntry>,
     layers: bool,
-) -> (Vec<(usize, f64)>, Garden, Vec<HouseDoor>) {
+) -> (Vec<(usize, f64)>, Garden, Kept) {
     let mut structure = structure(world);
     let [x, z, w, d] = plot;
     let layout = StoreyLayout {
@@ -492,6 +500,8 @@ pub fn add(
     let mut levels = Vec::new();
     let mut decor = Vec::new();
     let mut leaves = Vec::new();
+    // (The roofs' vertices, drawn space: the ridge the doves sit on.)
+    let mut roof_points: Vec<[f64; 3]> = Vec::new();
     for &(k, shift) in &storeys {
         let first = scene.placed.len();
         // No roof where a room upstairs stands on this one (the ground covers the whole basement).
@@ -535,6 +545,11 @@ pub fn add(
             put(scene, part, None, &at);
             if part.roof {
                 roofs.extend(before..scene.placed.len());
+                let p = part.geo.pos();
+                roof_points.extend(
+                    (0..p.len() / 3)
+                        .map(|i| [p[i * 3], p[i * 3 + 1] + at[13], p[i * 3 + 2] + at[14]]),
+                );
             }
         }
         for door in &plan.doors {
@@ -596,7 +611,19 @@ pub fn add(
         }
     }
     // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`, R-17.)
-    (levels, decor, leaves)
+    let ridge = client_scene::birds::roof_ridge(|f| {
+        for &[x, y, z] in &roof_points {
+            f(x, y, z);
+        }
+    });
+    (
+        levels,
+        decor,
+        Kept {
+            doors: leaves,
+            ridge,
+        },
+    )
 }
 
 /// Places the garden dressing `decor` (`add`'s) with the models `templates` names, each copy turned and scaled as

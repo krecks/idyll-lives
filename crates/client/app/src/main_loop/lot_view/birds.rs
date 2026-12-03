@@ -128,6 +128,8 @@ pub struct BirdDraw {
     shown: [bool; 5],
     /// Each species' parts' matrices as last placed (placed again when it is shown).
     last: [[Vec<f32>; 5]; 5],
+    /// The plants' wind this frame: its clock (s, `Frame::wind_s`) and strength (`Lot::wind`).
+    pub wind: [f64; 2],
 }
 
 impl BirdDraw {
@@ -139,6 +141,7 @@ impl BirdDraw {
             ids: Default::default(),
             shown: [false; 5],
             last: Default::default(),
+            wind: [0.0, 1.0],
         }
     }
 
@@ -270,10 +273,9 @@ impl BirdView for BirdDraw {
             .push(Pending::Part(species as usize, part, m.to_vec()));
     }
 
-    /// shortcut: the plants' wind sway is not read (0: the birds sit still on a swaying branch); read the wind's
-    /// `wind_sway_at` once the plants' wind is in the frame block's terms here.
-    fn sway(&self, _x: f64, _z: f64) -> f64 {
-        0.0
+    /// The plants' sway at (x, z) per m² of height, as the wind shader bends them (`windSway`).
+    fn sway(&self, x: f64, z: f64) -> f64 {
+        client_scene::nature::decor::wind_sway_at(self.wind[0], self.wind[1], x, z)
     }
 
     fn dispose(&mut self) {}
@@ -305,9 +307,8 @@ pub fn street_plants(street: &Street, assets: &Manifest) -> Vec<PlantPlacement> 
 }
 
 /// Where the birds live round the viewed lot `view` of `world` at `hour`: its garden dressing (`garden`), the garden
-/// things outdoors, the street's plants, the woods within `range` (`GameBirds.settle`).
-///
-/// shortcut: no roof ridge (its roof is not drawn, R-05): the doves keep to the plants; add it with the lot's roof.
+/// things outdoors, the street's plants, the woods within `range`, the viewed house's roof ridge and top (`ridge`:
+/// `roof_ridge`'s; `GameBirds.settle`).
 #[allow(clippy::too_many_arguments)]
 pub fn habitat(
     world: Rc<WorldStructure>,
@@ -319,6 +320,7 @@ pub fn habitat(
     land: Option<&LandscapeLayout>,
     range: f64,
     hour: f64,
+    (ridge, roof_top): (Vec<f64>, Option<f64>),
 ) -> BirdHabitat {
     let woods = land.map_or_else(Vec::new, |l| {
         l.woods_near(
@@ -338,8 +340,8 @@ pub fn habitat(
         world,
         view: Some(view),
         plants: Rc::new(plants),
-        ridge: Vec::new(),
-        roof_top: None,
+        ridge,
+        roof_top,
         house_top: Rc::new(move |p| {
             p.house.map_or(0.0, |house| {
                 planner.roof_top(&client_scene::house::FarPlot {

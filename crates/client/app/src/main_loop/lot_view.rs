@@ -180,7 +180,7 @@ type Built = (
     (
         Vec<(usize, f64)>,
         Vec<client_scene::nature::PlantPlacement>,
-        Vec<house::HouseDoor>,
+        house::Kept,
     ),
 );
 
@@ -536,6 +536,8 @@ pub struct LotView {
     /// The house's door leaves (`swingDoors`), and the doors and gates heard opening or falling shut since the world's
     /// sound last looked (`doorSounds`).
     doors: Vec<house::HouseDoor>,
+    /// The viewed house's roof ridge and top, for the doves (`roof_ridge`).
+    ridge: (Vec<f64>, Option<f64>),
     pub(super) doors_heard: Vec<client_base::render_types::DoorSound>,
     /// The house in view drawn whole from the town view (`townWhole`: past `TOWN_FROM`): walls up, roof on, every
     /// storey from the ground up, the things in its rooms left out.
@@ -1202,7 +1204,7 @@ async fn build(
     }
     // The house (S-01) on every storey: floors and walls, its wall parts cut by the wall mode in view (H-03); they
     // cast whole. (The storeys above the one in view are kept out of sight on the made lot: `show_storey`.)
-    let (mut storeys, decor, doors) =
+    let (mut storeys, decor, kept) =
         house::add(&mut scene, &world, plot, &content, looks, &material, layers);
     if pace().await {
         return Ok(None);
@@ -1439,7 +1441,7 @@ async fn build(
             lamps,
             Some(contents),
             Some(lawn),
-            (storeys, garden, doors),
+            (storeys, garden, kept),
         ),
         things,
         star,
@@ -1929,7 +1931,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             LotLamps::none(),
             None,
             None,
-            (Vec::new(), Vec::new(), Vec::new()),
+            (Vec::new(), Vec::new(), house::Kept::default()),
         ),
         (g.alpha, g.beta, radius, target, 0.8, 0.1),
     ))
@@ -2018,7 +2020,7 @@ async fn dev_page(
             LotLamps::none(),
             None,
             None,
-            (Vec::new(), Vec::new(), Vec::new()),
+            (Vec::new(), Vec::new(), house::Kept::default()),
         ),
         (orbit.0, orbit.1, orbit.2, orbit.3, fov, near),
         running,
@@ -2663,6 +2665,7 @@ impl LotView {
             storey_shown: None,
             gates_at: 0.0,
             doors: Vec::new(),
+            ridge: (Vec::new(), None),
             doors_heard: Vec::new(),
             whole: false,
             garden: Rc::default(),
@@ -3662,7 +3665,7 @@ impl LotView {
                     placed,
                     mut contents,
                     lawn,
-                    (storeys, garden, doors),
+                    (storeys, garden, kept),
                 ) = l.scene.take().expect("there");
                 scene.mirror_quality =
                     client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
@@ -3952,7 +3955,10 @@ impl LotView {
                         self.contents = contents;
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
                         (self.storeys, self.storey_shown) = (storeys, None);
-                        self.doors = doors;
+                        self.doors = kept.doors;
+                        // (The doves' ridge is the new house's: the birds settle again.)
+                        self.ridge = kept.ridge;
+                        self.birds_for = None;
                         (self.garden, self.birds_for) = (Rc::new(garden), None);
                     }
                     Err(why) => {
@@ -4278,8 +4284,25 @@ impl LotView {
                             self.ground.as_ref().map(|g| &g.layout),
                             q.range,
                             (self.minute / 60.0) % 24.0,
+                            // (The house is drawn the pad lower than the birds' game heights.)
+                            {
+                                let pad = s.pad().unwrap_or(0.0);
+                                let (ridge, top) = &self.ridge;
+                                let ridge = ridge.chunks(3).flat_map(|p| [p[0], p[1] + pad, p[2]]);
+                                (ridge.collect(), top.map(|t| t + pad))
+                            },
                         ));
+                        web_sys::console::log_1(
+                            &format!(
+                                "[client] the birds' habitat: a roof ridge of {} perches",
+                                self.ridge.0.len() / 3
+                            )
+                            .into(),
+                        );
                     }
+                    // The plants' wind as drawn: a bird on a branch sways with it.
+                    let clock = renderer.held_wind.unwrap_or(renderer.shown_ms() / 1000.0);
+                    life.view.wind = [clock, f64::from(lot.wind)];
                     life.set_visible(!menus);
                     let pad = s.pad().unwrap_or(0.0);
                     let eye = camera.eye.map(f64::from);
@@ -4294,7 +4317,8 @@ impl LotView {
                         seed: Vec::new(),
                         seed_count: 0,
                         calm: self.reduced_motion,
-                        roof: false,
+                        // (The viewed house's roof is drawn only whole, from the town view.)
+                        roof: self.whole,
                     });
                     changed |= life.view.flush(
                         lot,
