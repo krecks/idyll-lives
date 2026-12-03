@@ -581,7 +581,7 @@ function benchHelpers() {
         const areas = e.draft.open?.areas ?? [];
         const target = e.step === 'layout' ? app.layout : app.world;
         const shown = target?.draft?.open?.areas ?? [];
-        return { step: e.step, hint: e.hintText, note: e.note, settling: e.settling, timings: [...e.timings], blocking: e.issues.blocking.map((i) => i.text), warnings: e.issues.warnings.length, edits: e.edits, selected: e.selected, slots: e.draft.slots.length, roads: e.draft.roads.length, areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z })), shownAreas: shown.length, edited: target?.edited, worldKey: app.world?.key ?? null };
+        return { step: e.step, hint: e.hintText, note: e.note, settling: e.settling, timings: [...e.timings], blocking: e.issues.blocking.map((i) => i.text), warnings: e.issues.warnings.length, edits: e.edits, selected: e.selected, slots: e.draft.slots.length, roads: e.draft.roads.length, areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z })), shownAreas: shown.length, edited: target?.edited, worldKey: app.world?.key ?? null, layoutEdits: app.layout?.history?.edits ?? null, layoutRoads: app.layout ? (app.layout.history?.draft ?? app.layout.plan ?? app.layout.proposal.plan).roads.length : null };
       },
     };
     return true;
@@ -849,7 +849,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
     if (!(await untilSettled(page))) fault(`${renderer} edit: ${what}: the town not built again within 60 s`);
     const s = await state();
     const last = s.timings[s.timings.length - 1];
-    if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)`);
+    if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)${s.layoutEdits != null ? `; the layout ${s.layoutEdits} edits, ${s.layoutRoads} roads` : ''}`);
     return s;
   };
   const tool = async (id) => {
@@ -1945,7 +1945,7 @@ try {
         await page.waitForTimeout(2500);
         await untilSettled(page);
         const back = await page.evaluate(() => window.__bench.state());
-        console.log(`create: ${renderer}: back in step 2: ${back.roads} roads, ${back.edits} edits; problems: ${back.blocking.length} blocking${back.blocking.length ? ` (${back.blocking.join('; ')})` : ''}, ${back.warnings} warnings`);
+        console.log(`create: ${renderer}: back in step 2: ${back.roads} roads, ${back.edits} edits; problems: ${back.blocking.length} blocking${back.blocking.length ? ` (${back.blocking.join('; ')})` : ''}, ${back.warnings} warnings${back.layoutEdits != null ? `; the layout kept ${back.layoutEdits} edits, ${back.layoutRoads} roads` : ''}`);
         await layoutReady(page);
         await page.waitForTimeout(800);
         await page.getByRole('button', { name: /Build the town/ }).click();

@@ -156,3 +156,36 @@ fn a_road_picked_offers_its_kinds_and_removal_and_takes_a_new_name() {
     page.click(&problem);
     assert!(page.asks.contains(&EditAsk::Go(true, 0)));
 }
+
+#[test]
+fn a_name_field_left_after_another_street_is_picked_renames_nothing() {
+    let road = |name: &str| {
+        Picked::Road(RoadPicked {
+            name_label: "Street name",
+            name: name.into(),
+            ..RoadPicked::default()
+        })
+    };
+    let mut page = Page::new(Editor {
+        tools: tools(),
+        picked: road("Bench Street"),
+        picked_key: "Some(Road(1))".into(),
+        ..Editor::default()
+    });
+    // (The field still focused after its name was taken, as after Enter; then another street picked on the stage, and
+    // the field left.)
+    let field = page.find(|n| Page::attr(n, "class").is_some_and(|c| c.contains("rename")));
+    page.ui.heard(crate::a11y::Heard::Focus(field.id, true));
+    page.frame();
+    page.editor.picked = road("Elm Drive");
+    page.editor.picked_key = "Some(Road(2))".into();
+    page.frame();
+    page.ui.heard(crate::a11y::Heard::Focus(field.id, false));
+    page.frame();
+    page.frame();
+    assert!(
+        !page.asks.iter().any(|a| matches!(a, EditAsk::Rename(_))),
+        "{:?}",
+        page.asks
+    );
+}
