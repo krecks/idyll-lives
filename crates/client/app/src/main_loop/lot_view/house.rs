@@ -15,13 +15,110 @@ use client_game::bridge::World;
 use client_render::gpu::instances::flags;
 use client_render::gpu::meshes::Vertex;
 use client_render::lot::{Kind, Scene, Surface};
+use client_scene::doors;
 use client_scene::geometry::Geo;
 use client_scene::house::{
-    HouseLooks, HousePart, HousePlanner, HouseSurface, StoreyBuild, materials,
+    DoorAxis, HouseLooks, HousePart, HousePlanner, HouseSurface, StoreyBuild, materials,
 };
 use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::nature::{Decor, PETALS, View as DecorView, nature_decor};
 use std::collections::HashSet;
+
+/// A door leaf of the house drawn (`swingDoors`' doors): its placements, the storey's lift, how it turns.
+pub struct HouseDoor {
+    placed: Vec<usize>,
+    /// The storey's lift and shift back over the ground's rows (a translation).
+    at: [f64; 3],
+    pivot: [f64; 2],
+    /// Its doorway's middle (lot rows: the storey is in the row) and the way its wall runs.
+    centre: [f64; 2],
+    axis: doors::Axis,
+    close: f64,
+    opens: f64,
+    slide: Option<[f64; 2]>,
+    /// How far open: 0 shut, 1 open; -1 as built (it takes its first target at once, unheard).
+    open: f64,
+}
+
+/// The house's doors' frame (`swingDoors`): each opens only for someone of `movers` (`doors::MOVER` floats each, lot
+/// rows) going through it, and swings back once they are through, `DOOR_SWING` s a swing at speed 1 (quicker with
+/// `rate`, up to 10x), `dt` the frame's seconds; the walkers' hands out to a leaf into `hand` (per resident row), a
+/// leaf opening or falling shut into `heard`. A leaf that moved is placed again. Whether any moved.
+pub fn swing_doors(
+    list: &mut [HouseDoor],
+    lot: &mut client_render::lot::Lot,
+    movers: &[f64],
+    (rate, dt): (f64, f64),
+    hand: &mut [f32],
+    heard: &mut Vec<client_base::render_types::DoorSound>,
+) -> bool {
+    if list.is_empty() {
+        return false;
+    }
+    let lead = doors::door_lead(rate);
+    let step = (dt / doors::DOOR_SWING * rate.clamp(1.0, 10.0)).min(1.0);
+    let size = doors::door_cell(lead);
+    let mut near = Default::default();
+    doors::mover_cells(movers, size, &mut near);
+    let mut swung = false;
+    for d in list.iter_mut() {
+        let [cx, cz] = d.centre;
+        if d.open == 0.0 && !doors::anyone_near(&near, size, cx, cz) {
+            continue;
+        }
+        let way = doors::going_through(movers, d.axis, d.centre, d.open == 1.0, lead, Some(hand));
+        let target = if way != 0.0 { 1.0 } else { 0.0 };
+        let open = if d.open < 0.0 {
+            target
+        } else if target > d.open {
+            (d.open + step).min(target)
+        } else {
+            (d.open - step).max(target)
+        };
+        if open == d.open {
+            continue;
+        }
+        doors::door_heard(heard, d.open, open, d.centre, false);
+        d.open = open;
+        let m = leaf_matrix(d, client_base::noise::smooth(open));
+        for &p in &d.placed {
+            lot.set_placement(p, &m);
+        }
+        swung = true;
+    }
+    swung
+}
+
+/// Where door `d`'s parts go `k` of the way open (eased): quick off the frame, slowing as it meets the jamb or the
+/// wall; one that slides stays turned shut and slides into the wall. (Its vertices were turned shut about the pivot
+/// as built: the turn from there, about the pivot, then the storey's lift.)
+fn leaf_matrix(d: &HouseDoor, k: f64) -> [f32; 16] {
+    let (turn, [sx, sz]) = match d.slide {
+        Some([x, z]) => (0.0, [x * k, z * k]),
+        None => (-d.close * d.opens * k, [0.0, 0.0]),
+    };
+    let (c, s) = (turn.cos(), turn.sin());
+    let [px, pz] = d.pivot;
+    [
+        c,
+        0.0,
+        -s,
+        0.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        s,
+        0.0,
+        c,
+        0.0,
+        d.at[0] + px + sx - (px * c + pz * s),
+        d.at[1],
+        d.at[2] + pz + sz - (-px * s + pz * c),
+        1.0,
+    ]
+    .map(|v| v as f32)
+}
 
 const IDENTITY: [f64; 16] = [
     1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
@@ -286,7 +383,7 @@ pub fn add(
     looks: HouseLooks,
     material: &dyn Fn(&str) -> Option<MaterialEntry>,
     layers: bool,
-) -> (Vec<(usize, f64)>, Garden) {
+) -> (Vec<(usize, f64)>, Garden, Vec<HouseDoor>) {
     let mut structure = structure(world);
     let [x, z, w, d] = plot;
     let layout = StoreyLayout {
@@ -394,6 +491,7 @@ pub fn add(
         };
     let mut levels = Vec::new();
     let mut decor = Vec::new();
+    let mut leaves = Vec::new();
     for &(k, shift) in &storeys {
         let first = scene.placed.len();
         // No roof where a room upstairs stands on this one (the ground covers the whole basement).
@@ -440,9 +538,25 @@ pub fn add(
             }
         }
         for door in &plan.doors {
+            let before = scene.placed.len();
             for part in &door.parts {
                 put(scene, part, Some((door.pivot, door.close)), &at);
             }
+            leaves.push(HouseDoor {
+                placed: (before..scene.placed.len()).collect(),
+                at: [0.0, at[13], at[14]],
+                pivot: door.pivot,
+                centre: door.centre,
+                axis: match door.axis {
+                    DoorAxis::H => doors::Axis::H,
+                    DoorAxis::V => doors::Axis::V,
+                    DoorAxis::Slant(d) => doors::Axis::Diagonal(d),
+                },
+                close: door.close,
+                opens: door.opens,
+                slide: door.slide,
+                open: -1.0,
+            });
         }
         // (The roofs only over the house drawn whole from the town view: `ROOF`.)
         levels.extend(
@@ -482,7 +596,7 @@ pub fn add(
         }
     }
     // (Its porches, porch pieces and garage are the street's viewed lot's share: `client_render::street`, R-17.)
-    (levels, decor)
+    (levels, decor, leaves)
 }
 
 /// Places the garden dressing `decor` (`add`'s) with the models `templates` names, each copy turned and scaled as
@@ -514,4 +628,48 @@ pub fn garden(
         }
     }
     levels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A leaf's placement turns the parts built shut about its pivot as `vertices` turns them: `k` of the way open
+    /// is the turn `close * (1 - opens * k)`; one that slides keeps its turn and moves along `slide`.
+    #[test]
+    fn a_leaf_opens_about_its_pivot_as_built() {
+        let mut geo = Geo::default();
+        geo.point([3.0, 1.0, 4.0], [0.0, 1.0, 0.0], 0.0, 0.0);
+        let (pivot, close, opens) = ([2.5, 4.2], 0.7, 0.9);
+        let shut = vertices(&geo, 0, [1.0; 4], Some((pivot, close)))[0].position;
+        let mut d = HouseDoor {
+            placed: Vec::new(),
+            at: [0.0, 2.8, -10.0],
+            pivot,
+            centre: [3.0, 4.0],
+            axis: doors::Axis::H,
+            close,
+            opens,
+            slide: None,
+            open: 0.0,
+        };
+        let k = 0.6;
+        let want =
+            vertices(&geo, 0, [1.0; 4], Some((pivot, close * (1.0 - opens * k))))[0].position;
+        let m = leaf_matrix(&d, k);
+        let [x, y, z] = shut;
+        let got = [
+            m[0] * x + m[4] * y + m[8] * z + m[12],
+            m[1] * x + m[5] * y + m[9] * z + m[13],
+            m[2] * x + m[6] * y + m[10] * z + m[14],
+        ];
+        let lifted = [want[0], want[1] + 2.8, want[2] - 10.0];
+        assert!(
+            (0..3).all(|i| (got[i] - lifted[i]).abs() < 1e-4),
+            "{got:?} vs {lifted:?}"
+        );
+        d.slide = Some([0.8, 0.0]);
+        let m = leaf_matrix(&d, 1.0);
+        assert_eq!([m[0], m[12], m[13], m[14]], [1.0, 0.8, 2.8, -10.0]);
+    }
 }

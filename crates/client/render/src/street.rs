@@ -379,14 +379,29 @@ impl Swing {
     }
 
     /// A frame's swing: open by `step` more towards whoever of `movers` goes through it within `lead` m, or shut by
-    /// `step` with nobody (`swingDoors`). Whether it moved.
-    fn step(&mut self, movers: &[f64], lead: f64, step: f64) -> bool {
-        use client_scene::doors::{self, going_through};
+    /// `step` with nobody (`swingDoors`); their hands out to it into `hand` (per resident row). Whether it moved,
+    /// kept in `heard` as it leaves its frame or comes back to it.
+    fn step(
+        &mut self,
+        movers: &[f64],
+        lead: f64,
+        step: f64,
+        hand: &mut [f32],
+        heard: &mut Vec<client_base::render_types::DoorSound>,
+    ) -> bool {
+        use client_scene::doors::{self, door_heard, going_through};
         let axis = match self.leaf.axis {
             Axis::H => doors::Axis::H,
             Axis::V => doors::Axis::V,
         };
-        let way = going_through(movers, axis, self.leaf.centre, self.open == 1.0, lead, None);
+        let way = going_through(
+            movers,
+            axis,
+            self.leaf.centre,
+            self.open == 1.0,
+            lead,
+            Some(hand),
+        );
         // It opens away from the one coming through, and shuts the way it opened.
         if way != 0.0 && self.open == 0.0 {
             self.towards = way;
@@ -397,6 +412,7 @@ impl Swing {
         } else {
             (self.open - step).max(target)
         };
+        door_heard(heard, self.open, open, self.leaf.centre, true);
         std::mem::replace(&mut self.open, open) != open
     }
 }
@@ -2215,10 +2231,10 @@ impl Street {
     /// The gates' leaves, the lot's own and the other lots' (`swingDoors`' gates): each opens only for someone going
     /// through it (`going_through`: not for someone walking past), away from them, and swings back once they are
     /// through, `DOOR_SWING` s a swing at speed 1 (quicker with the game's `rate`, up to 10×). `movers`: the
-    /// residents on the move (`doors::MOVER` floats each), `dt` the frame's seconds. A leaf that moved has its
-    /// vertices written again in its mesh. Whether any moved.
-    ///
-    /// shortcut: no hand put out to the leaf (`doorHand`) and no sound of it (`doorHeard`); add them with doors.
+    /// residents on the move (`doors::MOVER` floats each), `dt` the frame's seconds; the hands put out to a leaf
+    /// into `hand` (per resident row, `doorHand`), a leaf opening or falling shut into `heard` (`doorHeard`). A leaf
+    /// that moved has its vertices written again in its mesh. Whether any moved.
+    #[allow(clippy::too_many_arguments)]
     pub fn swing_gates(
         &mut self,
         lot: &mut Lot,
@@ -2226,6 +2242,8 @@ impl Street {
         movers: &[f64],
         rate: f64,
         dt: f64,
+        hand: &mut [f32],
+        heard: &mut Vec<client_base::render_types::DoorSound>,
     ) -> bool {
         use client_scene::doors::{self, anyone_near, door_cell, door_lead, mover_cells};
         let Some(l) = self.lot_share.as_mut().filter(|l| !l.swings.is_empty()) else {
@@ -2241,7 +2259,7 @@ impl Street {
             if s.open == 0.0 && !anyone_near(&self.near_movers, size, cx, cz) {
                 continue;
             }
-            if !s.step(movers, lead, step) {
+            if !s.step(movers, lead, step, hand, heard) {
                 continue;
             }
             let (pos, nor) = swung_gate(&s.leaf, smooth(s.open), s.towards);

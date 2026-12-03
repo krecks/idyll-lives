@@ -177,7 +177,11 @@ type Built = (
     LotLamps,
     Option<Contents>,
     Option<LawnParts>,
-    (Vec<(usize, f64)>, Vec<client_scene::nature::PlantPlacement>),
+    (
+        Vec<(usize, f64)>,
+        Vec<client_scene::nature::PlantPlacement>,
+        Vec<house::HouseDoor>,
+    ),
 );
 
 /// The lot's interior lights as placed (`lamps::place_lights`, ground storey) and the rooms they keep to.
@@ -529,6 +533,10 @@ pub struct LotView {
     storey_shown: Option<f64>,
     /// When the gates last swung (ms; `Street::swing_gates`).
     gates_at: f64,
+    /// The house's door leaves (`swingDoors`), and the doors and gates heard opening or falling shut since the world's
+    /// sound last looked (`doorSounds`).
+    doors: Vec<house::HouseDoor>,
+    pub(super) doors_heard: Vec<client_base::render_types::DoorSound>,
     /// The house in view drawn whole from the town view (`townWhole`: past `TOWN_FROM`): walls up, roof on, every
     /// storey from the ground up, the things in its rooms left out.
     whole: bool,
@@ -1194,7 +1202,7 @@ async fn build(
     }
     // The house (S-01) on every storey: floors and walls, its wall parts cut by the wall mode in view (H-03); they
     // cast whole. (The storeys above the one in view are kept out of sight on the made lot: `show_storey`.)
-    let (mut storeys, decor) =
+    let (mut storeys, decor, doors) =
         house::add(&mut scene, &world, plot, &content, looks, &material, layers);
     if pace().await {
         return Ok(None);
@@ -1431,7 +1439,7 @@ async fn build(
             lamps,
             Some(contents),
             Some(lawn),
-            (storeys, garden),
+            (storeys, garden, doors),
         ),
         things,
         star,
@@ -1921,7 +1929,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             LotLamps::none(),
             None,
             None,
-            (Vec::new(), Vec::new()),
+            (Vec::new(), Vec::new(), Vec::new()),
         ),
         (g.alpha, g.beta, radius, target, 0.8, 0.1),
     ))
@@ -2010,7 +2018,7 @@ async fn dev_page(
             LotLamps::none(),
             None,
             None,
-            (Vec::new(), Vec::new()),
+            (Vec::new(), Vec::new(), Vec::new()),
         ),
         (orbit.0, orbit.1, orbit.2, orbit.3, fov, near),
         running,
@@ -2654,6 +2662,8 @@ impl LotView {
             storeys: Vec::new(),
             storey_shown: None,
             gates_at: 0.0,
+            doors: Vec::new(),
+            doors_heard: Vec::new(),
             whole: false,
             garden: Rc::default(),
             builds: Builds::default(),
@@ -3326,16 +3336,36 @@ impl LotView {
             }
             self.town_people = people;
             let dt = ((now - std::mem::replace(&mut self.gates_at, now)) / 1000.0).clamp(0.0, 0.1);
+            // The doors and gates swing for those going through, a hand out to each (`doorHand`, posed next frame).
+            let mut hand = vec![0f32; client_scene::characters::rig::MAX_CHARACTERS];
+            let rate = self.speed.max(1.0);
             if let (Some(street), Some(lot)) = (&self.street, self.lot.as_mut())
                 && street.borrow_mut().swing_gates(
                     lot,
                     &renderer.gpu,
                     &movers,
-                    self.speed.max(1.0),
+                    rate,
                     dt,
+                    &mut hand,
+                    &mut self.doors_heard,
                 )
             {
                 renderer.gate.scene_changed();
+            }
+            if let Some(lot) = self.lot.as_mut()
+                && house::swing_doors(
+                    &mut self.doors,
+                    lot,
+                    &movers,
+                    (rate, dt),
+                    &mut hand,
+                    &mut self.doors_heard,
+                )
+            {
+                renderer.gate.scene_changed();
+            }
+            if let Some(life) = &mut self.life {
+                life.door_hand = hand;
             }
             if let Some(life) = &self.life {
                 renderer.stats.residents_ms = life.update_ms();
@@ -3624,8 +3654,16 @@ impl LotView {
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
                 #[allow(unused_mut)]
-                let (mut scene, maps, centre, reach, placed, mut contents, lawn, (storeys, garden)) =
-                    l.scene.take().expect("there");
+                let (
+                    mut scene,
+                    maps,
+                    centre,
+                    reach,
+                    placed,
+                    mut contents,
+                    lawn,
+                    (storeys, garden, doors),
+                ) = l.scene.take().expect("there");
                 scene.mirror_quality =
                     client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
                 #[cfg(feature = "bench")]
@@ -3914,6 +3952,7 @@ impl LotView {
                         self.contents = contents;
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
                         (self.storeys, self.storey_shown) = (storeys, None);
+                        self.doors = doors;
                         (self.garden, self.birds_for) = (Rc::new(garden), None);
                     }
                     Err(why) => {

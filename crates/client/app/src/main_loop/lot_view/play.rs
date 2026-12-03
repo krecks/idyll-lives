@@ -277,14 +277,14 @@ impl Seen for SeenLot<'_> {
 }
 
 /// What the lot shows the world's sound (`client_audio::feed::View`): the camera's projection, the residents' heads and
-/// strides, the garden birds, the gust at the camera's target (worked out beforehand), the doors (the renderer keeps
-/// none yet).
+/// strides, the garden birds, the gust at the camera's target (worked out beforehand), the doors and gates heard.
 struct HearLot<'a> {
     camera: &'a PlayCamera,
     folk: Folk<'a>,
     css: (f64, f64),
     birds: Option<&'a mut super::BirdLife>,
     gust: f64,
+    doors: &'a mut Vec<client_base::render_types::DoorSound>,
 }
 
 impl client_audio::feed::View for HearLot<'_> {
@@ -307,9 +307,7 @@ impl client_audio::feed::View for HearLot<'_> {
     }
 
     fn door_sounds(&mut self) -> Vec<client_base::render_types::DoorSound> {
-        // shortcut: the renderer keeps no list of doors that opened or shut (the leaves' moves are the scene's:
-        // R-xx), so no door or gate sounds yet; the director plays them as soon as this gives them.
-        Vec::new()
+        std::mem::take(self.doors)
     }
 
     fn birds(&mut self) -> Vec<client_base::render_types::SeenBird> {
@@ -614,6 +612,7 @@ impl LotView {
             css: self.build.css(),
             birds: self.birds.as_mut(),
             gust,
+            doors: &mut self.doors_heard,
         };
         let game = Game {
             speed: g.session.game.clock.speed,
