@@ -418,43 +418,7 @@ impl NewGame {
                 ed.settled(run, result);
             }
         });
-        // The town shown (step 3: its game made again on the stage), or it could not be.
-        if let (Step::Streets, Some((run, Some(key)))) = (e.step, e.showing.clone()) {
-            // (Step 2: once the layout's preview is on the land stage.)
-            let view = &self.land_stage.view;
-            if view.shown() == Some(key.as_str()) && !view.busy() {
-                e.showing = None;
-                self.lend(&mut e, |ed| ed.shown(run, Ok(())));
-            }
-        } else if let Some((run, key)) = e.showing.clone() {
-            // (Answered once the edited town is up on the stage: the town before stays drawn till then, the edits over
-            // it as ghosts. One game is made at a time: a town edited again while the last is made waits for it.)
-            let done = match key {
-                None if self.stage.shown || !self.stage.making_any() => {
-                    self.te.kept.shown += 1;
-                    self.lived = None;
-                    match self.stage_remake() {
-                        Some(k) => {
-                            e.showing = Some((run, Some(k)));
-                            None
-                        }
-                        None => Some(Err(Failed::Broke(
-                            "no household to show the town with".into(),
-                        ))),
-                    }
-                }
-                None => None,
-                Some(key) if self.stage.is(&key) && self.stage.shown => Some(Ok(())),
-                Some(key) if !self.stage.is(&key) || !self.stage.making_any() => {
-                    Some(Err(Failed::Broke("the town could not be shown".into())))
-                }
-                Some(_) => None,
-            };
-            if let Some(result) = done {
-                e.showing = None;
-                self.lend(&mut e, |ed| ed.shown(run, result));
-            }
-        }
+        self.editor_showing(&mut e);
         if let Some((at, plan, base)) = e.check.take() {
             if now >= at {
                 let issues = town_issues(&plan, &e.ed.t(), &e.ed.content(), base.as_ref());
@@ -464,6 +428,8 @@ impl NewGame {
             }
         }
         let more = self.editor_asks(&mut e, now);
+        // (A town settled just now asked for at once, not a frame on.)
+        self.editor_showing(&mut e);
         // The way on asked for, once the town is settled and checked: unless a problem blocks it.
         if e.leaving && e.ed.is_ready_to_go_on() {
             e.leaving = false;
@@ -768,6 +734,46 @@ impl NewGame {
         } else {
             format!("{key}#{}", self.te.kept.shown)
         })
+    }
+
+    /// The town shown (step 3: its game made again on the stage), or it could not be.
+    fn editor_showing(&mut self, e: &mut Edit) {
+        if let (Step::Streets, Some((run, Some(key)))) = (e.step, e.showing.clone()) {
+            // (Step 2: once the layout's preview is on the land stage.)
+            let view = &self.land_stage.view;
+            if view.shown() == Some(key.as_str()) && !view.busy() {
+                e.showing = None;
+                self.lend(e, |ed| ed.shown(run, Ok(())));
+            }
+        } else if let Some((run, key)) = e.showing.clone() {
+            // (Answered once the edited town is up on the stage: the town before stays drawn till then, the edits over
+            // it as ghosts. One game is made at a time: a town edited again while the last is made waits for it.)
+            let done = match key {
+                None if self.stage.shown || !self.stage.making_any() => {
+                    self.te.kept.shown += 1;
+                    self.lived = None;
+                    match self.stage_remake() {
+                        Some(k) => {
+                            e.showing = Some((run, Some(k)));
+                            None
+                        }
+                        None => Some(Err(Failed::Broke(
+                            "no household to show the town with".into(),
+                        ))),
+                    }
+                }
+                None => None,
+                Some(key) if self.stage.is(&key) && self.stage.shown => Some(Ok(())),
+                Some(key) if !self.stage.is(&key) || !self.stage.making_any() => {
+                    Some(Err(Failed::Broke("the town could not be shown".into())))
+                }
+                Some(_) => None,
+            };
+            if let Some(result) = done {
+                e.showing = None;
+                self.lend(e, |ed| ed.shown(run, result));
+            }
+        }
     }
 
     /// The town edited put on the stage: its neighbours made again and a game of it asked for, the town before drawn
