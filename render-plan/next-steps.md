@@ -268,3 +268,11 @@ Other:
 - The owner runs the P4 re-check himself; the workflow was stopped when its own check:P4c started (nothing of the check ran). T-06 waits for the owner.
 - Still open from these packages: edited town on small edits slower than the TS (swap a park 1.05–1.25 s vs 0.63; remove a lot worker 1.55 vs 1.10): the sim's World build after the restart (~0.7 s) not overlapped; `Ground::relay` and the street's static parts still replanned whole. 783 m 770 draws (plan 250; TS 1,339). Medium GPU budget: accepted by the owner. Stage pairs over the line (steps 3–5 3.9–5.6 mean, chosen 6–7, creator 3.7–4.0): pixel noise, kept drive/path, motorway at the haze edge, scroll thumbs, glyphs. land.mjs "woods changed nothing" fault seen by U-08C (U-08A's later run had none: re-check).
 - Shell 84,331 B gzip (+195 B for the checkbox mirror kind).
+
+## After U-08F (partial, branch `port/p4-fix`; render-plan/notes/U-08F.md)
+- [x] (1) Editor speed: step 2's one-way and avenue take on the land drawn before (tiles' shading, grass and lawn made again only where they may differ), the lawn's noise kept, pads' edges by cell. Town shown, RS worker / main / TS dev: one-way 700 / 683 / 822, avenue 783 / 750 / 1081 ms. [ ] Swap a park still 933 / 933 against 695 (the sim World after the restart).
+- [x] (2) Back in step 2: the RS was wrong (a name field gave its name to another street, and gave an old name back when left after Enter); now 60 roads / 3 edits as the TS's layout. The TS's "61 / 0" is its step 2 not attached again (its layout holds 60 / 3).
+- [x] (3) Throughput fps / p99: not changed (the bench's one frame in flight, FIX-P2-A; vsync numbers ahead of the TS). Game, not P4.
+- [x] (4) The viewed lot's garden paths and the town's paving on it drawn (the creator's flat's lot was lawn).
+- [x] (5), (6) Documented (not faults; tool limits unchanged). The creator stage's held clock not built.
+- Open: step 3's small edits still a little slower than the TS dev server (the sim's World after the restart not overlapped; `Ground::relay` and the street's static parts replanned whole).
