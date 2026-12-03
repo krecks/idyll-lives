@@ -105,6 +105,8 @@ pub struct Life {
     /// Those pushing the grass aside (R-14; `PlayCanvasRenderer.pushGrass`), and the clock they were last eased at.
     push: client_scene::nature::grass::GrassPush,
     pushed: f64,
+    /// The hands out to a door's or a gate's handle, per resident row (`doorHand`: the last frame's swing).
+    pub door_hand: Vec<f32>,
 }
 
 impl Life {
@@ -161,6 +163,7 @@ impl Life {
             detail_set: false,
             push: Default::default(),
             pushed: 0.0,
+            door_hand: Vec::new(),
         }
     }
 
@@ -251,7 +254,13 @@ impl Life {
             layout,
             now: f.now,
         };
-        chars.update(&frame, &in_view, &mut self.shadows, storey, None);
+        chars.update(
+            &frame,
+            &in_view,
+            &mut self.shadows,
+            storey,
+            (!self.door_hand.is_empty()).then_some(&self.door_hand[..]),
+        );
         let count = f
             .curr
             .get(layout.header.sim_count as usize)
@@ -405,6 +414,13 @@ impl Life {
     pub fn set_unseen(&mut self, row: Option<usize>) {
         if let Some(c) = &mut self.chars {
             c.set_unseen(row.map_or(-1, |r| r as i32));
+        }
+    }
+
+    /// Reduce motion: the selection ring keeps still (`characters.reducedMotion`).
+    pub fn set_reduced_motion(&mut self, on: bool) {
+        if let Some(c) = &mut self.chars {
+            c.reduced_motion = on;
         }
     }
 

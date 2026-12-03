@@ -9,6 +9,8 @@
 use super::{LotView, residents};
 use crate::main_loop::sound;
 use client_base::content_index::Content;
+use client_base::lens::WALL_HEIGHT;
+use client_base::protocol_town::PlotKind;
 use client_base::protocol_ui::{SocialEvent, SocialOption};
 use client_base::render_types::WallMode;
 use client_base::saves_rules::{SaveMeta, SaveRecord};
@@ -27,9 +29,12 @@ use client_logic::keys::KeyPress;
 use client_render::contents::PlotView;
 use client_render::frame::Renderer;
 use client_render::interact::marker::emotion_mood;
-use client_render::interact::pick::{Ground, PickBox, Picker, Storeys};
+use client_render::interact::pick::{
+    Building, Ground, PickBox, Picker, Storeys, building_at, lot_walls_height, rect_footprint,
+};
 use client_scene::camera::{CameraWorld, PlayCamera};
 use client_scene::nature::LandscapeLayout;
+use client_scene::street::town_buildings::STOREY as TOWN_STOREY;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
 use client_web::worker::{self, Link};
 use std::cell::RefCell;
@@ -151,6 +156,9 @@ pub enum BlueprintAsk {
     Build(String),
 }
 
+/// A roof's height (m) over a house's top storey, at most, for a click on it (`buildingAt`).
+const PICK_ROOF: f64 = 4.0;
+
 /// What the lot view shows the session of the picture.
 struct SeenLot<'a> {
     snap: &'a [f32],
@@ -158,10 +166,14 @@ struct SeenLot<'a> {
     camera: &'a PlayCamera,
     folk: Folk<'a>,
     boxes: &'a [PickBox],
+    /// The food and dishes' boxes (`ItemLayer.placed`).
+    items: &'a [PickBox],
     /// The plot's view as drawn (None: no lot yet): the storey a pick meets.
     view: Option<PlotView>,
     css: (f64, f64),
     town: f64,
+    /// The world drawn: its lots' houses for `building_at`.
+    world: Option<&'a World>,
 }
 
 impl Seen for SeenLot<'_> {
@@ -171,12 +183,11 @@ impl Seen for SeenLot<'_> {
 
     fn pick(&self, x: f64, y: f64) -> Pick {
         let (o, d) = self.camera.camera.ray(x, y, self.css.0, self.css.1);
-        // shortcut: no food or dishes, as R-11's picking has them (the items' boxes are R-21's).
         let storeys: &dyn Storeys = match &self.view {
             Some(v) => v,
             None => &Ground,
         };
-        let hit = Picker::default().pick(o, d, storeys, self.boxes, &[]);
+        let hit = Picker::default().pick(o, d, storeys, self.boxes, self.items);
         Pick {
             ground: hit.ground.map(|g| [g.x, g.z]),
             object_id: hit.object_id,
@@ -211,22 +222,69 @@ impl Seen for SeenLot<'_> {
         (self.css.0 > 0.0).then(|| self.camera.camera.ray(x, y, self.css.0, self.css.1))
     }
 
-    fn building_at(&self, _: f64, _: f64) -> Option<f64> {
-        // shortcut: the street's houses keep no pick boxes in the lot view yet (R-18's `pick::building_at` has no
-        // caller): a click past the lot chooses no building until they do.
-        None
+    /// `PCR.buildingAt`: each other lot's house a prism from its lowest corner's ground to its walls and a roof
+    /// over the highest; None where the viewed lot's own ground is nearer.
+    fn building_at(&self, x: f64, y: f64) -> Option<f64> {
+        let world = self.world?;
+        let (o, d) = self.ray(x, y)?;
+        let view = self.view.as_ref().map(|v| v.plot);
+        let looks = world.meta.as_ref().and_then(|m| m.lot_looks.as_ref());
+        let ground = |x: f64, z: f64| self.folk.land(x, z).unwrap_or(0.0);
+        let houses: Vec<_> = world
+            .plots
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| view.is_none_or(|v| v[0] != p.x || v[1] != p.z))
+            .filter_map(|(i, p)| {
+                let [x0, z0, x1, z1] = p.house?;
+                let g = [
+                    ground(x0, z0),
+                    ground(x1, z0),
+                    ground(x1, z1),
+                    ground(x0, z1),
+                ];
+                let look = (p.public || p.kind == Some(PlotKind::Flats))
+                    && looks.is_some_and(|l| l.contains_key(&(i as u32)));
+                let tall = lot_walls_height(p.storeys, look, WALL_HEIGHT, TOWN_STOREY);
+                let (low, high) = g
+                    .iter()
+                    .fold((f64::MAX, f64::MIN), |(a, b), &h| (a.min(h), b.max(h)));
+                Some((
+                    p.id,
+                    rect_footprint(x0, z0, x1, z1),
+                    low - 0.5,
+                    high + tall + PICK_ROOF,
+                ))
+            })
+            .collect();
+        let buildings: Vec<Building> = houses
+            .iter()
+            .map(|(plot, f, y0, y1)| Building {
+                plot: *plot,
+                footprint: f,
+                y0: *y0,
+                y1: *y1,
+            })
+            .collect();
+        // (The viewed lot's own ground, nearer than a building: what was meant is there.)
+        let near = view.filter(|_| d[1] < -1e-6).and_then(|[vx, vz, w, dd]| {
+            let t = -o[1] / d[1];
+            let (gx, gz) = (o[0] + d[0] * t, o[2] + d[2] * t);
+            (gx >= vx && gx <= vx + w && gz >= vz && gz <= vz + dd).then_some(t)
+        });
+        building_at(o, d, &buildings, near)
     }
 }
 
 /// What the lot shows the world's sound (`client_audio::feed::View`): the camera's projection, the residents' heads and
-/// strides, the garden birds, the gust at the camera's target (worked out beforehand), the doors (the renderer keeps
-/// none yet).
+/// strides, the garden birds, the gust at the camera's target (worked out beforehand), the doors and gates heard.
 struct HearLot<'a> {
     camera: &'a PlayCamera,
     folk: Folk<'a>,
     css: (f64, f64),
     birds: Option<&'a mut super::BirdLife>,
     gust: f64,
+    doors: &'a mut Vec<client_base::render_types::DoorSound>,
 }
 
 impl client_audio::feed::View for HearLot<'_> {
@@ -249,9 +307,7 @@ impl client_audio::feed::View for HearLot<'_> {
     }
 
     fn door_sounds(&mut self) -> Vec<client_base::render_types::DoorSound> {
-        // shortcut: the renderer keeps no list of doors that opened or shut (the leaves' moves are the scene's:
-        // R-xx), so no door or gate sounds yet; the director plays them as soon as this gives them.
-        Vec::new()
+        std::mem::take(self.doors)
     }
 
     fn birds(&mut self) -> Vec<client_base::render_types::SeenBird> {
@@ -556,6 +612,7 @@ impl LotView {
             css: self.build.css(),
             birds: self.birds.as_mut(),
             gust,
+            doors: &mut self.doors_heard,
         };
         let game = Game {
             speed: g.session.game.clock.speed,
@@ -582,9 +639,11 @@ impl LotView {
             camera: &self.play,
             folk: Folk::of(self.life.as_ref(), self.world.as_deref(), self.land_seen()),
             boxes: self.build.boxes(),
+            items: self.contents.as_ref().map_or(&[], |c| &c.item_boxes),
             view: self.view,
             css: self.build.css(),
             town: self.town.0,
+            world: self.world.as_deref(),
         }
     }
 

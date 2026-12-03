@@ -506,8 +506,8 @@ impl Lawn {
     }
 
     /// Each drawn frame, before the frame's compute pass: the block (the eye, the wind's clock at the shown clock,
-    /// the blades' window) and what the cull is asked.
-    pub fn frame(&mut self, frame: &mut Frame, eye: [f32; 3], view_proj: &[f32; 16]) {
+    /// the blades' window) and what the cull is asked. `wind`: the wind's strength (`Lot::wind`; 0 still).
+    pub fn frame(&mut self, frame: &mut Frame, eye: [f32; 3], view_proj: &[f32; 16], wind: f32) {
         self.hidden = frame.diag.has("nograss");
         self.off = frame.diag.has("nonature");
         let view = View::new(view_proj, eye, 0, 0, 0);
@@ -522,6 +522,7 @@ impl Lawn {
         let block = &mut self.maps.block;
         block.eye = [eye[0], eye[1], eye[2], self.quality.radius as f32];
         block.wind[0] = frame.wind_s as f32;
+        block.wind[1] = wind;
         [block.look[2], block.look[3]] = corner;
         block.ground[2] = self.blades.side();
         frame.write(&self.maps.buffer, 0, bytemuck::bytes_of(block));

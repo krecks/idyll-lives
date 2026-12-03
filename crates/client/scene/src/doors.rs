@@ -15,6 +15,29 @@ use std::collections::HashSet;
 /// swinging door does. Open, it waits to shut until nobody walking is within `DOOR_CLEAR` of it (a
 /// leaf is 0.83 m long).
 pub const DOOR_SWING: f64 = 0.45;
+/// The doors and gates opening or falling shut kept for the world's sound between its looks (`doorSounds`).
+pub const DOOR_SOUNDS: usize = 16;
+
+/// A leaf moved from `was` to `open` (0 shut; `centre` its doorway's middle, lot rows): one leaving its frame or
+/// coming back to it is kept in `heard` for the world's sound (`doorHeard`), at most `DOOR_SOUNDS`.
+pub fn door_heard(
+    heard: &mut Vec<client_base::render_types::DoorSound>,
+    was: f64,
+    open: f64,
+    centre: [f64; 2],
+    gate: bool,
+) {
+    let opened = was == 0.0 && open > 0.0;
+    if (!opened && !(was > 0.0 && open == 0.0)) || heard.len() >= DOOR_SOUNDS {
+        return;
+    }
+    heard.push(client_base::render_types::DoorSound {
+        x: centre[0],
+        row: centre[1],
+        shut: !opened,
+        gate,
+    });
+}
 /// How fast residents walk at 1x (m/s; sim-core `WALK_SPEED`, 1.5 m a second).
 pub const PACE: f64 = 1.5;
 /// The nearest a leaf starts for: a walker's hand reaching it (m).
@@ -202,6 +225,22 @@ fn crosses(sa: f64, sn: f64, ea: f64, en: f64) -> f64 {
 mod tests {
     use super::*;
     use client_base::lens::PLAYBACK_RATE;
+
+    /// A leaf leaving its frame or coming back to it is heard; one swinging on, or a full list, is not.
+    #[test]
+    fn a_leaf_is_heard_as_it_opens_and_as_it_falls_shut() {
+        let mut heard = Vec::new();
+        door_heard(&mut heard, 0.0, 0.2, [3.0, 4.5], false);
+        door_heard(&mut heard, 0.2, 0.6, [3.0, 4.5], false);
+        door_heard(&mut heard, 0.3, 0.0, [7.5, 1.0], true);
+        door_heard(&mut heard, -1.0, 0.0, [3.0, 4.5], false);
+        let got: Vec<_> = heard.iter().map(|d| (d.x, d.row, d.shut, d.gate)).collect();
+        assert_eq!(got, [(3.0, 4.5, false, false), (7.5, 1.0, true, true)]);
+        for _ in 0..DOOR_SOUNDS {
+            door_heard(&mut heard, 0.0, 1.0, [0.0, 0.0], false);
+        }
+        assert_eq!(heard.len(), DOOR_SOUNDS);
+    }
 
     /// Walkers at (x, z) heading for (wx, wz), as the renderer packs them: where they are, the point `ahead` m on
     /// towards it, their row.

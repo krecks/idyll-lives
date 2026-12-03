@@ -314,7 +314,7 @@ pub fn standing(
 
 /// A car moved from `last` to `at`: its wheels turn by the way it went, the front ones steer by how it turned, its
 /// body tilts by how its speed changed; put there (further than `jump_over`), it stops.
-fn roll(car: &mut Car, real: f64, drive: f64) {
+pub fn roll(car: &mut Car, real: f64, drive: f64) {
     let (at, last) = (car.at, car.last);
     let (dx, dz) = (at.x - last.x, at.z - last.z);
     if dx.hypot(dz) > jump_over(real, drive) {
@@ -337,7 +337,7 @@ fn roll(car: &mut Car, real: f64, drive: f64) {
 }
 
 /// A car standing still: its tilt settles, its wheels straighten once parked. Whether either changed.
-fn settle(car: &mut Car, real: f64, drive: f64) -> bool {
+pub fn settle(car: &mut Car, real: f64, drive: f64) -> bool {
     let mut changed = false;
     if car.at.shown == 1 && car.steer != 0.0 {
         car.steer = if car.steer.abs() < 0.01 {

@@ -177,7 +177,11 @@ type Built = (
     LotLamps,
     Option<Contents>,
     Option<LawnParts>,
-    (Vec<(usize, f64)>, Vec<client_scene::nature::PlantPlacement>),
+    (
+        Vec<(usize, f64)>,
+        Vec<client_scene::nature::PlantPlacement>,
+        house::Kept,
+    ),
 );
 
 /// The lot's interior lights as placed (`lamps::place_lights`, ground storey) and the rooms they keep to.
@@ -529,6 +533,12 @@ pub struct LotView {
     storey_shown: Option<f64>,
     /// When the gates last swung (ms; `Street::swing_gates`).
     gates_at: f64,
+    /// The house's door leaves (`swingDoors`), and the doors and gates heard opening or falling shut since the world's
+    /// sound last looked (`doorSounds`).
+    doors: Vec<house::HouseDoor>,
+    /// The viewed house's roof ridge and top, for the doves (`roof_ridge`).
+    ridge: (Vec<f64>, Option<f64>),
+    pub(super) doors_heard: Vec<client_base::render_types::DoorSound>,
     /// The house in view drawn whole from the town view (`townWhole`: past `TOWN_FROM`): walls up, roof on, every
     /// storey from the ground up, the things in its rooms left out.
     whole: bool,
@@ -711,6 +721,9 @@ pub struct LotView {
     mix: Option<[f64; 3]>,
     /// The plants' wind (`?still`: 0, as today's `setWind(0)`) and the gallery's daylight (`?daylight=`, 0 night to 1).
     wind: f32,
+    /// Reduce motion, the setting's or the system's (the TS's `configure`): the wind, the clouds, the water, the
+    /// fires and screens, the ring, the birds, the camera's flights and the hand's ghost held still.
+    pub reduced_motion: bool,
     daylight: Option<f32>,
     /// The look bits and walls down the things on the walls were last cut by (None: not yet, a new lot).
     cut: Option<(u32, bool)>,
@@ -1191,7 +1204,7 @@ async fn build(
     }
     // The house (S-01) on every storey: floors and walls, its wall parts cut by the wall mode in view (H-03); they
     // cast whole. (The storeys above the one in view are kept out of sight on the made lot: `show_storey`.)
-    let (mut storeys, decor) =
+    let (mut storeys, decor, kept) =
         house::add(&mut scene, &world, plot, &content, looks, &material, layers);
     if pace().await {
         return Ok(None);
@@ -1428,7 +1441,7 @@ async fn build(
             lamps,
             Some(contents),
             Some(lawn),
-            (storeys, garden),
+            (storeys, garden, kept),
         ),
         things,
         star,
@@ -1918,7 +1931,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             LotLamps::none(),
             None,
             None,
-            (Vec::new(), Vec::new()),
+            (Vec::new(), Vec::new(), house::Kept::default()),
         ),
         (g.alpha, g.beta, radius, target, 0.8, 0.1),
     ))
@@ -2007,7 +2020,7 @@ async fn dev_page(
             LotLamps::none(),
             None,
             None,
-            (Vec::new(), Vec::new()),
+            (Vec::new(), Vec::new(), house::Kept::default()),
         ),
         (orbit.0, orbit.1, orbit.2, orbit.3, fov, near),
         running,
@@ -2651,6 +2664,9 @@ impl LotView {
             storeys: Vec::new(),
             storey_shown: None,
             gates_at: 0.0,
+            doors: Vec::new(),
+            ridge: (Vec::new(), None),
+            doors_heard: Vec::new(),
             whole: false,
             garden: Rc::default(),
             builds: Builds::default(),
@@ -2777,7 +2793,7 @@ impl LotView {
             } else {
                 None
             },
-            // shortcut: Reduce motion (S-10's settings) does not reach the wind yet; `?still` does.
+            reduced_motion: false,
             wind: if url.split(['?', '&', '#']).any(|p| p == "still") {
                 0.0
             } else {
@@ -2883,6 +2899,19 @@ impl LotView {
             }
             self.sky = Some(Rc::new(sky));
         }
+        // Reduce motion (`setReducedMotion`), each frame: the setting changes live.
+        let still = self.reduced_motion;
+        if let Some(lot) = &mut self.lot {
+            lot.wind = if still { 0.0 } else { self.wind };
+            lot.outdoor_draws.calm = still;
+        }
+        if let Some(c) = &mut self.contents {
+            (c.objects.reduced_motion, c.objects.motion.reduced_motion) = (still, still);
+        }
+        if let Some(life) = &mut self.life {
+            life.set_reduced_motion(still);
+        }
+        (self.play.reduced_motion, self.build.interact.reduced_motion) = (still, still);
         let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
         if self.painter.is_none() && self.gallery.is_none() {
             // The ground maps' path renderer, made with the session's pipelines (none in a drawn frame).
@@ -3310,16 +3339,36 @@ impl LotView {
             }
             self.town_people = people;
             let dt = ((now - std::mem::replace(&mut self.gates_at, now)) / 1000.0).clamp(0.0, 0.1);
+            // The doors and gates swing for those going through, a hand out to each (`doorHand`, posed next frame).
+            let mut hand = vec![0f32; client_scene::characters::rig::MAX_CHARACTERS];
+            let rate = self.speed.max(1.0);
             if let (Some(street), Some(lot)) = (&self.street, self.lot.as_mut())
                 && street.borrow_mut().swing_gates(
                     lot,
                     &renderer.gpu,
                     &movers,
-                    self.speed.max(1.0),
+                    rate,
                     dt,
+                    &mut hand,
+                    &mut self.doors_heard,
                 )
             {
                 renderer.gate.scene_changed();
+            }
+            if let Some(lot) = self.lot.as_mut()
+                && house::swing_doors(
+                    &mut self.doors,
+                    lot,
+                    &movers,
+                    (rate, dt),
+                    &mut hand,
+                    &mut self.doors_heard,
+                )
+            {
+                renderer.gate.scene_changed();
+            }
+            if let Some(life) = &mut self.life {
+                life.door_hand = hand;
             }
             if let Some(life) = &self.life {
                 renderer.stats.residents_ms = life.update_ms();
@@ -3608,8 +3657,16 @@ impl LotView {
         if let (Some((layouts, set)), true) = (pipelines, l.scene.is_some()) {
             if set.ready() {
                 #[allow(unused_mut)]
-                let (mut scene, maps, centre, reach, placed, mut contents, lawn, (storeys, garden)) =
-                    l.scene.take().expect("there");
+                let (
+                    mut scene,
+                    maps,
+                    centre,
+                    reach,
+                    placed,
+                    mut contents,
+                    lawn,
+                    (storeys, garden, kept),
+                ) = l.scene.take().expect("there");
                 scene.mirror_quality =
                     client_render::mirrors::Quality::of(&renderer.quality.settings, renderer.diag);
                 #[cfg(feature = "bench")]
@@ -3856,7 +3913,7 @@ impl LotView {
                             && !renderer.diag.has("noclouds");
                         lot.outdoor_draws.flowing = !renderer.diag.has("noflow");
                         lot.mix = self.mix;
-                        (lot.wind, lot.daylight) = (self.wind, self.daylight);
+                        lot.daylight = self.daylight;
                         // (No side core handed on: the cars go up on the new one.)
                         if !lot.has_side() {
                             self.cars.forget();
@@ -3900,6 +3957,10 @@ impl LotView {
                         self.contents = contents;
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
                         (self.storeys, self.storey_shown) = (storeys, None);
+                        self.doors = kept.doors;
+                        // (The doves' ridge is the new house's: the birds settle again.)
+                        self.ridge = kept.ridge;
+                        self.birds_for = None;
                         (self.garden, self.birds_for) = (Rc::new(garden), None);
                     }
                     Err(why) => {
@@ -4152,7 +4213,7 @@ impl LotView {
                 // The cars near (R-18), and those past the near drawing the town view's movers.
                 changed |= self
                     .cars
-                    .draw(lot, &renderer.gpu, s.plain_slot(), &ground, datum);
+                    .draw(lot, &renderer.gpu, s.plain_slot(), &ground, datum, now);
                 // The traffic lights, their meshes up once the street has the model (`signal_draw`).
                 {
                     use client_render::signal_draw::{SIGNAL_MODEL, signal_parts};
@@ -4225,8 +4286,25 @@ impl LotView {
                             self.ground.as_ref().map(|g| &g.layout),
                             q.range,
                             (self.minute / 60.0) % 24.0,
+                            // (The house is drawn the pad lower than the birds' game heights.)
+                            {
+                                let pad = s.pad().unwrap_or(0.0);
+                                let (ridge, top) = &self.ridge;
+                                let ridge = ridge.chunks(3).flat_map(|p| [p[0], p[1] + pad, p[2]]);
+                                (ridge.collect(), top.map(|t| t + pad))
+                            },
                         ));
+                        web_sys::console::log_1(
+                            &format!(
+                                "[client] the birds' habitat: a roof ridge of {} perches",
+                                self.ridge.0.len() / 3
+                            )
+                            .into(),
+                        );
                     }
+                    // The plants' wind as drawn: a bird on a branch sways with it.
+                    let clock = renderer.held_wind.unwrap_or(renderer.shown_ms() / 1000.0);
+                    life.view.wind = [clock, f64::from(lot.wind)];
                     life.set_visible(!menus);
                     let pad = s.pad().unwrap_or(0.0);
                     let eye = camera.eye.map(f64::from);
@@ -4240,8 +4318,9 @@ impl LotView {
                         visible: Vec::new(),
                         seed: Vec::new(),
                         seed_count: 0,
-                        calm: false,
-                        roof: false,
+                        calm: self.reduced_motion,
+                        // (The viewed house's roof is drawn only whole, from the town view.)
+                        roof: self.whole,
                     });
                     changed |= life.view.flush(
                         lot,

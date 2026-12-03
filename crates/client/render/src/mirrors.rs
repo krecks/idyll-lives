@@ -156,6 +156,8 @@ pub struct Mirrors {
     /// The game minute the reflections were last told the light at: a step past it marks them.
     light: Option<f64>,
     order: Vec<usize>,
+    /// The pick's scratch, a glass each.
+    picks: Vec<Candidate>,
     /// Reflections drawn since start, and the draw commands of the last one (`lot.rs` fills it).
     pub reflections: u64,
     pub draws: u32,
@@ -308,6 +310,7 @@ impl Mirrors {
             size: (0, 0),
             light: None,
             order: Vec::with_capacity(MAX_GLASSES),
+            picks: Vec::with_capacity(MAX_GLASSES),
             reflections: 0,
             draws: 0,
         }
@@ -453,9 +456,10 @@ impl Mirrors {
         }
         let e = eye.map(f64::from);
         let frustum = View::new(&vp, eye, 0, 0, 0).planes;
-        let mut picks = [self.items[0].pick; MAX_GLASSES];
-        // shortcut: the pick sees the first MAX_GLASSES glasses of the lot; a lot with more needs a longer scratch.
-        let n = self.items.len().min(MAX_GLASSES);
+        let mut picks = std::mem::take(&mut self.picks);
+        picks.clear();
+        picks.extend(self.items.iter().map(|i| i.pick));
+        let n = picks.len();
         for (p, item) in picks.iter_mut().zip(&self.items) {
             let (c, nn) = (item.centre, item.normal);
             let to = [0, 1, 2].map(|k| e[k] - c[k]);
@@ -491,13 +495,15 @@ impl Mirrors {
             let mine = slot.owner == Some(i);
             let r = self.held[s].get_or_insert_with(Reflection::default);
             r.shown = true;
-            // shortcut: no view planes yet (no residents drawn): every resident shown counts as in the glass's view.
+            let item = &self.items[i];
+            r.view_through(item.centre, item.normal, &item.corners, e);
             r.sees_residents(residents, shown);
             // Held: drawn again at once for another glass; for its own when something changed, once due.
             if !mine || r.draw_now(now, period, stale, false, &vp, residents) {
                 self.draw(s, i, (view, proj), &view_proj, e);
             }
         }
+        self.picks = picks;
         for (s, slot) in self.slots.iter_mut().enumerate().take(count) {
             if slot.next.is_none() && slot.target.is_some() && now - slot.used >= KEEP_MS {
                 (slot.target, slot.owner, self.held[s]) = (None, None, None);

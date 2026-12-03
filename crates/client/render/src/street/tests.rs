@@ -893,19 +893,24 @@ fn a_gate_swings_open_for_one_going_through_and_shuts_after() {
         towards: 1.0,
     };
     let lead = client_scene::doors::door_lead(1.0);
+    let (mut hand, mut heard) = ([0f32; 1], Vec::new());
     // Walking by along the fence, a metre off it: shut.
     let by = [8.0, 19.0, 13.0, 19.0, 0.0];
-    assert!(!s.step(&by, lead, 0.25));
+    assert!(!s.step(&by, lead, 0.25, &mut hand, &mut heard));
     assert_eq!(s.open, 0.0);
     // Coming up to it from the -z side, their way through: it opens, towards +z, a step a frame.
     let through = [10.5, 19.5, 10.5, 22.0, 0.0];
-    assert!(s.step(&through, lead, 0.25));
+    assert!(s.step(&through, lead, 0.25, &mut hand, &mut heard));
     assert_eq!((s.open, s.towards), (0.25, 1.0));
-    while s.step(&through, lead, 0.25) {}
+    // (Their hand out to it, and the gate heard opening.)
+    assert!(hand[0] > 0.0, "{hand:?}");
+    while s.step(&through, lead, 0.25, &mut hand, &mut heard) {}
     assert_eq!(s.open, 1.0);
-    // Through and gone: it shuts, the way it opened.
-    while s.step(&[], lead, 0.25) {}
+    // Through and gone: it shuts, the way it opened, heard falling shut.
+    while s.step(&[], lead, 0.25, &mut hand, &mut heard) {}
     assert_eq!((s.open, s.towards), (0.0, 1.0));
+    let heard: Vec<_> = heard.iter().map(|d| (d.shut, d.gate)).collect();
+    assert_eq!(heard, [(false, true), (true, true)]);
     let (pos, _) = swung_gate(&s.leaf, smooth(0.0), s.towards);
     assert_eq!(pos, s.leaf.rest);
 }

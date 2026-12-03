@@ -630,6 +630,8 @@ struct Playing {
 
 /// The shell's screens: the interface, its painter, what they show, and the errands under way.
 pub struct ShellUi {
+    /// The system's `prefers-reduced-motion` (the main loop's), with the setting: Reduce motion (`reduced`).
+    pub system_still: bool,
     ui: Ui,
     painter: Painter,
     pub shell: Shell,
@@ -740,6 +742,11 @@ struct Measure {
 }
 
 impl ShellUi {
+    /// Reduce motion: the setting or the system's (the TS's `reducedMotion || matchMedia(...)`).
+    pub fn reduced(&self) -> bool {
+        self.system_still || self.shell.settings.reduced_motion
+    }
+
     /// The face fetched from the site's `assets`, the painter's pipelines made, the backdrop drawn; the icons,
     /// the saves and the menu's still start coming.
     #[allow(clippy::too_many_arguments)]
@@ -797,6 +804,7 @@ impl ShellUi {
         let stream = lot_view::stream();
         stream.on_change(wake.clone());
         let me = ShellUi {
+            system_still: false,
             ui,
             painter,
             shell,
@@ -2066,7 +2074,10 @@ impl ShellUi {
                 pipelines,
                 &self.link,
                 (canvas, render),
-                (self.shell.settings.reduced_motion, &mut self.ui.text),
+                (
+                    self.system_still || self.shell.settings.reduced_motion,
+                    &mut self.ui.text,
+                ),
             );
             // Creation (U-07F): its stage, its picture to the painter, a voice's sample, its icons.
             more |= ng.creator_frame(
@@ -2332,8 +2343,7 @@ impl ShellUi {
             }
         }
         self.shell.wall = js_sys::Date::now();
-        self.ui
-            .set_reduced_motion(self.shell.settings.reduced_motion);
+        self.ui.set_reduced_motion(self.reduced());
         // Glass over the game's picture or New game's stage; on the menu its tint alone (no picture is composed under it).
         let staged = self.setup.as_ref().is_some_and(|ng| ng.stage_up());
         self.ui.set_glass(
@@ -2410,7 +2420,7 @@ impl ShellUi {
         let (tips, clock24h, reduced) = (
             self.shell.settings.tips_seen.clone(),
             self.shell.settings.clock24h,
-            self.shell.settings.reduced_motion,
+            self.reduced(),
         );
         let build = &mut self.build;
         let shell = &mut self.shell;
