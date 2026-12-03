@@ -4088,6 +4088,8 @@ impl LotView {
             changed |= s.join(lot);
             let mut lit = Lighting::default();
             lighting_at(light.minute, &LOOK, &mut lit);
+            // (The traffic lights' lit lenses by the lamps' level, `signals.setNight`.)
+            self.signals.set_night(lit.lamps);
             let glow = client_scene::model_parts_b::hex_color(&LOOK.window_glow)
                 .map(|c| c.max(0.0).powf(2.2));
             changed |= s.set_light(
