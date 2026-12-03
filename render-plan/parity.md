@@ -241,17 +241,17 @@ Open:
 |---|---|---|---|---|
 | F1 | F | Build mode's grid much stronger than the TS's and drawn over the ground floor's floors (Medium build-day-0 1.45 / 5.1 % OUT) | not settled: `unlit.wgsl`'s grid cover against the TS's mipped grid texture and its depth test (lawn only) | render shots |
 | F2 | F | Low: hedge tops flat and darker, a lawn shadow patch (Low ref-8 1.02 / 5.3, ref-8-up 1.05 / 5.4; Low play, up, orbit, build 1.28–1.75 / 5.2–8.1 % OUT) | known since P2: Low's hedge/lawn path | ref Low, render Low |
-| F3 | F | Clicking a neighbouring building in play does nothing (TS: its card and a pin) | `play.rs` `building_at` returns None (shortcut: no pick boxes for the street's houses) | code |
-| F4 | F | No door or gate sounds, no hand put to the leaf | the renderer keeps no list of doors that moved (`play.rs`, `street.rs` shortcuts) | code |
-| F5 | F | Food and dishes cannot be picked | R-11's picking has no boxes for them (`play.rs` shortcut) | code |
-| F6 | F | Doves never sit on a roof ridge; birds sit still on a swaying branch | roofs not in the birds' perches; wind sway not read (`birds.rs`) | code |
+| F3 | F | Clicking a neighbouring building in play does nothing (TS: its card and a pin) | `play.rs` `building_at` returns None (shortcut: no pick boxes for the street's houses) | code; **fixed U-09A `0184563c5`**: each other lot's house a prism to its roof; worker+main: card "The Jiangs" + pin |
+| F4 | F | No door or gate sounds, no hand put to the leaf | the renderer keeps no list of doors that moved (`play.rs`, `street.rs` shortcuts) | code; **fixed U-09A `7f95bcabe`**: house doors swing (they did not at all), hand to leaf, doorOpen/doorClose heard; worker sound list + unit tests |
+| F5 | F | Food and dishes cannot be picked | R-11's picking has no boxes for them (`play.rs` shortcut) | code; **fixed U-09A `94fefe983`**: the items' pick boxes; worker+main: plate and cake open their pie menu |
+| F6 | F | Doves never sit on a roof ridge; birds sit still on a swaying branch | roofs not in the birds' perches; wind sway not read (`birds.rs`) | code; **fixed U-09A `6d6c2b5f2`**: roof ridge from the drawn roof (doves while it is drawn, town view), sway from `wind_sway_at`; ridge of 5 perches logged in game |
 | F7 | F | "≈" drawn as "~"; the monospace world code's glyphs spaced unevenly ("count ry- l rstm") | the shipped face's cut; the mono face's advance | step 2, step 1 pairs |
 | F8 | F | Editor hint without the inline Esc key cap; Redo without its icon | the kit (documented shortcuts) | session pairs |
 | F9 | F | Creator's Look pane: rows spaced wider than the TS's (hair chips pushed down) | the kit's slider row height | creator pairs (10–15 mean: also the stage behind) |
-| F10 | F | Reduce motion does not stop the wind (only `?still`) | `lot_view.rs` shortcut | code |
+| F10 | F | Reduce motion does not stop the wind (only `?still`) | `lot_view.rs` shortcut | code; **fixed U-09A `1b188f42c`**: the setting or the system's preference stills wind, grass, clouds, water, fires/screens, ring, birds, camera flights; worker+main: 0 % pixels moved in 2 s |
 | F11 | F | Build mode: a new thing's pop not played; a model not on the lot drawn as a box until the next lot | `build_mode.rs` shortcuts | code |
-| F12 | F | Mirrors: every resident counts as in the glass's view; the first `MAX_GLASSES` glasses only | `mirrors.rs` shortcuts | code |
-| F13 | F | Cars whole: no doors, wheels, steering or tilt | `movers.rs` (accepted at P2 as a later package) | play |
+| F12 | F | Mirrors: every resident counts as in the glass's view; the first `MAX_GLASSES` glasses only | `mirrors.rs` shortcuts | code; **fixed U-09A `6b2daaa56`**: view planes from the eye's image (`view_through`), every glass picked; unit test, game run |
+| F13 | F | Cars whole: no doors, wheels, steering or tilt | `movers.rs` (accepted at P2 as a later package) | play; **fixed U-09A `29acbbc65`**: wheels turn/steer, body tilts, doors swing (policy::cars state, `door_matrix`); worker+main game runs, unit test; no ride, no contact shadows (left as shortcut) |
 | F14 | F | Dev pages: identity labels, the clips' labels and buttons, the gallery labels and `scale=adult` residents not ported; framing of characters-close/feet/hands/heads/near/skins; the quilt's texture on poses-close (characters 1.96 / 5.1 to characters-feet 8.42; gallery-objects 7.91; clips 3.91; poses-close 1.55 / 5.4) | as FIX-DEV / FIX-SMALL left them | dev pages |
 | F15 | F | Paused still view draws 482 (Medium) / 511 (High) a frame in `render.mjs`'s mirror-still (target 0) | not settled: the bench may force frames; in play `gameplay.mjs` shows RS draws p50 0 | vsync rows |
 | F16 | F | Draw counts over the targets: Medium orbit 691 (target ≤ 160), wide 1,348 (≤ 220; TS 1,069) | not settled: the street, paving and plants drawn as separate draws; R-02's batching target not reached | vsync rows |
