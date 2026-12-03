@@ -20,6 +20,7 @@ use client_base::render_types::{
 };
 use client_base::storeys::{storey_of_row, storey_row};
 use client_game::bridge::World;
+use client_render::assets::model;
 use client_render::contents::PlotView;
 use client_render::device::Gpu;
 use client_render::gpu::instances::flags;
@@ -34,6 +35,7 @@ use client_scene::house::{
     HouseLooks, HousePart, HousePlanner, HouseSurface, Standing, StoreyBuild, materials,
 };
 use client_scene::look::LOOK;
+use client_scene::model_entry::ModelEntryX;
 use client_web::events::{Input, PointerKind};
 use serde_json::{Value, json};
 use std::rc::Rc;
@@ -61,6 +63,9 @@ pub type Materials = Box<dyn Fn(&str) -> Option<MaterialEntry>>;
 
 /// What the lot was made of, kept for Build mode: the world, the plot, the looks, the materials, the scene.
 pub struct Made {
+    /// The manifests (and the model files read so far, which a thing in hand's file joins) and the frame asked for
+    /// when it comes.
+    pub files: (Rc<super::Assets>, Rc<dyn Fn()>),
     pub world: Rc<World>,
     pub plot: [f64; 4],
     /// The plot's view as built: its storeys' rows and the storey in view.
@@ -110,6 +115,12 @@ pub struct BuildMode {
     pub stage_lit: Option<client_render::interact::mesh::Mesh>,
     stage_lit_steady: Option<client_render::interact::mesh::Mesh>,
     steady_due: bool,
+    /// The thing in hand as last shown, the model files asked for in play, and whether one came since.
+    last_ghost: Option<PlacementGhost>,
+    asked: std::collections::HashSet<String>,
+    file_came: Rc<std::cell::Cell<bool>>,
+    /// The things placed whose pop waits for the lot that has them (the simulation's effect comes first).
+    pops_due: Vec<f64>,
 }
 
 fn rect(plot: [f64; 4]) -> ViewRect {
@@ -196,6 +207,16 @@ impl BuildMode {
             .star
             .and_then(|t| made.scene.templates.get(t).cloned())
             .unwrap_or_default();
+        // (The pops of the last lot's buffers end; the things placed since spring up in this one.)
+        self.interact.fx.core.clear_pops();
+        for id in std::mem::take(&mut self.pops_due) {
+            if let Some(t) = made.things.iter().find(|t| t.id == id) {
+                self.interact.fx.core.pop(PopTarget {
+                    matrix: t.matrix.map(|v| v as f32),
+                    instances: lot.placed(t.placement).to_vec(),
+                });
+            }
+        }
         self.made = Some(made);
         self.set_view(view);
         if let Some(name) = self.scene_name.clone() {
@@ -254,6 +275,19 @@ impl BuildMode {
         dt: f64,
         now: f64,
     ) -> bool {
+        if self.file_came.take()
+            && let Some(g) = self.last_ghost.clone()
+        {
+            // (A thing in hand's file came: its model in place of the box.)
+            if let Some(old) = self.ghost.take() {
+                lot.remove(old);
+            }
+            let template = (self.made.as_ref())
+                .and_then(|m| m.things.iter().find(|t| t.model == g.model))
+                .map(|t| t.template);
+            self.set_ghost_of(gpu, lot, &g, template);
+            self.interact.changed = true;
+        }
         let Some(overlay) = &mut self.overlay else {
             return false;
         };
@@ -824,6 +858,7 @@ impl BuildMode {
         self.interact.porch = p.porch.clone();
         (self.interact.handles, self.interact.hot) = p.handles.clone().unwrap_or_default();
         self.interact.grid = p.grid.clone();
+        self.last_ghost = p.ghost.clone();
         match &p.ghost {
             Some(g) => {
                 let template = self
@@ -843,9 +878,8 @@ impl BuildMode {
         self.interact.changed = true;
     }
 
-    /// The thing in hand: its model's template where the lot has one, else a stand-in box of its size.
-    /// shortcut: a model not on the lot is drawn as a box (its file and material slots come with the lot that has
-    /// it: the next build after it is bought); fetching its file and slots in play would draw it at once.
+    /// The thing in hand: its model's template where the lot has one; else its model read in play (`ghost_template`),
+    /// a stand-in box of its size until its file comes.
     fn set_ghost_of(
         &mut self,
         gpu: &Gpu,
@@ -855,6 +889,17 @@ impl BuildMode {
     ) {
         if let Some(t) = template {
             return self.set_ghost(gpu, lot, g, t);
+        }
+        if let Some(parts) = self.ghost_template(&g.model) {
+            if self.interact.set_ghost(Some(g)) || self.ghost.is_none() {
+                if let Some(old) = self.ghost.take() {
+                    lot.remove(old);
+                }
+                let m = self.interact.ghost.matrix.map(|x| x as f32);
+                self.ghost = lot.add(gpu, &parts, &m, flags::SHOWN);
+                self.interact.ghost_parts = parts;
+            }
+            return;
         }
         let Some(m) = &self.made else { return };
         if !self.interact.set_ghost(Some(g)) && self.ghost.is_some() {
@@ -896,6 +941,66 @@ impl BuildMode {
         self.interact.ghost_parts = parts;
     }
 
+    /// A model not on the lot, as the thing in hand draws it: its file's template, made with the lot's material slots
+    /// (a finish the lot lacks drawn plain in its colour, the nearest the lot's slots come: its maps are the next
+    /// lot's). None until its file is read (asked for here, once; its coming asks for a frame, `frame` shows it).
+    fn ghost_template(&mut self, model: &str) -> Option<Vec<Part>> {
+        let m = self.made.as_ref()?;
+        let (assets, wake) = &m.files;
+        let entry: ModelEntryX = serde_json::from_value(assets.entries.get(model)?.clone()).ok()?;
+        let files = assets.files.borrow();
+        let Some(file) = files.get(model) else {
+            let url = entry.entry.url.clone()?;
+            if self.asked.insert(model.to_string()) {
+                let copy = assets.copies.get(&url).cloned().unwrap_or(url);
+                let (assets, wake, came) = (assets.clone(), wake.clone(), self.file_came.clone());
+                let key = model.to_string();
+                wasm_bindgen_futures::spawn_local(async move {
+                    match super::bytes(&copy).await.and_then(|b| model::read(&b)) {
+                        Ok(file) => {
+                            assets.files.borrow_mut().insert(key, file);
+                            came.set(true);
+                            wake();
+                        }
+                        Err(why) => {
+                            web_sys::console::warn_1(&format!("[client] {key}: {why}").into())
+                        }
+                    }
+                });
+            }
+            return None;
+        };
+        let mut scene = Scene {
+            layers: m.scene.layers,
+            surfaces: m.scene.surfaces.clone(),
+            ..Default::default()
+        };
+        let t = scene.template(&entry, file, &*m.material);
+        let slots = m.scene.surfaces.len();
+        let plain = |s: &Surface| {
+            let slot = |p: Surface| m.scene.surfaces.iter().position(|x| *x == p);
+            slot(Surface::plain(f64::from(s.roughness), f64::from(s.metal)))
+                .or_else(|| slot(Surface::plain(1.0, 0.0)))
+                .unwrap_or(0) as u16
+        };
+        let mut parts = std::mem::take(scene.templates.get_mut(t)?);
+        for v in parts.iter_mut().flat_map(|p| &mut p.vertices) {
+            let Some(s) = scene
+                .surfaces
+                .get(v.slot as usize)
+                .filter(|_| v.slot as usize >= slots)
+            else {
+                continue;
+            };
+            for (c, k) in v.colour.iter_mut().zip(s.colour) {
+                let lin = (f32::from(*c) / 255.0).powf(2.2) * k;
+                *c = (lin.powf(1.0 / 2.2) * 255.0).round().clamp(0.0, 255.0) as u8;
+            }
+            v.slot = plain(s);
+        }
+        Some(parts)
+    }
+
     /// The thing hidden where it stands (`setHeldObject`): the one in hand, or one moved until its new place shows.
     pub fn hold(&mut self, lot: &mut Lot, id: Option<f64>) {
         if self.held.as_ref().map(|h| h.0) == id {
@@ -913,12 +1018,17 @@ impl BuildMode {
         lot.touch();
     }
 
-    /// What the simulation just accepted, played: rings, sparkles, dust.
-    /// shortcut: a new thing's pop is not played (its instances are the next lot's); the rings and dust are.
+    /// What the simulation just accepted, played: rings, sparkles, dust; a thing's pop when the lot that has it is
+    /// made (`made`: the effect comes before the world that places it).
     pub fn play(&mut self, effects: Vec<BuildEffect>) {
         self.interact.changed |= !effects.is_empty();
         let rows = self.made.as_ref().map(|m| m.view.layout);
         for mut e in effects {
+            if let Some(id) = e.object_id
+                && self.held.as_ref().is_none_or(|h| h.0 != id)
+            {
+                self.pops_due.push(id);
+            }
             // (In lot rows: on its storey's floor, over the ground's rows.)
             if let Some(rows) = &rows {
                 let k = storey_of_row(rows, e.z);

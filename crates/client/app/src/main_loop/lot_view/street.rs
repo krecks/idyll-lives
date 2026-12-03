@@ -11,10 +11,10 @@ use client_base::protocol_world::WorldStructure;
 use client_game::bridge::World;
 use client_render::assets::model;
 use client_render::lot::Scene;
-use client_render::street::{Source, Street};
+use client_render::street::{LOT_HEDGE, Source, Street};
 use client_scene::house::{HouseLooks, HousePlanner};
 use client_scene::model_entry::ModelEntryX;
-use client_scene::street::ObjectLook;
+use client_scene::street::{FOLIAGE, HEDGE, ObjectLook};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -198,6 +198,13 @@ pub(super) async fn build(
             Some(scene.templates[t].clone())
         };
         let far_parts = if far { make(&far_key) } else { None };
+        if lod == 1
+            && far_parts.is_some()
+            && key == FOLIAGE[HEDGE]
+            && let Some(full) = make(&key)
+        {
+            street.borrow_mut().set_model(LOT_HEDGE, full, None);
+        }
         // (Low's far version everywhere: the full one only where there is none.)
         let (near_parts, far_parts) = match (lod, far_parts) {
             (1, Some(f)) => (Some(f), None),

@@ -3802,10 +3802,12 @@ impl LotView {
                                 self.build_ms.3,
                                 Some(format!("{ms:.1} ms of the thread, {turns} turns")),
                             );
+                            let files = (assets.clone(), self.wake.clone());
                             let material = move |key: &str| -> Option<MaterialEntry> {
                                 serde_json::from_value(assets.entries.get(key)?.clone()).ok()
                             };
                             let made = build_mode::Made {
+                                files,
                                 world,
                                 plot,
                                 view: self

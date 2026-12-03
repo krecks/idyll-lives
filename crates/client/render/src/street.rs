@@ -53,6 +53,9 @@ use std::rc::Rc;
 /// A model's draw group further than this (m, from the camera's target to the group's nearest point) draws the
 /// model's far version where it has one (today's `FAR_MODELS`).
 pub const FAR_MODELS: f64 = 100.0;
+/// The viewed lot's hedges' model where it differs from the street's: on Low (`lod` 1) the street draws the hedge's
+/// far version, the lot its full one (today's lot places its hedges with the garden's decor, at full detail).
+pub const LOT_HEDGE: &str = "model.hedge|lot";
 /// The far LOD's houses past this (m) from the camera's target are not drawn (`OpenWorldQuality.farCull`'s default).
 pub const FAR_CULL: f64 = 650.0;
 /// Out of the town view a copy further than this (m) from the eye draws its far version too, where its model is drawn
@@ -2088,12 +2091,14 @@ impl Street {
         if let Some(&mesh) = added.meshes.last() {
             swings.extend(ours.drain(..).map(|s| Swing { mesh, ..s }));
         }
-        // (The lot's hedges: the hedge model's copies, as the groups place theirs.)
+        // (The lot's hedges: the hedge model's copies, as the groups place theirs, but in full on Low too: the garden's
+        // decor, `LOT_HEDGE`.)
         if !hedges.is_empty()
-            && let Some((near, _)) = self.model_meshes(lot, gpu, FOLIAGE[HEDGE])
+            && let Some((near, _)) = (self.model_meshes(lot, gpu, LOT_HEDGE))
+                .or_else(|| self.model_meshes(lot, gpu, FOLIAGE[HEDGE]))
         {
-            let casts = casts_shadow(FOLIAGE[HEDGE]) && self.options.shadows;
-            let f = flags::SHOWN | flags::NO_LAMPS | if casts { flags::CASTS_SUN } else { 0 };
+            // (They cast as the garden's decor does, on every preset: not the street's shadows.)
+            let f = flags::SHOWN | flags::NO_LAMPS | flags::CASTS_SUN;
             added
                 .instances
                 .extend(lot.side_place(gpu, region, &near, &hedges, f));
