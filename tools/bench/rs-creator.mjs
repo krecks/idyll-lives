@@ -54,13 +54,16 @@ const enabled = (page, re, ms = 120_000) =>
     .waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), re.source, { timeout: ms, polling: 100 })
     .then(() => true, () => false);
 
+/** The running page's console, printed when a run stops on an error (a crash screen says only "crash"). */
+let lastLogs = [];
+
 async function run(client) {
   const rs = client === 'rs';
   const dir = join(out, client);
   mkdirSync(dir, { recursive: true });
   const context = await benchContext(browser, { viewport: size, deviceScaleFactor: 1 });
   const page = await context.newPage();
-  const logs = [];
+  const logs = (lastLogs = []);
   page.on('console', (m) => logs.push(m.text()));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   const query = [`code=${encodeURIComponent(code)}`];
@@ -336,6 +339,7 @@ try {
 } catch (e) {
   failed++;
   console.error(e);
+  console.error(`the page's last console lines:\n${lastLogs.slice(-40).join('\n')}`);
 } finally {
   await browser.close();
   files.stop(true);
