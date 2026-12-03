@@ -885,7 +885,12 @@ async fn lay(
         let bx = match layout.built_changed(w.built.as_ref(), w.field.margin) {
             Some(b) => {
                 let n = w.near;
-                [n[0].min(b[0]), n[1].min(b[1]), n[2].max(b[2]), n[3].max(b[3])]
+                [
+                    n[0].min(b[0]),
+                    n[1].min(b[1]),
+                    n[2].max(b[2]),
+                    n[3].max(b[3]),
+                ]
             }
             None => w.far,
         };

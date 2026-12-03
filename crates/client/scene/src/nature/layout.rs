@@ -495,7 +495,12 @@ impl BuiltField {
         if (a.gw, a.gd) != (b.gw, b.gd) {
             return None;
         }
-        let mut bx = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        let mut bx = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
         let r = reach as f32;
         for (k, (&p, &q)) in a.dist.iter().zip(&b.dist).enumerate() {
             if p == q || p.min(q) >= r {
@@ -503,7 +508,15 @@ impl BuiltField {
             }
             let (cx, cz) = (k % b.gw, k / b.gw);
             let (x, z) = (cx as f64 * BUILT_CELL, cz as f64 * BUILT_CELL);
-            let out = |c: usize, n: usize| if c == 0 { -reach } else if c + 1 == n { reach } else { 0.0 };
+            let out = |c: usize, n: usize| {
+                if c == 0 {
+                    -reach
+                } else if c + 1 == n {
+                    reach
+                } else {
+                    0.0
+                }
+            };
             let (ox, oz) = (out(cx, b.gw), out(cz, b.gd));
             bx = [
                 bx[0].min(x + ox.min(0.0)),
@@ -514,7 +527,12 @@ impl BuiltField {
         }
         // (A cell's worth round: the texels on its edges.)
         Some(if bx[0] <= bx[2] {
-            [bx[0] - BUILT_CELL, bx[1] - BUILT_CELL, bx[2] + BUILT_CELL, bx[3] + BUILT_CELL]
+            [
+                bx[0] - BUILT_CELL,
+                bx[1] - BUILT_CELL,
+                bx[2] + BUILT_CELL,
+                bx[3] + BUILT_CELL,
+            ]
         } else {
             bx
         })
@@ -1666,7 +1684,12 @@ impl<'w> LandscapeLayout<'w> {
     /// be told apart cell by cell (one has no field, or another size).
     pub fn built_changed(&self, was: Option<&BuiltField>, reach: f64) -> Option<[f64; 4]> {
         match (was, &self.built) {
-            (None, None) => Some([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY]),
+            (None, None) => Some([
+                f64::INFINITY,
+                f64::INFINITY,
+                f64::NEG_INFINITY,
+                f64::NEG_INFINITY,
+            ]),
             (Some(a), Some(b)) => b.changed_from(a, reach),
             _ => None,
         }
@@ -3454,21 +3477,45 @@ mod built_tests {
     use super::{BUILT_CELL, BuiltField};
 
     #[test]
-    fn a_built_field_says_the_box_where_its_distances_changed_within_reach_and_past_the_edge_there() {
+    fn a_built_field_says_the_box_where_its_distances_changed_within_reach_and_past_the_edge_there()
+    {
         let field = |dist: Vec<f32>| BuiltField { gw: 4, gd: 3, dist };
         let was = field(vec![50.0; 12]);
         // Nothing changed; a change only past the reach: an empty box.
-        assert!(field(vec![50.0; 12]).changed_from(&was, 40.0).is_some_and(|b| b[0] > b[2]));
+        assert!(
+            field(vec![50.0; 12])
+                .changed_from(&was, 40.0)
+                .is_some_and(|b| b[0] > b[2])
+        );
         // Inside: cell (1, 1), a cell round it.
         let mut d = vec![50.0; 12];
         d[4 + 1] = 10.0;
-        assert_eq!(field(d).changed_from(&was, 60.0), Some([0.0, 0.0, 3.0 * BUILT_CELL, 3.0 * BUILT_CELL]));
+        assert_eq!(
+            field(d).changed_from(&was, 60.0),
+            Some([0.0, 0.0, 3.0 * BUILT_CELL, 3.0 * BUILT_CELL])
+        );
         // On the edge (cell (3, 0)): out past it by the reach.
         let mut d = vec![50.0; 12];
         d[3] = 10.0;
         let b = field(d).changed_from(&was, 60.0).expect("a box");
-        assert_eq!(b, [2.0 * BUILT_CELL, -60.0 - BUILT_CELL, 4.0 * BUILT_CELL + 60.0 + BUILT_CELL, 2.0 * BUILT_CELL]);
+        assert_eq!(
+            b,
+            [
+                2.0 * BUILT_CELL,
+                -60.0 - BUILT_CELL,
+                4.0 * BUILT_CELL + 60.0 + BUILT_CELL,
+                2.0 * BUILT_CELL
+            ]
+        );
         // Another size: can't be told.
-        assert_eq!(BuiltField { gw: 3, gd: 4, dist: vec![0.0; 12] }.changed_from(&was, 60.0), None);
+        assert_eq!(
+            BuiltField {
+                gw: 3,
+                gd: 4,
+                dist: vec![0.0; 12]
+            }
+            .changed_from(&was, 60.0),
+            None
+        );
     }
 }

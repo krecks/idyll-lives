@@ -4009,11 +4009,17 @@ impl<'a> TownStreet<'a> {
     fn lot_ground(&mut self, id: f64, focus: f64) -> Vec<super::GroundLayer> {
         if !self.options.ground
             || self.mode != Mode::Game
-            || self.focus_chunk(focus).is_none_or(|c| key_of(c) != key_of(id))
+            || self
+                .focus_chunk(focus)
+                .is_none_or(|c| key_of(c) != key_of(id))
         {
             return Vec::new();
         }
-        let Some(f) = self.by_id.get(&key_of(focus)).map(|&i| self.plots[i].info.clone()) else {
+        let Some(f) = self
+            .by_id
+            .get(&key_of(focus))
+            .map(|&i| self.plots[i].info.clone())
+        else {
             return Vec::new();
         };
         let on_lot = |r: &PathRect| {
@@ -4022,7 +4028,17 @@ impl<'a> TownStreet<'a> {
         let layers: Vec<_> = self
             .ground_rects()
             .iter()
-            .map(|(n, all, m, y)| (n.clone(), all.iter().filter(|r| on_lot(r)).cloned().collect::<Vec<_>>(), *m, *y))
+            .map(|(n, all, m, y)| {
+                (
+                    n.clone(),
+                    all.iter()
+                        .filter(|r| on_lot(r))
+                        .cloned()
+                        .collect::<Vec<_>>(),
+                    *m,
+                    *y,
+                )
+            })
             .filter(|(_, l, ..)| !l.is_empty())
             .collect();
         let mut out = self.rect_layers(&layers);

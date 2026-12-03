@@ -316,9 +316,12 @@ fn base_map(world: &WorldStructure, tw: usize, td: usize) -> Vec<u8> {
     base
 }
 
+/// `patch_noise`'s kept noise: its town's size and seed bits, and the noise.
+type KeptNoise = ((usize, usize, u64), std::rc::Rc<Vec<[f64; 2]>>);
+
 thread_local! {
     /// `patch_noise`'s last: its town's size and seed.
-    static NOISE: std::cell::RefCell<Option<((usize, usize, u64), std::rc::Rc<Vec<[f64; 2]>>)>> =
+    static NOISE: std::cell::RefCell<Option<KeptNoise>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -326,7 +329,11 @@ thread_local! {
 /// last town's size and seed, as the edits of a town (steps 2 and 3) make its map again over the same tiles.
 fn patch_noise(tw: usize, td: usize, seed: f64) -> std::rc::Rc<Vec<[f64; 2]>> {
     let key = (tw, td, seed.to_bits());
-    if let Some(kept) = NOISE.with_borrow(|n| n.as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
+    if let Some(kept) = NOISE.with_borrow(|n| {
+        n.as_ref()
+            .filter(|(k, _)| *k == key)
+            .map(|(_, v)| v.clone())
+    }) {
         return kept;
     }
     let m = &*LAWN_MAP;
@@ -338,9 +345,19 @@ fn patch_noise(tw: usize, td: usize, seed: f64) -> std::rc::Rc<Vec<[f64; 2]>> {
             let (px, pz) = (x as f64 + 0.5, z as f64 + 0.5);
             let (ax, az) = (px * 0.848 - pz * 0.53, px * 0.53 + pz * 0.848);
             let (bx, bz) = (px * 0.469 + pz * 0.883, -px * 0.883 + pz * 0.469);
-            let patches = (value_noise(ax / a, az / a, seed + 401.0, 0.0) - 0.5) * 2.0 * m.patch_tone[0]
-                + (value_noise(bx / b + 7.3, bz / b - 2.1, seed + 402.0, 0.0) - 0.5) * 2.0 * m.patch_tone[1];
-            let dry = (value_noise(bx / m.dry_span - 3.7, az / m.dry_span + 9.2, seed + 403.0, 0.0) - 0.5) * 2.0 * m.dry;
+            let patches =
+                (value_noise(ax / a, az / a, seed + 401.0, 0.0) - 0.5) * 2.0 * m.patch_tone[0]
+                    + (value_noise(bx / b + 7.3, bz / b - 2.1, seed + 402.0, 0.0) - 0.5)
+                        * 2.0
+                        * m.patch_tone[1];
+            let dry = (value_noise(
+                bx / m.dry_span - 3.7,
+                az / m.dry_span + 9.2,
+                seed + 403.0,
+                0.0,
+            ) - 0.5)
+                * 2.0
+                * m.dry;
             out.push([patches, dry]);
         }
     }
