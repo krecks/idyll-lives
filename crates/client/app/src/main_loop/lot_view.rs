@@ -4211,7 +4211,7 @@ impl LotView {
                 // The cars near (R-18), and those past the near drawing the town view's movers.
                 changed |= self
                     .cars
-                    .draw(lot, &renderer.gpu, s.plain_slot(), &ground, datum);
+                    .draw(lot, &renderer.gpu, s.plain_slot(), &ground, datum, now);
                 // The traffic lights, their meshes up once the street has the model (`signal_draw`).
                 {
                     use client_render::signal_draw::{SIGNAL_MODEL, signal_parts};

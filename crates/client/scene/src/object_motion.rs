@@ -293,7 +293,7 @@ fn find<'a>(clips: &'a mut [ClipState], name: &str) -> Option<&'a mut ClipState>
 }
 
 /// The real rate a snapshot plays at (`gameSpeed.ts` `playbackRate`, on the snapshot's floats).
-pub(crate) fn playback_rate(snap: &[f32], header: &HeaderLayout) -> f64 {
+pub fn playback_rate(snap: &[f32], header: &HeaderLayout) -> f64 {
     if let Some(r) = header.rate {
         return snap.get(r as usize).map_or(0.0, |&v| v as f64);
     }

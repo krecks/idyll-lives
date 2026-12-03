@@ -222,3 +222,29 @@ fn a_car_standing_on_new_games_stage_is_drawn_where_laid_and_the_simulations_on_
     assert_eq!(poses.cars.len(), 1);
     assert!(poses.cars[0].near);
 }
+
+/// A car door shut sits at its hinge on the car's side; opened, its rear edge swings out from the side, the hinge
+/// staying put, on either side.
+#[test]
+fn a_car_door_swings_its_rear_edge_out_about_its_hinge() {
+    let body = &CARS[0];
+    let at = |m: &[f64; 16], p: [f64; 3]| {
+        [0, 1, 2].map(|r| m[r] * p[0] + m[4 + r] * p[1] + m[8 + r] * p[2] + m[12 + r])
+    };
+    for d in 0..DOORS {
+        let door = client_scene::cars::car_door(body, d);
+        let shut = door_matrix(body, d, 62.0, 0.0);
+        let open = door_matrix(body, d, 62.0, 1.0);
+        let hinge = at(&shut, [0.0; 3]);
+        assert_eq!(hinge, [door.side * body.wid / 2.0, 0.0, door.hinge]);
+        assert_eq!(at(&open, [0.0; 3]), hinge);
+        // (Half a metre back from the hinge, along the shut door.)
+        let rear_shut = at(&shut, [0.0, 0.0, -0.5]);
+        let rear_open = at(&open, [0.0, 0.0, -0.5]);
+        assert!((rear_shut[0] - hinge[0]).abs() < 1e-9, "{rear_shut:?}");
+        assert!(
+            door.side * (rear_open[0] - hinge[0]) > 0.4,
+            "door {d}: {rear_open:?}"
+        );
+    }
+}

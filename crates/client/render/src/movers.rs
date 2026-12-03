@@ -12,10 +12,11 @@
 //!   `Vehicles.visible`), else the town view's to draw (`forEachFar`).
 
 use client_base::chunks::chunk_at;
+use client_base::noise::smooth;
 use client_base::snapshot_layout::SnapshotLayout;
 use client_scene::cars::way::{WayPose, pose_on_way, way_of};
 use client_scene::cars::{
-    CAR_PAINT, CARS, CarAge, TAXI_BODY, TAXI_PAINT, car_age, car_row_at, car_row_is_taxi,
+    CAR_PAINT, CARS, CarAge, DOORS, TAXI_BODY, TAXI_PAINT, car_age, car_row_at, car_row_is_taxi,
 };
 use client_scene::math::{compose, quat_yaw_pitch_roll};
 use client_scene::street::signals::SignalRows;
@@ -316,6 +317,10 @@ pub struct CarPoses {
     eye: Option<[f64; 2]>,
     /// The simulation's rows not drawn (their lot laid otherwise on New game's stage: `stand`).
     off: Vec<usize>,
+    /// The newest snapshot's playback rate (s of the sim's real time a real second) and the layout's drive scale
+    /// (s of drive time a step): the doors swing, the wheels turn and the bodies tilt by them.
+    pub rate: f64,
+    pub drive_scale: f64,
 }
 
 /// The row of a car that stands where the world lays it, not the simulation's (`CarPoses::stand`).
@@ -424,6 +429,8 @@ impl CarPoses {
                 self.cars[i].near = near;
             }
         }
+        self.rate = client_scene::object_motion::playback_rate(curr, &layout.header);
+        self.drive_scale = layout.drive_scale;
         let (Some(f), Some(count_at)) = (&layout.car, layout.header.car_count) else {
             return false;
         };
@@ -541,22 +548,52 @@ const LIFT: f64 = 0.015;
 /// What a car's copy was made for: its body, age, taxi and paint.
 type CopyOf = (usize, CarAge, bool, i64);
 
-/// The cars near on the lot's side core (`pc/cars.ts`, in short): each car one copy of its body's mesh, made once per
-/// body and age (painted white and tinted by its copy to its paint: `TINT_PAINT`; the taxis' their own), with its
-/// wheels and doors in one piece, where `CarPoses` has it this frame. They cast the sun's movers.
+/// A body, age and taxi's meshes on the side core: in one piece (doors shut), without its doors, each door (from its
+/// hinge), all without wheels.
+#[derive(Clone)]
+struct CarMeshes {
+    whole: Vec<(u32, crate::lot::Kind)>,
+    bare: Vec<(u32, crate::lot::Kind)>,
+    doors: [Vec<(u32, crate::lot::Kind)>; DOORS],
+}
+
+/// A car's copies on the side core and its moving parts (`pc/cars.ts` `Drawn`).
+struct CarCopy {
+    made: CopyOf,
+    /// Drawn (near), and drawn apart (a door open).
+    shown: bool,
+    apart: bool,
+    whole: Vec<u32>,
+    bare: Vec<u32>,
+    doors: [Vec<u32>; DOORS],
+    wheels: Vec<u32>,
+    /// Its wheels' turn and steer, its body's tilt (`policy::cars`).
+    state: crate::policy::cars::Car,
+    /// How far open each door is (0..1) and how wide it opens (degrees, `door_swing`).
+    open: [f64; DOORS],
+    swing: [f64; DOORS],
+}
+
+/// The cars near on the lot's side core (`pc/cars.ts`): each car its body (in one piece while its doors are shut,
+/// apart with its doors on their hinges while one is open: `paint_door`), tilted as it speeds up and slows down, and
+/// its four wheels (`paint_wheel`), turning as it goes, the front ones steering; meshes made once per body and age
+/// (painted white and tinted by the copy to its paint: `TINT_PAINT`; the taxis' their own), where `CarPoses` has it
+/// this frame. They cast the sun's movers.
 ///
-/// shortcut: no doors swinging, no wheels turning or steering, no tilt as a car speeds up, no ride for those in it,
-/// no contact shadows (`pc/cars.ts`'s own entities); draw them apart when a close shot needs it.
+/// shortcut: no ride for those in it and no contact shadows (`pc/cars.ts`'s own draws); add them when a close shot
+/// needs it.
 #[derive(Default)]
 pub struct CarDraws {
     pub poses: CarPoses,
     /// The side core's region the cars are in (None: not on this side core yet).
     region: Option<u32>,
-    /// Each body, age and taxi's mesh on the side core.
-    meshes: std::collections::HashMap<(usize, u8, bool), Vec<(u32, crate::lot::Kind)>>,
-    /// Each car's copies (by `poses.cars`' order), whether they are shown, and the body, age, taxi and paint they were
-    /// made for (the list changed under them: made again).
-    copies: Vec<(Vec<u32>, bool, CopyOf)>,
+    /// Each body, age and taxi's meshes on the side core, and the wheel's.
+    meshes: std::collections::HashMap<(usize, u8, bool), CarMeshes>,
+    wheel: Option<Vec<(u32, crate::lot::Kind)>>,
+    /// Each car's copies (by `poses.cars`' order) (the list changed under them: made again).
+    copies: Vec<CarCopy>,
+    /// The frame's time last drawn (ms).
+    last_now: Option<f64>,
 }
 
 impl CarDraws {
@@ -564,11 +601,14 @@ impl CarDraws {
     pub fn forget(&mut self) {
         self.region = None;
         self.meshes.clear();
+        self.wheel = None;
         self.copies.clear();
     }
 
-    /// The cars as `poses` has them this frame on `lot`'s side core, in the street's plain finish's material slot
-    /// `plain`, standing on `ground` (game space), the world drawn `datum` lower. True when the picture changed.
+    /// The cars as `poses` has them this frame (`now`, ms) on `lot`'s side core, in the street's plain finish's
+    /// material slot `plain`, standing on `ground` (game space), the world drawn `datum` lower. True when the picture
+    /// changed.
+    #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
         lot: &mut crate::lot::Lot,
@@ -576,43 +616,69 @@ impl CarDraws {
         plain: u16,
         ground: &dyn Fn(f64, f64) -> f64,
         datum: f64,
+        now: f64,
     ) -> bool {
         use crate::gpu::instances::{InstanceRow, flags};
+        use crate::policy::cars::{Car, Shape, Spot, Wheel, roll, settle};
+        use client_scene::cars::{CarAt, door_swing, wheel_at};
         let region = *self
             .region
             .get_or_insert_with(|| lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]));
+        // (Doors swing in the sim's real time, still while paused; the cars go on the traffic's clock.)
+        let real = ((now - self.last_now.unwrap_or(now)) / 1000.0).clamp(0.0, 0.1);
+        self.last_now = Some(now);
+        let rate = self.poses.rate;
+        let drive = rate * self.poses.drive_scale;
+        let step = real * rate / client_scene::doors::DOOR_SWING;
         let mut changed = false;
-        let mut m = [0.0f64; 16];
         let made = |car: &CarPose| (car.body, car.age, car.taxi, car.paint);
         // (Copies whose car is gone or another taken off.)
         let keep = self
             .copies
             .iter()
             .zip(&self.poses.cars)
-            .take_while(|(c, car)| c.2 == made(car))
+            .take_while(|(c, car)| c.made == made(car))
             .count();
-        for (ids, ..) in self.copies.drain(keep..) {
+        for c in self.copies.drain(keep..) {
+            let ids: Vec<u32> = [&c.whole, &c.bare, &c.wheels]
+                .into_iter()
+                .chain(&c.doors)
+                .flatten()
+                .copied()
+                .collect();
             lot.side_unplace(region, &ids);
             changed = true;
         }
-        for (i, car) in self.poses.cars.iter().enumerate() {
+        let at = |c: &CarPose| CarAt {
+            x: c.x,
+            z: c.z,
+            yaw: c.yaw,
+            len: CARS[c.body].len,
+            wid: CARS[c.body].wid,
+        };
+        for i in 0..self.poses.cars.len() {
+            let car = &self.poses.cars[i];
+            let body = &CARS[car.body];
             if i >= self.copies.len() {
                 let key = (car.body, car.age, car.taxi);
                 let meshes = match self.meshes.get(&key) {
                     Some(m) => m.clone(),
                     None => {
-                        let made = car_mesh(lot, gpu, key, plain);
+                        let made = car_meshes(lot, gpu, key, plain);
                         self.meshes.insert(key, made.clone());
                         made
                     }
                 };
+                let wheel = self
+                    .wheel
+                    .get_or_insert_with(|| wheel_mesh(lot, gpu, plain))
+                    .clone();
                 let f = flags::HIDDEN
                     | flags::SHOWN
                     | flags::CASTS_SUN
                     | flags::MOVER
                     | flags::NO_LAMPS;
-                let f = if car.taxi { f } else { f | flags::TINT_WHITE };
-                let ids = lot.side_place(gpu, region, &meshes, &[[0.0; 16]], f);
+                let painted = if car.taxi { f } else { f | flags::TINT_WHITE };
                 let paint = if car.taxi {
                     "#FFFFFF".to_string()
                 } else {
@@ -620,32 +686,149 @@ impl CarDraws {
                 };
                 let c = client_scene::model_parts_b::hex_color(&paint);
                 let q = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u32;
-                lot.side_tint(
-                    &ids,
-                    q(c[0]) | (q(c[1]) << 8) | (q(c[2]) << 16) | (255 << 24),
-                    0,
-                );
-                self.copies.push((ids, false, made(car)));
+                let tint = q(c[0]) | (q(c[1]) << 8) | (q(c[2]) << 16) | (255 << 24);
+                let mut place = |meshes: &[(u32, crate::lot::Kind)], n: usize, f: u32| {
+                    let ids = lot.side_place(gpu, region, meshes, &vec![[0.0; 16]; n], f);
+                    if f & flags::TINT_WHITE != 0 {
+                        lot.side_tint(&ids, tint, 0);
+                    }
+                    ids
+                };
+                let whole = place(&meshes.whole, 1, painted);
+                let bare = place(&meshes.bare, 1, painted);
+                let doors = std::array::from_fn(|d| place(&meshes.doors[d], 1, painted));
+                let wheels = place(&wheel, 4, f);
+                let shape = Shape {
+                    wheel_r: body.wheel_r,
+                    wheel_base: body.wheel_base,
+                    wheels: std::array::from_fn(|w| {
+                        let w = wheel_at(body, w);
+                        Wheel {
+                            side: w.side,
+                            x: w.x,
+                            z: w.z,
+                            front: w.front,
+                        }
+                    }),
+                };
+                self.copies.push(CarCopy {
+                    made: made(car),
+                    shown: false,
+                    apart: false,
+                    whole,
+                    bare,
+                    doors,
+                    wheels,
+                    state: Car::new(shape, car.x, car.z, car.yaw),
+                    open: [0.0; DOORS],
+                    swing: [0.0; DOORS],
+                });
+                changed = true;
             }
-            let (ids, shown, _) = &mut self.copies[i];
+            let copy = &mut self.copies[i];
+            // Its wheels turn and steer by the way it went, its body tilts by how its speed changed (paused, nothing
+            // goes on settling); its doors swing open as their bits say.
+            if car.shown != 0 {
+                let c = &mut copy.state;
+                c.at = Spot {
+                    x: car.x,
+                    z: car.z,
+                    yaw: car.yaw,
+                    shown: car.shown,
+                };
+                if c.at != c.last {
+                    roll(c, real, drive);
+                } else if rate > 0.0 {
+                    settle(c, real, drive);
+                }
+                c.last = c.at;
+                for d in 0..DOORS {
+                    let target = f64::from(u8::from(car.doors & (1 << d) != 0));
+                    if target > 0.0 && copy.open[d] == 0.0 {
+                        // (How wide it opens, from the cars beside it as it starts to.)
+                        let others: Vec<CarAt> = self
+                            .poses
+                            .cars
+                            .iter()
+                            .enumerate()
+                            .filter(|&(k, o)| k != i && o.shown != 0)
+                            .map(|(_, o)| at(o))
+                            .collect();
+                        copy.swing[d] = door_swing(body, d, &at(car), &others);
+                    }
+                    copy.open[d] = if target > copy.open[d] {
+                        (copy.open[d] + step).min(1.0)
+                    } else {
+                        (copy.open[d] - step).max(0.0)
+                    };
+                }
+            }
+            let apart = copy.open.iter().any(|&o| o > 0.0);
             if car.near {
-                let q = quat_yaw_pitch_roll(car.yaw, 0.0, 0.0);
+                let s = &copy.state;
+                let mut body_m = [0.0f64; 16];
                 compose(
                     1.0,
                     1.0,
                     1.0,
-                    &q,
+                    &quat_yaw_pitch_roll(car.yaw, -s.pitch, 0.0),
                     car.x,
                     ground(car.x, car.z) - datum + LIFT,
                     car.z,
-                    &mut m,
+                    &mut body_m,
                 );
-                let rows = InstanceRow::rows_of(&m.map(|v| v as f32));
-                changed |= lot.side_move(ids, rows);
+                let rows = |m: &[f64; 16]| InstanceRow::rows_of(&m.map(|v| v as f32));
+                changed |=
+                    lot.side_move(if apart { &copy.bare } else { &copy.whole }, rows(&body_m));
+                if apart {
+                    // The rear edge swings out about the hinge (`paint_door`'s frame).
+                    for d in 0..DOORS {
+                        let local = door_matrix(body, d, copy.swing[d], copy.open[d]);
+                        let mut m = [0.0f64; 16];
+                        client_scene::math::multiply(&local, &body_m, &mut m);
+                        changed |= lot.side_move(&copy.doors[d], rows(&m));
+                    }
+                }
+                let (sn, cs) = (car.yaw.sin(), car.yaw.cos());
+                let r = body.wheel_r;
+                for (w, wheel) in s.shape.wheels.iter().enumerate() {
+                    // The left ones turned round (their hubs face out), turning the other way for it.
+                    let yaw = car.yaw
+                        + if wheel.front { s.steer } else { 0.0 }
+                        + if wheel.side < 0.0 {
+                            std::f64::consts::PI
+                        } else {
+                            0.0
+                        };
+                    let spin = if wheel.side < 0.0 { -s.spin } else { s.spin };
+                    let (wx, wz) = (
+                        car.x + wheel.x * cs + wheel.z * sn,
+                        car.z - wheel.x * sn + wheel.z * cs,
+                    );
+                    let mut m = [0.0f64; 16];
+                    compose(
+                        1.0,
+                        r,
+                        r,
+                        &quat_yaw_pitch_roll(yaw, spin, 0.0),
+                        wx,
+                        r + LIFT + ground(wx, wz) - datum,
+                        wz,
+                        &mut m,
+                    );
+                    changed |= lot.side_move(&copy.wheels[w..=w], rows(&m));
+                }
             }
-            if car.near != *shown {
-                *shown = car.near;
-                lot.side_hidden(ids, !car.near);
+            if car.near != copy.shown || (car.near && apart != copy.apart) {
+                copy.shown = car.near;
+                copy.apart = apart;
+                let (near, apart) = (car.near, apart);
+                lot.side_hidden(&copy.whole, !(near && !apart));
+                lot.side_hidden(&copy.bare, !(near && apart));
+                for d in &copy.doors {
+                    lot.side_hidden(d, !(near && apart));
+                }
+                lot.side_hidden(&copy.wheels, !near);
                 changed = true;
             }
         }
@@ -653,20 +836,74 @@ impl CarDraws {
     }
 }
 
-/// A body (`CARS`), age and taxi's mesh on `lot`'s side core: the whole car, its wheels on, its doors shut.
-fn car_mesh(
+/// Door `d` of `body` in the car's frame (`paint_door`'s, from its hinge), `open` (0..1) of the way to `swing`
+/// degrees: its rear edge swung out.
+fn door_matrix(body: &client_scene::cars::CarBody, d: usize, swing: f64, open: f64) -> [f64; 16] {
+    let door = client_scene::cars::car_door(body, d);
+    let turn = -door.side * swing.to_radians() * smooth(open);
+    let mut m = [0.0f64; 16];
+    compose(
+        1.0,
+        1.0,
+        1.0,
+        &quat_yaw_pitch_roll(turn, 0.0, 0.0),
+        door.side * body.wid / 2.0,
+        0.0,
+        door.hinge,
+        &mut m,
+    );
+    m
+}
+
+/// A body (`CARS`), age and taxi's meshes on `lot`'s side core (`CarMeshes`).
+fn car_meshes(
     lot: &mut crate::lot::Lot,
     gpu: &crate::device::Gpu,
     (body, age, taxi): (usize, u8, bool),
     plain: u16,
+) -> CarMeshes {
+    use client_scene::cars::{TINT_PAINT, paint_car, paint_door, paint_taxi, paint_taxi_door};
+    let mut paint = |apart: bool| {
+        mesh_of(lot, gpu, plain, &mut |p| {
+            if taxi {
+                paint_taxi(p, apart, false);
+            } else {
+                paint_car(p, &CARS[body], TINT_PAINT, apart, false, age);
+            }
+        })
+    };
+    let whole = paint(false);
+    let bare = paint(true);
+    let doors = std::array::from_fn(|d| {
+        mesh_of(lot, gpu, plain, &mut |p| {
+            if taxi {
+                paint_taxi_door(p, d);
+            } else {
+                paint_door(p, &CARS[body], TINT_PAINT, d, age);
+            }
+        })
+    });
+    CarMeshes { whole, bare, doors }
+}
+
+/// The wheel's mesh (`paint_wheel`: radius 1, its axle along x).
+fn wheel_mesh(
+    lot: &mut crate::lot::Lot,
+    gpu: &crate::device::Gpu,
+    plain: u16,
 ) -> Vec<(u32, crate::lot::Kind)> {
-    use client_scene::cars::{TINT_PAINT, paint_car, paint_taxi};
+    mesh_of(lot, gpu, plain, &mut client_scene::cars::paint_wheel)
+}
+
+/// What `paint` paints, one mesh on `lot`'s side core.
+fn mesh_of(
+    lot: &mut crate::lot::Lot,
+    gpu: &crate::device::Gpu,
+    plain: u16,
+    paint: &mut dyn FnMut(&mut client_scene::street::painter::Painter),
+) -> Vec<(u32, crate::lot::Kind)> {
     let mut p = client_scene::street::painter::Painter::new(client_scene::geometry::Geo::new());
-    if taxi {
-        paint_taxi(&mut p, false, true);
-    } else {
-        paint_car(&mut p, &CARS[body], TINT_PAINT, false, true, age);
-    }
+    paint(&mut p);
     let v = crate::street::vertices(&p.geo, plain, true, 1.0);
     let mut i = p.geo.idx().to_vec();
     crate::lot::wound(&v, &mut i);
