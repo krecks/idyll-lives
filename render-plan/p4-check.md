@@ -113,3 +113,57 @@ steps 1–2's stage and step 5 as the TS shows it. Everything else holds or is b
    Lake" ≈ 243 homes, RS "Still Lake" ~ 305): the town's dice still differ between the clients in that tool's path.
 8. After Move in one bedroom's floor and bed differ (TS dark, RS light); the creator stage's beard seam. (The lake
    near black on step 3's first overview, c3fafa87b's build, is U-07C's late sky file, fixed there.)
+
+## check:P4c (2026-12-02/03): after U-07T, U-07U and U-08A..E
+
+On `feat/render-rs` 6360986af (U-07T, U-07U, U-08A..E merged), with this check's commits on top: 71dcd5934 (`cargo
+fmt` over the client crates), 7a12d5eb3, b41c7af32, 0beac69cc (below). M3 Pro, Chromium headless on the real GPU, one
+browser at a time on a quiet machine; RS the release bench build, TS a production bench build (`--assets prod`, built
+on the M1) for every pair and time it can run (the dev server where a tool needs TS modules: the layout and edit
+sessions, `land.mjs`'s game part, Creation, the dev pages). Both thread modes on RS. The M1 built and tested until
+~01:00, then refused ssh: the last builds ran here by `m1-wasm.sh`'s own fallback. Rows, times, sizes and every pair:
+`bench-results/rs-p4c/compare.md` (not in git; `m1.sh`, `run.sh`, `pair.py`, `render-table.py` beside it).
+
+| Area | Met? | How it was checked, what holds back |
+|---|---|---|
+| Menus | **Yes** | `rs-newgame.mjs` 12/12 both modes (up 6.8 / 7.5 s, back 188 / 287 ms, Continue 725 / 801 ms); `loading.mjs --back` 3/3 both modes: Continue 0.74 / 0.76 s against the TS's 2.35; boot 0.35 / 0.48 s against 1.15 |
+| Five steps: the flow | **Yes** | `rs-setup.mjs` 27/27 both modes; `create.mjs` steps 1–5 and step 5's lot clean both modes with the TS's selectors; `loading.mjs` through all five both modes |
+| Five steps: as fast | **Yes** (after 7a12d5eb3) | Every step faster than the TS production build: land 1.44 / 1.66 s (TS 1.86), layout 3.57 / 3.96 (5.73), town 4.67 / 5.16 (5.79), portraits in view 0.26 / 0.31 (1.60, was 1.86 on RS), all 1.50 / 1.55 (1.75, was 2.27), step 5 0.30 / 0.56 (0.87), Move in 3.69 / 4.66 (10.94); Build again 4.1–4.6 s (8.4); small, medium and city likewise |
+| Five steps: as the TS shows them | **Yes** (differences accepted or tools') | Against the TS production build, `--wind 12`: steps 1–3 3.1–5.9 mean, step 4 4.5–5.6 (740: 7.3), step 5 4.0–5.4 (740: 5.6). Left: scroll thumbs, glyph shapes and "≈", step 5's kept drive and path (owner), panes scrolled apart by Playwright |
+| Editor (layout, town editor, cards, ghosts, land palette) | **No: as fast** | Works: layout session (zones, streets, Move the town), edit session (lots, build-up, streets, undo) and `land.mjs` (no faults) in both modes, the same three world faults as the TS. **Fixed: step 3's figures and tags stayed at the proposal's after every in-place edit** (b41c7af32). Slower than the TS's dev server in 4 of 14 edits (step 2's one-way and avenue 0.05–0.35 s, swap a park's town shown 0.16–0.19 s); faster in the rest (Move the town 3.4 s against 8.6). Back in step 2 after the session: TS 61 roads / 0 edits, RS 60 / 4 (not settled which is right) |
+| Creator | **Yes** | `rs-creator.mjs` 21/21 RS checks both modes, 29 in all; open 0.20 s (TS 0.70), Move in 3.9 s (TS 12.1). Pairs against the TS dev server 7.8–11.4 mean (the town behind, sharper on RS) |
+| Previews | **Yes** | 118 portraits in 0.70 / 0.67 s; previews 0.89 / 2.7 %, catalogue 1.06 / 3.2 %; creator stage 4.30 / 3.97 (the idle glance's phase, U-08C) |
+| World pins | **Yes** | `macro_` 22 passed; `g07.ts` the 35 SHA-256 pins hold, `macro.json`'s 58 hashes unchanged |
+| Tests, lint | **Yes** | nextest 3,744 / 3,744 (M1, voice files there), clippy 0 warnings; `nextest -p client` after the fixes |
+| `rs-fit.mjs` | **Yes** | 46/46 both modes on the final build |
+| Pictures and frames | **Yes** (two open game points) | `render.mjs` 3 rounds: RS GPU and CPU lower at every pose and preset (orbit-day 2.9–3.1 ms GPU against 4.7, town-day 12.4 against 27.8, 783 m 8.9–9.3 against 11.1–11.5). In throughput the worker's fps at 400/783 m is under the TS (93 against 105 at 783 m Medium; frames in flight) and the main thread's p99 is 140–183 ms (U-08D); with vsync at 783 m RS 96 / 93 fps against 79, p99 25 / 17.6 against 33. Pairs town-day 3.1–3.2, 783 m 0.93, garden at night 0.6, outside/inside/basement at 22:00 0.5–1.2 |
+| Sizes | **Yes** | client.wasm 7,473,366 B gzip / 21.77 MB raw (≤ 10 / 30 MB), shell 84,331 B (≤ 120 KB, plan 90 KB), all under budget, `ci-wasm-size.sh` passes |
+
+**P4 is not met**: only the editor's speed holds it back (4 of 14 edits slower than the TS by 0.05–0.35 s), and the
+step-2 difference after the edit session is not settled. Every function runs with the TS's selectors in both thread
+modes, and every New game step, Creation and the menus are now faster than the TS production build.
+
+### Fixed in this check (committed)
+
+| Found | Fix | Commit |
+|---|---|---|
+| 16 client files not rustfmt-clean | `cargo fmt` over the client crates | 71dcd5934 |
+| Step 4's portraits slower than the TS's: the studio's set fetched only when step 4 asked for a face | Loaded from step 2 on (`setup/faces.rs` `warm`) | 7a12d5eb3 |
+| Step 3's figures, summary and tags kept the proposal's numbers after in-place edits | Filled again when the settled town is taken on (`setup/editor.rs`) | b41c7af32 |
+| `loading.mjs --thread main --back` lost the first "Quit to main menu" click (2 of 4) | The tool's: the mirror's 10 Hz box sat where the pause menu's slide starts; it waits for the slide on RS | 0beac69cc |
+
+### Still open, in order
+
+1. Editor speed: step 2's one-way and avenue edits (RS 1.68–1.92 s against 1.61–1.80), swap a park's town shown (1.02–1.05
+   against 0.86); measured against the TS dev server (render-plan/notes/U-08B.md, U-07J.md: the sim's World after the
+   restart, `Ground::relay`, the street's static parts replanned whole).
+2. Back in step 2 after the edit session: TS 61 roads / 0 edits, RS 60 / 4 for the same town and edits up to the
+   build-ups (`addedStreets` / `added_streets`, `create.mjs`'s session): find which client's layout takes step 3's
+   removed street right.
+3. Game, not P4: the worker's throughput fps at 400/783 m under the TS (the frames-in-flight limit, FIX-P2-A), the main
+   thread's throughput p99 140–183 ms (U-08D); vsync numbers are better than the TS's.
+4. Creator's game after Move in: the town-centre flat's lot paved on the TS, lawn on RS (looked at once, not followed).
+5. Pictures still over the line but not faults: step 5's kept drive and path (owner), scroll thumbs, glyphs, the creator
+   stage's idle glance (a held clock on both dev pages), the town behind Creation drawn sharper on RS.
+6. Tools: `land.mjs` and the edit session cannot run on the TS production build (TS-module helpers); `create.mjs`'s own
+   step 4/5 pairs come after Build again (another town each): pair with `--shots 4,5,lot` as `p45` did.
