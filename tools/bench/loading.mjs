@@ -305,8 +305,14 @@ async function backAndIn(page, cdp, now, marks) {
   const inGame = () => (rs ? rsInGame(page) : page.waitForFunction(() => !!document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 100 }));
   /** Leaves the game by the pause menu's `choice`: from the main menu shown to its picture (ms), and the long tasks meanwhile. */
   const leave = async (choice) => {
+    // (On the Rust client the pause menu slides in, and the mirror tells a button's box at 10 Hz: its first box is
+    // where the slide starts, steady long enough for Playwright, 26 px below where the button stops. A click there
+    // missed it on the main thread. Let the slide end first.)
+    const settle = () => (rs ? page.waitForTimeout(400) : null);
     await page.keyboard.press('Escape');
+    await settle();
     await page.getByText('Quit to main menu', { exact: true }).click();
+    await settle();
     await page.getByText(choice, { exact: true }).click();
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.pause'), null, { timeout: 60_000, polling: 20 });
     const menu = await now();
