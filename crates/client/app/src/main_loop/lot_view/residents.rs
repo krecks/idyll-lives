@@ -401,6 +401,13 @@ impl Life {
         self.chars.as_ref()?.stride(i)
     }
 
+    /// Walk mode's walker (None: none): their body not drawn, the camera in their head (`characters.unseen`).
+    pub fn set_unseen(&mut self, row: Option<usize>) {
+        if let Some(c) = &mut self.chars {
+            c.set_unseen(row.map_or(-1, |r| r as i32));
+        }
+    }
+
     /// Lip sync on resident row `row` from `start` (s, the frames' clock; ML-05's director); None stops it.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn set_speech(

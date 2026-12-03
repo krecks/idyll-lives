@@ -1348,7 +1348,7 @@ async fn build(
             return Ok(None);
         }
     }
-    let contents = Contents::build(
+    let mut contents = Contents::build(
         &mut scene,
         &lot,
         items,
@@ -1359,6 +1359,11 @@ async fn build(
         &view,
         &town_rides,
     );
+    // Things' idle clips (a ceiling fan) within the preset's reach, clocks by the minute on Medium and High (`lotContents.ts`).
+    contents
+        .objects
+        .motion
+        .set_ambient_range(quality.ambient_range);
     if pace().await {
         return Ok(None);
     }
@@ -4083,6 +4088,8 @@ impl LotView {
             changed |= s.join(lot);
             let mut lit = Lighting::default();
             lighting_at(light.minute, &LOOK, &mut lit);
+            // (The traffic lights' lit lenses by the lamps' level, `signals.setNight`.)
+            self.signals.set_night(lit.lamps);
             let glow = client_scene::model_parts_b::hex_color(&LOOK.window_glow)
                 .map(|c| c.max(0.0).powf(2.2));
             changed |= s.set_light(
