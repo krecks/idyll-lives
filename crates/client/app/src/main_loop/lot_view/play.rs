@@ -684,6 +684,9 @@ impl LotView {
         let began = worker::now();
         g.clock = now;
         g.session.at(now);
+        // The player's camera sensitivity, as applied (`configure`): turning, panning and the wheel.
+        self.play
+            .set_sensitivity(g.session.settings.camera_sensitivity);
         if !g.session.revealed() {
             // (A benchmark runs at its own speed: `BENCH.speed`.)
             g.session.reveal(self.bench_speed);
