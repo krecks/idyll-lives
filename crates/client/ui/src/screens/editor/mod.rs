@@ -503,8 +503,13 @@ fn switch(b: &mut Build, words: &str, note: Option<&str>, label: &str, on: bool)
 
 /// A name typed in a card (`RenameField`): taken when Enter is pressed or the field is left; Escape puts it back.
 fn rename(b: &mut Build, e: &mut Editor, label: &str, value: &str, key: &str) {
+    // (Keyed by what is picked too: words typed for one street are not taken as another's name once another is picked.)
+    let key = &format!("{key}:{}", e.picked_key);
+    if e.typed.as_ref().is_some_and(|(k, _)| k != key) {
+        e.typed = None;
+    }
     let mut typed = match &e.typed {
-        Some((k, t)) if k == key => t.clone(),
+        Some((_, t)) => t.clone(),
         _ => value.to_string(),
     };
     let field = Field {
@@ -517,14 +522,15 @@ fn rename(b: &mut Build, e: &mut Editor, label: &str, value: &str, key: &str) {
         e.typed = None;
         return;
     }
-    let left = !r.focused && e.typed.as_ref().is_some_and(|(k, _)| k == key);
+    // (Only words typed are kept: a field merely focused shows the name as it is, which an edit may change under it.)
+    let left = !r.focused && e.typed.is_some();
     if r.submitted || left {
         e.typed = None;
         if typed.trim() != value {
             e.asks.push(EditAsk::Rename(typed));
         }
-    } else if r.focused || r.changed {
-        e.typed = Some((key.to_string(), typed));
+    } else if r.changed {
+        e.typed = Some((key.clone(), typed));
     }
 }
 

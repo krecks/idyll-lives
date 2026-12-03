@@ -422,6 +422,18 @@ impl Tiles {
         self.make(k, 2);
     }
 
+    /// Every tile's heights and colours in `shade_all`'s form, for `shade_from` on the same land laid with other
+    /// streets (step 2's edits), then only the tiles they change shaded again (`reshade`). None while a tile has none.
+    pub fn shaded(&self) -> Option<Vec<u8>> {
+        let frame = self.frame?;
+        let mut out = (frame.count as u32).to_le_bytes().to_vec();
+        for t in &self.tiles {
+            out.extend_from_slice(t.kept.as_ref()?);
+            out.extend(t.heights.as_ref()?.iter().flat_map(|h| h.to_le_bytes()));
+        }
+        Some(out)
+    }
+
     /// Every tile's heights and colours as `shade_all` sent them (a job worker's, the same land: U-07T) kept as
     /// `shade_tile` keeps its own, the coarser levels made. False (nothing kept): they are not this frame's tiles.
     pub fn shade_from(&mut self, shaded: &[u8]) -> bool {
