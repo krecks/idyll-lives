@@ -62,23 +62,25 @@ fn ramp(r: f32, at: vec4f, alpha: vec4f) -> f32 {
     return 0.0;
 }
 
-/// A line `w` wide (in tiles) at every multiple of `step`, by the uv's footprint `fw` a pixel: the grid's texture
-/// (128 px, its lines 2 px), faded as its mipmaps faded it once a pixel spans more than a line.
-fn grid_line(uv: vec2f, step: f32, w: f32, fw: vec2f) -> f32 {
+/// A line `w` wide (in tiles) at every multiple of `step`, box-filtered over the pixel's footprint `fp` (the uv's
+/// change a pixel across each axis's lines): how much of the pixel it covers, as the grid's texture (128 px, its
+/// lines 2 px) mipmapped and sampled 4x anisotropic averaged it.
+fn grid_line(uv: vec2f, step: f32, w: f32, fp: vec2f) -> f32 {
     let d = abs(fract(uv / step + 0.5) - 0.5) * step;
-    let a = (vec2f(1.0) - smoothstep(vec2f(w * 0.5), vec2f(w * 0.5) + fw, d)) * min(vec2f(1.0), w / max(fw, vec2f(1e-6)));
+    let f = max(fp, vec2f(1e-6));
+    let a = clamp((min(d + f * 0.5, vec2f(w * 0.5)) - max(d - f * 0.5, vec2f(-w * 0.5))) / f, vec2f(0.0), vec2f(1.0));
     return max(a.x, a.y);
 }
 
-/// The shape's alpha at `uv` (`fw`: the uv's footprint a pixel, `ff`: the twinkle's; derivatives are taken where
+/// The shape's alpha at `uv` (`fp`: the uv's footprint a pixel, `ff`: the twinkle's; derivatives are taken where
 /// control flow is uniform).
-fn shape(kind: u32, uv: vec2f, fw: vec2f, f: f32, ff: f32) -> f32 {
+fn shape(kind: u32, uv: vec2f, fp: vec2f, f: f32, ff: f32) -> f32 {
     let r = length(uv - 0.5) * 2.0;
     switch kind {
         case 1u: {
             // The tile grid: the edge at 1, the half-tile line at 0.55, the quarters at 0.3, each 2/128 of a tile.
             let w = 2.0 / 128.0;
-            return max(grid_line(uv, 1.0, w, fw), max(grid_line(uv, 0.5, w, fw) * 0.55, grid_line(uv, 0.25, w, fw) * 0.3));
+            return max(grid_line(uv, 1.0, w, fp), max(grid_line(uv, 0.5, w, fp) * 0.55, grid_line(uv, 0.25, w, fp) * 0.3));
         }
         case 2u: {
             if (r > 0.9) {
@@ -109,12 +111,15 @@ fn shape(kind: u32, uv: vec2f, fw: vec2f, f: f32, ff: f32) -> f32 {
 fn fs(in: VsOut) -> @location(0) vec4f {
     let q = abs(in.uv - 0.5) * 2.0 / (30.0 / 32.0);
     let f = sqrt(q.x) + sqrt(q.y);
-    let fw = fwidth(in.uv);
-    let s = shape(in.slot & 0xffu, in.uv, fw, f, fwidth(f));
+    let fp = sqrt(dpdx(in.uv) * dpdx(in.uv) + dpdy(in.uv) * dpdy(in.uv));
+    let s = shape(in.slot & 0xffu, in.uv, fp, f, fwidth(f));
     var c = decode_colour(in.colour.rgb);
     if ((in.slot & 0xffu) == SHAPE_GRID) {
-        // (The grid's texture is white lines on black: its mipmaps darken the lines' colour as they thin them.)
-        c *= min(1.0, (2.0 / 128.0) / max(max(fw.x, fw.y), 1e-6));
+        // (The grid's texture is white lines on black, its colour read as sRGB: where its mipmaps thin a line to a
+        // part of a pixel, the colour is that part decoded, as its alpha is that part.)
+        let w = 2.0 / 128.0;
+        let rgb = max(grid_line(in.uv, 1.0, w, fp), max(grid_line(in.uv, 0.5, w, fp), grid_line(in.uv, 0.25, w, fp)));
+        c *= pow(rgb, 2.2);
     }
     if ((in.slot & HOT) != 0u) {
         c *= 4.0;
