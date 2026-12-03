@@ -282,8 +282,8 @@ fn base_map(world: &WorldStructure, tw: usize, td: usize) -> Vec<u8> {
     {
         fill_poly(&c.poly, tw, td, &mut |i| kept[i] = 1);
     }
-    let [a, b] = m.patch;
     let stripe_width = 1.0_f64.max(js::round(m.stripe_width));
+    let noise = patch_noise(tw, td, seed);
     for z in 0..td {
         for x in 0..tw {
             let o = (z * tw + x) * 4;
@@ -292,26 +292,10 @@ fn base_map(world: &WorldStructure, tw: usize, td: usize) -> Vec<u8> {
             let on = if edge { 0 } else { plot[z * tw + x] as usize };
             let mown = !edge && (on > 0 || kept[z * tw + x] > 0);
             let more = if mown { 1.0 } else { m.rough_patch };
-            // (Each noise turned its own way off the tiles' rows: a patch that lined up with the mown stripes read as a wider stripe.)
             let (xf, zf) = (x as f64, z as f64);
-            let (px, pz) = (xf + 0.5, zf + 0.5);
-            let (ax, az) = (px * 0.848 - pz * 0.53, px * 0.53 + pz * 0.848);
-            let (bx, bz) = (px * 0.469 + pz * 0.883, -px * 0.883 + pz * 0.469);
-            let mut tone =
-                ((value_noise(ax / a, az / a, seed + 401.0, 0.0) - 0.5) * 2.0 * m.patch_tone[0]
-                    + (value_noise(bx / b + 7.3, bz / b - 2.1, seed + 402.0, 0.0) - 0.5)
-                        * 2.0
-                        * m.patch_tone[1])
-                    * more;
-            let dry = (value_noise(
-                bx / m.dry_span - 3.7,
-                az / m.dry_span + 9.2,
-                seed + 403.0,
-                0.0,
-            ) - 0.5)
-                * 2.0
-                * m.dry
-                * more;
+            let [patches, dry] = noise[z * tw + x];
+            let mut tone = patches * more;
+            let dry = dry * more;
             // (Dry grass is paler: a patch then reads as grass of another kind, not as a shadow on it.)
             tone += dry * m.dry_tone;
             let way = stripes[on];
@@ -330,6 +314,39 @@ fn base_map(world: &WorldStructure, tw: usize, td: usize) -> Vec<u8> {
         }
     }
     base
+}
+
+thread_local! {
+    /// `patch_noise`'s last: its town's size and seed.
+    static NOISE: std::cell::RefCell<Option<((usize, usize, u64), std::rc::Rc<Vec<[f64; 2]>>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// `base_map`'s noise by tile, before a tile's mown or rough share: its patches' tone and its dry grass. Kept for the
+/// last town's size and seed, as the edits of a town (steps 2 and 3) make its map again over the same tiles.
+fn patch_noise(tw: usize, td: usize, seed: f64) -> std::rc::Rc<Vec<[f64; 2]>> {
+    let key = (tw, td, seed.to_bits());
+    if let Some(kept) = NOISE.with_borrow(|n| n.as_ref().filter(|(k, _)| *k == key).map(|(_, v)| v.clone())) {
+        return kept;
+    }
+    let m = &*LAWN_MAP;
+    let [a, b] = m.patch;
+    let mut out = Vec::with_capacity(tw * td);
+    for z in 0..td {
+        for x in 0..tw {
+            // (Each noise turned its own way off the tiles' rows: a patch that lined up with the mown stripes read as a wider stripe.)
+            let (px, pz) = (x as f64 + 0.5, z as f64 + 0.5);
+            let (ax, az) = (px * 0.848 - pz * 0.53, px * 0.53 + pz * 0.848);
+            let (bx, bz) = (px * 0.469 + pz * 0.883, -px * 0.883 + pz * 0.469);
+            let patches = (value_noise(ax / a, az / a, seed + 401.0, 0.0) - 0.5) * 2.0 * m.patch_tone[0]
+                + (value_noise(bx / b + 7.3, bz / b - 2.1, seed + 402.0, 0.0) - 0.5) * 2.0 * m.patch_tone[1];
+            let dry = (value_noise(bx / m.dry_span - 3.7, az / m.dry_span + 9.2, seed + 403.0, 0.0) - 0.5) * 2.0 * m.dry;
+            out.push([patches, dry]);
+        }
+    }
+    let out = std::rc::Rc::new(out);
+    NOISE.set(Some((key, out.clone())));
+    out
 }
 
 /// -1..1 as a byte about 128.
