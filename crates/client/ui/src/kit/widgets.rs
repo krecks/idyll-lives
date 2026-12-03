@@ -764,7 +764,15 @@ impl Build<'_> {
         const THUMB: f32 = 16.0;
         let own = key(("slider", label));
         let mut el = self
-            .across(El::new().key(own).h(24.0).min_w(60.0).fixed())
+            .across(
+                // (Chrome's range: a box as high as its thumb, 2 px of margin over and under it.)
+                El::new()
+                    .key(own)
+                    .h(THUMB)
+                    .margin(0.0, 2.0, 0.0, 2.0)
+                    .min_w(60.0)
+                    .fixed(),
+            )
             .access(Kind::Range { min, max, step }, label)
             .class("slider")
             .sense(sense::CLICK | sense::HOVER | sense::FOCUS);
@@ -776,19 +784,19 @@ impl Build<'_> {
         // middle travels inside a box half a thumb in from each end.)
         let response = self.with(el, |b| {
             let line = |color| El::new().h(6.0).bg(color, 3.0);
-            b.add(line(TRACK).absolute(Some(0.0), Some(9.0), Some(0.0), None));
+            b.add(line(TRACK).absolute(Some(0.0), Some(5.0), Some(0.0), None));
             let travel =
                 El::new().absolute(Some(THUMB / 2.0), Some(0.0), Some(THUMB / 2.0), Some(0.0));
             b.with(travel, |b| {
                 b.add(
                     line(fill)
-                        .absolute(Some(-THUMB / 2.0), Some(9.0), None, None)
+                        .absolute(Some(-THUMB / 2.0), Some(5.0), None, None)
                         .w(THUMB / 2.0 + 3.0),
                 );
                 let along = |el: El| el.style(|s| s.size.width = Dimension::percent(share));
-                b.add(along(line(fill).absolute(Some(0.0), Some(9.0), None, None)));
+                b.add(along(line(fill).absolute(Some(0.0), Some(5.0), None, None)));
                 let thumb = El::new()
-                    .absolute(None, Some(4.0), None, None)
+                    .absolute(None, Some(0.0), None, None)
                     .style(|s| s.inset.left = LengthPercentageAuto::percent(share))
                     .margin(-THUMB / 2.0, 0.0, 0.0, 0.0)
                     .size(THUMB, THUMB)
