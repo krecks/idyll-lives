@@ -987,6 +987,9 @@ impl LotView {
                 Effect::WalkView(row) => {
                     g.walk_views += 1;
                     let heading = self.play.set_walk_view(row);
+                    if let Some(l) = self.life.as_mut() {
+                        l.set_unseen(row);
+                    }
                     g.session.walk.looked_from(heading);
                     changed = true;
                 }
