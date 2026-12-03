@@ -442,15 +442,18 @@ impl LandView {
             let diag = renderer.diag;
             let layers = quality.finish_layers && !diag.has("nolayers");
             // (The same land with other streets, step 2's layout edited: its grass taken on, made again round them.)
-            let grass = self.drawn.as_ref().and_then(|d| {
+            let was = self.drawn.as_ref().and_then(|d| {
                 let field = &d.lot.lawn.as_ref()?.field;
-                Some((
-                    field.clone(),
-                    changed_streets(&d.world, &world, field.margin)?,
-                ))
+                Some(Was {
+                    near: changed_streets(&d.world, &world, NEAR)?,
+                    far: changed_streets(&d.world, &world, field.margin)?,
+                    field: field.clone(),
+                    built: d.ground.layout.built().cloned(),
+                    tiles: d.ground.tiles.shaded(),
+                })
             });
             wasm_bindgen_futures::spawn_local(async move {
-                let laid = lay(world, assets, quality, diag, layers, grass).await;
+                let laid = lay(world, assets, quality, diag, layers, was).await;
                 into.borrow_mut().laid = Some((serial, laid.map_err(|e| format!("{key}: {e}"))));
                 wake();
             });
@@ -847,7 +850,7 @@ async fn lay(
     quality: client_base::quality::QualitySettings,
     diag: client_render::frame::Diag,
     layers: bool,
-    grass: Option<(client_scene::nature::grass::GrassField, [f64; 4])>,
+    was: Option<Was>,
 ) -> Result<Laid, String> {
     let world = Box::new(world);
     // SAFETY: the box's world never moves (a box's contents stay where they are as the box moves) and is not changed
@@ -876,7 +879,19 @@ async fn lay(
         big_woods_cell: quality.open_world.woods_cell,
     };
     let layout = client_scene::nature::LandscapeLayout::new(land, growth);
-    let mut ground = Ground::new(
+    // (Where the land drawn before may differ: round the streets that changed, and where the distance from what is
+    // built changed as far as the grass fades by it; else as far as the grass reaches round them.)
+    let was = was.map(|w| {
+        let bx = match layout.built_changed(w.built.as_ref(), w.field.margin) {
+            Some(b) => {
+                let n = w.near;
+                [n[0].min(b[0]), n[1].min(b[1]), n[2].max(b[2]), n[3].max(b[3])]
+            }
+            None => w.far,
+        };
+        (w.field, bx, w.tiles)
+    });
+    let mut ground = Ground::shaded(
         layout,
         Looks {
             slot,
@@ -884,7 +899,14 @@ async fn lay(
             datum: 0.0,
             reach: quality.open_world.tiles,
         },
+        was.as_ref().and_then(|w| w.2.as_deref()),
     );
+    if let Some((_, [x0, z0, x1, z1], Some(_))) = &was {
+        let pad = client_render::ground::tiles::LAND_DONE_PAD;
+        ground
+            .tiles
+            .reshade(&ground.layout, [x0 - pad, z0 - pad, x1 + pad, z1 + pad]);
+    }
     let water = Water::new(&ground.layout, ground.tiles.frame.expect("laid"), 0.0);
     // The grass over the whole land (R-14, `nature.ts`' grass field): its blades; the ground is the tiles'.
     let field = {
@@ -893,13 +915,27 @@ async fn lay(
         };
         let l = &ground.layout;
         let painter = l.painter();
-        match grass {
+        match was {
             // (The grass as it was but round the streets that changed: `changed_streets`.)
             // (`reground_grass` settles the lots' pads in the box too.)
-            Some((mut field, [x0, z0, x1, z1])) => {
+            Some((mut field, [x0, z0, x1, z1], _)) => {
                 recolour_grass(&mut field, &painter, x0, z0, x1, z1);
                 reground_grass(&mut field, &painter, x0, z0, x1, z1);
-                town_grass(&mut field, land, None, None, None);
+                // (The town's lawn made again only where it could differ, as the stage's edited towns', `Relaying`.)
+                let was = field.made_for().cloned();
+                let rects = was.as_ref().and_then(|was| {
+                    let mut rects = client_scene::nature::relaid_changes(was, land)?;
+                    rects.push([
+                        x0.floor().max(0.0),
+                        z0.floor().max(0.0),
+                        x1.ceil().min(land.width - 1.0),
+                        z1.ceil().min(land.depth - 1.0),
+                    ]);
+                    Some(rects)
+                });
+                let change = (was.as_ref().zip(rects.as_deref()))
+                    .map(|(was, rects)| client_scene::nature::LawnChange { was, rects });
+                town_grass(&mut field, land, None, None, change.as_ref());
                 field
             }
             _ => grass_field(land, &painter, l.ring),
@@ -942,6 +978,22 @@ async fn lay(
         templates,
         world,
     })
+}
+
+/// How far round a street that changed the land drawn may differ by it alone (m, past its half width): its verges and
+/// the ground settled under it (`LAND_DONE_PAD`).
+const NEAR: f64 = client_render::ground::tiles::LAND_DONE_PAD;
+
+/// The land drawn before, for one with other streets (step 2's edits): its grass and ground's tiles taken on, made
+/// again only where they may differ.
+struct Was {
+    /// Round the streets that changed, by `NEAR`, and by the grass's reach (`changed_streets`).
+    near: [f64; 4],
+    far: [f64; 4],
+    field: client_scene::nature::grass::GrassField,
+    built: Option<client_scene::nature::BuiltField>,
+    /// Its tiles as shaded (`Tiles::shaded`).
+    tiles: Option<Vec<u8>>,
 }
 
 /// Where `new`'s grass may differ from `old`'s (both worlds a land stage drew): None when more than the streets changed
