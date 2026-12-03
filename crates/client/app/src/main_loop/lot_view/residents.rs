@@ -408,6 +408,13 @@ impl Life {
         }
     }
 
+    /// Reduce motion: the selection ring keeps still (`characters.reducedMotion`).
+    pub fn set_reduced_motion(&mut self, on: bool) {
+        if let Some(c) = &mut self.chars {
+            c.reduced_motion = on;
+        }
+    }
+
     /// Lip sync on resident row `row` from `start` (s, the frames' clock; ML-05's director); None stops it.
     #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))] // (The voices' call, which a native build has not.)
     pub fn set_speech(

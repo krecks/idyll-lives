@@ -514,7 +514,13 @@ impl Client {
             let held = (self.bench.view(), self.bench.hour());
             #[cfg(not(feature = "bench"))]
             let held = (None, None);
+            // Reduce motion: the system's or the setting (the menus' and bench pages' have the stored one).
+            let still = self.reduced_motion || self.prefs.settings.reduced_motion;
+            if let Some(lot) = &mut self.lot {
+                lot.reduced_motion = still;
+            }
             if let Some(shell) = &mut self.shell {
+                shell.system_still = self.reduced_motion;
                 let had = self.lot.is_some();
                 more |= shell.frame(
                     now,

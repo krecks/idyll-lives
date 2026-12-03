@@ -26,6 +26,8 @@ const AT: [f64; 2] = [85.0, 20.0];
 pub const COVER_SIZE: usize = 256;
 /// The band's turn a shown millisecond (today's `Sky.drift`).
 const SPIN: f64 = 0.000004;
+/// The water's speed with Reduce motion (pc/nature.ts `WATER_CALM`).
+const WATER_CALM: f64 = 0.25;
 /// The band's picture (today's `textures/sky/clouds.png`, which `cargo assets` leaves out: made here instead).
 pub const CLOUDS_W: usize = 1024;
 pub const CLOUDS_H: usize = 256;
@@ -320,6 +322,9 @@ pub struct Outdoor {
     /// The clouds' shadows hold still where they start (the menus' town, whose picture is held while nothing in it
     /// moves: `lotContents.frame`'s `held`).
     pub held: bool,
+    /// Reduce motion (`lotContents.setReducedMotion`): the band and the clouds' shadows hold still, the water runs at
+    /// `WATER_CALM` of its speed with its second layer still.
+    pub calm: bool,
     pub flowing: bool,
     /// The curtain's pipeline, vertices, indices and index count (`haze::LandHaze::upload`), and whether it is drawn.
     pub(crate) curtain: Option<(wgpu::RenderPipeline, wgpu::Buffer, wgpu::Buffer, u32)>,
@@ -332,6 +337,7 @@ impl Outdoor {
             band,
             shadows: true,
             held: false,
+            calm: false,
             flowing: true,
             curtain: None,
             curtain_on: false,
@@ -341,17 +347,24 @@ impl Outdoor {
     /// The frame block's outdoor clocks at `shown_ms`: the band's turn (shown where its picture is bound: `band`), the
     /// clouds' shadows, the water's clock (s; standing with `noflow`). None of it on the dev pages' stage (`page`).
     pub fn frame(&self, b: &mut FrameBlock, shown_ms: f64, lit: &Lighting, page: bool, band: bool) {
-        b.outdoor.set_clouds(
-            band && self.band.is_some() && !page,
-            (shown_ms * SPIN) as f32,
-        );
-        let drift = if self.held { 0.0 } else { shown_ms };
+        // shortcut: the band and the clouds stand at their start while calm, not where they were (the TS stops its
+        // clocks): a jump as the setting is toggled; keep a clock of their own if that is seen.
+        let turn = if self.calm { 0.0 } else { shown_ms * SPIN };
+        b.outdoor
+            .set_clouds(band && self.band.is_some() && !page, turn as f32);
+        let drift = if self.held || self.calm {
+            0.0
+        } else {
+            shown_ms
+        };
         b.cloud = cloud_block(drift, lit, self.shadows && !page);
+        let rate = if self.calm { WATER_CALM } else { 1.0 };
         b.outdoor.water_clock[0] = if self.flowing {
-            (shown_ms / 1000.0) as f32
+            (shown_ms / 1000.0 * rate) as f32
         } else {
             0.0
         };
+        b.outdoor.water_clock[1] = if self.calm { 0.0 } else { 1.0 };
     }
 
     /// The band and the curtain into the main pass, after the dome (`lines`: the frame block in the lines layout, the
@@ -459,5 +472,22 @@ mod tests {
         assert_eq!(cloud_block(0.0, &lit, false)[3], 0.0);
         lighting_at(0.0, &LOOK, &mut lit);
         assert_eq!(cloud_block(0.0, &lit, true)[3], 0.0, "midnight");
+    }
+
+    /// Reduce motion: the band and the clouds' shadows stand, the water runs at a quarter, its second layer still.
+    #[test]
+    fn calm_holds_the_clouds_and_slows_the_water() {
+        let mut lit = Lighting::default();
+        lighting_at(12.0 * 60.0, &LOOK, &mut lit);
+        let mut o = Outdoor::new(None);
+        o.calm = true;
+        let mut b = FrameBlock::default();
+        o.frame(&mut b, 8000.0, &lit, false, false);
+        assert_eq!(b.cloud, cloud_block(0.0, &lit, true));
+        assert_eq!(b.outdoor.water_clock[..2], [2.0, 0.0]);
+        o.calm = false;
+        o.frame(&mut b, 8000.0, &lit, false, false);
+        assert_eq!(b.cloud, cloud_block(8000.0, &lit, true));
+        assert_eq!(b.outdoor.water_clock[..2], [8.0, 1.0]);
     }
 }

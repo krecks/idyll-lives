@@ -2669,7 +2669,7 @@ impl Lot {
         );
 
         if let Some(lawn) = &mut self.lawn {
-            lawn.frame(frame, camera.eye, &flat(&self.block.view_proj));
+            lawn.frame(frame, camera.eye, &flat(&self.block.view_proj), self.wind);
         }
         let main = View::new(
             &flat(&self.block.view_proj),

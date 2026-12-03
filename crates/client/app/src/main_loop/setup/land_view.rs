@@ -95,6 +95,8 @@ pub struct LandView {
     laying: Option<String>,
     drawn_key: Option<String>,
     drawn: Option<Drawn>,
+    /// Reduce motion (`LotView::reduced_motion`'s): the wind, the clouds and the water held still.
+    pub reduced_motion: bool,
     /// The overview's rig (made with the first land drawn; kept from land to land) and the camera it poses.
     pub rig: Option<OverviewCamera>,
     play: PlayCamera,
@@ -173,6 +175,7 @@ impl LandView {
             laying: None,
             drawn_key: None,
             drawn: None,
+            reduced_motion: false,
             rig: None,
             play: PlayCamera::new(),
             haze: LandHaze::default(),
@@ -407,6 +410,10 @@ impl LandView {
         shading: Shading,
     ) -> bool {
         let mut more = false;
+        if let Some(d) = &mut self.drawn {
+            d.lot.wind = if self.reduced_motion { 0.0 } else { 1.0 };
+            d.lot.outdoor_draws.calm = self.reduced_motion;
+        }
         {
             let mut l = self.loading.borrow_mut();
             if let Some(a) = l.assets.take() {

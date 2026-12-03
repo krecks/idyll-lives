@@ -711,6 +711,9 @@ pub struct LotView {
     mix: Option<[f64; 3]>,
     /// The plants' wind (`?still`: 0, as today's `setWind(0)`) and the gallery's daylight (`?daylight=`, 0 night to 1).
     wind: f32,
+    /// Reduce motion, the setting's or the system's (the TS's `configure`): the wind, the clouds, the water, the
+    /// fires and screens, the ring, the birds, the camera's flights and the hand's ghost held still.
+    pub reduced_motion: bool,
     daylight: Option<f32>,
     /// The look bits and walls down the things on the walls were last cut by (None: not yet, a new lot).
     cut: Option<(u32, bool)>,
@@ -2777,7 +2780,7 @@ impl LotView {
             } else {
                 None
             },
-            // shortcut: Reduce motion (S-10's settings) does not reach the wind yet; `?still` does.
+            reduced_motion: false,
             wind: if url.split(['?', '&', '#']).any(|p| p == "still") {
                 0.0
             } else {
@@ -2883,6 +2886,19 @@ impl LotView {
             }
             self.sky = Some(Rc::new(sky));
         }
+        // Reduce motion (`setReducedMotion`), each frame: the setting changes live.
+        let still = self.reduced_motion;
+        if let Some(lot) = &mut self.lot {
+            lot.wind = if still { 0.0 } else { self.wind };
+            lot.outdoor_draws.calm = still;
+        }
+        if let Some(c) = &mut self.contents {
+            (c.objects.reduced_motion, c.objects.motion.reduced_motion) = (still, still);
+        }
+        if let Some(life) = &mut self.life {
+            life.set_reduced_motion(still);
+        }
+        (self.play.reduced_motion, self.build.interact.reduced_motion) = (still, still);
         let layers = renderer.quality.settings.finish_layers && !renderer.diag.has("nolayers");
         if self.painter.is_none() && self.gallery.is_none() {
             // The ground maps' path renderer, made with the session's pipelines (none in a drawn frame).
@@ -3854,7 +3870,7 @@ impl LotView {
                             && !renderer.diag.has("noclouds");
                         lot.outdoor_draws.flowing = !renderer.diag.has("noflow");
                         lot.mix = self.mix;
-                        (lot.wind, lot.daylight) = (self.wind, self.daylight);
+                        lot.daylight = self.daylight;
                         // (No side core handed on: the cars go up on the new one.)
                         if !lot.has_side() {
                             self.cars.forget();
@@ -4238,7 +4254,7 @@ impl LotView {
                         visible: Vec::new(),
                         seed: Vec::new(),
                         seed_count: 0,
-                        calm: false,
+                        calm: self.reduced_motion,
                         roof: false,
                     });
                     changed |= life.view.flush(

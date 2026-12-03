@@ -649,6 +649,7 @@ impl LandStage {
         }
         #[cfg(not(feature = "bench"))]
         let _ = drawing;
+        self.view.reduced_motion = reduced;
         let mut more = self.view.frame(now, renderer, pipelines, shading);
         let Some(world) = self.view.world() else {
             return more;
