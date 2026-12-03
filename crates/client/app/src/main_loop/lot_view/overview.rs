@@ -380,24 +380,25 @@ impl super::LotView {
 
 /// New game's stage's edited town taken on in place of the one on screen (U-07H; `TownOverview.build`'s partial
 /// rebuild and the landscape's `refreshLawn` in the TS), a part a frame so no frame is long (U-07J; the TS's
-/// `showTown` is sliced too): the ground's roads and pads drawn again where lots came, went or moved (`relay_town`),
-/// then the street laid out again, its chunks the edit changed planned again (the frames' streaming uploads them),
-/// then the lawn's town mask made again where it could differ (`relaid_changes`) and its patches settled on the pads
-/// there (`Relaying::step`). The lot in view, the woods, the water and the sky stay (the TS keeps its nature too).
+/// `showTown` is sliced too): the street laid out again, its chunks the edit changed planned again (`relay_town`; the
+/// frames' streaming uploads them meanwhile), then the ground's roads and pads drawn again where lots came, went or
+/// moved, then the lawn's town mask made again where it could differ (`relaid_changes`) and its patches settled on the
+/// pads there (`Relaying::step`). The lot in view, the woods, the water and the sky stay (the TS keeps its nature
+/// too).
 pub(super) struct Relaying {
     pub world: Rc<World>,
-    plot: [f64; 4],
     /// The lot in view drawn by the street as every other lot (its house, things and garden on the lot out of sight):
     /// it changed (U-08B), or did before. The TS's stage has no lot in view: every lot is its street's.
     pub handed: bool,
     /// The lot in view's pad: the lawn's patches were lowered by it when made (`lawn_parts`).
     datum: f32,
+    /// The land the ground is laid again on, till it is (the second part).
+    land: Option<&'static client_base::protocol_world::WorldStructure>,
     /// Where the ground changed (m).
     changed: Option<[f64; 4]>,
-    street_done: bool,
 }
 
-/// `Relaying`'s first part, the ground: None (nothing done) where the town cannot be taken on in place: no ground or
+/// `Relaying`'s first part, the street: None (nothing done) where the town cannot be taken on in place: no ground or
 /// street to take it on, another land, or the street is not streamed; then the lot is built as any world is. The lot in
 /// view changed (its house, things or size; or `handed` before) is handed to the street (`Relaying::handed`).
 #[allow(clippy::type_complexity)]
@@ -411,11 +412,20 @@ pub(super) fn relay_town(
         &mut Option<client_render::ground::Ground<'static>>,
         &Option<Rc<RefCell<client_render::street::Street>>>,
     ),
-    ready: bool,
-    gpu: &client_render::device::Gpu,
+    (assets, content, looks): (
+        &Option<Rc<super::Assets>>,
+        &Option<Rc<client_base::content_index::Content>>,
+        &Option<client_scene::house::HouseLooks>,
+    ),
 ) -> Option<Relaying> {
-    let (Some(lot), Some(ground), Some(_), true) = (lot.as_mut(), ground.as_mut(), street, ready)
-    else {
+    let (Some(_), Some(ground), Some(street), Some(assets), Some(content), Some(looks)) = (
+        lot.as_ref(),
+        ground.as_ref(),
+        street,
+        assets,
+        content,
+        looks,
+    ) else {
         return None;
     };
     let (was, v) = (was?, view?);
@@ -432,31 +442,29 @@ pub(super) fn relay_town(
     let datum = ground.looks.datum as f32;
     // shortcut: the land's world is leaked, as `land_ground` leaks one a build (the layout borrows it).
     let land: &'static client_base::protocol_world::WorldStructure = Box::leak(Box::new(land));
-    let changed = ground.relay(lot, gpu, land);
+    // (The street first: its chunks stream in while the ground and the lawn are laid again.)
+    super::street::retake(
+        street,
+        world,
+        (!handed).then_some(plot),
+        (assets, content, looks),
+    );
     Some(Relaying {
         world: world.clone(),
-        plot,
         handed,
         datum,
-        changed,
-        street_done: false,
+        land: Some(land),
+        changed: None,
     })
 }
 
 impl Relaying {
-    /// The next part (the street, then the lawn). True once all are done.
-    #[allow(clippy::type_complexity)]
+    /// The next part (the ground, then the lawn). True once all are done.
     pub(super) fn step(
         &mut self,
-        (lot, ground, street): (
+        (lot, ground): (
             &mut Option<client_render::lot::Lot>,
             &mut Option<client_render::ground::Ground<'static>>,
-            &Option<Rc<RefCell<client_render::street::Street>>>,
-        ),
-        (assets, content, looks): (
-            &Option<Rc<super::Assets>>,
-            &Option<Rc<client_base::content_index::Content>>,
-            &Option<client_scene::house::HouseLooks>,
         ),
         gpu: &client_render::device::Gpu,
     ) -> bool {
@@ -464,18 +472,8 @@ impl Relaying {
         let (Some(lot), Some(ground)) = (lot.as_mut(), ground.as_mut()) else {
             return true;
         };
-        if !self.street_done {
-            self.street_done = true;
-            if let (Some(street), Some(assets), Some(content), Some(looks)) =
-                (street, assets, content, looks)
-            {
-                super::street::retake(
-                    street,
-                    &self.world,
-                    (!self.handed).then_some(self.plot),
-                    (assets, content, looks),
-                );
-            }
+        if let Some(land) = self.land.take() {
+            self.changed = ground.relay(lot, gpu, land);
             return false;
         }
         let Some(lawn) = &mut lot.lawn else {

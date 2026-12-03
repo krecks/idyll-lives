@@ -3346,11 +3346,7 @@ impl LotView {
             let fresh =
                 relot || self.viewed && delivery.world.as_ref().is_some_and(|w| w.meshes.is_some());
             while let Some(r) = &mut self.relaying {
-                let done = r.step(
-                    (&mut self.lot, &mut self.ground, &self.street),
-                    (&self.assets, &self.content, &self.looks),
-                    &renderer.gpu,
-                );
+                let done = r.step((&mut self.lot, &mut self.ground), &renderer.gpu);
                 renderer.gate.scene_changed();
                 if done {
                     let world = r.world.clone();
@@ -3406,16 +3402,13 @@ impl LotView {
                 let asked = std::mem::take(&mut self.relay);
                 let relaid = asked
                     .then(|| {
-                        let ready =
-                            self.assets.is_some() && self.content.is_some() && self.looks.is_some();
                         overview::relay_town(
                             &world,
                             view.as_ref(),
                             self.world.as_deref(),
                             (&self.builds, self.stream, self.lot_handed),
                             (&mut self.lot, &mut self.ground, &self.street),
-                            ready,
-                            &renderer.gpu,
+                            (&self.assets, &self.content, &self.looks),
                         )
                     })
                     .flatten();
