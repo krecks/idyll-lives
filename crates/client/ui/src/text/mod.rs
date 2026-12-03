@@ -7,7 +7,7 @@
 //!
 //! Not here: the optical-size axis above 14 px (cosmic-text sets the weight axis only; at 14 px and under the
 //! face's default is the right cut), an italic cut (italic is the upright face slanted 14°, as Chrome slants a face
-//! with none), a monospaced face (`mono` sets the face's glyphs in even cells, as wide as SF Mono's).
+//! with none), a monospaced face (`mono` sets the face's glyphs evenly apart in a line as wide as SF Mono's cells).
 
 use cosmic_text::{
     Attrs, Buffer, CacheKey, CacheKeyFlags, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag,
@@ -31,7 +31,7 @@ pub struct Style {
     pub line: f32,
     /// `font-style: italic`.
     pub italic: bool,
-    /// `font-family: ui-monospace`: each glyph centred in a cell `MONO_CELL` of the size wide.
+    /// `font-family: ui-monospace`: the line as wide as cells `MONO_CELL` of the size wide, its glyphs evenly apart.
     pub mono: bool,
     /// `letter-spacing`, in em (after each glyph).
     pub spacing: f32,
@@ -39,6 +39,9 @@ pub struct Style {
 
 /// A monospaced cell's width as a share of the size (SF Mono's advance).
 pub const MONO_CELL: f32 = 0.6;
+
+/// How far "≈"'s two tildes stand above and below the one "~", as a share of the size.
+const APPROX: f32 = 0.11;
 
 impl Style {
     pub const fn new(size: f32, weight: u16) -> Style {
@@ -229,9 +232,15 @@ impl Text {
             buffer.set_ellipsize(Ellipsize::End(EllipsizeHeightLimit::Lines(1)));
         }
         buffer.set_size(width, None);
-        // shortcut: "≈" (step 2's figures) is outside the shipped face's cut, so it is drawn as "~" (the mirror keeps
-        // "≈"); a glyph added to Inter.ttf's cut would draw the real one.
+        // "≈" (step 2's figures) is outside the face (the TS's comes from the system's): two of its "~", one over
+        // the other (`APPROX`), where the text has it.
         let drawn = text.replace('≈', "~");
+        let approx: Vec<usize> = drawn
+            .char_indices()
+            .zip(text.chars())
+            .filter(|(_, c)| *c == '≈')
+            .map(|((at, _), _)| at)
+            .collect();
         buffer.set_text(&drawn, &attrs, Shaping::Advanced, None);
         buffer.shape_until_scroll(&mut self.fonts, false);
         // The baseline in its line as Chrome places it (on a Mac, where it lays out in CSS pixels): the ascent and
@@ -248,12 +257,32 @@ impl Text {
                     .map(|g| (g.clone(), run.line_top + baseline)),
             );
         }
-        if style.mono {
-            let cell = MONO_CELL * style.size;
-            for (k, (g, _)) in shaped.glyphs.iter_mut().enumerate() {
-                g.x = k as f32 * cell + (cell - g.w) / 2.0;
+        if !approx.is_empty() {
+            let lift = APPROX * style.size;
+            let mut glyphs = Vec::with_capacity(shaped.glyphs.len() + approx.len());
+            for (g, base) in shaped.glyphs.drain(..) {
+                if approx.contains(&g.start) {
+                    let (mut up, mut down) = (g.clone(), g);
+                    (up.y, down.y) = (up.y - lift, down.y + lift);
+                    glyphs.extend([(up, base), (down, base)]);
+                } else {
+                    glyphs.push((g, base));
+                }
             }
-            shaped.width = shaped.glyphs.len() as f32 * cell;
+            shaped.glyphs = glyphs;
+        }
+        if style.mono {
+            // The line as wide as cells of `MONO_CELL` would make it, the face's own glyphs evenly apart in it (a
+            // narrow glyph centred in a wide cell would stand apart from its neighbours: "count ry").
+            let n = shaped.glyphs.len() as f32;
+            let inked: f32 = shaped.glyphs.iter().map(|(g, _)| g.w).sum();
+            let gap = (MONO_CELL * style.size * n - inked) / n.max(1.0);
+            let mut x = gap / 2.0;
+            for (g, _) in &mut shaped.glyphs {
+                g.x = x;
+                x += g.w + gap;
+            }
+            shaped.width = MONO_CELL * style.size * n;
         }
         if text.is_empty() {
             shaped.height = line;
@@ -307,11 +336,17 @@ pub(crate) mod tests {
             Flow::Line,
         );
         assert!(s.glyphs.iter().all(|(g, _)| g.glyph_id != 0), "{s:?}");
-        // "≈" is drawn as "~", which the face has.
+        // "≈" is drawn as two of the face's "~", one over the other.
         let about = t.shape("≈ 271", Style::new(12.0, 400), None, Flow::Line);
         assert!(
             about.glyphs.iter().all(|(g, _)| g.glyph_id != 0),
             "{about:?}"
+        );
+        let (a, b) = (&about.glyphs[0].0, &about.glyphs[1].0);
+        assert_eq!((a.glyph_id, a.x), (b.glyph_id, b.x));
+        assert!(
+            (b.y - a.y - 2.0 * APPROX * 12.0).abs() < 1e-4,
+            "{a:?} {b:?}"
         );
         // Outside the coverage (CJK) there is no glyph: the text field shows it, the drawn text cannot.
         let cjk = t.shape("日本", Style::new(12.0, 400), None, Flow::Line);
@@ -338,7 +373,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn italic_is_the_face_slanted_and_mono_sets_glyphs_in_even_cells() {
+    fn italic_is_the_face_slanted_and_mono_sets_glyphs_evenly_in_cells_width() {
         let mut t = text();
         let upright = t.shape("fountain", Style::new(13.0, 550), None, Flow::Line);
         let slanted = t.shape("fountain", Style::new(13.0, 550).italic(), None, Flow::Line);
@@ -346,15 +381,15 @@ pub(crate) mod tests {
         assert_eq!(upright.width, slanted.width);
         let key = |s: &Shaped| s.glyphs[0].0.physical((0.0, 0.0), 1.0).cache_key;
         assert_ne!(key(&upright), key(&slanted));
-        // Monospaced: every glyph in a cell 0.6 of the size wide, whatever its own width.
+        // Monospaced: as wide as cells 0.6 of the size wide, whatever the glyphs' own widths.
         let mono = t.shape("il-mw", Style::new(16.0, 650).mono(), None, Flow::Line);
-        assert_eq!(mono.width, 5.0 * MONO_CELL * 16.0);
-        // (Each glyph centred in its own cell.)
-        let cell = MONO_CELL * 16.0;
-        let xs: Vec<f32> = mono.glyphs.iter().map(|(g, _)| g.x + g.w / 2.0).collect();
-        for (k, x) in xs.iter().enumerate() {
-            assert!((x - (k as f32 + 0.5) * cell).abs() < 1e-3, "{xs:?}");
-        }
+        assert!((mono.width - 5.0 * MONO_CELL * 16.0).abs() < 1e-3);
+        // (The glyphs evenly apart: the same gap after each, half of it at either end.)
+        let g: Vec<&LayoutGlyph> = mono.glyphs.iter().map(|(g, _)| g).collect();
+        let gaps: Vec<f32> = g.windows(2).map(|p| p[1].x - p[0].x - p[0].w).collect();
+        assert!(gaps.iter().all(|d| (d - gaps[0]).abs() < 1e-3), "{gaps:?}");
+        assert!((g[0].x - gaps[0] / 2.0).abs() < 1e-3);
+        assert!((mono.width - g[4].x - g[4].w - gaps[0] / 2.0).abs() < 1e-3);
     }
 
     #[test]
