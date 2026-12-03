@@ -265,7 +265,7 @@ Other:
 - Checks clean (rs-fit 46/46 both modes). client.wasm 6,550,200 B gzip on the M1's release build; shell unchanged.
 
 ## After port-finish stage 1 (2026-12-02 21:25; U-08A accepted, U-08B partial, U-08C partial, U-08D partial, U-08E accepted; merged e90dd9fe7)
-- The owner runs the P4 re-check himself; the workflow was stopped when its own check:P4c started (nothing of the check ran). T-06 waits for the owner.
+- The owner meant to run the P4 re-check; the workflow was stopped when its own check:P4c started (nothing of the check ran). T-06 waits for the owner.
 - Still open from these packages: edited town on small edits slower than the TS (swap a park 1.05–1.25 s vs 0.63; remove a lot worker 1.55 vs 1.10): the sim's World build after the restart (~0.7 s) not overlapped; `Ground::relay` and the street's static parts still replanned whole. 783 m 770 draws (plan 250; TS 1,339). Medium GPU budget: accepted by the owner. Stage pairs over the line (steps 3–5 3.9–5.6 mean, chosen 6–7, creator 3.7–4.0): pixel noise, kept drive/path, motorway at the haze edge, scroll thumbs, glyphs. land.mjs "woods changed nothing" fault seen by U-08C (U-08A's later run had none: re-check).
 - Shell 84,331 B gzip (+195 B for the checkbox mirror kind).
 
@@ -276,3 +276,10 @@ Other:
 - [x] (4) The viewed lot's garden paths and the town's paving on it drawn (the creator's flat's lot was lawn).
 - [x] (5), (6) Documented (not faults; tool limits unchanged). The creator stage's held clock not built.
 - Open: step 3's small edits still a little slower than the TS dev server (the sim's World after the restart not overlapped; `Ground::relay` and the street's static parts replanned whole).
+
+## After port-finish (2026-12-03 08:20; check:P4c not met → U-08F → check:P4d not met; T-06 not started)
+- P4 is met everywhere but editor speed (render-plan/p4-check.md, check:P4d; bench-results/rs-P4d/compare.md). Every New game step, Creation, menus and Continue are faster than the TS production build (page to game 19.9 / 21.0 s vs 33.8; Move in 3.7 vs 11.4 s); GPU lower at every pose (783 m Medium 8.5 vs 10.7 ms); nextest 3,747/3,747, clippy clean, rs-fit 46/46, sizes pass (client 7,477,366 B gzip).
+- Holding P4 back, against the TS dev server (the edit session cannot drive the TS production build): swap a park town shown 0.90–0.93 vs 0.67–0.69 s, built again 1.42–1.50 vs 1.31–1.32; undo/clear town shown +0.04–0.11 s; main-thread build-up/clear built again +0.02–0.08 s. 9 of 14 edits faster. Cause: the sim's World rebuilt after the restart (~0.3 s), not overlapped with `Ground::relay`; the street's static parts replanned whole.
+- Owner's choice next (nothing started): (a) one more Opus fix agent for those edits (overlap the World build with the relay, relay/replan only the changed part) then a short editor-only re-check, about 3–5 h; or (b) accept the remaining 0.02–0.25 s as within P4 and start T-06 (about 3–4 h), which ends with the table to sign before X-01.
+- Open, not P4: worker throughput fps at 783 m below the TS (98/96 vs 107/103, bench's one frame in flight, FIX-P2-A) while vsync numbers are ahead; main-thread throughput p99 131–198 ms; the creator's flat ground floor (TS bare slab, RS wooden floor + cabinet: which is right not settled); RS reads fetched bodies without checking the status (panic at characters/data.rs:419 on a missing file, seen through a stale TS build's rs/ folder); rs-home on the TS production build timed out once on "Snug"; the creator stage's held clock.
+- The M1 refused ssh (port 22) from about 01:00 on; both checks ran everything on this Mac.
