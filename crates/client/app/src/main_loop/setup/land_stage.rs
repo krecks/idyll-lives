@@ -604,6 +604,7 @@ impl LandStage {
         frame: ShotFrame,
         reduced: bool,
         shading: client_base::render_types::Shading,
+        carry: Option<&client_scene::overview_camera::OverviewCamera>,
     ) -> bool {
         let dt = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
         self.last = now;
@@ -673,6 +674,9 @@ impl LandStage {
         };
         if let Some((shot, cut)) = shot {
             rig.set_shot(shot, cut);
+        }
+        if let Some(town) = carry {
+            rig.take_player(town);
         }
         if std::mem::take(&mut self.home) {
             rig.reframe(1.2);

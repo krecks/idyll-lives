@@ -447,7 +447,8 @@ impl Stage {
         }
     }
 
-    fn rig(&mut self) -> Option<&mut client_scene::overview_camera::OverviewCamera> {
+    /// The town's camera, shown or not.
+    pub(super) fn rig(&mut self) -> Option<&mut client_scene::overview_camera::OverviewCamera> {
         self.view.as_mut()?.stage_rig()
     }
 
