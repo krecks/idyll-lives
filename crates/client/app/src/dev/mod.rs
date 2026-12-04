@@ -51,6 +51,8 @@ pub enum Running {
     /// The gallery's residents for scale (`?scale`), under the gallery's own light.
     Gallery(Box<characters::Sheet>),
     Poses(Box<poses::Bench>),
+    /// The clips page's models, their clips running (or held) and its buttons.
+    Clips(Box<clips::Bench>),
     /// A page placed once under its stage light (nothing moves).
     Still(client_scene::environment::Lighting),
 }
@@ -62,6 +64,7 @@ impl Running {
             Running::Characters(_) => lot.stage = Some(characters::Spec::lighting()),
             Running::Gallery(_) => {}
             Running::Poses(_) => lot.stage = Some(poses::Spec::lighting()),
+            Running::Clips(_) => lot.stage = Some(clips::Spec::lighting()),
             Running::Still(light) => lot.stage = Some(light.clone()),
         }
     }
@@ -80,7 +83,23 @@ impl Running {
                 sheet.tick(lot, gpu, camera, height, dt)
             }
             Running::Poses(bench) => bench.tick(lot, gpu, camera, height, dt),
+            Running::Clips(bench) => bench.tick(lot, client_web::worker::now()),
             Running::Still(_) => false,
+        }
+    }
+
+    /// A button of the page's words pressed (its index in `Words::buttons`).
+    pub fn press(&mut self, n: usize) {
+        if let Running::Clips(bench) = self {
+            bench.press(n);
+        }
+    }
+
+    /// The page's words, when they change as it runs (the clips page's).
+    pub fn words(&self) -> Option<&labels::Words> {
+        match self {
+            Running::Clips(bench) => Some(&bench.words),
+            _ => None,
         }
     }
 }

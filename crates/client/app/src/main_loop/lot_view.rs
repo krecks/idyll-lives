@@ -2117,7 +2117,7 @@ async fn gallery(
             labels: (labels.into_iter())
                 .map(|(text, at)| crate::dev::labels::Label::tag(text, at))
                 .collect(),
-            buttons: Vec::new(),
+            ..Default::default()
         };
         let running = match people.is_empty() {
             true => None,
@@ -2209,16 +2209,15 @@ async fn dev_page(
             )
         }
         crate::dev::Page::Clips(spec) => {
-            let (lawn, orbit, square, said) = clips_page(&mut scene, &spec, &assets).await?;
-            words = said;
-            let light = crate::dev::clips::Spec::lighting();
+            let (lawn, orbit, square, bench) = clips_page(&mut scene, &spec, &assets).await?;
+            words = bench.words.clone();
             (
                 Some(lawn),
                 orbit,
                 0.8,
                 0.02,
                 square,
-                crate::dev::Running::Still(light),
+                crate::dev::Running::Clips(Box::new(bench)),
             )
         }
     };
@@ -2231,9 +2230,9 @@ async fn dev_page(
         // (The residents' pages' own green; the others `pcStage.ts`'s.)
         let green = match running {
             crate::dev::Running::Characters(_) | crate::dev::Running::Poses(_) => crate::dev::LAWN,
-            crate::dev::Running::Still(_) | crate::dev::Running::Gallery(_) => {
-                crate::dev::clips::LAWN
-            }
+            crate::dev::Running::Still(_)
+            | crate::dev::Running::Gallery(_)
+            | crate::dev::Running::Clips(_) => crate::dev::clips::LAWN,
         };
         let lawn = scene.ground([0.0; 3], half, slot, colour(green));
         scene.place(lawn, &IDENTITY, flags::SHOWN);
@@ -2345,10 +2344,9 @@ async fn poses_page(
     ))
 }
 
-/// The clips page's models (`debug/clips.ts`, D-03), each part posed by its file's clips as `clipBench.ts` plays them
-/// (held at `t`; else as at the page's first moment), placed in rows: the lawn's size, the orbit and the sun map's
-/// reach. shortcut: framed for a 16:9 canvas (the page is built before its canvas is known); a page of another shape
-/// gives `radius=`.
+/// The clips page's models (`debug/clips.ts`, D-03), each part posed by its file's clips as `clipBench.ts` plays them,
+/// placed in rows: the lawn's size, the orbit, the sun map's reach and the bench that runs them. shortcut: framed for a
+/// 16:9 canvas (the page is built before its canvas is known); a page of another shape gives `radius=`.
 #[cfg(feature = "dev")]
 async fn clips_page(
     scene: &mut Scene,
@@ -2359,14 +2357,11 @@ async fn clips_page(
         (f64, f64),
         (f64, f64, f64, [f64; 3]),
         f64,
-        crate::dev::labels::Words,
+        crate::dev::clips::Bench,
     ),
     String,
 > {
-    use crate::dev::labels::{Label, Words};
-    use client_scene::math::multiply;
-    use client_scene::model_clips::{Playing, part_pose};
-    use client_scene::object_motion::bench::{Kind, shown_clips, times};
+    use crate::dev::clips::{Bench, Benched, Model};
     let keys: Vec<String> = if spec.keys.is_empty() {
         // (In the manifests' order, as `assets.keys('model')`.)
         (assets.order.iter())
@@ -2382,141 +2377,73 @@ async fn clips_page(
         spec.keys.clone()
     };
     // Each model: its parts' templates, what is known of it (its clips), the entry's motions, its box.
-    let mut benches = Vec::new();
+    let mut made = Vec::new();
     for key in &keys {
         let value = assets.entries.get(key).ok_or(format!("no model {key}"))?;
         let (templates, info) = dev_model(scene, assets, key).await?;
         let size = info.outline.as_ref().map_or(
-            crate::dev::clips::Model {
+            Model {
                 lo: [-0.5, 0.0, -0.5],
                 hi: [0.5, 0.0, 0.5],
             },
-            |o| crate::dev::clips::Model {
+            |o| Model {
                 lo: [o.min_x, info.bottom.unwrap_or(0.0), o.min_z],
                 hi: [o.max_x, info.height, o.max_z],
             },
         );
-        benches.push((templates, info, value.get("motions").cloned(), size));
+        made.push((key, templates, info, value.get("motions").cloned(), size));
     }
-    let models: Vec<_> = benches.iter().map(|b| b.3).collect();
+    let models: Vec<_> = made.iter().map(|m| m.4).collect();
     let layout = crate::dev::clips::layout(&models, spec.cols);
-    // A part posed: at the held time, or with every clip open (for the framing). None: it does not move.
-    let posed = |info: &client_scene::objects::TemplateInfo,
-                 motions: Option<&Value>,
-                 k: usize,
-                 open: bool|
-     -> Option<[f64; 16]> {
-        let motion = info.motion.as_ref()?;
-        let part = *motion.parts.get(k)?;
-        if part < 0 {
-            return None;
-        }
-        let shown = shown_clips(&motion.clips, motions);
-        let playing: Vec<Playing> = if open {
-            (shown.iter())
-                .map(|c| Playing {
-                    clip: c.clip,
-                    time: c.clip.duration,
-                    kind: None,
-                })
-                .collect()
-        } else {
-            let at = times(&shown, 0.0, spec.clip.as_deref(), spec.hold).at;
-            (shown.iter())
-                .filter_map(|c| {
-                    let time = at.iter().find(|(n, _)| n == c.name)?.1;
-                    let kind = (c.playing.kind == Kind::Growth).then_some("growth");
-                    Some(Playing {
-                        clip: c.clip,
-                        time,
-                        kind,
-                    })
-                })
-                .collect()
-        };
-        let mut out = [0f32; 16];
-        part_pose(&playing, f64::from(part), &mut out, 0).then(|| out.map(f64::from))
-    };
+    let mut benched = Vec::new();
     let mut corners = Vec::new();
-    for ((templates, info, motions, _), at) in benches.iter().zip(&layout.at) {
+    for ((key, templates, info, motions, size), at) in made.into_iter().zip(&layout.at) {
         let mut place = IDENTITY;
         (place[12], place[14]) = (at[0], at[1]);
+        // (Its name in front of its outline.)
+        let (x, z) = match info.outline {
+            Some(_) => ((size.lo[0] + size.hi[0]) / 2.0, size.hi[2]),
+            None => (0.0, 0.5),
+        };
+        let mut m = Benched {
+            name: key.trim_start_matches("model.").to_string(),
+            info,
+            motions,
+            place,
+            parts: Vec::new(),
+            label: [at[0] + x, 0.0, at[1] + z + 0.12],
+        };
+        m.parts = vec![0; templates.len()];
+        // At the page's first moment, and with every clip open (for the framing).
+        let rest = m.pose(0.0, spec.clip.as_deref(), spec.hold, false).0;
+        let open = m.pose(0.0, None, None, true).0;
         for (k, &t) in templates.iter().enumerate() {
-            let mut m = place;
-            if let Some(pose) = posed(info, motions.as_ref(), k, false) {
-                multiply(&pose, &place, &mut m);
-            }
-            scene.place(t, &m, flags::SHOWN | flags::CASTS_SUN);
+            m.parts[k] = scene.placed.len();
+            scene.place(t, &rest[k], flags::SHOWN | flags::CASTS_SUN);
             let (lo, hi) = scene.bounds(t);
-            let mut open = place;
-            if let Some(pose) = posed(info, motions.as_ref(), k, true) {
-                multiply(&pose, &place, &mut open);
-            }
-            for m in [place, open] {
+            for q in [place, open[k]] {
                 for c in 0..8 {
                     let p =
                         [0, 1, 2].map(|i| f64::from(if c >> i & 1 == 0 { lo[i] } else { hi[i] }));
                     corners.push(
                         [0, 1, 2]
-                            .map(|j| p[0] * m[j] + p[1] * m[4 + j] + p[2] * m[8 + j] + m[12 + j]),
+                            .map(|j| p[0] * q[j] + p[1] * q[4 + j] + p[2] * q[8 + j] + q[12 + j]),
                     );
                 }
             }
         }
+        benched.push(m);
     }
     let (target, radius) =
         crate::dev::clips::frame(spec, &models, &layout, &corners, 16.0 / 9.0, 0.8);
     let lawn = (layout.widest + 8.0, layout.depth + 8.0);
     let square = layout.widest.hypot(layout.depth) / 2.0 + 2.0;
-    // Each model's name in front of it (with the clip whose turn it is), and the page's buttons: Play or Pause, Rest,
-    // Open, then one a clip name and one for all of them (the one playing on). shortcut: the buttons are drawn, not
-    // pressed (the page is a still picture: its parts are placed once; `t` and `clip` in the address do what they
-    // would); upgrade when the page runs its clips.
-    let mut words = Words::default();
-    let mut names: Vec<&str> = Vec::new();
-    for (((_, info, motions, size), at), key) in benches.iter().zip(&layout.at).zip(&keys) {
-        let key = key.trim_start_matches("model.");
-        let shown = info
-            .motion
-            .as_ref()
-            .map_or(Vec::new(), |m| shown_clips(&m.clips, motions.as_ref()));
-        for c in &shown {
-            if !names.contains(&c.name) {
-                names.push(c.name);
-            }
-        }
-        let turn = times(&shown, 0.0, spec.clip.as_deref(), spec.hold).turn;
-        let text = match (shown.is_empty(), turn) {
-            (true, _) => format!("{key} (no clips)"),
-            (false, Some(turn)) => format!("{key} \u{b7} {turn}"),
-            (false, None) => key.to_string(),
-        };
-        let (x, z) = match info.outline {
-            Some(_) => ((size.lo[0] + size.hi[0]) / 2.0, size.hi[2]),
-            None => (0.0, 0.5),
-        };
-        if spec.labels {
-            words.labels.push(Label {
-                text,
-                at: [at[0] + x, 0.0, at[1] + z + 0.12],
-                kind: crate::dev::labels::Kind::Pill,
-            });
-        }
-    }
-    let button = |text: &str, on: bool| Some((text.to_string(), on));
-    words.buttons = vec![
-        button(if spec.hold.is_some() { "Play" } else { "Pause" }, false),
-        button("Rest", false),
-        button("Open", false),
-        None,
-        button("All clips", spec.clip.is_none()),
-    ];
-    for name in names {
-        words
-            .buttons
-            .push(button(name, spec.clip.as_deref() == Some(name)));
-    }
-    Ok((lawn, (spec.alpha, spec.beta, radius, target), square, words))
+    Ok((
+        lawn,
+        (spec.alpha, spec.beta, radius, target),
+        square,
+        Bench::new(benched, spec),
+    ))
 }
 
 /// What the game says of itself for the screens (U-06): the clock, the player's household and who lives in it.
@@ -2576,7 +2503,9 @@ impl LotView {
     /// scene is drawn.
     #[cfg(feature = "dev")]
     pub fn dev_words(&self) -> Option<(&crate::dev::labels::Words, crate::dev::labels::Lens)> {
-        let words = self.words.as_ref().filter(|w| !w.is_empty())?;
+        let words = (self.running.as_ref().and_then(crate::dev::Running::words))
+            .or(self.words.as_ref())
+            .filter(|w| !w.is_empty())?;
         let (alpha, beta, radius, target, fov, _) = self.pose?;
         self.lot.as_ref()?;
         let eye = [
@@ -2591,6 +2520,14 @@ impl LotView {
             size: self.build.css(),
         };
         Some((words, lens))
+    }
+
+    /// A button of the dev page's words pressed (its index in `Words::buttons`).
+    #[cfg(feature = "dev")]
+    pub fn dev_press(&mut self, n: usize) {
+        if let Some(running) = &mut self.running {
+            running.press(n);
+        }
     }
 
     /// The previews dev page (`?dev=previews`) is shown.
@@ -4522,12 +4459,16 @@ impl LotView {
             self.upload_bytes(),
         );
         let lot = self.lot.as_mut().expect("made");
+        // (A dev page's things moving: another frame.)
         #[cfg(feature = "dev")]
-        if let Some(running) = &mut self.running
-            && running.tick(lot, &renderer.gpu, &camera, h, dt)
-        {
+        let dev_moved = (self.running.as_mut())
+            .is_some_and(|running| running.tick(lot, &renderer.gpu, &camera, h, dt));
+        #[cfg(feature = "dev")]
+        if dev_moved {
             renderer.gate.scene_changed();
         }
+        #[cfg(not(feature = "dev"))]
+        let dev_moved = false;
         // The bench's walls (`__bench.pose` `walls`), else the game's default: cut away.
         let mirror_cam = held
             .0
@@ -4869,7 +4810,10 @@ impl LotView {
             renderer.shown_ms(),
         );
         // (A camera still moving, the orbit's inertia, or things moving: another frame.)
-        let moving = moved || animating || self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
+        let moving = moved
+            || animating
+            || dev_moved
+            || self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
         if let Some(state) = &mut self.lamps {
             let many = renderer.quality.settings.clustered_lamps;
             let mut lit = Lighting::default();

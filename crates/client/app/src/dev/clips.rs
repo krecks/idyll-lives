@@ -4,12 +4,20 @@
 //!
 //! Flags as the TS page has them: `keys` (default every model whose entry has `motions`), `clip` (only that one), `t`
 //! (every clip held there), `cols`, `alpha`, `beta`, `radius`, `target` (a height, or x,y,z), `ground=0`, `still`.
-//! `labels=0` leaves out the names; the page's buttons are drawn (`labels.rs`) but not pressed. Not here: `colors`,
-//! `renderer=webgl`; without `t` the clips are posed at the page's first moment (nothing runs: a picture page).
+//! `labels=0` leaves out the names. `Bench` runs the clips on the page's clock (held with `t`) and takes the buttons
+//! (`labels.rs`): Play/Pause, Rest, Open, All clips and one a clip name, as `clips.ts`. Not here: `colors`,
+//! `renderer=webgl`, the `__clips` hooks.
 
+use super::labels::{Kind as LabelKind, Label, Words};
 use super::query::Query;
+use client_render::lot::Lot;
 use client_scene::environment::{Lighting, RGB, XYZ};
+use client_scene::model_clips::{Playing, part_pose};
+use client_scene::object_motion::bench::{Kind, shown_clips, times};
+use client_scene::objects::TemplateInfo;
+use serde_json::Value;
 use std::f64::consts::PI;
+use std::rc::Rc;
 
 /// Metres between the models, past their own sizes.
 const GAP: f64 = 0.6;
@@ -74,6 +82,195 @@ impl Spec {
             lamps: 0.0,
             ..Lighting::default()
         }
+    }
+}
+
+/// A model on the bench: its name (no `model.`), what is known of it (its clips), its entry's `motions`, where it
+/// stands (`place`), its parts' placements (one a template, in the template's order) and its label's point.
+pub struct Benched {
+    pub name: String,
+    pub info: Rc<TemplateInfo>,
+    pub motions: Option<Value>,
+    pub place: [f64; 16],
+    pub parts: Vec<usize>,
+    pub label: [f64; 3],
+}
+
+impl Benched {
+    /// Each part's matrix at `seconds` into the bench (`solo`, `hold` as `times`; `open`: every clip at its end), and
+    /// the clip whose turn it is (`poseAll`).
+    pub fn pose(
+        &self,
+        seconds: f64,
+        solo: Option<&str>,
+        hold: Option<f64>,
+        open: bool,
+    ) -> (Vec<[f64; 16]>, Option<String>) {
+        let Some(motion) = &self.info.motion else {
+            return (vec![self.place; self.parts.len()], None);
+        };
+        let shown = shown_clips(&motion.clips, self.motions.as_ref());
+        let t = times(&shown, seconds, solo, hold);
+        let playing: Vec<Playing> = (shown.iter())
+            .filter_map(|c| {
+                let time = match open {
+                    true => c.clip.duration,
+                    false => t.at.iter().find(|(n, _)| n == c.name)?.1,
+                };
+                let kind = (!open && c.playing.kind == Kind::Growth).then_some("growth");
+                Some(Playing {
+                    clip: c.clip,
+                    time,
+                    kind,
+                })
+            })
+            .collect();
+        let matrices = (0..self.parts.len())
+            .map(|k| {
+                let part = motion.parts.get(k).copied().unwrap_or(-1);
+                let mut pose = [0f32; 16];
+                match part >= 0 && part_pose(&playing, f64::from(part), &mut pose, 0) {
+                    true => {
+                        let mut m = self.place;
+                        client_scene::math::multiply(&pose.map(f64::from), &self.place, &mut m);
+                        m
+                    }
+                    false => self.place,
+                }
+            })
+            .collect();
+        (matrices, t.turn)
+    }
+
+    /// Its clips' names in the file's order, none when it has no clips.
+    fn clip_names(&self) -> Vec<String> {
+        self.info.motion.as_ref().map_or(Vec::new(), |m| {
+            (shown_clips(&m.clips, self.motions.as_ref()).iter())
+                .map(|c| c.name.to_string())
+                .collect()
+        })
+    }
+}
+
+/// The running bench (`clips.ts`): the models, the page's clock (s), the clip time held (`t`, Rest, Open; None: they
+/// run) and the clip played alone (`clip`, a name's button).
+pub struct Bench {
+    pub models: Vec<Benched>,
+    pub seconds: f64,
+    /// When the clock started (ms, `worker::now`; None: at the next frame), as `clips.ts`'s `started`.
+    started: Option<f64>,
+    pub hold: Option<f64>,
+    pub solo: Option<String>,
+    pub labels: bool,
+    /// The clip names of every model, in the order met (a button each).
+    names: Vec<String>,
+    /// The parts are to be posed again (a button, the first frame).
+    due: bool,
+    /// The page's words as last made.
+    pub words: Words,
+}
+
+impl Bench {
+    pub fn new(models: Vec<Benched>, spec: &Spec) -> Bench {
+        let mut names: Vec<String> = Vec::new();
+        for n in models.iter().flat_map(Benched::clip_names) {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        let mut bench = Bench {
+            models,
+            seconds: 0.0,
+            started: None,
+            hold: spec.hold,
+            solo: spec.clip.clone(),
+            labels: spec.labels,
+            names,
+            due: true,
+            words: Words::default(),
+        };
+        let turns: Vec<_> = bench.models.iter().map(|m| bench.pose(m).1).collect();
+        bench.words = bench.said(&turns);
+        bench
+    }
+
+    /// Each model's name in front of it (with the clip whose turn it is), and the buttons: Play or Pause, Rest, Open,
+    /// a gap, then All clips and one a clip name (the one playing alone on). `turns`: each model's clip whose turn it is.
+    pub fn said(&self, turns: &[Option<String>]) -> Words {
+        let mut words = Words::default();
+        if self.labels {
+            for (m, turn) in self.models.iter().zip(turns) {
+                let text = match (m.clip_names().is_empty(), turn) {
+                    (true, _) => format!("{} (no clips)", m.name),
+                    (false, Some(turn)) => format!("{} \u{b7} {turn}", m.name),
+                    (false, None) => m.name.clone(),
+                };
+                words.labels.push(Label {
+                    text,
+                    at: m.label,
+                    kind: LabelKind::Pill,
+                });
+            }
+        }
+        let button = |text: &str, on: bool| Some((text.to_string(), on));
+        words.buttons = vec![
+            button(if self.hold.is_some() { "Play" } else { "Pause" }, false),
+            button("Rest", false),
+            button("Open", false),
+            None,
+            button("All clips", self.solo.is_none()),
+        ];
+        for name in &self.names {
+            words
+                .buttons
+                .push(button(name, self.solo.as_deref() == Some(name)));
+        }
+        words
+    }
+
+    fn pose(&self, m: &Benched) -> (Vec<[f64; 16]>, Option<String>) {
+        m.pose(self.seconds, self.solo.as_deref(), self.hold, false)
+    }
+
+    /// Button `n` of `Words::buttons` pressed (`clips.ts`'s handlers): the toggle plays from the start or holds at
+    /// rest, Rest holds at 0, Open at the clips' ends, a clip button plays that clip alone from the start (All clips:
+    /// every clip).
+    pub fn press(&mut self, n: usize) {
+        match n {
+            0 if self.hold.is_none() => self.hold = Some(0.0),
+            0 => (self.hold, self.started) = (None, None),
+            1 => self.hold = Some(0.0),
+            2 => self.hold = Some(f64::INFINITY),
+            4 => (self.solo, self.started) = (None, None),
+            n if n > 4 => {
+                let Some(name) = self.names.get(n - 5) else {
+                    return;
+                };
+                (self.solo, self.started) = (Some(name.clone()), None);
+            }
+            _ => return,
+        }
+        self.due = true;
+    }
+
+    /// A frame at `now` (ms, the page's clock): the parts posed while the clips run (or once after a button).
+    /// Whether anything drawn changed.
+    pub fn tick(&mut self, lot: &mut Lot, now: f64) -> bool {
+        self.seconds = (now - *self.started.get_or_insert(now)) / 1000.0;
+        if self.hold.is_some() && !self.due {
+            return false;
+        }
+        self.due = false;
+        let mut turns = Vec::new();
+        for m in &self.models {
+            let (matrices, turn) = self.pose(m);
+            for (&placement, matrix) in m.parts.iter().zip(matrices) {
+                lot.set_placement(placement, &matrix.map(|x| x as f32));
+            }
+            turns.push(turn);
+        }
+        self.words = self.said(&turns);
+        true
     }
 }
 
@@ -302,6 +499,42 @@ mod tests {
             0.8
         )));
         assert!(radius >= 2.6);
+    }
+
+    #[test]
+    fn the_buttons_hold_play_and_pick_a_clip_as_the_ts_page() {
+        let spec = Spec::of(&Query::of("http://x/rs/?dev=clips&t=0.6")).expect("flags");
+        let mut b = Bench::new(Vec::new(), &spec);
+        b.names = vec!["open".into(), "spin".into()];
+        let on = |b: &Bench| {
+            (b.said(&[]).buttons.iter())
+                .map(|x| {
+                    x.as_ref().map_or("-".to_string(), |(t, on)| {
+                        format!("{t}{}", if *on { "*" } else { "" })
+                    })
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        assert_eq!(on(&b), "Play Rest Open - All clips* open spin");
+        b.started = Some(3000.0);
+        b.press(0);
+        assert_eq!((b.hold, b.started), (None, None));
+        assert_eq!(on(&b), "Pause Rest Open - All clips* open spin");
+        b.press(6);
+        assert_eq!(b.solo.as_deref(), Some("spin"));
+        assert_eq!(on(&b), "Pause Rest Open - All clips open spin*");
+        b.press(2);
+        assert_eq!(b.hold, Some(f64::INFINITY));
+        b.press(0);
+        assert_eq!(b.hold, None);
+        b.press(0);
+        assert_eq!(b.hold, Some(0.0));
+        b.press(4);
+        assert_eq!(b.solo, None);
+        b.press(3);
+        b.press(99);
+        assert_eq!((b.hold, b.solo.as_deref()), (Some(0.0), None));
     }
 
     #[test]

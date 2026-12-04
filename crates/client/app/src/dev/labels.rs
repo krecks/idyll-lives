@@ -1,5 +1,6 @@
 //! The dev pages' text over the scene (the TS pages' `#labels` spans and the clips page's `#controls`): a name under
-//! each thing or resident, standing on its point (`translate(-50%, 0)`), and the clips page's row of buttons. Laid out
+//! each thing or resident, standing on its point (`translate(-50%, 0)`), and the clips page's row of buttons (pressed:
+//! `take_pressed`). Laid out
 //! by the interface kit over the page's picture (pass 14), each label placed again only when the camera moved it.
 //! (The TS's labels are `12px system-ui`; here the interface's own face, Inter.)
 
@@ -37,7 +38,7 @@ impl Label {
     }
 }
 
-/// What a page writes over its scene: labels, and the clips page's buttons (their words, whether on; a `None` is the
+/// What a page writes over its scene: labels, the clips page's buttons (their words, whether on; a `None` is the
 /// row's 12 px gap).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Words {
@@ -113,6 +114,8 @@ pub struct Overlay {
     words: Words,
     places: Vec<Option<[f32; 2]>>,
     generation: u64,
+    /// The button (its index in `Words::buttons`) pressed since the page last took it.
+    pressed: Option<usize>,
 }
 
 impl Overlay {
@@ -129,7 +132,18 @@ impl Overlay {
             words: Words::default(),
             places: Vec::new(),
             generation: 0,
+            pressed: None,
         })
+    }
+
+    /// The interface, for the pointer's events.
+    pub fn ui(&mut self) -> &mut Ui {
+        &mut self.ui
+    }
+
+    /// The button pressed since the last call (its index in `Words::buttons`).
+    pub fn take_pressed(&mut self) -> Option<usize> {
+        self.pressed.take()
     }
 
     /// The page's words (built again when they changed).
@@ -161,10 +175,13 @@ impl Overlay {
             words,
             places,
             generation,
+            pressed,
             ..
         } = self;
         let out = ui.frame(now, canvas, client_web::worker::now, &mut |b| {
-            build(b, words, places, *generation);
+            if let Some(i) = build(b, words, places, *generation) {
+                *pressed = Some(i);
+            }
         });
         out.changed
     }
@@ -197,8 +214,13 @@ impl Top for Over<'_> {
     }
 }
 
-/// The page's labels and buttons, as the TS pages' style sheets have them.
-fn build(b: &mut Build, words: &Words, places: &[Option<[f32; 2]>], generation: u64) {
+/// The page's labels and buttons, as the TS pages' style sheets have them: the button pressed, if one was.
+fn build(
+    b: &mut Build,
+    words: &Words,
+    places: &[Option<[f32; 2]>],
+    generation: u64,
+) -> Option<usize> {
     const WHITE: Color = rgb(0xffffff, 1.0);
     const INK: Color = rgb(0x000000, 1.0);
     b.memo(
@@ -250,44 +272,52 @@ fn build(b: &mut Build, words: &Words, places: &[Option<[f32; 2]>], generation: 
                     });
                 });
             }
-            if !words.buttons.is_empty() {
-                // (`#controls`: 12 px in from the left, top and right, wrapping, 6 px apart.)
-                let row = El::row()
-                    .absolute(Some(12.0), Some(12.0), Some(12.0), None)
-                    .wrap()
-                    .gap(6.0)
-                    .key("dev-buttons");
-                b.with(row, |b| {
-                    for button in &words.buttons {
-                        let Some((text, on)) = button else {
-                            b.add(El::new().size(12.0, 1.0));
-                            continue;
-                        };
-                        let (bg, ink) = match on {
-                            true => (rgb(0x2f3236, 1.0), WHITE),
-                            false => (rgb(0xffffff, 0.9), INK),
-                        };
-                        b.with(
-                            El::row()
-                                .fixed()
-                                .pad_ltrb(12.0, 5.0, 12.0, 5.0)
-                                .bg(bg, 999.0),
-                            |b| {
-                                b.add(El::text(
-                                    text,
-                                    Style {
-                                        line: 1.25,
-                                        ..Style::new(12.0, 600)
-                                    },
-                                    ink,
-                                ));
-                            },
-                        );
-                    }
-                });
-            }
         },
     );
+    // (Outside the labels' cover, which lets the pointer through: these take it.)
+    let mut pressed = None;
+    if !words.buttons.is_empty() {
+        // (`#controls`: 12 px in from the left, top and right, wrapping, 6 px apart.)
+        let row = El::row()
+            .absolute(Some(12.0), Some(12.0), Some(12.0), None)
+            .wrap()
+            .gap(6.0)
+            .key("dev-buttons");
+        b.with(row, |b| {
+            for (n, button) in words.buttons.iter().enumerate() {
+                let Some((text, on)) = button else {
+                    b.add(El::new().size(12.0, 1.0));
+                    continue;
+                };
+                let (bg, ink) = match on {
+                    true => (rgb(0x2f3236, 1.0), WHITE),
+                    false => (rgb(0xffffff, 0.9), INK),
+                };
+                let r = b.with(
+                    El::row()
+                        .fixed()
+                        .pad_ltrb(12.0, 5.0, 12.0, 5.0)
+                        .bg(bg, 999.0)
+                        .clickable()
+                        .key(n),
+                    |b| {
+                        b.add(El::text(
+                            text,
+                            Style {
+                                line: 1.25,
+                                ..Style::new(12.0, 600)
+                            },
+                            ink,
+                        ));
+                    },
+                );
+                if r.clicked {
+                    pressed = Some(n);
+                }
+            }
+        });
+    }
+    pressed
 }
 
 #[cfg(test)]

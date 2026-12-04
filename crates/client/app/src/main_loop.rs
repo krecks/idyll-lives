@@ -449,6 +449,10 @@ impl Client {
                 shell.left(lot);
             }
             let taken = self.shell.as_mut().is_some_and(|shell| shell.event(&event));
+            // (A dev page's buttons take the pointer over them.)
+            #[cfg(feature = "dev")]
+            let taken =
+                taken || (self.dev_words.as_mut()).is_some_and(|w| shell_ui::input(w.ui(), &event));
             if let (Some(lot), false) = (&mut self.lot, taken) {
                 lot.event(&event);
             }
@@ -632,6 +636,15 @@ impl Client {
                     renderer.gate.scene_changed();
                     more = true;
                 }
+            }
+            // (A button pressed in that frame: the page acts on it in the next.)
+            #[cfg(feature = "dev")]
+            if let (Some(words), Some(lot)) = (&mut self.dev_words, &mut self.lot)
+                && let Some(n) = words.take_pressed()
+            {
+                lot.dev_press(n);
+                renderer.gate.scene_changed();
+                more = true;
             }
             // (The game a `load` started is up once its first picture shows and its loading screen is gone.)
             #[cfg(feature = "bench")]
