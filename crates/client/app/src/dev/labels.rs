@@ -1,6 +1,6 @@
 //! The dev pages' text over the scene (the TS pages' `#labels` spans and the clips page's `#controls`): a name under
-//! each thing or resident, standing on its point (`translate(-50%, 0)`), and the clips page's row of buttons (pressed:
-//! `take_pressed`). Laid out
+//! each thing or resident, standing on its point (`translate(-50%, 0)`), the clips page's row of buttons (pressed:
+//! `take_pressed`) and the pose bench's red line of problems. Laid out
 //! by the interface kit over the page's picture (pass 14), each label placed again only when the camera moved it.
 //! (The TS's labels are `12px system-ui`; here the interface's own face, Inter.)
 
@@ -39,16 +39,17 @@ impl Label {
 }
 
 /// What a page writes over its scene: labels, the clips page's buttons (their words, whether on; a `None` is the
-/// row's 12 px gap).
+/// row's 12 px gap), and a line of problems at the top (the pose bench's).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Words {
     pub labels: Vec<Label>,
     pub buttons: Vec<Option<(String, bool)>>,
+    pub problems: Option<String>,
 }
 
 impl Words {
     pub fn is_empty(&self) -> bool {
-        self.labels.is_empty() && self.buttons.is_empty()
+        self.labels.is_empty() && self.buttons.is_empty() && self.problems.is_none()
     }
 }
 
@@ -315,6 +316,32 @@ fn build(
                     pressed = Some(n);
                 }
             }
+        });
+    }
+    if let Some(problems) = &words.problems {
+        // (`debug/poses.ts`: a label at 50 %, 8 px down, `#a00d`, 14 px.)
+        let anchor = El::column()
+            .absolute(Some(0.0), Some(8.0), Some(0.0), None)
+            .align(AlignItems::CENTER)
+            .through()
+            .key("dev-problems");
+        b.with(anchor, |b| {
+            b.with(
+                El::row()
+                    .fixed()
+                    .pad_ltrb(5.0, 1.0, 5.0, 1.0)
+                    .bg(rgb(0xaa0000, 0.867), 4.0),
+                |b| {
+                    b.add(El::text(
+                        problems,
+                        Style {
+                            line: 1.25,
+                            ..Style::new(14.0, 400)
+                        },
+                        WHITE,
+                    ));
+                },
+            );
         });
     }
     pressed
