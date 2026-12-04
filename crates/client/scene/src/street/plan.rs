@@ -3944,18 +3944,20 @@ impl<'a> TownStreet<'a> {
                 out.push(layer("medians", MEDIAN_MATERIAL, median, false, true));
             }
         }
-        out.extend(self.rect_layers(layers));
+        out.extend(self.rect_layers(layers, false));
         out
     }
 
-    /// Ground layers of garden paths and fields (`ground_rects`' lists), laid on the ground as drawn.
+    /// Ground layers of garden paths and fields (`ground_rects`' lists), laid on the ground as drawn (`flat`: at their
+    /// heights alone).
     fn rect_layers(
         &self,
         layers: &[(String, Vec<PathRect>, &'static str, f64)],
+        flat: bool,
     ) -> Vec<super::GroundLayer> {
         let mut out = Vec::new();
-        let terrain = self.terrain_now();
-        let surface = self.surface();
+        let terrain = self.terrain_now().filter(|_| !flat);
+        let surface = self.surface().filter(|_| !flat);
         let laid_on = match (surface, &terrain) {
             (Some(s), Some(t)) => Some(PathGroundOf {
                 surface: s,
@@ -3989,7 +3991,7 @@ impl<'a> TownStreet<'a> {
                         None,
                     );
                 }
-                if let Some(lv) = &self.levels {
+                if let Some(lv) = self.levels.as_ref().filter(|_| !flat) {
                     geo.drape(&|x, z| lv.at(x, z));
                 }
             }
@@ -4006,7 +4008,7 @@ impl<'a> TownStreet<'a> {
 
     /// The viewed lot's own ground in its chunk (the game's): its garden paths and fields and the town's paving on it (a
     /// place's court, a yard), which the street leaves to the lot (the TS's lot draws them, `buildStreets`).
-    fn lot_ground(&mut self, id: f64, focus: f64) -> Vec<super::GroundLayer> {
+    fn lot_ground(&mut self, id: f64, focus: f64, flat: bool) -> Vec<super::GroundLayer> {
         if !self.options.ground
             || self.mode != Mode::Game
             || self
@@ -4041,7 +4043,7 @@ impl<'a> TownStreet<'a> {
             })
             .filter(|(_, l, ..)| !l.is_empty())
             .collect();
-        let mut out = self.rect_layers(&layers);
+        let mut out = self.rect_layers(&layers, flat);
         let lot = self.world.plots.get(focus as usize).map(|l| PavingRect {
             x: l.x,
             z: l.z,
@@ -4049,7 +4051,7 @@ impl<'a> TownStreet<'a> {
             d: l.d,
         });
         if lot.is_some() {
-            let terrain = self.terrain_now();
+            let terrain = self.terrain_now().filter(|_| !flat);
             out.extend(paving_layers(
                 self.world,
                 self.ground_tiles.paving,
@@ -4084,7 +4086,22 @@ impl<'a> TownStreet<'a> {
             _ => self.gather(id, focus),
         };
         let ground = self.ground_of(id, &g.layers);
-        let lot_ground = self.lot_ground(id, focus);
+        let lot_ground = self.lot_ground(id, focus, false);
+        let mut menus_ground = if self.options.ground {
+            self.rect_layers(&g.layers, true)
+        } else {
+            Vec::new()
+        };
+        menus_ground.extend((ground.iter()).filter(|l| l.name == "trails").map(|l| {
+            super::GroundLayer {
+                name: l.name.clone(),
+                material: "material.road".into(),
+                geo: l.geo.clone(),
+                paint: false,
+                toned: true,
+            }
+        }));
+        let menus_lot_ground = self.lot_ground(id, focus, true);
         let mut plan = ChunkPlan {
             id,
             key: g.key.clone(),
@@ -4106,6 +4123,8 @@ impl<'a> TownStreet<'a> {
                 .collect(),
             ground,
             lot_ground,
+            menus_ground: Vec::new(),
+            menus_lot_ground,
             buildings: Vec::new(),
         };
         let k = key_of(id);
@@ -4167,6 +4186,13 @@ impl<'a> TownStreet<'a> {
             self.options.ground,
         );
         drop(terrain);
+        let focused = (focus >= 0.0).then_some(focus as usize);
+        menus_ground.extend(
+            (self.ground_tiles)
+                .plan(self.world, id, None, focused, self.options.ground)
+                .ground,
+        );
+        plan.menus_ground = menus_ground;
         if !adds.signs.is_empty() {
             let list = batch(&mut plan.batches, PARKING_SIGN);
             for s in adds.signs {

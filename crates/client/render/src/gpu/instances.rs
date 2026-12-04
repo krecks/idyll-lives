@@ -33,6 +33,10 @@ pub mod flags {
     pub const IN_TOWN: u32 = 1 << 14;
     /// What the cameras and the lamps leave out.
     pub const CASTS_ONLY: u32 = IN_RUN | IN_TOWN;
+    /// Drawn by the main camera only in the menus' town (the street's ground laid flat as the TS's overview lays it).
+    pub const MENUS: u32 = 1 << 11;
+    /// Drawn by the main camera only out of the menus' town (that ground laid on the land, as the game draws it).
+    pub const GAME: u32 = 1 << 15;
 }
 
 /// An instance's row (`Instance` in the WGSL).
