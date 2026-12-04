@@ -541,6 +541,10 @@ pub struct LotView {
     /// The closed parts' lids (placement, storey) and the walls (low) and storey in view they were last put for.
     lids: Vec<(usize, f64)>,
     lids_at: LidsAt,
+    /// The house's roofs (placement, storey under it), and whether they show over the storeys in view (`roofVisible`:
+    /// the walls up and the camera past `ROOF_MIN_DISTANCE`; drawn whole from the town view they all show).
+    roofs: Vec<(usize, f64)>,
+    roof_up: bool,
     pub(super) doors_heard: Vec<client_base::render_types::DoorSound>,
     /// The house in view drawn whole from the town view (`townWhole`: past `TOWN_FROM`): walls up, roof on, every
     /// storey from the ground up, the things in its rooms left out.
@@ -1083,6 +1087,10 @@ fn chunks_rect(chunks: &[f64], world: &World) -> Option<[f64; 4]> {
     let depth = world.storey_depth.unwrap_or(world.depth);
     Watch::default().report(chunks, 0.0, 0.0, world.width, depth)
 }
+
+/// The camera's distance past which the viewed house's roof shows with the walls up (`ROOF_MIN_DISTANCE`: nearer it would
+/// fill the view).
+const ROOF_MIN_DISTANCE: f64 = 15.0;
 
 /// The walls (low) and the storey in view the closed parts' lids were last put for.
 type LidsAt = Option<(bool, f64)>;
@@ -2484,6 +2492,11 @@ impl LotView {
         for &(placement, k) in &self.storeys {
             lot.set_veiled(placement, !storey_shown(k, upto));
         }
+        if self.roof_up && upto != house::ROOF {
+            for &(placement, k) in &self.roofs {
+                lot.set_veiled(placement, !storey_shown(k, storey));
+            }
+        }
         if let Some(c) = &mut self.contents {
             c.whole = self.whole && storey >= 0.0;
             c.set_storey(lot, upto);
@@ -2769,6 +2782,8 @@ impl LotView {
             ridge: (Vec::new(), None),
             lids: Vec::new(),
             lids_at: None,
+            roofs: Vec::new(),
+            roof_up: false,
             doors_heard: Vec::new(),
             whole: false,
             garden: Rc::default(),
@@ -4089,6 +4104,7 @@ impl LotView {
                         // (The doves' ridge is the new house's: the birds settle again.)
                         self.ridge = kept.ridge;
                         (self.lids, self.lids_at) = (kept.lids, None);
+                        self.roofs = kept.roofs;
                         self.birds_for = None;
                         (self.garden, self.birds_for) = (Rc::new(garden), None);
                     }
@@ -4119,8 +4135,11 @@ impl LotView {
         // From the town view (past `TOWN_FROM`) the house in view stands whole, its walls up and its roof on, like the
         // houses round it, the things in its rooms out of sight (`townWhole`).
         let whole = self.town.1 > TOWN_FROM;
-        if whole != self.whole {
-            self.whole = whole;
+        // (The roofs over the storeys in view with the walls up, the camera past `ROOF_MIN_DISTANCE`: `roofVisible`.)
+        let roof_up = self.town.1 > ROOF_MIN_DISTANCE
+            && self.game.as_ref().is_some_and(|g| g.walls == WallMode::Up);
+        if whole != self.whole || roof_up != self.roof_up {
+            (self.whole, self.roof_up) = (whole, roof_up);
             self.veil_storeys();
             renderer.gate.scene_changed();
         }
@@ -4455,8 +4474,8 @@ impl LotView {
                         seed: Vec::new(),
                         seed_count: 0,
                         calm: self.reduced_motion,
-                        // (The viewed house's roof is drawn only whole, from the town view.)
-                        roof: self.whole,
+                        // (The viewed house's roof: drawn whole from the town view, or with the walls up.)
+                        roof: self.whole || self.roof_up,
                     });
                     changed |= life.view.flush(
                         lot,

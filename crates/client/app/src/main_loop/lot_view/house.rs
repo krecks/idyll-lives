@@ -30,6 +30,8 @@ use std::collections::HashSet;
 pub struct Kept {
     pub doors: Vec<HouseDoor>,
     pub ridge: (Vec<f64>, Option<f64>),
+    /// The roofs' placements and the storey each is over (`roofVisible` with the walls up).
+    pub roofs: Vec<(usize, f64)>,
     /// The closed parts' lids (`placeLids`): each placement and its storey.
     pub lids: Vec<(usize, f64)>,
 }
@@ -504,6 +506,7 @@ pub fn add(
     let mut leaves = Vec::new();
     // (The roofs' vertices, drawn space: the ridge the doves sit on.)
     let mut roof_points: Vec<[f64; 3]> = Vec::new();
+    let mut roof_storeys = Vec::new();
     for &(k, shift) in &storeys {
         let first = scene.placed.len();
         // No roof where a room upstairs stands on this one (the ground covers the whole basement).
@@ -575,7 +578,9 @@ pub fn add(
                 open: -1.0,
             });
         }
-        // (The roofs only over the house drawn whole from the town view: `ROOF`.)
+        // (The roofs kept out of the storeys' veil (`ROOF`): shown with the house drawn whole from the town view, and
+        // with the walls up over the storeys in view, `roofs`.)
+        roof_storeys.extend(roofs.iter().map(|&p| (p, k)));
         levels.extend(
             (first..scene.placed.len()).map(|p| (p, if roofs.contains(&p) { ROOF } else { k })),
         );
@@ -624,6 +629,7 @@ pub fn add(
         Kept {
             doors: leaves,
             ridge,
+            roofs: roof_storeys,
             lids: Vec::new(),
         },
     )
