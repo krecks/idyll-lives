@@ -46,6 +46,8 @@ pub enum Ev {
 pub struct Queue {
     pub events: Vec<Ev>,
     pub stroking: bool,
+    /// The left button pressed on the tab (a press to its release or cancel): the brush's, not the camera's.
+    pub held: bool,
 }
 
 /// The session's Land tab: what the player did, queued for the lot view's frame.
@@ -68,7 +70,9 @@ impl client_game::session::LandMode for Adapter {
     }
     fn cancel(&mut self, _: &mut Game, _: &mut Effects) -> bool {
         self.push(Ev::Cancel);
-        self.0.borrow().stroking
+        let mut q = self.0.borrow_mut();
+        q.held = false;
+        q.stroking
     }
     fn undo(&mut self, _: &mut Game, _: &mut Effects) {
         self.push(Ev::Undo);
@@ -87,10 +91,12 @@ impl client_game::session::LandMode for Adapter {
     }
     fn press(&mut self, x: f64, y: f64, _: &mut Game, _: &mut Effects) -> bool {
         self.push(Ev::Press(x, y));
+        self.0.borrow_mut().held = true;
         true
     }
     fn release(&mut self, _: &mut Game, _: &mut Effects) {
         self.push(Ev::Release);
+        self.0.borrow_mut().held = false;
     }
 }
 
