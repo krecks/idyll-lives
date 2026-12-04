@@ -415,6 +415,51 @@ struct MorphBlock<'a> {
     local: Vec<i32>,
 }
 
+/// Bytes `n` reads of `used` bytes each, `stride` apart, take (the last read's end).
+fn strided(n: usize, stride: usize, used: usize) -> usize {
+    if n == 0 { 0 } else { (n - 1) * stride + used }
+}
+
+/// Whether every block (byte offset, length) lies within `buf`: a file that is not the one asked for (a server's page
+/// answering for a missing file) is refused, as the TS's typed arrays throw, instead of read past its end.
+fn within(buf: &[u8], blocks: &[(usize, usize)]) -> bool {
+    blocks
+        .iter()
+        .all(|&(at, n)| at.checked_add(n).is_some_and(|end| end <= buf.len()))
+}
+
+/// The blocks `read_part` (and `morph_block`) read of a part.
+fn part_blocks(p: &PartJson) -> Vec<(usize, usize)> {
+    let n = p.vertices;
+    let mut b = vec![
+        (p.positions, n * 12),
+        (p.normals, strided(n, 8, 6)),
+        (p.joints, n * 4),
+        (p.weights, n * 4),
+        (p.index, p.indices * 2),
+    ];
+    b.extend(p.fields.map(|o| (o, n * 8)));
+    b.extend(p.tone.map(|o| (o, n * 8)));
+    if let Some(m) = &p.morph {
+        let e = m.ranges.last().copied().unwrap_or(0);
+        b.extend([
+            (m.morph_verts, m.count * 2),
+            (m.morph_slots, e * 2),
+            (m.morph_positions, strided(e, 8, 6)),
+            (m.morph_normals, strided(e, 4, 3)),
+        ]);
+    }
+    b
+}
+
+/// The blocks `stage_part` reads for a part of `n` vertices.
+fn delta_blocks(e: &DeltaEntry, n: usize) -> [(usize, usize); 2] {
+    [
+        (e.positions, strided(n, 8, 6)),
+        (e.normals, strided(n, 4, 3)),
+    ]
+}
+
 fn le_u16(buf: &[u8], off: usize, i: usize) -> u16 {
     u16::from_le_bytes([buf[off + i * 2], buf[off + i * 2 + 1]])
 }
@@ -652,6 +697,18 @@ impl CharacterSet {
         let mut clips = OrdMap::default();
         if let Some(buf) = anim_buf {
             for (name, c) in rig.clips.iter().flat_map(|m| m.iter()) {
+                if !within(
+                    buf,
+                    &[
+                        (c.offset, c.frames * cb * 8),
+                        (c.pelvis_offset, c.frames * 12),
+                    ],
+                ) {
+                    return Err(format!(
+                        "{url}: clip {name} past the clips' file's end ({} bytes)",
+                        buf.len()
+                    ));
+                }
                 clips.insert(
                     name.clone(),
                     Rc::new(Clip {
@@ -685,6 +742,13 @@ impl CharacterSet {
             let buf = &mesh_bufs[i];
             let mut parts = OrdMap::default();
             for (part_name, p) in b.parts.iter() {
+                if !within(buf, &part_blocks(p)) {
+                    return Err(format!(
+                        "{url}: {} is not {name}'s body ({} bytes)",
+                        b.mesh,
+                        buf.len()
+                    ));
+                }
                 let mut part = read_part(buf, p, field_scale, tone_scale);
                 if let Some(m) = &p.morph
                     && c_count > 0
@@ -837,6 +901,9 @@ impl CharacterSet {
         for (part_name, part) in base_body.parts.iter() {
             // (Not the close-up body: a stage's is in a file of its own.)
             if let Some(e) = info.parts.get(part_name) {
+                if !within(buf, &delta_blocks(e, part.positions.len() / 3)) {
+                    return None;
+                }
                 parts.insert(
                     part_name.clone(),
                     stage_part(self.stage_scale, part, buf, e),
@@ -884,6 +951,9 @@ impl CharacterSet {
         else {
             return false;
         };
+        if !within(buf, &part_blocks(&entry)) {
+            return false;
+        }
         let mut part = read_part(buf, &entry, 1.0 / self.field_scale, 1.0 / self.tone_scale);
         if let (Some(m), Some(morphs), Some(layout)) = (
             &entry.morph,
@@ -944,6 +1014,9 @@ impl CharacterSet {
         let Some(part) = body.parts.get(CLOSE_UP).cloned() else {
             return false;
         };
+        if !within(buf, &delta_blocks(&entry, part.positions.len() / 3)) {
+            return false;
+        }
         let stage_part = stage_part(self.stage_scale, &part, buf, &entry);
         match self.bodies.get_mut(&format!("{base}.{stage}")) {
             Some(b) => {
@@ -1090,6 +1163,29 @@ mod tests {
                 .is_none()
         );
         assert!(!set.add_close_up_stage("female", "child", &[]));
+    }
+
+    /// A server's page answering for a missing binary (a 200 with `index.html`) is refused with an error, as the TS's
+    /// typed arrays throw, not read past its end: the set, a life stage and the close-up bodies.
+    #[test]
+    fn a_page_in_place_of_a_binary_is_refused() {
+        let page = b"<!doctype html><html><head><title>Idyll Lives</title></head></html>".to_vec();
+        let rig = client_base::testing::public_file("assets/characters/rig.json");
+        let (meshes, _) = CharacterSet::files(&rig).unwrap();
+        let bufs = vec![page.clone(); meshes.len()];
+        let err = CharacterSet::parse("http://localhost/rig.json", &rig, &bufs, None).err();
+        assert!(err.is_some_and(|e| e.contains("is not")));
+        let mut set = set();
+        assert!(set.add_stage("male", "child", &page).is_none());
+        assert!(!set.add_close_up("male", &page));
+        assert!(
+            set.bodies
+                .get("male")
+                .unwrap()
+                .parts
+                .get(CLOSE_UP)
+                .is_none()
+        );
     }
 
     /// Every body of
