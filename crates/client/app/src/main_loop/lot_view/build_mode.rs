@@ -890,21 +890,20 @@ impl BuildMode {
         if let Some(t) = template {
             return self.set_ghost(gpu, lot, g, t);
         }
-        if let Some(parts) = self.ghost_template(&g.model) {
-            if self.interact.set_ghost(Some(g)) || self.ghost.is_none() {
-                if let Some(old) = self.ghost.take() {
-                    lot.remove(old);
-                }
-                let m = self.interact.ghost.matrix.map(|x| x as f32);
-                self.ghost = lot.add(gpu, &parts, &m, flags::SHOWN);
-                self.interact.ghost_parts = parts;
-            }
-            return;
-        }
-        let Some(m) = &self.made else { return };
+        // (The same model in hand, moved: its template not made again each pointer move.)
         if !self.interact.set_ghost(Some(g)) && self.ghost.is_some() {
             return;
         }
+        if let Some(parts) = self.ghost_template(&g.model) {
+            if let Some(old) = self.ghost.take() {
+                lot.remove(old);
+            }
+            let m = self.interact.ghost.matrix.map(|x| x as f32);
+            self.ghost = lot.add(gpu, &parts, &m, flags::SHOWN);
+            self.interact.ghost_parts = parts;
+            return;
+        }
+        let Some(m) = &self.made else { return };
         if let Some(old) = self.ghost.take() {
             lot.remove(old);
         }
