@@ -581,9 +581,17 @@ fn describe<R>(
     // a pipeline without one in a render bundle ("setPipeline: validation failed"), and the frame with it.
     let own = format.is_some() || row.cutout || row.layout == Layout::Ground;
     let fragment = Some(wgpu::FragmentState {
-        module: if own { module } else { modules.last().expect("NO_COLOUR") },
+        module: if own {
+            module
+        } else {
+            modules.last().expect("NO_COLOUR")
+        },
         entry_point: Some("fs"),
-        compilation_options: if own { options.clone() } else { Default::default() },
+        compilation_options: if own {
+            options.clone()
+        } else {
+            Default::default()
+        },
         targets: if format.is_some() { &targets } else { &[] },
     });
     make(&wgpu::RenderPipelineDescriptor {
