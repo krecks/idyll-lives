@@ -301,3 +301,11 @@ Other:
 - Open: F14 dev pages (text in dev scenes, close-up framing), F16 draws, F17 Low CPU / worker CPU p99, F18 783 m High throughput ≤ 9 ms (GPU alone 8.9 ms: needs less GPU work, not pacing).
 - Combined tree: fmt and clippy clean, nextest 3,753/3,753; client 7,505,371 B gzip (baseline moved, +2.1 %).
 - Next: the owner signs render-plan/parity.md; X-01 on the owner's go.
+
+## After the open-points round (2026-12-04; U-10A–F merged, last e5e3a1da4)
+- Fixed: F14 dev pages (35/37 in), F19–F22 (fetch parse, creator closed parts, two tool flakes), dove ridge with walls up, cloud/water clocks under Reduce motion, land L1–L5 (stroke time, grass regrounded, settler follows the town, posed land.mjs), worker CPU p99 (sound world diffed, lazy stream ranks): Medium worker p99 6.1 → 2.9 ms.
+- Partly: F16 draws (783 m 778 → 372, town-day 1,241 → 420; GPU unchanged; targets need cluster pulling), F17 Low CPU 1.29 → 1.04 ms (target 1.0; per-resident poses, street streaming units).
+- Owner decision pending: F18 783 m ≤ 9 ms needs fewer triangles (far versions by eye distance past 400 m: −0.7 ms, picture changes slightly) or stays open with the look kept.
+- Open: L6 step 2–3 camera (one rig like the TS's menuScene), L7 step 1 mound 4.76–4.9 vs 4.92 m, clips page buttons not pressable, room lights under closed parts' lid; render.mjs `--extra diag=` ignored (use `--diags`).
+- Combined tree: fmt, clippy clean; nextest 3,761/3,761; rs-fit 46/46 both modes; client 7,535,196 B gzip (+0.4 % on the baseline).
+- Next: the owner signs render-plan/parity.md; X-01 on the owner's go.
