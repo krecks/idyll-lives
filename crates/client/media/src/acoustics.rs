@@ -2,7 +2,6 @@
 
 use crate::audio_kinds::room_size;
 use client_base::lens::{DEFAULT_ORBIT, RADIUS_LIMITS, town_blend};
-use std::collections::HashMap;
 
 /// The camera's distance: full level up to `near` m; the least left at the play camera's farthest (`floor`)
 /// and in the full town view (`town`); the low-pass open (`open` Hz: over half any sample rate, the filter
@@ -106,8 +105,8 @@ pub struct RoomMap {
 /// (The TS module singleton `acoustics` is a value the caller owns.)
 pub struct Acoustics {
     map: Option<RoomMap>,
-    /// Tiles per room id.
-    areas: HashMap<u32, u32>,
+    /// Tiles per room id (the world's ids are 16-bit: counted by index, not hashed, over a town's every tile).
+    areas: Vec<u32>,
     /// The version of the rooms last counted (the TS compared the array itself).
     counted: Option<u64>,
     view_room: u32,
@@ -126,7 +125,7 @@ impl Acoustics {
     pub fn new() -> Self {
         Acoustics {
             map: None,
-            areas: HashMap::new(),
+            areas: Vec::new(),
             counted: None,
             view_room: 0,
             near: 0.0,
@@ -144,8 +143,12 @@ impl Acoustics {
         self.counted = Some(version);
         self.areas.clear();
         for &id in &map.rooms {
-            if id != 0 {
-                *self.areas.entry(id).or_insert(0) += 1;
+            let i = id as usize;
+            if id != 0 && i <= usize::from(u16::MAX) {
+                if i >= self.areas.len() {
+                    self.areas.resize(i + 1, 0);
+                }
+                self.areas[i] += 1;
             }
         }
     }
@@ -182,7 +185,9 @@ impl Acoustics {
     pub fn size_at(&self, x: f64, z: f64) -> Option<&'static str> {
         let room = self.room_at(x, z);
         if room != 0 {
-            Some(room_size(self.areas.get(&room).copied().unwrap_or(0) as f64))
+            Some(room_size(
+                self.areas.get(room as usize).copied().unwrap_or(0) as f64,
+            ))
         } else {
             None
         }

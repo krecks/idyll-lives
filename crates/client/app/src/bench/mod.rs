@@ -7,6 +7,7 @@
 //! value the tools gave, for its package to read: `view`, `hour`, `ticks`, `state`.
 
 mod measure;
+pub use measure::measuring;
 pub mod report;
 
 use client_base::lens::DEFAULT_ORBIT;

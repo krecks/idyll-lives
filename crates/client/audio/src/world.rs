@@ -27,6 +27,7 @@ use crate::made::{Maker, Want};
 use crate::outside::{Look, Outside};
 use crate::wire;
 use client_base::content_index::Content;
+use client_base::protocol_build::ObjectPlacement;
 use client_base::render_types::{DoorSound, STOREY_HEIGHT, ViewRect};
 use client_base::settings::Settings;
 use client_base::storeys::{StoreyLayout, storey_of_row, storey_row, storey_shown};
@@ -214,6 +215,8 @@ pub struct WorldSound {
     hushed: bool,
     water_asked: bool,
     objects_index: HashMap<String, usize>,
+    /// The things `def_of`, `tiles_of` and `letterboxes` were made of.
+    objects_seen: Vec<Rc<ObjectPlacement>>,
 }
 
 /// Where a sound made at tile point (`x`, `z`) is, on screen at `pan`.
@@ -288,6 +291,7 @@ impl WorldSound {
             hushed: false,
             water_asked: false,
             objects_index,
+            objects_seen: Vec::new(),
         }
     }
 
@@ -295,19 +299,19 @@ impl WorldSound {
     pub fn set_world(&mut self, w: &WorldView, view: Option<ViewRect>) {
         self.ambient.clear();
         self.once_here.clear();
-        self.def_of.clear();
-        self.tiles_of.clear();
         self.storeys = Some(w.layout);
         self.view = view;
-        self.acoustics.set_world(
-            Some(RoomMap {
-                width: w.width,
-                depth: w.depth,
-                rooms: w.rooms.iter().map(|r| u32::from(*r)).collect(),
-            }),
-            w.version as u64,
-        );
-        self.steps.ground().set_world(Some(w));
+        // (The room map made again only when the rooms changed: the ground compares them.)
+        if self.steps.ground().set_world(Some(w)) {
+            self.acoustics.set_world(
+                Some(RoomMap {
+                    width: w.width,
+                    depth: w.depth,
+                    rooms: w.rooms.iter().map(|r| u32::from(*r)).collect(),
+                }),
+                w.version as u64,
+            );
+        }
         let content = self.content.clone();
         // (Not every definition has uses: the countryside's walls and stiles have none.)
         let letterbox_defs = self.letterbox_defs.get_or_insert_with(|| {
@@ -322,8 +326,32 @@ impl WorldSound {
                 .map(|o| o.id.clone())
                 .collect()
         });
-        let mut letterboxes = HashMap::new();
-        for o in w.objects {
+        // (A list of the same length is taken in by what changed in it, a thing at a time: a door opened in a town of
+        // thousands of things. The letterboxes as they were are read for the post just in.)
+        let was = std::mem::take(&mut self.letterboxes);
+        let in_place = self.objects_seen.len() == w.objects.len();
+        let mut letterboxes = if in_place {
+            was.clone()
+        } else {
+            HashMap::new()
+        };
+        if in_place {
+            for (old, o) in self.objects_seen.iter().zip(w.objects) {
+                if !Rc::ptr_eq(old, o) && old.id != o.id {
+                    let id = old.id as i64;
+                    self.def_of.remove(&id);
+                    self.tiles_of.remove(&id);
+                    letterboxes.remove(&id);
+                }
+            }
+        } else {
+            self.def_of.clear();
+            self.tiles_of.clear();
+        }
+        for (i, o) in w.objects.iter().enumerate() {
+            if in_place && Rc::ptr_eq(&self.objects_seen[i], o) {
+                continue;
+            }
             let id = o.id as i64;
             self.def_of
                 .insert(id, self.objects_index.get(&o.def).map_or(-1, |i| *i as i64));
@@ -337,12 +365,13 @@ impl WorldSound {
                 },
             );
             if !letterbox_defs.contains(&o.def) {
+                letterboxes.remove(&id);
                 continue;
             }
             // The morning's post just in (none on the first sight of a letterbox; the whole street's comes at once,
             // and the one nearest the middle of the picture is heard: `happen`).
             let open = o.open.unwrap_or(false);
-            if self.letterboxes.get(&id) == Some(&false) && open {
+            if was.get(&id) == Some(&false) && open {
                 self.happened.push(Happened {
                     kind: Kind::Letterbox,
                     id,
@@ -351,17 +380,18 @@ impl WorldSound {
             letterboxes.insert(id, open);
         }
         self.letterboxes = letterboxes;
+        self.objects_seen = w.objects.to_vec();
         let Some(view) = &self.view else { return };
         for o in w.objects {
-            let Some(def) = content.object(&o.def) else {
-                continue;
-            };
             let storey = storey_of_row(&w.layout, o.z);
             let x = o.x + o.w / 2.0;
             let z = o.z - storey_row(&w.layout, storey) + o.d / 2.0;
             if x < view.x || x > view.x + view.w || z < view.z || z > view.z + view.d {
                 continue;
             }
+            let Some(def) = content.object(&o.def) else {
+                continue;
+            };
             let mut keys: Vec<&str> = def
                 .sounds
                 .iter()
@@ -1047,5 +1077,92 @@ fn play_once<P: Port, M: Maker>(
     ) {
         mixer.set(v, wire::LEVEL, level, 0.0);
         mixer.place(v, place, true);
+    }
+}
+
+#[cfg(test)]
+mod objects_tests {
+    use super::*;
+    use crate::tests::scene::content;
+
+    fn thing(id: f64, def: &str, x: f64, open: bool) -> Rc<ObjectPlacement> {
+        Rc::new(
+            serde_json::from_value(
+                json!({ "id": id, "def": def, "x": x, "z": 2.0, "rot": 0.0, "w": 1.0, "d": 1.0,
+                "quality": 0.0, "open": open }),
+            )
+            .expect("a thing"),
+        )
+    }
+
+    fn taken(
+        objects: &[Rc<ObjectPlacement>],
+        before: Option<&[Rc<ObjectPlacement>]>,
+    ) -> WorldSound {
+        let rooms = vec![0u16; 64];
+        let view = |objects| WorldView {
+            version: 1.0,
+            width: 8.0,
+            depth: 8.0,
+            layout: StoreyLayout {
+                depth: 8.0,
+                ..Default::default()
+            },
+            rooms: &rooms,
+            objects,
+            floors: None,
+            meta: None,
+        };
+        let mut w = WorldSound::new(content(), 7);
+        if let Some(before) = before {
+            w.set_world(&view(before), None);
+        }
+        w.set_world(&view(objects), None);
+        w
+    }
+
+    /// A list changed in place (a letterbox opened, a thing swapped for another) is taken in as a fresh one is.
+    #[test]
+    fn a_list_changed_in_place_is_taken_in_as_a_fresh_one() {
+        let c = content();
+        let letterbox = c
+            .object_list
+            .iter()
+            .find(|o| {
+                o.interactions
+                    .iter()
+                    .any(|i| i.sound.as_deref() == Some("letterbox"))
+            })
+            .map(|o| o.id.clone())
+            .expect("a letterbox in the content");
+        let other = c.object_list[0].id.clone();
+        let before = vec![
+            thing(1.0, &letterbox, 1.0, false),
+            thing(2.0, &other, 2.0, false),
+            thing(3.0, &other, 3.0, false),
+        ];
+        let mut after = before.clone();
+        after[0] = thing(1.0, &letterbox, 1.0, true);
+        after[2] = thing(4.0, &letterbox, 5.0, false);
+        let (fresh, again) = (taken(&after, None), taken(&after, Some(&before)));
+        let tiles = |w: &WorldSound| {
+            let mut t: Vec<_> = w
+                .tiles_of
+                .iter()
+                .map(|(id, t)| (*id, t.x, t.z, t.w, t.d))
+                .collect();
+            t.sort_by_key(|a| a.0);
+            t
+        };
+        let mut defs: Vec<_> = again.def_of.iter().collect();
+        defs.sort();
+        let mut defs_fresh: Vec<_> = fresh.def_of.iter().collect();
+        defs_fresh.sort();
+        assert_eq!(defs, defs_fresh);
+        assert_eq!(tiles(&again), tiles(&fresh));
+        assert_eq!(again.letterboxes, fresh.letterboxes);
+        assert!(again.letterboxes.len() == 2 && !again.def_of.contains_key(&3));
+        // (The post just in: the letterbox that was shut is heard opening.)
+        assert_eq!(again.happened.len(), 1);
     }
 }

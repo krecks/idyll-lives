@@ -222,6 +222,8 @@ struct LampState {
     awake: HashSet<u32>,
     /// When who is up in the neighbours' houses was last looked for, and their boxes bucketed (`BoxGrid`).
     neighbours_at: f64,
+    /// What `dark` and `awake` were worked out from: the newest snapshot's step, the one shown (its buffer), the world.
+    seen_of: Option<(f64, usize, usize, Rc<World>)>,
     houses: Option<(
         Vec<client_scene::box_grid::Box>,
         client_scene::box_grid::BoxGrid,
@@ -3565,6 +3567,7 @@ impl LotView {
                 .map(|s| (s.clone(), s.borrow().house_boxes()))
                 .filter(|(_, b)| !b.is_empty());
             let storeys = self.view.as_ref().map(|v| v.layout);
+            let (newest, world_rc) = (bridge.latest_step(), self.world.clone());
             let (lamps, world, content) = (
                 &mut self.lamps,
                 self.world.as_deref(),
@@ -3614,9 +3617,18 @@ impl LotView {
                         c.set_away(lot, parked, &ground);
                     }
                 }
-                // Who is up and who asleep in which room (`findDarkRooms`): the lamps' fades.
-                if let (Some(state), Some(world), Some(content)) = (lamps.as_mut(), world, content)
+                // Who is up and who asleep in which room (`findDarkRooms`): the lamps' fades. (Again only with another
+                // snapshot shown, another world, or the neighbours due: else as last worked out.)
+                let shown = newest.map(|s| (s, f.curr.as_ptr() as usize, f.curr.len()));
+                if let (Some(state), Some(world), Some(content), Some(world_rc)) =
+                    (lamps.as_mut(), world, content, &world_rc)
+                    && (neighbours.is_some()
+                        || shown.is_none()
+                        || state.seen_of.as_ref().is_none_or(|(s, p, n, w)| {
+                            Some((*s, *p, *n)) != shown || !Rc::ptr_eq(w, world_rc)
+                        }))
                 {
+                    state.seen_of = shown.map(|(s, p, n)| (s, p, n, world_rc.clone()));
                     let (k, h) = (&layout.sim, &layout.header);
                     let tag = |v: f32| layout.actions.get(v as usize).map(String::as_str);
                     let count = f.curr.get(h.sim_count as usize).map_or(0, |&n| n as usize);
@@ -3632,7 +3644,7 @@ impl LotView {
                         let baby = content
                             .life_stages
                             .iter()
-                            .any(|st| Some(st.id.as_str()) == stage && st.baby == Some(true));
+                            .any(|st| st.baby == Some(true) && Some(st.id.as_str()) == stage);
                         Some((f64::from(at(k.x)), f64::from(at(k.z)), asleep, baby))
                     });
                     let people: Vec<_> = people.collect();
@@ -4195,6 +4207,7 @@ impl LotView {
                             dark: HashSet::new(),
                             awake: HashSet::new(),
                             neighbours_at: f64::NEG_INFINITY,
+                            seen_of: None,
                             houses: None,
                         });
                         web_sys::console::log_1(
@@ -5063,9 +5076,10 @@ impl LotView {
             crate::debug::span("session: start → shown", self.begun, || None);
             link.to_shell(&client_web::worker::ToShell::Shown);
         }
-        // (A bench build says what the lot drew in the page's title, for `tools/bench/rs-lot.mjs`.)
+        // (A bench build says what the lot drew in the page's title, for `tools/bench/rs-lot.mjs`; not while a
+        // `?bench=` page measures.)
         #[cfg(feature = "bench")]
-        {
+        if !crate::bench::measuring() {
             let m = &lot.mirrors;
             // (The sun map's draws as last drawn: most frames draw nothing of it.)
             let (still, moving) = lot.sun.draws;
@@ -5188,7 +5202,7 @@ impl LotView {
             )
         {
             self.stream_rank
-                .rank(world, (&**assets, &**content), self.viewing, rect);
+                .rank(world, (assets, content), self.viewing, rect);
         }
         // The sun's map follows the camera off the lot, and comes back with it.
         let view = self.view.as_ref().map(|v| {

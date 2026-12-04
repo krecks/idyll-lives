@@ -21,6 +21,16 @@ enum Phase {
     },
 }
 
+thread_local! {
+    static MEASURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// A `?bench=` page's measured stretch is running: what only the tools read (the page's title) waits, as it costs the
+/// frame a player's build does not pay.
+pub fn measuring() -> bool {
+    MEASURING.get()
+}
+
 pub struct Measure {
     started_at: String,
     phase: Phase,
@@ -46,6 +56,12 @@ pub struct Measure {
     last: Option<f64>,
     slow: Vec<Value>,
     long_from: usize,
+}
+
+impl Drop for Measure {
+    fn drop(&mut self) {
+        MEASURING.set(false);
+    }
 }
 
 impl Measure {
@@ -121,6 +137,7 @@ impl Measure {
                     until: at + f.secs * 1000.0,
                 };
                 self.still = f.cam == BenchCamera::MirrorStill;
+                MEASURING.set(true);
                 if let (true, Some(direct)) = (self.still, bench.direct.clone()) {
                     wake_after(f.secs * 1000.0, direct);
                 }
