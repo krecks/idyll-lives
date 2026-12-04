@@ -12,4 +12,5 @@ pub mod jobs;
 pub mod sab;
 pub mod storage;
 pub mod stream;
+pub mod text;
 pub mod worker;

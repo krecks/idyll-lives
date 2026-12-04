@@ -29,7 +29,6 @@ use client_ui::screens::build::{self as build_screens, BuildUi, PICTURES_IMAGE, 
 use client_ui::screens::live::{self, Hud};
 use client_ui::screens::planner::{self, Planner};
 use client_ui::screens::shell::{self as screens, Ask, Screen, Shell, TOAST_MS};
-use client_ui::text::Text;
 use client_web::bundle;
 use client_web::events::{Input, PointerKind};
 use client_web::stream::Stream;
@@ -773,7 +772,7 @@ impl ShellUi {
         let font = client_web::fetch::fetch_bytes(&font_url)
             .await
             .map_err(|e| format!("the interface's font {font_url}: {e:?}"))?;
-        let text = Text::new(font).ok_or("the interface's font is not a font")?;
+        let text = crate::browser_text::text(font).ok_or("the interface's font is not a font")?;
         let painter = Painter::new(gpu, false).await;
         link.to_shell(&ToShell::Aria(Array::of1(&Array::of3(
             &2.into(),

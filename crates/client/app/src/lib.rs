@@ -5,6 +5,7 @@
 
 #[cfg(feature = "bench")]
 pub mod bench;
+pub mod browser_text;
 pub mod debug;
 #[cfg(feature = "dev")]
 pub mod dev;
