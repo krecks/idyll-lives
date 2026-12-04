@@ -7,7 +7,10 @@
 //! the lot (`attach`: the maps drawn), and kept up between frames (`frame`: the levels by the camera's target and the
 //! town view's blend; `sync`: what the tiles and pads changed, written into the core's buffers). A tile level is a
 //! mesh row of its own whose vertices sit in the core's vertex buffer and whose indices are its level's shared range;
-//! a tile is one instance whose mesh is the level it draws; all of it is in one region of its own.
+//! a tile is one instance whose mesh is the level it draws; all of it is in one region of its own. The coarsest
+//! levels of a `BLOCK` × `BLOCK` square of tiles sit side by side in the vertex buffer, so the square is also one mesh
+//! over them all (`Block`): drawn in the tiles' stead while every one of them draws that level (the far land, the
+//! whole town view: a draw where there were up to 16), the same triangles in the same order.
 
 pub mod maps;
 pub mod pads;
@@ -52,6 +55,22 @@ pub struct Looks {
     pub reach: [f64; 2],
 }
 
+/// Tiles across a block (`Block`).
+const BLOCK: usize = 4;
+/// The level a block draws: the coarsest.
+const FAR: usize = 2;
+
+/// A square of tiles whose coarsest levels lie side by side (tile `tiles[t]`'s at `base` + t × its vertices), and the
+/// mesh over all of them (their shared indices one tile after another) with its instance: shown, the tiles' hidden,
+/// while every tile draws that level (`joined`).
+struct Block {
+    tiles: Vec<usize>,
+    base: u32,
+    mesh: u32,
+    instance: u32,
+    joined: bool,
+}
+
 /// The ground on the GPU.
 struct OnGpu {
     region: u32,
@@ -62,6 +81,9 @@ struct OnGpu {
     instances: Vec<u32>,
     /// The mesh rows let go, to be used again.
     free: Vec<u32>,
+    /// The blocks, and each tile's (block, its place in it).
+    blocks: Vec<Block>,
+    block_of: Vec<(usize, u32)>,
     /// Each pad tile's meshes and instances (slabs, edges).
     pads: BTreeMap<usize, Vec<(u32, u32)>>,
     block: wgpu::Buffer,
@@ -173,6 +195,7 @@ impl<'w> Ground<'w> {
                 .write(&gpu.queue, at, bytemuck::cast_slice(&list));
             (at, n)
         });
+        let (blocks, block_of) = blocks(core, gpu, &f, region, self.layout.has_pads(), &self.looks);
         let mask = paths::texture(
             gpu,
             "pad mask",
@@ -214,6 +237,8 @@ impl<'w> Ground<'w> {
             meshes: vec![[NONE; 3]; self.tiles.tiles.len()],
             instances: vec![NONE; self.tiles.tiles.len()],
             free: Vec::new(),
+            blocks,
+            block_of,
             pads: BTreeMap::new(),
             block,
             textures: [mask, field, town],
@@ -338,7 +363,10 @@ impl<'w> Ground<'w> {
                         (None, NONE) => {}
                         (None, id) => {
                             let row = *core.meshes.row(id);
-                            core.meshes.vertices.free(row.base_vertex, row.vertex_count);
+                            // (The coarsest level's room is its block's.)
+                            if q != FAR {
+                                core.meshes.vertices.free(row.base_vertex, row.vertex_count);
+                            }
                             core.meshes.table.set(
                                 id,
                                 MeshRow {
@@ -360,7 +388,12 @@ impl<'w> Ground<'w> {
                             let s = level_sphere(&f.grid(k), segs, heights);
                             let sphere = [s[0], s[1] + datum, s[2], s[3]];
                             if id == NONE || l.dirty == Dirty::Made {
-                                let at = alloc(core, gpu, vertices.len() as u32, id);
+                                let at = if q == FAR {
+                                    let (b, t) = g.block_of[k];
+                                    g.blocks[b].base + t * vertices.len() as u32
+                                } else {
+                                    alloc(core, gpu, vertices.len() as u32, id)
+                                };
                                 core.meshes.vertices.write(
                                     &gpu.queue,
                                     at,
@@ -419,13 +452,43 @@ impl<'w> Ground<'w> {
                 let inst = g.instances[k];
                 if inst == NONE {
                     // (Dug away over a basement in view: `cutaway.wgsl` `dug`.)
-                    let f = flags::SHOWN | flags::NO_LAMPS | DIG | if pads { FLAG_PADS } else { 0 };
+                    let f = tile_flags(pads);
                     let id = core.instances.add(InstanceRow::new(rows, mesh, f));
                     core.draws.place(g.region, Kind::Ground as u32, id);
                     g.instances[k] = id;
                 } else if core.instances.get(inst).mesh != mesh {
                     core.instances.table.edit(inst).mesh = mesh;
                     moved = true;
+                }
+            }
+            // The blocks whose every tile draws its coarsest level drawn in their stead, their spheres round them.
+            for b in &mut g.blocks {
+                let tiles = &self.tiles;
+                let joined = b.tiles.iter().all(|&k| {
+                    tiles.drawn(k) == Some(FAR)
+                        && g.meshes[k][FAR] != NONE
+                        && g.instances[k] != NONE
+                });
+                if joined {
+                    let spheres: Vec<[f32; 4]> = b
+                        .tiles
+                        .iter()
+                        .map(|&k| core.meshes.row(g.meshes[k][FAR]).sphere)
+                        .collect();
+                    let sphere = around(&spheres);
+                    if core.meshes.row(b.mesh).sphere != sphere {
+                        core.meshes.table.edit(b.mesh).sphere = sphere;
+                        moved = true;
+                    }
+                }
+                if joined != b.joined {
+                    b.joined = joined;
+                    core.instances.set_hidden(b.instance, !joined);
+                    for &k in &b.tiles {
+                        if g.instances[k] != NONE {
+                            core.instances.set_hidden(g.instances[k], joined);
+                        }
+                    }
                 }
             }
             if moved {
@@ -479,6 +542,7 @@ impl<'w> Ground<'w> {
         self.looks.datum = d;
         let Some(g) = &self.gpu else { return };
         let ids: Vec<u32> = (g.instances.iter().copied())
+            .chain(g.blocks.iter().map(|b| b.instance))
             .chain(g.pads.values().flatten().map(|(_, i)| *i))
             .filter(|i| *i != NONE)
             .collect();
@@ -673,6 +737,103 @@ fn pad_mask(layout: &LandscapeLayout) -> (Vec<u8>, u32, u32) {
         }
         None => (vec![0], 1, 1),
     }
+}
+
+/// A tile's instance flags (dug away over a basement in view: `cutaway.wgsl` `dug`).
+fn tile_flags(pads: bool) -> u32 {
+    flags::SHOWN | flags::NO_LAMPS | DIG | if pads { FLAG_PADS } else { 0 }
+}
+
+/// The frame's blocks (`Block`) on the core: each its tiles' coarsest levels' room, the mesh over them (the indices of
+/// `BLOCK`² tiles laid once, a block taking as many as it has tiles) and its instance in `region`, hidden. Each tile's
+/// (block, place).
+fn blocks(
+    core: &mut Core,
+    gpu: &Gpu,
+    f: &TileFrame,
+    region: u32,
+    pads: bool,
+    looks: &Looks,
+) -> (Vec<Block>, Vec<(usize, u32)>) {
+    let segs = TILE_LODS[FAR];
+    let per = level_vertices(segs) as u32;
+    let one = level_index_list(segs);
+    let list: Vec<u32> = (0..(BLOCK * BLOCK) as u32)
+        .flat_map(|t| one.iter().map(move |i| i + t * per))
+        .collect();
+    let first = match core.meshes.indices.alloc(list.len() as u32) {
+        Some(at) => at,
+        None => {
+            assert!(
+                core.meshes.indices.grow(gpu, list.len() as u32),
+                "room for the ground's indices"
+            );
+            core.meshes.indices.alloc(list.len() as u32).expect("grown")
+        }
+    };
+    core.meshes
+        .indices
+        .write(&gpu.queue, first, bytemuck::cast_slice(&list));
+    let rows = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, -looks.datum as f32],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
+    let across = f.count.div_ceil(BLOCK);
+    let mut block_of = vec![(0, 0); f.count * f.count];
+    let mut blocks = Vec::with_capacity(across * across);
+    for bj in 0..across {
+        for bi in 0..across {
+            let tiles: Vec<usize> = (0..BLOCK * BLOCK)
+                .map(|t| (bi * BLOCK + t % BLOCK, bj * BLOCK + t / BLOCK))
+                .filter(|&(i, j)| i < f.count && j < f.count)
+                .map(|(i, j)| j * f.count + i)
+                .collect();
+            for (t, &k) in tiles.iter().enumerate() {
+                block_of[k] = (blocks.len(), t as u32);
+            }
+            let n = tiles.len() as u32;
+            let base = alloc(core, gpu, n * per, NONE);
+            let mesh = core.meshes.table.push(MeshRow {
+                first_index: first,
+                index_count: n * one.len() as u32,
+                base_vertex: base,
+                vertex_count: n * per,
+                far: NONE,
+                ..MeshRow::default()
+            });
+            let instance = core.instances.add(InstanceRow::new(
+                rows,
+                mesh,
+                tile_flags(pads) | flags::HIDDEN,
+            ));
+            core.draws.place(region, Kind::Ground as u32, instance);
+            blocks.push(Block {
+                tiles,
+                base,
+                mesh,
+                instance,
+                joined: false,
+            });
+        }
+    }
+    (blocks, block_of)
+}
+
+/// A sphere round `spheres`.
+pub(crate) fn around(spheres: &[[f32; 4]]) -> [f32; 4] {
+    let (mut lo, mut hi) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
+    for s in spheres {
+        for k in 0..3 {
+            lo[k] = lo[k].min(s[k] - s[3]);
+            hi[k] = hi[k].max(s[k] + s[3]);
+        }
+    }
+    let c: [f32; 3] = std::array::from_fn(|k| (lo[k] + hi[k]) / 2.0);
+    let r = spheres.iter().fold(0f32, |r, s| {
+        r.max(((s[0] - c[0]).powi(2) + (s[1] - c[1]).powi(2) + (s[2] - c[2]).powi(2)).sqrt() + s[3])
+    });
+    [c[0], c[1], c[2], r]
 }
 
 /// `n` vertices' room in the core's buffer (the level's old room given back first, `old`; grown when full).

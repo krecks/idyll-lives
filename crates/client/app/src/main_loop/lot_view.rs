@@ -4205,7 +4205,7 @@ impl LotView {
                 let diag = renderer.diag;
                 let blend = if diag.has("notown") { 0.0 } else { self.town.0 };
                 s.set_town_view(blend > 0.0);
-                changed |= s.set_small_hidden(lot, blend >= 1.0);
+                changed |= s.set_small_hidden(lot, &renderer.gpu, blend >= 1.0);
                 lot.post.contact_share = 1.0 - blend;
                 let datum = s.pad().unwrap_or(0.0);
                 let land = self.ground.as_ref().map(|g| &g.layout);

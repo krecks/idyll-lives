@@ -48,6 +48,8 @@
  *                              `town`: the town view, over the main town's centre and over the home from 150, 400
  *                              and 900 m at midday, at dusk and by night, the game in its `town-day|dusk|night` scenes
  *                              with the interface, or `--scene bigworld` for the drawing alone)
+ *     --census                 with --client rs: beside each picture the draw commands of every view by kind
+ *                              (`__bench.draws()`, `<picture>.census.json`), and the renderer's memory (`__memCensus()`, `.mem.json`)
  *     --reload-per-pose        a page for every picture (as before 2026-11-20) instead of one page per scene stepped
  *                              through its poses and hours (`window.__bench`, `web/src/debug/bench.ts`)
  *     --pages [gallery,…]      with --shots: the dev pages instead (`PAGES`: the gallery, clips, residents and
@@ -645,6 +647,10 @@ async function shots(o) {
             // Two more frames, then the picture.
             await twoFrames(page);
             await page.screenshot({ path: join(out, file(p)) });
+            if (o.has('census') && CLIENT === 'rs') {
+              writeFileSync(join(out, file(p).replace(/\.png$/, '.census.json')), JSON.stringify(await page.evaluate(() => window.__bench.draws())));
+              writeFileSync(join(out, file(p).replace(/\.png$/, '.mem.json')), JSON.stringify(await page.evaluate(async () => (await window.__memCensus?.()) ?? null)));
+            }
             taken++;
             console.log(`${file(p)} ok (${((performance.now() - started) / 1000).toFixed(0)} s)`);
           };
