@@ -24,8 +24,9 @@
  *     --scenarios orbit-day,orbit-night,dusk,build,wide   (also roam: a loop over the town at 12 m/s, the
  *                              street streaming and the focus lot changing as it goes; mirror-day, mirror-night, mirror-still:
  *                              the home lot's mirror in view from inside its room, the walls up, the
- *                              camera swinging before it or held; town-zoom: the zoom out from the home to the
- *                              whole town, 900 m, and back in, 60 s, in a Big world: `--scene bigworld` and
+ *                              camera swinging before it or held (mirror-still: the game paused, nothing moving: a
+ *                              client that holds a still picture draws 0 frames and sleeps; rs `clientMs`: its
+ *                              thread's work a second); town-zoom: the zoom out from the home to the whole town, 900 m, and back in, 60 s, in a Big world: `--scene bigworld` and
  *                              `--secs 60` unless given)
  *     --throttle 1,3           CPU slow-down factors (CDP Emulation.setCPUThrottlingRate)
  *     --diags none,noshadows   one run each ('+' joins several: noshadows+noaa)
@@ -525,7 +526,7 @@ async function matrix(o) {
               if (!result.ok) failed++;
               Object.assign(result, { client: CLIENT, schema: SCHEMA, cell: { preset, backend, scenario, throttle, diag, throughput, run } });
               results.push(result);
-              console.log(result.ok ? `${result.fps.toFixed(1)} fps, frame p50 ${result.interval?.p50.toFixed(1)} ms, CPU ${result.cpu?.frame.avg.toFixed(1)} ms, GPU ${result.gpu.frame ? result.gpu.frame.avg.toFixed(1) : 'n/a'} ms${result.gpu.overlapped ? ' (overlapped: not GPU time)' : ''}` : `failed: ${result.error}`);
+              console.log(result.ok ? `${result.fps.toFixed(1)} fps, frame p50 ${result.interval?.p50.toFixed(1)} ms, CPU ${result.fps >= 1 ? result.cpu.frame.avg.toFixed(1) : `held (client ${result.clientMs?.perSecond.toFixed(1)} ms, ${result.drawsPerSecond?.toFixed(0)} draws a second)`} ms, GPU ${result.gpu.frame ? result.gpu.frame.avg.toFixed(1) : 'n/a'} ms${result.gpu.overlapped ? ' (overlapped: not GPU time)' : ''}` : `failed: ${result.error}`);
               writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1));
             }
           }
@@ -576,7 +577,7 @@ function table(o, results) {
     const m = (get) => median(ok.map(get));
     const r = ok[0];
     rows.push(
-      `| ${clientOf(r)} | ${c.preset} | ${c.scenario} | ${c.diag} | ${c.throttle} | ${f(m((x) => x.fps))} | ${f(m((x) => x.interval?.p50))} / ${f(m((x) => x.interval?.p95))} / ${f(m((x) => x.interval?.p99))} | ${f(m((x) => x.cpu?.frame.avg), 2)} (${f(m((x) => x.cpu?.update.avg), 2)} + ${f(m((x) => x.cpu?.render.avg), 2)}) | ${r.gpu.frame ? `${f(m((x) => x.gpu.frame?.avg), 2)} / ${f(m((x) => x.gpu.frame?.p95), 2)}${r.gpu.overlapped ? ' (overlapped)' : ''}` : 'n/a'} | ${f(m((x) => x.drawCalls.total), 0)} (${f(m((x) => x.drawCalls.shadow), 0)} / ${f(m((x) => x.drawCalls.mirrors), 0)}) | ${f(m((x) => x.triangles.total / 1e6), 2)} (${f(m((x) => x.triangles.shadow / 1e6), 2)} / ${f(m((x) => x.triangles.mirrors / 1e6), 2)}) | ${r.passes.length} · ${f(r.pixelSamples / 1e6, 1)} · ${f(m((x) => x.targetBytes / 1e6), 0)} | ${f(m((x) => x.residentsMs), 2)} | ${f(m((x) => x.lightingPerSecond), 1)} | ${f(m((x) => x.reflectionsPerSecond ?? 0), 1)} | ${f(m((x) => x.sunShadowsPerSecond?.whole ?? 0), 1)} + ${f(m((x) => x.sunShadowsPerSecond?.moving ?? 0), 1)} | ${f(m((x) => x.longTasks.count), 0)} | ${r.fingerprint} |`,
+      `| ${clientOf(r)} | ${c.preset} | ${c.scenario} | ${c.diag} | ${c.throttle} | ${f(m((x) => x.fps))} | ${f(m((x) => x.interval?.p50))} / ${f(m((x) => x.interval?.p95))} / ${f(m((x) => x.interval?.p99))} | ${r.fps >= 1 || !r.clientMs ? `${f(m((x) => x.cpu?.frame.avg), 2)} (${f(m((x) => x.cpu?.update.avg), 2)} + ${f(m((x) => x.cpu?.render.avg), 2)})` : `held: ${f(m((x) => x.clientMs.perSecond), 2)} ms/s, ${f(m((x) => x.drawsPerSecond), 0)} draws/s`} | ${r.gpu.frame ? `${f(m((x) => x.gpu.frame?.avg), 2)} / ${f(m((x) => x.gpu.frame?.p95), 2)}${r.gpu.overlapped ? ' (overlapped)' : ''}` : 'n/a'} | ${f(m((x) => x.drawCalls.total), 0)} (${f(m((x) => x.drawCalls.shadow), 0)} / ${f(m((x) => x.drawCalls.mirrors), 0)}) | ${f(m((x) => x.triangles.total / 1e6), 2)} (${f(m((x) => x.triangles.shadow / 1e6), 2)} / ${f(m((x) => x.triangles.mirrors / 1e6), 2)}) | ${r.passes.length} · ${f(r.pixelSamples / 1e6, 1)} · ${f(m((x) => x.targetBytes / 1e6), 0)} | ${f(m((x) => x.residentsMs), 2)} | ${f(m((x) => x.lightingPerSecond), 1)} | ${f(m((x) => x.reflectionsPerSecond ?? 0), 1)} | ${f(m((x) => x.sunShadowsPerSecond?.whole ?? 0), 1)} + ${f(m((x) => x.sunShadowsPerSecond?.moving ?? 0), 1)} | ${f(m((x) => x.longTasks.count), 0)} | ${r.fingerprint} |`,
     );
   }
   return rows.join('\n') + '\n' + passTable(cells, median, f);

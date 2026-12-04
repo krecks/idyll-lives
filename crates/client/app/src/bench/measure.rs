@@ -4,7 +4,7 @@
 //! callbacks, its frame's work (its own part and the renderer's), the GPU's per frame (timestamps).
 
 use super::{Bench, report};
-use client_logic::bench_flags::BenchRes;
+use client_logic::bench_flags::{BenchCamera, BenchRes};
 use client_render::frame::Renderer;
 use client_web::worker;
 use serde_json::{Value, json};
@@ -29,6 +29,11 @@ pub struct Measure {
     cpu_frame: Vec<f64>,
     cpu_update: Vec<f64>,
     cpu_render: Vec<f64>,
+    /// Every measured callback's client frame, drawn or held: its time a second is the client thread's work.
+    cpu_callback: Vec<f64>,
+    /// The paused still view (`cam=mirror-still`): measured as a player gets it, the client asking for the frames
+    /// it wants and no others (none while its picture holds); the measurement's end wakes it by a timer.
+    still: bool,
     gpu: Vec<f64>,
     gpu_seen: usize,
     draws: f64,
@@ -53,6 +58,8 @@ impl Measure {
             cpu_frame: Vec::new(),
             cpu_update: Vec::new(),
             cpu_render: Vec::new(),
+            cpu_callback: Vec::new(),
+            still: false,
             gpu: Vec::new(),
             gpu_seen: 0,
             draws: 0.0,
@@ -64,6 +71,11 @@ impl Measure {
             slow: Vec::new(),
             long_from: 0,
         }
+    }
+
+    /// Whether the measurement wants every refresh (not the paused still view's measured stretch).
+    pub fn wants_frames(&self) -> bool {
+        !(self.still && matches!(self.phase, Phase::Measured { .. }))
     }
 
     /// The scene's state came (or not). (Nothing starts it yet: the game layer is G-01's; the scene drawn is the
@@ -86,8 +98,9 @@ impl Measure {
             return true;
         }
         let f = &bench.flags;
-        // The camera path moves (it is held only frozen and held: `diag=freeze` with `hold`).
-        let moving = !(bench.frozen && f.hold);
+        // The camera path moves (it is held frozen and held, `diag=freeze` with `hold`, and in the paused still view:
+        // nothing then marks the scene changed, so the client holds its picture as in play).
+        let moving = !(bench.frozen && f.hold) && f.cam != BenchCamera::MirrorStill;
         match self.phase {
             Phase::Scene => return false,
             // (The warm-up counts from the scene's first drawn frame: until the lot is built only the canvas is
@@ -107,6 +120,10 @@ impl Measure {
                     from: at,
                     until: at + f.secs * 1000.0,
                 };
+                self.still = f.cam == BenchCamera::MirrorStill;
+                if let (true, Some(direct)) = (self.still, bench.direct.clone()) {
+                    wake_after(f.secs * 1000.0, direct);
+                }
             }
             Phase::Measured { from, until } => {
                 self.callbacks += 1;
@@ -148,7 +165,11 @@ impl Measure {
 
     /// After the renderer's frame: a drawn frame's times and counts while measured.
     pub fn after(&mut self, renderer: &Renderer, start: f64, updated: f64, end: f64, drew: bool) {
-        if !matches!(self.phase, Phase::Measured { .. }) || !drew {
+        if !matches!(self.phase, Phase::Measured { .. }) {
+            return;
+        }
+        self.cpu_callback.push(end - start);
+        if !drew {
             return;
         }
         self.cpu_frame.push(end - start);
@@ -249,6 +270,9 @@ impl Measure {
             "interval": report::stats(&self.intervals),
             "cpu": if frames > 0 { json!({ "frame": report::stats(&self.cpu_frame), "update": report::stats(&self.cpu_update),
                 "render": report::stats(&self.cpu_render) }) } else { Value::Null },
+            // (The client thread's frames, drawn or held: their work a second and how many.)
+            "clientMs": { "perSecond": self.cpu_callback.iter().sum::<f64>() / secs.max(1e-9), "callbacks": self.cpu_callback.len() },
+            "drawsPerSecond": self.draws / secs.max(1e-9),
             "gpu": { "frame": gpu_frame, "source": if !timed.is_empty() { "frame" } else if passes.is_empty() { "none" } else { "passes" },
                 "overlapped": overlapped, "passes": report::gpu_passes(renderer) },
             // (Draws are the renderer's commands, OD-7; mirror passes and triangle counts come with their packages.)
@@ -288,5 +312,17 @@ pub fn start(bench: &mut Bench, renderer: &mut Renderer) {
     renderer.set_fps_cap(f.cap);
     if f.gpu {
         renderer.measure_gpu(true);
+    }
+}
+
+/// `wake` called after `ms` (the thread's `setTimeout`, on the main thread or in a worker).
+fn wake_after(ms: f64, wake: std::rc::Rc<dyn Fn()>) {
+    use wasm_bindgen::JsCast;
+    let global = js_sys::global();
+    let call = wasm_bindgen::closure::Closure::once_into_js(move || wake());
+    if let Ok(timer) = js_sys::Reflect::get(&global, &"setTimeout".into())
+        && let Some(timer) = timer.dyn_ref::<js_sys::Function>()
+    {
+        let _ = timer.call2(&global, &call, &ms.into());
     }
 }

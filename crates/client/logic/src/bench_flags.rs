@@ -293,8 +293,9 @@ fn parse(params: &Params) -> Option<BenchFlags> {
         secs: num(params, "secs", 20.0, 0.0, 600.0),
         warmup: num(params, "warmup", 5.0, 0.0, 120.0),
         cap: num(params, "cap", 0.0, 0.0, 1000.0),
-        // Build mode stands still; the dusk run hurries through the evening; a frozen picture doesn't move.
-        speed: if frozen || camera == BenchCamera::Build {
+        // Build mode and the paused still view stand still; the dusk run hurries through the evening; a frozen picture
+        // doesn't move.
+        speed: if frozen || camera == BenchCamera::Build || camera == BenchCamera::MirrorStill {
             0.0
         } else {
             num(
@@ -422,6 +423,10 @@ mod tests {
         assert_eq!(b.diag, vec!["noaa", "freeze"]);
         assert_eq!(b.speed, 0.0);
         assert_eq!(bench("?bench=x&cam=dusk").unwrap().speed, 3.0);
+        assert_eq!(
+            bench("?bench=x&cam=mirror-still&speed=2").unwrap().speed,
+            0.0
+        );
         assert_eq!(
             bench("?bench=x&res=1440").unwrap().res,
             BenchRes::Res(1440.0)
