@@ -37,11 +37,15 @@ const GAME_KEYS: [&str; 8] = [
     " ", "Tab", "F3", "F8", "PageUp", "PageDown", "Ctrl+z", "Ctrl+y",
 ];
 
-/// Drawn frames whose GPU work may be queued at once. Without vsync Chrome stops pacing the main thread's frames: a
-/// client faster than the GPU ran ~25 frames ahead and then blocked for up to 400 ms in a full queue (FIX-P2-A).
-/// Past this the loop sleeps until the oldest is done; the queue's "work done" then calls the frame at once.
-/// (4: the work-done callback comes about a GPU frame late; 2 and 3 left the GPU waiting, U-09C.)
-const MAX_IN_FLIGHT: u32 = 4;
+/// Drawn frames whose GPU work may be queued at once, for frames `frame_ms` apart. Without vsync Chrome stops pacing
+/// the main thread's frames: a client faster than the GPU ran ~25 frames ahead and then blocked for up to 400 ms in a
+/// full queue (FIX-P2-A). Past this the loop sleeps until the oldest is done; the queue's "work done" then calls the
+/// frame at once. Slow frames get 4 (more stalls the GPU process's swap: 783 m High interval p99 19 ms at 4, 26 at 5,
+/// 35 at 8, U-09C/U-14); cheap ones up to 32, as the work-done round trip needs more of them to keep the GPU busy
+/// (Medium orbit 234 fps at 4, 319 at 16, 334 at 32). The square fits both ends (U-14).
+fn max_in_flight(frame_ms: f64) -> u32 {
+    (300.0 / (frame_ms * frame_ms)).clamp(4.0, 32.0) as u32
+}
 
 /// The queue's "work done" for what is submitted so far, as something to await (its callback must be `Send`, which
 /// nothing of the client's loop is).
@@ -110,9 +114,12 @@ pub struct Client {
     pub wake: Option<Rc<dyn Fn()>>,
     /// The client's frame at once, off the refresh (the loop's frame callback without `requestAnimationFrame`).
     pub direct: Option<Rc<dyn Fn()>>,
-    /// Drawn frames the GPU has not done yet, and whether the loop sleeps until one is (`MAX_IN_FLIGHT`).
+    /// Drawn frames the GPU has not done yet, and whether the loop sleeps until one is (`max_in_flight`).
     in_flight: Rc<Cell<u32>>,
     behind: Rc<Cell<bool>>,
+    /// The time between drawn frames (ms, over the last quarter second or more), and the frames drawn since when.
+    frame_ms: f64,
+    drawn: (u32, f64),
     pub visible: bool,
     pub focused: bool,
     pub size: Size,
@@ -195,6 +202,8 @@ impl Client {
             direct: None,
             in_flight: Rc::default(),
             behind: Rc::default(),
+            frame_ms: 1000.0 / 60.0,
+            drawn: (0, 0.0),
             visible: true,
             focused: true,
             size: Size::default(),
@@ -383,7 +392,7 @@ impl Client {
     /// A frame at `now` (milliseconds on the frame callback's clock): the events since the last one acted on.
     /// Whether another frame is wanted without waiting for a message.
     fn frame(&mut self, now: f64) -> bool {
-        if self.in_flight.get() >= MAX_IN_FLIGHT {
+        if self.in_flight.get() >= max_in_flight(self.frame_ms) {
             self.behind.set(true);
             return false;
         }
@@ -704,6 +713,14 @@ impl Client {
                         shell.drawn();
                     }
                     self.in_flight.set(self.in_flight.get() + 1);
+                    // (Over a quarter second: a burst of frames after a wait must not raise the cap.)
+                    let (count, since) = &mut self.drawn;
+                    *count += 1;
+                    let at = worker::now();
+                    if at - *since >= 250.0 {
+                        self.frame_ms = (at - *since) / f64::from(*count);
+                        self.drawn = (0, at);
+                    }
                     let (in_flight, behind, direct) = (
                         self.in_flight.clone(),
                         self.behind.clone(),
@@ -1898,5 +1915,19 @@ mod sim_probe {
             }
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn frames_in_flight_follow_the_frame_time() {
+        use super::max_in_flight;
+        assert_eq!(max_in_flight(1000.0 / 60.0), 4);
+        assert_eq!(max_in_flight(9.3), 4);
+        assert_eq!(max_in_flight(8.0), 4);
+        assert_eq!(max_in_flight(4.3), 16);
+        assert_eq!(max_in_flight(3.0), 32);
+        assert_eq!(max_in_flight(0.0), 32);
     }
 }
