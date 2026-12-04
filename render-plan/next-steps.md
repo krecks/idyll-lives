@@ -314,3 +314,10 @@ Other:
 - F18 (783 m High throughput ≤ 9 ms): keep the look; no far versions by eye distance. Accepted open.
 - The T-06 before/after table and accepted list in render-plan/parity.md: signed off by the owner ("fine").
 - The small faults are to be fixed (4 agents, U-11A–D), then one last review round. The owner now asks to fix the pictures over the line too (step 5's drive and front path, scroll bars, letter shapes, the creator stage's household, the town view's paving): match the TS.
+
+## After the last review round (U-12, 2026-12-04)
+Verdict: not ready for X-01. Full report: render-plan/notes/U-12.md.
+- Blocks X-01: labels cut with "…" (U-11D regression); likely `paint/mod.rs:529` `width + 0.5` → `+ 1.0`, then re-shoot steps 1 and 5.
+- Should fix: Back from step 3 keeps step 2's old camera (~20 lines + test); `movers.rs:819` wheel slice panic; world code field without a length limit; land tab `held` not cleared; door sounds pile up; ghost template rebuilt per pointer move.
+- Nits and unneeded code: listed in U-12.md.
+- Proposed: one Opus agent fixes the blocker and the six should-fix points, then rs-fit both modes + steps 1/5 pairs. Then X-01 on the owner's go.
