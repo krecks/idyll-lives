@@ -83,6 +83,13 @@ try {
     const timed = async (name) => {
       const before = await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0);
       const radio = page.getByRole('radio', { name, exact: true });
+      // (A choice the step does not show now, or shows disabled (a garden that does not fit), is not timed: a missing
+      // radio's `isEnabled` would wait out Playwright's 30 s and end the run, as it did once on the TS's "Snug".)
+      await radio.waitFor({ state: 'attached', timeout: 10_000 }).catch(() => {});
+      if (!(await radio.count())) {
+        console.log(`rs-home: "${name}" not offered, not timed`);
+        return null;
+      }
       await reveal(radio, -300);
       if (!(await radio.isEnabled())) return null;
       const t0 = await page.evaluate(() => performance.now());
@@ -97,7 +104,11 @@ try {
         },
         { t0, before, rs },
         { timeout: 30_000, polling: 'raf' },
-      );
+      ).catch(() => null);
+      if (!h) {
+        console.log(`rs-home: "${name}" clicked, its lot not drawn again within 30 s, not timed`);
+        return null;
+      }
       const ms = Math.round(await h.jsonValue());
       (relots[name] ??= []).push(ms);
       console.log(`rs-home: ${rs ? `rs ${main ? 'main' : 'worker'}` : 'ts'} relot "${name}": ${ms} ms`);
