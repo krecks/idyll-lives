@@ -524,9 +524,9 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
         let shaped = scene.text.shape(
             &label.text,
             label.style,
-            // (Its box's edges were rounded to whole pixels after its words were set in it: they are set again no
-            // narrower than they were, so no word goes to another line.)
-            (label.flow != Flow::Line).then_some(width + 0.5),
+            // (Its box's two edges were rounded to whole pixels after its words were set in it, each by up to half a
+            // pixel: they are set again no narrower than they were, so no word goes to another line or loses letters.)
+            (label.flow != Flow::Line).then_some(width + 1.0),
             label.flow,
         );
         let pen_x = (x + inner[0] + (width - shaped.width).max(0.0) * label.align) * scale;
