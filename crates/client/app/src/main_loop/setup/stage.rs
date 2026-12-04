@@ -756,11 +756,10 @@ impl Stage {
             self.scene.attach(&TownLook::of_world(&world));
             rig.set_nearest(OVERVIEW_CLOSE);
         }
-        // (A town edited: the tags take its lots; the shot it frames again is not taken: the camera stays put.)
+        // (A town edited: the tags take its lots; the same shot is not framed again, the camera stays put; a shot asked
+        // meanwhile, a resize's, is still taken.)
         if std::mem::take(&mut self.retake) {
-            let look = TownLook::of_world(&world);
-            self.scene.attach(&look);
-            let _ = self.scene.apply(&look, size, now, reduced);
+            self.scene.relabel(&TownLook::of_world(&world));
         }
         if let Some((shot, cut)) = self
             .scene
