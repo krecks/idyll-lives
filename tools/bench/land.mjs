@@ -29,6 +29,8 @@
  *     --no-play                    step 1 only
  *     --plain                      no shaping in step 1: the game's world has no land of its own until its first stroke
  *     --mode living|creative       the game's mode (step 4's choice)
+ *     --wind 12 --hour 9           the wind's clock held (`?wind=`) and the light in play held at the hour (`__bench.hour`),
+ *                                  and the game camera's yaw the same on both clients: TS and RS shots pair
  *     --headed                     in a window
  *     --port 5186 | --url <u>      a dev server on the port (started if none answers), or one already running
  *     --out <dir>                  default bench-results/land-<time>/
@@ -57,7 +59,11 @@ const mode = flag('mode', 'living');
 const plain = has('plain');
 const made = worldFlags(flag, null);
 const code = flag('code', null);
-const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : ''];
+// (The wind's clock held on either client, `?wind=`: the grass's gusts in the same places on both clients' shots.)
+const wind = flag('wind', '12');
+const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', `wind=${Number(wind)}`];
+/** The game's light held at this hour in play (`__bench.hour`): the TS's and RS's shots lit alike whatever their clocks say. */
+const HOUR = Number(flag('hour', '9'));
 const port = Number(flag('port', '5186'));
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
 const out = flag('out', join(ROOT, 'bench-results', `land-${stamp}`));
@@ -140,20 +146,31 @@ async function landTab(page) {
 
 const funds = (page) => page.evaluate(async () => (await window.__osw.structure()).funds);
 
+/** Waits (up to 8 s, at least 1) until the game camera stands still: a flight or the arrival's glide over. */
+async function cameraStill(page) {
+  let was = '';
+  for (let k = 0; k < 32; k++) {
+    await page.waitForTimeout(250);
+    const now = JSON.stringify(await page.evaluate(() => window.__camera()));
+    if (k >= 4 && now === was) return;
+    was = now;
+  }
+}
+
+/** The game camera's yaw in every `aim`: the game's opening one (`DEFAULT_ORBIT`), so the TS's and RS's shots pair. */
+const AIM_ALPHA = -Math.PI * 0.62;
+
 /** The game camera on town point `at`, `radius` m off, looking down at it (`__camera`), and the town round it streamed in. */
 async function aim(page, at, radius) {
   await page.evaluate(
-    async ([[x, z], radius]) => {
+    async ([[x, z], radius, alpha]) => {
       await window.__controls.lookAt(x, z);
-      return new Promise((res) =>
-        setTimeout(async () => {
-          await window.__camera({ target: [x, 0, z], radius, beta: 0.95 });
-          res();
-        }, 2500),
-      );
     },
-    [at, radius],
+    [at, radius, AIM_ALPHA],
   );
+  // (The flight over first: one still going sets its own radius when it lands, over the pose.)
+  await cameraStill(page);
+  await page.evaluate(([[x, z], radius, alpha]) => window.__camera({ target: [x, 0, z], radius, beta: 0.95, alpha }), [at, radius, AIM_ALPHA]);
   await page.waitForTimeout(3500);
 }
 
@@ -208,6 +225,24 @@ async function streetOnLand(page) {
     const gap = await window.__streetGap?.(points);
     return { onLand: !!(await window.__streetBridges?.()).onLand, gap: gap == null ? null : +gap.toFixed(3) };
   });
+}
+
+/**
+ * How far the grass's ground stands off the terrain as drawn, round town point `at` out to `r` m (every metre, where a
+ * patch grows grass): the most (m) and where. Told, not a fault: a patch's ground is a plane over 2 m, so at a pad's or a
+ * road's edge it stands off the land on either client (the TS's -0.87 m by the raised road); pair it with the TS's run.
+ */
+async function grassOnLand(page, [x, z], r) {
+  const points = [];
+  for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) if (a * a + b * b <= r * r) points.push([x + a, z + b]);
+  const drawn = await page.evaluate((p) => window.__groundDrawn(p), points);
+  let worst = { off: 0, at: null, n: 0 };
+  drawn.forEach((g, k) => {
+    if (g.grass == null || g.terrain == null) return;
+    worst.n++;
+    if (Math.abs(g.grass - g.terrain) > Math.abs(worst.off)) worst = { ...worst, off: +(g.grass - g.terrain).toFixed(3), at: points[k].map(Math.round) };
+  });
+  return worst;
 }
 
 /** A fault unless the street stands on the landscape's surface (`streetOnLand`), `when` saying when. */
@@ -283,7 +318,7 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
   await aim(page, spot, 75);
   const before = await funds(page);
   const h0 = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), spot);
-  const raised = await page.evaluate(([x, z]) => window.__land.stroke('raise', Array.from({ length: 40 }, (_, k) => [x + Math.cos(k / 6) * 3, z + Math.sin(k / 6) * 3]), 10, 0.8), spot);
+  const raised = await page.evaluate(([x, z]) => window.__land.stroke('raise', Array.from({ length: 40 }, (_, k) => [x + Math.cos(k / 6) * 3, z + Math.sin(k / 6) * 3]), 10, 0.8, undefined, 1 / 60), spot);
   await page.waitForTimeout(800);
   const paid = await funds(page);
   const h1 = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), spot);
@@ -307,7 +342,7 @@ async function landTabInPlay(page, renderer, stepOne, shot) {
   if (again !== paid) fault(`${renderer} redo: funds ${again}, not ${paid}`);
   // A pond beside it.
   const pondAt = await page.evaluate(([x, z]) => window.__land.findFree(10, [x + 30, z]), spot);
-  const pond = pondAt && (await page.evaluate(([x, z]) => window.__land.stroke('lake', [[x, z], [x + 2, z], [x + 4, z]], 7, 0.5), pondAt));
+  const pond = pondAt && (await page.evaluate(([x, z]) => window.__land.stroke('lake', [[x, z], [x + 2, z], [x + 4, z]], 7, 0.5, undefined, 1 / 60), pondAt));
   r.pond = pondAt && { at: pondAt, refused: pond.refused, sim: await page.evaluate(([x, z]) => window.__land.simWet(x, z), pondAt) };
   if (pondAt && !r.pond.sim) fault(`${renderer} the pond in play isn't water to the simulation (${pond.refused ?? 'not refused'})`);
   await aim(page, [spot[0] + 15, spot[1]], 75);
@@ -422,6 +457,9 @@ async function rangeGhostInPlay(page, renderer, spot, shot) {
   return { ghost, gone, frames };
 }
 
+/** How long a scripted stroke's brush was held (s): its frames after the first, each at most 0.1 s (`landHook.ts`). */
+const heldFor = (res) => +res.frames.slice(0, -1).reduce((t, f) => t + Math.min(0.1, f / 1000), 0).toFixed(3);
+
 /**
  * Strokes on built land in play: a 12 m raise across the road nearest the home, then a lower under the home's lot.
  * Each is sent and taken (not refused); the heights at the road and the home before and after are told, and the
@@ -440,12 +478,14 @@ async function builtStrokes(page, renderer, home, shot) {
   // (Across the road: from one side to the other, back and forth.)
   const across = [];
   for (let k = 0; k < 6; k++) for (const s of k % 2 ? [-12, 12] : [12, -12]) across.push([rx - uz * s + ux * k, rz + ux * s + uz * k]);
-  const raised = await page.evaluate((pts) => window.__land.stroke('raise', pts, 12, 0.7), across);
+  const raised = await page.evaluate((pts) => window.__land.stroke('raise', pts, 12, 0.7, undefined, 1 / 60), across);
   await settled(page);
   await page.waitForTimeout(2500);
   const h1 = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), [rx, rz]);
   // (`end`: the frame the stroke ended in, ms: its settling under the town and the surface solved again.)
-  out.road = { at: [Math.round(rx), Math.round(rz)], rose: +(h1 - h0).toFixed(2), refused: raised.refused, stamps: spread(raised.stamps), end: Math.round(raised.frames.at(-1)) };
+  // (`held`: the stroke's frames, s, each at most 0.1: a brush works by the time it is held, so a client drawing longer
+  // frames raises more with the same points; compare `rose` per `held`.)
+  out.road = { at: [Math.round(rx), Math.round(rz)], rose: +(h1 - h0).toFixed(2), held: heldFor(raised), refused: raised.refused, stamps: spread(raised.stamps), end: Math.round(raised.frames.at(-1)) };
   out.road.covered = await roadCovered(page, [rx, rz], 20);
   out.road.street = await streetOnLand(page);
   console.log(`land: ${renderer} a raise across the road: ${JSON.stringify(out.road)}`);
@@ -456,14 +496,23 @@ async function builtStrokes(page, renderer, home, shot) {
   await shot('17b-road-raised');
   // Under the home.
   const g0 = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), home);
-  const under = await page.evaluate(([x, z]) => window.__land.stroke('lower', Array.from({ length: 30 }, (_, k) => [x + Math.cos(k / 4) * 3, z + Math.sin(k / 4) * 3]), 10, 0.5), home);
+  const under = await page.evaluate(([x, z]) => window.__land.stroke('lower', Array.from({ length: 30 }, (_, k) => [x + Math.cos(k / 4) * 3, z + Math.sin(k / 4) * 3]), 10, 0.5, undefined, 1 / 60), home);
   await settled(page);
   await page.waitForTimeout(2500);
   const g1 = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), home);
-  out.home = { fell: +(g0 - g1).toFixed(2), refused: under.refused, end: Math.round(under.frames.at(-1)) };
+  out.home = { fell: +(g0 - g1).toFixed(2), held: heldFor(under), refused: under.refused, end: Math.round(under.frames.at(-1)) };
   console.log(`land: ${renderer} a lower under the home: ${JSON.stringify(out.home)}`);
   if (under.refused) fault(`${renderer} the lower under the home was refused: ${under.refused}`);
   out.home.onPad = await onPad(page, renderer, home, 'after a lower under the home');
+  // (Each stroke's end as the page's spans have it, before the game is left: the settle, the stroke drawn and whether
+  // the settler's surface was taken on or the ground solved again.)
+  const entries = await page.evaluate(async () => (await window.__perfReport?.())?.entries ?? []).catch(() => []);
+  out.spans = entries.filter((e) => /^land: (settle|stroke drawn)$/.test(e.name)).map((e) => ({ name: e.name, ms: +e.ms.toFixed(1), detail: e.detail ?? null }));
+  console.log(`land: ${renderer} stroke ends (${entries.length} spans): ${JSON.stringify(out.spans)}`);
+  // (The grass on the land the two strokes moved.)
+  out.road.grass = await grassOnLand(page, [rx, rz], 14);
+  out.home.grass = await grassOnLand(page, home, 14);
+  console.log(`land: ${renderer} the grass on the land after the strokes: by the road ${JSON.stringify(out.road.grass)}, by the home ${JSON.stringify(out.home.grass)}`);
   await aim(page, home, 45);
   await shot('18-home-lowered');
   // Water across a country road away from the town: the road bridged there (its deck kept dry for walkers), or the
@@ -497,7 +546,7 @@ async function builtStrokes(page, renderer, home, shot) {
     const before = crossing.bridges.length;
     const base = (await page.evaluate(() => window.__streetBridges?.()))?.decks ?? 0;
     // (A pond dug across it: on flat land a river with nowhere to run down to stands as a pond does.)
-    const river = await page.evaluate((pts) => window.__land.stroke('lake', pts, 6, 0.6), Array.from({ length: 11 }, (_, k) => [cx - vz * (k * 2 - 10), cz + vx * (k * 2 - 10)]));
+    const river = await page.evaluate((pts) => window.__land.stroke('lake', pts, 6, 0.6, undefined, 1 / 60), Array.from({ length: 11 }, (_, k) => [cx - vz * (k * 2 - 10), cz + vx * (k * 2 - 10)]));
     await settled(page);
     await page.waitForTimeout(4000);
     const after = (await page.evaluate(([x, z]) => window.__land.nearestRoad(x, z, 'country'), [cx, cz]))?.bridges ?? [];
@@ -539,7 +588,7 @@ async function builtStrokes(page, renderer, home, shot) {
       // An earth stroke by the bridge after it: the street still on the landscape's surface, the road raised drawn on it.
       const [ex, ez] = [cx + vx * 40, cz + vz * 40];
       await aim(page, [ex, ez], 70);
-      const raised = await page.evaluate((pts) => window.__land.stroke('raise', pts, 10, 0.7), Array.from({ length: 11 }, (_, k) => [ex - vz * (k * 2 - 10), ez + vx * (k * 2 - 10)]));
+      const raised = await page.evaluate((pts) => window.__land.stroke('raise', pts, 10, 0.7, undefined, 1 / 60), Array.from({ length: 11 }, (_, k) => [ex - vz * (k * 2 - 10), ez + vx * (k * 2 - 10)]));
       await settled(page);
       await page.waitForTimeout(3000);
       const after2 = await page.evaluate(() => window.__streetBridges?.());
@@ -690,7 +739,10 @@ try {
     const shot = async (name) => {
       const file = join(out, `${renderer}-${name}.png`);
       await page.screenshot({ path: file });
-      console.log(`land: ${file}`);
+      // (The game camera's pose with it, in play: what a TS/RS pair is taken at.)
+      const pose = await page.evaluate(() => (document.querySelector('.hud-root') ? window.__camera?.() : null)).catch(() => null);
+      const at = pose?.target ? ` · alpha ${pose.alpha.toFixed(3)} beta ${pose.beta.toFixed(3)} radius ${pose.radius.toFixed(1)} target ${pose.target.map((v) => v.toFixed(1))}` : '';
+      console.log(`land: ${file}${at}`);
     };
     await shot('1-world');
     const r = { strokes: {} };
@@ -716,7 +768,8 @@ try {
     r.surveyMs = surveyed;
 
     const stroke = async (name, ...a) => {
-      const res = await page.evaluate((a) => window.__land.stroke(...a), a);
+      // (The brush held 1/60 s between points on both clients, whatever their frames: the same land from the same strokes.)
+      const res = await page.evaluate(([tool, points, radius, strength, height]) => window.__land.stroke(tool, points, radius, strength, height, 1 / 60), a);
       r.strokes[name] = { frames: spread(res.frames.slice(1)), stamps: spread(res.stamps), changed: res.changed, hint: res.hint, refused: res.refused };
       console.log(`land: ${renderer} ${name}: frames ${JSON.stringify(r.strokes[name].frames)} stamps ${JSON.stringify(r.strokes[name].stamps)}${res.hint ? ` · ${res.hint}` : ''}${res.refused ? ` · refused: ${res.refused}` : ''}`);
       if (!res.changed) fault(`${renderer} ${name} changed nothing`);
@@ -917,7 +970,12 @@ try {
       await page.waitForFunction(`(${asked})() || (!!document.querySelector('.hud-root') && !document.querySelector('.loading'))`, null, { timeout: 180_000, polling: 100 });
       if (await page.evaluate(asked)) await page.getByRole('button', { name: 'Move in anyway' }).click();
       await inGame(page);
+      await page.evaluate((h) => window.__bench?.hour(h), HOUR);
       await page.waitForTimeout(4000);
+      // (Arrived, then held at the same yaw on both clients: the camera watching on its own turns it by the clock.)
+      await cameraStill(page);
+      await page.evaluate((alpha) => window.__camera({ alpha }), AIM_ALPHA);
+      await page.waitForTimeout(1500);
       await shot('11-play');
       // (Moved in: the game's street on the landscape's surface, the one the menus' town was drawn on taken on.)
       r.streetMovedIn = await streetOnLand(page);

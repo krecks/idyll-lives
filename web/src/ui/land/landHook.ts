@@ -4,8 +4,9 @@
  * and tests in the browser. Step 1's Shape panel and Build mode's Land tab each put theirs up while
  * they have a land to shape.
  *
- * - `stroke(tool, points, radius, strength, height?)`: a stroke along `points` (town metres), a
- *   point a frame; resolves with the frames' times, each frame's stamps' time and what it changed.
+ * - `stroke(tool, points, radius, strength, height?, dt?)`: a stroke along `points` (town metres), a
+ *   point a frame, the brush held `dt` s between points (default each frame's own: a slow page's
+ *   strokes move more); resolves with the frames' times, each frame's stamps' time and what it changed.
  * - `undo()`, `redo()`: as the palette's buttons.
  * - `stats()`: the editor's stacks, the world's size, what has changed.
  * - `free(x, z)`, `heightAt(x, z)`, `wet(x, z)`: the land at a point; `pick(x, y)`: the town point
@@ -65,7 +66,7 @@ export function installLandHook(host: LandHookHost): () => void {
     return [Math.min(cols - 1, Math.max(0, Math.round(x / LAND_CELL))), Math.min(rows - 1, Math.max(0, Math.round(z / LAND_CELL)))] as const;
   };
   const api = {
-    async stroke(tool: LandTool, points: [number, number][], radius: number, strength = 0.5, height?: number) {
+    async stroke(tool: LandTool, points: [number, number][], radius: number, strength = 0.5, height?: number, dt?: number) {
       const e = need();
       const surface = host.surface();
       if (!points.length) throw new Error('no points');
@@ -80,7 +81,7 @@ export function installLandHook(host: LandHookHost): () => void {
         const now = await frame();
         frames.push(now - before);
         t = performance.now();
-        rect = e.move(points[k][0], points[k][1], Math.min(0.1, (now - before) / 1000));
+        rect = e.move(points[k][0], points[k][1], dt ?? Math.min(0.1, (now - before) / 1000));
         if (rect) surface?.changed(rect, false);
         stamps.push(performance.now() - t);
         before = now;

@@ -83,6 +83,8 @@ struct Script {
     frames: Vec<f64>,
     stamps: Vec<f64>,
     last: f64,
+    /// Seconds between the points, if the call gave them (else each frame's own, as the player's brush).
+    dt: Option<f64>,
 }
 
 /// The stage of steps 1 and 2 (see the file's comment).
@@ -824,6 +826,7 @@ mod hooks {
                         frames: Vec::new(),
                         stamps: Vec::new(),
                         last: f64::NAN,
+                        dt: num(5),
                     });
                     return true;
                 }
@@ -863,7 +866,7 @@ mod hooks {
                 }
             } else if s.next < s.points.len() {
                 s.frames.push(now - s.last);
-                let dt = ((now - s.last) / 1000.0).min(0.1);
+                let dt = s.dt.unwrap_or(((now - s.last) / 1000.0).min(0.1));
                 let [x, z] = s.points[s.next];
                 if let Some(rect) = e.move_to(x, z, dt) {
                     self.changes.push((rect, false));

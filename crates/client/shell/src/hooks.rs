@@ -10,8 +10,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use wasm_bindgen::prelude::*;
 
-/// Arguments a hook takes at most (`__land.stroke(tool, points, radius, strength, height)`).
-const MOST_ARGS: usize = 5;
+/// Arguments a hook takes at most (`__land.stroke(tool, points, radius, strength, height, dt)`).
+const MOST_ARGS: usize = 6;
 
 thread_local! {
     /// The calls not answered yet: their Promise's resolve and reject.
@@ -42,11 +42,12 @@ pub fn install(link: &Link, names: &[String]) {
             None => (window.clone().into(), name.as_str()),
         };
         let (link, called) = (link.clone(), name.clone());
-        let hook = Closure::<dyn Fn(JsValue, JsValue, JsValue, JsValue, JsValue) -> Promise>::new(
-            move |a: JsValue, b: JsValue, c: JsValue, d: JsValue, e: JsValue| {
-                call(&link, &called, [a, b, c, d, e])
-            },
-        );
+        let hook =
+            Closure::<dyn Fn(JsValue, JsValue, JsValue, JsValue, JsValue, JsValue) -> Promise>::new(
+                move |a: JsValue, b: JsValue, c: JsValue, d: JsValue, e: JsValue, f: JsValue| {
+                    call(&link, &called, [a, b, c, d, e, f])
+                },
+            );
         let _ = Reflect::set(&on, &key.into(), hook.as_ref());
         // (The page keeps its hooks as long as it lives.)
         hook.forget();

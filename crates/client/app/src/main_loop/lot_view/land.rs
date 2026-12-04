@@ -145,6 +145,8 @@ struct Script {
     frames: Vec<f64>,
     stamps: Vec<f64>,
     last: f64,
+    /// Seconds between the points, if the call gave them (else each frame's own, as the player's brush).
+    dt: Option<f64>,
     sent: Option<(bool, Option<LandRect>)>,
 }
 
@@ -780,7 +782,7 @@ fn script_frame(
         }
     } else if s.next < s.points.len() {
         s.frames.push(now - s.last);
-        let dt = ((now - s.last) / 1000.0).min(0.1);
+        let dt = s.dt.unwrap_or(((now - s.last) / 1000.0).min(0.1));
         let [x, z] = s.points[s.next];
         if let Some(rect) = e.move_to(x, z, dt) {
             host.land_changed(&rect, false);
@@ -853,16 +855,37 @@ impl LotView {
                 ),
                 _ => Value::Null,
             },
-            // (The ground as drawn at each point: what is built there, the terrain; the grass's not read.)
+            // (The ground as drawn at each point: what is built there, the terrain, and the grass's ground where a patch
+            // grows any: its plane, as the TS's `drawnAt`.)
             _ => {
                 let lower = self.drawn_lower();
                 let tiles = self.ground.as_ref().map(|g| &g.tiles);
+                let field = self
+                    .lot
+                    .as_ref()
+                    .and_then(|l| l.lawn.as_ref())
+                    .map(|l| &l.field);
+                let grass = |x: f64, z: f64| {
+                    let g = field?;
+                    let p = client_scene::nature::grass::GRASS.patch;
+                    let (i, j) = (((x - g.x0) / p).floor(), ((z - g.z0) / p).floor());
+                    if i < 0.0 || j < 0.0 || i >= g.pw as f64 || j >= g.pd as f64 {
+                        return None;
+                    }
+                    let n = j as usize * g.pw + i as usize;
+                    (g.patches[n] != 0).then(|| {
+                        let k = n * 3;
+                        f64::from(g.ground[k])
+                            + f64::from(g.ground[k + 1]) * (x - g.x0 - i * p)
+                            + f64::from(g.ground[k + 2]) * (z - g.z0 - j * p)
+                    })
+                };
                 Value::Array(
                     points()
                         .map(|(x, z)| {
                             let terrain = tiles.and_then(|t| t.drawn_at(x, z)).map(|h| h - lower);
                             let built = surface.map(|s| s.at(x, z) - lower);
-                            json!({ "built": built, "terrain": terrain, "grass": null })
+                            json!({ "built": built, "terrain": terrain, "grass": grass(x, z) })
                         })
                         .collect(),
                 )
@@ -962,6 +985,7 @@ impl LotView {
                             frames: Vec::new(),
                             stamps: Vec::new(),
                             last: f64::NAN,
+                            dt: num(5),
                             sent: None,
                         });
                         return None;
