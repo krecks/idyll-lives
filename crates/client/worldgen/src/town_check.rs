@@ -945,6 +945,10 @@ pub fn centre_built(town: &CheckedTown) -> Option<(f64, f64)> {
     for g in town.meta.greens.iter().flatten() {
         fill_poly(g, w, d, &mut |i| taken[i] = 1);
     }
+    // (Its square kept open, as a green is: never built on.)
+    if let Some(square) = &centre.square {
+        fill_poly(square, w, d, &mut |i| taken[i] = 1);
+    }
     let placed: Vec<usize> = town
         .meta
         .lot_looks

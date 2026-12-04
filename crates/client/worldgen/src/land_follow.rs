@@ -1244,17 +1244,68 @@ fn give_up<W: FollowWorld>(
         gone.insert(r);
         given.roads += 1.0;
     }
-    for c in courts {
-        if gone.contains(&c.road) {
+    // A road's end that joined one left out, meeting nothing now: cut back to the last road that meets it (its lots past
+    // that left out), not left in the air. Dead ends too long, cut back to `COURT` m past the last road they meet.
+    let mut hung: Vec<(Court, f64)> = Vec::new();
+    for (i, r) in roads.iter().enumerate() {
+        if gone.is_empty() || gone.contains(&i) {
+            continue;
+        }
+        let big_l = *lengths(&r.points).last().unwrap();
+        let others: Vec<&RoadPlan> = (0..roads.len())
+            .filter(|&j| j != i && !gone.contains(&j))
+            .map(|j| &roads[j])
+            .collect();
+        let reach = |o: &RoadPlan| jmax(o.width, r.width) / 2.0 + 1.0;
+        for e in [0, 1] {
+            let p = r.points[if e == 1 { r.points.len() - 1 } else { 0 }];
+            if r.ends[e] != RoadEnd::Join
+                || others
+                    .iter()
+                    .any(|o| nearest(&o.points, p[0], p[1], None).dist <= reach(o))
+            {
+                continue;
+            }
+            // (Where along it the others' ends meet it.)
+            let mut met: Vec<f64> = Vec::new();
+            for o in &others {
+                for q in [o.points[0], o.points[o.points.len() - 1]] {
+                    let n = nearest(&r.points, q[0], q[1], None);
+                    if n.dist <= reach(o) {
+                        met.push(n.s);
+                    }
+                }
+            }
+            let at = if e == 1 {
+                met.iter().fold(0.0, |a, &b| jmax(a, b))
+            } else {
+                met.iter().fold(big_l, |a, &b| jmin(a, b))
+            };
+            if if e == 1 { at > 0.0 } else { at < big_l } {
+                hung.push((
+                    Court {
+                        road: i,
+                        end: e,
+                        at,
+                    },
+                    0.0,
+                ));
+            }
+        }
+    }
+    let mut cut: BTreeSet<usize> = BTreeSet::new();
+    for (c, past) in hung.into_iter().chain(courts.iter().map(|&c| (c, COURT))) {
+        // (One cut once this round: the next its own, cut again next round.)
+        if gone.contains(&c.road) || cut.contains(&c.road) {
             continue;
         }
         let r = &roads[c.road];
         let ls = lengths(&r.points);
         let big_l = *ls.last().unwrap();
         let (from, to) = if c.end == 1 {
-            (0.0, c.at + COURT)
+            (0.0, c.at + past)
         } else {
-            (c.at - COURT, big_l)
+            (c.at - past, big_l)
         };
         let mut pts: Vec<Pt> = vec![point_at(&r.points, from, &ls).p];
         for k in 0..r.points.len() {
@@ -1272,7 +1323,10 @@ fn give_up<W: FollowWorld>(
             continue;
         }
         roads = trimmed;
-        given.courts += 1.0;
+        cut.insert(c.road);
+        if past != 0.0 {
+            given.courts += 1.0;
+        }
         for (n, p) in entries.iter().enumerate() {
             if let Some(e) = p.entry
                 && e.road == c.road
