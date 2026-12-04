@@ -199,7 +199,8 @@ pub struct Edit {
     drawn_scale: f64,
     /// A stroke of the tool in hand under way (the left button held since it took the press).
     stroke: bool,
-    /// Step 2's last settle's preview (its run): the layout shown on the land stage (U-07G).
+    /// The last settle's preview (its run): step 2's layout shown on the land stage (U-07G), step 3's town shown from
+    /// it on the stage while its game starts (`Stage::draft`).
     preview: Option<(u64, Box<client_base::protocol_world::WorldStructure>)>,
     /// The stage's town the ghosts were last drawn over (its key, up), and the last seen up.
     ghosts_on: (Option<String>, bool),
@@ -394,10 +395,9 @@ impl NewGame {
             .map(|(run, answer)| {
                 let result = match answer {
                     Ok(TownResult::Edit(made)) => {
-                        // (Step 2 shows the layout settled as its preview, U-07G.)
-                        if e.step == Step::Streets {
-                            e.preview = Some((run, Box::new(made.preview)));
-                        }
+                        // (Step 2 shows the layout settled as its preview, U-07G; step 3 its town from it while
+                        // the town's game starts behind it.)
+                        e.preview = Some((run, Box::new(made.preview)));
                         Ok(Settled {
                             draft: Arc::new(made.draft),
                             preview: (),
@@ -754,6 +754,9 @@ impl NewGame {
                     self.lived = None;
                     match self.stage_remake() {
                         Some(k) => {
+                            if let Some((_, world)) = e.preview.take().filter(|p| p.0 == run) {
+                                self.stage.draft(&k, *world);
+                            }
                             e.showing = Some((run, Some(k)));
                             None
                         }

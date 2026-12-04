@@ -649,6 +649,20 @@ impl<'a> TownStreet<'a> {
         mode: Mode,
         previous: Option<TownStreet<'_>>,
     ) -> TownStreet<'a> {
+        Self::new_on(planner, world, base, options, mode, previous, None)
+    }
+
+    /// `new`, standing on `surface` where it is one solved for this town's roads (the landscape's, laid out for the same
+    /// town: one surface solved, not two), else on its own.
+    pub fn new_on(
+        planner: &'a HousePlanner,
+        world: &'a WorldStructure,
+        base: &'a StreetBase<'a>,
+        options: &'a StreetSource<'a>,
+        mode: Mode,
+        previous: Option<TownStreet<'_>>,
+        surface: Option<client_worldgen::built_surface::BuiltSurface<'a>>,
+    ) -> TownStreet<'a> {
         let meta = world.meta.as_ref();
         let streets: Vec<Rect> = meta
             .and_then(|m| m.streets.as_ref())
@@ -667,9 +681,12 @@ impl<'a> TownStreet<'a> {
         let junctions = junctions_of(world, &base.all);
         let cuts = JunctionCuts::of(&junctions);
         // (A town from before roads has its streets as roads of its own: no surface of the land for them.)
-        let levels = meta
-            .and_then(|m| m.roads.as_deref())
-            .and_then(|roads| crate::roads::land_surface::levels_of(world, roads));
+        let levels = meta.and_then(|m| m.roads.as_deref()).and_then(|roads| {
+            match surface.filter(|s| s.roads == &*base.all) {
+                Some(s) => Some(Levels::new(s, roads)),
+                None => crate::roads::land_surface::levels_of(world, roads),
+            }
+        });
         let deck = deck_levels(&base.all);
         let paths: Vec<PathRect> = meta.and_then(|m| m.paths.clone()).unwrap_or_default();
         let fields: Vec<PathRect> = meta

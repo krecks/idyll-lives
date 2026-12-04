@@ -723,6 +723,12 @@ pub struct LotView {
     relot: bool,
     /// The last simulation's town spliced and what it made (`overview::spliced_again`).
     stage_last: Option<(Rc<World>, Rc<World>)>,
+    /// New game's stage's town from the editor's settled draft, to take on in place (`stage_draft`); while one is
+    /// shown and its game not yet started, what the game before sends is not taken; the last town on screen a game
+    /// sent (the lot in view stays that one's under a draft).
+    stage_draft: Option<Rc<World>>,
+    drafted: bool,
+    stage_sim: Option<Rc<World>>,
     /// A town taken on in place waiting for its street's chunks to be planned and uploaded, how many have been and when
     /// the last was (`stage_drawn`).
     drawn_again: (bool, u32, f64),
@@ -3124,6 +3130,9 @@ impl LotView {
             stage_lots: Vec::new(),
             stage_base: None,
             relot: false,
+            stage_draft: None,
+            drafted: false,
+            stage_sim: None,
             stage_last: None,
             drawn_again: (false, 0, 0.0),
             setup: play::Setup {
@@ -3783,8 +3792,9 @@ impl LotView {
             // The edited town taken on in place, its next part (all that is left when another world is in).
             // (The stage's lots laid again finish the last ones first, as a new world does.)
             let relot = std::mem::take(&mut self.relot);
-            let fresh =
-                relot || self.viewed && delivery.world.as_ref().is_some_and(|w| w.meshes.is_some());
+            let fresh = relot
+                || self.stage_draft.is_some()
+                || self.viewed && delivery.world.as_ref().is_some_and(|w| w.meshes.is_some());
             while let Some(r) = &mut self.relaying {
                 let done = r.step((&mut self.lot, &mut self.ground), &renderer.gpu);
                 renderer.gate.scene_changed();
@@ -3805,7 +3815,11 @@ impl LotView {
             // plot's meshes): patched into what is on screen (a door opened, a crop grew: no build), or it waits
             // for its build (`world::ladder`).
             // (New game's stage: the simulation's town with the lots laid otherwise in it, U-07R; taken on in place.)
-            let delivered = delivery.world.filter(|w| w.meshes.is_some());
+            // (The stage's draft shown till its game's town is in; that one taken, should both come.)
+            let delivered =
+                (delivery.world.filter(|w| w.meshes.is_some())).filter(|_| !self.drafted);
+            let draft = self.stage_draft.take().filter(|_| delivered.is_none());
+            let is_draft = draft.is_some();
             if delivered.is_some() && self.stage.is_some() {
                 self.stage_base.clone_from(&delivered);
             }
@@ -3816,7 +3830,11 @@ impl LotView {
                     self.stage_base.clone_from(&self.world);
                 }
             }
+            if is_draft {
+                self.relay = true;
+            }
             let world = match delivered {
+                None if draft.is_some() => draft,
                 Some(w) if self.stage_lots.is_empty() => Some(w),
                 Some(w) => Some(Rc::new(overview::spliced_again(
                     &w,
@@ -3849,23 +3867,25 @@ impl LotView {
                 };
                 // (New game's stage's edited town: taken on in place where it can be, a part a frame, else built,
                 // U-07H, U-07J.)
-                let asked = std::mem::take(&mut self.relay);
+                let (asked, mut take) = (std::mem::take(&mut self.relay), true);
+                // (The lot in view is the last game's town's: a draft's stays it.)
+                let was = self.stage_sim.as_ref().or(self.world.as_ref()).cloned();
                 let relaid = asked
                     .then(|| {
                         overview::relay_town(
                             &world,
                             view.as_ref(),
-                            self.world.as_deref(),
-                            (&self.builds, self.stream, self.lot_handed),
-                            (&mut self.lot, &mut self.ground, &self.street),
+                            was.as_deref(),
+                            (&self.builds, self.stream, self.lot_handed, is_draft),
+                            (&mut self.lot, &mut self.ground, &self.street, &renderer.gpu),
                             (&self.assets, &self.content, &self.looks),
                         )
                     })
                     .flatten();
                 if let Some(r) = relaid {
                     // (The lot in view's things take the new game's numbers.)
-                    if let (Some(c), Some(was), Some(plot)) =
-                        (&mut self.contents, &self.world, self.viewing)
+                    if let (false, Some(c), Some(was), Some(plot)) =
+                        (is_draft, &mut self.contents, &was, self.viewing)
                     {
                         c.renumber(&overview::renumbering(was, &world, plot));
                     }
@@ -3875,6 +3895,9 @@ impl LotView {
                     }
                     self.relaying = Some(r);
                     renderer.gate.scene_changed();
+                } else if is_draft {
+                    // (A draft that cannot be taken on in place is not built: the game's town comes soon.)
+                    (self.drafted, take) = (false, false);
                 } else if let Step::Patch(things) = {
                     // (One that could not be taken on in place is built whole.)
                     if asked {
@@ -3886,7 +3909,12 @@ impl LotView {
                     self.patched_things += things.len() as u32;
                     renderer.gate.scene_changed();
                 }
-                self.world = Some(world);
+                if take {
+                    if !is_draft {
+                        self.stage_sim = Some(world.clone());
+                    }
+                    self.world = Some(world);
+                }
             }
             // The content and the manifests, once in, stay for every build.
             if self.assets.is_none()

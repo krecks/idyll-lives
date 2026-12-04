@@ -148,7 +148,12 @@ struct Layout {
 impl Layout {
     /// `previous`: the layout before, of another town on the same land, whose plans this one takes over where it
     /// plans just as it did (`TownStreet::new`'s `previous`).
-    fn new(world: Rc<WorldStructure>, owned: Source, previous: Option<Layout>) -> Layout {
+    fn new(
+        world: Rc<WorldStructure>,
+        owned: Source,
+        previous: Option<Layout>,
+        surface: Option<client_worldgen::built_surface::BuiltSurface<'static>>,
+    ) -> Layout {
         let key = TownStreet::layout_key(&world, Mode::Game);
         let owned = Box::new(owned);
         // SAFETY: each reference points into a box or an `Rc` this layout holds and never moves or frees before
@@ -182,7 +187,7 @@ impl Layout {
             }) => (Some(town), Some((_base, _source, _owned, _first, now))),
             None => (None, None),
         };
-        let town = TownStreet::new(&o.planner, w, b, s, Mode::Game, before);
+        let town = TownStreet::new_on(&o.planner, w, b, s, Mode::Game, before, surface);
         Layout {
             town,
             _base: base,
@@ -961,18 +966,19 @@ impl Street {
         focus: f64,
         source: impl FnOnce() -> Source,
     ) {
-        self.set_world_keeping(world, focus, source, false);
+        self.set_world_keeping(world, focus, source, false, None);
     }
 
     /// `set_world`; with `keep`, another layout of the same land (New game's stage's edited town, U-07H) keeps the
     /// chunks planned and drawn: their keys are their contents', so only the chunks the edit changed are planned and
-    /// uploaded again.
+    /// uploaded again. `surface`: the landscape's, solved for this town already, to stand on if laid out again.
     pub fn set_world_keeping(
         &mut self,
         world: Rc<WorldStructure>,
         focus: f64,
         source: impl FnOnce() -> Source,
         keep: bool,
+        surface: Option<client_worldgen::built_surface::BuiltSurface<'static>>,
     ) {
         let key = TownStreet::layout_key(&world, Mode::Game);
         match &mut self.layout {
@@ -985,7 +991,7 @@ impl Street {
                     self.dirty.extend(self.groups.keys().copied());
                 }
                 let previous = if keep { self.layout.take() } else { None };
-                self.layout = Some(Layout::new(world, source(), previous));
+                self.layout = Some(Layout::new(world, source(), previous, surface));
             }
         }
         self.focus = focus;

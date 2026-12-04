@@ -465,7 +465,7 @@ fn an_edited_town_taken_on_keeping_plans_plans_only_what_the_edit_changed() {
     planned(&mut street, &world, NO_FOCUS);
     let all = street.stats().chunks;
     street.new_build();
-    street.set_world_keeping(edited.clone(), NO_FOCUS, source, true);
+    street.set_world_keeping(edited.clone(), NO_FOCUS, source, true, None);
     while street.plan(&|_| None, &|| 0.0, &mut || true) {}
     let kept = street.stats().planned;
     assert!((1..all).contains(&kept), "{kept} of {all} planned again");
