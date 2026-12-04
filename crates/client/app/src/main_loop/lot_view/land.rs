@@ -15,7 +15,9 @@ use client_logic::game_state::{BuildTab, Game, GameMode};
 use client_logic::land_tools::{LandState, brush_of};
 use client_render::frame::Renderer;
 use client_scene::camera::game::GameCamera;
+use client_scene::environment::RGB;
 use client_scene::nature::LandscapeLayout;
+use client_scene::nature::grass::GrassLand;
 use client_scene::roads::land_surface::surface_of;
 use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES, SurfaceChange};
 use client_worldgen::land::{Land, LandRect};
@@ -44,6 +46,8 @@ pub enum Ev {
 pub struct Queue {
     pub events: Vec<Ev>,
     pub stroking: bool,
+    /// The left button pressed on the tab (a press to its release or cancel): the brush's, not the camera's.
+    pub held: bool,
 }
 
 /// The session's Land tab: what the player did, queued for the lot view's frame.
@@ -66,7 +70,9 @@ impl client_game::session::LandMode for Adapter {
     }
     fn cancel(&mut self, _: &mut Game, _: &mut Effects) -> bool {
         self.push(Ev::Cancel);
-        self.0.borrow().stroking
+        let mut q = self.0.borrow_mut();
+        q.held = false;
+        q.stroking
     }
     fn undo(&mut self, _: &mut Game, _: &mut Effects) {
         self.push(Ev::Undo);
@@ -85,10 +91,12 @@ impl client_game::session::LandMode for Adapter {
     }
     fn press(&mut self, x: f64, y: f64, _: &mut Game, _: &mut Effects) -> bool {
         self.push(Ev::Press(x, y));
+        self.0.borrow_mut().held = true;
         true
     }
     fn release(&mut self, _: &mut Game, _: &mut Effects) {
         self.push(Ev::Release);
+        self.0.borrow_mut().held = false;
     }
 }
 
@@ -137,6 +145,8 @@ struct Script {
     frames: Vec<f64>,
     stamps: Vec<f64>,
     last: f64,
+    /// Seconds between the points, if the call gave them (else each frame's own, as the player's brush).
+    dt: Option<f64>,
     sent: Option<(bool, Option<LandRect>)>,
 }
 
@@ -152,6 +162,8 @@ pub struct Tab {
     pending: Vec<Asked>,
     /// The settler's surface for the stroke it settled last (`settler`).
     settled: Settled,
+    /// The town the land is drawn under now, for the settler (`Town`).
+    town: Town,
     #[cfg(feature = "bench")]
     script: Option<Script>,
 }
@@ -286,21 +298,30 @@ type Settled = Rc<
     >,
 >;
 
+/// The town the land is drawn under now (`LandscapeLayout::laid_out`) and how many other layouts came before it: laid
+/// again on the same lots and roads, the count stays (`same_layout`); with others (a road the land's water bridged), it
+/// goes up and the settler makes its surface again.
+type Town = Rc<std::cell::Cell<(Option<&'static WorldStructure>, u32)>>;
+
 /// The renderer's `settleLand` for the editor on a land the town follows (`SettleFn`): the land settled under what
-/// `world` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth stroke on built
-/// land and given the editor's land each time (it solves itself whole again first); a copy of the surface as solved
-/// left in `out` for the ground, which takes it on once the stroke is drawn (`stroke_done`) instead of solving again.
-fn settler(world: &'static WorldStructure, out: Settled) -> SettleFn {
-    let mut surface: Option<BuiltSurface<'static>> = None;
+/// the town now in `town` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth
+/// stroke on built land (and again when the town is laid out otherwise) and given the editor's land each time (it
+/// solves itself whole again first); a copy of the surface as solved left in `out` for the ground, which takes it on
+/// once the stroke is drawn (`stroke_done`) instead of solving again.
+fn settler(town: Town, out: Settled) -> SettleFn {
+    let mut surface: Option<(u32, BuiltSurface<'static>)> = None;
     Box::new(move |land, rect, before| {
+        let (Some(world), laid) = town.get() else {
+            return None;
+        };
         match &mut surface {
-            Some(s) => {
+            Some((n, s)) if *n == laid => {
                 s.land.h.copy_from_slice(&land.h);
                 s.land.wl.copy_from_slice(&land.wl);
             }
-            None => surface = surface_of(world, Some(land.clone())),
+            _ => surface = surface_of(world, Some(land.clone())).map(|s| (laid, s)),
         }
-        let s = surface.as_mut()?;
+        let (_, s) = surface.as_mut()?;
         let began = client_web::worker::now();
         let (more, change) = s.settle_cuts(rect, SETTLE_PASSES, Some(before));
         land.h.copy_from_slice(&s.land.h);
@@ -308,6 +329,57 @@ fn settler(world: &'static WorldStructure, out: Settled) -> SettleFn {
         crate::debug::span("land: settle", began, || None);
         more
     })
+}
+
+/// The lawn's grass in box `bx` (m) put on the land as it is now (`regroundGrass`; `colour`: a stroke done, its colours
+/// too, `recolourGrass`), at the datum it is drawn lower by (`Lowered`).
+fn grass_again(
+    lot: &mut client_render::lot::Lot,
+    ground: &client_render::ground::Ground<'static>,
+    gpu: &client_render::device::Gpu,
+    [x0, z0, x1, z1]: [f64; 4],
+    colour: bool,
+) {
+    use client_scene::nature::grass::{recolour_grass, reground_grass};
+    let Some(lawn) = &mut lot.lawn else { return };
+    let painter = ground.layout.painter();
+    let recoloured = colour
+        .then(|| recolour_grass(&mut lawn.field, &painter, x0, z0, x1, z1))
+        .flatten();
+    let lowered = Lowered {
+        land: &painter,
+        by: ground.looks.datum,
+    };
+    reground_grass(&mut lawn.field, &lowered, x0, z0, x1, z1);
+    match recoloured {
+        // (Only the stroke's texels up to the GPU, not the whole field's colour and its mips.)
+        Some(rect) => lawn.recoloured_in(gpu, rect),
+        None => lawn.land_changed(gpu, false),
+    }
+}
+
+/// A land's heights and pads `by` m lower (the game's grass is drawn at the datum, `lawn_parts`).
+struct Lowered<'a> {
+    land: &'a dyn GrassLand,
+    by: f64,
+}
+
+impl GrassLand for Lowered<'_> {
+    fn height_at(&self, x: f64, z: f64) -> f64 {
+        self.land.height_at(x, z) - self.by
+    }
+    fn terrain_colour(&self, x: f64, z: f64, h: f64, out: &mut RGB) -> f64 {
+        self.land.terrain_colour(x, z, h + self.by, out)
+    }
+    fn distance_to_town(&self, x: f64, z: f64) -> f64 {
+        self.land.distance_to_town(x, z)
+    }
+    fn has_pads(&self) -> bool {
+        self.land.has_pads()
+    }
+    fn pad_at(&self, x: f64, z: f64) -> Option<f64> {
+        self.land.pad_at(x, z).map(|p| p - self.by)
+    }
 }
 
 /// The land's heights round (`x`, `z`) out to `r` m (every 2 m), lowered by `lower`: the cursor's ground, as a
@@ -361,6 +433,17 @@ impl LotView {
         }
         let css = self.build.css();
         let lower = self.drawn_lower();
+        // (The town the land is drawn under now, for the settler: another layout counted, `Town`.)
+        if let Some(ground) = &self.ground {
+            let now = ground.layout.laid_out();
+            let (was, laid) = g.land.town.get();
+            if !was.is_some_and(|w| std::ptr::eq(w, now)) {
+                let same = was.is_some_and(|w| ground.layout.same_layout(w));
+                g.land
+                    .town
+                    .set((Some(now), if same { laid } else { laid + 1 }));
+            }
+        }
         let mut asked = std::mem::take(&mut g.land.pending);
         {
             let tab = &mut g.land;
@@ -387,7 +470,7 @@ impl LotView {
                             let has = meta.is_some_and(|m| m.land.is_some());
                             let settle = host
                                 .land
-                                .map(|l| settler(l.laid_out(), tab.settled.clone()));
+                                .map(|_| settler(tab.town.clone(), tab.settled.clone()));
                             tab.mode.surveyed(
                                 land,
                                 (w.water, w.width, w.depth),
@@ -540,6 +623,8 @@ impl LotView {
                 };
                 // (The woods grown again where the land changed, once a stroke, an undo or a redo is done.)
                 let mut regrow = None;
+                // (The lawn's grass grounded again where the land changed, its colours too once done: box, colour.)
+                let mut grass = None;
                 if !crate::main_loop::setup::copy_rect(ground, &e.land, &rect) {
                     ground.set_land(lot, &renderer.gpu, Some(e.land.clone()));
                     regrow = Some(None);
@@ -576,12 +661,20 @@ impl LotView {
                             water.tiles_changed(&ground.layout, &tiles);
                         }
                         regrow = Some(Some(bx));
+                        grass = Some((bx, true));
                     }
                 } else {
                     let tiles = ground.stamp(lot, &renderer.gpu, rect);
                     if let Some(water) = &mut self.water {
                         water.tiles_changed(&ground.layout, &tiles);
                     }
+                    let bx = client_render::ground::tiles::Tiles::land_box(
+                        &ground.layout,
+                        &rect,
+                        client_scene::land_bake::CELL,
+                        0.0,
+                    );
+                    grass = Some((bx, false));
                 }
                 if let Some(water) = &mut self.water {
                     water.flow_changed(&ground.layout, rect, done);
@@ -592,6 +685,12 @@ impl LotView {
                 if regrow.is_some() {
                     street_on_land(self.ground.as_ref(), self.street.as_deref());
                     self.datum_moved(renderer);
+                }
+                // (After the datum: the grass is drawn at the datum as it is now.)
+                if let (Some((bx, colour)), Some(ground), Some(lot)) =
+                    (grass, &self.ground, &mut self.lot)
+                {
+                    grass_again(lot, ground, &renderer.gpu, bx, colour);
                 }
                 renderer.gate.scene_changed();
             }
@@ -687,7 +786,7 @@ fn script_frame(
         }
     } else if s.next < s.points.len() {
         s.frames.push(now - s.last);
-        let dt = ((now - s.last) / 1000.0).min(0.1);
+        let dt = s.dt.unwrap_or(((now - s.last) / 1000.0).min(0.1));
         let [x, z] = s.points[s.next];
         if let Some(rect) = e.move_to(x, z, dt) {
             host.land_changed(&rect, false);
@@ -760,16 +859,37 @@ impl LotView {
                 ),
                 _ => Value::Null,
             },
-            // (The ground as drawn at each point: what is built there, the terrain; the grass's not read.)
+            // (The ground as drawn at each point: what is built there, the terrain, and the grass's ground where a patch
+            // grows any: its plane, as the TS's `drawnAt`.)
             _ => {
                 let lower = self.drawn_lower();
                 let tiles = self.ground.as_ref().map(|g| &g.tiles);
+                let field = self
+                    .lot
+                    .as_ref()
+                    .and_then(|l| l.lawn.as_ref())
+                    .map(|l| &l.field);
+                let grass = |x: f64, z: f64| {
+                    let g = field?;
+                    let p = client_scene::nature::grass::GRASS.patch;
+                    let (i, j) = (((x - g.x0) / p).floor(), ((z - g.z0) / p).floor());
+                    if i < 0.0 || j < 0.0 || i >= g.pw as f64 || j >= g.pd as f64 {
+                        return None;
+                    }
+                    let n = j as usize * g.pw + i as usize;
+                    (g.patches[n] != 0).then(|| {
+                        let k = n * 3;
+                        f64::from(g.ground[k])
+                            + f64::from(g.ground[k + 1]) * (x - g.x0 - i * p)
+                            + f64::from(g.ground[k + 2]) * (z - g.z0 - j * p)
+                    })
+                };
                 Value::Array(
                     points()
                         .map(|(x, z)| {
                             let terrain = tiles.and_then(|t| t.drawn_at(x, z)).map(|h| h - lower);
                             let built = surface.map(|s| s.at(x, z) - lower);
-                            json!({ "built": built, "terrain": terrain, "grass": null })
+                            json!({ "built": built, "terrain": terrain, "grass": grass(x, z) })
                         })
                         .collect(),
                 )
@@ -869,6 +989,7 @@ impl LotView {
                             frames: Vec::new(),
                             stamps: Vec::new(),
                             last: f64::NAN,
+                            dt: num(5),
                             sent: None,
                         });
                         return None;

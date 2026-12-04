@@ -8,7 +8,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
-/// Spans kept (the TS kept 500).
+/// Spans kept, the newest (the TS kept 500).
 const MAX: usize = 500;
 /// Spans at or over this are `slowest` (the TS's 20 ms).
 const SLOW_MS: f64 = 20.0;
@@ -37,14 +37,16 @@ pub fn record(name: &str, start: f64, ms: f64, detail: Option<String>) {
     }
     SPANS.with(|s| {
         let mut s = s.borrow_mut();
-        if s.len() < MAX {
-            s.push(Span {
-                name: name.into(),
-                start,
-                ms,
-                detail,
-            });
+        // (The newest kept, the oldest let go: the TS's `entries.shift()`.)
+        if s.len() >= MAX {
+            s.remove(0);
         }
+        s.push(Span {
+            name: name.into(),
+            start,
+            ms,
+            detail,
+        });
     });
 }
 
