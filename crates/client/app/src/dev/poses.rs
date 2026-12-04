@@ -7,9 +7,9 @@
 //! Flags as the TS page has them: `only`, `cols`, `gap`, `focus` (an index, a label or an object id), `alpha`, `beta`,
 //! `radius`, `manual` (the page stands after its first 2 s, stepped at 1/30 s as `render.mjs` advances the TS's),
 //! `clip` (every resident plays it), `strip` (a filmstrip of `clip`: no stations), `stage`, `bottom`, `top`, `hair`,
-//! `plate`, `ground=0`.
-//! Not here: `labels` (no text in the scene), `seats` and `beds` (with their objects' clips held open),
-//! `renderer=webgl`, the `__poses` hooks.
+//! `plate`, `ground=0`, `labels=0`; the problems (a station asked for that is not there) in red at the top
+//! (`labels.rs`) and on the console.
+//! Not here: `seats` and `beds` (with their objects' clips held open), `renderer=webgl`, the `__poses` hooks.
 
 use super::query::Query;
 use client_base::content_index::Content;

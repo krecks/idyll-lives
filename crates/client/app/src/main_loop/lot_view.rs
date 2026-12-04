@@ -360,8 +360,15 @@ fn dig_rect(
 }
 
 /// The lights of the home `plot` on the storeys shown with `storey` in view, each at its storey's height over the
-/// ground's rows, and the rooms they keep to (`PlayCanvasRenderer.placeRoomLights`, `lamps.ts` `markRooms`).
-fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Content) -> LotLamps {
+/// ground's rows, and the rooms they keep to (`PlayCanvasRenderer.placeRoomLights`, `lamps.ts` `markRooms`). No lamp
+/// in a `closed` part (under its lid).
+fn lot_lamps(
+    world: &World,
+    [x, z, w, d]: [f64; 4],
+    storey: f64,
+    content: &Content,
+    closed: &[client_scene::flat_lids::ClosedPart],
+) -> LotLamps {
     let layout = StoreyLayout {
         depth: world.depth,
         storey_depth: world.storey_depth,
@@ -400,10 +407,20 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Conte
             0
         }
     };
+    // (A closed part's lamps are left out under its lid; its rooms keep their fill, as the TS's `house.build` rooms.)
     let mut lights = lamps::place_lights(
         world.objects.iter().map(|o| o.as_ref()),
         room_at,
-        in_view,
+        |tx, tz| {
+            let k = storey_of_row(&layout, tz);
+            in_view(tx, tz)
+                && !client_scene::flat_lids::in_closed(
+                    closed,
+                    tx + 0.5,
+                    tz - storey_row(&layout, k) + 0.5,
+                    k,
+                )
+        },
         &tiles,
         |def| content.object(def).and_then(|d| d.light.as_ref()),
     );
@@ -550,7 +567,7 @@ pub struct LotView {
     lids: Vec<(usize, f64)>,
     lids_at: LidsAt,
     /// The house's roofs (placement, storey under it), and whether they show over the storeys in view (`roofVisible`:
-    /// the walls up and the camera past `ROOF_MIN_DISTANCE`; drawn whole from the town view they all show).
+    /// the walls up and the camera past `ROOF_MIN_DISTANCE` or walking; drawn whole from the town view they all show).
     roofs: Vec<(usize, f64)>,
     roof_up: bool,
     pub(super) doors_heard: Vec<client_base::render_types::DoorSound>,
@@ -1500,7 +1517,7 @@ async fn build(
         plants.reserve_cards(&mut scene);
     }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
-    let lamps = lot_lamps(&world, plot, 0.0, &content);
+    let lamps = lot_lamps(&world, plot, 0.0, &content, &view.closed);
     // What Build mode picks: each thing shown, its first copy's placement (R-11).
     let mut things = Vec::new();
     for p in &contents.objects.placed {
@@ -2100,7 +2117,7 @@ async fn gallery(
             labels: (labels.into_iter())
                 .map(|(text, at)| crate::dev::labels::Label::tag(text, at))
                 .collect(),
-            buttons: Vec::new(),
+            ..Default::default()
         };
         let running = match people.is_empty() {
             true => None,
@@ -2181,6 +2198,8 @@ async fn dev_page(
             let (lawn, orbit, reach, bench, labels) =
                 poses_page(&mut scene, &spec, &assets).await?;
             words.labels = labels;
+            // (The problems' line on the page as well as on the console, `poses.ts`.)
+            words.problems = (!spec.problems.is_empty()).then(|| spec.problems.join("; "));
             let lawn = spec.ground.then_some(lawn);
             (
                 lawn,
@@ -2192,16 +2211,15 @@ async fn dev_page(
             )
         }
         crate::dev::Page::Clips(spec) => {
-            let (lawn, orbit, square, said) = clips_page(&mut scene, &spec, &assets).await?;
-            words = said;
-            let light = crate::dev::clips::Spec::lighting();
+            let (lawn, orbit, square, bench) = clips_page(&mut scene, &spec, &assets).await?;
+            words = bench.words.clone();
             (
                 Some(lawn),
                 orbit,
                 0.8,
                 0.02,
                 square,
-                crate::dev::Running::Still(light),
+                crate::dev::Running::Clips(Box::new(bench)),
             )
         }
     };
@@ -2214,9 +2232,9 @@ async fn dev_page(
         // (The residents' pages' own green; the others `pcStage.ts`'s.)
         let green = match running {
             crate::dev::Running::Characters(_) | crate::dev::Running::Poses(_) => crate::dev::LAWN,
-            crate::dev::Running::Still(_) | crate::dev::Running::Gallery(_) => {
-                crate::dev::clips::LAWN
-            }
+            crate::dev::Running::Still(_)
+            | crate::dev::Running::Gallery(_)
+            | crate::dev::Running::Clips(_) => crate::dev::clips::LAWN,
         };
         let lawn = scene.ground([0.0; 3], half, slot, colour(green));
         scene.place(lawn, &IDENTITY, flags::SHOWN);
@@ -2276,8 +2294,8 @@ async fn poses_page(
     ),
     String,
 > {
-    for p in &spec.problems {
-        web_sys::console::warn_1(&format!("poses: {p}").into());
+    if !spec.problems.is_empty() {
+        web_sys::console::warn_1(&format!("poses: {}", spec.problems.join("; ")).into());
     }
     let content = Rc::new(Content::new(&content(&spec.page).await?).map_err(|e| e.to_string())?);
     let layout = crate::dev::poses::layout(spec, &content);
@@ -2328,10 +2346,9 @@ async fn poses_page(
     ))
 }
 
-/// The clips page's models (`debug/clips.ts`, D-03), each part posed by its file's clips as `clipBench.ts` plays them
-/// (held at `t`; else as at the page's first moment), placed in rows: the lawn's size, the orbit and the sun map's
-/// reach. shortcut: framed for a 16:9 canvas (the page is built before its canvas is known); a page of another shape
-/// gives `radius=`.
+/// The clips page's models (`debug/clips.ts`, D-03), each part posed by its file's clips as `clipBench.ts` plays them,
+/// placed in rows: the lawn's size, the orbit, the sun map's reach and the bench that runs them. shortcut: framed for a
+/// 16:9 canvas (the page is built before its canvas is known); a page of another shape gives `radius=`.
 #[cfg(feature = "dev")]
 async fn clips_page(
     scene: &mut Scene,
@@ -2342,14 +2359,11 @@ async fn clips_page(
         (f64, f64),
         (f64, f64, f64, [f64; 3]),
         f64,
-        crate::dev::labels::Words,
+        crate::dev::clips::Bench,
     ),
     String,
 > {
-    use crate::dev::labels::{Label, Words};
-    use client_scene::math::multiply;
-    use client_scene::model_clips::{Playing, part_pose};
-    use client_scene::object_motion::bench::{Kind, shown_clips, times};
+    use crate::dev::clips::{Bench, Benched, Model};
     let keys: Vec<String> = if spec.keys.is_empty() {
         // (In the manifests' order, as `assets.keys('model')`.)
         (assets.order.iter())
@@ -2365,141 +2379,73 @@ async fn clips_page(
         spec.keys.clone()
     };
     // Each model: its parts' templates, what is known of it (its clips), the entry's motions, its box.
-    let mut benches = Vec::new();
+    let mut made = Vec::new();
     for key in &keys {
         let value = assets.entries.get(key).ok_or(format!("no model {key}"))?;
         let (templates, info) = dev_model(scene, assets, key).await?;
         let size = info.outline.as_ref().map_or(
-            crate::dev::clips::Model {
+            Model {
                 lo: [-0.5, 0.0, -0.5],
                 hi: [0.5, 0.0, 0.5],
             },
-            |o| crate::dev::clips::Model {
+            |o| Model {
                 lo: [o.min_x, info.bottom.unwrap_or(0.0), o.min_z],
                 hi: [o.max_x, info.height, o.max_z],
             },
         );
-        benches.push((templates, info, value.get("motions").cloned(), size));
+        made.push((key, templates, info, value.get("motions").cloned(), size));
     }
-    let models: Vec<_> = benches.iter().map(|b| b.3).collect();
+    let models: Vec<_> = made.iter().map(|m| m.4).collect();
     let layout = crate::dev::clips::layout(&models, spec.cols);
-    // A part posed: at the held time, or with every clip open (for the framing). None: it does not move.
-    let posed = |info: &client_scene::objects::TemplateInfo,
-                 motions: Option<&Value>,
-                 k: usize,
-                 open: bool|
-     -> Option<[f64; 16]> {
-        let motion = info.motion.as_ref()?;
-        let part = *motion.parts.get(k)?;
-        if part < 0 {
-            return None;
-        }
-        let shown = shown_clips(&motion.clips, motions);
-        let playing: Vec<Playing> = if open {
-            (shown.iter())
-                .map(|c| Playing {
-                    clip: c.clip,
-                    time: c.clip.duration,
-                    kind: None,
-                })
-                .collect()
-        } else {
-            let at = times(&shown, 0.0, spec.clip.as_deref(), spec.hold).at;
-            (shown.iter())
-                .filter_map(|c| {
-                    let time = at.iter().find(|(n, _)| n == c.name)?.1;
-                    let kind = (c.playing.kind == Kind::Growth).then_some("growth");
-                    Some(Playing {
-                        clip: c.clip,
-                        time,
-                        kind,
-                    })
-                })
-                .collect()
-        };
-        let mut out = [0f32; 16];
-        part_pose(&playing, f64::from(part), &mut out, 0).then(|| out.map(f64::from))
-    };
+    let mut benched = Vec::new();
     let mut corners = Vec::new();
-    for ((templates, info, motions, _), at) in benches.iter().zip(&layout.at) {
+    for ((key, templates, info, motions, size), at) in made.into_iter().zip(&layout.at) {
         let mut place = IDENTITY;
         (place[12], place[14]) = (at[0], at[1]);
+        // (Its name in front of its outline.)
+        let (x, z) = match info.outline {
+            Some(_) => ((size.lo[0] + size.hi[0]) / 2.0, size.hi[2]),
+            None => (0.0, 0.5),
+        };
+        let mut m = Benched {
+            name: key.trim_start_matches("model.").to_string(),
+            info,
+            motions,
+            place,
+            parts: Vec::new(),
+            label: [at[0] + x, 0.0, at[1] + z + 0.12],
+        };
+        m.parts = vec![0; templates.len()];
+        // At the page's first moment, and with every clip open (for the framing).
+        let rest = m.pose(0.0, spec.clip.as_deref(), spec.hold, false).0;
+        let open = m.pose(0.0, None, None, true).0;
         for (k, &t) in templates.iter().enumerate() {
-            let mut m = place;
-            if let Some(pose) = posed(info, motions.as_ref(), k, false) {
-                multiply(&pose, &place, &mut m);
-            }
-            scene.place(t, &m, flags::SHOWN | flags::CASTS_SUN);
+            m.parts[k] = scene.placed.len();
+            scene.place(t, &rest[k], flags::SHOWN | flags::CASTS_SUN);
             let (lo, hi) = scene.bounds(t);
-            let mut open = place;
-            if let Some(pose) = posed(info, motions.as_ref(), k, true) {
-                multiply(&pose, &place, &mut open);
-            }
-            for m in [place, open] {
+            for q in [place, open[k]] {
                 for c in 0..8 {
                     let p =
                         [0, 1, 2].map(|i| f64::from(if c >> i & 1 == 0 { lo[i] } else { hi[i] }));
                     corners.push(
                         [0, 1, 2]
-                            .map(|j| p[0] * m[j] + p[1] * m[4 + j] + p[2] * m[8 + j] + m[12 + j]),
+                            .map(|j| p[0] * q[j] + p[1] * q[4 + j] + p[2] * q[8 + j] + q[12 + j]),
                     );
                 }
             }
         }
+        benched.push(m);
     }
     let (target, radius) =
         crate::dev::clips::frame(spec, &models, &layout, &corners, 16.0 / 9.0, 0.8);
     let lawn = (layout.widest + 8.0, layout.depth + 8.0);
     let square = layout.widest.hypot(layout.depth) / 2.0 + 2.0;
-    // Each model's name in front of it (with the clip whose turn it is), and the page's buttons: Play or Pause, Rest,
-    // Open, then one a clip name and one for all of them (the one playing on). shortcut: the buttons are drawn, not
-    // pressed (the page is a still picture: its parts are placed once; `t` and `clip` in the address do what they
-    // would); upgrade when the page runs its clips.
-    let mut words = Words::default();
-    let mut names: Vec<&str> = Vec::new();
-    for (((_, info, motions, size), at), key) in benches.iter().zip(&layout.at).zip(&keys) {
-        let key = key.trim_start_matches("model.");
-        let shown = info
-            .motion
-            .as_ref()
-            .map_or(Vec::new(), |m| shown_clips(&m.clips, motions.as_ref()));
-        for c in &shown {
-            if !names.contains(&c.name) {
-                names.push(c.name);
-            }
-        }
-        let turn = times(&shown, 0.0, spec.clip.as_deref(), spec.hold).turn;
-        let text = match (shown.is_empty(), turn) {
-            (true, _) => format!("{key} (no clips)"),
-            (false, Some(turn)) => format!("{key} \u{b7} {turn}"),
-            (false, None) => key.to_string(),
-        };
-        let (x, z) = match info.outline {
-            Some(_) => ((size.lo[0] + size.hi[0]) / 2.0, size.hi[2]),
-            None => (0.0, 0.5),
-        };
-        if spec.labels {
-            words.labels.push(Label {
-                text,
-                at: [at[0] + x, 0.0, at[1] + z + 0.12],
-                kind: crate::dev::labels::Kind::Pill,
-            });
-        }
-    }
-    let button = |text: &str, on: bool| Some((text.to_string(), on));
-    words.buttons = vec![
-        button(if spec.hold.is_some() { "Play" } else { "Pause" }, false),
-        button("Rest", false),
-        button("Open", false),
-        None,
-        button("All clips", spec.clip.is_none()),
-    ];
-    for name in names {
-        words
-            .buttons
-            .push(button(name, spec.clip.as_deref() == Some(name)));
-    }
-    Ok((lawn, (spec.alpha, spec.beta, radius, target), square, words))
+    Ok((
+        lawn,
+        (spec.alpha, spec.beta, radius, target),
+        square,
+        Bench::new(benched, spec),
+    ))
 }
 
 /// What the game says of itself for the screens (U-06): the clock, the player's household and who lives in it.
@@ -2559,7 +2505,9 @@ impl LotView {
     /// scene is drawn.
     #[cfg(feature = "dev")]
     pub fn dev_words(&self) -> Option<(&crate::dev::labels::Words, crate::dev::labels::Lens)> {
-        let words = self.words.as_ref().filter(|w| !w.is_empty())?;
+        let words = (self.running.as_ref().and_then(crate::dev::Running::words))
+            .or(self.words.as_ref())
+            .filter(|w| !w.is_empty())?;
         let (alpha, beta, radius, target, fov, _) = self.pose?;
         self.lot.as_ref()?;
         let eye = [
@@ -2574,6 +2522,14 @@ impl LotView {
             size: self.build.css(),
         };
         Some((words, lens))
+    }
+
+    /// A button of the dev page's words pressed (its index in `Words::buttons`).
+    #[cfg(feature = "dev")]
+    pub fn dev_press(&mut self, n: usize) {
+        if let Some(running) = &mut self.running {
+            running.press(n);
+        }
     }
 
     /// The previews dev page (`?dev=previews`) is shown.
@@ -2632,7 +2588,7 @@ impl LotView {
                 dark,
             );
             if let (Some(state), Some(content)) = (&mut self.lamps, &self.content) {
-                state.placed = lot_lamps(&world, view.plot, storey, content);
+                state.placed = lot_lamps(&world, view.plot, storey, content, &view.closed);
                 state.levels.set_dimmed(state.placed.dimmed.clone());
                 state.order.clear();
                 // (The glows again: a storey down to the basement or up from it lights them by day or not.)
@@ -4399,8 +4355,9 @@ impl LotView {
         // From the town view (past `TOWN_FROM`) the house in view stands whole, its walls up and its roof on, like the
         // houses round it, the things in its rooms out of sight (`townWhole`).
         let whole = self.town.1 > TOWN_FROM;
-        // (The roofs over the storeys in view with the walls up, the camera past `ROOF_MIN_DISTANCE`: `roofVisible`.)
-        let roof_up = self.town.1 > ROOF_MIN_DISTANCE
+        // (The roofs over the storeys in view with the walls up, the camera past `ROOF_MIN_DISTANCE` or a walker's eyes
+        // (under it): `roofVisible`.)
+        let roof_up = (self.town.1 > ROOF_MIN_DISTANCE || self.play.walking())
             && self.game.as_ref().is_some_and(|g| g.walls == WallMode::Up);
         if whole != self.whole || roof_up != self.roof_up {
             (self.whole, self.roof_up) = (whole, roof_up);
@@ -4504,12 +4461,16 @@ impl LotView {
             self.upload_bytes(),
         );
         let lot = self.lot.as_mut().expect("made");
+        // (A dev page's things moving: another frame.)
         #[cfg(feature = "dev")]
-        if let Some(running) = &mut self.running
-            && running.tick(lot, &renderer.gpu, &camera, h, dt)
-        {
+        let dev_moved = (self.running.as_mut())
+            .is_some_and(|running| running.tick(lot, &renderer.gpu, &camera, h, dt));
+        #[cfg(feature = "dev")]
+        if dev_moved {
             renderer.gate.scene_changed();
         }
+        #[cfg(not(feature = "dev"))]
+        let dev_moved = false;
         // The bench's walls (`__bench.pose` `walls`), else the game's default: cut away.
         let mirror_cam = held
             .0
@@ -4738,8 +4699,10 @@ impl LotView {
                         seed: Vec::new(),
                         seed_count: 0,
                         calm: self.reduced_motion,
-                        // (The viewed house's roof: drawn whole from the town view, or with the walls up.)
-                        roof: self.whole || self.roof_up,
+                        // (The viewed house's roof as drawn (whole from the town view, or with the walls up), with a
+                        // storey above ground in view: `roofShown() && storey >= 0`.)
+                        roof: (self.whole || self.roof_up)
+                            && self.storey_shown.is_some_and(|k| k >= 0.0),
                     });
                     changed |= life.view.flush(
                         lot,
@@ -4849,7 +4812,10 @@ impl LotView {
             renderer.shown_ms(),
         );
         // (A camera still moving, the orbit's inertia, or things moving: another frame.)
-        let moving = moved || animating || self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
+        let moving = moved
+            || animating
+            || dev_moved
+            || self.now.as_ref().is_some_and(|(c, ..)| *c != camera);
         if let Some(state) = &mut self.lamps {
             let many = renderer.quality.settings.clustered_lamps;
             let mut lit = Lighting::default();
@@ -5560,5 +5526,64 @@ mod tests {
         };
         assert!(near(opening_alpha(&alone, home, true), PI * (0.5 - 0.12)));
         assert_eq!(opening_alpha(&alone, [40.0, 0.0, 10.0, 10.0], true), None);
+    }
+
+    /// A closed part's lamps are left out (under its lid), its room keeping its dim fill as the TS's; the open part's
+    /// lamp shines (`placeRoomLights`'s `inView`).
+    #[test]
+    fn a_closed_parts_lamp_is_left_out_under_its_lid() {
+        use client_scene::flat_lids::{ClosedPart, TileRect};
+        let content = Content::new(client_base::testing::merged_content()).expect("content");
+        let lamp = |id: f64, x: f64| {
+            Rc::new(
+                serde_json::from_value::<client_base::protocol_build::ObjectPlacement>(
+                    serde_json::json!({ "id": id, "def": "lamp", "x": x, "z": 1, "rot": 0, "w": 1, "d": 1,
+                        "quality": 1 }),
+                )
+                .expect("a lamp"),
+            )
+        };
+        // Room 1 on x 0..4, room 2 on x 4..8, rows 0..4; a lamp in each.
+        let rooms: Vec<u16> = (0..32).map(|i| if i % 8 < 4 { 1 } else { 2 }).collect();
+        let world = World {
+            width: 8.0,
+            depth: 4.0,
+            rooms: Rc::new(rooms),
+            objects: Rc::new(vec![lamp(1.0, 1.0), lamp(2.0, 5.0)]),
+            ..World::default()
+        };
+        let plot = [0.0, 0.0, 8.0, 4.0];
+        let kinds = |l: &LotLamps| {
+            let mut k: Vec<_> = l.lights.iter().map(|l| (l.room, l.fill)).collect();
+            k.sort_unstable();
+            k
+        };
+        assert_eq!(
+            kinds(&lot_lamps(&world, plot, 0.0, &content, &[])),
+            [(1, false), (2, false)]
+        );
+        let closed = [ClosedPart {
+            plot: 7.0,
+            storey: 0.0,
+            rects: vec![TileRect {
+                x: 4.0,
+                z: 0.0,
+                w: 4.0,
+                d: 4.0,
+            }],
+        }];
+        assert_eq!(
+            kinds(&lot_lamps(&world, plot, 0.0, &content, &closed)),
+            [(1, false), (2, true)]
+        );
+        // (Another storey's part closes nothing here.)
+        let upstairs = [ClosedPart {
+            storey: 1.0,
+            ..closed[0].clone()
+        }];
+        assert_eq!(
+            kinds(&lot_lamps(&world, plot, 0.0, &content, &upstairs)),
+            [(1, false), (2, false)]
+        );
     }
 }
