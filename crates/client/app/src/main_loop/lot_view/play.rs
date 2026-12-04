@@ -130,8 +130,8 @@ pub struct Play {
     pub ms: [f64; 2],
     /// Interface sounds asked for so far.
     sounds: u32,
-    /// The world the sound last took in (`sound::Hub::set_world`).
-    sound_world: Option<Rc<World>>,
+    /// The world the sound last took in (`sound::Hub::set_world`), and the lot in view then.
+    sound_world: Option<(Rc<World>, Option<[f64; 4]>)>,
     /// The director's shots, walk mode's views and steers performed (G-12's counts in `__gameStats`).
     shots: u32,
     walk_views: u32,
@@ -569,8 +569,20 @@ impl LotView {
         if !sound::ready() {
             return;
         }
+        // (A world that changed only in what the sound does not read, the cars or the residents, is not taken in
+        // again: the same parts make the same sounds.)
+        if let Some(world) = &self.world
+            && let Some((w, v)) = &mut g.sound_world
+            && !Rc::ptr_eq(w, world)
+            && *v == self.viewing
+            && sounds_alike(w, world)
+        {
+            *w = world.clone();
+        }
         if let (Some(world), Some(content)) = (&self.world, &self.content)
-            && g.sound_world.as_ref().is_none_or(|w| !Rc::ptr_eq(w, world))
+            && g.sound_world
+                .as_ref()
+                .is_none_or(|(w, _)| !Rc::ptr_eq(w, world))
         {
             let view = self
                 .viewing
@@ -593,7 +605,7 @@ impl LotView {
                 meta: world.meta.as_deref(),
             };
             if sound::with(|h| h.set_world(content, &view_of, view)).is_some() {
-                g.sound_world = Some(world.clone());
+                g.sound_world = Some((world.clone(), self.viewing));
             }
         }
         let (target, _) = {
@@ -1910,5 +1922,53 @@ impl Report<'_> {
             inbox.borrow_mut().push(Done::Report(done));
             wake();
         });
+    }
+}
+
+/// Whether two worlds are alike in all the sound reads of them (`WorldView`): their parts the same.
+fn sounds_alike(a: &World, b: &World) -> bool {
+    fn same<T>(a: &Option<Rc<T>>, b: &Option<Rc<T>>) -> bool {
+        match (a, b) {
+            (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        }
+    }
+    a.version == b.version
+        && (a.width, a.depth, a.storeys, a.storey_depth, a.basement)
+            == (b.width, b.depth, b.storeys, b.storey_depth, b.basement)
+        && Rc::ptr_eq(&a.rooms, &b.rooms)
+        && Rc::ptr_eq(&a.objects, &b.objects)
+        && same(&a.floors, &b.floors)
+        && same(&a.meta, &b.meta)
+}
+
+#[cfg(test)]
+mod sound_tests {
+    use super::*;
+
+    /// A world whose cars changed sounds alike; one whose things or rooms changed does not.
+    #[test]
+    fn only_the_parts_the_sound_reads_count() {
+        let a = World::default();
+        let cars = World {
+            cars: Some(Rc::new(Vec::new())),
+            ..a.clone()
+        };
+        assert!(sounds_alike(&a, &a.clone()) && sounds_alike(&a, &cars));
+        let things = World {
+            objects: Rc::new(Vec::new()),
+            ..a.clone()
+        };
+        let rooms = World {
+            rooms: Rc::new(vec![0]),
+            ..a.clone()
+        };
+        let version = World {
+            version: 1.0,
+            ..a.clone()
+        };
+        assert!(
+            !sounds_alike(&a, &things) && !sounds_alike(&a, &rooms) && !sounds_alike(&a, &version)
+        );
     }
 }

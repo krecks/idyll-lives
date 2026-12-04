@@ -3,4 +3,4 @@
 
 mod commands;
 mod directors;
-mod scene;
+pub(crate) mod scene;
