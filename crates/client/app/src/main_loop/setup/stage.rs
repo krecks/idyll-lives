@@ -69,6 +69,10 @@ pub struct Stage {
     in_place: bool,
     pending: Option<(web_sys::MessagePort, String, f64)>,
     restarted: Option<u32>,
+    /// The edited town shown from the editor's settled draft while its game starts behind it (`draft`): how many towns
+    /// the view had put on screen then; and, once it is up, its game still to start (`restart` takes its town file).
+    drafted: Option<u32>,
+    behind: bool,
     /// The tags to take the remade town's lots, without the shot it frames again (the camera stays put).
     retake: bool,
     key: Option<String>,
@@ -163,6 +167,7 @@ impl Stage {
     pub fn making(&mut self, key: &str) {
         self.view = None;
         (self.in_place, self.pending, self.restarted, self.retake) = (false, None, None, false);
+        (self.drafted, self.behind) = (None, false);
         self.key = Some(key.to_string());
         self.shown = false;
         self.first = None;
@@ -182,12 +187,26 @@ impl Stage {
         self.key = Some(key.to_string());
         (self.shown, self.first) = (false, None);
         (self.in_place, self.pending, self.restarted) = (true, None, None);
+        (self.drafted, self.behind) = (None, false);
+    }
+
+    /// The town of `key` remade in place (`remaking`) shown from the editor's settled draft (`preview`: the settle's
+    /// `preview_world`) while its game starts behind it, as the TS's stage shows the settle's preview: up once the view
+    /// has taken it on in place. Nothing where the view cannot (then it is up with its game's town, as before).
+    pub fn draft(&mut self, key: &str, preview: client_base::protocol_world::WorldStructure) {
+        if self.in_place(key)
+            && self.restarted.is_none()
+            && let Some(view) = &mut self.view
+            && view.stage_draft(preview)
+        {
+            self.drafted = Some(view.remade());
+        }
     }
 
     /// Whether the town of `key` is made in the place of the one on screen (`remaking`; else a new game of it is made,
     /// `start`).
     pub fn in_place(&self, key: &str) -> bool {
-        self.is(key) && self.in_place
+        self.is(key) && (self.in_place || self.behind)
     }
 
     /// The town file of the town remade in place (`in_place`): its game started in the view's place as soon as the
@@ -200,12 +219,23 @@ impl Stage {
     }
 
     fn restart_due(&mut self) {
+        // (A draft taken on is shown first: its game's town, coming meanwhile, would be laid while the draft's chunks
+        // still stream, and the town shown only once both are.)
+        if self.drafted.is_some() && self.view.as_ref().is_some_and(|v| v.stage_drafting()) {
+            return;
+        }
         if let (Some((port, lot, seed)), Some(view)) = (&self.pending, &mut self.view)
             && view.stage_restart(port, lot, *seed)
         {
             self.restarted = Some(view.remade());
-            self.pending = None;
+            (self.pending, self.behind) = (None, false);
         }
+    }
+
+    /// The town on screen is a draft's, or its game's town is still being taken on (bench builds: shots wait for it).
+    #[cfg(feature = "bench")]
+    pub fn behind(&self) -> bool {
+        self.behind || self.view.as_ref().is_some_and(|v| v.stage_behind())
     }
 
     /// The game drawing the town on screen: the one shown, or the one an edited town is made in the place of.
@@ -673,7 +703,8 @@ impl Stage {
         // two rather than ten, U-08B.)
         view.settling = !self.shown;
         // (A town remade in place is up once the view has made the new world's lot, U-07H.)
-        let up = match (self.in_place, self.restarted) {
+        // (Or its draft, its game still starting behind it.)
+        let up = match (self.in_place, self.drafted.or(self.restarted)) {
             (false, _) => view.shown(),
             (true, Some(n)) => view.remade() > n,
             (true, None) => false,
@@ -682,7 +713,9 @@ impl Stage {
             let first = *self.first.get_or_insert(now);
             self.shown = !view.busy() || now - first >= SETTLE_MAX_MS;
             if self.shown && self.in_place {
-                (self.in_place, self.restarted, self.retake) = (false, None, true);
+                self.behind = self.restarted.is_none();
+                (self.in_place, self.restarted, self.drafted, self.retake) =
+                    (false, None, None, true);
             }
         }
         let shot = match focus {
@@ -723,11 +756,10 @@ impl Stage {
             self.framed = true;
             self.scene.attach(&TownLook::of_world(&world));
         }
-        // (A town edited: the tags take its lots; the shot it frames again is not taken: the camera stays put.)
+        // (A town edited: the tags take its lots; the same shot is not framed again, the camera stays put; a shot asked
+        // meanwhile, a resize's, is still taken.)
         if std::mem::take(&mut self.retake) {
-            let look = TownLook::of_world(&world);
-            self.scene.attach(&look);
-            let _ = self.scene.apply(&look, size, now, reduced);
+            self.scene.relabel(&TownLook::of_world(&world));
         }
         if let Some((shot, cut)) = self
             .scene

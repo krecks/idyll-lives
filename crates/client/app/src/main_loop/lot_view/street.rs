@@ -228,6 +228,7 @@ pub(super) fn retake(
     world: &World,
     plot: Option<[f64; 4]>,
     (assets, content, looks): (&Rc<Assets>, &Rc<Content>, &HouseLooks),
+    surface: Option<client_worldgen::built_surface::BuiltSurface<'static>>,
 ) {
     let focus = world
         .plots
@@ -240,5 +241,6 @@ pub(super) fn retake(
         focus,
         move || source(a, c, l),
         true,
+        surface,
     );
 }

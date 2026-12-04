@@ -228,13 +228,47 @@ impl super::LotView {
             self.wake.clone(),
         ));
         drop(l);
-        // (Its first world is taken on in place where it can be: `relay_town`.)
-        self.relay = true;
+        // (Its first world is taken on in place where it can be: `relay_town`; the game before sends no more.)
+        (self.relay, self.drafted) = (true, false);
         (self.viewed, self.game, self.sims_due, self.sims_running) = (false, None, None, false);
         self.early.clear();
         self.story = super::Story::default();
         (self.town_lots, self.cars_of, self.signals_of) = (None, None, None);
         true
+    }
+
+    /// New game's stage's town edited, shown from the editor's settled draft (`preview`, `draft_world`) while its game
+    /// starts behind it (`stage_restart`; the TS's stage shows the settle's preview): taken on in place at the next frame
+    /// as the game's own town is, the game before heard no more. False (nothing done) where it cannot be.
+    pub fn stage_draft(&mut self, preview: client_base::protocol_world::WorldStructure) -> bool {
+        let sim = self.stage_sim.as_ref().or(self.world.as_ref());
+        let (Some(sim), Some(view)) = (sim, self.viewing) else {
+            return false;
+        };
+        if !self.viewed
+            || !self.stage_lots.is_empty()
+            || self.relaying.is_some()
+            || self.builds.busy()
+            || self.next.is_some()
+        {
+            return false;
+        }
+        let Some(world) = draft_world(preview, sim, view) else {
+            return false;
+        };
+        (self.stage_draft, self.drafted) = (Some(Rc::new(world)), true);
+        true
+    }
+
+    /// A draft taken on (or to be) whose game has not been started since.
+    pub fn stage_drafting(&self) -> bool {
+        self.drafted
+    }
+
+    /// A draft on screen whose game's town is not yet in, or a town being taken on in place.
+    #[cfg(feature = "bench")]
+    pub fn stage_behind(&self) -> bool {
+        self.drafted || self.relay || self.relaying.is_some() || self.stage_draft.is_some()
     }
 
     /// New game's stage's lots laid otherwise than its simulation has them (U-07R: step 5's empty lot, a garden of
@@ -380,11 +414,11 @@ impl super::LotView {
 
 /// New game's stage's edited town taken on in place of the one on screen (U-07H; `TownOverview.build`'s partial
 /// rebuild and the landscape's `refreshLawn` in the TS), a part a frame so no frame is long (U-07J; the TS's
-/// `showTown` is sliced too): the street laid out again, its chunks the edit changed planned again (`relay_town`; the
-/// frames' streaming uploads them meanwhile), then the ground's roads and pads drawn again where lots came, went or
-/// moved, then the lawn's town mask made again where it could differ (`relaid_changes`) and its patches settled on the
-/// pads there (`Relaying::step`). The lot in view, the woods, the water and the sky stay (the TS keeps its nature
-/// too).
+/// `showTown` is sliced too): the ground's roads and pads drawn again where lots came, went or moved, and the street
+/// laid out again on the surface the ground solved, its chunks the edit changed planned again (`relay_town`; the
+/// frames' streaming uploads them meanwhile), then the lawn's town mask made again where it could differ
+/// (`relaid_changes`) and its patches settled on the pads there (`Relaying::step`). The lot in view, the woods, the
+/// water and the sky stay (the TS keeps its nature too).
 pub(super) struct Relaying {
     pub world: Rc<World>,
     /// The lot in view drawn by the street as every other lot (its house, things and garden on the lot out of sight):
@@ -392,25 +426,30 @@ pub(super) struct Relaying {
     pub handed: bool,
     /// The lot in view's pad: the lawn's patches were lowered by it when made (`lawn_parts`).
     datum: f32,
-    /// The land the ground is laid again on, till it is (the second part).
-    land: Option<&'static client_base::protocol_world::WorldStructure>,
     /// Where the ground changed (m).
     changed: Option<[f64; 4]>,
 }
 
-/// `Relaying`'s first part, the street: None (nothing done) where the town cannot be taken on in place: no ground or
-/// street to take it on, another land, or the street is not streamed; then the lot is built as any world is. The lot in
-/// view changed (its house, things or size; or `handed` before) is handed to the street (`Relaying::handed`).
+/// `Relaying`'s first part, the ground and the street: None (nothing done) where the town cannot be taken on in place:
+/// no ground or street to take it on, another land, or the street is not streamed; then the lot is built as any world
+/// is. The lot in view changed (its house, things or size; or `handed` before) is handed to the street
+/// (`Relaying::handed`); a draft's never is (`draft_world`).
 #[allow(clippy::type_complexity)]
 pub(super) fn relay_town(
     world: &Rc<World>,
     view: Option<&ViewRect>,
     was: Option<&World>,
-    (builds, stream, handed): (&client_render::world::ladder::Builds<Rc<World>>, bool, bool),
-    (lot, ground, street): (
+    (builds, stream, handed, draft): (
+        &client_render::world::ladder::Builds<Rc<World>>,
+        bool,
+        bool,
+        bool,
+    ),
+    (lot, ground, street, gpu): (
         &mut Option<client_render::lot::Lot>,
         &mut Option<client_render::ground::Ground<'static>>,
         &Option<Rc<RefCell<client_render::street::Street>>>,
+        &client_render::device::Gpu,
     ),
     (assets, content, looks): (
         &Option<Rc<super::Assets>>,
@@ -418,9 +457,9 @@ pub(super) fn relay_town(
         &Option<client_scene::house::HouseLooks>,
     ),
 ) -> Option<Relaying> {
-    let (Some(_), Some(ground), Some(street), Some(assets), Some(content), Some(looks)) = (
-        lot.as_ref(),
-        ground.as_ref(),
+    let (Some(lot), Some(ground), Some(street), Some(assets), Some(content), Some(looks)) = (
+        lot.as_mut(),
+        ground.as_mut(),
         street,
         assets,
         content,
@@ -433,7 +472,8 @@ pub(super) fn relay_town(
     if !stream || builds.view() != Some(v) {
         return None;
     }
-    let handed = handed || !same_lot(was, world, plot);
+    // (A draft's lot in view is its game's till that is in, `draft_world`.)
+    let handed = handed || !draft && !same_lot(was, world, plot);
     let land = super::land_structure(world);
     if !ground.layout.can_relay(&land) {
         return None;
@@ -442,24 +482,26 @@ pub(super) fn relay_town(
     let datum = ground.looks.datum as f32;
     // shortcut: the land's world is leaked, as `land_ground` leaks one a build (the layout borrows it).
     let land: &'static client_base::protocol_world::WorldStructure = Box::leak(Box::new(land));
-    // (The street first: its chunks stream in while the ground and the lawn are laid again.)
+    // (The ground, then the street on the surface it solved, in this frame: the street's chunks stream in while the
+    // lawn is laid again.)
+    let changed = ground.relay(lot, gpu, land);
     super::street::retake(
         street,
         world,
         (!handed).then_some(plot),
         (assets, content, looks),
+        ground.layout.surface.clone(),
     );
     Some(Relaying {
         world: world.clone(),
         handed,
         datum,
-        land: Some(land),
-        changed: None,
+        changed,
     })
 }
 
 impl Relaying {
-    /// The next part (the ground, then the lawn). True once all are done.
+    /// The second part, the lawn. True once done.
     pub(super) fn step(
         &mut self,
         (lot, ground): (
@@ -472,10 +514,6 @@ impl Relaying {
         let (Some(lot), Some(ground)) = (lot.as_mut(), ground.as_mut()) else {
             return true;
         };
-        if let Some(land) = self.land.take() {
-            self.changed = ground.relay(lot, gpu, land);
-            return false;
-        }
         let Some(lawn) = &mut lot.lawn else {
             return true;
         };
@@ -517,6 +555,338 @@ impl Relaying {
         }
         true
     }
+}
+
+/// New game's stage's town as the editor's settle laid it (`preview`: its `preview_world`, the town the TS's stage
+/// shows), on screen while its game starts behind it (`stage_draft`): the game's town on screen (`sim`) with the lots
+/// the edit took away gone, those it laid (another lot, or one laid otherwise) put in from the preview (their ground
+/// storey: the game lays the rest), the lots it left as the game has them, so only what the edit changed is drawn
+/// again when the game's own town comes. None where the draft would show another town: another size or roads, or the
+/// lot in view (`view`: x, z, w, d) changed (it stays the game's: its things are drawn by the lot, not the street).
+pub(super) fn draft_world(
+    preview: client_base::protocol_world::WorldStructure,
+    sim: &World,
+    view: [f64; 4],
+) -> Option<World> {
+    use client_base::protocol_build::Axis;
+    use client_base::protocol_town::PlotInfo;
+    let roads = |m: Option<&client_base::protocol_town::WorldMeta>| m.map(|m| m.roads.clone());
+    let rows = sim.storey_depth.unwrap_or(sim.depth).max(1.0);
+    if (preview.width, preview.depth, roads(preview.meta.as_ref()))
+        != (sim.width, rows, roads(sim.meta.as_deref()))
+    {
+        return None;
+    }
+    let rect = |p: &PlotInfo| [p.x, p.z, p.w, p.d];
+    fn hash_of(t: &impl std::hash::Hash) -> u64 {
+        use std::hash::Hasher;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        t.hash(&mut h);
+        h.finish()
+    }
+    // (What stands on each lot's ground storey, in order: an item where it is and what it is, hashed.)
+    let on_lots = |plots: &[PlotInfo], items: &mut dyn Iterator<Item = (f64, f64, u64)>| {
+        let (w, d) = (sim.width as usize, rows as usize);
+        let mut owner = vec![usize::MAX; w * d];
+        for (i, q) in plots.iter().enumerate() {
+            for z in (q.z.max(0.0) as usize)..((q.z + q.d) as usize).min(d) {
+                for x in (q.x.max(0.0) as usize)..((q.x + q.w) as usize).min(w) {
+                    owner[z * w + x] = i;
+                }
+            }
+        }
+        let mut lots = vec![Vec::new(); plots.len()];
+        for (x, z, item) in items {
+            let (x, z) = (x.floor(), z.floor());
+            if x >= 0.0
+                && z >= 0.0
+                && (x as usize) < w
+                && (z as usize) < d
+                && let Some(l) = lots.get_mut(owner[z as usize * w + x as usize])
+            {
+                l.push(item);
+            }
+        }
+        for l in &mut lots {
+            l.sort_unstable();
+        }
+        lots
+    };
+    // (A thing where it stands and what it is: the game rolls its wear, value and colours; a turn of 0 is none.)
+    let thing = |o: &client_base::protocol_build::ObjectPlacement| {
+        let z = |v: Option<[f64; 2]>| v.map(|[a, b]| [(a + 0.0).to_bits(), (b + 0.0).to_bits()]);
+        let bits = |v: Option<f64>| v.map(f64::to_bits);
+        let t = (
+            &o.def,
+            [o.x, o.z, o.rot, o.w, o.d].map(f64::to_bits),
+            bits(o.turn.filter(|t| *t != 0.0)),
+            (z(o.offset), z(o.size), bits(o.tall)),
+        );
+        (o.x, o.z, hash_of(&t))
+    };
+    let sim_things = on_lots(&sim.plots, &mut sim.objects.iter().map(|o| thing(o)));
+    let draft_things = on_lots(&preview.plots, &mut preview.objects.iter().map(thing));
+    // (A house's walls and openings: the game furnishes a household's home its own way, its shell is the preview's.)
+    let shell = |walls: &[client_base::protocol_build::WallEdge],
+                 openings: &[client_base::protocol_build::Opening]| {
+        let edge = |e: &client_base::protocol_build::WallEdge| {
+            let t = (
+                std::mem::discriminant(&e.axis),
+                e.x.to_bits(),
+                e.z.to_bits(),
+            );
+            (e.x, e.z, hash_of(&t))
+        };
+        let open = |o: &client_base::protocol_build::Opening| {
+            let (x, z, e) = edge(&o.edge);
+            (x, z, hash_of(&(e, std::mem::discriminant(&o.kind))))
+        };
+        (walls.iter().map(edge).chain(openings.iter().map(open)))
+            .filter(|(_, z, _)| *z < rows)
+            .collect::<Vec<_>>()
+    };
+    let sim_shells = on_lots(
+        &sim.plots,
+        &mut shell(&sim.walls, &sim.openings).into_iter(),
+    );
+    let draft_shells = on_lots(
+        &preview.plots,
+        &mut shell(&preview.walls, &preview.openings).into_iter(),
+    );
+    // (The draft's things all among the game's, sorted lists: the game adds its households' own, bikes and the like.)
+    let laid_in = |a: &[u64], b: &[u64]| {
+        let mut k = 0;
+        a.is_empty() == b.is_empty()
+            && a.iter().all(|t| {
+                while k < b.len() && b[k] < *t {
+                    k += 1;
+                }
+                let found = b.get(k) == Some(t);
+                k += 1;
+                found
+            })
+    };
+    let in_view = |plots: &[PlotInfo]| plots.iter().position(|p| rect(p) == view);
+    let (Some(home), Some(_)) = (in_view(&sim.plots), in_view(&preview.plots)) else {
+        return None;
+    };
+    // (The lot in view's things are its household's in the game: it is the game's.)
+    let same = |i: usize, j: usize| {
+        let (p, q) = (&sim.plots[i], &preview.plots[j]);
+        (p.house, p.roof, p.storeys, p.kind, p.public)
+            == (q.house, q.roof, q.storeys, q.kind, q.public)
+            && (i == home
+                || laid_in(&draft_things[j], &sim_things[i])
+                || p.house.is_some()
+                    && !draft_shells[j].is_empty()
+                    && draft_shells[j] == sim_shells[i])
+    };
+    // (Each of the draft's lots, its game's lot where that is the same.)
+    let at: HashMap<[i64; 4], usize> = (sim.plots.iter().enumerate())
+        .map(|(i, p)| (rect(p).map(|v| (v * 100.0) as i64), i))
+        .collect();
+    let kept: Vec<Option<usize>> = (preview.plots.iter().enumerate())
+        .map(|(j, q)| {
+            at.get(&rect(q).map(|v| (v * 100.0) as i64))
+                .copied()
+                .filter(|&i| same(i, j))
+        })
+        .collect();
+    if !kept.contains(&Some(home)) {
+        return None;
+    }
+    let index: HashMap<usize, f64> = (kept.iter().enumerate())
+        .filter_map(|(j, i)| Some(((*i)?, j as f64)))
+        .collect();
+    let gone: Vec<[f64; 4]> = (sim.plots.iter().enumerate())
+        .filter(|(i, _)| !index.contains_key(i))
+        .map(|(_, p)| rect(p))
+        .collect();
+    let laid: Vec<[f64; 4]> = (preview.plots.iter().zip(&kept))
+        .filter(|(_, k)| k.is_none())
+        .map(|(q, _)| rect(q))
+        .collect();
+    // (A tile, an edge on any storey of one of `rects`; an edge on its far side too.)
+    let tile = |rects: &[[f64; 4]], x: f64, z: f64| {
+        let z = z.rem_euclid(rows);
+        (rects.iter()).any(|&[x0, z0, w, d]| x >= x0 && x < x0 + w && z >= z0 && z < z0 + d)
+    };
+    let edge = |rects: &[[f64; 4]], axis: &Axis, x: f64, z: f64| {
+        let z = z.rem_euclid(rows);
+        rects.iter().any(|&[x0, z0, w, d]| match axis {
+            Axis::H => x >= x0 && x < x0 + w && z >= z0 && z <= z0 + d,
+            Axis::V => x >= x0 && x <= x0 + w && z >= z0 && z < z0 + d,
+        })
+    };
+    let p = preview;
+    let walls: Vec<_> = (sim
+        .walls
+        .iter()
+        .filter(|e| !edge(&gone, &e.axis, e.x, e.z))
+        .cloned())
+    .chain(
+        p.walls
+            .into_iter()
+            .filter(|e| edge(&laid, &e.axis, e.x, e.z)),
+    )
+    .collect();
+    let openings: Vec<_> = (sim.openings.iter())
+        .filter(|o| !edge(&gone, &o.edge.axis, o.edge.x, o.edge.z))
+        .cloned()
+        .chain((p.openings.into_iter()).filter(|o| edge(&laid, &o.edge.axis, o.edge.x, o.edge.z)))
+        .collect();
+    let fences = sim.fences.as_ref().map(|f| {
+        let laid_fences = p
+            .fences
+            .iter()
+            .flatten()
+            .filter(|f| edge(&laid, &f.axis, f.x, f.z));
+        Rc::new(
+            (f.iter().filter(|f| !edge(&gone, &f.axis, f.x, f.z)))
+                .chain(laid_fences)
+                .cloned()
+                .collect(),
+        )
+    });
+    let diagonals = (sim.diagonals.as_ref()).map(|d| {
+        Rc::new(
+            d.iter()
+                .filter(|d| !tile(&gone, d.x, d.z))
+                .cloned()
+                .collect(),
+        )
+    });
+    let floors = (sim.floors.as_ref()).map(|f| {
+        Rc::new(
+            f.iter()
+                .filter(|f| !tile(&gone, f[0], f[1]))
+                .copied()
+                .collect(),
+        )
+    });
+    let mut next = sim.objects.iter().fold(0.0, |m: f64, o| m.max(o.id + 1.0));
+    let mut objects: Vec<_> = (sim.objects.iter())
+        .filter(|o| !tile(&gone, o.x.floor(), o.z.floor()))
+        .cloned()
+        .collect();
+    for o in p
+        .objects
+        .into_iter()
+        .filter(|o| tile(&laid, o.x.floor(), o.z.floor()))
+    {
+        objects.push(Rc::new(client_base::protocol_build::ObjectPlacement {
+            id: next,
+            ..o
+        }));
+        next += 1.0;
+    }
+    // (The rooms: those of every storey of a lot gone emptied, a lot laid's ground storey the preview's.)
+    let mut rooms = (*sim.rooms).clone();
+    let width = sim.width as usize;
+    for (k, r) in rooms.iter_mut().enumerate() {
+        let (x, z) = ((k % width) as f64, (k / width) as f64);
+        if tile(&laid, x, z) {
+            *r = if z < rows {
+                p.rooms.get(k).copied().unwrap_or(0)
+            } else {
+                0
+            };
+        } else if tile(&gone, x, z) {
+            *r = 0;
+        }
+    }
+    // (The lists by lot: the game's on the lots kept, numbered as the draft has them; the preview's on those laid.)
+    let laid_at = |plot: f64| kept.get(plot as usize).is_some_and(Option::is_none);
+    fn by_lot<T: Clone>(
+        sim: Option<&Rc<Vec<T>>>,
+        laid: Option<Vec<T>>,
+        plot: impl Fn(&mut T) -> &mut f64,
+        index: &HashMap<usize, f64>,
+        laid_at: impl Fn(f64) -> bool,
+    ) -> Option<Rc<Vec<T>>> {
+        let mut out: Vec<T> = Vec::new();
+        for t in sim.into_iter().flat_map(|l| l.iter()) {
+            let mut t = t.clone();
+            if let Some(&j) = index.get(&(*plot(&mut t) as usize)) {
+                *plot(&mut t) = j;
+                out.push(t);
+            }
+        }
+        for mut t in laid.into_iter().flatten() {
+            if laid_at(*plot(&mut t)) {
+                out.push(t);
+            }
+        }
+        (sim.is_some() || !out.is_empty()).then(|| Rc::new(out))
+    }
+    let garages = by_lot(
+        sim.garages.as_ref(),
+        p.garages,
+        |g| &mut g.plot,
+        &index,
+        laid_at,
+    );
+    let porches = by_lot(
+        sim.porches.as_ref(),
+        p.porches,
+        |q| &mut q.plot,
+        &index,
+        laid_at,
+    );
+    let porch_pieces = by_lot(
+        sim.porch_pieces.as_ref(),
+        None,
+        |q| &mut q.plot,
+        &index,
+        laid_at,
+    );
+    let cars = by_lot(sim.cars.as_ref(), p.cars, |c| &mut c.plot, &index, laid_at);
+    let plots: Vec<PlotInfo> = (p.plots.into_iter().zip(&kept).enumerate())
+        .map(|(j, (q, k))| match k {
+            // (Its name the draft's: a lot moved numbers the street's houses again.)
+            Some(i) => PlotInfo {
+                id: j as f64,
+                name: q.name,
+                ..sim.plots[*i].clone()
+            },
+            None => q,
+        })
+        .collect();
+    // (The households where they live in the draft: a flat's number follows the lots before it.)
+    let (was, now) = (sim.plots.len(), plots.len());
+    let households = (sim.households.iter())
+        .map(|h| client_base::protocol_town::HouseholdInfo {
+            plot: h.plot.and_then(|p| match p as usize {
+                p if p < was => index.get(&p).copied(),
+                p => Some((p - was + now) as f64),
+            }),
+            ..h.clone()
+        })
+        .collect();
+    Some(World {
+        households: Rc::new(households),
+        objects: Rc::new(objects),
+        plots: Rc::new(plots),
+        rooms: Rc::new(rooms),
+        walls: Rc::new(walls),
+        openings: Rc::new(openings),
+        diagonals,
+        fences,
+        floors,
+        // (The preview's meta but the house it would draw as the player's: the game's has none.)
+        meta: p.meta.map(|mut m| {
+            m.home = sim.meta.as_ref().and_then(|s| s.home);
+            Rc::new(m)
+        }),
+        cars,
+        garages,
+        porches,
+        porch_pieces,
+        parking: p.parking.map(Rc::new),
+        car_parks: p.car_parks.map(Rc::new),
+        flats: p.flats.map(Rc::new),
+        ..sim.clone()
+    })
 }
 
 /// The things of lot `plot` the new game `b` numbers otherwise than `a` (`same_lot`'s, paired in their order): old id
@@ -882,5 +1252,41 @@ mod tests {
             &world(&[[20.0, 0.0, 10.0, 10.0]], &[], 0.0),
             home
         ));
+    }
+
+    #[test]
+    fn a_draft_keeps_the_games_own_parts_and_its_lot_in_view() {
+        // The game's town: three lots, a light pole, a porch piece on each of the last two, a household's bike beside
+        // the second lot's sofa; the draft took the first lot away and laid the third otherwise (its sofa moved).
+        let lots = [
+            [0.0, 0.0, 10.0, 10.0],
+            [20.0, 0.0, 10.0, 10.0],
+            [40.0, 0.0, 10.0, 10.0],
+        ];
+        let mut sim = world(&lots, &[(1, 3.0), (2, 25.0), (3, 26.0), (4, 45.0)], 0.0);
+        sim.light_poles = Some(Rc::new(vec![[5.0, 12.0, 0.0]]));
+        sim.porch_pieces = Some(Rc::new(
+            serde_json::from_value(json!([
+                { "plot": 1, "kind": "step", "x": 21, "z": 1, "w": 1, "d": 1, "rot": 0 },
+                { "plot": 2, "kind": "step", "x": 41, "z": 1, "w": 1, "d": 1, "rot": 0 }
+            ]))
+            .expect("pieces"),
+        ));
+        let mut preview =
+            super::super::house::structure(&world(&lots[1..], &[(7, 25.0), (8, 47.0)], 0.0));
+        let view = [20.0, 0.0, 10.0, 10.0];
+        let draft = draft_world(preview.clone(), &sim, view).expect("a draft");
+        assert_eq!(draft.plots.len(), 2);
+        assert_eq!(draft.light_poles, sim.light_poles);
+        // (The kept lot's things the game's, the bike too; the lot laid otherwise the preview's.)
+        let mut xs: Vec<f64> = draft.objects.iter().map(|o| o.x).collect();
+        xs.sort_by(f64::total_cmp);
+        assert_eq!(xs, [25.0, 26.0, 47.0]);
+        let pieces = draft.porch_pieces.expect("pieces");
+        assert_eq!((pieces.len(), pieces[0].plot, pieces[0].x), (1, 0.0, 21.0));
+        // Not where the lot in view went, nor on other roads.
+        assert!(draft_world(preview.clone(), &sim, lots[0]).is_none());
+        preview.width = 120.0;
+        assert!(draft_world(preview, &sim, view).is_none());
     }
 }

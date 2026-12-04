@@ -434,6 +434,11 @@ impl MenuScene {
     /// A new town on screen (or a new renderer): the next `apply` gives the shot again, cut.
     pub fn attach(&mut self, look: &TownLook) {
         self.shot_key.clear();
+        self.relabel(look);
+    }
+
+    /// Another town of the same size in place of the one on screen (an edit): the tags on its lots, the shot as it is.
+    pub fn relabel(&mut self, look: &TownLook) {
         let plots: Vec<usize> = self.labels.keys().copied().collect();
         for plot in plots {
             let at = anchor(look, plot);

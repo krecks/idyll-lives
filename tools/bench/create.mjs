@@ -850,6 +850,8 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
     const s = await state();
     const last = s.timings[s.timings.length - 1];
     if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)${s.layoutEdits != null ? `; the layout ${s.layoutEdits} edits, ${s.layoutRoads} roads` : ''}`);
+    // (The Rust client shows the town from the settled draft, its game starting behind it: shot once that is in.)
+    for (let i = 0; i < 200 && (await state()).behind; i++) await page.waitForTimeout(50);
     return s;
   };
   const tool = async (id) => {
