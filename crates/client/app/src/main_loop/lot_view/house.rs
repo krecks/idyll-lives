@@ -30,6 +30,8 @@ use std::collections::HashSet;
 pub struct Kept {
     pub doors: Vec<HouseDoor>,
     pub ridge: (Vec<f64>, Option<f64>),
+    /// The closed parts' lids (`placeLids`): each placement and its storey.
+    pub lids: Vec<(usize, f64)>,
 }
 
 /// A door leaf of the house drawn (`swingDoors`' doors): its placements, the storey's lift, how it turns.
@@ -622,6 +624,7 @@ pub fn add(
         Kept {
             doors: leaves,
             ridge,
+            lids: Vec::new(),
         },
     )
 }

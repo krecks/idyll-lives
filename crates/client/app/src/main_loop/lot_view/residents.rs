@@ -179,7 +179,7 @@ impl Life {
         layout: &SnapshotLayout,
         (camera, height): (&Camera, u32),
         aspect: f32,
-        (plot, storey): ([f64; 4], f64),
+        ((plot, storey), closed): (([f64; 4], f64), &[client_scene::flat_lids::ClosedPart]),
         radius: f64,
         nosims: bool,
     ) -> bool {
@@ -215,8 +215,9 @@ impl Life {
                 && x <= plot[0] + plot[2] + VIEW_MARGIN
                 && z <= plot[1] + plot[3] + VIEW_MARGIN
         };
-        let in_view = |x: f64, z: f64, _storey: f64| -> bool {
-            if nosims {
+        let in_view = |x: f64, z: f64, k: f64| -> bool {
+            // (Nobody in a part that may not be shown open: `simInView`.)
+            if nosims || client_scene::flat_lids::in_closed(closed, x, z, k) {
                 return false;
             }
             if on_lot(x, z) {

@@ -640,7 +640,7 @@ impl LotView {
             folk: Folk::of(self.life.as_ref(), self.world.as_deref(), self.land_seen()),
             boxes: self.build.boxes(),
             items: self.contents.as_ref().map_or(&[], |c| &c.item_boxes),
-            view: self.view,
+            view: self.view.clone(),
             css: self.build.css(),
             town: self.town.0,
             world: self.world.as_deref(),
@@ -915,7 +915,7 @@ impl LotView {
         let world = self.world.as_deref().filter(|_| on);
         let rooms = on.then(|| g.session.game.place.rooms.as_slice());
         // (The rooms of the storey drawn.)
-        let storey = self.view.map_or(0.0, |v| v.storey);
+        let storey = self.view.as_ref().map_or(0.0, |v| v.storey);
         if g.rooms.set(world, rooms, storey, &g.content) {
             self.build.interact.rooms = g.rooms.tiles.clone();
             self.build.interact.changed = true;
@@ -1358,7 +1358,7 @@ impl LotView {
         // (On the frames' clock, as every time the session keeps: the newest frame's.)
         g.session.at(g.clock);
         let mut waits = false;
-        let drawn = self.view.map_or(0.0, |v| v.storey);
+        let drawn = self.view.as_ref().map_or(0.0, |v| v.storey);
         let answer: Result<Value, String> = {
             let rows = g.snap.rows.borrow();
             let seen = self.seen(&rows, &g.snap.layout);

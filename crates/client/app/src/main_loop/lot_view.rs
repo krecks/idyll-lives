@@ -538,6 +538,9 @@ pub struct LotView {
     doors: Vec<house::HouseDoor>,
     /// The viewed house's roof ridge and top, for the doves (`roof_ridge`).
     ridge: (Vec<f64>, Option<f64>),
+    /// The closed parts' lids (placement, storey) and the walls (low) and storey in view they were last put for.
+    lids: Vec<(usize, f64)>,
+    lids_at: LidsAt,
     pub(super) doors_heard: Vec<client_base::render_types::DoorSound>,
     /// The house in view drawn whole from the town view (`townWhole`: past `TOWN_FROM`): walls up, roof on, every
     /// storey from the ground up, the things in its rooms left out.
@@ -1081,7 +1084,10 @@ fn chunks_rect(chunks: &[f64], world: &World) -> Option<[f64; 4]> {
     Watch::default().report(chunks, 0.0, 0.0, world.width, depth)
 }
 
-/// The plot in view with `storey` in view.
+/// The walls (low) and the storey in view the closed parts' lids were last put for.
+type LidsAt = Option<(bool, f64)>;
+
+/// The plot in view with `storey` in view (nothing closed: `closed_parts` says what is).
 fn plot_view(world: &World, plot: [f64; 4], storey: f64) -> PlotView {
     PlotView {
         layout: StoreyLayout {
@@ -1092,7 +1098,34 @@ fn plot_view(world: &World, plot: [f64; 4], storey: f64) -> PlotView {
         },
         plot,
         storey,
+        closed: Rc::default(),
     }
+}
+
+/// The parts of the building on `plot` that may not be shown open by `may_open` (`partsClosed`: its flats, and a
+/// place's ground floor under them).
+fn closed_parts(
+    world: &World,
+    plot: [f64; 4],
+    may_open: &dyn Fn(f64) -> bool,
+) -> Vec<client_scene::flat_lids::ClosedPart> {
+    use client_scene::flat_lids::{self as lids, TileRect};
+    let [x, z, w, d] = plot;
+    let view = TileRect { x, z, w, d };
+    let flats = lids::viewed_flats(
+        &world.plots,
+        world.flats.as_deref().map(Vec::as_slice),
+        Some(&view),
+    );
+    let layout = plot_view(world, plot, 0.0).layout;
+    lids::closed_parts(
+        &world.rooms,
+        world.width,
+        lids::viewed_lot(&world.plots, Some(&view)),
+        &flats,
+        Some(may_open),
+        &|k| storey_row(&layout, k),
+    )
 }
 
 /// A manifest colour as a vertex colour.
@@ -1117,6 +1150,7 @@ async fn build(
     reach: Option<[f64; 2]>,
     street: Option<Rc<RefCell<client_render::street::Street>>>,
     (quality, diag): (QualitySettings, Diag),
+    closed: Rc<Vec<client_scene::flat_lids::ClosedPart>>,
     turns: &Turns,
     pacing: &Pacing,
 ) -> Result<
@@ -1204,8 +1238,24 @@ async fn build(
     }
     // The house (S-01) on every storey: floors and walls, its wall parts cut by the wall mode in view (H-03); they
     // cast whole. (The storeys above the one in view are kept out of sight on the made lot: `show_storey`.)
-    let (mut storeys, decor, kept) =
+    let (mut storeys, decor, mut kept) =
         house::add(&mut scene, &world, plot, &content, looks, &material, layers);
+    // The closed parts' lids (`placeLids`): a plaster slab over each, kept out of sight with its storey and lowered
+    // with the walls (`place_lids`).
+    let lids = client_scene::flat_lids::flat_lids(&closed, WALL_HEIGHT);
+    if !lids.is_empty() {
+        let plaster =
+            material("material.wall").map_or(Surface::plain(1.0, 0.0), |e| Surface::of(&e, layers));
+        let slot = scene.surface(plaster);
+        for (k, geo) in lids {
+            let vs = house::vertices(&geo, slot, [1.0; 4], None);
+            if let Some(t) = scene.mesh(client_render::lot::Kind::Opaque, vs, geo.idx().to_vec()) {
+                kept.lids.push((scene.placed.len(), k));
+                scene.place(t, &IDENTITY, flags::SHOWN | flags::CASTS_SUN);
+            }
+        }
+        storeys.extend(kept.lids.iter().copied());
+    }
     if pace().await {
         return Ok(None);
     }
@@ -1228,7 +1278,10 @@ async fn build(
     let [x, z, w, d] = plot;
     // The things on every storey (the basement's too), the rooms and the lights of the ground storey's view (another
     // storey's when it comes into view: `show_storey`).
-    let view = plot_view(&world, plot, (world.storeys.unwrap_or(1.0) - 1.0).max(0.0));
+    let view = PlotView {
+        closed,
+        ..plot_view(&world, plot, (world.storeys.unwrap_or(1.0) - 1.0).max(0.0))
+    };
     scene.rooms = Some(lot_rooms(&world, plot, 0.0));
     scene.dark = house::dark(&world, plot, 0.0).1;
     let centre = [(x + w / 2.0) as f32, 0.0, (z + d / 2.0) as f32];
@@ -2338,7 +2391,7 @@ impl LotView {
                 state.dirty = true;
             }
         }
-        self.build.set_view(*view);
+        self.build.set_view(view.clone());
         if self.lot_handed {
             self.hide_lot(renderer);
         }
@@ -2367,6 +2420,54 @@ impl LotView {
             state.dirty = true;
         }
         renderer.gate.scene_changed();
+    }
+
+    /// The parts of the building on `plot` the session's rule keeps closed now (`mayOpenNow(plot, false)`: the
+    /// home's flat opens, the place under it not unless visited); none without a game.
+    fn closed_now(
+        &self,
+        world: &World,
+        plot: [f64; 4],
+    ) -> Vec<client_scene::flat_lids::ClosedPart> {
+        self.game.as_ref().map_or_else(Vec::new, |g| {
+            closed_parts(world, plot, &|p| g.session.may_open_now(p, false))
+        })
+    }
+
+    /// The lids at the walls' height (`placeLidHeights`): with the walls cut away or down on the cut walls' stub,
+    /// with them up at the top of their storey (those under the storey in view just under their floor, so none shows
+    /// through it).
+    fn place_lids(
+        lot: &mut Lot,
+        (lids, at): (&[(usize, f64)], &mut LidsAt),
+        storey: Option<f64>,
+        whole: bool,
+        low: bool,
+    ) {
+        let Some(storey) = storey else {
+            return;
+        };
+        let upto = if whole && storey >= 0.0 {
+            house::ROOF
+        } else {
+            storey
+        };
+        if lids.is_empty() || *at == Some((low, upto)) {
+            return;
+        }
+        *at = Some((low, upto));
+        for &(placement, k) in lids {
+            let y = if low {
+                f64::from(client_render::rooms::WALL_STUB) - WALL_HEIGHT
+            } else if k == upto {
+                0.0
+            } else {
+                -client_scene::flat_lids::LID_THICK - 0.02
+            };
+            let mut m = IDENTITY.map(|v| v as f32);
+            m[13] = y as f32;
+            lot.set_placement(placement, &m);
+        }
     }
 
     /// The house's storeys and their things out of sight but the storey shown and those under it, or with the house
@@ -2666,6 +2767,8 @@ impl LotView {
             gates_at: 0.0,
             doors: Vec::new(),
             ridge: (Vec::new(), None),
+            lids: Vec::new(),
+            lids_at: None,
             doors_heard: Vec::new(),
             whole: false,
             garden: Rc::default(),
@@ -3172,6 +3275,11 @@ impl LotView {
                 &self.now,
                 self.view.as_ref().map(|v| (v.plot, v.storey)),
             );
+            let closed = self
+                .view
+                .as_ref()
+                .map(|v| v.closed.clone())
+                .unwrap_or_default();
             let town_on = self.town.0 > 0.0 && !renderer.diag.has("notown");
             let mut people = Vec::new();
             let mut movers = Vec::new();
@@ -3190,7 +3298,7 @@ impl LotView {
                 })
                 .map(|s| (s.clone(), s.borrow().house_boxes()))
                 .filter(|(_, b)| !b.is_empty());
-            let storeys = self.view.map(|v| v.layout);
+            let storeys = self.view.as_ref().map(|v| v.layout);
             let (lamps, world, content) = (
                 &mut self.lamps,
                 self.world.as_deref(),
@@ -3216,7 +3324,7 @@ impl LotView {
                         layout,
                         (camera, *h),
                         *w as f32 / (*h).max(1) as f32,
-                        plot,
+                        (plot, &closed),
                         renderer.quality.settings.resident_radius,
                         // (The menus' town has no one about: `overview.ts`.)
                         renderer.diag.has("nosims") || menus,
@@ -3450,7 +3558,17 @@ impl LotView {
             }
             if let (true, Some(world)) = (self.viewed, world) {
                 let view = self.viewing.map(|[x, z, w, d]| ViewRect { x, z, w, d });
-                let is = Now::default();
+                // (Which parts may not be shown open, `closedKey`: another set builds the lot again.)
+                let flats = self.viewing.map_or_else(String::new, |plot| {
+                    let ids: Vec<String> = (self.closed_now(&world, plot).iter())
+                        .map(|p| p.plot.to_string())
+                        .collect();
+                    ids.join(",")
+                });
+                let is = Now {
+                    flats: &flats,
+                    ..Now::default()
+                };
                 // (New game's stage's edited town: taken on in place where it can be, a part a frame, else built,
                 // U-07H, U-07J.)
                 let asked = std::mem::take(&mut self.relay);
@@ -3584,7 +3702,15 @@ impl LotView {
                             self.wake.clone(),
                         )
                     });
-                    self.next = Some((plot_view(&world, plot, 0.0), world.clone(), life));
+                    let closed = Rc::new(self.closed_now(&world, plot));
+                    self.next = Some((
+                        PlotView {
+                            closed: closed.clone(),
+                            ..plot_view(&world, plot, 0.0)
+                        },
+                        world.clone(),
+                        life,
+                    ));
                     let clock = renderer.gpu.hooks.now;
                     let turns = Turns::new(self.frames.clone(), Rc::new(clock));
                     let (into, wake, pacing) =
@@ -3608,6 +3734,7 @@ impl LotView {
                             reach,
                             street,
                             nature,
+                            closed,
                             &turns,
                             &pacing,
                         )
@@ -3869,6 +3996,7 @@ impl LotView {
                                 plot,
                                 view: self
                                     .view
+                                    .clone()
                                     .unwrap_or_else(|| plot_view(&World::default(), plot, 0.0)),
                                 looks,
                                 material: Box::new(material),
@@ -3960,6 +4088,7 @@ impl LotView {
                         self.doors = kept.doors;
                         // (The doves' ridge is the new house's: the birds settle again.)
                         self.ridge = kept.ridge;
+                        (self.lids, self.lids_at) = (kept.lids, None);
                         self.birds_for = None;
                         (self.garden, self.birds_for) = (Rc::new(garden), None);
                     }
@@ -4112,6 +4241,13 @@ impl LotView {
             // (The session's: W, Build mode, the director.)
             _ => self.game.as_ref().map_or(WallMode::Cutaway, |g| g.walls),
         };
+        Self::place_lids(
+            lot,
+            (&self.lids, &mut self.lids_at),
+            self.storey_shown,
+            self.whole,
+            walls != WallMode::Up,
+        );
         let light = Light {
             minute,
             shading: self.shading,
@@ -4439,7 +4575,7 @@ impl LotView {
             let slots = if many { lamps::MANY } else { lamps::FEW };
             let mut placed = false;
             // (Down in the basement every light is on by day too, as bright as at night: `applyRoomLights`.)
-            let view = self.view.map_or(0.0, |v| v.storey);
+            let view = self.view.as_ref().map_or(0.0, |v| v.storey);
             state.levels.storey = view as i32;
             if state.order.is_empty() || (state.dirty && state.placed.lights.len() > slots) {
                 // The order the lights take: switched-off lamps last (`assign`, again when they are short).
@@ -4494,6 +4630,7 @@ impl LotView {
                             // (In its storey's lot rows, as the shadows' view reads the storey: `Storeys`.)
                             let row = self
                                 .view
+                                .as_ref()
                                 .map_or(0.0, |v| storey_row(&v.layout, light_storey(l)));
                             Some(ShadowLamp {
                                 x: l.x,
@@ -4523,10 +4660,11 @@ impl LotView {
         // The lamps' shadows: which cast, their fades, the layers to draw (nearest what the camera looks at).
         if let Some(shadow) = &mut lot.lamp {
             let target = (f64::from(camera.target[0]), f64::from(camera.target[2]));
-            let view = self.view.unwrap_or(PlotView {
+            let view = self.view.clone().unwrap_or(PlotView {
                 layout: StoreyLayout::default(),
                 plot: [0.0; 4],
                 storey: 0.0,
+                closed: Rc::default(),
             });
             if shadow.plan(
                 &mut renderer.budget,

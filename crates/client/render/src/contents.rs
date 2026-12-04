@@ -54,11 +54,13 @@ const REST_PROPS: &[(&str, &str, [f64; 3], [f64; 3])] = &[(
 const DRAWN: u32 = flags::SHOWN | flags::CASTS_SUN;
 
 /// The lot in view: its storeys' rows, the plot (tiles: x, z, w, d on the ground's rows) and the storey in view.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct PlotView {
     pub layout: StoreyLayout,
     pub plot: [f64; 4],
     pub storey: f64,
+    /// The parts of the building that may not be shown open (`flatLids.ts` `closedParts`): nothing in them drawn.
+    pub closed: std::rc::Rc<Vec<client_scene::flat_lids::ClosedPart>>,
 }
 
 impl PlotView {
@@ -81,9 +83,8 @@ impl LotView for PlotView {
     fn in_view(&self, x: f64, z: f64, margin: f64) -> bool {
         self.inside(x, z, margin)
     }
-    // shortcut: no flat is closed; the flats' rule comes with the session's lot view (R-19/G-10).
-    fn closed(&self, _: f64, _: f64, _: f64) -> bool {
-        false
+    fn closed(&self, x: f64, z: f64, k: f64) -> bool {
+        client_scene::flat_lids::in_closed(&self.closed, x, z, k)
     }
 }
 
@@ -112,8 +113,8 @@ impl ItemView for PlotView {
     fn storey_height(&self) -> f64 {
         WALL_HEIGHT
     }
-    fn in_view(&self, x: f64, z: f64, _: f64) -> bool {
-        self.inside(x, z, 0.0)
+    fn in_view(&self, x: f64, z: f64, k: f64) -> bool {
+        self.inside(x, z, 0.0) && !client_scene::flat_lids::in_closed(&self.closed, x, z, k)
     }
 }
 
@@ -174,7 +175,7 @@ pub fn models(
     entry: &dyn Fn(&str) -> Option<Rc<ModelEntryX>>,
     view: &PlotView,
 ) -> Vec<String> {
-    let every = Every(*view);
+    let every = Every(view.clone());
     let groups = plan(world, content, entry, &every);
     let mut out: Vec<String> = groups.iter().map(|g| g.model.clone()).collect();
     out.extend(
@@ -468,7 +469,7 @@ impl Contents {
         view: &PlotView,
         town_rides: &[RideAt],
     ) -> Contents {
-        let groups = plan(world, content, entry, &Every(*view));
+        let groups = plan(world, content, entry, &Every(view.clone()));
         // One model a key and shadow rule (a player's size and paint are not built yet: their groups share it).
         let mut by_model: HashMap<String, Option<Rc<Model>>> = HashMap::new();
         let mut built: Vec<Option<Rc<Model>>> = Vec::with_capacity(groups.len());
@@ -665,7 +666,7 @@ impl Contents {
         }
         // The items' models, and the mould's film (a flattened sphere, blended, casting nothing).
         let mut item_models = HashMap::new();
-        for (key, _) in shown_items(items, content, &Every(*view)) {
+        for (key, _) in shown_items(items, content, &Every(view.clone())) {
             let made = entry(&key).zip(files.get(&key)).map(|(e, f)| {
                 let p = pieces(&e, f, finish);
                 let height = p
