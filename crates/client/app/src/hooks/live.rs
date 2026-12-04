@@ -88,7 +88,7 @@ fn rows(snap: &[f32], count: f64, base: f64, stride: f64) -> usize {
     )
 }
 
-/// `__cars()`: `[{car, x, z, yaw, shown, kind}]` (kind 1: a work taxi).
+/// `__cars()`: `[{car, x, z, yaw, shown, kind, doors}]` (kind 1: a work taxi; doors: the open doors' bits).
 pub fn cars(snap: &[f32], layout: &SnapshotLayout) -> Value {
     let (Some(f), Some(base), Some(stride), Some(count)) = (
         &layout.car,
@@ -103,7 +103,8 @@ pub fn cars(snap: &[f32], layout: &SnapshotLayout) -> Value {
             let o = (base + k as f64 * stride) as usize;
             let at = |f: f64| f64::from(snap[o + f as usize]);
             let taxi = f.kind.zip(f.kinds.as_ref()).is_some_and(|(kind, kinds)| f64::from(snap[o + kind as usize]) == kinds.taxi);
-            json!({ "car": k, "x": at(f.x), "z": at(f.z), "yaw": at(f.yaw), "shown": at(f.shown), "kind": u8::from(taxi) })
+            let doors = f.doors.map_or(0.0, at);
+            json!({ "car": k, "x": at(f.x), "z": at(f.z), "yaw": at(f.yaw), "shown": at(f.shown), "kind": u8::from(taxi), "doors": doors })
         })
         .collect()
 }

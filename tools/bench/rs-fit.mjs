@@ -169,8 +169,10 @@ await part('session and HUD', async () => {
   const b = await session();
   check('the clock runs', b.minute > a.minute && b.household === 'Novak', [a.minute, b.minute, b.household]);
   await page.keyboard.press('2');
-  const fast = await until(async () => (await page.locator('.speeds button[aria-pressed=true]').getAttribute('aria-label'))?.includes('(2)'), 4000);
-  check('the speed key 2 moves `.speeds button[aria-pressed]`', !!fast && (await session()).speed === 2, await session().then((s) => s.speed));
+  // (Both read together: a view the simulation sent before it had the key shows the speed before it for a moment, as
+  // the TS's `game.speed = ui.speed` does; on the main thread under load that moment was once longer than 4 s.)
+  const fast = await until(async () => (await page.locator('.speeds button[aria-pressed=true]').getAttribute('aria-label'))?.includes('(2)') && (await session()).speed === 2, 10_000);
+  check('the speed key 2 moves `.speeds button[aria-pressed]`', !!fast, await session().then((s) => s.speed));
   await shot('2-speed');
   await page.keyboard.press(' ');
   await wait(600);

@@ -147,12 +147,12 @@ impl BuildMode {
     /// grid, the hover tile, the thing in hand) is on it.
     pub fn set_view(&mut self, view: PlotView) {
         let Some(m) = &mut self.made else { return };
-        m.view = view;
         for (b, t) in self.boxes.iter_mut().zip(&m.things) {
             b.hidden = !client_render::contents::shown(t.storey, t.down, view.storey);
         }
         let row = storey_row(&view.layout, view.storey);
         (self.interact.shift, self.interact.lift) = (row, view.storey * WALL_HEIGHT);
+        m.view = view;
         self.interact.changed = true;
     }
 
@@ -202,7 +202,7 @@ impl BuildMode {
                 hidden: false,
             })
             .collect();
-        let view = made.view;
+        let view = made.view.clone();
         self.interact.star = made
             .star
             .and_then(|t| made.scene.templates.get(t).cloned())

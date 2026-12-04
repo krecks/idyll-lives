@@ -325,6 +325,8 @@ pub struct Outdoor {
     /// Reduce motion (`lotContents.setReducedMotion`): the band and the clouds' shadows hold still, the water runs at
     /// `WATER_CALM` of its speed with its second layer still.
     pub calm: bool,
+    /// The shown time last framed, the clouds' clock and the water's (ms): None before the first frame.
+    clocks: std::cell::Cell<Option<[f64; 3]>>,
     pub flowing: bool,
     /// The curtain's pipeline, vertices, indices and index count (`haze::LandHaze::upload`), and whether it is drawn.
     pub(crate) curtain: Option<(wgpu::RenderPipeline, wgpu::Buffer, wgpu::Buffer, u32)>,
@@ -338,6 +340,7 @@ impl Outdoor {
             shadows: true,
             held: false,
             calm: false,
+            clocks: std::cell::Cell::new(None),
             flowing: true,
             curtain: None,
             curtain_on: false,
@@ -347,20 +350,22 @@ impl Outdoor {
     /// The frame block's outdoor clocks at `shown_ms`: the band's turn (shown where its picture is bound: `band`), the
     /// clouds' shadows, the water's clock (s; standing with `noflow`). None of it on the dev pages' stage (`page`).
     pub fn frame(&self, b: &mut FrameBlock, shown_ms: f64, lit: &Lighting, page: bool, band: bool) {
-        // shortcut: the band and the clouds stand at their start while calm, not where they were (the TS stops its
-        // clocks): a jump as the setting is toggled; keep a clock of their own if that is seen.
-        let turn = if self.calm { 0.0 } else { shown_ms * SPIN };
+        // The clouds' and the water's own clocks run on from where they are (the TS's `sky.drift(dt)` skipped while
+        // calm, the water's `dt * waterRate`): switching Reduce motion holds or frees them without a jump.
+        let [last, sky, water] = self.clocks.get().unwrap_or([shown_ms, shown_ms, shown_ms]);
+        let dt = (shown_ms - last).max(0.0);
+        let sky = if self.calm { sky } else { sky + dt };
+        let water = water + dt * if self.calm { WATER_CALM } else { 1.0 };
+        self.clocks.set(Some([shown_ms, sky, water]));
         b.outdoor
-            .set_clouds(band && self.band.is_some() && !page, turn as f32);
-        let drift = if self.held || self.calm {
-            0.0
-        } else {
-            shown_ms
-        };
-        b.cloud = cloud_block(drift, lit, self.shadows && !page);
-        let rate = if self.calm { WATER_CALM } else { 1.0 };
+            .set_clouds(band && self.band.is_some() && !page, (sky * SPIN) as f32);
+        b.cloud = cloud_block(
+            if self.held { 0.0 } else { sky },
+            lit,
+            self.shadows && !page,
+        );
         b.outdoor.water_clock[0] = if self.flowing {
-            (shown_ms / 1000.0 * rate) as f32
+            (water / 1000.0) as f32
         } else {
             0.0
         };
@@ -480,14 +485,18 @@ mod tests {
         let mut lit = Lighting::default();
         lighting_at(12.0 * 60.0, &LOOK, &mut lit);
         let mut o = Outdoor::new(None);
-        o.calm = true;
         let mut b = FrameBlock::default();
-        o.frame(&mut b, 8000.0, &lit, false, false);
-        assert_eq!(b.cloud, cloud_block(0.0, &lit, true));
-        assert_eq!(b.outdoor.water_clock[..2], [2.0, 0.0]);
+        o.frame(&mut b, 1000.0, &lit, false, false);
+        assert_eq!(b.cloud, cloud_block(1000.0, &lit, true));
+        // Calm from here: the clouds hold where they were (no jump), the water runs on at a quarter.
+        o.calm = true;
+        o.frame(&mut b, 9000.0, &lit, false, false);
+        assert_eq!(b.cloud, cloud_block(1000.0, &lit, true));
+        assert_eq!(b.outdoor.water_clock[..2], [3.0, 0.0]);
+        // Freed again: they go on from there.
         o.calm = false;
-        o.frame(&mut b, 8000.0, &lit, false, false);
-        assert_eq!(b.cloud, cloud_block(8000.0, &lit, true));
-        assert_eq!(b.outdoor.water_clock[..2], [8.0, 1.0]);
+        o.frame(&mut b, 10000.0, &lit, false, false);
+        assert_eq!(b.cloud, cloud_block(2000.0, &lit, true));
+        assert_eq!(b.outdoor.water_clock[..2], [4.0, 1.0]);
     }
 }
