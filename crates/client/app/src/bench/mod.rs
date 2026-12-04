@@ -1142,14 +1142,20 @@ impl Census {
             u64,
             std::collections::BTreeSet<u32>,
             [[u32; 2]; 4],
+            u64,
         );
         let mut rows: std::collections::BTreeMap<[u32; 4], Row> = std::collections::BTreeMap::new();
         for &[core, view, phase, pipeline, region, row, why] in &self.commands {
-            let instances = words
-                .get(core as usize)
-                .and_then(|w| w.get(row as usize * 5 + 1))
-                .copied()
-                .unwrap_or(0);
+            let word = |k: usize| {
+                words
+                    .get(core as usize)
+                    .and_then(|w| w.get(row as usize * 5 + k))
+                    .copied()
+                    .unwrap_or(0)
+            };
+            let instances = word(1);
+            // (The first word is the indices, or the vertices of a cluster batch, an instance.)
+            let triangles = u64::from(word(0) / 3) * u64::from(instances);
             let e = rows.entry([core, view, phase, pipeline]).or_default();
             e.0 += 1;
             e.1 += u32::from(instances > 0);
@@ -1157,13 +1163,14 @@ impl Census {
             e.3.insert(region);
             e.4[why as usize % 4][0] += 1;
             e.4[why as usize % 4][1] += u32::from(instances > 0);
+            e.5 += triangles;
         }
         let rows: Vec<Value> = rows
             .into_iter()
-            .map(|([core, view, phase, pipeline], (issued, live, instances, regions, why))| {
+            .map(|([core, view, phase, pipeline], (issued, live, instances, regions, why, triangles))| {
                 let (view, kind) = client_render::lot::Lot::census_names(view, pipeline);
                 json!({ "core": if core == 0 { "lot" } else { "side" }, "view": view, "phase": phase, "kind": kind,
-                    "issued": issued, "live": live, "instances": instances, "regions": regions.len(),
+                    "issued": issued, "live": live, "instances": instances, "triangles": triangles, "regions": regions.len(),
                     "whole": why[0], "near": why[2], "gone": why[3] })
             })
             .collect();

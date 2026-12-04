@@ -92,13 +92,14 @@ try {
             writeFileSync(out + '/' + backend + '-' + pose.over + pose.radius + '-' + run + '-census.json', JSON.stringify(census));
             const by = {};
             for (const row of census.rows) {
-              const v = (by[row.view] ??= { issued: 0, live: 0, instances: 0 });
+              const v = (by[row.view] ??= { issued: 0, live: 0, instances: 0, triangles: 0 });
               v.issued += row.issued;
               v.live += row.live;
               v.instances += row.instances;
+              v.triangles += row.triangles ?? 0;
             }
             line.census = by;
-            console.log('steps:   census ' + Object.entries(by).map(([view, v]) => view + ' ' + v.live + '/' + v.issued).join(', ') + ' (commands the cull left something to draw / issued)');
+            console.log('steps:   census ' + Object.entries(by).map(([view, v]) => view + ' ' + v.live + '/' + v.issued + ' ' + (v.triangles / 1e6).toFixed(2) + ' M').join(', ') + ' (commands the cull left something to draw / issued, triangles)');
           }
         }
       }
