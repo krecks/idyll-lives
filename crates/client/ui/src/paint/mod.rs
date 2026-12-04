@@ -401,7 +401,9 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
     let scale = scene.scale;
     let canvas = tree.size();
     // (Scroll bars lie over what their box holds: each is drawn when the walk leaves the box.)
-    let mut bars: Vec<(u32, Option<[u32; 4]>, [f32; 4], f32)> = Vec::new();
+    // (Each: the walk's place where it is drawn, its clip window, its rectangle, its opacity.)
+    type Bar = (u32, Option<[u32; 4]>, [f32; 4], f32);
+    let mut bars: Vec<Bar> = Vec::new();
     let mut ring = None;
     let window = |clip: [f32; 4]| -> Option<[u32; 4]> {
         (clip != [0.0, 0.0, canvas[0], canvas[1]])
