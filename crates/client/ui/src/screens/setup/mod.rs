@@ -1042,6 +1042,8 @@ fn land_head(b: &mut Build, s: &mut Setup) {
                 Field::new("World code")
                     .class("code")
                     .style(Style::new(16.0, 650).mono())
+                    // (The TS's has no cap; a code is ~15 letters, and a pasted page would be measured letter by letter.)
+                    .max(64)
                     .bare(),
                 &mut value,
             );
