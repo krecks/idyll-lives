@@ -72,7 +72,9 @@ stay ahead of the TS.
 
 ## Worse since T-06 (beyond T-06's range)
 
-- **RS main-thread throughput: Medium orbit 342 → 226 fps (1.95× → 1.22× the TS), build 365 → 238, town-day 83 → 74;
+- **Fixed in U-14 (6ea94809d): main-thread Medium orbit 335 fps (1.81×), build 353, 783 m High p99 18 ms, 0 long
+  tasks; town-day stays 75 (GPU-bound; T-06's 342 and 83 came with a queue ~1 s deep).** Was:
+  **RS main-thread throughput: Medium orbit 342 → 226 fps (1.95× → 1.22× the TS), build 365 → 238, town-day 83 → 74;
   interval p95 now ~17 ms.** Cause: U-09C's cap of 4 frames in flight (0a913f4b1), which waits for the GPU's work-done
   answer (about a GPU frame late) before calling the next frame. Known and chosen there (no long tasks, p99 159 → 22 ms
   at 783 m); it costs the ≥ 1.8× throughput target, which neither mode now meets (worker 1.51×). Vsync play is not
