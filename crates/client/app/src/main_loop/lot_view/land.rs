@@ -154,6 +154,8 @@ pub struct Tab {
     pending: Vec<Asked>,
     /// The settler's surface for the stroke it settled last (`settler`).
     settled: Settled,
+    /// The town the land is drawn under now, for the settler (`Town`).
+    town: Town,
     #[cfg(feature = "bench")]
     script: Option<Script>,
 }
@@ -288,21 +290,30 @@ type Settled = Rc<
     >,
 >;
 
+/// The town the land is drawn under now (`LandscapeLayout::laid_out`) and how many other layouts came before it: laid
+/// again on the same lots and roads, the count stays (`same_layout`); with others (a road the land's water bridged), it
+/// goes up and the settler makes its surface again.
+type Town = Rc<std::cell::Cell<(Option<&'static WorldStructure>, u32)>>;
+
 /// The renderer's `settleLand` for the editor on a land the town follows (`SettleFn`): the land settled under what
-/// `world` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth stroke on built
-/// land and given the editor's land each time (it solves itself whole again first); a copy of the surface as solved
-/// left in `out` for the ground, which takes it on once the stroke is drawn (`stroke_done`) instead of solving again.
-fn settler(world: &'static WorldStructure, out: Settled) -> SettleFn {
-    let mut surface: Option<BuiltSurface<'static>> = None;
+/// the town now in `town` builds on it (`BuiltSurface::settle_cuts`), on a surface of its own made at the first earth
+/// stroke on built land (and again when the town is laid out otherwise) and given the editor's land each time (it
+/// solves itself whole again first); a copy of the surface as solved left in `out` for the ground, which takes it on
+/// once the stroke is drawn (`stroke_done`) instead of solving again.
+fn settler(town: Town, out: Settled) -> SettleFn {
+    let mut surface: Option<(u32, BuiltSurface<'static>)> = None;
     Box::new(move |land, rect, before| {
+        let (Some(world), laid) = town.get() else {
+            return None;
+        };
         match &mut surface {
-            Some(s) => {
+            Some((n, s)) if *n == laid => {
                 s.land.h.copy_from_slice(&land.h);
                 s.land.wl.copy_from_slice(&land.wl);
             }
-            None => surface = surface_of(world, Some(land.clone())),
+            _ => surface = surface_of(world, Some(land.clone())).map(|s| (laid, s)),
         }
-        let s = surface.as_mut()?;
+        let (_, s) = surface.as_mut()?;
         let began = client_web::worker::now();
         let (more, change) = s.settle_cuts(rect, SETTLE_PASSES, Some(before));
         land.h.copy_from_slice(&s.land.h);
@@ -410,6 +421,17 @@ impl LotView {
         }
         let css = self.build.css();
         let lower = self.drawn_lower();
+        // (The town the land is drawn under now, for the settler: another layout counted, `Town`.)
+        if let Some(ground) = &self.ground {
+            let now = ground.layout.laid_out();
+            let (was, laid) = g.land.town.get();
+            if !was.is_some_and(|w| std::ptr::eq(w, now)) {
+                let same = was.is_some_and(|w| ground.layout.same_layout(w));
+                g.land
+                    .town
+                    .set((Some(now), if same { laid } else { laid + 1 }));
+            }
+        }
         let mut asked = std::mem::take(&mut g.land.pending);
         {
             let tab = &mut g.land;
@@ -436,7 +458,7 @@ impl LotView {
                             let has = meta.is_some_and(|m| m.land.is_some());
                             let settle = host
                                 .land
-                                .map(|l| settler(l.laid_out(), tab.settled.clone()));
+                                .map(|_| settler(tab.town.clone(), tab.settled.clone()));
                             tab.mode.surveyed(
                                 land,
                                 (w.water, w.width, w.depth),
