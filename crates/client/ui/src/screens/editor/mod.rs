@@ -593,7 +593,7 @@ pub fn panel(b: &mut Build, e: &mut Editor, rule: impl Fn(&mut Build, &str)) {
                             .pad_xy(5.0, 0.0)
                             .look(Look::fill(HAIRLINE, 4.0));
                         b.with(cap, |b| {
-                            b.add(El::text("Esc", Style::new(11.0, 500), TEXT_MUTED).key("k"));
+                            b.add(El::text("Esc", Style::new(11.0, 400), TEXT_MUTED).key("k"));
                         });
                         for (k, w) in ["puts", "it", "down."].into_iter().enumerate() {
                             b.add(El::text(w, HINT, TEXT_MUTED).key(("e", k)).leading(1.4));
@@ -668,7 +668,7 @@ fn top(b: &mut Build, title: &str, busy: bool, words: &str, id: &str) {
                 .class("busy");
             b.with(el, |b| {
                 b.spinner(10.0);
-                b.add(El::text(words, Style::new(11.5, 500), TEXT_MUTED).key("words"));
+                b.add(El::text(words, Style::new(11.5, 400), TEXT_MUTED).key("words"));
             });
         }
     });
@@ -883,7 +883,7 @@ fn problems(b: &mut Build, e: &mut Editor) {
                                 .bg(if blocking { BAD } else { WARN }, 4.0),
                         );
                         b.add(
-                            El::text(&p.text, Style::new(12.5, 500), TEXT)
+                            El::text(&p.text, Style::new(12.5, 400), TEXT)
                                 .key("text")
                                 .wrapped()
                                 .leading(1.35)

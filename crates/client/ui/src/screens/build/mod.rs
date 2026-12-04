@@ -680,7 +680,14 @@ fn tag(b: &mut Build, ui: &mut BuildUi, v: &View, at: [f32; 2], now: f64) {
             .tabular(),
         );
         if let Some(sub) = &t.sub {
-            b.add(El::text(sub, SMALL, if t.bad { BAD } else { TEXT_MUTED }));
+            b.add(El::text(
+                sub,
+                Style {
+                    weight: 600,
+                    ..SMALL
+                },
+                if t.bad { BAD } else { TEXT_MUTED },
+            ));
         }
         if let Some(keys) = &t.keys {
             b.add(El::text(keys, Style::new(11.0, 500), TEXT_MUTED));

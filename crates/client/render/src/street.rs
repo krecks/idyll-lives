@@ -230,7 +230,7 @@ struct LotShare {
     porches: Vec<(u32, Vec<Part>)>,
     /// Its ground in the chunk (its paths, the town's paving on it), in the street's frame: hidden with the rest while
     /// its basement is in view, as the TS's lot ground.
-    ground: Vec<Part>,
+    ground: Vec<(Part, u32)>,
 }
 
 /// A pane set: where its vertices are in its group's pane mesh, and whether they are in the lit glass now.
@@ -731,6 +731,11 @@ fn name_flags(name: &str) -> u32 {
     if name.starts_with("ground|") {
         // (The ground layers as the lot's own: in its lamps' light.)
         f &= !flags::NO_LAMPS;
+    }
+    if name.ends_with("|menus") {
+        f |= flags::MENUS;
+    } else if name.ends_with("|game") {
+        f |= flags::GAME;
     }
     f
 }
@@ -1369,17 +1374,41 @@ impl Street {
             };
             part_of(&g.geo, kind, slot, g.paint || g.toned, 1.0)
         };
+        // (A layer the menus' town lays flat is drawn on the land out of it only; its flat twin in it only.)
+        let flat: std::collections::HashSet<&str> = (plan.menus_ground.iter())
+            .chain(&plan.menus_lot_ground)
+            .map(|g| g.name.as_str())
+            .collect();
+        let mode = |g: &client_scene::street::GroundLayer| {
+            if flat.contains(g.name.as_str()) {
+                "|game"
+            } else {
+                ""
+            }
+        };
         for g in &plan.ground {
             if let Some(p) = ground_part(g) {
-                parts.push((format!("ground|{}|{}", g.name, g.material), p));
+                parts.push((format!("ground|{}|{}{}", g.name, g.material, mode(g)), p));
+            }
+        }
+        for g in &plan.menus_ground {
+            if let Some(p) = ground_part(g) {
+                parts.push((format!("ground|{}|{}|menus", g.name, g.material), p));
             }
         }
         // (The viewed lot's own goes with its share, as the TS's lot draws its paths and the town's paving on it.)
-        let lot_ground: Vec<Part> = plan
-            .lot_ground
-            .iter()
-            .filter_map(&mut ground_part)
-            .collect();
+        let lot_flags = |suffix: &str| name_flags(&format!("ground|{suffix}"));
+        let mut lot_ground: Vec<(Part, u32)> = Vec::new();
+        for g in &plan.lot_ground {
+            if let Some(p) = ground_part(g) {
+                lot_ground.push((p, lot_flags(mode(g))));
+            }
+        }
+        for g in &plan.menus_lot_ground {
+            if let Some(p) = ground_part(g) {
+                lot_ground.push((p, lot_flags("|menus")));
+            }
+        }
         let panes = |g: &Geo| panes_of(g, dark);
         let homes = plan
             .silhouettes
@@ -2404,11 +2433,7 @@ impl Street {
             share.parts.clone(),
             share.porches.iter().map(|(l, p)| (*l, p.clone())).collect(),
         );
-        let ground: Vec<(Part, u32)> = share
-            .ground
-            .iter()
-            .map(|p| (p.clone(), name_flags("ground|")))
-            .collect();
+        let ground: Vec<(Part, u32)> = share.ground.clone();
         let (fences, hedges) = self.lot_fences();
         // (The lot's fences last of its parts: their mesh is the last made.)
         let mut ours = fences

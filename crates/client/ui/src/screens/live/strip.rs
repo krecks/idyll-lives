@@ -129,7 +129,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                                 "Creation: move a family in",
                                 Style {
                                     line: 1.25,
-                                    ..Style::new(11.5, 500)
+                                    ..Style::new(11.5, 400)
                                 },
                                 TEXT_MUTED,
                             ));
@@ -137,7 +137,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                                 "The home stands empty",
                                 Style {
                                     line: 1.25,
-                                    ..Style::new(11.5, 500)
+                                    ..Style::new(11.5, 400)
                                 },
                                 TEXT_MUTED,
                             ));
@@ -196,7 +196,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                                     &now,
                                     Style {
                                         line: 1.25,
-                                        ..Style::new(11.5, 500)
+                                        ..Style::new(11.5, 400)
                                     },
                                     TEXT,
                                 )
@@ -209,7 +209,7 @@ pub(super) fn strip(b: &mut Build, h: &mut Hud, v: &View) {
                                     &place,
                                     Style {
                                         line: 1.25,
-                                        ..Style::new(11.5, 500)
+                                        ..Style::new(11.5, 400)
                                     },
                                     TEXT_MUTED,
                                 )

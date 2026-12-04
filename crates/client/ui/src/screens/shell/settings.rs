@@ -186,9 +186,16 @@ fn volume(b: &mut Build, label: &str, value: &mut f64, disabled: bool) {
         }
     });
     b.add(
-        El::text(&format!("{}%", (*value * 100.0).round()), SMALL, TEXT_MUTED)
-            .w(40.0)
-            .tabular(),
+        El::text(
+            &format!("{}%", (*value * 100.0).round()),
+            Style {
+                weight: 600,
+                ..SMALL
+            },
+            TEXT_MUTED,
+        )
+        .w(40.0)
+        .tabular(),
     );
 }
 
@@ -219,7 +226,10 @@ pub(super) fn settings(b: &mut Build, s: &mut Shell) {
                             b.add(
                                 El::text(
                                     &format!("Put {label} back to the defaults?"),
-                                    SMALL,
+                                    Style {
+                                        weight: 600,
+                                        ..SMALL
+                                    },
                                     TEXT,
                                 )
                                 .wrapped(),
@@ -256,13 +266,20 @@ pub(super) fn settings(b: &mut Build, s: &mut Shell) {
                         const NOTICE: &str =
                             "Some changes apply the next time you start or load a game.";
                         b.add(
-                            El::text(NOTICE, SMALL, rgb(0x7a5a12, 1.0))
-                                .access(Kind::Box, NOTICE)
-                                .role("status")
-                                .wrapped()
-                                .pad_xy(12.0, 8.0)
-                                .bg(rgb(0xf0b54a, 0.16), RADIUS_SM)
-                                .class("notice"),
+                            El::text(
+                                NOTICE,
+                                Style {
+                                    weight: 550,
+                                    ..SMALL
+                                },
+                                rgb(0x7a5a12, 1.0),
+                            )
+                            .access(Kind::Box, NOTICE)
+                            .role("status")
+                            .wrapped()
+                            .pad_xy(12.0, 8.0)
+                            .bg(rgb(0xf0b54a, 0.16), RADIUS_SM)
+                            .class("notice"),
                         );
                     }
                     match s.page {
@@ -1017,9 +1034,16 @@ fn controls(b: &mut Build, s: &mut Shell) {
                     0.1,
                 );
                 b.add(
-                    El::text(&format!("{:.1}×", st.camera_sensitivity), SMALL, TEXT_MUTED)
-                        .w(40.0)
-                        .tabular(),
+                    El::text(
+                        &format!("{:.1}×", st.camera_sensitivity),
+                        Style {
+                            weight: 600,
+                            ..SMALL
+                        },
+                        TEXT_MUTED,
+                    )
+                    .w(40.0)
+                    .tabular(),
                 );
             },
         );

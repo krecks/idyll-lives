@@ -186,6 +186,8 @@ pub struct Ui {
     world_press: Option<[f32; 2]>,
     /// A scroll bar held: the area, the pointer's and the scroll's place when it went down.
     bar_drag: Option<(Id, f32, f32)>,
+    /// The scroll areas scrolled lately (element id, when): their bars show (`paint::BAR_SHOWN`).
+    pub(crate) scrolled: Vec<(u64, f64)>,
     pub(crate) focus: Option<Id>,
     /// The focus shows: it came by the keyboard.
     pub(crate) keyboard: bool,
@@ -277,6 +279,7 @@ impl Ui {
             press: None,
             world_press: None,
             bar_drag: None,
+            scrolled: Vec::new(),
             focus: None,
             keyboard: false,
             composing: false,
@@ -563,6 +566,15 @@ impl Ui {
             self.tree.place(now);
             self.repaint = true;
         }
+        // (A shown bar is painted again each frame till it has faded.)
+        self.scrolled
+            .retain(|(_, at)| now - at < paint::BAR_SHOWN + 50.0);
+        self.repaint |= !self.scrolled.is_empty();
+        let bars: Vec<(u64, f64)> = self
+            .scrolled
+            .iter()
+            .map(|&(id, at)| (id, now - at))
+            .collect();
         let changed = self.repaint || self.atlas.starved;
         if changed {
             let start = clock();
@@ -582,6 +594,7 @@ impl Ui {
                 scale: self.device,
                 ring,
                 glass: self.glass,
+                bars: &bars,
             };
             paint::draw(&mut self.list, &self.tree, &mut scene);
             work[2] = clock() - start;
@@ -607,6 +620,7 @@ impl Ui {
                 || self.dirty_next
                 || !self.runs.is_empty()
                 || self.tree.looping
+                || !self.scrolled.is_empty()
                 || self.atlas.starved
                 || (self.hover_tip().is_some() && !self.tip_shown),
         }

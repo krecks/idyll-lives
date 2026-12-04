@@ -1259,13 +1259,20 @@ fn land_panel(b: &mut Build, s: &mut Setup) {
         }
         let blurb = s.places.get(s.place).map_or("", |p| p.1);
         b.add(
-            El::text(blurb, SMALL, TEXT_MUTED)
-                .key("blurb")
-                // (Two lines kept for it, `min-height: 2lh`: the options under it don't jump as places change.)
-                .min_h(2.0 * 12.5 * 1.4)
-                .wrapped()
-                .leading(1.4)
-                .class("blurb"),
+            El::text(
+                blurb,
+                Style {
+                    weight: 550,
+                    ..SMALL
+                },
+                TEXT_MUTED,
+            )
+            .key("blurb")
+            // (Two lines kept for it, `min-height: 2lh`: the options under it don't jump as places change.)
+            .min_h(2.0 * 12.5 * 1.4)
+            .wrapped()
+            .leading(1.4)
+            .class("blurb"),
         );
     });
     group(b, "Your land", false, |b| {
@@ -1320,12 +1327,19 @@ fn summary(b: &mut Build, s: &Setup) {
         s.summary.as_str()
     };
     b.add(
-        El::text(words, SMALL, TEXT_MUTED)
-            .key("summary")
-            .wrapped()
-            .leading(1.4)
-            .attr("data-summary", "")
-            .class("hint summary"),
+        El::text(
+            words,
+            Style {
+                weight: 550,
+                ..SMALL
+            },
+            TEXT_MUTED,
+        )
+        .key("summary")
+        .wrapped()
+        .leading(1.4)
+        .attr("data-summary", "")
+        .class("hint summary"),
     );
 }
 
@@ -1687,7 +1701,7 @@ fn home_panel(b: &mut Build, s: &mut Setup) {
         b.add(
             El::text(
                 "Once you move in, the other homes for sale find households too, but for a few.",
-                Style::new(12.0, 500).italic(),
+                Style::new(12.0, 400).italic(),
                 TEXT_MUTED,
             )
             .key("after")
@@ -1787,7 +1801,7 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
         }
         if !h.what.is_empty() {
             b.add(
-                El::text(&h.what, Style::new(13.0, 500), rgb(0x4a5163, 1.0))
+                El::text(&h.what, Style::new(13.0, 400), rgb(0x4a5163, 1.0))
                     .key("what")
                     .wrapped()
                     .leading(1.45),
@@ -1828,7 +1842,7 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
                     let r = b.with(el, |b| {
                         b.add(El::text(&f.title, Style::new(12.0, 700), ink).key("b"));
                         b.add(
-                            El::text(&f.sub, Style::new(11.0, 500), small)
+                            El::text(&f.sub, Style::new(11.0, 400), small)
                                 .key("small")
                                 .cut(),
                         );
@@ -1860,7 +1874,7 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
         b.with(dl, |b| {
             for (label, value, small) in &h.lines {
                 b.add(
-                    El::text(label, Style::new(13.0, 500), TEXT_MUTED)
+                    El::text(label, Style::new(13.0, 400), TEXT_MUTED)
                         .key(("dt", label.as_str()))
                         .access(Kind::Box, &format!("{label} {value}"))
                         .class("line"),
@@ -1922,13 +1936,13 @@ fn home_card(b: &mut Build, h: &Home, asks: &mut Vec<Ask>) {
                         .access(Kind::Box, &format!("{who} · {home}"));
                     b.with(li, |b| {
                         b.add(
-                            El::text("•", Style::new(13.0, 500), TEXT_STRONG)
+                            El::text("•", Style::new(13.0, 400), TEXT_STRONG)
                                 .key("dot")
                                 .w(14.0),
                         );
                         b.add(El::text(who, Style::new(13.0, 700), TEXT_STRONG).key("b"));
                         b.add(
-                            El::text(&format!(" · {home}"), Style::new(13.0, 500), TEXT_STRONG)
+                            El::text(&format!(" · {home}"), Style::new(13.0, 400), TEXT_STRONG)
                                 .key("at")
                                 .cut(),
                         );
@@ -2090,7 +2104,7 @@ fn homes_list(b: &mut Build, s: &mut Setup, narrow: bool) {
                                     &r.sub,
                                     Style {
                                         line: 1.2,
-                                        ..Style::new(11.0, 500)
+                                        ..Style::new(11.0, 400)
                                     },
                                     small,
                                 )
@@ -2126,7 +2140,7 @@ fn homes_list(b: &mut Build, s: &mut Setup, narrow: bool) {
                                         "too dear",
                                         Style {
                                             line: 1.2,
-                                            ..Style::new(11.0, 500)
+                                            ..Style::new(11.0, 650)
                                         },
                                         small,
                                     )
@@ -3059,7 +3073,7 @@ fn card(b: &mut Build, s: &mut Setup, i: usize) {
                         .class("members"),
                     |b| {
                         // (Who in the ink, their traits muted: `.member` and its `em`.)
-                        let words = Style::new(12.5, 500);
+                        let words = Style::new(12.5, 400);
                         for m in &o.members {
                             let line = if m.traits.is_empty() {
                                 m.who.clone()
@@ -3265,7 +3279,7 @@ fn shape_panel(b: &mut Build, s: &mut Setup) {
             .align(AlignItems::CENTER)
             .class("keys");
         b.with(keys, |b| {
-            let style = Style::new(11.5, 500);
+            let style = Style::new(11.5, 400);
             let strong = Style::new(11.5, 650);
             // (Word by word, so the line wraps between words as today's paragraph does.)
             let words = [
@@ -3294,7 +3308,7 @@ fn shape_panel(b: &mut Build, s: &mut Setup) {
                         .bg(HAIRLINE, 4.0)
                         .class("kbd");
                     b.with(kbd, |b| {
-                        b.add(El::text(word, Style::new(11.0, 500), TEXT_MUTED).leading(1.5));
+                        b.add(El::text(word, Style::new(11.0, 400), TEXT_MUTED).leading(1.5));
                     });
                     continue;
                 }

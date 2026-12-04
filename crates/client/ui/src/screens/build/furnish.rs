@@ -831,7 +831,7 @@ fn hover_card(b: &mut Build, ui: &mut BuildUi, v: &View, def: &ObjectDef, at: [f
             });
         }
         if !facts.is_empty() {
-            b.add(El::text(&facts.join(" · "), Style::new(11.0, 500), TEXT_MUTED).wrapped());
+            b.add(El::text(&facts.join(" · "), Style::new(11.0, 400), TEXT_MUTED).wrapped());
         }
     });
 }

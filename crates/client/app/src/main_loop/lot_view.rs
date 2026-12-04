@@ -5006,6 +5006,8 @@ impl LotView {
         }
         // (The menus' town holds its clouds' shadows still, as the TS's overview does.)
         lot.outdoor_draws.held = self.menus.as_ref().is_some_and(|m| m.on);
+        // (Its garden paths and paving laid flat, as the TS's overview lays them: `ChunkPlan::flat_ground`.)
+        lot.menus = lot.outdoor_draws.held;
         // The plants' squares by the camera's target, all the woods in the town view (R-15).
         if let Some(plants) = &mut self.plants {
             // (The cards' bake, a step a frame until every one is in.)

@@ -4,8 +4,8 @@
  * then on each client its own card's "Change" into Creation on that same household (the Rust client's by `?household=`,
  * the TS's `app.household`). Each tab shot once the stage has stood 4 s (`ts/`, `rs/`), and the pairs measured (mean of
  * 255, % of pixels off by more than 8). On the Rust client then the editing checks (tabs, a member added and removed,
- * Surprise me, a trait, the problems said for a household with no name), "Choose a home →" to step 5 and Move in: the
- * game up with the household made in it. Times each stretch.
+ * Surprise me, a trait, the problems said for a household with no name; all on a member added and taken out again, so
+ * the household moves in as made), "Choose a home →" to step 5 and Move in: the game up with the household made in it. Times each stretch.
  *
  *   cargo client-loader --dev --bench && bun tools/bench/rs-creator.mjs [--port 5967] [--thread main] [--only rs|ts] [--compare]
  *       [--code country-lrstm-j4r8ws] [--out <dir>] [--headed]
@@ -177,10 +177,8 @@ async function edits(page) {
   await page.getByRole('button', { name: 'Add member' }).click();
   await settle();
   check('rs: Add member adds one and edits them', (await draft()).members.length === before + 1, await draft());
-  const last = (await draft()).members.at(-1).name;
-  await page.getByRole('button', { name: `Remove ${last}` }).click({ force: true });
-  await settle();
-  check('rs: Remove takes them out again', (await draft()).members.length === before, (await draft()).members.map((m) => m.name));
+  // (The edits below are made on the member added, taken out again after them: the household moves in as made, the
+  // TS's run's, so the game pictures show the same residents.)
   await page.getByRole('tab', { name: 'Traits' }).click();
   await settle();
   const active = () => page.evaluate(() => window.__shell?.setup?.creator?.active ?? 0);
@@ -226,6 +224,10 @@ async function edits(page) {
   await page.getByRole('button', { name: 'Body', exact: true }).click();
   await settle();
   check('rs: Body frames the body', (await zoom()) === 0, await zoom());
+  const last = (await draft()).members.at(-1).name;
+  await page.getByRole('button', { name: `Remove ${last}` }).click({ force: true });
+  await settle();
+  check('rs: Remove takes them out again', (await draft()).members.length === before, (await draft()).members.map((m) => m.name));
   // No name: Next says what is wrong and stays.
   const name = (await draft()).name;
   await page.getByRole('textbox', { name: 'Household name' }).fill('');

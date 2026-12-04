@@ -445,7 +445,8 @@ impl Tree {
                         };
                         let shaped = text.shape(&label.text, label.style, width, flow);
                         Size {
-                            width: known.width.unwrap_or(shaped.width.ceil()),
+                            // (Chrome's 1/64 px units, rounded up: boxes of words no wider than its.)
+                            width: known.width.unwrap_or((shaped.width * 64.0).ceil() / 64.0),
                             // (Chrome's line boxes are as tall as their line height in its 1/64 px units, not
                             // whole pixels: rows of `line-height: 1.15` text don't drift a pixel down a list.)
                             height: known
@@ -720,7 +721,7 @@ mod tests {
         let label = text
             .shape("Count", text::Style::new(12.0, 600), None, Flow::Line)
             .width;
-        assert_eq!(bw, label.ceil() + 24.0);
+        assert_eq!(bw, (label + 24.0).round());
         assert_eq!(ph, 12.0 + th + 8.0 + bh + 12.0);
 
         // The press is the button's inside it, nobody's beside it on the panel (which still keeps it from the

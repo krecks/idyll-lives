@@ -73,7 +73,7 @@ fn head(b: &mut Build, eyebrow: &str, title: &str, when: Option<&str>) {
     );
     if let Some(when) = when {
         b.add(
-            El::text(when, Style::new(14.0, 500), rgb(0xf6f2ea, 0.72)).margin(0.0, 0.0, 0.0, 14.0),
+            El::text(when, Style::new(14.0, 400), rgb(0xf6f2ea, 0.72)).margin(0.0, 0.0, 0.0, 14.0),
         );
     }
 }

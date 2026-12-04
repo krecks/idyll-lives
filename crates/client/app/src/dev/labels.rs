@@ -2,7 +2,7 @@
 //! each thing or resident, standing on its point (`translate(-50%, 0)`), the clips page's row of buttons (pressed:
 //! `take_pressed`) and the pose bench's red line of problems. Laid out
 //! by the interface kit over the page's picture (pass 14), each label placed again only when the camera moved it.
-//! (The TS's labels are `12px system-ui`; here the interface's own face, Inter.)
+//! (The TS's labels are `12px system-ui`: the browser's, `Style::system`.)
 
 use client_render::device::{Gpu, wgpu};
 use client_render::frame::Frame;
@@ -10,7 +10,7 @@ use client_render::post::{Post, Top};
 use client_ui::kit::{Build, Canvas, El, Ui};
 use client_ui::layout::taffy::{AlignItems, JustifyContent};
 use client_ui::paint::{Color, GLASS_BLUR, Painter, rgb};
-use client_ui::text::{Style, Text};
+use client_ui::text::Style;
 
 /// How a label looks: the pages' dark tag (`#0008`, white, `padding: 1px 5px`, radius 4) or the clips page's light
 /// pill (`rgba(255,255,255,.85)`, weight 600, `padding: 2px 8px`).
@@ -126,7 +126,7 @@ impl Overlay {
         let font = client_web::fetch::fetch_bytes(&url)
             .await
             .map_err(|e| format!("the labels' font {url}: {e:?}"))?;
-        let text = Text::new(font).ok_or("the labels' font is not a font")?;
+        let text = crate::browser_text::text(font).ok_or("the labels' font is not a font")?;
         Ok(Overlay {
             ui: Ui::new(text),
             painter: Painter::new(gpu, false).await,
@@ -248,7 +248,7 @@ fn build(
                                 &label.text,
                                 Style {
                                     line: 1.25,
-                                    ..Style::new(12.0, 400)
+                                    ..Style::new(12.0, 400).system()
                                 },
                                 WHITE,
                             ),
@@ -262,7 +262,7 @@ fn build(
                                 &label.text,
                                 Style {
                                     line: 1.25,
-                                    ..Style::new(12.0, 600)
+                                    ..Style::new(12.0, 600).system()
                                 },
                                 INK,
                             ),
@@ -306,7 +306,7 @@ fn build(
                             text,
                             Style {
                                 line: 1.25,
-                                ..Style::new(12.0, 600)
+                                ..Style::new(12.0, 600).system()
                             },
                             ink,
                         ));
@@ -336,7 +336,7 @@ fn build(
                         problems,
                         Style {
                             line: 1.25,
-                            ..Style::new(14.0, 400)
+                            ..Style::new(14.0, 400).system()
                         },
                         WHITE,
                     ));

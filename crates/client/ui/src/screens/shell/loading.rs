@@ -48,10 +48,17 @@ pub(super) fn loading(b: &mut Build, s: &mut Shell, now: f64) {
                         .role("alert"),
                 );
                 b.add(
-                    El::text(&why, SMALL, BAD)
-                        .wrapped()
-                        .access(Kind::Box, &why)
-                        .class("error"),
+                    El::text(
+                        &why,
+                        Style {
+                            weight: 500,
+                            ..SMALL
+                        },
+                        BAD,
+                    )
+                    .wrapped()
+                    .access(Kind::Box, &why)
+                    .class("error"),
                 );
                 if b.button(Button::new("Back to menu")).clicked {
                     s.asks.push(Ask::Back);
@@ -71,14 +78,14 @@ pub(super) fn loading(b: &mut Build, s: &mut Shell, now: f64) {
             );
             let label = format!("{}{}", s.progress_label, if shown < 1.0 { "…" } else { "" });
             b.add(
-                El::text(&label, Style::new(13.0, 500), TEXT_MUTED)
+                El::text(&label, Style::new(13.0, 400), TEXT_MUTED)
                     .tabular()
                     .class("label"),
             );
             if now - s.loading_since > SLOW_MS && shown < 1.0 {
                 b.add(El::text(
                     "This is taking a while.",
-                    Style::new(13.0, 500),
+                    Style::new(13.0, 400),
                     TEXT_MUTED,
                 ));
                 if b.button(Button::new("Back to menu")).clicked {

@@ -962,3 +962,48 @@ fn street_plan_time() {
         );
     }
 }
+
+#[test]
+fn the_menus_ground_is_the_paths_and_paving_laid_flat_and_the_trails_in_the_roads_material() {
+    let planner = HousePlanner::new();
+    let now = world(&on_land(&with_country(true), "follow"));
+    let base = StreetBase::new(&now);
+    let o = opts(true);
+    let mut street = street!(planner, &now, base, o, Mode::Town);
+    let (mut flat, mut raised) = (0, 0);
+    for id in street.chunk_ids() {
+        let c = street.chunk(id, NO_FOCUS);
+        for m in &c.menus_ground {
+            // (Each in the stead of the chunk's layer of its name.)
+            let g = c
+                .ground
+                .iter()
+                .find(|g| g.name == m.name)
+                .expect("its layer");
+            if m.name == "trails" {
+                assert_eq!(
+                    (m.material.as_str(), m.geo.pos()),
+                    ("material.road", g.geo.pos())
+                );
+                continue;
+            }
+            let ys = |geo: &crate::geometry::Geo| {
+                geo.pos()
+                    .iter()
+                    .skip(1)
+                    .step_by(3)
+                    .copied()
+                    .collect::<Vec<f64>>()
+            };
+            assert!(
+                ys(&m.geo).iter().all(|y| (0.0..0.05).contains(y)),
+                "{}",
+                m.name
+            );
+            flat += 1;
+            raised += usize::from(ys(&g.geo).iter().any(|y| *y > 0.1));
+        }
+    }
+    // (On this land some are under it: those the game draws on the land stand higher.)
+    assert!(flat > 0 && raised > 0, "{flat} {raised}");
+}

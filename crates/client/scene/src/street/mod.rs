@@ -261,6 +261,12 @@ pub struct ChunkPlan {
     pub ground: Vec<GroundLayer>,
     /// The viewed lot's own ground (its focus chunk's): its paths and fields, the town's paving on it.
     pub lot_ground: Vec<GroundLayer>,
+    /// What the menus' town draws in the stead of the layers of `ground` and `lot_ground` of the same names, as the TS's
+    /// overview draws them: the garden paths, fields and the town's paving laid flat at their heights over the datum
+    /// (`pathLayers`, `pavingLayers(world, null)`: under the land where it stands higher), the trails in the road's
+    /// material (`townRoadMesh`'s surface).
+    pub menus_ground: Vec<GroundLayer>,
+    pub menus_lot_ground: Vec<GroundLayer>,
     /// The lots' buildings drawn closed in it, and their window glass by set.
     pub buildings: Vec<(TownBuilding, Vec<Geo>)>,
 }

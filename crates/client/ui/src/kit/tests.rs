@@ -784,10 +784,15 @@ fn a_scroll_area_scrolls_by_the_wheel_its_bar_and_the_focus_and_builds_only_near
     ui.invalidate();
     frame(&mut ui, 16.0, &mut built);
     assert_eq!((built[0], built.len()), (0, 14));
+    // At rest no bar shows (Chrome's overlay bars).
+    assert!(ui.scrolled.is_empty());
     // The wheel: 4,000 pixels down (in lines of 40: 100 lines). The interface took it; rows 96 to 113 are built.
     assert!(ui.wheel(100.0, 100.0, 100.0, 1));
     frame(&mut ui, 32.0, &mut built);
     assert_eq!((built[0], built.len()), (96, 18));
+    // Its bar shows while it scrolls, and is gone a second after.
+    assert_eq!(ui.scrolled.len(), 1);
+    assert!(frame(&mut ui, 40.0, &mut built).more);
     let top = |ui: &Ui, name: &str| {
         let nodes = ui.tree.nodes(1.0);
         nodes.iter().find(|n| n.name == name).map(|n| n.rect[1])
@@ -817,6 +822,8 @@ fn a_scroll_area_scrolls_by_the_wheel_its_bar_and_the_focus_and_builds_only_near
     ui.pointer(Pointer::Up, x, y - 300.0, 0);
     frame(&mut ui, 64.0, &mut built);
     assert_eq!((built[0], top(&ui, "Job 0")), (0, Some(0.0)));
+    frame(&mut ui, 64.0 + 2.0 * paint::BAR_SHOWN, &mut built);
+    assert!(ui.scrolled.is_empty());
 }
 
 #[test]

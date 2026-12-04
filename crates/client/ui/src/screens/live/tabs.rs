@@ -82,7 +82,7 @@ pub(super) fn career(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
         );
     }
     let Some(catalog) = v.game.place.catalog.as_ref() else {
-        super::muted(b, "Loading careers…", 12.5);
+        super::muted_500(b, "Loading careers…", 12.5);
         return;
     };
     b.with(El::column().key("job").gap(10.0).access(Kind::Box, "").class("job"), |b| {
@@ -97,7 +97,7 @@ pub(super) fn career(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                         b.add(El::text(&format!("Grade {grade}{label}"), Style::new(12.0, 600), TEXT));
                     }
                     let cat = category.map_or(String::new(), |c| format!(" · {}", c.label));
-                    super::muted(b, &format!("{}{cat}", job.career_label), 12.0);
+                    super::muted_500(b, &format!("{}{cat}", job.career_label), 12.0);
                 });
             });
             let time = |hour: f64| v.time((hour % 24.0) * 60.0);
@@ -149,10 +149,10 @@ pub(super) fn career(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                     let grade = next.grade.as_ref().map_or(String::new(), |g| format!(" (grade {g})"));
                     b.add(El::text(&format!("Next: {}{grade}", next.title), Style::new(12.5, 600), TEXT).wrapped());
                     chips(b, v, &next.requires);
-                    super::muted(b, &pace, 12.0);
+                    super::muted_500(b, &pace, 12.0);
                 });
             } else {
-                super::muted(b, "Top of the field.", 12.0);
+                super::muted_500(b, "Top of the field.", 12.0);
             }
             if let Some(back) = sim.away_until {
                 b.add(El::text(&format!("At work until {}", v.time(back)), Style::new(12.0, 600), ACCENT));
@@ -223,7 +223,7 @@ pub(super) fn career(b: &mut Build, h: &mut Hud, v: &View, sim: &SimView) {
                     badge_icon(b, category.map_or("icon.ui.career", |c| c.icon.as_str()), 15.0);
                     b.with(El::column().grow().min_w(0.0), |b| {
                         b.add(El::text(&def.title, Style::new(12.5, 700), TEXT_STRONG));
-                        super::muted(b, &format!("{} · {}/h · {}/wk", catalog.careers[*ci].label, v.money(pay_per_hour(def)), v.money(weekly_pay(def))), 11.5);
+                        super::muted_500(b, &format!("{} · {}/h · {}/wk", catalog.careers[*ci].label, v.money(pay_per_hour(def)), v.money(weekly_pay(def))), 11.5);
                     });
                     let name = format!("Join as {}", def.title);
                     let r = b.button(Button { name: &name, ..Button::new("Join").primary().class("btn primary mini") });

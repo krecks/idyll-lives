@@ -673,6 +673,11 @@ pub(crate) fn rel_track(b: &mut Build, v: f64, love: bool) {
 
 /// Words in the muted colour.
 pub(crate) fn muted(b: &mut Build, words: &str, size: f32) {
+    b.add(El::text(words, Style::new(size, 400), TEXT_MUTED).wrapped());
+}
+
+/// Words in the muted colour at 500 (the career tab's `.muted`).
+pub(crate) fn muted_500(b: &mut Build, words: &str, size: f32) {
     b.add(El::text(words, Style::new(size, 500), TEXT_MUTED).wrapped());
 }
 

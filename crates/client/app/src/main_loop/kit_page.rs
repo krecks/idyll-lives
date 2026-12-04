@@ -25,7 +25,7 @@ use client_ui::layout::taffy::{AlignContent, AlignItems, JustifyContent};
 use client_ui::layout::{Look, Paint};
 use client_ui::paint::{Color, GLASS_BLUR, Painter, rgb};
 use client_ui::screens::planner::{self, Planner};
-use client_ui::text::{self, Text};
+use client_ui::text;
 use client_web::events::Input;
 use client_web::worker::{self, Link, ToShell};
 use js_sys::Array;
@@ -758,7 +758,7 @@ impl Page {
         let font = client_web::fetch::fetch_bytes(&font_url)
             .await
             .map_err(|e| format!("the interface's font {font_url}: {e:?}"))?;
-        let text = Text::new(font).ok_or("the interface's font is not a font")?;
+        let text = crate::browser_text::text(font).ok_or("the interface's font is not a font")?;
         // (`&compose=copy`: pass 14 copies the picture instead of composing it, for the measure.)
         let mut painter = Painter::new(gpu, url.contains("compose=copy")).await;
         link.to_shell(&ToShell::Aria(Array::of1(&Array::of3(

@@ -94,7 +94,7 @@ pub(super) fn walk(b: &mut Build, h: &mut Hud, v: &View) {
             |b| {
                 for (i, (who, text)) in h.chat.iter().enumerate() {
                     b.add(
-                        El::text(&format!("{who}: {text}"), Style::new(13.0, 500), TEXT)
+                        El::text(&format!("{who}: {text}"), Style::new(13.0, 400), TEXT)
                             .key(i)
                             .wrapped(),
                     );
@@ -103,7 +103,7 @@ pub(super) fn walk(b: &mut Build, h: &mut Hud, v: &View) {
                     b.add(
                         El::text(
                             &format!("{other} is thinking…"),
-                            Style::new(13.0, 500),
+                            Style::new(13.0, 400),
                             TEXT_MUTED,
                         )
                         .key("thinking"),

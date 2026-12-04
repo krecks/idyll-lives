@@ -1309,6 +1309,8 @@ pub struct Lot {
     /// dome: the clouds' band, the curtain; the clouds' shadows and the water's clock (`sky::Outdoor`).
     pub(crate) outdoor: Option<wgpu::BindGroup>,
     pub outdoor_draws: crate::sky::Outdoor,
+    /// The menus' town is shown: the main view draws what has `flags::MENUS` in place of what has `flags::GAME`.
+    pub menus: bool,
 }
 
 /// The instances of a copy of a template (`meshes`) at `rows` in `region`. (Only what `Kind::casts` casts the sun's shadow.)
@@ -1812,6 +1814,7 @@ impl Lot {
             ground: None,
             outdoor: None,
             outdoor_draws: crate::sky::Outdoor::new(row("clouds", Pass::Main)),
+            menus: false,
         })
     }
 
@@ -2005,9 +2008,20 @@ impl Lot {
             &flat(&self.block.view_proj),
             [x, y, z],
             flags::SHOWN,
-            flags::HIDDEN | flags::CASTS_ONLY,
+            self.main_skip(),
             0,
         )
+    }
+
+    /// What the main view leaves out.
+    fn main_skip(&self) -> u32 {
+        flags::HIDDEN
+            | flags::CASTS_ONLY
+            | if self.menus {
+                flags::GAME
+            } else {
+                flags::MENUS
+            }
     }
 
     /// The instances of placement `i` (`Scene::placed`'s order).
@@ -2689,7 +2703,7 @@ impl Lot {
             &flat(&self.block.view_proj),
             camera.eye,
             flags::SHOWN,
-            flags::HIDDEN | flags::CASTS_ONLY,
+            self.main_skip(),
             0,
         );
         let [l0, l1, l2, l3] = layers;

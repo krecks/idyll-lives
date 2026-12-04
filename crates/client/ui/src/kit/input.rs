@@ -271,6 +271,9 @@ impl Ui {
         }
         element.scroll[1] = y;
         let id = element.id;
+        let now = self.now;
+        self.scrolled.retain(|(at, _)| *at != id);
+        self.scrolled.push((id, now));
         self.replace = true;
         // (A virtual list builds other rows for another place.)
         if self.kept.get(&id).is_some_and(|k| k.rows) {
