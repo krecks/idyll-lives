@@ -84,6 +84,7 @@ fn a_tree_becomes_quads_at_device_pixels() {
             scale: 2.0,
             ring: None,
             glass: true,
+            bars: &[],
         }
     }
     draw(
@@ -186,6 +187,7 @@ fn pass_14_draws_the_picture_then_the_quads() {
         scale: 1.0,
         ring: None,
         glass: true,
+        bars: &[],
     };
     draw(&mut list, &tree, &mut scene);
 

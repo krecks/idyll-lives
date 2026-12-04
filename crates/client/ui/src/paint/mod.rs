@@ -54,6 +54,10 @@ const MASK_COST: u32 = 8;
 pub const BAR: f32 = 6.0;
 const BAR_EDGE: f32 = 3.0;
 const BAR_COLOR: Color = rgb(0x1d2230, 0.28);
+/// A scroll bar shows this long after its area last scrolled, the last `BAR_FADE` of it fading (ms): Chrome's overlay
+/// bars, which show while scrolling and none at rest.
+pub const BAR_SHOWN: f64 = 1000.0;
+const BAR_FADE: f64 = 200.0;
 
 /// Quads that share a clip window (left, top, width, height in canvas pixels; None: the canvas) and an image
 /// (0: none).
@@ -323,6 +327,8 @@ pub struct Scene<'a> {
     pub ring: Option<(taffy::NodeId, Color)>,
     /// Glass reads the blurred picture (off, the `noglass` switch: its tint alone lies over the picture).
     pub glass: bool,
+    /// The scroll areas (element ids) scrolled within `BAR_SHOWN`, and how long ago (ms): only theirs show a bar.
+    pub bars: &'a [(u64, f64)],
 }
 
 /// The placed `tree` as quads in `list`.
@@ -395,17 +401,17 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
     let scale = scene.scale;
     let canvas = tree.size();
     // (Scroll bars lie over what their box holds: each is drawn when the walk leaves the box.)
-    let mut bars: Vec<(u32, Option<[u32; 4]>, [f32; 4])> = Vec::new();
+    let mut bars: Vec<(u32, Option<[u32; 4]>, [f32; 4], f32)> = Vec::new();
     let mut ring = None;
     let window = |clip: [f32; 4]| -> Option<[u32; 4]> {
         (clip != [0.0, 0.0, canvas[0], canvas[1]])
             .then(|| snapped(clip, scale).map(|v| v.max(0.0) as u32))
     };
     for (i, (placed, element)) in tree.placed().enumerate() {
-        while let Some((_, clip, rect)) = bars.pop_if(|(end, ..)| *end <= i as u32) {
+        while let Some((_, clip, rect, shown)) = bars.pop_if(|(end, ..)| *end <= i as u32) {
             list.clip = clip;
             list.image = 0;
-            list.boxed(rect, &Look::fill(BAR_COLOR, BAR), 0.0, 1.0, scale);
+            list.boxed(rect, &Look::fill(BAR_COLOR, BAR), 0.0, shown, scale);
         }
         let Placed {
             rect: at, opacity, ..
@@ -493,13 +499,16 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
             ),
             Paint::Ghost => ghost_lines(list, &scene.drawings.ghost, color, scale),
         }
-        if element.clip && element.sense & sense::WHEEL != 0 {
+        let shown = scene.bars.iter().find(|(id, _)| *id == element.id);
+        if let Some((_, ago)) = shown.filter(|_| element.clip && element.sense & sense::WHEEL != 0)
+        {
             let overflow = tree.overflow(placed.node)[1];
             if let Some(bar) = bar(at, overflow, element.scroll[1]) {
                 bars.push((
                     placed.end,
                     window(clipped(at, placed.clip)),
                     snapped(bar, scale),
+                    ((BAR_SHOWN - ago) / BAR_FADE).clamp(0.0, 1.0) as f32,
                 ));
             }
         }
@@ -527,9 +536,9 @@ fn build(list: &mut List, tree: &Tree, scene: &mut Scene) {
             }
         }
     }
-    for (_, clip, rect) in bars.into_iter().rev() {
+    for (_, clip, rect, shown) in bars.into_iter().rev() {
         list.clip = clip;
-        list.boxed(rect, &Look::fill(BAR_COLOR, BAR), 0.0, 1.0, scale);
+        list.boxed(rect, &Look::fill(BAR_COLOR, BAR), 0.0, shown, scale);
     }
     // The focus ring: 2 px of the accent, 2 px off the box, over everything in the box's window.
     if let (Some((clip, [x, y, w, h], radius)), Some((_, color))) = (ring, scene.ring) {
