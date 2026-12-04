@@ -920,7 +920,7 @@ impl NewGame {
         // `TownStage` claims it. At a step's change the TS's last stage lets go of its claim before the next one claims
         // its own: a zoom nearer than `OVERVIEW_NEAREST` is pulled back out to it, here too.)
         let step = self.ui.step;
-        let changed = std::mem::replace(&mut self.camera_step, Some(step)) != Some(step);
+        let changed = self.camera_step.replace(step) != Some(step);
         let nearest = if matches!(step, Step::Land | Step::Streets | Step::Town) {
             OVERVIEW_CLOSE
         } else {
