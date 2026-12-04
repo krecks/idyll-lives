@@ -364,9 +364,10 @@ pub fn listen(
             let entry: web_sys::ResizeObserverEntry = entries.get(0).unchecked_into();
             // (Without a device-pixel box the size is worked out from the ratio.)
             let boxes = worker::get(&entry, "devicePixelContentBoxSize");
-            if let Ok(size) = Array::from(&boxes)
-                .get(0)
-                .dyn_into::<web_sys::ResizeObserverSize>()
+            // (Safari's entry has none: `Array.from(undefined)` throws there.)
+            if let Some(size) = (!boxes.is_undefined())
+                .then(|| Array::from(&boxes).get(0))
+                .and_then(|b| b.dyn_into::<web_sys::ResizeObserverSize>().ok())
             {
                 sizer
                     .device
