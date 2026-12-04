@@ -15,7 +15,9 @@ use client_logic::game_state::{BuildTab, Game, GameMode};
 use client_logic::land_tools::{LandState, brush_of};
 use client_render::frame::Renderer;
 use client_scene::camera::game::GameCamera;
+use client_scene::environment::RGB;
 use client_scene::nature::LandscapeLayout;
+use client_scene::nature::grass::GrassLand;
 use client_scene::roads::land_surface::surface_of;
 use client_worldgen::built_surface::{BuiltSurface, SETTLE_PASSES, SurfaceChange};
 use client_worldgen::land::{Land, LandRect};
@@ -310,6 +312,53 @@ fn settler(world: &'static WorldStructure, out: Settled) -> SettleFn {
     })
 }
 
+/// The lawn's grass in box `bx` (m) put on the land as it is now (`regroundGrass`; `colour`: a stroke done, its colours
+/// too, `recolourGrass`), at the datum it is drawn lower by (`Lowered`).
+fn grass_again(
+    lot: &mut client_render::lot::Lot,
+    ground: &client_render::ground::Ground<'static>,
+    gpu: &client_render::device::Gpu,
+    [x0, z0, x1, z1]: [f64; 4],
+    colour: bool,
+) {
+    use client_scene::nature::grass::{recolour_grass, reground_grass};
+    let Some(lawn) = &mut lot.lawn else { return };
+    let painter = ground.layout.painter();
+    if colour {
+        recolour_grass(&mut lawn.field, &painter, x0, z0, x1, z1);
+    }
+    let lowered = Lowered {
+        land: &painter,
+        by: ground.looks.datum,
+    };
+    reground_grass(&mut lawn.field, &lowered, x0, z0, x1, z1);
+    lawn.land_changed(gpu, colour);
+}
+
+/// A land's heights and pads `by` m lower (the game's grass is drawn at the datum, `lawn_parts`).
+struct Lowered<'a> {
+    land: &'a dyn GrassLand,
+    by: f64,
+}
+
+impl GrassLand for Lowered<'_> {
+    fn height_at(&self, x: f64, z: f64) -> f64 {
+        self.land.height_at(x, z) - self.by
+    }
+    fn terrain_colour(&self, x: f64, z: f64, h: f64, out: &mut RGB) -> f64 {
+        self.land.terrain_colour(x, z, h + self.by, out)
+    }
+    fn distance_to_town(&self, x: f64, z: f64) -> f64 {
+        self.land.distance_to_town(x, z)
+    }
+    fn has_pads(&self) -> bool {
+        self.land.has_pads()
+    }
+    fn pad_at(&self, x: f64, z: f64) -> Option<f64> {
+        self.land.pad_at(x, z).map(|p| p - self.by)
+    }
+}
+
 /// The land's heights round (`x`, `z`) out to `r` m (every 2 m), lowered by `lower`: the cursor's ground, as a
 /// function that owns them (the overlays keep it).
 fn patch_ground(land: &Land, x: f64, z: f64, r: f64, lower: f64) -> Box<dyn Fn(f64, f64) -> f64> {
@@ -540,6 +589,8 @@ impl LotView {
                 };
                 // (The woods grown again where the land changed, once a stroke, an undo or a redo is done.)
                 let mut regrow = None;
+                // (The lawn's grass grounded again where the land changed, its colours too once done: box, colour.)
+                let mut grass = None;
                 if !crate::main_loop::setup::copy_rect(ground, &e.land, &rect) {
                     ground.set_land(lot, &renderer.gpu, Some(e.land.clone()));
                     regrow = Some(None);
@@ -576,12 +627,20 @@ impl LotView {
                             water.tiles_changed(&ground.layout, &tiles);
                         }
                         regrow = Some(Some(bx));
+                        grass = Some((bx, true));
                     }
                 } else {
                     let tiles = ground.stamp(lot, &renderer.gpu, rect);
                     if let Some(water) = &mut self.water {
                         water.tiles_changed(&ground.layout, &tiles);
                     }
+                    let bx = client_render::ground::tiles::Tiles::land_box(
+                        &ground.layout,
+                        &rect,
+                        client_scene::land_bake::CELL,
+                        0.0,
+                    );
+                    grass = Some((bx, false));
                 }
                 if let Some(water) = &mut self.water {
                     water.flow_changed(&ground.layout, rect, done);
@@ -592,6 +651,12 @@ impl LotView {
                 if regrow.is_some() {
                     street_on_land(self.ground.as_ref(), self.street.as_deref());
                     self.datum_moved(renderer);
+                }
+                // (After the datum: the grass is drawn at the datum as it is now.)
+                if let (Some((bx, colour)), Some(ground), Some(lot)) =
+                    (grass, &self.ground, &mut self.lot)
+                {
+                    grass_again(lot, ground, &renderer.gpu, bx, colour);
                 }
                 renderer.gate.scene_changed();
             }
