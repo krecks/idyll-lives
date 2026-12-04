@@ -309,3 +309,8 @@ Other:
 - Open: L6 step 2–3 camera (one rig like the TS's menuScene), L7 step 1 mound 4.76–4.9 vs 4.92 m, clips page buttons not pressable, room lights under closed parts' lid; render.mjs `--extra diag=` ignored (use `--diags`).
 - Combined tree: fmt, clippy clean; nextest 3,761/3,761; rs-fit 46/46 both modes; client 7,535,196 B gzip (+0.4 % on the baseline).
 - Next: the owner signs render-plan/parity.md; X-01 on the owner's go.
+
+## Owner decision (2026-12-04)
+- F18 (783 m High throughput ≤ 9 ms): keep the look; no far versions by eye distance. Accepted open.
+- The T-06 before/after table and accepted list in render-plan/parity.md: signed off by the owner ("fine").
+- The small faults are to be fixed (4 agents, U-11A–D), then one last review round. The owner now asks to fix the pictures over the line too (step 5's drive and front path, scroll bars, letter shapes, the creator stage's household, the town view's paving): match the TS.
