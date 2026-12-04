@@ -360,8 +360,15 @@ fn dig_rect(
 }
 
 /// The lights of the home `plot` on the storeys shown with `storey` in view, each at its storey's height over the
-/// ground's rows, and the rooms they keep to (`PlayCanvasRenderer.placeRoomLights`, `lamps.ts` `markRooms`).
-fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Content) -> LotLamps {
+/// ground's rows, and the rooms they keep to (`PlayCanvasRenderer.placeRoomLights`, `lamps.ts` `markRooms`). No lamp
+/// in a `closed` part (under its lid).
+fn lot_lamps(
+    world: &World,
+    [x, z, w, d]: [f64; 4],
+    storey: f64,
+    content: &Content,
+    closed: &[client_scene::flat_lids::ClosedPart],
+) -> LotLamps {
     let layout = StoreyLayout {
         depth: world.depth,
         storey_depth: world.storey_depth,
@@ -400,10 +407,20 @@ fn lot_lamps(world: &World, [x, z, w, d]: [f64; 4], storey: f64, content: &Conte
             0
         }
     };
+    // (A closed part's lamps are left out under its lid; its rooms keep their fill, as the TS's `house.build` rooms.)
     let mut lights = lamps::place_lights(
         world.objects.iter().map(|o| o.as_ref()),
         room_at,
-        in_view,
+        |tx, tz| {
+            let k = storey_of_row(&layout, tz);
+            in_view(tx, tz)
+                && !client_scene::flat_lids::in_closed(
+                    closed,
+                    tx + 0.5,
+                    tz - storey_row(&layout, k) + 0.5,
+                    k,
+                )
+        },
         &tiles,
         |def| content.object(def).and_then(|d| d.light.as_ref()),
     );
@@ -1500,7 +1517,7 @@ async fn build(
         plants.reserve_cards(&mut scene);
     }
     let reach = ((w * w + d * d).sqrt() / 2.0 + WALL_HEIGHT) as f32;
-    let lamps = lot_lamps(&world, plot, 0.0, &content);
+    let lamps = lot_lamps(&world, plot, 0.0, &content, &view.closed);
     // What Build mode picks: each thing shown, its first copy's placement (R-11).
     let mut things = Vec::new();
     for p in &contents.objects.placed {
@@ -2632,7 +2649,7 @@ impl LotView {
                 dark,
             );
             if let (Some(state), Some(content)) = (&mut self.lamps, &self.content) {
-                state.placed = lot_lamps(&world, view.plot, storey, content);
+                state.placed = lot_lamps(&world, view.plot, storey, content, &view.closed);
                 state.levels.set_dimmed(state.placed.dimmed.clone());
                 state.order.clear();
                 // (The glows again: a storey down to the basement or up from it lights them by day or not.)
@@ -5495,6 +5512,65 @@ impl LotView {
             }
             _ => false,
         }
+    }
+
+    /// A closed part's lamps are left out (under its lid), its room keeping its dim fill as the TS's; the open part's
+    /// lamp shines (`placeRoomLights`'s `inView`).
+    #[test]
+    fn a_closed_parts_lamp_is_left_out_under_its_lid() {
+        use client_scene::flat_lids::{ClosedPart, TileRect};
+        let content = Content::new(client_base::testing::merged_content()).expect("content");
+        let lamp = |id: f64, x: f64| {
+            Rc::new(
+                serde_json::from_value::<client_base::protocol_build::ObjectPlacement>(
+                    serde_json::json!({ "id": id, "def": "lamp", "x": x, "z": 1, "rot": 0, "w": 1, "d": 1,
+                        "quality": 1 }),
+                )
+                .expect("a lamp"),
+            )
+        };
+        // Room 1 on x 0..4, room 2 on x 4..8, rows 0..4; a lamp in each.
+        let rooms: Vec<u16> = (0..32).map(|i| if i % 8 < 4 { 1 } else { 2 }).collect();
+        let world = World {
+            width: 8.0,
+            depth: 4.0,
+            rooms: Rc::new(rooms),
+            objects: Rc::new(vec![lamp(1.0, 1.0), lamp(2.0, 5.0)]),
+            ..World::default()
+        };
+        let plot = [0.0, 0.0, 8.0, 4.0];
+        let kinds = |l: &LotLamps| {
+            let mut k: Vec<_> = l.lights.iter().map(|l| (l.room, l.fill)).collect();
+            k.sort_unstable();
+            k
+        };
+        assert_eq!(
+            kinds(&lot_lamps(&world, plot, 0.0, &content, &[])),
+            [(1, false), (2, false)]
+        );
+        let closed = [ClosedPart {
+            plot: 7.0,
+            storey: 0.0,
+            rects: vec![TileRect {
+                x: 4.0,
+                z: 0.0,
+                w: 4.0,
+                d: 4.0,
+            }],
+        }];
+        assert_eq!(
+            kinds(&lot_lamps(&world, plot, 0.0, &content, &closed)),
+            [(1, false), (2, true)]
+        );
+        // (Another storey's part closes nothing here.)
+        let upstairs = [ClosedPart {
+            storey: 1.0,
+            ..closed[0].clone()
+        }];
+        assert_eq!(
+            kinds(&lot_lamps(&world, plot, 0.0, &content, &upstairs)),
+            [(1, false), (2, false)]
+        );
     }
 }
 
