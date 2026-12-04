@@ -790,13 +790,22 @@ try {
     await lookAt(page, mound[0], mound[1], 2.2);
     await shot('3-before');
     const before = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), mound);
-    for (let k = 0; k < 3; k++) await stroke(`mound ${k + 1}`, 'raise', ring(mound[0], mound[1], 4, 40), 14, 0.3);
+    // (The middle's height after each stroke: where the two clients part, if they do.)
+    const steps = [];
+    const middle = () => page.evaluate(([x, z]) => window.__land.heightAt(x, z), mound).then((h) => steps.push(+(h - before).toFixed(3)));
+    for (let k = 0; k < 3; k++) {
+      await stroke(`mound ${k + 1}`, 'raise', ring(mound[0], mound[1], 4, 40), 14, 0.3);
+      await middle();
+    }
     // (Flattened to the height at its middle, the stroke's first point: the land round the top brought up to it.)
-    for (let k = 0; k < 2; k++) await stroke(`plateau ${k + 1}`, 'flatten', [mound, ...ring(mound[0], mound[1], 5, 40)], 12, 1);
+    for (let k = 0; k < 2; k++) {
+      await stroke(`plateau ${k + 1}`, 'flatten', [mound, ...ring(mound[0], mound[1], 5, 40)], 12, 1);
+      await middle();
+    }
     const top = await page.evaluate(([x, z]) => window.__land.heightAt(x, z), mound);
     // (How flat its top is: the spread of the heights 6 m out round it.)
     const rim = await page.evaluate(([x, z]) => Promise.all(Array.from({ length: 12 }, (_, k) => window.__land.heightAt(x + Math.cos((k / 12) * Math.PI * 2) * 6, z + Math.sin((k / 12) * Math.PI * 2) * 6))), mound);
-    r.mound = { at: mound, rose: +(top - before).toFixed(2), rim: +(Math.max(...rim) - Math.min(...rim)).toFixed(2), rimBelow: +(top - Math.min(...rim)).toFixed(2) };
+    r.mound = { at: mound, before: +before.toFixed(3), steps, rose: +(top - before).toFixed(2), rim: +(Math.max(...rim) - Math.min(...rim)).toFixed(2), rimBelow: +(top - Math.min(...rim)).toFixed(2) };
     console.log(`land: ${renderer} the plateau: ${JSON.stringify(r.mound)}`);
     console.log(`land: ${renderer} the mound rose ${(top - before).toFixed(1)} m`);
     if (top - before < 2) fault(`${renderer} the mound rose only ${(top - before).toFixed(1)} m`);

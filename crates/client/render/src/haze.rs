@@ -34,8 +34,9 @@ pub struct LandHaze {
     /// The curtain's samples' tops, then their feet (game space), and its triangles.
     pub positions: Vec<f32>,
     indices: Vec<u32>,
-    /// The curtain to upload (`upload`).
+    /// The curtain to upload (`upload`), and the lot's datum it was last uploaded under (a datum moved uploads it again).
     made: bool,
+    datum: Option<f64>,
     /// `world`: the haze is shown round the game's land now.
     world_shown: bool,
 }
@@ -151,7 +152,9 @@ impl LandHaze {
     /// The curtain as made (`set`) put on `lot`'s GPU (its heights lowered by the lot's `datum`), and whether it is
     /// drawn now.
     pub fn upload(&mut self, lot: &mut Lot, gpu: &Gpu, set: &Set, datum: f64) {
-        if std::mem::take(&mut self.made) {
+        let moved = self.datum.is_some_and(|d| d != datum);
+        if std::mem::take(&mut self.made) || moved {
+            self.datum = Some(datum);
             lot.outdoor_draws.curtain = None;
             let pipeline = pipelines::find("land_haze", Pass::Main).map(|r| set.render(r));
             if let (Some(p), false) = (pipeline, self.indices.is_empty()) {

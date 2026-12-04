@@ -385,8 +385,9 @@ impl<'w> Ground<'w> {
                             };
                             let segs = TILE_LODS[q];
                             let heights = self.tiles.tiles[k].heights.as_deref().expect("shaded");
-                            let s = level_sphere(&f.grid(k), segs, heights);
-                            let sphere = [s[0], s[1] + datum, s[2], s[3]];
+                            // (In the mesh's own space, as the cull reads it through the instance: the datum is the
+                            // instance's, and its lift on a datum moved carries the sphere along.)
+                            let sphere = level_sphere(&f.grid(k), segs, heights);
                             if id == NONE || l.dirty == Dirty::Made {
                                 let at = if q == FAR {
                                     let (b, t) = g.block_of[k];

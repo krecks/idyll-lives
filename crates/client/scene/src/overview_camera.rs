@@ -280,6 +280,11 @@ impl OverviewCamera {
         self.nudge(0.0, 1.0, 0.0);
     }
 
+    /// How near (m) the player's zoom comes in now (`set_nearest`).
+    pub fn nearest(&self) -> f64 {
+        self.nearest
+    }
+
     /// Frames `shot`; with `duration` 0 (or `cut`) it jumps there.
     pub fn set_shot(&mut self, shot: TownShot, cut: bool) {
         let prev_alpha = self.shot.as_ref().and_then(|s| s.alpha);
@@ -327,6 +332,20 @@ impl OverviewCamera {
         // (The shot's drift and sway back, from the way the camera faces now.)
         self.sway_time = 0.0;
         self.start_glide(seconds);
+    }
+
+    /// Takes on `from`'s shot, pose, glide and the player's turn, zoom, tilt and pan, as if it had been this rig all along
+    /// (the TS's one `menuScene` rig across New game's steps; the RS draws step 1–2's land and step 3's town with two).
+    /// Its own camera, land, bounds and arrival stay.
+    pub fn take_player(&mut self, from: &OverviewCamera) {
+        (self.cur, self.from, self.goal) = (from.cur, from.from, from.goal);
+        self.shot.clone_from(&from.shot);
+        (self.t, self.duration) = (from.t, from.duration);
+        (self.drift, self.sway) = (from.drift, from.sway);
+        (self.sway_time, self.sway_base) = (from.sway_time, from.sway_base);
+        (self.user_alpha, self.user_zoom, self.tilt) = (from.user_alpha, from.user_zoom, from.tilt);
+        (self.nearest, self.pan_x, self.pan_z) = (from.nearest, from.pan_x, from.pan_z);
+        self.clamp_pan();
     }
 
     /// Glides to an exact camera pose (the game's view of a lot) and calls back on arrival.
@@ -1135,6 +1154,26 @@ mod tests {
         }
         settle(&mut rig, 200);
         assert!(rig.camera.radius <= OVERVIEW_FARTHEST + 1e-6);
+    }
+
+    #[test]
+    fn another_rig_takes_the_players_camera_on() {
+        // (Step 3's town takes the pose step 2's land left: the player's zoom, turn and pan kept, its shot asked again.)
+        let mut land = camera();
+        land.set_shot(whole(640.0), true);
+        land.nudge(0.4, 3.0, 0.1);
+        land.pan(40.0, -30.0);
+        settle(&mut land, 400);
+        let mut town = camera();
+        town.set_shot(whole(640.0), true);
+        town.take_player(&land);
+        town.set_shot(whole(640.0), false);
+        settle(&mut town, 400);
+        let (a, b) = (&land.camera, &town.camera);
+        assert!(
+            close(a.radius, b.radius, 3) && close(a.alpha, b.alpha, 3) && close(a.beta, b.beta, 3)
+        );
+        assert!(close(a.target.x, b.target.x, 3) && close(a.target.z, b.target.z, 3));
     }
 
     #[test]

@@ -34,6 +34,7 @@ use client_logic::new_game::{
 use client_render::frame::{Frame, Renderer};
 use client_render::pipelines::{Layouts, Set};
 use client_render::preview::stage::CreatorStage;
+use client_scene::overview_camera::{OVERVIEW_CLOSE, OVERVIEW_NEAREST};
 use client_ui::screens::setup::{Ask, Choices, Creator, Making, Member, Offer, Setup, Step};
 use client_worldgen::people::{
     NEIGHBOUR_CAP, People, households_at_most, people_streams, populate,
@@ -268,6 +269,10 @@ pub struct NewGame {
     /// Steps 1 and 2's stage (the land, and step 2's layout on it), and whether the making panel waits for it.
     pub land_stage: LandStage,
     land_due: bool,
+    /// The land stage was up last frame: the town's camera takes its pose as it comes up (`stage_frame`).
+    land_was_up: bool,
+    /// The step the stage's camera was last framed in (its nearest zoom set for it).
+    camera_step: Option<Step>,
     /// The land stage's changes counted when last filled.
     land_tick: u64,
     /// The tags the step puts over the stage's town, and those it puts only over the lot hovered or chosen (by plot).
@@ -399,6 +404,8 @@ impl NewGame {
             stage_due: false,
             land_stage: LandStage::new(url, wake.clone()),
             land_due: false,
+            land_was_up: false,
+            camera_step: None,
             land_tick: 0,
             labels: Vec::new(),
             lot_labels: Default::default(),
@@ -905,6 +912,33 @@ impl NewGame {
             Step::Town => self.te.glide,
             _ => None,
         };
+        // (One camera across the steps, as the TS's one `menuScene` rig: the town's takes the land's pose and the
+        // player's moves while the land is up and as the town comes up, step 3's town framed where step 2 left it.)
+        let land_up = self.land_up();
+        let carry = land_up || std::mem::replace(&mut self.land_was_up, land_up);
+        // (How near the zoom comes in: `OVERVIEW_CLOSE` in steps 1 to 3, else `OVERVIEW_NEAREST`, as each step's
+        // `TownStage` claims it. At a step's change the TS's last stage lets go of its claim before the next one claims
+        // its own: a zoom nearer than `OVERVIEW_NEAREST` is pulled back out to it, here too.)
+        let step = self.ui.step;
+        let changed = self.camera_step.replace(step) != Some(step);
+        let nearest = if matches!(step, Step::Land | Step::Streets | Step::Town) {
+            OVERVIEW_CLOSE
+        } else {
+            OVERVIEW_NEAREST
+        };
+        let rig = if land_up {
+            self.land_stage.view.rig.as_mut()
+        } else {
+            self.stage.view().and_then(|v| v.stage_rig())
+        };
+        if let Some(rig) = rig {
+            if changed {
+                rig.set_nearest(OVERVIEW_NEAREST);
+            }
+            if rig.nearest() != nearest {
+                rig.set_nearest(nearest);
+            }
+        }
         if matches!(self.ui.step, Step::Land | Step::Streets) {
             if !self.ui.tags.is_empty() {
                 self.ui.tags.clear();
@@ -935,9 +969,10 @@ impl NewGame {
         #[cfg(feature = "bench")]
         let shot_box = [frame.left, frame.top, frame.right, frame.bottom].map(|v| v / k);
         let area = self.home_area.filter(|_| self.ui.step == Step::Home);
+        let carry = self.land_stage.view.rig.as_ref().filter(|_| carry);
         more |= self
             .stage
-            .frame(now, (width, height), frame, (focus, area), reduced);
+            .frame(now, (width, height), frame, (focus, area), reduced, carry);
         #[cfg(feature = "bench")]
         {
             let centre = self.centre_target().and_then(|[x, z]| {
