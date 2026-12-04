@@ -400,6 +400,8 @@ pub struct Spec {
     pub hair: Option<String>,
     pub plate: Option<String>,
     pub ground: bool,
+    /// Each station's number and name on the floor in front of it (`labels=0`: none).
+    pub labels: bool,
     /// What the page could not do as asked (said on the console, as the TS says it on the page).
     pub problems: Vec<String>,
 }
@@ -493,6 +495,7 @@ impl Spec {
             hair: q.get("hair").map(String::from),
             plate: q.get("plate").map(String::from),
             ground: q.get("ground") != Some("0"),
+            labels: q.get("labels") != Some("0"),
             problems,
         })
     }
@@ -551,9 +554,21 @@ pub struct Layout {
     pub centres: Vec<[f64; 2]>,
     pub objects: Vec<ObjectPlacement>,
     pub actors: Vec<Actor>,
+    /// Where each station's label stands: just in front of its object, else of where its residents stand.
+    pub label_at: Vec<[f64; 3]>,
 }
 
 impl Layout {
+    /// The stations' labels (`n: label`), unless the page has none.
+    pub fn labels(&self, spec: &Spec) -> Vec<super::labels::Label> {
+        if !spec.labels {
+            return Vec::new();
+        }
+        (spec.stations.iter().zip(&self.label_at).enumerate())
+            .map(|(n, (s, at))| super::labels::Label::tag(format!("{n}: {}", s.label), *at))
+            .collect()
+    }
+
     /// The lawn's size (m).
     pub fn lawn(&self) -> (f64, f64) {
         (
@@ -606,6 +621,7 @@ pub fn layout(spec: &Spec, content: &Content) -> Layout {
         centres: Vec::new(),
         objects: Vec::new(),
         actors: Vec::new(),
+        label_at: Vec::new(),
     };
     let actor = |station, x, z, yaw| Actor {
         station,
@@ -624,6 +640,7 @@ pub fn layout(spec: &Spec, content: &Content) -> Layout {
         let cx = ((i % cols) as f64 - (cols as f64 - 1.0) / 2.0) * gap;
         let cz = -((i / cols) as f64 - (rows as f64 - 1.0) / 2.0) * gap;
         out.centres.push([cx, cz]);
+        out.label_at.push([cx, 0.0, cz + 1.0]);
         if s.strip.is_some() {
             out.actors.push(actor(i, cx, cz, 0.0));
         } else if s.social.is_some() {
@@ -683,6 +700,7 @@ pub fn layout(spec: &Spec, content: &Content) -> Layout {
                 });
             }
             out.objects.push(placed);
+            out.label_at[i] = [ox + w / 2.0, 0.0, oz + d + 0.1];
         } else {
             out.actors.push(actor(i, cx, cz, 0.0));
         }
@@ -1105,7 +1123,8 @@ impl Bench {
         } else {
             return false;
         }
-        residents::sync(lot, gpu, &mut self.chars, &self.shadows, self.actors.len())
+        // (No contact shadows: the pages' stage draws none, `pcStage.ts`; the game's renderer does.)
+        residents::sync(lot, gpu, &mut self.chars, &[], self.actors.len())
     }
 }
 

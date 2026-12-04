@@ -139,6 +139,9 @@ pub struct Client {
     /// The kit page (`?probe=kit`, `?probe=ui`), once its font and pipelines are in.
     #[cfg(feature = "bench")]
     ui: Option<kit_page::Page>,
+    /// A dev page's labels and buttons over its scene (`dev::labels`), once their font and pipelines are in.
+    #[cfg(feature = "dev")]
+    dev_words: Option<crate::dev::labels::Overlay>,
 }
 
 /// The game's `localStorage` keys from the shell's snapshot; a bench page's settings changes are its own.
@@ -176,6 +179,8 @@ impl Client {
             bench: crate::bench::Bench::new(&start.link, &start.url),
             #[cfg(feature = "bench")]
             ui: None,
+            #[cfg(feature = "dev")]
+            dev_words: None,
             prefs,
             saves: client_game::persist::Saves::new(Some(start.link.clone())),
             link: start.link,
@@ -611,6 +616,23 @@ impl Client {
                     &self.link,
                 );
             }
+            // A dev page's labels, placed where its camera shows their points (a picture again when they changed).
+            #[cfg(feature = "dev")]
+            if let (Some(words), Some(lot)) = (&mut self.dev_words, &self.lot)
+                && let Some((said, lens)) = lot.dev_words()
+            {
+                words.set(said.clone());
+                let s = &self.size;
+                let canvas = client_ui::kit::Canvas {
+                    width: s.width as f32,
+                    height: s.height as f32,
+                    ratio: s.pixel_ratio as f32,
+                };
+                if words.frame(now, canvas, |p| lens.project(p)) {
+                    renderer.gate.scene_changed();
+                    more = true;
+                }
+            }
             // (The game a `load` started is up once its first picture shows and its loading screen is gone.)
             #[cfg(feature = "bench")]
             if self.lot.as_ref().is_some_and(lot_view::LotView::shown)
@@ -625,6 +647,8 @@ impl Client {
             }
             let lot = &mut self.lot;
             let shell = &mut self.shell;
+            #[cfg(feature = "dev")]
+            let dev_words = &mut self.dev_words;
             let (render_width, render_height, _) = renderer.render_size();
             let ratio = self.size.pixel_ratio;
             // (`?probe=gpu` draws its scene in the frame's place; the lot once it is made, with the shell's screens
@@ -637,6 +661,13 @@ impl Client {
                 let drawn = match shell.as_mut() {
                     Some(shell) => {
                         let mut top = shell.over((render_width, render_height), ratio);
+                        lot.as_mut()
+                            .is_some_and(|l| l.draw_top(frame, Some(&mut top)))
+                    }
+                    #[cfg(feature = "dev")]
+                    None if dev_words.is_some() => {
+                        let words = dev_words.as_mut().expect("there");
+                        let mut top = words.top((render_width, render_height));
                         lot.as_mut()
                             .is_some_and(|l| l.draw_top(frame, Some(&mut top)))
                     }
@@ -858,6 +889,16 @@ const HOOKS: Hooks = Hooks {
     now: worker::now,
 };
 
+/// The page draws on the dev pages' stage (`pcStage.ts`): the gallery, the residents' sheets, the clips and poses
+/// benches (not the previews, which have their own studios).
+fn stage_page(query: &str) -> bool {
+    query.split(['&', '#']).any(|p| {
+        p == "gallery"
+            || p.starts_with("gallery=")
+            || matches!(p, "dev=characters" | "dev=clips" | "dev=poses")
+    })
+}
+
 /// The preset's knobs: the Graphics setting, unless the URL names others (`?quality=`, `?shadowrate=`, ...).
 fn quality_of(
     url: &str,
@@ -903,7 +944,12 @@ async fn start_renderer(looped: Rc<Loop>) {
     let query = url.split_once('?').map_or("", |(_, q)| q);
     let query = query.split_once('#').map_or(query, |(q, _)| q);
     let quality = quality_of(&url, &settings);
-    let diag = Diag::from_names(client_logic::bench_flags::bench_diag(query));
+    let mut diag_names = client_logic::bench_flags::bench_diag(query);
+    // The dev pages' stage (`pcStage.ts`) has no contact shading: only the materials' tone mapping.
+    if stage_page(query) {
+        diag_names.push("noao");
+    }
+    let diag = Diag::from_names(diag_names);
     let mut renderer = Renderer::new(gpu, quality, settings.resolution, settings.fps_cap, diag);
     // (A bench build's `?wind=<s>`: the wind's clock held, for the picture tools' pairs against the TS's.)
     #[cfg(feature = "bench")]
@@ -983,6 +1029,27 @@ async fn start_renderer(looped: Rc<Loop>) {
     } else {
         None
     };
+    // A dev page's labels: the interface's font (as the kit page's) and a painter.
+    #[cfg(feature = "dev")]
+    let dev_words = if stage_page(query) {
+        let assets = {
+            let client = looped.client.borrow();
+            let module = worker::get(&client.files, "client.wasm").as_string();
+            module
+                .as_deref()
+                .and_then(|m| m.rsplit_once('/'))
+                .map_or(String::new(), |m| m.0.to_string())
+        };
+        match crate::dev::labels::Overlay::new(&renderer.gpu, &assets).await {
+            Ok(o) => Some(o),
+            Err(why) => {
+                web_sys::console::error_1(&format!("[client] dev page: {why}").into());
+                None
+            }
+        }
+    } else {
+        None
+    };
     // The shell's screens on the game's page: the font, the painter, the backdrop.
     let shell = if shell_ui::asked(&url) || shell_ui::over_bench(&url) {
         let (link, files, settings, saves) = {
@@ -1028,6 +1095,10 @@ async fn start_renderer(looped: Rc<Loop>) {
     #[cfg(feature = "bench")]
     {
         client.ui = ui;
+    }
+    #[cfg(feature = "dev")]
+    {
+        client.dev_words = dev_words;
     }
     // (The window's size may have come while the device was being made, and configuring the canvas sets its size.)
     if client.size.device_width > 0 {

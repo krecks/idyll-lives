@@ -155,6 +155,9 @@ pub(super) struct Assets {
     /// The manifests as fetched (address, JSON): the residents' registry is made of them (R-06).
     manifests: Vec<(String, Value)>,
     pub(super) entries: HashMap<String, Value>,
+    /// The entries' keys in the manifests' order, each where it first came (`registry.ts`'s `Map`): the gallery's
+    /// default list is in it.
+    order: Vec<String>,
     copies: HashMap<String, String>,
     maps: HashMap<String, String>,
     /// The model files read so far, by model key: a lot built again (another lot in view) reads only what is new.
@@ -454,6 +457,9 @@ struct Loading {
     /// What runs on a dev page's scene (its residents), made with it.
     #[cfg(feature = "dev")]
     running: Option<crate::dev::Running>,
+    /// What a dev page writes over its scene, made with it.
+    #[cfg(feature = "dev")]
+    words: Option<crate::dev::labels::Words>,
     /// A big world's ground (R-13) and its water with the clouds' band's picture (R-16), made with the lot's scene.
     ground: Option<Land>,
     /// Its plants (R-15), their templates in the lot's scene.
@@ -682,6 +688,9 @@ pub struct LotView {
     /// What runs on the dev page being shown.
     #[cfg(feature = "dev")]
     running: Option<crate::dev::Running>,
+    /// Its labels and buttons (`dev::labels`).
+    #[cfg(feature = "dev")]
+    words: Option<crate::dev::labels::Words>,
     pose: Option<Pose>,
     /// Build and Buy mode's picking and overlays (R-11).
     build: build_mode::BuildMode,
@@ -873,13 +882,48 @@ fn resolve(entry: &mut Value, base: &Url) {
     }
 }
 
+/// The keys of a manifest's `entries` in the file's order (`serde_json`'s maps keep theirs sorted).
+fn entry_order(body: &str) -> Vec<String> {
+    use serde::de::{Deserializer, IgnoredAny, MapAccess, Visitor};
+    struct Keys(Vec<String>);
+    impl<'de> serde::Deserialize<'de> for Keys {
+        fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Keys, D::Error> {
+            struct Each;
+            impl<'de> Visitor<'de> for Each {
+                type Value = Keys;
+                fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                    f.write_str("a map")
+                }
+                fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Keys, A::Error> {
+                    let mut keys = Vec::new();
+                    while let Some(key) = map.next_key::<String>()? {
+                        map.next_value::<IgnoredAny>()?;
+                        keys.push(key);
+                    }
+                    Ok(Keys(keys))
+                }
+            }
+            d.deserialize_map(Each)
+        }
+    }
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        entries: Option<Keys>,
+    }
+    serde_json::from_str::<Manifest>(body)
+        .ok()
+        .and_then(|m| m.entries)
+        .map_or(Vec::new(), |k| k.0)
+}
+
 /// The manifest at `url` and its packs, depth first, into `assets` (a later key over an earlier one).
 async fn manifests(url: String, assets: &mut Assets) -> Result<(), String> {
     let mut stack = vec![url];
     let mut order = Vec::new();
     while let Some(url) = stack.pop() {
-        let manifest: Value =
-            serde_json::from_str(&text(&url).await?).map_err(|e| format!("{url}: {e}"))?;
+        let body = text(&url).await?;
+        let manifest: Value = serde_json::from_str(&body).map_err(|e| format!("{url}: {e}"))?;
+        assets.order.extend(entry_order(&body));
         let base = Url::parse(&url, None).ok_or("a manifest's address")?;
         let packs: Vec<String> = manifest["packs"]
             .as_array()
@@ -907,6 +951,9 @@ async fn manifests(url: String, assets: &mut Assets) -> Result<(), String> {
             assets.entries.insert(key.clone(), entry);
         }
     }
+    // (Each key where it first came.)
+    let mut seen = std::collections::HashSet::new();
+    assets.order.retain(|k| seen.insert(k.clone()));
     Ok(())
 }
 
@@ -1747,8 +1794,9 @@ pub(super) async fn maps(
 
 /// `?gallery=1`: the dev gallery's models in a grid (`debug/gallery.ts`, its flags: `keys`, `cols`, `gap`, `ground=0`,
 /// `alpha`, `beta`, `radius`, `target`), under the dev pages' stage light (`lot::page_lighting`), Classic unless
-/// `look=soft`: what the TS gallery's pictures are compared with (`tools/bench/rs-gallery.mjs`). Not here: labels,
-/// residents for scale (`scale`), the game camera (`camera=game`), far versions (`far`). `still` stops the wind,
+/// `look=soft`: what the TS gallery's pictures are compared with (`tools/bench/rs-gallery.mjs`). In a `dev` build the
+/// models' names (`labels=0`: none) and residents for scale (`scale=adult|child|all`). Not here: the game camera
+/// (`camera=game`), far versions (`far`). `still` stops the wind (and the residents after their first second),
 /// `daylight=` sets the leaves' daylight (as on the TS page).
 #[derive(Clone)]
 struct Gallery {
@@ -1762,6 +1810,10 @@ struct Gallery {
     target: Vec<f64>,
     /// `?filter=`: the default list's keys containing it.
     filter: Option<String>,
+    /// `?scale=`: who stands beside each model, nearest first (life stage, female).
+    scale: Vec<(&'static str, bool)>,
+    still: bool,
+    labels: bool,
     /// `?dev=<page>` (D-03): the dev page asked for in place of the models' grid (`dev::Page`).
     #[cfg(feature = "dev")]
     page: Option<crate::dev::Page>,
@@ -1807,19 +1859,45 @@ impl Gallery {
                 .map(|t| t.split(',').filter_map(|x| x.parse().ok()).collect())
                 .unwrap_or_default(),
             filter: decoded("filter"),
+            scale: match decoded("scale").as_deref() {
+                Some("adult") => vec![("adult", false), ("adult", true)],
+                Some("child") => vec![("child", false)],
+                Some("all") => vec![
+                    ("adult", true),
+                    ("teen", false),
+                    ("child", true),
+                    ("elder", false),
+                ],
+                _ => Vec::new(),
+            },
+            still: param(url, "still").is_some(),
+            labels: decoded("labels").as_deref() != Some("0"),
             #[cfg(feature = "dev")]
             page,
         })
     }
 }
 
+/// What the gallery adds in a `dev` build: its residents for scale and its labels.
+#[cfg(feature = "dev")]
+type GalleryDev = (Option<crate::dev::Running>, crate::dev::labels::Words);
+#[cfg(not(feature = "dev"))]
+type GalleryDev = ();
+
 /// The gallery's scene and the camera's pose, as `gallery.ts` lays them out.
-async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built, Pose), String> {
+async fn gallery(
+    g: Gallery,
+    assets: Rc<Assets>,
+    layers: bool,
+) -> Result<(Built, Pose, GalleryDev), String> {
+    /// Residents beside a model: the nearest this far past its left side, the rest this far apart (m).
+    const BESIDE: f64 = 0.45;
+    const APART: f64 = 0.6;
     let mut scene = Scene {
         layers,
         ..Scene::default()
     };
-    // (No `keys`: the plants, `gallery.ts` `NATURE`; `filter=` keeps those with it in their key.)
+    // (No `keys`: the plants, `gallery.ts` `NATURE`; `filter=` the models with it in their key instead.)
     let mut g = g;
     if g.keys.is_empty() {
         const NATURE: [&str; 8] = [
@@ -1832,18 +1910,20 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             "flowerbed",
             "plant",
         ];
-        g.keys = assets
-            .entries
-            .keys()
+        // (In the manifests' order, as `assets.keys('model')`.)
+        g.keys = (assets.order.iter())
             .filter(|k| {
-                k.strip_prefix("model.")
-                    .is_some_and(|r| NATURE.iter().any(|n| r.starts_with(n)))
+                let shown = match &g.filter {
+                    Some(f) => k.contains(f.as_str()),
+                    None => (k.strip_prefix("model."))
+                        .is_some_and(|r| NATURE.iter().any(|n| r.starts_with(n))),
+                };
+                shown
                     && !k.ends_with(".far")
-                    && g.filter.as_ref().is_none_or(|f| k.contains(f.as_str()))
+                    && assets.entries.get(*k).is_some_and(|e| e["type"] == "model")
             })
             .cloned()
             .collect();
-        g.keys.sort();
     }
     let mut made = Vec::new();
     for key in &g.keys {
@@ -1867,7 +1947,17 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
         .iter()
         .map(|(lo, hi)| (hi[0] - lo[0]).max(hi[2] - lo[2]))
         .fold(0.0, f64::max);
-    let gap = g.gap.unwrap_or((widest + 1.0).max(1.5));
+    // (Residents for scale in a `dev` build only: they are the residents' sheets'.)
+    let scale = if cfg!(feature = "dev") {
+        &g.scale[..]
+    } else {
+        &[]
+    };
+    let beside = match scale.len() {
+        0 => 0.0,
+        n => BESIDE + n as f64 * APART,
+    };
+    let gap = g.gap.unwrap_or((widest + 1.0).max(1.5) + beside);
     if g.ground {
         // The pages' lawn: `#6F9A3E`, fully rough, plain PBR in every look.
         let mut lawn = Surface::plain(1.0, 0.0);
@@ -1882,6 +1972,11 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
         scene.place(lawn, &IDENTITY, flags::SHOWN);
     }
     let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    // (At most `MAX_CHARACTERS` residents: the first models get theirs.)
+    let with_residents =
+        (client_scene::characters::rig::MAX_CHARACTERS / scale.len().max(1)).min(g.keys.len());
+    let mut people = Vec::new();
+    let mut labels = Vec::new();
     for (i, (t, (blo, bhi))) in made.iter().zip(&bounds).enumerate() {
         let x = ((i % cols) as f64 - (cols as f64 - 1.0) / 2.0) * gap;
         let z = -((i / cols) as f64 - (rows as f64 - 1.0) / 2.0) * gap;
@@ -1895,6 +1990,20 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             hi[1].max(bhi[1]),
             hi[2].max(z + bhi[2]),
         ];
+        if i < with_residents && !scale.is_empty() {
+            // In a line on the model's own left (-x: the right of the picture, away from the camera, so they never
+            // hide it), level with its front (deep things: a little behind it).
+            for (j, &(stage, female)) in scale.iter().enumerate() {
+                let rx = x + blo[0] - BESIDE - j as f64 * APART;
+                people.push((rx, z + (bhi[2] - 0.3).max(0.0), stage, female));
+            }
+            lo[0] = lo[0].min(x + blo[0] - BESIDE - (scale.len() as f64 - 1.0) * APART - 0.3);
+            hi[1] = hi[1].max(1.8);
+        }
+        if g.labels {
+            let key = g.keys[i].trim_start_matches("model.").to_string();
+            labels.push((key, [x, 0.0, z + (gap * 0.38).min(bhi[2] + 0.15)]));
+        }
         if let Some(t) = t {
             let mut m = IDENTITY;
             (m[12], m[14]) = (x, z);
@@ -1922,6 +2031,37 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
     ]
     .map(|x| x as f32);
     let maps = maps(&scene, &assets, None).await;
+    #[cfg(feature = "dev")]
+    let dev = {
+        let words = crate::dev::labels::Words {
+            labels: (labels.into_iter())
+                .map(|(text, at)| crate::dev::labels::Label::tag(text, at))
+                .collect(),
+            buttons: Vec::new(),
+        };
+        let running = match people.is_empty() {
+            true => None,
+            false => {
+                // Facing the camera.
+                let spec =
+                    crate::dev::characters::Spec::beside(&people, PI / 2.0 - g.alpha, g.still);
+                let (registry, view) = residents::registry_and_view(&assets)
+                    .ok_or("no manifest for the characters")?;
+                let chars = client_scene::characters::residents::Characters::new(
+                    view, registry, None, false, true,
+                );
+                let sheet =
+                    crate::dev::characters::Sheet::make(&spec, chars, &mut residents::Fetch)
+                        .await?;
+                Some(crate::dev::Running::Gallery(Box::new(sheet)))
+            }
+        };
+        (running, words)
+    };
+    #[cfg(not(feature = "dev"))]
+    let _ = (people, labels, g.still);
+    #[cfg(not(feature = "dev"))]
+    let dev = ();
     Ok((
         (
             scene,
@@ -1934,6 +2074,7 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
             (Vec::new(), Vec::new(), house::Kept::default()),
         ),
         (g.alpha, g.beta, radius, target, 0.8, 0.1),
+        dev,
     ))
 }
 
@@ -1942,8 +2083,9 @@ async fn gallery(g: Gallery, assets: Rc<Assets>, layers: bool) -> Result<(Built,
 async fn dev_page(
     page: crate::dev::Page,
     assets: Rc<Assets>,
-) -> Result<(Built, Pose, crate::dev::Running), String> {
+) -> Result<(Built, Pose, crate::dev::Running, crate::dev::labels::Words), String> {
     let mut scene = Scene::default();
+    let mut words = crate::dev::labels::Words::default();
     let (lawn, orbit, fov, near, reach, running) = match page {
         crate::dev::Page::Characters(spec) => {
             let (registry, view) =
@@ -1953,6 +2095,7 @@ async fn dev_page(
             );
             let sheet =
                 crate::dev::characters::Sheet::make(&spec, chars, &mut residents::Fetch).await?;
+            words.labels.clone_from(&spec.labels);
             (
                 spec.ground.then_some(spec.lawn),
                 spec.orbit,
@@ -1972,7 +2115,9 @@ async fn dev_page(
             crate::dev::Running::Still(client_render::lot::page_lighting()),
         ),
         crate::dev::Page::Poses(spec) => {
-            let (lawn, orbit, reach, bench) = poses_page(&mut scene, &spec, &assets).await?;
+            let (lawn, orbit, reach, bench, labels) =
+                poses_page(&mut scene, &spec, &assets).await?;
+            words.labels = labels;
             let lawn = spec.ground.then_some(lawn);
             (
                 lawn,
@@ -1984,7 +2129,8 @@ async fn dev_page(
             )
         }
         crate::dev::Page::Clips(spec) => {
-            let (lawn, orbit, square) = clips_page(&mut scene, &spec, &assets).await?;
+            let (lawn, orbit, square, said) = clips_page(&mut scene, &spec, &assets).await?;
+            words = said;
             let light = crate::dev::clips::Spec::lighting();
             (
                 Some(lawn),
@@ -2005,7 +2151,9 @@ async fn dev_page(
         // (The residents' pages' own green; the others `pcStage.ts`'s.)
         let green = match running {
             crate::dev::Running::Characters(_) | crate::dev::Running::Poses(_) => crate::dev::LAWN,
-            crate::dev::Running::Still(_) => crate::dev::clips::LAWN,
+            crate::dev::Running::Still(_) | crate::dev::Running::Gallery(_) => {
+                crate::dev::clips::LAWN
+            }
         };
         let lawn = scene.ground([0.0; 3], half, slot, colour(green));
         scene.place(lawn, &IDENTITY, flags::SHOWN);
@@ -2024,6 +2172,7 @@ async fn dev_page(
         ),
         (orbit.0, orbit.1, orbit.2, orbit.3, fov, near),
         running,
+        words,
     ))
 }
 
@@ -2060,6 +2209,7 @@ async fn poses_page(
         (f64, f64, f64, [f64; 3]),
         f64,
         crate::dev::poses::Bench,
+        Vec<crate::dev::labels::Label>,
     ),
     String,
 > {
@@ -2105,7 +2255,14 @@ async fn poses_page(
         &mut residents::Fetch,
     )
     .await?;
-    Ok((layout.lawn(), layout.orbit(spec), layout.reach(), bench))
+    let labels = layout.labels(spec);
+    Ok((
+        layout.lawn(),
+        layout.orbit(spec),
+        layout.reach(),
+        bench,
+        labels,
+    ))
 }
 
 /// The clips page's models (`debug/clips.ts`, D-03), each part posed by its file's clips as `clipBench.ts` plays them
@@ -2117,17 +2274,30 @@ async fn clips_page(
     scene: &mut Scene,
     spec: &crate::dev::clips::Spec,
     assets: &Assets,
-) -> Result<((f64, f64), (f64, f64, f64, [f64; 3]), f64), String> {
+) -> Result<
+    (
+        (f64, f64),
+        (f64, f64, f64, [f64; 3]),
+        f64,
+        crate::dev::labels::Words,
+    ),
+    String,
+> {
+    use crate::dev::labels::{Label, Words};
     use client_scene::math::multiply;
     use client_scene::model_clips::{Playing, part_pose};
     use client_scene::object_motion::bench::{Kind, shown_clips, times};
     let keys: Vec<String> = if spec.keys.is_empty() {
-        let mut k: Vec<String> = (assets.entries.iter())
-            .filter(|(k, v)| k.starts_with("model.") && v.get("motions").is_some())
-            .map(|(k, _)| k.clone())
-            .collect();
-        k.sort();
-        k
+        // (In the manifests' order, as `assets.keys('model')`.)
+        (assets.order.iter())
+            .filter(|k| {
+                assets
+                    .entries
+                    .get(*k)
+                    .is_some_and(|v| v["type"] == "model" && v.get("motions").is_some())
+            })
+            .cloned()
+            .collect()
     } else {
         spec.keys.clone()
     };
@@ -2218,7 +2388,55 @@ async fn clips_page(
         crate::dev::clips::frame(spec, &models, &layout, &corners, 16.0 / 9.0, 0.8);
     let lawn = (layout.widest + 8.0, layout.depth + 8.0);
     let square = layout.widest.hypot(layout.depth) / 2.0 + 2.0;
-    Ok((lawn, (spec.alpha, spec.beta, radius, target), square))
+    // Each model's name in front of it (with the clip whose turn it is), and the page's buttons: Play or Pause, Rest,
+    // Open, then one a clip name and one for all of them (the one playing on). shortcut: the buttons are drawn, not
+    // pressed (the page is a still picture: its parts are placed once; `t` and `clip` in the address do what they
+    // would); upgrade when the page runs its clips.
+    let mut words = Words::default();
+    let mut names: Vec<&str> = Vec::new();
+    for (((_, info, motions, size), at), key) in benches.iter().zip(&layout.at).zip(&keys) {
+        let key = key.trim_start_matches("model.");
+        let shown = info
+            .motion
+            .as_ref()
+            .map_or(Vec::new(), |m| shown_clips(&m.clips, motions.as_ref()));
+        for c in &shown {
+            if !names.contains(&c.name) {
+                names.push(c.name);
+            }
+        }
+        let turn = times(&shown, 0.0, spec.clip.as_deref(), spec.hold).turn;
+        let text = match (shown.is_empty(), turn) {
+            (true, _) => format!("{key} (no clips)"),
+            (false, Some(turn)) => format!("{key} \u{b7} {turn}"),
+            (false, None) => key.to_string(),
+        };
+        let (x, z) = match info.outline {
+            Some(_) => ((size.lo[0] + size.hi[0]) / 2.0, size.hi[2]),
+            None => (0.0, 0.5),
+        };
+        if spec.labels {
+            words.labels.push(Label {
+                text,
+                at: [at[0] + x, 0.0, at[1] + z + 0.12],
+                kind: crate::dev::labels::Kind::Pill,
+            });
+        }
+    }
+    let button = |text: &str, on: bool| Some((text.to_string(), on));
+    words.buttons = vec![
+        button(if spec.hold.is_some() { "Play" } else { "Pause" }, false),
+        button("Rest", false),
+        button("Open", false),
+        None,
+        button("All clips", spec.clip.is_none()),
+    ];
+    for name in names {
+        words
+            .buttons
+            .push(button(name, spec.clip.as_deref() == Some(name)));
+    }
+    Ok((lawn, (spec.alpha, spec.beta, radius, target), square, words))
 }
 
 /// What the game says of itself for the screens (U-06): the clock, the player's household and who lives in it.
@@ -2274,6 +2492,27 @@ fn town_chunks(streamed: bool, roam: &Roam) -> Vec<f64> {
 }
 
 impl LotView {
+    /// A dev page's labels and buttons, and where its camera shows a point on the canvas (CSS pixels): once its
+    /// scene is drawn.
+    #[cfg(feature = "dev")]
+    pub fn dev_words(&self) -> Option<(&crate::dev::labels::Words, crate::dev::labels::Lens)> {
+        let words = self.words.as_ref().filter(|w| !w.is_empty())?;
+        let (alpha, beta, radius, target, fov, _) = self.pose?;
+        self.lot.as_ref()?;
+        let eye = [
+            target[0] + radius * alpha.cos() * beta.sin(),
+            target[1] + radius * beta.cos(),
+            target[2] + radius * alpha.sin() * beta.sin(),
+        ];
+        let lens = crate::dev::labels::Lens {
+            eye,
+            target,
+            fov: f64::from(fov),
+            size: self.build.css(),
+        };
+        Some((words, lens))
+    }
+
     /// The previews dev page (`?dev=previews`) is shown.
     fn previews_page(&self) -> bool {
         #[cfg(feature = "dev")]
@@ -2803,6 +3042,8 @@ impl LotView {
             gallery,
             #[cfg(feature = "dev")]
             running: None,
+            #[cfg(feature = "dev")]
+            words: None,
             pose: None,
             lit: (0, 0),
             #[cfg(feature = "bench")]
@@ -2939,9 +3180,9 @@ impl LotView {
                         let built = dev_page(page, assets).await;
                         let mut l = into.borrow_mut();
                         match built {
-                            Ok((scene, pose, running)) => {
-                                (l.scene, l.pose, l.running) =
-                                    (Some(scene), Some(pose), Some(running));
+                            Ok((scene, pose, running, words)) => {
+                                (l.scene, l.pose, l.running, l.words) =
+                                    (Some(scene), Some(pose), Some(running), Some(words));
                             }
                             Err(why) => l.error = Some(why),
                         }
@@ -2952,7 +3193,13 @@ impl LotView {
                     let built = gallery(g, assets, layers).await;
                     let mut l = into.borrow_mut();
                     match built {
-                        Ok((scene, pose)) => (l.scene, l.pose) = (Some(scene), Some(pose)),
+                        #[cfg(feature = "dev")]
+                        Ok((scene, pose, (running, words))) => {
+                            (l.scene, l.pose, l.running, l.words) =
+                                (Some(scene), Some(pose), running, Some(words));
+                        }
+                        #[cfg(not(feature = "dev"))]
+                        Ok((scene, pose, ())) => (l.scene, l.pose) = (Some(scene), Some(pose)),
                         Err(why) => l.error = Some(why),
                     }
                     drop(l);
@@ -2965,6 +3212,10 @@ impl LotView {
             #[cfg(feature = "dev")]
             if let Some(running) = l.running.take() {
                 self.running = Some(running);
+            }
+            #[cfg(feature = "dev")]
+            if let Some(words) = l.words.take() {
+                self.words = Some(words);
             }
             false
         } else {

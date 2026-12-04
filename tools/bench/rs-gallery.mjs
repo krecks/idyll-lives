@@ -2,7 +2,7 @@
 /**
  * The gallery's shot sets (render.mjs `PAGES` `gallery-*`) from both clients at the same pose (H-04's check of the
  * surfaces): the TS client's `/gallery.html` and the Rust client's `/rs/?gallery=1` (lot_view.rs `Gallery`: the same
- * grid, camera and stage light, no labels or residents; `--extra daylight=0` for the leaves by night), screenshot side by side and compared by
+ * grid, camera and stage light; labels and `scale` residents in a `dev` build; `--extra daylight=0` for the leaves by night), screenshot side by side and compared by
  * `cargo shots compare`.
  *
  *   cargo assets && cargo client-loader --bench && bun tools/bench/rs-gallery.mjs

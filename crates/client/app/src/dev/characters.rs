@@ -6,7 +6,8 @@
 //! (`moods`, `go`, `stop`, `sway=0`), `faces=all|random|ends` (`per`, `only`), `hairStyle`, `beard`, `clip`, `t`, `view`,
 //! `closeup`, `build`, `cols`, `gap`, `hairColor`, `alpha`, `beta`, `radius`, `y`, `camera=game|near`, `ground=0`, `hd=1`,
 //! `skin`, `fov`, `manual` (the page stands after its first second: `__dev.advance(s)` steps it).
-//! Not here: `labels` (no text in the scene), `renderer=webgl`, `look=classic`, the visemes sheet, the half blink.
+//! `labels=0` leaves out the names (`labels.rs`: on each neck in a close-up, else at the feet).
+//! Not here: `renderer=webgl`, `look=classic`, the visemes sheet.
 
 use super::query::Query;
 use client_base::household_types::{Appearance, FACE_CHANNELS, HAIR_STYLES, HairStyle};
@@ -113,6 +114,8 @@ pub struct Spec {
     pub stop: f64,
     /// The sun's map reaches this far from the middle.
     pub reach: f64,
+    /// Each resident's name over the scene (none with `labels=0`).
+    pub labels: Vec<super::labels::Label>,
 }
 
 fn appearance(gender: &str, q: &Query) -> Appearance {
@@ -396,7 +399,14 @@ impl Spec {
                     face: Some(FRIENDLY),
                     ..pending("friendly", g, make(g, &|_| {}))
                 });
-                // (The TS also has a half blink, `lidU` 1/0.9: the Rust `PartialFace` has no upper lid.)
+                // Half (`eyeBlink` 0.5) and full blinks.
+                row.push(Pending {
+                    face: Some(PartialFace {
+                        lid_u: Some(1.0 / 0.9),
+                        ..PartialFace::default()
+                    }),
+                    ..pending("half blink", g, make(g, &|_| {}))
+                });
                 row.push(Pending {
                     face: Some(PartialFace {
                         mood: Some("asleep"),
@@ -486,6 +496,21 @@ impl Spec {
                 });
             }
         }
+        // Each name on the neck in a close-up (its line's floor raised), else at the feet, a little in front.
+        let labels = match q.get("labels") {
+            Some("0") => Vec::new(),
+            _ => (cells.iter())
+                .map(|c| {
+                    let y = match (closeup, packed) {
+                        (true, true) if c.gender == "female" => c.lift + 1.4,
+                        (true, true) => c.lift + 1.49,
+                        (true, false) => c.lift + 1.32,
+                        (false, _) => -0.02,
+                    };
+                    super::labels::Label::tag(c.label.clone(), [c.x, y, c.z + 0.25])
+                })
+                .collect(),
+        };
         let width = cols as f64 * gap + 4.0;
         let depth = lines as f64 * row_gap + 4.0;
         let lines_f = lines as f64;
@@ -564,7 +589,66 @@ impl Spec {
             go: q.num("go").unwrap_or(0.0),
             stop: q.num("stop").unwrap_or(f64::INFINITY),
             reach: width.hypot(depth) / 2.0,
+            labels,
         })
+    }
+
+    /// The gallery's residents for scale (`gallery.ts` `?scale`): each `(x, z, life stage, female)`, at the idle
+    /// facing `yaw`, in the gallery's plain looks (four skins and hair colours in turn), left to the snapshot (no
+    /// stage directions); `still`: they stand after their first second.
+    pub fn beside(people: &[(f64, f64, &str, bool)], yaw: f64, still: bool) -> Spec {
+        const SKIN: [&str; 4] = ["#C08A64", "#8D5A3B", "#E8C0A0", "#6B4430"];
+        const HAIR: [&str; 4] = ["#2B2320", "#7A4A2A", "#C9A15A", "#1A1A1A"];
+        let cells = (people.iter().enumerate())
+            .map(|(i, &(x, z, stage, female))| Cell {
+                label: String::new(),
+                gender: if female { "female" } else { "male" },
+                look: Appearance {
+                    body: if female { "#C9725F" } else { "#5F86C9" }.into(),
+                    skin: SKIN[i % 4].into(),
+                    hair: HAIR[i % 4].into(),
+                    hair_style: if female {
+                        HairStyle::Long
+                    } else {
+                        HairStyle::Short
+                    },
+                    stage: Some(stage.into()),
+                    eyes: None,
+                    top: None,
+                    bottom: None,
+                    shoes: None,
+                    bottom_color: None,
+                    face: None,
+                    ..appearance("male", &Query::of(""))
+                },
+                face: None,
+                emotion: 0,
+                x,
+                z,
+                lift: 0.0,
+            })
+            .collect();
+        Spec {
+            cells,
+            lawn: (0.0, 0.0),
+            ground: false,
+            orbit: (0.0, 0.0, 1.0, [0.0; 3]),
+            fov: 0.8,
+            near: 0.1,
+            yaw,
+            clip: None,
+            held: None,
+            // (Not "walk": they stand, without stage directions, as the gallery's `Characters` with its snapshot.)
+            body: Some("stand".into()),
+            moods: false,
+            manual: still,
+            hd: false,
+            sway: true,
+            go: 0.0,
+            stop: f64::INFINITY,
+            reach: 0.0,
+            labels: Vec::new(),
+        }
     }
 
     /// The stage's light (`characters.ts`: sky 0.7, a sun of 3 from `[-0.35, -1, -0.6]`, the environment at 1).
@@ -832,7 +916,8 @@ impl Sheet {
         } else {
             return false;
         }
-        residents::sync(lot, gpu, &mut self.chars, &self.shadows, self.count)
+        // (No contact shadows: the pages' stage draws none, `pcStage.ts`; the game's renderer does.)
+        residents::sync(lot, gpu, &mut self.chars, &[], self.count)
     }
 }
 
@@ -894,5 +979,24 @@ mod tests {
         // Left to right on the picture is -x to +x mirrored: the first cell is on the largest x.
         assert!(s.cells[0].x > s.cells[7].x);
         assert!((s.cells.iter().map(|c| c.x).sum::<f64>()).abs() < 1e-9);
+    }
+
+    #[test]
+    fn each_name_stands_on_its_neck_in_a_close_up_and_at_the_feet_else() {
+        let s = spec("manual&faces=all&family=male&closeup=1&t=0");
+        assert_eq!(s.labels.len(), s.cells.len());
+        let (c, l) = (&s.cells[0], &s.labels[0]);
+        assert_eq!(l.text, "shared");
+        assert_eq!(l.at, [c.x, c.lift + 1.49, c.z + 0.25]);
+        let s = spec("manual");
+        assert_eq!(s.labels[0].at[1], -0.02);
+        assert!(spec("manual&labels=0").labels.is_empty());
+        // The gallery's residents: no labels, left to the snapshot.
+        let b = Spec::beside(&[(1.0, 2.0, "adult", true)], 0.5, true);
+        assert_eq!(
+            (b.cells[0].gender, b.cells[0].look.stage.as_deref()),
+            ("female", Some("adult"))
+        );
+        assert!(b.labels.is_empty() && b.body.is_some() && b.manual);
     }
 }
