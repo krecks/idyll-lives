@@ -593,7 +593,10 @@ async function builtStrokes(page, renderer, home, shot) {
       await page.waitForTimeout(3000);
       const after2 = await page.evaluate(() => window.__streetBridges?.());
       const covered = await roadCovered(page, [ex, ez], 20, 'country');
-      out.bridge.thenRaised = { refused: raised.refused, onLand: after2?.onLand, decks: after2?.decks, covered };
+      // (How the stroke's end was drawn: on the settler's surface, laid on the town as it is with its bridge, or solved
+      // again: the settler made on an older town.)
+      const drawnAs = await page.evaluate(async () => ((await window.__perfReport?.())?.entries ?? []).filter((e) => e.name === 'land: stroke drawn').at(-1)?.detail ?? null).catch(() => null);
+      out.bridge.thenRaised = { refused: raised.refused, onLand: after2?.onLand, decks: after2?.decks, drawnAs, covered };
       if ((covered?.terrain.over ?? 0) > COVER_MOST) fault(`${renderer} the terrain is drawn over the road's edge by the bridge: ${JSON.stringify(covered)}`);
       if (raised.refused || !after2?.onLand) fault(`${renderer} a raise by the bridge: ${JSON.stringify(out.bridge.thenRaised)}`);
       await shot('19e-raised-by-bridge');
