@@ -567,7 +567,7 @@ pub struct LotView {
     lids: Vec<(usize, f64)>,
     lids_at: LidsAt,
     /// The house's roofs (placement, storey under it), and whether they show over the storeys in view (`roofVisible`:
-    /// the walls up and the camera past `ROOF_MIN_DISTANCE`; drawn whole from the town view they all show).
+    /// the walls up and the camera past `ROOF_MIN_DISTANCE` or walking; drawn whole from the town view they all show).
     roofs: Vec<(usize, f64)>,
     roof_up: bool,
     pub(super) doors_heard: Vec<client_base::render_types::DoorSound>,
@@ -4416,8 +4416,9 @@ impl LotView {
         // From the town view (past `TOWN_FROM`) the house in view stands whole, its walls up and its roof on, like the
         // houses round it, the things in its rooms out of sight (`townWhole`).
         let whole = self.town.1 > TOWN_FROM;
-        // (The roofs over the storeys in view with the walls up, the camera past `ROOF_MIN_DISTANCE`: `roofVisible`.)
-        let roof_up = self.town.1 > ROOF_MIN_DISTANCE
+        // (The roofs over the storeys in view with the walls up, the camera past `ROOF_MIN_DISTANCE` or a walker's eyes
+        // (under it): `roofVisible`.)
+        let roof_up = (self.town.1 > ROOF_MIN_DISTANCE || self.play.walking())
             && self.game.as_ref().is_some_and(|g| g.walls == WallMode::Up);
         if whole != self.whole || roof_up != self.roof_up {
             (self.whole, self.roof_up) = (whole, roof_up);
@@ -4755,8 +4756,10 @@ impl LotView {
                         seed: Vec::new(),
                         seed_count: 0,
                         calm: self.reduced_motion,
-                        // (The viewed house's roof: drawn whole from the town view, or with the walls up.)
-                        roof: self.whole || self.roof_up,
+                        // (The viewed house's roof as drawn (whole from the town view, or with the walls up), with a
+                        // storey above ground in view: `roofShown() && storey >= 0`.)
+                        roof: (self.whole || self.roof_up)
+                            && self.storey_shown.is_some_and(|k| k >= 0.0),
                     });
                     changed |= life.view.flush(
                         lot,
