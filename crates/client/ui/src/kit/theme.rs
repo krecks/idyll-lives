@@ -96,10 +96,10 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
     [0, 1, 2, 3].map(|i| a[i] + (b[i] - a[i]) * t)
 }
 
-/// Body text (14 px, 500), small text, the eyebrow over a group, a panel's title, a dialog's.
-pub const BODY: Style = Style::new(14.0, 500);
+/// Body text (14 px, 400 as the TS's body), small text, the eyebrow over a group, a panel's title, a dialog's.
+pub const BODY: Style = Style::new(14.0, 400);
 pub const STRONG: Style = Style::new(14.0, 600);
-pub const SMALL: Style = Style::new(12.0, 500);
+pub const SMALL: Style = Style::new(12.0, 400);
 pub const EYEBROW: Style = Style::new(11.0, 650);
 pub const TITLE: Style = Style::new(16.0, 650);
 pub const HEADING: Style = Style::new(20.0, 700);

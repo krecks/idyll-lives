@@ -345,7 +345,7 @@ pub(super) fn board(b: &mut Build, h: &mut Hud, v: &View) {
                             b.with(El::row().gap(6.0).wrap(), |b| {
                                 b.add(El::text(&l.title, Style::new(13.5, 700), TEXT_STRONG));
                                 if show_track {
-                                    b.add(El::text(&format!("· {}", r.track), Style::new(12.0, 500), TEXT_MUTED));
+                                    b.add(El::text(&format!("· {}", r.track), Style::new(12.0, 400), TEXT_MUTED));
                                 }
                                 if current {
                                     b.badge("Current job", ACCENT, ACCENT_SOFT);

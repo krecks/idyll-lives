@@ -325,7 +325,7 @@ pub(super) fn menu(b: &mut Build, s: &mut Shell) {
                 );
                 b.add(El::text(
                     "A little life, simulated in your browser.",
-                    Style::new(15.0, 500),
+                    Style::new(15.0, 400),
                     rgb(0xf6f2ea, 0.78),
                 ));
             });

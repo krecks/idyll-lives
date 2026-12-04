@@ -118,7 +118,7 @@ pub(super) fn perf(b: &mut Build, rows: &[(String, String)]) {
                     .justify(JustifyContent::SPACE_BETWEEN)
                     .gap(8.0),
                 |b| {
-                    b.add(El::text(label, Style::new(11.5, 500), TEXT_MUTED));
+                    b.add(El::text(label, Style::new(11.5, 400), TEXT_MUTED));
                     b.add(El::text(value, Style::new(11.5, 650), TEXT).tabular().cut());
                 },
             );

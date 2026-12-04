@@ -399,7 +399,7 @@ pub fn palette(b: &mut Build, p: &mut Palette) -> Vec<PaletteAsk> {
                         .fixed(),
                 );
                 b.add(
-                    El::text(words, Style::new(12.0, 500), ink)
+                    El::text(words, Style::new(12.0, 400), ink)
                         .key("words")
                         .wrapped()
                         .leading(1.4)

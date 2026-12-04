@@ -362,9 +362,16 @@ pub(super) fn detail(
                             if a.cost > 0.0 {
                                 let ink = if a.cost > g.people.funds { BAD } else { TEXT };
                                 b.add(
-                                    El::text(&format!("{} per use", cash(v, a.cost)), SMALL, ink)
-                                        .tabular()
-                                        .fixed(),
+                                    El::text(
+                                        &format!("{} per use", cash(v, a.cost)),
+                                        Style {
+                                            weight: 650,
+                                            ..SMALL
+                                        },
+                                        ink,
+                                    )
+                                    .tabular()
+                                    .fixed(),
                                 );
                             }
                         },
@@ -386,7 +393,7 @@ pub(super) fn detail(
                     .map(|s| format!("Seat for {}: pull it up to one", words::seat_kinds(s))),
             ];
             for f in facts.into_iter().flatten() {
-                b.add(El::text(&f, Style::new(11.0, 500), TEXT_MUTED).wrapped());
+                b.add(El::text(&f, Style::new(11.0, 400), TEXT_MUTED).wrapped());
             }
         });
     });
@@ -543,7 +550,14 @@ fn quality_block(
             ui.ask(move |h| h.upgrade(id));
         }
         if let Some(why) = blocker.filter(|_| quality < r.max_quality) {
-            b.add(El::text(&why, SMALL, BAD));
+            b.add(El::text(
+                &why,
+                Style {
+                    weight: 600,
+                    ..SMALL
+                },
+                BAD,
+            ));
         }
     });
 }

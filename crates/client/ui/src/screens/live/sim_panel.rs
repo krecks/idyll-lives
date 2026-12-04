@@ -187,7 +187,7 @@ fn who(
                     b.add(
                         El::text(
                             &format!("{stage} · {age}{school}"),
-                            Style::new(12.0, 500),
+                            Style::new(12.0, 400),
                             TEXT_MUTED,
                         )
                         .access(Kind::Box, &format!("{stage} · {age}{school}"))
@@ -449,7 +449,7 @@ fn now(
                     }
                 });
                 b.add(
-                    El::text(&idle, Style::new(12.5, 500), TEXT_MUTED)
+                    El::text(&idle, Style::new(12.5, 400), TEXT_MUTED)
                         .access(Kind::Box, &idle)
                         .class("idle"),
                 );
@@ -564,7 +564,7 @@ fn people(b: &mut Build, v: &View, sim: &SimView) {
                 b.add(
                     El::text(
                         &format!("{} hasn't met anyone yet.", sim.name),
-                        Style::new(12.5, 500),
+                        Style::new(12.5, 400),
                         TEXT_MUTED,
                     )
                     .access(Kind::Box, &format!("{} hasn't met anyone yet.", sim.name))
@@ -596,7 +596,7 @@ fn people(b: &mut Build, v: &View, sim: &SimView) {
                             b.with(El::row().gap(6.0).wrap(), |b| {
                                 b.add(El::text(name, Style::new(12.5, 700), TEXT_STRONG));
                                 b.add(
-                                    El::text(&status, Style::new(11.5, 500), TEXT_MUTED).wrapped(),
+                                    El::text(&status, Style::new(11.5, 400), TEXT_MUTED).wrapped(),
                                 );
                             });
                             rel_track(b, rel.friendship, false);
@@ -605,7 +605,7 @@ fn people(b: &mut Build, v: &View, sim: &SimView) {
                             }
                             b.add(El::text(
                                 chemistry_label(rel.chemistry),
-                                Style::new(11.0, 500),
+                                Style::new(11.0, 400),
                                 TEXT_MUTED,
                             ));
                         });
@@ -636,7 +636,7 @@ fn feelings(b: &mut Build, sim: &SimView) {
                 b.add(
                     El::text(
                         "No strong feelings right now.",
-                        Style::new(12.5, 500),
+                        Style::new(12.5, 400),
                         TEXT_MUTED,
                     )
                     .access(Kind::Box, "No strong feelings right now.")
@@ -677,7 +677,7 @@ fn feelings(b: &mut Build, sim: &SimView) {
                                 .wrapped(),
                         );
                         b.add(
-                            El::text(&hours(f.minutes_left), Style::new(11.0, 500), TEXT_MUTED)
+                            El::text(&hours(f.minutes_left), Style::new(11.0, 400), TEXT_MUTED)
                                 .tabular(),
                         );
                     },

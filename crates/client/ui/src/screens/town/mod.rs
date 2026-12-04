@@ -589,7 +589,7 @@ pub(crate) fn tags(b: &mut Build, h: &mut Hud, v: &View) {
                     b.add(El::text(&tag.title, Style::new(12.0, 700), TEXT_STRONG).leading(1.2));
                     if !tag.detail.is_empty() {
                         b.add(
-                            El::text(&tag.detail, Style::new(11.0, 500), TEXT_MUTED).leading(1.2),
+                            El::text(&tag.detail, Style::new(11.0, 550), TEXT_MUTED).leading(1.2),
                         );
                     }
                 });
@@ -885,7 +885,7 @@ pub(crate) fn side(b: &mut Build, h: &mut Hud, v: &View) {
                             );
                             b.add(El::text(
                                 &wait_text(e.wait, e.in_days, g.clock.weekday, &WEEKDAYS),
-                                Style::new(11.0, 500),
+                                Style::new(11.0, 400),
                                 TEXT_MUTED,
                             ));
                         },
@@ -895,7 +895,7 @@ pub(crate) fn side(b: &mut Build, h: &mut Hud, v: &View) {
                     b.add(
                         El::text(
                             &format!("{who} · {text}"),
-                            Style::new(12.0, 500),
+                            Style::new(12.0, 400),
                             TEXT_MUTED,
                         )
                         .key(*id as i64)
