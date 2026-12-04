@@ -517,6 +517,14 @@ impl Draws {
 
     /// A member of `region` changed its mesh or a flag a view asks for (not its transform; the hidden bit:
     /// `shown_changed`, which `Core::upload` calls for every instance hidden or shown since).
+    /// `instance`'s flags changed (other than hidden): its region's batches made again (a batch's flags choose the
+    /// views it is in).
+    pub fn flags_changed(&mut self, instance: u32) {
+        if let Some(&region) = self.home.get(instance as usize).filter(|r| **r != NONE) {
+            self.regions[region as usize].dirty = true;
+        }
+    }
+
     pub fn touch(&mut self, region: u32) {
         self.regions[region as usize].dirty = true;
     }

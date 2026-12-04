@@ -101,7 +101,7 @@ pub enum Kind {
 
 impl Kind {
     /// Drawn after the opaque things, blended.
-    fn blended(self) -> bool {
+    pub(crate) fn blended(self) -> bool {
         !matches!(
             self,
             Kind::Opaque
@@ -2005,7 +2005,7 @@ impl Lot {
             &flat(&self.block.view_proj),
             [x, y, z],
             flags::SHOWN,
-            flags::HIDDEN,
+            flags::HIDDEN | flags::CASTS_ONLY,
             0,
         )
     }
@@ -2368,6 +2368,20 @@ impl Lot {
         self.drawn = None;
     }
 
+    /// Flag `bit` of side instance `id` set as each says (`flags::IN_RUN`, `IN_TOWN`: left out by the cameras, kept
+    /// by the sun's map, which is not told: it draws what it drew).
+    pub fn side_flags(&mut self, ids: impl IntoIterator<Item = (u32, bool)>, bit: u32) {
+        let Some(side) = &mut self.side else {
+            return;
+        };
+        for (id, on) in ids {
+            if side.instances.set_flag(id, bit, on) {
+                side.draws.flags_changed(id);
+            }
+        }
+        self.drawn = None;
+    }
+
     /// Side instances `ids` at their brightness (`colour`, sRGB RGBA8) and strength past it (`extra`,
     /// `glow_extra`): the street's lamp glass and pools by the hour.
     pub fn side_tint(&mut self, ids: &[u32], colour: u32, extra: u32) {
@@ -2675,7 +2689,7 @@ impl Lot {
             &flat(&self.block.view_proj),
             camera.eye,
             flags::SHOWN,
-            flags::HIDDEN,
+            flags::HIDDEN | flags::CASTS_ONLY,
             0,
         );
         let [l0, l1, l2, l3] = layers;

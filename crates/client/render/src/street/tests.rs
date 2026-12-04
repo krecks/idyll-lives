@@ -649,10 +649,12 @@ fn a_groups_big_mesh_is_cut_by_square_and_a_small_one_is_not() {
     assert_eq!(runs.len(), 3);
     // (The same vertices, their cuts with them; the triangles a square after another, each run a square's.)
     assert_eq!((&part.vertices, &part.cuts), (&whole.vertices, &whole.cuts));
-    assert_eq!(runs[0].start, 0);
-    assert_eq!(runs[2].end as usize, whole.indices.len());
+    assert_eq!(runs[0].1.start, 0);
+    assert_eq!(runs[2].1.end as usize, whole.indices.len());
+    // (Each run says its square's x: a column is the runs of one x.)
+    assert_eq!(runs.iter().map(|r| r.0).collect::<Vec<_>>(), [0, 1, 2]);
     let mut seen = vec![false; n as usize];
-    for (square, run) in runs.iter().enumerate() {
+    for (square, (_, run)) in runs.iter().enumerate() {
         for t in part.indices[run.start as usize..run.end as usize]
             .as_chunks::<3>()
             .0
@@ -706,6 +708,45 @@ fn a_cut_mesh_is_whole_while_all_its_squares_are_in_view() {
     assert!(!Cut::default().whole(Some(&planes), 0.0));
 }
 
+/// Out of whole, a column whose every square is in view is drawn in their stead, the others square by square.
+#[test]
+fn a_column_all_in_view_is_drawn_as_one() {
+    let mut m = [0f32; 16];
+    (m[0], m[5], m[10], m[15]) = (0.01, 0.01, 0.01, 1.0);
+    let planes = crate::gpu::cull::View::new(&m, [0.0; 3], 0, 0, 0).planes;
+    // Squares 0, 1 (a column, in view), 2, 3 (a column, its second out), 4 (out, alone); wholes 10, columns 20, 21.
+    let x = [0.0, 10.0, 50.0, 300.0, 400.0];
+    let mut cut = Cut {
+        wholes: vec![10],
+        squares: vec![0, 1, 2, 3, 4],
+        spheres: x.iter().map(|x| [*x, 0.0, 50.0, 5.0]).collect(),
+        columns: vec![(20, 0..2), (21, 2..4)],
+        col_on: vec![false; 2],
+        ..Cut::default()
+    };
+    assert!(cut.choose(Some(&planes), 1.0));
+    assert!(!cut.joined);
+    assert_eq!(cut.col_on, [true, false]);
+    let (mut hidden, mut shown, runs) = cut.split();
+    hidden.sort();
+    shown.sort();
+    // (Squares 0 and 1 stay shown, for the sun's map: the cameras leave them out by `IN_RUN`.)
+    assert_eq!((hidden, shown), (vec![10, 21], vec![0, 1, 2, 3, 4, 20]));
+    assert_eq!(
+        runs,
+        [(0, true), (1, true), (2, false), (3, false), (4, false)]
+    );
+    assert!(
+        !cut.choose(Some(&planes), 1.0),
+        "the same view: nothing changed"
+    );
+    // Whole: the squares and columns hidden.
+    assert!(cut.choose(Some(&planes), 0.2));
+    let (hidden, shown, runs) = cut.split();
+    assert_eq!((hidden, shown), (vec![0, 1, 2, 3, 4, 20, 21], vec![10]));
+    assert!(runs.iter().all(|r| !r.1));
+}
+
 /// On the GPU: a group's cut meshes are drawn by square from the lot's camera and whole from high over the town,
 /// never both, in fewer draws.
 #[test]
@@ -718,9 +759,10 @@ fn a_group_all_in_view_is_drawn_whole() {
     planned(&mut street, &world, 0.0);
     let mut lot = lot_with(&mut s, &mut street);
     let cuts = street.on.values().map(|on| &on.cut);
-    let cuts: Vec<(Vec<u32>, Vec<u32>)> = cuts
+    type Columns = Vec<(u32, std::ops::Range<usize>)>;
+    let cuts: Vec<(Vec<u32>, Vec<u32>, Columns)> = cuts
         .filter(|c| !c.squares.is_empty())
-        .map(|c| (c.wholes.clone(), c.squares.clone()))
+        .map(|c| (c.wholes.clone(), c.squares.clone(), c.columns.clone()))
         .collect();
     assert!(!cuts.is_empty(), "the test town has a mesh to cut");
     let mut now = 0.0;
@@ -740,11 +782,28 @@ fn a_group_all_in_view_is_drawn_whole() {
                 .count()
         };
         let mut whole = 0;
-        for (wholes, squares) in &cuts {
+        for (wholes, squares, columns) in &cuts {
             let (w, q) = (hidden(wholes), hidden(squares));
+            // (Out of whole, each square drawn by itself or by its column: never both, never neither.)
+            let mut by = vec![0; squares.len()];
+            // (A square its column draws only casts: `IN_RUN`.)
+            let in_run = |i: u32| side.instances.get(i).flags & flags::IN_RUN != 0;
+            for (i, id) in squares.iter().enumerate() {
+                by[i] += usize::from(hidden(&[*id]) == 0 && !in_run(*id));
+            }
+            for (id, r) in columns {
+                if hidden(&[*id]) == 0 {
+                    by[r.clone()].iter_mut().for_each(|b| *b += 1);
+                }
+            }
             assert!(
-                (w, q) == (wholes.len(), 0) || (w, q) == (0, squares.len()),
-                "whole or by square, not both: {w} of {}, {q} of {}",
+                (
+                    w,
+                    q,
+                    hidden(&columns.iter().map(|c| c.0).collect::<Vec<_>>())
+                ) == (0, squares.len(), columns.len())
+                    || (w == wholes.len() && by.iter().all(|b| *b == 1)),
+                "whole or by column and square, not both: {w} of {}, {q} of {}, {by:?}",
                 wholes.len(),
                 squares.len()
             );

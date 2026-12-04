@@ -297,7 +297,13 @@ impl LampShadow {
             b.sun_proj = proj;
             frame.write(&self.blocks[k].0, 0, bytemuck::bytes_of(&b));
             let at = [row.pos[0], row.pos[1], row.pos[2]];
-            views[k] = View::new(&flat(&proj), at, flags::CASTS_LAMP, flags::HIDDEN, 0);
+            views[k] = View::new(
+                &flat(&proj),
+                at,
+                flags::CASTS_LAMP,
+                flags::HIDDEN | flags::CASTS_ONLY,
+                0,
+            );
         }
         views
     }

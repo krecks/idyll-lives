@@ -26,6 +26,13 @@ pub mod flags {
     pub const TINT_WHITE: u32 = 1 << 7;
     /// Kept out of the lamps (the landscape, the street: `wgsl/lamps.wgsl`; today's `excludeFromLights`).
     pub const NO_LAMPS: u32 = 1 << 10;
+    /// Drawn for the cameras by a run of its mesh that holds it (a street column: `street::Cut`), which casts
+    /// nothing: the cameras and the lamps leave it out, the sun's map keeps it, so the map and its fit stand.
+    pub const IN_RUN: u32 = 1 << 13;
+    /// Drawn for the cameras by the town's parts (`street::TownParts`), which cast nothing: likewise.
+    pub const IN_TOWN: u32 = 1 << 14;
+    /// What the cameras and the lamps leave out.
+    pub const CASTS_ONLY: u32 = IN_RUN | IN_TOWN;
 }
 
 /// An instance's row (`Instance` in the WGSL).
@@ -198,6 +205,16 @@ impl Instances {
                 .insert(id, self.get(id).flags & flags::HIDDEN != 0);
             self.hide(id, true);
         }
+    }
+
+    /// Flag `bit` of instance `id` set or cleared. Whether it changed.
+    pub fn set_flag(&mut self, id: u32, bit: u32, on: bool) -> bool {
+        let was = self.get(id).flags;
+        let flags = if on { was | bit } else { was & !bit };
+        if flags != was {
+            self.table.edit(id).flags = flags;
+        }
+        flags != was
     }
 
     fn hide(&mut self, id: u32, hidden: bool) {

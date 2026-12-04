@@ -4,6 +4,7 @@
 
 use super::fixtures::{SIDE, plain};
 use crate::frame::Diag;
+use crate::gpu::instances::flags::HIDDEN;
 use crate::gpu::measure::tests::renderer;
 use crate::gpu::meshes::NONE;
 use crate::ground::paths::Painter;
@@ -113,6 +114,50 @@ fn the_levels_not_drawn_are_let_go_the_one_drawn_is_kept() {
         assert_eq!(lot.core.instances.get(g.instances[k]).mesh, g.meshes[k][2]);
     }
     draw(&mut renderer, &mut lot, 50.0);
+}
+
+#[test]
+fn a_block_of_far_tiles_is_drawn_whole_and_cut_again_near() {
+    let world = plain();
+    let Some((mut renderer, mut lot, mut ground)) = grounded(&world) else {
+        return;
+    };
+    // Far off: every tile draws its coarsest level, which lies in its block's room; every block drawn in their stead.
+    ground.frame(&mut lot, &renderer.gpu, (9000.0, 9000.0), (0.0, 0.0), 0.0);
+    draw(&mut renderer, &mut lot, 16.0);
+    let joined = lot.draws.0;
+    let g = ground.gpu.as_ref().expect("attached");
+    let per = crate::ground::tiles::level_vertices(crate::ground::tiles::TILE_LODS[2]) as u32;
+    for b in &g.blocks {
+        assert!(b.joined);
+        assert!(!(lot.core.instances.get(b.instance).flags & HIDDEN != 0));
+        for (t, &k) in b.tiles.iter().enumerate() {
+            assert_eq!(
+                lot.core.meshes.row(g.meshes[k][2]).base_vertex,
+                b.base + t as u32 * per
+            );
+            assert!((lot.core.instances.get(g.instances[k]).flags & HIDDEN != 0));
+        }
+    }
+    // Near: the blocks round the target cut into their tiles again, the rest stay whole.
+    ground.frame(&mut lot, &renderer.gpu, (256.0, 256.0), (0.0, 0.0), 0.0);
+    draw(&mut renderer, &mut lot, 33.0);
+    let g = ground.gpu.as_ref().expect("attached");
+    let cut: Vec<&super::super::Block> = g.blocks.iter().filter(|b| !b.joined).collect();
+    assert!(!cut.is_empty());
+    for b in cut {
+        assert!((lot.core.instances.get(b.instance).flags & HIDDEN != 0));
+        assert!(
+            b.tiles
+                .iter()
+                .all(|&k| !(lot.core.instances.get(g.instances[k]).flags & HIDDEN != 0))
+        );
+    }
+    assert!(
+        lot.draws.0 > joined,
+        "more draws near: {:?} against {joined}",
+        lot.draws
+    );
 }
 
 #[test]

@@ -593,7 +593,7 @@ impl Mirrors {
                     &flat(&slot.view_proj),
                     slot.eye,
                     flags::SHOWN,
-                    flags::HIDDEN,
+                    flags::HIDDEN | flags::CASTS_ONLY,
                     0,
                 )
             } else {

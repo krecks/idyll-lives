@@ -276,26 +276,41 @@ struct OnGpu {
     panes: Option<u32>,
     /// Per model its near and far copies' instances (far empty without a far version).
     models: Vec<(Vec<u32>, Vec<u32>)>,
+    /// The same copies in the town's region (`Street::town_models`), drawn in their stead in the full town view.
+    twins: Vec<(Vec<u32>, Vec<u32>)>,
     /// Per model, whether it is drawn group by group (`Street::regroup`): its far copies far off, else never.
     grouped: Vec<bool>,
     /// Per model, where each copy stands as drawn (`FAR_EYE`).
     at: Vec<Vec<[f32; 3]>>,
-    /// The small things' copies (`SMALL_PROP`), near and far: hidden from the full town view.
+    /// The small things' copies (`SMALL_PROP`), near and far, and their twins: hidden from the full town view.
     small: Vec<u32>,
+    small_twins: Vec<u32>,
     far_now: bool,
     shown: bool,
     /// Its cut meshes, whole or square by square (`Street::join`).
     cut: Cut,
+    /// Its opaque meshes as the town's parts take them.
+    kept: Vec<Kept>,
 }
 
 /// Meshes drawn whole or a square at a time (`cut`): the instances of each, the squares' spheres as drawn, and which
-/// is shown now.
+/// is shown now. Out of whole, a column of a mesh's squares (the same x, one run of its indices) is drawn as one where
+/// every square of it is in view: the same triangles in the same order, a draw where there were up to four.
 #[derive(Default)]
 struct Cut {
     wholes: Vec<u32>,
     squares: Vec<u32>,
     spheres: Vec<[f32; 4]>,
     joined: bool,
+    /// Each column's instance and its squares (a range of `squares`), and which are drawn now.
+    columns: Vec<(u32, std::ops::Range<usize>)>,
+    col_on: Vec<bool>,
+}
+
+/// Whether sphere `s` is in the view with `planes` (None: none drawn yet), or less than `slack` out of it.
+fn in_view(planes: Option<&[[f32; 4]; 6]>, slack: f32, s: &[f32; 4]) -> bool {
+    let at = |p: &[f32; 4]| p[0] * s[0] + p[1] * s[1] + p[2] * s[2] + p[3] + s[3];
+    planes.is_some_and(|planes| planes.iter().all(|p| at(p) >= -slack))
 }
 
 impl Cut {
@@ -303,25 +318,67 @@ impl Cut {
     /// are in it, counting, once whole, those less than `JOIN_SLACK` out of it too.
     fn whole(&self, planes: Option<&[[f32; 4]; 6]>, share: f32) -> bool {
         let slack = if self.joined { JOIN_SLACK } else { 0.0 };
-        let seen = |s: &&[f32; 4]| {
-            let at = |p: &[f32; 4]| p[0] * s[0] + p[1] * s[1] + p[2] * s[2] + p[3] + s[3];
-            planes.is_some_and(|planes| planes.iter().all(|p| at(p) >= -slack))
-        };
-        let seen = self.spheres.iter().filter(seen).count();
+        let seen = self
+            .spheres
+            .iter()
+            .filter(|s| in_view(planes, slack, s))
+            .count();
         seen > 0 && seen as f32 >= self.spheres.len() as f32 * share
     }
 
-    /// Whole or square by square as `joined` says, where shown (the same triangles: `Lot::side_swap`).
-    fn set(&mut self, lot: &mut Lot, joined: bool, shown: bool) {
-        self.joined = joined;
-        if !shown {
-            return;
-        }
-        if joined {
-            lot.side_swap(&self.squares, &self.wholes);
+    /// Whole, or column by column and square by square, for the view with `planes`. Whether that changed.
+    fn choose(&mut self, planes: Option<&[[f32; 4]; 6]>, share: f32) -> bool {
+        let joined = self.whole(planes, share);
+        let cols: Vec<bool> = if joined {
+            self.col_on.clone()
         } else {
-            lot.side_swap(&self.wholes, &self.squares);
+            (self.columns.iter().zip(&self.col_on))
+                .map(|((_, r), on)| {
+                    let slack = if *on { JOIN_SLACK } else { 0.0 };
+                    self.spheres[r.clone()]
+                        .iter()
+                        .all(|s| in_view(planes, slack, s))
+                })
+                .collect()
+        };
+        let changed = joined != self.joined || cols != self.col_on;
+        (self.joined, self.col_on) = (joined, cols);
+        changed
+    }
+
+    /// The instances hidden and those shown as chosen, and each square's `flags::IN_RUN` (its column drawn for the
+    /// cameras: the square, shown, only casts, and the column casts nothing).
+    fn split(&self) -> (Vec<u32>, Vec<u32>, Vec<(u32, bool)>) {
+        let mut runs: Vec<(u32, bool)> = self.squares.iter().map(|id| (*id, false)).collect();
+        if self.joined {
+            let cols = self.columns.iter().map(|c| c.0);
+            let hidden = self.squares.iter().copied().chain(cols).collect();
+            return (hidden, self.wholes.clone(), runs);
         }
+        let (mut hidden, mut shown) = (self.wholes.clone(), self.squares.clone());
+        for ((id, r), on) in self.columns.iter().zip(&self.col_on) {
+            if *on {
+                shown.push(*id);
+                runs[r.clone()].iter_mut().for_each(|s| s.1 = true);
+            } else {
+                hidden.push(*id);
+            }
+        }
+        (hidden, shown, runs)
+    }
+
+    /// As chosen (the same triangles: `Lot::side_swap`).
+    fn set(&self, lot: &mut Lot) {
+        let (hidden, shown, runs) = self.split();
+        lot.side_swap(&hidden, &shown);
+        lot.side_flags(runs, flags::IN_RUN);
+    }
+
+    fn all(&self) -> impl Iterator<Item = &u32> {
+        self.wholes
+            .iter()
+            .chain(&self.squares)
+            .chain(self.columns.iter().map(|c| &c.0))
     }
 }
 
@@ -487,6 +544,15 @@ pub struct Street {
     /// Groups uploaded hidden, waiting to be shown with the rest of the swap.
     swap: Vec<(i64, OnGpu)>,
     spare_regions: Vec<u32>,
+    /// One region for every group's model copies, drawn in the full town view (`small_hidden`) in place of the
+    /// groups' own: a model's copies one batch for the whole town there, where every group is in view. A batch's
+    /// bounds are a box round its copies, so nearer in the groups' own regions keep the views' commands few.
+    town_models: Option<u32>,
+    /// The groups' opaque meshes as one mesh a kind and set of flags for the full town view, in the same region
+    /// (`town_parts`); made again when the groups shown change (`town_dirty`).
+    town_parts: Option<TownParts>,
+    fetch: Option<Fetch>,
+    town_dirty: bool,
     /// The cells the residents on the move are in (`swing_gates`' scratch).
     near_movers: HashSet<u64>,
     /// The lamp level last applied, the hour the buildings were lit for.
@@ -623,7 +689,7 @@ fn merge(parts: &[&Part]) -> Option<Part> {
 /// an instance by its mesh's sphere: a group's sidewalks, fences and props as one mesh were drawn whole from anywhere
 /// near (P2-PARITY: 0.5 ms of the play view's frame), so a run is a mesh too (`Lot::side_runs`), drawn in the whole
 /// one's place from near.
-fn cut(part: &mut Part) -> Vec<std::ops::Range<u32>> {
+fn cut(part: &mut Part) -> Vec<(i32, std::ops::Range<u32>)> {
     if part.vertices.len() < SPLIT_FROM {
         return Vec::new();
     }
@@ -644,11 +710,11 @@ fn cut(part: &mut Part) -> Vec<std::ops::Range<u32>> {
     }
     part.indices.clear();
     cells
-        .into_values()
-        .map(|list| {
+        .into_iter()
+        .map(|((x, _), list)| {
             let first = part.indices.len() as u32;
             part.indices.extend(list);
-            first..part.indices.len() as u32
+            (x, first..part.indices.len() as u32)
         })
         .collect()
 }
@@ -682,6 +748,35 @@ struct Up {
     glows: Vec<u32>,
     pools: Vec<u32>,
     cut: Cut,
+    kept: Vec<Kept>,
+}
+
+/// A group's opaque mesh as the town's parts take it (`Street::town_parts`): its kind and flags, the mesh and its
+/// instances (whole, columns and squares).
+struct Kept {
+    kind: Kind,
+    flags: u32,
+    mesh: u32,
+    instances: Vec<u32>,
+}
+
+/// The kept meshes' indices on their way back from the GPU, for the town's parts (no copy kept on the CPU): one
+/// buffer, each mesh's indices one after another as (kind, flags, base vertex, count, sphere); the instances they
+/// stand in for.
+struct Fetch {
+    buffer: crate::device::wgpu::Buffer,
+    ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    runs: Vec<(Kind, u32, u32, u32, [f32; 4])>,
+    covered: Vec<u32>,
+}
+
+/// The town's parts on the side core (`Street::town_parts`): a mesh a kind and set of flags over every shown group's
+/// opaque meshes' indices (each moved by its mesh's base vertex), their instances (casting nothing), and the groups'
+/// instances they stand in for: while they are drawn those only cast (`flags::IN_TOWN`), so the sun's map stands.
+struct TownParts {
+    added: Added,
+    covered: Vec<u32>,
+    drawn: bool,
 }
 
 /// `parts` added to `region` one by one, each with its flags; with `squares` a big one also square by square (`cut`;
@@ -713,7 +808,29 @@ fn add_parts(
         let mut instances = a.instances.clone();
         up.added.meshes.extend(&a.meshes);
         if let (Some(&whole), false) = (a.instances.first(), runs.is_empty()) {
-            let r = lot.side_runs(gpu, region, whole, &part, &runs);
+            let ranges: Vec<_> = runs.iter().map(|r| r.1.clone()).collect();
+            let r = lot.side_runs(gpu, region, whole, &part, &ranges);
+            // The columns: runs of squares of the same x, one after another in the indices.
+            let first = up.cut.squares.len();
+            let mut columns = Vec::new();
+            let mut at = first;
+            for col in runs.chunk_by(|a, b| a.0 == b.0) {
+                if col.len() > 1 {
+                    columns.push((col[0].1.start..col[col.len() - 1].1.end, at..at + col.len()));
+                }
+                at += col.len();
+            }
+            let ranges: Vec<_> = columns.iter().map(|c| c.0.clone()).collect();
+            let c = lot.side_runs(gpu, region, whole, &part, &ranges);
+            let side = lot.side(gpu);
+            for (id, (_, squares)) in c.instances.iter().zip(columns) {
+                // (A column casts nothing: its squares do, the sun's map as it was.)
+                side.instances.set_flag(*id, flags::CASTS_SUN, false);
+                up.cut.columns.push((*id, squares));
+                up.cut.col_on.push(false);
+            }
+            instances.extend(&c.instances);
+            up.added.meshes.extend(c.meshes);
             up.cut.wholes.extend(&a.instances);
             up.cut.squares.extend(&r.instances);
             // (The squares' spheres as drawn: `m` only moves them.)
@@ -728,6 +845,14 @@ fn add_parts(
         match part.kind {
             Kind::Glow => up.glows.extend(&instances),
             Kind::Pool => up.pools.extend(&instances),
+            // (Drawn in order, unlit or tinted by the hour: kept group by group.)
+            k if k.blended() => {}
+            kind if squares => up.kept.push(Kept {
+                kind,
+                flags: f & !flags::HIDDEN,
+                mesh: a.meshes[0],
+                instances: instances.clone(),
+            }),
             _ => {}
         }
         up.added.instances.extend(instances);
@@ -788,6 +913,10 @@ impl Street {
             on: HashMap::new(),
             far: HashMap::new(),
             lot_share: None,
+            town_models: None,
+            town_parts: None,
+            fetch: None,
+            town_dirty: false,
             model_parts: HashMap::new(),
             model_triangles: HashMap::new(),
             grouped: HashSet::new(),
@@ -910,9 +1039,14 @@ impl Street {
             .chain(self.swap.iter_mut().map(|(_, on)| on))
         {
             ids.extend(&on.added.instances);
-            ids.extend(on.models.iter().flat_map(|(n, f)| n.iter().chain(f)));
+            ids.extend(
+                on.models
+                    .iter()
+                    .chain(&on.twins)
+                    .flat_map(|(n, f)| n.iter().chain(f)),
+            );
             ids.extend(on.glows.iter().chain(&on.pools));
-            ids.extend(on.cut.wholes.iter().chain(&on.cut.squares));
+            ids.extend(on.cut.all());
             for at in on.at.iter_mut().flatten() {
                 at[1] += dy;
             }
@@ -923,9 +1057,12 @@ impl Street {
         for far in self.far.values() {
             ids.extend(&far.added.instances);
         }
+        if let Some(t) = &self.town_parts {
+            ids.extend(&t.added.instances);
+        }
         if let Some((_, added, cut)) = self.lot_share.as_mut().and_then(|s| s.gates.as_mut()) {
             ids.extend(&added.instances);
-            ids.extend(cut.wholes.iter().chain(&cut.squares));
+            ids.extend(cut.all());
             for s in &mut cut.spheres {
                 s[1] += dy;
             }
@@ -1537,7 +1674,8 @@ impl Street {
                 }
                 v += g.sets.iter().map(|s| s.vertices.len() as u64).sum::<u64>();
                 i += g.pane_indices.len() as u64;
-                n += g.models.iter().map(|m| m.1.len() as u64 * 4).sum::<u64>();
+                // (Each copy twice: its group's and its twin in the town's region.)
+                n += g.models.iter().map(|m| m.1.len() as u64 * 8).sum::<u64>();
             }
             let room = |x: u64, least: u64| (x * 2).max(least).min(u64::from(u32::MAX / 2)) as u32;
             lot.side_with(gpu, [room(v, 1 << 20), room(i, 3 << 20), room(n, 4096)]);
@@ -1548,6 +1686,9 @@ impl Street {
             self.share_key = None;
             self.swap.clear();
             self.spare_regions.clear();
+            self.town_models = None;
+            self.town_parts = None;
+            self.fetch = None;
             self.model_meshes.clear();
         }
         self.stream(lot, gpu, usize::MAX);
@@ -1646,8 +1787,9 @@ impl Street {
             glows,
             pools,
             mut cut,
+            mut kept,
         } = add_parts(lot, gpu, region, parts, true, hidden, &m)?;
-        cut.joined = cut.whole(self.join_view.as_ref(), 1.0);
+        cut.choose(self.join_view.as_ref(), 1.0);
         let plan = &self.groups[&g];
         let mut on = OnGpu {
             region,
@@ -1660,9 +1802,12 @@ impl Street {
             grouped: Vec::new(),
             at: Vec::new(),
             small: Vec::new(),
+            twins: Vec::new(),
+            small_twins: Vec::new(),
             far_now: false,
             shown: !hidden,
             cut,
+            kept: Vec::new(),
         };
         if !plan.sets.is_empty() {
             let panes = Part {
@@ -1685,16 +1830,27 @@ impl Street {
                 hide | flags::SHOWN | flags::NO_LAMPS,
             ) {
                 on.panes = a.meshes.first().copied();
+                kept.push(Kept {
+                    kind: Kind::House,
+                    flags: flags::SHOWN | flags::NO_LAMPS,
+                    mesh: a.meshes[0],
+                    instances: a.instances.clone(),
+                });
                 added.meshes.extend(a.meshes);
                 added.instances.extend(a.instances);
             }
         }
         on.added = added;
+        on.kept = kept;
         let models: Vec<(String, Vec<[f32; 16]>, bool)> = plan.models.clone();
+        let town = *self
+            .town_models
+            .get_or_insert_with(|| lot.side(gpu).draws.add_region([0.0, 0.0, 0.0, 1e6]));
         for (key, copies, cast) in &models {
             on.grouped.push(self.grouped.contains(key));
             let Some((near, far)) = self.model_meshes(lot, gpu, key) else {
                 on.models.push((Vec::new(), Vec::new()));
+                on.twins.push((Vec::new(), Vec::new()));
                 on.at.push(Vec::new());
                 continue;
             };
@@ -1718,11 +1874,17 @@ impl Street {
             } else {
                 lot.side_place(gpu, region, &far, &copies, f)
             };
-            bytes += copies.len() * 64 * (near.len() + far.len());
+            let twins = (
+                lot.side_place(gpu, town, &near, &copies, f),
+                lot.side_place(gpu, town, &far, &copies, f),
+            );
+            bytes += copies.len() * 128 * (near.len() + far.len());
             if self.small_model(key) {
                 on.small.extend(n.iter().chain(&fv));
+                on.small_twins.extend(twins.0.iter().chain(&twins.1));
             }
             on.models.push((n, fv));
+            on.twins.push(twins);
             on.at
                 .push(copies.iter().map(|c| [c[12], c[13], c[14]]).collect());
         }
@@ -1739,10 +1901,10 @@ impl Street {
         let skip: HashSet<u32> = on
             .models
             .iter()
+            .chain(&on.twins)
             .flat_map(|(n, f)| n.iter().chain(f))
             .chain(&on.pools)
-            .chain(&on.cut.wholes)
-            .chain(&on.cut.squares)
+            .chain(on.cut.all())
             .copied()
             .collect();
         let base: Vec<u32> = on
@@ -1753,35 +1915,51 @@ impl Street {
             .filter(|i| !skip.contains(i))
             .collect();
         lot.side_hidden(&base, !shown);
-        lot.side_hidden(&on.cut.squares, !shown || on.cut.joined);
-        lot.side_hidden(&on.cut.wholes, !shown || !on.cut.joined);
-        Self::show_models(lot, on, eye);
+        let (hidden, drawn, runs) = on.cut.split();
+        lot.side_hidden(&hidden, true);
+        lot.side_hidden(&drawn, !shown);
+        lot.side_flags(runs, flags::IN_RUN);
+        Self::show_models(lot, on, eye, small_hidden);
         if !shown {
             lot.side_hidden(&on.pools, true);
         }
         if shown && small_hidden {
             lot.side_hidden(&on.small, true);
+            lot.side_hidden(&on.small_twins, true);
         }
     }
 
-    /// A group's model copies as it is shown: near or far (`show`).
-    fn show_models(lot: &mut Lot, on: &OnGpu, eye: Option<[f64; 3]>) {
+    /// A group's model copies as it is shown: near or far (`show`); from the town's region in the full town view
+    /// (`town`), else from the group's.
+    fn show_models(lot: &mut Lot, on: &OnGpu, eye: Option<[f64; 3]>, town: bool) {
         let shown = on.shown;
-        for (((near, far), grouped), at) in on.models.iter().zip(&on.grouped).zip(&on.at) {
+        let models = on.models.iter().zip(&on.twins).zip(&on.grouped).zip(&on.at);
+        for ((((near, far), (near_t, far_t)), grouped), at) in models {
+            // (Copies `r` of `ids` hidden or not, their twins hidden; or the other way round in the town view.)
+            let set = |lot: &mut Lot,
+                       ids: &[u32],
+                       twins: &[u32],
+                       r: std::ops::Range<usize>,
+                       hidden: bool| {
+                let (ids, twins) = (&ids[r.clone()], twins.get(r).unwrap_or_default());
+                let (drawn, other) = if town { (twins, ids) } else { (ids, twins) };
+                lot.side_hidden(other, true);
+                lot.side_hidden(drawn, hidden);
+            };
             let has_far = *grouped && !far.is_empty();
             let by_copy = eye.filter(|_| shown && has_far && !on.far_now && !at.is_empty());
             let Some(eye) = by_copy else {
                 let far_now = on.far_now && has_far;
-                lot.side_hidden(near, !shown || far_now);
-                lot.side_hidden(far, !shown || !far_now);
+                set(lot, near, near_t, 0..near.len(), !shown || far_now);
+                set(lot, far, far_t, 0..far.len(), !shown || !far_now);
                 continue;
             };
             let (n, f) = (near.len() / at.len(), far.len() / at.len());
             for (i, p) in at.iter().enumerate() {
                 let d2: f64 = (0..3).map(|k| (f64::from(p[k]) - eye[k]).powi(2)).sum();
                 let far_now = d2 > FAR_EYE * FAR_EYE;
-                lot.side_hidden(&near[i * n..(i + 1) * n], far_now);
-                lot.side_hidden(&far[i * f..(i + 1) * f], !far_now);
+                set(lot, near, near_t, i * n..(i + 1) * n, far_now);
+                set(lot, far, far_t, i * f..(i + 1) * f, !far_now);
             }
         }
     }
@@ -1809,24 +1987,181 @@ impl Street {
 
     /// The small things (`SMALL_PROP`) hidden (`hidden`: from the full town view) or drawn (`pc/street.ts`
     /// `setSmallHidden`). True when the picture changed.
-    pub fn set_small_hidden(&mut self, lot: &mut Lot, hidden: bool) -> bool {
+    pub fn set_small_hidden(&mut self, lot: &mut Lot, gpu: &Gpu, hidden: bool) -> bool {
         if hidden == self.small_hidden {
-            return false;
+            // (The town's parts come once their indices are back.)
+            return self.town_parts(lot, gpu);
         }
         self.small_hidden = hidden;
-        for on in self.on.values_mut() {
-            if on.shown && !on.small.is_empty() {
-                Self::show(lot, on, true, hidden, self.eye);
+        // (Every group: its copies go to or from the town's region.)
+        for on in self.on.values_mut().filter(|on| on.shown) {
+            Self::show(lot, on, true, hidden, self.eye);
+        }
+        self.town_parts(lot, gpu);
+        true
+    }
+
+    /// The town's parts (`TownParts`) drawn in the groups' opaque meshes' stead in the full town view (a mesh a kind
+    /// and set of flags for the whole town where every group had its own), and not out of it; made once the kept
+    /// meshes' indices are back from the GPU (meanwhile the groups draw as before: the same picture), again when the
+    /// groups shown changed. Whether what is drawn changed.
+    fn town_parts(&mut self, lot: &mut Lot, gpu: &Gpu) -> bool {
+        let on = self.small_hidden;
+        if std::mem::take(&mut self.town_dirty) {
+            self.drop_town_parts(lot);
+            self.fetch = None;
+        }
+        if on && self.town_parts.is_none() {
+            if self.fetch.is_none() {
+                self.fetch = self.fetch_parts(lot, gpu);
+            }
+            let ready = |f: &mut Fetch| f.ready.load(std::sync::atomic::Ordering::Acquire);
+            if let Some(f) = self.fetch.take_if(ready) {
+                self.make_town_parts(lot, gpu, f);
             }
         }
+        let Some(t) = &mut self.town_parts else {
+            return false;
+        };
+        if t.drawn == on {
+            return false;
+        }
+        t.drawn = on;
+        lot.side_flags(t.covered.iter().map(|id| (*id, on)), flags::IN_TOWN);
+        lot.side_hidden(&t.added.instances, !on);
         true
+    }
+
+    fn drop_town_parts(&mut self, lot: &mut Lot) {
+        let (Some(t), Some(region)) = (self.town_parts.take(), self.town_models) else {
+            return;
+        };
+        if t.drawn {
+            lot.side_flags(t.covered.iter().map(|id| (*id, false)), flags::IN_TOWN);
+        }
+        lot.side_remove(region, t.added);
+    }
+
+    /// The shown groups' kept meshes' indices (in the groups' order) copied out of the index buffer and asked back.
+    fn fetch_parts(&self, lot: &mut Lot, gpu: &Gpu) -> Option<Fetch> {
+        use crate::device::wgpu;
+        let mut groups: Vec<i64> = self.on.keys().copied().collect();
+        groups.sort_unstable();
+        let (mut runs, mut covered, mut from) = (Vec::new(), Vec::new(), Vec::new());
+        let side = lot.side(gpu);
+        for on in groups.iter().map(|g| &self.on[g]).filter(|on| on.shown) {
+            for k in &on.kept {
+                let row = side.meshes.row(k.mesh);
+                runs.push((
+                    k.kind,
+                    k.flags,
+                    row.base_vertex,
+                    row.index_count,
+                    row.sphere,
+                ));
+                from.push(u64::from(row.first_index) * 4);
+                covered.extend(&k.instances);
+            }
+        }
+        let total: u64 = runs.iter().map(|r| u64::from(r.3) * 4).sum();
+        if total == 0 {
+            return None;
+        }
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("town parts' indices"),
+            size: total,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let mut at = 0;
+        for (r, from) in runs.iter().zip(from) {
+            let bytes = u64::from(r.3) * 4;
+            encoder.copy_buffer_to_buffer(&side.meshes.indices.buffer, from, &buffer, at, bytes);
+            at += bytes;
+        }
+        gpu.queue.submit([encoder.finish()]);
+        let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let done = ready.clone();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                done.store(result.is_ok(), std::sync::atomic::Ordering::Release);
+            });
+        Some(Fetch {
+            buffer,
+            ready,
+            runs,
+            covered,
+        })
+    }
+
+    /// The fetched indices joined by kind and flags: each mesh's moved by its base vertex into one mesh of indices
+    /// alone, its sphere round theirs, hidden.
+    fn make_town_parts(&mut self, lot: &mut Lot, gpu: &Gpu, f: Fetch) {
+        let Some(region) = self.town_models else {
+            return;
+        };
+        let words: Vec<u32> = f
+            .buffer
+            .slice(..)
+            .get_mapped_range()
+            .map(|bytes| bytemuck::pod_collect_to_vec(&bytes))
+            .unwrap_or_default();
+        f.buffer.unmap();
+        if words.len() != f.runs.iter().map(|r| r.3 as usize).sum::<usize>() {
+            return;
+        }
+        let m = self.lifted();
+        type List = (Vec<u32>, Vec<[f32; 4]>);
+        let mut lists: std::collections::BTreeMap<(Kind, u32), List> = Default::default();
+        let mut at = 0;
+        for &(kind, flags, base, count, sphere) in &f.runs {
+            let (indices, spheres) = lists.entry((kind, flags)).or_default();
+            indices.extend(words[at..at + count as usize].iter().map(|i| i + base));
+            spheres.push(sphere);
+            at += count as usize;
+        }
+        let mut added = Added::default();
+        for ((kind, f), (indices, spheres)) in lists {
+            let sphere = crate::ground::around(&spheres);
+            let Some(mesh) = lot
+                .side(gpu)
+                .meshes
+                .add_pulled(gpu, &indices, 0, sphere, true)
+            else {
+                continue;
+            };
+            added.meshes.push(mesh);
+            added.instances.extend(lot.side_place(
+                gpu,
+                region,
+                &[(mesh, kind)],
+                &[m],
+                (f & !flags::CASTS_SUN) | flags::HIDDEN,
+            ));
+        }
+        self.town_parts = Some(TownParts {
+            added,
+            covered: f.covered,
+            drawn: false,
+        });
     }
 
     /// A group's meshes and instances taken away; its region is kept for the next.
     fn drop_group(&mut self, lot: &mut Lot, on: OnGpu) {
+        // (The town's parts read its meshes: made again.)
+        self.drop_town_parts(lot);
+        self.town_dirty = true;
         for (near, far) in &on.models {
             lot.side_unplace(on.region, near);
             lot.side_unplace(on.region, far);
+        }
+        if let Some(town) = self.town_models {
+            for (near, far) in &on.twins {
+                lot.side_unplace(town, near);
+                lot.side_unplace(town, far);
+            }
         }
         lot.side_remove(on.region, on.added);
         self.spare_regions.push(on.region);
@@ -1850,9 +2185,10 @@ impl Street {
                 self.drop_group(lot, old);
             }
             // (Whole or by square by the view now, not the one it went up in.)
-            on.cut.joined = on.cut.whole(self.join_view.as_ref(), 1.0);
+            on.cut.choose(self.join_view.as_ref(), 1.0);
             Self::show(lot, &mut on, true, self.small_hidden, self.eye);
             self.on.insert(g, on);
+            self.town_dirty = true;
             self.stats.swaps += 1;
         }
         let gone: Vec<i64> = self
@@ -1867,6 +2203,9 @@ impl Street {
             }
         }
         self.regroup(lot);
+        if self.small_hidden {
+            self.town_parts(lot, gpu);
+        }
         let t0 = (self.now)();
         self.far_lod(lot, gpu);
         let t1 = (self.now)();
@@ -2088,8 +2427,8 @@ impl Street {
             let mesh = *up.added.meshes.first()?;
             swings.extend(theirs.into_iter().map(|s| Swing { mesh, ..s }));
             let mut cut = up.cut;
-            let joined = cut.whole(self.join_view.as_ref(), JOIN_GATES);
-            cut.set(lot, joined, true);
+            cut.choose(self.join_view.as_ref(), JOIN_GATES);
+            cut.set(lot);
             Some((region, up.added, cut))
         });
         let (cx, cz) = chunk_coords(chunk);
@@ -2335,11 +2674,12 @@ impl Street {
             self.eye = eye;
             let before = lot.side_flips();
             for on in self.on.values().filter(|on| on.shown && !on.far_now) {
-                Self::show_models(lot, on, self.eye);
+                Self::show_models(lot, on, self.eye, small_hidden);
             }
             if small_hidden {
                 for on in self.on.values().filter(|on| on.shown) {
                     lot.side_hidden(&on.small, true);
+                    lot.side_hidden(&on.small_twins, true);
                 }
             }
             changed = lot.side_flips() != before;
@@ -2403,10 +2743,9 @@ impl Street {
             .map(|on| (&mut on.cut, on.shown, 1.0))
             .chain(gates.map(|(_, _, cut)| (cut, true, JOIN_GATES)));
         for (cut, shown, share) in cuts {
-            let joined = cut.whole(Some(&planes), share);
-            if joined != cut.joined {
-                cut.set(lot, joined, shown);
-                changed |= shown;
+            if cut.choose(Some(&planes), share) && shown {
+                cut.set(lot);
+                changed = true;
             }
         }
         changed
