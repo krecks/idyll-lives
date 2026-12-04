@@ -1500,6 +1500,8 @@ impl LotView {
                 // The game's camera posed (`__camera`, as `room.mjs` and `check.mjs` pose it): what it is then.
                 "__camera" => {
                     if let Some(pose) = args.first().filter(|p| p.is_object()) {
+                        // (The camera the player's: one watching on its own stops, as the TS's `placeCamera`.)
+                        s.input();
                         let o = &self.play.orbit;
                         let t = pose["target"].as_array();
                         let at = |i: usize, was: f64| t.and_then(|t| t.get(i)?.as_f64()).unwrap_or(was);
