@@ -15,6 +15,8 @@ pub struct PartialFace {
     pub brow_up: Option<f64>,
     pub brow_in: Option<f64>,
     pub lid_l: Option<f64>,
+    /// The upper lids (+ droop: `1 / 0.9` a half blink; the dev sheets' only use).
+    pub lid_u: Option<f64>,
     pub gaze_down: Option<f64>,
     pub press: Option<f64>,
     pub mood: Option<&'static str>,
@@ -28,6 +30,7 @@ const fn mood(m: &'static str) -> PartialFace {
         brow_up: None,
         brow_in: None,
         lid_l: None,
+        lid_u: None,
         gaze_down: None,
         press: None,
         mood: Some(m),
@@ -71,6 +74,7 @@ pub fn expression_of(emotion: &str) -> Option<PartialFace> {
 pub const FRIENDLY: PartialFace = PartialFace {
     smile: Some(0.35),
     lid_l: Some(0.15),
+    lid_u: None,
     brow_up: Some(0.15),
     brow_in: Some(0.1),
     frown: None,
@@ -122,6 +126,7 @@ pub const NONE: PartialFace = PartialFace {
     brow_up: None,
     brow_in: None,
     lid_l: None,
+    lid_u: None,
     gaze_down: None,
     press: None,
     mood: None,
@@ -158,7 +163,7 @@ impl PartialFace {
             ($($k:ident),*) => {$(if let Some(v) = self.$k { f.$k = v; })*};
         }
         set!(
-            smile, frown, brow_down, brow_up, brow_in, lid_l, gaze_down, press
+            smile, frown, brow_down, brow_up, brow_in, lid_l, lid_u, gaze_down, press
         );
         if let Some(m) = self.mood {
             f.mood = Some(m.to_string());

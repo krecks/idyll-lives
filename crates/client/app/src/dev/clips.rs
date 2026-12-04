@@ -4,8 +4,8 @@
 //!
 //! Flags as the TS page has them: `keys` (default every model whose entry has `motions`), `clip` (only that one), `t`
 //! (every clip held there), `cols`, `alpha`, `beta`, `radius`, `target` (a height, or x,y,z), `ground=0`, `still`.
-//! Not here: `labels` (no text in the scene), `colors`, `renderer=webgl`, the page's buttons; without `t` the clips are
-//! posed at the page's first moment (nothing runs: a picture page).
+//! `labels=0` leaves out the names; the page's buttons are drawn (`labels.rs`) but not pressed. Not here: `colors`,
+//! `renderer=webgl`; without `t` the clips are posed at the page's first moment (nothing runs: a picture page).
 
 use super::query::Query;
 use client_scene::environment::{Lighting, RGB, XYZ};
@@ -28,6 +28,8 @@ pub struct Spec {
     pub radius: Option<f64>,
     pub target: Vec<f64>,
     pub ground: bool,
+    /// The models' names over the scene (`labels=0`: none).
+    pub labels: bool,
 }
 
 impl Spec {
@@ -45,6 +47,7 @@ impl Spec {
                 .map(|t| t.split(',').filter_map(|x| x.parse().ok()).collect())
                 .unwrap_or_default(),
             ground: q.get("ground") != Some("0"),
+            labels: q.get("labels") != Some("0"),
         })
     }
 

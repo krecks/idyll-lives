@@ -6,6 +6,7 @@
 pub mod audio_spike;
 pub mod characters;
 pub mod clips;
+pub mod labels;
 pub mod poses;
 pub mod previews;
 pub mod query;
@@ -47,6 +48,8 @@ pub const LAWN: &str = "#8E9A7A";
 /// What runs on a dev page's scene, each frame.
 pub enum Running {
     Characters(Box<characters::Sheet>),
+    /// The gallery's residents for scale (`?scale`), under the gallery's own light.
+    Gallery(Box<characters::Sheet>),
     Poses(Box<poses::Bench>),
     /// A page placed once under its stage light (nothing moves).
     Still(client_scene::environment::Lighting),
@@ -57,6 +60,7 @@ impl Running {
     pub fn stage(&self, lot: &mut client_render::lot::Lot) {
         match self {
             Running::Characters(_) => lot.stage = Some(characters::Spec::lighting()),
+            Running::Gallery(_) => {}
             Running::Poses(_) => lot.stage = Some(poses::Spec::lighting()),
             Running::Still(light) => lot.stage = Some(light.clone()),
         }
@@ -72,7 +76,9 @@ impl Running {
         dt: f64,
     ) -> bool {
         match self {
-            Running::Characters(sheet) => sheet.tick(lot, gpu, camera, height, dt),
+            Running::Characters(sheet) | Running::Gallery(sheet) => {
+                sheet.tick(lot, gpu, camera, height, dt)
+            }
             Running::Poses(bench) => bench.tick(lot, gpu, camera, height, dt),
             Running::Still(_) => false,
         }

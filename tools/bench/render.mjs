@@ -708,7 +708,7 @@ async function pageShots(o) {
 
 /**
  * The Rust client's dev pages (`--client rs --shots --pages`, D-03; a `dev` build): each of `PAGES` is the client's
- * own page, `/rs/?gallery=1` or `/rs/?dev=<page>` with the same flags (`still` and the rest; no labels), drawn at the
+ * own page, `/rs/?gallery=1` or `/rs/?dev=<page>` with the same flags (`still`, `labels` and the rest), drawn at the
  * same size and waited for until its lot has drawn (the page's title says so), then a moment for late loads. The
  * compressed assets (`web/.assets/out`) are served beside the page as `?opt=` (`cargo assets`).
  */
