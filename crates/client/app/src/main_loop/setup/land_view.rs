@@ -814,11 +814,14 @@ fn grass_again(d: &mut Drawn, renderer: &Renderer, bx: [f64; 4], colour: bool) {
     let Some(lawn) = &mut d.lot.lawn else { return };
     let painter = d.ground.layout.painter();
     let [x0, z0, x1, z1] = bx;
-    if colour {
-        recolour_grass(&mut lawn.field, &painter, x0, z0, x1, z1);
-    }
+    let recoloured = colour
+        .then(|| recolour_grass(&mut lawn.field, &painter, x0, z0, x1, z1))
+        .flatten();
     reground_grass(&mut lawn.field, &painter, x0, z0, x1, z1);
-    lawn.land_changed(&renderer.gpu, colour);
+    match recoloured {
+        Some(rect) => lawn.recoloured_in(&renderer.gpu, rect),
+        None => lawn.land_changed(&renderer.gpu, false),
+    }
 }
 
 /// The brushes' field's samples in `rect` copied into the field `ground` draws (false: it draws none, or another

@@ -343,15 +343,19 @@ fn grass_again(
     use client_scene::nature::grass::{recolour_grass, reground_grass};
     let Some(lawn) = &mut lot.lawn else { return };
     let painter = ground.layout.painter();
-    if colour {
-        recolour_grass(&mut lawn.field, &painter, x0, z0, x1, z1);
-    }
+    let recoloured = colour
+        .then(|| recolour_grass(&mut lawn.field, &painter, x0, z0, x1, z1))
+        .flatten();
     let lowered = Lowered {
         land: &painter,
         by: ground.looks.datum,
     };
     reground_grass(&mut lawn.field, &lowered, x0, z0, x1, z1);
-    lawn.land_changed(gpu, colour);
+    match recoloured {
+        // (Only the stroke's texels up to the GPU, not the whole field's colour and its mips.)
+        Some(rect) => lawn.recoloured_in(gpu, rect),
+        None => lawn.land_changed(gpu, false),
+    }
 }
 
 /// A land's heights and pads `by` m lower (the game's grass is drawn at the datum, `lawn_parts`).

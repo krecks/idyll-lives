@@ -144,6 +144,40 @@ fn half(level: &[u8], w: u32, h: u32, bpp: usize) -> (Vec<u8>, u32, u32) {
     (out, hw, hh)
 }
 
+/// The texels of `child` (`half` of `parent`) that parent texels `r` (inclusive) reach, worked out again as `half`
+/// does; says them.
+fn half_in(
+    parent: &[u8],
+    (pw, ph): (u32, u32),
+    child: &mut [u8],
+    (lw, lh): (u32, u32),
+    r: [u32; 4],
+    bpp: usize,
+) -> [u32; 4] {
+    // (An odd level's last texel reaches no half: clamped, the rect stays whole.)
+    let r = [
+        (r[0] / 2).min(lw - 1),
+        (r[1] / 2).min(lh - 1),
+        (r[2] / 2).min(lw - 1),
+        (r[3] / 2).min(lh - 1),
+    ];
+    for j in r[1]..=r[3] {
+        for i in r[0]..=r[2] {
+            for c in 0..bpp {
+                let at = |x: u32, y: u32| {
+                    u32::from(parent[((y.min(ph - 1) * pw + x.min(pw - 1)) as usize) * bpp + c])
+                };
+                let sum = at(i * 2, j * 2)
+                    + at(i * 2 + 1, j * 2)
+                    + at(i * 2, j * 2 + 1)
+                    + at(i * 2 + 1, j * 2 + 1);
+                child[((j * lw + i) as usize) * bpp + c] = ((sum + 2) / 4) as u8;
+            }
+        }
+    }
+    r
+}
+
 /// `data` (`bpp` bytes a texel) into `t`'s first level, and its halves into the levels it has after it.
 fn write_levels(gpu: &Gpu, t: &wgpu::Texture, data: &[u8], bpp: usize) {
     let (mut level, mut lw, mut lh) = (data.to_vec(), t.width(), t.height());
@@ -171,6 +205,39 @@ fn write_levels(gpu: &Gpu, t: &wgpu::Texture, data: &[u8], bpp: usize) {
             (level, lw, lh) = half(&level, lw, lh, bpp);
         }
     }
+}
+
+/// Texels `r` (inclusive: across, down, across, down) of `data` (RGBA, `w` texels a row) into level `level` of `t`.
+fn write_rect(gpu: &Gpu, t: &wgpu::Texture, level: u32, data: &[u8], w: u32, r: [u32; 4]) {
+    let (rw, rh) = (r[2] - r[0] + 1, r[3] - r[1] + 1);
+    let mut rows = Vec::with_capacity((rw * rh * 4) as usize);
+    for j in r[1]..=r[3] {
+        let at = ((j * w + r[0]) * 4) as usize;
+        rows.extend_from_slice(&data[at..at + (rw * 4) as usize]);
+    }
+    gpu.queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: t,
+            mip_level: level,
+            origin: wgpu::Origin3d {
+                x: r[0],
+                y: r[1],
+                z: 0,
+            },
+            aspect: wgpu::TextureAspect::All,
+        },
+        &rows,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(rw * 4),
+            rows_per_image: None,
+        },
+        wgpu::Extent3d {
+            width: rw,
+            height: rh,
+            depth_or_array_layers: 1,
+        },
+    );
 }
 
 /// A 2D texture of `format` from `data` (`bpp` bytes a texel), with its whole mip chain if `mips`.
@@ -267,6 +334,8 @@ pub struct Maps {
     samplers: [wgpu::Sampler; 2],
     /// The lawn's map as last sent to the GPU (`refresh`: sent again only when it changed).
     pub(crate) lawn_sent: Vec<u8>,
+    /// The colour's levels past the first (texels, width, height), kept once a part of it changed (`recoloured_in`).
+    colour_levels: Vec<(Vec<u8>, u32, u32)>,
 }
 
 impl Maps {
@@ -371,6 +440,7 @@ impl Maps {
             textures: [colour, town, map],
             samplers: [clamp, repeat],
             lawn_sent: field.map_or_else(Vec::new, |f| f.lawn.clone()),
+            colour_levels: Vec::new(),
         }
     }
 
@@ -390,8 +460,39 @@ impl Maps {
     }
 
     /// The land's colour changed under the lawn (the land's brushes: `GrassField.colour`): up to the GPU, whole.
-    pub fn recoloured(&self, gpu: &Gpu, field: &GrassField) {
+    pub fn recoloured(&mut self, gpu: &Gpu, field: &GrassField) {
         write_levels(gpu, &self.textures[0], &field.colour, 4);
+        self.colour_levels.clear();
+    }
+
+    /// Only the field's colour texels in `rect` (inclusive: across, down, across, down) changed: those sent, and each
+    /// level's texels they reach worked out again from the level before as `half` does (the levels kept: made whole
+    /// the first time). A land stroke's few metres, not the whole field's mip chain made and sent again.
+    pub fn recoloured_in(&mut self, gpu: &Gpu, field: &GrassField, rect: [usize; 4]) {
+        let t = &self.textures[0];
+        let (w, h) = (t.width(), t.height());
+        if self.colour_levels.is_empty() {
+            let (mut level, mut lw, mut lh) = (field.colour.clone(), w, h);
+            for _ in 1..t.mip_level_count() {
+                (level, lw, lh) = half(&level, lw, lh, 4);
+                self.colour_levels.push((level.clone(), lw, lh));
+            }
+        }
+        let mut r = rect.map(|v| v as u32);
+        write_rect(gpu, t, 0, &field.colour, w, r);
+        let (mut pw, mut ph) = (w, h);
+        for l in 1..t.mip_level_count() as usize {
+            let (done, rest) = self.colour_levels.split_at_mut(l - 1);
+            let parent: &[u8] = if l == 1 {
+                &field.colour
+            } else {
+                &done[l - 2].0
+            };
+            let (child, lw, lh) = (&mut rest[0].0, rest[0].1, rest[0].2);
+            r = half_in(parent, (pw, ph), child, (lw, lh), r, 4);
+            write_rect(gpu, t, l as u32, child, lw, r);
+            (pw, ph) = (lw, lh);
+        }
     }
 
     /// Bindings 0 to 6 of group 3 (`wgsl/lib/lawn.wgsl`).
@@ -599,6 +700,12 @@ impl Lawn {
         self.stale = true;
     }
 
+    /// `land_changed` with only the colour texels in `rect` changed (inclusive: `recolour_grass`'s answer).
+    pub fn recoloured_in(&mut self, gpu: &Gpu, rect: [usize; 4]) {
+        self.maps.recoloured_in(gpu, &self.field, rect);
+        self.stale = true;
+    }
+
     /// The residents pushing the grass aside (the nearest first).
     pub fn set_pushers(&mut self, pushers: &[GrassPusher]) {
         self.maps.set_pushers(pushers);
@@ -646,6 +753,19 @@ fn group(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_part_halved_again_is_the_whole_halved() {
+        let (w, h) = (13u32, 9u32);
+        let mut level: Vec<u8> = (0..w * h * 4).map(|i| (i * 37 % 251) as u8).collect();
+        let (mut child, lw, lh) = half(&level, w, h, 4);
+        for (j, i) in [(3, 4), (3, 5), (4, 4), (8, 12)] {
+            level[((j * w + i) * 4) as usize] ^= 0xff;
+        }
+        half_in(&level, (w, h), &mut child, (lw, lh), [4, 3, 5, 4], 4);
+        half_in(&level, (w, h), &mut child, (lw, lh), [12, 8, 12, 8], 4);
+        assert_eq!(child, half(&level, w, h, 4).0);
+    }
 
     #[test]
     fn a_grid_faces_up_and_takes_its_shading() {
