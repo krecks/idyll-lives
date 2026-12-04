@@ -490,6 +490,9 @@ const LAMP_BIAS: wgpu::DepthBiasState = wgpu::DepthBiasState {
     clamp: 0.0,
 };
 
+/// The depth-only rows' fragment stage: nothing (the set's last module).
+const NO_COLOUR: &str = "@fragment fn fs() {}";
+
 /// Calls `make` with `row`'s descriptor under `key`.
 fn describe<R>(
     row: &RenderRow,
@@ -574,13 +577,14 @@ fn describe<R>(
             },
         },
     });
-    let fragment = (format.is_some() || row.cutout || row.layout == Layout::Ground).then(|| {
-        wgpu::FragmentState {
-            module,
-            entry_point: Some("fs"),
-            compilation_options: options.clone(),
-            targets: if format.is_some() { &targets } else { &[] },
-        }
+    // A depth-only row gets the empty fragment stage (`NO_COLOUR`, the set's last module), not none: Safari refuses
+    // a pipeline without one in a render bundle ("setPipeline: validation failed"), and the frame with it.
+    let own = format.is_some() || row.cutout || row.layout == Layout::Ground;
+    let fragment = Some(wgpu::FragmentState {
+        module: if own { module } else { modules.last().expect("NO_COLOUR") },
+        entry_point: Some("fs"),
+        compilation_options: if own { options.clone() } else { Default::default() },
+        targets: if format.is_some() { &targets } else { &[] },
     });
     make(&wgpu::RenderPipelineDescriptor {
         label: Some(row.name),
@@ -715,6 +719,10 @@ impl Set {
                     source: wgpu::ShaderSource::Wgsl(source),
                 })
             })
+            .chain([device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("no_colour"),
+                source: wgpu::ShaderSource::Wgsl(NO_COLOUR.into()),
+            })])
             .collect();
         let mut order: Vec<Order> = RENDER
             .iter()
