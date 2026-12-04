@@ -295,3 +295,9 @@ Other:
 - What the owner signs: the before/after table (parity.md 1a), the accepted list A1–A11 (A1–A5 owner decisions already taken, A6–A11 tool limits), and which F rows must be fixed before X-01 and which go to later packages. Targets not met by RS: draws (691 / 1,348 against 160 / 220), Medium orbit GPU avg 4.2–4.4 (A1), Low CPU 1.3 / GPU 4.2–4.6 at vsync, worker throughput 1.29× (main 1.95×), worker CPU p99, still view draws, 783 m worker 10.5 ms (main 8.8 ms, p99 157 ms).
 - Not run: Safari, Firefox, hard reload outside Chromium (no driver here); the M1 (ssh refused all day: every number is this Mac's, the cold Pages build too); cold pipeline warm-up with a cleared GPU cache; ML rows.
 - Next: X-01 on the owner's go.
+
+## After the T-06 fix round (2026-12-04 01:20; U-09A done, U-09B partial, U-09C partial; merged 8675d1f93, ce88dd4cf, 537a5a518)
+- Fixed: F1–F13 (all behaviour and look faults but the dev pages), F15 (the bench forced the frames; the client sleeps when still). Main thread: at most 4 frames in flight (p99 159 → 22 ms, no long tasks; no-vsync 783 m High 8.9 → 10.4 ms a frame).
+- Open: F14 dev pages (text in dev scenes, close-up framing), F16 draws, F17 Low CPU / worker CPU p99, F18 783 m High throughput ≤ 9 ms (GPU alone 8.9 ms: needs less GPU work, not pacing).
+- Combined tree: fmt and clippy clean, nextest 3,753/3,753; client 7,505,371 B gzip (baseline moved, +2.1 %).
+- Next: the owner signs render-plan/parity.md; X-01 on the owner's go.
