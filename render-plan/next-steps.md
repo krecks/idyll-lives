@@ -317,7 +317,7 @@ Other:
 
 ## After the last review round (U-12, 2026-12-04)
 Verdict: not ready for X-01. Full report: render-plan/notes/U-12.md.
-- Blocks X-01: labels cut with "…" (U-11D regression); likely `paint/mod.rs:529` `width + 0.5` → `+ 1.0`, then re-shoot steps 1 and 5.
-- Should fix: Back from step 3 keeps step 2's old camera (~20 lines + test); `movers.rs:819` wheel slice panic; world code field without a length limit; land tab `held` not cleared; door sounds pile up; ghost template rebuilt per pointer move.
+- Blocks X-01 (fixed U-13 2448be63a): labels cut with "…" (U-11D regression); likely `paint/mod.rs:529` `width + 0.5` → `+ 1.0`, then re-shoot steps 1 and 5.
+- Should fix (all fixed U-13, render-plan/notes/U-13.md): Back from step 3 keeps step 2's old camera (~20 lines + test); `movers.rs:819` wheel slice panic; world code field without a length limit; land tab `held` not cleared; door sounds pile up; ghost template rebuilt per pointer move.
 - Nits and unneeded code: listed in U-12.md.
 - Proposed: one Opus agent fixes the blocker and the six should-fix points, then rs-fit both modes + steps 1/5 pairs. Then X-01 on the owner's go.

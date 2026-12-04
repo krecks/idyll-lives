@@ -4349,6 +4349,8 @@ impl LotView {
                         // (Every storey is on it: `show_storey` leaves the one in view and those under it, below.)
                         (self.storeys, self.storey_shown) = (storeys, None);
                         self.doors = kept.doors;
+                        // (The lot before's door sounds not heard at this one's places.)
+                        self.doors_heard.clear();
                         // (The doves' ridge is the new house's: the birds settle again.)
                         self.ridge = kept.ridge;
                         (self.lids, self.lids_at) = (kept.lids, None);

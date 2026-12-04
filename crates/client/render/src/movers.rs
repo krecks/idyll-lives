@@ -816,7 +816,10 @@ impl CarDraws {
                         wz,
                         &mut m,
                     );
-                    changed |= lot.side_move(&copy.wheels[w..=w], rows(&m));
+                    // (No wheel when its mesh could not be added: the buffer full.)
+                    if let Some(id) = copy.wheels.get(w) {
+                        changed |= lot.side_move(std::slice::from_ref(id), rows(&m));
+                    }
                 }
             }
             if car.near != copy.shown || (car.near && apart != copy.apart) {

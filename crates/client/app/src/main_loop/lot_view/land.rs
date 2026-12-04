@@ -64,6 +64,8 @@ type Effects = Vec<client_game::session::Effect>;
 impl client_game::session::LandMode for Adapter {
     fn put_away(&mut self, _: &mut Game, _: &mut Effects) {
         self.push(Ev::PutAway);
+        // (A press held as the tab goes: Build mode's left-drag camera is not left off.)
+        self.0.borrow_mut().held = false;
     }
     fn ready(&mut self, _: &mut Game, _: &mut Effects) {
         self.push(Ev::Ready);

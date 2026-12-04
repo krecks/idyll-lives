@@ -807,6 +807,7 @@ impl NewGame {
         canvas: (f64, f64),
         frame: client_base::render_types::ShotFrame,
         reduced: bool,
+        back: bool,
         link: &client_web::worker::Link,
     ) -> bool {
         let shown = match self.ui.step {
@@ -841,9 +842,10 @@ impl NewGame {
             self.land_stage.survey(key, draft);
         }
         let shading = self.faces.shading;
-        let more = self
-            .land_stage
-            .frame(now, renderer, pipelines, canvas, frame, reduced, shading);
+        let town = self.stage.rig().filter(|_| back).map(|r| &*r);
+        let more = self.land_stage.frame(
+            now, renderer, pipelines, canvas, frame, reduced, shading, town,
+        );
         #[cfg(feature = "bench")]
         {
             self.land_stage.answer_waiting(link);
@@ -915,7 +917,8 @@ impl NewGame {
         // (One camera across the steps, as the TS's one `menuScene` rig: the town's takes the land's pose and the
         // player's moves while the land is up and as the town comes up, step 3's town framed where step 2 left it.)
         let land_up = self.land_up();
-        let carry = land_up || std::mem::replace(&mut self.land_was_up, land_up);
+        let (back, carry) =
+            camera_carry(std::mem::replace(&mut self.land_was_up, land_up), land_up);
         // (How near the zoom comes in: `OVERVIEW_CLOSE` in steps 1 to 3, else `OVERVIEW_NEAREST`, as each step's
         // `TownStage` claims it. At a step's change the TS's last stage lets go of its claim before the next one claims
         // its own: a zoom nearer than `OVERVIEW_NEAREST` is pulled back out to it, here too.)
@@ -951,6 +954,7 @@ impl NewGame {
                 (width, height),
                 frame,
                 reduced,
+                back,
                 link,
             );
         }
@@ -964,6 +968,7 @@ impl NewGame {
                 (width, height),
                 frame.clone(),
                 reduced,
+                back,
                 link,
             );
         #[cfg(feature = "bench")]
@@ -2766,5 +2771,38 @@ impl NewGame {
                 Some(self.home_area.map_or(0, |a| a + 1))
             };
         }
+    }
+}
+
+/// The one camera across New game's steps (the TS's one `menuScene` rig), from whether the land stage was up last frame
+/// and is now: (the land takes the town's camera, coming back up: back from step 3; the town takes the land's, while
+/// the land is up and on the frame it goes).
+fn camera_carry(was_up: bool, land_up: bool) -> (bool, bool) {
+    (land_up && !was_up, land_up || was_up)
+}
+
+#[cfg(test)]
+mod camera_tests {
+    use super::camera_carry;
+
+    #[test]
+    fn the_camera_goes_with_the_stage_up() {
+        // (Step 2, step 3 drawn, back to step 2, step 3 again: the land up, up, down, down, up, up, down.)
+        let ups = [true, true, false, false, true, true, false];
+        let mut was = false;
+        let got: Vec<_> = ups
+            .iter()
+            .map(|&up| camera_carry(std::mem::replace(&mut was, up), up))
+            .collect();
+        let want = [
+            (true, true),
+            (false, true),
+            (false, true),
+            (false, false),
+            (true, true),
+            (false, true),
+            (false, true),
+        ];
+        assert_eq!(got, want);
     }
 }

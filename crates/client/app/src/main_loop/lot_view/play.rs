@@ -567,6 +567,8 @@ impl LotView {
     fn hear(&mut self, g: &mut Play, now: f64) {
         use client_audio::feed::{Game, WorldView};
         if !sound::ready() {
+            // (Not kept for when sound comes up: they would all play at once.)
+            self.doors_heard.clear();
             return;
         }
         // (A world that changed only in what the sound does not read, the cars or the residents, is not taken in
