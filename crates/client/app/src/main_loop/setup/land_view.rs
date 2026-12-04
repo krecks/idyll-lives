@@ -544,7 +544,14 @@ impl LandView {
             rig
         });
         rig.set_viewport(fw, fh);
-        rig.frame((dt / 1000.0).min(0.1), fw / fh);
+        // (Over the land's own heights, as the TS's `showTown` gives its rig the landscape's `heightAt`: a close shot's
+        // target on the land under it, the camera clear of the hills.)
+        let land = &d.ground.layout;
+        rig.frame_on(
+            (dt / 1000.0).min(0.1),
+            fw / fh,
+            Some(&|x, z| land.height_at(x, z)),
+        );
         let pose = rig.camera.clone();
         let f = self.play.apply_menus(&pose, reach, fw, fh, &NoWorld);
         let cam = &self.play.camera;

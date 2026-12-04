@@ -18,7 +18,6 @@ use client_game::menu::{MenuScene, Shot, TownLook};
 use client_logic::land_tools::{BrushState, brush_of, cursor_of, start_brush};
 use client_render::frame::{Frame, Renderer};
 use client_render::pipelines::{Layouts, Set};
-use client_scene::overview_camera::OVERVIEW_CLOSE;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
 use client_worldgen::land::{LAND_CELL, LandRect};
 use client_worldgen::land_brush::{LandTool, aim_of};
@@ -664,8 +663,7 @@ impl LandStage {
             self.shot = Some(shot);
         }
         self.frame = Some(frame);
-        let fresh = !self.framed;
-        if fresh {
+        if !self.framed {
             self.framed = true;
             self.scene.attach(&look);
         }
@@ -673,9 +671,6 @@ impl LandStage {
         let Some(rig) = &mut self.view.rig else {
             return true;
         };
-        if fresh {
-            rig.set_nearest(OVERVIEW_CLOSE);
-        }
         if let Some((shot, cut)) = shot {
             rig.set_shot(shot, cut);
         }

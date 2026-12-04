@@ -13,7 +13,6 @@
 use super::super::lot_view::LotView;
 use client_base::render_types::ShotFrame;
 use client_game::menu::{MenuScene, Shot, TownLook, plot_at};
-use client_scene::overview_camera::OVERVIEW_CLOSE;
 use client_web::events::{ALT, CTRL, Input, META, PointerKind, SHIFT};
 
 /// How far (radians) a CSS px of a drag turns the camera across, and tilts it up and down.
@@ -634,7 +633,8 @@ impl Stage {
     }
 
     /// The frame's share, before the game's: the town's first picture noticed, the held keys' moves, the shot (the
-    /// lot in `focus`, else the whole land) framed into `frame` (CSS px). Whether another frame is wanted.
+    /// lot in `focus`, else the whole land) framed into `frame` (CSS px), or the land stage's camera `carry` taken on.
+    /// Whether another frame is wanted.
     pub fn frame(
         &mut self,
         now: f64,
@@ -642,6 +642,7 @@ impl Stage {
         frame: ShotFrame,
         (focus, area): (Option<usize>, Option<usize>),
         reduced: bool,
+        carry: Option<&client_scene::overview_camera::OverviewCamera>,
     ) -> bool {
         let dt = ((now - self.last) / 1000.0).clamp(0.0, 0.1);
         self.last = now;
@@ -721,7 +722,6 @@ impl Stage {
         if !self.framed {
             self.framed = true;
             self.scene.attach(&TownLook::of_world(&world));
-            rig.set_nearest(OVERVIEW_CLOSE);
         }
         // (A town edited: the tags take its lots; the shot it frames again is not taken: the camera stays put.)
         if std::mem::take(&mut self.retake) {
@@ -734,6 +734,9 @@ impl Stage {
             .apply(&TownLook::of_world(&world), size, now, reduced)
         {
             rig.set_shot(shot, cut);
+        }
+        if let Some(land) = carry {
+            rig.take_player(land);
         }
         if home {
             rig.reframe(1.2);
