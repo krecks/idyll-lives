@@ -111,7 +111,7 @@ fn build(document: &Document, sim: &Worker, why: &str) -> Result<(), JsValue> {
     let (title, text) = match () {
         _ if start => (
             "This browser can't draw the game",
-            "The game needs WebGPU, and this browser has none here.",
+            "The game needs WebGPU, and this browser has none here. Play in desktop Chrome, Edge, Brave or Firefox, with hardware acceleration on.",
         ),
         _ if gpu && can_save => (
             "Graphics were reset",
