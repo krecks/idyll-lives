@@ -152,6 +152,7 @@ fn a_hedge_beside_a_gate_stands_clear_of_its_post_at_its_size_as_planted() {
             hedge(8.0, 0.0),
         ],
         &styles(),
+        None,
     );
     let (left, right, lone) = (&list[0], &list[1], &list[2]);
     close(lone.x, 8.5, 2);
@@ -163,10 +164,39 @@ fn a_hedge_beside_a_gate_stands_clear_of_its_post_at_its_size_as_planted() {
 }
 
 #[test]
+fn a_hedge_meeting_a_house_corner_stops_outside_it() {
+    // A house's west wall from (2, 1) down; the hedge on its line above, (2, 0)-(2, 1).
+    let walls = wall_corners([(Axis::V, 2.0, 1.0), (Axis::H, 2.0, 1.0)]);
+    let wall_at = |x: f64, z: f64| has_corner(&walls, x, z);
+    let h = &fence_hedges(
+        &[FenceEdge {
+            axis: Axis::V,
+            ..hedge(2.0, 0.0)
+        }],
+        &styles(),
+        Some(&wall_at),
+    )[0];
+    close(h.z + along(h) / 2.0, 1.0 - 0.12, 5);
+    let free = &fence_hedges(
+        &[FenceEdge {
+            axis: Axis::V,
+            ..hedge(2.0, 0.0)
+        }],
+        &styles(),
+        None,
+    )[0];
+    assert!(
+        free.z + along(free) / 2.0 > 1.0,
+        "as planted it runs into the house"
+    );
+}
+
+#[test]
 fn a_hedge_between_two_gates_is_shortened_to_fit_between_their_posts() {
     let between = &fence_hedges(
         &[gate(0.0, 0.0, 1.0), hedge(1.0, 0.0), gate(2.0, 0.0, 1.0)],
         &styles(),
+        None,
     )[0];
     close(between.x, 1.5, 5);
     close(between.x - along(between) / 2.0, 1.12, 5);

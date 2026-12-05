@@ -2541,16 +2541,21 @@ impl Street {
         let Some((list, part)) = self.fences_planned(true) else {
             return (None, Vec::new());
         };
-        let styles = &self.layout.as_ref().expect("planned")._owned.fence_styles;
-        let hedges = fence_hedges(&list, styles)
-            .iter()
-            .map(|h| {
-                // (`placeDecor`: the viewed lot draws a hedge at one scale every way.)
-                let mut m = [0.0f32; 16];
-                instance_matrix(&Inst { sy: h.s, ..*h }, false, &mut m);
-                m
-            })
-            .collect();
+        let l = self.layout.as_ref().expect("planned");
+        let walls = wall_corners(l.now.walls.iter().map(|w| (w.axis, w.x, w.z)));
+        let hedges = fence_hedges(
+            &list,
+            &l._owned.fence_styles,
+            Some(&|x, z| has_corner(&walls, x, z)),
+        )
+        .iter()
+        .map(|h| {
+            // (`placeDecor`: the viewed lot draws a hedge at one scale every way.)
+            let mut m = [0.0f32; 16];
+            instance_matrix(&Inst { sy: h.s, ..*h }, false, &mut m);
+            m
+        })
+        .collect();
         (part, hedges)
     }
 

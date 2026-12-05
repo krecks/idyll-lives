@@ -139,7 +139,7 @@ function writeAll(p: Painter, fences: readonly FenceEdge[], styles: readonly Fen
     if (f.kind !== 'gate') {
       if (style.kind !== 'hedge') panel(p, style);
       else {
-        const h = hedgeOf(f, gateCorners);
+        const h = hedgeOf(f, gateCorners, out.wallAt);
         out.hedges.push(y ? [h[0], h[1], h[2], h[3], h[4], y] : h);
         if (out.hedgeBoxes) p.paint(style.color, 0.9, 0).box(0, 0, -0.38, 1, height(style), 0.38, 'ny');
       }
@@ -188,10 +188,10 @@ function writeAll(p: Painter, fences: readonly FenceEdge[], styles: readonly Fen
   }
 }
 
-/** The hedge model's instances for the hedge-style fences among `fences` (not their gates). */
-export function fenceHedges(fences: readonly FenceEdge[], styles: readonly FenceStyleDef[]): Inst[] {
+/** The hedge model's instances for the hedge-style fences among `fences` (not their gates); `wallAt` as `writeFences`'. */
+export function fenceHedges(fences: readonly FenceEdge[], styles: readonly FenceStyleDef[], wallAt?: (x: number, z: number) => boolean): Inst[] {
   const gateCorners = gateCornersOf(fences);
-  return fences.filter((f) => f.kind === 'fence' && (styles[f.style ?? 0] ?? styles[0])?.kind === 'hedge').map((f) => hedgeOf(f, gateCorners));
+  return fences.filter((f) => f.kind === 'fence' && (styles[f.style ?? 0] ?? styles[0])?.kind === 'hedge').map((f) => hedgeOf(f, gateCorners, wallAt));
 }
 
 /** The grid corners a gate hangs at (`x:z`): its posts. */
@@ -213,13 +213,15 @@ const HEDGE_GATE_GAP = 0.12;
  * post isn't buried in the hedge's rounded end: moved back along its edge, `HEDGE_GATE_GAP` short of
  * the post, at its size as planted (it overlaps the next stretch a little more; the viewed lot draws a
  * hedge at one scale every way, so a shorter one would be lower too). Between two gates it is
- * shortened to fit.
+ * shortened to fit. A wall's corner (`wallAt`) stops it the same: as planted it runs through a house's
+ * corner into its room.
  */
-function hedgeOf(f: FenceEdge, gateCorners: ReadonlySet<string>): Inst {
+function hedgeOf(f: FenceEdge, gateCorners: ReadonlySet<string>, wallAt?: (x: number, z: number) => boolean): Inst {
   const [x, z] = f.axis === 'h' ? [f.x + 0.5, f.z] : [f.x, f.z + 0.5];
   const plain = hedgeAt(x, z, f.axis);
-  const atStart = gateCorners.has(`${f.x}:${f.z}`);
-  const atEnd = gateCorners.has(f.axis === 'h' ? `${f.x + 1}:${f.z}` : `${f.x}:${f.z + 1}`);
+  const stop = (cx: number, cz: number) => gateCorners.has(`${cx}:${cz}`) || !!wallAt?.(cx, cz);
+  const atStart = stop(f.x, f.z);
+  const atEnd = f.axis === 'h' ? stop(f.x + 1, f.z) : stop(f.x, f.z + 1);
   if (!atStart && !atEnd) return plain;
   // Along its edge (0 at its start corner, 1 at its end): the stretch as planted spans `-over`..`1 + over`.
   const length = plain[2] * HEDGE_LENGTH;

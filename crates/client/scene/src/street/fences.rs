@@ -234,7 +234,7 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
             if style.kind != Style::Hedge {
                 panel(p, &style);
             } else {
-                let h = hedge_of(f, &gate_corners);
+                let h = hedge_of(f, &gate_corners, wall_at);
                 if let Some(list) = hedges.as_deref_mut() {
                     list.push(if y != 0.0 { h.with_y(y) } else { h });
                 }
@@ -351,8 +351,13 @@ fn write_all(p: &mut Painter, fences: &[FenceEdge], styles: &[FenceStyleDef], ou
     }
 }
 
-/// The hedge model's instances for the hedge-style fences among `fences` (not their gates).
-pub fn fence_hedges(fences: &[FenceEdge], styles: &[FenceStyleDef]) -> Vec<Inst> {
+/// The hedge model's instances for the hedge-style fences among `fences` (not their gates); `wall_at` as
+/// `FenceOut`'s.
+pub fn fence_hedges(
+    fences: &[FenceEdge],
+    styles: &[FenceStyleDef],
+    wall_at: Option<&dyn Fn(f64, f64) -> bool>,
+) -> Vec<Inst> {
     let gate_corners = gate_corners_of(fences);
     fences
         .iter()
@@ -363,7 +368,7 @@ pub fn fence_hedges(fences: &[FenceEdge], styles: &[FenceStyleDef]) -> Vec<Inst>
                     .or(styles.first())
                     .is_some_and(|s| s.kind == Style::Hedge)
         })
-        .map(|f| hedge_of(f, &gate_corners))
+        .map(|f| hedge_of(f, &gate_corners, wall_at))
         .collect()
 }
 
@@ -382,8 +387,13 @@ fn gate_corners_of(fences: &[FenceEdge]) -> HashSet<(i64, i64)> {
 
 const HEDGE_GATE_GAP: f64 = 0.12;
 
-/// A hedge edge's stretch (`hedge_at`), but clear of a gate's post at either end.
-fn hedge_of(f: &FenceEdge, gate_corners: &HashSet<(i64, i64)>) -> Inst {
+/// A hedge edge's stretch (`hedge_at`), but clear of a gate's post or a wall's corner (`wall_at`) at either end: one
+/// as planted runs past its corners, through a house's corner into its room.
+fn hedge_of(
+    f: &FenceEdge,
+    gate_corners: &HashSet<(i64, i64)>,
+    wall_at: Option<&dyn Fn(f64, f64) -> bool>,
+) -> Inst {
     let (x, z) = if f.axis == Axis::H {
         (f.x + 0.5, f.z)
     } else {
@@ -391,8 +401,9 @@ fn hedge_of(f: &FenceEdge, gate_corners: &HashSet<(i64, i64)>) -> Inst {
     };
     let plain = hedge_at(x, z, f.axis);
     let [(sx, sz), (ex, ez)] = ends_of(f);
-    let at_start = gate_corners.contains(&key(sx, sz));
-    let at_end = gate_corners.contains(&key(ex, ez));
+    let stop =
+        |x: f64, z: f64| gate_corners.contains(&key(x, z)) || wall_at.is_some_and(|w| w(x, z));
+    let (at_start, at_end) = (stop(sx, sz), stop(ex, ez));
     if !at_start && !at_end {
         return plain;
     }
