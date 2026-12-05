@@ -1,6 +1,6 @@
 import { defineConfig, searchForWorkspaceRoot, type Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { appendFile, cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { basename, extname, join, resolve, sep } from 'node:path';
 import { createReadStream, existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
@@ -319,7 +319,8 @@ const RS_TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', 
  * `cargo client-loader` (release, `--bench` in a bench build) beside the bundling, then copies the page into
  * `dist/rs/` (stamped with the build's id, so it reads this build's `bundle.json`) and the hashed files into
  * `dist/assets/`, where `dataBundle` lists them in `built` and the isolation service worker keeps them (never into
- * `public/assets/`: `isolationWorker` refuses hashed names there).
+ * `public/assets/`: `isolationWorker` refuses hashed names there). Outside a bench build it also lays the site out
+ * as the game ships: `index.html` sends `/` to `rs/`, the TS client's page at `ts/`, the Rust service worker.
  */
 function rustClient(): Plugin {
   let outDir = '';
@@ -373,6 +374,14 @@ function rustClient(): Plugin {
       const html = await readFile(page, 'utf8');
       if (html.split('../bundle.json?v=dev').length !== 2) throw new Error('rs/index.html has no single `../bundle.json?v=dev`');
       await writeFile(page, html.replace('../bundle.json?v=dev', `../bundle.json?v=${BUILD_ID}`));
+      // The switch (X-01): `/` sends the player to the Rust client, its service worker serves the whole site (the TS
+      // client's too: the same rules, so one worker and one set of caches), and the TS client's page moves to `ts/`
+      // for one release. A bench build keeps the old layout, which the TS client's bench tools open at `/`.
+      if (BENCH_BUILD) return;
+      await mkdir(join(outDir, 'ts'), { recursive: true });
+      await rename(join(outDir, 'index.html'), join(outDir, 'ts', 'index.html'));
+      await cp(join(RS_SITE, 'index.html'), join(outDir, 'index.html'));
+      await cp(join(RS_SITE, 'isolation-sw.js'), join(outDir, 'isolation-sw.js'));
     },
   };
 }
@@ -525,7 +534,7 @@ function workerPattern(name: string): RegExp {
 }
 
 /**
- * The isolation service worker (public/isolation-sw.js) gets this build's id, which names the
+ * The isolation service worker (public/isolation-sw.js, or the Rust one `rustClient` put in its place) gets this build's id, which names the
  * cache it keeps what the build fetches by its id in (`?v=`): every build is a new version of the
  * worker, so returning players' browsers install it and drop the last build's cache. (The files that
  * never change under their URL, hashed build files and data by content hash, it keeps across builds.)

@@ -183,8 +183,8 @@ jobs:
       - name: Rust client size budgets
         run: tools/ci-wasm-size.sh
 
-      # Pages publishes at most 1 GB; the voice and language models are most of it, and both clients (the game at / and
-      # the Rust client at rs/) are in what is counted.
+      # Pages publishes at most 1 GB; the voice and language models are most of it, and both clients (the game, the
+      # Rust client: / sends players to rs/; the TS client at ts/ for one release) are in what is counted.
       - name: Site size
         run: |
           du -h --apparent-size --max-depth=1 web/dist | sort -h
