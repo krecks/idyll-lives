@@ -475,7 +475,10 @@ fn a_second_user_of_the_set_fetches_nothing_and_shares_its_clips() {
     let mut second = Characters::new(RecView::default(), assets(), Some(content()), false, false);
     assert!(block_on(second.init(&mut files)));
     assert!(files.fetched.is_empty(), "{:?}", files.fetched);
-    let (a, b) = (&first.set().unwrap().clips.0, &second.set().unwrap().clips.0);
+    let (a, b) = (
+        &first.set().unwrap().clips.0,
+        &second.set().unwrap().clips.0,
+    );
     assert!(!a.is_empty() && a.len() == b.len());
     assert!(a.iter().zip(b).all(|((_, x), (_, y))| Rc::ptr_eq(x, y)));
 }
