@@ -895,7 +895,8 @@ fn check_taxis(
                 out, car.shift
             ));
         }
-        if !parked && (out > kerb + car.shift - STAND_KERB || out > furniture) {
+        // (At a bay it may stand on its first tick already easing out into it, `park_beside`.)
+        if !parked && !in_bay && (out > kerb + car.shift - STAND_KERB || out > furniture) {
             failures.insert(format!(
                 "a taxi stood {:.2} m from the road's middle, its kerb {kerb:.2} m (pulled over {:.2} m), at {at_s}",
                 out, car.shift
