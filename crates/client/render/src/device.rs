@@ -21,12 +21,6 @@ pub const OPTIONAL: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY
     .union(wgpu::Features::RG11B10UFLOAT_RENDERABLE)
     .union(wgpu::Features::SUBGROUP);
 
-/// Whether `user_agent` is WebKit's (Safari, and every browser on iOS): it says AppleWebKit, but not Chrome's
-/// `Chrome/` (Chromium's own say both; Firefox's neither).
-pub fn webkit(user_agent: &str) -> bool {
-    user_agent.contains("AppleWebKit/") && !user_agent.contains("Chrome/")
-}
-
 /// The features asked for: the optional ones the adapter has.
 pub fn features(adapter: wgpu::Features) -> wgpu::Features {
     adapter & OPTIONAL
@@ -70,9 +64,6 @@ pub struct Gpu {
     /// The canvas' format (`getPreferredCanvasFormat()`), or the stand-in texture's.
     pub format: wgpu::TextureFormat,
     pub hooks: Hooks,
-    /// Indexed indirect draws may go into render bundles: off in WebKit (`webkit`), whose bundles check every such
-    /// draw again each frame (~230 ms of GPU a frame for the game's ~600) and drop some (the home's floors): U-15.
-    pub indexed_bundles: bool,
     /// The canvas' size in device pixels.
     width: u32,
     height: u32,
@@ -163,7 +154,6 @@ impl Gpu {
             limits,
             format,
             hooks,
-            indexed_bundles: true,
             width: 0,
             height: 0,
             surface,
@@ -277,17 +267,6 @@ mod tests {
             wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TEXTURE_COMPRESSION_BC
         );
         assert_eq!(features(wgpu::Features::empty()), wgpu::Features::empty());
-    }
-
-    #[test]
-    fn webkit_is_told_from_chromium_and_firefox() {
-        let safari = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15";
-        let ios_chrome = "Mozilla/5.0 (iPhone; CPU iPhone OS 27_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/158.0 Mobile/15E148 Safari/604.1";
-        let chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36";
-        let firefox =
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:161.0) Gecko/20100101 Firefox/161.0";
-        assert!(webkit(safari) && webkit(ios_chrome));
-        assert!(!webkit(chrome) && !webkit(firefox) && !webkit(""));
     }
 
     #[test]

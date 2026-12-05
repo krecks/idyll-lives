@@ -125,8 +125,23 @@ fn file_of(url: &str, name: &str) -> String {
     }
 }
 
-/// Loads the character set at `url` (its rig, then its bodies' binaries and its baked clips, if any).
+thread_local! {
+    /// The sets loaded, by URL: the residents, the faces and the previews each start one, and making its clips takes
+    /// ~0.5 s of this thread (a long task at the game's start in WebKit, U-15), so it is made once.
+    static SETS: RefCell<HashMap<String, CharacterSet>> = RefCell::default();
+}
+
+/// Loads the character set at `url` (its rig, then its bodies' binaries and its baked clips, if any), once a thread.
 pub async fn load_set(files: &mut impl CharacterFiles, url: &str) -> Result<CharacterSet, String> {
+    if let Some(set) = SETS.with(|s| s.borrow().get(url).cloned()) {
+        return Ok(set);
+    }
+    let set = fetch_set(files, url).await?;
+    SETS.with(|s| s.borrow_mut().insert(url.to_string(), set.clone()));
+    Ok(set)
+}
+
+async fn fetch_set(files: &mut impl CharacterFiles, url: &str) -> Result<CharacterSet, String> {
     let rig = files
         .fetch(url)
         .await

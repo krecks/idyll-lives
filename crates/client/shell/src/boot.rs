@@ -17,6 +17,14 @@ const MAX_TRIES: u32 = 2;
 pub async fn run(files: JsValue) -> Result<(), JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let document = window.document().ok_or("no document")?;
+    if !chromium(&window.navigator().user_agent().unwrap_or_default()) {
+        // Before any GPU device: only Chromium's WebGPU is supported (owner 2026-12-05; WebKit's hung the machine's GPU).
+        refuse(
+            &document,
+            "This browser is not supported. Please play in Chrome, Edge or Brave.",
+        );
+        return Ok(());
+    }
     bar(&document, 0.1);
     if !isolated(&window) {
         return isolate(&window, &document).await;
@@ -83,6 +91,28 @@ async fn isolate(window: &Window, document: &Document) -> Result<(), JsValue> {
     JsFuture::from(workers.ready()?).await?;
     url.search_params().set(TRIES, &(tries + 1).to_string());
     window.location().replace(&url.href())
+}
+
+/// Chromium's browsers (Chrome, Edge, Brave, Opera) say `Chrome/`; Safari, Firefox and every iOS browser do not.
+fn chromium(user_agent: &str) -> bool {
+    user_agent.contains("Chrome/")
+}
+
+#[cfg(test)]
+#[test]
+fn only_chromium_is_let_in() {
+    assert!(chromium(
+        "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0 Safari/537.36 Edg/156.0"
+    ));
+    assert!(!chromium(
+        "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.2 Safari/605.1.15"
+    ));
+    assert!(!chromium(
+        "Mozilla/5.0 (Macintosh; rv:161.0) Gecko/20100101 Firefox/161.0"
+    ));
+    assert!(!chromium(
+        "Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/156.0 Mobile/15E148 Safari/604.1"
+    ));
 }
 
 /// `crossOriginIsolated` (web-sys has no getter for it on `Window`).

@@ -92,12 +92,10 @@ impl Core {
             && gpu
                 .features
                 .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
-        let mut draws = Draws::new(&gpu.device, config.views, config.phases, first_instance);
-        draws.direct = !gpu.indexed_bundles;
         Core {
             meshes: Meshes::new(gpu, config.vertices, config.indices, config.cluster_tris),
             instances: Instances::new(&gpu.device, config.instances),
-            draws,
+            draws: Draws::new(&gpu.device, config.views, config.phases, first_instance),
             cull,
             views: Vec::new(),
             first_instance,
