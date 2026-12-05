@@ -5,7 +5,11 @@ use crate::kit::{Build, El};
 use crate::text::Style;
 
 /// The credits as today's, for the Rust client: the renderer and the interface are its own now.
-const ROWS: [(&str, &str); 7] = [
+const ROWS: [(&str, &str); 8] = [
+    (
+        "Browsers",
+        "Desktop Chrome, Edge, Brave and Firefox: the game needs WebGPU, with no fallback; Safari and iOS are not supported",
+    ),
     (
         "Simulation",
         "Rust compiled to WebAssembly, running in a Web Worker",

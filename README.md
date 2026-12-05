@@ -1,8 +1,8 @@
 # Idyll Lives
 
-A home-building game with a living town, in the browser: you build and furnish a home, and its residents live in it on their own while you watch. Rust compiled to WebAssembly runs the simulation, PlayCanvas draws it on the GPU (WebGPU, with a WebGL2 fallback) and the interface is Svelte 5. Desktop only.
+A home-building game with a living town, in the browser: you build and furnish a home, and its residents live in it on their own while you watch. The whole game is Rust compiled to WebAssembly: the simulation, its own renderer on WebGPU (wgpu) and its own interface. Desktop only. The TypeScript client it replaces (PlayCanvas, Svelte 5) still plays at [`/ts/`](https://krecks.github.io/idyll-lives/ts/) for one more release.
 
-**▶ Play it in your browser: https://krecks.github.io/idyll-lives/** (desktop Chrome, Edge, Brave or Safari; other browsers use the WebGL2 fallback). The voices and the language model for residents' lines use WebGPU when they can and otherwise run on the processor (Settings, Voices, Runs on), where the language model writes too slowly for most lines.
+**▶ Play it in your browser: https://krecks.github.io/idyll-lives/** (desktop Chrome, Edge, Brave or Firefox: the game needs WebGPU, and there is no WebGL fallback; Safari and iOS are not supported). The voices and the language model for residents' lines use WebGPU when they can and otherwise run on the processor (Settings, Voices, Runs on), where the language model writes too slowly for most lines.
 
 ## Screenshots
 
