@@ -7,6 +7,7 @@
 //! only), what residents hold (no prop builder: the lot's material table is fixed when it is made), moving seats,
 //! cars, the land's height, chairs pulled up to tables, closed flats.
 
+use super::CharacterFetch as Fetch;
 use super::{Assets, bytes};
 use client_base::assets_build::BuildQuery;
 use client_base::assets_registry::AssetRegistry;
@@ -19,9 +20,7 @@ use client_game::bridge::{FrameState, World};
 use client_render::device::Gpu;
 use client_render::lot::{Camera, Lot, look_at, mul, perspective};
 use client_render::residents::{self, View};
-use client_scene::characters::residents::{
-    self as scene, CharacterFiles, Characters, Keep, ResidentFrame,
-};
+use client_scene::characters::residents::{self as scene, Characters, Keep, ResidentFrame};
 use client_scene::characters::rig::MAX_CHARACTERS;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -30,14 +29,6 @@ use std::rc::Rc;
 const VIEW_MARGIN: f64 = 2.0;
 /// No contact shadow further than this from the camera's target, off the lot (`FAR_SHADOW`).
 const FAR_SHADOW: f64 = 40.0;
-
-/// The characters' files by their addresses.
-pub(super) struct Fetch;
-impl CharacterFiles for Fetch {
-    async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
-        bytes(url).await.ok()
-    }
-}
 
 /// The characters' asset registry (of the manifests fetched) and their renderer view, whose beds' bedding colours are
 /// read off the model files (the build's copy where there is one). None: no manifest.

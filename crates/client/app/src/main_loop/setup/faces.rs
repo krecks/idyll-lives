@@ -3,6 +3,7 @@
 //! (`lot_view/faces.rs`), but keyed by the look itself: the people of a New game are drafts, not residents yet. The
 //! studio and its residents' set are made the first time a face is wanted.
 
+use super::super::lot_view::CharacterFetch as Fetch;
 use client_base::assets_registry::AssetRegistry;
 use client_base::assets_types::{AssetEntry, AssetType};
 use client_base::content_index::Content;
@@ -16,18 +17,11 @@ use client_render::preview::portraits::{Look, Priority, Ticket, look_key};
 use client_render::preview::studio::{Build, Studio};
 use client_render::residents::View;
 use client_render::sun_shadow::SunShadow;
-use client_scene::characters::residents::{CharacterFiles, Characters};
+use client_scene::characters::residents::Characters;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-
-struct Fetch;
-impl CharacterFiles for Fetch {
-    async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
-        client_web::fetch::fetch_bytes(url).await.ok()
-    }
-}
 
 /// The manifest at `url` and the packs it names, in order (`lot_view.rs` `manifests`' order).
 async fn manifests(url: String) -> Option<Vec<(Url, client_base::assets_types::Manifest)>> {

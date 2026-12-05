@@ -3,7 +3,8 @@
 //! own residents' set are made the first time a screen shows a face; a face is asked for once (again if the atlas
 //! let it go), the screens built again when one comes in.
 
-use super::{Assets, bytes};
+use super::Assets;
+use super::CharacterFetch as Fetch;
 use client_base::content_index::Content;
 use client_base::protocol_build::{SimInfo, SimLook};
 use client_base::render_types::Shading;
@@ -14,17 +15,10 @@ use client_render::preview::portraits::{Look, Priority, Ticket, look_key};
 use client_render::preview::studio::{Build, Studio};
 use client_render::residents::View;
 use client_render::sun_shadow::SunShadow;
-use client_scene::characters::residents::{CharacterFiles, Characters};
+use client_scene::characters::residents::Characters;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-
-struct Fetch;
-impl CharacterFiles for Fetch {
-    async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
-        bytes(url).await.ok()
-    }
-}
 
 /// The faces the HUD shows.
 #[derive(Default)]

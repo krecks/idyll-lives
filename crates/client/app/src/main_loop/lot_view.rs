@@ -832,6 +832,21 @@ async fn bytes(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|e| format!("{url}: {e}"))
 }
 
+/// The characters' files by their source addresses: the build's compressed copy where there is one (gunzipped; the
+/// site ships only the copy), else the file itself.
+pub(super) struct CharacterFetch;
+impl client_scene::characters::residents::CharacterFiles for CharacterFetch {
+    async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
+        let copy = bundle::copy_of(url).await;
+        let raw = bytes(&copy).await.ok()?;
+        if bundle::without_build(&copy).ends_with(".gz") {
+            gunzip(&raw).await.ok()
+        } else {
+            Some(raw)
+        }
+    }
+}
+
 /// The content, merged as the sim's own merge does, and the save's text.
 async fn game(
     page: &str,
@@ -2145,8 +2160,7 @@ async fn gallery(
                     view, registry, None, false, true,
                 );
                 let sheet =
-                    crate::dev::characters::Sheet::make(&spec, chars, &mut residents::Fetch)
-                        .await?;
+                    crate::dev::characters::Sheet::make(&spec, chars, &mut CharacterFetch).await?;
                 Some(crate::dev::Running::Gallery(Box::new(sheet)))
             }
         };
@@ -2188,7 +2202,7 @@ async fn dev_page(
                 view, registry, None, false, true,
             );
             let sheet =
-                crate::dev::characters::Sheet::make(&spec, chars, &mut residents::Fetch).await?;
+                crate::dev::characters::Sheet::make(&spec, chars, &mut CharacterFetch).await?;
             words.labels.clone_from(&spec.labels);
             (
                 spec.ground.then_some(spec.lawn),
@@ -2341,15 +2355,9 @@ async fn poses_page(
         false,
         true,
     );
-    let bench = crate::dev::poses::Bench::make(
-        spec,
-        &layout,
-        &content,
-        &hair,
-        chars,
-        &mut residents::Fetch,
-    )
-    .await?;
+    let bench =
+        crate::dev::poses::Bench::make(spec, &layout, &content, &hair, chars, &mut CharacterFetch)
+            .await?;
     let labels = layout.labels(spec);
     Ok((
         layout.lawn(),

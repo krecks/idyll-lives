@@ -215,6 +215,31 @@ pub async fn bytes(url: &str) -> Result<Vec<u8>, FetchError> {
     fetch_bytes(&data_url(url).await).await
 }
 
+thread_local! {
+    /// The bundle's index of compressed copies, read once.
+    static COPIES: RefCell<Option<Rc<Optimized>>> = const { RefCell::new(None) };
+}
+
+/// The file to fetch for a source asset URL: its compressed copy where the build made one (the site ships the copy
+/// only), else the URL itself (the dev server, outside a build).
+pub async fn copy_of(url: &str) -> String {
+    let copies = match COPIES.with(|c| c.borrow().clone()) {
+        Some(c) => c,
+        None => {
+            let at = site(|s| Url::parse("assets/optimized.json", Some(&s.base)));
+            let copies = Rc::new(match at {
+                Some(at) => bundled(&at.href())
+                    .await
+                    .map_or_else(Optimized::default, |text| Optimized::new(&text, &at)),
+                None => Optimized::default(),
+            });
+            COPIES.with(|c| *c.borrow_mut() = Some(copies.clone()));
+            copies
+        }
+    };
+    site(|s| copies.optimized_url(&s.build, url))
+}
+
 async fn read_text(url: &Url) -> Result<String, FetchError> {
     text(&url.href()).await
 }

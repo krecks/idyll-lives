@@ -9,7 +9,8 @@
 //! - `&thumb=<w>x<h>`: a save picture of the game's view, encoded as today's (JPEG at 0.8), its bytes;
 //! - `&show=portraits|items|thumb`: the atlas (or the picture) shown over the game's view, for a screenshot.
 
-use super::{Assets, bytes, maps, template};
+use super::CharacterFetch as Fetch;
+use super::{Assets, maps, template};
 use client_base::content_index::Content;
 use client_base::render_types::Shading;
 use client_render::device::wgpu;
@@ -23,17 +24,10 @@ use client_render::preview::studio::{Build, Studio};
 use client_render::preview::thumbnail::Thumbnails;
 use client_render::residents::View;
 use client_render::sun_shadow::SunShadow;
-use client_scene::characters::residents::{CharacterFiles, Characters};
+use client_scene::characters::residents::Characters;
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::rc::Rc;
-
-struct Fetch;
-impl CharacterFiles for Fetch {
-    async fn fetch(&mut self, url: &str) -> Option<Vec<u8>> {
-        bytes(url).await.ok()
-    }
-}
 
 /// A model built for its picture, off the frame: its key, scene, template, maps and footprint.
 type Loaded = (
