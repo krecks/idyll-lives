@@ -104,20 +104,56 @@ pub trait Recorder {
         pipeline: u32,
         path: Path,
     ) -> Option<&wgpu::RenderPipeline>;
-    /// Sets the view's bind groups (group 0 at least) in a new bundle of `phase`.
-    fn bind<'a>(
-        &'a self,
-        view: usize,
-        phase: usize,
-        path: Path,
-        bundle: &mut wgpu::RenderBundleEncoder<'a>,
-    );
+    /// Sets the view's bind groups (group 0 at least) in a new bundle of `phase` (or the pass: `Draws::direct`).
+    fn bind<'a>(&'a self, view: usize, phase: usize, path: Path, bundle: &mut dyn Encoder<'a>);
 }
+
+/// What a region's commands go into: its render bundle, or the pass itself (`Draws::direct`).
+pub trait Encoder<'a> {
+    fn set_bind_group(&mut self, index: u32, group: &'a wgpu::BindGroup, offsets: &[u32]);
+    fn set_pipeline(&mut self, pipeline: &'a wgpu::RenderPipeline);
+    fn set_vertex_buffer(&mut self, slot: u32, slice: wgpu::BufferSlice<'a>);
+    fn set_index_buffer(&mut self, slice: wgpu::BufferSlice<'a>, format: wgpu::IndexFormat);
+    fn draw_indexed_indirect(&mut self, buffer: &'a wgpu::Buffer, offset: u64);
+    fn draw_indirect(&mut self, buffer: &'a wgpu::Buffer, offset: u64);
+}
+
+macro_rules! encoder {
+    ($t:ty) => {
+        impl<'a> Encoder<'a> for $t {
+            fn set_bind_group(&mut self, index: u32, group: &'a wgpu::BindGroup, offsets: &[u32]) {
+                self.set_bind_group(index, group, offsets);
+            }
+            fn set_pipeline(&mut self, pipeline: &'a wgpu::RenderPipeline) {
+                self.set_pipeline(pipeline);
+            }
+            fn set_vertex_buffer(&mut self, slot: u32, slice: wgpu::BufferSlice<'a>) {
+                self.set_vertex_buffer(slot, slice);
+            }
+            fn set_index_buffer(
+                &mut self,
+                slice: wgpu::BufferSlice<'a>,
+                format: wgpu::IndexFormat,
+            ) {
+                self.set_index_buffer(slice, format);
+            }
+            fn draw_indexed_indirect(&mut self, buffer: &'a wgpu::Buffer, offset: u64) {
+                self.draw_indexed_indirect(buffer, offset);
+            }
+            fn draw_indirect(&mut self, buffer: &'a wgpu::Buffer, offset: u64) {
+                self.draw_indirect(buffer, offset);
+            }
+        }
+    };
+}
+encoder!(wgpu::RenderBundleEncoder<'a>);
+encoder!(wgpu::RenderPass<'_>);
 
 /// A recorded bundle, and what it was recorded for.
 struct Bundle {
-    /// None: the region draws nothing in the view.
+    /// None: the region draws nothing in the view, or (`direct`) its rows are drawn into the pass each time.
     bundle: Option<wgpu::RenderBundle>,
+    direct: bool,
     draws: u32,
     key: (u32, u32, u32, u32, u32),
     /// The region's batches it draws (their place in the region's list, ascending).
@@ -311,6 +347,8 @@ pub struct Draws {
     touched: Vec<usize>,
     /// The view whose visible lists and indirect arguments each view's draws read (`share`): its own unless shared.
     shared: Vec<u32>,
+    /// The indexed regions' draws go straight into the pass, not into bundles (`Gpu::indexed_bundles` off: WebKit).
+    pub direct: bool,
 }
 
 /// The least rows of the slot table: one chunk of the cull's sums.
@@ -359,6 +397,7 @@ impl Draws {
             rerecorded: 0,
             touched: Vec::new(),
             shared: (0..views).collect(),
+            direct: false,
         };
         // The clusters' region: everywhere.
         draws.add_region([0.0, 0.0, 0.0, f32::INFINITY]);
@@ -940,6 +979,7 @@ impl Draws {
                     self.record(device, r, v, phase, view, rec, meshes);
                 let draws = rows.len() as u32;
                 self.regions[r].bundles[at] = Some(Bundle {
+                    direct: bundle.is_none() && draws > 0,
                     bundle,
                     draws,
                     key,
@@ -956,7 +996,7 @@ impl Draws {
                 (b.fits, b.slack) = (fits, slack);
             }
             if let Some(bundle) = &self.regions[r].bundles[at]
-                && bundle.bundle.is_some()
+                && (bundle.bundle.is_some() || bundle.direct)
             {
                 issued.draws += bundle.draws;
                 issued.bundles += 1;
@@ -970,6 +1010,14 @@ impl Draws {
                     .iter()
                     .filter_map(|r| regions[*r].bundles[at].as_ref()?.bundle.as_ref()),
             );
+            // (After the bundles: region 0, the only one still in a bundle when direct, comes first anyway.)
+            for &r in &touched {
+                if let Some(b) = &self.regions[r].bundles[at]
+                    && b.direct
+                {
+                    self.emit(pass, r, v, phase, &b.rows, rec, meshes);
+                }
+            }
         }
         self.touched = touched;
         self.rerecorded += u64::from(issued.rerecorded);
@@ -1025,6 +1073,11 @@ impl Draws {
         if batches.is_empty() {
             return (None, Vec::new(), could, slack);
         }
+        let rows: Vec<u32> = batches.iter().map(|b| b.0).collect();
+        // (WebKit's bundles check each indexed indirect draw again every frame, slowly, and drop some: U-15.)
+        if self.direct && path == Path::Indexed {
+            return (None, rows, could, slack);
+        }
         let target = rec.target(v);
         let colours = [target.colour];
         let mut bundle =
@@ -1043,34 +1096,58 @@ impl Draws {
                 sample_count: target.samples,
                 multiview: None,
             });
-        rec.bind(v, phase, path, &mut bundle);
+        self.emit(&mut bundle, r, v, phase, &rows, rec, meshes);
+        let bundle = bundle.finish(&wgpu::RenderBundleDescriptor {
+            label: Some("region"),
+        });
+        (Some(bundle), rows, could, slack)
+    }
+
+    /// Region `r`'s commands for batches `rows` (ascending, each drawn in the view and phase) into `out`.
+    #[allow(clippy::too_many_arguments)]
+    fn emit<'a, R: Recorder>(
+        &'a self,
+        out: &mut dyn Encoder<'a>,
+        r: usize,
+        v: usize,
+        phase: usize,
+        rows: &[u32],
+        rec: &'a R,
+        meshes: &'a Meshes,
+    ) {
+        let region = &self.regions[r];
+        let path = if r == 0 {
+            Path::Clusters
+        } else {
+            Path::Indexed
+        };
+        rec.bind(v, phase, path, out);
         if path == Path::Indexed {
-            bundle.set_vertex_buffer(0, meshes.vertices.buffer.slice(..));
-            bundle.set_vertex_buffer(1, meshes.cuts.buffer.slice(..));
-            bundle.set_index_buffer(meshes.indices.buffer.slice(..), wgpu::IndexFormat::Uint32);
+            out.set_vertex_buffer(0, meshes.vertices.buffer.slice(..));
+            out.set_vertex_buffer(1, meshes.cuts.buffer.slice(..));
+            out.set_index_buffer(meshes.indices.buffer.slice(..), wgpu::IndexFormat::Uint32);
         }
         let mut last = None;
-        for (i, batch, pipeline) in &batches {
+        for &i in rows {
+            let batch = &region.batches[i as usize];
+            let Some(pipeline) = rec.pipeline(v, phase, batch.pipeline, path) else {
+                continue;
+            };
             if last != Some(batch.pipeline) {
-                bundle.set_pipeline(pipeline);
+                out.set_pipeline(pipeline);
                 last = Some(batch.pipeline);
             }
             let row = self.shared[v] * self.laid.1 + region.batch_rows.first + i;
             if let Some(firsts) = &self.firsts {
                 let group = &firsts.group.as_ref().expect("made in draw").1;
-                bundle.set_bind_group(1, group, &[row * 256]);
+                out.set_bind_group(1, group, &[row * 256]);
             }
             let offset = u64::from(row) * 20;
             match path {
-                Path::Indexed => bundle.draw_indexed_indirect(&self.indirect.buffer, offset),
-                Path::Clusters => bundle.draw_indirect(&self.indirect.buffer, offset),
+                Path::Indexed => out.draw_indexed_indirect(&self.indirect.buffer, offset),
+                Path::Clusters => out.draw_indirect(&self.indirect.buffer, offset),
             }
         }
-        let bundle = bundle.finish(&wgpu::RenderBundleDescriptor {
-            label: Some("region"),
-        });
-        let rows = batches.iter().map(|b| b.0).collect();
-        (Some(bundle), rows, could, slack)
     }
 
     /// The bench's census: the draw commands view `v` (`view`: its row of the last cull) executes as its bundles were
@@ -1089,7 +1166,7 @@ impl Draws {
                 // (A bundle of the batches before the region's last change, its view not drawn since: not counted.)
                 let Some(bundle) = region.bundles[at]
                     .as_ref()
-                    .filter(|b| b.bundle.is_some() && b.key.0 == region.version)
+                    .filter(|b| (b.bundle.is_some() || b.direct) && b.key.0 == region.version)
                 else {
                     continue;
                 };
@@ -1123,6 +1200,7 @@ mod tests {
     fn bundle(could: Vec<u32>, rows: Vec<u32>) -> Bundle {
         Bundle {
             bundle: None,
+            direct: false,
             draws: rows.len() as u32,
             key: (0, 0, 0, 0, 0),
             rows,
