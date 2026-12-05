@@ -134,7 +134,9 @@ checkout to run; the first runs failed "incorrect header check" and "not an LLTK
 - `rs-buildmode` (needs the `review-stage` state, absent here, in every browser); Build mode in Safari (frame rate).
 - The preset switch in Firefox (tool limit over BiDi).
 - The Safari faults: the 230 ms GPU queue and the missing floors fixed in a91c4e16b; the worker command-encoder crash
-  open (U-15). The unfixed build in WebKit hung the Mac's GPU (U-15): never run it there again.
+  open (U-15). The unfixed build in WebKit hung the Mac's GPU (U-15): never run it there again. Round 2 under the
+  owner's watchdog stopped at single ~0.5 s late work-done answers in game (main thread; one coincides with a 427 ms
+  main-thread block): the worker run, New game 3/3 and Build mode in WebKit wait on that (U-15).
 
 ## Supported browsers (for README / Credits)
 
