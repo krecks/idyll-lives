@@ -321,3 +321,9 @@ Verdict: not ready for X-01. Full report: render-plan/notes/U-12.md.
 - Should fix (all fixed U-13, render-plan/notes/U-13.md): Back from step 3 keeps step 2's old camera (~20 lines + test); `movers.rs:819` wheel slice panic; world code field without a length limit; land tab `held` not cleared; door sounds pile up; ghost template rebuilt per pointer move.
 - Nits and unneeded code: listed in U-12.md.
 - Proposed: one Opus agent fixes the blocker and the six should-fix points, then rs-fit both modes + steps 1/5 pairs. Then X-01 on the owner's go.
+
+## Owner decision (2026-12-05): Chromium only
+- Safari/WebKit dropped: WebKit's WebGPU hung the Mac's GPU three times in U-15 (WindowServer watchdog). Firefox dropped too.
+- The shell refuses every non-Chromium browser before any GPU device (`crates/client/shell/src/boot.rs` `chromium`): "This browser is not supported. Please play in Chrome, Edge or Brave."
+- The WebKit-only draw path (a91c4e16b) is reverted; the general fixes stay (devicePixelContentBoxSize fallback, depth rows' empty fs, character set loaded once a thread c69639c2b).
+- X-01: README/Credits name Chrome, Edge, Brave (README still says Safari + WebGL2 fallback: the TS's line).
