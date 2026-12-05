@@ -7,8 +7,8 @@
 //!
 //! `?bench=<scene>` takes that bench save (`bench/<scene>.json.gz`), else `village`. The models and finishes come
 //! from `../assets/` (`manifest.json` and its packs); the compressed copies (models, the GPU-ready maps) from
-//! `optimized.json` beside it, or at `?opt=<url>` (the dev server serves only sources: `cargo assets`' output is
-//! served from elsewhere then). A model without a file is left out, a map without a GPU-ready copy drawn white.
+//! `optimized.json` beside it, or at `?opt=<url>` (`cargo serve` without `--dir` serves `cargo assets`' maps there,
+//! models as sources). A model without a file is left out, a map without a GPU-ready copy drawn white.
 
 use client_base::assets_types::MaterialEntry;
 use client_base::content_index::Content;

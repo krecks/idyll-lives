@@ -5,7 +5,9 @@
 //! Files:
 //! - without `--dir`, as the Vite dev server does: the Rust client from `web/.rs/` (`cargo client-loader --dev`):
 //!   `/rs/` its page (`/` and `/rs` are sent there), `/rs/<page>.html`, `/assets/<name>.{js,wasm}` its hashed
-//!   files; everything else from `web/public/` (sources: no compressed copies, no `bundle.json`);
+//!   files; `/assets/optimized.json` and `/assets/opt/…` from `cargo assets`' output (`web/.assets/out/`), the index
+//!   with its GPU-ready maps only (the client has no decoder for the source images; models stay the sources, so a
+//!   rebuilt model shows at once); everything else from `web/public/` (sources, no `bundle.json`);
 //! - with `--dir`, a built site (`cargo site`), as Pages serves it.
 //!
 //! `no-cache` with an `ETag` (length and modification time), so a reload revalidates and an unchanged file is a 304.
@@ -78,13 +80,16 @@ pub fn main_with(args: &[String]) -> i32 {
         let config = config.clone();
         std::thread::spawn(move || accept(v6, config));
     }
-    let what = config
-        .site
-        .as_ref()
-        .map_or("web/.rs + web/public".to_string(), |d| {
-            d.display().to_string()
-        });
+    let what = config.site.as_ref().map_or(
+        "web/.rs + web/public + web/.assets/out's maps".to_string(),
+        |d| d.display().to_string(),
+    );
     println!("serve: http://localhost:{port}/rs/ ({what})");
+    if config.site.is_none() && !config.repo.join("web/.assets/out/optimized.json").is_file() {
+        println!(
+            "serve: no web/.assets/out/optimized.json: the Rust client draws its maps white until `cargo assets`"
+        );
+    }
     accept(listener, config);
     0
 }
@@ -310,6 +315,7 @@ fn route(out: &mut TcpStream, config: &Config, req: &Request, keep: bool) -> std
             keep,
         ),
         Found::None => reply(out, 404, "text/plain", &[], b"not found", head, keep),
+        Found::Made(body, kind) => reply(out, 200, kind, &[], &body, head, keep),
         Found::File(file) => {
             let Ok(meta) = std::fs::metadata(&file) else {
                 return reply(out, 404, "text/plain", &[], b"not found", head, keep);
@@ -339,6 +345,8 @@ fn route(out: &mut TcpStream, config: &Config, req: &Request, keep: bool) -> std
 enum Found {
     File(PathBuf),
     Redirect(String),
+    /// A body made here (the dev server's maps index).
+    Made(Vec<u8>, &'static str),
     NotBuilt,
     None,
 }
@@ -396,7 +404,34 @@ fn resolve(config: &Config, path: &str) -> Found {
     if built && rs.join(&rel).is_file() {
         return Found::File(rs.join(&rel));
     }
+    let out = config.repo.join("web/.assets/out");
+    match segments.as_slice() {
+        ["assets", "optimized.json"] => return maps_index(&out),
+        ["assets", "opt", ..] => {
+            let file = out.join(&rel["assets/".len()..]);
+            return if file.is_file() {
+                Found::File(file)
+            } else {
+                Found::None
+            };
+        }
+        _ => {}
+    }
     in_dir(&config.repo.join("web/public"))
+}
+
+/// `cargo assets`' index in `out` with only its GPU-ready maps (`gpu`); none where it has not run.
+fn maps_index(out: &Path) -> Found {
+    let Some(mut index) = std::fs::read(out.join("optimized.json"))
+        .ok()
+        .and_then(|t| serde_json::from_slice::<Value>(&t).ok())
+    else {
+        return Found::None;
+    };
+    if let Some(index) = index.as_object_mut() {
+        index.retain(|k, _| k == "gpu" || k == "version");
+    }
+    Found::Made(index.to_string().into_bytes(), "application/json")
 }
 
 /// The served `assets/` folder: the model watch's.
@@ -980,6 +1015,44 @@ mod tests {
         let head = String::from_utf8(all[..split].to_vec()).unwrap();
         let status = head[9..12].parse().unwrap();
         (status, head, all[split + 4..].to_vec())
+    }
+
+    #[test]
+    fn serves_the_gpu_maps_of_cargo_assets_beside_the_sources() {
+        let repo = scratch("maps");
+        let port = start(&repo);
+        assert_eq!(ask(port, "GET", "/assets/optimized.json", "", "").0, 404);
+        let out = repo.join("web/.assets/out");
+        std::fs::create_dir_all(out.join("opt/textures/grass")).unwrap();
+        std::fs::write(out.join("opt/textures/grass/albedo.bc7.ktx2"), b"KTX").unwrap();
+        std::fs::write(
+            out.join("optimized.json"),
+            r#"{"files":{"models/a.glb":"opt/models/a.glb"},"gpu":{"textures/grass/albedo.jpg":["opt/textures/grass/albedo.bc7.ktx2",1024,1024]},"version":3}"#,
+        )
+        .unwrap();
+        let (status, _, body) = ask(port, "GET", "/assets/optimized.json", "", "");
+        let index: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(status, 200);
+        assert!(index.get("files").is_none(), "models stay the sources");
+        assert_eq!(
+            index["gpu"]["textures/grass/albedo.jpg"][0],
+            "opt/textures/grass/albedo.bc7.ktx2"
+        );
+        assert_eq!(
+            ask(
+                port,
+                "GET",
+                "/assets/opt/textures/grass/albedo.bc7.ktx2",
+                "",
+                ""
+            )
+            .2,
+            b"KTX"
+        );
+        assert_eq!(
+            ask(port, "GET", "/assets/opt/textures/no.ktx2", "", "").0,
+            404
+        );
     }
 
     #[test]
