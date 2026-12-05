@@ -313,7 +313,7 @@ impl Client {
     }
 
     /// D-02's hooks answered off the frame: `__threads()` (what each thread does) and `__llmBench()` (the model's
-    /// device test over the game's services, `hooks::llm_bench`). Whether `name` was one of them.
+    /// device test over the game's services, `lot_view/llm_try.rs`). Whether `name` was one of them.
     #[cfg(feature = "bench")]
     fn debug_hook(&mut self, id: u32, name: &str) -> bool {
         let answer = move |link: &Link, r: Result<serde_json::Value, String>| {
@@ -355,32 +355,16 @@ impl Client {
             }
             #[cfg(target_arch = "wasm32")]
             "__llmBench" => {
-                let (link, settings) = (self.link.clone(), self.prefs.settings.clone());
+                let (link, settings, page) = (
+                    self.link.clone(),
+                    self.prefs.settings.clone(),
+                    self.url.clone(),
+                );
                 let Some(wake) = self.wake.clone() else {
                     return false;
                 };
-                let key = client_ml::devices::KEY;
-                let kept = self
-                    .prefs
-                    .local
-                    .get(key)
-                    .map(|v| vec![(key.to_string(), v.to_string())])
-                    .unwrap_or_default();
-                let store = crate::hooks::llm_bench::Reports(client_web::storage::Local::new(
-                    kept,
-                    Some(link.clone()),
-                ));
-                let talk = client_base::url::Url::parse(&self.url, None)
-                    .and_then(|b| client_base::url::Url::parse("../content/talk/en.json", Some(&b)))
-                    .map(|u| u.href())
-                    .unwrap_or_default();
                 wasm_bindgen_futures::spawn_local(async move {
-                    lot_view::voice_testing(true);
-                    let r = match lot_view::hub_for(&settings, wake).await {
-                        Some(hub) => crate::hooks::llm_bench::run(hub, settings, talk, store).await,
-                        None => Err("__llmBench: the ML services could not be made".into()),
-                    };
-                    lot_view::voice_testing(false);
+                    let r = lot_view::llm_bench(settings, page, link.clone(), wake).await;
                     answer(&link, r);
                 });
                 true

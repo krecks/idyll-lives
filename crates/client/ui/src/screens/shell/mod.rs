@@ -19,6 +19,7 @@ mod settings;
 mod tests;
 
 use crate::kit::Build;
+use client_base::protocol_ui::Lifespan;
 use client_base::saves_rules::SaveMeta;
 use client_base::settings::Settings;
 use std::collections::HashMap;
@@ -80,6 +81,16 @@ pub enum Ask {
     /// Settings > Voices: say a sample line; run the voices' speed test.
     VoiceSample,
     VoiceSpeedTest,
+    /// Settings > Voices, the language model: run its device test again; stop it; write and say a sample line.
+    LlmTest,
+    LlmStop,
+    LlmSample,
+    /// Settings > Gameplay, this game: its lifespan; whether its residents move on their own.
+    Lifespan(Lifespan),
+    PlayerMoves(bool),
+    /// Settings > Interface > Game state: play this pasted state; copy the game's.
+    LoadState(String),
+    CopyState,
 }
 
 /// The voice model as Settings > Voices shows it (`voiceStatus`): the app's, each frame.
@@ -118,6 +129,33 @@ pub struct VoiceBench {
     pub worst_frame_ms: f64,
 }
 
+/// The language model as Settings > Voices shows it (`llmStatus`, `deviceTest`, the sample): the app's, each frame.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LlmTry {
+    pub state: VoiceState,
+    /// The download, 0 to 1, while loading; why it failed.
+    pub progress: f32,
+    pub error: String,
+    /// It runs (or would run) on the processor, not the graphics card (`llmOn`).
+    pub on_cpu: bool,
+    pub download_mb: f64,
+    /// The model's name, a line about it, its licence (`MODEL`).
+    pub label: &'static str,
+    pub about: &'static str,
+    pub licence: &'static str,
+    /// The device test running: what it does, how far (0 to 1), asked to stop; whether it ran here where the
+    /// model runs, and what it found (`deviceText`).
+    pub testing: bool,
+    pub step: String,
+    pub test_progress: f32,
+    pub stopping: bool,
+    pub tested: bool,
+    pub report: String,
+    /// A sample line being written; the last one written (or why there is none).
+    pub writing: bool,
+    pub written: String,
+}
+
 /// A line over everything for a while (`state.svelte.ts` `toast`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Toast {
@@ -143,6 +181,9 @@ pub struct Game {
     pub household: String,
     pub day: f64,
     pub minute: f64,
+    /// How fast its residents age, and whether they move on their own (Settings > Gameplay).
+    pub lifespan: Lifespan,
+    pub player_moves: bool,
 }
 
 /// Everything the shell's screens show, and what they were asked.
@@ -173,6 +214,9 @@ pub struct Shell {
     /// The frame rate cap's own number (Custom).
     pub fps_custom: String,
     pub fps_custom_on: bool,
+    /// Game state: what was pasted, and why it could not be played.
+    pub pasted: String,
+    pub state_error: String,
     pub game: Game,
     /// The pause menu's save name, and a save under way.
     pub save_name: String,
@@ -202,6 +246,7 @@ pub struct Shell {
     pub api: &'static str,
     /// Settings > Voices: the voice model and its speed test.
     pub voice: VoiceTry,
+    pub llm: LlmTry,
     pub asks: Vec<Ask>,
 }
 
@@ -231,6 +276,8 @@ impl Shell {
             graphics_at_open: Default::default(),
             fps_custom: Default::default(),
             fps_custom_on: Default::default(),
+            pasted: Default::default(),
+            state_error: Default::default(),
             game: Default::default(),
             save_name: Default::default(),
             busy: Default::default(),
@@ -248,6 +295,7 @@ impl Shell {
             wall: Default::default(),
             date: Default::default(),
             voice: Default::default(),
+            llm: Default::default(),
             asks: Default::default(),
         }
     }

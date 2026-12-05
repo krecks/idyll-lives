@@ -10,8 +10,8 @@
 //!   (`Life::set_speech`), toasts the session's. Subtitles are kept (`said`) for the speech bubbles, which are G-12's
 //!   overlays: nothing draws them yet.
 //! - **The model's lines** need its device test to have found it usable here (`littlelives.deviceTests.5`, as the TS
-//!   client keeps it; read once as the client starts). The test itself is not run from the game yet: the bench's
-//!   `ml-service.html` page runs it (and stores the report on the same origin).
+//!   client keeps it; read once as the client starts, `tests`). The test is run by `llm_try` (on its own, from
+//!   Settings, or `__llmBench`).
 
 use super::residents::Life;
 use crate::main_loop::sound;
@@ -58,14 +58,35 @@ thread_local! {
     /// The services, once made (one for the thread: a second game in the page keeps them).
     static HUB: RefCell<Option<HubRef>> = const { RefCell::new(None) };
     static MAKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    /// The device test runs (`__llmBench`): the director writes and speaks nothing meanwhile.
-    static TESTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The device test (`deviceTest`): its reports, read once, and its run (`llm_try`); while it runs the director
+    /// writes and speaks nothing.
+    static TESTS: Rc<RefCell<DeviceTest>> = Rc::new(RefCell::new(DeviceTest {
+        reports: devices::read_reports(&mut Reports(SITE.with(|s| s.borrow().reports.clone()))),
+        ..DeviceTest::default()
+    }));
+    static GPU_ASKED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// The device test started or ended.
-#[cfg(feature = "bench")]
-pub fn set_testing(on: bool) {
-    TESTING.set(on);
+/// The device test, the game's and Settings' (`TESTS`).
+pub(super) fn tests() -> Rc<RefCell<DeviceTest>> {
+    TESTS.with(Rc::clone)
+}
+
+/// The services, if they were made.
+pub(super) fn hub() -> Option<HubRef> {
+    HUB.with(|h| h.borrow().clone())
+}
+
+/// Learns the GPU's name once (`loadDeviceReports`; the reports are kept per GPU): `tests().gpu`, "" until known.
+pub(super) fn learn_gpu(wake: Rc<dyn Fn()>) {
+    if GPU_ASKED.replace(true) {
+        return;
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        let name = client_ml::service::web::gpu_name().await;
+        tests().borrow_mut().gpu = name;
+        wake();
+    });
 }
 
 /// Set as the client starts.
@@ -73,7 +94,7 @@ pub fn set_site(site: Site) {
     SITE.with(|s| *s.borrow_mut() = site);
 }
 
-/// The reports kept, read-only: the game does not run the test (yet) or move old keys.
+/// The reports kept, read-only: their writes go through `llm_try`.
 struct Reports(Option<String>);
 
 impl Store for Reports {
@@ -84,7 +105,7 @@ impl Store for Reports {
     fn remove(&mut self, _: &str) {}
 }
 
-fn device_of(s: Setting) -> Option<Device> {
+pub(super) fn device_of(s: Setting) -> Option<Device> {
     match s {
         Setting::Auto => None,
         Setting::Gpu => Some(Device::Gpu),
@@ -148,8 +169,6 @@ pub struct Voices {
     keep: HashMap<u32, (String, ml::VoiceParams)>,
     /// The director's replies asked for (the device test's, `__llmBench`, are its own).
     replies: std::collections::HashSet<u32>,
-    tests: DeviceTest,
-    gpu: Rc<RefCell<Option<String>>>,
     applied: Option<(VoiceSettings, Option<Device>)>,
     started: bool,
     hold: Option<Hold>,
@@ -174,19 +193,12 @@ pub struct Voices {
 
 impl Voices {
     pub fn new(content: Rc<Content>, page: &str, wake: Rc<dyn Fn()>) -> Voices {
-        let reports = SITE.with(|s| s.borrow().reports.clone());
-        let tests = DeviceTest {
-            reports: devices::read_reports(&mut Reports(reports)),
-            ..DeviceTest::default()
-        };
         Voices {
             director: Director::new(content),
             language: None,
             files: Rc::default(),
             keep: HashMap::new(),
             replies: Default::default(),
-            tests,
-            gpu: Rc::default(),
             applied: None,
             started: false,
             hold: None,
@@ -222,10 +234,12 @@ impl Voices {
 
     /// The model's lines are chosen, and the device test found it usable where it runs.
     fn llm_writes(&self, s: &Settings) -> bool {
+        let t = tests();
+        let t = t.borrow();
         s.voices
             && s.voice_writer == VoiceWriter::Llm
-            && self.gpu.borrow().is_some()
-            && self.tests.usable_here(device_of(s.llm_device))
+            && !t.gpu.is_empty()
+            && t.usable_here(device_of(s.llm_device))
     }
 
     /// The language's lines and the model's words, fetched once (with the content packs' laid over them).
@@ -288,11 +302,14 @@ impl Voices {
             (false, Some(h)) => hub.sched.release(now, h),
             (false, None) => {}
         }
-        let llm = self
-            .llm_writes(s)
-            .then(|| self.tests.llm_device(device_of(s.llm_device)));
-        let want = (voice_settings(s), llm);
-        if self.applied.as_ref() == Some(&want) {
+        // (Nothing changes while the device test runs: it loads what it tests, and unloads it after.)
+        if tests().borrow().running {
+            return;
+        }
+        let want = (voice_settings(s), self.llm_device(s));
+        if self.applied.as_ref() == Some(&want)
+            && !(want.1.is_some() && hub.llm.status.state == State::Off)
+        {
             return;
         }
         let Hub {
@@ -334,19 +351,8 @@ impl Voices {
         let settings = &session.settings;
         if settings.voices {
             make_hub(voice_settings(settings), self.wake.clone());
-            if self.gpu.borrow().is_none() && !std::mem::replace(&mut self.tests.running, true) {
-                // (The reports are kept per graphics card: its name first.)
-                let gpu = self.gpu.clone();
-                wasm_bindgen_futures::spawn_local(async move {
-                    *gpu.borrow_mut() = Some(client_ml::service::web::gpu_name().await);
-                });
-            }
-        }
-        if let Some(name) = self.gpu.borrow().as_ref()
-            && self.tests.gpu.is_empty()
-        {
-            self.tests.gpu = name.clone();
-            self.tests.running = false;
+            // (The reports are kept per graphics card: its name first.)
+            learn_gpu(self.wake.clone());
         }
         self.ensure_language(content);
         let Some(hub) = HUB.with(|h| h.borrow().clone()) else {
@@ -378,7 +384,7 @@ impl Voices {
             hub: &mut hub,
             keep: &mut self.keep,
             replies: &mut self.replies,
-            testing: TESTING.get(),
+            testing: tests().borrow().running,
             now,
         };
         let mut show = Show {
@@ -432,7 +438,7 @@ impl Voices {
     /// Where walk mode's chat asks the model (None: its lines are not chosen here).
     fn llm_device(&self, s: &Settings) -> Option<Device> {
         self.llm_writes(s)
-            .then(|| self.tests.llm_device(device_of(s.llm_device)))
+            .then(|| tests().borrow().llm_device(device_of(s.llm_device)))
     }
 
     /// `__voices.stats()`: the director's counts, the services' states, the lines heard, the subtitles, the rows
@@ -477,7 +483,7 @@ impl Voices {
             "mouths": life.map(|l| l.speaking().iter().map(|m| m.0).collect::<Vec<_>>()).unwrap_or_default(),
             "segments": life.map(|l| l.speaking().iter().map(|m| m.1).collect::<Vec<_>>()).unwrap_or_default(),
             "services": services,
-            "gpu": self.tests.gpu, "reports": self.tests.reports.len(),
+            "gpu": tests().borrow().gpu, "reports": tests().borrow().reports.len(),
             "frameMs": { "mean": self.ms[0], "most": self.ms[1] },
         })
     }
@@ -518,7 +524,7 @@ struct Link<'a> {
     now: f64,
 }
 
-fn ml_voice(v: &VoiceParams) -> ml::VoiceParams {
+pub(super) fn ml_voice(v: &VoiceParams) -> ml::VoiceParams {
     ml::VoiceParams {
         style: v.style.clone(),
         pitch: v.pitch as f32,

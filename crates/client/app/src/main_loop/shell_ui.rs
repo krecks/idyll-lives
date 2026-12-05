@@ -434,6 +434,9 @@ enum Done {
     /// A debug report off the game kept (where), or why not; `?debugReport=<name>` ready to open.
     Reported(Result<String, String>),
     Reopened(Result<crate::debug::report::Reopen, String>),
+    /// Settings' game state: the pasted one kept (its slot), or why not; the game's copied, or why not.
+    Pasted(Result<String, String>),
+    Copied(Result<(), String>),
 }
 
 /// What New games' towns are made with and the town worker they are made in, once loaded: kept for the page (a
@@ -1740,6 +1743,51 @@ impl ShellUi {
                 Ask::VoiceSpeedTest => {
                     lot_view::speed_test(&self.shell.settings, self.wake.clone())
                 }
+                Ask::LlmTest => lot_view::test_devices(
+                    &self.shell.settings,
+                    true,
+                    &self.url,
+                    self.link.clone(),
+                    self.wake.clone(),
+                ),
+                Ask::LlmStop => lot_view::stop_device_test(),
+                Ask::Lifespan(l) => {
+                    if let Some(lot) = lot.as_mut() {
+                        lot.play_set_this_game(Some(l), None);
+                    }
+                }
+                Ask::PlayerMoves(m) => {
+                    if let Some(lot) = lot.as_mut() {
+                        lot.play_set_this_game(None, Some(m));
+                    }
+                }
+                Ask::LoadState(text) => {
+                    let saves = self.saves.clone();
+                    self.errand(async move {
+                        let record = client_base::saves_rules::pasted_state(
+                            &text,
+                            "Pasted state",
+                            js_sys::Date::now(),
+                        );
+                        Done::Pasted(match record {
+                            Ok(r) => saves.write(&r).await.map(|()| r.meta.id),
+                            Err(e) => Err(e),
+                        })
+                    });
+                }
+                Ask::CopyState => {
+                    if let Some(answer) = lot.as_ref().and_then(LotView::request_save) {
+                        let link = self.link.clone();
+                        self.errand(async move {
+                            Done::Copied(answer.await.map(|text| {
+                                link.to_shell(&client_web::worker::ToShell::ClipboardWrite(text));
+                            }))
+                        });
+                    }
+                }
+                Ask::LlmSample => {
+                    lot_view::write_sample(&self.shell.settings, &self.url, self.wake.clone())
+                }
                 Ask::Settings => {
                     // (A game prepared with the settings before is prepared again with these.)
                     self.unprepare(lot);
@@ -1932,6 +1980,16 @@ impl ShellUi {
                     if !e.is_empty() {
                         self.shell.load_error = e;
                     }
+                }
+                Done::Pasted(Ok(id)) => {
+                    self.shell.pasted.clear();
+                    self.shell.asks.push(Ask::Open(id));
+                }
+                Done::Pasted(Err(e)) => self.shell.state_error = e,
+                Done::Copied(Ok(())) => self.shell.toast("Game state copied", now, TOAST_MS),
+                Done::Copied(Err(e)) => {
+                    self.shell
+                        .toast(&format!("Couldn't copy the game state: {e}"), now, 6000.0)
                 }
                 Done::Imported(got) => {
                     self.shell.importing = false;
@@ -2244,6 +2302,12 @@ impl ShellUi {
                 more = true;
             }
             let g = &mut self.shell.game;
+            // This game's lifespan and moving, as Settings opens with them (it keeps a pick while open).
+            if self.shell.overlay != Some(screens::Overlay::Settings)
+                && let Some(this) = l.play_this_game()
+            {
+                (g.lifespan, g.player_moves) = this;
+            }
             let story = &l.story;
             if (g.day, g.minute) != (story.day, story.minute) && self.shell.pause.is_some() {
                 (g.day, g.minute) = (story.day, story.minute);
@@ -2340,6 +2404,19 @@ impl ShellUi {
                 self.shell.voice = v;
                 self.ui.invalidate();
             }
+            let l = lot_view::llm_tryout(&self.shell.settings);
+            more |= l.testing || l.writing || l.state == screens::VoiceState::Loading;
+            if l != self.shell.llm {
+                self.shell.llm = l;
+                self.ui.invalidate();
+            }
+        }
+        // The model's device test, run on its own when its lines are chosen; what it found applied to the settings.
+        if let Some((text, ms)) =
+            lot_view::llm_follow(&mut self.shell.settings, &self.url, &self.link, &self.wake)
+        {
+            self.shell.toast(&text, now, f64::from(ms));
+            self.shell.asks.push(Ask::Settings);
         }
         self.shell.wall = js_sys::Date::now();
         self.ui.set_reduced_motion(self.reduced());

@@ -2,13 +2,14 @@
 //! name, a hint, badges, the control), and "Reset this page" (asked first). The screen edits `Shell::settings`; the
 //! app writes and applies them (`Ask::Settings`).
 
-use super::{Ask, Screen, Shell, VoiceState, VoiceTry};
+use super::{Ask, LlmTry, Screen, Shell, VoiceState, VoiceTry};
 use crate::a11y::Kind;
 use crate::kit::theme::*;
 use crate::kit::{Build, Button, El, Field, Tone};
 use crate::layout::taffy::{AlignItems, JustifyContent};
 use crate::paint::rgb;
 use crate::text::Style;
+use client_base::protocol_ui::Lifespan;
 use client_base::quality::GraphicsPreset;
 use client_base::render_types::Shading;
 use client_base::resolution::RESOLUTIONS;
@@ -426,6 +427,44 @@ fn performance(b: &mut Build, s: &mut Shell) {
 }
 
 fn gameplay(b: &mut Build, s: &mut Shell) {
+    if s.screen == Screen::Game {
+        let (g, asks) = (&mut s.game, &mut s.asks);
+        section(b, "This game", |b| {
+            let word = serde_json::to_value(g.lifespan).unwrap_or_default();
+            row(
+                b,
+                "Lifespan",
+                client_logic::format::lifespan_hint(word.as_str().unwrap_or_default()),
+                "",
+                &[],
+                false,
+                |b| {
+                    let options = [
+                        ("Off", Lifespan::Off),
+                        ("Short", Lifespan::Short),
+                        ("Normal", Lifespan::Normal),
+                        ("Long", Lifespan::Long),
+                    ];
+                    if pick(b, "Lifespan", &options, &mut g.lifespan) {
+                        asks.push(Ask::Lifespan(g.lifespan));
+                    }
+                },
+            );
+            row(
+                b,
+                "Moving",
+                "Residents move in with partners and out of home on their own.",
+                "",
+                &[],
+                false,
+                |b| {
+                    if b.toggle("Moving", &mut g.player_moves) {
+                        asks.push(Ask::PlayerMoves(g.player_moves));
+                    }
+                },
+            );
+        });
+    }
     let st = &mut s.settings;
     section(b, "Residents", |b| {
         row(
@@ -625,6 +664,41 @@ fn interface(b: &mut Build, s: &mut Shell) {
                 b.toggle("Performance overlay", &mut st.show_fps);
             },
         );
+        row(
+            b,
+            "Game state",
+            "Paste a game state to play it: the simulation's save, or a debug report.",
+            "Loading replaces the current game. The tests write states with DUMP_STATES=1 into debug-states/ (open one with ?state=<name> on the dev server).",
+            &[],
+            false,
+            |b| {
+                b.with(El::column().gap(6.0).w(320.0).class("state"), |b| {
+                    b.field(
+                        Field::new("Game state").placeholder("Paste a game state…"),
+                        &mut s.pasted,
+                    );
+                    if !s.state_error.is_empty() {
+                        b.add(
+                            El::text(&s.state_error, SMALL, BAD)
+                                .wrapped()
+                                .class("state-error"),
+                        );
+                    }
+                    b.with(El::row().gap(6.0), |b| {
+                        let load = Button::new("Load state").disabled(s.pasted.trim().is_empty());
+                        if b.button(load).clicked {
+                            s.state_error.clear();
+                            s.asks.push(Ask::LoadState(s.pasted.trim().to_string()));
+                        }
+                        if s.screen == Screen::Game
+                            && b.button(Button::new("Copy current state")).clicked
+                        {
+                            s.asks.push(Ask::CopyState);
+                        }
+                    });
+                });
+            },
+        );
     });
 }
 
@@ -718,6 +792,33 @@ fn model_status(v: &VoiceTry, device: Device) -> String {
     }
 }
 
+/// The language model's line (`llmText`): why it failed, or where it runs and what it downloads.
+pub(super) fn llm_text(l: &LlmTry) -> String {
+    if l.state == VoiceState::Error {
+        return format!("Couldn't load it: {}", l.error);
+    }
+    format!(
+        "{}, on {}: about {} MB, downloaded once.",
+        l.label,
+        if l.on_cpu {
+            "this computer's processor"
+        } else {
+            "this computer's graphics card"
+        },
+        l.download_mb.round()
+    )
+}
+
+/// A service's state as its row says it.
+fn status(b: &mut Build, said: &str) {
+    b.add(
+        El::text(said, Style::new(13.0, 600), TEXT)
+            .fixed()
+            .access(Kind::Box, said)
+            .role("status"),
+    );
+}
+
 /// The speed test's line (`benchText`).
 pub(super) fn bench_text(v: &VoiceTry) -> String {
     if v.testing {
@@ -747,13 +848,16 @@ pub(super) fn bench_text(v: &VoiceTry) -> String {
 }
 
 fn voices(b: &mut Build, s: &mut Shell) {
-    let (st, v, asks) = (&mut s.settings, &s.voice, &mut s.asks);
+    let (st, v, l, asks) = (&mut s.settings, &s.voice, &s.llm, &mut s.asks);
     section(b, "Voices", |b| {
         row(
             b,
             "Resident voices",
             "Residents speak out loud, in English.",
-            "The resident you're looking at, and conversations you start. Runs on this computer; the voices download once.",
+            &format!(
+                "The resident you're looking at, and conversations you start. Runs on this computer; the voices download about {} MB once.",
+                v.download_mb.round()
+            ),
             &["Experimental"],
             false,
             |b| {
@@ -802,19 +906,9 @@ fn voices(b: &mut Build, s: &mut Shell) {
                 false,
                 |b| match v.state {
                     VoiceState::Loading => b.busy("Downloading the voices", Some(v.progress)),
-                    state => {
-                        let said = match state {
-                            VoiceState::Ready => "Ready",
-                            VoiceState::Error => "Failed",
-                            _ => "Not loaded",
-                        };
-                        b.add(
-                            El::text(said, Style::new(13.0, 600), TEXT)
-                                .fixed()
-                                .access(Kind::Box, said)
-                                .role("status"),
-                        );
-                    }
+                    VoiceState::Ready => status(b, "Ready"),
+                    VoiceState::Error => status(b, "Failed"),
+                    VoiceState::Off => status(b, "Not loaded"),
                 },
             );
             row(b, "Try the voices", &bench_text(v), "", &[], false, |b| {
@@ -914,6 +1008,80 @@ fn voices(b: &mut Build, s: &mut Shell) {
                     );
                 },
             );
+            // While it downloads (or starts): the bar, else its state.
+            let downloading = l.state == VoiceState::Loading;
+            let loading = if l.progress < 1.0 {
+                format!("Downloading {}", l.label)
+            } else {
+                format!("Starting {}", l.label)
+            };
+            let loaded = (l.progress < 1.0).then_some(l.progress);
+            row(
+                b,
+                "Model",
+                &llm_text(l),
+                &format!("{} Licence: {}.", l.about, l.licence),
+                &[],
+                false,
+                |b| match l.state {
+                    VoiceState::Loading if !l.testing => b.busy(&loading, loaded),
+                    VoiceState::Loading => status(b, "Loading"),
+                    VoiceState::Ready => status(b, "Ready"),
+                    VoiceState::Error => status(b, "Failed"),
+                    VoiceState::Off => status(b, "Not loaded"),
+                },
+            );
+            let hint = if l.testing {
+                "Writes and speaks a few lines, to see that it runs well enough here."
+            } else {
+                &l.report
+            };
+            row(b, "On this computer", hint, "", &[], false, |b| {
+                if l.testing {
+                    if downloading {
+                        b.busy(&loading, Some(loaded.unwrap_or(l.test_progress)));
+                    } else {
+                        b.busy(&l.step, Some(l.test_progress));
+                    }
+                    if b.button(Button::new("Stop").tone(Tone::Ghost).disabled(l.stopping))
+                        .clicked
+                    {
+                        asks.push(Ask::LlmStop);
+                    }
+                } else if b
+                    .button(
+                        Button::new(if l.tested { "Test again" } else { "Test" }).tone(Tone::Ghost),
+                    )
+                    .clicked
+                {
+                    asks.push(Ask::LlmTest);
+                }
+            });
+            let hint = if l.written.is_empty() {
+                "Writes a line for a sample moment and says it.".into()
+            } else {
+                format!("\u{201c}{}\u{201d}", l.written)
+            };
+            row(b, "Try the model", &hint, "", &[], false, |b| {
+                if l.writing && downloading {
+                    b.busy(&loading, loaded);
+                }
+                let label = if l.writing && !downloading {
+                    "Writing…"
+                } else {
+                    "Write a sample line"
+                };
+                if b.button(
+                    Button::new(label)
+                        .tone(Tone::Ghost)
+                        .busy(l.writing)
+                        .disabled(l.writing || l.testing),
+                )
+                .clicked
+                {
+                    asks.push(Ask::LlmSample);
+                }
+            });
         });
     }
 }

@@ -73,6 +73,8 @@ pub(super) mod overview;
 mod pictures;
 mod play;
 pub use play::Opened;
+#[cfg(target_arch = "wasm32")]
+mod llm_try;
 #[cfg(feature = "bench")]
 mod previews;
 mod residents;
@@ -85,14 +87,20 @@ mod voices;
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "lot_view/voices_native.rs"]
 mod voices;
+#[cfg(all(target_arch = "wasm32", feature = "bench"))]
+pub(crate) use llm_try::bench as llm_bench;
+#[cfg(target_arch = "wasm32")]
+pub use llm_try::{
+    follow as llm_follow, stop_device_test, test_devices, tryout as llm_tryout, write_sample,
+};
 #[cfg(feature = "bench")]
 pub use voices::thread_stats as voice_threads;
 pub use voices::{
     Site as VoiceSite, download_mb as voice_download_mb, hear_sample, say, saying,
     set_site as set_voice_site, speed_test, tryout as voice_tryout,
 };
-#[cfg(all(target_arch = "wasm32", feature = "bench"))]
-pub(crate) use voices::{hub_for, set_testing as voice_testing};
+#[cfg(not(target_arch = "wasm32"))]
+pub use voices::{llm_follow, llm_tryout, stop_device_test, test_devices, write_sample};
 
 /// The bench's camera paths (`debug/bench.ts` `PATHS`): radius, tilt, seconds a turn.
 const ORBIT_PATH: (f64, f64, f64) = (24.0, 0.9, 40.0);

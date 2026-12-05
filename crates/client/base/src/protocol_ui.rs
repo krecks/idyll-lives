@@ -239,11 +239,12 @@ pub struct ActionView {
 }
 
 /// How fast residents age: off, or 1, 2 or 4 game days a year (short, normal, long).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Lifespan {
     Off,
     Short,
+    #[default]
     Normal,
     Long,
 }

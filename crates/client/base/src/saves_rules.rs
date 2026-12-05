@@ -318,10 +318,94 @@ pub fn parse_save_file(
     })
 }
 
+/// A pasted game state (`loadState`, Settings > Interface > Game state): the simulation's save, or a debug report
+/// carrying it as `save`, as the `debug-state` slot named `Debug: <name>`, at the state's time; or why it isn't one.
+pub fn pasted_state(text: &str, name: &str, now_ms: f64) -> Result<SaveRecord, String> {
+    let parsed: serde_json::Value = serde_json::from_str(text)
+        .map_err(|_| "That isn't a game state (it isn't JSON).".to_string())?;
+    let (data, state) = match parsed.get("save").and_then(|s| s.as_str()) {
+        Some(save) => (
+            save.to_string(),
+            serde_json::from_str(save).unwrap_or_default(),
+        ),
+        None => (text.to_string(), parsed),
+    };
+    let not = || "That isn't a game state (no tick, households and residents).".to_string();
+    let tick = state.get("tick").and_then(|t| t.as_f64()).ok_or_else(not)?;
+    let (Some(households), Some(sims)) = (
+        state.get("households").and_then(|h| h.as_array()),
+        state.get("sims").and_then(|s| s.as_array()),
+    ) else {
+        return Err(not());
+    };
+    let player = households
+        .iter()
+        .position(|h| h.get("player").and_then(|p| p.as_bool()) == Some(true));
+    // (As the sim's clock reads it, from 08:00 on day 1: the menu's Continue shows the state's time.)
+    let (day, minute) = crate::snapshot_layout::tick_clock(tick);
+    let str_of =
+        |v: &serde_json::Value, k: &str| v.get(k).and_then(|n| n.as_str()).map(String::from);
+    Ok(SaveRecord {
+        meta: SaveMeta {
+            id: "debug-state".into(),
+            name: format!("Debug: {name}"),
+            household: player
+                .and_then(|p| str_of(&households[p], "name"))
+                .unwrap_or_default(),
+            members: sims
+                .iter()
+                .filter(|s| {
+                    player.is_some()
+                        && s.get("household").and_then(|h| h.as_f64()) == player.map(|p| p as f64)
+                })
+                .filter_map(|s| str_of(s, "name"))
+                .collect(),
+            day,
+            minute: minute.floor(),
+            saved_at: now_ms,
+            thumbnail: None,
+            autosave: false,
+            game: None,
+            too_new_for: None,
+            failed_in: None,
+        },
+        data,
+    })
+}
+
 // not ported: saves.test.ts "openedSave" runs through a fake IndexedDB; its decision is `opened_meta` (tested below).
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pasted_state_or_a_report_carrying_one_becomes_the_debug_slot() {
+        let state = r#"{"tick":0,"households":[{"name":"Novak","player":false},{"name":"Park","player":true}],"sims":[{"name":"Ana","household":1},{"name":"Bo","household":0}]}"#;
+        let r = pasted_state(state, "Pasted state", 5.0).unwrap();
+        assert_eq!(
+            (
+                r.meta.id.as_str(),
+                r.meta.name.as_str(),
+                r.meta.household.as_str()
+            ),
+            ("debug-state", "Debug: Pasted state", "Park")
+        );
+        assert_eq!(
+            (r.meta.members, r.meta.day, r.meta.minute, r.data.as_str()),
+            (vec!["Ana".to_string()], 1.0, 480.0, state)
+        );
+        let report = serde_json::json!({ "note": "", "save": state }).to_string();
+        assert_eq!(pasted_state(&report, "x", 0.0).unwrap().data, state);
+        assert_eq!(
+            pasted_state("nope", "x", 0.0).unwrap_err(),
+            "That isn't a game state (it isn't JSON)."
+        );
+        assert!(
+            pasted_state(r#"{"tick":3}"#, "x", 0.0)
+                .unwrap_err()
+                .contains("no tick")
+        );
+    }
 
     fn meta(id: &str, saved_at: f64, game: Option<&str>) -> SaveMeta {
         SaveMeta {

@@ -4,6 +4,7 @@ use super::*;
 use crate::a11y::{Kind, Node};
 use crate::kit::{Canvas, Pointer, Ui};
 use crate::text::tests::text;
+use client_base::protocol_ui::Lifespan;
 use client_base::settings::DEFAULT_SETTINGS;
 
 const CANVAS: Canvas = Canvas {
@@ -182,6 +183,7 @@ fn the_pause_menu_saves_and_quits() {
         household: "Novak".into(),
         day: 4.0,
         minute: 600.0,
+        ..Game::default()
     };
     let mut page = Page::new(shell);
     assert!(!page.has_class("pause"));
@@ -385,6 +387,100 @@ fn the_voices_page_shows_the_model_and_asks_for_a_sample_and_a_speed_test() {
         settings::bench_text(&page.shell.voice),
         "On the graphics card: 0.1 s per line, 27.0× real time, smooth"
     );
+}
+
+#[test]
+fn the_language_model_rows_show_the_model_and_ask_for_a_test_a_stop_and_a_sample() {
+    let mut page = menu_with_saves();
+    page.shell.settings.voices = true;
+    page.shell.settings.voice_writer = client_base::settings::VoiceWriter::Llm;
+    page.shell.llm = LlmTry {
+        label: "LFM2.5 350M",
+        download_mb: 196.6,
+        report: "Not tested here yet: it tests itself when chosen.".into(),
+        ..LlmTry::default()
+    };
+    page.click("button", "Settings");
+    page.click("tab", "Voices");
+    assert!(page.find("status", "Not loaded").is_some());
+    assert_eq!(
+        settings::llm_text(&page.shell.llm),
+        "LFM2.5 350M, on this computer's graphics card: about 197 MB, downloaded once."
+    );
+    // (The model's rows are under the fold: the page scrolls down to them.)
+    page.ui.wheel(700.0, 400.0, 900.0, 0);
+    page.frame();
+    page.frame();
+    page.click("button", "Test");
+    page.click("button", "Write a sample line");
+    let asks = page.asks();
+    assert!(
+        asks.contains(&Ask::LlmTest) && asks.contains(&Ask::LlmSample),
+        "{asks:?}"
+    );
+    // Testing: its step and a Stop, the sample held; then tested.
+    page.shell.llm.testing = true;
+    page.shell.llm.step = "Measuring frames".into();
+    page.frame();
+    page.frame();
+    assert!(page.find("button", "Test").is_none());
+    page.click("button", "Stop");
+    assert_eq!(page.asks(), [Ask::LlmStop]);
+    page.shell.llm = LlmTry {
+        state: VoiceState::Ready,
+        tested: true,
+        writing: true,
+        ..page.shell.llm.clone()
+    };
+    page.shell.llm.testing = false;
+    page.frame();
+    page.frame();
+    assert!(page.find("button", "Test again").is_some() && page.find("status", "Ready").is_some());
+    assert!(page.find("button", "Writing…").is_some());
+    page.shell.llm.state = VoiceState::Error;
+    page.shell.llm.error = "no pack".into();
+    assert_eq!(
+        settings::llm_text(&page.shell.llm),
+        "Couldn't load it: no pack"
+    );
+}
+
+#[test]
+fn settings_in_a_game_set_its_lifespan_and_moving_and_play_or_copy_a_pasted_state() {
+    // (On the menu: no game to set, nothing to copy.)
+    let mut page = menu_with_saves();
+    page.click("button", "Settings");
+    page.click("tab", "Gameplay");
+    assert!(page.find("radio", "Short").is_none());
+    page.click("tab", "Interface");
+    assert!(page.find("button", "Copy current state").is_none());
+    let mut shell = Shell::new(DEFAULT_SETTINGS);
+    shell.screen = Screen::Game;
+    shell.overlay = Some(Overlay::Settings);
+    shell.page = 1;
+    let mut page = Page::new(shell);
+    page.click("radio", "Short");
+    page.click("switch", "Moving");
+    assert_eq!(
+        page.asks(),
+        [Ask::Lifespan(Lifespan::Short), Ask::PlayerMoves(true)]
+    );
+    page.click("tab", "Interface");
+    assert!(
+        page.find("button", "Load state")
+            .is_some_and(|n| n.attrs.iter().any(|(k, _)| *k == "disabled"))
+    );
+    page.shell.pasted = " {\"tick\":1} ".into();
+    page.shell.state_error = "That isn't a game state (it isn't JSON).".into();
+    page.frame();
+    page.frame();
+    page.click("button", "Load state");
+    page.click("button", "Copy current state");
+    assert_eq!(
+        page.asks(),
+        [Ask::LoadState("{\"tick\":1}".into()), Ask::CopyState]
+    );
+    assert!(page.shell.state_error.is_empty());
 }
 
 #[test]

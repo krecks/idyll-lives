@@ -84,7 +84,7 @@ carried over from the packages' notes (`render-plan/notes/<id>.md`) and were not
 | 21 † | New game (and so `create.mjs`, `loading.mjs`' New game rows, `gameplay.mjs`' own entry) | P4 (U-07, G-13, G-14) |
 | 22 † | The save's picture is a little darker than the TS's of the same view (R-20's thumbnail chain) | R-20 |
 | 23 † | The menu's still is never kept by the Rust client (`keep_still` has no caller), so the menu shows one only if the TS client kept it | G-14 |
-| 24 † | Settings: the graphics preset and Shading apply at the next load ("Next load"), not live; "This game" (lifespan, moving), "Game state", the voices' and the model's status, sample, speed-test and device-test buttons are not there; the game does not run the device test, so "Language model" lines need a report written by ML-04's page | U-06 / ML-04 / G-10 (`renderer.configure`) |
+| 24 † | Settings: the graphics preset and Shading apply at the next load ("Next load"), not live. (Since ported, `port/settings-parity`: "This game" (lifespan, moving), "Game state", the voices' and the model's status, sample, speed-test and device-test buttons; the device test runs on its own when the model's lines are chosen, `lot_view/llm_try.rs`.) | U-06 / G-10 (`renderer.configure`) |
 | 25 | Crash kinds: "frames failing" has no source; a client that stops without an error is not noticed (no heartbeat); the crash save on the main thread (`?thread=main`) cannot be checked | U-06 / A-02 |
 
 ### Sound and voices

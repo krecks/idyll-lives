@@ -94,3 +94,30 @@ pub fn download_mb() -> f64 {
 pub fn thread_stats(_: f64) -> (serde_json::Value, serde_json::Value) {
     (serde_json::Value::Null, serde_json::Value::Null)
 }
+
+/// Settings > Voices' language model without a page: no model, no test.
+pub fn llm_tryout(_: &client_base::settings::Settings) -> client_ui::screens::shell::LlmTry {
+    client_ui::screens::shell::LlmTry::default()
+}
+
+pub fn llm_follow(
+    _: &mut client_base::settings::Settings,
+    _: &str,
+    _: &client_web::worker::Link,
+    _: &Rc<dyn Fn()>,
+) -> Option<(String, u32)> {
+    None
+}
+
+pub fn test_devices(
+    _: &client_base::settings::Settings,
+    _: bool,
+    _: &str,
+    _: client_web::worker::Link,
+    _: Rc<dyn Fn()>,
+) {
+}
+
+pub fn stop_device_test() {}
+
+pub fn write_sample(_: &client_base::settings::Settings, _: &str, _: Rc<dyn Fn()>) {}

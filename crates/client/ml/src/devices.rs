@@ -238,6 +238,50 @@ pub fn browser_hint(r: &DeviceReport, user_agent: &str) -> &'static str {
     }
 }
 
+/// What Settings says of the test where the model runs (`deviceText`, not while it runs): the last report, or why
+/// there is none.
+pub fn device_text(t: &DeviceTest, setting: Option<Device>, user_agent: &str) -> String {
+    let Some(r) = t.report(setting) else {
+        return if t.stopped {
+            "Test stopped. Until it has run, residents say hand-written lines."
+        } else {
+            "Not tested here yet: it tests itself when chosen."
+        }
+        .into();
+    };
+    let x = &r.result;
+    let on = if r.device == "cpu" {
+        "On the processor"
+    } else {
+        "On the graphics card"
+    };
+    if r.usable {
+        return format!(
+            "{on}: {:.2} s from asking for a line to hearing it.",
+            x.line_ms / 1000.0
+        );
+    }
+    // (Lines cut short at the writer's time limit don't pass as lines: too slow, not wrong.)
+    let fault = if x.ok {
+        ""
+    } else if x.cut * 2 >= x.written {
+        ", most cut short"
+    } else {
+        " (wrong text)"
+    };
+    let why = if x.ran {
+        format!("{:.1} s a line{fault}.", x.line_ms / 1000.0)
+    } else if x.error.as_deref() == Some("no WebGPU here") {
+        "No WebGPU here.".into()
+    } else {
+        "It couldn't load.".into()
+    };
+    format!(
+        "{on} it doesn't run well enough here, so residents say hand-written lines. {why}{}",
+        browser_hint(r, user_agent)
+    )
+}
+
 /// What a report means for the settings.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TalkSettings {
@@ -936,6 +980,43 @@ mod tests {
         r.result.ok = true;
         let (msg, ms) = apply_report(&r, &mut s, ua).unwrap();
         assert!(msg.contains("Firefox's WebGPU is the slow part") && ms == 9000);
+    }
+
+    #[test]
+    fn what_settings_says_of_the_test() {
+        let mut t = DeviceTest {
+            gpu: "g".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            device_text(&t, None, ""),
+            "Not tested here yet: it tests itself when chosen."
+        );
+        t.stopped = true;
+        assert!(device_text(&t, None, "").starts_with("Test stopped."));
+        let mut r = report("gpu", true, true, true);
+        r.result.line_ms = 812.0;
+        t.reports.insert(report_key("g", Device::Gpu), r.clone());
+        assert_eq!(
+            device_text(&t, None, ""),
+            "On the graphics card: 0.81 s from asking for a line to hearing it."
+        );
+        (r.usable, r.result.ok, r.result.cut, r.result.written) = (false, false, 3, 5);
+        r.result.line_ms = 4210.0;
+        t.reports.insert(report_key("g", Device::Gpu), r.clone());
+        t.stopped = false;
+        // (The GPU found wanting, Auto moves to the processor: its report is the one said.)
+        assert!(device_text(&t, None, "").starts_with("Not tested"));
+        assert_eq!(
+            device_text(&t, Some(Device::Gpu), ""),
+            "On the graphics card it doesn't run well enough here, so residents say hand-written lines. 4.2 s a line, most cut short."
+        );
+        r.result = TestResult {
+            error: Some("no WebGPU here".into()),
+            ..Default::default()
+        };
+        t.reports.insert(report_key("g", Device::Cpu), r);
+        assert!(device_text(&t, None, "").ends_with("No WebGPU here."));
     }
 
     // ---- the run ----

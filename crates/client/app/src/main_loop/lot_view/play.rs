@@ -11,7 +11,7 @@ use crate::main_loop::sound;
 use client_base::content_index::Content;
 use client_base::lens::WALL_HEIGHT;
 use client_base::protocol_town::PlotKind;
-use client_base::protocol_ui::{SocialEvent, SocialOption};
+use client_base::protocol_ui::{Lifespan, SocialEvent, SocialOption};
 use client_base::render_types::WallMode;
 use client_base::saves_rules::{SaveMeta, SaveRecord};
 use client_base::settings::Settings;
@@ -1231,6 +1231,29 @@ impl LotView {
             (g.wake)();
         }
         changed
+    }
+
+    /// This game's lifespan and whether its residents move on their own (Settings > Gameplay); None without a session.
+    pub fn play_this_game(&self) -> Option<(Lifespan, bool)> {
+        let clock = &self.game.as_ref()?.session.game.clock;
+        Some((clock.lifespan, clock.player_moves))
+    }
+
+    /// Settings > Gameplay changed this game's lifespan or moving (`setLifespan`, `setPlayerMoves`).
+    pub fn play_set_this_game(&mut self, lifespan: Option<Lifespan>, moves: Option<bool>) {
+        use client_game::state::GameControls;
+        let Some(mut g) = self.game.take() else {
+            return;
+        };
+        g.session.at(g.clock);
+        if let Some(l) = lifespan {
+            g.session.set_lifespan(l);
+        }
+        if let Some(m) = moves {
+            g.session.set_player_moves(m);
+        }
+        self.perform(&mut g, None);
+        self.game = Some(g);
     }
 
     /// A menu holds the game, or lets go of it (the shell's screens, U-06); false without a session yet.
