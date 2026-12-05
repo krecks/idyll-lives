@@ -100,7 +100,8 @@ const BUNDLE_DEV: &str = "../bundle.json?v=dev";
 const DATA_DIRS: [&str; 3] = ["assets", "content", "decoders"];
 /// The folders of `public/` a bench site leaves out (290 MB a bench never asks for).
 const BENCH_LEFT_OUT: [&str; 2] = ["llm", "voice"];
-/// `/` of a site with only the Rust client: its page. (No script: a plain redirect.)
+/// `/` of the site: the game, the Rust client at `rs/` (X-01; the Vite build puts the TS client at `ts/`). (No script: a
+/// plain redirect.)
 const ROOT_PAGE: &str = "<!doctype html>\n<meta charset=\"utf-8\" />\n<meta http-equiv=\"refresh\" content=\"0; url=rs/\" />\n<title>Idyll Lives</title>\n<a href=\"rs/\">Idyll Lives</a>\n";
 
 /// How `loader` builds: the `client-dev` profile without wasm-opt and the client's `dev` feature (`dev`), the client's
@@ -190,7 +191,8 @@ pub fn main_with(args: &[String]) -> i32 {
 ///   processor (`WORKLET`: the engine has no glue) beside the engine's bare module, and the page's one line
 ///   (import the shell's glue, start it, call `shell_main` with the site's other files by plain name), put in place
 ///   of `<!-- client-loader -->` in the static page `web/rs/index.html`; the model bench pages likewise; and the
-///   service worker `web/.rs/isolation-sw.js` (`service_worker`), which `build` puts at the site's root.
+///   service worker `web/.rs/isolation-sw.js` (`service_worker`) and the root page `web/.rs/index.html` (`ROOT_PAGE`),
+///   which `build` (and the Vite build) put at the site's root.
 pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     if !opts.no_build {
         for pkg in MODULES.map(|m| m.0).into_iter().chain([AUDIO.0, SW.0]) {
@@ -276,6 +278,7 @@ pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     );
     std::fs::write(site.join("isolation-sw.js"), sw)
         .map_err(|e| format!("isolation-sw.js: {e}"))?;
+    std::fs::write(site.join("index.html"), ROOT_PAGE).map_err(|e| format!("index.html: {e}"))?;
 
     let template = root.join("web/rs/index.html");
     // (The shell gets every other file by its plain name: its own two are in the page's line.)
@@ -384,10 +387,6 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
         }
     }
     copy_tree(&root.join("web/.rs"), out, &["pkg"])?;
-    if !out.join("index.html").exists() {
-        std::fs::write(out.join("index.html"), ROOT_PAGE)
-            .map_err(|e| format!("index.html: {e}"))?;
-    }
 
     let bundle = bundle(out, &hashed, &elsewhere, source)?;
     std::fs::write(out.join("bundle.json"), bundle).map_err(|e| format!("bundle.json: {e}"))?;
