@@ -326,11 +326,9 @@ impl Recorder for Passes {
         view: usize,
         _phase: usize,
         path: Path,
-        bundle: &mut dyn crate::gpu::draws::Encoder<'a>,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
     ) {
-        if let Some(group) = &self.passes[view].groups[path as usize] {
-            bundle.set_bind_group(0, group, &[]);
-        }
+        bundle.set_bind_group(0, self.passes[view].groups[path as usize].as_ref(), &[]);
     }
 }
 

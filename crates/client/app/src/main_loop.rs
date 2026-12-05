@@ -967,11 +967,10 @@ async fn start_renderer(looped: Rc<Loop>) {
             client.prefs.settings.clone(),
         )
     };
-    let mut gpu = match Gpu::new(target, width, height, HOOKS).await {
+    let gpu = match Gpu::new(target, width, height, HOOKS).await {
         Ok(gpu) => gpu,
         Err(why) => return fatal(&format!("WebGPU is required: {why}")),
     };
-    gpu.indexed_bundles = !client_render::device::webkit(&crate::debug::navigator().0);
     let query = url.split_once('?').map_or("", |(_, q)| q);
     let query = query.split_once('#').map_or(query, |(q, _)| q);
     let quality = quality_of(&url, &settings);

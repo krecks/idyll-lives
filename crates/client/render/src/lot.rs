@@ -1186,7 +1186,7 @@ impl Recorder for Rec<'_> {
         view: usize,
         phase: usize,
         _path: Path,
-        bundle: &mut dyn crate::gpu::draws::Encoder<'a>,
+        bundle: &mut wgpu::RenderBundleEncoder<'a>,
     ) {
         let frame = if view >= MIRROR {
             self.mirrors.group(view - MIRROR)
