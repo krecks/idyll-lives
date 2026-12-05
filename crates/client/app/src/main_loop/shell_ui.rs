@@ -2811,6 +2811,11 @@ impl ShellUi {
             if let Some(l) = lot.as_ref() {
                 report["build"] = l.build_report();
             }
+            // (Whether the world's sound is made, and the mixer's voices playing: none in New game's steps.)
+            report["sound"] = super::sound::with(
+                |h| serde_json::json!({ "world": h.world().is_some(), "playing": h.mixer.stat(2) }),
+            )
+            .unwrap_or_default();
             if let Some(ng) = &self.setup {
                 report["setup"] = ng.report();
             }

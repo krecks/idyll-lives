@@ -566,7 +566,8 @@ impl LotView {
     /// the street.
     fn hear(&mut self, g: &mut Play, now: f64) {
         use client_audio::feed::{Game, WorldView};
-        if !sound::ready() {
+        // (New game's town stage is silent: the world's sound starts in the game, as the TS's menu scene had none.)
+        if !sound::ready() || self.stage.is_some() {
             // (Not kept for when sound comes up: they would all play at once.)
             self.doors_heard.clear();
             return;
