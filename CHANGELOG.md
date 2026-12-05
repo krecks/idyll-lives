@@ -2,7 +2,7 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
-## Unreleased
+## 0.10.0 — 2026-12-05
 
 - **The game is Rust now:** the whole game (simulation, renderer on WebGPU, interface, sounds, voices and language model) runs as Rust compiled to WebAssembly, and it is what the game's address opens. Saves and settings carry over: Continue picks up the last game played in the old client. The old TypeScript client (PlayCanvas, Svelte) still plays at `/ts/` for one more release, on the same saves.
 - **Browsers:** desktop Chrome, Edge, Brave and Firefox. The game needs WebGPU and has no WebGL fallback; Safari and iOS are not supported (Safari's WebGPU stalled the Mac's graphics), and a browser without WebGPU is told which ones play the game.
