@@ -1457,8 +1457,25 @@ impl<'a> BuiltSurface<'a> {
                 ramp_up(&mut self.profiles[r]);
             }
         }
+        // (Each ramp's end at its carriageway's height once more, the ramp on from it brought within its grade: the lifts
+        // since moved them apart. The carriageway left as it is: held level there, it would step up or down either side.)
         for n in merges {
+            let atts = self.nodes[n].atts.clone();
+            let ways: Vec<(usize, usize, Vec<f32>)> = atts
+                .iter()
+                .filter(|a| !a.merge && a.from >= 0)
+                .map(|a| {
+                    let (from, to) = (a.from as usize, a.to as usize);
+                    (a.road, from, self.profiles[a.road].y[from..=to].to_vec())
+                })
+                .collect();
             self.join(n);
+            for (road, from, was) in ways {
+                self.profiles[road].y[from..from + was.len()].copy_from_slice(&was);
+            }
+            for a in atts.iter().filter(|a| a.merge && a.from >= 0) {
+                ease_out(&mut self.profiles[a.road], a.from as usize, a.to as usize);
+            }
         }
     }
 
@@ -2489,6 +2506,32 @@ fn smooth(p: &mut Profile, scratch: &mut [f32]) {
             continue;
         }
         p.y[i] = ((a + 2.0 * b + c) / 4.0) as f32;
+    }
+}
+
+/// A road's samples out either way from its held ones `from`..`to` brought within its grade of them (each of the one
+/// before it, outwards, till one already is, or one another junction holds): not below its floor.
+fn ease_out(p: &mut Profile, from: usize, to: usize) {
+    for dir in [1_i64, -1] {
+        let mut i = if dir > 0 {
+            to as i64 + 1
+        } else {
+            from as i64 - 1
+        };
+        while i >= 0 && (i as usize) < p.y.len() && p.pin[i as usize] == 0 {
+            let (k, b) = (i as usize, (i - dir) as usize);
+            let most = p.grade * (p.s[k] as f64 - p.s[b] as f64).abs();
+            let before = p.y[b] as f64;
+            let want = jmax(
+                p.floor[k] as f64,
+                jmin(before + most, jmax(before - most, p.y[k] as f64)),
+            );
+            if want == p.y[k] as f64 {
+                break;
+            }
+            p.y[k] = want as f32;
+            i += dir;
+        }
     }
 }
 

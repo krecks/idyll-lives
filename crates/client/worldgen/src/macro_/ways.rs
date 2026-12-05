@@ -1454,7 +1454,8 @@ impl<'g> Ways<'g> {
                 },
             ];
             let ons: Vec<Option<Onward>> = ends.iter().map(|q| self.way_on(q, -1)).collect();
-            if ons.iter().any(Option::is_none) {
+            // (Not one both of whose roads on run out of the world: it would join nothing, a network of its own.)
+            if ons.iter().any(Option::is_none) || ons.iter().flatten().all(|o| o.made.side >= 0) {
                 continue;
             }
             let place_near = |me: &Self, p: Pt| -> String {
@@ -1500,11 +1501,18 @@ impl<'g> Ways<'g> {
         route: &MotorwayRoute,
         wet: &dyn Fn(f64, f64) -> bool,
         town: Pt,
+        height: &dyn Fn(f64, f64) -> f64,
     ) -> Option<MotorwayLaid> {
         let (roads, names) = (&self.roads, &mut self.road_names);
-        finish_motorway(route, roads, wet, town, roads.len(), &mut |wanted: &str| {
-            unique_name(names, wanted, &format!("{wanted} Old"))
-        })
+        finish_motorway(
+            route,
+            roads,
+            wet,
+            town,
+            roads.len(),
+            &mut |wanted: &str| unique_name(names, wanted, &format!("{wanted} Old")),
+            Some(height),
+        )
     }
 
     /// A country road from the main town under the motorway at its junction's gate, then on from there (see the TS's

@@ -1707,10 +1707,13 @@ pub fn generate_from_spec(
             }
             other = Some(again);
         }
-        let mut laid = ways.finish_motorway(m, &motor_wet, main_centre);
+        // (The land its course was judged on, the roads under it judged on it too.)
+        let route_height =
+            |x: f64, z: f64| height.map_or_else(|| land.height_at(x, z), |h| h(x, z));
+        let mut laid = ways.finish_motorway(m, &motor_wet, main_centre, &route_height);
         // (No road under it with room for its ramps: one from the town under it at its junction's gate, then on.)
         if laid.is_none() && ways.junction_link(m, main_centre) {
-            laid = ways.finish_motorway(m, &motor_wet, main_centre);
+            laid = ways.finish_motorway(m, &motor_wet, main_centre, &route_height);
         }
         let Some(laid) = laid else {
             // (Nowhere for it: the world laid again on the next course, else without it.)
@@ -1907,18 +1910,30 @@ pub fn generate_from_spec(
     let mut dense_stream = mulberry32(xor_seed(town_seed, 0x2545f491));
     let mut dense = || dense_stream.next();
     let mut centre_flats_stream = mulberry32(xor_seed(town_seed, 0x51ed270b));
-    let centre_roads: Vec<usize> = match &high {
-        Some(h) => vec![h.road as usize],
-        None => plans[0].roads.clone(),
-    };
-    let mut centre = choose_centre(
-        &world_roads,
-        &centre_roads,
-        plans[0].centre,
-        &mut ground,
-        0.0,
-        &too_steep,
-    );
+    // (On the street the one-way pairs were laid round; else, a pair's widened roads joining it having left it too
+    // short, as if there were none.)
+    let mut centre = high
+        .as_ref()
+        .and_then(|h| {
+            choose_centre(
+                &world_roads,
+                &[h.road as usize],
+                plans[0].centre,
+                &mut ground,
+                0.0,
+                &too_steep,
+            )
+        })
+        .or_else(|| {
+            choose_centre(
+                &world_roads,
+                &plans[0].roads,
+                plans[0].centre,
+                &mut ground,
+                0.0,
+                &too_steep,
+            )
+        });
     let base_roads = world_roads.clone();
     let centres_for_dense: Vec<Centre> = centre.iter().cloned().collect();
     let in_centre = |c: &Option<Centre>, f: &Frontage| {
@@ -2756,17 +2771,21 @@ pub fn generate_from_spec(
             continue;
         }
         let frontage = frontage_of(&world_roads, Some(&plan.roads), plan.centre, &mut rand);
-        for p in verge_parking(
-            &world_roads,
-            &mut ground,
-            &frontage,
-            2,
-            a as f64,
-            &near_corners,
-            Some(&lines),
-            LOOSE_BEND,
-            None,
-        ) {
+        let mut verge = |most| {
+            verge_parking(
+                &world_roads,
+                &mut ground,
+                &frontage,
+                most,
+                a as f64,
+                &near_corners,
+                Some(&lines),
+                LOOSE_BEND,
+                None,
+            )
+        };
+        let pair = verge(2);
+        for p in if pair.is_empty() { verge(1) } else { pair } {
             let k = car_parks.len() as f64;
             parking.extend(p.bays.iter().map(|b| ParkingBay {
                 park: Some(k),

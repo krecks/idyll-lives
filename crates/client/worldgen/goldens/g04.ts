@@ -142,8 +142,20 @@ mock.module(`${WEB}src/game/motorway.ts`, async () => {
     },
     finishMotorway: (route: Any, roads: Any[], wet: Any, town: Pt, base: number, name: (n: string) => string) => {
       const names: string[] = [];
+      // (The land's heights its course was judged on, as `clearsUnder` asks them.)
+      const height: [string, number][] = [];
+      const judged = route.height
+        ? {
+            ...route,
+            height: (x: number, z: number) => {
+              const v = route.height(x, z);
+              height.push([`${x},${z}`, v]);
+              return v;
+            },
+          }
+        : route;
       const t0 = performance.now();
-      const made = real.finishMotorway(route, roads, wet, town, base, (n: string) => {
+      const made = real.finishMotorway(judged, roads, wet, town, base, (n: string) => {
         const v = name(n);
         names.push(n, v);
         return v;
@@ -157,6 +169,7 @@ mock.module(`${WEB}src/game/motorway.ts`, async () => {
         town,
         base,
         names,
+        ...(route.height ? { height } : {}),
         out: made && { roads: made.roads, under: [...made.under.entries()], junction: made.junction, crossings: made.crossings },
       });
       return made;

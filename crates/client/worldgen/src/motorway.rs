@@ -13,7 +13,7 @@ use client_base::road_kinds::{ROAD_KIND, is_separated};
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
-use crate::built_surface::{CUT_MAX_MOTORWAY, jmax, jmin};
+use crate::built_surface::{CROSS_CLEAR, CUT_MAX_MOTORWAY, cut_most_of, jmax, jmin};
 use crate::country_cells::{CELL, Cells};
 use crate::roads::{
     MEET, RoadEnd, RoadIndex, RoadPlan, SEG_CELL, curve, dist, grid_key, lengths, merge_spans,
@@ -254,8 +254,18 @@ fn edge_of([x, z]: Pt, w: f64, d: f64) -> i64 {
 /// A profile along a line sampled every `STEP` m (see the TS's `profileOf`): the heights and how much it cuts and
 /// fills; None if no such profile exists.
 pub fn profile_of(h: &[f64], lift: &BTreeMap<usize, f64>) -> Option<(Vec<f64>, f64)> {
+    profile_within(h, lift, MOTORWAY_GRADE, CUT)
+}
+
+/// `profile_of` held within `grade` and no more than `most` off the land.
+fn profile_within(
+    h: &[f64],
+    lift: &BTreeMap<usize, f64>,
+    grade: f64,
+    most: f64,
+) -> Option<(Vec<f64>, f64)> {
     let n = h.len();
-    let g = MOTORWAY_GRADE * STEP;
+    let g = grade * STEP;
     let mut lo = vec![0.0; n];
     let mut hi = vec![0.0; n];
     // (Over the water: its banks' lower.)
@@ -291,7 +301,7 @@ pub fn profile_of(h: &[f64], lift: &BTreeMap<usize, f64>) -> Option<(Vec<f64>, f
         } else if let Some(l) = lift.get(&k) {
             (h[k] + l, f64::INFINITY)
         } else {
-            (h[k] - CUT, h[k] + CUT)
+            (h[k] - most, h[k] + most)
         }
     };
     for k in 0..n {
@@ -1157,7 +1167,9 @@ pub struct MotorwayLaid {
 
 /// The motorway laid on `route` over the roads laid since (`roads`, its own go at index `base` on): raised where each
 /// road crosses under it, bridged over its water, its half-diamond on the crossing nearest the main town (`town`) that
-/// has room. Named by `name`. None if no crossing has room for its junction.
+/// has room, at its junction's gate (`gates`' first). Named by `name`. None if no crossing there has room for its
+/// junction, or its profile can't stand clear over the roads under it on the land `height` (`clears_under`).
+#[allow(clippy::too_many_arguments)]
 pub fn finish_motorway(
     route: &MotorwayRoute,
     roads: &[RoadPlan],
@@ -1165,6 +1177,7 @@ pub fn finish_motorway(
     town: Pt,
     base: usize,
     name: &mut dyn FnMut(&str) -> String,
+    height: Option<&dyn Fn(f64, f64) -> f64>,
 ) -> Option<MotorwayLaid> {
     let found = crossings(&route.middle, roads);
     let lm = lengths(&route.middle);
@@ -1179,10 +1192,16 @@ pub fn finish_motorway(
             .unwrap_or(std::cmp::Ordering::Equal)
             .then(found[a].road.cmp(&found[b].road))
     });
+    if !clears_under(route, &found, roads, wet, height) {
+        return None;
+    }
     let index = RoadIndex::new(roads);
     for ci in by_town {
         let c = &found[ci];
-        if roads[c.road].kind == Some(RoadKind::Trail) || c.angle < CROSS_ANGLE {
+        if roads[c.road].kind == Some(RoadKind::Trail)
+            || c.angle < CROSS_ANGLE
+            || (c.m - route.gates[0].s).abs() > GATE_APART / 2.0
+        {
             continue;
         }
         let Some((off, on, _)) = half_diamond(route, ci, &found, roads, &index, wet) else {
@@ -1269,6 +1288,51 @@ fn compass(middle: &[Pt]) -> [&'static str; 2] {
 
 /// Carriageway `way` with its decks (`raised` over each road crossing it, `bridge` over its water, `crosses`), and
 /// where along each road it crosses it is.
+/// Whether its profile (`profile_within`, at its kind's own grade and `CUT_MAX_MOTORWAY`: the limits the built land is
+/// held to) still fits with its deck `CROSS_CLEAR` m over each road crossing under it (`found`) as low as that road could
+/// lie there: within its grade and its cut (`cut_most_of`, a mountain country road's at most) of the land all along it.
+/// Not judged without the land (`height`).
+fn clears_under(
+    route: &MotorwayRoute,
+    found: &[Crossing],
+    roads: &[RoadPlan],
+    wet: &dyn Fn(f64, f64) -> bool,
+    height: Option<&dyn Fn(f64, f64) -> f64>,
+) -> bool {
+    let Some(height) = height else {
+        return true;
+    };
+    let heights = &route.heights;
+    let mut lift: BTreeMap<usize, f64> = BTreeMap::new();
+    for c in found {
+        let r = &roads[c.road];
+        let kind = r.kind.unwrap_or(RoadKind::Street);
+        let (grade, cut) = (ROAD_KIND[kind as usize].grade, cut_most_of(kind, true));
+        let ls = lengths(&r.points);
+        let mut low = f64::NEG_INFINITY;
+        for (j, &[x, z]) in r.points.iter().enumerate() {
+            if !wet(x, z) {
+                low = jmax(low, height(x, z) - cut - grade * (ls[j] - c.s).abs());
+            }
+        }
+        let k0 = js::round(c.m / STEP) as i64;
+        for k in k0 - 3..=k0 + 3 {
+            if k >= 0 && (k as usize) < heights.len() && !heights[k as usize].is_nan() {
+                let k = k as usize;
+                let was = lift.get(&k).copied().unwrap_or(-CUT_MAX_MOTORWAY);
+                lift.insert(k, jmax(was, low + CROSS_CLEAR - heights[k]));
+            }
+        }
+    }
+    profile_within(
+        heights,
+        &lift,
+        ROAD_KIND[RoadKind::Motorway as usize].grade,
+        CUT_MAX_MOTORWAY,
+    )
+    .is_some()
+}
+
 fn decked(
     way: &RoadPlan,
     found: &[Crossing],
@@ -1304,9 +1368,14 @@ fn decked(
         let decks: Vec<[f64; 2]> = runs
             .iter()
             .map(|&(s0, s1, _, _)| {
+                // (A deck out to its end reaches it: rounded up, not down short of it, the last metre over the water off it.)
                 [
                     round2(jmax(0.0, s0 - DECK_PAST)),
-                    round2(jmin(l_total, s1 + DECK_PAST)),
+                    if s1 + DECK_PAST >= l_total {
+                        (l_total * 100.0).ceil() / 100.0
+                    } else {
+                        round2(s1 + DECK_PAST)
+                    },
                 ]
             })
             .collect();
@@ -1970,6 +2039,7 @@ mod tests {
             [420.0, 200.0],
             1,
             &mut |n| n.to_string(),
+            None,
         )
         .unwrap();
         (middle, road, laid)
@@ -2145,6 +2215,27 @@ mod golden {
                         names.get(k - 1).cloned().unwrap_or_default()
                     };
                     let wet = wet_of(&call["wet"]);
+                    let heights: Option<HashMap<String, f64>> = call.get("height").map(|h| {
+                        h.as_array()
+                            .unwrap()
+                            .iter()
+                            .map(|e| (e[0].as_str().unwrap().to_string(), num(&e[1])))
+                            .collect()
+                    });
+                    let missed = RefCell::new(0);
+                    let height = |x: f64, z: f64| {
+                        let key =
+                            format!("{},{}", js::number_to_string(x), js::number_to_string(z));
+                        heights
+                            .as_ref()
+                            .unwrap()
+                            .get(&key)
+                            .copied()
+                            .unwrap_or_else(|| {
+                                *missed.borrow_mut() += 1;
+                                0.0
+                            })
+                    };
                     let got = finish_motorway(
                         &route,
                         &rs,
@@ -2152,6 +2243,9 @@ mod golden {
                         of(&call["town"]),
                         call["base"].as_u64().unwrap() as usize,
                         &mut name_of,
+                        heights
+                            .as_ref()
+                            .map(|_| &height as &dyn Fn(f64, f64) -> f64),
                     );
                     let want = (!out.is_null()).then(|| MotorwayLaid {
                         roads: of(&out["roads"]),
@@ -2185,7 +2279,7 @@ mod golden {
                             })
                             .collect(),
                     });
-                    named_ok && k == names.len() && got == want
+                    named_ok && k == names.len() && *missed.borrow() == 0 && got == want
                 } else {
                     let s = &call["site"];
                     let areas: Vec<Area> = s["areas"]

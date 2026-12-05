@@ -237,10 +237,7 @@ pub fn choose_centre(
                 Some(RoadKind::Avenue) => AVENUE_HIGH_STREET,
                 _ => 0.0,
             };
-            let score = dist(p, middle)
-                + kind
-                + (1.0 - free / f64::max(1.0, all)) * 200.0
-                + (BAND - band) * 3.0;
+            let score = dist(p, middle) + kind + (1.0 - free / f64::max(1.0, all)) * 200.0;
             if best.as_ref().is_none_or(|b| score < b.score) {
                 best = Some(Best {
                     road: r,
@@ -455,7 +452,7 @@ fn box_tiles(box_: &Rect, w: usize, d: usize) -> impl Iterator<Item = (usize, us
 }
 
 /// Centre `c` of a town of `w` × `d` made the densest (`narrow_centre`) over its land as laid: roads (but trails),
-/// water, greens and lots (each rectangle, and whether it is a building's) against the rest of its area's box.
+/// water, greens, its square and lots (each rectangle, and whether it is a building's) against the rest of its area's box.
 #[allow(clippy::too_many_arguments)]
 pub fn densest_centre(
     c: &mut Centre,
@@ -482,6 +479,10 @@ pub fn densest_centre(
     }
     for g in greens {
         fill_poly(g, w, d, &mut |i| taken[i] = 1);
+    }
+    // (Its square kept open, as a green is: never built on.)
+    if let Some(square) = &c.square {
+        fill_poly(square, w, d, &mut |i| taken[i] = 1);
     }
     let mut built: Vec<Vec<Pt>> = Vec::new();
     for (r, building) in lots {
