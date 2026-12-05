@@ -13,8 +13,7 @@ use client_render::assets::{ktx2, model};
 use client_render::frame::{Diag, Frame, Renderer};
 use client_render::lot::Scene;
 use client_render::pipelines::{Layouts, Set};
-use client_render::preview::items::{ItemStudio, ItemWork, thumb_key};
-use client_render::preview::portraits::Priority;
+use client_render::preview::items::{ItemStudio, ItemWork, Wanted, thumb_key};
 use client_render::preview::stage::{ItemStage, Target};
 use client_render::sun_shadow::SunShadow;
 use client_scene::model_entry::{ModelEntryX, painted};
@@ -67,6 +66,8 @@ pub struct Pictures {
     paints: HashMap<String, Vec<PaintSlot>>,
     /// The catalog pictures the screen wants (model, footprint), the interface's scale and the canvas' pixel ratio.
     wants: Vec<(String, [f64; 2])>,
+    /// The catalog pictures the last build showed (their cells are not given to the ones it wants).
+    shown: usize,
     scale: f64,
     ratio: f64,
     /// The shading the pictures are drawn in (the lot's: `tick`; a picture's key has it).
@@ -128,6 +129,7 @@ impl Pictures {
             .atlas
             .get(&super::faces::sky_key(key.clone(), lit))
             .or_else(|| work.atlas.get(&super::faces::sky_key(key, false)))?;
+        self.shown += 1;
         Some(work.atlas.uv(cell))
     }
 
@@ -172,14 +174,18 @@ impl Pictures {
             if let Some(sky) = &self.sky {
                 studio.set_sky(&renderer.gpu, sky);
             }
-            for (model, footprint) in self.wants.drain(..) {
-                let key =
-                    super::faces::sky_key(thumb_key(&model, self.shading), self.sky.is_some());
-                if self.asked.insert(key.clone()) {
-                    work.queue
-                        .request(&key, &model, footprint, Priority::Now, None);
-                }
-            }
+            // What the screen shows without a picture, as many as the atlas holds besides the ones it shows (so they
+            // never take each other's cells); asked again whenever it comes back without one.
+            let room = (work.atlas.cols * work.atlas.rows) as usize;
+            let wanted: Vec<Wanted> = (self.wants.iter().take(room.saturating_sub(self.shown)))
+                .map(|(model, footprint)| Wanted {
+                    key: super::faces::sky_key(thumb_key(model, shading), self.sky.is_some()),
+                    model: model.clone(),
+                    footprint: *footprint,
+                })
+                .collect();
+            self.asked.extend(wanted.iter().map(|w| w.key.clone()));
+            work.queue.show(&wanted, |k| work.atlas.has(k));
             if let Some((key, scene, t, maps, footprint)) = self.loaded.borrow_mut().take() {
                 let ok = studio
                     .load(&renderer.gpu, layouts, set, scene, t, &maps, footprint)
@@ -394,6 +400,7 @@ impl LotView {
         let content = self.content.as_ref()?;
         let assets = self.assets.as_ref();
         let pictures = &self.pictures;
+        pictures.borrow_mut().shown = 0;
         let paint = |m: &str| pictures.borrow_mut().paint(assets, m);
         let picture = |m: &str| pictures.borrow_mut().uv(m);
         let staged = pictures.borrow().stage_view().is_some();

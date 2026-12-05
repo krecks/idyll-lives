@@ -98,6 +98,11 @@ impl Atlas {
         })
     }
 
+    /// Whether `key` is drawn (not counted as a use).
+    pub fn has(&self, key: &str) -> bool {
+        self.keys.iter().any(|k| k.as_deref() == Some(key))
+    }
+
     /// Whether `cell` still holds the picture it was handed out with.
     pub fn current(&self, cell: Cell) -> bool {
         self.generations.get(usize::from(cell.index)) == Some(&cell.generation)

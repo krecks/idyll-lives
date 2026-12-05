@@ -23,11 +23,13 @@ use crate::sun_shadow::SunShadow;
 use crate::units::{StudioLight, StudioLights};
 use client_base::render_types::{Shading, WallMode};
 use client_scene::environment::{Lighting, RGB, XYZ};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Picture size in pixels (cards show ~80 CSS px).
 pub const THUMB_PX: u32 = 192;
-/// The catalog's atlas: 10 × 10 cells of 192 px (14.7 MB).
+/// The catalog's atlas: 10 × 10 cells of 192 px (14.7 MB): more than the dock's grid builds at once (13 tiles a
+/// row, 6 rows with those just out of view).
 pub const THUMB_COLS: u32 = 10;
 /// Three-quarter view from the front, a little to the side and above (radians).
 const YAW: f64 = -0.62;
@@ -214,6 +216,8 @@ pub struct ItemQueue {
     answers: Vec<(Ticket, Option<Cell>)>,
     /// The job out for building and drawing.
     out: Option<Job>,
+    /// Pictures that could not be built or drawn: not asked again by `show`.
+    failed: HashSet<String>,
 }
 
 /// A model's picture key: its model and the shading (`thumbKey`).
@@ -309,8 +313,29 @@ impl ItemQueue {
     /// The model out is drawn into `cell` (None: it could not be built or drawn): its askers are answered.
     pub fn drawn(&mut self, cell: Option<Cell>) {
         if let Some(job) = self.out.take() {
+            if cell.is_none() {
+                self.failed.insert(job.want.key.clone());
+            }
             self.answers
                 .extend(job.waiters.into_iter().map(|(t, _)| (t, cell)));
+        }
+    }
+
+    /// The screen's pictures without one are `wanted` (in its order): those not asked yet are asked now; those asked
+    /// from screen before and no longer wanted (scrolled away, another category or search) are dropped, so what is
+    /// on screen is drawn next. `drawn(key)`: the picture is in the atlas already (the screen not built since).
+    pub fn show(&mut self, wanted: &[Wanted], drawn: impl Fn(&str) -> bool) {
+        let keys: HashSet<&str> = wanted.iter().map(|w| w.key.as_str()).collect();
+        self.jobs
+            .retain(|j| j.priority != Priority::Now || keys.contains(j.want.key.as_str()));
+        let mut asked: HashSet<String> = (self.jobs.iter().filter(|j| j.priority == Priority::Now))
+            .chain(&self.out)
+            .map(|j| j.want.key.clone())
+            .collect();
+        for w in wanted {
+            if !drawn(&w.key) && !self.failed.contains(&w.key) && asked.insert(w.key.clone()) {
+                self.request(&w.key, &w.model, w.footprint, Priority::Now, None);
+            }
         }
     }
 
@@ -645,6 +670,46 @@ mod tests {
         gone.abort();
         assert_eq!(q.take_next().map(|w| w.model), Some("b".into()));
         assert!(q.answers().contains(&(t, None)));
+    }
+
+    /// The screen's pictures: each asked once, in the screen's order; one scrolled away is dropped (what is on
+    /// screen comes first), and asked again when it comes back without its picture; a drawn or failed one is not.
+    #[test]
+    fn the_screen_asks_for_what_it_shows() {
+        let want = |ms: &[&str]| -> Vec<Wanted> {
+            ms.iter()
+                .map(|m| Wanted {
+                    key: m.to_string(),
+                    model: m.to_string(),
+                    footprint: [1.0, 1.0],
+                })
+                .collect()
+        };
+        let none = |_: &str| false;
+        let mut q = ItemQueue::default();
+        q.show(&want(&["a", "b", "c"]), none);
+        q.show(&want(&["a", "b", "c"]), none);
+        assert_eq!(q.take_next().map(|w| w.model), Some("a".into()));
+        // Scrolled on: b and c gone, d and e in view; a (out) is still drawn, once.
+        q.show(&want(&["d", "a", "e"]), none);
+        q.drawn(None);
+        let mut order = Vec::new();
+        while let Some(w) = q.take_next() {
+            order.push(w.model.clone());
+            q.drawn(Some(Cell {
+                index: 0,
+                generation: 1,
+            }));
+        }
+        assert_eq!(order, ["d", "e"]);
+        // Back up: b's picture (never drawn) asked again; a failed, d drawn: neither asked again.
+        q.show(&want(&["a", "b", "d"]), |k| k == "d");
+        assert_eq!(q.take_next().map(|w| w.model), Some("b".into()));
+        q.drawn(None);
+        assert_eq!(q.take_next(), None);
+        // An evicted picture (no longer in the atlas) is asked again.
+        q.show(&want(&["d"]), none);
+        assert_eq!(q.take_next().map(|w| w.model), Some("d".into()));
     }
 
     /// The framing holds every corner at every angle inside the view with its margin, and a small thing gets the
