@@ -467,6 +467,19 @@ fn numbers(v: &serde_json::Value) -> Vec<f64> {
         .collect()
 }
 
+/// A second user of the set (the faces after the residents) is given the first's: no file fetched, the same clips.
+#[test]
+fn a_second_user_of_the_set_fetches_nothing_and_shares_its_clips() {
+    let first = characters(RecView::default(), false);
+    let mut files = Public::default();
+    let mut second = Characters::new(RecView::default(), assets(), Some(content()), false, false);
+    assert!(block_on(second.init(&mut files)));
+    assert!(files.fetched.is_empty(), "{:?}", files.fetched);
+    let (a, b) = (&first.set().unwrap().clips.0, &second.set().unwrap().clips.0);
+    assert!(!a.is_empty() && a.len() == b.len());
+    assert!(a.iter().zip(b).all(|((_, x), (_, y))| Rc::ptr_eq(x, y)));
+}
+
 /// The Babylon matrix maths the residents' code uses (`compose`, `multiply`, `rotation_of`, `bind_y`) against
 /// Babylon's own, number for number (`fixtures/babylon/residents.json`).
 #[test]
