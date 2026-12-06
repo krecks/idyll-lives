@@ -102,9 +102,10 @@ pub(super) fn close(a: f64, b: f64, digits: i32) -> bool {
 
 #[test]
 fn the_pitches_are_the_ts_ones() {
-    // Goldens: `Math.tan((d * Math.PI) / 180)` in bun for 34, 46, 20 and 30 degrees.
+    // Goldens: `Math.tan((d * Math.PI) / 180)` for 34, 46, 20 and 30 degrees, as `libm` (the wasm's) has
+    // them: 46° and 30° one ulp over macOS's (bun there).
     assert_eq!(tan_deg(34.0), 0.6745085168424267);
-    assert_eq!(tan_deg(46.0), 1.0355303137905691);
+    assert_eq!(tan_deg(46.0), 1.0355303137905694);
     assert_eq!(tan_deg(20.0), 0.36397023426620234);
-    assert_eq!(tan_deg(30.0), 0.5773502691896256);
+    assert_eq!(tan_deg(30.0), 0.5773502691896257);
 }

@@ -117,10 +117,10 @@ const WIN_INSET: f64 = 0.12;
 pub const HALF_WALL_HEIGHT: f64 = 1.05;
 const OVERHANG: f64 = 0.4;
 const ROOF_THICKNESS: f64 = 0.14;
-
+/// `Math.tan(deg * Math.PI / 180)`, as the TS writes a pitch; by `libm`, so the same on every platform and in the wasm.
 /// `Math.tan(deg * Math.PI / 180)`, as the TS writes a pitch.
 fn tan_deg(deg: f64) -> f64 {
-    (deg * std::f64::consts::PI / 180.0).tan()
+    libm::tan(deg * std::f64::consts::PI / 180.0)
 }
 /// The pitch of a roof without a style of its own: 34°.
 static PITCH: LazyLock<f64> = LazyLock::new(|| tan_deg(34.0));
