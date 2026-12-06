@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Idyll Lives</title>
+    <link rel="icon" href="data:," />
+    <!-- The Rust client's page (RUST-PLAN.md 1.5): static, so the loading bar paints at once; the one script line is
+         written by `cargo client-loader` into web/.rs/rs/index.html. Everything else is the shell's Rust. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #1f2a24;
+        color: #ece6d6;
+        font: 15px/1.4 system-ui, sans-serif;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 14px;
+      }
+      .track {
+        width: min(320px, 70vw);
+        height: 6px;
+        border-radius: 3px;
+        background: #ffffff1f;
+        overflow: hidden;
+      }
+      #bar {
+        width: 4%;
+        height: 100%;
+        background: #e9c97c;
+        transition: width 0.2s ease-out;
+      }
+      #say {
+        max-width: 30em;
+        margin: 0;
+        text-align: center;
+      }
+      #boot.refused .track {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="boot" role="status">
+      <div class="track"><div id="bar"></div></div>
+      <p id="say"></p>
+    </div>
+    <!-- client-loader -->
+  </body>
+</html>

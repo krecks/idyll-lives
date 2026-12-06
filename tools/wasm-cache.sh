@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
-# The game's three wasm packages (web/src/<pkg>/wasm-pkg: the simulation's, the sounds' and the voice's), built
-# once per content and kept: `bun run wasm`, `bun run sound` and `bun run voice:wasm` call it.
+# The game's three wasm packages (web/src/<pkg>/wasm-pkg: the simulation's, the sounds' and the voice's), and the
+# Rust client's six (web/.rs/pkg/<pkg>: client, shell, sw, audio, ml, simworker), built once per content and kept:
+# `bun run wasm`, `bun run sound`, `bun run voice:wasm` and `cargo client-loader` (`bun run rs`, `bun run rs:dev`)
+# call it.
 #
-#   tools/wasm-cache.sh sim|sound|voice     the package made ready in this checkout
-#   tools/wasm-cache.sh key sim|sound|voice the key it is kept under
+#   tools/wasm-cache.sh <pkg>     the package made ready in this checkout
+#   tools/wasm-cache.sh key <pkg> the key it is kept under
+#
+# The Rust client's packages build in LL_RS_PROFILE (release, the default, optimised by a native wasm-opt when one
+# is on PATH, else `cargo wasm-opt`; or client-dev, as built), the client with LL_RS_FEATURES (`bench`, `dev`).
+# The audio engine has no wasm-bindgen: its package is the bare module. The service worker's (sw) has wasm-bindgen's
+# classic no-modules glue: `cargo site` inlines both in the classic script `isolation-sw.js` (A-08).
 #
 # The key is a hash of everything the package is built from: the git trees of its crates and of the workspace's
 # Cargo.toml, Cargo.lock, .cargo/ and rust-toolchain.toml, the uncommitted changes to them and the untracked files
@@ -18,20 +25,63 @@ cd "$(dirname "$0")/.."
 
 mode=build
 if [ "${1:-}" = key ]; then mode=key; shift; fi
-pkg=${1:?usage: tools/wasm-cache.sh [key] sim|sound|voice}
+pkg=${1:?usage: tools/wasm-cache.sh [key] sim|sound|voice|client|shell|sw|audio|ml|simworker}
+profile=release features='' bindgen=1 rs=0
+# (Everything the client and the model runtime are built from: the client crates, their path dependencies, the wgpu patch.)
+client_inputs="crates/client crates/sound crates/voice crates/sim-core/src crates/sim-core/Cargo.toml patches"
 case "$pkg" in
   sim) crate=sim-wasm out=web/src/core/wasm-pkg inputs="crates/sim-core/src crates/sim-core/Cargo.toml crates/sim-wasm" ;;
   sound) crate=sound-wasm out=web/src/audio/wasm-pkg inputs="crates/sound crates/sound-wasm" ;;
   voice) crate=voice-wasm out=web/src/voice/wasm-pkg inputs="crates/voice crates/voice-wasm" ;;
-  *) echo "tools/wasm-cache.sh: no package $pkg (sim, sound or voice)" >&2; exit 2 ;;
+  client) crate=client rs=1 inputs=$client_inputs features=${LL_RS_FEATURES:-} ;;
+  shell) crate=client-shell rs=1 inputs="crates/client/shell crates/client/web" ;;
+  sw) crate=client-sw rs=1 inputs="crates/client/sw" ;;
+  audio) crate=audio-engine rs=1 bindgen=0 inputs="crates/client/audio-engine crates/sound" ;;
+  ml) crate=client-ml rs=1 inputs=$client_inputs ;;
+  simworker) crate=sim-worker rs=1 inputs="crates/sim-worker crates/sim-core/src crates/sim-core/Cargo.toml crates/client/base crates/client/web" ;;
+  *) echo "tools/wasm-cache.sh: no package $pkg (sim, sound, voice, client, shell, sw, audio, ml or simworker)" >&2; exit 2 ;;
 esac
+if [ "$rs" = 1 ]; then
+  out=web/.rs/pkg/$pkg
+  profile=${LL_RS_PROFILE:-release}
+  case "$profile" in release | client-dev) ;; *) echo "tools/wasm-cache.sh: LL_RS_PROFILE is release or client-dev, not $profile" >&2; exit 2 ;; esac
+fi
 # (What every package is built with besides its crates: the profiles, the locked versions, the simd128 flag, the toolchain.)
 inputs="$inputs Cargo.toml Cargo.lock .cargo rust-toolchain.toml"
 lib=${crate//-/_}
 
+# The native wasm-opt on PATH (`brew install binaryen`), not binaryen.js's script that `bun run` puts first; none: empty.
+native_wasm_opt() {
+  type -ap wasm-opt 2>/dev/null | grep -v node_modules | head -n 1 || true
+}
+wasm_opt=$([ "$rs" = 1 ] && [ "$profile" = release ] && native_wasm_opt || true)
+
+# The release optimisations of `cargo wasm-opt` (crates/tools/src/wasmopt.rs: -O3, no names or producers; never
+# -tnh/-iit, every panic is a trap), on file $1 in place.
+optimise() {
+  if [ -z "$wasm_opt" ]; then
+    cargo wasm-opt "$1"
+    return
+  fi
+  "$wasm_opt" --enable-simd --enable-bulk-memory --enable-bulk-memory-opt --enable-nontrapping-float-to-int \
+    --enable-sign-ext --enable-mutable-globals --enable-reference-types --enable-multivalue --enable-call-indirect-overlong \
+    -O3 --strip-debug --strip-producers "$1" -o "$1"
+}
+
 build() {
-  cargo build -p "$crate" --target wasm32-unknown-unknown --release --locked
-  wasm-bindgen "target/wasm32-unknown-unknown/release/$lib.wasm" --target web --out-dir "$1"
+  # shellcheck disable=SC2086
+  cargo build -p "$crate" --target wasm32-unknown-unknown --profile "$profile" --locked ${features:+--features "$features"}
+  local wasm=target/wasm32-unknown-unknown/$profile/$lib.wasm
+  mkdir -p "$1"
+  if [ "$bindgen" = 1 ]; then
+    # (The service worker's script is classic, so its glue is too.)
+    wasm-bindgen "$wasm" --target "$([ "$pkg" = sw ] && echo no-modules || echo web)" --out-dir "$1"
+    wasm=$1/${lib}_bg.wasm
+  else
+    cp "$wasm" "$1/"
+    wasm=$1/$lib.wasm
+  fi
+  if [ "$rs" = 1 ] && [ "$profile" = release ]; then optimise "$wasm"; fi
 }
 
 if [ "${LL_WASM_CACHE:-$([ -n "${CI:-}" ] && echo 0 || echo 1)}" = 0 ] && [ "$mode" = build ]; then
@@ -49,6 +99,8 @@ key=$(
     git ls-files --others --exclude-standard -- $inputs | while read -r f; do echo "$f $(git hash-object "$f")"; done
     rustc -V
     wasm-bindgen -V
+    echo "profile=$profile features=$features"
+    if [ "$rs" = 1 ] && [ "$profile" = release ]; then if [ -n "$wasm_opt" ]; then "$wasm_opt" --version; else echo binaryen.js; fi; fi
     # (This script too: its build commands.)
     cat tools/wasm-cache.sh
   } | sha256 | cut -c1-24

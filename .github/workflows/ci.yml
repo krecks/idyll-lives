@@ -9,14 +9,11 @@
 # pages.yml, run by hand or on a tag; it runs none of these tests again, and publishes only once this
 # workflow has passed on the same commit (on a tag, the tag's own run).
 #
-# Four jobs, run on the self-hosted runner (`self-hosted, Linux, X64`; tools/ci-runner.sh readies it
-# for each: Rust, and target/ linked to a build kept on the machine and shared by every job). With
-# one runner they go one after another; a second runner registered with the same labels takes them
-# side by side again (the generated worlds alone take 12 to 18 minutes on GitHub's runners, every
-# one a Big one), on the same machine only with a CI_TARGET_DIR of its own (tools/ci-runner.sh).
-# `changes` and `test` only read the trees and the results, and stay on GitHub's runners, so the
-# decision and the verdict don't queue behind the work. `test` waits for the four
-# and passes only when all four did (the generated worlds skipped counts as passed where they don't
+# Five jobs (rust, generated, web, tools, client), on GitHub's runners (the self-hosted one is gone,
+# 2026-12-06: its 30 GB disk filled up); tools/ci-runner.sh readies each: Rust, and the space the
+# runner's unused toolkits take freed for the build. Each job builds from nothing (no kept build), hence
+# the longer timeouts. `changes` and `test` only read the trees and the results. `test` waits for the five
+# and passes only when all five did (the generated worlds skipped counts as passed where they don't
 # run): the name the main branch's ruleset requires.
 #
 # The repository is public, so a pull request from a fork runs its own code on that machine: the
@@ -75,9 +72,11 @@ jobs:
       rust: ${{ steps.map.outputs.rust }}
       web: ${{ steps.map.outputs.web }}
       tools: ${{ steps.map.outputs.tools }}
+      client: ${{ steps.map.outputs.client }}
       rust-key: ${{ steps.map.outputs.rust-key }}
       web-key: ${{ steps.map.outputs.web-key }}
       tools-key: ${{ steps.map.outputs.tools-key }}
+      client-key: ${{ steps.map.outputs.client-key }}
     steps:
       # (A pull request's merge commit and its parents: the base it was merged onto is the first.)
       - uses: actions/checkout@v7
@@ -101,7 +100,7 @@ jobs:
             tools/ci-changes.sh all > jobs
           fi
           if [ "$EVENT" = pull_request ] || { [ "$EVENT" = push ] && [ "$REF" = refs/heads/main ]; }; then
-            for job in rust web tools; do echo "$job-key=$(tools/ci-changes.sh key "$job")" >> jobs; done
+            for job in rust web tools client; do echo "$job-key=$(tools/ci-changes.sh key "$job")" >> jobs; done
           fi
           cat jobs
           cat jobs >> "$GITHUB_OUTPUT"
@@ -113,8 +112,8 @@ jobs:
     needs: changes
     # (Anything but a plain "false" runs it.)
     if: needs.changes.outputs.rust != 'false'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 30
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       # Passed on these very files before (see the top): the steps below are skipped.
       - name: Passed before
@@ -130,7 +129,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.passed.outputs.cache-hit != 'true'
 
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
 
@@ -145,6 +144,11 @@ jobs:
       - name: Simulation tests
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-local.sh sim
+
+      # The Rust client's crates (crates/client/*, sim-worker): their tests; fmt and clippy above cover them.
+      - name: Rust client tests
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: tools/ci-local.sh clients
 
       # Passed: the hash kept for the next run on the same files.
       - name: Remember the pass
@@ -162,12 +166,12 @@ jobs:
   generated:
     name: Generated houses and worlds
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 40
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         run: tools/ci-runner.sh
 
       # Bun runs the sample makers.
@@ -188,7 +192,7 @@ jobs:
     name: Clips and renderer tests
     needs: changes
     if: needs.changes.outputs.web != 'false'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       # (As in `rust`.)
@@ -207,7 +211,7 @@ jobs:
 
       # Bun runs the clip check (no packages) and the renderer's checks; Rust builds the sounds' wasm
       # for them (small: about 20 s from a warm build).
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
       # Must match the wasm-bindgen crate version in Cargo.lock.
@@ -251,8 +255,8 @@ jobs:
     name: Tools, object sizes, uses and models
     needs: changes
     if: needs.changes.outputs.tools != 'false'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 30
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       # (As in `rust`.)
       - name: Passed before
@@ -268,7 +272,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.passed.outputs.cache-hit != 'true'
 
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
 
@@ -343,13 +347,67 @@ jobs:
           path: .ci-passed
           key: ci-passed-tools-${{ needs.changes.outputs.tools-key }}
 
+  # The Rust client's wasm modules as the release builds them (client, shell, sw, audio, ml, simworker; tools/wasm-cache.sh,
+  # kept on the machine by the module's inputs, so an unchanged module costs a copy) and held to their size budgets
+  # (tools/ci-wasm-size.sh: client.wasm 10 MB gzip and 30 MB raw, shell 90 KB, ...; a module that grows more than 2 % over
+  # tools/wasm-size-baseline.txt fails until the baseline moves in the same pull request, with its `twiggy top`). The
+  # optimiser is binaryen's native wasm-opt (tools/ci-binaryen.sh), the one pages.yml uses. The crates' tests are the rust
+  # job's. A GPU smoke job is not here: the runner has none (render-plan/notes/T-05.md).
+  client:
+    name: Rust client wasm and size budgets
+    needs: changes
+    if: needs.changes.outputs.client != 'false'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - name: Passed before
+        id: passed
+        if: needs.changes.outputs.client-key != ''
+        continue-on-error: true
+        uses: actions/cache/restore@v6
+        with:
+          path: .ci-passed
+          key: ci-passed-client-${{ needs.changes.outputs.client-key }}
+          lookup-only: true
+
+      - uses: actions/checkout@v7
+        if: steps.passed.outputs.cache-hit != 'true'
+
+      - name: Rust toolchain and disk space
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: tools/ci-runner.sh
+      - name: Native wasm-opt
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: tools/ci-binaryen.sh
+      - uses: taiki-e/install-action@v2
+        if: steps.passed.outputs.cache-hit != 'true'
+        with:
+          tool: wasm-bindgen-cli@0.2.130
+
+      - name: Wasm modules and size budgets
+        if: steps.passed.outputs.cache-hit != 'true'
+        # (CI sets $CI, which turns tools/wasm-cache.sh's kept builds off: on this machine they are the point.)
+        env:
+          LL_WASM_CACHE: '1'
+        run: tools/ci-local.sh wasm
+
+      - name: Remember the pass
+        if: steps.passed.outputs.cache-hit != 'true' && needs.changes.outputs.client-key != ''
+        run: mkdir -p .ci-passed && echo "${{ github.sha }} run ${{ github.run_id }}" > .ci-passed/client
+      - uses: actions/cache/save@v6
+        if: steps.passed.outputs.cache-hit != 'true' && needs.changes.outputs.client-key != ''
+        continue-on-error: true
+        with:
+          path: .ci-passed
+          key: ci-passed-client-${{ needs.changes.outputs.client-key }}
+
   # The check the main branch's ruleset requires: every job the change touches passed (one failed
-  # or cancelled fails it), and the others were skipped: rust, web and tools where `changes` said so,
+  # or cancelled fails it), and the others were skipped: rust, web, tools and client where `changes` said so,
   # the generated worlds but on a tag or by hand. `changes` itself failing fails it: then nothing is
   # known to be unaffected.
   test:
     name: test
-    needs: [changes, rust, generated, web, tools]
+    needs: [changes, rust, generated, web, tools, client]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -363,10 +421,12 @@ jobs:
           WEB_RUN: ${{ needs.changes.outputs.web }}
           TOOLS: ${{ needs.tools.result }}
           TOOLS_RUN: ${{ needs.changes.outputs.tools }}
+          CLIENT: ${{ needs.client.result }}
+          CLIENT_RUN: ${{ needs.changes.outputs.client }}
           GENERATED: ${{ needs.generated.result }}
           GENERATED_RUN: ${{ startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' }}
         run: |
-          echo "changes: $CHANGES; rust: $RUST (to run: $RUST_RUN), web: $WEB (to run: $WEB_RUN), tools: $TOOLS (to run: $TOOLS_RUN), generated: $GENERATED (to run: $GENERATED_RUN)"
+          echo "changes: $CHANGES; rust: $RUST (to run: $RUST_RUN), web: $WEB (to run: $WEB_RUN), tools: $TOOLS (to run: $TOOLS_RUN), client: $CLIENT (to run: $CLIENT_RUN), generated: $GENERATED (to run: $GENERATED_RUN)"
           test "$CHANGES" = success || { echo "::error::changes: $CHANGES"; exit 1; }
           # To run: passed (a pass remembered counts); not: skipped. Neither "true" nor "false": failed.
           ran() {
@@ -379,4 +439,5 @@ jobs:
           ran rust "$RUST" "$RUST_RUN"
           ran web "$WEB" "$WEB_RUN"
           ran tools "$TOOLS" "$TOOLS_RUN"
+          ran client "$CLIENT" "$CLIENT_RUN"
           ran generated "$GENERATED" "$GENERATED_RUN"

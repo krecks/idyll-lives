@@ -19,7 +19,10 @@
  * With `--shots …,layout`, in step 2, a scripted session in the layout editor (`--layout zones,streets`): the zone
  * brush (`zones`: a stroke of homes beside a street, the frames meanwhile, undone and painted again; zones painted
  * far from any street, hatched; a stroke erased; Clear zones and its undo), then the Street tool (`streets`, below):
- * a street drawn shows as a road at once, a refused bend says why. Each step shot at the edit sizes.
+ * a street drawn shows as a road at once, a refused bend says why; then "Move the town" (`move`): its box's ghost under
+ * the pointer over open land, Escape puts it down, a click asks first while the layout has edits ("Keep my layout"
+ * keeps it), then lays the streets out again round the spot (how long that took said). Each step shot at the edit
+ * sizes.
  *
  * With `--shots …,edit`, between steps 3 and 4, a scripted edit session in step 3's town editor
  * (`web/src/ui/townedit/`), each step shot at the edit sizes (`--edit-sizes`): a lot picked, removed,
@@ -52,27 +55,42 @@
  *   bun tools/bench/create.mjs [options]
  *     --sizes 2380x1546,1920x1080,740x1000   window sizes (CSS px)
  *     --renderers webgpu,webgl               the page's renderer (`?renderer=webgl`)
- *     --seed 7                               the page's Math.random seed (the same world in every run)
+ *     --seed 7                               the page's Math.random seed (the same world in every run; the Rust
+ *                                            client's New game dice by `?random=`, drawn the same way)
  *     --world country --options town=city    step 1's place and options (the URL's `?world=`, `?options=`)
- *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed)
- *     --shots 1,2,3,4                        the steps shot (the others only gone through); `layout`: step 2's layout
- *                                            session; `edit`: step 3's edit session
+ *     --code river-mhs-k2x9q                 the world's code instead (the URL's `?code=`; a bare number: the land's seed);
+ *                                            after step 1's arrow key it is typed back into the code field, so step 2
+ *                                            lays out the same world on either client (the new place's seed is each
+ *                                            client's own dice: the TS's its page's Math.random)
+ *     --shots 1,2,3,4                        the steps shot (`5`: step 5 after the third card's Play, once) (the others only gone through); `layout`: step 2's layout
+ *                                            session; `edit`: step 3's edit session; `lot` (with `5`): step 5's first house for
+ *                                            sale in the list chosen and shot, then with "An empty lot", then as the house
+ *                                            with another garden size (each once the stage has drawn it again: U-07R);
+ *                                            `--home <address>` that house (the same on both clients for a pair)
  *     --stay                                 step 1's place kept as given (no arrow key down the place grid: a place's
  *                                            own options would replace `--options`; the village edits want a large land)
  *     --edit-sizes 1920x1080,740x1000        the edit session's shots' sizes (it runs at the first)
- *     --layout zones,streets                 the layout session's parts: the zone brush, the Street tool
+ *     --layout zones,streets                 the layout session's parts: the zone brush, the Street tool (`move`: Move
+ *                                            the town, last; asked for alone, as it lays the town out elsewhere)
  *     --edit lots,buildup,villages           the edit session's parts: the lot edits above, build-up, villages (`streets`:
  *                                            the Street tool there too)
  *     --keep-place                           no arrow key in step 1's place grid: the place asked for (`--code`) kept
+ *     --thread main                          `--client rs`: the client on the page's main thread (default its worker)
+ *     --wind 12                              the wind's clock held at 12 s on either client (`?wind=`, a dev page or a bench
+ *                                            build): the grass's gusts and the plants' sway in the same places in both
+ *                                            clients' pictures (default: each page's own clock)
+ *     --query 'diag=albedo'                  more URL flags for the page, either client (a pass left out to compare)
+ *     --draft                                step 3's town as the generator built it (`__townEditor.draft`) into
+ *                                            `<out>/draft.json`, to compare the two clients' towns (`--shots` as wanted)
  *     --headed                               in a window (default headless: the real GPU either way)
  *     --port 5184 | --url <u>                a dev server on the port (started if none answers), or one already running
  *     --out <dir>                            default bench-results/create-<time>/
  *
  * Needs Playwright like render.mjs (`PLAYWRIGHT=<path to playwright/index.mjs>`).
  */
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
+import { benchContext, CLIENT, devServer, launch, ROOT, seeded } from './lib/browser.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
 const args = process.argv.slice(2);
@@ -86,7 +104,8 @@ const sizes = flag('sizes', '2380x1546,1920x1080,740x1000')
   .split(',')
   .map((s) => s.split('x').map(Number))
   .map(([width, height]) => ({ width, height }));
-const renderers = flag('renderers', 'webgpu,webgl').split(',');
+// (The Rust client is WebGPU only.)
+const renderers = flag('renderers', CLIENT === 'rs' ? 'webgpu' : 'webgpu,webgl').split(',');
 const seed = Number(flag('seed', '7'));
 // (None given: step 1 as a player gets it, the URL without them.)
 const made = worldFlags(flag, null);
@@ -98,13 +117,33 @@ const editSizes = flag('edit-sizes', '1920x1080,740x1000')
   .map(([width, height]) => ({ width, height }));
 const editParts = new Set(flag('edit', 'lots,buildup,villages').split(','));
 const layoutParts = new Set(flag('layout', 'zones,streets').split(','));
-const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : ''];
+// (`--wind <s>`: the wind's clock held on either client, `?wind=`: the gusts in the same places on both pictures.)
+const wind = flag('wind', null);
+const worldQuery = [made.world ? `world=${made.world}` : '', made.query ? `options=${made.query}` : '', code ? `code=${encodeURIComponent(code)}` : '', wind !== null ? `wind=${Number(wind)}` : '', flag('query', '')];
 const port = Number(flag('port', '5184'));
 const stamp = new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[:T]/g, '-');
 const out = flag('out', join(ROOT, 'bench-results', `create-${stamp}`));
 mkdirSync(out, { recursive: true });
 
 const { url: base, stop } = await devServer({ url: flag('url', null), port });
+/**
+ * `--client rs`: the Rust client's page (`/rs/`, a bench build: `cargo client-loader --dev --bench`), its models from
+ * `cargo assets`' output (web/.assets/out) as `rs-newgame.mjs` serves them. Its stage (steps 3 to 5) is moved by the
+ * player's own drags, wheel and Home key (`closeToRs`); what reads the TS's internals (`__townEditor`, the stream's state)
+ * is skipped and said.
+ */
+const rs = CLIENT === 'rs';
+const files = rs
+  ? Bun.serve({
+      port: 0,
+      fetch(request) {
+        const path = decodeURIComponent(new URL(request.url).pathname);
+        const file = Bun.file(join(ROOT, 'web/.assets/out', path));
+        const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+        return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+      },
+    })
+  : null;
 
 /** A step's world made and built: its way on (`label`, a pattern) can be pressed. */
 const enabled = (page, label) => page.waitForFunction((src) => [...document.querySelectorAll('button')].some((b) => new RegExp(src).test(b.textContent ?? '') && !b.disabled), label.source, { timeout: 120_000, polling: 100 });
@@ -272,26 +311,26 @@ function benchHelpers() {
             if (!g || !a || !b) return null;
             const perPx = ed().scale?.(p.x, p.y) ?? Math.hypot(b.x - a.x, b.z - a.z) / 8;
             const pull = streetTool.pullAt(d, [g.x, g.z], streetTool.pullReach(perPx), 'street', k ? pts[0] : undefined);
-            if (k && pull.pull && !live.liveStreet(d, t, [...pts, pull.at], 'street', true).why) return null;
+            if (k && pull.pull && !live.liveStreet(d, t, [...pts, pull.at], { kind: 'street' }).why) return null;
             pts.push(k ? [g.x, g.z] : pull.at);
           }
           return pts;
         };
         /** The live street through `pts` if it is what is wanted (`drawStreet`'s own time on it, `ms`, for a street drawn), else null. */
         const judge = (pts) => {
-          const v = live.liveStreet(d, t, pts, 'street', true);
+          const v = live.liveStreet(d, t, pts, { kind: 'street' });
           if (area !== undefined && v.area !== area) return null;
           if (what === 'tight') return v.why === 'it bends tighter than 9 m' ? v : null;
           if (what === 'steep') {
             // (One that may be drawn, a street to another road or a short dead end, for the settle to refuse.)
             if (!v.steep || v.why || v.bridges.length || (v.open && !v.reached)) return null;
-            const e = live.verdictOf(d, t, ed().content, pts, 'street', true, 1);
+            const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
             return 'draft' in e ? v : null;
           }
           if (v.why || !v.reached || v.end?.kind !== 'join' || (what === 'bridge') !== v.bridges.length > 0) return null;
           // (`join-any`: a street to another road that may clear what is in its way, where none runs over open land.)
           const t0 = performance.now();
-          const e = live.verdictOf(d, t, ed().content, pts, 'street', true, 1);
+          const e = live.verdictOf(d, t, ed().content, pts, { kind: 'street' }, 1);
           const ms = performance.now() - t0;
           return 'draft' in e && (what !== 'join' || e.cleared.lots.length === 0) ? { ...v, ms } : null;
         };
@@ -542,12 +581,63 @@ function benchHelpers() {
         const areas = e.draft.open?.areas ?? [];
         const target = e.step === 'layout' ? app.layout : app.world;
         const shown = target?.draft?.open?.areas ?? [];
-        return { step: e.step, hint: e.hintText, note: e.note, settling: e.settling, timings: [...e.timings], blocking: e.issues.blocking.map((i) => i.text), warnings: e.issues.warnings.length, edits: e.edits, selected: e.selected, slots: e.draft.slots.length, roads: e.draft.roads.length, areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z })), shownAreas: shown.length, edited: target?.edited, worldKey: app.world?.key ?? null };
+        return { step: e.step, hint: e.hintText, note: e.note, settling: e.settling, timings: [...e.timings], blocking: e.issues.blocking.map((i) => i.text), warnings: e.issues.warnings.length, edits: e.edits, selected: e.selected, slots: e.draft.slots.length, roads: e.draft.roads.length, areas: areas.map((a) => ({ name: a.name, x: a.x, z: a.z })), shownAreas: shown.length, edited: target?.edited, worldKey: app.world?.key ?? null, layoutEdits: app.layout?.history?.edits ?? null, layoutRoads: app.layout ? (app.layout.history?.draft ?? app.layout.plan ?? app.layout.proposal.plan).roads.length : null };
       },
     };
     return true;
   })();
 }
+
+/**
+ * Until the editor is no longer settling (the town brought up to date with the edits), polled from here: a
+ * `waitForFunction` with an async predicate takes its Promise for a truthy answer and returns at once. False after
+ * `ms`.
+ */
+async function untilSettled(page, ms = 60_000) {
+  const until = Date.now() + ms;
+  while (Date.now() < until) {
+    const settling = await page.evaluate(async () => await (window.__townEditor.settling?.call?.(window.__townEditor) ?? window.__townEditor.settling));
+    if (!settling) return true;
+    await page.waitForTimeout(50);
+  }
+  return false;
+}
+
+/**
+ * `benchHelpers` on the Rust client (`--client rs`): the same `window.__bench`, each helper worked out in the client
+ * over the editor's plan (`__townEditor.bench(name, args)`, U-07D), the frames the client's own (`startFrames`,
+ * `stopFrames`).
+ */
+function benchHelpersRs() {
+  const ed = window.__townEditor;
+  const call = (name) => (...args) => ed.bench(name, args);
+  window.__bench = Object.fromEntries(['lot', 'road', 'spots', 'stroke', 'buildable', 'civicSpots', 'villageSpots', 'village', 'villageMoves', 'zoneStroke', 'zones', 'built'].map((n) => [n, call(n)]));
+  Object.assign(window.__bench, { startFrames: () => ed.startFrames(), stopFrames: () => ed.stopFrames(), state: () => ed.state() });
+  return true;
+}
+
+/**
+ * The editor's own work per pointer move over `points` (the tool in hand's `hover`, timed in the page; the Rust client
+ * times its own: `__townEditor.hover`).
+ */
+const hoverWork = (page, points) =>
+  page.evaluate(
+    async ([pts, rs]) => {
+      if (rs) return window.__townEditor.hover(pts);
+      const tool = window.__townEditor.stageTool;
+      const times = [];
+      for (let k = 0; k < 5; k++)
+        for (const p of pts) {
+          const t0 = performance.now();
+          tool.hover(p.x + k, p.y);
+          times.push(performance.now() - t0);
+        }
+      times.sort((a, b) => a - b);
+      const q = (k) => times[Math.min(times.length - 1, Math.floor(times.length * k))] ?? 0;
+      return { each: times.reduce((a, b) => a + b, 0) / (times.length || 1), median: q(0.5), p95: q(0.95), max: times[times.length - 1] ?? 0 };
+    },
+    [points, rs],
+  );
 
 /**
  * A scripted session in the step's editor (see the top of this file): step 2's layout (`step` 'layout': the zone
@@ -561,12 +651,13 @@ function benchHelpers() {
  * `menuScene.reframe` takes it back.
  */
 async function closeTo(page, at, metres, tilt = 0) {
+  if (rs) return closeToRs(page, at, metres, tilt);
   const ok = await page.evaluate(
     async ([at, metres, tilt]) => {
       const { menuScene } = await import('/src/game/menuScene.ts');
       let p = at;
       if (at === 'centre') {
-        const d = window.__townEditor?.draft;
+        const d = await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft);
         const mid = (s) => (s.facing % 2 ? [s.x + s.d / 2, s.z + s.w / 2] : [s.x + s.w / 2, s.z + s.d / 2]);
         // (The compact shops and cafés of the high street, shoulder to shoulder: `places.ts` `ZONE`'s `compact`.)
         const over = (d?.slots ?? []).filter((s) => (s.area ?? 0) === 0 && /^(shopTiny|cafeTiny|restaurantSmall)$/.test(s.template) && s.upper?.startsWith('over:')).map(mid);
@@ -592,21 +683,147 @@ async function closeTo(page, at, metres, tilt = 0) {
       return true;
     },
     [at, metres, tilt],
-  );
+  ).catch(() => (console.log('create: step 3 close-ups need the dev server (its menuScene module): skipped'), null));
+  if (ok === null) return false;
   // (The camera glides there.)
   await page.waitForTimeout(3000);
   return ok;
 }
 
-/** In the page: the camera back to the step's own shot. */
-const reframe = (page) => page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0));
+/** A drag on the page from `a` to `b` (CSS px) with `button`, as a player's. */
+async function dragBy(page, a, b, button) {
+  await page.mouse.move(a[0], a[1]);
+  await page.mouse.down({ button });
+  await page.mouse.move(b[0], b[1], { steps: 12 });
+  await page.mouse.up({ button });
+}
+
+/**
+ * `closeTo` on the Rust client (`--client rs`), by the player's own moves on its stage (U-07B): the stage says where the
+ * main town's centre is on screen, how far the camera is, and the box its shots frame (`__shell.setup.stage`); the
+ * right button drags the centre to the middle of that box, the middle button tilts it (`TILT_PX` 0.005 a px) and the
+ * wheel zooms in at it (`exp(-deltaY · 0.0015)`). `'centre'`, or a ground point (where the town editor says it is).
+ */
+async function closeToRs(page, at, metres, tilt) {
+  // (A ground point `[x, z]` is where the town editor says it is on screen, U-07D; else the main town's centre.)
+  const where = (s) => (Array.isArray(at) ? page.evaluate((p) => window.__townEditor?.bench?.('screen', p).then((v) => v && [v.x, v.y]), at).catch(() => null) : s?.centre);
+  const stage = async () => {
+    const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
+    return s && { ...s, centre: await where(s) };
+  };
+  const s = await stage();
+  if ((at !== 'centre' && !Array.isArray(at)) || !s?.up || !s.centre || !s.distance) return false;
+  // (A tag takes the pointer and the wheel, as on the TS: each gesture starts at the nearest point with no tag on it.)
+  const bare = (at) =>
+    page.evaluate(([x, y]) => {
+      for (let r = 0; r <= 240; r += 8) {
+        for (let a = 0; a < (r ? 16 : 1); a++) {
+          const p = [x + r * Math.cos((a * Math.PI) / 8), y + r * Math.sin((a * Math.PI) / 8)];
+          if (document.elementFromPoint(p[0], p[1])?.tagName === 'CANVAS') return p;
+        }
+      }
+      return [x, y];
+    }, at);
+  // (The pointer on a lot hovers it, and the hovered lot's tag comes first: it may come up under the pointer a frame or
+  // two later, and take the press or the wheel (as the TS's tags do). So the pointer is put on a bare point, given
+  // those frames, and moved to the nearest bare point again while a tag has come up under it.)
+  const rest = async (at) => {
+    let p = await bare(at);
+    for (let k = 0; k < 8; k++) {
+      await page.mouse.move(p[0], p[1]);
+      await page.waitForTimeout(250);
+      const over = await page.evaluate(([x, y]) => {
+        const e = document.elementFromPoint(x, y);
+        return e?.tagName === 'CANVAS' ? null : (e?.textContent ?? '').trim().slice(0, 40) || e?.tagName || '?';
+      }, p);
+      if (!over) return p;
+      console.log(`create: a tag came up under the pointer at ${p.map(Math.round)} ("${over}"): moved off it`);
+      p = await bare(p);
+    }
+    return p;
+  };
+  const [l, t, r, b] = s.box;
+  const mid = [(l + r) / 2, (t + b) / 2];
+  const from = await rest(s.centre);
+  await dragBy(page, from, [mid[0] + from[0] - s.centre[0], mid[1] + from[1] - s.centre[1]], 'right');
+  if (tilt) {
+    const turn = await rest(mid);
+    await dragBy(page, turn, [turn[0], turn[1] - tilt / 0.005], 'middle');
+  }
+  await page.waitForTimeout(400);
+  const now = await stage();
+  const m = await rest(now?.centre ?? mid);
+  await page.mouse.wheel(0, -Math.log(now.distance / metres) / 0.0015);
+  // (The camera glides there.)
+  await page.waitForTimeout(3000);
+  const after = await stage();
+  if (!(after?.distance < now.distance * 0.5)) console.log(`create: the wheel at ${m.map(Math.round)} left the camera at ${Math.round(after?.distance)} m (from ${Math.round(now.distance)} m)`);
+  return !!after?.distance && after.distance < now.distance * 0.5;
+}
+
+/** In the page: the camera back to the step's own shot (the Rust client's: its Home key). */
+const reframe = (page) => (rs ? page.keyboard.press('Home') : page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.reframe(0)).catch(() => page.keyboard.press('Home')));
+
+/**
+ * `--client rs`: step 4's cards (scrolled to their end for the narrow shot) back to the top by the wheel: the mirror holds
+ * no scroll of its own and gives a card scrolled out of view no size.
+ */
+async function cardsTop(page, wanted = null) {
+  if (!rs) return;
+  const cards = await page.locator('.offer .cards').boundingBox();
+  if (!cards) return;
+  await page.mouse.move(cards.x + cards.width / 2, cards.y + cards.height / 2);
+  await page.mouse.wheel(0, -20_000);
+  await page.waitForTimeout(500);
+  // (Then down a little at a time until `wanted` has a size: in view.)
+  for (let k = 0; wanted && k < 30; k++) {
+    const box = await wanted.boundingBox().catch(() => null);
+    if (box?.width && box.height && box.y + box.height <= cards.y + cards.height) return;
+    await page.mouse.wheel(0, 60);
+    await page.waitForTimeout(150);
+  }
+}
+
+/**
+ * `--client rs`: an element of the side panel scrolled out of its view is brought into it before a click, by the wheel
+ * over the panel. (The TS panel is a DOM scroll area Playwright scrolls itself; the Rust client's mirror gives a clipped
+ * element no size, `layout::clipped`: so the tool scrolls the drawn panel as a player would.) Selectors unchanged.
+ */
+function revealOnClick(page) {
+  const proto = Object.getPrototypeOf(page.locator('body'));
+  if (proto.__revealing) return;
+  proto.__revealing = true;
+  const click = proto.click;
+  proto.click = async function (options) {
+    for (let k = 0, moved = false; k < 16; k++) {
+      const box = await this.boundingBox().catch(() => null);
+      if (!box) break;
+      if (box.width > 0 && box.height > 0) {
+        // (Scrolled: the mirror follows the drawn panel within a frame or two; clicked once it stands still.)
+        if (!moved) break;
+        await this.page().waitForTimeout(200);
+        const again = await this.boundingBox().catch(() => null);
+        if (again && again.y === box.y) break;
+        continue;
+      }
+      moved = true;
+      const panel = await this.page().locator('.side .panel').boundingBox().catch(() => null);
+      if (!panel) break;
+      await this.page().mouse.move(panel.x + panel.width / 2, panel.y + panel.height / 2);
+      await this.page().mouse.wheel(0, box.y <= panel.y + 2 ? -240 : 240);
+      await this.page().waitForTimeout(150);
+    }
+    return click.call(this, options);
+  };
+}
 
 async function editSession(page, renderer, shootAs, setStep, step, parts) {
   setStep(step);
+  if (rs) revealOnClick(page);
   const [first] = editSizes;
   await page.setViewportSize(first);
   await page.waitForTimeout(2500);
-  await page.evaluate(benchHelpers);
+  await page.evaluate(rs ? benchHelpersRs : benchHelpers);
   const bench = (fn, arg) => page.evaluate(fn, arg);
   const state = () => bench(() => window.__bench.state());
   let n = 0;
@@ -629,10 +846,12 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
   /** The town (or the layout) settled again with the edits (the editor no longer settling); its settle's timing said. */
   const built = async (what) => {
     const t0 = Date.now();
-    await page.waitForFunction(() => !window.__townEditor.settling, null, { timeout: 60_000, polling: 50 }).catch(() => fault(`${renderer} edit: ${what}: the town not built again within 60 s`));
+    if (!(await untilSettled(page))) fault(`${renderer} edit: ${what}: the town not built again within 60 s`);
     const s = await state();
     const last = s.timings[s.timings.length - 1];
-    if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)`);
+    if (last) console.log(`create: ${renderer} edit ${what}: built again ${Math.round(last.fromEdit)} ms after the edit (the pause, then settle ${Math.round(last.settle)} ms, town shown ${Math.round(last.show)} ms; waited ${Date.now() - t0} ms)${s.layoutEdits != null ? `; the layout ${s.layoutEdits} edits, ${s.layoutRoads} roads` : ''}`);
+    // (The Rust client shows the town from the settled draft, its game starting behind it: shot once that is in.)
+    for (let i = 0; i < 200 && (await state()).behind; i++) await page.waitForTimeout(50);
     return s;
   };
   const tool = async (id) => {
@@ -692,12 +911,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       await tool('lot');
       const f = await along();
       // The editor's own work per pointer move (the lot fitted, its ghost made and handed to the renderer), apart from the frame.
-      const each = await bench((pts) => {
-        const tool = window.__townEditor.stageTool;
-        const t0 = performance.now();
-        for (let k = 0; k < 5; k++) for (const p of pts) tool.hover(p.x + k, p.y);
-        return (performance.now() - t0) / (pts.length * 5);
-      }, spots);
+      const each = (await hoverWork(page, spots)).each;
       console.log(`create: ${renderer} edit: frames while the lot's ghost follows the pointer: ${line(f)} (with no tool in hand: ${line(bare)}); the editor's own work ${each.toFixed(2)} ms a pointer move`);
     }
     let placed = false;
@@ -733,8 +947,8 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       const had = (await state()).slots;
       await page.mouse.click(p.x, p.y);
       await page.waitForTimeout(200);
-      flats = await page.evaluate((had) => {
-        const s = window.__townEditor.draft.slots;
+      flats = await page.evaluate(async (had) => {
+        const s = (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).slots;
         return s.length === had + 1 && s.at(-1).kind === 'flats' ? { name: s.at(-1).name, x: s.at(-1).x, z: s.at(-1).z, w: s.at(-1).w, d: s.at(-1).d, facing: s.at(-1).facing } : null;
       }, had);
       break;
@@ -799,7 +1013,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       await field.fill('Bench Street');
       await field.press('Enter');
       await page.waitForTimeout(250);
-      const named = await page.evaluate(() => window.__townEditor.draft.roads.some((r) => r.name === 'Bench Street'));
+      const named = await page.evaluate(async () => (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).roads.some((r) => r.name === 'Bench Street'));
       if (!named) fault(`${renderer} edit: ${street.name} not renamed (${(await state()).note})`);
       await shots('rename');
     } else fault(`${renderer} edit: no street on screen`);
@@ -836,22 +1050,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       return bench(() => window.__bench.stopFrames());
     };
     /** The editor's own work per pointer move along `a` to `b` (the street worked out, its ghost made and handed to the renderer). */
-    const perMove = (a, b) =>
-      bench(
-        ([a, b]) => {
-          const tool = window.__townEditor.stageTool;
-          const n = 60;
-          const times = [];
-          for (let k = 0; k <= n; k++) {
-            const t0 = performance.now();
-            tool.hover(a.x + ((b.x - a.x) * k) / n, a.y + ((b.y - a.y) * k) / n);
-            times.push(performance.now() - t0);
-          }
-          times.sort((x, y) => x - y);
-          return { median: times[n >> 1], p95: times[Math.floor(n * 0.95)], max: times[n] };
-        },
-        [a, b],
-      );
+    const perMove = (a, b) => hoverWork(page, Array.from({ length: 61 }, (_, k) => ({ x: a.x + ((b.x - a.x) * k) / 60, y: a.y + ((b.y - a.y) * k) / 60 })));
     /** The Street tool taken again: a street half drawn dropped. */
     const anew = async () => {
       await tool('select');
@@ -907,7 +1106,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       if (way) {
         await draw(way, 'street-oneway');
         const road = (await state()).selected;
-        const roadOf = () => (road?.kind === 'road' ? bench((r) => window.__townEditor.draft.roads[r], road.road) : null);
+        const roadOf = () => (road?.kind === 'road' ? bench(async (r) => (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).roads[r], road.road) : null);
         const picked = await roadOf();
         if (!picked?.oneway) fault(`${renderer} edit one-way: drawn two-way (${JSON.stringify(picked?.oneway)})`);
         const clear = page.locator('[role="switch"][aria-label="Clear what\'s in the way of it wider"]');
@@ -1104,7 +1303,7 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
       const now = await counts();
       // (A civic place is a lot of its own, and its place: no building.)
       if (now.lots !== had.lots + 1 || now.places !== had.places + 1 || now.buildings !== had.buildings) fault(`${renderer} edit civic: ${now.lots - had.lots} lots, ${now.buildings - had.buildings} buildings and ${now.places - had.places} places added (${(await state()).note})`);
-      const named = await page.evaluate(() => window.__townEditor.draft.open.places.at(-1)?.name);
+      const named = await page.evaluate(async () => (await (await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft)).open.places.at(-1))?.name);
       console.log(`create: ${renderer} edit civic: "${s.hint}" in ${p.village}: ${named}`);
       await page.mouse.move(p.x + 200, p.y + 120, { steps: 3 });
       await shots('civic');
@@ -1216,11 +1415,81 @@ async function editSession(page, renderer, shootAs, setStep, step, parts) {
     await built('Clear zones undone');
   };
 
+  /**
+   * "Move the town" (step 2; see the top of this file): taken up, its box's ghost under the pointer over open land, put
+   * down by Escape and taken up again; a click there asks first while the layout has edits ("Keep my layout" keeps it
+   * as it is), then lays the streets out again with the town's middle there.
+   */
+  const moveTown = async () => {
+    const mover = page.locator('.group .row button', { hasText: 'Move the town' });
+    const pressed = async () => (await mover.getAttribute('aria-pressed')) === 'true';
+    const before = await state();
+    const from = before.areas[0];
+    await mover.click();
+    await page.waitForTimeout(250);
+    if (!(await pressed())) fault(`${renderer} layout move: "Move the town" not pressed after a click`);
+    if (!(await page.locator('[role="status"]', { hasText: 'Click the land where the town should go' }).count())) fault(`${renderer} layout move: no "Click the land where the town should go" while it is in hand`);
+    // (Open land away from the streets: where homes painted far from them would go.)
+    const far = await bench(() => window.__bench.zoneStroke('far'));
+    const at = far?.screens[Math.floor(far.screens.length / 2)];
+    if (!at) {
+      await page.keyboard.press('Escape');
+      return fault(`${renderer} layout move: no open land on screen to move the town to`);
+    }
+    await page.mouse.move(at.x - 60, at.y - 20, { steps: 3 });
+    await page.mouse.move(at.x, at.y, { steps: 6 });
+    await page.waitForTimeout(300);
+    const ghost = rs ? !!(await state()).moveGhost : await page.evaluate(() => !!document.querySelector('svg.ghost path')?.getAttribute('d'));
+    if (!ghost) fault(`${renderer} layout move: no ghost of the town's box under the pointer`);
+    await shots('move-ghost');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+    if (await pressed()) fault(`${renderer} layout move: Escape left "Move the town" in hand`);
+    await mover.click();
+    await page.waitForTimeout(250);
+    const question = page.locator('[role="alertdialog"]', { hasText: 'Moving the town lays out the streets again' });
+    const making = () => page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
+    if (before.edits > 0) {
+      await click(at);
+      // (The Rust client answers a frame or two later, from its worker.)
+      if (!(await question.waitFor({ timeout: 5000 }).then(() => true, () => false))) return fault(`${renderer} layout move: no question before a layout with ${before.edits} edits is laid out again`);
+      console.log(`create: ${renderer} layout move: asked "${(await question.innerText()).split('\n')[0]}"`);
+      await shots('move-asked');
+      await question.getByRole('button', { name: 'Keep my layout' }).click();
+      await question.waitFor({ state: 'detached', timeout: 5000 }).catch(() => fault(`${renderer} layout move: the question stayed after "Keep my layout"`));
+      await page.waitForTimeout(400);
+      const kept = await state();
+      if (kept.edits !== before.edits || kept.areas[0]?.x !== from.x || kept.areas[0]?.z !== from.z) fault(`${renderer} layout move: "Keep my layout" changed the layout (${before.edits} → ${kept.edits} edits)`);
+      if (!(await pressed())) fault(`${renderer} layout move: "Keep my layout" put "Move the town" down`);
+      await click(at);
+      const shown = making();
+      shown.catch(() => {});
+      await question.getByRole('button', { name: 'Move the town' }).click({ timeout: 5000 });
+      await shown.catch(() => fault(`${renderer} layout move: no making panel after the town was moved`));
+    } else {
+      const shown = making();
+      shown.catch(() => {});
+      await click(at);
+      await shown.catch(() => fault(`${renderer} layout move: no making panel after the town was moved`));
+    }
+    const t0 = Date.now();
+    await layoutReady(page);
+    const ms = Date.now() - t0;
+    await page.waitForTimeout(1500);
+    const after = await state();
+    const to = after.areas[0];
+    if (!to || (to.x === from.x && to.z === from.z)) fault(`${renderer} layout move: the town stayed at ${from.x}, ${from.z}`);
+    if (await pressed()) fault(`${renderer} layout move: "Move the town" still in hand after the move`);
+    console.log(`create: ${renderer} layout move: the town from ${Math.round(from.x)}, ${Math.round(from.z)} to ${Math.round(to?.x)}, ${Math.round(to?.z)} (${before.edits} edits → ${after.edits}, ${after.roads} roads), laid out again in ${ms} ms`);
+    await shots('move');
+  };
+
   if (parts.has('zones')) await zoneEdits();
   if (parts.has('lots')) await lotEdits();
   if (parts.has('streets')) await streetEdits();
   if (parts.has('buildup')) await buildupEdits();
   if (parts.has('villages')) await villageSession(page, renderer, { bench, state, shots, built, tool, click });
+  if (parts.has('move')) await moveTown();
   const end = await state();
   console.log(`create: ${renderer} ${step}: ${end.edits} edits, ${end.slots} lots, ${end.roads} roads; problems: ${end.blocking.length} blocking${end.blocking.length ? ` (${end.blocking.join('; ')})` : ''}, ${end.warnings} warnings; edited: ${end.edited}`);
   await page.keyboard.press('Escape');
@@ -1333,21 +1602,40 @@ async function anotherPlace(page, renderer, shoot) {
   const { before, row, count } = await page.evaluate(() => {
     const grid = document.querySelector('.places');
     const radios = [...grid.querySelectorAll('[role="radio"]')];
-    return { before: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), row: getComputedStyle(grid).gridTemplateColumns.split(' ').length, count: radios.length };
+    // (The Rust client's mirror is no grid: it says its columns.)
+    const row = Number(grid.getAttribute('data-columns')) || getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+    return { before: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), row, count: radios.length };
   });
   const [key, wanted] = before + row < count ? ['ArrowDown', before + row] : ['ArrowRight', (before + 1) % count];
+  // (The Rust client answers a frame or two later, from its worker, and with no 3D stage to build its making panel is
+  // up only while the town worker makes the land: watched for from the key on.)
+  const making = page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
+  making.catch(() => {});
   await page.keyboard.press(key);
+  if (rs) await page.waitForTimeout(300);
   const after = await page.evaluate(() => {
     const radios = [...document.querySelectorAll('.places [role="radio"]')];
     return { checked: radios.findIndex((b) => b.getAttribute('aria-checked') === 'true'), focused: radios.indexOf(document.activeElement) };
   });
   if (after.checked !== wanted || after.focused !== wanted) fault(`${renderer}: ${key} from place ${before} chose ${after.checked}, focus on ${after.focused} (wanted ${wanted})`);
-  await page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 50 }).catch(() => fault(`${renderer}: no making panel after a new place`));
+  await making.catch(() => fault(`${renderer}: no making panel after a new place`));
   await page.waitForTimeout(700);
   if (shots.has('1')) await shoot(`${sizes[0].width}x${sizes[0].height}-making`);
   await ready(page);
   await page.waitForTimeout(2500);
   if (shots.has('1')) await shoot(`${sizes[0].width}x${sizes[0].height}-place`);
+  if (!code) return;
+  // (`--code`: the world asked for taken back, typed into the code field as a player pastes one.)
+  const back = page.waitForFunction(() => !!document.querySelector('.making'), null, { timeout: 10_000, polling: 20 });
+  back.catch(() => {});
+  await page.locator('input.code').fill(code);
+  await page.locator('input.code').press('Enter');
+  await back.catch(() => fault(`${renderer}: no making panel after the code typed back`));
+  await ready(page);
+  await page.waitForTimeout(1500);
+  const now = await page.evaluate(() => document.querySelector('input.code')?.value ?? '?');
+  console.log(`create: ${renderer} world ${now} (typed back after the place's)`);
+  if (now !== code) fault(`${renderer}: the code typed back reads ${now}, not ${code}`);
 }
 
 const { browser } = await launch({ headless: !has('headed') });
@@ -1363,24 +1651,157 @@ try {
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error(`page error: ${e.message}`));
     const query = [renderer === 'webgl' ? 'renderer=webgl' : '', ...worldQuery].filter(Boolean).join('&');
-    await page.goto(`${base}/?${query}`);
+    const thread = rs && flag('thread', 'worker') === 'main' ? 'thread=main' : '';
+    await page.goto(rs ? `${base}/rs/?${[query, thread, `random=${seed}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`].filter(Boolean).join('&')}` : `${base}/?${query}`);
     await page.waitForFunction(() => !!document.querySelector('.menu') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 200 });
     await page.waitForTimeout(1500);
     await page.getByText('New game', { exact: true }).click();
     await ready(page);
+    // (The world made: the same code from the same seed in every run, and on either client from the same `--code`.)
+    console.log(`create: ${renderer} world ${await page.evaluate(() => document.querySelector('input.code')?.value ?? '?')}`);
     /**
      * The stream pill as on a first visit, while the models still come (`on`), for the UI over the town to be checked
      * against; else the page's own again (none if its stream is done: it went a few seconds after). How far the page's
      * own stream is.
      */
     const pill = (on) =>
-      page.evaluate(async (on) => {
+      rs
+        ? Promise.resolve('stream: not put up on the Rust client')
+        : page.evaluate(async (on) => {
         const [{ streamState }, { streamSnapshot }] = await Promise.all([import('/src/assets/streamState.svelte.ts'), import('/src/assets/stream.ts')]);
         const own = streamSnapshot();
         streamState.apply(on ? { total: 400, done: 260, label: 'Loading the town nearby…', active: true } : own.active ? own : { ...own, total: 0 });
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         return `stream ${own.done}/${own.total}${own.active ? `, still coming: ${own.label}` : ''}`;
-      }, on);
+      }, on).catch(() => 'stream: not put up on a build (`--url`: its modules are bundled)');
+
+    /**
+     * Step 5's lot (U-07R): the list's first house for sale (not theirs, not too dear, not a flat) chosen, the camera
+     * come to it, shot; then "An empty lot", then "The house" with another garden size, each shot once the stage has
+     * drawn the lot again (the TS: `menu: showTown (renderer)` done; the RS: `__shell.setup.stage.drawn`). On the RS the
+     * side panel is wheeled to what is clicked (the mirror gives a clipped element no size).
+     */
+    const lotShots = async (size) => {
+      const wheelOver = async (sel, dy) => {
+        const b = await page.locator(sel).first().boundingBox();
+        if (b) await page.mouse.move(b.x + b.width / 2, b.y + Math.min(b.height / 2, 300));
+        await page.mouse.wheel(0, dy);
+        await page.waitForTimeout(150);
+      };
+      // (The Rust client's narrow panel stands apart from its `.side`, under the world.)
+      const panelOf = rs ? '.panel' : '.side .panel';
+      /**
+       * `el` brought wholly into the side panel by the wheel over it, on both clients (U-07S: a click's own scrolling,
+       * the TS's only, would leave the panels scrolled otherwise for a pair).
+       */
+      const reveal = async (el, dy) => {
+        const inside = async () => {
+          const [b, p] = [await el.boundingBox(), await page.locator(panelOf).first().boundingBox()];
+          return !!b?.height && !!p && b.y >= p.y - 0.5 && b.y + b.height <= p.y + p.height + 0.5;
+        };
+        let moved = false;
+        for (let k = 0; k < 80 && !(await inside()); k++) {
+          moved = true;
+          // (Over the panel's own margin beside the list, not the list: the TS's list keeps its wheel, `contain`.)
+          const p = await page.locator(panelOf).first().boundingBox();
+          if (!p) break;
+          await page.mouse.move(p.x + 6, p.y + p.height / 2);
+          // (Towards it: on a narrow canvas the list comes first, the choices after it.)
+          const b = await el.boundingBox();
+          await page.mouse.wheel(0, b ? Math.sign(b.y - p.y) * Math.abs(dy) : dy);
+          await page.waitForTimeout(150);
+        }
+        // (Then in the panel's middle, as a click's own scrolling puts it: where the lists above differ by a pixel a
+        // row, the same place on both.)
+        const [b, p] = [await el.boundingBox(), await page.locator(panelOf).first().boundingBox()];
+        if (moved && b && p) {
+          await page.mouse.move(p.x + 6, p.y + p.height / 2);
+          await page.mouse.wheel(0, Math.round(b.y + b.height / 2 - (p.y + p.height / 2)));
+        }
+        await page.waitForTimeout(300);
+      };
+      const closed = page.locator('.list .toggle[aria-expanded="false"]');
+      if (await closed.count()) {
+        await reveal(closed, 300);
+        await closed.click();
+        await page.waitForFunction(() => document.querySelectorAll('.homes [role="option"]').length > 0, null, { timeout: 10_000, polling: 50 });
+      }
+      // (The rows tried in order till one has "An empty lot" and a garden: a farm, a house without one, is passed.)
+      const has = async (name) => (await page.getByRole('radio', { name, exact: true }).count()) > 0;
+      const tried = new Set();
+      for (let k = 0; k < 60 && !((await has('An empty lot')) && (await has('Roomy'))); k++) {
+        const at = await page.evaluate(
+          ({ tried, home }) => {
+            const rows = [...document.querySelectorAll('.homes [role="option"]')];
+            return rows.findIndex((o) => {
+              const key = o.getAttribute('data-home') ?? o.id;
+              // (The mirror's rows carry their words as their names.)
+              const named = !home || `${o.getAttribute('aria-label') ?? ''} ${o.textContent}`.includes(home);
+              return named && !tried.includes(key) && !/\b(own|dear|unit)\b/.test(o.className) && !key.includes(':');
+            });
+          },
+          { tried: [...tried], home: flag('home', '') },
+        );
+        if (at < 0) break;
+        const row = page.locator('.homes [role="option"]').nth(at);
+        tried.add((await row.getAttribute('data-home')) ?? (await row.getAttribute('id')));
+        // Chosen by the keys as a player can (U-07S): Home, the arrow down to it, Enter. Each key brings the row into
+        // view as little as it takes, the list's own scroll and the panel's, on both clients (`scrollIntoView` nearest,
+        // the kit's `show`): the same scroll on both, where a click's own scrolling (Playwright's, the TS's only) is not.
+        // (The pointer off the list and the stage first: a row or lot under it is hovered, its tag up.)
+        const head = await page.locator('.side .head').first().boundingBox();
+        if (head) await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
+        await (rs ? page.locator('.homes [role="option"]').first() : page.locator('.homes')).focus();
+        await page.keyboard.press('Home');
+        // (A key a frame on the Rust client: two in one frame move its list one row. Where the keys left it is checked.)
+        const on = () => page.evaluate(() => [...document.querySelectorAll('.homes [role="option"]')].findIndex((o) => o === document.activeElement || o.classList.contains('active')));
+        for (let d = 0; d < at; d++) {
+          await page.keyboard.press('ArrowDown');
+          if (rs) await page.waitForTimeout(50);
+        }
+        await page.waitForTimeout(300);
+        for (let c = 0, now = await on(); c < 20 && now !== at; c++, now = await on()) {
+          await page.keyboard.press(now < at ? 'ArrowDown' : 'ArrowUp');
+          await page.waitForTimeout(100);
+        }
+        await page.keyboard.press('Enter');
+        await page.waitForFunction((at) => document.querySelectorAll('.homes [role="option"]')[at]?.getAttribute('aria-selected') === 'true', at, { timeout: 10_000, polling: 50 }).catch(() => {});
+        await page.waitForTimeout(600);
+      }
+      if (!(await has('An empty lot'))) return fault(`${renderer} step 5: no house for sale with "An empty lot" in the list`);
+      await page.waitForTimeout(3400);
+      await shoot(`${size}-house`);
+      const drawnAgain = async (name) => {
+        const radio = page.getByRole('radio', { name, exact: true });
+        if (!(await radio.count())) return false;
+        await reveal(radio, -300);
+        if (!(await radio.isEnabled())) return false;
+        const before = await page.evaluate(() => window.__shell?.setup?.stage?.drawn ?? 0);
+        const t0 = await page.evaluate(() => performance.now());
+        await radio.click();
+        await page
+          .waitForFunction(
+            ({ t0, before, rs }) =>
+              rs
+                ? (window.__shell?.setup?.stage?.drawn ?? 0) > before
+                : window.__perfReport?.().entries.some((e) => e.name === 'menu: showTown (renderer)' && e.start >= t0),
+            { t0, before, rs },
+            { timeout: 30_000, polling: 'raf' },
+          )
+          .catch(() => fault(`${renderer} step 5: "${name}" not drawn on the stage within 30 s`));
+        await page.waitForTimeout(2000);
+        return true;
+      };
+      if (await drawnAgain('An empty lot')) await shoot(`${size}-empty`);
+      await drawnAgain('The house');
+      const garden = await page.evaluate(() => [...document.querySelectorAll('[role=radio]')].find((b) => ['Snug', 'Roomy', 'Big'].includes(b.textContent.trim()) && b.getAttribute('aria-checked') === 'true')?.textContent.trim());
+      for (const other of ['Snug', 'Roomy', 'Big'].filter((g) => g !== garden)) {
+        if (await drawnAgain(other)) {
+          await shoot(`${size}-garden`);
+          break;
+        }
+      }
+    };
 
     let stepName = 'step1';
     const shoot = async (name) => {
@@ -1404,12 +1825,18 @@ try {
       const narrow = sizes.reduce((a, b) => (b.width < a.width ? b : a));
       await page.setViewportSize(narrow);
       await page.waitForTimeout(800);
-      const scrolls = await page.evaluate((selector) => {
+      // (The Rust client's mirror holds no scroll: its panel is scrolled by the wheel over it, as a player does.)
+      const box = rs ? await page.locator(scroller).first().boundingBox().catch(() => null) : null;
+      if (box) {
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await page.mouse.wheel(0, 4000);
+      }
+      const scrolls = !!box || (await page.evaluate((selector) => {
         const panel = document.querySelector(selector);
         if (!panel) return false;
         panel.scrollTop = panel.scrollHeight;
         return panel.scrollHeight > panel.clientHeight + 1;
-      }, scroller);
+      }, scroller));
       await settled();
       await page.waitForTimeout(400);
       await shoot(`${narrow.width}x${narrow.height}-scrolled`);
@@ -1462,6 +1889,7 @@ try {
     await townReady(page);
     const eyebrow3 = await eyebrowOf(page);
     if (!/Step 3 of 5 · Build/.test(eyebrow3)) fault(`${renderer}: step 3 says "${eyebrow3}"`);
+    if (has('draft')) writeFileSync(join(out, 'draft.json'), JSON.stringify(await page.evaluate(async () => await (window.__townEditor.draft?.call?.(window.__townEditor) ?? window.__townEditor.draft))));
     if (shots.has('3')) {
       await everySize();
       await page.setViewportSize(sizes[0]);
@@ -1482,10 +1910,16 @@ try {
       // (From two sides.)
       if (await closeTo(page, 'centre', 80, 0.2)) {
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre`);
-        await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1));
+        if (!rs) await page.evaluate(async () => (await import('/src/game/menuScene.ts')).menuScene.nudge(Math.PI * 0.6, 1)).catch(() => {});
+        else {
+          // (The middle button turns it: `TURN_PX` 0.006 radians a px.)
+          const s = await page.evaluate(() => window.__shell?.setup?.stage ?? null);
+          const [l, t, r, b] = s?.box ?? [0, 0, 0, 0];
+          await dragBy(page, [(l + r) / 2 + 160, (t + b) / 2], [(l + r) / 2 + 160 - (Math.PI * 0.6) / 0.006, (t + b) / 2], 'middle');
+        }
         await page.waitForTimeout(2500);
         await shoot(`${sizes[0].width}x${sizes[0].height}-centre-turned`);
-      } else fault(`${renderer} step 3: the main town's centre not on screen`);
+      } else fault(`${renderer} step 3: the camera not brought close to the main town's centre`);
       await reframe(page);
       await page.waitForTimeout(1500);
     }
@@ -1493,17 +1927,36 @@ try {
     if (shots.has('edit')) {
       await editSession(page, renderer, (name) => shoot(name), (name) => (stepName = name), 'edit', editParts);
       // Back to step 2 and on again, the layout unchanged: the town as tweaked is kept.
-      await page.waitForFunction(() => !window.__townEditor.settling, null, { timeout: 60_000, polling: 50 });
-      const tweaked = await page.evaluate(() => window.__bench.state());
-      await page.locator('.side .head .back').click();
-      await layoutReady(page);
-      await page.waitForTimeout(800);
-      await page.getByRole('button', { name: /Build the town/ }).click();
-      await townReady(page);
-      await page.waitForTimeout(800);
-      const kept = await page.evaluate(() => window.__bench.state());
-      if (kept.worldKey !== tweaked.worldKey || !kept.edited || kept.edits !== tweaked.edits) fault(`${renderer}: back to step 2 and on again, the town not kept as tweaked (${tweaked.edits} edits, key ${tweaked.worldKey} → ${kept.edits} edits, edited ${kept.edited}, key ${kept.worldKey})`);
-      else console.log(`create: ${renderer}: back to step 2 and on again: the town kept with its ${kept.edits} edits`);
+      const settled = () => untilSettled(page);
+      await settled();
+      let tweaked = await page.evaluate(() => window.__bench.state());
+      // (The session's edits together can leave a blocking problem, which shuts the way on until mended, as the game
+      // means: step 2's one-way avenue leaves homes no way in or out once a street is removed here. Undone, the last
+      // edit first, until none is left.)
+      for (let k = 0, most = tweaked.edits; k < most && tweaked.blocking.length; k++) {
+        console.log(`create: ${renderer} edit: "${tweaked.blocking.join('; ')}" (${tweaked.edits} edits, ${tweaked.roads} roads): the last edit undone`);
+        await page.keyboard.press(process.platform === 'darwin' ? 'Meta+z' : 'Control+z');
+        await page.waitForTimeout(250);
+        await settled();
+        tweaked = await page.evaluate(() => window.__bench.state());
+      }
+      if (tweaked.blocking.length) fault(`${renderer}: back to step 2 and on again not tried: ${tweaked.blocking.join('; ')}`);
+      else {
+        await page.locator('.side .head .back').click();
+        // (What step 2's editor has then: the layout with step 3's streets put in, and its problems.)
+        await page.waitForTimeout(2500);
+        await untilSettled(page);
+        const back = await page.evaluate(() => window.__bench.state());
+        console.log(`create: ${renderer}: back in step 2: ${back.roads} roads, ${back.edits} edits; problems: ${back.blocking.length} blocking${back.blocking.length ? ` (${back.blocking.join('; ')})` : ''}, ${back.warnings} warnings${back.layoutEdits != null ? `; the layout kept ${back.layoutEdits} edits, ${back.layoutRoads} roads` : ''}`);
+        await layoutReady(page);
+        await page.waitForTimeout(800);
+        await page.getByRole('button', { name: /Build the town/ }).click();
+        await townReady(page);
+        await page.waitForTimeout(800);
+        const kept = await page.evaluate(() => window.__bench.state());
+        if (kept.worldKey !== tweaked.worldKey || !kept.edited || kept.edits !== tweaked.edits) fault(`${renderer}: back to step 2 and on again, the town not kept as tweaked (${tweaked.edits} edits, key ${tweaked.worldKey} → ${kept.edits} edits, edited ${kept.edited}, key ${kept.worldKey})`);
+        else console.log(`create: ${renderer}: back to step 2 and on again: the town kept with its ${kept.edits} edits`);
+      }
     }
 
     if (shots.has('4')) {
@@ -1545,15 +1998,30 @@ try {
         cards: [...document.querySelectorAll('.offer .card[data-home]')].map((c) => c.getAttribute('data-home')),
         faces: document.querySelectorAll('.offer .face').length,
         households: Number(/(\d+) households/.exec(document.querySelector('.view .stats')?.textContent ?? '')?.[1] ?? NaN),
+        names: [...document.querySelectorAll('.offer .card[data-home] .go')].slice(0, 6).map((b) => (b.getAttribute('aria-label') ?? b.textContent ?? '').replace(/^Play the /, '')),
       }));
+      console.log(`create: ${renderer} step 4: ${offer.names.join(', ')}, …`);
       console.log(`create: ${renderer} step 4: ${offer.cards.length} cards of ${offer.households} households, ${offer.faces} portraits; cards ${cardsAt} ms, portraits in view ${viewAt} ms, all ${allAt} ms`);
       if (!/Step 4 of 5 · Household/.test(offer.step)) fault(`${renderer}: step 4 says "${offer.step}"`);
       if (offer.cards.length > 30 || offer.cards.length < Math.min(10, offer.households)) fault(`${renderer}: step 4 offers ${offer.cards.length} of ${offer.households} households`);
       await everySize('.offer .cards', inView);
+      // (`--draft`: the tags shown over the stage too, their words and boxes, to compare the two clients' choice.)
+      if (has('draft'))
+        writeFileSync(
+          join(out, 'tags4.json'),
+          JSON.stringify(
+            await page.evaluate(() =>
+              [...document.querySelectorAll('.tag')]
+                .map((t) => ({ text: t.textContent.trim().replace(/\s+/g, ' '), r: t.getBoundingClientRect().toJSON(), seen: getComputedStyle(t).visibility !== 'hidden' && getComputedStyle(t.parentElement).visibility !== 'hidden' }))
+                .filter((t) => t.r.width > 0),
+            ),
+          ),
+        );
 
       // A card chosen: its home lit, the camera on its area, the way on naming them.
       await page.setViewportSize(sizes[0]);
       await page.waitForTimeout(1200);
+      await cardsTop(page);
       await page.locator('.offer .card[data-home] .pick').nth(2).click();
       await page.waitForTimeout(2500);
       const way = await page.evaluate(() => document.querySelector('.view .actions .btn.primary')?.textContent?.trim() ?? '');
@@ -1570,11 +2038,35 @@ try {
       if (offer.households > offer.cards.length + 10 && again) fault(`${renderer}: Show others offered ${again} households again`);
       await shoot(`${sizes[0].width}x${sizes[0].height}-others`);
     }
+    if (shots.has('5')) {
+      // Step 5: the third card's household played (after step 4's Show others when it was shot): their home on the
+      // stage and the homes to choose from, shot once its faces are drawn and the camera has come to the home.
+      await page.setViewportSize(sizes[0]);
+      if (!shots.has('4')) {
+        await page.getByRole('button', { name: /Choose a household/ }).click();
+        await page.waitForFunction(() => document.querySelectorAll('.offer .card[data-home]').length > 2, null, { timeout: 60_000, polling: 50 });
+      }
+      stepName = 'step5';
+      const go = page.locator('.offer .card[data-home] .go').nth(2);
+      await cardsTop(page, go);
+      const who = (await go.getAttribute('aria-label')) ?? '';
+      await go.click();
+      await page.waitForFunction(() => /Step 5 of 5/.test(document.querySelector('.side .head .eyebrow')?.textContent ?? ''), null, { timeout: 60_000, polling: 100 });
+      await page.locator('.btn.move-in').waitFor({ timeout: 60_000 });
+      await page
+        .waitForFunction(() => [...document.querySelectorAll('.side .face')].every((f) => f.querySelector('img')), null, { timeout: 60_000, polling: 100 })
+        .catch(() => fault(`${renderer}: step 5's faces not drawn within 60 s`));
+      await page.waitForTimeout(3500);
+      console.log(`create: ${renderer} step 5: ${who}`);
+      await shoot(`${sizes[0].width}x${sizes[0].height}`);
+      if (shots.has('lot')) await lotShots(`${sizes[0].width}x${sizes[0].height}`);
+    }
     await context.close();
   }
 } finally {
   await browser.close();
   stop();
+  files?.stop();
 }
 console.log(faults ? `create: ${faults} fault(s); pictures in ${out}` : `create: clean; pictures in ${out}`);
 process.exitCode = faults ? 1 : 0;

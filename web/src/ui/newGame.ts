@@ -187,7 +187,9 @@ const roadSig = (r: RoadPlan) => `${r.kind ?? 'street'}|${r.width}|${r.points.ma
  * Step 3's streets put into the layout too, so they don't make the town be built again: the roads `after` (the
  * built town's plan after an edit) has that `before` hadn't, added to `layout`'s roads (each once), and those
  * `before` had that `after` hasn't (a road split or bent by the new one's junction, a street undone or removed)
- * taken out where the layout has them. The layout itself when that changes none of its roads.
+ * taken out where the layout has them. A road renamed is renamed where the layout has it (else a street drawn later
+ * could take its old name, which the layout still gave it: "Two roads called …" in step 2). The layout itself when
+ * that changes none of its roads.
  */
 export function addedStreets(layout: NeighbourhoodDraft, before: NeighbourhoodDraft, after: NeighbourhoodDraft): NeighbourhoodDraft {
   if (before.roads === after.roads) return layout;
@@ -198,15 +200,18 @@ export function addedStreets(layout: NeighbourhoodDraft, before: NeighbourhoodDr
   const had = new Set(layout.roads.map(roadSig));
   // (A piece of a road split by the new one's junction goes in only where the layout had that road, in its place.)
   const inLayout = goneRoads.filter((g) => had.has(roadSig(g)));
-  // (Nothing the layout has went, and nothing drawn: the layout as it was.)
-  if (!fresh.length && !inLayout.length) return layout;
+  const named = new Map(before.roads.map((r) => [roadSig(r), r.name]));
+  const renamed = new Map(after.roads.filter((r) => named.has(roadSig(r)) && named.get(roadSig(r)) !== r.name).map((r) => [roadSig(r), r.name]));
+  // (Nothing the layout has went or was renamed, and nothing drawn: the layout as it was.)
+  if (!fresh.length && !inLayout.length && !layout.roads.some((r) => renamed.has(roadSig(r)))) return layout;
   const pieceOf = (r: RoadPlan) => goneRoads.find((g) => r.points.every((p) => onLine(p, g.points)));
   const added = fresh.filter((r) => {
     const whole = pieceOf(r);
     return !had.has(roadSig(r)) && (!whole || inLayout.includes(whole));
   });
   const out = new Set(inLayout.map(roadSig));
-  return { ...layout, roads: [...layout.roads.filter((r) => !out.has(roadSig(r))), ...added] };
+  const kept = layout.roads.filter((r) => !out.has(roadSig(r))).map((r) => (renamed.has(roadSig(r)) ? { ...r, name: renamed.get(roadSig(r)) } : r));
+  return { ...layout, roads: [...kept, ...added] };
 }
 
 /** Whether point `p` is on the line through `pts` (within half a metre). */

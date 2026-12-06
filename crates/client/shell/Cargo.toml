@@ -1,0 +1,77 @@
+[package]
+name = "client-shell"
+description = "The Rust client's main-thread part: isolation, the loading bar, the module's compile, DOM events and what only the main thread has."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+client-audio = { path = "../audio" }
+client-web = { path = "../web" }
+js-sys = "0.3"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "AddEventListenerOptions",
+  "AudioContext",
+  "AudioContextState",
+  "BaseAudioContext",
+  "Blob",
+  "BlobPropertyBag",
+  "Clipboard",
+  "CssStyleDeclaration",
+  "DataTransfer",
+  "Document",
+  "DomRect",
+  "DragEvent",
+  "Element",
+  "ErrorEvent",
+  "Event",
+  "EventTarget",
+  "File",
+  "FileList",
+  "History",
+  "HtmlAnchorElement",
+  "HtmlCanvasElement",
+  "HtmlElement",
+  "HtmlInputElement",
+  "KeyboardEvent",
+  "Location",
+  "MediaQueryList",
+  "MediaQueryListEvent",
+  "MessageChannel",
+  "MessageEvent",
+  "MessagePort",
+  "MouseEvent",
+  "Navigator",
+  "Node",
+  "OffscreenCanvas",
+  "PointerEvent",
+  "ResizeObserver",
+  "ResizeObserverBoxOptions",
+  "ResizeObserverEntry",
+  "ResizeObserverOptions",
+  "ResizeObserverSize",
+  "Response",
+  "ServiceWorker",
+  "ServiceWorkerContainer",
+  "ServiceWorkerRegistration",
+  "Storage",
+  "StorageEvent",
+  "StorageManager",
+  "Url",
+  "UrlSearchParams",
+  "WheelEvent",
+  "Window",
+  "Worker",
+  "WorkerOptions",
+  "WorkerType",
+  "console",
+] }
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"

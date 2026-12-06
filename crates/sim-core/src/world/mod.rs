@@ -543,6 +543,10 @@ pub struct World {
     pub setups: Vec<crate::setup::Setup>,
     /// Plot index per object (`None` when outside every plot).
     pub(crate) object_plot: Vec<Option<u32>>,
+    /// While a town's objects are placed one by one (`World::new`, a save read): the objects by
+    /// the cells their reach touches (`ReachCells`), so each fit looks near it instead of at
+    /// every object placed so far. `None` the rest of the time. Not saved.
+    pub(crate) placing: Option<ReachCells>,
     /// Objects by plot, for decisions (see `index.rs`); kept up to date by `refresh_index`.
     pub(crate) object_index: ObjectIndex,
     /// The objects' centres, kept beside `object_index` so a refresh doesn't allocate them again.
@@ -931,6 +935,7 @@ pub(crate) use decide::*;
 pub use object::*;
 pub(crate) use objects::*;
 pub use outings::*;
+pub(crate) use placement::ReachCells;
 pub(crate) use route::*;
 pub use sim::*;
 pub use task::*;

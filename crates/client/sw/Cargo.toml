@@ -1,0 +1,36 @@
+[package]
+name = "client-sw"
+description = "The Rust client's service worker (A-08): isolation headers and the build's caches; its own small module, inlined in isolation-sw.js."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+js-sys = "0.3"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = [
+  "Cache",
+  "CacheQueryOptions",
+  "CacheStorage",
+  "Clients",
+  "EventTarget",
+  "ExtendableEvent",
+  "FetchEvent",
+  "Headers",
+  "ReadableStream",
+  "Request",
+  "RequestCache",
+  "RequestMode",
+  "Response",
+  "ResponseInit",
+  "ResponseType",
+  "ServiceWorkerGlobalScope",
+  "Url",
+  "UrlSearchParams",
+  "WorkerGlobalScope",
+  "WorkerLocation",
+] }

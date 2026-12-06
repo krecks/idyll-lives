@@ -1,0 +1,22 @@
+[package]
+name = "client-audio"
+description = "The sound directors: what plays when, as commands to the mixer in the audio worklet."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+client-base = { path = "../base" }
+client-media = { path = "../media" }
+client-scene = { path = "../scene" }
+serde_json.workspace = true
+sound = { path = "../../sound" }
+
+[dev-dependencies]
+audio-engine = { path = "../audio-engine" }
+client-base = { path = "../base", features = ["test-support"] }
+sim-core = { path = "../../sim-core" }
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"

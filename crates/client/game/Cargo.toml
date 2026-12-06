@@ -1,0 +1,40 @@
+[package]
+name = "client-game"
+description = "The game layer: session, Build mode, the menus' scene, walk, town jobs, the sim link."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+client-audio = { path = "../audio" }
+client-base = { path = "../base" }
+client-logic = { path = "../logic" }
+client-media = { path = "../media" }
+client-render = { path = "../render" }
+client-scene = { path = "../scene" }
+client-ui = { path = "../ui" }
+client-web = { path = "../web" }
+client-worldgen = { path = "../worldgen" }
+serde.workspace = true
+# (`float_roundtrip`: a town job's numbers cross to the worker and back to the bit.)
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sim-core = { path = "../../sim-core" }
+js-sys = "0.3"
+wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3", features = ["MessageEvent", "MessagePort", "console"] }
+
+[dev-dependencies]
+client-base = { path = "../base", features = ["test-support"] }
+# (`macro_::value`: drafts hashed as the goldens hash them.)
+client-worldgen = { path = "../worldgen", features = ["test-support"] }
+# The session's tests play the village save in the simulation itself (G-10; both in the lock file already).
+flate2 = "1"
+sim-worker = { path = "../../sim-worker" }
+
+# The planned dependencies (RUST-PLAN.md 1.4) are declared before the code that uses them.
+[lints.cargo]
+unused_dependencies = "allow"
+
+[features]
+# The ported `.slow.test.ts` cases (a whole city made): `cargo test -p client-game --features slow-tests`.
+slow-tests = []

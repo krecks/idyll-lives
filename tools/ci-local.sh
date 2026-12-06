@@ -19,14 +19,14 @@
 #                                A pull request's CI leaves them out; a tag's and a run by hand
 #                                have them, as does this script run with no step.
 #
-# Steps: pins fmt clippy sim generated clips web tools chunks sizes uses models built art, and types (the web's types
+# Steps: pins fmt clippy sim clients generated clips web tools chunks sizes uses models built art wasm, and types (the web's types
 # and lint over fresh wasm builds of the sim, the sounds and the voice: not in CI's job, which builds no wasm, so run
 # only here).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-all=(pins fmt clippy sim generated clips web tools chunks sizes uses models built art types)
-quick=(pins fmt clippy sim clips web chunks types)
+all=(pins fmt clippy sim clients generated clips web tools chunks sizes uses models built art wasm types)
+quick=(pins fmt clippy sim clients clips web chunks types)
 
 pinned=$(sed -nE 's/^ *bun-version: *([0-9.]+).*/\1/p' .github/workflows/ci.yml | head -1)
 [[ -n "$pinned" ]] || { echo "No bun-version in .github/workflows/ci.yml" >&2; exit 1; }
@@ -52,6 +52,11 @@ step() {
       cargo test -p sim-wasm --locked
       cargo run -p sim-core --example tickbench --locked ${SLOW_TESTS:+--features slow-tests}
       ;;
+    # The Rust client's crates (crates/client/*, the sim worker): their unit and golden tests, which read the
+    # TypeScript client's fixtures in web/tests and the content in web/public.
+    # cargo-nextest when installed: the 16 test binaries in parallel, 38 s where `cargo test` took 75 s (2026-12-01).
+    # (It runs no doctests: these crates have none.)
+    clients) $(command -v cargo-nextest >/dev/null && echo 'cargo nextest run' || echo 'cargo test') --locked -p client -p audio-engine -p client-audio -p client-base -p client-game -p client-logic -p client-media -p client-ml -p client-render -p client-scene -p client-shell -p client-sw -p client-ui -p client-web -p client-worldgen -p sim-worker ;;
     # The ignored generated_* tests need sample files made first. In the simulation tests' own build
     # (already optimised): a release build of the whole test binary would cost more than it saves.
     generated)
@@ -62,11 +67,11 @@ step() {
       trap "rm -rf '$out'" EXIT
       # (`--no-timing`: their time budgets were measured on an M3 Pro, so a slower or busy machine
       # doesn't fail the gate; the timings are still printed.)
-      "${bun_ci[@]}" tools/housegen/sample.ts "$out/houses.json" --no-timing
+      cargo house-sample "$out/houses.json" --no-timing
       # Worlds three per kind (every one Big), the same seed base making the same worlds.
       local base=${SEED_BASE:-0}
       echo "Sample worlds of seed base $base."
-      "${bun_ci[@]}" tools/worlds/sample.ts "$out/worlds.json" 3 --seed-base "$base" --no-timing
+      cargo world-sample "$out/worlds.json" 3 --seed-base "$base" --no-timing
       if ! HOUSES="$out/houses.json" WORLDS="$out/worlds.json" cargo test -p sim-core --locked --test sim -- --ignored generated_houses:: generated_worlds::; then
         echo "The generated-world checks failed on seed base $base (again: SEED_BASE=$base tools/ci-local.sh generated)." >&2
         exit 1
@@ -74,7 +79,7 @@ step() {
       rm -rf "$out"
       ;;
     # The residents' clips on both bodies at every life stage (known failures: tools/characters/clip-baseline.json).
-    clips) (cd web && "${bun_ci[@]}" run check:clips) ;;
+    clips) cargo check-clips --body all --stage all ;;
     # The renderer's engine-neutral tests.
     # (The town-building files, `*.slow.test.ts`, only with SLOW_TESTS.)
     # (The tests that make sounds load the sounds' wasm: `bun run sound` builds it.)
@@ -94,11 +99,17 @@ step() {
     # What the game builds as it runs (houses near and far, the lots' buildings closed, a street, fences, cars) at the models'
     # gate: a fixed set of samples dumped by the game's own generators (about 2 s; no browser, no wasm, no
     # packages), then held to the same rules, what they find today by tools/art/gate-baseline.json (about 12 s).
-    built) "${bun_ci[@]}" tools/built/dump.ts target/built && cargo check-glb --built target/built ;;
+    built) cargo built-dump target/built && cargo check-glb --built target/built ;;
     # Every family of item models built again in memory and held to the committed files, packs and centres, byte
     # for byte (crates/art; about 10 s on twelve cores on top of the tools' build): a model changed in code and not rebuilt, or a
     # build that gives other bytes on another machine, fails here.
     art) cargo art --all --check ;;
+    # The Rust client's six wasm modules as the release builds them (tools/wasm-cache.sh: release profile, fat LTO,
+    # native wasm-opt when on PATH: tools/ci-binaryen.sh) held to their size budgets (tools/ci-wasm-size.sh).
+    wasm)
+      for p in client shell sw audio ml simworker; do tools/wasm-cache.sh "$p"; done
+      tools/ci-wasm-size.sh
+      ;;
     types) (cd web && bun run wasm && bun run sound && bun run voice:wasm && "${bun_ci[@]}" run check && "${bun_ci[@]}" run lint) ;;
     *)
       echo "unknown step: $1 (steps: ${all[*]})" >&2

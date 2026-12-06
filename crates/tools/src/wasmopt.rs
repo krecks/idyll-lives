@@ -8,7 +8,10 @@
 //!   with simd128 from .cargo/config.toml), so nothing depends on that section surviving.
 //! - Never `-tnh` / `-iit` (traps-never-happen, ignore-implicit-traps): with `panic = "abort"`
 //!   every Rust panic is a trap, and those flags let the optimiser assume it can't happen.
-//! - About 48 s for the simulation on an M3 (binaryen.js is slow), so results are kept in
+//! - A native wasm-opt on PATH (`brew install binaryen`; CI's tools/ci-binaryen.sh) is used when there is one, as
+//!   tools/wasm-cache.sh does: 50 s for the simulation where binaryen.js took 291 s (loaded M3, 2026-12-01).
+//!   Its version is in the cache key, so the two never share an entry.
+//! - About 48 s for the simulation on an M3 with binaryen.js (slow), so results are kept in
 //!   `web/.assets/wasm-opt/{release,names}/` by the input's SHA-256 and a rebuild of the same wasm
 //!   is instant.
 //!
@@ -80,8 +83,15 @@ pub struct Optimized {
 /// Optimises `path` in place (`names`: keeping the name section). Older entries for the same file
 /// are removed.
 pub fn optimize(path: &Path, names: bool) -> Result<Optimized, String> {
-    let binaryen = binaryen()?;
-    let version = binaryen_version(&binaryen)?;
+    let native = native_wasm_opt();
+    let (program, version) = match &native {
+        Some((exe, version)) => (exe.clone(), version.clone()),
+        None => {
+            let binaryen = binaryen()?;
+            let version = binaryen_version(&binaryen)?;
+            (binaryen.join("bin").join("wasm-opt"), version)
+        }
+    };
     let flags = flags(names);
     let name = strip_hash(path);
     let dir = web()
@@ -115,7 +125,25 @@ pub fn optimize(path: &Path, names: bool) -> Result<Optimized, String> {
             }
         }
         let tmp = with_suffix(&cached, ".part");
-        run_wasm_opt(&binaryen.join("bin").join("wasm-opt"), &flags, path, &tmp)?;
+        if native.is_some() {
+            let o = Command::new(&program)
+                .args(&flags)
+                .arg(path)
+                .arg("-o")
+                .arg(&tmp)
+                .output()
+                .map_err(|e| format!("{}: {e}", program.display()))?;
+            if !o.status.success() {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(format!(
+                    "wasm-opt failed ({}: {})",
+                    program.display(),
+                    String::from_utf8_lossy(&o.stderr).trim()
+                ));
+            }
+        } else {
+            run_wasm_opt(&program, &flags, path, &tmp)?;
+        }
         std::fs::rename(&tmp, &cached).map_err(|e| format!("{}: {e}", cached.display()))?;
     }
     let part = with_suffix(path, ".part");
@@ -160,6 +188,19 @@ fn run_wasm_opt(script: &Path, flags: &[String], input: &Path, out: &Path) -> Re
         }
     }
     Err(format!("wasm-opt failed ({})", errors.join("; ")))
+}
+
+/// The first native wasm-opt on PATH (not binaryen.js's script, which `bun run` puts first) and its
+/// `--version` line; none, or one that won't run: None.
+fn native_wasm_opt() -> Option<(PathBuf, String)> {
+    let path = std::env::var_os("PATH")?;
+    let exe = std::env::split_paths(&path)
+        .filter(|dir| !dir.components().any(|c| c.as_os_str() == "node_modules"))
+        .map(|dir| dir.join("wasm-opt"))
+        .find(|exe| exe.is_file())?;
+    let out = Command::new(&exe).arg("--version").output().ok()?;
+    let version = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !version.is_empty()).then_some((exe, version))
 }
 
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {

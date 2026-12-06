@@ -7,6 +7,7 @@
  *
  *   bun tools/bench/profile.mjs [options]
  *     --state family-check     a state in debug-states/ (dev server; `--url` for one already running)
+ *     --client rs              the Rust client (`/rs/`, a `cargo client-loader --dev --bench` build; WebGPU only)
  *     --speed 3                game speed (0 paused, 1..3, 4 super speed: 30×, 60× in quiet hours)
  *     --secs 60 --warmup 5     measured after the warm-up
  *     --preset medium          graphics preset (low, medium, high)
@@ -16,7 +17,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, devServer, launch, ROOT } from './lib/browser.mjs';
+import { assetServer, benchContext, CLIENT, devServer, launch, ROOT } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -55,14 +56,31 @@ if (headed) {
 page.on('pageerror', (e) => console.error(`  page error: ${e.message}`));
 page.on('console', (m) => m.type() === 'error' && console.error(`  page: ${m.text().slice(0, 300)}`));
 
-const query = [`state=${state}`, 'profile', 'debug', `quality=${preset}`, renderer === 'webgl' ? 'renderer=webgl' : '', hud === '0' ? 'hud=0' : '']
+// (`--client rs`: the Rust client's `/rs/?lot=1&…`, a bench build, WebGPU only, its compressed assets by `?opt=`.)
+const assets = CLIENT === 'rs' ? assetServer() : null;
+const query = [
+  ...(assets ? ['lot=1', assets.opt] : []),
+  `state=${state}`,
+  'profile',
+  'debug',
+  `quality=${preset}`,
+  renderer === 'webgl' && !assets ? 'renderer=webgl' : '',
+  hud === '0' ? 'hud=0' : '',
+]
   .filter(Boolean)
   .join('&');
-console.log(`opening ${base}/?${query} …`);
-await page.goto(`${base}/?${query}`);
+const path = assets ? '/rs/' : '/';
+console.log(`opening ${base}${path}?${query} …`);
+await page.goto(`${base}${path}?${query}`);
 
-// The game screen is up once the interface is there and the loading screen is gone.
-await page.waitForFunction(() => document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 250 });
+// The game screen is up once the interface is there and the loading screen is gone (the Rust client's: its session
+// shown, polled: Playwright takes an async test's Promise as true at once).
+if (assets) {
+  for (const end = Date.now() + 180_000; ; await page.waitForTimeout(250)) {
+    if (await page.evaluate(async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true).catch(() => false)) break;
+    if (Date.now() > end) throw new Error('the game did not come up');
+  }
+} else await page.waitForFunction(() => document.querySelector('.hud-root') && !document.querySelector('.loading'), null, { timeout: 180_000, polling: 250 });
 console.log('game up; warm-up');
 await page.waitForTimeout(warmup * 1000);
 await page.keyboard.press(String(speed));
@@ -86,7 +104,7 @@ const gaps = await page.evaluate(async (ms) => {
   return list;
 }, secs * 1000);
 
-const report = await page.evaluate(() => window.__perfReport());
+const report = await page.evaluate(async () => await window.__perfReport());
 const stamp2 = new Date().toISOString();
 writeFileSync(join(out, 'frames.json'), JSON.stringify({ query, state, speed, preset, renderer, secs, gaps }, null, 2));
 writeFileSync(join(out, 'perf.json'), JSON.stringify({ query, state, speed, preset, renderer, secs, stamp: stamp2, report }, null, 2));
@@ -136,4 +154,5 @@ console.log(`\nwritten to ${out}`);
 
 await browser.close();
 stop();
+assets?.stop();
 process.exit(0);

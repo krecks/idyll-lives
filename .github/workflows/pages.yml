@@ -121,6 +121,18 @@ jobs:
         working-directory: web
         run: bun install --frozen-lockfile
 
+      # binaryen's native wasm-opt (pinned by version and SHA-256, tools/ci-binaryen.sh) for the Rust client's wasm
+      # (tools/wasm-cache.sh finds it on PATH); the simulation's, the sounds' and the voice's still go through `cargo wasm-opt`.
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/idyll-lives/binaryen-133
+          key: binaryen-133-${{ hashFiles('tools/ci-binaryen.sh') }}
+      - name: Native wasm-opt
+        run: tools/ci-binaryen.sh
+
+      # The Rust client's model packs (`cargo ml-pack`, made from the files fetched here; crates/client/ml/src/service.rs
+      # pins their size and SHA-256): only the gzipped packs and the tokenizer's table ship, the unpacked .llpk (344 MB) not.
+      # (Not `bun run rs`: the build below runs `cargo client-loader` itself, and in CI a second run optimised every module again.)
       - name: WebAssembly, voice model and language model
         working-directory: web
         run: |
@@ -128,6 +140,11 @@ jobs:
           bun run sound
           bun run voice
           bun run llm
+          cd ..
+          cargo ml-pack llm
+          cargo ml-pack tokenizer
+          cargo ml-pack tts
+          rm web/public/llm/lfm2.5-350m/model.llpk web/public/voice/supertonic-3/tts.llpk
 
       # A missing dictionary fails these (unless VOICE_TEST_SKIP=1).
       - name: Voice tests
@@ -162,7 +179,12 @@ jobs:
           cat .assets/wasm-names.log
           if [ "$status" -ne 0 ]; then echo "::error::wasm-opt --names failed"; exit 1; fi
 
-      # Pages publishes at most 1 GB; the voice and language models are most of it.
+      # The Rust client's six wasm modules, as the build made them (web/.rs/pkg, native wasm-opt above).
+      - name: Rust client size budgets
+        run: tools/ci-wasm-size.sh
+
+      # Pages publishes at most 1 GB; the voice and language models are most of it, and both clients (the game, the
+      # Rust client: / sends players to rs/; the TS client at ts/ for one release) are in what is counted.
       - name: Site size
         run: |
           du -h --apparent-size --max-depth=1 web/dist | sort -h

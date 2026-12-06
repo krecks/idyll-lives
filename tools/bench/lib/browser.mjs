@@ -30,15 +30,33 @@ export async function playwright() {
   throw new Error('Playwright not found: install it, or set PLAYWRIGHT=<path to playwright/index.mjs>');
 }
 
+/**
+ * Which client the tools measure: `--client ts` (the default: the TypeScript client at `/`) or `--client rs` (the Rust
+ * client's page, `/rs/`, from a build with the bench hooks). Read from the command line here, so every tool that
+ * opens a page through this module takes the same flag; `SCHEMA` is what a result row says it was made under
+ * (1: before `client` and `schema` existed, absent from the row; 2: `client`, `schema`, no `backend` axis by default).
+ */
+export const CLIENT = (() => {
+  const i = process.argv.indexOf('--client');
+  const c = i >= 0 ? process.argv[i + 1] : 'ts';
+  if (c !== 'ts' && c !== 'rs') throw new Error(`--client is ts or rs, not ${c}`);
+  return c;
+})();
+export const SCHEMA = 2;
+
 /** The window every bench page has: 1920 × 1080 at device pixel ratio 1. */
 const VIEWPORT = { viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 };
 /** What a kept browser clears before each page: everything the site stores, not the HTTP or shader caches. */
 export const SITE_STORAGE = 'cookies,file_systems,indexeddb,local_storage,service_workers,cache_storage';
 
-/** Chromium's arguments for the bench: WebGPU, full-precision GPU timestamps, drawing on in windows nobody looks at; `throughput`: no vsync, no frame cap. */
+/**
+ * Chromium's arguments for the bench: WebGPU, full-precision GPU timestamps, drawing on in windows nobody looks at;
+ * `throughput`: no vsync, no frame cap. The Rust client runs without `--enable-unsafe-webgpu` (players do not have it;
+ * `--enable-webgpu-developer-features` alone gives the full-precision timestamps).
+ */
 export function launchArgs({ throughput = false, debugPort = null } = {}) {
   return [
-    '--enable-unsafe-webgpu',
+    ...(CLIENT === 'rs' ? [] : ['--enable-unsafe-webgpu']),
     '--enable-webgpu-developer-features',
     // (Chromium's default on macOS; there is no Metal elsewhere.)
     ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []),
@@ -150,6 +168,25 @@ export async function answers(url) {
  * started there (`serve`; `mode` 'preview': `vite preview` of web/'s build). Resolves `{ url, stop, started }`
  * (`stop` does nothing to a server this didn't start).
  */
+/**
+ * The Rust client's compressed assets (`cargo assets`' output in web/.assets/out) served on another origin, as its
+ * pages take them by `?opt=<origin>/` (on a dev server its own `/assets/` are the sources: the walls', floors' and
+ * street's maps drawn white). Resolves `{ opt, stop }`: `opt` the query's `opt=…` part.
+ */
+export function assetServer() {
+  const assets = join(ROOT, 'web/.assets/out');
+  const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+  const files = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      const file = Bun.file(join(assets, path));
+      return !path.includes('..') && file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+    },
+  });
+  return { opt: `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`, stop: () => files.stop() };
+}
+
 export async function devServer({ url = null, port, mode = 'dev' }) {
   if (url) return { url: url.replace(/\/$/, ''), stop: () => {}, started: false };
   const there = `http://localhost:${port}`;
@@ -182,7 +219,7 @@ const PAGE_KEYS = ['bench', 'quality', 'renderer', 'res', 'diag', 'big', 'option
 function pageKey(url) {
   const u = new URL(url);
   const p = u.searchParams;
-  return [u.origin, ...PAGE_KEYS.map((k) => `${k}=${k === 'diag' ? (p.get(k) ?? '').split(',').filter(Boolean).sort().join(',') : (p.get(k) ?? '')}`)].join('&');
+  return [u.origin + u.pathname, ...PAGE_KEYS.map((k) => `${k}=${k === 'diag' ? (p.get(k) ?? '').split(',').filter(Boolean).sort().join(',') : (p.get(k) ?? '')}`)].join('&');
 }
 
 /**
@@ -191,7 +228,9 @@ function pageKey(url) {
  * done); otherwise a new page, the site's storage cleared first (each a new player's). `done()` closes or resets it.
  */
 export async function openBench(context, base, query, { attached = false, timeoutMs = 240_000, path = '/', key = '__benchReady', newPage = null } = {}) {
-  const url = `${base}${path}?${query}`;
+  // (The Rust client's page is `/rs/`; a `base` that already names it is used as it is.)
+  if (CLIENT === 'rs') base = base.replace(/\/rs\/?$/, '');
+  const url = `${base}${CLIENT === 'rs' && path === '/' ? '/rs/' : path}?${query}`;
   if (attached) {
     const want = pageKey(url);
     const kept = context.pages().find((p) => p.url().startsWith(base) && pageKey(p.url()) === want);
@@ -205,7 +244,7 @@ export async function openBench(context, base, query, { attached = false, timeou
         done: () =>
           kept.evaluate(async () => {
             await window.__bench.reset();
-            window.__bench.idle(true);
+            await window.__bench.idle(true);
           }),
       };
     }

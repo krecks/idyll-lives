@@ -23,13 +23,15 @@
  *   --nudge <m>       the camera's target moved this far along x and z (0.004: a quarter of a pixel at 9.5 m; the same
  *                     pictures taken so and `cargo shots steady <dirA> <dirB>` say what shimmers as the camera moves)
  *   --url <base>      a dev server already running (else its own Vite on --port, --strictPort)
+ *   --client rs       the Rust client (`/rs/?lot=1&state=…`, a `cargo client-loader --bench` build): WebGPU only, so the
+ *                     combos default to medium/webgpu
  *
  * Needs what `render.mjs` needs (the wasm packages, Playwright) and `debug-states/review-stage.json`.
  */
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { benchContext, launch, ROOT, serve, WEB } from './lib/browser.mjs';
+import { assetServer, benchContext, CLIENT, launch, ROOT, serve, WEB } from './lib/browser.mjs';
 import { tile } from './sheet.mjs';
 
 const args = process.argv.slice(2);
@@ -65,7 +67,7 @@ const out = flag('out', join(ROOT, 'bench-results', `room-${group ?? 'set'}-${st
 const port = Number(flag('port', '5242'));
 const hours = flag('hours', '11,19.5').split(',').map(Number);
 const radii = flag('radii', '9.5,6').split(',').map(Number);
-const combos = flag('combos', 'medium/webgpu,low/webgl').split(',').map((c) => c.split('/'));
+const combos = flag('combos', CLIENT === 'rs' ? 'medium/webgpu' : 'medium/webgpu,low/webgl').split(',').map((c) => c.split('/'));
 const clip = flag('clip', '280,40,1480,940').split(',').map(Number);
 const gpuSecs = Number(flag('gpu', '0'));
 const atOnce = gpuSecs ? 1 : Number(flag('at', '3'));
@@ -100,6 +102,8 @@ mkdirSync(out, { recursive: true });
 const { url: base, stop } = flag('url', null) ? { url: flag('url', null), stop: () => {} } : await serve({ port });
 
 const { browser } = await launch();
+// (The Rust client's compressed assets, `?opt=`: D-02B.)
+const assets = CLIENT === 'rs' ? assetServer() : null;
 
 /** The room's page in one variant, preset, backend and hour: furnished, paused, nobody in it. */
 async function open(tune, preset, backend, hour, more = '') {
@@ -115,22 +119,32 @@ async function open(tune, preset, backend, hour, more = '') {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.text().startsWith('[tune]') && errors.push(m.text()));
     const query = ['state=review-stage', 'debug', 'hud=0', `hour=${hour}`, `quality=${preset}`, backend === 'webgl' ? 'renderer=webgl' : '', 'res=1', tune ? `tune=${encodeURIComponent(tune)}` : '', more].filter(Boolean).join('&');
-    await page.goto(`${base}/?${query}`, { timeout: 120_000 });
-    await page.waitForFunction(() => typeof window.__sims === 'function' && window.__world?.() && window.__sims().length > 0, null, { timeout: 120_000 });
-    const settled = () => page.waitForFunction(() => !window.__loadingNow(), null, { timeout: 120_000, polling: 250 });
+    await page.goto(CLIENT === 'rs' ? `${base}/rs/?lot=1&${assets.opt}&${query}` : `${base}/?${query}`, { timeout: 120_000 });
+    // (Polled: Playwright takes an async test's Promise as true at once.)
+    const until = async (test, ms = 120_000) => {
+      for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(250)) {
+        const got = await page.evaluate(test).catch(() => null);
+        if (got) return got;
+      }
+      throw new Error(`timed out: ${test}`);
+    };
+    // The game in play: the Rust client's session shown, or the TS client's residents there.
+    await until(CLIENT === 'rs' ? async () => typeof window.__osw?.session === 'function' && (await window.__gameStats()).session?.revealed === true : async () => typeof window.__sims === 'function' && (await window.__world?.()) && (await window.__sims()).length > 0);
+    // (The Rust client's lot builds behind no loading screen: settled once its builds are done.)
+    const settled = () => until(CLIENT === 'rs' ? async () => (await window.__gameStats()).session?.busy === false : () => !window.__loadingNow());
     await settled();
     await page.waitForTimeout(1000);
-    await page.evaluate(() => {
-      window.__send({ type: 'setAutonomy', enabled: false, household: 0 });
-      window.__addFunds(1_000_000);
+    await page.evaluate(async () => {
+      await window.__send({ type: 'setAutonomy', enabled: false, household: 0 });
+      await window.__addFunds(1_000_000);
     });
     for (const [def, at, offset] of ROOM) {
-      const before = await page.evaluate(() => window.__world().objects.map((o) => o.id));
+      const before = await page.evaluate(async () => (await window.__world()).objects.map((o) => o.id));
       await page.evaluate(({ def, at, offset }) => window.__send({ type: 'buy', household: 0, object: def, at, ...(offset ? { offset } : {}) }), { def, at, offset });
-      const id = await page
-        .waitForFunction(({ def, before }) => window.__world().objects.find((o) => o.def === def && !before.includes(o.id))?.id, { def, before }, { timeout: 10_000 })
-        .then((h) => h.jsonValue())
-        .catch(() => null);
+      let id = null;
+      for (const end = Date.now() + 10_000; id === null && Date.now() < end; await page.waitForTimeout(100)) {
+        id = await page.evaluate(async ({ def, before }) => (await window.__world()).objects.find((o) => o.def === def && !before.includes(o.id))?.id ?? null, { def, before });
+      }
       if (id === null) errors.push(`not bought: ${def} at ${at} (${await page.evaluate(() => [...document.querySelectorAll('.toast')].map((e) => e.textContent.trim()).join(' | '))})`);
     }
     if (covering) {
@@ -144,9 +158,9 @@ async function open(tune, preset, backend, hour, more = '') {
     await page.waitForTimeout(1500);
     await page.evaluate(() => window.__send({ type: 'setSpeed', speed: 0 }));
     const look = async (radius) => {
-      await page.evaluate((pose) => {
-        window.__controls.follow(null);
-        window.__camera(pose);
+      await page.evaluate(async (pose) => {
+        await window.__controls.follow(null);
+        await window.__camera(pose);
       }, { ...CAMERA, target: [CAMERA.target[0] + nudge, CAMERA.target[1], CAMERA.target[2] + nudge], radius });
       await page.waitForTimeout(600);
       await settled();
@@ -183,7 +197,7 @@ if (gpuSecs) {
             const until = Date.now() + gpuSecs * 1000;
             while (Date.now() < until) {
               await page.waitForTimeout(250);
-              const ms = await page.evaluate(() => window.__gameStats?.().gpuMs ?? null);
+              const ms = await page.evaluate(async () => (await window.__gameStats?.()).gpuMs ?? null);
               if (ms !== null) samples.push(ms);
             }
             const ms = samples.length ? median(samples) : null;
@@ -239,4 +253,5 @@ if (gpuSecs) {
 }
 await browser.close();
 stop();
+assets?.stop();
 process.exit(process.exitCode ?? 0);

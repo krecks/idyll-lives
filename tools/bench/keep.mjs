@@ -8,6 +8,7 @@
  *
  *   bun tools/bench/keep.mjs [--build <tree|url>]… [--prod] [--scene town-day] [--preset medium] [--backend webgl]
  *                            [--query 'cam=over&over=centre&radius=400&hour=13'] [--port 9333] [--headed]
+ *                            [--client rs]   (the Rust client: WebGPU, the `village` scene, `cargo assets`' output as `?opt=`)
  *
  * `--build`: a tree (served by its own Vite on a free port from 5300, or with `--prod` its bench build, `lib/build.mjs`,
  * under `vite preview`) or a running server's URL; several for an A/B (this tree when none is given). Writes the
@@ -20,7 +21,7 @@
 
 import { rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { freePort, launch, openBench, ROOT, serveBuild } from './lib/browser.mjs';
+import { assetServer, CLIENT, freePort, launch, openBench, ROOT, serveBuild } from './lib/browser.mjs';
 
 const args = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -30,11 +31,14 @@ const flag = (name, fallback) => {
 const all = (name) => args.flatMap((a, i) => (a === `--${name}` && args[i + 1] && !args[i + 1].startsWith('--') ? [args[i + 1]] : []));
 const builds = all('build').length ? all('build') : [ROOT];
 const prod = args.includes('--prod');
-const scene = flag('scene', 'town-day');
+// (The Rust client's bench scenes are the saves in web/public/bench/: `village`.)
+const scene = flag('scene', CLIENT === 'rs' ? 'village' : 'town-day');
 const preset = flag('preset', 'medium');
-const backend = flag('backend', 'webgl');
+const backend = flag('backend', CLIENT === 'rs' ? 'webgpu' : 'webgl');
+// (`--client rs`: WebGPU only, `cargo assets`' output served as `?opt=`.)
+const assets = CLIENT === 'rs' ? assetServer() : null;
 const debugPort = Number(flag('port', '9333'));
-const query = [`bench=${scene}`, `quality=${preset}`, backend === 'webgl' ? 'renderer=webgl' : '', 'res=1', 'diag=freeze', 'hud=0', 'secs=0', 'warmup=6', flag('query', '')].filter(Boolean).join('&');
+const query = [`bench=${scene}`, `quality=${preset}`, backend === 'webgl' ? 'renderer=webgl' : '', 'res=1', 'diag=freeze', 'hud=0', 'secs=0', 'warmup=6', assets?.opt ?? '', flag('query', '')].filter(Boolean).join('&');
 const INFO = join(ROOT, 'bench-results', '.keep.json');
 
 if ((await freePort(debugPort, debugPort).catch(() => null)) !== debugPort) throw new Error(`port ${debugPort} is taken (--port)`);
@@ -53,6 +57,7 @@ const quit = async () => {
   rmSync(INFO, { force: true });
   await context.close().catch(() => {});
   for (const stop of stops) stop();
+  assets?.stop();
   process.exit(0);
 };
 process.on('SIGINT', quit);

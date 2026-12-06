@@ -1,0 +1,4825 @@
+{
+ "state": "village",
+ "settings": {
+  "directorDelay": 0,
+  "autosaveMinutes": 0,
+  "autoSlow": false,
+  "sound": false,
+  "worldSound": false,
+  "voices": false,
+  "skipQuietHours": false
+ },
+ "home": 32,
+ "pausedAt": 1077.21337890625,
+ "start": {
+  "chosen": null,
+  "mode": "live",
+  "buildTab": "furnish",
+  "buildTool": "wall",
+  "wallMode": "cutaway",
+  "speed": 0,
+  "selected": 0,
+  "inspected": null,
+  "follow": null,
+  "storey": 1,
+  "viewPlot": 32,
+  "lookInside": null,
+  "pauseMenu": false,
+  "townOpen": false,
+  "journalOpen": false,
+  "plannerOpen": false,
+  "plannerFor": "household",
+  "perfOpen": false,
+  "eyedropper": false,
+  "placing": null,
+  "buySelection": null,
+  "undoSteps": 0,
+  "redoSteps": 0,
+  "menu": null,
+  "socialMenu": null,
+  "watching": false
+ },
+ "steps": [
+  {
+   "do": {
+    "key": " "
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 1
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 1,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1077.5333251953125
+  },
+  {
+   "do": {
+    "key": "0"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1077.546630859375
+  },
+  {
+   "do": {
+    "key": "3"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 3
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 3,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1080.47998046875
+  },
+  {
+   "do": {
+    "key": " "
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1080.7467041015625
+  },
+  {
+   "do": {
+    "key": " "
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 3
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 3,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1084.47998046875
+  },
+  {
+   "do": {
+    "key": "0"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1084.61328125
+  },
+  {
+   "do": {
+    "key": "4"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 4
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 4,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1091.8399658203125
+  },
+  {
+   "do": {
+    "key": "0"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1092.0933837890625
+  },
+  {
+   "do": {
+    "key": "2"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 2
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 2,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.0933837890625
+  },
+  {
+   "do": {
+    "key": "0"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "setSpeed",
+      "speed": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Tab"
+   },
+   "sent": [
+    {
+     "inspect": 1
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": 1,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Tab"
+   },
+   "sent": [
+    {
+     "inspect": 2
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 2,
+    "inspected": 2,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Shift+Tab"
+   },
+   "sent": [
+    {
+     "inspect": 1
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": 1,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "f"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": 1,
+    "follow": 1,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": 1,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [
+    {
+     "inspect": null
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": true,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "w"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "w"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "up",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "w"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "m"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": true,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "j"
+   },
+   "sent": [
+    {
+     "events": true
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": true,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "m"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": true,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "F3"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": true,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "F3"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "PageUp"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 2,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "PageUp"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 2,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "PageDown"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "PageDown"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "b"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "c"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "build",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "c"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "build",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "v"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "e"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": true,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "o"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "home",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "o"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "home",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "b"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "home",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "l"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "home",
+    "buildTool": "wall",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "setBuildTool",
+    "args": [
+     "paint"
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "build",
+    "buildTool": "paint",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "setBuildTool",
+    "args": [
+     "roof"
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "build",
+    "buildTool": "roof",
+    "wallMode": "up",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "setBuildTool",
+    "args": [
+     "stairs"
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "build",
+    "buildTool": "stairs",
+    "wallMode": "up",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "stairs",
+     "rot": 0,
+     "turn": 0,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "r"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "build",
+    "buildTool": "stairs",
+    "wallMode": "up",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "stairs",
+     "rot": 1,
+     "turn": 0,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "build",
+    "buildTool": "stairs",
+    "wallMode": "up",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "build",
+    "buildTool": "stairs",
+    "wallMode": "up",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "startPlacing",
+    "args": [
+     "plant"
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "plant",
+     "rot": 0,
+     "turn": 0,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "r"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "plant",
+     "rot": 1,
+     "turn": 0,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Shift+R"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "plant",
+     "rot": 1,
+     "turn": 15,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Shift+R"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "plant",
+     "rot": 1,
+     "turn": 30,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "cancelPlacing",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "startPlacing",
+    "args": [
+     "fridge"
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "fridge",
+     "rot": 0,
+     "turn": 0,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Shift+R"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "fridge",
+     "rot": 1,
+     "turn": 0,
+     "objectId": null
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "startMoving",
+    "args": [
+     3415
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": {
+     "def": "sofaDesign",
+     "rot": 2,
+     "turn": 0,
+     "objectId": 3415
+    },
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": 3415,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "r"
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "moveObject",
+      "household": 0,
+      "object": 3415,
+      "x": 610,
+      "z": 555,
+      "rot": 3,
+      "turn": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": 3415,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "undo",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": 3415,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "redo",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": 3415,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "undo",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": 3415,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "build",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "visit",
+    "args": [
+     0
+    ]
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "visit",
+      "sim": 1,
+      "plot": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": 1,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "goHome",
+    "args": []
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "goHome",
+      "sim": 1
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "lookInside",
+    "args": [
+     33
+    ]
+   },
+   "sent": [
+    {
+     "view": [
+      597,
+      540,
+      606,
+      559
+     ]
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 33,
+    "lookInside": 33,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "lookInside",
+    "args": [
+     null
+    ]
+   },
+   "sent": [
+    {
+     "view": [
+      606,
+      540,
+      614,
+      559
+     ]
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "down",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "setWallMode",
+    "args": [
+     "cutaway"
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "setStorey",
+    "args": [
+     0
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 0,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "setStorey",
+    "args": [
+     1
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "frameHouse",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "toggleJournal",
+    "args": []
+   },
+   "sent": [
+    {
+     "events": true
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": true,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "toggleJournal",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "openPauseMenu",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": true,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "openPlanner",
+    "args": []
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": true,
+    "plannerFor": 0,
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "store": "plannerOpen",
+    "value": false
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": 0,
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "openPlanner",
+    "args": [
+     "household"
+    ]
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": true,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "store": "plannerOpen",
+    "value": false
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 1,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "inspect",
+    "args": [
+     0
+    ]
+   },
+   "sent": [
+    {
+     "inspect": 0
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     800.9066197786318,
+     556.0139298064868
+    ],
+    "hit": {
+     "object": 3415,
+     "item": null,
+     "ground": [
+      612.354677483579,
+      1516.376433435571
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3415,
+     "title": "Designer sofa",
+     "items": [
+      {
+       "label": "Relax",
+       "index": 0
+      },
+      {
+       "label": "Doze off",
+       "index": 1
+      },
+      {
+       "label": "Sleep on the sofa",
+       "index": 2
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     695.9508679710759,
+     375.48391712304795
+    ],
+    "hit": {
+     "object": 3449,
+     "item": null,
+     "ground": [
+      611.093284600171,
+      1513.012719162476
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3449,
+     "title": "Daybed",
+     "items": [
+      {
+       "label": "Sleep",
+       "index": 0
+      },
+      {
+       "label": "Take a nap",
+       "index": 1
+      },
+      {
+       "label": "Lie and relax",
+       "index": 2
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     861.1020161922677,
+     505.42859944603384
+    ],
+    "hit": {
+     "object": 3417,
+     "item": null,
+     "ground": [
+      611.0932846430732,
+      1516.376433429603
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3417,
+     "title": "Table lamp",
+     "items": [
+      {
+       "label": "Turn on",
+       "index": -1
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     615.3329526831002,
+     431.09420848746305
+    ],
+    "hit": {
+     "object": 3414,
+     "item": null,
+     "ground": [
+      612.7751417269806,
+      1513.0127191763554
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     714.260321912693,
+     482.75615415225366
+    ],
+    "hit": {
+     "object": 3420,
+     "item": null,
+     "ground": [
+      612.3546774647061,
+      1514.694576307666
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3420,
+     "title": "Square table lamp",
+     "items": [
+      {
+       "label": "Turn on",
+       "index": -1
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     861.1020161922677,
+     505.42859944603384
+    ],
+    "hit": {
+     "object": 3417,
+     "item": null,
+     "ground": [
+      611.0932846430732,
+      1516.376433429603
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3417,
+     "title": "Table lamp",
+     "items": [
+      {
+       "label": "Turn on",
+       "index": -1
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     693.2651995791691,
+     498.66352922772023
+    ],
+    "hit": {
+     "object": 3414,
+     "item": null,
+     "ground": [
+      612.775141744994,
+      1514.6945763103959
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     812.2489106188184,
+     408.5131367074328
+    ],
+    "hit": {
+     "object": 3457,
+     "item": null,
+     "ground": [
+      610.2523560577152,
+      1514.6945762940177
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     365.8126711927407,
+     336.26383228687195
+    ],
+    "hit": {
+     "object": 3430,
+     "item": null,
+     "ground": [
+      614.4569988114287,
+      1508.8080763324583
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3430,
+     "title": "Kitchen sink",
+     "items": [
+      {
+       "label": "Wash hands",
+       "index": 0
+      },
+      {
+       "label": "Wash the dishes",
+       "index": 1
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     409.15064740683874,
+     311.8389922262306
+    ],
+    "hit": {
+     "object": 3431,
+     "item": null,
+     "ground": [
+      613.6160702474281,
+      1508.8080763218172
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3431,
+     "title": "Kitchen counter",
+     "items": [
+      {
+       "label": "Make a sandwich",
+       "index": 0
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     450.7483155938347,
+     288.39497196686983
+    ],
+    "hit": {
+     "object": 3438,
+     "item": null,
+     "ground": [
+      612.775141681947,
+      1508.8080763111761
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3438,
+     "title": "Lantern pendant",
+     "items": [
+      {
+       "label": "Turn on",
+       "index": -1
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     511.9987852429962,
+     341.50075030705966
+    ],
+    "hit": {
+     "object": 3414,
+     "item": null,
+     "ground": [
+      612.7751416999605,
+      1510.4899334624045
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     624.6608747600922,
+     319.39132787745643
+    ],
+    "hit": {
+     "object": 3440,
+     "item": null,
+     "ground": [
+      611.0932845787199,
+      1511.3308620185994
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3440,
+     "title": "Dining chair",
+     "items": [
+      {
+       "label": "Sit down",
+       "index": 0
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     303.0548886271248,
+     214.91105243732002
+    ],
+    "hit": {
+     "object": 3446,
+     "item": null,
+     "ground": [
+      613.6160702148388,
+      1505.4443620016962
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3446,
+     "title": "Potted plant",
+     "items": [
+      {
+       "label": "Water the plant",
+       "index": 0
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     805.2032641427708,
+     633.6733813400975
+    ],
+    "hit": {
+     "object": 3471,
+     "item": null,
+     "ground": [
+      613.1956060506427,
+      1517.217362000184
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3471,
+     "title": "E-bike",
+     "items": [
+      {
+       "label": "Tune up the bike",
+       "index": 0
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     888.4491443437531,
+     559.6802083921282
+    ],
+    "hit": {
+     "object": 3472,
+     "item": null,
+     "ground": [
+      611.5137489339077,
+      1517.2173619937068
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3472,
+     "title": "City bike",
+     "items": [
+      {
+       "label": "Tune up the bike",
+       "index": 0
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     693.2651995791691,
+     498.66352922772023
+    ],
+    "hit": {
+     "object": 3414,
+     "item": null,
+     "ground": [
+      612.775141744994,
+      1514.6945763103959
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     734.7680142999047,
+     467.21809014132043
+    ],
+    "hit": {
+     "object": 3422,
+     "item": null,
+     "ground": [
+      611.9342131840482,
+      1514.6945763049364
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3422,
+     "title": "Cactus",
+     "items": [
+      {
+       "label": "Water the cactus",
+       "index": 0
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     409.15064740683874,
+     311.8389922262306
+    ],
+    "hit": {
+     "object": 3431,
+     "item": null,
+     "ground": [
+      613.6160702474281,
+      1508.8080763218172
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3431,
+     "title": "Kitchen counter",
+     "items": [
+      {
+       "label": "Make a sandwich",
+       "index": 0
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     800.9066197786318,
+     556.0139298064868
+    ],
+    "hit": {
+     "object": 3415,
+     "item": null,
+     "ground": [
+      612.354677483579,
+      1516.376433435571
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3415,
+     "title": "Designer sofa",
+     "items": [
+      {
+       "label": "Relax",
+       "index": 0
+      },
+      {
+       "label": "Doze off",
+       "index": 1
+      },
+      {
+       "label": "Sleep on the sofa",
+       "index": 2
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "useObject",
+    "args": [
+     3415,
+     0
+    ]
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "use",
+      "sim": 0,
+      "object": 3415,
+      "interaction": 0
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "switchLamp",
+    "args": [
+     3417
+    ]
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "switchLamp",
+      "object": 3417,
+      "on": true
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "switchLamp",
+    "args": [
+     3417
+    ]
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "switchLamp",
+      "object": 3417,
+      "on": false
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     444.5221402380697,
+     267.3341590667774
+    ],
+    "hit": {
+     "object": 3438,
+     "item": null,
+     "ground": [
+      612.5450469503854,
+      1508.3053513885513
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": 3438,
+     "title": "Lantern pendant",
+     "items": [
+      {
+       "label": "Turn on",
+       "index": -1
+      }
+     ]
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     1024.3222159678721,
+     525.8761953648357
+    ],
+    "hit": {
+     "object": null,
+     "item": null,
+     "ground": [
+      609.6724010174013,
+      1518.1345142533655
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": {
+     "objectId": -1,
+     "title": "Here",
+     "items": [
+      {
+       "label": "Walk here",
+       "index": 0
+      }
+     ],
+     "ground": {
+      "x": 609.6724010174013,
+      "z": 1518.1345142533655,
+      "sim": 0
+     }
+    },
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "walkTo",
+    "args": [
+     0,
+     609.6724010174013,
+     1518.1345142533655
+    ]
+   },
+   "sent": [
+    {
+     "send": {
+      "type": "moveTo",
+      "sim": 0,
+      "x": 609.6724010174013,
+      "z": 1518.1345142533655
+     }
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": 0,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [
+    {
+     "inspect": null
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "click": [
+     1024.3222159678721,
+     525.8761953648357
+    ],
+    "hit": {
+     "object": null,
+     "item": null,
+     "ground": [
+      609.6724011720577,
+      1518.1345135374913
+     ],
+     "building": null,
+     "sim": null
+    }
+   },
+   "sent": [
+    {
+     "inspect": null
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": true,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "key": "Escape"
+   },
+   "sent": [],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  },
+  {
+   "do": {
+    "control": "inspect",
+    "args": [
+     null
+    ]
+   },
+   "sent": [
+    {
+     "inspect": null
+    }
+   ],
+   "state": {
+    "chosen": null,
+    "mode": "live",
+    "buildTab": "furnish",
+    "buildTool": "stairs",
+    "wallMode": "cutaway",
+    "speed": 0,
+    "selected": 0,
+    "inspected": null,
+    "follow": null,
+    "storey": 1,
+    "viewPlot": 32,
+    "lookInside": null,
+    "pauseMenu": false,
+    "townOpen": false,
+    "journalOpen": false,
+    "plannerOpen": false,
+    "plannerFor": "household",
+    "perfOpen": false,
+    "eyedropper": false,
+    "placing": null,
+    "buySelection": null,
+    "undoSteps": 0,
+    "redoSteps": 0,
+    "menu": null,
+    "socialMenu": null,
+    "watching": false
+   },
+   "at": 1093.13330078125
+  }
+ ]
+}

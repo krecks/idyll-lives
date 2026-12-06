@@ -1,0 +1,18 @@
+[package]
+name = "client-logic"
+description = "Small game and interface logic ported from web/src/game and web/src/ui. No browser code."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+client-base = { path = "../base" }
+client-scene = { path = "../scene" }
+client-worldgen = { path = "../worldgen" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+# The ported tests read the shipped content and files (`client_base::testing`).
+client-base = { path = "../base", features = ["test-support"] }
+client-worldgen = { path = "../worldgen", features = ["test-support"] }

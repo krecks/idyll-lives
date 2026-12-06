@@ -1,0 +1,14 @@
+offline check {"maxError":0,"peak":0.43053096532821655,"frames":48000,"loopFrames":144000}
+today's graph {"baseLatency":0.005333333333333333,"outputLatency":0.032,"averageLatency":0.027945,"maximumLatency":0.028050000000000002,"underrunEvents":0}
+started {"rate":48000,"madeMs":188,"records":506,"pushed":506,"irFrames":"[17664, 23184, 33120]","loopChannels":"[2, 1, 1, 2]"}
+35.2s: mean 179.7 µs, p99 ≤250 µs, max 474.9 µs (budget 533.3); over 0; underruns 0 (0 s); playing 64; errors 0
+65.2s: mean 180.3 µs, p99 ≤250 µs, max 880 µs (budget 533.3); over 1; underruns 0 (0 s); playing 64; errors 0
+95.4s: mean 178.9 µs, p99 ≤250 µs, max 880 µs (budget 533.3); over 1; underruns 0 (0 s); playing 64; errors 0
+125.4s: mean 178.8 µs, p99 ≤225 µs, max 880 µs (budget 533.3); over 1; underruns 0 (0 s); playing 64; errors 0
+155.4s: mean 178.8 µs, p99 ≤225 µs, max 880 µs (budget 533.3); over 1; underruns 0 (0 s); playing 65; errors 0
+185.4s: mean 179.3 µs, p99 ≤250 µs, max 880 µs (budget 533.3); over 2; underruns 0 (0 s); playing 64; errors 0
+215.4s: mean 178.7 µs, p99 ≤250 µs, max 880 µs (budget 533.3); over 2; underruns 0 (0 s); playing 64; errors 0
+245.4s: mean 177.4 µs, p99 ≤250 µs, max 880 µs (budget 533.3); over 2; underruns 0 (0 s); playing 64; errors 0
+275.4s: mean 176.8 µs, p99 ≤250 µs, max 880 µs (budget 533.3); over 2; underruns 0 (0 s); playing 64; errors 0
+305.2s: mean 177 µs, p99 ≤250 µs, max 880 µs (budget 533.3); over 3; underruns 0 (0 s); playing 65; errors 0
+{"seconds":305.2,"contextTime":305.2,"playing":65,"errors":0,"commands":2387743,"voicesStarted":653,"blips":589,"ticks":12363,"partitionsReady":1158,"timedQuanta":114437,"meanUs":177,"maxUs":880,"p50Us":175,"p99Us":250,"p999Us":375,"budgetUs":533.3,"overBudget":3,"peak":0.058412,"speaking":16,"duck":0.5,"limiterDb":0.47,"baseLatency":0.005333333333333333,"outputLatency":0.032,"playback":{"underrunDuration":0,"underrunEvents":0,"totalDuration":304.71047,"averageLatency":0.028030000000000003,"minimumLatency":0,"maximumLatency":0.028055},"afterWarmUp":{"quanta":112502,"p50Us":175,"p99Us":250,"p999Us":375,"p9999Us":450,"maxUs":900,"overBudget":3}}

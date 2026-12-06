@@ -1,0 +1,739 @@
+{
+ "open": [
+  {
+   "hours": null,
+   "minute": 300,
+   "weekday": 0,
+   "state": {
+    "open": true,
+    "until": null
+   },
+   "text": "",
+   "why": null
+  },
+  {
+   "hours": null,
+   "minute": 600,
+   "weekday": 0,
+   "state": {
+    "open": true,
+    "until": null
+   },
+   "text": "",
+   "why": null
+  },
+  {
+   "hours": null,
+   "minute": 1100,
+   "weekday": 4,
+   "state": {
+    "open": true,
+    "until": null
+   },
+   "text": "",
+   "why": null
+  },
+  {
+   "hours": null,
+   "minute": 60,
+   "weekday": 5,
+   "state": {
+    "open": true,
+    "until": null
+   },
+   "text": "",
+   "why": null
+  },
+  {
+   "hours": null,
+   "minute": 1300,
+   "weekday": 6,
+   "state": {
+    "open": true,
+    "until": null
+   },
+   "text": "",
+   "why": null
+  },
+  {
+   "hours": null,
+   "minute": 700,
+   "weekday": 6,
+   "state": {
+    "open": true,
+    "until": null
+   },
+   "text": "",
+   "why": null
+  },
+  {
+   "hours": {
+    "open": 480,
+    "close": 1080,
+    "days": 31
+   },
+   "minute": 300,
+   "weekday": 0,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 0,
+     "minute": 480
+    }
+   },
+   "text": "closed \u00b7 opens 08:00",
+   "why": "Closed \u00b7 opens 08:00"
+  },
+  {
+   "hours": {
+    "open": 480,
+    "close": 1080,
+    "days": 31
+   },
+   "minute": 600,
+   "weekday": 0,
+   "state": {
+    "open": true,
+    "until": 1080
+   },
+   "text": "open till 18:00",
+   "why": null
+  },
+  {
+   "hours": {
+    "open": 480,
+    "close": 1080,
+    "days": 31
+   },
+   "minute": 1100,
+   "weekday": 4,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 3,
+     "minute": 480
+    }
+   },
+   "text": "closed \u00b7 opens Mon 08:00",
+   "why": "Closed \u00b7 opens Mon 08:00"
+  },
+  {
+   "hours": {
+    "open": 480,
+    "close": 1080,
+    "days": 31
+   },
+   "minute": 60,
+   "weekday": 5,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 2,
+     "minute": 480
+    }
+   },
+   "text": "closed \u00b7 opens Mon 08:00",
+   "why": "Closed \u00b7 opens Mon 08:00"
+  },
+  {
+   "hours": {
+    "open": 480,
+    "close": 1080,
+    "days": 31
+   },
+   "minute": 1300,
+   "weekday": 6,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 1,
+     "minute": 480
+    }
+   },
+   "text": "closed \u00b7 opens tomorrow 08:00",
+   "why": "Closed \u00b7 opens tomorrow 08:00"
+  },
+  {
+   "hours": {
+    "open": 480,
+    "close": 1080,
+    "days": 31
+   },
+   "minute": 700,
+   "weekday": 6,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 1,
+     "minute": 480
+    }
+   },
+   "text": "closed \u00b7 opens tomorrow 08:00",
+   "why": "Closed \u00b7 opens tomorrow 08:00"
+  },
+  {
+   "hours": {
+    "open": 1200,
+    "close": 120,
+    "days": 127
+   },
+   "minute": 300,
+   "weekday": 0,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 0,
+     "minute": 1200
+    }
+   },
+   "text": "closed \u00b7 opens 20:00",
+   "why": "Closed \u00b7 opens 20:00"
+  },
+  {
+   "hours": {
+    "open": 1200,
+    "close": 120,
+    "days": 127
+   },
+   "minute": 600,
+   "weekday": 0,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 0,
+     "minute": 1200
+    }
+   },
+   "text": "closed \u00b7 opens 20:00",
+   "why": "Closed \u00b7 opens 20:00"
+  },
+  {
+   "hours": {
+    "open": 1200,
+    "close": 120,
+    "days": 127
+   },
+   "minute": 1100,
+   "weekday": 4,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 0,
+     "minute": 1200
+    }
+   },
+   "text": "closed \u00b7 opens 20:00",
+   "why": "Closed \u00b7 opens 20:00"
+  },
+  {
+   "hours": {
+    "open": 1200,
+    "close": 120,
+    "days": 127
+   },
+   "minute": 60,
+   "weekday": 5,
+   "state": {
+    "open": true,
+    "until": 120
+   },
+   "text": "open till 02:00",
+   "why": null
+  },
+  {
+   "hours": {
+    "open": 1200,
+    "close": 120,
+    "days": 127
+   },
+   "minute": 1300,
+   "weekday": 6,
+   "state": {
+    "open": true,
+    "until": 120
+   },
+   "text": "open till 02:00",
+   "why": null
+  },
+  {
+   "hours": {
+    "open": 1200,
+    "close": 120,
+    "days": 127
+   },
+   "minute": 700,
+   "weekday": 6,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 0,
+     "minute": 1200
+    }
+   },
+   "text": "closed \u00b7 opens 20:00",
+   "why": "Closed \u00b7 opens 20:00"
+  },
+  {
+   "hours": {
+    "open": 540,
+    "close": 1020,
+    "days": 64
+   },
+   "minute": 300,
+   "weekday": 0,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 6,
+     "minute": 540
+    }
+   },
+   "text": "closed \u00b7 opens Sun 09:00",
+   "why": "Closed \u00b7 opens Sun 09:00"
+  },
+  {
+   "hours": {
+    "open": 540,
+    "close": 1020,
+    "days": 64
+   },
+   "minute": 600,
+   "weekday": 0,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 6,
+     "minute": 540
+    }
+   },
+   "text": "closed \u00b7 opens Sun 09:00",
+   "why": "Closed \u00b7 opens Sun 09:00"
+  },
+  {
+   "hours": {
+    "open": 540,
+    "close": 1020,
+    "days": 64
+   },
+   "minute": 1100,
+   "weekday": 4,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 2,
+     "minute": 540
+    }
+   },
+   "text": "closed \u00b7 opens Sun 09:00",
+   "why": "Closed \u00b7 opens Sun 09:00"
+  },
+  {
+   "hours": {
+    "open": 540,
+    "close": 1020,
+    "days": 64
+   },
+   "minute": 60,
+   "weekday": 5,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 1,
+     "minute": 540
+    }
+   },
+   "text": "closed \u00b7 opens tomorrow 09:00",
+   "why": "Closed \u00b7 opens tomorrow 09:00"
+  },
+  {
+   "hours": {
+    "open": 540,
+    "close": 1020,
+    "days": 64
+   },
+   "minute": 1300,
+   "weekday": 6,
+   "state": {
+    "open": false,
+    "opens": {
+     "inDays": 7,
+     "minute": 540
+    }
+   },
+   "text": "closed \u00b7 opens Sun 09:00",
+   "why": "Closed \u00b7 opens Sun 09:00"
+  },
+  {
+   "hours": {
+    "open": 540,
+    "close": 1020,
+    "days": 64
+   },
+   "minute": 700,
+   "weekday": 6,
+   "state": {
+    "open": true,
+    "until": 1020
+   },
+   "text": "open till 17:00",
+   "why": null
+  }
+ ],
+ "sale": [
+  {
+   "plot": 2,
+   "price": 74000,
+   "floor": 160,
+   "storeys": 2,
+   "w": 12,
+   "d": 16
+  },
+  {
+   "plot": 4,
+   "price": 7500,
+   "floor": 0,
+   "storeys": 0,
+   "w": 12,
+   "d": 16
+  },
+  {
+   "plot": 8,
+   "flat": true,
+   "price": 9500,
+   "floor": 48,
+   "storeys": 1,
+   "w": 8,
+   "d": 6
+  }
+ ],
+ "townPlaces": [
+  {
+   "name": "Town Park",
+   "kind": "park",
+   "x": 10,
+   "z": 10,
+   "plot": 0,
+   "area": 0
+  },
+  {
+   "name": "Corner Caf\u00e9",
+   "kind": "cafe",
+   "x": 35,
+   "z": 12,
+   "plot": 1,
+   "work": [
+    "culinary",
+    "hospitality"
+   ],
+   "area": 0
+  },
+  {
+   "name": "Lake Lookout",
+   "kind": "outdoor",
+   "x": 75,
+   "z": 5,
+   "plot": 6,
+   "area": 1
+  }
+ ],
+ "names": [
+  {
+   "key": "street:Elm Street",
+   "text": "Elm Street",
+   "x": 30,
+   "z": 28,
+   "area": false
+  },
+  {
+   "key": "street:Lake Road",
+   "text": "Lake Road",
+   "x": 70,
+   "z": 15,
+   "area": false
+  },
+  {
+   "key": "area:0",
+   "text": "Maplefield",
+   "x": 16.666666666666668,
+   "z": 13.333333333333334,
+   "area": true
+  },
+  {
+   "key": "area:1",
+   "text": "Lakeside",
+   "x": 80,
+   "z": 20,
+   "area": true
+  }
+ ],
+ "near": [
+  {
+   "radius": 100,
+   "most": 3,
+   "nearest": [
+    "c",
+    "a",
+    "b"
+   ],
+   "places": 54,
+   "sales": 12
+  },
+  {
+   "radius": 400,
+   "most": 2,
+   "nearest": [
+    "c",
+    "a"
+   ],
+   "places": 14,
+   "sales": 6
+  },
+  {
+   "radius": 5,
+   "most": 10,
+   "nearest": [
+    "b",
+    "a",
+    "c",
+    "d"
+   ],
+   "places": 1080,
+   "sales": 12
+  }
+ ],
+ "input": {
+  "plots": [
+   {
+    "id": 0,
+    "name": "Town Park",
+    "x": 0,
+    "z": 0,
+    "w": 20,
+    "d": 20,
+    "public": true
+   },
+   {
+    "id": 1,
+    "name": "Corner Caf\u00e9",
+    "x": 30,
+    "z": 0,
+    "w": 10,
+    "d": 12,
+    "public": true,
+    "entry": [
+     35,
+     12
+    ]
+   },
+   {
+    "id": 2,
+    "name": "1 Elm Street",
+    "x": 0,
+    "z": 30,
+    "w": 12,
+    "d": 16,
+    "public": false,
+    "house": [
+     2,
+     32,
+     10,
+     42
+    ],
+    "storeys": 2
+   },
+   {
+    "id": 3,
+    "name": "2 Elm Street",
+    "x": 14,
+    "z": 30,
+    "w": 12,
+    "d": 16,
+    "public": false,
+    "house": [
+     16,
+     32,
+     24,
+     40
+    ]
+   },
+   {
+    "id": 4,
+    "name": "3 Elm Street",
+    "x": 28,
+    "z": 30,
+    "w": 12,
+    "d": 16,
+    "public": false
+   },
+   {
+    "id": 5,
+    "name": "Elm Flats",
+    "x": 42,
+    "z": 30,
+    "w": 20,
+    "d": 20,
+    "public": false,
+    "kind": "flats"
+   },
+   {
+    "id": 6,
+    "name": "Lake Lookout",
+    "x": 70,
+    "z": 0,
+    "w": 10,
+    "d": 10,
+    "public": true
+   }
+  ],
+  "flats": [
+   {
+    "id": 7,
+    "of": 5,
+    "storey": 1,
+    "x": 44,
+    "z": 32,
+    "w": 8,
+    "d": 8,
+    "name": "Flat 1",
+    "door": [
+     44,
+     32
+    ]
+   },
+   {
+    "id": 8,
+    "of": 5,
+    "storey": 2,
+    "x": 44,
+    "z": 32,
+    "w": 8,
+    "d": 6,
+    "name": "Flat 2",
+    "door": [
+     44,
+     32
+    ]
+   }
+  ],
+  "meta": {
+   "pads": {
+    "6": 1.5
+   },
+   "areas": [
+    {
+     "name": "Maplefield",
+     "kind": "hamlet",
+     "x": 0,
+     "z": 0,
+     "w": 60,
+     "d": 60
+    },
+    {
+     "name": "Lakeside",
+     "kind": "hamlet",
+     "x": 60,
+     "z": 0,
+     "w": 40,
+     "d": 40
+    },
+    {
+     "name": "Wilds",
+     "kind": "countryside",
+     "x": 100,
+     "z": 0,
+     "w": 40,
+     "d": 40
+    }
+   ],
+   "roads": [
+    {
+     "name": "Elm Street",
+     "kind": "street",
+     "width": 6,
+     "points": [
+      [
+       0,
+       28
+      ],
+      [
+       60,
+       28
+      ]
+     ]
+    },
+    {
+     "name": "Elm Street",
+     "kind": "street",
+     "width": 6,
+     "points": [
+      [
+       0,
+       50
+      ],
+      [
+       10,
+       50
+      ]
+     ]
+    },
+    {
+     "name": "Old Trail",
+     "kind": "trail",
+     "width": 2,
+     "points": [
+      [
+       0,
+       0
+      ],
+      [
+       5,
+       5
+      ]
+     ]
+    },
+    {
+     "name": "Lake Road",
+     "kind": "country",
+     "width": 5,
+     "points": [
+      [
+       60,
+       10
+      ],
+      [
+       70,
+       10
+      ],
+      [
+       70,
+       30
+      ]
+     ]
+    }
+   ],
+   "centre": [
+    {
+     "area": 0,
+     "poly": [
+      [
+       10,
+       10
+      ],
+      [
+       20,
+       10
+      ],
+      [
+       20,
+       20
+      ]
+     ]
+    }
+   ]
+  },
+  "taken": [
+   3,
+   7
+  ]
+ }
+}

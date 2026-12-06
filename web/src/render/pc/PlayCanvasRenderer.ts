@@ -2255,15 +2255,15 @@ export class PlayCanvasRenderer implements Renderer, RendererDebugHooks {
       this.loadStep('Building the house', 0.2);
       this.clearLot();
       this.lotKey = lotKey;
-      this.lotHedges = fenceHedges(lotFences, this.deps.content.fenceStyles).map(([x, z, s, , yaw]): [number, number, number, number] => [x, z, s, yaw]);
+      const walls = wallCorners(world.walls);
+      const wallAt = (x: number, z: number) => walls.has(`${x}:${z}`);
+      this.lotHedges = fenceHedges(lotFences, this.deps.content.fenceStyles, wallAt).map(([x, z, s, , yaw]): [number, number, number, number] => [x, z, s, yaw]);
       this.buildStreets(world);
       await this.pace();
       await this.buildLot(world);
       await this.pace();
       // The viewed lot's fences stand on the ground (hidden with it while the basement is in view, its
       // hedges with the garden's shrubs: `lotHedges`); other lots' are the street's, but for their gates, which swing.
-      const walls = wallCorners(world.walls);
-      const wallAt = (x: number, z: number) => walls.has(`${x}:${z}`);
       // (The lot's on its own layer; the other lots' gates on the land, on their pads where the town follows it.)
       const pads = this.lot.landscape?.surface ?? null;
       for (const [list, storey] of [[lotFences, 0], [shown.filter((f) => !onLot(f) && f.kind === 'gate'), undefined]] as const) {

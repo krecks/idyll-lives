@@ -16,12 +16,17 @@
  *                              they are and reset after: no game load
  *     --scene village          web/public/bench/<scene>.json(.gz)
  *     --presets low,medium,high
- *     --backends webgpu,webgl
+ *     --client ts|rs           the TypeScript client (default, `/`) or the Rust client (`/rs/`, a build with the bench hooks:
+ *                              `--prod`, or `cargo client-loader --bench` behind a dev server); rs has no backend axis and
+ *                              runs without `--enable-unsafe-webgpu`. Every row of results.json says its `client` and `schema`
+ *     --backends webgpu        (ts only; `--backends webgpu,webgl` for both: rs is WebGPU alone)
+ *     --table <results.json>   the table of a results file again (an older one too: no `client`, schema 1 are read as ts)
  *     --scenarios orbit-day,orbit-night,dusk,build,wide   (also roam: a loop over the town at 12 m/s, the
  *                              street streaming and the focus lot changing as it goes; mirror-day, mirror-night, mirror-still:
  *                              the home lot's mirror in view from inside its room, the walls up, the
- *                              camera swinging before it or held; town-zoom: the zoom out from the home to the
- *                              whole town, 900 m, and back in, 60 s, in a Big world: `--scene bigworld` and
+ *                              camera swinging before it or held (mirror-still: the game paused, nothing moving: a
+ *                              client that holds a still picture draws 0 frames and sleeps; rs `clientMs`: its
+ *                              thread's work a second); town-zoom: the zoom out from the home to the whole town, 900 m, and back in, 60 s, in a Big world: `--scene bigworld` and
  *                              `--secs 60` unless given)
  *     --throttle 1,3           CPU slow-down factors (CDP Emulation.setCPUThrottlingRate)
  *     --diags none,noshadows   one run each ('+' joins several: noshadows+noaa)
@@ -37,11 +42,14 @@
  *   --shots <dir>              fixed poses, paused (`diag=freeze`, `hud=0`): one PNG per preset × backend × pose
  *     --poses orbit-day-0,…    which (`POSES`; `play`: the play set, the pictures a change to the look is judged by;
  *                              `day`: the day set, the play camera over three homes at three hours of the day;
+ *                              `ref`: the reference set, the home lot at 8 hours (render-plan/reference.md);
  *                              `close`: the close set, the play camera zoomed all the way in (6 m) by day, at dusk
  *                              and by night, and the garden by night;
  *                              `town`: the town view, over the main town's centre and over the home from 150, 400
  *                              and 900 m at midday, at dusk and by night, the game in its `town-day|dusk|night` scenes
  *                              with the interface, or `--scene bigworld` for the drawing alone)
+ *     --census                 with --client rs: beside each picture the draw commands of every view by kind
+ *                              (`__bench.draws()`, `<picture>.census.json`), and the renderer's memory (`__memCensus()`, `.mem.json`)
  *     --reload-per-pose        a page for every picture (as before 2026-11-20) instead of one page per scene stepped
  *                              through its poses and hours (`window.__bench`, `web/src/debug/bench.ts`)
  *     --pages [gallery,…]      with --shots: the dev pages instead (`PAGES`: the gallery, clips, residents and
@@ -71,9 +79,9 @@
  */
 
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { attach, benchContext, keepInfo, launch, newWindow, openBench, ROOT, serve, step, twoFrames, WEB } from './lib/browser.mjs';
+import { attach, benchContext, CLIENT, keepInfo, launch, newWindow, openBench, ROOT, SCHEMA, serve, step, twoFrames, WEB } from './lib/browser.mjs';
 import { benchBuild } from './lib/build.mjs';
 import { worldFlags } from './worldFlags.mjs';
 
@@ -92,6 +100,8 @@ const SCENARIOS = {
   // The town view's zoom: from the home at the game's opening distance out to 900 m and
   // back in, once in 60 s, in a Big world (`SCENARIO_DEFAULTS`).
   'town-zoom': 'cam=zoom&hour=13',
+  // The menus' town held from the main menu's angle (the `town-day` pose, timed: P2-FAR).
+  'town-day': 'cam=town&hour=16.5',
 };
 /** What a scenario runs with unless the command line says otherwise: its scene and the seconds measured. */
 const SCENARIO_DEFAULTS = { 'town-zoom': { scene: 'bigworld', secs: 60 } };
@@ -121,6 +131,8 @@ const POSES = {
   'up-day': 'cam=orbit&hour=13&at=0&beta=0.86&walls=up',
   'up-dusk': 'cam=orbit&hour=19&at=0&beta=0.86&walls=up',
   'up-night': 'cam=orbit&hour=21&at=0&beta=0.86&walls=up',
+  // (Not in the play set: the walls down, for the wall-mode shots of the Rust client's cutaway, H-03.)
+  'down-day': 'cam=orbit&hour=13&at=0&beta=0.86&walls=down',
   'street-day': 'cam=street&hour=13&walls=up',
   'street-night': 'cam=street&hour=21&walls=up',
   'town-day': 'cam=town&hour=16.5',
@@ -132,6 +144,12 @@ const POSES = {
   'day-home-13': 'cam=orbit&hour=13&at=0&beta=0.86',
   'day-home-16': 'cam=orbit&hour=16.5&at=0&beta=0.86',
   'day-back-13': 'cam=orbit&hour=13&at=20&beta=0.86',
+  // A blackbird on the hedge of the lot south-west of the home (FIX-P2-B: the garden birds).
+  'birds-day': 'cam=orbit&hour=13&at=10&beta=0.86&radius=12&tx=-16&tz=24',
+  // The village's lit junctions south of the home (FIX-P2-B): the traffic lights and the pedestrians' heads near.
+  'signals-day': 'cam=orbit&hour=13&at=0&beta=0.86&radius=30&tx=-40&tz=195',
+  'signals-night': 'cam=orbit&hour=21&at=0&beta=0.86&radius=30&tx=-40&tz=195',
+  'signals-night-b': 'cam=orbit&hour=21&at=20&beta=0.86&radius=30&tx=-40&tz=195',
   'day-east-9': 'cam=orbit&hour=9.5&at=0&beta=0.86&tx=34',
   'day-east-13': 'cam=orbit&hour=13&at=0&beta=0.86&tx=34',
   'day-east-16': 'cam=orbit&hour=16.5&at=0&beta=0.86&tx=34',
@@ -148,6 +166,23 @@ const POSES = {
   'close-east-day': 'cam=orbit&hour=13&at=0&beta=0.86&radius=6&tx=34',
   'close-east-night': 'cam=orbit&hour=21&at=0&beta=0.86&radius=6&tx=34',
   'garden-night': 'cam=orbit&hour=21&at=0&beta=0.86&radius=14&tz=5',
+  // The reference set (`--poses ref`, render-plan/reference.md): the home lot at 8 hours from the play camera, the sun
+  // behind it and ahead of it, and with the walls up: what the Rust client's lit core is matched to.
+  'ref-8': 'cam=orbit&hour=8&at=0&beta=0.86',
+  'ref-8-b': 'cam=orbit&hour=8&at=20&beta=0.86',
+  'ref-8-up': 'cam=orbit&hour=8&at=0&beta=0.86&walls=up',
+  // The sky set (`--poses sky`, H-07): the play camera at its lowest (beta 1.35, the game's limit) over the home lot,
+  // the sky over the street, by day, at dusk from both sides (the sun's glow) and by night.
+  'sky-day': 'cam=orbit&hour=13&at=0&beta=1.35',
+  'sky-dusk': 'cam=orbit&hour=19&at=0&beta=1.35',
+  'sky-dusk-b': 'cam=orbit&hour=19&at=20&beta=1.35',
+  'sky-night': 'cam=orbit&hour=21&at=0&beta=1.35',
+  // The water set (`--poses water`, R-16): the village's lake 230 m from the home (its middle near (740, 735)), from
+  // 70 m over its near shore by day and at dusk, and from 30 m low over it (the ripples, the sky in it).
+  'water-day': 'cam=orbit&hour=13&at=0&beta=1.0&radius=70&tx=125&tz=170',
+  'water-dusk': 'cam=orbit&hour=19&at=0&beta=1.0&radius=70&tx=125&tz=170',
+  'water-low': 'cam=orbit&hour=13&at=20&beta=1.25&radius=30&tx=125&tz=180',
+  'water-sky': 'cam=orbit&hour=13&at=0&beta=1.35&radius=24',
 };
 /**
  * The town set (`--poses town`): the town view held over the main town's centre and over
@@ -167,6 +202,8 @@ for (const over of ['centre', 'home']) {
     }
   }
 }
+// The town view at 783 m over the centre (RUST-PLAN.md 7's budget height), not in the town set.
+for (const [name, hour] of Object.entries(TOWN_HOURS)) POSES[`town-centre-783-${name}`] = `cam=over&over=centre&radius=783&hour=${hour}`;
 /** The town set's scene for a pose: the town saved at the pose's hour. */
 const townScene = (pose) => `town-${pose.slice(pose.lastIndexOf('-') + 1)}`;
 /** `--poses play`: the pictures a change to the look is judged by. */
@@ -175,8 +212,14 @@ const PLAY = ['play-day', 'play-day-b', 'play-dusk', 'play-night', 'up-day', 'up
 const DAY = ['day-home-9', 'day-home-13', 'day-home-16', 'day-back-13', 'day-east-9', 'day-east-13', 'day-east-16', 'day-north-13', 'day-north-16', 'up-day'];
 /** `--poses close`: the play camera zoomed all the way in, where a change to a finish, an edge or a soft thing has to show. */
 const CLOSE = ['close-day', 'close-day-b', 'close-dusk', 'close-night', 'close-east-day', 'close-east-night', 'garden-night'];
+/** `--poses ref`: the reference pictures of the Rust client's lit core. */
+const REF = ['ref-8', 'ref-8-b', 'ref-8-up'];
+/** `--poses sky`: the sky over the street (H-07). */
+const SKY = ['sky-day', 'sky-dusk', 'sky-dusk-b', 'sky-night'];
+/** `--poses water`: the village's lake (R-16). */
+const WATER = ['water-day', 'water-dusk', 'water-low'];
 /** Poses outside the default list. */
-const NAMED_ONLY = /^(mirror|play|up|street|town|day|close|garden)-/;
+const NAMED_ONLY = /^(mirror|play|up|down|street|town|day|close|garden|ref|sky|water)-/;
 
 /**
  * Dev pages for `--shots --pages`: each held still (no wind, clips at a set time, residents' time
@@ -264,13 +307,14 @@ function optionsOf(args) {
     fresh: has('fresh'),
     scene: flag('scene', 'village'),
     presets: list('presets', shots ? 'medium' : 'low,medium,high'),
-    backends: list('backends', shots ? 'webgpu' : 'webgpu,webgl'),
+    backends: CLIENT === 'rs' ? ['webgpu'] : list('backends', 'webgpu'),
     scenarios: list('scenarios', 'orbit-day,orbit-night,dusk,build,wide'),
     throttles: list('throttle', '1').map(Number),
     diags: list('diags', 'none'),
     res: flag('res', '1'),
     secs: Number(flag('secs', '20')),
-    warmup: Number(flag('warmup', shots ? '6' : '5')),
+    // (At least 5 s: the wasm's tier-up and the first builds are over before a measure.)
+    warmup: Math.max(5, Number(flag('warmup', shots ? '6' : '5'))),
     runs: Number(flag('runs', '1')),
     extra: flag('extra', ''),
     world: worldFlags(flag, null),
@@ -409,6 +453,10 @@ const queryOf = (o, preset, backend, more, scene = o.scene) =>
 
 /** One job: a comparison, shots, page shots or a measured matrix. */
 async function run(o) {
+  if (o.has('table')) {
+    console.log(table(o, JSON.parse(readFileSync(o.flag('table'), 'utf8'))));
+    return;
+  }
   if (o.has('compare')) {
     const i = o.args.indexOf('--compare');
     return compare(o.args[i + 1], o.args[i + 2], o.flag('out', null));
@@ -478,9 +526,9 @@ async function matrix(o) {
                 await opened?.done();
               }
               if (!result.ok) failed++;
-              Object.assign(result, { cell: { preset, backend, scenario, throttle, diag, throughput, run } });
+              Object.assign(result, { client: CLIENT, schema: SCHEMA, cell: { preset, backend, scenario, throttle, diag, throughput, run } });
               results.push(result);
-              console.log(result.ok ? `${result.fps.toFixed(1)} fps, frame p50 ${result.interval?.p50.toFixed(1)} ms, CPU ${result.cpu?.frame.avg.toFixed(1)} ms, GPU ${result.gpu.frame ? result.gpu.frame.avg.toFixed(1) : 'n/a'} ms${result.gpu.overlapped ? ' (overlapped: not GPU time)' : ''}` : `failed: ${result.error}`);
+              console.log(result.ok ? `${result.fps.toFixed(1)} fps, frame p50 ${result.interval?.p50.toFixed(1)} ms, CPU ${result.fps >= 1 ? result.cpu.frame.avg.toFixed(1) : `held (client ${result.clientMs?.perSecond.toFixed(1)} ms, ${result.drawsPerSecond?.toFixed(0)} draws a second)`} ms, GPU ${result.gpu.frame ? result.gpu.frame.avg.toFixed(1) : 'n/a'} ms${result.gpu.overlapped ? ' (overlapped: not GPU time)' : ''}` : `failed: ${result.error}`);
               writeFileSync(join(out, 'results.json'), JSON.stringify(results, null, 1));
             }
           }
@@ -493,6 +541,11 @@ async function matrix(o) {
   console.log(`\n${md}\nwritten to ${out}`);
 }
 
+/** A row's client as the table says it: rows made before `client` existed (schema 1) are the TypeScript client's, WebGL2 ones marked. */
+function clientOf(r) {
+  return `${r.client ?? 'ts'}${r.cell?.backend === 'webgl' ? ' (webgl)' : ''}`;
+}
+
 /** Medians over runs, one row per cell. */
 function table(o, results) {
   const { scene, res, throughput, secs, warmup, runs } = o;
@@ -503,7 +556,7 @@ function table(o, results) {
   const cells = new Map();
   for (const r of results) {
     const c = r.cell;
-    const key = [c.preset, c.backend, c.scenario, c.throttle, c.diag].join('|');
+    const key = [r.client ?? 'ts', c.preset, c.backend, c.scenario, c.throttle, c.diag].join('|');
     if (!cells.has(key)) cells.set(key, []);
     cells.get(key).push(r);
   }
@@ -513,21 +566,46 @@ function table(o, results) {
   const rows = [
     `Scene \`${scene}\`, 1920×1080 at DPR 1, resolution ${res}, ${throughput ? 'no vsync (throughput)' : 'vsync'}, ${secs} s after ${warmup} s warm-up, median of ${runs} run(s).${own}`,
     '',
-    '| preset | backend | scenario | diag | CPU× | fps | frame p50 / p95 / p99 ms | CPU ms (update + draw) | GPU ms avg / p95 | draws (shadow / mirror) | triangles M (shadow / mirror) | passes · M px×samples · targets MB | residents ms | lighting /s | reflections /s | sun map /s (whole + moving only) | long tasks | fingerprint |',
+    '| client | preset | scenario | diag | CPU× | fps | frame p50 / p95 / p99 ms | CPU ms (update + draw) | GPU ms avg / p95 | draws (shadow / mirror) | triangles M (shadow / mirror) | passes · M px×samples · targets MB | residents ms | lighting /s | reflections /s | sun map /s (whole + moving only) | long tasks | fingerprint |',
     '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|',
   ];
   for (const list of cells.values()) {
     const ok = list.filter((r) => r.ok);
     const c = list[0].cell;
     if (!ok.length) {
-      rows.push(`| ${c.preset} | ${c.backend} | ${c.scenario} | ${c.diag} | ${c.throttle} | failed: ${list[0].error ?? ''} |`);
+      rows.push(`| ${clientOf(list[0])} | ${c.preset} | ${c.scenario} | ${c.diag} | ${c.throttle} | failed: ${list[0].error ?? ''} |`);
       continue;
     }
     const m = (get) => median(ok.map(get));
     const r = ok[0];
     rows.push(
-      `| ${c.preset} | ${c.backend} | ${c.scenario} | ${c.diag} | ${c.throttle} | ${f(m((x) => x.fps))} | ${f(m((x) => x.interval?.p50))} / ${f(m((x) => x.interval?.p95))} / ${f(m((x) => x.interval?.p99))} | ${f(m((x) => x.cpu?.frame.avg), 2)} (${f(m((x) => x.cpu?.update.avg), 2)} + ${f(m((x) => x.cpu?.render.avg), 2)}) | ${r.gpu.frame ? `${f(m((x) => x.gpu.frame?.avg), 2)} / ${f(m((x) => x.gpu.frame?.p95), 2)}${r.gpu.overlapped ? ' (overlapped)' : ''}` : 'n/a'} | ${f(m((x) => x.drawCalls.total), 0)} (${f(m((x) => x.drawCalls.shadow), 0)} / ${f(m((x) => x.drawCalls.mirrors), 0)}) | ${f(m((x) => x.triangles.total / 1e6), 2)} (${f(m((x) => x.triangles.shadow / 1e6), 2)} / ${f(m((x) => x.triangles.mirrors / 1e6), 2)}) | ${r.passes.length} · ${f(r.pixelSamples / 1e6, 1)} · ${f(m((x) => x.targetBytes / 1e6), 0)} | ${f(m((x) => x.residentsMs), 2)} | ${f(m((x) => x.lightingPerSecond), 1)} | ${f(m((x) => x.reflectionsPerSecond ?? 0), 1)} | ${f(m((x) => x.sunShadowsPerSecond?.whole ?? 0), 1)} + ${f(m((x) => x.sunShadowsPerSecond?.moving ?? 0), 1)} | ${f(m((x) => x.longTasks.count), 0)} | ${r.fingerprint} |`,
+      `| ${clientOf(r)} | ${c.preset} | ${c.scenario} | ${c.diag} | ${c.throttle} | ${f(m((x) => x.fps))} | ${f(m((x) => x.interval?.p50))} / ${f(m((x) => x.interval?.p95))} / ${f(m((x) => x.interval?.p99))} | ${r.fps >= 1 || !r.clientMs ? `${f(m((x) => x.cpu?.frame.avg), 2)} (${f(m((x) => x.cpu?.update.avg), 2)} + ${f(m((x) => x.cpu?.render.avg), 2)})` : `held: ${f(m((x) => x.clientMs.perSecond), 2)} ms/s, ${f(m((x) => x.drawsPerSecond), 0)} draws/s`} | ${r.gpu.frame ? `${f(m((x) => x.gpu.frame?.avg), 2)} / ${f(m((x) => x.gpu.frame?.p95), 2)}${r.gpu.overlapped ? ' (overlapped)' : ''}` : 'n/a'} | ${f(m((x) => x.drawCalls.total), 0)} (${f(m((x) => x.drawCalls.shadow), 0)} / ${f(m((x) => x.drawCalls.mirrors), 0)}) | ${f(m((x) => x.triangles.total / 1e6), 2)} (${f(m((x) => x.triangles.shadow / 1e6), 2)} / ${f(m((x) => x.triangles.mirrors / 1e6), 2)}) | ${r.passes.length} · ${f(r.pixelSamples / 1e6, 1)} · ${f(m((x) => x.targetBytes / 1e6), 0)} | ${f(m((x) => x.residentsMs), 2)} | ${f(m((x) => x.lightingPerSecond), 1)} | ${f(m((x) => x.reflectionsPerSecond ?? 0), 1)} | ${f(m((x) => x.sunShadowsPerSecond?.whole ?? 0), 1)} + ${f(m((x) => x.sunShadowsPerSecond?.moving ?? 0), 1)} | ${f(m((x) => x.longTasks.count), 0)} | ${r.fingerprint} |`,
     );
+  }
+  return rows.join('\n') + '\n' + passTable(cells, median, f);
+}
+
+/**
+ * The Rust client's GPU time by pass (`gpu.passes` of a schema-2 rs row; `crates/client/render/src/timing.rs`): one
+ * column a pass name. A cell is the pass' own time a frame (the part of the frame that ended with it: own times add
+ * up to `busy`), then the mean stamp of one pass (on Apple GPUs a stamp holds the fragment work of the passes before
+ * it), `×n` where a frame has several and `n %` where not every frame has it.
+ */
+function passTable(cells, median, f) {
+  const lists = [...cells.values()].map((list) => list.filter((r) => r.ok && r.gpu?.passes?.some((p) => 'own' in p))).filter((ok) => ok.length);
+  if (!lists.length) return '';
+  const names = [...new Set(lists.flatMap((ok) => ok.flatMap((r) => r.gpu.passes.map((p) => p.name))))];
+  const rows = ['', 'GPU ms a frame by pass: own (stamp of one pass, × passes a frame, share of frames).', '', `| client | preset | scenario | diag | frame | busy | ${names.join(' | ')} |`, `|---|---|---|---|---|---|${names.map(() => '---|').join('')}`];
+  for (const ok of lists) {
+    const c = ok[0].cell;
+    const m = (get) => median(ok.map(get));
+    const cell = (name) => {
+      const of = (r) => r.gpu.passes.find((p) => p.name === name);
+      if (!ok.some(of)) return '–';
+      const [count, share] = [m((r) => of(r)?.count), m((r) => of(r)?.share)];
+      return `${f(m((r) => of(r)?.own ?? 0), 2)} (${f(m((r) => of(r)?.ms), 2)}${count > 1.005 ? ` ×${f(count, 0)}` : ''}${share < 0.995 ? `, ${f(share * 100, 0)} %` : ''})`;
+    };
+    rows.push(`| ${clientOf(ok[0])} | ${c.preset} | ${c.scenario} | ${c.diag} | ${f(m((r) => r.gpu.frame?.avg), 2)} | ${f(m((r) => r.gpu.passes.reduce((a, p) => a + p.own, 0)), 2)} | ${names.map(cell).join(' | ')} |`);
   }
   return rows.join('\n') + '\n';
 }
@@ -539,7 +617,7 @@ function table(o, results) {
  */
 async function shots(o) {
   const { backends, presets, diags, warmup, out } = o;
-  const poses = o.list('poses', Object.keys(POSES).filter((p) => !NAMED_ONLY.test(p)).join(',')).flatMap((p) => (p === 'play' ? PLAY : p === 'day' ? DAY : p === 'close' ? CLOSE : p === 'town' ? TOWN : [p]));
+  const poses = o.list('poses', Object.keys(POSES).filter((p) => !NAMED_ONLY.test(p)).join(',')).flatMap((p) => (p === 'play' ? PLAY : p === 'day' ? DAY : p === 'close' ? CLOSE : p === 'ref' ? REF : p === 'sky' ? SKY : p === 'water' ? WATER : p === 'town' ? TOWN : [p]));
   const started = performance.now();
   let taken = 0;
   for (const backend of backends) {
@@ -569,6 +647,10 @@ async function shots(o) {
             // Two more frames, then the picture.
             await twoFrames(page);
             await page.screenshot({ path: join(out, file(p)) });
+            if (o.has('census') && CLIENT === 'rs') {
+              writeFileSync(join(out, file(p).replace(/\.png$/, '.census.json')), JSON.stringify(await page.evaluate(() => window.__bench.draws())));
+              writeFileSync(join(out, file(p).replace(/\.png$/, '.mem.json')), JSON.stringify(await page.evaluate(async () => (await window.__memCensus?.()) ?? null)));
+            }
             taken++;
             console.log(`${file(p)} ok (${((performance.now() - started) / 1000).toFixed(0)} s)`);
           };
@@ -592,6 +674,7 @@ async function shots(o) {
 
 /** The dev pages (`PAGES`), drawn still: one picture per page × backend × diag (the page's `__ready`). */
 async function pageShots(o) {
+  if (CLIENT === 'rs') return rsPageShots(o);
   const { backends, diags, extra, out } = o;
   const names = o.list('pages', Object.keys(PAGES).join(','));
   for (const backend of backends) {
@@ -625,6 +708,79 @@ async function pageShots(o) {
       }
     }
   }
+  console.log(`page shots in ${out}`);
+}
+
+
+/**
+ * The Rust client's dev pages (`--client rs --shots --pages`, D-03; a `dev` build): each of `PAGES` is the client's
+ * own page, `/rs/?gallery=1` or `/rs/?dev=<page>` with the same flags (`still`, `labels` and the rest), drawn at the
+ * same size and waited for until its lot has drawn (the page's title says so), then a moment for late loads. The
+ * compressed assets (`web/.assets/out`) are served beside the page as `?opt=` (`cargo assets`).
+ */
+async function rsPageShots(o) {
+  const { diags, extra, out } = o;
+  const assets = join(ROOT, 'web/.assets/out');
+  if (!existsSync(join(assets, 'optimized.json'))) throw new Error(`${assets}: no optimized.json (cargo assets makes it)`);
+  const headers = { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' };
+  const files = Bun.serve({
+    port: 0,
+    fetch(request) {
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      if (path.includes('..')) return new Response('no', { status: 403 });
+      const file = Bun.file(join(assets, path));
+      return file.size ? new Response(file, { headers }) : new Response('no', { status: 404, headers });
+    },
+  });
+  const base = (await serverFor(o)).replace(/\/rs\/?$/, '');
+  const names = o.list('pages', Object.keys(PAGES).join(','));
+  for (const name of names) {
+    const p = PAGES[name];
+    if (!p) {
+      console.log(`no page ${name} (${Object.keys(PAGES).join(', ')})`);
+      continue;
+    }
+    for (const diag of diags) {
+      const file = `${name}-webgpu${diag === 'none' ? '' : `-${diag}`}.png`;
+      process.stdout.write(`${file} … `);
+      const which = p.path.replace(/^\//, '').replace(/\.html$/, '');
+      const query = [which === 'gallery' ? 'gallery=1' : `dev=${which}`, `opt=${encodeURIComponent(`http://localhost:${files.port}/`)}`, p.query, 'still', diag === 'none' ? '' : `diag=${diag.replaceAll('+', ',')}`, extra].filter(Boolean).join('&');
+      let opened = null;
+      try {
+        const b = await browserFor(o);
+        const context = b.context ?? (await benchContext(b.browser));
+        const page = b.context ? await newWindow(context) : await context.newPage();
+        opened = { page, done: () => (b.context ? page.close() : context.close()) };
+        const logs = [];
+        page.on('console', (m) => logs.push(m.text()));
+        page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+        await page.goto(`${base}/rs/?${query}`);
+        // (The previews page: until every picture it asked for is in, `previews` in the title.)
+        await page.waitForFunction(() => {
+          try {
+            const t = JSON.parse(document.title);
+            const p = t.previews;
+            return t.lot.frames > 0 && (!p || (p.asked > 0 && p.answered >= p.asked && p.items[1] >= p.items[0]));
+          } catch {
+            return false;
+          }
+        }, null, { timeout: 240_000, polling: 100 });
+        // A moment for late loads (hair, props), then two more frames, then the picture.
+        await page.waitForTimeout(1500);
+        await twoFrames(page);
+        await page.screenshot({ path: join(out, file) });
+        const errors = logs.filter((l) => !/localStorage/.test(l) && /WebGPU:|panicked|pageerror|\[client\] (the lot|dev page):.*(lacks|no |did not|error)|maps drawn white/i.test(l));
+        if (errors.length) throw new Error(errors.slice(0, 3).join(' | ').slice(0, 400));
+        console.log('ok');
+      } catch (err) {
+        failed++;
+        console.log(`failed: ${err}`);
+      } finally {
+        await opened?.done();
+      }
+    }
+  }
+  files.stop(true);
   console.log(`page shots in ${out}`);
 }
 
