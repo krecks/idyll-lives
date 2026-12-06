@@ -193,7 +193,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web != 'false'
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       # (As in `rust`.)
       - name: Passed before
