@@ -9,13 +9,10 @@
 # pages.yml, run by hand or on a tag; it runs none of these tests again, and publishes only once this
 # workflow has passed on the same commit (on a tag, the tag's own run).
 #
-# Five jobs (rust, generated, web, tools, client), run on the self-hosted runner (`self-hosted, Linux, X64`; tools/ci-runner.sh readies it
-# for each: Rust, and target/ linked to a build kept on the machine and shared by every job). With
-# one runner they go one after another; a second runner registered with the same labels takes them
-# side by side again (the generated worlds alone take 12 to 18 minutes on GitHub's runners, every
-# one a Big one), on the same machine only with a CI_TARGET_DIR of its own (tools/ci-runner.sh).
-# `changes` and `test` only read the trees and the results, and stay on GitHub's runners, so the
-# decision and the verdict don't queue behind the work. `test` waits for the five
+# Five jobs (rust, generated, web, tools, client), on GitHub's runners (the self-hosted one is gone,
+# 2026-12-06: its 30 GB disk filled up); tools/ci-runner.sh readies each: Rust, and the space the
+# runner's unused toolkits take freed for the build. Each job builds from nothing (no kept build), hence
+# the longer timeouts. `changes` and `test` only read the trees and the results. `test` waits for the five
 # and passes only when all five did (the generated worlds skipped counts as passed where they don't
 # run): the name the main branch's ruleset requires.
 #
@@ -115,8 +112,8 @@ jobs:
     needs: changes
     # (Anything but a plain "false" runs it.)
     if: needs.changes.outputs.rust != 'false'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 30
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       # Passed on these very files before (see the top): the steps below are skipped.
       - name: Passed before
@@ -132,7 +129,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.passed.outputs.cache-hit != 'true'
 
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
 
@@ -169,12 +166,12 @@ jobs:
   generated:
     name: Generated houses and worlds
     if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 40
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         run: tools/ci-runner.sh
 
       # Bun runs the sample makers.
@@ -195,7 +192,7 @@ jobs:
     name: Clips and renderer tests
     needs: changes
     if: needs.changes.outputs.web != 'false'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       # (As in `rust`.)
@@ -214,7 +211,7 @@ jobs:
 
       # Bun runs the clip check (no packages) and the renderer's checks; Rust builds the sounds' wasm
       # for them (small: about 20 s from a warm build).
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
       # Must match the wasm-bindgen crate version in Cargo.lock.
@@ -258,8 +255,8 @@ jobs:
     name: Tools, object sizes, uses and models
     needs: changes
     if: needs.changes.outputs.tools != 'false'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 30
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       # (As in `rust`.)
       - name: Passed before
@@ -275,7 +272,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.passed.outputs.cache-hit != 'true'
 
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
 
@@ -360,8 +357,8 @@ jobs:
     name: Rust client wasm and size budgets
     needs: changes
     if: needs.changes.outputs.client != 'false'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 45
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
     steps:
       - name: Passed before
         id: passed
@@ -376,7 +373,7 @@ jobs:
       - uses: actions/checkout@v7
         if: steps.passed.outputs.cache-hit != 'true'
 
-      - name: Rust toolchain and the kept build
+      - name: Rust toolchain and disk space
         if: steps.passed.outputs.cache-hit != 'true'
         run: tools/ci-runner.sh
       - name: Native wasm-opt

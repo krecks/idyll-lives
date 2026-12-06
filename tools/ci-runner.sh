@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Readies the self-hosted runner (`self-hosted, Linux, X64`) for a CI job, run by
+# Readies a CI runner (GitHub's; or a self-hosted `Linux, X64` one) for a CI job, run by
 # .github/workflows/ci.yml's jobs right after the checkout (not pages.yml's build: see there):
 #   - Rust on the PATH for this and the later steps (the runner's service has no login shell), rustup
 #     installed once if the machine has none, and the toolchain rust-toolchain.toml pins;
@@ -12,6 +12,13 @@
 # `apt install build-essential clang libclang-dev curl unzip git`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+# GitHub's runners start with about 14 GB free; the workspace's debug build takes more. Their unused
+# toolkits (Android, .NET, Haskell, CodeQL) make room in a few seconds.
+if [[ "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]; then
+  sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+  df -h / | tail -1
+fi
 
 bin="${CARGO_HOME:-$HOME/.cargo}/bin"
 export PATH="$bin:$PATH"
