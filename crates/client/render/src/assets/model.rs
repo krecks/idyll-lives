@@ -81,6 +81,305 @@ impl LoadedFile {
     }
 }
 
+/// A file read in a job worker (`read`, then `to_bytes`), for the client to take with a copy (`from_bytes`).
+pub fn read_job(input: &[u8]) -> Result<Vec<u8>, String> {
+    Ok(read(input)?.to_bytes())
+}
+
+impl LoadedFile {
+    /// The file as bytes, for another thread (`from_bytes` takes it back as it was).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut w = Out(Vec::new());
+        w.n(self.pieces.len());
+        for p in &self.pieces {
+            w.data(&p.data);
+            w.opt(p.material.map(|m| m as f64));
+            w.str(&p.material_name);
+            w.f(p.part as f64);
+            w.n(p.nodes.len());
+            p.nodes.iter().for_each(|n| w.str(n));
+            w.b(p.full.is_some());
+            if let Some(full) = &p.full {
+                w.data(full);
+            }
+        }
+        w.n(self.parts.len());
+        for p in &self.parts {
+            w.str(&p.name);
+            w.fs(&p.pivot);
+            w.fs(&p.rest);
+        }
+        w.n(self.clips.len());
+        for (name, clip) in &self.clips {
+            w.str(name);
+            w.f(clip.duration);
+            w.n(clip.tracks.len());
+            for t in &clip.tracks {
+                w.f(t.part);
+                w.f32s(&t.poses);
+                w.f(t.depth);
+            }
+        }
+        w.n(self.named.len());
+        for (name, m) in &self.named {
+            w.str(name);
+            w.fs(m);
+        }
+        w.n(self.materials.len());
+        for m in &self.materials {
+            w.opt_str(m.name.as_deref());
+            w.b(m.pbr_metallic_roughness.is_some());
+            if let Some(p) = &m.pbr_metallic_roughness {
+                w.b(p.base_color_factor.is_some());
+                w.fs(&p.base_color_factor.unwrap_or_default());
+                w.opt(p.metallic_factor);
+                w.opt(p.roughness_factor);
+            }
+            w.b(m.emissive_factor.is_some());
+            w.fs(&m.emissive_factor.unwrap_or_default());
+            w.opt_str(m.alpha_mode.as_deref());
+            w.opt(m.alpha_cutoff);
+            w.b(m.double_sided);
+        }
+        w.0
+    }
+
+    /// The file `to_bytes` wrote.
+    pub fn from_bytes(bytes: &[u8]) -> Result<LoadedFile, String> {
+        let mut r = In(bytes);
+        let pieces = (0..r.n()?)
+            .map(|_| {
+                Ok(FilePiece {
+                    data: r.data()?,
+                    material: r.opt()?.map(|m| m as usize),
+                    material_name: r.str()?,
+                    part: r.f()? as i32,
+                    nodes: (0..r.n()?).map(|_| r.str()).collect::<Result<_, _>>()?,
+                    full: if r.b()? { Some(r.data()?) } else { None },
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let parts = (0..r.n()?)
+            .map(|_| {
+                Ok(Part {
+                    name: r.str()?,
+                    pivot: r.fs()?,
+                    rest: r.fs()?,
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        let clips = (0..r.n()?)
+            .map(|_| {
+                let name = r.str()?;
+                let duration = r.f()?;
+                let tracks = (0..r.n()?)
+                    .map(|_| {
+                        Ok(ClipTrack {
+                            part: r.f()?,
+                            poses: r.f32s()?,
+                            depth: r.f()?,
+                        })
+                    })
+                    .collect::<Result<_, String>>()?;
+                Ok((name, ModelClip { duration, tracks }))
+            })
+            .collect::<Result<_, String>>()?;
+        let named = (0..r.n()?)
+            .map(|_| Ok((r.str()?, r.fs()?)))
+            .collect::<Result<_, String>>()?;
+        let materials = (0..r.n()?)
+            .map(|_| {
+                let name = r.opt_str()?;
+                let pbr = if r.b()? {
+                    let has = r.b()?;
+                    let base: [f64; 4] = r.fs()?;
+                    Some(glb::Pbr {
+                        base_color_factor: has.then_some(base),
+                        metallic_factor: r.opt()?,
+                        roughness_factor: r.opt()?,
+                    })
+                } else {
+                    None
+                };
+                let has = r.b()?;
+                let emissive: [f64; 3] = r.fs()?;
+                Ok(Material {
+                    name,
+                    pbr_metallic_roughness: pbr,
+                    emissive_factor: has.then_some(emissive),
+                    alpha_mode: r.opt_str()?,
+                    alpha_cutoff: r.opt()?,
+                    double_sided: r.b()?,
+                })
+            })
+            .collect::<Result<_, String>>()?;
+        if !r.0.is_empty() {
+            return Err("a read model file with bytes left over".into());
+        }
+        Ok(LoadedFile {
+            pieces,
+            parts,
+            clips,
+            named,
+            materials,
+        })
+    }
+}
+
+/// `LoadedFile::to_bytes`' writer (little-endian).
+struct Out(Vec<u8>);
+
+impl Out {
+    fn f(&mut self, x: f64) {
+        self.0.extend_from_slice(&x.to_le_bytes());
+    }
+    fn n(&mut self, n: usize) {
+        self.0.extend_from_slice(&(n as u32).to_le_bytes());
+    }
+    fn b(&mut self, b: bool) {
+        self.0.push(b as u8);
+    }
+    fn fs(&mut self, xs: &[f64]) {
+        xs.iter().for_each(|&x| self.f(x));
+    }
+    fn f32s(&mut self, xs: &[f32]) {
+        self.n(xs.len());
+        xs.iter()
+            .for_each(|x| self.0.extend_from_slice(&x.to_le_bytes()));
+    }
+    fn str(&mut self, s: &str) {
+        self.n(s.len());
+        self.0.extend_from_slice(s.as_bytes());
+    }
+    fn opt(&mut self, x: Option<f64>) {
+        self.b(x.is_some());
+        self.f(x.unwrap_or(0.0));
+    }
+    fn opt_str(&mut self, s: Option<&str>) {
+        self.b(s.is_some());
+        self.str(s.unwrap_or(""));
+    }
+    fn floats(&mut self, x: Option<&Floats>) {
+        match x {
+            None => self.0.push(0),
+            Some(Floats::F32(v)) => {
+                self.0.push(1);
+                self.f32s(v);
+            }
+            Some(Floats::F64(v)) => {
+                self.0.push(2);
+                self.n(v.len());
+                self.fs(v);
+            }
+        }
+    }
+    fn data(&mut self, d: &VData) {
+        self.floats(Some(&d.positions));
+        self.floats(d.normals.as_ref());
+        self.floats(d.uvs.as_ref());
+        self.floats(d.colors.as_ref());
+        self.floats(d.tangents.as_ref());
+        self.n(d.indices.len());
+        d.indices
+            .iter()
+            .for_each(|i| self.0.extend_from_slice(&i.to_le_bytes()));
+    }
+}
+
+/// `LoadedFile::from_bytes`' reader.
+struct In<'a>(&'a [u8]);
+
+impl In<'_> {
+    fn take(&mut self, n: usize) -> Result<&[u8], String> {
+        if n > self.0.len() {
+            return Err("a read model file cut short".into());
+        }
+        let (a, b) = self.0.split_at(n);
+        self.0 = b;
+        Ok(a)
+    }
+    fn words<const N: usize>(
+        &mut self,
+        count: usize,
+    ) -> Result<impl Iterator<Item = [u8; N]> + '_, String> {
+        let bytes = self.take(
+            count
+                .checked_mul(N)
+                .ok_or("a read model file's count too big")?,
+        )?;
+        Ok(bytes.as_chunks::<N>().0.iter().copied())
+    }
+    fn f(&mut self) -> Result<f64, String> {
+        Ok(f64::from_le_bytes(
+            self.take(8)?.try_into().expect("8 bytes"),
+        ))
+    }
+    fn n(&mut self) -> Result<usize, String> {
+        Ok(u32::from_le_bytes(self.take(4)?.try_into().expect("4 bytes")) as usize)
+    }
+    fn b(&mut self) -> Result<bool, String> {
+        Ok(self.take(1)?[0] != 0)
+    }
+    fn fs<const N: usize>(&mut self) -> Result<[f64; N], String> {
+        let mut out = [0.0; N];
+        for x in &mut out {
+            *x = self.f()?;
+        }
+        Ok(out)
+    }
+    fn f32s(&mut self) -> Result<Vec<f32>, String> {
+        let n = self.n()?;
+        Ok(self.words::<4>(n)?.map(f32::from_le_bytes).collect())
+    }
+    fn str(&mut self) -> Result<String, String> {
+        let n = self.n()?;
+        String::from_utf8(self.take(n)?.to_vec()).map_err(|e| e.to_string())
+    }
+    fn opt(&mut self) -> Result<Option<f64>, String> {
+        let has = self.b()?;
+        let x = self.f()?;
+        Ok(has.then_some(x))
+    }
+    fn opt_str(&mut self) -> Result<Option<String>, String> {
+        let has = self.b()?;
+        let s = self.str()?;
+        Ok(has.then_some(s))
+    }
+    fn floats(&mut self) -> Result<Option<Floats>, String> {
+        Ok(match self.take(1)?[0] {
+            0 => None,
+            1 => Some(Floats::F32(self.f32s()?)),
+            _ => {
+                let n = self.n()?;
+                Some(Floats::F64(
+                    self.words::<8>(n)?.map(f64::from_le_bytes).collect(),
+                ))
+            }
+        })
+    }
+    fn data(&mut self) -> Result<VData, String> {
+        let positions = self
+            .floats()?
+            .ok_or("a read model file's piece without positions")?;
+        let (normals, uvs, colors, tangents) = (
+            self.floats()?,
+            self.floats()?,
+            self.floats()?,
+            self.floats()?,
+        );
+        let n = self.n()?;
+        let indices = self.words::<4>(n)?.map(u32::from_le_bytes).collect();
+        Ok(VData {
+            positions,
+            normals,
+            uvs,
+            colors,
+            tangents,
+            indices,
+        })
+    }
+}
+
 /// A model file as `client_scene::model_files` keeps it: its bytes as fetched (the compressed copy, about a third of
 /// what they read to; the TS keeps them read), read again by each build or reader. The mesh buffers keep no copy
 /// of a model's vertices (`cpu_copy`): this is the one.
@@ -878,6 +1177,17 @@ mod tests {
         files.done(&url, Ok(held));
         files.tick(0.0);
         assert!(!files.has(&url) && files.each().count() == 0);
+    }
+
+    #[test]
+    fn a_file_read_in_a_job_worker_comes_back_as_it_was_read() {
+        let file = read(&glb()).unwrap();
+        let bytes = read_job(&glb()).unwrap();
+        assert_eq!(
+            format!("{:?}", LoadedFile::from_bytes(&bytes).unwrap()),
+            format!("{file:?}")
+        );
+        assert!(LoadedFile::from_bytes(&bytes[..bytes.len() - 1]).is_err());
     }
 
     #[test]

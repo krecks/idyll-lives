@@ -1357,6 +1357,15 @@ async fn build(
     // Its garden dressing (`placeDecor`): the shrubs and lot trees, a template a species (the woods share them).
     let mut made: HashMap<String, usize> = HashMap::new();
     let mut species = HashMap::new();
+    read_files(
+        &assets,
+        decor
+            .iter()
+            .filter_map(|(key, _)| plant_url(&assets, key, false))
+            .map(|url| (url.clone(), url)),
+    )
+    .await;
+    turns.resumed();
     for (key, _) in &decor {
         if let Some(t) = plant_template(&mut scene, &assets, key, false, &mut made).await {
             species.insert(key.clone(), t);
@@ -1446,6 +1455,16 @@ async fn build(
                     plants
                 }
             };
+            read_files(
+                &assets,
+                plants
+                    .models()
+                    .into_iter()
+                    .filter_map(|(key, lod)| plant_url(&assets, &key, lod == 1))
+                    .map(|url| (url.clone(), url)),
+            )
+            .await;
+            turns.resumed();
             for (key, lod) in plants.models() {
                 if let Some(t) =
                     plant_template(&mut scene, &assets, &key, lod == 1, &mut made).await
@@ -1501,38 +1520,17 @@ async fn build(
     let keys = contents::models(&lot, items, &content, &entry, &view)
         .into_iter()
         .chain(ride_keys);
-    // (The files not read yet, fetched all at once: a lot seen for the first time has dozens.)
-    let mut seen = HashSet::new();
-    let wanted: Vec<(String, String)> = keys
-        .filter(|key| !assets.files.borrow().contains_key(key) && seen.insert(key.clone()))
-        .filter_map(|key| {
+    // (The files not read yet, fetched and read all at once: a lot seen for the first time has dozens.)
+    read_files(
+        &assets,
+        keys.filter_map(|key| {
             let url = entry(&key)?.entry.url.clone()?;
-            Some((key, assets.copies.get(&url).cloned().unwrap_or(url)))
-        })
-        .collect();
-    let fetched = client_web::bundle::join_all(
-        wanted
-            .iter()
-            .map(|(_, copy)| -> client_web::stream::LocalFut<_> {
-                let copy = copy.clone();
-                Box::pin(async move { bytes(&copy).await })
-            })
-            .collect(),
+            Some((key, url))
+        }),
     )
     .await;
     // (The frames went on while the files came.)
     turns.resumed();
-    for ((key, _), got) in wanted.into_iter().zip(fetched) {
-        match got.and_then(|b| model::read(&b)) {
-            Ok(file) => {
-                assets.files.borrow_mut().insert(key, file);
-            }
-            Err(why) => web_sys::console::warn_1(&format!("[client] {key}: {why}").into()),
-        }
-        if pace().await {
-            return Ok(None);
-        }
-    }
     let mut contents = Contents::build(
         &mut scene,
         &lot,
@@ -1988,6 +1986,54 @@ fn lawn_on_land(
 
 /// A big world's ground, its water and the clouds' band's picture (`land_ground`).
 type Land = (Ground<'static>, Water, Vec<u8>);
+
+/// The model files `files` (by the key `assets.files` keeps each under, and their address) not read yet, fetched all at
+/// once and read in the job workers (on this thread where there are none: 190 ms of a lot seen for the first time).
+pub(super) async fn read_files(assets: &Assets, files: impl Iterator<Item = (String, String)>) {
+    let mut seen = HashSet::new();
+    let wanted: Vec<(String, String)> = files
+        .filter(|(key, _)| !assets.files.borrow().contains_key(key) && seen.insert(key.clone()))
+        .map(|(key, url)| (key, assets.copies.get(&url).cloned().unwrap_or(url)))
+        .collect();
+    let jobs = LAND_JOBS.with(|j| j.borrow().clone());
+    let read = client_web::bundle::join_all(
+        wanted
+            .iter()
+            .enumerate()
+            .map(|(i, (_, copy))| -> client_web::stream::LocalFut<_> {
+                let copy = copy.clone();
+                let job = jobs.as_ref().map(|j| j[i % 2].clone());
+                Box::pin(async move {
+                    let file = bytes(&copy).await?;
+                    match job {
+                        Some(job) => match job.ask("model-read", file, None).await {
+                            Ok(read) => model::LoadedFile::from_bytes(&read),
+                            Err(why) => Err(format!("{why:?}")),
+                        },
+                        None => model::read(&file),
+                    }
+                })
+            })
+            .collect(),
+    )
+    .await;
+    for ((key, _), got) in wanted.into_iter().zip(read) {
+        match got {
+            Ok(file) => {
+                assets.files.borrow_mut().insert(key, file);
+            }
+            Err(why) => web_sys::console::warn_1(&format!("[client] {key}: {why}").into()),
+        }
+    }
+}
+
+/// The file `plant_template` makes model `key`'s template from first (by its address).
+fn plant_url(assets: &Assets, key: &str, far: bool) -> Option<String> {
+    let entry: ModelEntryX = serde_json::from_value(assets.entries.get(key)?.clone()).ok()?;
+    far.then(|| entry.entry.far.clone())
+        .flatten()
+        .or(entry.entry.url.clone())
+}
 
 /// The template of model `key` (its file fetched, its compressed copy where there is one); None without one.
 /// A plant's template (R-15): model `key`'s far version (`far`, where it has one) or its full one, made once a file

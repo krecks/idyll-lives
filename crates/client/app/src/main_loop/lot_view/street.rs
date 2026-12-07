@@ -145,14 +145,31 @@ pub(super) async fn build(
     let models = client_web::worker::now();
     let templates = scene.templates.len();
     let mirrors = scene.mirrors.len();
-    for key in keys {
-        let Some(entry) = assets
-            .entries
-            .get(&key)
-            .and_then(|e| serde_json::from_value::<ModelEntryX>(e.clone()).ok())
-        else {
-            continue;
-        };
+    // (Every file not read yet fetched and read at once first: a lot seen for the first time, a street of new models.)
+    let entries: Vec<(String, ModelEntryX)> = keys
+        .into_iter()
+        .filter_map(|key| {
+            let e = assets.entries.get(&key)?;
+            Some((key, serde_json::from_value(e.clone()).ok()?))
+        })
+        .collect();
+    super::read_files(
+        assets,
+        entries.iter().flat_map(|(key, entry)| {
+            let far = (!key.starts_with("model.bird."))
+                .then(|| Some((format!("{key}|far"), entry.entry.far.clone()?)))
+                .flatten();
+            entry
+                .entry
+                .url
+                .clone()
+                .map(|u| (key.clone(), u))
+                .into_iter()
+                .chain(far)
+        }),
+    )
+    .await;
+    for (key, entry) in entries {
         let file_of = async |name: String, url: Option<String>| -> bool {
             if assets.files.borrow().contains_key(&name) {
                 return true;
