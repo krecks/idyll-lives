@@ -1198,7 +1198,7 @@ mod tests {
             vec!["male".to_string(), "female".to_string()]
         );
         assert_eq!(set.bones.len(), 33);
-        assert_eq!(set.clips.len(), 197);
+        assert_eq!(set.clips.len(), 208);
         let morphs = set.morphs.as_ref().unwrap();
         assert_eq!(morphs.width, MORPH_WIDTH);
         assert_eq!(morphs.expressions + 16, morphs.channels.len());

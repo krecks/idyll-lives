@@ -28,6 +28,14 @@ pub const LENS: Lens = Lens {
     near_share: 1.0 / 50.0,
 };
 
+/// Walk mode's lens (`set_walk_view`): a wider view (~63 degrees vertical) and a near plane close enough that a head
+/// leaning to a wall doesn't see through it.
+pub const WALK_LENS: Lens = Lens {
+    fov: 1.1,
+    near: 0.05,
+    ..LENS
+};
+
 /// The game camera's pose when a game opens (`OrbitControls`: azimuth, tilt and distance, m).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Orbit {

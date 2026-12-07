@@ -1,11 +1,4 @@
-//! Matrices and quaternions as Babylon gives them: a port of web/src/render/shared/math.ts (W0-050).
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
-
-//! (Ported from Babylon.js 9.30: the arithmetic of `Matrix`, `Quaternion` and `Vector3`; changed for Idyll Lives: free
-//! functions on plain arrays. Babylon.js: Copyright 2023 The Babylon.js team, under the Apache License 2.0.)
-//!
-//! Matrix and quaternion helpers in the game's conventions, engine-neutral: the same numbers as the original calls give.
+//! Matrix and quaternion helpers in the game's conventions, engine-neutral.
 //!
 //! Layout: 16 floats, translation at 12, 13, 14 (as PlayCanvas's `Mat4.data`). Row vectors: a point times the matrix,
 //! so `multiply(a, b)` applies `a` first, then `b`. Game space is left-handed, y up.
@@ -39,10 +32,9 @@ pub fn scaling(x: f64, y: f64, z: f64, out: &mut [f64]) {
     out[10] = z;
 }
 
-/// A turn of `angle` about x (`Matrix.RotationX`).
+/// A turn of `angle` about x.
 pub fn rotation_x(angle: f64, out: &mut [f64]) {
-    let s = libm::sin(angle);
-    let c = libm::cos(angle);
+    let (s, c) = (libm::sin(angle), libm::cos(angle));
     identity(out);
     out[5] = c;
     out[6] = s;
@@ -50,10 +42,9 @@ pub fn rotation_x(angle: f64, out: &mut [f64]) {
     out[10] = c;
 }
 
-/// A turn of `angle` about y (`Matrix.RotationY`): clockwise seen from above (game space).
+/// A turn of `angle` about y: clockwise seen from above (game space).
 pub fn rotation_y(angle: f64, out: &mut [f64]) {
-    let s = libm::sin(angle);
-    let c = libm::cos(angle);
+    let (s, c) = (libm::sin(angle), libm::cos(angle));
     identity(out);
     out[0] = c;
     out[2] = -s;
@@ -61,10 +52,9 @@ pub fn rotation_y(angle: f64, out: &mut [f64]) {
     out[10] = c;
 }
 
-/// A turn of `angle` about z (`Matrix.RotationZ`).
+/// A turn of `angle` about z.
 pub fn rotation_z(angle: f64, out: &mut [f64]) {
-    let s = libm::sin(angle);
-    let c = libm::cos(angle);
+    let (s, c) = (libm::sin(angle), libm::cos(angle));
     identity(out);
     out[0] = c;
     out[1] = s;
@@ -72,85 +62,76 @@ pub fn rotation_z(angle: f64, out: &mut [f64]) {
     out[5] = c;
 }
 
-/// A yaw, pitch and roll as a quaternion (`Quaternion.RotationYawPitchRollToRef`: yaw about y, pitch about x, roll about z).
-pub fn quat_yaw_pitch_roll(yaw: f64, pitch: f64, roll: f64) -> Quat {
-    let sr = libm::sin(roll * 0.5);
-    let cr = libm::cos(roll * 0.5);
-    let sp = libm::sin(pitch * 0.5);
-    let cp = libm::cos(pitch * 0.5);
-    let sy = libm::sin(yaw * 0.5);
-    let cy = libm::cos(yaw * 0.5);
+/// The Hamilton product `a * b` (`b` turns first).
+fn quat_mul(a: &Quat, b: &Quat) -> Quat {
     [
-        cy * sp * cr + sy * cp * sr,
-        sy * cp * cr - cy * sp * sr,
-        cy * cp * sr - sy * sp * cr,
-        cy * cp * cr + sy * sp * sr,
+        a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+        a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+        a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+        a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
     ]
 }
 
-/// Euler angles as a quaternion (`Quaternion.FromEulerAngles(x, y, z)`): `quat_yaw_pitch_roll(y, x, z)`.
+/// A yaw, pitch and roll as a quaternion (yaw about y, pitch about x, roll about z).
+pub fn quat_yaw_pitch_roll(yaw: f64, pitch: f64, roll: f64) -> Quat {
+    let half = |a: f64| (libm::sin(a * 0.5), libm::cos(a * 0.5));
+    let ((sy, cy), (sp, cp), (sr, cr)) = (half(yaw), half(pitch), half(roll));
+    quat_mul(
+        &quat_mul(&[0.0, sy, 0.0, cy], &[sp, 0.0, 0.0, cp]),
+        &[0.0, 0.0, sr, cr],
+    )
+}
+
+/// Euler angles as a quaternion: `quat_yaw_pitch_roll(y, x, z)`.
 pub fn quat_from_euler(x: f64, y: f64, z: f64) -> Quat {
     quat_yaw_pitch_roll(y, x, z)
 }
 
-/// A turn about an axis as a quaternion (`Quaternion.RotationAxis`; the axis needn't be of unit length).
+/// A turn about an axis as a quaternion (the axis needn't be of unit length).
 pub fn quat_axis_angle(ax: f64, ay: f64, az: f64, angle: f64) -> Quat {
-    let h = libm::hypot(libm::hypot(ax, ay), az);
-    let len = if h == 0.0 || h.is_nan() { 1.0 } else { h };
-    let s = libm::sin(angle / 2.0);
-    [
-        (ax / len) * s,
-        (ay / len) * s,
-        (az / len) * s,
-        libm::cos(angle / 2.0),
-    ]
+    let mut len = libm::hypot(libm::hypot(ax, ay), az);
+    if len == 0.0 || len.is_nan() {
+        len = 1.0;
+    }
+    let s = libm::sin(angle * 0.5) / len;
+    [ax * s, ay * s, az * s, libm::cos(angle * 0.5)]
 }
 
-/// A placement's matrix (`Matrix.ComposeToRef(scale, rotation, translation)`): scaled, then turned, then moved.
+/// A placement's matrix: scaled, then turned, then moved.
 #[allow(clippy::too_many_arguments)]
 pub fn compose(sx: f64, sy: f64, sz: f64, q: &Quat, tx: f64, ty: f64, tz: f64, out: &mut [f64]) {
-    let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
-    let x2 = x + x;
-    let y2 = y + y;
-    let z2 = z + z;
-    let xx = x * x2;
-    let xy = x * y2;
-    let xz = x * z2;
-    let yy = y * y2;
-    let yz = y * z2;
-    let zz = z * z2;
-    let wx = w * x2;
-    let wy = w * y2;
-    let wz = w * z2;
-    out[0] = (1.0 - (yy + zz)) * sx;
-    out[1] = (xy + wz) * sx;
-    out[2] = (xz - wy) * sx;
-    out[3] = 0.0;
-    out[4] = (xy - wz) * sy;
-    out[5] = (1.0 - (xx + zz)) * sy;
-    out[6] = (yz + wx) * sy;
-    out[7] = 0.0;
-    out[8] = (xz + wy) * sz;
-    out[9] = (yz - wx) * sz;
-    out[10] = (1.0 - (xx + yy)) * sz;
-    out[11] = 0.0;
-    out[12] = tx;
-    out[13] = ty;
-    out[14] = tz;
-    out[15] = 1.0;
+    let [x, y, z, w] = *q;
+    let (xx, yy, zz) = (x * x, y * y, z * z);
+    let (xy, xz, yz) = (x * y, x * z, y * z);
+    let (wx, wy, wz) = (w * x, w * y, w * z);
+    // Row i is where axis i goes: the transpose of the column-vector rotation matrix.
+    out[..16].copy_from_slice(&[
+        (1.0 - 2.0 * (yy + zz)) * sx,
+        2.0 * (xy + wz) * sx,
+        2.0 * (xz - wy) * sx,
+        0.0,
+        2.0 * (xy - wz) * sy,
+        (1.0 - 2.0 * (xx + zz)) * sy,
+        2.0 * (yz + wx) * sy,
+        0.0,
+        2.0 * (xz + wy) * sz,
+        2.0 * (yz - wx) * sz,
+        (1.0 - 2.0 * (xx + yy)) * sz,
+        0.0,
+        tx,
+        ty,
+        tz,
+        1.0,
+    ]);
 }
 
-/// The product `a` times `b` (`Matrix.multiply`): `a` applied first, then `b`. In Rust `out` cannot alias `a` or `b`
+/// The product `a` times `b`: `a` applied first, then `b`. In Rust `out` cannot alias `a` or `b`
 /// (the TS allowed it): copy the input first for an in-place product.
 pub fn multiply(a: &[f64], b: &[f64], out: &mut [f64]) {
-    let mut r = [0.0f64; 16];
+    let mut r = [0.0; 16];
     for i in 0..4 {
-        let a0 = a[i * 4];
-        let a1 = a[i * 4 + 1];
-        let a2 = a[i * 4 + 2];
-        let a3 = a[i * 4 + 3];
         for j in 0..4 {
-            r[i * 4 + j] = a0 * b[j] + a1 * b[4 + j] + a2 * b[8 + j] + a3 * b[12 + j];
+            r[i * 4 + j] = (0..4).map(|k| a[i * 4 + k] * b[k * 4 + j]).sum();
         }
     }
     out[..16].copy_from_slice(&r);
@@ -158,67 +139,63 @@ pub fn multiply(a: &[f64], b: &[f64], out: &mut [f64]) {
 
 /// The inverse of `m` (identity when it has none). In Rust `out` cannot be `m`: copy first.
 pub fn invert(m: &[f64], out: &mut [f64]) {
-    let (m00, m01, m02, m03) = (m[0], m[1], m[2], m[3]);
-    let (m10, m11, m12, m13) = (m[4], m[5], m[6], m[7]);
-    let (m20, m21, m22, m23) = (m[8], m[9], m[10], m[11]);
-    let (m30, m31, m32, m33) = (m[12], m[13], m[14], m[15]);
-    let b00 = m00 * m11 - m01 * m10;
-    let b01 = m00 * m12 - m02 * m10;
-    let b02 = m00 * m13 - m03 * m10;
-    let b03 = m01 * m12 - m02 * m11;
-    let b04 = m01 * m13 - m03 * m11;
-    let b05 = m02 * m13 - m03 * m12;
-    let b06 = m20 * m31 - m21 * m30;
-    let b07 = m20 * m32 - m22 * m30;
-    let b08 = m20 * m33 - m23 * m30;
-    let b09 = m21 * m32 - m22 * m31;
-    let b10 = m21 * m33 - m23 * m31;
-    let b11 = m22 * m33 - m23 * m32;
-    let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+    // Adjugate over the determinant, from the 2x2 minors of the top and bottom row pairs (Laplace expansion).
+    let s0 = m[0] * m[5] - m[1] * m[4];
+    let s1 = m[0] * m[6] - m[2] * m[4];
+    let s2 = m[0] * m[7] - m[3] * m[4];
+    let s3 = m[1] * m[6] - m[2] * m[5];
+    let s4 = m[1] * m[7] - m[3] * m[5];
+    let s5 = m[2] * m[7] - m[3] * m[6];
+    let c5 = m[10] * m[15] - m[11] * m[14];
+    let c4 = m[9] * m[15] - m[11] * m[13];
+    let c3 = m[9] * m[14] - m[10] * m[13];
+    let c2 = m[8] * m[15] - m[11] * m[12];
+    let c1 = m[8] * m[14] - m[10] * m[12];
+    let c0 = m[8] * m[13] - m[9] * m[12];
+    let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
     if det == 0.0 {
         identity(out);
         return;
     }
     let d = 1.0 / det;
-    out[0] = (m11 * b11 - m12 * b10 + m13 * b09) * d;
-    out[1] = (m02 * b10 - m01 * b11 - m03 * b09) * d;
-    out[2] = (m31 * b05 - m32 * b04 + m33 * b03) * d;
-    out[3] = (m22 * b04 - m21 * b05 - m23 * b03) * d;
-    out[4] = (m12 * b08 - m10 * b11 - m13 * b07) * d;
-    out[5] = (m00 * b11 - m02 * b08 + m03 * b07) * d;
-    out[6] = (m32 * b02 - m30 * b05 - m33 * b01) * d;
-    out[7] = (m20 * b05 - m22 * b02 + m23 * b01) * d;
-    out[8] = (m10 * b10 - m11 * b08 + m13 * b06) * d;
-    out[9] = (m01 * b08 - m00 * b10 - m03 * b06) * d;
-    out[10] = (m30 * b04 - m31 * b02 + m33 * b00) * d;
-    out[11] = (m21 * b02 - m20 * b04 - m23 * b00) * d;
-    out[12] = (m11 * b07 - m10 * b09 - m12 * b06) * d;
-    out[13] = (m00 * b09 - m01 * b07 + m02 * b06) * d;
-    out[14] = (m31 * b01 - m30 * b03 - m32 * b00) * d;
-    out[15] = (m20 * b03 - m21 * b01 + m22 * b00) * d;
+    out[..16].copy_from_slice(&[
+        (m[5] * c5 - m[6] * c4 + m[7] * c3) * d,
+        (-m[1] * c5 + m[2] * c4 - m[3] * c3) * d,
+        (m[13] * s5 - m[14] * s4 + m[15] * s3) * d,
+        (-m[9] * s5 + m[10] * s4 - m[11] * s3) * d,
+        (-m[4] * c5 + m[6] * c2 - m[7] * c1) * d,
+        (m[0] * c5 - m[2] * c2 + m[3] * c1) * d,
+        (-m[12] * s5 + m[14] * s2 - m[15] * s1) * d,
+        (m[8] * s5 - m[10] * s2 + m[11] * s1) * d,
+        (m[4] * c4 - m[5] * c2 + m[7] * c0) * d,
+        (-m[0] * c4 + m[1] * c2 - m[3] * c0) * d,
+        (m[12] * s4 - m[13] * s2 + m[15] * s0) * d,
+        (-m[8] * s4 + m[9] * s2 - m[11] * s0) * d,
+        (-m[4] * c3 + m[5] * c1 - m[6] * c0) * d,
+        (m[0] * c3 - m[1] * c1 + m[2] * c0) * d,
+        (-m[12] * s3 + m[13] * s1 - m[14] * s0) * d,
+        (m[8] * s3 - m[9] * s1 + m[10] * s0) * d,
+    ]);
 }
 
-/// The point (x, y, z) through `m`, with the perspective divide (`Vector3.TransformCoordinatesFromFloatsToRef`).
+/// The point (x, y, z) through `m`, with the perspective divide.
 pub fn transform_point(m: &[f64], x: f64, y: f64, z: f64) -> [f64; 3] {
-    let w = x * m[3] + y * m[7] + z * m[11] + m[15];
-    let k = if w != 0.0 { 1.0 / w } else { 1.0 };
-    [
-        (x * m[0] + y * m[4] + z * m[8] + m[12]) * k,
-        (x * m[1] + y * m[5] + z * m[9] + m[13]) * k,
-        (x * m[2] + y * m[6] + z * m[10] + m[14]) * k,
-    ]
+    let col = |j: usize| x * m[j] + y * m[4 + j] + z * m[8 + j] + m[12 + j];
+    let (px, py, pz, w) = (col(0), col(1), col(2), col(3));
+    if w == 0.0 {
+        [px, py, pz]
+    } else {
+        [px / w, py / w, pz / w]
+    }
 }
 
-/// The direction (x, y, z) through `m`'s rotation and scale (`Vector3.TransformNormalFromFloatsToRef`).
+/// The direction (x, y, z) through `m`'s rotation and scale.
 pub fn transform_normal(m: &[f64], x: f64, y: f64, z: f64) -> [f64; 3] {
-    [
-        x * m[0] + y * m[4] + z * m[8],
-        x * m[1] + y * m[5] + z * m[9],
-        x * m[2] + y * m[6] + z * m[10],
-    ]
+    let col = |j: usize| x * m[j] + y * m[4 + j] + z * m[8 + j];
+    [col(0), col(1), col(2)]
 }
 
-/// An sRGB colour channel (0..1) in linear light: a 2.2 power, the game's decoding (`Color3.toLinearSpace`).
+/// An sRGB colour channel (0..1) in linear light: a 2.2 power, the game's decoding.
 pub fn to_linear(c: f64) -> f64 {
     libm::pow(c, 2.2)
 }
@@ -249,7 +226,7 @@ mod tests {
     use serde_json::Value;
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!("../tests/golden/babylon/math.json")).unwrap()
+        serde_json::from_str(include_str!("../tests/golden/recorded/math.json")).unwrap()
     }
     fn nums(v: &Value) -> Vec<f64> {
         v.as_array()
@@ -392,6 +369,57 @@ mod tests {
             let p = nums(p);
             assert!((to_linear(p[0]) - p[1]).abs() < 1e-6);
         }
+    }
+
+    #[test]
+    fn the_spec_vectors() {
+        let q = quat_yaw_pitch_roll(0.3, 0.2, 0.1);
+        close(
+            &q,
+            &[0.106020511, 0.143572175, 0.034270799, 0.983347443],
+            1e-9,
+        );
+        let mut c = m16();
+        compose(2.0, 3.0, 0.5, &q, 1.0, -2.0, 4.0, &mut c);
+        let mut inv = m16();
+        invert(&c, &mut inv);
+        close(
+            &inv,
+            &[
+                0.478212543,
+                -0.012319005,
+                0.579258955,
+                0.0,
+                0.048921698,
+                0.325056776,
+                -0.397338662,
+                0.0,
+                -0.137547924,
+                0.072783554,
+                1.872586727,
+                0.0,
+                0.169822547,
+                0.371298338,
+                -8.864283187,
+                1.0,
+            ],
+            1e-9,
+        );
+        close(
+            &transform_point(&c, 1.0, 1.0, 1.0),
+            &[2.946793870, 1.021863106, 4.573006977],
+            1e-9,
+        );
+        let mut p = m16();
+        identity(&mut p);
+        p[11] = 1.0;
+        p[15] = 0.0;
+        close(
+            &transform_point(&p, 2.0, 4.0, 2.0),
+            &[1.0, 2.0, 1.0],
+            0.0 + 1e-15,
+        );
+        close(&transform_point(&p, 2.0, 4.0, 0.0), &[2.0, 4.0, 0.0], 1e-15);
     }
 
     #[test]

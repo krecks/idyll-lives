@@ -1,8 +1,4 @@
-// Holds code ported from Babylon.js 9.30: the PBR fog (`fogFragment.fx`).
-// Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and notice are in
-// crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
-//
-// The haze (RUST-PLAN.md 3 "Fog"; today's shaders/fog.ts, after Babylon's PBR fog): exponential-squared by the
+// The haze (RUST-PLAN.md 3 "Fog"; today's shaders/fog.ts): exponential-squared by the
 // eye's distance, not the depth along the view (as thick at the picture's sides as in its middle), counted from
 // `frame.haze.x` m out, the factor taken into linear space (the 2.2: about 2.2 times as strong near).
 // Then the land's veil (H-07; today's `setLandVeil`, shared/landVeil.ts): what stands in it goes to the sky's dome
@@ -32,9 +28,9 @@ fn dome_colour(d: vec3f) -> vec3f {
 
 /// What the haze leaves of a surface at `world`: 1 at the eye, 0 far off.
 fn fog_left(world: vec3f) -> f32 {
-    let x = max(0.0, distance(world, frame.eye.xyz) - frame.haze.x) * frame.fog.w;
-    // pow(exp(-x²), 2.2)
-    return exp(-2.2 * x * x);
+    // GL_EXP2, `exp(-(density d)²)`, raised to 2.2 (the look was tuned on a gamma-space factor).
+    let d = max(distance(world, frame.eye.xyz) - frame.haze.x, 0.0) * frame.fog.w;
+    return clamp(exp(-2.2 * d * d), 0.0, 1.0);
 }
 
 /// How much of the land's veil lies on `world`: 0 to 1, 0 without a veil (the game over its landscape). What

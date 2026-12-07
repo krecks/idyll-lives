@@ -90,7 +90,7 @@ rack slide instead. The clip each use plays is in the pack's `motions`:
 
 | Model | Size (w × h × d) | Triangles | Draws | Moving parts | Clips (uses) |
 |---|---|---|---|---|---|
-| `model.fridgeMini` | 0.600 × 1.000 × 0.605 m | 3,868 | 2 | door | `fridge_open` 1.6 s (snack `fetch`, meal `cook`); `hold` 3 s |
+| `model.fridgeMini` | 0.600 × 0.870 × 0.605 m | 3,284 | 2 | door | `fridge_open` 1.6 s (snack `fetch`, meal `cook`); `hold` 3 s |
 | `model.fridgeBuiltIn` | 0.840 × 2.025 × 0.664 m | 5,960 | 3 | fridge door, freezer door | `fridge_open` 1.75 s (fetch, cook, cold drink); `freezer_open` 1.75 s (frozen treat) |
 | `model.fridgeFrenchDoor` | 0.900 × 1.820 × 0.756 m | 6,884 | 4 | left door, right door, drawer | `fridge_open` 1.75 s (fetch, cook); `door_right` 1.75 s (cold drink); `freezer_open` 1.75 s (frozen treat) |
 | `model.fridgeRetro` | 0.720 × 1.640 × 0.722 m | 4,662 | 3 | door; the chrome lever inside it (`attach`) | `lever` turns 30° out (0.3 s, `hold` 0.4), then `fridge_open` 1.75 s (`delay` 0.3; fetch, cook, cold drink) |
@@ -99,8 +99,8 @@ rack slide instead. The clip each use plays is in the pack's `motions`:
 
 What each has since the detail pass (2026-10-22), on the fridge's pattern (doors with seals, liners, bins and stock):
 - **fridgeMini**: sides rounded on their edges, a vented kick plate, an ice box with a flap and grip, a trimmed shelf, a
-  crisper with a grip cut in its front; a gable-top carton, a bottle and apples (with stalks) inside; a chopping board
-  with a hanging hole, a jar and an apple on top; the door rounded (`soft!`), a badge, a one-piece bar handle, its
+  crisper with a grip cut in its front; a gable-top carton, a bottle and apples (with stalks) inside; the top bare
+  (the chopping board, jar and apple that stood on it read as clutter, removed 2026-11-27); the door rounded (`soft!`), a badge, a one-piece bar handle, its
   seal, liner and two bins with bottles, a can and a jar.
 - **fridgeBuiltIn**: shaker cabinet fronts (frame round a recessed, lightly puffed panel), a cornice with a cove
   moulding swept round it, a vented kick plate; a water dispenser set into the fridge door (trim, recess, paddle,
@@ -160,5 +160,33 @@ No hard edge shows unbevelled any more (`cargo review edges`: 26 → 0). The sin
 wall (`bowl`), the herb pots' rims are eased, the wine fridge's round bar pulls shade round (`crate::common::pull`
 takes `round_angle`), the fridges' drawer and crisper fronts are bevelled, and the retro fridge's opening has a liner
 breaker strip where the cut meets the shell's rounded front. The mini fridge's jar is 7 cm and the apple on it a small
-one, so with what stands on it it is 0.965 m, a mini fridge's height (`cargo review sizes`). The wine fridge's and the
+one (since removed with the board), the model is now 0.87 m, a mini fridge's height (`cargo review sizes`). The wine fridge's and the
 French-door fridge's fourth draw call is a moving part each (a glass door and a rack, three doors): left as it is.
+
+## The freezers (2026-11-27)
+
+`chestFreezer` and `uprightFreezer` join the fridges, built from the same palette (`body`, `chrome`, `trim`) plus
+a liner for the inside. Both are shells rather than solid boxes: the walls, the floor and a
+liner block inside, so that an opened lid or door shows an interior instead of a blank face. The chest freezer is a
+low box whose lid is hinged along its back edge and lifted with `swing` about the model's X axis, 85° up and no
+further (a lid that leans back past vertical would stand in the wall); the hinge line and its two chrome knuckles are
+1 cm in from the lid's back at its mid-thickness, so the lifted lid's back reaches no more than a centimetre past the
+wall's face (the gate's `opened`; with the knuckles on the lid's top it reached 3.5 cm into the wall); its footprint is 2 × 1 (it is wider than it
+is deep). It is 1.90 × 0.88 × 0.70 m (2026-11-27: 0.90 m deep before, past the 0.50–0.78 m of real chest freezers in
+`cargo review sizes`): its 0.68 m box stands with its back on the wall's face (`centre` 0, −0.08), the handle 2 cm
+proud of its front, and its still parts are joined into one `body`. The resident's `chestFetch` clips
+(client-scene clips/reach.rs `CHEST`, `CHEST_TO` 0.45 m, the lid 0.68 m from its hinge) are fitted to that depth. The upright one is a tall cabinet whose door is hinged on its left and swung 100° about Z,
+with one chrome bar handle up its free edge (on two feet; 2026-11-27: three across-the-door bars before, which read as
+the fronts of drawers) and a white panel on its inside. Behind it, a white liner (`white_liner`) carries five clear
+drawer fronts (`drawer`, pale blue gloss, 0.46 × 0.27 m at a 0.324 m pitch, a grip along each top), what an upright
+freezer shows when opened (before: three thin chrome baskets on a grey liner, empty-looking). Its still parts,
+drawer fronts included, are joined into one `body` (2026-11-27), the door, its liner panel, handle and feet into the
+`door`, and the middle drawer, with a clear tub and two packs (peas, ice cream) hidden in the liner while it is
+shut, is the `drawer`: 3 nodes, 3 draw calls, 2,384 triangles (1,504 before). It is 0.60 × 1.82 × 0.69 m. Each
+freezer's door or lid clip — `lid_open` (1.2 s) and `door_open` (1.2 s, `BackOut`) — is keyed in `mod.rs` to the
+`fetch` animation (`frozenTreat` and any other fetch from it) and held open 3.5 s, as the fridges' are; the upright
+one's `drawer_open` (0.6 s, 14 cm out) starts 0.9 s in, once the door is past 90°, and is held 1.6 s, so it is back
+in before the door shuts (the opened door's liner clears the drawer's front by 2 cm). The resident's own animation
+is the shared `fetch`, so no new clip is added to `base.json`.
+
+- **chestFreezer** (2026-11-27): the rim is a frame (it was a slab that hid the liner) and two wire baskets hang on it, seen when the lid is up. The lid already has its handle; the upright freezer already has real drawers, so it is unchanged.

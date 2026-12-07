@@ -58,10 +58,8 @@ What each release tool does, in more words than the table above:
 - **`cargo licenses`** — the site's `THIRD-PARTY-LICENSES.txt` (`cargo site`): the Rust crates in the
   client's six wasm modules (the carried `patches/wgpu` included; `cargo metadata --locked --offline`),
   the Inter font (shipped as a file, its licence beside it), the texts kept in [`texts/`](texts/)
-  (Babylon.js's licence and notice, for the parts of the scene code ported from it, each of which says
-  so in a header; TalkingHead's, whose expressions are adapted in code) and the licences of the voice model, the dictionary and the language model,
-  each text once. The build fails if a licence text is missing; its test checks the kept texts and
-  that the files with Babylon.js code and their headers match its list (`BABYLON_PORTED`).
+  (TalkingHead's, whose expressions are adapted in code) and the licences of the voice model, the dictionary and the language model,
+  each text once. The build fails if a licence text is missing; its test checks the kept texts.
 
 Numbers to know:
 - `cargo assets`: on an M3 Pro every copy from nothing takes about 23 s (863 files: 61 textures, 778 models, 24

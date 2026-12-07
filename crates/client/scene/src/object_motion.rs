@@ -1051,6 +1051,11 @@ impl<H: MotionHooks> ObjectMotion<H> {
         Some(out.map(|v| v as f32))
     }
 
+    /// The ids of the objects with a clip playing (or held) now.
+    pub fn playing_ids(&self) -> impl Iterator<Item = f64> + '_ {
+        self.states.keys().map(|&k| k as f64)
+    }
+
     /// How far round (0..1) object `id`'s loop is now (a bike's pedals, for the rider's feet); None while none plays.
     pub fn loop_phase(&self, id: f64) -> Option<f64> {
         let o = self.object(id)?;

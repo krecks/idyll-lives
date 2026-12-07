@@ -170,3 +170,67 @@ closer (3.75 cm in the wide pairs, 5 cm in the window pair, where they were 6 an
 across the folds' fronts (over 2× on 22–34 % of it, finer, never coarser, which the play camera does not show). The
 tabs are built as wide as drawn tabs (stretched along the rail) and gathered with the panel to their old shape.
 Triangles 3,540 → 4,052 and 4,564 → 6,100 for the extra folds; the sizes are the same.
+
+## Wall fittings (2026-11-27)
+
+Five wall pieces joined the set: the venetian blinds (`blinds`), the coat hooks (`coatHooks`), the doorbell
+(`doorbell`), the burglar alarm's keypad (`burglarAlarm`) and the security camera (`cctvCamera`). The hooks, the bell
+and the camera are still, one part each of two finishes, so 1 draw call each: the hooks' board and metal, the bell's
+brass and button, the camera's housing and lens. All five are built at their real height on the wall's face
+(`WALL`, −0.43 m) and declared `.on_wall()`; the blinds' two cords hang 3 cm in front of the slats, which is what sets
+their 7 cm depth. The camera's bracket puts its body 0.35 m out from the wall, under the eaves.
+
+- **Coat hooks** (looked at again 2026-11-27): each hook is a J (`kit::tube!` on a round rose), out from the board at
+  1.60 m (the height `coatHooks:fetch` and its `high` reach are fitted to), dipping 1 cm and turning up 4 cm to a
+  ball tip, so a coat stays on; they were straight pegs. 0.90 × 0.14 × 0.111 m, `centre` (0, −0.3745) so the board's
+  back stays on the wall face; one part (`join_all`), 3,420 → 2,588 triangles, 1 draw.
+- **Doorbell** (looked at again 2026-11-27): a brass bell push, an 84 mm round plate and a collar of polished brass
+  (`bell_brass`, metal) round an ivory push (`bell_push`, ceramic). It was a flat tan plate that read as wood, a
+  silver button and a camera's lens (a video doorbell). The button's face stays 1.34 m up and 0.394 m behind the
+  middle, where the renderer's `press` reaches (client-scene `clips/reach.rs`). 0.084 × 0.084 × 0.036 m, one part, 936 → 948
+  triangles, 1 draw.
+- **Burglar alarm** (looked at again 2026-11-27): the armed light (`alarm_led`) glows red at night (`glow`) and
+  blinks near the camera (`blink`, `idle`, 2 s a round: pushed 11 mm back into the case from 1.5 to 1.95 s, as the
+  server rack's lights blink); at rest (on Low, far off) it stays lit. 2 draw calls (the case and keys, the light),
+  1 more at night for the glow; it was 1 and never lit. No bell box: the content said "a keypad and a box over the
+  door", but a bell box belongs high on the front outside, and stacked over the keypad inside one wall tile it would
+  read as two boxes, not as an alarm; the blinking light says alarm. The description is now "A keypad by the door:
+  the little light blinks all night."
+
+The blinds shut at night (`close`, 1.2 s, `motions.night` as the curtains): sixteen 50 mm slats 45 mm apart tilt
+about their own lengths from flat to 80°, where each overlaps the next by 4 mm and they make one even surface. A
+part a slat would be 17 draw calls; instead they move as one (looked at again 2026-11-27: the clip swapped two parts,
+the open slats thinning away while tilted ones grew down out of the head rail, which looked doubled mid-clip and
+sawtoothed shut). A node's turn after its stretch along its own axes can be any linear map, and the shear that tilts
+every slat about its own middle is one: turned to 45° + θ/2 and stretched √(1 + sin θ) along its depth and
+√(1 − sin θ) along its height, a part built turned back 45° tilts each slat by θ, the slats' middles staying where
+they are (their edges stay upright, so a slat at θ is 6·cos θ mm thick: unseen). The top slat (`slats`) carries that
+turn and stretch, keyed a frame at a time; the fifteen below (`slats_below`) ride on it (`motion::attach`), their
+mesh unturned and their node turned back 45°: the gate measures a part by its mesh's box, and the column built turned
+measured 0.73 m deep. 2 draw calls, where it was 3 (the rails and cords; the slats, one moving part with all below
+it, as the renderer and the gate both count it); 432 triangles as before. Not seen in the game yet: its moving parts
+are instanced, and PlayCanvas's instanced normal matrix is the plain matrix, not its inverse transpose, so in the
+game the slats keep their open faces' light as they tilt (the shape is right; the previews light them as they face).
+
+`shutters` is the other window covering: two louvred panels, each a frame of two stiles and two rails round a core
+with six louvres tilted 20°, the same both sides (all centred on the hinge line, 3.5 cm off the wall's face), so
+folded back it shows its louvres too. By day (at rest) they lie folded back flat on the wall either side of the
+window, 0.44 to 0.88 m out from its middle, past their 1 m footprint (accepted, as the curtains' rail); at night
+(`close`, 1.2 s, `motions.night`) each swings 180° into the room on its hinge at the window's edge (±0.445 m) and
+shuts over the glass, the two meeting at the middle. Two chrome knuckles a side stay on the wall at the hinge line.
+1.765 × 0.765 × 0.05 m, 3 draw calls (the knuckles and the two panels).
+
+`hallStand` is the whole hall in one piece: an oak board 1.7 m tall carrying a mirror in its top half, three chrome
+hooks under it, and a bench with two front legs and a shoe shelf at 12 cm. The bench's top is at 0.47 m and runs
+from the board (depth −0.40) to −0.08; the content's `seat` puts the hips at 0.47 m, 0.27 m behind the footprint's
+middle (0.13 m off the board). A still model of three finishes.
+
+**Wall fittings at their real height (2026-11-28).** `blinds`, `coatHooks`, `doorbell`, `burglarAlarm`, `cctvCamera`
+and `shutters` ended with `settle!()`, which stood them on the floor: in the game they hung at the foot of the wall
+(found in a headless play check). They now settle as the wall clock does (`settle!(centre = false, floor = false)`),
+built at their heights; blinds and shutters take their measured centre (0, -0.395). The awning (outdoor) the same.
+## Cat lofted (2026-11-27)
+
+`statueCat`: the body is one loft (haunch, back, neck) instead of rump/chest/neck spheres; the chin, whisker pads,
+lids and toes are gone; the front legs grow out of the chest and end in a paw sitting on the floor. Depth 0.41 ->
+0.40 m.

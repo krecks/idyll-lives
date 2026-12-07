@@ -159,3 +159,33 @@ nodes come out `roll` before `mat` (the order they are made).
 ## Measured as the piece (2026-11-25)
 
 `dumbbells`: the rubber floor mat in front of the rack is set aside (`parts::aside`, `mat_aside`): drawn as before, not the rack's size; `cargo review sizes` measures the rack 0.44 m deep (was 0.93 with the mat).
+
+## The rowing machine (2026-11-27)
+
+`rowingMachine` is the fan in its round cage, the footplate on its stretcher, two rails from the cage (they run into it) to
+the rear foot, the seat on its carriage, the handle on its chain, and a monitor on an arm. The cage is an air
+rower's: a dark drum 0.48 m across and 0.28 m wide, its axis across the machine, its back on the wall's face, with a
+rim, a hub and six spokes on each face (2026-11-27: a plain white cube 0.52 × 0.60 × 0.40 m before, with a dark
+square on its front). A neck up off its top holds the pivot where the chain leaves (unmoved, 0.54 m high), and an
+arm up from the neck holds the monitor, 0.17 × 0.13 m, its screen facing the rower at 0.92 m, 14 cm forward of the
+handle at rest, about 0.2 m clear of an adult's head at the catch by the `row` clip's 22° lean (worked out, not yet seen in the game). It is 0.56 × 0.985 × 2.15 m (0.60 m high before the monitor) in
+a 1 × 3 footprint (`centre` 0, −0.355), with the seat's top at 0.33 m, 2,996 triangles (2,060 with the cube), 4 draw
+calls: the still body and three moving parts, `carriage` (the seat), `chain` and `handle`. (Before 2026-11-27 it was 1.70 m long
+with its seat at 0.25 m, short and low of a real rower's 2.09–2.44 m and 0.30–0.51 m in `cargo review sizes`.)
+
+It is built from the rower's hips at the catch, 1.0 m in front of the back: the content's `seat` (0.33 m up,
+`forward` −0.43, `facing` back), where the renderer puts them. The seat's middle is 4 cm behind the hips; the handle
+rests 0.36 m ahead of them and 0.25 m over the seat, and the footplate, sloped 40°, lies under the soles of ankles
+0.34 m ahead and 0.02 m over the seat with the toes 40° up: the resident's `row` clips (client-scene clips/rides.rs `ROWER_FEET`, `ROWER_HANDLE`) put
+the palms and the feet there. (Before, the plate stood upright 0.43 m ahead, the feet ran through it, and the hands
+were 11 cm past the handle: the build's numbers were taken from the seat's middle, 0.11 m behind the hips.)
+
+`stroke` (2.7 s, a loop: `{"loops": {"row": "stroke"}, "ride": "stroke"}`) is one stroke, drive then a slower
+recovery. Rest is the catch: the hips 1.0 m from the back, the handle 0.58 m high. By
+0.6 s the legs have pushed the seat 0.40 m back and the handle 0.44 m along its line; by 0.9 s (the finish) the seat
+is 0.45 m back and the arms have pulled the handle 0.70 m out, to 0.70 m high at the chest; by 1.25 s the hands are
+away (0.48 m), by 1.5 s the body is over (0.42 m), and by 2.7 s the seat has slid back up to the catch. The handle runs
+on the straight line from the pivot through its rest place (10° up), and the chain, built level from the pivot and
+tilted up on its node, stretches along that line by the same keys, so its end stays on the handle. The seat part is
+named `carriage` because the file keys parts by name and a ride's riders move with its clip's first part. The
+resident's own `row` clip (the renderer's `RIDES`) keeps time with the loop.

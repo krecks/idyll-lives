@@ -128,11 +128,13 @@ pub enum Command {
         x: f64,
         z: f64,
     },
-    /// Walk mode: drop everything and walk to (x, z) now (`game/walk.ts`).
+    /// Walk mode: drop everything and walk (`run`: run, Shift held) to (x, z) now (client-game `walk.rs`).
     Steer {
         sim: f64,
         x: f64,
         z: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        run: bool,
     },
     /// Walk mode: while `on`, the resident chooses nothing on their own.
     Hold {

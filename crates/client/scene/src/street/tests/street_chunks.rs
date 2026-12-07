@@ -21,8 +21,8 @@ use client_worldgen::land::LandRect;
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
-const FLAT_STREET: u32 = 79053710;
-const FLAT_STREET_FOCUS: u32 = 3027582260;
+const FLAT_STREET: u32 = 3133566462;
+const FLAT_STREET_FOCUS: u32 = 1627353880;
 
 fn opts(ground: bool) -> StreetSource<'static> {
     StreetSource {

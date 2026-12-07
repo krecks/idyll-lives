@@ -106,6 +106,18 @@ palette! { M:
     rug_edge = ("#3E5470", fabric),
     rug_motif = ("#E9C46A", fabric),
     rug_accent = ("#F2E6CC", fabric),
+    // the wall fittings: blinds, hooks and the door's gadgets
+    blind_slat = ("#EFE9DC", satin),
+    blind_rail = ("#D6D0C2", satin),
+    hook_board = ("#3E5C48", satin),
+    gadget_white = ("#E9E9E4", satin),
+    gadget_dark = ("#3A3E44", satin),
+    gadget_chrome = ("#C9CDD2", chrome),
+    cam_lens = ("#16202B", gloss),
+    bell_brass = ("#C9A04A", metal, roughness(0.25)), // the bell push: polished brass
+    bell_push = ("#F1E8D4", ceramic),                 // its ivory button
+    alarm_led = ("#E0362A", gloss, glow("#FF3A2A")),  // lit all night
+    hall_glass = ("#AFC0C8", gloss),
 }
 
 pub const F: GameFrame = GameFrame::new(0.0);

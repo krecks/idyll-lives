@@ -152,10 +152,10 @@ impl<V: ResidentView> Characters<V> {
         let height = rig.body.height * rig.scale;
         let seated = pose == SIT;
         let carried = !carry.is_empty();
-        let obj_def = use_obj.map_or("", |o| o.def.as_str());
+        let how = use_obj.map_or("", |o| o.how(tag));
         let act = self
             .actions
-            .get(tag, obj_def, height, &rig.plate, seated, carried);
+            .get(tag, how, height, &rig.plate, seated, carried);
         put(&mut rig.tag, tag);
         rig.tag_known = known;
         rig.feet_up = false;
@@ -389,9 +389,15 @@ impl<V: ResidentView> Characters<V> {
             } else {
                 None
             };
-            let sit_act = self
-                .actions
-                .get(tag, &rig.use_def, height, &rig.plate, seated, carried);
+            // (The seat's manner, `how`: sat at, not the thing used from it.)
+            let sit_act = self.actions.get(
+                tag,
+                obj.as_ref().map_or("", |o| o.how(tag)),
+                height,
+                &rig.plate,
+                seated,
+                carried,
+            );
             if social != 0 {
                 put(
                     &mut key,

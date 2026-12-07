@@ -1,5 +1,5 @@
 {
-  "$comment": "The decor (crates/art/rooms/src/decor, built by cargo art): wall art and clocks, ornaments, curtains and rugs. Listed in the base manifest's packs. The materials map onto the game's finishes so a model costs one draw call per finish group. The clocks' hands tell the game's time (`clock`); the hanging plant sways when watered, the fire burns while a resident warms up by it, and the curtains are drawn at night.",
+  "$comment": "The decor (crates/art/rooms/src/decor, built by cargo art): wall art and clocks, ornaments, curtains and rugs. Listed in the base manifest's packs. The materials map onto the game's finishes so a model costs one draw call per finish group. The clocks' hands tell the game's time (`clock`); the hanging plant sways when watered, the fire burns while a resident warms up by it, and the curtains, blinds and shutters close at night.",
   "version": 1,
   "entries": {
     "model.printFramed": {
@@ -715,6 +715,190 @@
       "accept": {
         "footprint": "the rail runs past the window, its opening plus a gathered panel each side, so the open curtains stack on the wall beside the glass (decor.md, M-decor-02)"
       }
+    },
+    "model.blinds": {
+      "type": "model",
+      "url": "../../models/decor/blinds.glb",
+      "materials": {
+        "blind_rail": {
+          "finish": "material.finish.satin"
+        },
+        "blind_slat": {
+          "finish": "material.finish.satin"
+        }
+      },
+      "motions": {
+        "night": "close"
+      },
+      "paint": [
+        {
+          "material": "blind_slat",
+          "label": "Slats"
+        },
+        {
+          "material": "blind_rail",
+          "label": "Head rail"
+        }
+      ]
+    },
+    "model.coatHooks": {
+      "type": "model",
+      "url": "../../models/decor/coatHooks.glb",
+      "materials": {
+        "gadget_chrome": {
+          "finish": "material.finish.chrome"
+        },
+        "hook_board": {
+          "finish": "material.finish.satin"
+        }
+      },
+      "paint": [
+        {
+          "material": "hook_board",
+          "label": "Board"
+        },
+        {
+          "material": "gadget_chrome",
+          "label": "Hooks"
+        }
+      ]
+    },
+    "model.doorbell": {
+      "type": "model",
+      "url": "../../models/decor/doorbell.glb",
+      "materials": {
+        "bell_brass": {
+          "finish": "material.finish.metal",
+          "roughness": 0.25
+        },
+        "bell_push": {
+          "finish": "material.finish.ceramic"
+        }
+      },
+      "paint": [
+        {
+          "material": "bell_brass",
+          "label": "Brass"
+        },
+        {
+          "material": "bell_push",
+          "label": "Button"
+        }
+      ]
+    },
+    "model.burglarAlarm": {
+      "type": "model",
+      "url": "../../models/decor/burglarAlarm.glb",
+      "materials": {
+        "alarm_led": {
+          "finish": "material.finish.gloss",
+          "glow": "#FF3A2A"
+        },
+        "gadget_dark": {
+          "finish": "material.finish.satin"
+        },
+        "gadget_white": {
+          "finish": "material.finish.satin"
+        }
+      },
+      "motions": {
+        "idle": "blink"
+      },
+      "paint": [
+        {
+          "material": "gadget_white",
+          "label": "Case"
+        },
+        {
+          "material": "gadget_dark",
+          "label": "Keypad"
+        }
+      ]
+    },
+    "model.cctvCamera": {
+      "type": "model",
+      "url": "../../models/decor/cctvCamera.glb",
+      "materials": {
+        "cam_lens": {
+          "finish": "material.finish.gloss"
+        },
+        "gadget_white": {
+          "finish": "material.finish.satin"
+        }
+      },
+      "paint": [
+        {
+          "material": "gadget_white",
+          "label": "Housing"
+        },
+        {
+          "material": "cam_lens",
+          "label": "Lens"
+        }
+      ]
+    },
+    "model.shutters": {
+      "type": "model",
+      "url": "../../models/decor/shutters.glb",
+      "materials": {
+        "blind_rail": {
+          "finish": "material.finish.satin"
+        },
+        "gadget_chrome": {
+          "finish": "material.finish.chrome"
+        },
+        "hook_board": {
+          "finish": "material.finish.satin"
+        }
+      },
+      "motions": {
+        "night": "close"
+      },
+      "paint": [
+        {
+          "material": "blind_rail",
+          "label": "Panels"
+        },
+        {
+          "material": "hook_board",
+          "label": "Frame"
+        }
+      ],
+      "accept": {
+        "footprint": "folded back by day, the two panels lie flat on the wall either side of the window, past the footprint, and swing shut over it at night"
+      }
+    },
+    "model.hallStand": {
+      "type": "model",
+      "url": "../../models/decor/hallStand.glb",
+      "materials": {
+        "gadget_chrome": {
+          "finish": "material.finish.chrome"
+        },
+        "hall_glass": {
+          "finish": "material.finish.gloss"
+        },
+        "hook_board": {
+          "finish": "material.finish.satin"
+        },
+        "oak": {
+          "finish": "material.finish.wood"
+        }
+      },
+      "paint": [
+        {
+          "material": "oak",
+          "label": "Wood"
+        },
+        {
+          "material": "gadget_chrome",
+          "label": "Hooks"
+        },
+        {
+          "material": "hall_glass",
+          "label": "Mirror"
+        }
+      ]
     }
   }
 }

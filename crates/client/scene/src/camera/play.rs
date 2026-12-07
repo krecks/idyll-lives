@@ -17,7 +17,9 @@ use crate::town_camera::{
     TOWN_RADIUS_LIMITS, edge_fog, land_edge, menu_fog, menu_fog_from, town_arrival, town_clearance,
     town_far, town_fog, town_fog_from, town_near, town_orbit,
 };
-use client_base::lens::{BETA_LIMITS, DEFAULT_ORBIT, LENS, Lens, RADIUS_LIMITS, town_blend};
+use client_base::lens::{
+    BETA_LIMITS, DEFAULT_ORBIT, LENS, Lens, RADIUS_LIMITS, WALK_LENS, town_blend,
+};
 use client_base::render_types::{CameraPose, GameShot};
 use std::cell::{Cell, RefCell};
 use std::f64::consts::PI;
@@ -72,6 +74,8 @@ struct Walk {
     heading: f64,
     pitch: f64,
     eye: V3,
+    /// The head bone this frame (the eye eases to it).
+    head: V3,
     seen: bool,
 }
 
@@ -188,7 +192,7 @@ impl PlayCamera {
         self.orbit.check_limits();
         self.play_far = far;
         if self.blend_drawn == 0.0 && self.camera.far() != far {
-            self.camera.set_lens(Lens { far, ..LENS });
+            self.camera.set_lens(self.lens_now(far));
         }
     }
 
@@ -327,12 +331,20 @@ impl PlayCamera {
             heading,
             pitch: 0.0,
             eye: [0.0; 3],
+            head: [0.0; 3],
             seen: false,
         });
+        self.camera.set_lens(self.lens_now(self.play_far));
         if index.is_none() {
             self.orbit.radius = self.orbit.radius.max(6.0);
         }
         heading
+    }
+
+    /// The play camera's lens (walk mode's while walking), its far plane `far`.
+    fn lens_now(&self, far: f64) -> Lens {
+        let lens = if self.walk.is_some() { WALK_LENS } else { LENS };
+        Lens { far, ..lens }
     }
 
     pub fn set_walk_look(&mut self, heading: f64, pitch: f64) {
@@ -349,7 +361,7 @@ impl PlayCamera {
     /// target settled on the ground and the eye kept over the land.
     pub fn update(&mut self, dt: f64, world: &dyn CameraWorld) {
         if self.walk.is_some() {
-            self.steer_walk(world);
+            self.steer_walk(dt, world);
             return;
         }
         self.steer(dt, world);
@@ -534,7 +546,7 @@ impl PlayCamera {
             };
         let mut fog = own;
         if blend > 0.0 {
-            let spread = libm::atan(libm::tan(LENS.fov / 2.0) * aspect);
+            let spread = libm::atan(libm::tan(self.camera.lens().fov / 2.0) * aspect);
             let edge = land_edge(e[0], e[1], e[2], alpha, spread, x0, z0, x1, z1);
             fog = own.max(edge_fog(radius, from, edge, beta) * blend * mountains);
         }
@@ -605,13 +617,29 @@ impl PlayCamera {
     }
 
     /// Walk mode: the eye where the walker's head is (the orbit's target goes with it, for what's built and lit round it).
-    fn steer_walk(&mut self, world: &dyn CameraWorld) {
+    fn steer_walk(&mut self, dt: f64, world: &dyn CameraWorld) {
         let Some(w) = self.walk.as_mut() else { return };
-        w.seen = world.head(w.index, &mut w.eye);
+        let was = w.seen;
+        w.seen = world.head(w.index, &mut w.head);
         if !w.seen {
             return;
         }
-        w.eye[1] -= self.datum + 0.12;
+        w.head[1] -= self.datum + 0.12;
+        // (Eased toward the head bone, so the walk's bob, idle sway and head turns don't shake the view; snapped
+        // when first seen.)
+        let ky = if was {
+            1.0 - libm::exp(-dt / 0.08)
+        } else {
+            1.0
+        };
+        let kx = if was {
+            1.0 - libm::exp(-dt / 0.05)
+        } else {
+            1.0
+        };
+        for (i, k) in [(0, kx), (1, ky), (2, kx)] {
+            w.eye[i] += (w.head[i] - w.eye[i]) * k;
+        }
         let o = &mut self.orbit;
         (o.target.x, o.target.z) = (w.eye[0], w.eye[2]);
         o.radius = o.limits.radius[0];

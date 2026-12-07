@@ -12,7 +12,7 @@ every lot's outdoor objects whole, and these have no far version. Helpers (`comm
 `kit::tube!`), `bar` (a rounded-rect section swept), `plank` (an outline placed like a `kit::board`), `side_slab`, `slab`, `cup`, `jug`,
 `bottle`, and `jitter`, which wobbles with `noise()` so a jittered model is the same on every run (in Blender the
 shared jitter was not: the fire pit's centre moved 2 mm and failed the size check); `mosaic` (`tables.rs`),
-`cast_end` (`seats.rs`), `flame` and `log` (`fire.rs`).
+`cast_end` (`seats/bench.rs`), `flame` and `log` (`fire.rs`).
 
 2026-10-21 (authenticity review, Phase 4): the park bench's and the picnic table's heights, the bistro set's
 chairs, the garden bench, the hammock, the porch swing's seat, the swing set's frame, the hot tub's cover and bench
@@ -102,7 +102,7 @@ Built 2026-10-14; they sat in Validate › Loungers until signed off (back to Ou
 - **Hammock** (`hammock`): a 2.8 m wooden stand on its 1 × 3 tiles (Q-07; it was 1.86 m on 1 × 2, lain in
   folded); the sling (a sagging striped mesh 0.74 m wide, spreader bars, ropes, a pillow) is hinged on the line
   through the hooks (1.1 m). `sway` rocks it ±8° in 2 s, a loop for swing and doze, and the resident rides it
-  (`ride`). They lie in the sling's dip (`furniture.json` `beds.hammock.sling`, its heights from `leisure.rs`'s `sling` and
+  (`ride`). They lie in the sling's dip (`furniture.json` `beds.hammock.sling`, its heights from `leisure/hammock.rs`'s `sling` and
   `SLING_*`: 0.52 m in the middle, 0.84 at the spreader bars ±0.98, the pillow 0.78 towards the head), the head
   on the pillow and the feet inside the spreader bar. A changed sling needs those numbers changed too; the two pack
   hammocks have theirs.
@@ -216,3 +216,34 @@ measures 0.834 m, not the basket's 1.058 (`finish` joins all but what is aside).
 
 Draw calls: the hot tub stays at 4 (the tub, its water bubbling, and the cover's two halves folding: four parts
 that move apart), reported to the owner.
+
+## The garden's built things (2026-11-27)
+
+`carport` (2.95 × 2.84 × 5.00 m: four posts 2.15 m to the eaves beams (a car's clear height; the fascia's and the barge
+boards' lowest edge 2.13 m) with knee braces, a truss over each pair of posts (a tie beam and a king post up to the
+ridge beam), nine pairs of rafters 0.6 m apart, fascia boards along the eaves, barge boards up the gables and a roof
+sheet each side pitched 20° to a ridge cap along the 5 m length; joined into one `body`. One flat sheet on four posts,
+read as a table, before 2026-11-27), `gazebo` (2.98 × 3.25 × 2.98 m: four posts 2.20 m to a ring beam on them, a bracket
+from each post to the beam both ways in, two rails with balusters on three sides (the front open), a hipped roof pitched
+25° as a four-sided pyramid (`fcone!` with `verts = 4`, `rot = (0, 0, 45)`) 8 cm over the beam, a fascia board round its
+eaves, a hip board down each hip and a finial on a short post at its peak, and a bench along the back inside the rail; a
+flat skirt with a boxy lantern on it before 2026-11-27), `pergola` (2.92 × 2.42 × 1.90 m: posts, two beams, five
+rafters), `awning` (1.90 × 0.64 × 0.93 m on the wall's face, 2.46 m at its head rail down to 1.82 m at its scallops,
+about 0.3 m under a window's 2.1 m head: one canvas sloping 25° down and out, its ten stripes each a strip of its own
+side by side (cream and rust, no face on another), on two side arms under its edges with a strut each from a plate on
+the wall, a bar along its front and a valance carrying the stripes down, each ending in a scallop (a disc 1 mm behind
+it); joined into one `body`. Five slats stepping down like stairs before 2026-11-27) and `solarPanels` (2.02 × 1.21 ×
+1.45 m: two 60-cell modules, each a real 1.00 × 1.66 m, 2 cm apart, tilted 30° up to the back on two low A-frames (a
+short front post, a tall back post, a rafter, a foot rail and a brace) under two purlins; the cells' gaps are thin
+strips on the glass, 6 across and 10 up, so it reads as a solar array, not a table; joined into one `body`. Flat on four
+table legs, 0.86 m modules, before 2026-11-27). Timber and roof sheet, or frame and panels, map to 1–3 draw calls; none
+has a clip. The gazebo is joined into one `body` (2026-11-27: its 32 parts, the bench's included, were the gate's
+`unmoved` before). A sloped part is an `fbox!` with `rot`: placed by an `at(s, n)` helper (`s` along the slope, `n` out
+of its face) and turned about kernel x (`rot = (tilt, 0, 0)`, rising to the back: the solar array; falling to the front:
+the awning) or kernel y (`rot = (0, -sx * pitch, 0)` for the slope on game side `sx`: the carport). The awning is
+declared with its own centre (0.025 m) because its parts' box is not centred on the tile.
+
+The gazebo's bench (in the timber, no draw call of its own): three boards with their top at 0.45 m from the back
+(depth −1.30) to −0.89, two back boards (0.62 and 0.79 m) on the back legs, three frames. The content seats three
+there (`slots` 3, `places` at depth −1.10 and 0.75 m apart, `seat` 0.45 m high, `forward` 0), come to from the open
+front (`approach: door`, as the sauna's): from any other side they would come through the rail.

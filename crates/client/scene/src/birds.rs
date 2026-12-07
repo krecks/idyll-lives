@@ -1,8 +1,6 @@
 //! Garden birds about the viewed lot: a port of web/src/render/shared/birds.ts (S-09). Blue tits, chaffinches,
 //! warblers, blackbirds and collared doves living in its trees, bushes and hedges (and the street's and the woods'
 //! near it). Presentation only: nothing of them is in the simulation or the save.
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 //!
 //! Engine-neutral, as the TS: every number drawn (each part's matrix, 16 floats, translation at 12, 13, 14, in game
 //! space) is here, written into per-species buffers; the engine (`BirdView`: R-18's `movers`) builds each species'
@@ -814,35 +812,19 @@ fn put(pose: &Mat4, base: &Mat4, buffer: &mut [f32], o: usize) {
     }
 }
 
-/// The rotation matrix of a yaw, pitch and roll: its quaternion's (`quat_yaw_pitch_roll`), as the original
-/// `Matrix.RotationYawPitchRollToRef` makes it.
+/// The rotation matrix (no scale, no translation) of a yaw, pitch and roll: its quaternion's
+/// (`quat_yaw_pitch_roll`), each element kept in 32 bits.
 fn rotation_yaw_pitch_roll(yaw: f64, pitch: f64, roll: f64, out: &mut Mat4) {
-    let q = quat_yaw_pitch_roll(yaw, pitch, roll);
-    let xx = q[0] * q[0];
-    let yy = q[1] * q[1];
-    let zz = q[2] * q[2];
-    let xy = q[0] * q[1];
-    let zw = q[2] * q[3];
-    let zx = q[2] * q[0];
-    let yw = q[1] * q[3];
-    let yz = q[1] * q[2];
-    let xw = q[0] * q[3];
-    out[0] = 1.0 - 2.0 * (yy + zz);
-    out[1] = 2.0 * (xy + zw);
-    out[2] = 2.0 * (zx - yw);
-    out[3] = 0.0;
-    out[4] = 2.0 * (xy - zw);
-    out[5] = 1.0 - 2.0 * (zz + xx);
-    out[6] = 2.0 * (yz + xw);
-    out[7] = 0.0;
-    out[8] = 2.0 * (zx + yw);
-    out[9] = 2.0 * (yz - xw);
-    out[10] = 1.0 - 2.0 * (yy + xx);
-    out[11] = 0.0;
-    out[12] = 0.0;
-    out[13] = 0.0;
-    out[14] = 0.0;
-    out[15] = 1.0;
+    compose(
+        1.0,
+        1.0,
+        1.0,
+        &quat_yaw_pitch_roll(yaw, pitch, roll),
+        0.0,
+        0.0,
+        0.0,
+        out,
+    );
     r32(out);
 }
 

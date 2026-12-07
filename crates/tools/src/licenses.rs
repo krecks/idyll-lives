@@ -5,8 +5,7 @@
 //! - The Rust crates compiled into the client's WebAssembly: `cargo metadata` for the dependencies of the wasm
 //!   modules' crates, the licence files from Cargo's sources.
 //! - Files shipped as they are (the Inter font), work adapted into
-//!   the game's own code (the parts of Babylon.js ported into the renderer, with Babylon's notice;
-//!   TalkingHead's expressions), and the licences that came with the voice model, the dictionary
+//!   the game's own code (TalkingHead's expressions), and the licences that came with the voice model, the dictionary
 //!   and the language model (fetched next to them, see `cargo fetch-voice` and `cargo fetch-llm`).
 //!   The art is listed in assets/CREDITS.md.
 //!
@@ -37,44 +36,13 @@ type Kept = (
     &'static [&'static str],
 );
 
-/// Others' code rewritten into the game's own. Babylon.js: the renderer's camera controls, matrix
-/// maths, mesh builders, particles, image processing and a few shader formulas were ported from
-/// Babylon.js 9.30 (each file says what, and how it was changed), so its licence (as published with
-/// `@babylonjs/core` 9.30.0) and the part of its NOTICE that covers them go with the game.
-const ADAPTED: [Kept; 2] = [
-    (
-        "Babylon.js 9.30, parts ported into the renderer: the camera controls, matrix maths, mesh builders, CPU particles, image processing and FXAA, and a few shader formulas (each file that holds them says what and how it was changed)",
-        "Apache-2.0",
-        "https://github.com/BabylonJS/Babylon.js",
-        &["Babylon.js-LICENSE", "Babylon.js-NOTICE"],
-    ),
-    (
-        "TalkingHead's emoji expressions, adapted for the residents' faces (crates/client/scene/src/characters/face.rs)",
-        "MIT",
-        "https://github.com/met4citizen/TalkingHead",
-        &["TalkingHead-LICENSE"],
-    ),
-];
-
-/// The files (Rust and WGSL) that hold code ported from Babylon.js, each with a header that says so and where its
-/// licence is (`ported_files_credit_babylon` keeps this list and the headers in step).
-#[cfg(test)]
-const BABYLON_PORTED: [&str; 14] = [
-    "crates/client/render/src/wgsl/fog.wgsl",
-    "crates/client/render/src/wgsl/lit.wgsl",
-    "crates/client/render/src/wgsl/post.wgsl",
-    "crates/client/render/src/wgsl/post/fxaa.wgsl",
-    "crates/client/render/src/wgsl/rooms.wgsl",
-    "crates/client/scene/src/birds.rs",
-    "crates/client/scene/src/build_fx.rs",
-    "crates/client/scene/src/characters/rig.rs",
-    "crates/client/scene/src/image_processing.rs",
-    "crates/client/scene/src/math.rs",
-    "crates/client/scene/src/model_parts_a.rs",
-    "crates/client/scene/src/model_parts_b.rs",
-    "crates/client/scene/src/orbit.rs",
-    "crates/tools/src/envconv.rs",
-];
+/// Others' code rewritten into the game's own.
+const ADAPTED: [Kept; 1] = [(
+    "TalkingHead's emoji expressions, adapted for the residents' faces (crates/client/scene/src/characters/face.rs)",
+    "MIT",
+    "https://github.com/met4citizen/TalkingHead",
+    &["TalkingHead-LICENSE"],
+)];
 
 /// The model and dictionary licences, fetched next to what they cover.
 const DATA: [(&str, &str, &str, &str); 3] = [
@@ -477,7 +445,7 @@ mod tests {
         assert_eq!(names, ["-x", "@scope/b", "a-b", "Serde", "wgpu"]);
     }
 
-    /// Every adapted work's text is there; Babylon.js's are the Apache License 2.0 and its notice.
+    /// Every adapted work's text is there.
     #[test]
     fn kept_texts_are_there() {
         let root = repo_root();
@@ -489,53 +457,5 @@ mod tests {
                 p.name
             );
         }
-        let babylon = kept(&root, ADAPTED[0]).expect("Babylon.js texts");
-        assert!(babylon.name.starts_with("Babylon.js"));
-        assert!(
-            babylon.files[0].1.contains("Apache License")
-                && babylon.files[0].1.contains("Version 2.0, January 2004")
-        );
-        assert!(
-            babylon.files[1]
-                .1
-                .contains("Copyright 2023 The Babylon.js team")
-        );
-    }
-
-    /// The files with code ported from Babylon.js say so in a header, and no other file does.
-    #[test]
-    fn ported_files_credit_babylon() {
-        fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    walk(&path, out);
-                } else if path.extension().is_some_and(|e| e == "rs" || e == "wgsl") {
-                    out.push(path);
-                }
-            }
-        }
-        let root = repo_root();
-        let mut files = Vec::new();
-        walk(&root.join("crates"), &mut files);
-        let marker = ["crates/tools/texts/", "Babylon.js-LICENSE"].concat();
-        let mut credited: Vec<String> = files
-            .iter()
-            .filter(|path| {
-                std::fs::read_to_string(path)
-                    .is_ok_and(|text| text.lines().take(12).any(|line| line.contains(&marker)))
-            })
-            .map(|path| {
-                path.strip_prefix(&root)
-                    .unwrap_or(path)
-                    .to_string_lossy()
-                    .replace('\\', "/")
-            })
-            .collect();
-        credited.sort();
-        assert_eq!(
-            credited, BABYLON_PORTED,
-            "BABYLON_PORTED and the files' headers differ"
-        );
     }
 }

@@ -402,7 +402,7 @@ impl ActionCache {
     pub(crate) fn get(
         &mut self,
         tag: &str,
-        def: &str,
+        how: &str,
         height: f64,
         plate: &str,
         seated: bool,
@@ -417,14 +417,14 @@ impl ActionCache {
                 .build_hasher();
         h.write(tag.as_bytes());
         h.write_u8(0xff);
-        h.write(def.as_bytes());
+        h.write(how.as_bytes());
         h.write_u8(0xff);
         h.write_u64(height.to_bits());
         h.write(plate.as_bytes());
         h.write_u8(u8::from(seated) | (u8::from(carried) << 1));
         self.by
             .entry(h.finish())
-            .or_insert_with(|| action(tag, def, height, plate, seated, carried).map(Rc::new))
+            .or_insert_with(|| action(tag, how, height, plate, seated, carried).map(Rc::new))
             .clone()
     }
 }
@@ -1652,6 +1652,7 @@ impl<V: ResidentView> Characters<V> {
         });
         PlacedObject {
             def: o.def.clone(),
+            how: def.and_then(|d| d.how.clone()).map(Rc::new),
             rot: o.rot as i32,
             yaw: (o.rot * std::f64::consts::PI) / 2.0
                 + (o.turn.unwrap_or(0.0) * std::f64::consts::PI) / 180.0,

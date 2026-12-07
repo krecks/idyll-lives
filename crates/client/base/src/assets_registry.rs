@@ -384,7 +384,7 @@ mod tests {
         for (t, n, first, last) in [
             (
                 AssetType::Model,
-                717,
+                734,
                 "model.tree",
                 "model.fields.fingerpost",
             ),

@@ -116,15 +116,14 @@ fn hdr_files_read_and_bad_ones_fail() {
 }
 
 /// The panorama's sky comes out on the cube's +y face and in the polynomial's +y, its bright
-/// texel where Babylon's mapping puts it, and a sky of one colour is that colour (and a
-/// polynomial of that constant: xx = yy = zz, the rest 0, as near as Babylon's rounded
-/// constants come).
+/// texel where the equirectangular mapping puts it, and a sky of one colour is that colour (and a
+/// polynomial of that constant: xx = yy = zz, the rest 0, to rounding).
 #[test]
-fn babylon_cube_and_polynomial() {
+fn source_cube_and_polynomial() {
     let (w, h) = (256, 128);
     let pano = read_hdr(&hdr_file(w, h, true, test_pano(w, h))).unwrap();
-    let sky = babylon_sky(&pano);
-    assert_eq!(sky.cube.size, BABYLON_SIZE);
+    let sky = source_sky(&pano);
+    assert_eq!(sky.cube.size, SOURCE_SIZE);
     let share = |f: usize, c: [f32; 3]| {
         sky.cube.faces[f].iter().filter(|&&t| t == c).count() as f64
             / sky.cube.faces[f].len() as f64
@@ -138,11 +137,10 @@ fn babylon_cube_and_polynomial() {
         p[1][2] > 0.3 && p[0][2].abs() < 0.01 && p[2][2].abs() < 0.01,
         "{p:?}"
     );
-    // The bright texel: in the panorama at u = 9/16, a quarter down. Babylon's
-    // `CalcProjectionSpherical` reads the image upside down (`invertY`), so it is at
+    // The bright texel: in the panorama at u = 9/16, a quarter down. The image is read
+    // upside down, so it is at
     // θ = atan2(z, x) = π/8 and φ = acos(y) ≈ 3π/4 of the faces' corner vectors, and the faces
-    // went to the GPU as Babylon named them (its "right", corners at z = 1, is +x; its "up",
-    // at y = -1, is +y; its "front", at x = 1, is +z): the GPU's (z, -y, x) of those.
+    // are laid out so that the corner vectors' (z, -y, x) is the GPU's direction.
     let (theta, phi) = (PI / 8.0, (h - 1 - h / 4) as f64 / h as f64 * PI);
     let corner = [theta.cos() * phi.sin(), phi.cos(), theta.sin() * phi.sin()];
     let want = [corner[2], -corner[1], corner[0]];
@@ -152,12 +150,12 @@ fn babylon_cube_and_polynomial() {
         for (i, c) in face.iter().enumerate() {
             if c[0] as f64 > best {
                 best = c[0] as f64;
-                // (Babylon samples a texel at its corner.)
-                let (x, y) = (i % BABYLON_SIZE, i / BABYLON_SIZE);
+                // (A texel is sampled at its corner.)
+                let (x, y) = (i % SOURCE_SIZE, i / SOURCE_SIZE);
                 at = face_dir(
                     f,
-                    x as f64 / BABYLON_SIZE as f64 * 2.0 - 1.0,
-                    y as f64 / BABYLON_SIZE as f64 * 2.0 - 1.0,
+                    x as f64 / SOURCE_SIZE as f64 * 2.0 - 1.0,
+                    y as f64 / SOURCE_SIZE as f64 * 2.0 - 1.0,
                 );
             }
         }
@@ -172,7 +170,7 @@ fn babylon_cube_and_polynomial() {
         height: 32,
         texels: vec![[0.5, 1.0, 2.0]; 64 * 32],
     };
-    let flat = babylon_sky(&one);
+    let flat = source_sky(&one);
     assert!(
         flat.cube
             .faces
@@ -253,54 +251,14 @@ fn harmonics_are_the_polynomial_seen_from_playcanvas() {
     let sh = sh_from_polynomial(&p);
     for n in dirs() {
         for ch in 0..3 {
-            let want = eval_polynomial(&p, babylon_dir_for_normal(n), ch);
+            let want = eval_polynomial(&p, source_dir_for_normal(n), ch);
             assert!((eval_sh(&sh, n, ch) - want).abs() < 1e-12, "{n:?}");
         }
     }
 }
 
-/// Babylon's runtime irradiance (its harmonics, `computeEnvironmentIrradiance`) as the polynomial
-/// `babylon_irradiance` gives, at a few directions worked out by hand from Babylon's code.
-#[test]
-#[allow(clippy::needless_range_loop)]
-fn babylon_irradiance_is_its_harmonics() {
-    let p = [
-        [0.06, 0.07, 0.08],
-        [0.37, 0.4, 0.5],
-        [0.03, -0.02, 0.04],
-        [0.63, 0.6, 0.66],
-        [0.67, 0.7, 0.71],
-        [0.64, 0.65, 0.68],
-        [0.01, 0.03, -0.02],
-        [0.02, -0.01, 0.009],
-        [0.05, 0.04, -0.03],
-    ];
-    let q = babylon_irradiance(&p);
-    let (c0, c1, c2) = (
-        (1.0 / (4.0 * PI)).sqrt(),
-        (3.0 / (4.0 * PI)).sqrt(),
-        (5.0 / (16.0 * PI)).sqrt(),
-    );
-    for ch in 0..3 {
-        let [x, y, _, xx, yy, zz, ..] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|i| p[i][ch]);
-        let l00 = (xx + yy) * 0.376127 + zz * 0.376126;
-        let l20 = zz * 1.34567 - (xx + yy) * 0.672834;
-        // Straight up: l00 + l1-1 − l20 − l22 (each times π and its constant).
-        let up = PI
-            * (l00 * c0 + y * 0.977204 * c1
-                - l20 * c2
-                - (xx - yy) * 1.16538 * (15.0 / (16.0 * PI)).sqrt());
-        assert!((eval_polynomial(&q, [0.0, 1.0, 0.0], ch) - up).abs() < 1e-12);
-        // Along +x: l00 + l11 − l20 + l22.
-        let east = PI
-            * (l00 * c0 + x * 0.977204 * c1 - l20 * c2
-                + (xx - yy) * 1.16538 * (15.0 / (16.0 * PI)).sqrt());
-        assert!((eval_polynomial(&q, [1.0, 0.0, 0.0], ch) - east).abs() < 1e-12);
-    }
-}
-
 /// A synthetic sky (a bright lobe and a gradient) through the whole conversion: the PlayCanvas
-/// cube shows at `e` what Babylon shows at `babylon_dir_for_cube(e)`.
+/// cube shows at `e` what the source shows at `source_dir_for_cube(e)`.
 #[test]
 fn faces_are_the_sky_seen_from_playcanvas() {
     let sun = normalize([0.6, 0.5, -0.62]);
@@ -323,14 +281,14 @@ fn faces_are_the_sky_seen_from_playcanvas() {
             }
         }
     }
-    let env = BabylonSky {
+    let env = SourceSky {
         cube: Cube { size, faces },
         polynomial: [[0.0; 3]; 9],
     };
     let pc = convert(&env, 32);
     let back = read_pcenv(&write_pcenv(&pc, "test").unwrap()).unwrap();
     for e in dirs() {
-        let want = sky(babylon_dir_for_cube(e));
+        let want = sky(source_dir_for_cube(e));
         let got = back.cube.sample(e);
         for i in 0..3 {
             assert!(
@@ -395,7 +353,7 @@ fn committed_sky_faces_and_harmonics_agree() {
 }
 
 /// The committed `.pcenv` is what the HDRI converts to now (when `cargo envconv` has downloaded
-/// it; skipped otherwise, so the tests need no network), and Babylon's cube and polynomial of
+/// it; skipped otherwise, so the tests need no network), and the source cube and polynomial of
 /// it agree on where the light comes from.
 #[test]
 fn committed_sky_is_the_hdri() {
@@ -412,7 +370,7 @@ fn committed_sky_is_the_hdri() {
         "{} isn't the pinned HDRI",
         hdri_path().display()
     );
-    let sky = babylon_sky(&read_hdr(&bytes).unwrap());
+    let sky = source_sky(&read_hdr(&bytes).unwrap());
     let faces = mean_light(&sky.cube, &|d| d);
     let poly = light_dir([sky.polynomial[0], sky.polynomial[1], sky.polynomial[2]]);
     assert!(
@@ -443,4 +401,106 @@ fn committed_sky_is_the_hdri() {
             );
         }
     }
+}
+
+#[test]
+fn a_small_panorama_maps_onto_the_cube_texel_for_texel() {
+    let pano = Panorama {
+        width: 8,
+        height: 4,
+        texels: (0..32).map(|i| [i as f32, 0.0, 0.0]).collect(),
+    };
+    let want: [[f32; 16]; 6] = [
+        [
+            5., 5., 6., 7., 13., 5., 6., 7., 13., 13., 14., 15., 13., 21., 22., 23.,
+        ],
+        [
+            1., 1., 2., 3., 9., 1., 2., 3., 9., 9., 10., 11., 9., 17., 18., 19.,
+        ],
+        [
+            1., 1., 7., 7., 1., 1., 7., 7., 2., 2., 4., 6., 3., 3., 4., 5.,
+        ],
+        [
+            19., 19., 20., 21., 19., 19., 20., 21., 18., 18., 28., 22., 17., 17., 23., 23.,
+        ],
+        [
+            3., 3., 4., 5., 11., 3., 4., 5., 11., 11., 12., 13., 11., 19., 20., 21.,
+        ],
+        [
+            7., 7., 7., 1., 15., 7., 7., 1., 15., 15., 15., 9., 15., 23., 23., 17.,
+        ],
+    ];
+    let cube = panorama_to_cube(&pano, 4);
+    let differ = (0..6)
+        .flat_map(|f| (0..16).map(move |i| (f, i)))
+        .filter(|&(f, i)| cube.faces[f][i][0] != want[f][i])
+        .count();
+    // (Ties between two texels may fall either way by the direction's rounding.)
+    assert!(differ <= 2, "{differ} texels differ");
+}
+
+#[test]
+fn the_polynomial_is_the_sky_smoothed_twice() {
+    let cube_of = |f: &dyn Fn([f64; 3]) -> f64| {
+        let n = 64;
+        Cube {
+            size: n,
+            faces: std::array::from_fn(|face| {
+                (0..n * n)
+                    .map(|i| {
+                        let s = (2 * (i % n) + 1) as f64 / n as f64 - 1.0;
+                        let t = (2 * (i / n) + 1) as f64 / n as f64 - 1.0;
+                        let v = f(face_dir(face, s, t)) as f32;
+                        [v, v, v]
+                    })
+                    .collect()
+            }),
+        }
+    };
+    let red = |f: &dyn Fn([f64; 3]) -> f64| cube_polynomial(&cube_of(f)).map(|c| c[0]);
+    let near = |a: [f64; 9], b: [f64; 9]| {
+        assert!(
+            a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 2e-4),
+            "{a:?} vs {b:?}"
+        )
+    };
+    near(red(&|_| 1.0), [0., 0., 0., 1., 1., 1., 0., 0., 0.]);
+    near(
+        red(&|d| 2.0 + d[0]),
+        [4. / 9., 0., 0., 2., 2., 2., 0., 0., 0.],
+    );
+    near(
+        red(&|d| 2.0 + d[0] * d[1]),
+        [0., 0., 0., 2., 2., 2., 0., 0., 1. / 16.],
+    );
+    near(
+        red(&|d| 2.0 + 3.0 * d[2] * d[2] - 1.0),
+        [0., 0., 0., 1.9375, 1.9375, 2.125, 0., 0., 0.],
+    );
+    near(
+        red(&|_| 5000.0),
+        [0., 0., 0., 4096., 4096., 4096., 0., 0., 0.],
+    );
+}
+
+#[test]
+fn the_irradiance_undoes_one_smoothing() {
+    let one = |k: usize, v: f64| {
+        let mut p = [[0.0; 3]; 9];
+        p[k] = [v; 3];
+        p
+    };
+    let red = |p: [[f64; 3]; 9]| irradiance_polynomial(&p).map(|c| c[0]);
+    let mut constant = one(3, 1.0);
+    constant[4] = [1.0; 3];
+    constant[5] = [1.0; 3];
+    assert_eq!(red(constant), [0., 0., 0., 1., 1., 1., 0., 0., 0.]);
+    assert_eq!(red(one(1, 1.0)), [0., 1.5, 0., 0., 0., 0., 0., 0., 0.]);
+    assert_eq!(red(one(8, 1.0)), [0., 0., 0., 0., 0., 0., 0., 0., 4.]);
+    let xx = red(one(3, 1.0));
+    let want = [0., 0., 0., 3., -1., -1., 0., 0., 0.];
+    assert!(
+        xx.iter().zip(&want).all(|(a, b)| (a - b).abs() < 1e-12),
+        "{xx:?}"
+    );
 }

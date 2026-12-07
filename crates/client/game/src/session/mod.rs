@@ -39,7 +39,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
-pub use parts::{BuildMode, Director, LandMode, Walk};
+pub use parts::{BuildMode, Director, LandMode, Walk, WalkTick};
 
 /// What the session asks of the rest of the client, in the order it asked.
 #[derive(Debug, Clone, PartialEq)]

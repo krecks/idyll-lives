@@ -45,7 +45,13 @@ impl Session {
             return;
         }
         self.slowed_from = None;
-        let to = to.clamp(0.0, SUPER_SPEED);
+        // (Walking: no faster than real time.)
+        let most = if self.game.people.walking.is_some() {
+            1.0
+        } else {
+            SUPER_SPEED
+        };
+        let to = to.clamp(0.0, most);
         // (The player's speed, also under a hold.)
         let was = self.speed.chosen;
         self.speed.choose(to, self.now);
@@ -167,6 +173,10 @@ impl GameControls for Session {
         if !self.game.people.player_sims().contains(&id) {
             return;
         }
+        // (Walking stays with the one walked: commands go to the selected, so another selected lets go first.)
+        if Some(id) != self.game.people.walking {
+            self.exit_walk();
+        }
         self.game.people.selected = id;
         self.game.live.social_menu = None;
         if self.settings.direct_control == DirectControl::Always {
@@ -182,6 +192,10 @@ impl GameControls for Session {
         if let Some(id) = id
             && self.game.people.player_sims().contains(&id)
         {
+            // (As in `select_sim`: never another one selected under walk mode.)
+            if Some(id) != self.game.people.walking {
+                self.exit_walk();
+            }
             self.game.people.selected = id;
         }
         self.push(Effect::Selected(id));

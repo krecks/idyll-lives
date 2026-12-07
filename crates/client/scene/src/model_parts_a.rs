@@ -1,16 +1,12 @@
 //! Primitive part builders: a port of web/src/render/shared/modelParts.ts:1-625 (W0-072).
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use client_base::js;
 use client_base::noise::clamp;
 
-use crate::math::{
-    Mat4, multiply, rotation_y, rotation_z, transform_normal, transform_point, translation,
-};
+use crate::math::{Mat4, transform_normal, transform_point};
 use crate::model_entry::hash3;
 
-/// Vertex values: a file's (32-bit), or a builder's (64-bit, as the original builders keep theirs: a box-projected UV's axis then ties the same way).
+/// Vertex values: a file's (32-bit), or a builder's (64-bit: a box-projected UV's axis then ties the same way).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Floats {
     F32(Vec<f32>),
@@ -49,7 +45,7 @@ impl Floats {
     }
 }
 
-/// A mesh's vertex arrays (as the original `VertexData`): positions, normals, UVs, RGBA colours, tangents (4 each), triangles.
+/// A mesh's vertex arrays: positions, normals, UVs, RGBA colours, tangents (4 each), triangles.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VData {
     pub positions: Floats,
@@ -84,163 +80,85 @@ fn vdata(positions: &[f64], normals: &[f64], indices: &[usize], f32_: bool) -> V
     }
 }
 
-/// Rounds a matrix to 32 bits (the TS keeps these in `Float32Array`s).
-fn round32(m: &mut [f64]) {
-    for x in m.iter_mut() {
-        *x = js::fround(*x);
-    }
-}
-
 fn transform_arrays(data: &mut VData, m: &[f64], unit: bool) {
     let p = &mut data.positions;
-    let mut i = 0;
-    while i < p.len() {
+    for i in (0..p.len() / 3 * 3).step_by(3) {
         let v = transform_point(m, p.get(i), p.get(i + 1), p.get(i + 2));
-        p.set(i, v[0]);
-        p.set(i + 1, v[1]);
-        p.set(i + 2, v[2]);
-        i += 3;
+        (0..3).for_each(|k| p.set(i + k, v[k]));
     }
-    for (values, stride) in [(&mut data.normals, 3), (&mut data.tangents, 4)] {
-        let Some(values) = values else { continue };
-        let mut i = 0;
-        while i < values.len() {
-            let mut v = transform_normal(m, values.get(i), values.get(i + 1), values.get(i + 2));
+    // Directions through `m`'s own 3x3 (not its inverse transpose): normals in 3s, tangents' xyz in 4s.
+    for (a, stride) in [(&mut data.normals, 3), (&mut data.tangents, 4)] {
+        let Some(a) = a else { continue };
+        for i in (0..a.len() / stride * stride).step_by(stride) {
+            let mut v = transform_normal(m, a.get(i), a.get(i + 1), a.get(i + 2));
             if unit {
                 normalize3(&mut v);
             }
-            values.set(i, v[0]);
-            values.set(i + 1, v[1]);
-            values.set(i + 2, v[2]);
-            i += stride;
+            (0..3).for_each(|k| a.set(i + k, v[k]));
         }
     }
+    // A mirror turns the triangles inside out: turn them back.
     if determinant(m) < 0.0 {
-        flip_faces(data.indices.as_mut_slice());
+        flip_faces(&mut data.indices);
     }
 }
 
-/// Transforms vertex arrays (`VertexData.transform`): positions through `m`, normals and tangents
+/// Transforms vertex arrays: positions through `m`, normals and tangents
 /// through its rotation and scale (not normalised), and the triangles turned round when `m` mirrors.
 pub fn transform_data<'a>(data: &'a mut VData, m: &[f64]) -> &'a mut VData {
     transform_arrays(data, m, false);
     data
 }
 
-/// Bakes a transform into the vertices (`Mesh.bakeTransformIntoVertices`): as `transformData`, the normals (and tangents) normalised.
+/// Bakes a transform into the vertices: as `transform_data`, the normals (and tangents) normalised.
 pub fn bake_data<'a>(data: &'a mut VData, m: &[f64]) -> &'a mut VData {
     transform_arrays(data, m, true);
     data
 }
 
-/// Turns every triangle round (`VertexData._FlipFaces`).
+/// Turns every triangle round.
 pub fn flip_faces<T>(indices: &mut [T]) {
-    let mut i = 0;
-    while i + 2 < indices.len() {
-        indices.swap(i + 1, i + 2);
-        i += 3;
+    for tri in indices.as_chunks_mut::<3>().0 {
+        tri.swap(1, 2);
     }
 }
 
-/// One mesh of several (`Mesh.MergeMeshes`): their vertices one after the other. An attribute some lack is filled with zeros.
-pub fn merge_data(list: &[VData]) -> VData {
-    if list.len() == 1 {
-        return list[0].clone();
-    }
-    let count: usize = list.iter().map(|d| d.positions.len() / 3).sum();
-    let join = |get: fn(&VData) -> &Option<Floats>, size: usize| -> Option<Floats> {
-        if !list.iter().any(|d| get(d).is_some()) {
-            return None;
-        }
-        let mut out = vec![0f32; count * size];
-        let mut at = 0;
-        for d in list {
-            if let Some(values) = get(d) {
-                for i in 0..values.len() {
-                    if at + i < out.len() {
-                        out[at + i] = values.get(i) as f32;
-                    }
-                }
-            }
-            at += (d.positions.len() / 3) * size;
-        }
-        Some(Floats::F32(out))
-    };
-    let mut positions = vec![0f32; count * 3];
-    let mut indices = Vec::new();
-    let mut base = 0usize;
-    for d in list {
-        for i in 0..d.positions.len() {
-            positions[base * 3 + i] = d.positions.get(i) as f32;
-        }
-        indices.extend(d.indices.iter().map(|&i| i + base as u32));
-        base += d.positions.len() / 3;
-    }
-    VData {
-        positions: Floats::F32(positions),
-        normals: join(|d| &d.normals, 3),
-        uvs: join(|d| &d.uvs, 2),
-        colors: join(|d| &d.colors, 4),
-        tangents: join(|d| &d.tangents, 4),
-        indices,
-    }
-}
-
-/// Vertex normals (`VertexData.ComputeNormals`, no options): each vertex's faces' normals, averaged.
+/// Vertex normals: each vertex's faces' unit normals, averaged.
 pub fn compute_normals(positions: &[f64], indices: &[u32], normals: &mut Vec<f64>) {
-    if normals.len() < positions.len() {
-        normals.resize(positions.len(), 0.0);
+    let n = positions.len();
+    if normals.len() < n {
+        normals.resize(n, 0.0);
     }
-    for i in 0..positions.len() {
-        normals[i] = 0.0;
-    }
-    let faces = indices.len() / 3;
-    for f in 0..faces {
-        let v1 = indices[f * 3] as usize * 3;
-        let v2 = indices[f * 3 + 1] as usize * 3;
-        let v3 = indices[f * 3 + 2] as usize * 3;
-        let ax = positions[v1] - positions[v2];
-        let ay = positions[v1 + 1] - positions[v2 + 1];
-        let az = positions[v1 + 2] - positions[v2 + 2];
-        let bx = positions[v3] - positions[v2];
-        let by = positions[v3 + 1] - positions[v2 + 1];
-        let bz = positions[v3 + 2] - positions[v2 + 2];
-        let mut nx = ay * bz - az * by;
-        let mut ny = az * bx - ax * bz;
-        let mut nz = ax * by - ay * bx;
-        let mut length = (nx * nx + ny * ny + nz * nz).sqrt();
-        length = if length == 0.0 { 1.0 } else { length };
-        nx /= length;
-        ny /= length;
-        nz /= length;
-        for v in [v1, v2, v3] {
-            normals[v] += nx;
-            normals[v + 1] += ny;
-            normals[v + 2] += nz;
+    normals[..n].fill(0.0);
+    let at = |v: usize| [positions[v * 3], positions[v * 3 + 1], positions[v * 3 + 2]];
+    for tri in indices.as_chunks::<3>().0 {
+        let [a, b, c] = tri.map(|v| v as usize);
+        let (p1, p2, p3) = (at(a), at(b), at(c));
+        let e1 = [p1[0] - p2[0], p1[1] - p2[1], p1[2] - p2[2]];
+        let e2 = [p3[0] - p2[0], p3[1] - p2[1], p3[2] - p2[2]];
+        let mut face = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        normalize3(&mut face);
+        for v in [a, b, c] {
+            (0..3).for_each(|k| normals[v * 3 + k] += face[k]);
         }
     }
-    let mut i = 0;
-    while i + 2 < normals.len() {
-        let mut length = (normals[i] * normals[i]
-            + normals[i + 1] * normals[i + 1]
-            + normals[i + 2] * normals[i + 2])
-            .sqrt();
-        length = if length == 0.0 { 1.0 } else { length };
-        normals[i] /= length;
-        normals[i + 1] /= length;
-        normals[i + 2] /= length;
-        i += 3;
+    for v in normals[..n].as_chunks_mut::<3>().0 {
+        normalize3(v);
     }
 }
 
-// ---- the shapes (the ported builders) -----------------------------------------------
+// ---- the shapes -----------------------------------------------
 
 /// JavaScript's `x || d`.
 fn or(x: f64, d: f64) -> f64 {
     if x == 0.0 || x.is_nan() { d } else { x }
 }
 
-/// `CreateCylinderVertexData` for `height`, `diameterTop`, `diameterBottom`, `tessellation` (one ring, both caps).
+/// A capped cylinder or cone on y, centred: `height`, the diameters, `tessellation` (one ring, both caps).
 pub fn cylinder_data(
     height: f64,
     diameter_top: f64,
@@ -248,173 +166,134 @@ pub fn cylinder_data(
     tessellation: f64,
 ) -> VData {
     let height = or(height, 2.0);
-    let mut top = if diameter_top == 0.0 {
-        0.0
-    } else {
-        or(diameter_top, 1.0)
+    let diameter = |d: f64| {
+        if d.is_nan() {
+            1.0
+        } else if d == 0.0 {
+            1e-5
+        } else {
+            d
+        }
     };
-    let mut bottom = if diameter_bottom == 0.0 {
-        0.0
-    } else {
-        or(diameter_bottom, 1.0)
+    let (rt, rb) = (
+        diameter(diameter_top) / 2.0,
+        diameter(diameter_bottom) / 2.0,
+    );
+    let t = js::to_int32(or(tessellation, 24.0)).max(0) as usize;
+    let (half, slope) = (height / 2.0, (rb - rt) / height);
+    let mut positions = Vec::new();
+    let mut normals = Vec::new();
+    let azimuth = |j: usize| {
+        let a = 2.0 * std::f64::consts::PI * j as f64 / t as f64;
+        (a.cos(), -a.sin())
     };
-    top = or(top, 0.00001);
-    bottom = or(bottom, 0.00001);
-    let tessellation = js::to_int32(or(tessellation, 24.0)) as i64;
-    let tess = tessellation as f64;
-    let mut positions: Vec<f64> = Vec::new();
-    let mut normals: Vec<f64> = Vec::new();
-    let mut indices: Vec<usize> = Vec::new();
-    let angle_step = (std::f64::consts::PI * 2.0) / tess;
-    let tan = (bottom - top) / 2.0 / height;
-    let mut n = [0.0f64; 3];
-    for i in 0..=1 {
-        let h = i as f64;
-        let radius = (h * (top - bottom) + bottom) / 2.0;
-        for j in 0..=tessellation {
-            let angle = j as f64 * angle_step;
-            let x = libm::cos(-angle) * radius;
-            let y = -height / 2.0 + h * height;
-            let z = libm::sin(-angle) * radius;
-            n[0] = x;
-            n[2] = z;
-            n[1] = (x * x + z * z).sqrt() * tan;
+    for (r, y) in [(rb, -half), (rt, half)] {
+        for j in 0..=t {
+            let (c, s) = azimuth(j);
+            positions.extend([r * c, y, r * s]);
+            let mut n = [c, slope, s];
             normalize3(&mut n);
-            positions.extend_from_slice(&[x, y, z]);
-            normals.extend_from_slice(&n);
+            normals.extend(n);
         }
     }
-    for j in 0..tessellation {
-        let i0 = j;
-        let i1 = tessellation + 1 + j;
-        let i2 = j + 1;
-        let i3 = tessellation + 1 + (j + 1);
-        indices.extend([i0, i1, i2, i3, i2, i1].map(|v| v as usize));
+    for (r, y) in [(rb, -half), (rt, half)] {
+        let ny = y.signum();
+        positions.extend([0.0, y, 0.0]);
+        normals.extend([0.0, ny, 0.0]);
+        for j in 0..=t {
+            let (c, s) = azimuth(j);
+            positions.extend([r * c, y, r * s]);
+            normals.extend([0.0, ny, 0.0]);
+        }
     }
-    let mut cap = |is_top: bool| {
-        let radius = if is_top { top / 2.0 } else { bottom / 2.0 };
-        if radius == 0.0 {
-            return;
-        }
-        let base = positions.len() / 3;
-        let offset = if is_top { height / 2.0 } else { -height / 2.0 };
-        let ny = if is_top { 1.0 } else { -1.0 };
-        positions.extend_from_slice(&[0.0, offset, 0.0]);
-        normals.extend_from_slice(&[0.0, ny, 0.0]);
-        for i in 0..=tessellation {
-            let angle = (std::f64::consts::PI * 2.0 * i as f64) / tess;
-            positions.extend_from_slice(&[
-                libm::cos(-angle) * radius,
-                offset,
-                libm::sin(-angle) * radius,
-            ]);
-            normals.extend_from_slice(&[0.0, ny, 0.0]);
-        }
-        for i in 0..tessellation as usize {
-            if is_top {
-                indices.extend([base, base + (i + 2), base + (i + 1)]);
-            } else {
-                indices.extend([base, base + (i + 1), base + (i + 2)]);
-            }
-        }
-    };
-    cap(false);
-    cap(true);
+    let ring = t + 1;
+    let mut indices = Vec::new();
+    for j in 0..t {
+        let (b0, t0) = (j, ring + j);
+        indices.extend([b0, t0, b0 + 1, t0 + 1, b0 + 1, t0]);
+    }
+    let (bottom, top) = (2 * ring, 3 * ring + 1);
+    for i in 0..t {
+        indices.extend([bottom, bottom + 1 + i, bottom + 2 + i]);
+    }
+    for i in 0..t {
+        indices.extend([top, top + 2 + i, top + 1 + i]);
+    }
     vdata(&positions, &normals, &indices, false)
 }
 
-/// `CreateSphereVertexData` for `diameterX`, `diameterY`, `diameterZ` and `segments` (whole, no slice).
+/// A latitude/longitude ellipsoid of the diameters along x, y, z and `segments`.
 pub fn sphere_data(diameter_x: f64, diameter_y: f64, diameter_z: f64, segments: f64) -> VData {
-    let segments = js::to_int32(or(segments, 32.0)) as i64;
-    let rx = or(diameter_x, 1.0) / 2.0;
-    let ry = or(diameter_y, 1.0) / 2.0;
-    let rz = or(diameter_z, 1.0) / 2.0;
-    let z_steps = 2 + segments;
-    let y_steps = 2 * z_steps;
-    let mut positions: Vec<f64> = Vec::new();
-    let mut normals: Vec<f64> = Vec::new();
-    let mut indices: Vec<usize> = Vec::new();
-    let mut mz = [0.0f64; 16];
-    let mut my = [0.0f64; 16];
-    for zi in 0..=z_steps {
-        let angle_z = (zi as f64 / z_steps as f64) * std::f64::consts::PI;
-        for yi in 0..=y_steps {
-            let angle_y = (yi as f64 / y_steps as f64) * std::f64::consts::PI * 2.0;
-            rotation_z(-angle_z, &mut mz);
-            round32(&mut mz);
-            rotation_y(angle_y, &mut my);
-            round32(&mut my);
-            let a = transform_point(&mz, 0.0, 1.0, 0.0);
-            let c = transform_point(&my, a[0], a[1], a[2]);
-            positions.extend_from_slice(&[c[0] * rx, c[1] * ry, c[2] * rz]);
-            let mut n = [c[0] / rx, c[1] / ry, c[2] / rz];
+    let r = [
+        or(diameter_x, 1.0) / 2.0,
+        or(diameter_y, 1.0) / 2.0,
+        or(diameter_z, 1.0) / 2.0,
+    ];
+    let segments = js::to_int32(or(segments, 32.0)).max(0) as usize;
+    let z = segments + 2;
+    let (rows, columns) = (segments + 3, 2 * z + 1);
+    let mut positions = Vec::with_capacity(rows * columns * 3);
+    let mut normals = Vec::with_capacity(rows * columns * 3);
+    for k in 0..rows {
+        let polar = std::f64::consts::PI * k as f64 / z as f64;
+        for c in 0..columns {
+            let azimuth = 2.0 * std::f64::consts::PI * c as f64 / (2 * z) as f64;
+            let u = [
+                polar.sin() * azimuth.cos(),
+                polar.cos(),
+                -polar.sin() * azimuth.sin(),
+            ];
+            positions.extend([u[0] * r[0], u[1] * r[1], u[2] * r[2]]);
+            let mut n = [u[0] / r[0], u[1] / r[1], u[2] / r[2]];
             normalize3(&mut n);
-            normals.extend_from_slice(&n);
+            normals.extend(n);
         }
-        if zi > 0 {
-            let count = (positions.len() / 3) as i64;
-            let mut first = count - 2 * (y_steps + 1);
-            while first + y_steps + 2 < count {
-                indices.extend(
-                    [
-                        first,
-                        first + 1,
-                        first + y_steps + 1,
-                        first + y_steps + 1,
-                        first + 1,
-                        first + y_steps + 2,
-                    ]
-                    .map(|v| v as usize),
-                );
-                first += 1;
-            }
+    }
+    let mut indices = Vec::with_capacity(2 * 2 * z * (rows - 1) * 3);
+    for k in 1..rows {
+        for c in 0..2 * z {
+            let (a, b) = ((k - 1) * columns + c, k * columns + c);
+            indices.extend([a, a + 1, b, b, a + 1, b + 1]);
         }
     }
     vdata(&positions, &normals, &indices, false)
 }
 
-/// `CreateTorusVertexData` for `diameter`, `thickness` and `tessellation`.
+/// A torus round y of `diameter`, tube `thickness` and `tessellation`.
 pub fn torus_data(diameter: f64, thickness: f64, tessellation: f64) -> VData {
-    let diameter = or(diameter, 1.0);
-    let thickness = or(thickness, 0.5);
-    let tessellation = js::to_int32(or(tessellation, 16.0)) as i64;
-    let tess = tessellation as f64;
-    let stride = tessellation + 1;
-    let mut positions: Vec<f64> = Vec::new();
-    let mut normals: Vec<f64> = Vec::new();
-    let mut indices: Vec<usize> = Vec::new();
-    let mut t = [0.0f64; 16];
-    let mut r = [0.0f64; 16];
-    let mut m = [0.0f64; 16];
-    for i in 0..=tessellation {
-        let outer = (i as f64 * std::f64::consts::PI * 2.0) / tess - std::f64::consts::PI / 2.0;
-        translation(diameter / 2.0, 0.0, 0.0, &mut t);
-        round32(&mut t);
-        rotation_y(outer, &mut r);
-        round32(&mut r);
-        multiply(&t, &r, &mut m);
-        round32(&mut m);
-        for j in 0..=tessellation {
-            let inner = (j as f64 * std::f64::consts::PI * 2.0) / tess + std::f64::consts::PI;
-            let dx = libm::cos(inner);
-            let dy = libm::sin(inner);
-            let p = transform_point(&m, dx * (thickness / 2.0), dy * (thickness / 2.0), 0.0);
-            let n = transform_normal(&m, dx, dy, 0.0);
-            positions.extend_from_slice(&p);
-            normals.extend_from_slice(&n);
-            let ni = (i + 1) % stride;
-            let nj = (j + 1) % stride;
-            indices.extend(
-                [
-                    i * stride + j,
-                    i * stride + nj,
-                    ni * stride + j,
-                    i * stride + nj,
-                    ni * stride + nj,
-                    ni * stride + j,
-                ]
-                .map(|v| v as usize),
-            );
+    use std::f64::consts::PI;
+    let (ring, tube) = (or(diameter, 1.0) / 2.0, or(thickness, 0.5) / 2.0);
+    let t = js::to_int32(or(tessellation, 16.0)).max(0) as usize;
+    let s = t + 1;
+    let mut positions = Vec::with_capacity(s * s * 3);
+    let mut normals = Vec::with_capacity(s * s * 3);
+    for i in 0..s {
+        let a = 2.0 * PI * i as f64 / t as f64 - PI / 2.0;
+        let radial = [a.cos(), 0.0, -a.sin()];
+        for j in 0..s {
+            let b = PI + 2.0 * PI * j as f64 / t as f64;
+            let (cb, sb) = (b.cos(), b.sin());
+            positions.extend([
+                radial[0] * (ring + cb * tube),
+                sb * tube,
+                radial[2] * (ring + cb * tube),
+            ]);
+            normals.extend([radial[0] * cb, sb, radial[2] * cb]);
+        }
+    }
+    let mut indices = Vec::with_capacity(2 * s * s * 3);
+    for i in 0..s {
+        let i2 = (i + 1) % s;
+        for j in 0..s {
+            let j2 = (j + 1) % s;
+            indices.extend([
+                i * s + j,
+                i * s + j2,
+                i2 * s + j,
+                i * s + j2,
+                i2 * s + j2,
+                i2 * s + j,
+            ]);
         }
     }
     vdata(&positions, &normals, &indices, false)
@@ -432,55 +311,29 @@ fn capsule_ring(
     y: f64,
     normal: impl Fn(f64, f64) -> [f64; 3],
 ) {
-    let mut row = Vec::new();
+    // (This shape's azimuth: 0 is +z, then towards +x.)
+    let mut row = Vec::with_capacity(radial as usize + 1);
     for x in 0..=radial {
-        let theta = (x as f64 / radial as f64) * 2.0 * std::f64::consts::PI;
-        let s = libm::sin(theta);
-        let c = libm::cos(theta);
-        positions.extend_from_slice(&[radius_at * s, y, radius_at * c]);
-        normals.extend_from_slice(&normal(s, c));
+        let a = 2.0 * std::f64::consts::PI * x as f64 / radial as f64;
+        let (s, c) = (a.sin(), a.cos());
+        positions.extend([radius_at * s, y, radius_at * c]);
+        normals.extend(normal(s, c));
         row.push(*index);
         *index += 1;
     }
     rows.push(row);
 }
 
-/// `CreateCapsuleVertexData` for `height`, `radius`, `tessellation` and `capSubdivisions` (two subdivisions, upright).
+/// An upright capsule of `height` (tip to tip), `radius`, `tessellation` and `cap_subdivisions`.
 pub fn capsule_data(height: f64, radius: f64, tessellation: f64, cap_subdivisions: f64) -> VData {
-    let height_segments: i64 = 2;
-    let radial = js::to_int32(or(tessellation, 16.0).max(3.0)) as i64;
+    use std::f64::consts::FRAC_PI_2;
     let height = or(height, 1.0).max(0.0);
     let radius = or(radius, 0.25).max(0.0);
-    let cap_detail = js::to_int32(or(cap_subdivisions, 6.0).max(1.0)) as i64;
-    let (r_top, r_bottom) = (radius, radius);
-    let half_height = (height - (r_top + r_bottom)) * 0.5;
-    let alpha = libm::acos((r_bottom - r_top) / height);
-    let cos_alpha = libm::cos(alpha);
-    let sin_alpha = libm::sin(alpha);
-    let pi2 = std::f64::consts::PI * 0.5;
-    let mut positions: Vec<f64> = Vec::new();
-    let mut normals: Vec<f64> = Vec::new();
-    let mut rows: Vec<Vec<usize>> = Vec::new();
-    let mut index = 0usize;
-    for y in 0..=cap_detail {
-        let a = pi2 - alpha * (y as f64 / cap_detail as f64);
-        let cos_a = libm::cos(a);
-        let sin_a = libm::sin(a);
-        capsule_ring(
-            &mut positions,
-            &mut normals,
-            &mut rows,
-            &mut index,
-            radial,
-            cos_a * r_top,
-            half_height + sin_a * r_top,
-            |s, c| [cos_a * s, sin_a, cos_a * c],
-        );
-    }
-    let cone_height = height - r_top - r_bottom + cos_alpha * r_top - cos_alpha * r_bottom;
-    let slope = (sin_alpha * (r_bottom - r_top)) / cone_height;
-    for y in 1..=height_segments {
-        let r = sin_alpha * ((y as f64 * (r_bottom - r_top)) / height_segments as f64 + r_top);
+    let radial = js::to_int32(or(tessellation, 16.0).max(3.0)) as i64;
+    let caps = js::to_int32(or(cap_subdivisions, 6.0).max(1.0)) as i64;
+    let half = (height - 2.0 * radius) / 2.0;
+    let (mut positions, mut normals, mut rows, mut index) = (Vec::new(), Vec::new(), Vec::new(), 0);
+    let mut ring = |r: f64, y: f64, normal: &dyn Fn(f64, f64) -> [f64; 3]| {
         capsule_ring(
             &mut positions,
             &mut normals,
@@ -488,36 +341,31 @@ pub fn capsule_data(height: f64, radius: f64, tessellation: f64, cap_subdivision
             &mut index,
             radial,
             r,
-            half_height + cos_alpha * r_top - (y as f64 * cone_height) / height_segments as f64,
-            |s, c| {
-                let mut n = [s, slope, c];
-                normalize3(&mut n);
-                n
-            },
+            y,
+            normal,
         );
+    };
+    let round = |a: f64| move |s: f64, c: f64| [a.cos() * s, a.sin(), a.cos() * c];
+    for k in 0..=caps {
+        let a = FRAC_PI_2 - FRAC_PI_2 * k as f64 / caps as f64;
+        ring(radius * a.cos(), half + radius * a.sin(), &round(a));
     }
-    for y in 1..=cap_detail {
-        let a = pi2 - alpha - (std::f64::consts::PI - alpha) * (y as f64 / cap_detail as f64);
-        let cos_a = libm::cos(a);
-        let sin_a = libm::sin(a);
-        capsule_ring(
-            &mut positions,
-            &mut normals,
-            &mut rows,
-            &mut index,
-            radial,
-            cos_a * r_bottom,
-            -half_height + sin_a * r_bottom,
-            |s, c| [cos_a * s, sin_a, cos_a * c],
-        );
+    for y in [0.0, -half] {
+        ring(radius, y, &|s, c| [s, 0.0, c]);
     }
-    let mut indices: Vec<usize> = Vec::new();
+    for k in 1..=caps {
+        let a = -FRAC_PI_2 * k as f64 / caps as f64;
+        ring(radius * a.cos(), -half + radius * a.sin(), &round(a));
+    }
+    let mut indices = Vec::new();
     for x in 0..radial as usize {
-        for y in 0..(cap_detail + height_segments + cap_detail) as usize {
-            let i1 = rows[y][x];
-            let i2 = rows[y + 1][x];
-            let i3 = rows[y + 1][x + 1];
-            let i4 = rows[y][x + 1];
+        for y in 0..rows.len() - 1 {
+            let (i1, i2, i3, i4) = (
+                rows[y][x],
+                rows[y + 1][x],
+                rows[y + 1][x + 1],
+                rows[y][x + 1],
+            );
             indices.extend([i1, i2, i4, i2, i3, i4]);
         }
     }
@@ -525,76 +373,77 @@ pub fn capsule_data(height: f64, radius: f64, tessellation: f64, cap_subdivision
     vdata(&positions, &normals, &indices, false)
 }
 
-/// `CreateIcoSphereVertexData` for `radius` and `subdivisions`, smooth (`flat: false`).
+/// A geodesic sphere (subdivided icosahedron) of `radius` and `subdivisions`, smooth.
 pub fn ico_sphere_data(radius: f64, subdivisions: f64) -> VData {
     let radius = or(radius, 1.0);
-    let subdivisions = js::to_int32(or(subdivisions, 4.0)) as i64;
-    let sub = subdivisions as f64;
-    let t = (1.0 + 5.0f64.sqrt()) / 2.0;
-    let ico: [f64; 36] = [
-        -1.0, t, -0.0, 1.0, t, 0.0, -1.0, -t, 0.0, 1.0, -t, 0.0, 0.0, -1.0, -t, 0.0, 1.0, -t, 0.0,
-        -1.0, t, 0.0, 1.0, t, t, 0.0, 1.0, t, 0.0, -1.0, -t, 0.0, 1.0, -t, 0.0, -1.0,
-    ];
-    let faces: [usize; 60] = [
-        0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 12, 22, 23, 1, 5, 20, 5, 11, 4, 23, 22, 13, 22, 18,
-        6, 7, 1, 8, 14, 21, 4, 14, 4, 2, 16, 13, 6, 15, 6, 19, 3, 8, 9, 4, 21, 5, 13, 17, 23, 6,
-        13, 22, 19, 6, 18, 9, 8, 1,
-    ];
-    let unalias: [usize; 24] = [
-        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0, 2, 3, 3, 3, 4, 7, 8, 9, 9, 10, 11,
-    ];
-    let mut positions: Vec<f64> = Vec::new();
-    let mut normals: Vec<f64> = Vec::new();
-    let mut indices: Vec<usize> = Vec::new();
-    let mut current = 0usize;
-    let mut corner = [[0.0f64; 3]; 3];
-    let lerp = |a: &[f64; 3], b: &[f64; 3], k: f64| -> [f64; 3] {
-        [
-            a[0] + (b[0] - a[0]) * k,
-            a[1] + (b[1] - a[1]) * k,
-            a[2] + (b[2] - a[2]) * k,
-        ]
-    };
-    for face in 0..20 {
-        for v in 0..3 {
-            let id = unalias[faces[3 * face + v]];
-            corner[v] = [ico[3 * id], ico[3 * id + 1], ico[3 * id + 2]];
-            normalize3(&mut corner[v]);
-        }
-        let mut vertex = |i1: i64, i2: i64| {
-            let x0 = lerp(&corner[0], &corner[2], i2 as f64 / sub);
-            let x1 = lerp(&corner[1], &corner[2], i2 as f64 / sub);
-            // (The corner itself, normalised again in place, as the original builder does.)
-            let p: [f64; 3] = if subdivisions == i2 {
-                normalize3(&mut corner[2]);
-                corner[2]
-            } else {
-                let mut p = lerp(&x0, &x1, i1 as f64 / (sub - i2 as f64));
-                normalize3(&mut p);
-                p
-            };
-            let mut n = [p[0] / radius, p[1] / radius, p[2] / radius];
-            normalize3(&mut n);
-            positions.extend_from_slice(&[p[0] * radius, p[1] * radius, p[2] * radius]);
-            normals.extend_from_slice(&n);
-            indices.push(current);
-            current += 1;
-        };
-        for i2 in 0..subdivisions {
-            let mut i1 = 0;
-            while i1 + i2 < subdivisions {
-                vertex(i1, i2);
-                vertex(i1 + 1, i2);
-                vertex(i1, i2 + 1);
-                if i1 + i2 + 1 < subdivisions {
-                    vertex(i1 + 1, i2);
-                    vertex(i1 + 1, i2 + 1);
-                    vertex(i1, i2 + 1);
-                }
-                i1 += 1;
+    let s = js::to_int32(or(subdivisions, 4.0)).max(1) as usize;
+    // The regular icosahedron: the cyclic permutations of (0, ±1, ±φ), on the unit sphere.
+    let phi = (1.0 + 5f64.sqrt()) / 2.0;
+    let mut corners = Vec::with_capacity(12);
+    for a in [1.0, -1.0] {
+        for b in [1.0, -1.0] {
+            for mut v in [[0.0, a, b * phi], [a, b * phi, 0.0], [b * phi, 0.0, a]] {
+                normalize3(&mut v);
+                corners.push(v);
             }
         }
     }
+    const FACES: [[usize; 3]; 20] = [
+        [7, 11, 3],
+        [7, 3, 1],
+        [7, 1, 0],
+        [7, 0, 5],
+        [7, 5, 11],
+        [1, 3, 8],
+        [3, 11, 9],
+        [11, 5, 10],
+        [5, 0, 6],
+        [0, 1, 2],
+        [4, 8, 9],
+        [4, 9, 10],
+        [4, 10, 6],
+        [4, 6, 2],
+        [4, 2, 8],
+        [9, 8, 3],
+        [10, 9, 11],
+        [6, 10, 5],
+        [2, 6, 0],
+        [8, 2, 1],
+    ];
+    let lerp = |a: [f64; 3], b: [f64; 3], t: f64| [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t);
+    let (mut positions, mut normals) = (Vec::new(), Vec::new());
+    for [c0, c1, c2] in FACES.map(|f| f.map(|i| corners[i])) {
+        let at = |i1: usize, i2: usize| {
+            if i2 == s {
+                return c2;
+            }
+            let t = i2 as f64 / s as f64;
+            let mut p = lerp(
+                lerp(c0, c2, t),
+                lerp(c1, c2, t),
+                i1 as f64 / (s - i2) as f64,
+            );
+            normalize3(&mut p);
+            p
+        };
+        let mut emit = |p: [f64; 3]| {
+            positions.extend(p.map(|v| v * radius));
+            normals.extend(p);
+        };
+        for i2 in 0..s {
+            for i1 in 0..s - i2 {
+                [at(i1, i2), at(i1 + 1, i2), at(i1, i2 + 1)]
+                    .into_iter()
+                    .for_each(&mut emit);
+                if i1 + i2 + 1 < s {
+                    [at(i1 + 1, i2), at(i1 + 1, i2 + 1), at(i1, i2 + 1)]
+                        .into_iter()
+                        .for_each(&mut emit);
+                }
+            }
+        }
+    }
+    let indices: Vec<usize> = (0..positions.len() / 3).collect();
     vdata(&positions, &normals, &indices, false)
 }
 
@@ -895,53 +744,27 @@ pub fn has_uvs(data: &VData, count: usize) -> bool {
     (2..count * 2).any(|i| uvs.get(i) != uvs.get(i % 2))
 }
 
-/// Normalises `v` in place (`Vector3.normalize`: a zero or unit vector as it is).
+/// Normalises `v` in place (a zero or unit vector as it is).
 pub fn normalize3(v: &mut [f64]) -> &mut [f64] {
     let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
-    if len == 0.0 || len == 1.0 {
-        return v;
+    if len != 0.0 && len != 1.0 {
+        let k = 1.0 / len;
+        v[..3].iter_mut().for_each(|x| *x *= k);
     }
-    let k = 1.0 / len;
-    v[0] *= k;
-    v[1] *= k;
-    v[2] *= k;
     v
 }
 
-/// The matrix's determinant (`Matrix.determinant`).
+/// The matrix's determinant.
 pub fn determinant(m: &[f64]) -> f64 {
-    let [
-        m00,
-        m01,
-        m02,
-        m03,
-        m10,
-        m11,
-        m12,
-        m13,
-        m20,
-        m21,
-        m22,
-        m23,
-        m30,
-        m31,
-        m32,
-        m33,
-    ] = [
-        m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13],
-        m[14], m[15],
-    ];
-    let d2233 = m22 * m33 - m32 * m23;
-    let d2133 = m21 * m33 - m31 * m23;
-    let d2132 = m21 * m32 - m31 * m22;
-    let d2033 = m20 * m33 - m30 * m23;
-    let d2032 = m20 * m32 - m22 * m30;
-    let d2031 = m20 * m31 - m30 * m21;
-    let c00 = m11 * d2233 - m12 * d2133 + m13 * d2132;
-    let c01 = -(m10 * d2233 - m12 * d2033 + m13 * d2032);
-    let c02 = m10 * d2133 - m11 * d2033 + m13 * d2031;
-    let c03 = -(m10 * d2132 - m11 * d2032 + m12 * d2031);
-    m00 * c00 + m01 * c01 + m02 * c02 + m03 * c03
+    // Laplace expansion by the 2x2 minors of rows 0-1 and rows 2-3.
+    let minor = |r: usize, a: usize, b: usize| {
+        m[r * 4 + a] * m[(r + 1) * 4 + b] - m[r * 4 + b] * m[(r + 1) * 4 + a]
+    };
+    minor(0, 0, 1) * minor(2, 2, 3) - minor(0, 0, 2) * minor(2, 1, 3)
+        + minor(0, 0, 3) * minor(2, 1, 2)
+        + minor(0, 1, 2) * minor(2, 0, 3)
+        - minor(0, 1, 3) * minor(2, 0, 2)
+        + minor(0, 2, 3) * minor(2, 0, 1)
 }
 
 /// `m` transposed, in place.
@@ -1009,7 +832,7 @@ mod tests {
         out
     }
 
-    /// `numbers` of tests/fixtures/babylon.ts.
+    /// A recorded run of numbers (`{ f32 }`, `{ f64 }`, `{ u32 }` base64, or a plain array).
     fn numbers(n: &Value) -> Vec<f64> {
         if let Some(a) = n.as_array() {
             return a.iter().map(|x| x.as_f64().unwrap()).collect();
@@ -1042,7 +865,7 @@ mod tests {
     }
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!("../tests/golden/babylon/modelParts.json")).unwrap()
+        serde_json::from_str(include_str!("../tests/golden/recorded/modelParts.json")).unwrap()
     }
 
     fn same(ours: &VData, theirs: &Value) {
@@ -1108,6 +931,39 @@ mod tests {
         close(&ours, &numbers(&c["normals"]));
     }
 
-    // not ported: modelParts.test.ts "primitive parts match the Babylon renderer" (every part case and "mirror faces") needs
-    // model_parts_b (`partData`, `mirrorSurface`).
+    #[test]
+    fn helpers_flip_normalise_measure_and_transform() {
+        let mut ix: Vec<u32> = (0..7).collect();
+        flip_faces(&mut ix);
+        assert_eq!(ix, [0, 2, 1, 3, 5, 4, 6]);
+        let mut v = [3.0, 0.0, 4.0];
+        normalize3(&mut v);
+        assert_eq!(v, [0.6000000000000001, 0.0, 0.8]);
+        let mirror = [
+            2.0, 0., 0., 0., 0., 1., 0., 0., 0., 0., -1., 0., 1., 2., 3., 1.,
+        ];
+        assert_eq!(determinant(&mirror), -2.0);
+        assert_eq!(
+            determinant(&[
+                2.0, 1., 0., 3., 0., 1., 4., 1., 1., 0., 2., 0., 3., 1., 1., 5.
+            ]),
+            14.0
+        );
+        for unit in [false, true] {
+            let mut d = cylinder_data(1.0, 1.0, 1.0, 3.0);
+            if unit {
+                bake_data(&mut d, &mirror)
+            } else {
+                transform_data(&mut d, &mirror)
+            };
+            assert_eq!(d.positions.to_vec()[..3], [2.0, 1.5, 3.0]);
+            assert_eq!(
+                d.normals.unwrap().to_vec()[..3],
+                [if unit { 1.0 } else { 2.0 }, 0.0, 0.0]
+            );
+            assert_eq!(d.indices[..6], [0, 1, 4, 5, 4, 1]);
+        }
+    }
+
+    // (Every part case and "mirror faces" are in model_parts_b's tests.)
 }

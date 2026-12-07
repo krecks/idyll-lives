@@ -36,11 +36,11 @@ use client_scene::characters::clips::locomotion::{
     turn_angles, turn_clip, turn_def, turn_seconds, turn_share,
 };
 use client_scene::characters::clips::low::{KNEEL_TABLE, SIT_LOW};
-use client_scene::characters::clips::play::{BALL_PIT, PLAY_TENT};
-use client_scene::characters::clips::reach::{BOARD, CLOCK, FEEDER, PUT_AWAY};
+use client_scene::characters::clips::play::{BALL_PIT, HOUSE_PLAY, PLAY_TENT};
+use client_scene::characters::clips::reach::{BOARD, CHEST, CLOCK, FEEDER, PRESS, PUT_AWAY};
 use client_scene::characters::clips::rides::{
-    BUNK_DOWN, BUNK_UP, RIDE_HORSE, RIDE_ROUND, RIDE_SEESAW, RIDE_SPRING, RIDE_SWING, SLIDE,
-    SWING_S,
+    BUNK_DOWN, BUNK_UP, RIDE_HORSE, RIDE_ROUND, RIDE_SEESAW, RIDE_SPRING, RIDE_SWING, ROW, ROW_S,
+    SLIDE, SWING_S,
 };
 use client_scene::characters::clips::seated::FLOOR_SITS;
 use client_scene::characters::clips::shot::{SHOT, STREET_SHOT};
@@ -136,6 +136,7 @@ fn sized() -> Vec<(Sized, bool, f64)> {
         (one(&BOULDER), true, 16.0),
         (one(&BALL_PIT), true, 12.0),
         (one(&PLAY_TENT), true, 24.0),
+        (one(&HOUSE_PLAY), true, 24.0),
         (one(&SLIDE), true, 14.0),
         (one(&BUNK_UP), false, 7.0),
         (one(&BUNK_DOWN), false, 6.5),
@@ -144,6 +145,7 @@ fn sized() -> Vec<(Sized, bool, f64)> {
         (one(&RIDE_SEESAW), true, 2.8),
         (one(&RIDE_ROUND), true, 2.4),
         (one(&RIDE_SWING), true, SWING_S),
+        (one(&ROW), true, ROW_S),
         (one(&EYEPIECE), true, 6.0),
         (one(&PICK_APPLE), false, 3.3),
         (one(&PICK_LEMON), false, 3.3),
@@ -166,6 +168,8 @@ fn sized() -> Vec<(Sized, bool, f64)> {
         (one(&CLOCK), true, 4.5),
         (one(&FEEDER), true, 4.0),
         (one(&BOARD), true, 6.0),
+        (one(&CHEST), true, 6.4),
+        (one(&PRESS), true, 4.0),
         (one(&SHOT), true, 3.2),
         (one(&STREET_SHOT), true, 3.2),
         (one(&KNEEL_TABLE), true, 6.0),
@@ -579,6 +583,8 @@ impl Check {
                 ("sitTalk".into(), 0),
                 ("sitHands".into(), 0),
                 ("scatter".into(), 0),
+                ("sitTieShoes".into(), 0),
+                ("sitTieShoes".into(), 60),
             ];
             seated.extend(SIT_LOW.iter().map(|s| (s.clip.clone(), 0)));
             seated.extend([("sitDown".into(), -1), ("standUp".into(), 0)]);
@@ -1032,6 +1038,7 @@ fn run(args: Vec<String>) -> Result<i32, String> {
         ("sitHands", true),
         ("sitHandsNear", true),
         ("sitHandsFar", true),
+        ("sitTieShoes", true),
     ] {
         runtime.set(n, l);
     }
@@ -1121,6 +1128,7 @@ fn run(args: Vec<String>) -> Result<i32, String> {
         ("sitHands", 1.7),
         ("sitHandsNear", 1.7),
         ("sitHandsFar", 1.7),
+        ("sitTieShoes", 8.0),
         ("interact", 2.0),
         ("pickUp", 0.87),
     ] {

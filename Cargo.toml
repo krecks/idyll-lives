@@ -6,7 +6,7 @@ exclude = ["patches"]
 
 [workspace.package]
 edition = "2024"
-version = "0.10.1"
+version = "0.10.2"
 license = "GPL-3.0-or-later"
 
 # The carried wgpu patch (OD-3, patches/README.md): async render and compute pipeline creation on the web
@@ -22,6 +22,7 @@ serde_json = "1"
 # the sim-core suite take minutes.
 [profile.dev]
 opt-level = 1
+debug = "line-tables-only"
 
 [profile.release]
 opt-level = 3
@@ -48,6 +49,16 @@ opt-level = "s"
 [profile.release.package.client-sw]
 opt-level = "s"
 
+# The generated-world checks (tools/ci-local.sh `generated`): days of big towns ticked, so optimised as the
+# tools are, with the dev build's assertions and overflow checks kept (the ticks are the same to the bit).
+[profile.checks]
+inherits = "release"
+lto = false
+codegen-units = 16
+debug-assertions = true
+overflow-checks = true
+debug = "line-tables-only"
+
 # The repo's tools (crates/tools): the aliases in .cargo/config.toml, their tests and CI's tools job.
 # Release's optimisations without its fat LTO, in 16 codegen units and incremental, so a change to the
 # tools builds again in seconds where fat LTO took about a minute; their outputs are the same to the
@@ -57,6 +68,7 @@ inherits = "release"
 lto = false
 codegen-units = 16
 incremental = true
+debug = "line-tables-only"
 # (a length read from a file is not trusted: a product that wraps is a slice to the wrong place, not a small number)
 overflow-checks = true
 # (`cargo art` builds a thread a model and says which one failed: a panic unwinds to it.)

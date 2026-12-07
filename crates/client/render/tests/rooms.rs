@@ -648,7 +648,8 @@ fn the_lamps_fall_off_and_keep_to_their_rooms_as_tuned() {
         let spot_effect = if *inner < -0.5 {
             1.0
         } else if *inner <= outer + 1e-4 {
-            (6.643_856 / (1.0 - outer).max(1e-4) * (c - 1.0)).exp2()
+            // A spherical Gaussian lobe about the axis: a hundredth at the cone's edge.
+            (100f32.log2() * (c - 1.0) / (1.0 - outer).max(1e-4)).exp2()
         } else {
             ((c - outer) / (inner - outer)).clamp(0.0, 1.0).powi(2)
         };

@@ -1,9 +1,3 @@
-// `panorama_to_cube`, `cube_polynomial` and `babylon_irradiance` are ported from Babylon.js 9.30
-// (`PanoramaToCubeMapTools.ConvertPanoramaToCubemap`, `CubeMapToSphericalPolynomialTools.ConvertCubeMapToSphericalPolynomial`,
-// `SphericalPolynomial.FromHarmonics`, `SphericalHarmonics.FromPolynomial` and `preScaleForRendering`).
-// Changed for Idyll Lives: in Rust, for the `.pcenv` it writes.
-// Babylon.js: Copyright 2023 The Babylon.js team, under the Apache License 2.0; its licence and notice
-// are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt.
 //! `cargo envconv`: the sky's image-based lighting for PlayCanvas, made from Poly Haven's CC0 HDRI
 //! "Belfast Open Field" (1k, Radiance `.hdr`; https://polyhaven.com/a/belfast_open_field). Writes
 //! `web/public/assets/env/belfast_open_field.pcenv`, which `web/src/render/pc/env.ts` loads:
@@ -15,27 +9,24 @@
 //! writes the Rust client's sky file beside the `.pcenv` (`atlas`: the reflections pre-filtered offline, in game
 //! space); `cargo envconv --atlas [in.pcenv] [out.sky]` makes that file alone, from the committed `.pcenv`.
 //!
-//! The game was lit by Babylon.js until its PlayCanvas port, and its look was calibrated on that
-//! light, so the conversion makes what Babylon made of the HDRI and then re-expresses it:
+//! The game's look was calibrated on the light of its first renderer, so the conversion makes that light from
+//! the HDRI and then re-expresses it:
 //!
-//! - Babylon's cube (`panorama_to_cube`): 256² faces, each texel the panorama's nearest texel, as
-//!   `HDRCubeTexture` resampled it (the faces of the `.env` the Babylon renderer loaded were these,
-//!   its prefiltering leaves mip 0 as it is).
-//! - Its ambient (`cube_polynomial`): the sky's irradiance as Babylon's spherical polynomial of
-//!   those faces, and then the harmonics Babylon made of the polynomial and lit with
-//!   (`babylon_irradiance`): not true harmonics of the sky (for this one about a quarter brighter
-//!   straight up and half as bright straight down), but what the game's look was tuned on.
+//! - The source cube (`panorama_to_cube`): 256² faces, each texel the panorama's nearest texel.
+//! - Its ambient (`cube_polynomial`): the sky's irradiance as a polynomial of those faces (its L2 harmonics,
+//!   smoothed twice by the cosine lobe), and then with one smoothing undone (`irradiance_polynomial`): not true
+//!   harmonics of the sky (for this one about a quarter brighter straight up and half as bright straight down),
+//!   but what the game's look was tuned on.
 //!
-//! The game's world is Babylon's left-handed space, drawn by PlayCanvas under a root mirrored in z
-//! (`render/pc/space.ts`), and the Babylon renderer turned the sky round the vertical (`rotationY`,
-//! 0.35π; see git history up to f15b839b). Both are baked in here, so PlayCanvas samples the sky as
-//! it is without a rotation of its own:
+//! The game's world is left-handed, drawn by PlayCanvas under a root mirrored in z (`render/pc/space.ts`), and the
+//! first renderer turned the sky round the vertical (`ROTATION_Y`, 0.35π). Both are baked in here, so PlayCanvas
+//! samples the sky as it is without a rotation of its own:
 //!
-//! - Babylon looked up its cube at `R·g`, `g` the game-space direction and `R` its `rotationY`.
+//! - The source cube was looked up at `R·g`, `g` the game-space direction and `R` the turn.
 //! - PlayCanvas looks up its environment at `(-d.x, d.y, d.z)` of its world direction `d` (its
 //!   cubemaps are mirrored in x), and `g = (d.x, d.y, -d.z)`. So face texel direction `e` of the
-//!   PlayCanvas cube shows Babylon's `R·(-e.x, e.y, -e.z)`: a half turn round y, then `R`.
-//! - Its ambient harmonics are evaluated at `d` itself (no mirror), so they are Babylon's
+//!   PlayCanvas cube shows the source's `R·(-e.x, e.y, -e.z)`: a half turn round y, then `R`.
+//! - Its ambient harmonics are evaluated at `d` itself (no mirror), so they are the source's
 //!   irradiance at `R·(d.x, d.y, -d.z)`, re-expressed in PlayCanvas's basis.
 //!
 //! The `.pcenv`: gzip of an 8-byte magic `IDLLENV1`, the header's length (u32, little endian), the
@@ -57,11 +48,11 @@ pub const HDRI_URL: &str =
 pub const HDRI_SHA256: &str = "8acb87e692dc0176f22047a5a12859a83277e183bc91ffaaec5b7837331534b8";
 /// Its size: a longer answer is refused as it comes.
 pub const HDRI_BYTES: u64 = 1_647_689;
-/// The face size of Babylon's cube (`HDRCubeTexture`'s `size`, the `.env`'s width).
-pub const BABYLON_SIZE: usize = 256;
+/// The source cube's face size.
+pub const SOURCE_SIZE: usize = 256;
 /// The faces written (PlayCanvas reprojects them into its 128 lighting source anyway).
 pub const OUT_SIZE: usize = 128;
-/// Babylon's `CubeTexture.rotationY` for the sky, as the Babylon renderer set it (`loadEnvironment`).
+/// The sky's turn round the vertical the look was tuned with.
 pub const ROTATION_Y: f64 = PI * 0.35;
 /// The largest panorama read (a 16k HDRI is 16384 × 8192).
 const MAX_SIDE: usize = 1 << 15;
@@ -150,7 +141,7 @@ pub fn convert_file(input: &Path, output: &Path) -> Result<usize, String> {
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let out = write_pcenv(&convert(&babylon_sky(&pano), OUT_SIZE), &name)?;
+    let out = write_pcenv(&convert(&source_sky(&pano), OUT_SIZE), &name)?;
     std::fs::write(output, &out).map_err(|e| format!("{}: {e}", output.display()))?;
     Ok(out.len())
 }
@@ -168,9 +159,9 @@ pub struct Cube {
     pub faces: [Vec<[f32; 3]>; 6],
 }
 
-/// What Babylon made of the HDRI: its cube, and the sky's irradiance as its polynomial per colour
+/// The HDRI as the source of the light: its cube, and the sky's irradiance as a polynomial per colour
 /// channel (x, y, z, xx, yy, zz, yz, zx, xy).
-pub struct BabylonSky {
+pub struct SourceSky {
     pub cube: Cube,
     pub polynomial: [[f64; 3]; 9],
 }
@@ -182,13 +173,12 @@ pub struct PcEnv {
 }
 
 /// A Radiance `.hdr` (`-Y h +X w`), decoded by `image` (`rgb · 2^(e − 136)`). For run-length
-/// encoded files such as Poly Haven's, that is what Babylon's `RGBE_ReadPixels` read; a flat file
-/// with texels that look like old-style run markers (1, 1, 1, n) is read as runs, which Babylon
-/// didn't. A local `in.hdr` isn't hash-checked, so its size is limited.
+/// encoded files such as Poly Haven's; a flat file with texels that look like old-style run
+/// markers (1, 1, 1, n) is read as runs. A local `in.hdr` isn't hash-checked, so its size is limited.
 pub fn read_hdr(bytes: &[u8]) -> Result<Panorama, String> {
     use image::ImageDecoder;
     let decoder = image::codecs::hdr::HdrDecoder::new(bytes).map_err(|e| format!(".hdr: {e}"))?;
-    // `image` rejects any other FORMAT but takes a header with none; Babylon's reader didn't.
+    // `image` rejects any other FORMAT but takes a header with none: refuse that too.
     if !decoder
         .metadata()
         .custom_attributes
@@ -240,24 +230,18 @@ pub fn from_rgbe(p: [u8; 4]) -> [f32; 3] {
     [p[0] as f32 * s, p[1] as f32 * s, p[2] as f32 * s]
 }
 
-/// What Babylon made of the panorama: its cube and its polynomial.
-pub fn babylon_sky(pano: &Panorama) -> BabylonSky {
-    let cube = panorama_to_cube(pano, BABYLON_SIZE);
+/// The panorama's source cube and its polynomial.
+pub fn source_sky(pano: &Panorama) -> SourceSky {
+    let cube = panorama_to_cube(pano, SOURCE_SIZE);
     let polynomial = cube_polynomial(&cube);
-    BabylonSky { cube, polynomial }
+    SourceSky { cube, polynomial }
 }
 
 type V3 = [f64; 3];
-fn add(a: V3, b: V3) -> V3 {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-fn sub(a: V3, b: V3) -> V3 {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
 fn scale(a: V3, s: f64) -> V3 {
     [a[0] * s, a[1] * s, a[2] * s]
 }
-/// Babylon's `Vector3.normalize` (by the length's reciprocal).
+/// Unit length (by the length's reciprocal; a zero or unit vector as it is).
 fn normalize(v: V3) -> V3 {
     let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if l == 0.0 || l == 1.0 {
@@ -266,217 +250,110 @@ fn normalize(v: V3) -> V3 {
         scale(v, 1.0 / l)
     }
 }
-/// JavaScript's `Math.round`.
-fn js_round(x: f64) -> f64 {
-    (x + 0.5).floor()
-}
 
-/// Babylon's `ConvertPanoramaToCubemap` (no supersampling, `invertY`): each face from its four
-/// corners' directions, one sample per texel taken at its corner (not its centre), the panorama's
-/// nearest texel. Faces in the GPU's order, as Babylon uploaded its `right, left, up, down, front,
-/// back`.
+/// The equirectangular panorama resampled into a cube of `size`² faces (nearest texel, sampled at texel corners).
 pub fn panorama_to_cube(pano: &Panorama, size: usize) -> Cube {
-    const CORNERS: [[V3; 4]; 6] = [
-        [
-            [1.0, -1.0, 1.0],
-            [-1.0, -1.0, 1.0],
-            [1.0, 1.0, 1.0],
-            [-1.0, 1.0, 1.0],
-        ], // right
-        [
-            [-1.0, -1.0, -1.0],
-            [1.0, -1.0, -1.0],
-            [-1.0, 1.0, -1.0],
-            [1.0, 1.0, -1.0],
-        ], // left
-        [
-            [-1.0, -1.0, -1.0],
-            [-1.0, -1.0, 1.0],
-            [1.0, -1.0, -1.0],
-            [1.0, -1.0, 1.0],
-        ], // up
-        [
-            [1.0, 1.0, -1.0],
-            [1.0, 1.0, 1.0],
-            [-1.0, 1.0, -1.0],
-            [-1.0, 1.0, 1.0],
-        ], // down
-        [
-            [1.0, -1.0, -1.0],
-            [1.0, -1.0, 1.0],
-            [1.0, 1.0, -1.0],
-            [1.0, 1.0, 1.0],
-        ], // front
-        [
-            [-1.0, -1.0, 1.0],
-            [-1.0, -1.0, -1.0],
-            [-1.0, 1.0, 1.0],
-            [-1.0, 1.0, -1.0],
-        ], // back
-    ];
-    let (w, h) = (pano.width, pano.height);
-    let at = |v: V3| {
-        // `CalcProjectionSpherical`.
-        let mut theta = v[2].atan2(v[0]);
-        let phi = v[1].clamp(-1.0, 1.0).acos();
-        while theta < -PI {
-            theta += 2.0 * PI;
-        }
-        while theta > PI {
-            theta -= 2.0 * PI;
-        }
-        let dx = theta / PI * 0.5 + 0.5;
-        let px = js_round(dx * w as f64).clamp(0.0, (w - 1) as f64) as usize;
-        let py = js_round(phi / PI * h as f64).clamp(0.0, (h - 1) as f64) as usize;
-        pano.texels[(h - py - 1) * w + px]
-    };
-    let faces = CORNERS.map(|c| {
+    let (w, h) = (pano.width as f64, pano.height as f64);
+    let faces = std::array::from_fn(|f| {
         let mut face = Vec::with_capacity(size * size);
-        let rot1 = scale(sub(c[1], c[0]), 1.0 / size as f64);
-        let rot2 = scale(sub(c[3], c[2]), 1.0 / size as f64);
-        let dy = 1.0 / size as f64;
-        let mut fy = 0.0;
-        for _ in 0..size {
-            let (mut xv1, mut xv2) = (c[0], c[2]);
-            for _ in 0..size {
-                face.push(at(normalize(add(scale(sub(xv2, xv1), fy), xv1))));
-                xv1 = add(xv1, rot1);
-                xv2 = add(xv2, rot2);
+        for y in 0..size {
+            for x in 0..size {
+                let s = 2.0 * x as f64 / size as f64 - 1.0;
+                let t = 2.0 * y as f64 / size as f64 - 1.0;
+                let g = face_dir(f, s, t);
+                let v = [g[2], -g[1], g[0]];
+                // Equirectangular: longitude across, polar angle down; the image read bottom-up.
+                // (+ 0.0: a negative zero would put the seam's ties on the far side.)
+                let lon = (v[2] + 0.0).atan2(v[0] + 0.0);
+                let polar = v[1].clamp(-1.0, 1.0).acos();
+                let px =
+                    (((lon / (2.0 * PI) + 0.5) * w + 0.5).floor()).clamp(0.0, w - 1.0) as usize;
+                let py = ((polar / PI * h + 0.5).floor()).clamp(0.0, h - 1.0) as usize;
+                face.push(pano.texels[(pano.height - 1 - py) * pano.width + px]);
             }
-            fy += dy;
         }
         face
     });
     Cube { size, faces }
 }
 
-/// Babylon's real spherical harmonics basis constants (`SH3ylmBasisConstants`: l00, l1-1, l10, l11,
-/// l2-2, l2-1, l20, l21, l22).
-fn basis_constants() -> [f64; 9] {
-    [
-        (1.0 / (4.0 * PI)).sqrt(),
-        -(3.0 / (4.0 * PI)).sqrt(),
-        (3.0 / (4.0 * PI)).sqrt(),
-        -(3.0 / (4.0 * PI)).sqrt(),
-        (15.0 / (4.0 * PI)).sqrt(),
-        -(15.0 / (4.0 * PI)).sqrt(),
-        (5.0 / (16.0 * PI)).sqrt(),
-        -(15.0 / (4.0 * PI)).sqrt(),
-        (15.0 / (16.0 * PI)).sqrt(),
-    ]
-}
-
-/// Babylon's `ConvertCubeMapToSphericalPolynomial` (as `HDRCubeTexture` ran it on its float faces):
-/// every texel's radiance into harmonics by its solid angle (each colour clamped to 0..4096),
-/// scaled to the whole sphere, convolved with the cosine lobe, over π, and then as its polynomial
-/// (`SphericalPolynomial.FromHarmonics`).
-#[allow(clippy::needless_range_loop)] // (Channels by index, as the harmonics are laid out.)
+/// The cube's light as a polynomial per colour channel (x, y, z, xx, yy, zz, yz, zx, xy): its L2 spherical
+/// harmonics, smoothed twice by the cosine lobe over π (see clean-room/spec/envconv.md).
 pub fn cube_polynomial(cube: &Cube) -> [[f64; 3]; 9] {
-    // Per face: the normal, then the world axes along a row and down the rows (`_FileFaces`).
-    const AXES: [[V3; 3]; 6] = [
-        [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, -1.0, 0.0]],
-        [[-1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        [[0.0, 1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]],
-        [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, -1.0, 0.0]],
-        [[0.0, 0.0, -1.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]],
-    ];
-    let k = basis_constants();
-    let area = |x: f64, y: f64| (x * y).atan2((x * x + y * y + 1.0).sqrt());
+    // Real L2 harmonics (Ramamoorthi & Hanrahan 2001), each texel weighted by its solid angle (Driscoll 2012).
+    let basis = |[x, y, z]: V3| -> [f64; 9] {
+        [
+            0.282_094_791_773_878_14,
+            0.488_602_511_902_919_9 * y,
+            0.488_602_511_902_919_9 * z,
+            0.488_602_511_902_919_9 * x,
+            1.092_548_430_592_079 * x * y,
+            1.092_548_430_592_079 * y * z,
+            0.315_391_565_252_520_05 * (3.0 * z * z - 1.0),
+            1.092_548_430_592_079 * x * z,
+            0.546_274_215_296_039_5 * (x * x - y * y),
+        ]
+    };
+    let corner = |s: f64, t: f64| (s * t).atan2((s * s + t * t + 1.0).sqrt());
     let n = cube.size;
-    let du = 2.0 / n as f64;
-    let half = 0.5 * du;
-    let min_uv = half - 1.0;
-    // Each texel's solid angle: the same on every face.
-    let mut solids = Vec::with_capacity(n * n);
-    let mut v = min_uv;
-    for _ in 0..n {
-        let mut u = min_uv;
-        for _ in 0..n {
-            solids.push(
-                area(u - half, v - half) - area(u - half, v + half) - area(u + half, v - half)
-                    + area(u + half, v + half),
-            );
-            u += du;
-        }
-        v += du;
-    }
-    let mut l = [[0.0f64; 3]; 9];
+    let mut coeffs = [[0.0; 3]; 9];
     let mut total = 0.0;
-    for (f, [normal, ax, ay]) in AXES.iter().enumerate() {
-        let mut v = min_uv;
+    for (f, face) in cube.faces.iter().enumerate() {
         for y in 0..n {
-            let mut u = min_uv;
             for x in 0..n {
-                let d = normalize(add(add(scale(*ax, u), scale(*ay, v)), *normal));
-                let solid = solids[y * n + x];
-                let c = cube.faces[f][y * n + x].map(|c| {
-                    if c.is_nan() {
+                let at = |i: usize| 2.0 * i as f64 / n as f64 - 1.0;
+                let (s0, s1, t0, t1) = (at(x), at(x + 1), at(y), at(y + 1));
+                let weight = corner(s0, t0) - corner(s0, t1) - corner(s1, t0) + corner(s1, t1);
+                let d = face_dir(f, (s0 + s1) / 2.0, (t0 + t1) / 2.0);
+                let b = basis(d);
+                total += weight;
+                for ch in 0..3 {
+                    let v = face[y * n + x][ch] as f64;
+                    let v = if v.is_nan() {
                         0.0
                     } else {
-                        (c as f64).clamp(0.0, 4096.0)
-                    }
-                });
-                let basis = [
-                    1.0,
-                    d[1],
-                    d[2],
-                    d[0],
-                    d[0] * d[1],
-                    d[1] * d[2],
-                    3.0 * d[2] * d[2] - 1.0,
-                    d[0] * d[2],
-                    d[0] * d[0] - d[1] * d[1],
-                ];
-                for i in 0..9 {
-                    for ch in 0..3 {
-                        l[i][ch] += c[ch] * solid * (k[i] * basis[i]);
+                        v.clamp(0.0, 4096.0)
+                    };
+                    for k in 0..9 {
+                        coeffs[k][ch] += b[k] * v * weight;
                     }
                 }
-                total += solid;
-                u += du;
             }
-            v += du;
         }
     }
-    // The sphere's solid angle over the texels' sum; then the cosine lobe's convolution
-    // (`SHCosKernelConvolution`), and 1/π.
-    let correction = 4.0 * PI / total;
-    let kernel = [
-        PI,
-        2.0 * PI / 3.0,
-        2.0 * PI / 3.0,
-        2.0 * PI / 3.0,
-        PI / 4.0,
-        PI / 4.0,
-        PI / 4.0,
-        PI / 4.0,
-        PI / 4.0,
+    // Weights summing to exactly 4π; the cosine lobe over π (bands × 1, 2/3, 1/4) applied twice.
+    let norm = 4.0 * PI / total;
+    let gains = [
+        1.0,
+        4.0 / 9.0,
+        4.0 / 9.0,
+        4.0 / 9.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
+        1.0 / 16.0,
     ];
-    for i in 0..9 {
-        for ch in 0..3 {
-            l[i][ch] = l[i][ch] * correction * kernel[i] * (1.0 / PI);
-        }
-    }
-    // `FromHarmonics`.
     let mut p = [[0.0; 3]; 9];
     for ch in 0..3 {
-        let [l00, l1m1, l10, l11, l2m2, l2m1, l20, l21, l22] =
-            [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|i| l[i][ch]);
-        let poly = [
-            -(l11 * 1.02333),
-            -(l1m1 * 1.02333),
-            l10 * 1.02333,
-            l00 * 0.886277 - l20 * 0.247708 + l22 * 0.429043,
-            l00 * 0.886277 - l20 * 0.247708 - l22 * 0.429043,
-            l00 * 0.886277 + l20 * 0.495417,
-            -(l2m1 * 0.858086),
-            -(l21 * 0.858086),
-            l2m2 * 0.858086,
-        ];
-        for i in 0..9 {
-            p[i][ch] = poly[i] * (1.0 / PI);
-        }
+        let c: [f64; 9] = std::array::from_fn(|k| coeffs[k][ch] * norm * gains[k]);
+        let k1 = 0.488_602_511_902_919_9;
+        let (k2, k20, k22) = (
+            1.092_548_430_592_079,
+            0.315_391_565_252_520_05,
+            0.546_274_215_296_039_5,
+        );
+        let constant = c[0] * 0.282_094_791_773_878_14;
+        // 3z² − 1 = 2zz − xx − yy on the unit sphere; a constant is written into xx, yy and zz.
+        p[0][ch] = c[3] * k1;
+        p[1][ch] = c[1] * k1;
+        p[2][ch] = c[2] * k1;
+        p[3][ch] = constant - c[6] * k20 + c[8] * k22;
+        p[4][ch] = constant - c[6] * k20 - c[8] * k22;
+        p[5][ch] = constant + 2.0 * c[6] * k20;
+        p[6][ch] = c[5] * k2;
+        p[7][ch] = c[7] * k2;
+        p[8][ch] = c[4] * k2;
     }
     p
 }
@@ -538,23 +415,23 @@ impl Cube {
     }
 }
 
-/// Babylon's `RotationY(angle)` as its shaders apply it (`reflectionMatrix * dir`).
+/// A turn of `angle` round y.
 pub fn rotate_y(angle: f64, v: [f64; 3]) -> [f64; 3] {
     let (s, c) = angle.sin_cos();
     [c * v[0] + s * v[2], v[1], -s * v[0] + c * v[2]]
 }
 
-/// Where Babylon looked up the sky for the PlayCanvas cube's direction `e` (see the module docs).
-pub fn babylon_dir_for_cube(e: [f64; 3]) -> [f64; 3] {
+/// Where the source cube is looked up for the PlayCanvas cube's direction `e` (see the module docs).
+pub fn source_dir_for_cube(e: [f64; 3]) -> [f64; 3] {
     rotate_y(ROTATION_Y, [-e[0], e[1], -e[2]])
 }
 
-/// Where Babylon looked up its irradiance for the PlayCanvas world normal `n`.
-pub fn babylon_dir_for_normal(n: [f64; 3]) -> [f64; 3] {
+/// Where the source irradiance is looked up for the PlayCanvas world normal `n`.
+pub fn source_dir_for_normal(n: [f64; 3]) -> [f64; 3] {
     rotate_y(ROTATION_Y, [n[0], n[1], -n[2]])
 }
 
-pub fn convert(sky: &BabylonSky, size: usize) -> PcEnv {
+pub fn convert(sky: &SourceSky, size: usize) -> PcEnv {
     // Each texel averages the source texels it covers (2 × 2 of the 256 faces into 128).
     let sub = (sky.cube.size / size).max(1);
     let mut faces: [Vec<[f32; 3]>; 6] = Default::default();
@@ -567,7 +444,7 @@ pub fn convert(sky: &BabylonSky, size: usize) -> PcEnv {
                     let t = ((y * sub + sy) as f64 + 0.5) / (size * sub) as f64 * 2.0 - 1.0;
                     for sx in 0..sub {
                         let s = ((x * sub + sx) as f64 + 0.5) / (size * sub) as f64 * 2.0 - 1.0;
-                        let c = sky.cube.sample(babylon_dir_for_cube(face_dir(f, s, t)));
+                        let c = sky.cube.sample(source_dir_for_cube(face_dir(f, s, t)));
                         for i in 0..3 {
                             acc[i] += c[i];
                         }
@@ -584,51 +461,29 @@ pub fn convert(sky: &BabylonSky, size: usize) -> PcEnv {
     }
     PcEnv {
         cube: Cube { size, faces },
-        sh: sh_from_polynomial(&babylon_irradiance(&sky.polynomial)),
+        sh: sh_from_polynomial(&irradiance_polynomial(&sky.polynomial)),
     }
 }
 
-/// The irradiance Babylon's PBR lit with, as a polynomial of the same form as `cube_polynomial`'s:
-/// not that polynomial itself but the spherical harmonics Babylon made of it for its shaders
-/// (`SPHERICAL_HARMONICS`, on by default: `SphericalHarmonics.FromPolynomial`, then
-/// `preScaleForRendering`, evaluated by `harmonicsFunctions`' `computeEnvironmentIrradiance`).
-/// They aren't the same function: the harmonics come out sharper (for this sky about a quarter
-/// brighter straight up and half as bright straight down), and they are what the pictures showed.
-pub fn babylon_irradiance(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
-    let k = basis_constants();
+/// The irradiance the look was calibrated on, as a polynomial of the same form as `cube_polynomial`'s: that
+/// polynomial with one of its two smoothings undone (bands × 1, 3/2, 4).
+pub fn irradiance_polynomial(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
     let mut out = [[0.0; 3]; 9];
     for ch in 0..3 {
-        let [x, y, z, xx, yy, zz, yz, zx, xy] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(|i| p[i][ch]);
-        // `FromPolynomial` (l00, l1-1, l10, l11, l2-2, l2-1, l20, l21, l22), times π and the basis constants.
-        let l = [
-            xx * 0.376127 + yy * 0.376127 + zz * 0.376126,
-            -y * 0.977204,
-            z * 0.977204,
-            -x * 0.977204,
-            xy * 1.16538,
-            -yz * 1.16538,
-            zz * 1.34567 - xx * 0.672834 - yy * 0.672834,
-            -zx * 1.16538,
-            xx * 1.16538 - yy * 1.16538,
-        ];
-        let l: [f64; 9] = std::array::from_fn(|i| l[i] * PI * k[i]);
-        // l00 + l1-1·y + l10·z + l11·x + l2-2·xy + l2-1·yz + l20·(3z² − 1) + l21·zx + l22·(x² − y²),
-        // its constant spread over x² + y² + z² (= 1 on the sphere).
-        let c = l[0] - l[6];
-        out[0][ch] = l[3];
-        out[1][ch] = l[1];
-        out[2][ch] = l[2];
-        out[3][ch] = c + l[8];
-        out[4][ch] = c - l[8];
-        out[5][ch] = c + 3.0 * l[6];
-        out[6][ch] = l[5];
-        out[7][ch] = l[7];
-        out[8][ch] = l[4];
+        // xx, yy, zz: their mean is band 0, the rest (traceless) band 2.
+        let mean = (p[3][ch] + p[4][ch] + p[5][ch]) / 3.0;
+        for k in 0..9 {
+            out[k][ch] = match k {
+                0..3 => p[k][ch] * 1.5,
+                3..6 => mean + (p[k][ch] - mean) * 4.0,
+                _ => p[k][ch] * 4.0,
+            };
+        }
     }
     out
 }
 
-/// Babylon's irradiance polynomial at `m` (`computeEnvironmentIrradiance`).
+/// The irradiance polynomial at `m`.
 pub fn eval_polynomial(p: &[[f64; 3]; 9], m: [f64; 3], ch: usize) -> f64 {
     let [x, y, z] = m;
     p[0][ch] * x
@@ -656,7 +511,7 @@ pub fn eval_sh(sh: &[[f64; 3]; 9], n: [f64; 3], ch: usize) -> f64 {
         + sh[8][ch] * (x * x - y * y)
 }
 
-/// The polynomial, evaluated at `babylon_dir_for_normal(n)`, as PlayCanvas's harmonics of `n`.
+/// The polynomial, evaluated at `source_dir_for_normal(n)`, as PlayCanvas's harmonics of `n`.
 ///
 /// It is a quadratic form `b·m + mᵀAm` with `m = M n` (`M` linear), so in `n` it is
 /// `(Mᵀb)·n + nᵀ(MᵀAM)n`, and on the unit sphere (x² + y² + z² = 1) that is exactly the nine
@@ -665,9 +520,9 @@ pub fn eval_sh(sh: &[[f64; 3]; 9], n: [f64; 3], ch: usize) -> f64 {
 pub fn sh_from_polynomial(p: &[[f64; 3]; 9]) -> [[f64; 3]; 9] {
     // M's columns: where the axes go.
     let cols = [
-        babylon_dir_for_normal([1.0, 0.0, 0.0]),
-        babylon_dir_for_normal([0.0, 1.0, 0.0]),
-        babylon_dir_for_normal([0.0, 0.0, 1.0]),
+        source_dir_for_normal([1.0, 0.0, 0.0]),
+        source_dir_for_normal([0.0, 1.0, 0.0]),
+        source_dir_for_normal([0.0, 0.0, 1.0]),
     ];
     let m = |r: usize, c: usize| cols[c][r];
     let mut sh = [[0.0; 3]; 9];

@@ -16,7 +16,7 @@ const ROWS: [(&str, &str); 8] = [
     ),
     (
         "Rendering",
-        "Its own renderer in Rust on WebGPU (wgpu, MIT or Apache-2.0); the camera controls, image processing and some of the maths and shading are ported from PlayCanvas (MIT) and Babylon.js (Apache-2.0), which drew the game before",
+        "Its own renderer in Rust on WebGPU (wgpu, MIT or Apache-2.0); the camera controls, image processing and some of the maths and shading are ported from PlayCanvas (MIT), which drew the game before",
     ),
     (
         "Interface",

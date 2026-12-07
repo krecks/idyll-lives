@@ -740,6 +740,11 @@ impl BuildBuy {
 
     /// Whether a wall (with or without a door or window) stands between two neighbouring tiles.
     pub(super) fn wall_between(&self, ax: f64, az: f64, bx: f64, bz: f64) -> bool {
+        self.edge_between(ax, az, bx, bz) != EdgeKind::Open
+    }
+
+    /// The edge between two neighbouring tiles, and what stands on it.
+    pub(super) fn edge_between(&self, ax: f64, az: f64, bx: f64, bz: f64) -> EdgeKind {
         let edge = if bx != ax {
             Edge {
                 axis: EdgeAxis::V,
@@ -753,7 +758,7 @@ impl BuildBuy {
                 z: az.max(bz),
             }
         };
-        self.edge_state(edge) != EdgeKind::Open
+        self.edge_state(edge)
     }
 
     pub(super) fn hover_buy(&mut self, ground: Point, game: &mut Game) {

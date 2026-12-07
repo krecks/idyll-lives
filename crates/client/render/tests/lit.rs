@@ -21,10 +21,10 @@ const SUN_TEXELS: u32 = 2048;
 const SUN_HALF: f32 = 30.0;
 /// The sky file's harmonics (`web/public/assets/env/belfast_open_field.pcenv`, its header's `sh`).
 const SKY_SH: [f32; 27] = [
-    0.6522983, 0.665332, 0.6840596, -0.0002548, 0.00024, -0.0068002, 0.5658726, 0.6226212,
-    0.7432369, -0.1016735, -0.106604, -0.1130406, 0.041776, 0.0410124, 0.0479926, -0.0790208,
-    -0.0749312, -0.072072, 0.0290796, 0.0206775, 0.0115093, -0.0270805, -0.0291206, -0.0356223,
-    -0.0578652, -0.0628866, -0.0764008,
+    0.652261, 0.6652939, 0.6840204, -0.0002548, 0.00024, -0.0068002, 0.5658714, 0.6226198,
+    0.7432353, -0.1016733, -0.1066037, -0.1130404, 0.0417731, 0.0410094, 0.0479896, -0.0790211,
+    -0.0749315, -0.0720723, 0.0290797, 0.0206776, 0.0115093, -0.0270804, -0.0291205, -0.0356221,
+    -0.0578669, -0.0628883, -0.0764026,
 ];
 
 type V3 = [f32; 3];
@@ -953,45 +953,62 @@ fn the_stand_in_lot_is_lit() {
 
     // The same colour through the image processing (exposure, vignette, ACES, gamma, contrast, curves), worked out
     // here too: the Classic picture's patch.
-    let p = &processed;
-    let uv = [
-        (open.0 as f64 + 0.5) / W as f64,
-        (open.1 as f64 + 0.5) / H as f64,
-    ];
-    let spot = [0, 1].map(|k| (uv[k] * 2.0 - 1.0) * f(p.vignette1[k]) + f(p.vignette1[k + 2]));
-    let vignette = (spot[0] * spot[0] + spot[1] * spot[1] + 1.0).powf(f(p.vignette2[3]));
-    let exposed = [0, 1, 2].map(|k| {
-        scene[k] * f(p.tone[0]) * (f(p.vignette2[k]) + (1.0 - f(p.vignette2[k])) * vignette)
-    });
-    let aces_in = [
-        [0.59719, 0.35458, 0.04823],
-        [0.07600, 0.90834, 0.01566],
-        [0.02840, 0.13383, 0.83777],
-    ];
-    let aces_out = [
-        [1.60475, -0.53108, -0.07367],
-        [-0.10208, 1.10813, -0.00605],
-        [-0.00327, -0.07276, 1.07602],
-    ];
-    let by = |m: [[f64; 3]; 3], c: [f64; 3]| m.map(|r| r[0] * c[0] + r[1] * c[1] + r[2] * c[2]);
-    let fit = by(aces_in, exposed)
-        .map(|x| (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081));
-    let display = by(aces_out, fit).map(|x| {
-        let g = x.clamp(0.0, 1.0).powf(1.0 / 2.2);
-        g + (g * g * (3.0 - 2.0 * g) - g) * (f(p.tone[1]) - 1.0)
-    });
-    let luma = (0.2126 * display[0] + 0.7152 * display[1] + 0.0722 * display[2]).clamp(0.0, 1.0);
-    let (up_bend, down_bend) = (
-        (luma * 3.0 - 1.5).clamp(0.0, 1.0),
-        (1.5 - luma * 3.0).clamp(0.0, 1.0),
-    );
-    let curve = |k: usize| {
-        f(p.curve_neutral[k]) + up_bend * f(p.curve_positive[k])
-            - down_bend * f(p.curve_negative[k])
+    let want = {
+        let p = &processed;
+        let (u, v) = (
+            (open.0 as f32 + 0.5) / W as f32,
+            (open.1 as f32 + 0.5) / H as f32,
+        );
+        let (x, y) = (
+            (u * 2.0 - 1.0) * p.vignette1[0] + p.vignette1[2],
+            (v * 2.0 - 1.0) * p.vignette1[1] + p.vignette1[3],
+        );
+        let k = (x * x + y * y + 1.0).powf(p.vignette2[3]);
+        let c: [f32; 3] = std::array::from_fn(|ch| {
+            scene[ch] as f32 * p.tone[0] * (p.vignette2[ch] + (1.0 - p.vignette2[ch]) * k)
+        });
+        let rows = |m: [[f32; 3]; 3], c: [f32; 3]| -> [f32; 3] {
+            std::array::from_fn(|r| m[r][0] * c[0] + m[r][1] * c[1] + m[r][2] * c[2])
+        };
+        let fit = rows(
+            [
+                [0.59719, 0.35458, 0.04823],
+                [0.07600, 0.90834, 0.01566],
+                [0.02840, 0.13383, 0.83777],
+            ],
+            c,
+        )
+        .map(|v| (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.432951) + 0.238081));
+        let aces = rows(
+            [
+                [1.60475, -0.53108, -0.07367],
+                [-0.10208, 1.10813, -0.00605],
+                [-0.00327, -0.07276, 1.07602],
+            ],
+            fit,
+        );
+        let contrast = p.tone[1];
+        let c = aces.map(|v| {
+            let g = v.clamp(0.0, 1.0).powf(1.0 / 2.2);
+            let g = if contrast < 1.0 {
+                0.5 + (g - 0.5) * contrast
+            } else {
+                g + (g * g * (3.0 - 2.0 * g) - g) * (contrast - 1.0)
+            };
+            g.max(0.0)
+        });
+        let luma = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]).clamp(0.0, 1.0);
+        let (high, shadow) = (
+            ((luma - 0.5) * 3.0).clamp(0.0, 1.0),
+            ((0.5 - luma) * 3.0).clamp(0.0, 1.0),
+        );
+        let curve: [f32; 4] = std::array::from_fn(|i| {
+            p.curve_neutral[i] + high * p.curve_positive[i] - shadow * p.curve_negative[i]
+        });
+        std::array::from_fn::<f32, 3, _>(|ch| {
+            ((luma + (c[ch] * curve[ch] - luma) * curve[3]).clamp(0.0, 1.0) * 255.0).floor()
+        })
     };
-    let want = [0, 1, 2].map(|k| {
-        ((luma + (display[k] * curve(k) - luma) * curve(3)).clamp(0.0, 1.0) * 255.0) as f32
-    });
     assert!(
         near(at(&classic, open), want, 2.0),
         "composed {:?}, the model has {want:?}",

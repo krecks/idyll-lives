@@ -2,6 +2,21 @@
 
 All notable changes to Idyll Lives. Versions follow [semantic versioning](https://semver.org); each release is a git tag `vX.Y.Z`.
 
+## 0.10.2 — 2026-12-07
+
+- **The renderer is all the game's own:** the camera controls, matrix maths, mesh builders, particles, image processing, FXAA and the sky's lighting are rewritten from scratch from the textbook methods, so no third-party engine code is left in the game.
+- **17 new things to buy:** an upright and a chest freezer (a frozen treat fetched from the basket, the chest's lid lifted and let down), a rowing machine (rowed stroke by stroke), a playhouse for the children to crawl into and play in, a doorbell a visitor presses (it rings where a knock was), coat hooks (a coat hung), a hall stand (sat on to tie the shoes), a shoe rack, Venetian blinds and window shutters (shut at night, the blinds' slats tilting), a burglar alarm whose light blinks red at night, a security camera, and for the garden a gazebo with a bench, a pergola, a carport, an awning and solar panels. Their sounds: the rower's whirr, the freezer lid's thud, the bell's ding-dong and the slats' rattle.
+- **Residents use things more fittingly:** how a thing is used (warming hands at a fire, reaching up into a wall cupboard, loading a dishwasher's lower rack, toys from the box on the floor, a waist-high or a low crop, what is drunk, written or phoned with) is now said by the thing itself, so any new thing can borrow a way of use. A robot vacuum's dock is no longer pushed about like a mop, and a bean bag is no longer punched like a punch bag.
+- **Walk mode, freer:** the walked resident no longer takes over (no work, door, calls, rides or others' chats pull them off; work waits); stairs up and down by holding W, sliding along walls, Shift to run, F on what the crosshair is on and not through walls ("Out of reach", "Too far: step closer"), a wider view and a steadier eye; held keys wait under a menu instead of being dropped; in a car or at work the camera follows them and walk mode resumes when they are back; choosing another resident leaves walk mode.
+- **A real kerb:** the step from the road up to the sidewalk is 75 mm, a real kerb's least (it was 33 mm); the sidewalk rises with it, and the lamps, mailboxes, hydrants, bins and benches on it stand on it as before.
+- **Seats bought in play, sat on as they sit:** a piano, keyboard, writing bureau or vanity bought during play is sat at facing it (residents had sat on its stool facing away until the game was loaded again), and a swing or the rowing machine's sliding seat carries the one on it.
+- **Rounder, truer models:** many things are rebuilt with rounder shapes and real sizes (hedges of clipped foliage, upright lavender, a fuller birch, real-size sidewalk slabs, the chandelier, bar, bean bags, vases, the car lift's car, the fire engine's tyres, the cement mixer, the cat statue, a stone stile), and wall fittings hang at their real height.
+
+For developers:
+
+- **Faster generated-world checks:** `tools/ci-local.sh generated` builds in a new `checks` profile (optimised, debug assertions and overflow checks kept, the ticks the same to the bit), runs the quick checks before the 43-game-hour run and makes every seed base's worlds at once (`SEED_BASES="0 1 2 3 4 5"` for the release gate). The tick's per-resident cross-checks of the partner and kept-shut indexes now run as whole-index checks about once a game minute.
+- **The model and use gates ratchet more:** `cargo review uses` counts a `how` no manner answers, a use playing a clip with no sound, a window covering that neither moves nor sounds when shut, and a seated use with its hands on nothing (`gate-baseline.json`'s `uses.*`); `cargo check-glb` counts still parts no clip moves.
+
 ## 0.10.1 — 2026-12-07
 
 - **The TypeScript client is gone:** the PlayCanvas and Svelte client that played at `/ts/` for one release, its tests, Vite and every npm package of the client are removed, with the Basis decoder and the simulation's, sounds' and voice's JavaScript bindings. The site is built by `cargo site` alone and `/` opens the Rust client as before. Saves are untouched.

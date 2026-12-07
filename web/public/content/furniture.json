@@ -175,6 +175,7 @@
   "objects": [
     {
       "id": "fridgeMini",
+      "how": { "drink": "can" },
       "name": "Mini fridge",
       "model": "model.fridgeMini",
       "stations": [
@@ -245,6 +246,7 @@
     },
     {
       "id": "fridgeBuiltIn",
+      "how": { "drink": "can" },
       "name": "Counter-depth fridge",
       "model": "model.fridgeBuiltIn",
       "stations": [
@@ -353,6 +355,7 @@
     },
     {
       "id": "stoveElectric",
+      "how": { "bake": "low" },
       "name": "Electric cooker",
       "model": "model.stoveElectric",
       "stations": [
@@ -427,6 +430,7 @@
     },
     {
       "id": "stoveGas",
+      "how": { "bake": "low" },
       "name": "Gas range",
       "model": "model.stoveGas",
       "stations": [
@@ -522,6 +526,7 @@
     },
     {
       "id": "microwave",
+      "how": { "cook": "counter" },
       "name": "Microwave counter",
       "model": "model.microwave",
       "stations": [
@@ -619,6 +624,7 @@
     },
     {
       "id": "breakfastCounter",
+      "how": { "cook": "counter" },
       "name": "Breakfast counter",
       "model": "model.breakfastCounter",
       "stations": [
@@ -685,6 +691,7 @@
     },
     {
       "id": "dishwasher",
+      "how": { "wash": "rack", "clean": "rack" },
       "name": "Dishwasher",
       "model": "model.dishwasher",
       "stations": [
@@ -902,6 +909,7 @@
     },
     {
       "id": "wallCabinet",
+      "how": { "fetch": "high" },
       "name": "Wall cabinets",
       "model": "model.wallCabinet",
       "stations": [
@@ -1006,6 +1014,7 @@
     },
     {
       "id": "barStool",
+      "how": { "drink": "glass" },
       "name": "Bar stool",
       "model": "model.barStool",
       "footprint": [
@@ -2528,6 +2537,7 @@
     },
     {
       "id": "dressingTable",
+      "how": { "wash": "hair" },
       "name": "Dressing table",
       "model": "model.dressingTable",
       "footprint": [
@@ -2929,6 +2939,7 @@
     },
     {
       "id": "laundryWasher",
+      "how": { "clean": "laundry" },
       "name": "Washing machine",
       "model": "model.laundryWasher",
       "footprint": [
@@ -2981,6 +2992,7 @@
     },
     {
       "id": "laundryDryer",
+      "how": { "clean": "laundry" },
       "name": "Tumble dryer",
       "model": "model.laundryDryer",
       "footprint": [
@@ -3077,6 +3089,7 @@
     },
     {
       "id": "toyBox",
+      "how": { "play": "floor" },
       "name": "Toy box",
       "model": "model.toyBox",
       "footprint": [
@@ -3143,6 +3156,7 @@
     },
     {
       "id": "kidsChalkboard",
+      "how": { "paint": "chalk" },
       "name": "Chalkboard easel",
       "model": "model.kidsChalkboard",
       "footprint": [
@@ -3241,6 +3255,7 @@
     },
     {
       "id": "kidsDesk",
+      "how": { "write": "pencil" },
       "name": "Kids' desk",
       "model": "model.kidsDesk",
       "footprint": [
@@ -3814,6 +3829,7 @@
     },
     {
       "id": "poolTable",
+      "how": { "play": "cue" },
       "name": "Pool table",
       "model": "model.poolTable",
       "footprint": [
@@ -3873,6 +3889,7 @@
     },
     {
       "id": "foosball",
+      "how": { "play": "grip" },
       "name": "Foosball table",
       "model": "model.foosball",
       "footprint": [
@@ -3932,6 +3949,7 @@
     },
     {
       "id": "dartboard",
+      "how": { "play": "darts" },
       "name": "Dartboard",
       "model": "model.dartboard",
       "footprint": [
@@ -4097,6 +4115,7 @@
     },
     {
       "id": "yogaMat",
+      "how": { "exercise": "open" },
       "name": "Yoga mat",
       "model": "model.yogaMat",
       "footprint": [
@@ -4423,6 +4442,7 @@
     },
     {
       "id": "grandfatherClock",
+      "how": { "tinker": "upright" },
       "name": "Grandfather clock",
       "model": "model.grandfatherClock",
       "footprint": [
@@ -5015,6 +5035,7 @@
     },
     {
       "id": "firePit",
+      "how": { "relax": "warm" },
       "name": "Fire pit",
       "model": "model.firePit",
       "footprint": [
@@ -5849,6 +5870,233 @@
       },
       "description": "Festoon bulbs between two posts.",
       "interactions": []
+    },
+    {
+      "id": "blinds",
+      "name": "Venetian blinds",
+      "model": "model.blinds",
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 65,
+      "category": "decor",
+      "overWindow": true,
+      "group": "textiles",
+      "layer": "wall",
+      "decor": 0.4,
+      "description": "Slatted blinds on a cord: hang them over a window and tilt them against the afternoon sun.",
+      "sounds": {
+        "shut": "slats"
+      },
+      "interactions": []
+    },
+    {
+      "id": "coatHooks",
+      "how": { "fetch": "high" },
+      "name": "Coat hooks",
+      "model": "model.coatHooks",
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 30,
+      "category": "decor",
+      "group": "ornaments",
+      "layer": "wall",
+      "decor": 0.2,
+      "description": "A row of hooks on a painted board: coats, bags and keys by the door.",
+      "interactions": [
+        { "id": "hangCoat", "label": "Hang up a coat", "anim": "fetch", "minutes": 1 }
+      ]
+    },
+    {
+      "id": "playhouse",
+      "name": "Playhouse",
+      "model": "model.playhouse",
+      "footprint": [
+        2,
+        2
+      ],
+      "price": 480,
+      "category": "outdoor",
+      "freeRotation": true,
+      "stages": ["child"],
+      "group": "play",
+      "outdoors": true,
+      "decor": 0.3,
+      "description": "A little wooden house with a doorway and a window: children keep house in it for hours.",
+      "interactions": [
+        {
+          "id": "play",
+          "label": "Play house",
+          "anim": "play",
+          "minutes": 30,
+          "effects": {
+            "fun": 0.45
+          },
+          "tags": [
+            "entertainment",
+            "toys",
+            "outdoors"
+          ],
+          "skills": {
+            "creativity": 0.06
+          }
+        }
+      ]
+    },
+    {
+      "id": "rowingMachine",
+      "name": "Rowing machine",
+      "model": "model.rowingMachine",
+      "footprint": [
+        1,
+        3
+      ],
+      "price": 700,
+      "category": "fitness",
+      "approach": "side",
+      "seat": {
+        "height": 0.33,
+        "forward": -0.43,
+        "facing": "back"
+      },
+      "description": "A sliding seat and a handle on a chain: rowing works the whole body.",
+      "interactions": [
+        {
+          "id": "row",
+          "label": "Row",
+          "anim": "exercise",
+          "sound": "rower",
+          "minutes": 45,
+          "pose": "sit",
+          "effects": {
+            "fun": 0.1,
+            "energy": -0.3,
+            "hygiene": -0.3
+          },
+          "tags": [
+            "training",
+            "fitness",
+            "sport"
+          ],
+          "skills": {
+            "endurance": 0.28,
+            "strength": 0.1
+          }
+        }
+      ]
+    },
+    {
+      "id": "doorbell",
+      "how": { "knock": "press" },
+      "name": "Doorbell",
+      "model": "model.doorbell",
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 45,
+      "category": "decor",
+      "group": "wall",
+      "layer": "wall",
+      "sounds": {
+        "knock": "ping"
+      },
+      "decor": 0.2,
+      "description": "A brass bell push by the front door.",
+      "sounds": {
+        "knock": "doorbell"
+      },
+      "interactions": [
+        {
+          "id": "ring",
+          "label": "Ring the bell",
+          "anim": "knock",
+          "minutes": 1,
+          "effects": {
+            "fun": 0.02
+          },
+          "tags": [
+            "entertainment"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "burglarAlarm",
+      "name": "Burglar alarm",
+      "model": "model.burglarAlarm",
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 120,
+      "category": "decor",
+      "group": "wall",
+      "layer": "wall",
+      "decor": 0.1,
+      "description": "A keypad by the door: the little light blinks all night.",
+      "interactions": []
+    },
+    {
+      "id": "cctvCamera",
+      "name": "Security camera",
+      "model": "model.cctvCamera",
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 180,
+      "category": "decor",
+      "group": "wall",
+      "layer": "wall",
+      "decor": 0.1,
+      "description": "A small camera on a bracket, watching the path.",
+      "interactions": []
+    },
+    {
+      "id": "shutters",
+      "name": "Window shutters",
+      "model": "model.shutters",
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 110,
+      "category": "decor",
+      "group": "textiles",
+      "decor": 0.35,
+      "layer": "wall",
+      "overWindow": true,
+      "description": "Two louvred panels that close over the window when the sun is too much.",
+      "sounds": {
+        "shut": "slats"
+      },
+      "interactions": []
+    },
+    {
+      "id": "hallStand",
+      "how": { "sit": "shoes" },
+      "name": "Hall stand",
+      "model": "model.hallStand",
+      "footprint": [
+        1,
+        1
+      ],
+      "price": 150,
+      "category": "decor",
+      "group": "ornaments",
+      "decor": 0.4,
+      "seat": {
+        "height": 0.47,
+        "forward": -0.27
+      },
+      "description": "A mirror, a rail of hooks and a bench with a shoe shelf: the last thing you touch on the way out.",
+      "interactions": [
+        { "id": "tieShoes", "label": "Put on shoes", "anim": "sit", "pose": "sit", "minutes": 2 }
+      ]
     }
   ]
 }

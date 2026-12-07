@@ -2091,6 +2091,71 @@ fn swing_pose(f: RideFit) -> impl Fn(f64) -> PoseSpec {
     }
 }
 
+/// The rowing machine (fitness, `model.rowingMachine`, anyone's): sat on its seat (0.33 m up) facing the housing, the
+/// feet on the footplate and the hands on the handle, one stroke in time with its `stroke` loop (`actions::RIDES`
+/// syncs the clip to it): the legs push the seat back, the body swings back and the arms pull the handle to the chest
+/// (the finish), the hands go away, the body over, and the seat slides back up to the catch. The seat carries the
+/// rider with it, so the footplate and the handle are placed from it: at the catch the ankles `ROWER_FEET` m ahead of
+/// the seat's point and up, the toes 40 degrees up on the plate sloped as much, the palms on the handle `ROWER_HANDLE`
+/// m ahead and up, out along its chain's line 10 degrees up; the seat's way back and the handle's out along the stroke,
+/// and the lean (deg), as the model's `STROKE` keys (crates/art/things/src/fitness/row.rs, which builds its plate under
+/// these soles and its handle at these palms). (A grown-up's legs are straight at the finish, 0.45 m back; a child's
+/// don't reach.)
+pub static ROW: LazyLock<Vec<Size<RideFit>>> = LazyLock::new(|| ride_sizes("row", 0, 2));
+pub const ROW_S: f64 = 2.7;
+const ROWER_FEET: [f64; 2] = [0.34, 0.02];
+const ROWER_HANDLE: [f64; 2] = [0.36, 0.25];
+const ROWER_GRIP: f64 = 0.2;
+/// (t s, the seat's way back m, the handle's out m, the lean deg).
+const STROKE: [[f64; 4]; 6] = [
+    [0.0, 0.0, 0.0, 22.0],
+    [0.6, 0.4, 0.44, 6.0],
+    [0.9, 0.45, 0.7, -18.0],
+    [1.25, 0.45, 0.48, -16.0],
+    [1.5, 0.45, 0.42, 14.0],
+    [ROW_S, 0.0, 0.0, 22.0],
+];
+fn stroke_keys(i: usize) -> Vec<K<f64>> {
+    STROKE
+        .iter()
+        .map(|k| K {
+            t: k[0] / ROW_S,
+            v: k[i],
+            how: How::Smooth,
+        })
+        .collect()
+}
+fn row_pose(f: RideFit) -> impl Fn(f64) -> PoseSpec {
+    let (seat, handle, leans) = (stroke_keys(1), stroke_keys(2), stroke_keys(3));
+    let rise = 10f64.to_radians().sin();
+    move |p| {
+        let back = val(&seat, p);
+        let out = val(&handle, p);
+        let lean = val(&leans, p);
+        let grip = |x: f64| -> Vec3 {
+            on_ride(
+                f,
+                [
+                    x,
+                    ROWER_HANDLE[1] + rise * out,
+                    ROWER_HANDLE[0] + back - (1.0 - rise * rise).sqrt() * out,
+                ],
+            )
+        };
+        astride(Astride {
+            lean,
+            nod: -0.4 * lean,
+            breath: p,
+            feet: on_ride(f, [-0.1, ROWER_FEET[1], ROWER_FEET[0] + back]),
+            knees: 0.0,
+            up: Some(1.0),
+            toes: Some(-40.0),
+            hands: [grip(-ROWER_GRIP), grip(ROWER_GRIP)],
+            pronate: Some(80.0),
+        })
+    }
+}
+
 // --- bikes and e-scooters, ridden (`char_vehicles::MOUNTS`) ---------------------------------------
 
 /// On a bike (the city bike for a grown-up's and a teen's size, the kids' bike for a child's): sat on its saddle (the
@@ -2243,6 +2308,13 @@ pub fn ride_clips() -> Vec<ClipDef> {
             &s.clip,
             ClipOptions::new(SWING_S, true),
             swing_pose(s.fit),
+        ));
+    }
+    for s in ROW.iter() {
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(ROW_S, true),
+            row_pose(s.fit),
         ));
     }
     out

@@ -3805,6 +3805,9 @@ impl LotView {
                 if let (Some(lot), Some(life), Some((camera, _, (w, h))), Some(plot)) =
                     (lot.as_mut(), life.as_mut(), seen, plot)
                 {
+                    if let Some(c) = contents.as_ref() {
+                        life.moving(&c.objects.motion);
+                    }
                     moved |= life.frame(
                         lot,
                         &renderer.gpu,
@@ -4196,7 +4199,8 @@ impl LotView {
                             z: o.target.z,
                             radius: o.radius,
                             alpha: o.alpha,
-                            fov_h: 2.0 * ((LENS.fov / 2.0).tan() * aspect).atan(),
+                            fov_h: 2.0
+                                * ((self.play.camera.lens().fov / 2.0).tan() * aspect).atan(),
                         };
                         self.roam
                             .update(&cam, now, &mut |_, _, _| None, &mut |_| false);
@@ -5391,7 +5395,7 @@ impl LotView {
             z: o.target.z,
             radius: o.radius,
             alpha: o.alpha,
-            fov_h: 2.0 * ((LENS.fov / 2.0).tan() * aspect).atan(),
+            fov_h: 2.0 * ((self.play.camera.lens().fov / 2.0).tan() * aspect).atan(),
         };
         let (finder, viewing, any, home) =
             (&mut self.finder, self.viewing, self.focus_any, home(world));

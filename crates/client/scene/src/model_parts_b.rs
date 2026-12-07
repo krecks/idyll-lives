@@ -1,6 +1,4 @@
 //! Box UVs, restyle, resize, placement: a port of web/src/render/shared/modelParts.ts:626-1052 (W0-073).
-//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
-//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use client_base::assets_types::{PartShape, PrimitivePart};
 use client_base::js;
@@ -706,14 +704,16 @@ pub fn glow_data(pieces: &[GlowPiece]) -> VData {
 
 // ---- small math helpers -------------------------------------------------------------
 
-/// A hex colour as 0..1 channels (sRGB; black for anything but `#rrggbb`, as `Color3.FromHexString`).
+/// A hex colour as 0..1 channels (sRGB; black for anything but `#rrggbb`).
 pub fn hex_color(hex: &str) -> [f64; 3] {
-    let c: Vec<char> = hex.chars().collect();
-    if hex.encode_utf16().count() != 7 || c.len() != 7 || c.first() != Some(&'#') {
-        return [0.0, 0.0, 0.0];
+    if hex.encode_utf16().count() != 7 || !hex.starts_with('#') {
+        return [0.0; 3];
     }
-    let part = |a: usize| js::parse_int(&c[a..a + 2].iter().collect::<String>(), 16) / 255.0;
-    [part(1), part(3), part(5)]
+    // (Seven UTF-16 units starting with '#': a non-ASCII char would make the slices below miss a boundary.)
+    if !hex.is_ascii() {
+        return [0.0; 3];
+    }
+    [1, 3, 5].map(|i| js::parse_int(&hex[i..i + 2], 16) / 255.0)
 }
 
 #[cfg(test)]
@@ -743,7 +743,7 @@ mod tests {
         out
     }
 
-    /// `numbers` of tests/fixtures/babylon.ts.
+    /// A recorded run of numbers (`{ f32 }`, `{ f64 }`, `{ u32 }` base64, or a plain array).
     fn numbers(n: &Value) -> Vec<f64> {
         if let Some(a) = n.as_array() {
             return a.iter().map(|x| x.as_f64().unwrap()).collect();
@@ -777,7 +777,7 @@ mod tests {
     }
 
     fn fixture() -> Value {
-        serde_json::from_str(include_str!("../tests/golden/babylon/modelParts.json")).unwrap()
+        serde_json::from_str(include_str!("../tests/golden/recorded/modelParts.json")).unwrap()
     }
 
     /// The part of a fixture case, with its shape (the manifest's lacks `torus` and `lathe`) and extras.
@@ -804,7 +804,7 @@ mod tests {
     }
 
     #[test]
-    fn primitive_parts_match_the_babylon_renderer() {
+    fn primitive_parts_match_the_recorded_ones() {
         let f = fixture();
         for p in f["parts"].as_array().unwrap() {
             let (part, shape, ext) = part_of(&p["part"]);
@@ -838,6 +838,19 @@ mod tests {
             let ours = mirror_surface(&part);
             assert_eq!(ours.round, m["round"].as_bool().unwrap());
             close(Some(&ours.matrix), Some(&numbers(&m["matrix"])));
+        }
+    }
+
+    #[test]
+    fn hex_colours_and_what_is_black() {
+        assert_eq!(hex_color("#ff8000"), [1.0, 0.5019607843137255, 0.0]);
+        assert_eq!(hex_color("#FFFFFF"), [1.0; 3]);
+        assert_eq!(
+            hex_color("#12ab9z"),
+            [18.0 / 255.0, 171.0 / 255.0, 9.0 / 255.0]
+        );
+        for black in ["ff8000", "#fff", "#00000000", "#ééé"] {
+            assert_eq!(hex_color(black), [0.0; 3]);
         }
     }
 }

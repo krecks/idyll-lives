@@ -1,6 +1,7 @@
 //! Reaching up to things at fixed heights, standing (`STEP_IN` steps the user up to each and picks the size for
 //! their height, as the street's clips): clean things put away in a wall cupboard, the longcase clock wound at its
-//! dial, the songbird feeder's house filled from a scoop, and lines written on the whiteboard: a port of
+//! dial, the songbird feeder's house filled from a scoop, lines written on the whiteboard, reaching down into the
+//! chest freezer under its lid, and the doorbell pressed: a port of
 //! characters/clips/reach.ts (S-03). Each size is fitted to a body of its share `s` of the reference skeleton's size
 //! standing `to` m from the object's middle: the object's points (m: `x` to the user's right, `y` up, `z` from its
 //! middle towards the user) divided by `s` give the clip's. They go up on tiptoe, lift the shoulder and lean in as
@@ -12,6 +13,7 @@ use super::games::{TKey, tiptoe, tk, track};
 use super::idle::{StandOptions, TAU, bump, hang_arms, stand};
 use super::ik::{ArmOptions, LegOptions, arm_ik, foot_ik, len, lerp_v, point_on, sub, wrist};
 use super::street::{Fit, Fitted, SHARES_177, Size, sizes};
+use super::uses::stoop_body;
 use client_base::noise::smooth;
 use std::sync::LazyLock;
 
@@ -203,7 +205,12 @@ fn up_for(l: Option<Hand>, r: Option<Hand>, look: Option<Vec3>, p: f64, o: UpOpt
             0.0,
         ];
     }
-    let body = make(u, head);
+    hands_on(make(u, head), l, r)
+}
+
+/// The hands at their places on `body` (a None hand hangs; one on its way from hanging, `w` under 1, blended from the
+/// hanging arm).
+fn hands_on(body: PoseSpec, l: Option<Hand>, r: Option<Hand>) -> PoseSpec {
     let hang = body.clone().merge(hang_arms(5.0, 8.0, 16.0));
     let rf = reference();
     let arm = |s: char, h: Option<Hand>| -> PoseSpec {
@@ -835,6 +842,248 @@ fn board_pose(fit: BoardFit) -> impl Fn(f64) -> PoseSpec {
     }
 }
 
+// --- the chest freezer ----------------------------------------------------------------------------
+
+/// The chest freezer (`crates/art/wet/src/kitchen/freezers.rs`, 2 x 1, 0.68 m deep against the wall): the box's rim
+/// 0.82 m up, its front's face 0.25 m out from the middle; the lid hinged along its back (0.845 m up, 0.41 m behind
+/// the middle), its handle at the front, 0.68 m from the hinge. The lid lifts 85 degrees in 1.2 s as the use starts (`lid_open`), stays up 3.5 s and
+/// comes down in 1.2 s. Used from `CHEST_TO` m out (`actions::stand_back`), the toes at the box.
+struct Lid {
+    y: f64,
+    z: f64,
+    dy: f64,
+    dz: f64,
+    deg: f64,
+    open: f64,
+    held: f64,
+}
+const LID: Lid = Lid {
+    y: 0.845,
+    z: -0.41,
+    dy: 0.015,
+    dz: 0.68,
+    deg: 85.0,
+    open: 1.2,
+    held: 3.5,
+};
+pub const CHEST_TO: f64 = 0.45;
+pub static CHEST: LazyLock<Vec<Size<Fit>>> =
+    LazyLock::new(|| sizes("chestFetch", &SHARES_177, |s| Fit::new(s, CHEST_TO)));
+const CHEST_S: f64 = 6.4;
+
+/// The lid's lift (deg) `t` s into the use.
+fn lid_at(t: f64) -> f64 {
+    let shut = LID.open + LID.held;
+    LID.deg
+        * if t < LID.open {
+            smooth(t / LID.open)
+        } else if t < shut {
+            1.0
+        } else {
+            1.0 - smooth((t - shut) / LID.open)
+        }
+}
+
+/// The lid's handle `x` m to the user's right, `t` s into the use (m: the object's frame).
+fn lid_handle(t: f64, x: f64) -> Vec3 {
+    let a = lid_at(t).to_radians();
+    [
+        x,
+        LID.y + LID.dz * a.sin() + LID.dy * a.cos(),
+        LID.z + LID.dz * a.cos() - LID.dy * a.sin(),
+    ]
+}
+
+/// Where the hands go into the well (m, the object's frame: the right's; the left's mirrored), by the size: a
+/// grown-up's near its floor, a child's just under the rim.
+fn well_of(s: f64) -> Vec3 {
+    if s > 0.9 {
+        [0.13, 0.4, -0.08]
+    } else if s > 0.7 {
+        [0.13, 0.48, -0.02]
+    } else {
+        [0.12, 0.62, 0.1]
+    }
+}
+
+/// Getting something out of the chest freezer: the right hand to the lid's handle, lifting it with it as it swings up
+/// and letting it go on; bent over the rim (from the hips, the knees giving), both hands down into the well, rummaging
+/// and taking hold; straightening up with it at the chest; the right hand up to meet the lid as it comes down and
+/// lowering it shut, back to the side. The smaller let it go sooner going up and meet it lower coming down.
+fn chest_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
+    let s = fit.s;
+    let o = move |v: Vec3| at(&fit, v[0], v[1], v[2]);
+    let w = well_of(s);
+    let well = move |sx: f64, dx: f64, dz: f64| o([sx * w[0] + dx, w[1], w[2] + dz]);
+    let rim = move |sx: f64| o([sx * 0.15, 0.95, 0.22]);
+    let held = |sx: f64| -> Vec3 { [sx * 0.08, 1.12, 0.3] };
+    let stoop = |bend: f64, p: f64, gaze: f64| stoop_body(bend, -0.0016 * bend, 0.0, p, gaze);
+    // How far bent over the rim for the hands to be in the well (found while baking, at the first pose): the
+    // shoulders within an arm of it.
+    let deep_found = std::cell::Cell::new(-1.0f64);
+    let deep = move || {
+        if deep_found.get() < 0.0 {
+            let mut d = 10.0;
+            while d < 85.0
+                && len(sub(
+                    well(1.0, 0.0, 0.0),
+                    point_on(&stoop(d, 0.0, 60.0), "upperarm_r", [0.0; 3]),
+                )) > ARM
+            {
+                d += 1.0;
+            }
+            deep_found.set(d);
+        }
+        deep_found.get()
+    };
+    // The lid lifted with the hand as far as the size reaches up (the times it is let go at and caught at, coming down).
+    let (lets, caught) = if s > 0.9 {
+        (0.7, 5.25)
+    } else if s > 0.7 {
+        (0.5, 5.4)
+    } else {
+        (0.4, 5.55)
+    };
+    let r_track: HTrack = vec![
+        (0.0, None),
+        (0.3, Some(o(lid_handle(0.3f64.min(lets - 0.15), 0.12)))),
+        (lets, Some(o(lid_handle(lets, 0.12)))),
+        (1.0, None),
+        (1.25, Some(rim(1.0))),
+        (1.5, Some(well(1.0, 0.0, 0.0))),
+        (1.9, Some(well(1.0, -0.04, 0.04))),
+        (2.4, Some(well(1.0, 0.03, -0.02))),
+        (2.8, Some(well(1.0, 0.0, 0.0))),
+        (3.1, Some(rim(1.0))),
+        (3.5, Some(held(1.0))),
+        (caught - 0.35, Some(held(1.0))),
+        (caught, Some(o(lid_handle(caught, 0.12)))),
+        (5.9, Some(o(lid_handle(5.9, 0.12)))),
+        (6.3, None),
+        (CHEST_S, None),
+    ];
+    let l_track: HTrack = vec![
+        (0.0, None),
+        (1.0, None),
+        (1.25, Some(rim(-1.0))),
+        (1.5, Some(well(-1.0, 0.0, 0.0))),
+        (2.0, Some(well(-1.0, 0.03, 0.0))),
+        (2.5, Some(well(-1.0, 0.0, 0.03))),
+        (2.8, Some(well(-1.0, 0.0, 0.0))),
+        (3.1, Some(rim(-1.0))),
+        (3.5, Some(held(-1.0))),
+        (5.7, Some(held(-1.0))),
+        (6.2, None),
+        (CHEST_S, None),
+    ];
+    let gazes: Vec<TKey<f64>> = [
+        (0.0, 20.0),
+        (0.5, 30.0),
+        (1.0, 10.0),
+        (1.5, 65.0),
+        (2.8, 65.0),
+        (3.5, 25.0),
+        (caught, -15.0),
+        (5.9, 35.0),
+        (CHEST_S, 20.0),
+    ]
+    .map(|(t, v)| tk(t, v))
+    .to_vec();
+    move |p| {
+        let t = p * CHEST_S;
+        let d = deep();
+        let bends = [
+            (0.0, 6.0),
+            (0.5, 14.0),
+            (1.0, 8.0),
+            (1.5, d),
+            (2.8, d),
+            (3.5, 8.0),
+            (caught, 4.0),
+            (5.9, 16.0),
+            (CHEST_S, 6.0),
+        ]
+        .map(|(t, v)| tk(t, v));
+        // The palms down into the well and on the handle; up under what is held at the chest (the right's till it
+        // goes to the lid).
+        let hand = |side: char, keys: &HTrack| {
+            let sx = if side == 'l' { -1.0 } else { 1.0 };
+            let hold = bump(t, 3.2, if side == 'l' { 6.1 } else { caught - 0.05 }, 0.3);
+            hand_on(
+                keys,
+                t,
+                ArmOptions::new()
+                    .pronate(70.0 - 80.0 * hold)
+                    .pole([0.75 * sx, -0.7, -0.3])
+                    .hand(wrist(side, -10.0, 0.0)),
+            )
+        };
+        hands_on(
+            stoop(track(&bends, t), p, track(&gazes, t)),
+            hand('l', &l_track),
+            hand('r', &r_track),
+        )
+    }
+}
+
+// --- the doorbell ---------------------------------------------------------------------------------
+
+/// The doorbell (`crates/art/rooms/src/decor/fittings.rs`, on the wall, its face 0.43 m behind the middle): the button
+/// 1.34 m up, its face 0.394 m behind the middle. Stood up to it (`STEP_IN`), the feet nearer the smaller they are, as
+/// at the whiteboard; the fingertips 0.085 m ahead of the palm's centre.
+const BELL_Y: f64 = 1.34;
+const BELL_Z: f64 = -0.394;
+const BELL_TIPS: f64 = 0.085;
+// (A child, 1.12 m, stretches up for it on tiptoe and doesn't quite reach.)
+pub static PRESS: LazyLock<Vec<Size<Fit>>> = LazyLock::new(|| {
+    sizes("pressBell", &SHARES_177, |s| {
+        Fit::new(
+            s,
+            if s > 0.9 {
+                0.06
+            } else if s > 0.7 {
+                0.0
+            } else {
+                -0.06
+            },
+        )
+    })
+});
+const PRESS_S: f64 = 4.0;
+
+/// Ringing: the right hand up to the button, a short press with the fingertips and off; down, and waiting at the door.
+fn press_pose(fit: Fit) -> impl Fn(f64) -> PoseSpec {
+    let off = at(&fit, 0.0, BELL_Y, BELL_Z + BELL_TIPS + 0.05);
+    let on = at(&fit, 0.0, BELL_Y, BELL_Z + BELL_TIPS);
+    let r_track: HTrack = vec![
+        (0.0, None),
+        (0.55, Some(off)),
+        (0.68, Some(on)),
+        (0.9, Some(on)),
+        (1.05, Some(off)),
+        (1.6, None),
+        (PRESS_S, None),
+    ];
+    move |p| {
+        let t = p * PRESS_S;
+        let r = hand_on(
+            &r_track,
+            t,
+            ArmOptions::new()
+                .pronate(15.0)
+                .pole([0.8, -0.7, -0.2])
+                .hand(wrist('r', -20.0, 0.0)),
+        );
+        up_for(
+            None,
+            r,
+            Some(lerp_v(AHEAD, on, bump(t, 0.2, 1.4, 0.3))),
+            p,
+            UpOpts::default(),
+        )
+    }
+}
+
 pub fn reach_clips() -> Vec<ClipDef> {
     let mut out = Vec::new();
     for (_, sz) in PUT_AWAY.iter() {
@@ -862,6 +1111,20 @@ pub fn reach_clips() -> Vec<ClipDef> {
             &s.clip,
             ClipOptions::new(BOARD_S, true),
             board_pose(s.fit),
+        ));
+    }
+    for s in CHEST.iter() {
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(CHEST_S, true),
+            chest_pose(s.fit),
+        ));
+    }
+    for s in PRESS.iter() {
+        out.push(cycle(
+            &s.clip,
+            ClipOptions::new(PRESS_S, true).open(),
+            press_pose(s.fit),
         ));
     }
     out
