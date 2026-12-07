@@ -706,7 +706,14 @@ pub fn glow_data(pieces: &[GlowPiece]) -> VData {
 
 /// A hex colour as 0..1 channels (sRGB; black for anything but `#rrggbb`).
 pub fn hex_color(hex: &str) -> [f64; 3] {
-    todo!("X-03 clean-room: see clean-room/spec/model-parts.md")
+    if hex.encode_utf16().count() != 7 || !hex.starts_with('#') {
+        return [0.0; 3];
+    }
+    // (Seven UTF-16 units starting with '#': a non-ASCII char would make the slices below miss a boundary.)
+    if !hex.is_ascii() {
+        return [0.0; 3];
+    }
+    [1, 3, 5].map(|i| js::parse_int(&hex[i..i + 2], 16) / 255.0)
 }
 
 #[cfg(test)]
@@ -831,6 +838,19 @@ mod tests {
             let ours = mirror_surface(&part);
             assert_eq!(ours.round, m["round"].as_bool().unwrap());
             close(Some(&ours.matrix), Some(&numbers(&m["matrix"])));
+        }
+    }
+
+    #[test]
+    fn hex_colours_and_what_is_black() {
+        assert_eq!(hex_color("#ff8000"), [1.0, 0.5019607843137255, 0.0]);
+        assert_eq!(hex_color("#FFFFFF"), [1.0; 3]);
+        assert_eq!(
+            hex_color("#12ab9z"),
+            [18.0 / 255.0, 171.0 / 255.0, 9.0 / 255.0]
+        );
+        for black in ["ff8000", "#fff", "#00000000", "#ééé"] {
+            assert_eq!(hex_color(black), [0.0; 3]);
         }
     }
 }
