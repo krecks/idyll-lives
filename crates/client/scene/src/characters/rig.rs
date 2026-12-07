@@ -1,6 +1,8 @@
 //! A resident's animation state (`SimRig`, one per resident row) and its clip players, with the small helpers the
 //! residents' code shares: a port of characters/rig.ts (S-03). The constructor (`SimRig::new`) is the initial record
 //! `residents.ts` `build` makes.
+//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
+//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use super::actions::StepIn;
 use super::data::{BodyData, Clip};

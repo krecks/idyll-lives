@@ -1,5 +1,5 @@
 {
-  "about": "Known failures of tools/characters/check_clips.ts: printed as known, not failing. Body and stage \"*\": the same on every skeleton. Rewrite with --update-baseline.",
+  "about": "Known failures of `cargo check-clips`: printed as known, not failing. Body and stage \"*\": the same on every skeleton. Rewrite with --update-baseline.",
   "known": [
 
   ]

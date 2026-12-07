@@ -10,8 +10,8 @@ pub struct Paths {
     pub assets: String,
     /// web/public/content
     pub content: String,
-    /// web/src/render/shared/characters/furniture.json: where residents sit and lie on each object (`SEATS`,
-    /// `BEDS`, `BUNKS` in characters.ts), for the height checks.
+    /// crates/client/scene/src/characters/furniture.json: where residents sit and lie on each object (seats,
+    /// beds, bunks: `client-scene`'s `characters::seats`), for the height checks.
     pub furniture: String,
     /// tools/art/centres.json: where each model `cargo art` builds is centred at rest (its Model's `centre`,
     /// (0, 0) for most): {key: [x, depth]}, for this gate only (the game doesn't read it). A build writes its
@@ -32,7 +32,7 @@ impl Paths {
             content: normpath(&join(&root, "web/public/content")),
             furniture: normpath(&join(
                 &root,
-                "web/src/render/shared/characters/furniture.json",
+                "crates/client/scene/src/characters/furniture.json",
             )),
             centres: normpath(&join(&root, "tools/art/centres.json")),
             baseline: normpath(&join(&root, baseline::FILE)),

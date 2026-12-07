@@ -1,4 +1,4 @@
-//! The service worker in Rust (A-08, OD-17): the rules of `web/public/isolation-sw.js`, which it replaces.
+//! The service worker in Rust (A-08, OD-17): the rules of the TS client's `isolation-sw.js`, which it replaced.
 //!
 //! Cross-origin isolation where the host cannot send the headers (GitHub Pages): the site's own responses get COOP,
 //! COEP and CORP, so the page gets `SharedArrayBuffer`. It also keeps what never changes under its URL:
@@ -335,7 +335,7 @@ fn isolated(response: Response) -> Result<Response, JsValue> {
 
 #[cfg(test)]
 mod tests {
-    //! The cases of `web/tests/isolationWorker.test.ts`, against the Rust rules.
+    //! The cases of the TS client's `isolationWorker.test.ts`, against the Rust rules.
     use super::*;
 
     const ROOT: &str = "/game/";
@@ -449,20 +449,5 @@ mod tests {
             .map(|k| k.0)
             .collect();
         assert_eq!(left, ["assets/a.glb", "assets/index-AAAAAAAA.js"]);
-    }
-
-    /// The hand-written matchers are `isolation-sw.js`'s patterns, which `cargo site` reads for `built`.
-    #[test]
-    fn patterns_match_the_js_workers() {
-        let js = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../web/public/isolation-sw.js"
-        ))
-        .unwrap();
-        assert!(js.contains(r"const HASHED = /^[^/]+-[\w-]{8}\.(?:js|css|wasm|woff2)$/;"));
-        assert!(js.contains("const KEPT_ELSEWHERE = /^(?:ort-|voice_wasm_bg-)/;"));
-        assert!(js.contains("const HASH = /^[0-9a-f]{12}$/;"));
-        assert!(js.contains(&format!("const PREFIX = '{PREFIX}';")));
-        assert!(js.contains(&format!("const DATA = '{DATA}';")));
     }
 }

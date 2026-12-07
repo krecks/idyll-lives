@@ -49,7 +49,7 @@ pub(super) fn fail(text: String) -> Report {
 pub(crate) fn index(dir: &str) -> Result<Index, String> {
     let path = join(dir, "built.json");
     let text = std::fs::read_to_string(&path)
-        .map_err(|e| format!("{path}: {e} (`bun tools/built/dump.ts {dir}` writes it)"))?;
+        .map_err(|e| format!("{path}: {e} (`cargo built-dump {dir}` writes it)"))?;
     serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))
 }
 

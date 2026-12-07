@@ -20,7 +20,6 @@ use super::rig::{
     BASE_STAGE, BONES, CLIP_BONES, RUNTIME_BONES, STAGES, proportions, target_height,
 };
 use super::{V3, v3};
-use crate::repo_root;
 
 /// body: the skin (~4.8k), the lids and lips (~0.5k) and the ears (324 each, ear.rs).
 /// lod.body: the cage at its limit (~0.9k) plus the eyelids (~0.2k) and plain ears (24 each).
@@ -71,19 +70,6 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-/// The string items of `const NAME ... = [ ... ]` in TypeScript source.
-fn ts_list(src: &str, name: &str) -> Vec<String> {
-    let re = Regex::new(&format!(r"(?s){}[^=]*=\s*\[(.*?)\]", regex::escape(name))).unwrap();
-    let item = Regex::new(r"'([^']+)'").unwrap();
-    match re.captures(src) {
-        Some(m) => item
-            .captures_iter(&m[1])
-            .map(|c| c[1].to_string())
-            .collect(),
-        None => Vec::new(),
-    }
-}
-
 /// No identity channel moves anything further than this at 1 (m): a face of its own, not another head.
 const IDENTITY_REACH: f64 = 0.006;
 
@@ -96,63 +82,45 @@ struct Runtime {
     hair: Vec<String>,
 }
 
+/// The names the client's runtime uses (`client-scene`'s face and outfit, `client-worldgen`'s household, `client-base`'s
+/// hair styles and face channels).
 fn runtime_names() -> Runtime {
-    let web = repo_root().join("web").join("src");
-    let face = read(&web.join("render/shared/characters/face.ts"));
-    let units = ts_list(&face, "const UNITS");
-    let moods_src = &face[face.find("export const MOODS").expect("MOODS")
-        ..face
-            .find("/** Idle micro-movements")
-            .expect("micro-movements")];
-    let mood_re = Regex::new(r"\b([a-z]+[A-Z][A-Za-z]+)\s*:").unwrap();
-    let moods = mood_re
-        .captures_iter(moods_src)
-        .map(|c| c[1].to_string())
-        .collect();
-    let visemes = ts_list(&read(&web.join("voice/visemes.ts")), "export const VISEMES");
-    let outfit = read(&web.join("render/shared/characters/outfit.ts"));
-    let id_re = Regex::new(r"'([a-z]+\.[A-Za-z]+)'").unwrap();
-    let fam_ids = |fam: &str| -> BTreeSet<String> {
-        let mut ids = Vec::new();
-        for table in ["TOPS", "BOTTOMS"] {
-            let block_re =
-                Regex::new(&format!(r"(?s)const {table}[^=]*=\s*\{{(.*?)\n\}};")).unwrap();
-            let block = block_re
-                .captures(&outfit)
-                .unwrap_or_else(|| panic!("outfit.ts: no {table}"))[1]
-                .to_string();
-            // (Python: `(?<![a-z])fam:`; the regex crate has no look-behind.)
-            let fam_re = Regex::new(&format!(r"(?s)(?:^|[^a-z]){fam}:\s*\[(.*?)\]")).unwrap();
-            let list = fam_re
-                .captures(&block)
-                .unwrap_or_else(|| panic!("outfit.ts: no {fam} in {table}"))[1]
-                .to_string();
-            ids.extend(id_re.captures_iter(&list).map(|c| c[1].to_string()));
-        }
-        ids.extend(ts_list(&outfit, "const SHOE_PARTS"));
-        // Workwear (the staff's apron) is a garment of every body but is not offered in the creator.
-        ids.extend(ts_list(&outfit, "const WORKWEAR"));
-        ids.into_iter().collect()
+    use client_base::household_types::{FACE_CHANNELS, HAIR_STYLES};
+    use client_scene::characters::{face, outfit};
+    use client_worldgen::household::{
+        BOTTOMS_FEMALE, BOTTOMS_MALE, SHOE_PARTS, TOPS_FEMALE, TOPS_MALE,
     };
-    let garments = [
-        ("male".to_string(), fam_ids("male")),
-        ("female".to_string(), fam_ids("female")),
-    ];
-    let hair = ts_list(
-        &read(&web.join("game/household.ts")),
-        "export const HAIR_STYLES",
-    );
-    let faces = ts_list(
-        &read(&web.join("game/household.ts")),
-        "export const FACE_CHANNELS",
-    );
+    let names = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    // (A serde name: the hair styles and face channels as the content and the TS spelled them.)
+    let serde_name = |v: serde_json::Value| v.as_str().expect("a serde name").to_string();
+    let fam_ids = |tops: &[&str], bottoms: &[&str]| -> BTreeSet<String> {
+        // Workwear (the staff's apron) is a garment of every body but is not offered in the creator.
+        tops.iter()
+            .chain(bottoms)
+            .chain(&SHOE_PARTS)
+            .chain(&outfit::WORKWEAR)
+            .map(|s| s.to_string())
+            .collect()
+    };
     Runtime {
-        faces,
-        units,
-        moods,
-        visemes,
-        garments,
-        hair,
+        faces: FACE_CHANNELS
+            .iter()
+            .map(|c| serde_name(serde_json::to_value(c).expect("a channel")))
+            .collect(),
+        units: names(&face::UNITS),
+        moods: face::MOODS
+            .iter()
+            .flat_map(|(_, recipe)| recipe.iter().map(|(unit, _)| unit.to_string()))
+            .collect(),
+        visemes: names(&face::VISEMES),
+        garments: [
+            ("male".to_string(), fam_ids(&TOPS_MALE, &BOTTOMS_MALE)),
+            ("female".to_string(), fam_ids(&TOPS_FEMALE, &BOTTOMS_FEMALE)),
+        ],
+        hair: HAIR_STYLES
+            .iter()
+            .map(|h| serde_name(serde_json::to_value(h).expect("a style")))
+            .collect(),
     }
 }
 
@@ -287,9 +255,9 @@ pub fn check(out: &Path) -> bool {
         fail("channel list differs from contract.py".into());
     }
     if rt.hair != HAIR_STYLES {
-        fail("hairstyles differ from household.ts".into());
+        fail("hairstyles differ from client-base's HAIR_STYLES".into());
     }
-    // The identity channels: the last of the channels, the creator's (household.ts) in its order.
+    // The identity channels: the last of the channels, the creator's (client-base's FACE_CHANNELS) in its order.
     let (first, count) = match rig.at("morphs").get("identity") {
         Some(i) => (i.at("first").usize(), i.at("count").usize()),
         None => (ch.len(), 0),
@@ -309,7 +277,7 @@ pub fn check(out: &Path) -> bool {
         .collect::<Vec<_>>()
         != IDENTITY
     {
-        fail("identity channels differ from household.ts FACE_CHANNELS".into());
+        fail("identity channels differ from client-base's FACE_CHANNELS".into());
     }
 
     let mut moved: BTreeSet<String> = BTreeSet::new();
@@ -341,7 +309,7 @@ pub fn check(out: &Path) -> bool {
             || gkeys != garments(fam)
         {
             fail(format!(
-                "{fam}: garment ids differ from outfit.ts / contract.py"
+                "{fam}: garment ids differ from the client's outfits / contract.py"
             ));
         }
         for (gid, cut) in body.at("garments").obj() {

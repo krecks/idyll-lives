@@ -488,7 +488,7 @@ fn a_second_user_of_the_set_fetches_nothing_and_shares_its_clips() {
 #[test]
 fn babylon_matrix_maths_the_residents_code_uses() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../web/tests/fixtures/babylon/residents.json");
+        .join("tests/golden/babylon/residents.json");
     let b: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     let cases = b["cases"].as_u64().unwrap() as usize;
     assert_eq!(cases, 200);

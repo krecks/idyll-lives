@@ -80,6 +80,7 @@ pub struct LawnMap {
 }
 
 /// `LAWN_MAP`, `tuned('ground', ...)`.
+// pin:LAWN_MAP begin
 pub static LAWN_MAP: LazyLock<LawnMap> = LazyLock::new(|| {
     let base = json!({
         "patch": [10, 3.7],
@@ -140,6 +141,7 @@ pub static LAWN_MAP: LazyLock<LawnMap> = LazyLock::new(|| {
         crown: n("crown"),
     }
 });
+// pin:LAWN_MAP end
 
 /// What a thing does to the lawn: its `THINGS` kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

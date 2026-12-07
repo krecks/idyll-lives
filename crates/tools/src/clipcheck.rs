@@ -1362,7 +1362,7 @@ fn run(args: Vec<String>) -> Result<i32, String> {
             .filter(|f| seen.insert(f.key()))
             .collect();
         entries.sort_by_key(Failure::key);
-        let about = "Known failures of tools/characters/check_clips.ts: printed as known, not failing. Body and stage \"*\": the same on every skeleton. Rewrite with --update-baseline.";
+        let about = "Known failures of `cargo check-clips`: printed as known, not failing. Body and stage \"*\": the same on every skeleton. Rewrite with --update-baseline.";
         let lines: Vec<String> = entries.iter().map(|e| format!("    {}", json!({"clip": e.clip, "check": e.check, "what": e.what, "body": e.body, "stage": e.stage}))).collect();
         std::fs::write(
             &baseline,

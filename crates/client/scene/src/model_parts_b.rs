@@ -1,4 +1,6 @@
 //! Box UVs, restyle, resize, placement: a port of web/src/render/shared/modelParts.ts:626-1052 (W0-073).
+//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
+//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use client_base::assets_types::{PartShape, PrimitivePart};
 use client_base::js;
@@ -776,7 +778,7 @@ mod tests {
 
     fn fixture() -> Value {
         serde_json::from_str(include_str!(
-            "../../../../web/tests/fixtures/babylon/modelParts.json"
+            "../tests/golden/babylon/modelParts.json"
         ))
         .unwrap()
     }

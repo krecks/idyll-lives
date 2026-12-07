@@ -457,10 +457,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn furniture_is_the_ts_file() {
-        let ts =
-            client_base::testing::public_file("../src/render/shared/characters/furniture.json");
-        assert_eq!(ts, include_str!("furniture.json"));
+    fn furniture_counts() {
         assert_eq!(seats().len(), 77);
         assert_eq!(beds().len(), 27);
         assert_eq!(bunks()["bedBunk"], vec![0.44, 1.38]);

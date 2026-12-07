@@ -1,6 +1,5 @@
-//! `cargo site [--bench] [--dev] [--no-build] [--out <dir>]`: the Rust client's site built without Vite (T-02), what
-//! the Vite plugins of `web/vite.config.ts` do for the TS client, into `web/.site/` (or `--out`), laid out as Pages
-//! serves it:
+//! `cargo site [--bench] [--dev] [--no-build] [--out <dir>]`: the game's site (T-02), into `web/.site/` (or `--out`),
+//! laid out as Pages serves it:
 //!
 //! - the Rust client's files (`loader`, below): the page `rs/index.html` and the hashed modules, glue and generated
 //!   entries in `assets/`; `index.html` sends `/` there;
@@ -8,16 +7,11 @@
 //! - the compressed copies of `cargo assets` in `assets/`, the sources they replace dropped (`LL_ASSETS=source`:
 //!   sources only), and every `manifest.json` without its spaces;
 //! - `bundle.json`: the texts every start reads, the content hash of every data file, the build's hashed files;
-//! - `isolation-sw.js`, the Rust service worker (`client-sw`'s `sw_main`, A-08; `loader` writes it, in place of
-//!   `web/public`'s), stamped with this build's id, so a returning browser installs it and drops the last build's
-//!   cache; the page's `bundle.json` entry stamped with the same id (the client reads `bundle.json?v=<id>`, A-05B);
+//! - `isolation-sw.js`, the Rust service worker (`client-sw`'s `sw_main`, A-08; `loader` writes it), stamped with
+//!   this build's id, so a returning browser installs it and drops the last build's cache; the page's `bundle.json` entry stamped with the same id (the client reads `bundle.json?v=<id>`, A-05B);
 //! - `THIRD-PARTY-LICENSES.txt` (`cargo licenses`).
 //!
-//! Not done, and why: the release wasm step and the early sky script are the TS client's (its sim wasm, its
-//! `index.html`); the Rust modules are optimised by `tools/wasm-cache.sh` and the shell fetches the sky itself.
-//!
-//! `loader` is what `cargo client-loader` was (A-01): it writes `web/.rs/`, which `cargo serve` and the Vite dev server
-//! serve at `/rs/` and the Vite build copies into `dist/`.
+//! `loader` is what `cargo client-loader` was (A-01): it writes `web/.rs/`, which `cargo serve` serves at `/rs/`.
 
 use regex::Regex;
 use sha2::{Digest, Sha256};
@@ -97,11 +91,10 @@ const MARKER: &str = "<!-- client-loader -->";
 /// The page's `bundle.json` entry before `build` stamps the build's id into it.
 const BUNDLE_DEV: &str = "../bundle.json?v=dev";
 /// The folders below the site whose files the game fetches through `withBuild`: hashed in `bundle.json`.
-const DATA_DIRS: [&str; 3] = ["assets", "content", "decoders"];
+const DATA_DIRS: [&str; 2] = ["assets", "content"];
 /// The folders of `public/` a bench site leaves out (290 MB a bench never asks for).
 const BENCH_LEFT_OUT: [&str; 2] = ["llm", "voice"];
-/// `/` of the site: the game, the Rust client at `rs/` (X-01; the Vite build puts the TS client at `ts/`). (No script: a
-/// plain redirect.)
+/// `/` of the site: the game at `rs/` (X-01). (No script: a plain redirect.)
 const ROOT_PAGE: &str = "<!doctype html>\n<meta charset=\"utf-8\" />\n<meta http-equiv=\"refresh\" content=\"0; url=rs/\" />\n<title>Idyll Lives</title>\n<a href=\"rs/\">Idyll Lives</a>\n";
 
 /// How `loader` builds: the `client-dev` profile without wasm-opt and the client's `dev` feature (`dev`), the client's
@@ -192,7 +185,7 @@ pub fn main_with(args: &[String]) -> i32 {
 ///   (import the shell's glue, start it, call `shell_main` with the site's other files by plain name), put in place
 ///   of `<!-- client-loader -->` in the static page `web/rs/index.html`; the model bench pages likewise; and the
 ///   service worker `web/.rs/isolation-sw.js` (`service_worker`) and the root page `web/.rs/index.html` (`ROOT_PAGE`),
-///   which `build` (and the Vite build) put at the site's root.
+///   which `build` puts at the site's root.
 pub fn loader(root: &Path, opts: Loader) -> Result<(), String> {
     if !opts.no_build {
         for pkg in MODULES.map(|m| m.0).into_iter().chain([AUDIO.0, SW.0]) {
@@ -315,7 +308,7 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
     let id = build_id(root);
     let public = root.join("web/public");
     let assets_out = root.join("web/.assets/out");
-    let (hashed, elsewhere) = worker_patterns(&text(&public.join("isolation-sw.js"))?)?;
+    let (hashed, elsewhere) = worker_patterns();
     // (No file of public/assets may look like a build's: the service worker would keep it for good.)
     for entry in
         std::fs::read_dir(public.join("assets")).map_err(|e| format!("public/assets: {e}"))?
@@ -416,9 +409,8 @@ pub fn build(root: &Path, out: &Path, opts: Loader, source: bool) -> Result<Stri
     Ok(id)
 }
 
-/// `bundle.json` of the site in `out` (as `dataBundle` in web/vite.config.ts writes it): `files`, the texts every
-/// start reads (`content/base.json` and what it includes, the house templates, the asset manifests and their packs,
-/// the copies' index) by their path below the site; `hashes`, the first 12 hex of the SHA-256 of every data file
+/// `bundle.json` of the site in `out`: `files`, the texts every start reads (`content/base.json` and what it
+/// includes, the house templates, the asset manifests and their packs, the copies' index) by their path below the site; `hashes`, the first 12 hex of the SHA-256 of every data file
 /// (`DATA_DIRS`) by its path as a URL spells it; `built`, the build's hashed files (`HASHED`, not `KEPT_ELSEWHERE`).
 fn bundle(out: &Path, hashed: &Regex, elsewhere: &Regex, source: bool) -> Result<String, String> {
     let mut files: Vec<(String, String)> = Vec::new();
@@ -531,16 +523,13 @@ fn hash_all(files: &[(String, PathBuf)]) -> Result<Vec<String>, String> {
     })
 }
 
-/// The patterns `isolation-sw.js` declares as `const HASHED = /…/;` and `const KEPT_ELSEWHERE = /…/;`.
-fn worker_patterns(code: &str) -> Result<(Regex, Regex), String> {
-    let pattern = |name: &str| {
-        let line = Regex::new(&format!("const {name} = /(.+)/;")).expect("a pattern");
-        let found = line
-            .captures(code)
-            .ok_or_else(|| format!("isolation-sw.js has no `const {name} = /…/;`"))?;
-        Regex::new(&found[1]).map_err(|e| format!("isolation-sw.js {name}: {e}"))
-    };
-    Ok((pattern("HASHED")?, pattern("KEPT_ELSEWHERE")?))
+/// The service worker's rules for a build's file (`client-sw`'s `built`): a name directly under `assets/` with an
+/// 8-character hash, and the names it keeps elsewhere.
+fn worker_patterns() -> (Regex, Regex) {
+    (
+        Regex::new(r"^[^/]+-[\w-]{8}\.(?:js|css|wasm|woff2)$").expect("HASHED"),
+        Regex::new(r"^(?:ort-|voice_wasm_bg-)").expect("KEPT_ELSEWHERE"),
+    )
 }
 
 /// The service worker with this build's id in place of `'dev'`.
@@ -831,9 +820,7 @@ mod tests {
 
     #[test]
     fn names_are_what_the_service_worker_keeps() {
-        let sw =
-            std::fs::read_to_string(crate::repo_root().join("web/public/isolation-sw.js")).unwrap();
-        let (hashed_rule, elsewhere) = worker_patterns(&sw).unwrap();
+        let (hashed_rule, elsewhere) = worker_patterns();
         for name in [
             hashed("client-worker", "js", b"x"),
             hashed("client", "wasm", b"x"),
@@ -850,7 +837,7 @@ mod tests {
         assert!(!hashed_rule.is_match("manifest.json"));
         assert!(elsewhere.is_match("voice_wasm_bg-0a1b2c3d.wasm"));
         assert!(
-            stamp(&sw, "abc1234-x")
+            stamp("const BUILD = 'dev';", "abc1234-x")
                 .unwrap()
                 .contains("const BUILD = 'abc1234-x';")
         );

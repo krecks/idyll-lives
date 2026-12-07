@@ -29,7 +29,7 @@ pub const TROUSERS: [&str; 8] = [
 pub const SKIRTS: [&str; 6] = [
     "#2B2D33", "#5C3B3B", "#33415C", "#7A6A8E", "#B9A27E", "#3E4A3A",
 ];
-const TOPS_FEMALE: [&str; 8] = [
+pub const TOPS_FEMALE: [&str; 8] = [
     "top.tee",
     "top.tee",
     "top.tank",
@@ -39,7 +39,7 @@ const TOPS_FEMALE: [&str; 8] = [
     "top.shirt",
     "top.jacket",
 ];
-const TOPS_MALE: [&str; 9] = [
+pub const TOPS_MALE: [&str; 9] = [
     "top.tee",
     "top.tee",
     "top.vneck",
@@ -50,7 +50,7 @@ const TOPS_MALE: [&str; 9] = [
     "top.jacket",
     "top.suit",
 ];
-const BOTTOMS_FEMALE: [&str; 6] = [
+pub const BOTTOMS_FEMALE: [&str; 6] = [
     "bottom.trousers",
     "bottom.trousers",
     "bottom.capri",
@@ -58,7 +58,7 @@ const BOTTOMS_FEMALE: [&str; 6] = [
     "bottom.skirt",
     "bottom.shorts",
 ];
-const BOTTOMS_MALE: [&str; 5] = [
+pub const BOTTOMS_MALE: [&str; 5] = [
     "bottom.trousers",
     "bottom.trousers",
     "bottom.trousers",

@@ -1,4 +1,6 @@
 //! Image processing uniforms: a port of web/src/render/shared/imageProcessing.ts (W0-060).
+//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
+//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 use serde::Deserialize;
 
@@ -258,7 +260,7 @@ mod tests {
 
     fn fixture() -> Fixture {
         serde_json::from_str(include_str!(
-            "../../../../web/tests/fixtures/babylon/imageProcessing.json"
+            "../tests/golden/babylon/imageProcessing.json"
         ))
         .unwrap()
     }

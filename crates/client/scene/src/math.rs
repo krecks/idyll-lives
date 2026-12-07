@@ -1,4 +1,6 @@
 //! Matrices and quaternions as Babylon gives them: a port of web/src/render/shared/math.ts (W0-050).
+//! Holds code ported from Babylon.js 9.30 (Copyright 2023 The Babylon.js team, Apache License 2.0; its licence and
+//! notice are in crates/tools/texts/Babylon.js-LICENSE and Babylon.js-NOTICE, and in a build's THIRD-PARTY-LICENSES.txt).
 
 //! (Ported from Babylon.js 9.30: the arithmetic of `Matrix`, `Quaternion` and `Vector3`; changed for Idyll Lives: free
 //! functions on plain arrays. Babylon.js: Copyright 2023 The Babylon.js team, under the Apache License 2.0.)
@@ -248,7 +250,7 @@ mod tests {
 
     fn fixture() -> Value {
         serde_json::from_str(include_str!(
-            "../../../../web/tests/fixtures/babylon/math.json"
+            "../tests/golden/babylon/math.json"
         ))
         .unwrap()
     }
